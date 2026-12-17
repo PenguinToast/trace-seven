@@ -113,12 +113,14 @@ pub struct Action {
     pub access: Option<&'static str>,
     // Access abilities belong to the accessed card's menu, not a rig action.
     pub access_rig: Option<usize>,
+    pub(crate) access_event: bool,
     pub dynamic: Option<&'static str>,
     pub mode: Option<&'static str>,
     pub purpose: Option<&'static str>,
     pub answer: Option<bool>,
     // Ordered text-only choices with no public mode or answer field.
     pub(crate) first_option: Option<bool>,
+    pub(crate) runner_type: Option<u8>,
     // Pelangi's public choices carry a label only in the TS oracle.
     pub(crate) ice_type: Option<u8>,
     pub contribution: Option<i16>,
@@ -127,6 +129,7 @@ pub struct Action {
     pub boost_credits: Option<i16>,
     pub trigger: Option<&'static str>,
     pub other: Option<usize>,
+    pub(crate) corp_other: Option<usize>,
     // Private permutation reference. Never packed or used as an option feature.
     pub(crate) stack_slot: Option<usize>,
     // Explicitly projected position in a visible selection, if supplied.
@@ -395,7 +398,7 @@ impl Game {
         self.serial += 1;
         self.turn += side.is_corp() as u32;
         self.clicks[side as usize] = if side.is_corp() {
-            3
+            3u8.saturating_add_signed(std::mem::take(&mut self.delayed.next_clicks))
         } else {
             self.rig
                 .base_clicks()
@@ -479,6 +482,9 @@ impl Game {
     }
 
     pub(crate) fn finish_turn(&mut self) {
+        if self.active == Side::Runner && crate::servers::roots::turn::after_runner_end(self) {
+            return;
+        }
         crate::identity::turn_end(self);
         self.start(self.active.other());
     }

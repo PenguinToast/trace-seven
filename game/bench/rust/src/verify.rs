@@ -197,7 +197,7 @@ impl Checks<'_> {
             {
                 focus = json!({"id":print(id)});
                 accessing = json!({"id":print(id),"from":r.access_server(),"index":r.index});
-                if r.other_root.is_none() && r.flagship.is_none() {
+                if r.other_root.is_none() && r.flagship.is_none() && !g.effect.aside_access {
                     accessing["total"] = json!(r.total);
                 }
                 if r.root
@@ -267,6 +267,9 @@ impl Checks<'_> {
             }
             if let Some((slot, _)) = g.rig.carnivore {
                 focus = crate::rig::credits::installed_focus(g, slot);
+            }
+            if g.effect.eye {
+                focus = Value::Null;
             }
             if g.phase == Phase::Toll {
                 let site = g.run.as_ref().unwrap().server;
@@ -422,6 +425,7 @@ impl Checks<'_> {
                     })
                 })
                 .or_else(|| action.other.map(|i| format!("runner.other.{i}")))
+                .or_else(|| action.corp_other.map(|i| format!("corp.other.{i}")))
                 .or_else(|| action.archives.map(|i| format!("corp.discard.{i}")))
                 .or_else(|| action.heap.map(|i| format!("runner.discard.{i}")))
                 .or_else(|| action.runner_score.map(|i| format!("runner.scored.{i}")))
@@ -465,8 +469,8 @@ impl Checks<'_> {
                 "installCost":install_cost,"fixedServer":action.fixed_server,
                 "discardCount":(remaining>0).then_some(remaining),
                 "access":action.access,
-                "accessCard":action.access_rig.map(|i| crate::rig::hosts::path(game, i)),
-                "accessSource":action.access_rig.map(|i| print(game.rig.pieces[i].id)),
+                "accessCard":action.access_rig.map(|i| crate::rig::hosts::path(game, i)).or_else(||action.access_event.then(||format!("runner.other.{}",crate::run::event_slot(game)))),
+                "accessSource":action.access_rig.map(|i| print(game.rig.pieces[i].id)).or_else(||action.access_event.then(||print(game.resolving.unwrap()))),
                 "dynamic":action.dynamic,
                 "subIndex":action.sub_index,"breakCount":action.break_count,"boostCredits":action.boost_credits,
                 "deckPosition":action.deck_position,
@@ -766,6 +770,7 @@ impl Replay {
                 "exhaustion" => "R&D exhausted",
                 "points" => "Agenda points",
                 "flatline" => "Flatline",
+                "superdeep_borehole" => "Superdeep Borehole",
                 other => other,
             });
             check.compare("reason", &row["reason"], json!(reason));

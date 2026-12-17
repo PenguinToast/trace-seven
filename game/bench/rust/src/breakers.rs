@@ -21,7 +21,7 @@ fn current_mut(g: &mut Game) -> &mut Encounter {
     g.run.as_mut().unwrap().encounter.as_mut().unwrap()
 }
 
-fn live(e: &Encounter) -> u8 {
+fn live(e: &Encounter) -> u32 {
     ((1 << e.count) - 1) & !(e.broken | e.fired)
 }
 
@@ -441,7 +441,7 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
             && g.servers.bioroid_lock != Some(g.serial)
             && matches!(
                 card(e.ice).id.as_str(),
-                "bran_1_0" | "hakarl_1_0" | "ansel_1_0" | "ansel_2_0" | "bumi_1_0"
+                "bran_1_0" | "hakarl_1_0" | "ansel_1_0" | "ansel_2_0" | "bumi_1_0" | "tyr"
             )
             || fee.is_some_and(|n| pool >= n))
     {
@@ -542,6 +542,9 @@ fn mark_break(g: &mut Game, slot: Option<usize>, i: u8) {
         g.rig.sole_breaker = if first { slot } else { None };
     }
     current_mut(g).broken |= 1 << i;
+    if card(current(g).ice).id == "gold_farmer" {
+        crate::rig::credits::corp_loss(g, 1);
+    }
     if card(current(g).ice).id == "hammer"
         && !slot.is_some_and(|i| programs::matches(g.rig.pieces[i].id, "killer"))
     {
@@ -955,6 +958,9 @@ fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     } else {
         let clicks = a.break_count.unwrap_or(1);
         g.clicks[1] -= clicks as u8;
+        if card(current(g).ice).id == "tyr" {
+            g.delayed.next_clicks += 1;
+        }
         manual(g, None, clicks);
     }
     g.passed = false;

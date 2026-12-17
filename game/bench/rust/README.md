@@ -285,3 +285,15 @@ Both comparisons had zero rule or input discrepancies. The probes identified mis
 The verifier now reports `registeredGames` and `cardActions`. The former counts games per registered design regardless of copies. The latter counts selected, named plays, rezzes and activations in the full oracle trajectory and how often Rust also matched their successor state. The seven groups registered 532 designs. Across the three action categories, 477 distinct designs were selected, 442 matched at least once and 45,997 of 54,111 transitions matched. This excludes passive triggers, identities without named actions, and actions with no print in the menu. An early unsupported effect can prevent many later checks, including those for working cards. Keep the unrestricted training gate closed.
 
 Additional native support covers paid and hosted installs, interrupted stack and heap reactions, temporary ice subtypes, replacement breaches, suspended damage during access, turn-start and encounter sequences, run taxes, and ordered Corp installation and rez effects. A returned card can cancel its pending trash trigger. A card hosted by Bling stays outside the grip for damage and hand size.
+
+### Run interruptions and additional Corp effects
+
+A Corp attempt to end a run can now pause for Shred or Lucky Charm. Preventing a subroutine resumes the remaining rows, so a second stop can still end the run. Voluntary withdrawals and disappearance of a server take separate paths. Focused opening sequences included both answers to each prompt, random HQ payment on an occupied root, and a success trigger that derezzes a previously revealed card. The verifier caught a missing random domain on payment and lost Runner memory of the derezzed card. Both sequences matched on replay after correction. Multiple ordered stop interrupts and some nested reactions remain unsupported.
+
+| Probe | Full prefixes | Explicit stops | Matched transitions |
+|---|---:|---:|---:|
+| Runner installation | 153/188 | 35 | 4,835/4,975 |
+| Rez | 180/188 | 8 | 4,675/4,745 |
+| Event or operation | 101/128 | 27 | 4,455/4,788 |
+
+The same seven mixed groups improved to 1,087/1,344 completions. The new `port-l` group finished 75 Standard and 78 varied games with 39 explicit stops. Across all eight groups Rust completed 1,240/1,536 games, stopped on 292 unsupported interactions and reached four step limits. All 869,705 verified transitions and 869,997 input comparisons agreed. The registered decks included 532 designs. Named play, rez or activation choices covered 478 distinct designs. Rust matched 454 at least once and 55,041 of 61,908 occurrences. All 576 starter and Gateway games and 433 Corp setup checks passed. These seeded workloads are regression checks. They do not test the frequency of these interactions under a learned policy.

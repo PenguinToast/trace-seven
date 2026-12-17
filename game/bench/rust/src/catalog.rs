@@ -46,6 +46,7 @@ pub enum Kind {
 #[derive(Debug, Deserialize)]
 pub struct Card {
     pub id: String,
+    pub faction: String,
     pub side: Side,
     #[serde(rename = "type")]
     pub kind: Kind,

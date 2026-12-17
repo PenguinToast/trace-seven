@@ -8,8 +8,8 @@ mod events;
 pub(crate) mod expend;
 mod operations;
 pub(crate) use events::{
-    after_cost, after_price, after_run_mode, after_scrounge, before_breach, sabotage_options,
-    sabotage_trash, success_prompt,
+    after_cost, after_price, after_run_mode, after_scrounge, before_breach, finish_aside,
+    sabotage_options, sabotage_trash, success_prompt,
 };
 pub(crate) use operations::contest::{operation_options, play_operation};
 pub(crate) use operations::{after_corp_install, after_operation_damage, after_operation_tag};
@@ -35,6 +35,10 @@ pub(crate) struct Pending {
     payment: Option<(usize, CardId)>,
     pub(crate) recovered: Option<CardId>,
     pub(crate) event_toll: Option<&'static str>,
+    pub(crate) aside: Vec<CardId>,
+    pub(crate) aside_access: bool,
+    pub(crate) eye: bool,
+    depth_modes: u8,
     expend: Option<CardId>,
     breach: breach::Queue,
     hand: Option<usize>,
@@ -122,7 +126,12 @@ pub(crate) fn focus(g: &Game) -> serde_json::Value {
         return json!({"id":name});
     }
     match name {
-        "scapenet" | "hyoubu_precog_manifold" | "mitosis" => json!(null),
+        "scapenet" | "hyoubu_precog_manifold" | "mitosis" | "khusyuk" | "focus_group" => {
+            json!(null)
+        }
+        "into_the_depths" if g.effect.mode == Some("install-a-program-from-the-stack") => {
+            json!(null)
+        }
         "kakurenbo" if g.effect.mode == Some("trash") => json!({"id":name}),
         "ip_enforcement" | "kakurenbo" | "retirement_plan" | "trust_operation" | "peer_review"
         | "pivot" => operations::install_focus(g),
@@ -148,7 +157,10 @@ pub(crate) fn focus(g: &Game) -> serde_json::Value {
         "business_as_usual" if matches!(g.effect.mode, Some("advance" | "remove-virus")) => {
             json!(null)
         }
-        "top_down_solutions" | "digital_rights_management" | "active_policing"
+        "top_down_solutions"
+        | "digital_rights_management"
+        | "active_policing"
+        | "greasing_the_palm"
             if g.effect.mode != Some("bonus") =>
         {
             match g.effect.hand {
@@ -221,7 +233,11 @@ fn pay_event(g: &mut Game, id: CardId, contribution: Option<i16>) -> Result<(), 
         return Ok(());
     }
     crate::rig::played(g, id)?;
-    if matches!(c.id.as_str(), "transfer_of_wealth" | "tailgate") && !can_pay_run(g, "hq") {
+    if matches!(
+        c.id.as_str(),
+        "transfer_of_wealth" | "tailgate" | "eye_for_an_eye"
+    ) && !can_pay_run(g, "hq")
+    {
         // The event was paid and played, even when the run itself is denied.
         g.effect.event_toll = Some("hq");
         return Ok(());
@@ -233,6 +249,7 @@ fn pay_event(g: &mut Game, id: CardId, contribution: Option<i16>) -> Result<(), 
                 | "overclock"
                 | "clean_getaway"
                 | "transfer_of_wealth"
+                | "eye_for_an_eye"
                 | "tread_lightly"
                 | "jailbreak"
                 | "mutual_favor"
@@ -264,7 +281,7 @@ fn start_effect(g: &mut Game, name: &'static str) -> Result<(), &'static str> {
                 .filter(|s| s.id.starts_with("remote") && !s.root.is_empty() && !s.ice.is_empty())
                 .count();
         }
-        "transfer_of_wealth" => {
+        "transfer_of_wealth" | "eye_for_an_eye" => {
             return crate::run::initiate(
                 g,
                 Action {
@@ -275,6 +292,7 @@ fn start_effect(g: &mut Game, name: &'static str) -> Result<(), &'static str> {
             );
         }
         "wildcat_strike" => g.side = Side::Corp,
+        "focus_group" => {}
         "seamless_launch" | "retribution" | "mutual_favor" => {
             let mut targets = vec![];
             options(g, &mut targets);
@@ -302,9 +320,12 @@ pub fn finish(g: &mut Game) {
     let expended = g.effect.expend.is_some();
     g.effect = Pending::default();
     let operation = g.resolving.is_some_and(|id| card(id).side.is_corp());
-    let terminal = g
-        .resolving
-        .is_some_and(|id| matches!(card(id).id.as_str(), "oppo_research" | "active_policing"));
+    let terminal = g.resolving.is_some_and(|id| {
+        matches!(
+            card(id).id.as_str(),
+            "oppo_research" | "active_policing" | "bring_them_home"
+        )
+    });
     if let Some(id) = g.resolving.take() {
         if matches!(
             card(id).id.as_str(),
@@ -313,7 +334,7 @@ pub fn finish(g: &mut Game) {
             g.delayed.lockdown = Some(id);
         } else if matches!(
             card(id).id.as_str(),
-            "harmony_ar_therapy" | "kakurenbo" | "hypoxia"
+            "harmony_ar_therapy" | "kakurenbo" | "hypoxia" | "ashen_epilogue" | "kompromat"
         ) {
             g.servers.removed.push(id);
         } else if card(id).side.is_corp() {
@@ -465,7 +486,21 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                 ..choice
             });
         }
-        "seamless_launch" => {
+        "focus_group" if g.effect.mode.is_none() => {
+            out.extend((0..4).map(|i| Action {
+                kind: "choice",
+                runner_type: Some(i),
+                ..Default::default()
+            }));
+        }
+        "focus_group" if g.effect.mode == Some("amount") => {
+            out.extend((0..=g.effect.credits).map(|n| Action {
+                kind: "choice",
+                contribution: Some(n),
+                ..Default::default()
+            }));
+        }
+        "focus_group" | "seamless_launch" => {
             let pick = Action {
                 kind: "select",
                 purpose: Some("advance"),
@@ -474,7 +509,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             for s in g.servers.iter() {
                 for (ice, row) in [(true, &s.ice), (false, &s.root)] {
                     for (i, p) in row.iter().enumerate() {
-                        if p.serial != g.serial {
+                        if name == "focus_group" || p.serial != g.serial {
                             out.push(Action {
                                 id: Some(p.id),
                                 site: Some((s.id, ice, i)),
@@ -485,7 +520,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                 }
             }
             for (i, p) in g.rig.pieces.iter().enumerate() {
-                if p.installed != g.serial {
+                if name == "focus_group" || p.installed != g.serial {
                     out.push(Action {
                         id: Some(p.id),
                         rig: Some(i),
@@ -513,6 +548,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                     continue;
                 }
                 if match name {
+                    "kompromat" => !server.ice.is_empty(),
                     "jailbreak" => matches!(server.id, "hq" | "rd"),
                     "s_dobrado" => matches!(server.id, "hq" | "rd" | "archives"),
                     _ => true,
@@ -659,7 +695,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         "retribution" => {
             let index = a.rig.ok_or("Missing trash target")?;
-            crate::rig::trash_source(g, index);
+            crate::servers::roots::corp_trash(g, index)?;
             if g.rig.memory() > g.rig.max_memory() {
                 return Err("Unsupported memory overflow");
             }
@@ -671,7 +707,46 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return Ok(());
             }
         }
-        "seamless_launch" => {
+        "focus_group" if g.effect.mode.is_none() => {
+            let k = a.runner_type.ok_or("Missing card type")?;
+            let kind = [Kind::Event, Kind::Hardware, Kind::Program, Kind::Resource]
+                .get(usize::from(k))
+                .ok_or("Invalid card type")?;
+            let count = g
+                .deal
+                .runner
+                .hand
+                .iter()
+                .filter(|&&id| card(id).kind == *kind)
+                .count();
+            if count > 0 && g.credits[0] > 0 {
+                g.effect.mode = Some("amount");
+                g.effect.credits = g.credits[0].min(count as i16);
+                return Ok(());
+            }
+        }
+        "focus_group" if g.effect.mode == Some("amount") => {
+            let n = a
+                .contribution
+                .filter(|n| (0..=g.effect.credits).contains(n))
+                .ok_or("Invalid payment")?;
+            if n > 0 {
+                g.effect.mode = Some("advance");
+                g.effect.credits = n;
+                let mut targets = vec![];
+                options(g, &mut targets);
+                if !targets.is_empty() {
+                    return Ok(());
+                }
+            }
+        }
+        "focus_group" | "seamless_launch" => {
+            let n = if name == "focus_group" {
+                g.credits[0] -= g.effect.credits;
+                u8::try_from(g.effect.credits).map_err(|_| "Invalid advancement count")?
+            } else {
+                2
+            };
             let counters = if let Some(i) = a.rig {
                 &mut g
                     .rig
@@ -686,7 +761,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     .ok_or("Invalid server")?
                     .advancement
             };
-            *counters = counters.checked_add(2).ok_or("Advancement overflow")?;
+            *counters = counters.checked_add(n).ok_or("Advancement overflow")?;
         }
         "predictive_planogram" | "wildcat_strike" => {
             let corp = name == "predictive_planogram";
@@ -753,6 +828,53 @@ mod tests {
         for _ in 0..7 {
             pick(g, |a| a.kind == "continue");
         }
+    }
+
+    #[test]
+    fn bring_them_home_commits_the_first_two_before_optional_terminal_shuffle() {
+        let mut g = test_game(Side::Corp, &["bring_them_home"], 3, 10);
+        g.rig.stole = true;
+        g.points[1] = 3;
+        g.deal.runner.hand = ["fermenter", "sure_gamble", "buzzsaw"]
+            .map(|n| id(n).unwrap())
+            .to_vec();
+        let count = g.deal.runner.deck.len();
+        play_first(&mut g);
+        assert_eq!(g.deal.runner.deck.len(), count + 2);
+        assert_eq!(g.deal.runner.hand.len(), 1);
+        let mut no = g.clone();
+        pick(&mut no, |a| a.answer == Some(false));
+        assert_eq!(no.deal.runner.deck, g.deal.runner.deck);
+        pick(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.deal.runner.deck.len(), count + 3);
+        assert!(g.deal.runner.hand.is_empty());
+        assert_eq!(g.credits[0], no.credits[0] - 2);
+        assert_eq!((g.clicks[0], no.clicks[0]), (0, 0));
+    }
+
+    #[test]
+    fn focus_group_counts_the_named_type_and_requires_an_advance_target_to_pay() {
+        let mut g = test_game(Side::Corp, &["focus_group"], 3, 7);
+        g.success = true;
+        g.deal.runner.hand = ["sure_gamble", "fermenter", "sure_gamble"]
+            .map(|n| id(n).unwrap())
+            .to_vec();
+        play_first(&mut g);
+        assert_eq!(menu(&g).len(), 4);
+        let mut other = g.clone();
+        pick(&mut other, |a| a.runner_type == Some(1));
+        assert_eq!(other.phase, Phase::Response);
+        pick(&mut g, |a| a.runner_type == Some(0));
+        assert_eq!(
+            menu(&g)
+                .iter()
+                .map(|a| a.contribution.unwrap())
+                .collect::<Vec<_>>(),
+            [0, 1, 2]
+        );
+        pick(&mut g, |a| a.contribution == Some(2));
+        assert_eq!(g.phase, Phase::Response);
+        assert_eq!(g.credits[0], other.credits[0]);
     }
 
     #[test]
@@ -1051,6 +1173,64 @@ mod tests {
         assert_eq!(
             (g.side, g.phase, g.clicks[1]),
             (Side::Runner, Phase::Response, 4)
+        );
+    }
+
+    #[test]
+    fn eye_for_an_eye_charges_a_grip_card_once_and_keeps_the_second_hq_access() {
+        let mut g = test_game(Side::Runner, &["eye_for_an_eye", "sure_gamble"], 3, 9);
+        let op = id("hedge_fund").unwrap();
+        g.deal.corp.hand = vec![op, op];
+        play_first(&mut g);
+        to_breach(&mut g);
+        assert_eq!(g.tags, 1);
+        let money = g.credits[1];
+        pick(&mut g, |a| a.access_event);
+        assert_eq!(g.deal.corp.hand.len(), 2);
+        pick(&mut g, |a| a.hand == Some(0) && a.purpose == Some("trash"));
+        assert_eq!(g.discard[1], [id("sure_gamble").unwrap()]);
+        assert_eq!(g.discard[0], [op]);
+        assert_eq!(g.deal.corp.hand, [op]);
+        assert_eq!(g.credits[1], money);
+        assert_eq!(g.phase, Phase::Access);
+        assert!(!menu(&g).iter().any(|a| a.access_event));
+        pick(&mut g, |a| a.access == Some("leave"));
+        assert!(g.run.is_none());
+    }
+
+    #[test]
+    fn khusyuk_keeps_a_public_offset_and_returns_only_the_unstolen_card() {
+        let mut g = test_game(
+            Side::Runner,
+            &["daily_casts", "daily_casts", "khusyuk"],
+            4,
+            18,
+        );
+        let op = id("hedge_fund").unwrap();
+        let agenda = id("offworld_office").unwrap();
+        g.servers.removed.push(op);
+        g.deal.corp.deck = vec![op, agenda];
+        for _ in 0..2 {
+            play_first(&mut g);
+            for _ in 0..2 {
+                pick(&mut g, |a| a.kind == "continue");
+            }
+        }
+        play_first(&mut g);
+        to_breach(&mut g);
+        pick(&mut g, |a| a.contribution == Some(3));
+        assert_eq!(
+            crate::run::other_cards(&g, Side::Corp).collect::<Vec<_>>(),
+            [op, op, agenda]
+        );
+        assert!(g.deal.corp.deck.is_empty());
+        pick(&mut g, |a| a.corp_other == Some(2));
+        pick(&mut g, |a| a.access == Some("steal"));
+        assert_eq!(g.scored[1], [agenda]);
+        assert_eq!(g.deal.corp.deck, [op]);
+        assert_eq!(
+            crate::run::other_cards(&g, Side::Corp).collect::<Vec<_>>(),
+            [op]
         );
     }
 

@@ -285,6 +285,7 @@ pub fn encounter_start(g: &Game, ice: CardId) -> Vec<usize> {
     for (i, p) in g.rig.pieces.iter().enumerate() {
         match card(p.id).id.as_str() {
             "devil_charm" | "malandragem" => {}
+            "baklan_bochkin" if g.run.as_ref().is_some_and(|r| r.encounters == 1) => {}
             "chisel" | "physarum_entangler" if site.is_some() && p.host == site => {}
             "fransofia_ward" if g.credits[0] >= 15 => {}
             "curupira" if programs::ice_type(g, ice, "barrier") => {}

@@ -1,0 +1,110 @@
+//! Harmonic ice count rezzed physical copies. Bloop pays before its
+//! rez, whereas Wave's optional search starts after its own rez.
+use super::*;
+use crate::catalog::Kind;
+
+fn active(g: &Game) -> impl Iterator<Item = (Site, &Installed)> + '_ {
+    g.servers.iter().flat_map(|s| {
+        s.ice.iter().enumerate().filter_map(move |(k, p)| {
+            (p.rezzed && card(p.id).subtypes.iter().any(|t| t == "harmonic"))
+                .then_some(((s.id, true, k), p))
+        })
+    })
+}
+
+pub(crate) fn count(g: &Game) -> i16 {
+    active(g).count() as i16
+}
+
+pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    let id = g.servers.get(site).unwrap().id;
+    if !card(id).subtypes.iter().any(|t| t == "harmonic") {
+        return Ok(());
+    }
+    for s in &mut g.servers.sites {
+        for q in &mut s.ice {
+            if q.rezzed && card(q.id).id == "echo" {
+                if g.run.as_ref().and_then(|r| r.encounter.as_ref()).is_some() {
+                    return Err("Unsupported Echo changing rows during an encounter");
+                }
+                q.power = q.power.checked_add(1).ok_or("Too many Echo counters")?;
+            }
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) -> bool {
+    let pick = Action {
+        kind: "select",
+        ..Default::default()
+    };
+    match name {
+        "bloop" => out.extend(active(g).map(|(site, p)| Action {
+            site: Some(site),
+            id: Some(p.id),
+            ..pick
+        })),
+        "wave" if g.servers.wave_search => {
+            let start = out.len();
+            for (i, &id) in g.deal.corp.deck.iter().enumerate() {
+                if card(id).kind == Kind::Ice {
+                    out.push(Action {
+                        id: Some(id),
+                        stack_slot: Some(i),
+                        ..pick
+                    });
+                }
+            }
+            out[start..].sort_by_key(|a| a.id);
+            out.push(Action {
+                kind: "choice",
+                mode: Some("decline"),
+                ..Default::default()
+            });
+        }
+        "wave" => out.extend([true, false].map(|yes| Action {
+            kind: "choice",
+            answer: Some(yes),
+            ..Default::default()
+        })),
+        _ => return false,
+    }
+    true
+}
+
+pub(super) fn resolve(g: &mut Game, site: Site, a: Action) -> Result<(), &'static str> {
+    if card(g.servers.get(site).unwrap().id).id == "bloop" {
+        let target = a.site.ok_or("Missing harmonic derez target")?;
+        g.phase = Phase::ApproachIce;
+        g.servers.rez_offer = None;
+        let fee = quote(g, site, g.servers.get(site).unwrap())
+            .and_then(|a| a.credit_cost)
+            .ok_or("Missing Bloop rez cost")?;
+        g.credits[0] -= fee;
+        let p = g.servers.get_mut(target).unwrap();
+        p.rezzed = false;
+        p.seen = true;
+        crate::rig::hosts::saci(g, target);
+        return finish_rez(g, site, true);
+    }
+    if a.answer == Some(true) {
+        g.servers.wave_search = true;
+        return Ok(());
+    }
+    if std::mem::take(&mut g.servers.wave_search) {
+        if let Some(index) = a.stack_slot {
+            if card(g.identities[0]).id == "hyoubu_institute_absolute_clarity" {
+                return Err("Unsupported Wave reveal reaction");
+            }
+            g.deal.corp.hand.push(g.deal.corp.deck.remove(index));
+        }
+        if let Some(samples) = &mut g.samples {
+            samples.extend((2..=g.deal.corp.deck.len()).rev());
+        }
+        g.deal.shuffle(true);
+    }
+    g.servers.rez_offer = None;
+    g.phase = Phase::ApproachIce;
+    Ok(())
+}

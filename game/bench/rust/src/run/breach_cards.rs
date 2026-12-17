@@ -7,7 +7,7 @@ fn ambush(g: &mut Game, n: usize, core: bool) -> Result<(), &'static str> {
     crate::encounter::take(g, n, core, Side::Corp, crate::encounter::Resume::Ambush).map(|_| ())
 }
 
-pub(super) fn on_access(g: &mut Game, id: CardId) -> Result<(), &'static str> {
+pub(crate) fn on_access(g: &mut Game, id: CardId) -> Result<(), &'static str> {
     let r = g.run.as_ref().unwrap();
     let root = r.root.then(|| {
         g.servers

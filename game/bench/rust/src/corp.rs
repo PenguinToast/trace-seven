@@ -74,6 +74,7 @@ pub(crate) fn option(g: &Game, site: Site, p: &Installed) -> Option<Action> {
             "hype_machine" if g.servers.agenda_turn == Some(g.serial) => 0,
             _ => c.cost.unwrap_or(0),
         };
+        let fee = (fee - roots::vovo_discount(g, site.0, false)).max(0);
         if p.rezzed
             || (fee > g.credits[0]
                 && (c.kind != Kind::Asset || fee - g.credits[0] > roots::grid_funds(g, site.0)))
@@ -393,6 +394,9 @@ fn decline_rez() -> Action {
 }
 
 pub fn agenda_options(g: &Game, out: &mut Vec<Action>) {
+    if g.servers.rez_offer.is_some() {
+        return crate::approach::rez_options(g, out);
+    }
     let Some(id) = g.servers.agenda_id() else {
         return;
     };
@@ -505,7 +509,7 @@ pub fn resolve_agenda(g: &mut Game, a: Action) -> Result<(), &'static str> {
             return Err("Invalid agenda trash decision");
         }
         if let Some(i) = a.rig {
-            crate::rig::trash_source(g, i);
+            roots::corp_trash(g, i)?;
         }
     } else if matches!(name, "superconducting_hub" | "post_truth_dividend") {
         let answer = a.answer.ok_or("Missing draw decision")?;
@@ -520,6 +524,8 @@ pub fn resolve_agenda(g: &mut Game, a: Action) -> Result<(), &'static str> {
             g.phase = Phase::Finished;
             return Ok(());
         }
+    } else if name == "send_a_message" && g.servers.rez_offer.is_some() {
+        crate::approach::rez_choice(g, a)?;
     } else if a != decline_rez() {
         let site = a.site.ok_or("No free rez target")?;
         let q = g.servers.get(site).ok_or("Unknown free rez target")?;
@@ -529,6 +535,9 @@ pub fn resolve_agenda(g: &mut Game, a: Action) -> Result<(), &'static str> {
         crate::servers::check_ice_rez(g, q.id)?;
         g.servers.get_mut(site).unwrap().rezzed = true;
         crate::servers::after_ice_rez(g, site)?;
+        if g.servers.rez_offer.is_some() {
+            return Ok(());
+        }
     }
     g.servers.agenda = None;
     g.phase = resume;

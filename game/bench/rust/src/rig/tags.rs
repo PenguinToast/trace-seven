@@ -173,7 +173,7 @@ pub(crate) fn pay_trash(g: &mut Game, i: usize) -> Result<(), &'static str> {
     g.credits[0] -= 2;
     g.clicks[0] -= 1;
     if n == 0 {
-        super::trash_source(g, i)
+        crate::servers::roots::corp_trash(g, i)?;
     } else {
         g.rig.tag = Some(Pending::Trash(i, n));
         g.phase = Phase::RigChoice;
@@ -343,7 +343,7 @@ impl Pending {
                 if n > 1 {
                     g.rig.tag = Some(Self::Trash(i, n - 1));
                 } else {
-                    super::trash_source(g, i);
+                    crate::servers::roots::corp_trash(g, i)?;
                     g.phase = Phase::Response;
                 }
             }

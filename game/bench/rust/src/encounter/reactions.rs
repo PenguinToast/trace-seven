@@ -25,6 +25,7 @@ pub(crate) enum Resume {
     Audrey(Phase),
     Shelter,
     Carnivore(usize),
+    Eye,
     Abaasy,
     Moshing,
     Price,
@@ -83,7 +84,8 @@ impl Reaction {
             | Resume::Ambush
             | Resume::Bangun
             | Resume::Phat(_, _)
-            | Resume::Carnivore(_) => "breach",
+            | Resume::Carnivore(_)
+            | Resume::Eye => "breach",
             Resume::Audrey(phase) => phase.name(),
             _ => unreachable!(),
         }
@@ -134,8 +136,7 @@ impl Reaction {
                 if !odd {
                     return super::resolve(g);
                 }
-                super::complete_fire(g);
-                crate::run::finish(g);
+                return crate::rig::Stop::Fire.attempt(g);
             }
             Resume::CorpTurn => {
                 g.phase = Phase::Start;
@@ -163,6 +164,7 @@ impl Reaction {
             Resume::Audrey(_) => return crate::rig::audrey_paid(g),
             Resume::Shelter => return crate::rig::resources::after_mill(g),
             Resume::Carnivore(slot) => return crate::run::finish_carnivore(g, slot),
+            Resume::Eye => return crate::run::finish_eye(g),
             Resume::Abaasy => {
                 g.deal.draw(false, 1)?;
                 g.phase = Phase::EncounterIce;
@@ -227,6 +229,9 @@ pub(crate) fn take(
     }
     if g.damage.is_some() {
         return Err("Unsupported nested damage");
+    }
+    if !core && crate::servers::roots::active(g, None, "prana_condenser") {
+        return Err("Unsupported Prana Condenser prevention");
     }
     let prevent = g
         .run
@@ -296,6 +301,9 @@ fn suffer(
         g.discard[1].push(id);
     }
     let mut waiting = trash_triggers(g, start);
+    if source == Side::Corp {
+        crate::servers::roots::damage_trash(g, start, !waiting.is_empty())?;
+    }
     // Capture the cost before any reaction can move the lost card. A fully
     // prevented Diviner hit retains the initial false value.
     let resume = if matches!(resume, Resume::Diviner(_)) {

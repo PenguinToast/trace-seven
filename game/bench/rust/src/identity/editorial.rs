@@ -8,6 +8,7 @@ use crate::servers::{self, Site};
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Resume {
     Nihilo(Site),
+    Borehole(Site),
     Score(Phase),
     Steal(CardId),
     Liability(Site),
@@ -131,6 +132,7 @@ impl Pending {
         g.identity.editorial = None;
         match self.resume {
             Resume::Nihilo(site) => servers::roots::turn::after_publicity(g, site),
+            Resume::Borehole(site) => servers::roots::turn::after_borehole(g, site),
             Resume::Score(phase) => {
                 g.phase = phase;
                 super::after_score(g)

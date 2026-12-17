@@ -96,7 +96,7 @@ fn phase(key: &str) -> i16 {
 /// the timing point where that choice interrupted it. Shared with the oracle
 /// verifier so the projected timing it checks is the one a policy observes.
 pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
-    if run.other_root.is_some() {
+    if run.other_root.is_some() || g.effect.aside_access {
         return "success";
     }
     match g.phase {
@@ -110,7 +110,7 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         Phase::IceRez if run.pass_click.is_some() => "movement",
         Phase::IceRez => g.servers.mic.map_or("approach-ice", |p| p.name()),
         Phase::ApproachIce if crate::approach::vacant(g) => "movement",
-        _ if g.servers.rez_offer.is_some() => "approach-ice",
+        _ if g.servers.rez_offer.is_some() && g.phase != Phase::Agenda => "approach-ice",
         Phase::BreakerFunding => match crate::breakers::funding_phase(g) {
             Phase::ApproachIce if crate::approach::vacant(g) => "movement",
             phase => phase.name(),
@@ -237,6 +237,7 @@ impl Encoder {
         let mut heap = 0;
         let mut score_row = [0; 2];
         let mut other = 0;
+        let mut corp_other = 0;
         self.servers.clear();
         self.choices.clear();
         let board = &mut self.board;
@@ -287,6 +288,8 @@ impl Encoder {
             board.extend(g.scored[i].iter().map(|&id| face(Some(id), 9 + j)));
             if i == 1 {
                 other = board.len() as i16 + 1
+            } else {
+                corp_other = board.len() as i16 + 1
             }
             for id in crate::run::other_cards(g, s)
                 .chain(
@@ -400,6 +403,14 @@ impl Encoder {
                     row[9] = p.power as i16;
                     row[10] = p.extra.virus.unwrap_or(0) as i16;
                     row[21] = slot as i16 + 1;
+                    if p.rezzed
+                        && p.extra.lycian_types != 0
+                        && current_ice(g) == Some((s.id, true, k))
+                    {
+                        for i in 0..3 {
+                            row[23 + i] |= ((p.extra.lycian_types >> i) & 1) as i16;
+                        }
+                    }
                     if zone == 15
                         && public
                         && let Some(e) = g.run.as_ref().and_then(|r| r.encounter.as_ref())
@@ -533,6 +544,8 @@ impl Encoder {
                 self.rig_rows[i] + a.rig_hosted.map_or(0, |j| 1 + j as i16)
             } else if let Some(i) = a.other {
                 other + i as i16
+            } else if let Some(i) = a.corp_other {
+                corp_other + i as i16
             } else if let Some(i) = a.archives {
                 discard + i as i16
             } else if let Some(i) = a.heap {

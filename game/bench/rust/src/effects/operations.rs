@@ -29,6 +29,8 @@ pub(super) fn supported(name: &str) -> bool {
         || matches!(
             name,
             "nonequivalent_exchange"
+                | "bring_them_home"
+                | "greasing_the_palm"
                 | "caveat_emptor"
                 | "mindscaping"
                 | "corporate_hospitality"
@@ -114,8 +116,48 @@ pub(super) fn shuffle(g: &mut Game) {
     g.deal.shuffle(true);
 }
 
+fn return_grip(g: &mut Game, count: usize) {
+    let mut returned = Vec::new();
+    for _ in 0..count.min(g.deal.runner.hand.len()) {
+        let n = g.deal.runner.hand.len();
+        if let Some(tape) = &mut g.samples {
+            tape.push(n);
+        }
+        let i = g.deal.chance.random(n);
+        returned.push(g.deal.runner.hand.remove(i));
+    }
+    if returned.len() == 2 {
+        if let Some(tape) = &mut g.samples {
+            tape.push(2);
+        }
+        if g.deal.chance.random(2) != 0 {
+            returned.reverse();
+        }
+    }
+    for id in returned {
+        g.deal.runner.deck.insert(0, id);
+    }
+}
+
 pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
     match name {
+        "bring_them_home" => {
+            return_grip(g, 2);
+            if !g.deal.runner.hand.is_empty() && threat(g) && g.credits[0] >= 2 {
+                g.effect.mode = Some("bonus");
+                return Ok(());
+            }
+        }
+        "greasing_the_palm" => {
+            if card(g.identities[0]).id == "the_zwicky_group_invisible_hands" {
+                return Err("Unsupported Zwicky operation credit reaction");
+            }
+            g.credits[0] += 5;
+            g.modes_left = 1;
+            if can_install(g) {
+                return Ok(());
+            }
+        }
         "caveat_emptor" => {
             if card(g.identities[0]).id == "the_zwicky_group_invisible_hands" {
                 return Err("Unsupported Zwicky operation credit reaction");
@@ -360,6 +402,7 @@ pub(crate) fn after_corp_install(g: &mut Game) -> Result<(), &'static str> {
         && !matches!(
             name,
             "top_down_solutions"
+                | "greasing_the_palm"
                 | "key_performance_indicators"
                 | "digital_rights_management"
                 | "active_policing"
@@ -376,6 +419,13 @@ pub(crate) fn after_corp_install(g: &mut Game) -> Result<(), &'static str> {
     }
     if single {
         return installs::installed(g, name);
+    }
+    if name == "greasing_the_palm" && g.tags > 0 {
+        g.effect.site = Some(installs::latest(g)?);
+        g.effect.hand = None;
+        g.effect.mode = Some("bonus");
+        g.phase = Phase::Effect;
+        return Ok(());
     }
     g.effect.hand = None;
     if g.resolving
@@ -525,6 +575,7 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
             out.extend(g.servers.iter().map(|s| choice(s.id, Some("targetServer"))))
         }
         "measured_response" | "active_policing" | "sudden_commandment" | "oppo_research"
+        | "bring_them_home" | "greasing_the_palm"
             if name == "measured_response" || g.effect.mode == Some("bonus") =>
         {
             out.extend([true, false].map(|answer| Action {
@@ -649,7 +700,7 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
             }
             Some(mode) => business_targets(g, mode, out),
         },
-        "top_down_solutions" | "active_policing" => {
+        "top_down_solutions" | "active_policing" | "greasing_the_palm" => {
             if let Some(slot) = g.effect.hand {
                 servers::quotes(
                     g,
@@ -895,7 +946,27 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             }
             return after_search(g);
         }
-        "top_down_solutions" | "digital_rights_management" | "active_policing" => {
+        "bring_them_home" => {
+            if a.answer == Some(true) {
+                g.credits[0] -= 2;
+                return_grip(g, 1);
+                shuffle_stack(g);
+            }
+        }
+        "greasing_the_palm" if g.effect.mode == Some("bonus") => {
+            if a.answer == Some(true) {
+                remove_tags(g, 1)?;
+                let site = g.effect.site.unwrap();
+                g.servers
+                    .get_mut(site)
+                    .ok_or("Missing Greasing the Palm target")?
+                    .advancement += 1;
+            }
+        }
+        "top_down_solutions"
+        | "digital_rights_management"
+        | "active_policing"
+        | "greasing_the_palm" => {
             if let Some(slot) = g.effect.hand {
                 servers::install(
                     g,
@@ -1061,7 +1132,8 @@ fn reanimate(g: &mut Game, discount: i16) -> Result<(), &'static str> {
     });
     // The install always stands. If the remaining discount cannot cover
     // the rez, the printed ability reveals only the new copy instead.
-    let Some(cost) = servers::ice_fee(g, id, discount - 10) else {
+    let vovo = servers::roots::vovo_discount(g, g.servers.sites[s].id, true);
+    let Some(cost) = servers::ice_fee(g, id, discount - 10 - vovo) else {
         if card(g.identities[0]).id == "hyoubu_institute_absolute_clarity" {
             return Err("Unsupported Hyoubu reveal on reanimation");
         }

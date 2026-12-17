@@ -2,7 +2,9 @@
 //! end-of-run cleanup as basic runs. Choices here own the event only.
 use super::*;
 use crate::rig;
+mod run_choices;
 mod selection;
+pub(crate) use run_choices::finish_aside;
 
 const INSTALL: &str = "install-at-a-1-credit-discount";
 const DRAW: &str = "draw-2-cards";
@@ -13,6 +15,8 @@ pub(super) fn supported(name: &str) -> bool {
     matches!(
         name,
         "lie_low"
+            | "ashen_epilogue"
+            | "kompromat"
             | "burner"
             | "harmony_ar_therapy"
             | "meeting_of_minds"
@@ -64,7 +68,12 @@ pub(super) fn choice_event(g: &Game, name: &str) -> bool {
         || (g.run.is_some()
             && matches!(
                 name,
-                "bahia_bands" | "katorga_breakout" | "illumination" | "pinhole_threading"
+                "bahia_bands"
+                    | "katorga_breakout"
+                    | "illumination"
+                    | "pinhole_threading"
+                    | "khusyuk"
+                    | "into_the_depths"
             ))
 }
 
@@ -81,6 +90,19 @@ fn auto_run(g: &mut Game, server: &'static str) -> Result<(), &'static str> {
 
 pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
     match name {
+        "ashen_epilogue" => {
+            let piles = &mut g.deal.runner;
+            let mut moved = std::mem::take(&mut piles.hand);
+            moved.append(&mut g.discard[1]);
+            moved.reverse();
+            moved.append(&mut piles.deck);
+            piles.deck = moved;
+            shuffle_stack(g);
+            let n = g.deal.runner.deck.len().min(5);
+            g.servers.removed.extend(g.deal.runner.deck.drain(..n));
+            g.deal.draw(false, 5)?;
+            finish(g);
+        }
         "in_the_groove" => {
             g.delayed.groove = g.resolving;
             finish(g)
@@ -96,6 +118,14 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
         }
         "joy_ride" | "khusyuk" | "illumination" => return auto_run(g, "rd"),
         "chastushka" | "burner" => return auto_run(g, "hq"),
+        "kompromat"
+            if !g
+                .servers
+                .iter()
+                .any(|s| !s.ice.is_empty() && crate::servers::roots::can_run(g, s.id)) =>
+        {
+            finish(g)
+        }
         "blueberry_diesel" if g.deal.runner.deck.is_empty() => finish(g),
         "reprise"
             if g.servers
@@ -242,7 +272,9 @@ pub(crate) fn success_prompt(g: &mut Game) -> Result<(), &'static str> {
     if name == "katorga_breakout" && g.discard[1].is_empty() {
         return Ok(());
     }
-    if name == "illumination" {
+    if name == "into_the_depths" {
+        g.modes_left = g.run.as_ref().unwrap().passed_ice.min(3);
+    } else if name == "illumination" {
         let mut targets = vec![];
         installs(g, name, &mut targets);
         if targets.is_empty() {
@@ -271,7 +303,10 @@ pub(crate) fn before_breach(g: &mut Game) -> Result<bool, &'static str> {
             selection::burner(g);
             return Ok(true);
         }
-        Some("khusyuk") => return Err("Unsupported Khusyuk set-aside access"),
+        Some("khusyuk") if g.run.as_ref().unwrap().server == "rd" => {
+            g.phase = Phase::Effect;
+            return Ok(true);
+        }
         Some("privileged_access") if g.run.as_ref().unwrap().server == "archives" => {
             if crate::rig::tags::privileged(g)? {
                 return Ok(true);
@@ -315,6 +350,8 @@ pub(crate) fn after_scrounge(g: &mut Game) {
 
 pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
     match name {
+        "khusyuk" => run_choices::costs(g, out),
+        "into_the_depths" => run_choices::modes(g, out),
         "scrounge" if g.effect.mode == Some("bottom") => {
             for (i, &id) in g.discard[1].iter().enumerate() {
                 if card(id).kind == Kind::Program {
@@ -562,6 +599,8 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             crate::run::finish(g);
             return Ok(());
         }
+        "khusyuk" => return run_choices::aside(g, a),
+        "into_the_depths" => return run_choices::depths(g, a),
         "burner" => return selection::place(g, a),
         "blueberry_diesel" => {
             if let Some(i) = a.stack_slot {
