@@ -294,6 +294,11 @@ pub(crate) fn ask_reality(g: &mut Game) {
 }
 
 pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
+    if let Some(resume) = g.servers.drago.take() {
+        g.side = Side::Corp;
+        g.phase = resume;
+        return Ok(());
+    }
     if g.rig.eru_cost {
         return crate::rig::replacement::launch(g);
     }
@@ -521,11 +526,12 @@ pub fn activate(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub fn run_cost(g: &Game, server: &str) -> i16 {
-    let cold_site = i16::from(crate::servers::roots::run_clicks(g, server));
+    let upgrades = i16::from(crate::servers::roots::run_clicks(g, server))
+        + crate::servers::roots::reduced_service(g, server);
     if corp(g) != EARTH {
-        return cold_site;
+        return upgrades;
     }
-    cold_site
+    upgrades
         + if g.identity.flipped {
             if server.starts_with("remote") { 6 } else { 0 }
         } else {

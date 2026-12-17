@@ -3,6 +3,7 @@ use crate::catalog::{Side, card};
 use crate::game::{Action, Game, Phase};
 use crate::servers::{Installed, Site};
 use serde_json::Value;
+pub(crate) mod harmonic;
 pub(crate) mod sacrifice;
 pub(crate) use sacrifice::AfterTrash;
 
@@ -37,6 +38,12 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
     }
     match name {
         "envelopment" => p.power = 4,
+        "trebuchet" => {
+            if crate::identity::editorial::available(g) {
+                return Err("Unsupported Trebuchet publicity prevention");
+            }
+            g.bad_pub += 1;
+        }
         // Send a Message explicitly waives all costs, including liability.
         "piranhas" | "valentao" if !matches!(g.phase, Phase::ApproachIce | Phase::Agenda) => {
             if crate::identity::editorial::available(g) {
@@ -68,11 +75,33 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
         }
         _ => {}
     }
+    if name == "lycian_multi_munition" {
+        if !matches!(g.phase, Phase::ApproachIce | Phase::Agenda) {
+            return Err("Unsupported nested Lycian subtype prompt");
+        }
+        g.servers.get_mut(site).unwrap().extra.lycian_types = 0;
+        g.servers.rez_offer = Some(site);
+        if g.phase == Phase::ApproachIce {
+            g.phase = Phase::IceRez;
+        }
+        return Ok(());
+    }
     if !g.run.as_ref().is_some_and(|r| r.server == site.0) {
         return Ok(());
     }
     match name {
         "flyswatter" => crate::rig::purge(g),
+        "wave" => {
+            if g.phase != Phase::ApproachIce
+                || crate::servers::roots::active(g, None, "working_prototype")
+                || crate::servers::roots::active(g, None, "cybersand_harvester")
+            {
+                return Err("Unsupported simultaneous Wave rez");
+            }
+            g.servers.rez_offer = Some(site);
+            g.phase = Phase::IceRez;
+        }
+        "pulse" => g.clicks[1] = g.clicks[1].saturating_sub(1),
         "bumi_1_0" if !trojans(g).is_empty() => {
             if g.phase != Phase::ApproachIce
                 || crate::servers::roots::active(g, None, "working_prototype")
@@ -100,7 +129,14 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
             return Err("Unsupported Ablative Barrier install");
         }
         "klevetnik" if g.rig.has_kind(crate::catalog::Kind::Resource) => {
-            return Err("Unsupported Klevetnik resource suppression");
+            if g.phase != Phase::ApproachIce
+                || crate::servers::roots::active(g, None, "cybersand_harvester")
+                || crate::servers::roots::active(g, None, "working_prototype")
+            {
+                return Err("Unsupported simultaneous Klevetnik rez triggers");
+            }
+            g.servers.rez_offer = Some(site);
+            g.phase = Phase::IceRez;
         }
         "unsmiling_tsarevna" => {
             if g.phase != Phase::ApproachIce {
@@ -175,6 +211,19 @@ pub(crate) fn rez_options(g: &Game, out: &mut Vec<Action>) {
         return;
     }
     let site = g.servers.rez_offer.unwrap();
+    if harmonic::options(g, &card(g.servers.get(site).unwrap().id).id, out) {
+        return;
+    }
+    if card(g.servers.get(site).unwrap().id).id == "lycian_multi_munition" {
+        // Manual order uses all nonempty subsets of barrier, sentry,
+        // code gate. Internally the two latter flags are reversed.
+        out.extend([1, 4, 5, 2, 3, 6, 7].map(|mask| Action {
+            kind: "choice",
+            ice_type: Some(mask),
+            ..Default::default()
+        }));
+        return;
+    }
     if liability(g, site) {
         out.extend([true, false].map(|publicity| Action {
             kind: "choice",
@@ -188,6 +237,24 @@ pub(crate) fn rez_options(g: &Game, out: &mut Vec<Action>) {
         "stavka" | "hakarl_1_0"
     ) {
         sacrifice::options(g, site, out);
+        return;
+    }
+    if card(g.servers.get(site).unwrap().id).id == "klevetnik" {
+        for (i, p) in g.rig.pieces.iter().enumerate() {
+            if card(p.id).kind == crate::catalog::Kind::Resource {
+                out.push(Action {
+                    kind: "select",
+                    rig: Some(i),
+                    id: Some(p.id),
+                    ..Default::default()
+                });
+            }
+        }
+        out.push(Action {
+            kind: "choice",
+            mode: Some("decline"),
+            ..Default::default()
+        });
         return;
     }
     if card(g.servers.get(g.servers.rez_offer.unwrap()).unwrap().id).id == "bumi_1_0" {
@@ -257,11 +324,23 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
             g.phase = resume;
             g.side = Side::Corp;
         } else {
-            crate::run::finish(g);
+            return crate::rig::Stop::Window(resume, Side::Corp).attempt(g);
         }
         return Ok(());
     }
     let site = g.servers.rez_offer.unwrap();
+    if matches!(
+        card(g.servers.get(site).unwrap().id).id.as_str(),
+        "wave" | "bloop"
+    ) {
+        return harmonic::resolve(g, site, a);
+    }
+    if let Some(mask) = a.ice_type {
+        g.servers.get_mut(site).unwrap().extra.lycian_types = mask;
+        g.servers.rez_offer = None;
+        g.phase = Phase::ApproachIce;
+        return Ok(());
+    }
     if liability(g, site) {
         g.servers.rez_offer = None;
         g.phase = Phase::ApproachIce;
@@ -279,9 +358,13 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         g.phase = Phase::ApproachIce;
         return sacrifice::choose(g, site, a);
     }
-    if card(g.servers.get(g.servers.rez_offer.unwrap()).unwrap().id).id == "bumi_1_0" {
+    if card(g.servers.get(site).unwrap().id).id == "klevetnik" {
         if let Some(i) = a.rig {
-            crate::rig::trash_source(g, i);
+            crate::rig::mute(g, i)?;
+        }
+    } else if card(g.servers.get(site).unwrap().id).id == "bumi_1_0" {
+        if let Some(i) = a.rig {
+            crate::servers::roots::corp_trash(g, i)?;
         }
     } else if a.answer == Some(true) {
         g.credits[1] += 2;
@@ -362,6 +445,9 @@ pub fn start(g: &mut Game) {
     g.phase = if g.run.as_ref().unwrap().position == 0 {
         Phase::Movement
     } else {
+        if crate::servers::roots::active(g, Some(g.run.as_ref().unwrap().server), "mitra_aman") {
+            g.run.as_mut().unwrap().interrupt = Some("Unsupported Mitra Aman swap");
+        }
         Phase::ApproachIce
     };
 }
@@ -412,7 +498,8 @@ pub(crate) fn quote(g: &Game, site: Site, p: &Installed) -> Option<Action> {
         return None;
     }
     let extra = g.resolving.is_some_and(|id| card(id).id == "tread_lightly");
-    let fee = crate::servers::ice_fee(g, p.id, if extra { 3 } else { 0 })?;
+    let discount = crate::servers::roots::vovo_discount(g, site.0, true);
+    let fee = crate::servers::ice_fee(g, p.id, (if extra { 3 } else { 0 }) - discount)?;
     Some(Action {
         kind: "rez",
         id: Some(p.id),
@@ -490,7 +577,7 @@ pub fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
             return Err("Unsupported Mahkota rez funding");
         }
         g.passed = false;
-        if liability(g, site) && g.tags > 0 {
+        if liability(g, site) && g.tags > 0 || card(action.id.unwrap()).id == "bloop" {
             g.phase = Phase::IceRez;
             g.servers.rez_offer = Some(site);
             return Ok(());
@@ -509,6 +596,9 @@ pub fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
         g.side = g.side.other();
         return Ok(());
     }
+    if crate::run::finish_if_vanished(g) {
+        return Ok(());
+    }
     if g.phase == Phase::ApproachIce {
         let site = location(g).ok_or("Missing ice position")?;
         // An M.I.C. trashed during approach leaves the current position
@@ -516,12 +606,7 @@ pub fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
         if g.servers.get(site).is_none() {
             g.side = Side::Runner;
             g.passed = false;
-            if g.servers.iter().any(|s| s.id == site.0) {
-                g.phase = Phase::Movement;
-            } else {
-                // A vanished remote ends the run after the priority window.
-                crate::run::finish(g);
-            }
+            g.phase = Phase::Movement;
             return Ok(());
         }
         if g.servers.get(site).unwrap().rezzed {
@@ -603,6 +688,61 @@ mod tests {
         pass(&mut g);
         pass(&mut g);
         g
+    }
+
+    #[test]
+    fn bloop_pays_before_rez_so_the_derezzed_echo_gains_no_counter() {
+        let mut g = approach(false);
+        let site = ("rd", true, 1);
+        *g.servers.get_mut(site).unwrap() = installed("bloop");
+        let mut echo = installed("echo");
+        echo.rezzed = true;
+        echo.power = 1;
+        g.servers.sites[2].ice[0] = echo;
+        pass(&mut g);
+        let rez = menu(&g)
+            .into_iter()
+            .find(|a| a.kind == "rez" && a.site == Some(site))
+            .unwrap();
+        g.apply(rez).unwrap();
+        assert_eq!(g.credits[0], 6);
+        assert_eq!(menu(&g).len(), 1);
+        g.apply(menu(&g)[0]).unwrap();
+        assert_eq!(g.credits[0], 6 - rez.credit_cost.unwrap());
+        assert!(g.servers.get(site).unwrap().rezzed);
+        assert!(!g.servers.sites[2].ice[0].rezzed);
+        assert_eq!(g.servers.sites[2].ice[0].power, 1);
+    }
+
+    #[test]
+    fn lycian_types_apply_to_matching_rows_until_the_end_of_the_turn() {
+        let mut g = approach(false);
+        let site = ("rd", true, 1);
+        *g.servers.get_mut(site).unwrap() = installed("lycian_multi_munition");
+        pass(&mut g);
+        let rez = menu(&g)
+            .into_iter()
+            .find(|a| a.kind == "rez" && a.site == Some(site))
+            .unwrap();
+        g.apply(rez).unwrap();
+        let choices = menu(&g);
+        assert_eq!(choices.len(), 7);
+        // Barrier + code gate, leaving the sentry arrow inert.
+        g.apply(choices[4]).unwrap();
+        let clicks = g.clicks[1];
+        let credits = g.credits;
+        for _ in 0..4 {
+            pass(&mut g);
+        }
+        assert!(g.run.is_none());
+        assert_eq!(g.clicks[1], clicks - 1);
+        assert_eq!(g.credits, [credits[0] + 1, credits[1] - 1]);
+        assert_eq!(g.rig.pieces.len(), 1);
+        assert!(g.servers.get(site).unwrap().rezzed);
+        g.finish_turn();
+        let p = g.servers.get(site).unwrap();
+        assert!(!p.rezzed && p.seen);
+        assert_eq!(p.extra.lycian_types, 0);
     }
 
     #[test]

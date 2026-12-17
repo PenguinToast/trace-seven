@@ -13,7 +13,7 @@ impl Arrow {
         Some(match (name, row) {
             (
                 "palisade" | "ping" | "reverb" | "kessleroid" | "flyswatter" | "tatu_bola"
-                | "hafrun",
+                | "hafrun" | "descent",
                 _,
             )
             | ("mestnichestvo" | "capacitor" | "hagen" | "ivik" | "akhet", 1)

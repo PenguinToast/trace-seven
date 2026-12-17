@@ -271,6 +271,9 @@ pub(super) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
 }
 
 pub(crate) fn focus(g: &Game) -> Value {
+    if g.servers.rez_offer.is_some() {
+        return crate::approach::rez_focus(g);
+    }
     if matches!(g.identity.agendas.phat, Some(Order::Choose(_))) {
         return Value::Null;
     }

@@ -8,9 +8,12 @@ use serde_json::{Value, json};
 
 pub(crate) mod humanoid;
 pub(crate) mod rewards;
+mod utility;
+pub(crate) use utility::{corp_trash, damage_trash, reduced_service, vovo_discount};
 
 #[derive(Clone, Copy, Debug)]
 enum Step {
+    Utility(utility::Choice),
     SwapIce,
     Humanoid(humanoid::Choice),
     Mercia,
@@ -47,6 +50,14 @@ pub(crate) struct Prompt {
 
 impl Prompt {
     pub fn focus(self, g: &Game) -> Value {
+        if let Step::Utility(utility::Choice::Destination(hand)) = self.step {
+            let id = g.deal.corp.hand[hand];
+            let mut face = json!({"id":card(id).id});
+            if let Some(n) = super::requirement(g, id) {
+                face["advancement"] = json!(n);
+            }
+            return face;
+        }
         if matches!(self.step, Step::MerciaSite(_)) {
             return json!({"id":card(self.id).id});
         }
@@ -213,7 +224,16 @@ fn draw(g: &mut Game, n: usize) {
     }
 }
 
-pub(crate) fn rez(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static str> {
+pub(crate) fn rez(g: &mut Game, site: Site, fee: i16) -> Result<(), &'static str> {
+    let id = g.servers.get(site).unwrap().id;
+    let c = card(id);
+    if c.id == "plutus" {
+        return utility::plutus(g, site);
+    }
+    reveal(g, site, fee)
+}
+
+fn reveal(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static str> {
     let id = g.servers.get(site).unwrap().id;
     let c = card(id);
     if c.kind == Kind::Asset && fee > 0 && grid_funds(g, site.0) > 0 {
@@ -225,7 +245,8 @@ pub(crate) fn rez(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static
         None
     };
     if let Some(old) = previous {
-        if g.run.as_ref().is_some_and(|r| r.server == old.0)
+        if g.phase.window().is_none()
+            && g.run.as_ref().is_some_and(|r| r.server == old.0)
             && old.0.starts_with("remote")
             && g.servers
                 .iter()
@@ -251,6 +272,22 @@ pub(crate) fn rez(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static
         // Ambushes still go through supported_access. A paid ability,
         // turn-start effect or other prompt is checked at its own timing.
         "urtica_cipher"
+        | "drago_ivanov"
+        | "mr_hendrik"
+        | "mitra_aman"
+        | "nanisivik_grid"
+        | "nanoetching_matrix"
+        | "plutus"
+        | "prana_condenser"
+        | "public_health_portal"
+        | "reduced_service"
+        | "roughneck_repair_squad"
+        | "storgotic_resonator"
+        | "superdeep_borehole"
+        | "ubiquitous_vig"
+        | "vaporframe_fabricator"
+        | "vera_ivanovna_shuyskaya"
+        | "vovo_ozetti"
         | "ganked"
         | "flagship"
         | "front_company"
@@ -339,7 +376,9 @@ pub(crate) fn rez(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static
         "perfect_recall" | "dr_vientiane_keeling" => {
             p.power.checked_add(1).ok_or("Too many power counters")?
         }
-        "cold_site_server" => p.power,
+        "cold_site_server" | "storgotic_resonator" | "prana_condenser" | "reduced_service" => {
+            p.power
+        }
         _ => 0,
     };
     if c.id == "trieste_model_bioroids" {
@@ -349,6 +388,18 @@ pub(crate) fn rez(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static
         g.servers.holo_used = None;
     }
     g.credits[0] -= fee;
+    if c.id == "superdeep_borehole" {
+        if order_rez(g, site)? {
+            return Ok(());
+        }
+        utility::borehole(g, site)?;
+    }
+    if c.id == "reduced_service" {
+        if active(g, None, "working_prototype") {
+            return Err("Unsupported Reduced Service rez ordering");
+        }
+        utility::ask(g, site, utility::Choice::Buy, g.phase);
+    }
     if c.id == "trieste_model_bioroids" && trieste_targets(g).next().is_some() {
         if active(g, None, "working_prototype") {
             return Err("Unsupported Trieste rez ordering");
@@ -384,6 +435,13 @@ pub(crate) fn click(g: &Game, site: Site, p: &Installed) -> bool {
     match card(p.id).id.as_str() {
         "ezam" => g.servers.ice_count() > 1,
         "regolith_mining_license" => p.credit > 0,
+        "storgotic_resonator" => p.power > 0,
+        "prana_condenser" => g.clicks[0] >= 2,
+        "roughneck_repair_squad" => g.clicks[0] >= 3,
+        "nanoetching_matrix" => p.extra.click_used != Some(g.serial),
+        "vaporframe_fabricator" => {
+            p.extra.click_used != Some(g.serial) && utility::installable(g).next().is_some()
+        }
         "bass_ch1r180g4" => true,
         "janaina_jk_dumont_kindelan" | "cold_site_server" => true,
         "calvin_b4l3y" => !g.servers.calvin_used.contains(&(site.0, g.serial)),
@@ -396,6 +454,7 @@ pub(crate) fn click(g: &Game, site: Site, p: &Installed) -> bool {
 
 fn paid(g: &Game, site: Site, p: &Installed) -> Option<Action> {
     let enabled = match card(p.id).id.as_str() {
+        "drago_ivanov" => p.advancement >= 2 && g.active == Side::Corp,
         "moon_pool" | "spin_doctor" | "mavirus" | "cybersand_harvester" => true,
         "perfect_recall" => p.power > 0 && g.run.is_some() && !g.deal.corp.hand.is_empty(),
         "charlotte_cacador" => p.advancement > 0,
@@ -523,6 +582,16 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let name = card(id).id.as_str();
     if g.phase == Phase::Action {
         // Click quotes have already been checked by corp::apply.
+        if matches!(
+            name,
+            "nanoetching_matrix"
+                | "roughneck_repair_squad"
+                | "prana_condenser"
+                | "storgotic_resonator"
+                | "vaporframe_fabricator"
+        ) {
+            return utility::activate(g, site, name);
+        }
         if name == "cold_site_server" {
             let power = &mut g.servers.get_mut(site).unwrap().power;
             *power = power.checked_add(1).ok_or("Too many power counters")?;
@@ -595,6 +664,17 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if g.phase.window().is_none() || paid(g, site, p) != Some(a) {
         return Err("Invalid paid ability");
     }
+    if name == "drago_ivanov" {
+        let p = g.servers.get_mut(site).unwrap();
+        p.advancement -= 2;
+        p.extra.spent_advancement = true;
+        g.passed = false;
+        let resume = g.phase;
+        if crate::identity::take_tag(g)? {
+            g.servers.drago = Some(resume);
+        }
+        return Ok(());
+    }
     if name == "hype_machine" {
         g.passed = false;
         Prompt {
@@ -629,8 +709,7 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         g.side = Side::Runner;
         g.passed = false;
-        crate::run::finish(g);
-        return Ok(());
+        return crate::rig::Stop::Window(g.phase, Side::Runner).attempt(g);
     }
     let stored = p.credit;
     let step = match name {
@@ -640,14 +719,6 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
         "charlotte_cacador" | "cybersand_harvester" => Step::Recycle,
         _ => return Err("Unsupported Corp paid ability"),
     };
-    if g.run.as_ref().is_some_and(|r| r.server == site.0)
-        && site.0.starts_with("remote")
-        && g.servers
-            .iter()
-            .any(|s| s.id == site.0 && s.root.len() == 1 && s.ice.is_empty())
-    {
-        return Err("Unsupported removal of attacked remote");
-    }
     g.servers.remove_root(site, true);
     g.passed = false;
     if name == "cybersand_harvester" {
@@ -740,6 +811,9 @@ pub(super) fn tranquility(g: &mut Game, site: Site) {
 }
 
 pub(crate) fn on_agenda(g: &mut Game, server: &str, score: bool) -> Result<bool, &'static str> {
+    if active(g, None, "vera_ivanovna_shuyskaya") {
+        return Err("Unsupported Vera agenda reaction");
+    }
     if g.servers.iter().any(|s| {
         s.id == server
             && s.ice.iter().enumerate().any(|(i, p)| {
@@ -930,6 +1004,9 @@ pub(crate) fn subscription_order(g: &mut Game) -> Result<(), &'static str> {
 pub(crate) fn cayambe(g: &mut Game) -> Result<(), &'static str> {
     use crate::rig::credits::{Purpose, money};
     let server = g.run.as_ref().ok_or("Missing approach")?.server;
+    if active(g, Some(server), "nanisivik_grid") && g.archives_public.contains(&false) {
+        return Err("Unsupported Nanisivik Grid reveal");
+    }
     let Some((site, id)) = sources(g)
         .find(|(s, p)| s.0 == server && card(p.id).id == "cayambe_grid")
         .map(|(s, p)| (s, p.id))
@@ -939,8 +1016,7 @@ pub(crate) fn cayambe(g: &mut Game) -> Result<(), &'static str> {
     let s = g.servers.iter().find(|s| s.id == server).unwrap();
     let toll = 2 * s.ice.iter().filter(|p| p.advancement > 0).count() as i16;
     if money(g, Purpose::Other) < toll {
-        crate::run::finish(g);
-        return Ok(());
+        return crate::rig::Stop::Window(Phase::ApproachServer, Side::Runner).attempt(g);
     }
     Prompt {
         id,
@@ -955,6 +1031,7 @@ pub(crate) fn cayambe(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub(crate) fn success(g: &mut Game, server: &'static str) -> Result<(), &'static str> {
+    utility::central_success(g, server)?;
     if active(g, Some(server), "adrian_seis") {
         return Err("Unsupported Adrian Seis psi");
     }
@@ -1033,6 +1110,7 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
         ..Action::default()
     };
     match p.step {
+        Step::Utility(q) => return utility::choices(g, p, q, out),
         Step::SwapIce => {
             for s in g.servers.iter() {
                 for (i, q) in s.ice.iter().enumerate() {
@@ -1374,6 +1452,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return Err("Invalid root choice");
     }
     match p.step {
+        Step::Utility(q) => return utility::answer(g, p, q, a),
         Step::SwapIce => {
             g.clicks[0] -= 1;
             crate::approach::swap_ice(g, p.site.unwrap(), a.site.unwrap());
@@ -1410,6 +1489,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 },
                 false,
                 p.site,
+                false,
             );
         }
         Step::Leo => {
@@ -1418,7 +1498,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             g.identity.corp_used = Some(g.serial);
             g.side = Side::Runner;
             g.passed = false;
-            crate::run::finish(g);
+            return crate::rig::Stop::Window(g.phase, Side::Runner).attempt(g);
         }
         Step::Turn(q) => return turn::answer(g, p, q, a),
         Step::Hype => {
@@ -1440,6 +1520,8 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 crate::approach::on_rez(g, site)?;
             } else if card(p.id).id == "nihilo_agent" {
                 load_nihilo(g, site)?;
+            } else if card(p.id).id == "superdeep_borehole" {
+                utility::borehole(g, site)?;
             } else {
                 draw(g, 2);
             }
@@ -1474,7 +1556,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         Step::Cayambe(toll) => {
             p.restore(g);
             if a.answer == Some(false) {
-                crate::run::finish(g);
+                return crate::rig::Stop::Window(Phase::ApproachServer, Side::Runner).attempt(g);
             } else if toll > 0 && !crate::rig::credits::pay_toll(g, toll, None)? {
                 return Err("Unsupported split Cayambe Grid toll");
             }
@@ -1561,7 +1643,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             if matches!(p.step, Step::PayEnd) {
                 p.restore(g);
                 g.side = Side::Runner;
-                crate::run::finish(g);
+                return crate::rig::Stop::Window(g.phase, Side::Runner).attempt(g);
             } else {
                 return recycle(g, p);
             }
@@ -1624,6 +1706,162 @@ mod tests {
             .find(|a| test(a))
             .unwrap_or_else(|| panic!("{menu:?}"));
         g.apply(*action).unwrap();
+    }
+
+    #[test]
+    fn plutus_stays_facedown_until_three_distinct_slots_are_paid_in_chosen_order() {
+        let mut g = remote(&["plutus", "hedge_fund", "ping", "ballista", "ping"]);
+        let site = ("remote1", false, 0);
+        for i in [3, 0] {
+            answer(&mut g, |a| a.hand == Some(i));
+            assert!(!g.servers.get(site).unwrap().rezzed);
+            assert!(g.discard[0].is_empty());
+            assert!(!options(&g).iter().any(|a| a.hand == Some(i)));
+        }
+        answer(&mut g, |a| a.hand == Some(2));
+        assert!(g.servers.get(site).unwrap().rezzed);
+        assert_eq!(g.deal.corp.hand, [id("ping").unwrap()]);
+        assert_eq!(
+            g.discard[0],
+            ["ping", "hedge_fund", "ballista"].map(|k| id(k).unwrap())
+        );
+        assert_eq!(g.archives_public, [true; 3]);
+        assert_eq!(g.phase, Phase::Response);
+    }
+
+    #[test]
+    fn storgotic_counts_one_matching_corp_trash_batch_per_turn_even_before_rez() {
+        let mut g = remote(&["storgotic_resonator"]);
+        let site = ("remote1", false, 0);
+        g.identities[1] = id("zahya_sadeghi_versatile_smuggler").unwrap();
+        g.deal.runner.hand = vec![id("carmen").unwrap(); 5];
+        crate::encounter::runner_damage(&mut g, 1).unwrap();
+        assert_eq!(g.servers.get(site).unwrap().power, 0);
+        crate::encounter::damage(&mut g, 2).unwrap();
+        assert_eq!(g.servers.get(site).unwrap().power, 1);
+        pick(&mut g, "continue");
+        pick(&mut g, "continue");
+        pick(&mut g, "ability");
+        assert_eq!(g.deal.runner.hand.len(), 1);
+        assert_eq!(g.servers.get(site).unwrap().power, 0);
+        g.serial += 1;
+        g.servers.get_mut(site).unwrap().rezzed = false;
+        crate::encounter::damage(&mut g, 1).unwrap();
+        pick(&mut g, "rez");
+        g.deal.runner.hand.push(id("carmen").unwrap());
+        crate::encounter::damage(&mut g, 1).unwrap();
+        assert_eq!(g.servers.get(site).unwrap().power, 0);
+    }
+
+    #[test]
+    fn vovo_discount_moves_with_its_source_and_threshold_only_expands_root_coverage() {
+        let mut g = remote(&["vovo_ozetti"]);
+        assert_eq!(vovo_discount(&g, "remote1", true), 2);
+        assert_eq!(vovo_discount(&g, "remote1", false), 0);
+        g.phase = Phase::End;
+        turn::end(&mut g).unwrap();
+        answer(&mut g, |a| a.mode == Some("hq"));
+        assert_eq!(vovo_discount(&g, "remote1", true), 0);
+        assert_eq!(vovo_discount(&g, "hq", true), 2);
+        g.points[1] = 4;
+        assert_eq!(vovo_discount(&g, "hq", false), 2);
+    }
+
+    #[test]
+    fn reduced_service_charges_the_selected_server_and_loses_power_only_on_central_success() {
+        let mut g = remote(&["reduced_service"]);
+        assert_eq!(options(&g).len(), 5);
+        answer(&mut g, |a| a.contribution == Some(3));
+        assert_eq!(g.credits[0], 9);
+        assert_eq!(crate::identity::run_cost(&g, "remote1"), 6);
+        assert_eq!(crate::identity::run_cost(&g, "hq"), 0);
+        success(&mut g, "remote1").unwrap();
+        assert_eq!(crate::identity::run_cost(&g, "remote1"), 6);
+        success(&mut g, "archives").unwrap();
+        assert_eq!(crate::identity::run_cost(&g, "remote1"), 4);
+    }
+
+    #[test]
+    fn borehole_transfers_publicity_and_wins_before_the_last_mandatory_draw() {
+        let mut g = remote(&["superdeep_borehole"]);
+        let site = ("remote1", false, 0);
+        for n in 1..=6 {
+            g.phase = Phase::Start;
+            if n == 6 {
+                g.deal.corp.deck.clear();
+            }
+            turn::start(&mut g).unwrap();
+            assert_eq!(g.bad_pub, n);
+            assert_eq!(g.servers.get(site).unwrap().extra.borehole, Some(6 - n));
+            assert_eq!(g.winner, (n == 6).then_some(Side::Corp));
+        }
+        assert_eq!(g.reason, Some("superdeep_borehole"));
+    }
+
+    #[test]
+    fn hostile_architecture_can_flatline_from_its_own_trash_only_on_the_first_trash() {
+        let mut g = remote(&["hostile_architecture"]);
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.phase = Phase::Action;
+        g.clicks[1] = 4;
+        g.credits[1] = 12;
+        g.deal.runner.hand.truncate(1);
+        answer(&mut g, |a| a.kind == "run" && a.server == Some("remote1"));
+        for _ in 0..7 {
+            pick(&mut g, "continue");
+        }
+        let mut later = g.clone();
+        later.servers.installed_trash = Some(g.serial);
+        answer(&mut later, |a| a.access == Some("trash"));
+        assert!(later.winner.is_none() && later.run.is_none());
+        answer(&mut g, |a| a.access == Some("trash"));
+        assert_eq!(g.reason, Some("flatline"));
+        assert_eq!(g.discard[0], [id("hostile_architecture").unwrap()]);
+        assert_eq!(g.servers.sites.len(), 3);
+    }
+
+    #[test]
+    fn vanished_remote_waits_for_the_ability_and_both_passes_before_run_end() {
+        for (asset, window, passes) in [
+            ("spin_doctor", Phase::Initiation, 1),
+            ("moon_pool", Phase::Movement, 3),
+            ("spin_doctor", Phase::ApproachServer, 6),
+        ] {
+            let mut g = remote(&[asset]);
+            let target = g.servers.sites[3].id;
+            let hedge = id("hedge_fund").unwrap();
+            if asset == "moon_pool" {
+                g.deal.corp.hand = vec![hedge];
+            } else {
+                g.archive(hedge, true);
+            }
+            let before = g.deal.corp.deck.len();
+            g.active = Side::Runner;
+            g.side = Side::Runner;
+            g.phase = Phase::Action;
+            g.clicks[1] = 4;
+            answer(&mut g, |a| a.kind == "run" && a.server == Some(target));
+            for _ in 0..passes {
+                pick(&mut g, "continue");
+            }
+            assert_eq!((g.phase, g.side), (window, Side::Corp));
+            pick(&mut g, "ability");
+            assert_eq!(g.servers.sites.len(), 3);
+            assert_eq!(g.run.as_ref().unwrap().server, target);
+            assert_eq!(g.phase, Phase::RootChoice);
+            if asset == "moon_pool" {
+                answer(&mut g, |a| a.hand == Some(0));
+            }
+            answer(&mut g, |a| a.archives == Some(0));
+            assert_eq!(g.deal.corp.deck.len(), before + 1);
+            assert_eq!((g.phase, g.side, g.passed), (window, Side::Corp, false));
+            pick(&mut g, "continue");
+            assert_eq!((g.phase, g.side, g.passed), (window, Side::Runner, true));
+            pick(&mut g, "continue");
+            assert_eq!(g.phase, Phase::Response);
+            assert!(g.run.is_none() && !g.success);
+        }
     }
 
     #[test]

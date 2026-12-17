@@ -147,7 +147,7 @@ fn resume(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
         }
         "event_horizon" => {
             g.side = Side::Runner;
-            crate::run::finish(g);
+            return crate::rig::Stop::Nested.attempt(g);
         }
         _ => return Err("Unsupported Ob continuation"),
     }

@@ -4,6 +4,7 @@ use super::*;
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Question {
+    Descent,
     Costa,
     Holo,
     Move,
@@ -151,12 +152,43 @@ pub(crate) fn after_runner_start(g: &mut Game) {
     g.servers.turn_queue.clear();
     for s in &g.servers.sites {
         for (i, p) in s.ice.iter().enumerate() {
-            if p.rezzed && card(p.id).id == "envelopment" {
+            if p.rezzed && matches!(card(p.id).id.as_str(), "envelopment" | "descent") {
                 g.servers.turn_queue.push(Some((s.id, true, i)));
             }
         }
     }
     order_inert(g);
+}
+
+// Runner reactions resolve first on their turn. Only after the last one
+// returns may the Corp order its end-of-turn derezzes.
+pub(crate) fn after_runner_end(g: &mut Game) -> bool {
+    g.servers.turn_end = true;
+    g.servers.turn_queue.clear();
+    for s in &g.servers.sites {
+        for (i, p) in s.ice.iter().enumerate() {
+            if p.rezzed && card(p.id).id == "lycian_multi_munition" {
+                g.servers.turn_queue.push(Some((s.id, true, i)));
+            }
+        }
+    }
+    if g.servers.turn_queue.len() > 1 {
+        g.phase = Phase::CorpTrigger;
+        g.side = Side::Corp;
+        return true;
+    }
+    if let Some(Some(site)) = g.servers.turn_queue.pop() {
+        derez_lycian(g, site);
+    }
+    false
+}
+
+fn derez_lycian(g: &mut Game, site: Site) {
+    let p = g.servers.get_mut(site).unwrap();
+    p.rezzed = false;
+    p.seen = true;
+    p.extra.lycian_types = 0;
+    crate::rig::hosts::saci(g, site);
 }
 
 fn order_inert(g: &mut Game) {
@@ -186,11 +218,14 @@ fn collect(g: &mut Game, end: bool) -> Result<(), &'static str> {
         q.push(None);
     }
     for s in &g.servers.sites {
-        if !end {
-            for (i, p) in s.ice.iter().enumerate() {
-                if p.rezzed && card(p.id).id == "envelopment" {
-                    q.push(Some((s.id, true, i)));
-                }
+        for (i, p) in s.ice.iter().enumerate() {
+            if p.rezzed
+                && matches!(
+                    (end, card(p.id).id.as_str()),
+                    (false, "envelopment" | "descent") | (true, "lycian_multi_munition")
+                )
+            {
+                q.push(Some((s.id, true, i)));
             }
         }
         for (i, p) in s.root.iter().enumerate() {
@@ -199,10 +234,16 @@ fn collect(g: &mut Game, end: bool) -> Result<(), &'static str> {
             }
             let eligible = match (end, card(p.id).id.as_str()) {
                 (_, "nihilo_agent") => true,
-                (true, "phat_gioan_baotixita" | "adrian_seis" | "isaac_liberdade") => true,
+                (
+                    true,
+                    "phat_gioan_baotixita" | "adrian_seis" | "isaac_liberdade" | "vovo_ozetti",
+                ) => true,
                 (
                     false,
                     "nico_campaign"
+                    | "superdeep_borehole"
+                    | "public_health_portal"
+                    | "ubiquitous_vig"
                     | "janaina_jk_dumont_kindelan"
                     | "cold_site_server"
                     | "cayambe_grid"
@@ -229,6 +270,14 @@ fn collect(g: &mut Game, end: bool) -> Result<(), &'static str> {
                     | "federal_fundraising",
                 ) => true,
                 (false, "daily_quest") => !g.servers.last_success.contains(&(s.id, g.serial - 1)),
+                (false, "plutus")
+                    if g.discard[0].iter().enumerate().any(|(i, &id)| {
+                        !g.archives_public[i]
+                            || card(id).subtypes.iter().any(|s| s == "transaction")
+                    }) =>
+                {
+                    return Err("Unsupported Plutus operation from Archives");
+                }
                 (false, "warm_reception") => {
                     return Err("Unsupported Corp turn-start effect");
                 }
@@ -258,7 +307,12 @@ pub(crate) fn apply_trigger(g: &mut Game, a: Action) -> Result<(), &'static str>
         .ok_or("Invalid Corp trigger")?;
     let site = g.servers.turn_queue.remove(n);
     if g.active == Side::Runner {
-        order_inert(g);
+        if g.servers.turn_end {
+            derez_lycian(g, site.unwrap());
+            g.finish_turn();
+        } else {
+            order_inert(g);
+        }
         return Ok(());
     }
     fire(g, site)?;
@@ -315,6 +369,27 @@ fn spend_nihilo(g: &mut Game, site: Site) -> Result<(), &'static str> {
         trash(g, site, AfterTrash::Nihilo)?;
     }
     Ok(())
+}
+
+fn spend_borehole(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    let n = g
+        .servers
+        .get_mut(site)
+        .and_then(|p| p.extra.borehole.as_mut())
+        .ok_or("Missing Superdeep Borehole counters")?;
+    *n = n.checked_sub(1).ok_or("Empty Superdeep Borehole")?;
+    if *n == 0 {
+        g.winner = Some(Side::Corp);
+        g.reason = Some("superdeep_borehole");
+        g.phase = Phase::Finished;
+    }
+    Ok(())
+}
+
+pub(crate) fn after_borehole(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    g.phase = Phase::Start;
+    spend_borehole(g, site)?;
+    resume(g)
 }
 
 pub(crate) fn after_tag(g: &mut Game, site: Site) -> Result<(), &'static str> {
@@ -408,11 +483,28 @@ fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
     };
     let name = card(id).id.as_str();
     match name {
+        "lycian_multi_munition" => derez_lycian(g, s),
+        "descent" => ask(g, p, Question::Descent),
         "envelopment" => {
             let c = &mut g.servers.get_mut(s).unwrap().power;
             *c = c.saturating_sub(1);
         }
         "refuge_campaign" => g.credits[0] += 2,
+        "public_health_portal" => {
+            if !g.deal.corp.deck.is_empty()
+                && card(g.identities[0]).id == "hyoubu_institute_absolute_clarity"
+            {
+                return Err("Unsupported identity reveal trigger");
+            }
+            g.credits[0] += 2;
+        }
+        "ubiquitous_vig" => g.credits[0] += i16::from(g.servers.get(s).unwrap().advancement),
+        "superdeep_borehole" => {
+            use crate::identity::editorial::{Resume, gain};
+            if !gain(g, Resume::Borehole(s)) {
+                spend_borehole(g, s)?;
+            }
+        }
         "cayambe_grid" => {
             if g.servers
                 .iter()
@@ -486,7 +578,9 @@ fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
             g.bad_pub = g.bad_pub.saturating_sub(1);
         }
         "phat_gioan_baotixita" => g.servers.get_mut(s).unwrap().power += 1,
-        "adrian_seis" | "the_holo_man" | "isaac_liberdade" => ask(g, p, Question::Move),
+        "adrian_seis" | "the_holo_man" | "isaac_liberdade" | "vovo_ozetti" => {
+            ask(g, p, Question::Move)
+        }
         "reaper_function" => ask(g, p, Question::Reap),
         "clearinghouse" | "idiosyncresis" => ask(g, p, Question::CashOut),
         "balanced_coverage" => {
@@ -785,6 +879,12 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Question, a: Action) -> Result<
     let yes = a.answer == Some(true);
     p.restore(g);
     match q {
+        Question::Descent if yes => {
+            let site = p.site.unwrap();
+            forget(g, site);
+            let ice = super::uninstall(g, site);
+            g.deal.corp.hand.push(ice.id);
+        }
         Question::Predict => {
             let top = g.deal.corp.deck[0];
             if TYPES

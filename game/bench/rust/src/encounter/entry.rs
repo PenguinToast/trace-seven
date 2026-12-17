@@ -161,7 +161,8 @@ impl Queue {
                 let name = card(current(g).ice).id.as_str();
                 let ability = match name {
                     "jaguarundi" | "starlit_knight" => threat(g),
-                    "anvil" | "funhouse" | "sandstone" | "mestnichestvo" | "syailendra" => true,
+                    "anvil" | "funhouse" | "sandstone" | "mestnichestvo" | "syailendra"
+                    | "paywall" | "vasilisa" | "seraph" => true,
                     _ => false,
                 };
                 let ability = ability && !crate::rig::hosts::attached(g, site, "hush");
@@ -196,6 +197,10 @@ impl Queue {
             Source::Rig(i) => {
                 let p = &g.rig.pieces[i];
                 match card(p.id).id.as_str() {
+                    "baklan_bochkin" => {
+                        *g.rig.pieces[i].power.get_or_insert(0) += 1;
+                        return self.advance(g);
+                    }
                     "chisel" => {
                         if strength(current(g)) > 0 {
                             *g.rig.pieces[i].virus.get_or_insert(0) += 1;
@@ -305,9 +310,19 @@ pub(super) fn intrinsic(g: &mut Game) -> Result<(), &'static str> {
     let site = current(g).site;
     let p = g.servers.get_mut(site).unwrap();
     match card(p.id).id.as_str() {
-        "funhouse" => {
+        "funhouse" | "seraph" => {
             g.phase = Phase::EncounterChoice;
             return Ok(());
+        }
+        "paywall" => crate::rig::credits::corp_loss(g, 1),
+        "vasilisa" => {
+            if g.credits[0] > 0
+                && g.servers
+                    .iter()
+                    .any(|s| s.ice.iter().chain(&s.root).any(crate::servers::advanceable))
+            {
+                return ask(g, Pending::Advance);
+            }
         }
         "sandstone" => {
             let n = p.extra.virus.get_or_insert(0);
@@ -316,7 +331,7 @@ pub(super) fn intrinsic(g: &mut Game) -> Result<(), &'static str> {
         }
         "starlit_knight" => {
             let n = current(g).count.saturating_add(g.tags);
-            if n > 7 {
+            if n > 31 {
                 return Err("Unsupported number of ice subroutines");
             }
             current_mut(g).count = n;

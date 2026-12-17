@@ -7,7 +7,7 @@ pub(crate) enum AfterTrash {
     Stavka(u32),
     Anvil(u32),
     Zato(crate::encounter::zato::Arrow),
-    Envelopment,
+    Fired,
     Mic(Phase),
     End,
 }
@@ -35,13 +35,18 @@ impl AfterTrash {
             Self::Zato(arrow) => {
                 g.side = Side::Runner;
                 if arrow.fire(g) {
-                    crate::run::finish(g);
+                    return crate::rig::Stop::Window(Phase::Movement, Side::Runner).attempt(g);
                 } else {
                     g.phase = Phase::Movement;
                 }
             }
-            Self::Envelopment => {
+            Self::Fired => {
                 crate::encounter::complete_fire(g);
+                // A fired subroutine resolves after both players passed.
+                // Any Ob installation has also finished by this point.
+                if crate::run::finish_if_vanished(g) {
+                    return Ok(());
+                }
                 g.side = Side::Runner;
                 g.phase = Phase::Movement;
             }
@@ -50,9 +55,13 @@ impl AfterTrash {
                 g.phase = Phase::IceRez;
                 g.side = Side::Runner;
             }
-            Self::Mic(_) | Self::End => {
+            Self::Mic(resume) => {
                 g.side = Side::Runner;
-                crate::run::finish(g);
+                return crate::rig::Stop::Window(resume, Side::Corp).attempt(g);
+            }
+            Self::End => {
+                g.side = Side::Runner;
+                return crate::rig::Stop::Nested.attempt(g);
             }
         }
         Ok(())
@@ -130,15 +139,6 @@ pub(crate) fn trash(g: &mut Game, site: Site, after: AfterTrash) -> Result<(), &
         return Err("Unsupported nested Ob sacrifice");
     }
     let r = g.run.as_ref().ok_or("Missing run for sacrifice")?;
-    if !matches!(after, AfterTrash::End | AfterTrash::Mic(Phase::ApproachIce))
-        && r.server == site.0
-        && site.0.starts_with("remote")
-        && g.servers
-            .iter()
-            .any(|s| s.id == site.0 && s.ice.len() + s.root.len() == 1)
-    {
-        return Err("Unsupported removal of attacked remote");
-    }
     if site.1 {
         if r.encounter.is_none() && r.server == site.0 && site.2 + 1 < r.position {
             g.run.as_mut().unwrap().position -= 1;

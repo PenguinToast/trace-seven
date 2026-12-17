@@ -319,7 +319,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
         }
         ("trust_operation", Some("trash")) => {
             let i = a.rig.ok_or("Missing Trust Operation resource")?;
-            crate::rig::trash_source(g, i);
+            crate::servers::roots::corp_trash(g, i)?;
             if g.rig.memory() > g.rig.max_memory() {
                 return Err("Unsupported memory overflow after Trust Operation");
             }
@@ -359,9 +359,8 @@ fn end_mitosis(g: &mut Game, second: Option<servers::Site>) -> Result<(), &'stat
     Ok(())
 }
 
-pub(super) fn installed(g: &mut Game, name: &str) -> Result<(), &'static str> {
-    let site = g
-        .servers
+pub(super) fn latest(g: &Game) -> Result<servers::Site, &'static str> {
+    g.servers
         .iter()
         .find_map(|s| {
             for (ice, row) in [(true, &s.ice), (false, &s.root)] {
@@ -374,7 +373,11 @@ pub(super) fn installed(g: &mut Game, name: &str) -> Result<(), &'static str> {
             }
             None
         })
-        .ok_or("Missing newly installed Corp card")?;
+        .ok_or("Missing newly installed Corp card")
+}
+
+pub(super) fn installed(g: &mut Game, name: &str) -> Result<(), &'static str> {
+    let site = latest(g)?;
     match name {
         "mitosis" => {
             if g.effect.site.is_some() {

@@ -28,6 +28,7 @@ pub struct Run {
     pub(crate) pending_grid: Option<u32>,
     pub(crate) ended: bool,
     pub(crate) withdrawal: bool,
+    pub(crate) shred_used: bool,
     pub(crate) interrupt: Option<&'static str>,
     // Printed types accessed from Archives, even if the physical copy
     // leaves Archives before the run-end reaction.
@@ -95,6 +96,9 @@ impl Run {
     }
     pub fn focused(&self, g: &Game) -> Option<CardId> {
         let i = self.slot?;
+        if g.effect.aside_access {
+            return g.effect.aside.get(i).copied();
+        }
         if self.root {
             return g
                 .servers
@@ -113,6 +117,7 @@ impl Run {
         // Only reveal an R&D access to the Corp at an explicit reveal prompt.
         if g.side == Side::Corp
             && self.access_server() == "rd"
+            && !g.effect.aside_access
             && !self.root
             && !matches!(card(id).id.as_str(), "behold" | "byte" | "mavirus")
         {
@@ -161,6 +166,13 @@ pub(crate) fn other_cards(g: &Game, side: Side) -> impl Iterator<Item = CardId> 
                 .filter(move |&id| card(id).side == side),
         )
         .chain(removed.skip(slot))
+        .chain(
+            g.effect
+                .aside
+                .iter()
+                .copied()
+                .filter(move |_| side.is_corp()),
+        )
 }
 
 pub fn initiate(g: &mut Game, a: Action) -> Result<(), &'static str> {
@@ -219,13 +231,27 @@ pub(super) fn accepted_toll(g: &mut Game, server: &'static str) -> Result<(), &'
     crate::rig::run_start(g)
 }
 
+/// A remote disappears as soon as its last installed card leaves. Keep the
+/// run alive through the paid ability, nested choices and both passes (CR
+/// 8.5.8). Outside priority, check after the resolving effect has returned.
+pub(crate) fn finish_if_vanished(g: &mut Game) -> bool {
+    let server = g.run.as_ref().unwrap().server;
+    if !server.starts_with("remote") || g.servers.iter().any(|s| s.id == server) {
+        return false;
+    }
+    g.side = Side::Runner;
+    g.passed = false;
+    finish(g);
+    true
+}
+
 pub(crate) fn finish(g: &mut Game) {
     g.servers.subscriptions.clear();
     if let Some(r) = &mut g.run
         && !r.ended
     {
         match g.resolving.map(|id| card(id).id.as_str()) {
-            Some("shred") if !r.successful && !r.withdrawal => {
+            Some("shred") if !r.successful && !r.withdrawal && !r.shred_used => {
                 // A Corp stop must resolve the reveal/trash decision first.
                 r.interrupt = Some("Unsupported Shred end-run payment");
                 return;
@@ -336,6 +362,10 @@ pub(crate) fn next(g: &mut Game) -> Result<(), &'static str> {
     let r = g.run.as_mut().unwrap();
     r.slot = None;
     r.stolen_focus = None;
+    if g.effect.aside_access {
+        crate::effects::finish_aside(g);
+        return Ok(());
+    }
     if r.other_root.take().is_some() {
         finish(g);
         return Ok(());
@@ -385,12 +415,6 @@ pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
                 .any(|p| card(p.id).id == "sacrifice_zone_expansion" && p.advancement > 0)
     }) {
         return Err("Unsupported Sacrifice Zone Expansion success trigger");
-    }
-    if g.resolving
-        .is_some_and(|id| card(id).id == "into_the_depths")
-        && g.run.as_ref().unwrap().passed_ice > 0
-    {
-        return Err("Unsupported Into the Depths search or charge");
     }
     let s = g.servers.iter().find(|s| s.id == server).unwrap();
     let r = g.run.as_mut().unwrap();
@@ -526,6 +550,9 @@ pub(crate) fn begin_access(g: &mut Game) -> Result<(), &'static str> {
 
 pub(crate) fn access_counted(g: &mut Game) -> Result<(), &'static str> {
     let r = g.run.as_mut().unwrap();
+    if matches!(r.access_server(), "hq" | "rd") {
+        r.central += std::mem::take(&mut g.rig.next_main);
+    }
     let n = r.central;
     match r.access_server() {
         "hq" => r.hidden.extend(0..g.deal.corp.hand.len()),
@@ -601,6 +628,22 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             }
         }
         Phase::ApproachIce | Phase::Inward => crate::approach::options(g, out),
+        Phase::AccessChoice if g.effect.eye => {
+            out.extend(
+                g.deal
+                    .runner
+                    .hand
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &id)| Action {
+                        kind: "select",
+                        id: Some(id),
+                        hand: Some(i),
+                        purpose: Some("trash"),
+                        ..Default::default()
+                    }),
+            );
+        }
         Phase::AccessChoice if g.rig.carnivore.is_some() => {
             crate::rig::heap::payment_options(g, out)
         }
@@ -709,6 +752,9 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
 fn remove_accessed(g: &mut Game, terminal: bool) -> Result<CardId, &'static str> {
     let r = g.run.as_mut().unwrap();
     let i = r.slot.take().ok_or("Missing access")?;
+    if g.effect.aside_access {
+        return Ok(g.effect.aside.remove(i));
+    }
     let (id, shifted) = if r.root {
         let old = g
             .servers
@@ -779,6 +825,20 @@ pub(crate) fn finish_carnivore(g: &mut Game, slot: usize) -> Result<(), &'static
     access_action(g, trash, true)
 }
 
+pub(crate) fn finish_eye(g: &mut Game) -> Result<(), &'static str> {
+    g.phase = Phase::Access;
+    access_action(
+        g,
+        Action {
+            kind: "choice",
+            access: Some("trash"),
+            access_event: true,
+            ..Default::default()
+        },
+        true,
+    )
+}
+
 fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'static str> {
     let r = g.run.as_ref().unwrap();
     let id = r.focused(g).ok_or("Invalid access")?;
@@ -813,11 +873,16 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
         g.rig.pieces[k].cupellation = Some(hosted);
         return next(g);
     }
-    if tool.is_some() && g.phase != Phase::Funding && !carnivore {
+    if (tool.is_some() || action.access_event) && g.phase != Phase::Funding && !carnivore {
         let mut menu = vec![];
         crate::rig::access_abilities(g, &mut menu);
         if action.access != Some("trash") || !menu.contains(&action) {
             return Err("Invalid access trash ability");
+        }
+        if action.access_event {
+            g.effect.eye = true;
+            g.phase = Phase::AccessChoice;
+            return Ok(());
         }
     }
     if !carnivore
@@ -861,12 +926,9 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
             breach_cards::steal(g, id)
         }
         Some("trash")
-            if (p.trash.is_some() || tool.is_some())
+            if (p.trash.is_some() || tool.is_some() || action.access_event)
                 && (r.root || r.access_server() != "archives") =>
         {
-            if r.root && crate::servers::roots::active(g, None, "hostile_architecture") {
-                return Err("Unsupported Hostile Architecture trash trigger");
-            }
             let plaza = r.root
                 && p.id == "public_access_plaza"
                 && g.points.iter().any(|&n| n >= 2)
@@ -899,9 +961,10 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                 if !carnivore {
                     crate::rig::trash_source(g, k);
                 }
-            } else if !payment(g, trash_cost(g, r, p).unwrap(), action)? {
+            } else if !action.access_event && !payment(g, trash_cost(g, r, p).unwrap(), action)? {
                 return Ok(());
             }
+            let hostile = g.run.as_ref().unwrap().root && installed_trash(g)?;
             remove_accessed(g, false)?;
             let r = g.run.as_mut().unwrap();
             if grid {
@@ -913,15 +976,26 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                 r.total += 1;
             }
             g.rig.trashed = true;
-            if tool.is_some() && !lampades && !carnivore {
-                g.deal.draw(false, 1)?;
-            }
             // Manual timing offers the intrinsic trash trigger even if
             // Public Access Plaza will not actually give a tag.
             let order =
                 p.id == "public_access_plaza" && crate::identity::top::order_plaza(g, id, plaza);
             crate::identity::runner_trash(g)?;
             g.archive(id, true);
+            if hostile {
+                if order || p.id == "public_access_plaza" {
+                    return Err("Unsupported Hostile Architecture trash ordering");
+                }
+                crate::encounter::reactions::meat(g, 2, crate::encounter::Resume::Unsupported)?;
+                if g.winner.is_some() {
+                    return Ok(());
+                }
+            }
+            // Gourmand draws after the trash event, including any damage
+            // from Hostile Architecture. It cannot supply a card for the hit.
+            if tool.is_some() && !lampades && !carnivore {
+                g.deal.draw(false, 1)?;
+            }
             if order {
                 return Ok(());
             }
@@ -932,6 +1006,26 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
         }
         _ => Err("Invalid access action"),
     }
+}
+
+/// Snapshot the active copies before moving the target. Hostile Architecture
+/// can trigger on itself, and a prior installed trash counts even if all
+/// copies were inactive at the time.
+pub(crate) fn installed_trash(g: &mut Game) -> Result<bool, &'static str> {
+    if g.servers.installed_trash.replace(g.serial) == Some(g.serial) {
+        return Ok(false);
+    }
+    let sources = crate::servers::roots::sources(g)
+        .filter(|(_, p)| card(p.id).id == "hostile_architecture")
+        .count();
+    if sources > 1
+        || g.scored[0]
+            .iter()
+            .any(|&id| card(id).id == "aggressive_trendsetting")
+    {
+        return Err("Unsupported simultaneous installed trash triggers");
+    }
+    Ok(sources == 1)
 }
 
 pub(crate) fn after_trash(g: &mut Game, id: CardId) -> Result<(), &'static str> {
@@ -949,6 +1043,23 @@ pub(crate) fn after_trash(g: &mut Game, id: CardId) -> Result<(), &'static str> 
 
 pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     match (g.phase, a.kind) {
+        (Phase::AccessChoice, _) if g.effect.eye => {
+            let i = a.hand.ok_or("Missing Eye for an Eye cost")?;
+            if a.kind != "select"
+                || a.purpose != Some("trash")
+                || g.deal.runner.hand.get(i).copied() != a.id
+                || a.id.is_none()
+            {
+                return Err("Invalid Eye for an Eye cost");
+            }
+            g.effect.eye = false;
+            let heap = g.discard[1].len();
+            g.discard[1].push(g.deal.runner.hand.remove(i));
+            if crate::encounter::reactions::grip_trash(g, heap, crate::encounter::Resume::Eye)? {
+                return Ok(());
+            }
+            return finish_eye(g);
+        }
         (Phase::AccessChoice, _) if g.rig.carnivore.is_some() => {
             return crate::rig::heap::payment(g, a);
         }
@@ -961,10 +1072,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return breach(g);
             }
             match a.mode {
-                Some("end") => {
-                    finish(g);
-                    return Ok(());
-                }
+                Some("end") => return crate::rig::Stop::Toll.attempt(g),
                 Some("click") => g.clicks[1] -= 2,
                 Some("pay") => {
                     if !crate::rig::credits::pay_toll(g, 5, None)? {
@@ -1029,7 +1137,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
         (Phase::Initiation | Phase::Movement | Phase::ApproachServer, "continue") => {
             g.side = g.side.other();
             g.passed = !g.passed;
-            if !g.passed {
+            if !g.passed && !finish_if_vanished(g) {
                 g.side = Side::Runner;
                 match g.phase {
                     Phase::Initiation => crate::approach::start(g),

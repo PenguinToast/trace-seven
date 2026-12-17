@@ -16,6 +16,10 @@ static REMOTES: LazyLock<[String; 128]> =
 // The referee retains an explicitly depleted counter in the visible face.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ExtraCounters {
+    pub(crate) borehole: Option<u8>,
+    pub(crate) click_used: Option<u32>,
+    // Lycian's public subtypes, in the same bit order as Pelangi.
+    pub(crate) lycian_types: u8,
     pub(crate) hosted_bad_pub: u8,
     pub(crate) virus: Option<u8>,
     pub(crate) spent_power: bool,
@@ -62,6 +66,9 @@ impl Installed {
         if self.advancement > 0 || self.extra.spent_advancement {
             face["counters"]["advancement"] = json!(self.advancement);
         }
+        if let Some(n) = self.extra.borehole {
+            face["counters"]["badPub"] = json!(n);
+        }
         if self.extra.hosted_bad_pub > 0 {
             face["counters"]["hostedBadPub"] = json!(self.extra.hosted_bad_pub);
         }
@@ -102,6 +109,8 @@ impl Installed {
             face["strength"] = json!(c.strength.unwrap_or(0) + bonus);
             let n = if c.id == "envelopment" && self.rezzed {
                 self.power + 1
+            } else if c.id == "echo" && self.rezzed {
+                self.power
             } else {
                 c.printed.rows
             };
@@ -215,7 +224,10 @@ pub struct Servers {
     pub(crate) mic: Option<Phase>,
     pub(crate) bioroid_lock: Option<u32>,
     pub(crate) pending_prototype: bool,
+    pub(crate) first_faction_trash: Option<u32>,
+    pub(crate) drago: Option<crate::game::Phase>,
     pub(crate) hafrun_choose: bool,
+    pub(crate) wave_search: bool,
     pub(crate) nihilo: Option<Site>,
     pub(crate) clone_power: u8,
     pub(crate) double_turn: Option<u32>,
@@ -226,6 +238,7 @@ pub struct Servers {
     pub(crate) subscriptions: Vec<Site>,
     pub(crate) first_archives: Option<u32>,
     pub(crate) last_success: Vec<(&'static str, u32)>,
+    pub(crate) installed_trash: Option<u32>,
     pub(crate) removed: Vec<CardId>,
     calvin_used: Vec<(&'static str, u32)>,
     // Agenda copy in a score area, plus the window or breach to resume.
@@ -264,7 +277,10 @@ impl Default for Servers {
             mic: None,
             bioroid_lock: None,
             pending_prototype: false,
+            first_faction_trash: None,
+            drago: None,
             hafrun_choose: false,
+            wave_search: false,
             nihilo: None,
             clone_power: 0,
             double_turn: None,
@@ -275,6 +291,7 @@ impl Default for Servers {
             subscriptions: Vec::new(),
             first_archives: None,
             last_success: Vec::new(),
+            installed_trash: None,
             removed: Vec::new(),
             calvin_used: Vec::new(),
             agenda: None,
@@ -427,6 +444,7 @@ pub fn requirement(g: &Game, id: CardId) -> Option<u8> {
 }
 
 pub(crate) fn after_ice_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    crate::approach::harmonic::on_rez(g, site)?;
     if roots::active(g, None, "cybersand_harvester") {
         let id = g.servers.get(site).unwrap().id;
         let mut live = roots::sources(g).filter(|(_, p)| card(p.id).id == "cybersand_harvester");
@@ -435,7 +453,13 @@ pub(crate) fn after_ice_rez(g: &mut Game, site: Site) -> Result<(), &'static str
             || roots::active(g, None, "working_prototype")
             || matches!(
                 card(id).id.as_str(),
-                "ping" | "anemone" | "hafrun" | "unsmiling_tsarevna" | "hakarl_1_0" | "stavka"
+                "ping"
+                    | "anemone"
+                    | "hafrun"
+                    | "unsmiling_tsarevna"
+                    | "hakarl_1_0"
+                    | "stavka"
+                    | "lycian_multi_munition"
             )
         {
             return Err("Unsupported simultaneous Cybersand rez triggers");
@@ -448,7 +472,13 @@ pub(crate) fn after_ice_rez(g: &mut Game, site: Site) -> Result<(), &'static str
         && !crate::rig::hosts::attached(g, site, "hush")
         && matches!(
             card(g.servers.get(site).unwrap().id).id.as_str(),
-            "ping" | "anemone" | "hafrun" | "unsmiling_tsarevna" | "hakarl_1_0" | "stavka"
+            "ping"
+                | "anemone"
+                | "hafrun"
+                | "unsmiling_tsarevna"
+                | "hakarl_1_0"
+                | "stavka"
+                | "lycian_multi_munition"
         )
         && roots::order_rez(g, site)?
     {
@@ -531,6 +561,25 @@ pub(crate) fn check_ice_rez(g: &Game, id: CardId) -> Result<(), &'static str> {
             | "colossus"
             | "hammer"
             | "knowledge_seeker"
+            | "paywall"
+            | "congratulations"
+            | "vertigo"
+            | "vasilisa"
+            | "attini"
+            | "gold_farmer"
+            | "pulse"
+            | "vampyronassa"
+            | "sorocaban_blade"
+            | "tyr"
+            | "lycian_multi_munition"
+            | "descent"
+            | "trebuchet"
+            | "seraph"
+            | "biawak"
+            | "vicsek"
+            | "wave"
+            | "bloop"
+            | "echo"
             | "lethe"
             | "valentao"
             | "unsmiling_tsarevna"
@@ -539,6 +588,12 @@ pub(crate) fn check_ice_rez(g: &Game, id: CardId) -> Result<(), &'static str> {
             | "logjam"
     ) {
         return Err("Unsupported ice rez");
+    }
+    if c.id == "biawak" && g.phase != Phase::Agenda && !g.scored[0].is_empty() {
+        return Err("Unsupported Biawak forfeit choice");
+    }
+    if c.id == "bloop" && !matches!(g.phase, Phase::ApproachIce | Phase::Agenda) {
+        return Err("Unsupported nested Bloop derez cost");
     }
     if matches!(c.id.as_str(), "valentao" | "piranhas")
         && g.tags > 0
@@ -581,7 +636,9 @@ pub(crate) fn ice_fee(g: &Game, id: CardId, extra: i16) -> Option<i16> {
     let defenses = || g.servers.iter().flat_map(|s| s.ice.iter());
     let reduction = match c.id.as_str() {
         "ivik" => defenses()
-            .filter(|p| p.rezzed && has_subtype(card(p.id), "code gate"))
+            .filter(|p| {
+                p.rezzed && (p.extra.lycian_types & 2 != 0 || has_subtype(card(p.id), "code gate"))
+            })
             .count() as i16,
         "reverb" => defenses().filter(|p| !p.rezzed).count() as i16 - 1,
         _ => 0,
@@ -662,7 +719,7 @@ pub fn quotes(g: &Game, play: Action, out: &mut Vec<Action>) {
 
 /// The copy stays in its original pile through all replacement decisions.
 pub fn install(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    install_from_pile(g, a, false, None)
+    install_from_pile(g, a, false, None, false)
 }
 
 fn install_from_pile(
@@ -670,6 +727,7 @@ fn install_from_pile(
     a: Action,
     teia: bool,
     mercia: Option<Site>,
+    vaporframe: bool,
 ) -> Result<(), &'static str> {
     let subroutine = g.phase == Phase::EncounterChoice;
     let reanimation = g.phase == Phase::Effect
@@ -749,6 +807,7 @@ fn install_from_pile(
         (i, if ice { s.ice.len() as i16 } else { 0 })
     };
     let free = teia
+        || vaporframe
         || held.is_some()
         || (subroutine
             && g.run
@@ -1113,7 +1172,7 @@ pub(crate) fn teia_resolve(g: &mut Game, a: Action) -> Result<(), &'static str> 
     if !teia_eligible(id, server) || a != teia_pick(id, hand, server) {
         return Err("Invalid A Teia install");
     }
-    install_from_pile(g, a, true, None)?;
+    install_from_pile(g, a, true, None, false)?;
     if g.phase == Phase::Teia {
         g.phase = Phase::Response;
     }
