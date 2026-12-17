@@ -484,7 +484,7 @@ impl Encoder {
             summary[10 + i.min(3)] = 1;
             if g.run
                 .as_ref()
-                .is_some_and(|r| !r.direct_hq && r.server == s.id)
+                .is_some_and(|r| !r.outside_run && r.server == s.id)
             {
                 summary[14] = 1;
                 state[25] = site
@@ -578,18 +578,8 @@ impl Encoder {
         }
         state[23] = self.servers.len() as i16;
         let mut access = 0;
-        if let Some((id, index)) = g.effect.dive {
-            state[38] = i16::from(index);
-            let mut row = [0; 32];
-            row[0] = id as i16;
-            row[1] = 18;
-            row[4] = 1;
-            row[15] = 1;
-            board.push(row);
-            access = board.len() as i16;
-        }
         if let Some(r) = &g.run {
-            if !r.direct_hq {
+            if !r.outside_run {
                 state[24] = phase(run_phase(g, r));
                 state[26] = r.position as i16;
                 state[27] = r.credits;

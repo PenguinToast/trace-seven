@@ -45,9 +45,9 @@ pub struct Run {
     pub(crate) standalone: bool,
     // An off-run breach can suspend the original run's final consequences.
     pub(crate) suspended: Option<Box<Run>>,
-    // A single Détente access has neither a run nor a breach. Use the
-    // access queue for payment and reactions only.
-    pub(crate) direct_hq: bool,
+    // Détente and Deep Dive use the access queue for reactions and
+    // payments without creating a run or breach in the player's view.
+    pub(crate) outside_run: bool,
     // The active Flagship still limits the breach after the Runner trashes
     // it. Its own physical copy is exempt from the one-other-card limit.
     pub(crate) flagship: Option<u32>,
@@ -674,6 +674,11 @@ pub(crate) fn next(g: &mut Game) -> Result<(), &'static str> {
         g.identity.power += 1;
     }
     let r = g.run.as_mut().unwrap();
+    if g.effect.aside_access && r.outside_run {
+        let remaining = r.slot;
+        crate::effects::finish_dive(g, remaining);
+        return Ok(());
+    }
     r.slot = None;
     r.stolen_focus = None;
     if g.effect.aside_access {
@@ -921,11 +926,22 @@ pub(crate) fn direct_hq(g: &mut Game) -> Result<(), &'static str> {
         trace.push(n);
     }
     let slot = g.deal.chance.random(n);
-    let id = g.deal.corp.hand[slot];
+    direct_access(g, "hq", slot, g.deal.corp.hand[slot])
+}
+
+pub(crate) fn direct_access(
+    g: &mut Game,
+    server: &'static str,
+    slot: usize,
+    id: CardId,
+) -> Result<(), &'static str> {
+    if g.run.is_some() {
+        return Err("Nested off-run access");
+    }
     g.run = Some(Run {
-        server: "hq",
+        server,
         standalone: true,
-        direct_hq: true,
+        outside_run: true,
         slot: Some(slot),
         index: 1,
         ..Default::default()

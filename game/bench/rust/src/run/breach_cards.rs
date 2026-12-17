@@ -350,7 +350,7 @@ fn ganked(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return Ok(());
     };
     let r = g.run.as_ref().unwrap();
-    if r.direct_hq
+    if r.outside_run
         || r.standalone
         || r.other_root.is_some()
         || g.effect.aside_access

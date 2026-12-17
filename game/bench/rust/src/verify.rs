@@ -192,10 +192,6 @@ impl Checks<'_> {
             self.compare("view.side", &oracle["side"], json!(g.side.name()));
             let mut focus = Value::Null;
             let mut accessing = Value::Null;
-            if let Some((id, index)) = g.effect.dive {
-                focus = json!({"id":print(id)});
-                accessing = json!({"id":print(id),"from":"rd","index":index});
-            }
             if g.phase == Phase::Effect {
                 focus = crate::effects::focus(g);
             }
@@ -204,7 +200,7 @@ impl Checks<'_> {
             {
                 focus = json!({"id":print(id)});
                 accessing = json!({"id":print(id),"from":r.access_server(),"index":r.index});
-                if !r.direct_hq
+                if !r.outside_run
                     && r.other_root.is_none()
                     && r.flagship.is_none()
                     && !g.effect.aside_access
@@ -379,7 +375,7 @@ impl Checks<'_> {
         crate::encounter::projection(g, &mut servers);
         self.compare(&format!("{field}.servers"), &oracle["servers"], servers);
         self.compare(&format!("{field}.rig"), &oracle["rig"], rig);
-        let run = g.run.as_ref().filter(|r| !r.direct_hq).map(|r| {
+        let run = g.run.as_ref().filter(|r| !r.outside_run).map(|r| {
             let phase = crate::tensor::run_phase(g, r);
             json!({"server":r.server,"phase":phase,"position":r.position,"credits":r.credits})
         });
