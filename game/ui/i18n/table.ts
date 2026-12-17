@@ -13,6 +13,20 @@ const sameOrder = (s: string) => [s, s, s, s, s, s, s, s, s, s, s, s] as const
 
 export const table = messages({
   ...abilityTerms,
+  'After a player chooses which faceup cards to keep, the table shows both players which cards were removed from the game.': [
+    'Quan un jugador tria quines cartes boca amunt vol conservar, tots dos jugadors veuen a la taula quines cartes s’han retirat del joc.',
+    'Sobald feststeht, welche der offenen Karten behalten werden, sehen beide Spieler auf dem Tisch, welche Karten aus dem Spiel entfernt wurden.',
+    'Cuando un jugador elige qué cartas boca arriba conservar, ambos jugadores ven en la mesa qué cartas se han retirado del juego.',
+    'Une fois les cartes face visible à conserver choisies, les deux joueurs voient sur la table quelles cartes ont été retirées de la partie.',
+    'Dopo che un giocatore ha scelto quali carte scoperte tenere, entrambi vedono sul tavolo quali carte sono state rimosse dal gioco.',
+    '表向きのカードから残すものを選ぶと、ゲームから除外されたカードを両プレイヤーが盤面で確認できます。',
+    '한 플레이어가 앞면으로 놓인 카드 중 남길 카드를 고르면, 두 플레이어 모두 게임판에서 어떤 카드가 게임에서 제거됐는지 확인할 수 있습니다.',
+    'Gdy gracz wybierze, które odkryte karty zachować, obaj gracze zobaczą na stole, które karty usunięto z gry.',
+    'Depois que um jogador escolhe quais cartas viradas para cima manter, os dois jogadores veem na mesa quais foram removidas do jogo.',
+    'Когда игрок выбирает, какие из открытых карт оставить, оба игрока видят на столе, какие карты были выведены из игры.',
+    '一方从正面朝上的牌中选定要保留的牌后，双方都能在牌桌上看到哪些牌被移出了游戏。',
+    '一方從正面朝上的牌中選定要保留的牌後，雙方都能在牌桌上看到哪些牌被移出了遊戲。',
+  ],
   'When an effect sets cards aside faceup or trashes cards from the stack, both players now see those cards on the table, even the ones the Runner can’t install.': [
     'Quan un efecte aparta cartes boca amunt o destrueix cartes del muntó, ara tots dos jugadors les veuen a la taula, fins i tot les que el Runner no pot instal·lar.',
     'Wenn ein Effekt Karten offen beiseitelegt oder Karten vom Stapel zerstört, sehen jetzt beide Spieler diese Karten auf dem Tisch. Dazu gehören auch Karten, die der Runner nicht installieren kann.',

@@ -3,6 +3,7 @@ import type { Face } from '../../types.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Glyph } from '../icons.tsx'
 import { cardReveal } from './cardFlight.ts'
+import { pileName } from './piles.ts'
 import { useFaceArt } from './presentation.ts'
 import type { PublicPileBatch } from './publicPileBatches.ts'
 import './publicPool.css'
@@ -14,13 +15,26 @@ const labels = {
   reveal: 'Revealed',
 } as const
 
-export function PoolTitle({ batch, page }: { batch: PublicPileBatch; page?: string }) {
-  const { t } = useLanguage()
+type Named = { named?: readonly (string | undefined)[] }
+export function PoolTitle({ batch, page, named }: Named & { batch: PublicPileBatch; page?: string }) {
+  const { t, title } = useLanguage()
+  const art = useFaceArt()
+  const source = batch.source && !named?.includes(batch.source.id)
+    ? { id: batch.source.id, face: batch.source.face, uid: 'public-source' } : undefined
+  const src = source && art(source)
   return <div className="poolTitle" data-destination={batch.destination}>
-    {t(labels[batch.destination])} · {batch.ids.length}
-    {batch.destination !== 'reveal' && <span>{t(batch.side === 'runner' ? 'Stack' : 'R&D')}
-      {batch.destination === 'discard' && <> <Glyph name="arrow" /> {t(batch.side === 'runner' ? 'Heap' : 'Archives')}</>}</span>}
-    {page && <span>{page}</span>}
+    {src && <img className="poolSource" src={src} alt="" />}
+    <div className="poolHeading">
+      {source && <div className="poolName">{title(source)}</div>}
+      <div className="poolMeta">
+        <span>{t(labels[batch.destination])} · {batch.ids.length}</span>
+        {batch.destination !== 'reveal' && <span className="poolRoute">
+          {t(pileName(batch.side, batch.fromAside ? 'aside' : 'deck'))}
+          {batch.destination === 'discard' && <><Glyph name="arrow" />{t(pileName(batch.side, 'discard'))}</>}
+        </span>}
+      </div>
+    </div>
+    {page && <span className="poolPage">{page}</span>}
   </div>
 }
 
@@ -39,10 +53,10 @@ function PoolItems({ ids, inspect }: { ids: readonly string[]; inspect?: (face: 
   })}</div>
 }
 
-export function PickPublic({ batches, inspect }: { batches: PublicPileBatch[]; inspect: (face: Face) => void }) {
+export function PickPublic({ batches, inspect, named }: Named & { batches: PublicPileBatch[]; inspect: (face: Face) => void }) {
   return <div className="pickPublic">
     {batches.map((batch, i) => <section key={i} data-destination={batch.destination}>
-      <PoolTitle batch={batch} />
+      <PoolTitle batch={batch} named={named} />
       <PoolItems ids={batch.ids} inspect={inspect} />
     </section>)}
   </div>
@@ -59,8 +73,9 @@ export function PublicPool({ batches, play, inPicker }: { batches: PublicPileBat
   useEffect(() => {
     if (!batch) return
     const abort = new AbortController()
+    const dismiss = () => { setOffset(0); setIndex(batches.length) }
     for (const event of ['pointerdown', 'keydown', 'wheel']) {
-      window.addEventListener(event, () => setIndex(batches.length), { capture: true, passive: true, signal: abort.signal })
+      window.addEventListener(event, dismiss, { capture: true, passive: true, signal: abort.signal })
     }
     return () => abort.abort()
   }, [batches, batch])

@@ -1,11 +1,13 @@
 import { cardReference, requiresCardId } from '../../catalog.ts'
 import { namedCard, type Message } from '../../engine/logMessages.ts'
 import { eventMessage } from '../../logEvents.ts'
-import type { BoardEvent, Side, View } from '../../types.ts'
+import type { BoardEvent, CardCause, Side, View } from '../../types.ts'
 
 export type PublicPileBatch = {
   side: Side
   destination: 'aside' | 'discard' | 'removed' | 'reveal'
+  source?: Extract<CardCause, { kind: 'card' }>
+  fromAside?: boolean
   ids: string[]
   events: BoardEvent[]
 }
@@ -55,7 +57,7 @@ export function publicPileBatches(events: readonly BoardEvent[], view: View) {
     } else if (e.kind === 'trash' && e.side === 'runner' && e.zone === 'deck' && e.id && !e.facedown) {
       destination = e.removed ? 'removed' : 'discard'
       ids = [e.id]
-    } else if (e.kind === 'remove' && e.zone === 'deck' && e.id) {
+    } else if (e.kind === 'remove' && (e.zone === 'deck' || e.zone === 'aside') && e.id) {
       destination = 'removed'
       ids = [e.id]
     } else if (e.kind === 'reveal' && e.ids && e.ids.length > 1) {
@@ -65,13 +67,21 @@ export function publicPileBatches(events: readonly BoardEvent[], view: View) {
     } else continue
     if (!ids?.length) continue
 
+    // Only this event's projected cause. The current focus can already be
+    // a nested reaction, and hidden or shared causes have no single face.
+    const cause = e.cause ?? (view.logMessages && eventMessage(view, e)?.cause)
+    const source: PublicPileBatch['source'] = cause?.kind === 'card' ? cause
+      : !cause && e.kind === 'reveal' && e.source ? { kind: 'card', id: e.source } : undefined
+    const fromAside = e.kind === 'remove' && e.zone === 'aside'
     const prev = events[index - 1], last = groups.at(-1)
     if (last && last.events.at(-1) === prev && prev.kind === e.kind && e.at <= prev.at + 1 &&
         last.side === e.side && last.destination === destination && destination !== 'reveal' &&
+        last.fromAside === fromAside && last.source?.id === source?.id &&
+        last.source?.uid === source?.uid && last.source?.face === source?.face &&
         !(prev.kind === 'trash' && e.kind === 'trash' && (prev.owner !== e.owner || prev.role !== e.role))) {
       last.ids.push(...ids)
       last.events.push(e)
-    } else groups.push({ side: e.side, destination, ids: [...ids], events: [e] })
+    } else groups.push({ side: e.side, destination, source, fromAside, ids: [...ids], events: [e] })
   }
   return groups
 }

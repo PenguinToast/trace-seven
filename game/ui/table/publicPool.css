@@ -24,18 +24,40 @@
 :is(.publicPool, .pickPublic) [data-destination=reveal], .poolTitle[data-destination=reveal] { --pool: #87d6ff; }
 .poolTitle {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: .5em;
   color: var(--pool);
-  font: 18px/1.08 cond, sans-serif;
+  font: 17px/1.08 cond, system-ui;
 }
-.poolTitle span { color: #cee0ec; font-size: .88em; }
-.poolTitle .glyph { width:1em; height:1em; vertical-align:-.12em; }
+.poolTitle .poolSource {
+  flex:none;
+  width:2.25em;
+  height:2.45em;
+  object-fit:cover;
+  object-position:center 22%;
+  border-radius:4px;
+}
+.poolHeading { min-width:0; }
+.poolName { color:#f4f9ff; font-size:1.18em; margin-bottom:2px; overflow-wrap:anywhere; }
+.poolMeta { display:flex; align-items:center; flex-wrap:wrap; gap:.15em .52em; }
+.poolRoute {
+  display:inline-flex;
+  align-items:center;
+  gap:.24em;
+  white-space:nowrap;
+  border-left:1px solid #405666;
+  padding-left:.58em;
+}
+.poolRoute, .poolPage { color:#cee0ec; font-size:.94em; }
+.poolPage { margin-left:auto; white-space:nowrap; }
+.poolTitle .glyph { width:1em; height:1em; }
 .publicPool section {
+  display:grid;
+  grid-template-rows:auto minmax(0,1fr);
   --caption-space: 0px;
+  max-height:calc(98cqh - var(--caption-space));
   margin-top: var(--caption-space);
   --cols: min(3, var(--count));
-  --rows: 2;
   width: min(calc(170px * var(--cols)), 98cqw);
   padding: 11px;
   background: #081824f7;
@@ -45,14 +67,14 @@
   border-radius: 9px;
   animation: poolHold calc(var(--pool-span) * var(--play-duration,1)) linear both;
 }
-.publicPool section:is([data-count="1"],[data-count="2"],[data-count="3"]) { --rows: 1; }
-.publicPool [data-count="1"] { min-width: min(240px, 98cqw); animation-name:poolSingle; }
+.publicPool [data-count="1"] { min-width: min(275px, 98cqw); animation-name:poolSingle; }
 .publicPool [data-count="4"] { --cols: 2; }
 @container (min-width:580px) {
-  .publicPool [data-count="4"] { --cols: 4; --rows: 1; }
+  .publicPool [data-count="4"] { --cols: 4; }
 }
-.publicPool .poolTitle { justify-content:center; margin-bottom: 9px; }
+.publicPool .poolTitle { margin-bottom:9px; }
 .poolItems { display:grid; grid-template-columns: repeat(var(--cols), minmax(0,1fr)); gap:6px; }
+.publicPool .poolItems { min-height:0; grid-auto-rows:minmax(0,1fr); }
 .poolItem {
   position: relative;
   min-width: 0;
@@ -69,7 +91,9 @@
   display:grid;
   place-items:end center;
   background:#112838;
-  height:min(219px, (98cqw - 38px) / var(--cols) * 1.38, (98cqh - var(--caption-space) - 76px) / var(--rows));
+  min-height:0;
+  max-height:100%;
+  height:min(219px, (98cqw - 38px) / var(--cols) * 1.38);
 }
 .publicPool .poolItem > * { grid-area: 1 / 1; }
 .publicPool .poolItem img {
@@ -87,7 +111,7 @@
   text-wrap:balance;
   padding:6px 3px;
 }
-[data-destination=discard] .poolItem::after {
+[data-destination=discard] .poolItem::after, [data-pool-cut] .choiceFace::after {
   content:'';
   position:absolute;
   top:36%;
@@ -100,11 +124,38 @@
   box-shadow:0 0 7px 2px #ff6556;
   opacity:0;
   pointer-events:none;
-  animation: poolCut calc(230ms * var(--play-duration,1)) ease-out
-    calc((130ms + var(--index) * 24ms) * var(--play-duration,1));
+  animation: poolCut calc(300ms * var(--play-duration,1)) ease-out
+    calc((130ms + var(--index,0) * 24ms) * var(--play-duration,1));
+}
+/* Close only after the reading beat. Like the single-card removal,
+   violet edges meet without a slash or a trip to the discard pile. */
+.publicPool [data-destination=removed] .poolItem::before,
+.publicPool [data-destination=removed] .poolItem::after {
+  content:'';
+  position:absolute;
+  inset:0 0 50%;
+  z-index:1;
+  background:linear-gradient(#132337, #292746 80%, #675191);
+  border-bottom:2px solid #dfd1ff;
+  opacity:0;
+  animation:poolClose calc(230ms * var(--play-duration,1)) cubic-bezier(.54,0,.26,1)
+    calc((var(--pool-span) - 310ms) * var(--play-duration,1)) forwards;
+}
+.publicPool [data-destination=removed] .poolItem::after {
+  inset:50% 0 0;
+  rotate:180deg;
+}
+@keyframes poolClose {
+  from { opacity:1; transform:translateY(-100%); }
+  to { opacity:1; transform:none; }
 }
 @keyframes poolDeal { from { opacity:0; transform:translateY(11px) scale(.96); } }
-@keyframes poolCut { 0% { opacity:1; transform:scaleX(0); } 52% { opacity:1; transform:none; } }
+@keyframes poolCut {
+  0% { opacity:1; transform:scaleX(0); }
+  34% { opacity:1; transform:none; }
+  58% { opacity:.86; }
+  100% { opacity:0; transform:translateX(100%) scaleX(0); }
+}
 @keyframes poolHold { 0%,100% { opacity:0; } 5%,93% { opacity:1; } }
 @keyframes poolSingle { 0%,100% { opacity:0; } 5%,77% { opacity:1; } }
 @keyframes poolStill { from, to { opacity:1; } }
@@ -138,18 +189,37 @@
 .pickPublic .poolItem img { width:34px; height:36px; object-fit:cover; object-position:50% 20%; }
 .pickPublic .poolItem::after { width:50px; left:-8px; }
 .pickPublic .poolItem:is(:hover,:focus-visible) { background:#254357; }
-.pickSheet:has(.pickPublic) { gap:6px; }
+.pickSheet:has(.poolTitle) { gap:6px; }
+.pickSheet:has(.poolTitle) .pickSources { flex:none; }
 @media (max-width:550px) {
   .pickPublic .poolItems { --cols:2; }
 }
 @media (max-width:539px) and (max-height:730px), (min-height:481px) and (max-height:699px) {
-  dialog[open]:has(.pickPublic) { padding:9px; }
-  .pickSheet:has(.pickPublic) {
+  dialog[open]:has(.poolTitle) { padding:9px; }
+  .pickSheet:has(.poolTitle) {
     gap:5px;
     max-height:calc(min(94dvh, var(--dialog-height)) - 22px);
     .pickSummary { display:flex; flex-direction:column; gap:5px; overflow-y:auto; }
     .pickSummary > * { flex:none; }
     .pickList { min-height:min(26dvh, 145px); --choice-height:114px; --choice-fit:cover; }
+  }
+}
+/* Fit pairs of tracks to the available pane. Four choices get one
+   row or two equal rows, including when the dialog shares a fold. */
+.pickSheet .pickFaces[data-pool-cut="4"] {
+  grid-template-columns:repeat(auto-fit, minmax(92px,1fr) minmax(92px,1fr));
+  @media (max-width:539px) and (orientation:portrait) {
+    --choice-height:clamp(114px, 19dvh, 145px);
+    min-height:min(44dvh, 278px);
+  }
+  @media (min-width:540px) and (max-height:480px), (vertical-viewport-segments:2) {
+    --choice-height:clamp(108px, 33dvh, 136px);
+  }
+}
+@media (max-width:539px) and (max-height:730px) {
+  .pickSheet:has(.pickFaces[data-pool-cut="4"]) {
+    gap:4px;
+    .pickSummary { gap:2px; }
   }
 }
 @media (max-width:539px) and (max-height:730px), (min-width:540px) and (max-height:480px), (vertical-viewport-segments:2) {
@@ -173,7 +243,7 @@
   .publicPool section { padding:5px; }
   .publicPool .poolTitle { font-size:16px; margin-bottom:5px; }
   .publicPool .poolItems { gap:3px; }
-  .publicPool .poolItem { font-size:15px; height:min(145px, (98cqh - var(--caption-space) - 51px) / var(--rows)); }
+  .publicPool .poolItem { font-size:15px; height:145px; }
   .publicPool .poolItem span { padding:3px 2px; }
 }
 /* A landscape phone with safe insets can leave just 156px of mat.
@@ -181,6 +251,7 @@
 @container (max-height:205px) {
   .publicPool section { padding:3px; }
   .publicPool .poolTitle { font-size:15px; margin-bottom:3px; }
-  .publicPool .poolItem { height:calc((98cqh - var(--caption-space) - 34px) / var(--rows)); }
+  .publicPool .poolSource { width:2em; height:2em; }
+  .publicPool .poolName { font-size:1em; margin:0; }
   .publicPool .poolItem span { padding:1px 2px; font-size:clamp(13px, 8.4cqh, 15px); line-height:1; }
 }

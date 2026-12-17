@@ -66,10 +66,17 @@ function stepChanges(position: Position, language: Language, before?: Position &
   const follow = advancing && step === before.step + 1
   // Let the other seat finish reading through a quick install and shuffle.
   // Only the mat persists. A new chooser must never inherit the old group.
-  const matPool = pools?.length ? { step, batches: pools, play: events.some(e => e.kind === 'play') }
-    : from && follow && before.matPool && !view.prompt && !view.traceBid &&
-      events.every(e => e.kind === 'install' || e.kind === 'shuffle' || e.kind === 'remove' || e.kind === 'resolve')
-      ? before.matPool : undefined
+  let matPool = from && follow && !view.prompt && !view.traceBid && before.matPool &&
+    events.every(e => e.kind === 'install' || e.kind === 'shuffle' || e.kind === 'remove' || e.kind === 'resolve')
+    ? before.matPool : undefined
+  if (pools?.length) {
+    const play = events.findLast(e => e.kind === 'play')
+    const source = pools[0].source
+    // Append confirmed losses without restarting or truncating the offer.
+    matPool = matPool?.batches.at(-1)?.destination === 'aside' && pools.every(b => b.fromAside)
+      ? { ...matPool, batches: [...matPool.batches, ...pools] }
+      : { step, batches: pools, play: !!play && (play.id !== source?.id || play.uid !== source.uid) }
+  }
   // Freeze the history request at the join point. Later snapshots append
   // locally even while the first request is in flight. A gap starts over.
   const start = tape ? undefined : follow ? before.start : { step, opening: !step ? logWindow(view) : undefined }
