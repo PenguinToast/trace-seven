@@ -36,7 +36,7 @@ pub(crate) fn on_access(g: &mut Game, id: CardId) -> Result<(), &'static str> {
                     .iter()
                     .any(|s| s.id == r.access_server() && s.ice.iter().any(|p| p.rezzed)) =>
         {
-            return Err("Unsupported Ganked encounter");
+            ask_corp(g);
         }
         "esca" => {
             crate::rig::credits::corp_loss(g, 1);
@@ -339,6 +339,50 @@ pub(super) fn pay_thule(g: &mut Game, a: Action) -> Result<(), &'static str> {
     Ok(())
 }
 
+fn ganked(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let mut rows = Vec::new();
+    options(g, &mut rows);
+    if g.side != Side::Corp || !rows.contains(&a) {
+        return Err("Invalid Ganked choice");
+    }
+    let Some(site) = a.site else {
+        g.side = Side::Runner;
+        g.phase = Phase::Access;
+        return Ok(());
+    };
+    let r = g.run.as_ref().unwrap();
+    if r.direct_hq
+        || r.standalone
+        || r.other_root.is_some()
+        || g.effect.aside_access
+        || r.access_server() != r.server
+        || r.encounter.is_some()
+    {
+        return Err("Unsupported off-server Ganked encounter");
+    }
+    // A forced encounter never passes a layer. Restrict this continuation
+    // to fixed arrows that cannot rearrange the suspended breach targets.
+    let ice = card(a.id.unwrap());
+    if ice.printed.rows == 0
+        || (0..ice.printed.rows)
+            .any(|i| crate::encounter::zato::Arrow::printed(&ice.id, i).is_none())
+    {
+        return Err("Unsupported Ganked ice effect");
+    }
+    if r.root {
+        if crate::identity::text(g, Side::Corp) == "ob_superheavy_logistics_extract_export_excel"
+            && g.identity.corp_used != Some(g.serial)
+        {
+            return Err("Unsupported Ob trigger during Ganked");
+        }
+        crate::servers::roots::yakov(g, site.0);
+    }
+    let id = super::remove_accessed(g, false)?;
+    g.archive(id, true);
+    g.run.as_mut().unwrap().ganked = Some(id);
+    crate::encounter::start(g, site)
+}
+
 pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let r = g.run.as_ref().unwrap();
     if let Some((_, draw)) = r.trend {
@@ -411,6 +455,9 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     let id = r.focused(g).ok_or("Missing access choice source")?;
     let name = card(id).id.as_str();
+    if name == "ganked" {
+        return ganked(g, a);
+    }
     if name == "nightmare_archive" {
         // A flatline ends the game before the empty remote is cleaned up.
         let lethal = a.mode == Some("damage") && g.deal.runner.hand.is_empty();
@@ -521,7 +568,26 @@ pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
         return;
     }
     let name = r.focused(g).map(|id| card(id).id.as_str());
-    if name == Some("sds_drone_deployment") {
+    if name == Some("ganked") {
+        let s = g
+            .servers
+            .iter()
+            .find(|s| s.id == r.access_server())
+            .unwrap();
+        for (i, p) in s.ice.iter().enumerate().filter(|(_, p)| p.rezzed) {
+            out.push(Action {
+                kind: "select",
+                id: Some(p.id),
+                site: Some((s.id, true, i)),
+                ..Action::default()
+            });
+        }
+        out.push(Action {
+            kind: "choice",
+            mode: Some("decline"),
+            ..Action::default()
+        });
+    } else if name == Some("sds_drone_deployment") {
         for (i, p) in g.rig.pieces.iter().enumerate() {
             if card(p.id).kind == Kind::Program {
                 out.push(Action {
@@ -596,6 +662,50 @@ mod tests {
 
     fn choose(g: &mut Game, index: usize) {
         g.apply(menu(g)[index]).unwrap();
+    }
+
+    #[test]
+    fn ganked_offers_only_local_rezzed_ice_and_resumes_the_next_rd_access() {
+        let mut corp = test_game(Side::Corp, &["virtual_service_agent"], 3, 8);
+        let play = menu(&corp)
+            .into_iter()
+            .find(|a| a.kind == "play" && a.server == Some("rd"))
+            .unwrap();
+        corp.apply(play).unwrap();
+        let mut g = test_game(Side::Runner, &[], 3, 5);
+        g.servers = corp.servers;
+        let unrezzed = g.servers.sites[1].ice[0].clone();
+        g.servers.sites[1].ice[0].rezzed = true;
+        g.servers.sites[1].ice.push(unrezzed);
+        begin(&mut g, &["ganked", "hedge_fund"]);
+        let offers = menu(&g);
+        assert_eq!((g.phase, g.side), (Phase::AccessChoice, Side::Corp));
+        assert_eq!(offers.len(), 2);
+        assert_eq!(offers[0].site, Some(("rd", true, 0)));
+        assert_eq!(offers[1].mode, Some("decline"));
+        let mut decline = g.clone();
+        decline.apply(offers[1]).unwrap();
+        assert_eq!((decline.phase, decline.side), (Phase::Access, Side::Runner));
+        assert_eq!(decline.deal.corp.deck.len(), 2);
+        assert!(decline.discard[0].is_empty());
+        g.apply(offers[0]).unwrap();
+        assert_eq!(g.phase, Phase::EncounterIce);
+        assert_eq!(g.discard[0], [id("ganked").unwrap()]);
+        assert_eq!(g.archives_public, [true]);
+        assert_eq!(
+            g.run.as_ref().unwrap().visible_access(&g),
+            id("ganked").ok()
+        );
+        for _ in 0..2 {
+            let pass = menu(&g).into_iter().find(|a| a.kind == "continue").unwrap();
+            g.apply(pass).unwrap();
+        }
+        assert_eq!((g.phase, g.side), (Phase::Access, Side::Runner));
+        let r = g.run.as_ref().unwrap();
+        assert_eq!((r.index, r.total, r.passed_ice), (2, 2, 0));
+        assert_eq!(r.focused(&g), id("hedge_fund").ok());
+        // The credit loss fires but the encounter never passes this ice.
+        assert_eq!((g.credits[1], g.tags), (4, 0));
     }
 
     #[test]

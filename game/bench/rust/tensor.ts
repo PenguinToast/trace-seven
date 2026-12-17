@@ -5,11 +5,13 @@ import type { Match } from '../../engine.ts'
 import type { View } from '../../types.ts'
 import { encode } from '../neural/encode2.ts'
 import { enrich } from './live.ts'
+import { captions } from './captions.ts'
 
 const ids = new Map(Object.keys(cards).sort().map((id, i) => [id, i + 1]))
 export const COMPACT_PROFILE = 'manual-compact-2'
 export const LIVE_PROFILE = 'manual-compact-3'
 export const SUB_PROFILE = 'manual-compact-4'
+export const TEXT_PROFILE = 'manual-compact-5'
 export const POLICY_MAGIC = 0x37545003
 
 export function forcedPasses(game: Match, steps: number) {
@@ -91,10 +93,12 @@ export function compact(v: View, opponent: Readonly<Record<string, number>>, pre
   return { state, board: faces, actions }
 }
 
-export function observation(v: View, opponent: Readonly<Record<string, number>>, previous?: readonly number[], liveIce = false, subroutines = false) {
+export function observation(v: View, opponent: Readonly<Record<string, number>>, previous?: readonly number[], liveIce = false, subroutines = false, useCaptions = false) {
   const row = compact(v, opponent, previous)
   if (subroutines && !liveIce) throw Error('Subroutine observations require live ice')
+  if (useCaptions && !subroutines) throw Error('Caption observations require subroutine rows')
   if (liveIce) enrich(v, row, subroutines)
+  if (useCaptions) captions(v, row)
   return row
 }
 

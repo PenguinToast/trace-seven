@@ -40,23 +40,24 @@ pub(super) fn commandment(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return Ok(());
     };
     if card(id).subtypes.iter().any(|s| s == "terminal")
-        || g.delayed.commandment.is_some()
         || card(g.identities[0]).id == "nuvem_sa_law_of_the_land"
     {
-        return Err("Unsupported recursive mandate or simultaneous play triggers");
+        return Err("Unsupported terminal operation or simultaneous play triggers");
     }
     let parent = g.resolving.take().ok_or("Missing mandate")?;
     // Keep the parent's address through the bonus decision, even when
     // its child enters the public pile permanently or becomes a lockdown.
-    g.delayed.commandment_slot = Some(crate::run::other_cards(g, Side::Corp).count());
-    g.delayed.commandment = Some((parent, first));
+    if g.delayed.operation_parents.is_empty() {
+        g.delayed.commandment_slot = Some(crate::run::other_cards(g, Side::Corp).count());
+    }
+    g.delayed.operation_parents.push((parent, first));
     g.effect = Pending::default();
     play_operation(g, a)?;
     // Basic economy operations resolve without using the effects state machine.
     if g.winner.is_none()
         && g.resolving.is_none()
         && g.effect.payment.is_none()
-        && let Some((id, first)) = g.delayed.commandment.take()
+        && let Some((id, first)) = g.delayed.operation_parents.pop()
     {
         g.resolving = Some(id);
         after_commandment(g, first);

@@ -458,7 +458,7 @@ impl Servers {
                             if c.kind == Kind::Ice {
                                 face["strength"] = json!(s.ice_strength(g, k, rime));
                                 if let Some(run) = &g.run
-                                    && !run.thunderbolt.is_empty()
+                                    && (!run.thunderbolt.is_empty() || !run.starlit.is_empty())
                                     && !crate::rig::hosts::attached(g, (s.id, true, k), "hush")
                                 {
                                     for _ in 0..run.extra_rows(p.instance) {

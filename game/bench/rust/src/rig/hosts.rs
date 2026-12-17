@@ -80,6 +80,7 @@ pub(crate) fn suppressible(ice: CardId) -> bool {
                 | "stavka"
                 | "unsmiling_tsarevna"
                 | "palisade"
+                | "capacitor"
                 | "scatter_field"
                 | "pharos"
                 | "afshar"
@@ -245,7 +246,9 @@ pub(crate) fn edit_ice(g: &mut Game, server: &str, removed: &[usize], insert: Op
             && *name == server
         {
             if removed.contains(k) {
-                super::trash_source(g, i);
+                // Losing a host trashes the program by game rule. This can
+                // enable Simulchip but cannot earn Boi-Tatá's discount.
+                super::forced_trash(g, i);
                 continue;
             }
             *k -= removed.iter().filter(|&&j| j < *k).count();

@@ -15,6 +15,10 @@ pub(crate) mod reactions;
 pub(crate) mod zato;
 pub(crate) use reactions::{Reaction, Resume, take};
 
+// The live-row mask uses (1 << count) - 1, so keep one spare bit.
+pub(crate) type SubMask = u64;
+const MAX_ROWS: u8 = (SubMask::BITS - 1) as u8;
+
 #[derive(Clone, Debug)]
 pub struct Encounter {
     pub site: Site,
@@ -26,12 +30,12 @@ pub struct Encounter {
     pub(crate) after: u8,
     pub(crate) first_by_decoder: bool,
     bankhar: bool,
-    pub broken: u32,
-    pub fired: u32,
+    pub broken: SubMask,
+    pub fired: SubMask,
     // Project a settled row as it was when broken or fired, even after
     // a replacement leaves play or the encounter advances to movement.
-    pub(crate) settled_no_end: u32,
-    pub(crate) settled_bankhar: u32,
+    pub(crate) settled_no_end: SubMask,
+    pub(crate) settled_bankhar: SubMask,
     pub printed_limit: Option<u8>,
     pub(crate) no_end: bool,
     pub boosts: Vec<i16>,
@@ -40,10 +44,18 @@ pub struct Encounter {
     sorocaban_spent: bool,
     chosen: Option<Kind>,
     cloud_offered: bool,
-    outer: Option<Box<Encounter>>,
+    outer: Option<Outer>,
     pub reduction: i16,
     pub(crate) bonus: i16,
     pending: Pending,
+}
+
+// Konjin resumes a live encounter. Sisyphus resumes movement, where the
+// original settled subroutines remain visible until the Runner moves inward.
+#[derive(Clone, Debug)]
+enum Outer {
+    Priority(Box<Encounter>),
+    Movement(Box<Encounter>),
 }
 
 #[derive(Clone, Debug)]
@@ -236,7 +248,17 @@ pub fn start(g: &mut Game, site: Site) -> Result<(), &'static str> {
     enter(g, site, None)
 }
 
-fn enter(g: &mut Game, site: Site, outer: Option<Box<Encounter>>) -> Result<(), &'static str> {
+pub(crate) fn repeat(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    let outer = g
+        .run
+        .as_mut()
+        .and_then(|r| r.encounter.take())
+        .filter(|e| e.site == site)
+        .ok_or("Missing passed ice for repeat encounter")?;
+    enter(g, site, Some(Outer::Movement(Box::new(outer))))
+}
+
+fn enter(g: &mut Game, site: Site, outer: Option<Outer>) -> Result<(), &'static str> {
     let ice = g.servers.get(site).ok_or("Missing encountered ice")?.id;
     let name = card(ice).id.as_str();
     let p = g.servers.get(site).unwrap();
@@ -249,13 +271,14 @@ fn enter(g: &mut Game, site: Site, outer: Option<Box<Encounter>>) -> Result<(), 
         "echo" => p.power,
         _ => card(ice).printed.rows,
     };
-    let after = if suppressed {
-        0
+    let (extra, after) = if suppressed {
+        (0, 0)
     } else {
-        g.run.as_ref().unwrap().extra_rows(p.instance)
+        let r = g.run.as_ref().unwrap();
+        (r.extra_rows(p.instance), r.thunderbolt_rows(p.instance))
     };
-    let count = count.checked_add(after).ok_or("Too many subroutines")?;
-    if (count == 0 && name != "konjin") || count > 31 {
+    let count = count.checked_add(extra).ok_or("Too many subroutines")?;
+    if (count == 0 && name != "konjin") || count > MAX_ROWS {
         return Err("Unsupported number of ice subroutines");
     }
     g.run.as_mut().unwrap().last_ice = Some(p.instance);
@@ -1192,7 +1215,10 @@ pub(crate) fn bankhar(g: &Game) -> bool {
                 card(p.id).id == crate::rig::resources::BANKHAR && !crate::rig::muted(g, i)
             });
         }
-        current = e.outer.as_deref();
+        current = match &e.outer {
+            Some(Outer::Priority(parent)) => Some(parent.as_ref()),
+            _ => None,
+        };
     }
     false
 }
@@ -1200,8 +1226,8 @@ pub(crate) fn bankhar(g: &Game) -> bool {
 pub(crate) fn settle(g: &mut Game, i: u8) -> bool {
     let replaced = bankhar(g);
     let e = current_mut(g);
-    e.settled_no_end |= u32::from(e.no_end) << i;
-    e.settled_bankhar |= u32::from(replaced) << i;
+    e.settled_no_end |= SubMask::from(e.no_end) << i;
+    e.settled_bankhar |= SubMask::from(replaced) << i;
     replaced
 }
 
@@ -1792,6 +1818,19 @@ fn pass_effects(g: &mut Game) -> Result<(), &'static str> {
         // Forced encounters resolve their own subroutines but do not pass
         // that ice or change which server the run is attacking.
         crate::breakers::pass_ice(g);
+        let outer = match outer {
+            Outer::Priority(e) => e,
+            Outer::Movement(e) => {
+                if g.servers.get(e.site).is_none_or(|p| p.id != e.ice) {
+                    return Err("Unsupported movement of repeated ice");
+                }
+                g.run.as_mut().unwrap().encounter = Some(*e);
+                g.phase = Phase::Movement;
+                g.passed = false;
+                g.side = Side::Runner;
+                return Ok(());
+            }
+        };
         if !g
             .servers
             .get(outer.site)
@@ -1803,13 +1842,15 @@ fn pass_effects(g: &mut Game) -> Result<(), &'static str> {
         g.passed = false;
         return priority(g);
     }
-    if g.identity.agendas.repeat.take() == Some(g.serial) {
-        // A repeat encounter ends in the original movement window; it
-        // does not pass this layer a second time or repeat pass triggers.
+    if g.run.as_ref().unwrap().ganked.is_some() {
         crate::breakers::pass_ice(g);
-        current_mut(g).pending = Pending::None;
-        g.phase = Phase::Movement;
-        return Ok(());
+        let r = g.run.as_mut().unwrap();
+        r.encounter = None;
+        r.ganked = None;
+        g.passed = false;
+        g.side = Side::Runner;
+        g.phase = Phase::Access;
+        return crate::run::next(g);
     }
     let name = if g.servers.get(current(g).site).is_some_and(|p| p.rezzed) {
         card(current(g).ice).id.as_str()
@@ -2018,7 +2059,7 @@ fn pay_crew(g: &mut Game, slot: usize, amount: Option<i16>) -> Result<(), &'stat
 }
 
 fn trash_encountered(g: &mut Game) -> Result<(), &'static str> {
-    if current(g).outer.is_some() {
+    if current(g).outer.is_some() || g.run.as_ref().unwrap().ganked.is_some() {
         return Err("Unsupported host trash during a forced encounter");
     }
     let site = current(g).site;
@@ -2472,6 +2513,32 @@ mod tests {
     }
 
     #[test]
+    fn sisyphus_resolves_fresh_rows_then_restores_the_first_pass_in_movement() {
+        let mut g = equipped("anemone", &["carmen"]);
+        g.scored[0].push(id("sisyphus_protocol").unwrap());
+        g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+        g.deal.runner.hand = vec![id("sure_gamble").unwrap(); 2];
+        let mut g = begin(g);
+        select(&mut g, |a| a.dynamic == Some("auto-pump-and-break"));
+        fire(&mut g);
+        assert_eq!((current(&g).broken, current(&g).fired), (1, 0));
+        for mode in ["pay", "trash"] {
+            let mut branch = g.clone();
+            select(&mut branch, |a| a.mode == Some(mode));
+            if mode == "trash" {
+                select(&mut branch, |a| a.hand == Some(0));
+            }
+            assert_eq!((current(&branch).broken, current(&branch).fired), (0, 0));
+            fire(&mut branch);
+            assert_eq!(branch.deal.runner.hand.len(), 1);
+            assert_eq!((branch.phase, branch.side), (Phase::Movement, Side::Runner));
+            assert_eq!((current(&branch).broken, current(&branch).fired), (1, 0));
+            let run = branch.run.as_ref().unwrap();
+            assert_eq!((run.passed_ice, run.encounters), (1, 2));
+        }
+    }
+
+    #[test]
     fn konjin_forces_a_remote_encounter_then_restores_the_original_window_without_passing() {
         let mut g = before_run("konjin", &[]);
         let mut inner = g.servers.sites[0].ice[0].clone();
@@ -2869,6 +2936,25 @@ mod tests {
         select(&mut g, |a| a.ability_mode == Some("weaken"));
         assert_eq!(abilities(&g), [(1, "trash")]);
         assert_eq!(g.tags, 1);
+    }
+
+    #[test]
+    fn hush_suppresses_capacitor_strength_but_preserves_its_printed_payout() {
+        let mut g = before_run("capacitor", &["hush"]);
+        let base = card(id("capacitor").unwrap()).strength.unwrap();
+        g.tags = 3;
+        assert_eq!(g.servers.sites[0].ice_strength(&g, 0, 0), base + 2);
+        select(&mut g, |a| a.kind == "play");
+        select(&mut g, |a| a.site == Some(("hq", true, 0)));
+        pass(&mut g);
+        pass(&mut g);
+        assert_eq!(g.servers.sites[0].ice_strength(&g, 0, 0), base);
+        let mut g = begin(g);
+        assert_eq!(strength(current(&g)), base);
+        let credits = g.credits[0];
+        fire(&mut g);
+        assert_eq!(g.credits[0], credits + 3);
+        assert!(g.run.is_none());
     }
 
     #[test]

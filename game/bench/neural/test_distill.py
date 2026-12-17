@@ -34,17 +34,18 @@ class DistillTests(unittest.TestCase):
         teacher.eval().requires_grad_(False)
         with TemporaryDirectory() as folder, patch('native.schema', return_value=teacher.spec):
             args = SimpleNamespace(checkpoint=Path(folder) / 'student.pt', transfer=False)
-            for live, subs in ((False, False), (True, False), (True, True)):
+            for version in range(2, 6):
+                live, subs, text = version >= 3, version >= 4, version >= 5
                 for skip in (False, True):
-                    student = compact_student(teacher, skip, live, subs)
+                    student = compact_student(teacher, skip, live, subs, text)
                     self.assertNotIn('profile', teacher.spec)
-                    spec = manual_schema('node', skip, live, subs)
+                    spec = manual_schema('node', skip, live, subs, text)
                     self.assertEqual(student.spec, spec)
                     save(args.checkpoint, student, torch.optim.AdamW(student.parameters()), 0, teacher_free=True)
                     self.assertEqual(checkpoint_profile(args.checkpoint), spec['profile'])
                     loaded, _ = initialize(args, spec, 'cpu')
                     with self.assertRaises(ValueError):
-                        initialize(args, manual_schema('node', not skip, live, subs), 'cpu')
+                        initialize(args, manual_schema('node', not skip, live, subs, text), 'cpu')
                     with self.assertRaises(ValueError):
                         compact_student(loaded, skip, not live)
         teacher.enable_routes()
@@ -55,14 +56,16 @@ class DistillTests(unittest.TestCase):
         teacher, _ = learner()
         with TemporaryDirectory() as folder, patch('distill.play', return_value=([], [])) as play:
             args = SimpleNamespace(output=Path(folder), deals=4, runtime='node', prefix='test', forced_passes=True)
-            for live, subs in ((False, False), (True, False), (False, True)):
-                args.live_ice, args.subroutines = live, subs
-                student = compact_student(teacher, True, live, subs)
+            for version in range(2, 6):
+                args.live_ice, args.subroutines, args.captions = version == 3, version == 4, version == 5
+                student = compact_student(teacher, True, args.live_ice, args.subroutines, args.captions)
                 expected = dict(compact=True, forcedPasses=True)
-                if live or subs:
+                if version >= 3:
                     expected['liveIce'] = True
-                if subs:
+                if version >= 4:
                     expected['subroutines'] = True
+                if version >= 5:
+                    expected['captions'] = True
                 for net in (teacher, student):
                     panel(net, args, 'test')
                     config, jobs, pilots = play.call_args.args

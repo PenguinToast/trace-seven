@@ -9,7 +9,7 @@ pub(crate) mod expend;
 pub(crate) mod operations;
 pub(crate) use events::{
     after_cost, after_price, after_rigging, after_run_mode, after_scrounge, after_setup,
-    after_success_tag, before_breach, begin_privileged, finish_aside, finish_privileged,
+    after_success_tag, before_breach, begin_privileged, finish_aside, finish_privileged, kompromat,
     next_privileged, sabotage_options, sabotage_trash, success_prompt,
 };
 pub(crate) use operations::contest::{operation_options, play_operation};
@@ -25,8 +25,9 @@ pub(crate) struct Delayed {
     pub(crate) first_action: bool,
     pub(crate) next_clicks: i8,
     mandate_turn: Option<u32>,
-    // Parent operation remains in the public play area during the nested play.
-    pub(crate) commandment: Option<(CardId, bool)>,
+    // Suspended operations stay in play oldest first. Each keeps its own
+    // eligibility for Sudden Commandment's first-mandate bonus.
+    pub(crate) operation_parents: Vec<(CardId, bool)>,
     pub(crate) commandment_slot: Option<usize>,
     pub(crate) groove: Option<CardId>,
     pub(crate) esa: bool,
@@ -463,7 +464,7 @@ pub fn finish(g: &mut Game) {
         ) {
             g.delayed.lockdown = Some(id);
             g.delayed.lockdown_slot = Some(g.servers.removed.len());
-        } else if g.servers.plutus == Some(id)
+        } else if g.servers.plutus == Some(id) && g.delayed.operation_parents.is_empty()
             || matches!(
                 card(id).id.as_str(),
                 "harmony_ar_therapy"
@@ -495,7 +496,7 @@ pub fn finish(g: &mut Game) {
     if operation || (expended && card(g.identities[0]).id == "nuvem_sa_law_of_the_land") {
         crate::identity::operation(g);
     }
-    if let Some((id, first)) = g.delayed.commandment.take() {
+    if let Some((id, first)) = g.delayed.operation_parents.pop() {
         g.resolving = Some(id);
         operations::after_commandment(g, first);
         return;
@@ -1681,6 +1682,57 @@ mod tests {
             assert_eq!(g.credits, [0, 0]);
             assert!(g.run.is_none());
         }
+    }
+
+    #[test]
+    fn kompromat_only_offers_rezzed_ice_on_the_attacked_server_and_preserves_memory() {
+        let mut g = test_game(Side::Corp, &["palisade", "tithe"], 3, 5);
+        for server in ["rd", "hq"] {
+            pick(&mut g, |a| a.hand == Some(0) && a.server == Some(server));
+            g.servers.get_mut((server, true, 0)).unwrap().rezzed = true;
+            if server == "rd" {
+                for _ in 0..2 {
+                    pick(&mut g, |a| a.kind == "continue");
+                }
+            }
+        }
+        let event = id("kompromat").unwrap();
+        let rd = ("rd", true, 0);
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.resolving = Some(event);
+        let mut run = crate::run::Run::default();
+        run.server = "rd";
+        run.successful = true;
+        run.index = 1;
+        g.run = Some(run);
+        let mut no_target = g.clone();
+        crate::run::finish(&mut g);
+        assert_eq!((g.side, g.phase), (Side::Corp, Phase::Effect));
+        let choices = menu(&g);
+        assert_eq!(choices.len(), 2);
+        assert_eq!(choices[0].site, Some(rd));
+        assert_eq!(choices[1].mode, Some("decline"));
+        for a in choices {
+            let mut game = g.clone();
+            game.apply(a).unwrap();
+            let ice = game.servers.get(rd).unwrap();
+            assert_eq!(ice.rezzed, a.site.is_none());
+            assert!(ice.rezzed || ice.seen);
+            assert!(game.servers.get(("hq", true, 0)).unwrap().rezzed);
+            assert_eq!(game.bad_pub, u8::from(a.site.is_none()));
+            assert!(game.run.is_none());
+            assert_eq!(game.servers.removed, [event]);
+        }
+
+        no_target.servers.get_mut(rd).unwrap().rezzed = false;
+        no_target.identities[0] = id("editorial_division_ad_nihilum").unwrap();
+        crate::run::finish(&mut no_target);
+        assert_eq!((no_target.phase, no_target.bad_pub), (Phase::Identity, 1));
+        pick(&mut no_target, |a| a.answer == Some(false));
+        assert_eq!(no_target.bad_pub, 1);
+        assert!(no_target.run.is_none());
+        assert_eq!(no_target.servers.removed, [event]);
     }
 
     #[test]

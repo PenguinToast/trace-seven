@@ -19,6 +19,8 @@ struct Workload {
     #[serde(default)]
     subroutines: bool,
     #[serde(default)]
+    captions: bool,
+    #[serde(default)]
     forced_passes: bool,
     games: usize,
     warmup: usize,
@@ -107,6 +109,9 @@ fn execute(n: usize, spec: &Workload, pairs: &[[Deck; 2]]) -> Result<Value, Stri
 
 impl Workload {
     fn validate_size(&self) -> Result<(), String> {
+        if self.captions && !self.subroutines {
+            return Err("Caption observations require subroutine rows".into());
+        }
         if self.subroutines && !self.live_ice {
             return Err("Subroutine observations require live ice".into());
         }
@@ -282,12 +287,16 @@ mod tests {
         let pairs = spec.provisional_pairs().unwrap();
         spec.subroutines = true;
         assert!(spec.provisional_pairs().is_err());
-        for (live, subs, bypass) in [
-            (false, false, false),
-            (true, false, true),
-            (true, true, false),
-            (true, true, true),
+        for (version, bypass) in [
+            (2, false),
+            (3, true),
+            (4, false),
+            (4, true),
+            (5, false),
+            (5, true),
         ] {
+            let (live, subs) = (version >= 3, version >= 4);
+            spec.captions = version >= 5;
             spec.subroutines = subs;
             spec.live_ice = live;
             spec.forced_passes = bypass;
@@ -312,7 +321,7 @@ mod tests {
             while !remaining.is_empty() {
                 assert_eq!(
                     read(&mut remaining),
-                    0x37545005 + 4 * (u32::from(live) + u32::from(subs)) + u32::from(bypass)
+                    0x37545005 + 4 * (version - 2) + u32::from(bypass)
                 );
                 let size = read(&mut remaining) as usize;
                 let n = read(&mut remaining);

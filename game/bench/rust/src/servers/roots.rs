@@ -1139,7 +1139,10 @@ pub(crate) fn divest(g: &mut Game, stolen: CardId, phat: bool) -> Result<bool, &
 }
 
 fn recover_stolen(g: &mut Game, p: Prompt, slot: usize) -> Result<(), &'static str> {
-    if crate::corp::zwicky(g) || g.delayed.commandment.is_some() || g.delayed.lockdown.is_some() {
+    if crate::corp::zwicky(g)
+        || !g.delayed.operation_parents.is_empty()
+        || g.delayed.lockdown.is_some()
+    {
         return Err("Unsupported Divested Trust income or lingering operation");
     }
     let run = g.run.as_mut().unwrap();
