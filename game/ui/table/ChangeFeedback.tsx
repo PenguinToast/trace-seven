@@ -1,4 +1,5 @@
 import { lossVisibility } from './cardLoss.ts'
+import { publicPileBatches, type PublicPileBatch } from './publicPileBatches.ts'
 import { useLiveLog, type LogStart } from './useLiveLog.ts'
 import { projectStep } from './logHistory.ts'
 import type { Language } from '../i18n/translator.ts'
@@ -34,8 +35,13 @@ import type { TableControls, TableProps } from './useTableControls.ts'
 import './changes.css'
 
 type Announcement = { step: number; rows: ChangeRow[]; discards: string[] }
-type Observed = { history: ChangeStep[]; incoming?: PricedLog[]; announcement?: Announcement }
-export type Feedback = Pick<Observed, 'incoming' | 'announcement'> & { latest?: ChangeStep; liveStep?: ChangeStep; log: ReturnType<typeof useLiveLog> }
+type Observed = {
+  history: ChangeStep[]
+  incoming?: PricedLog[]
+  announcement?: Announcement
+  matPool?: { step: number; batches: PublicPileBatch[]; play: boolean }
+}
+export type Feedback = Pick<Observed, 'incoming' | 'announcement'> & { latest?: ChangeStep; liveStep?: ChangeStep; log: ReturnType<typeof useLiveLog>; pools?: PublicPileBatch[] }
 
 type Position = { scope: string; tape?: Playback['tape']; step: number; view: View; recordedAt?: number }
 
@@ -52,13 +58,20 @@ function stepChanges(position: Position, language: Language, before?: Position &
   const history = changeHistory(before?.history ?? [], batch)
   const from = advancing && !view.winner ? previous : undefined
   const events = advancing && previous ? boardEvents(previous, view) : []
+  const pools = from && events.length ? publicPileBatches(events, view) : undefined
   const cues = from ? identityCues(from, view, events, rows, language) : []
   const tags = from && statusChange(from, view, 'tags', language.translate)
   const badPub = from && statusChange(from, view, 'badPub', language.translate)
   const pass = from && runCreditChange(from, view, events)
+  const follow = advancing && step === before.step + 1
+  // Let the other seat finish reading through a quick install and shuffle.
+  // Only the mat persists. A new chooser must never inherit the old group.
+  const matPool = pools?.length ? { step, batches: pools, play: events.some(e => e.kind === 'play') }
+    : from && follow && before.matPool && !view.prompt && !view.traceBid &&
+      events.every(e => e.kind === 'install' || e.kind === 'shuffle' || e.kind === 'remove' || e.kind === 'resolve')
+      ? before.matPool : undefined
   // Freeze the history request at the join point. Later snapshots append
   // locally even while the first request is in flight. A gap starts over.
-  const follow = advancing && step === before.step + 1
   const start = tape ? undefined : follow ? before.start : { step, opening: !step ? logWindow(view) : undefined }
   const added = !tape && follow ? before.added.concat(lines) : []
   const liveStep = !tape && follow ? batch : undefined
@@ -67,23 +80,12 @@ function stepChanges(position: Position, language: Language, before?: Position &
   const discards = events.flatMap(e => e.kind === 'transfer' && e.id ? [e.id] : [])
   const announcement = mode !== 'live' ? undefined
     : rows.length || discards.length ? { step, rows, discards } : before?.announcement
-  return { ...position, start, added, liveStep, incoming, advancing, targets, rows, cues, tags, badPub, pass, history, announcement }
+  return { ...position, start, added, liveStep, incoming, advancing, targets, rows, cues, tags, badPub, pass, history, announcement, pools, matPool }
 }
 
-export function useChangeFeedback({ snap, review, editor }: TableProps, { motion, popup, covered }: TableControls): Feedback {
-  const replay = review?.playback
+export function useStepChanges(snap: Snapshot, scope: string, step: number, replay?: Playback) {
   const language = useLanguage()
-  const { counters, timeline: scope, origins } = motion
-  const cardArt = useCardArt()
-  const { brief: b, view } = snap
-  const step = replay?.index ?? snap.step ?? b.revision
-  const pulses = useRef(new Map<Element, Animation>())
-  const stopMark = useRef<(() => void) | undefined>(undefined)
-  const stopShift = useRef<(() => void) | undefined>(undefined)
-  const clicks = useRef<(() => void)[]>([])
-  const limits = useRef<(() => void)[]>([])
-  const splices = useRef<(() => void)[]>([])
-  const stopRelays = useRef<(() => void) | undefined>(undefined)
+  const view = snap.view
   const tape = replay?.tape
   const recordedAt = tape ? tape.recordedAt?.[step] ?? undefined : snap.recordedAt
   // Commit receipts with the board. A vote or chat update at the same
@@ -91,6 +93,23 @@ export function useChangeFeedback({ snap, review, editor }: TableProps, { motion
   const [frame, setFrame] = useState(() => stepChanges({ scope, tape, step, view, recordedAt }, language))
   if (frame.scope !== scope || frame.tape !== tape || frame.step !== step)
     setFrame(stepChanges({ scope, tape, step, view, recordedAt }, language, frame))
+  return frame
+}
+
+export function useChangeFeedback({ snap, review, editor }: TableProps, { motion, popup, covered }: TableControls): Feedback {
+  const replay = review?.playback
+  const { counters, timeline: scope, origins } = motion
+  const cardArt = useCardArt()
+  const { view } = snap
+  const { frame } = motion
+  const tape = replay?.tape
+  const pulses = useRef(new Map<Element, Animation>())
+  const stopMark = useRef<(() => void) | undefined>(undefined)
+  const stopShift = useRef<(() => void) | undefined>(undefined)
+  const clicks = useRef<(() => void)[]>([])
+  const limits = useRef<(() => void)[]>([])
+  const splices = useRef<(() => void)[]>([])
+  const stopRelays = useRef<(() => void) | undefined>(undefined)
   useLayoutEffect(() => () => {
     stopMark.current?.()
     stopMark.current = undefined
@@ -165,7 +184,7 @@ export function useChangeFeedback({ snap, review, editor }: TableProps, { motion
   // The result covers the live board. Final board resumes at this same
   // join point, while playback supplies its own history from the tape.
   const log = useLiveLog(snap, popup === 'log', covered ? undefined : frame.start, frame.added, frame.history, editor?.log)
-  return { latest: frame.history.find(hasDetails), incoming: frame.incoming, liveStep: frame.liveStep, announcement: frame.announcement, log }
+  return { latest: frame.history.find(hasDetails), incoming: frame.incoming, liveStep: frame.liveStep, announcement: frame.announcement, log, pools: frame.pools }
 }
 
 export type ReceiptLink = (part: LogPart, key?: string) => React.ReactNode

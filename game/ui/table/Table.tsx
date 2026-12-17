@@ -5,6 +5,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import { bindMotionText } from './motionText.ts'
 import { sides } from '../../protocol.ts'
 import { Sleeve } from '../cards/Sleeve.tsx'
+import { PublicPool } from './PublicPool.tsx'
 import { VictoryPulse } from './effects.tsx'
 import { MatchOpening } from './MatchOpening.tsx'
 import { reframeBoard } from './focus.ts'
@@ -46,6 +47,7 @@ export function Table(match: TableProps) {
   const keyboard = useTableShortcuts(match, controls)
   const gameTip = useGameTip(match, controls, keyboard)
   const { keyboardMove, motion, covered, decision, board } = controls
+  const { matPool } = motion.frame
   useEffect(() => {
     if (!motion.hands.reduce) void prepareRunTrails()
   }, [b.id, motion.hands.reduce])
@@ -131,7 +133,11 @@ export function Table(match: TableProps) {
         {sides.map(side => <Sleeve key={side} side={side} back={board.cardBacks?.[side]} />)}
       </span>
       {(!match.boundary || review) && <VictoryPulse view={v} timeline={motion.timeline} />}
-      <div className="tableEffects" data-motion-layer>{!covered && <DamageFeedback impact={impact} />}</div>
+      <div className="tableEffects" data-motion-layer>
+        {!covered && <DamageFeedback impact={impact} />}
+        {!covered && matPool && <PublicPool key={motion.timeline + '/' + matPool.step}
+          batches={matPool.batches} play={matPool.play} inPicker={!!controls.picker.picking} />}
+      </div>
       <ChangeAnnouncement changes={changes} />
       <Seats controls={board} match={seats} hitRevision={impact?.revision} hitType={hit?.type} covered={covered} />
       {board.reading && <ChoiceReader key={board.reading.uid} face={board.reading} board={board} close={controls.back} />}

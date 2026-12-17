@@ -53,9 +53,11 @@ function scoreMoves(events: BoardEvent[], before: View, after: View, moves: Zone
 // The engine reports ordinary pile transfers separately from draws, trash,
 // installs, plays and shuffles. Never pair a disappearing card with a new
 // one by title or pile size. A recovery can leave the discard count unchanged.
-export function zoneMoves(events: BoardEvent[], before: View, after: View, openFan = false) {
+export function zoneMoves(events: BoardEvent[], before: View, after: View, openFan = false, publicEvents?: ReadonlySet<BoardEvent>) {
   const moves: ZoneMove[] = [], discards: DiscardMove[] = [], reveals: RevealedCard[] = []
   for (const [index, e] of events.entries()) {
+    // Keep the original indices for linked single-card arrivals.
+    if (publicEvents?.has(e)) continue
     if (e.kind === 'reveal' && e.ids) {
       for (const id of e.ids) reveals.push({ id, from: e.from })
     } else if (e.kind === 'return') {

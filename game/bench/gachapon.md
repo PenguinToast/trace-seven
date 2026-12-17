@@ -29,7 +29,9 @@ Chrome's invalidation trace also named a run-tracer selector that depended on th
 
 Replacing the selector reduced the largest pass from 590 to 551 elements. Suppressing the clearance write altogether in a diagnostic replay eliminated that pass. We left the selector unchanged. With preparation conditional and clearance scoped to the hand, the full-activation count fell to 374–393. We checked through cleanup for displaced work. No style pass after the first 120 ms of the transfer touched more than 62 elements.
 
-## What does the Corp see?
+## What did the Corp see in these trials?
+
+These measurements predate the [public card grid](../ui/table/MOTION.md#show-a-public-group). The following describes the baseline used for the hand-clearance comparison.
 
 On desktop, Gachapon moves one sleeve to Set aside. [Set-aside events](../ui/table/zoneMoves.ts) produce one flight per batch, regardless of how many cards are in it. The Corp can open Set aside during the Runner’s install choice to see all six public cards.
 

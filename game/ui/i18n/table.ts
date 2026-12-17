@@ -13,6 +13,20 @@ const sameOrder = (s: string) => [s, s, s, s, s, s, s, s, s, s, s, s] as const
 
 export const table = messages({
   ...abilityTerms,
+  'When an effect sets cards aside faceup or trashes cards from the stack, both players now see those cards on the table, even the ones the Runner can’t install.': [
+    'Quan un efecte aparta cartes boca amunt o destrueix cartes del muntó, ara tots dos jugadors les veuen a la taula, fins i tot les que el Runner no pot instal·lar.',
+    'Wenn ein Effekt Karten offen beiseitelegt oder Karten vom Stapel zerstört, sehen jetzt beide Spieler diese Karten auf dem Tisch. Dazu gehören auch Karten, die der Runner nicht installieren kann.',
+    'Cuando un efecto aparta cartas boca arriba o destruye cartas del montón, ahora ambos jugadores las ven en la mesa, incluso las que el Runner no puede instalar.',
+    'Quand un effet met des cartes de côté face visible ou efface des cartes de la pile, les deux joueurs voient désormais ces cartes sur la table, même celles que le Runner ne peut pas installer.',
+    'Quando un effetto mette da parte carte scoperte o elimina carte dallo stack, ora entrambi i giocatori le vedono sul tavolo, anche quelle che il Runner non può installare.',
+    '効果でカードを表向きに脇に置いたり、スタックからトラッシュしたりすると、両プレイヤーがそのカードを盤面で確認できるようになりました。ランナーがインストールできないカードも表示されます。',
+    '이제 효과로 카드를 앞면으로 따로 놓거나 스택에서 폐기하면 두 플레이어 모두 게임판에서 해당 카드를 볼 수 있습니다. 러너가 설치할 수 없는 카드도 표시됩니다.',
+    'Gdy efekt odkłada karty na bok awersem do góry lub kasuje karty ze stosu, obaj gracze widzą teraz te karty na stole, nawet te, których Runner nie może zainstalować.',
+    'Quando um efeito separa cartas com a face para cima ou exclui cartas da pilha, os dois jogadores agora veem essas cartas na mesa, inclusive as que o Runner não pode instalar.',
+    'Когда эффект откладывает карты лицом вверх или сносит карты из стека, оба игрока теперь видят эти карты на столе, даже те, которые Бегущий не может установить.',
+    '当效果将牌正面朝上置于一旁，或销毁存储栈中的牌时，双方现在都能在牌桌上看到这些牌，包括潜袭者无法安装的牌。',
+    '當效果將牌正面朝上放置一旁，或銷毀儲存棧中的牌時，雙方現在都能在牌桌上看到這些牌，包括潛襲者無法安裝的牌。',
+  ],
   ...abilityRestrictions,
   ...playRestrictions,
   ...breakerRestrictions,
