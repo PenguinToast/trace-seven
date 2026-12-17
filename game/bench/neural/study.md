@@ -688,3 +688,42 @@ On 48 independent development openings, ordinary Runner wins changed as follows.
 | Imitation | 22 → 24 | 30 → 26 | 32 → 32 | 84 → 82 (−1.4 [−6.9, 4.1]) | 10 → 14 (+8.3 [−1.5, 18.2]) |
 
 The unchanged Corp head retained 51 and 99 transfer wins respectively. The intervention changed behavior in the drills but failed to demonstrate broad improvement. Do not promote these derived policies based on Hard alone. Try exploration on states reached during ordinary play, where threats, hidden ice, affordability and alternative actions vary.
+
+### Which past opponents preserve a useful challenge?
+
+`league_probe.py` freezes the 65,536 policy from long-d and plays each earlier checkpoint from its own lane on the same 64 varied training deals, once per seat, at training temperature. No policy updates, scripted opponents or evaluation deals. Each entry gives wins by the current policy.
+
+```powershell
+foreach ($lane in 'scratch','imitation') {
+  python -B bench/neural/league_probe.py ".neural/league-exposure-a-$lane" --checkpoint ".neural/long-d/$lane-065536.pt" --runtime $env:BUN --games 64 --past ".neural/long-d/$lane-063488.pt" ".neural/long-d/$lane-049152.pt" ".neural/long-d/$lane-034816.pt"
+}
+```
+
+| Earlier policy | Scratch Corp | Scratch Runner | Imitation Corp | Imitation Runner |
+|---|---:|---:|---:|---:|
+| 63,488 | 46 | 21 | 30 | 36 |
+| 49,152 | 49 | 20 | 35 | 44 |
+| 34,816 | 60 | 33 | 39 | 34 |
+
+The oldest Scratch Corp eased the challenge but also gave Scratch Runner fewer opportunities to install a new matching program (158 legal rows against 315 with the recent opponent). The oldest Scratch Runner rarely challenged the current Corp. Imitation's results varied less between seats. These small samples inform opponent selection only. They do not support replacing the recent opponent with the oldest in both seats.
+
+### Repeating a known R&D access
+
+We compared the two frozen 65,536-game policies on 48 new development deals per opponent and seat. In the intervention only, subtract four logit units from a basic R&D run if Runner already succeeded there this turn, the root is empty and the policy currently remembers a non-agenda in first position. Access results are diagnostics only. The independent audit checks the player's view, including an explicit earlier leave. It cannot identify a physical copy by title or rule out reasons to run other than stealing.
+
+```powershell
+$env:OMP_NUM_THREADS='2'
+foreach ($lane in 'scratch','imitation') {
+  foreach ($amount in 0,4) {
+    python -B bench/neural/run_audit.py ".neural/rd-a-$lane-$amount" --checkpoint ".neural/long-d/$lane-065536.pt" --past .neural/study/imit-ppo.pt --games 48 --deals rd-a-dev --device cpu --runtime $env:BUN --workers 3 --parallel 96 --deterministic --binary --selective --headless --rd-penalty $amount
+  }
+  python -B bench/neural/rd_report.py ".neural/rd-a-$lane-0" ".neural/rd-a-$lane-4"
+}
+```
+
+| Runner | Targeted repeats | Medium wins | Guarded | Frozen | Transfer delta, pp (paired 95%) | Hard wins | Hard delta, pp (paired 95%) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Scratch | 258 → 7 | 18 → 19 | 23 → 23 | 26 → 26 | +0.7 (−3.9, +5.3) | 10 → 15 | +10.4 (+1.7, +19.2) |
+| Imitation | 83 → 0 | 25 → 24 | 34 → 30 | 32 → 32 | −3.5 (−6.4, −0.6) | 16 → 18 | +4.2 (−1.5, +9.9) |
+
+Before adjustment, Scratch made these repeats in 66 of 192 games, accessed the top 257 times, saw the same print 254 times and stole once. Imitation repeated in 36 games, saw the same print on all 80 top accesses and never stole on those runs. Neither went deeper. All 384 paired Corp games were unchanged. Intervals use the standard error over deals after averaging opponents within deal and omit any correction for multiple experiments. Repeated access looks costly, but suppressing it can make the next action worse. Leave the intervention off. Track repeat frequency alongside the quality of alternative runs.

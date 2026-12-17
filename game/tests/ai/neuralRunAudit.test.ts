@@ -9,11 +9,11 @@ import type { Action } from '../../types.ts'
 
 // Drive the real Match in lockstep. The recorder must not change the
 // projected action sequence, either player's view or the chance cursor.
-function pair(servers: Puzzle['servers'], hand = ['overclock', 'sure_gamble']) {
+function pair(servers: Puzzle['servers'], hand = ['overclock', 'sure_gamble'], deck?: string[]) {
   const base = findPuzzle('pressure-test')!
   const puzzle: Puzzle = {
     ...base, clicks: 4, rig: [], servers, runner: { ...base.runner, credits: 6, hand },
-    corp: { ...base.corp, credits: 0, discard: ['hedge_fund', 'sprint'] },
+    corp: { ...base.corp, credits: 0, deck: deck ?? base.corp.deck, discard: ['hedge_fund', 'sprint'] },
   }
   const { corp, runner } = puzzleDecks(puzzle)
   const game = new AuditedMatch('run-audit', corp, runner, undefined, puzzle)
@@ -36,11 +36,81 @@ function pair(servers: Puzzle['servers'], hand = ['overclock', 'sure_gamble']) {
     for (let i = 0; i < 30 && !game.winner; i++) {
       const v = game.project(game.actingSeat)
       if (v.phase === 'action' && !v.run) return
-      move(a => a.kind === 'continue' || a.access === 'steal' || a.access === 'leave')
+      move(a => a.kind === 'continue' || a.access === 'steal' || a.access === 'leave' || a.pickPurpose === 'access')
     }
   }
-  return { game, move, settle }
+  function shuffle() {
+    game.shuffle('corp')
+    ref.shuffle('corp')
+  }
+  return { game, move, settle, shuffle }
 }
+
+test('Only previously observed, retained R&D prints enter the pre-run audit, even after a silent shuffle', () => {
+  // Same print on every card. A correct reset cannot use a title change.
+  const { game, move, settle, shuffle } = pair([], [], ['hedge_fund', 'hedge_fund'])
+  for (let i = 0; i < 3; i++) {
+    if (i === 2) shuffle()
+    move(a => a.kind === 'run' && a.server === 'rd')
+    settle()
+  }
+  const { runs } = game.runSummary()
+  assert.deepEqual(runs.map(r => r.before?.rdSucceeded), [false, true, true])
+  assert.deepEqual(runs.map(r => r.before?.rdKnownTop), [undefined, 'hedge_fund', undefined])
+  assert.deepEqual(runs.map(r => r.before?.rdRetained), [false, true, false])
+  assert.deepEqual(runs.map(r => r.rd.retainedTopRead), [false, true, false])
+  assert.deepEqual(runs.map(r => r.rd.knownTopRead), [false, true, false])
+  assert.ok(!JSON.stringify(runs[0].before).includes('hedge_fund'))
+})
+
+test('R&D counts the first deck access after a root upgrade and separates the next multiaccess card', () => {
+  const { game, move, settle } = pair([{ id: 'rd', root: ['manegarm_skunkworks'] }],
+    ['jailbreak'], ['manegarm_skunkworks', 'offworld_office'])
+  move(a => a.kind === 'play' && a.id === 'jailbreak')
+  move(a => a.mode === 'rd' || a.server === 'rd')
+  settle()
+  move(a => a.kind === 'run' && a.server === 'rd')
+  settle()
+  const [first, repeat] = game.runSummary().runs
+  assert.equal(first.accesses, 3)
+  assert.equal(first.steals, 1)
+  assert.deepEqual(first.rd, {
+    top: 1, further: 1, root: 1, uncertain: 0, firstPrint: 'manegarm_skunkworks',
+    knownTopRead: false, retainedTopRead: false,
+  })
+  assert.equal(repeat.before?.rdKnownTop, 'manegarm_skunkworks')
+  assert.equal(repeat.rd.retainedTopRead, true)
+  assert.equal(repeat.rd.root, 1)
+  assert.equal(repeat.rd.further, 0)
+})
+
+test('A stolen top card cannot predict the next copy, even when it has the same title', () => {
+  const { game, move, settle } = pair([], [], ['offworld_office', 'offworld_office'])
+  for (let i = 0; i < 2; i++) {
+    move(a => a.kind === 'run' && a.server === 'rd')
+    settle()
+  }
+  const [first, repeat] = game.runSummary().runs
+  assert.equal(first.steals, 1)
+  assert.equal(repeat.before?.rdKnownTop, undefined)
+  assert.equal(repeat.before?.rdRetained, false)
+  assert.equal(repeat.rd.firstPrint, first.rd.firstPrint)
+  assert.equal(repeat.rd.knownTopRead, false)
+})
+
+test('A deeper card left after a steal becomes the next retained R&D top', () => {
+  const { game, move, settle } = pair([], ['jailbreak'], ['offworld_office', 'hedge_fund'])
+  move(a => a.kind === 'play' && a.id === 'jailbreak')
+  move(a => a.mode === 'rd' || a.server === 'rd')
+  settle()
+  move(a => a.kind === 'run' && a.server === 'rd')
+  settle()
+  const [first, repeat] = game.runSummary().runs
+  assert.equal(first.rd.firstPrint, 'offworld_office')
+  assert.equal(first.rd.further, 1)
+  assert.equal(repeat.before?.rdKnownTop, 'hedge_fund')
+  assert.equal(repeat.rd.retainedTopRead, true)
+})
 
 test('Run audit keeps failed basic attempts separate and records only pre-run defenses', () => {
   const { game, move, settle } = pair([{
