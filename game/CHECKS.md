@@ -39,6 +39,37 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## First encounter across matches and installs · December 16, 2026
+
+Measured client `2986311a` on the same crowded desktop and touch boards in background hardware Chrome 149 below. In each viewport, used ten new browser contexts within one Chrome process. First use here means the first encounter on that page. The browser and driver caches may already be warm. Each page opened a second match via the lobby, without reloading. Checked that the first table unmounted, the page kept its time origin, both games reached the target server and all art loaded. Each match used five WebGPU effects. The page requested one asynchronous render pipeline across both matches.
+
+In eight sessions, installed Daily Casts before the first HQ run, let Palisade end the run, waited 1280 ms, installed Fermenter and ran again. Waited either 225 or 1600 ms after each install confirmation. Each of the four combinations occurred twice, with both delays reversed for the next match. The other two sessions ran twice per match without installing. They have different cards in hand and rig. Compare the short and long waits at the same point in the match to hold the board constant.
+
+Median main-thread CPU in ms from the confirmed React callback through layer creation. Four starts per cell.
+
+| Encounter | Desktop 225 ms | Desktop 1600 ms | Touch 225 ms | Touch 1600 ms |
+|---|---:|---:|---:|---:|
+| First match, first install | 20.80 | 23.51 | 17.26 | 17.62 |
+| First match, second install | 16.13 | 20.41 | 16.75 | 14.86 |
+| Next match, first install | 16.69 | 14.85 | 15.20 | 17.64 |
+| Next match, second install | 16.47 | 18.77 | 15.05 | 14.98 |
+
+In the eight install sessions the first confirmed encounter per page took 21.70 ms on desktop and 17.60 ms on touch, versus 16.12 and 15.63 ms on the first encounter of the second match. The first match was slower in 8/8 desktop and 5/8 touch pairs. All four fresh-page no-install controls exceeded 16.7 ms too. The faster of the two waits varied across positions in a match. The smaller and less consistent touch effect and variability across sessions limit the precision of any estimated install penalty.
+
+Comparing the 12 warmed starts per delay and viewport, median layout CPU from pointerdown until the confirmed callback began was 0.28 ms for the short wait and 0 ms for the settled wait on desktop. Touch was 0.98 versus 0 ms. Median click to the first full confirmed frame was 55.0 versus 54.5 ms on desktop and 50.2 versus 48.6 ms on touch, including the local server reply. The short delay produced a median pointerdown 252 ms after the install callback on desktop and 266 ms on touch. Separate desktop traces verified the install was moving at the short wait and settled at the long wait.
+
+Across the 48 warmed post-install starts, 13/24 desktop and 6/24 touch updates exceeded 16.7 ms of renderer CPU. There were 23 desktop and 21 touch partial slots, of which 20 and 21 affected smoothness. All 5462 active offscreen delivery intervals fit in 16.7 ms. Across all 80 starts including first use and no-install controls, one desktop interval on the first run took 25 ms. There were no dropped slots. This test used an emulated phone on the same Mac.
+
+The earlier 7.85 ms was the sum of callbacks during a confirmed update. This includes calls into native DOM and animation APIs. Synchronous style, layout, paint and GC are excluded. The click handler and server round trip precede the interval. In these install trials, median callback CPU on the first encounter fell from 10.60 to 6.25 ms between matches on desktop and from 7.81 to 6.21 ms on touch. Across warmed starts it was 6.48 and 5.61 ms. Desktop click dispatch itself took a median 1.78 ms on the warmed starts.
+
+Two additional desktop sessions with V8 compilation tracing found 59 and 62 lazy function parses in the first confirmed encounter, taking about 0.65 and 1.19 ms of main-thread CPU including bytecode compilation. There were none in the following six confirmed encounters. This explains part of the first-use cost. The measurement doesn't establish the cause of every millisecond or the time that precompiling would save.
+
+Separate high-resolution React probes examined two desktop sessions. For the first encounter of the second match, the probes attributed a mean 2.73 ms to component bodies and hooks, 1.10 ms to reconciliation and memo comparison, 0.87 ms to DOM mutations, 2.29 ms to effects and cleanup and 1.10 ms to other callbacks and scheduling. The instrumentation increased the mean total from 6.46 to 8.09 ms, so these numbers describe the distribution. All 42 board card wrappers and 35 tiles rendered once in that update. Their bodies accounted for about 0.47 ms combined. Board motion, server measurements, log following and audio each took about 0.3–0.55 ms excluding layout. The log’s scroll reset flushed earlier board changes.
+
+One specific first-use cost occurred in the run ribbon. Its mean callback CPU was 1.13 ms on the first encounter versus 0.05 ms in the next match. Finding glossary terms and formatting links accounted for almost all of it. The glossary dictionary was already built. In four more fresh pages, a probe exercised only the word boundary and punctuation expressions with one- and two-byte strings on the first and last pages. The first keyword rendering took 0.060 and 0.045 ms elapsed after preparation, versus 1.020 and 1.090 ms on the other two pages. Preparation took 1.18 and 1.11 ms. Left the shipping client unchanged since the work already disappears on repeat and the probe moved it earlier. These component and V8 measurements can overlap.
+
+In another four desktop sessions, alternated the crowded board with a four-server board with one ice per server, one remote root and three initially installed rig cards. Compared two repeated starts per match following an initial install and run. Going from the crowded board to the smaller one, median confirmed CPU fell from 15.52 to 14.29 ms, style and layout from 7.18 to 6.21 ms and exclusive callback CPU from 6.30 to 6.04 ms. Individual pairs varied. Most of the callback cost persisted on the smaller board.
+
 ## Card sizing and breaker trails · December 16, 2026
 
 ### Where the renderer spent 21 ms
