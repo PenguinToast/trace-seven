@@ -194,9 +194,8 @@ impl Prompt {
                     {
                         return Err("Unsupported forced encounter interaction");
                     }
-                    // Crew can weaken the inner ice, and Chisel can add a
-                    // virus counter. Both use trash_encountered if they
-                    // would actually remove it, which guards nested trash.
+                    // A Runner effect can trash this target. Save the
+                    // outer encounter independently of the inner window.
                     let outer = g.run.as_mut().unwrap().encounter.take().unwrap();
                     return enter(g, site, Some(Outer::Priority(Box::new(outer))));
                 }

@@ -80,6 +80,9 @@ pub struct Run {
     pub total: usize,
     pub index: usize,
     pub encounter: Option<crate::encounter::Encounter>,
+    // The inner ice has left play, but its paid window can still be open.
+    // Keep Konjin off the live board overlay until both players pass.
+    pub(crate) suspended_konjin: Option<(u32, Box<crate::encounter::Encounter>)>,
     // After a Baklan derez, the closed encounter still supplies settled
     // rows during movement. Never offer breaker actions from this snapshot.
     pub(crate) baklan_rows: Option<Box<(u32, crate::encounter::Encounter)>>,

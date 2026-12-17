@@ -1932,13 +1932,7 @@ fn pass_effects(g: &mut Game) -> Result<(), &'static str> {
     }
     if g.run.as_ref().unwrap().ganked.is_some() {
         crate::breakers::pass_ice(g);
-        let r = g.run.as_mut().unwrap();
-        r.encounter = None;
-        r.ganked = None;
-        g.passed = false;
-        g.side = Side::Runner;
-        g.phase = Phase::Access;
-        return crate::run::next(g);
+        return resume_ganked(g);
     }
     // Hush preserves printed subroutines but suppresses the host's pass
     // text. Other cards still see the pass, including hosted programs.
@@ -2170,12 +2164,48 @@ fn pay_crew(g: &mut Game, slot: usize, amount: Option<i16>) -> Result<(), &'stat
     trash_encountered(g, Resume::Unsupported)
 }
 
+fn resume_ganked(g: &mut Game) -> Result<(), &'static str> {
+    let r = g.run.as_mut().unwrap();
+    r.encounter = None;
+    r.ganked = None;
+    g.passed = false;
+    g.side = Side::Runner;
+    g.phase = Phase::Access;
+    crate::run::next(g)
+}
+
 fn trash_encountered(g: &mut Game, resume: Resume) -> Result<(), &'static str> {
-    if current(g).outer.is_some() || g.run.as_ref().unwrap().ganked.is_some() {
-        return Err("Unsupported host trash during a forced encounter");
-    }
     let site = current(g).site;
     let hostile = crate::run::installed_trash(g)?;
+    match current_mut(g).outer.take() {
+        Some(Outer::Priority(mut outer)) => {
+            // The run's position belongs to Konjin, not to the ice it
+            // selected. Only an inner removal on the same route shortens it.
+            let instance = g.servers.get(outer.site).ok_or("Missing Konjin")?.instance;
+            outer.bonus -= crate::rig::hosts::modifier(g, outer.site);
+            let r = g.run.as_mut().unwrap();
+            // Live inputs fall back to the approached instance when the
+            // encounter slot is empty. The displaced window has no ice.
+            r.approached_ice = None;
+            if outer.site.0 == site.0 && site.2 < outer.site.2 {
+                outer.site.2 -= 1;
+                r.position = r.position.checked_sub(1).ok_or("Invalid Konjin position")?;
+            }
+            r.suspended_konjin = Some((instance, outer));
+        }
+        // Sisyphus re-encounters the passed copy. Nothing remains at its
+        // original address for later copies of the agenda to encounter.
+        Some(Outer::Movement(..))
+            if g.identity
+                .agendas
+                .sisyphus
+                .iter()
+                .any(|(_, used)| used.is_none()) =>
+        {
+            return Err("Unsupported ice removal during simultaneous Sisyphus reactions");
+        }
+        _ => {}
+    }
     outer_install(g, site.0, &[site.2]);
     g.run.as_mut().unwrap().vacated = true;
     crate::servers::roots::trash_installed(g, site);
@@ -2188,10 +2218,41 @@ fn trash_encountered(g: &mut Game, resume: Resume) -> Result<(), &'static str> {
 }
 
 fn after_chisel(g: &mut Game) -> Result<(), &'static str> {
-    if g.winner.is_none() && !crate::run::finish_if_vanished(g) {
-        g.phase = Phase::Movement;
-        g.side = Side::Runner;
-        g.passed = false;
+    if g.winner.is_some() {
+        return Ok(());
+    }
+    after_removal(g)
+}
+
+// Chisel leaves before the encounter window opens. A paid trash reaches
+// this point only after both passes. Neither path passes the removed ice.
+fn after_removal(g: &mut Game) -> Result<(), &'static str> {
+    if crate::run::finish_if_vanished(g) {
+        return Ok(());
+    }
+    g.side = Side::Runner;
+    g.passed = false;
+    if let Some((instance, mut outer)) = g.run.as_mut().unwrap().suspended_konjin.take() {
+        if !g
+            .servers
+            .get(outer.site)
+            .is_some_and(|p| p.instance == instance && p.rezzed)
+        {
+            return Err("Unsupported movement of Konjin during forced encounter");
+        }
+        outer.bonus += crate::rig::hosts::modifier(g, outer.site);
+        let r = g.run.as_mut().unwrap();
+        r.vacated = false;
+        r.approached_ice = Some(instance);
+        r.encounter = Some(*outer);
+        return priority(g);
+    }
+    if g.run.as_ref().unwrap().ganked.is_some() {
+        return resume_ganked(g);
+    }
+    g.phase = Phase::Movement;
+    if let Some(replacement) = g.run.as_mut().unwrap().replacement_ice.take() {
+        return replacement.pass(g);
     }
     Ok(())
 }
@@ -2461,13 +2522,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if g.run.as_ref().unwrap().encounter.is_none() {
         // A trashed ice is never passed. A swap leaves a new physical copy
         // at this position, which the Runner passes as the window closes.
-        if !crate::run::finish_if_vanished(g) {
-            g.phase = Phase::Movement;
-            if let Some(replacement) = g.run.as_mut().unwrap().replacement_ice.take() {
-                return replacement.pass(g);
-            }
-        }
-        return Ok(());
+        return after_removal(g);
     }
     resolve(g)
 }
@@ -2867,7 +2922,7 @@ mod tests {
     }
 
     #[test]
-    fn konjin_allows_crew_to_weaken_inner_ice_but_guards_its_removal() {
+    fn konjin_resumes_only_after_both_displaced_passes_when_crew_trashes_the_target() {
         for name in ["flyswatter", "hafrun", "descent"] {
             let mut g = equipped("konjin", &["arruaceiras_crew"]);
             let mut inner = g.servers.sites[0].ice[0].clone();
@@ -2885,14 +2940,22 @@ mod tests {
             assert_eq!(g.rig.pieces[0].used, Some(g.serial));
             assert_eq!(g.run.as_ref().unwrap().server, "hq");
             if name == "flyswatter" {
-                let trash = menu(&g)
-                    .into_iter()
-                    .find(|a| a.ability_mode == Some("trash"))
-                    .unwrap();
-                assert_eq!(
-                    g.clone().apply(trash),
-                    Err("Unsupported host trash during a forced encounter")
-                );
+                let mut branch = g.clone();
+                select(&mut branch, |a| a.ability_mode == Some("trash"));
+                for side in [Side::Runner, Side::Corp] {
+                    assert_eq!((branch.phase, branch.side), (Phase::EncounterIce, side));
+                    let run = branch.run.as_ref().unwrap();
+                    assert!(run.encounter.is_none() && run.approached_ice.is_none());
+                    pass(&mut branch);
+                }
+                assert_eq!(current(&branch).site, ("hq", true, 0));
+                let run = branch.run.as_ref().unwrap();
+                assert_eq!((run.position, run.passed_ice), (1, 0));
+                assert_eq!(run.approached_ice, Some(1));
+                assert!(branch.servers.sites[1].ice.is_empty());
+                fire(&mut branch);
+                assert_eq!(branch.phase, Phase::Movement);
+                assert_eq!(branch.run.as_ref().unwrap().passed_ice, 1);
             }
             fire(&mut g);
             assert!(g.run.is_none());
@@ -2901,14 +2964,14 @@ mod tests {
     }
 
     #[test]
-    fn konjin_chisel_can_add_a_counter_but_cannot_remove_the_inner_host() {
+    fn konjin_chisel_rebases_the_outer_ice_immediately_when_the_inner_host_leaves() {
         for name in ["hafrun", "flyswatter"] {
             let mut g = before_run("konjin", &["chisel"]);
             let mut inner = g.servers.sites[0].ice[0].clone();
             inner.id = id(name).unwrap();
             inner.instance = 2;
-            g.servers.sites[1].ice.push(inner);
-            let site = ("rd", true, 0);
+            g.servers.sites[0].ice.insert(0, inner);
+            let site = ("hq", true, 0);
             select(&mut g, |a| a.kind == "play");
             select(&mut g, |a| a.site == Some(site));
             if g.phase == Phase::Program {
@@ -2920,19 +2983,69 @@ mod tests {
             select(&mut g, |a| a.contribution == Some(1));
             select(&mut g, |a| a.contribution == Some(0));
             let target = menu(&g).into_iter().find(|a| a.site == Some(site)).unwrap();
+            assert_eq!(g.run.as_ref().unwrap().position, 2);
+            g.apply(target).unwrap();
             if name == "flyswatter" {
-                assert_eq!(
-                    g.apply(target),
-                    Err("Unsupported host trash during a forced encounter")
-                );
+                // No paid window was opened on the removed ice.
+                assert_eq!(g.discard[0], [id(name).unwrap()]);
+                assert_eq!(g.discard[1], [id("chisel").unwrap()]);
+                assert_eq!(current(&g).ice, id("konjin").unwrap());
+                assert_eq!(current(&g).site, site);
+                assert_eq!(g.run.as_ref().unwrap().position, 1);
+                fire(&mut g);
+                assert_eq!(g.phase, Phase::Movement);
+                assert_eq!(g.run.as_ref().unwrap().passed_ice, 1);
             } else {
-                g.apply(target).unwrap();
                 assert_eq!(g.rig.pieces[0].virus, Some(1));
                 assert_eq!(current(&g).site, site);
                 fire(&mut g);
                 assert!(g.run.is_none());
             }
         }
+    }
+
+    #[test]
+    fn ganked_keeps_its_access_through_crew_payment_then_resumes_the_next_card() {
+        let mut g = equipped("rime", &["arruaceiras_crew"]);
+        g.servers.sites[1].ice = std::mem::take(&mut g.servers.sites[0].ice);
+        g.deal.corp.deck = vec![id("ganked").unwrap(), id("hedge_fund").unwrap()];
+        let run = g.run.get_or_insert_default();
+        run.server = "rd";
+        run.central = 2;
+        crate::run::begin_access(&mut g).unwrap();
+        select(&mut g, |a| a.site == Some(("rd", true, 0)));
+        select(&mut g, |a| a.ability_mode == Some("weaken"));
+        select(&mut g, |a| a.ability_mode == Some("trash"));
+        let run = g.run.as_ref().unwrap();
+        assert_eq!(run.visible_access(&g), id("ganked").ok());
+        assert!(run.encounter.is_none());
+        fire(&mut g);
+        let run = g.run.as_ref().unwrap();
+        assert_eq!(g.phase, Phase::Access);
+        assert_eq!((run.index, run.total, run.passed_ice), (2, 2, 0));
+        assert_eq!(run.visible_access(&g), id("hedge_fund").ok());
+        assert_eq!(g.discard[0], [id("ganked").unwrap(), id("rime").unwrap()]);
+    }
+
+    #[test]
+    fn sisyphus_chisel_removal_does_not_pass_the_same_ice_twice() {
+        let mut g = before_run("tithe", &["chisel", "sure_gamble"]);
+        g.scored[0].push(id("sisyphus_protocol").unwrap());
+        select(&mut g, |a| a.kind == "play" && a.id == id("chisel").ok());
+        select(&mut g, |a| a.site == Some(("hq", true, 0)));
+        if g.phase == Phase::Program {
+            select(&mut g, |a| a.kind == "choice");
+        }
+        pass(&mut g);
+        pass(&mut g);
+        let mut g = begin(g);
+        fire(&mut g);
+        select(&mut g, |a| a.mode == Some("pay"));
+        let run = g.run.as_ref().unwrap();
+        assert_eq!((g.phase, g.side), (Phase::Movement, Side::Runner));
+        assert_eq!((run.position, run.passed_ice, run.encounters), (1, 1, 2));
+        assert!(run.encounter.is_none() && run.vacated);
+        assert_eq!(g.discard[0], [id("tithe").unwrap()]);
     }
 
     #[test]
