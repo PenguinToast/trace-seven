@@ -8,6 +8,8 @@ use serde_json::{Value, json};
 
 #[derive(Clone, Copy, Debug)]
 enum Step {
+    Mercia,
+    Leo,
     Turn(turn::Question),
     Tranquility,
     PhatOrder(usize),
@@ -84,6 +86,13 @@ pub(crate) fn active(g: &Game, server: Option<&str>, name: &str) -> bool {
     sources(g).any(|(site, p)| server.is_none_or(|s| s == site.0) && card(p.id).id == name)
 }
 
+pub(crate) fn grid_funds(g: &Game, server: &str) -> i16 {
+    sources(g)
+        .filter(|(site, p)| site.0 == server && card(p.id).id == "mahkota_langit_grid")
+        .map(|(_, p)| i16::from(p.credit))
+        .sum()
+}
+
 pub(crate) fn double_discount(g: &Game) -> bool {
     g.servers.double_turn != Some(g.serial) && active(g, None, "synchrocyclotron")
 }
@@ -140,13 +149,36 @@ fn draw(g: &mut Game, n: usize) {
     }
 }
 
-pub(crate) fn rez(g: &mut Game, site: Site, fee: i16) -> Result<(), &'static str> {
+pub(crate) fn rez(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static str> {
     let id = g.servers.get(site).unwrap().id;
     let c = card(id);
-    if c.unique && active(g, None, &c.id) {
-        return Err("Unsupported unique rez replacement");
+    if c.kind == Kind::Asset && fee > 0 && grid_funds(g, site.0) > 0 {
+        return Err("Unsupported Mahkota rez funding");
+    }
+    let previous = if c.unique {
+        sources(g).find(|(_, p)| p.id == id).map(|(s, _)| s)
+    } else {
+        None
+    };
+    if let Some(old) = previous {
+        if g.run.as_ref().is_some_and(|r| r.server == old.0)
+            && old.0.starts_with("remote")
+            && g.servers
+                .iter()
+                .any(|s| s.id == old.0 && s.ice.is_empty() && s.root.len() == 1)
+        {
+            return Err("Unsupported unique replacement removing attacked remote");
+        }
+        // The game trashes the older active copy. This is not a Corp trash.
+        let retired = g.servers.remove_root(old, true);
+        g.bad_pub += retired.extra.hosted_bad_pub;
+        g.archive(retired.id, true);
+        if old.0 == site.0 && old.2 < site.2 {
+            site.2 -= 1;
+        }
     }
     let stored = match c.id.as_str() {
+        "mahkota_langit_grid" => 2,
         "nico_campaign" => 9,
         "anthill_excavation_contract" => 8,
         "otto_campaign" => 6,
@@ -154,6 +186,13 @@ pub(crate) fn rez(g: &mut Game, site: Site, fee: i16) -> Result<(), &'static str
         // Ambushes still go through supported_access. A paid ability,
         // turn-start effect or other prompt is checked at its own timing.
         "urtica_cipher"
+        | "byte"
+        | "letheia_nisei"
+        | "mercia_b4ll4rd"
+        | "the_red_room"
+        | "djupstad_grid"
+        | "public_access_plaza"
+        | "bass_ch1r180g4"
         | "manegarm_skunkworks"
         | "amaze_amusements"
         | "spin_doctor"
@@ -227,6 +266,7 @@ pub(crate) fn rez(g: &mut Game, site: Site, fee: i16) -> Result<(), &'static str
 pub(crate) fn click(g: &Game, site: Site, p: &Installed) -> bool {
     match card(p.id).id.as_str() {
         "regolith_mining_license" => p.credit > 0,
+        "bass_ch1r180g4" => true,
         "calvin_b4l3y" => !g.servers.calvin_used.contains(&(site.0, g.serial)),
         "humanoid_resources" => g.clicks[0] >= 3,
         "the_holo_man" => g.credits[0] >= 4 && g.servers.holo_used != Some(g.serial),
@@ -241,6 +281,7 @@ fn paid(g: &Game, site: Site, p: &Installed) -> Option<Action> {
         "perfect_recall" => p.power > 0 && g.run.is_some() && !g.deal.corp.hand.is_empty(),
         "charlotte_cacador" => p.advancement > 0,
         "b_1001" => g.tags > 0 && g.run.as_ref().is_some_and(|r| r.server != site.0),
+        "the_red_room" => p.power > 0 && g.run.as_ref().is_some_and(|r| r.server != site.0),
         "vladisibirsk_city_grid" => {
             p.advancement >= 2
                 && g.servers
@@ -262,8 +303,77 @@ fn paid(g: &Game, site: Site, p: &Installed) -> Option<Action> {
     })
 }
 
+pub(crate) fn mercia(g: &mut Game) -> Result<bool, &'static str> {
+    let Some((site, id)) = sources(g)
+        .find(|(_, p)| card(p.id).id == "mercia_b4ll4rd")
+        .map(|(site, p)| (site, p.id))
+    else {
+        return Ok(false);
+    };
+    if !g
+        .deal
+        .corp
+        .hand
+        .iter()
+        .any(|&id| card(id).kind == Kind::Ice)
+    {
+        return Ok(false);
+    }
+    if g.servers.witch_turn == Some(g.serial)
+        || card(g.identities[0]).id == "nebula_talent_management_making_stars"
+        || sources(g).filter(|(_, p)| p.id == id).count() > 1
+    {
+        return Err("Unsupported simultaneous Mercia triggers");
+    }
+    Prompt {
+        id,
+        site: Some(site),
+        resume: g.phase,
+        first: None,
+        step: Step::Mercia,
+    }
+    .open(g);
+    Ok(true)
+}
+
+fn bioroids(g: &Game) -> impl Iterator<Item = (Site, CardId)> + '_ {
+    installed(g).filter(|&(site, id)| {
+        g.run.as_ref().is_some_and(|r| r.server == site.0)
+            && g.servers.get(site).unwrap().rezzed
+            && card(id).subtypes.iter().any(|s| s == "bioroid")
+    })
+}
+
+fn leo_ready(g: &Game) -> bool {
+    card(g.identities[0]).id == "leo_construction_labor_solutions"
+        && g.identity.corp_used != Some(g.serial)
+        && bioroids(g).next().is_some()
+}
+
+pub(crate) fn leo(g: &mut Game) -> Result<(), &'static str> {
+    if !leo_ready(g) {
+        return Err("No eligible bioroid for LEO");
+    }
+    Prompt {
+        id: g.identities[0],
+        site: None,
+        resume: g.phase,
+        first: None,
+        step: Step::Leo,
+    }
+    .open(g);
+    Ok(())
+}
+
 pub(crate) fn paid_options(g: &Game, out: &mut Vec<Action>) {
     if g.side == Side::Corp && g.phase.window().is_some() {
+        if leo_ready(g) {
+            out.push(Action {
+                kind: "ability",
+                id: Some(g.identities[0]),
+                ..Action::default()
+            });
+        }
         for s in g.servers.iter() {
             crate::approach::extra_abilities(g, s, out);
             for (i, p) in s.root.iter().enumerate().filter(|(_, p)| p.rezzed) {
@@ -283,6 +393,15 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let name = card(id).id.as_str();
     if g.phase == Phase::Action {
         // Click quotes have already been checked by corp::apply.
+        if name == "bass_ch1r180g4" {
+            if corp_trash_trigger(g) {
+                return Err("Unsupported Bass trash trigger");
+            }
+            g.servers.remove_root(site, true);
+            g.archive(id, true);
+            g.clicks[0] += 1; // Pay one click and gain two.
+            return Ok(());
+        }
         if name == "working_prototype" {
             let big = a.ability_mode == Some("return-resource");
             g.servers.get_mut(site).unwrap().power -= if big { 5 } else { 1 };
@@ -335,8 +454,14 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
         .open(g);
         return Ok(());
     }
-    if name == "b_1001" {
-        g.tags -= 1;
+    if matches!(name, "b_1001" | "the_red_room") {
+        if name == "b_1001" {
+            g.tags -= 1;
+        } else {
+            let p = g.servers.get_mut(site).unwrap();
+            p.power -= 1;
+            p.extra.spent_power = true;
+        }
         g.side = Side::Runner;
         g.passed = false;
         crate::run::finish(g);
@@ -413,6 +538,16 @@ pub(crate) fn on_agenda(g: &mut Game, server: &str, score: bool) -> Result<bool,
         return Err("Unsupported install trigger on agenda");
     }
     let phat = g.servers.agenda_turn != Some(g.serial) && active(g, None, "phat_gioan_baotixita");
+    if g.servers.agenda_turn != Some(g.serial) && active(g, None, "the_red_room") {
+        if phat {
+            return Err("Unsupported simultaneous Red Room and Phat");
+        }
+        for p in g.servers.sites.iter_mut().flat_map(|s| &mut s.root) {
+            if p.rezzed && card(p.id).id == "the_red_room" {
+                p.power += 1;
+            }
+        }
+    }
     if phat && active(g, Some(server), "perfect_recall") {
         return Err("Unsupported simultaneous Perfect Recall and Phat");
     }
@@ -579,6 +714,33 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
         ..Action::default()
     };
     match p.step {
+        Step::Mercia => {
+            pick.purpose = Some("install");
+            for (i, &id) in g.deal.corp.hand.iter().enumerate() {
+                if card(id).kind == Kind::Ice {
+                    out.push(Action {
+                        hand: Some(i),
+                        id: Some(id),
+                        ..pick
+                    });
+                }
+            }
+            out.push(Action {
+                kind: "choice",
+                mode: Some("decline"),
+                ..pick
+            });
+            return;
+        }
+        Step::Leo => {
+            out.extend(bioroids(g).map(|(site, id)| Action {
+                id: Some(id),
+                site: Some(site),
+                purpose: Some("trash"),
+                ..pick
+            }));
+            return;
+        }
         Step::Turn(q) => return turn::choices(g, p, q, out),
         Step::RezOrder(prototype) => {
             out.extend([p.site.unwrap(), prototype].map(|site| Action {
@@ -771,7 +933,7 @@ fn selected(first: Option<usize>, second: Option<usize>) -> impl Iterator<Item =
         .chain(second.map(|i| i - usize::from(first.is_some_and(|n| n < i))))
 }
 
-fn excavate(g: &mut Game, site: Site) -> Result<(), &'static str> {
+fn trash_installed(g: &mut Game, site: Site) -> Result<(), &'static str> {
     let target = g.servers.get(site).unwrap();
     if target.rezzed && corp_trash_trigger(g) {
         return Err("Unsupported Corp identity trash trigger");
@@ -790,7 +952,6 @@ fn excavate(g: &mut Game, site: Site) -> Result<(), &'static str> {
     };
     g.bad_pub += old.extra.hosted_bad_pub;
     g.archive(old.id, old.rezzed || old.faceup());
-    g.credits[0] += 3;
     Ok(())
 }
 
@@ -802,6 +963,21 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return Err("Invalid root choice");
     }
     match p.step {
+        Step::Mercia => {
+            if a.hand.is_some() {
+                return Err("Unsupported Mercia discounted ice installation and movement");
+            }
+            p.restore(g);
+            g.after_action_end();
+        }
+        Step::Leo => {
+            p.restore(g);
+            trash_installed(g, a.site.unwrap())?;
+            g.identity.corp_used = Some(g.serial);
+            g.side = Side::Runner;
+            g.passed = false;
+            crate::run::finish(g);
+        }
         Step::Turn(q) => return turn::answer(g, p, q, a),
         Step::RezOrder(prototype) => {
             p.restore(g);
@@ -864,7 +1040,8 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         Step::Excavate => {
             if let Some(site) = a.site {
                 turn::forget(g, site);
-                excavate(g, site)?;
+                trash_installed(g, site)?;
+                g.credits[0] += 3;
             }
             p.restore(g);
             return turn::resume(g);
@@ -963,6 +1140,70 @@ mod tests {
         g.apply(a).unwrap();
         pick(&mut g, "rez");
         g
+    }
+
+    #[test]
+    fn red_room_gains_only_for_first_agenda_and_stops_a_run_elsewhere() {
+        let mut g = test_game(Side::Corp, &["the_red_room"], 3, 12);
+        let install = options(&g)
+            .into_iter()
+            .find(|a| a.server == Some("hq"))
+            .unwrap();
+        g.apply(install).unwrap();
+        pick(&mut g, "rez");
+        assert!(!on_agenda(&mut g, "remote1", true).unwrap());
+        g.servers.agenda_turn = Some(g.serial);
+        assert!(!on_agenda(&mut g, "remote2", true).unwrap());
+        assert_eq!(g.servers.sites[0].root[0].power, 1);
+        g.active = Side::Runner;
+        g.phase = Phase::ApproachServer;
+        g.run = Some(crate::run::Run::default());
+        g.run.as_mut().unwrap().server = "hq";
+        assert!(options(&g).iter().all(|a| a.kind != "ability"));
+        g.run.as_mut().unwrap().server = "rd";
+        pick(&mut g, "ability");
+        assert!(g.run.is_none());
+        assert_eq!(g.servers.sites[0].root[0].power, 0);
+    }
+
+    #[test]
+    fn mercia_decline_resumes_end_of_action_without_forcing_an_install() {
+        let mut g = remote(&["mercia_b4ll4rd", "hedge_fund", "palisade"]);
+        g.phase = Phase::Action;
+        g.clicks[0] = 0;
+        pick(&mut g, "end-turn");
+        let choices = options(&g);
+        assert_eq!(choices.len(), 2);
+        assert_eq!(choices[0].hand, Some(1));
+        assert_eq!(choices[1].mode, Some("decline"));
+        assert!(g.clone().apply(choices[0]).is_err());
+        g.apply(choices[1]).unwrap();
+        assert_eq!(g.phase, Phase::End);
+        assert_eq!(g.deal.corp.hand.len(), 2);
+    }
+
+    #[test]
+    fn au_co_counts_each_corp_damage_event_but_not_self_damage() {
+        let mut g = test_game(
+            Side::Runner,
+            &[
+                "wake_implant_v2a_jrj",
+                "sure_gamble",
+                "sure_gamble",
+                "sure_gamble",
+            ],
+            4,
+            10,
+        );
+        g.identities[0] = id("au_co_the_gold_standard_in_clones").unwrap();
+        let a = options(&g)
+            .into_iter()
+            .find(|a| a.kind == "play" && a.hand == Some(0))
+            .unwrap();
+        g.apply(a).unwrap();
+        assert_eq!((g.discard[1].len(), g.servers.clone_power), (1, 0));
+        crate::encounter::damage(&mut g, 2).unwrap();
+        assert_eq!(g.servers.clone_power, 1);
     }
 
     #[test]

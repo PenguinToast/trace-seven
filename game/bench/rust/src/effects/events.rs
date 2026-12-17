@@ -44,7 +44,11 @@ pub(super) fn choice_event(g: &Game, name: &str) -> bool {
             | "running_hot"
             | "finality"
             | "chastushka"
-    ) || (g.run.is_some() && matches!(name, "bahia_bands" | "katorga_breakout" | "illumination"))
+    ) || (g.run.is_some()
+        && matches!(
+            name,
+            "bahia_bands" | "katorga_breakout" | "illumination" | "pinhole_threading"
+        ))
 }
 
 fn auto_run(g: &mut Game, server: &'static str) -> Result<(), &'static str> {
@@ -72,14 +76,14 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
                     return Err("Unsupported core damage at zero hand size");
                 }
                 g.core += 1;
-                crate::encounter::damage(g, 1)?;
+                crate::encounter::runner_damage(g, 1)?;
                 if !g.delayed.esa {
                     g.delayed.esa = true;
                     g.effect.mode = Some("esa");
                     return Ok(());
                 }
             } else {
-                crate::encounter::core_damage(g, 1)?;
+                crate::encounter::runner_core_damage(g, 1)?;
             }
             if g.winner.is_some() {
                 return Ok(());
@@ -275,6 +279,7 @@ pub(crate) fn before_breach(g: &mut Game) -> Result<bool, &'static str> {
 
 pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
     match name {
+        "pinhole_threading" => crate::run::pinhole_targets(g, out),
         "in_the_groove" => {
             out.extend(["gain-1-credit", "draw-1-card"].map(|m| choice(m, Some("mode"))))
         }
@@ -389,7 +394,11 @@ fn bahia(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     return Ok(());
                 }
             }
-            TAG => g.tags = g.tags.saturating_sub(1),
+            TAG if g.tags > 0 => {
+                g.tags -= 1;
+                crate::rig::tags::removed(g);
+            }
+            TAG => {}
             TRASH => return Err("Unsupported Bahia Bands restricted trash credits"),
             _ => return Err("Invalid Bahia Bands mode"),
         }
@@ -449,6 +458,7 @@ fn trash_sabotage(g: &mut Game, name: &str) -> Result<(), &'static str> {
 
 pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'static str> {
     match name {
+        "pinhole_threading" => return crate::run::pinhole_select(g, a),
         "in_the_groove" => {
             if a.mode == Some("draw-1-card") {
                 g.deal.draw(false, 1)?;
@@ -474,7 +484,10 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
         }
         "lie_low" => {
             if let Some(n) = a.contribution {
-                g.tags -= n as u8
+                g.tags -= n as u8;
+                if n > 0 {
+                    crate::rig::tags::removed(g);
+                }
             } else if a.mode == Some("draw") {
                 g.deal.draw(false, 4)?;
             } else if g.tags > 0 {

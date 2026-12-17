@@ -100,6 +100,7 @@ fn collect(g: &mut Game, end: bool) -> Result<(), &'static str> {
                     | "otto_campaign"
                     | "anthill_excavation_contract"
                     | "bladderwort"
+                    | "public_access_plaza"
                     | "svyatogor_excavator"
                     | "refuge_campaign"
                     | "reaper_function"
@@ -234,6 +235,7 @@ fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
             *c = c.saturating_sub(1);
         }
         "refuge_campaign" => g.credits[0] += 2,
+        "public_access_plaza" => g.credits[0] += 1,
         "daily_quest" => g.credits[0] += 3,
         "nico_campaign" | "anthill_excavation_contract" | "otto_campaign" => {
             let amount = match name {

@@ -69,7 +69,10 @@ pub(crate) fn option(g: &Game, site: Site, p: &Installed) -> Option<Action> {
             "hype_machine" if g.servers.agenda_turn == Some(g.serial) => 0,
             _ => c.cost.unwrap_or(0),
         };
-        if p.rezzed || fee > g.credits[0] {
+        if p.rezzed
+            || (fee > g.credits[0]
+                && (c.kind != Kind::Asset || fee - g.credits[0] > roots::grid_funds(g, site.0)))
+        {
             return None;
         }
         a.kind = "rez";
@@ -189,9 +192,6 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
             return Err("Unsupported Malapert score search");
         }
         match card(g.identities[0]).id.as_str() {
-            "haas_bioroid_precision_design" if effect => {
-                return Err("Unsupported score trigger ordering");
-            }
             "issuaq_adaptics_sustaining_diversity" | "poetri_luxury_brands_all_the_rage" => {
                 return Err("Unsupported score identity");
             }
@@ -205,6 +205,10 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
     }
     // A winning score interrupts reactions and even empty remote cleanup.
     let phat = !win && roots::on_agenda(g, site.0, true)?;
+    let djupstad = !win && roots::active(g, Some(site.0), "djupstad_grid");
+    if djupstad && (phat || effect || card(g.identities[0]).id == "haas_bioroid_precision_design") {
+        return Err("Unsupported Djupstad score trigger ordering");
+    }
     if phat && (effect || card(g.identities[0]).id == "haas_bioroid_precision_design") {
         return Err("Unsupported Phat score trigger ordering");
     }
@@ -213,6 +217,12 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
     g.points[0] += points;
     g.scored_this_turn += points as u8;
     g.servers.agenda_turn = Some(g.serial);
+    if djupstad {
+        crate::encounter::core_damage(g, 1)?;
+        if g.winner.is_some() {
+            return Ok(());
+        }
+    }
     if phat {
         return roots::phat(g, None, 0);
     }
@@ -222,7 +232,15 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
         g.reason = Some("points");
         return Ok(());
     }
+    if crate::identity::order_score(g, id, effect) {
+        return Ok(());
+    }
+    resolve_scored(g, id, effect)
+}
+
+pub(crate) fn resolve_scored(g: &mut Game, id: CardId, effect: bool) -> Result<(), &'static str> {
     if effect {
+        let c = card(id);
         match c.id.as_str() {
             "offworld_office" => g.credits[0] += 7,
             "bellona" => g.credits[0] += 5,
@@ -566,6 +584,62 @@ mod tests {
     fn play(g: &mut Game, kind: &str) {
         let a = menu(g).into_iter().find(|a| a.kind == kind).unwrap();
         g.apply(a).unwrap();
+    }
+
+    #[test]
+    fn precision_orders_recovery_with_the_printed_score_once() {
+        for name in ["project_ingatan", "offworld_office", "superconducting_hub"] {
+            let mut scored = roots(&[name]);
+            scored.identities[0] = id("haas_bioroid_precision_design").unwrap();
+            let agenda = id(name).unwrap();
+            let extra = id("palisade").unwrap();
+            scored.archive(extra, false);
+            scored.servers.sites[3].root[0].advancement = card(agenda).advancement.unwrap();
+            let credits = scored.credits[0];
+            play(&mut scored, "score");
+            assert_eq!(scored.scored[0], [agenda]);
+            let order = menu(&scored);
+            assert_eq!(order.len(), 2);
+            assert_eq!(order[0].corp_score, Some(0));
+            assert_eq!(order[1].id, Some(scored.identities[0]));
+            for (i, first) in order.into_iter().enumerate() {
+                let mut g = scored.clone();
+                g.apply(first).unwrap();
+                let draw = name == "superconducting_hub";
+                if draw && i == 0 {
+                    assert_eq!(g.phase, Phase::Agenda);
+                    g.apply(
+                        menu(&g)
+                            .into_iter()
+                            .find(|a| a.answer == Some(false))
+                            .unwrap(),
+                    )
+                    .unwrap();
+                }
+                assert_eq!(g.phase, Phase::Identity);
+                let recover = menu(&g)
+                    .into_iter()
+                    .find(|a| a.archives == Some(0))
+                    .unwrap();
+                g.apply(recover).unwrap();
+                if draw && i == 1 {
+                    assert_eq!(g.phase, Phase::Agenda);
+                    g.apply(
+                        menu(&g)
+                            .into_iter()
+                            .find(|a| a.answer == Some(false))
+                            .unwrap(),
+                    )
+                    .unwrap();
+                }
+                assert_eq!(g.phase, Phase::Response);
+                assert_eq!(g.deal.corp.hand, [extra]);
+                assert_eq!(
+                    g.credits[0],
+                    credits + if name == "offworld_office" { 7 } else { 0 }
+                );
+            }
+        }
     }
 
     #[test]

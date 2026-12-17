@@ -71,7 +71,8 @@ impl Payment {
 
     fn range(self, g: &Game) -> std::ops::RangeInclusive<i16> {
         let cost = self.price(g);
-        let run = g.run.as_ref().map_or(0, |r| r.credits);
+        let run =
+            g.run.as_ref().map_or(0, |r| r.credits) + crate::rig::credits::available(g, "mantle");
         (cost - g.credits[1]).max(0)..=cost.min(run)
     }
 }
@@ -112,7 +113,9 @@ pub fn focus_id(g: &Game) -> Option<CardId> {
             Some(g.rig.pieces[i].id)
         }
         PendingBreak::Select { rig: None, .. } => Some(current(g).ice),
-        PendingBreak::Fund(_) => g.resolving,
+        PendingBreak::Fund(_) => crate::rig::credits::slot(g, "mantle")
+            .map(|i| g.rig.pieces[i].id)
+            .or(g.resolving),
     }
 }
 
@@ -124,6 +127,9 @@ pub fn focus(g: &Game) -> Value {
             rig[i].take()
         }
         Some(PendingBreak::Select { rig: None, .. }) => encounter::focus(g),
+        Some(PendingBreak::Fund(_)) if crate::rig::credits::slot(g, "mantle").is_some() => {
+            g.rig.projection()[crate::rig::credits::slot(g, "mantle").unwrap()].take()
+        }
         Some(PendingBreak::Fund(_)) => json!({
             "id":card(g.resolving.unwrap()).id,
             "counters":{"credit":g.run.as_ref().unwrap().credits}
@@ -266,7 +272,8 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
     }
     let e = current(g);
     let left = live(e).count_ones() as i16;
-    let money = g.credits[1] + g.run.as_ref().unwrap().credits;
+    let pool = g.credits[1] + g.run.as_ref().unwrap().credits;
+    let money = pool + crate::rig::credits::available(g, "mantle");
     let ability = Action {
         kind: "ability",
         ..Action::default()
@@ -344,9 +351,9 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
         && (g.clicks[1] > 0
             && matches!(
                 card(e.ice).id.as_str(),
-                "bran_1_0" | "hakarl_1_0" | "ansel_1_0"
+                "bran_1_0" | "hakarl_1_0" | "ansel_1_0" | "bumi_1_0"
             )
-            || n_pot && money >= 3)
+            || n_pot && pool >= 3)
     {
         emit(Action {
             kind: "runner-ability",
@@ -511,7 +518,11 @@ fn pay(g: &mut Game, mut p: Payment, mut contribution: Option<i16>) {
         let n = contribution.take().unwrap_or(*range.start());
         g.credits[1] -= p.price(g) - n;
         if n > 0 {
-            g.run.as_mut().unwrap().credits -= n;
+            if let Some(i) = crate::rig::credits::slot(g, "mantle") {
+                g.rig.pieces[i].credit -= n;
+            } else {
+                g.run.as_mut().unwrap().credits -= n;
+            }
         }
         g.phase = p.phase;
         if p.phase != Phase::EncounterIce {
@@ -603,12 +614,17 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     if let Some(slot) = a.rig {
         let id = g.rig.pieces[slot].id;
+        if a.credit_cost.unwrap_or(0) > 0 {
+            crate::rig::credits::single(g, "mantle")?;
+        }
         if crate::rig::paid_abilities(g, slot, &g.rig.pieces[slot]).any(|x| x == a) {
             crate::rig::pay(g, a)?;
         } else if let Some((batch, _)) = counter_break(g, slot) {
             spend_counters(g, slot, batch, a.kind == "dynamic-ability")?;
         } else if card(id).id == "slap_vandal" {
-            if g.run.as_ref().unwrap().credits > 0 {
+            if g.run.as_ref().unwrap().credits > 0
+                || crate::rig::credits::available(g, "mantle") > 0
+            {
                 return Err("Unsupported Slap Vandal run-credit payment");
             }
             g.credits[1] -= 1;

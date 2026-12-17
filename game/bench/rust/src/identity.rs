@@ -25,8 +25,16 @@ const NUVEM: &str = "nuvem_sa_law_of_the_land";
 const REALITY: &str = "nbn_reality_plus";
 const HOSHIKO: &str = "hoshiko_shiro_untold_protagonist";
 
+#[derive(Debug, Clone, Copy)]
+enum ScoreOrder {
+    Choose { resume: Phase, effect: bool },
+    RecoverFirst { effect: bool },
+    Recovered,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Abilities {
+    score_order: Option<ScoreOrder>,
     pub(crate) ob: Option<ob::Offer>,
     swap: Option<tao::Swap>,
     pub(crate) bangun: Option<crate::servers::Site>,
@@ -38,7 +46,7 @@ pub struct Abilities {
     pub(crate) accessed: bool,
     pub(crate) digital: bool,
     runner_used: Option<u32>,
-    corp_used: Option<u32>,
+    pub(crate) corp_used: Option<u32>,
     played_operation: Option<u32>,
     pub mark: Option<&'static str>,
     resume: Option<Phase>,
@@ -241,15 +249,74 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
     Ok(())
 }
 
+pub(crate) fn order_score(g: &mut Game, id: crate::deal::CardId, effect: bool) -> bool {
+    // A printed counter ability is still a trigger when its payout is zero.
+    let dividends = matches!(
+        card(id).id.as_str(),
+        "project_ingatan"
+            | "sericulture_expansion"
+            | "embedded_reporting"
+            | "off_the_books"
+            | "project_yagi_uda"
+    );
+    if corp(g) != PRECISION || !(effect || dividends) {
+        return false;
+    }
+    g.identity.score_order = Some(ScoreOrder::Choose {
+        resume: g.phase,
+        effect,
+    });
+    g.phase = Phase::Identity;
+    true
+}
+
+pub(crate) fn ordering_score(g: &Game) -> bool {
+    matches!(g.identity.score_order, Some(ScoreOrder::Choose { .. }))
+}
+
+fn score_triggers(g: &Game) -> [Action; 2] {
+    let score = Action {
+        kind: "choice",
+        purpose: Some("order"),
+        trigger: Some("score"),
+        ..Default::default()
+    };
+    [
+        Action {
+            id: g.scored[0].last().copied(),
+            corp_score: Some(g.scored[0].len() - 1),
+            ..score
+        },
+        Action {
+            id: Some(g.identities[0]),
+            ..score
+        },
+    ]
+}
+
+fn after_recovery(g: &mut Game) -> Result<(), &'static str> {
+    if let Some(ScoreOrder::RecoverFirst { effect }) = g.identity.score_order {
+        g.identity.score_order = Some(ScoreOrder::Recovered);
+        let id = *g.scored[0].last().ok_or("Missing scored agenda")?;
+        return crate::corp::resolve_scored(g, id, effect);
+    }
+    tao::offer(g, None);
+    Ok(())
+}
+
 pub fn after_score(g: &mut Game) -> Result<(), &'static str> {
+    if matches!(g.identity.score_order, Some(ScoreOrder::Recovered)) {
+        g.identity.score_order = None;
+        return after_recovery(g);
+    }
     if corp(g) == PRECISION && !g.discard[0].is_empty() {
         g.identity.resume = Some(g.phase);
         g.phase = Phase::Identity;
         g.side = Side::Corp;
+        Ok(())
     } else {
-        tao::offer(g, None);
+        after_recovery(g)
     }
-    Ok(())
 }
 
 pub fn zahya(g: &Game) -> bool {
@@ -266,6 +333,7 @@ pub fn ask_zahya(g: &mut Game) {
 }
 
 pub fn access_trash(g: &mut Game) -> Result<(), &'static str> {
+    crate::rig::tags::on_trash(g)?;
     if top::power(g) {
         g.identity.power += 1;
     }
@@ -309,6 +377,9 @@ pub fn activate(g: &mut Game) -> Result<(), &'static str> {
             g.credits[1] -= 1;
             g.identity.runner_used = Some(g.serial);
             g.deal.draw(false, 1)?;
+            if g.tags > 0 {
+                crate::rig::tags::removed(g);
+            }
             g.tags = g.tags.saturating_sub(1);
         }
         EARTH => g.identity.flipped = true,
@@ -364,6 +435,10 @@ pub(crate) fn on_success(g: &mut Game) -> bool {
 }
 
 pub fn choices(g: &Game, out: &mut Vec<Action>) {
+    if ordering_score(g) {
+        out.extend(score_triggers(g));
+        return;
+    }
     if let Some(offer) = g.identity.ob {
         return ob::menu(g, offer, out);
     }
@@ -448,6 +523,19 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
 }
 
 pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if let Some(ScoreOrder::Choose { resume, effect }) = g.identity.score_order {
+        let [agenda, identity] = score_triggers(g);
+        if a != agenda && a != identity {
+            return Err("Invalid score trigger");
+        }
+        g.phase = resume;
+        if a == agenda {
+            g.identity.score_order = None;
+            return crate::corp::resolve_scored(g, agenda.id.unwrap(), effect);
+        }
+        g.identity.score_order = Some(ScoreOrder::RecoverFirst { effect });
+        return after_score(g);
+    }
     if let Some(offer) = g.identity.ob {
         return ob::apply(g, offer, a);
     }
@@ -578,7 +666,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             .resume
             .take()
             .ok_or("Missing recovery continuation")?;
-        tao::offer(g, None);
+        return after_recovery(g);
     }
     Ok(())
 }

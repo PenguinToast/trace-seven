@@ -14,6 +14,7 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
     match name {
         "envelopment" => p.power = 4,
         "piranhas" => g.bad_pub += 1,
+        "grubber" if !site.0.starts_with("remote") => g.bad_pub += 1,
         "logjam" => {
             let mut kinds = Vec::new();
             for (&id, &public) in g.discard[0].iter().zip(&g.archives_public) {
@@ -31,6 +32,15 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
     }
     match name {
         "flyswatter" => crate::rig::purge(g),
+        "bumi_1_0" if !trojans(g).is_empty() => {
+            if g.phase != Phase::ApproachIce
+                || crate::servers::roots::active(g, None, "working_prototype")
+            {
+                return Err("Unsupported nested Bumi rez");
+            }
+            g.servers.rez_offer = Some(site);
+            g.phase = Phase::IceRez;
+        }
         "ping" => {
             if g.phase != Phase::ApproachIce && card(g.identities[0]).id == "nbn_reality_plus" {
                 return Err("Unsupported nested tag bonus on rez");
@@ -89,7 +99,33 @@ pub(crate) fn rez_focus(g: &Game) -> Value {
         .projection(site.0.starts_with("remote"), Some(Side::Corp))
 }
 
+fn trojans(g: &Game) -> Vec<Action> {
+    g.rig
+        .pieces
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| card(p.id).subtypes.iter().any(|s| s == "trojan"))
+        .map(|(i, p)| Action {
+            kind: "select",
+            id: Some(p.id),
+            rig: Some(i),
+            purpose: Some("trash"),
+            ..Action::default()
+        })
+        .collect()
+}
+
 pub(crate) fn rez_options(g: &Game, out: &mut Vec<Action>) {
+    if card(g.servers.get(g.servers.rez_offer.unwrap()).unwrap().id).id == "bumi_1_0" {
+        out.extend(trojans(g));
+        out.push(Action {
+            kind: "choice",
+            purpose: Some("trash"),
+            mode: Some("decline"),
+            ..Action::default()
+        });
+        return;
+    }
     if card(g.servers.get(g.servers.rez_offer.unwrap()).unwrap().id).id == "unsmiling_tsarevna" {
         out.extend([true, false].map(|answer| Action {
             kind: "choice",
@@ -130,7 +166,11 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if !menu.contains(&a) {
         return Err("Invalid ice rez choice");
     }
-    if a.answer == Some(true) {
+    if card(g.servers.get(g.servers.rez_offer.unwrap()).unwrap().id).id == "bumi_1_0" {
+        if let Some(i) = a.rig {
+            crate::rig::trash_source(g, i);
+        }
+    } else if a.answer == Some(true) {
         g.credits[1] += 2;
         g.run.as_mut().unwrap().restricted_ice = g.servers.rez_offer;
     } else if let Some(slot) = a.rig {
@@ -218,7 +258,7 @@ pub fn start(g: &mut Game) {
 }
 
 /// The run's position counts the just-passed ice through the jack-out choice.
-pub fn inward(g: &mut Game) {
+pub fn inward(g: &mut Game) -> Result<(), &'static str> {
     let run = g.run.as_mut().unwrap();
     run.encounter = None;
     run.position = run.position.saturating_sub(1);
@@ -229,6 +269,12 @@ pub fn inward(g: &mut Game) {
     } else {
         Phase::Inward
     };
+    if g.phase == Phase::ApproachServer
+        && crate::servers::roots::active(g, Some(g.run.as_ref().unwrap().server), "letheia_nisei")
+    {
+        return Err("Unsupported Letheia Nisei psi");
+    }
+    Ok(())
 }
 
 fn location(g: &Game) -> Option<Site> {
@@ -279,6 +325,9 @@ pub fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
             return Err("Invalid ice rez quote");
         }
         crate::servers::check_ice_rez(g, action.id.unwrap())?;
+        if action.credit_cost.unwrap() > 0 && crate::servers::roots::grid_funds(g, site.0) > 0 {
+            return Err("Unsupported Mahkota rez funding");
+        }
         g.credits[0] -= action.credit_cost.unwrap();
         g.servers.get_mut(site).unwrap().rezzed = true;
         crate::servers::after_ice_rez(g, site)?;
@@ -379,6 +428,36 @@ mod tests {
         pass(&mut g);
         pass(&mut g);
         g
+    }
+
+    #[test]
+    fn leo_can_trash_only_a_rezzed_bioroid_at_the_attacked_server_to_end_the_run() {
+        let mut g = approach(false);
+        g.identities[0] = id("leo_construction_labor_solutions").unwrap();
+        g.servers.sites[1].ice[1] = installed("bumi_1_0");
+        let mut other = installed("bumi_1_0");
+        other.rezzed = true;
+        g.servers.sites[0].ice.push(other);
+        pass(&mut g);
+        let rez = menu(&g)
+            .into_iter()
+            .find(|a| a.id == id("bumi_1_0").ok())
+            .unwrap();
+        g.apply(rez).unwrap();
+        let credits = g.credits[0];
+        let offer = menu(&g)
+            .into_iter()
+            .find(|a| a.id == Some(g.identities[0]))
+            .unwrap();
+        g.apply(offer).unwrap();
+        let picks = menu(&g);
+        assert_eq!(picks.len(), 1);
+        assert_eq!(picks[0].site, Some(("rd", true, 1)));
+        g.apply(picks[0]).unwrap();
+        assert!(g.run.is_none());
+        assert_eq!(g.credits[0], credits);
+        assert_eq!(g.discard[0].last().copied(), id("bumi_1_0").ok());
+        assert_eq!(g.identity.corp_used, Some(g.serial));
     }
 
     #[test]
