@@ -175,7 +175,9 @@ def run(args):
     graphs = {'net': RolloutGraphs(model, args.bf16)} if args.cuda_graphs else None
     source = json.loads(args.workload.read_bytes())
     args.output.mkdir(parents=True, exist_ok=False)
-    (args.output / 'args.json').write_text(json.dumps(vars(args), default=str), encoding='utf8')
+    source_hash = hashlib.sha256(args.checkpoint.read_bytes()).hexdigest() if args.checkpoint else None
+    record = dict(vars(args), checkpoint_sha256=source_hash)
+    (args.output / 'args.json').write_text(json.dumps(record, default=str), encoding='utf8')
     for i in range(args.iterations):
         info = dict(source, forced_passes=args.forced_passes,
                     seed=source['seed'] if i == 0 else f"{source['seed']}/epoch-{i}")
