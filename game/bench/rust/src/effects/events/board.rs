@@ -5,8 +5,8 @@ use super::*;
 pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
     if name == "deep_dive" {
         run_choices::costs(g, out);
-        if let Some(&first) = g.effect.selected.first() {
-            out.retain(|a| a.corp_other != Some(first));
+        if g.effect.dive_second {
+            out.retain(|a| !a.corp_other.is_some_and(|i| g.effect.selected.contains(&i)));
             out.push(choice("decline", None));
         }
         return;
@@ -127,42 +127,56 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
     Ok(())
 }
 
-// Do not synthesize a run for Deep Dive. In particular, leave the current
-// server, temporary run credits and successful-run triggers untouched.
+// Each paid or free selection is an independent access outside a run.
+// The shared queue handles trash costs, steals and intervening reactions.
 fn dive(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if let Some(slot) = a.corp_other {
-        let id = a.id.ok_or("Missing Deep Dive card")?;
-        if !matches!(card(id).kind, Kind::Ice | Kind::Operation)
-            || card(id).trash.is_some()
-            || !g.rig.pieces.is_empty()
-            || !matches!(
-                card(g.identities[1]).id.as_str(),
-                "zahya_sadeghi_versatile_smuggler" | "the_catalyst_convention_breaker"
-            )
-        {
-            return Err("Unsupported Deep Dive non-run access effect");
+        let offset = crate::run::other_cards(g, Side::Corp).count() - g.effect.aside.len();
+        let i = slot.checked_sub(offset).ok_or("Missing set-aside card")?;
+        let id = *g.effect.aside.get(i).ok_or("Invalid Deep Dive position")?;
+        if a.id != Some(id) || g.effect.selected.contains(&slot) {
+            return Err("Invalid Deep Dive choice");
         }
-        let second = !g.effect.selected.is_empty();
-        if second {
+        if g.effect.dive_second {
             g.clicks[1] = g.clicks[1].checked_sub(1).ok_or("No click for Deep Dive")?;
         }
-        g.effect.selected.push(slot);
-        g.effect.dive = Some((id, 1 + u8::from(second)));
-        g.phase = Phase::Access;
-        return Ok(());
+        g.effect.aside_access = true;
+        return crate::run::direct_access(g, "rd", i, id);
     }
-    if g.effect.dive.take().is_some()
-        && g.effect.selected.len() == 1
-        && g.clicks[1] > 0
-        && g.effect.aside.len() > 1
-    {
-        g.phase = Phase::Effect;
-        return Ok(());
+    if !g.effect.dive_second || a != choice("decline", None) {
+        return Err("Invalid decline of Deep Dive");
     }
-    for id in g.effect.aside.drain(..) {
-        g.deal.corp.deck.insert(0, id);
-    }
-    operations::shuffle(g);
-    finish(g);
+    shuffle_back(g);
     Ok(())
+}
+
+pub(crate) fn finish_dive(g: &mut Game, remaining: Option<usize>) {
+    g.run = None;
+    g.effect.aside_access = false;
+    g.side = Side::Runner;
+    if !g.effect.dive_second
+        && g.clicks[1] > 0
+        && g.effect.aside.len() > usize::from(remaining.is_some())
+    {
+        g.effect.dive_second = true;
+        // A stolen or trashed copy already left the set. Only an unmoved
+        // copy needs exclusion. Its offset can change during reactions.
+        if let Some(i) = remaining {
+            let offset = crate::run::other_cards(g, Side::Corp).count() - g.effect.aside.len();
+            g.effect.selected.push(offset + i);
+        }
+        g.phase = Phase::Effect;
+        return;
+    }
+    shuffle_back(g);
+}
+
+fn shuffle_back(g: &mut Game) {
+    if !g.effect.aside.is_empty() {
+        for id in g.effect.aside.drain(..) {
+            g.deal.corp.deck.insert(0, id);
+        }
+        operations::shuffle(g);
+    }
+    finish(g);
 }

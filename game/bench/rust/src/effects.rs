@@ -9,8 +9,9 @@ pub(crate) mod expend;
 pub(crate) mod operations;
 pub(crate) use events::{
     after_cost, after_price, after_rigging, after_run_mode, after_scrounge, after_setup,
-    after_success_tag, before_breach, begin_privileged, finish_aside, finish_privileged, kompromat,
-    next_privileged, sabotage_options, sabotage_trash, success_prompt,
+    after_success_tag, before_breach, begin_privileged, finish_aside, finish_dive,
+    finish_privileged, kompromat, next_privileged, sabotage_options, sabotage_trash,
+    success_prompt,
 };
 pub(crate) use operations::contest::{operation_options, play_operation};
 pub(crate) use operations::{after_corp_install, after_operation_damage, after_operation_tag};
@@ -42,7 +43,7 @@ pub(crate) struct Pending {
     pub(crate) sync: bool,
     pub(crate) sync_tag: bool,
     pub(crate) direct: bool,
-    pub(crate) dive: Option<(CardId, u8)>,
+    dive_second: bool,
     // IP Enforcement stays in HQ until X has actually been paid.
     payment: Option<(usize, CardId)>,
     pub(crate) recovered: Option<CardId>,
@@ -523,14 +524,6 @@ fn can_pay_run(g: &Game, server: &str) -> bool {
 }
 
 pub fn options(g: &Game, out: &mut Vec<Action>) {
-    if g.effect.dive.is_some() {
-        out.push(Action {
-            kind: "choice",
-            access: Some("leave"),
-            ..Default::default()
-        });
-        return;
-    }
     if let Some(b) = g.effect.psi {
         return b.options(g, out);
     }
@@ -1766,7 +1759,7 @@ mod tests {
         g.deal.corp.deck = vec![ice, ice];
         play_first(&mut g);
         pick(&mut g, |a| a.corp_other == Some(0));
-        assert!(g.run.is_none());
+        assert!(g.run.as_ref().unwrap().outside_run);
         pick(&mut g, |a| a.access == Some("leave"));
         assert_eq!(
             menu(&g).iter().map(|a| a.corp_other).collect::<Vec<_>>(),

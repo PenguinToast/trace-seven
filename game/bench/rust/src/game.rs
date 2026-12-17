@@ -366,7 +366,6 @@ impl Game {
             Phase::EncounterIce | Phase::EncounterChoice => crate::encounter::options(self, out),
             Phase::Break | Phase::BreakerFunding => crate::breakers::options(self, out),
             Phase::Effect => crate::effects::options(self, out),
-            Phase::Access if self.effect.dive.is_some() => crate::effects::options(self, out),
             _ => crate::run::options(self, out),
         }
     }
@@ -757,9 +756,7 @@ impl Game {
         if self.phase == Phase::Trigger {
             return crate::rig::apply_trigger(self, a);
         }
-        if self.phase == Phase::Effect
-            || (self.phase == Phase::Access && self.effect.dive.is_some())
-        {
+        if self.phase == Phase::Effect {
             return crate::effects::resolve(self, a);
         }
         if self.phase == Phase::CorpTrigger {

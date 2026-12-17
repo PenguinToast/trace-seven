@@ -6,6 +6,7 @@ mod board;
 mod run_choices;
 mod selection;
 mod setup;
+pub(crate) use board::finish_dive;
 pub(crate) use run_choices::finish_aside;
 pub(crate) use setup::completed as after_setup;
 
