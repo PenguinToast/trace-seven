@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arena import play
 from collect import positive
 from controls import ControlCache
+from inference import RolloutGraphs
 from learning import Sequence, credit, dataset, designs, epoch
 from model import Policy, checkpoint_version, load, save, schema
 from progress import add_progress, ordinary_stats, score_weight
@@ -153,12 +154,16 @@ def rollout_jobs(args, iteration, rng):
 
 def improve(networks, optimizer, step, args, rng, metadata, pool):
     model = networks['net']
+    graphs = {k: RolloutGraphs(net, args.bf16) for k, net in networks.items()} if args.cuda_graphs else None
     # No scripted players in the league. Even on the imitation branch,
     # promote for transfer to unseen opponents and keep Hard out of PPO.
     for iteration in range(args.iterations):
         started = time.monotonic()
         jobs = rollout_jobs(args, iteration, rng)
-        results, trajectories = play(arena_config(args), jobs, networks, sample=True, record=True, pool=pool)
+        results, trajectories = play(arena_config(args), jobs, networks, sample=True, record=True, pool=pool, graphs=graphs)
+        if args.profile and graphs:
+            report(cumulative_graphs={k: dict(sizes=sorted(g.entries), replays=g.replays, fallback=g.fallback)
+                                      for k, g in graphs.items()})
         sequences = [Sequence([t[0] for t in seq], int(seq[-1][0][3]), [t[1:] for t in seq])
                      for seq in trajectories]
         offset = metadata['games']
@@ -347,6 +352,7 @@ def arguments(argv=None):
             p.add_argument('--max-steps', type=positive, default=3000)
             levels = ['easy', 'medium', 'hard', 'guarded']
             if mode == 'ppo':
+                p.add_argument('--cuda-graphs', action='store_true', help='reuse fixed-shape rollout inference graphs')
                 p.add_argument('--version', type=int, choices=[1, 2], default=2, help='when starting from scratch')
                 p.add_argument('--iterations', type=positive, default=1)
                 p.add_argument('--curriculum', type=fraction, default=0., help='fraction of late-game training positions')

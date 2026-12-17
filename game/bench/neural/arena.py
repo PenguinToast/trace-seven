@@ -56,7 +56,7 @@ def _search(batch, net, answers):
         answers[i] = _resolve(request, values)
 
 
-def _decide(batch, networks, memory, pending, generators, record, stats, bf16, temperature):
+def _decide(batch, networks, memory, pending, generators, record, stats, bf16, temperature, graphs=None):
     # The simulator interleaves opponents. Return answers in its original order.
     answers = [None] * len(batch)
     if any('search' in item for item in batch):
@@ -75,7 +75,8 @@ def _decide(batch, networks, memory, pending, generators, record, stats, bf16, t
         hidden = torch.stack([memory.get(seat, zero) for seat in seats])
         ready = perf_counter()
         with torch.autocast(net.device.type, dtype=torch.bfloat16, enabled=bf16):
-            logits, values, _, next_hidden = net(*inputs, hidden=hidden)
+            call = graphs[pilot] if graphs else net
+            logits, values, _, next_hidden = call(*inputs, hidden=hidden)
         memory.update(zip(seats, next_hidden.unbind()))
         scores = logits.float()
         if pilot == 'net' and temperature != 1.:
@@ -133,10 +134,14 @@ def _label(trajectory, targets):
 
 @torch.inference_mode()
 def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bool,
-         record: bool = False, pool: WorkerPool | None = None) -> tuple[list[dict], list[Trajectory]]:
+         record: bool = False, pool: WorkerPool | None = None, graphs=None) -> tuple[list[dict], list[Trajectory]]:
     start = perf_counter()
     if record and config.get('search'):
         raise ValueError('Hybrid evaluations are off-policy and cannot produce PPO trajectories')
+    if graphs and (not record or set(graphs) != set(networks) or any(
+            graphs[k].net is not net or graphs[k].bf16 != config.get('bf16', False)
+            for k, net in networks.items())):
+        raise ValueError('Rollout graphs must match the training pilots and precision')
     temperature = config.get('temperature', 1.)
     if temperature != 1. and (record or not sample or not np.isfinite(temperature) or temperature <= 0):
         raise ValueError('Use a positive challenger temperature only in sampled evaluation')
@@ -205,7 +210,7 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
                         generators[seat] = random.Random(json.dumps(key))
             if batch:
                 answers = _decide(batch, networks, memory, pending, generators, record, stats,
-                                  config.get('bf16', False), temperature)
+                                  config.get('bf16', False), temperature, graphs)
                 for w, offset, size in routes:
                     sim.send(w, answers[offset:offset+size])
             turn = (turn + 1) % groups

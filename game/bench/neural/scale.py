@@ -123,7 +123,7 @@ def run(args):
     fixed = dict(source=sources(), imitation=digest(seed), rival=digest(rival), config=cfg,
                  training=args.deals, games=args.games, workers=args.workers, parallel=args.parallel,
                  evaluation=args.eval_games, runtime=runtime_identity(args.runtime), groups=args.groups, binary=args.binary,
-                 bf16=args.bf16, batch=args.batch, bucket=args.bucket,
+                 bf16=args.bf16, batch=args.batch, bucket=args.bucket, cuda_graphs=args.cuda_graphs,
                  headless=args.headless, persistent=args.persistent, progress=args.progress,
                  fade=args.fade, ordinary_beliefs=args.ordinary_beliefs, deterministic=args.deterministic,
                  temperature=args.temperature)
@@ -231,6 +231,8 @@ def run(args):
                      '--gae', .8, '--value-lambda', .95, '--kl-penalty', .2, *engine]
             if args.bf16:
                 train.append('--bf16')
+            if args.cuda_graphs:
+                train.append('--cuda-graphs')
             if args.bucket:
                 train.append('--bucket')
             if args.persistent:
@@ -296,6 +298,7 @@ if __name__ == '__main__':
     parser.add_argument('--binary', action='store_true')
     parser.add_argument('--groups', type=positive, default=1)
     parser.add_argument('--bf16', action='store_true')
+    parser.add_argument('--cuda-graphs', action='store_true')
     parser.add_argument('--batch', type=positive, default=1024)
     parser.add_argument('--bucket', action='store_true')
     parser.add_argument('--headless', action='store_true')
