@@ -1,5 +1,7 @@
 # Playing unfamiliar decks
 
+For the separate offline, two-sided neural player, see [Training and evaluating a neural pilot](bench/neural/README.md). Skirmish and hints still use Architect.
+
 Architect combines short tactical searches, estimates based on card text and deck composition, and a small learned model for the Runner. A bot knows its own starting deck and gets the legal actions and observations available to its seat. For fixed **Hard Skirmish** the server also supplies the opposing starting list as card counts, including custom decks. This separate input never enters a human hint, seat projection or observation history. Neither pilot gets hidden hand contents, facedown identities, the seed or shuffled order. Rewinds restore earlier observations and leave registered counts unchanged.
 
 ## Which Skirmish tactics transfer

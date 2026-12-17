@@ -1,0 +1,57 @@
+"""Generate paired seat trajectories using independent workers and no database."""
+import argparse
+import json
+import subprocess
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+SIM = ['node', '--experimental-strip-types', str(Path(__file__).with_name('sim.ts'))]
+
+
+def positive(s):
+    value = int(s)
+    if value <= 0:
+        raise argparse.ArgumentTypeError('Expected a positive integer')
+    return value
+
+
+def collect(args):
+    folder = args.directory
+    folder.mkdir(parents=True, exist_ok=False)
+    start = time.monotonic()
+    config = dict(pool=args.pool, games=args.games, seed=args.seed, workers=min(args.workers, args.games),
+                  maxSteps=args.max_steps, manual=args.manual)
+    if args.decks:
+        config['decks'] = json.loads(args.decks.read_text(encoding='utf8'))
+
+    def run(shard):
+        path = folder / f'{shard:03}.bin'
+        options = dict(config, shard=shard, file=str(path.resolve()))
+        output = subprocess.check_output(SIM, input=json.dumps(options).encode())
+        return json.loads(output)
+
+    with ThreadPoolExecutor(config['workers']) as workers:
+        results = list(workers.map(run, range(config['workers'])))
+    totals = {k: sum(r[k] for r in results) for k in ('complete', 'steps', 'choices')}
+    if totals['complete'] != args.games:
+        raise RuntimeError('Incomplete collection')
+    coverage = {k: sorted(set().union(*(r[k] for r in results))) for k in ('designs', 'offered', 'selected')}
+    totals['seconds'] = round(time.monotonic() - start, 2)
+    # Write the manifest last. A partial shard is never a valid training set.
+    summary = dict(config, **totals, **coverage)
+    (folder / 'collection.json').write_text(json.dumps(summary, indent=2), encoding='utf8')
+    print(totals, {k: len(v) for k, v in coverage.items()})
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('directory', type=Path, help='new directory under .neural')
+    parser.add_argument('--games', type=positive, default=179)
+    parser.add_argument('--workers', type=positive, default=6)
+    parser.add_argument('--seed', default='teacher')
+    parser.add_argument('--pool', choices=['all', 'open', 'standard', 'starter'], default='all')
+    parser.add_argument('--manual', action='store_true', help='stop at all windows')
+    parser.add_argument('--decks', type=Path, help='JSON array of [Corp deck, Runner deck] overrides pool')
+    parser.add_argument('--max-steps', type=positive, default=6000)
+    collect(parser.parse_args())

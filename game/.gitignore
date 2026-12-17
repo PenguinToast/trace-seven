@@ -3,3 +3,6 @@
 *.dump
 .env*
 node_modules/
+.neural/
+*.pt
+*.pth
