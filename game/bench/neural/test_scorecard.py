@@ -85,7 +85,7 @@ class ScoreTest(unittest.TestCase):
         rows = list(fixtures(3, ('hard', 'past')))
         for field, replacement in [('seed', 42), ('deals', 'other'), ('version', 1), ('search', 3),
                                    ('reference', '4'*64), ('checkpoint', '4'*64), ('past', '4'*64),
-                                   ('selective', True)]:
+                                   ('selective', True), ('routes', True)]:
             with self.subTest(field=field), self.assertRaises(ValueError):
                 evaluate(rows[:-1] + [dict(rows[-1], **{field: replacement})])
         with self.assertRaisesRegex(ValueError, 'Stalled'):

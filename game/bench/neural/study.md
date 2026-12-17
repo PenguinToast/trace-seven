@@ -50,6 +50,8 @@ Before opening the independent field, require a convincing development result ag
 
 Require usable paired results in at least 75% of samples, improvement in at least 60% of those pairs and mean improvement above 0.08 in win-minus-loss units. Pick one root move across the worlds. Use the tactical move where evidence is insufficient. Neither the opponent's actual hand nor the real order of either deck enters planning. The search pilot cannot supply PPO behavior trajectories.
 
+The later `--routes` variant reserves Runner search until the first intended run or last click. The planner now retains disclosed stack prefixes, including private Q-Loop looks and public Hyoubu reveals. It discards uncertain facts on shuffles, ambiguous movement and gaps in the visible transcript. This constrains the sampled worlds only. Older model inputs stay fixed.
+
 For a longer imitation control, continue the [original](README.md#first-experiment-on-an-rtx-4090) checkpoint with `fit .neural/teacher --checkpoint .neural/foundation.pt --lr .00012 --batch 1024 --length 16 --epochs 2 --seed 43 --output .neural/study/foundation-e3.pt`. Its top-score agreement reached 84.24%. These development matches used the first 48 deals per side, `--pool dev --deals gen-check-a --sample`, as the new tools were being developed.
 
 | Player | Opponent | Corp wins | Runner wins |
@@ -64,3 +66,34 @@ For a longer imitation control, continue the [original](README.md#first-experime
 | Three-epoch model with four-world search | Hard | 37 | 17 |
 
 Against Hard the hybrid changed 141 actions across 1,258 paired decisions. As Runner it gained seven wins and lost six relative to Hard. The pooled win rate across seats hides a substantial Runner weakness. This is **not a pass**. The results are exploratory. Keep the confirmation field closed.
+
+## Learning curves on one 4090
+
+The goal of these runs is to find improvements that persist as the budget grows. Judge progress against the learner's own starting point and against the other branch on exactly the same matches. Preserve the separate final test. Development feedback alone cannot justify a claim of generalization.
+
+The first conservative PPO pilot used 1,024 ordinary games after imitation. To train that pilot and use it as a frozen opponent in the matched study, run these commands from `game/`.
+
+```sh
+python -B bench/neural/train.py ppo --checkpoint .neural/study/imit-v2.pt --reset-optimizer --opponent self --beliefs --selective --batch 1024 --games 256 --iterations 4 --pool varied --workers 6 --parallel 192 --profile --lr .000008 --gae .65 --value-lambda .9 --kl-penalty .3 --entropy .002 --deals warm-improve --output .neural/study/imit-ppo.pt
+python -B bench/neural/scale.py .neural/scale-a --imitation .neural/study/imit-v2.pt --rival .neural/study/imit-ppo.pt --deals paired-4090-a --total 65536 --until 16384 --eval-games 48 --workers 6 --parallel 192 --games 512
+python -B bench/neural/curve.py .neural/scale-a
+```
+
+The two learners share encoder version 2, width 192, depth three, auxiliary heads, 512 games per rollout and separate optimizers. The scratch policy starts from seed 17, matching the initial seed of the supervised fit. Only imitation gets the 2,196,557 pretraining choices. The settings are practical training recipes. The comparison does not isolate initialization alone. The initial learning rates are .00012 for scratch and .000008 for imitation, with identical decay by game count. Compare wall time, learner decisions and games separately. A long policy trajectory can include many observations from the same underlying deal.
+
+- Alternate 2,048-game blocks. Hash all per-deal assignments so earlier differences in game length and minibatch shuffling cannot change which games, exercises, seats and opponent types are sampled. Actual future draws can diverge. The exercise fraction falls from 50% to 20% after 4,096 games and 10% after 16,384. The first two blocks use self-play. Later blocks use the league with a snapshot one block behind the starting weights, from the same branch.
+- Measure both policies at zero and after 4,096, 16,384 and 65,536 games per branch. The command stops at 16,384. Decide whether the trends merit running the final stage. Rerunning with a higher `--until` resumes at a verified block boundary within the same plan. Interrupted attempts remain on disk. Keep the source, initial weights, panel opponent and settings fixed. No evaluation outcomes feed back into the optimizer. The scorecard rejects a stalled evaluation. More than 0.5% incomplete training games in a block stops the run for investigation.
+- `curve.py` supports partially completed runs and `--json`. The first 48 development deals cover all lists but only a third of the family pairs. Repeated looks are exploratory. Use a broader field and fresh deals to check a promising direction. Look for improvement across both seats, agreement between independent deals and more ordinary Corp points wins. Separate exercises and outcomes by opposing pilot.
+- For an individual comparison use `python -B bench/neural/panel.py .neural/panel --checkpoint .neural/study/imit-ppo.pt --past .neural/study/imit-v2.pt --games 48 --sample --deals gen-check-a`. It saves the plan, logs, individual outcomes and family breakdowns. Only `--confirm` selects the final field and generates its own unseen deal prefix. The scale experiment always uses development lists.
+
+### What the pilot signals show
+
+Against Guarded, the short PPO pilot won 29 Corp and 20 Runner games on 48 deals per side. Against Hard it won seven and ten. On a fresh 48-deal panel with the prefix `generalize-b`, the earlier three-epoch hybrid with `--routes --search 4` won 28 Corp and 21 Runner games against Hard. The matched control won 28 and 20. The hybrid averaged 106/144 Corp and 112/144 Runner wins across the other three opponents, compared with 104 and 115 for the control. This test preceded stack tracking. It gives little reason to invest in that search change yet.
+
+The teacher-free pilot continued from `pure-league.pt` against self and `pure-curr.pt`, with 12 updates of 384 games, exercise probability .25, learning rate .00015, GAE .65 and prefix `learn-rules-3`. Among 3,427 ordinary games the Corp won 140 by points and 747 by flatline, pooling both pilots. These rates depend on the opposing policies. They motivate the controlled comparison.
+
+```sh
+python -B bench/neural/diagnose.py .neural/study/varied-v2 .neural/study/standard-v2 .neural/study/manual-v2 --checkpoint .neural/study/imit-ppo.pt --output .neural/study/diagnosis-ppo.json
+```
+
+On 440 whole-game validation deals, withholding the opposing registration in every frame of each 16-observation block changed the highest-scoring option on 1.52% of Corp and 4.76% of Runner choices. The mean total variation distance was .0126 and .0351. This probes reliance on the list. It does not measure the effect on win rate or substitute for retraining a list-blind control. On the same positions the hidden-agenda Brier score was .0864 versus .1726 for a constant predictor using the observed frequency. For end-the-run text the scores were .1837 and .1869. The root predictions are more promising than the ice predictions. Validate them under other styles before using them to guide planning.

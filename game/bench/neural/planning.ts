@@ -6,13 +6,16 @@ import type { OpponentList } from '../../ai/opponent.ts'
 import { rank } from '../../ai/policy.ts'
 import { candidates } from '../../ai/simulation/candidates.ts'
 import { branch } from '../../ai/simulation/position.ts'
+import { cards } from '../../catalog.ts'
 import { policyRoll } from '../../policyRoll.ts'
 import type { Action, View } from '../../types.ts'
 import { worlds, type World } from './worlds.ts'
+import type { StackMemory } from './stackMemory.ts'
 
 type Leaf = string | number
 export type Search = { moves: number[]; outcomes: Leaf[][] }
-export const counters = () => ({ windows: 0, searched: 0, changed: 0, branches: 0, incomplete: 0, proposed: 0 })
+export const counters = () => ({ windows: 0, searched: 0, changed: 0, branches: 0, incomplete: 0, proposed: 0,
+  delayed: 0, attacked: 0, switched: 0 })
 type Stats = ReturnType<typeof counters>
 type Features = (v: View, list: OpponentList, m: Memory, previous?: number[]) => {
   actions: number[][]; pack: () => string
@@ -52,8 +55,19 @@ function trial(x: Context, world: World, move: Action, opponent: 'medium' | 'har
   }
 }
 
+export function attack(a: Action) {
+  return a.kind === 'run' || !!a.runTargets?.length || !!a.fixedServer ||
+    (a.kind === 'play' && !!a.id && cards[a.id]?.subtypes.includes('run'))
+}
+
+// Reserve one rollout for the first intended run or the last click. This
+// leaves earlier install, draw and income decisions with the base pilot.
+export function waitForRun(v: View, preferred: Action) {
+  return v.side === 'runner' && v.runner.clicks > 1 && !attack(preferred)
+}
+
 export function plan(x: Context, memory: Memory, list: OpponentList, proposal: Action, roll: number | undefined,
-  count: number, tried: Set<number>, stats: Stats, features: Features) {
+  count: number, routes: boolean, tried: Set<number>, stats: Stats, stack: StackMemory, features: Features) {
   const v = x.v
   const available = !tried.has(v.turn) && v.phase === 'action' &&
     v.side === v.active && !v.run && v[v.side].clicks > 0
@@ -63,15 +77,20 @@ export function plan(x: Context, memory: Memory, list: OpponentList, proposal: A
   const preferred = avoidOptionalLoop(x, ranked, memory).action
   const fallback = { preferred, search: undefined }
   if (!scores || preferred.kind === 'score' || preferred.kind === 'end-turn') return fallback
+  if (routes && waitForRun(v, preferred)) {
+    stats.delayed++
+    return fallback
+  }
   const options = candidates(x, preferred, scores, v.actions.length)
   if (options.length < 2) return fallback
   const alternative = options.slice(1).find(a => a.key === proposal.key) ?? options[1]
   tried.add(v.turn)
   stats.windows++
+  if (attack(preferred)) stats.attacked++
   if (alternative.key === proposal.key) stats.proposed++
   const moves = [preferred, alternative]
   const outcomes: Leaf[][] = []
-  const samples = worlds(x, list, count)
+  const samples = worlds(x, list, count, 0, stack)
   for (const [j, world] of samples.entries()) {
     const values = moves.map(move => trial(x, world, move, j % 2 ? 'medium' : 'hard', features))
     stats.branches += values.length

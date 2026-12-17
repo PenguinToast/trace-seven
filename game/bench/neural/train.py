@@ -47,7 +47,7 @@ def arena_config(args):
     config = dict(pool=args.pool, seed=args.deals, parallel=args.parallel, maxSteps=args.max_steps,
                   manual=args.manual, version=args.version, workers=args.workers, profile=args.profile,
                   search=getattr(args, 'search', 0), selective=args.selective,
-                  supervise=getattr(args, 'beliefs', False))
+                  supervise=getattr(args, 'beliefs', False), routes=getattr(args, 'routes', False))
     if args.decks:
         config['decks'] = json.loads(args.decks.read_text(encoding='utf8'))
     return config
@@ -55,6 +55,8 @@ def arena_config(args):
 
 def compare(networks, args, frozen):
     """Repeat the same opening, replacing just one baseline seat each time."""
+    if args.routes and not args.search:
+        raise ValueError('Route planning requires a search budget')
     jobs, positions = [], [[], []]
     if args.results and args.results.exists():
         raise FileExistsError('Choose a new evaluation file')
@@ -87,35 +89,49 @@ def compare(networks, args, frozen):
                paired_95_half_width=1.96 * se if se is not None else None)
     if args.results:
         meta = dict(pool=args.pool, deals=args.deals, seed=args.seed, sample=args.sample,
-                    manual=args.manual, version=args.version, search=args.search, selective=args.selective, **frozen)
+                    manual=args.manual, version=args.version, search=args.search, routes=args.routes,
+                    selective=args.selective, **frozen)
         with args.results.open('x', encoding='utf8') as f:
             for job, result in zip(jobs, results):
                 print(json.dumps(dict(job, **meta, outcome=result)), file=f)
+
+
+def rollout_jobs(args, iteration, rng):
+    jobs = []
+    for i in range(args.games):
+        index = args.start + args.games * iteration + i
+        # Epoch shuffling consumes different amounts of randomness when games
+        # differ in length. A paired experiment needs its own deal stream.
+        draws = random.Random(json.dumps([args.seed, args.deals, index, 'schedule'])) if args.matched else rng
+        opponent = draws.choice(['self', 'past']) if args.opponent == 'league' else args.opponent
+        job = dict(index=index, corp='net', runner='net')
+        if args.curriculum and draws.random() < args.curriculum:
+            job['practice'] = True
+        if opponent != 'self':
+            job[draws.choice(['corp', 'runner'])] = opponent
+        jobs.append(job)
+    return jobs
 
 
 def improve(networks, optimizer, step, args, rng, metadata):
     model = networks['net']
     # No scripted players in the league. Even on the imitation branch,
     # promote for transfer to unseen opponents and keep Hard out of PPO.
-    opponents = ['self', 'past']
     for iteration in range(args.iterations):
         started = time.monotonic()
-        jobs = []
-        for i in range(args.games):
-            index = args.start + args.games * iteration + i
-            opponent = rng.choice(opponents) if args.opponent == 'league' else args.opponent
-            job = dict(index=index, corp='net', runner='net')
-            if args.curriculum and rng.random() < args.curriculum:
-                job['practice'] = True
-            if opponent != 'self':
-                job[rng.choice(['corp', 'runner'])] = opponent
-            jobs.append(job)
+        jobs = rollout_jobs(args, iteration, rng)
         results, trajectories = play(arena_config(args), jobs, networks, sample=True, record=True)
         sequences = [Sequence([t[0] for t in seq], int(seq[-1][0][3]), [t[1:] for t in seq])
                      for seq in trajectories]
         for seq in sequences:
             credit(seq, args.gae, args.value_lambda)
         report(iteration=iteration + 1, completed=sum('winner' in g for g in results),
+               schedule=hashlib.sha256(json.dumps(jobs, sort_keys=True).encode()).hexdigest(),
+               learner={side: sum(len(s.rows) for s in sequences if s.rows[0][4] == i)
+                        for i, side in enumerate(('corp', 'runner'))},
+               ordinary_by_pilot=dict(Counter('/'.join([j['corp'], j['runner'], g.get('winner', 'stall'),
+                                                         g.get('reason', '')])
+                                                for j, g in zip(jobs, results) if 'practice' not in j)),
                scheduled=len(jobs), trajectories=len(sequences), practice=sum('practice' in j for j in jobs),
                ordinary_finishes=dict(Counter(g.get('winner', 'stall') + '/' + g.get('reason', '')
                                               for j, g in zip(jobs, results) if 'practice' not in j)),
@@ -254,6 +270,7 @@ if __name__ == '__main__':
                 p.add_argument('--beliefs', action='store_true', help='train on hidden labels released after each game')
                 p.add_argument('--opponent', choices=levels + ['self', 'past', 'league'], default='self')
                 p.add_argument('--teacher-free', action='store_true', help='require pure self-play ancestry')
+                p.add_argument('--matched', action='store_true', help='fix training assignments per deal')
                 p.add_argument('--gae', type=fraction, default=1.)
                 p.add_argument('--value-lambda', type=fraction, default=1.)
                 p.add_argument('--target-kl', type=fraction, default=.02)
@@ -263,6 +280,7 @@ if __name__ == '__main__':
                 p.add_argument('--opponent', choices=levels + ['past'], default='hard')
                 p.add_argument('--baseline', choices=levels, default='hard')
                 p.add_argument('--search', type=positive, default=0, help='hybrid pilot with N sampled worlds')
+                p.add_argument('--routes', action='store_true', help='reserve Runner search for a run or last click')
                 p.add_argument('--sample', action='store_true', help='sample moves instead of greedy play')
                 p.add_argument('--results', type=Path, help='new file for per-deal results')
     main(parser.parse_args())

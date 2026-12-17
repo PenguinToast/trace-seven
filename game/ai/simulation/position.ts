@@ -65,6 +65,7 @@ export type Evidence = {
   // Explicitly supplied in offline open-list matches only. Heist and the
   // historical sparring expert continue using their original public priors.
   registered?: OpponentList
+  stack?: readonly string[]
   // Seen during opening setup. The current rig may have changed since.
   gear?: string[]
   security?: Heist['security']
@@ -130,9 +131,8 @@ export function information(x: Context, evidence: Evidence = {}) {
     hypotheses.push(pool)
   }
   if (!hypotheses.length) return
-  // Reserve disclosed cards before any zone draws from these pools. The
-  // transcript tracks distinct rival hand titles, and only R&D can have a
-  // remembered prefix, with gaps for filtered private looks.
+  // Reserve disclosed cards before any zone draws from these pools. Only
+  // the R&D prefix can include gaps from filtered private looks.
   const held: string[] = [], top: string[] = []
   const revealed = x.m.revealed
   if (evidence.registered && revealed?.side === v.side) {
@@ -151,7 +151,14 @@ export function information(x: Context, evidence: Evidence = {}) {
     }
     if (!reserve(hypotheses[0], top) || !reserve(runnerIsUs ? hypotheses[0] : pools[0], held)) return
   }
-  return { scene, hypotheses, pools, attached, rig, owned, stolen, evidence, held, top }
+  const stackTop = evidence.registered && evidence.stack || []
+  if (stackTop.length > r.deck) return
+  for (const id of stackTop) {
+    const i = pools[0].indexOf(id)
+    if (i < 0) return
+    pools[0].splice(i, 1)
+  }
+  return { scene, hypotheses, pools, attached, rig, owned, stolen, evidence, held, top, stackTop }
 }
 
 type Information = NonNullable<ReturnType<typeof information>>
@@ -246,6 +253,7 @@ export function sample(x: Context, info: Information, index: number) {
     if (!id) return
     ids.set(f, id)
   }
+  stack.unshift(...info.stackTop)
   if (stack.length !== r.deck) return
   const flags: Record<string, number> = {}
   for (const k of h?.systems?.used ?? []) flags['system:' + k] = 1

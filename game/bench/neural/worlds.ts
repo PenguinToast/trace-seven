@@ -4,6 +4,7 @@ import type { OpponentList } from '../../ai/opponent.ts'
 import { information, sample } from '../../ai/simulation/position.ts'
 import { cards } from '../../catalog.ts'
 import type { Side } from '../../types.ts'
+import type { StackMemory } from './stackMemory.ts'
 
 export type World = NonNullable<ReturnType<typeof sample>>
 
@@ -14,7 +15,7 @@ function valid(list: OpponentList, side: Side) {
 
 // Each index denotes a single attempted draw. Skipping an inconsistent
 // hypothesis preserves reproducibility across slices and candidate moves.
-export function worlds(x: Context, opponent: OpponentList, count: number, offset = 0): World[] {
+export function worlds(x: Context, opponent: OpponentList, count: number, offset = 0, stack?: StackMemory): World[] {
   if (!Number.isSafeInteger(count) || count < 0 || !Number.isSafeInteger(offset) || offset < 0 ||
       !Number.isSafeInteger(offset + count)) throw Error('Invalid simulation sample range')
   const v = x.v
@@ -27,7 +28,8 @@ export function worlds(x: Context, opponent: OpponentList, count: number, offset
     if (cards[id]?.side !== 'corp' || (f.id && f.id !== id)) return []
     guards.set(f.uid, id)
   }
-  const info = information(x, { registered: opponent, guards, remote: x.agendaProbability })
+  if (stack && (stack.side !== v.side || stack.size !== v.runner.deck || stack.at !== (v.logCount ?? -1))) return []
+  const info = information(x, { registered: opponent, guards, remote: x.agendaProbability, stack: stack?.top })
   if (!info) return []
   const result: World[] = []
   for (let i = offset; i < offset + count; i++) {
