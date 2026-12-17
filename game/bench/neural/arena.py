@@ -79,7 +79,7 @@ def _refine(batch, requests, net, answers, memory):
 
 
 def _decide(batch, networks, memory, pending, generators, record, stats, bf16, temperature, graphs=None,
-            refinement=False):
+            refinement=False, styles=None):
     # The simulator interleaves opponents. Return answers in its original order.
     answers = [None] * len(batch)
     if any('search' in item for item in batch):
@@ -102,6 +102,8 @@ def _decide(batch, networks, memory, pending, generators, record, stats, bf16, t
             logits, values, _, next_hidden = call(*inputs, hidden=hidden)
         memory.update(zip(seats, next_hidden.unbind()))
         scores = logits.float()
+        if pilot == 'past' and styles is not None:
+            scores = styles.adjust(scores, seats, inputs[2])
         if pilot == 'net' and temperature != 1.:
             scores = scores / temperature
         if generators is not None or keep:
@@ -176,6 +178,13 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
     if temperature != 1. and (record or not sample or not np.isfinite(temperature) or temperature <= 0):
         raise ValueError('Use a positive challenger temperature only in sampled evaluation')
     config = dict(config, training=record, supervise=record and config.get('supervise', False))
+    styles = None
+    amount = config.pop('pastStyle', 0.)
+    if amount:
+        if not record or not sample or 'past' not in networks:
+            raise ValueError('Opponent styles require training with a frozen opponent')
+        from styles import CorpStyles
+        styles = CorpStyles(networks['past'], jobs, config['seed'], amount)
     command = sim_command(config.pop('runtime', 'node'))
     if config.get('search') or config.get('refinement'):
         config['binary'] = False
@@ -240,7 +249,7 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
                         generators[seat] = random.Random(json.dumps(key))
             if batch:
                 answers = _decide(batch, networks, memory, pending, generators, record, stats,
-                                  config.get('bf16', False), temperature, graphs, bool(config.get('refinement')))
+                                  config.get('bf16', False), temperature, graphs, bool(config.get('refinement')), styles)
                 for w, offset, size in routes:
                     sim.send(w, answers[offset:offset+size])
             turn = (turn + 1) % groups

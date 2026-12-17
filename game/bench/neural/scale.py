@@ -28,20 +28,31 @@ def sources():
     return fingerprint.hexdigest()
 
 
-def schedule(total, block):
+def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None):
     """Freeze the curriculum and opponent before observing any game results."""
     if total % block:
         raise ValueError('Use complete training blocks')
+    if not math.isfinite(imitation_lr_scale) or imitation_lr_scale <= 0:
+        raise ValueError('Use a finite positive imitation learning rate scale')
+    if not math.isfinite(scratch_style) or scratch_style < 0:
+        raise ValueError('Use a finite nonnegative scratch style')
+    if lane is not None and (lane not in LANES or (lane == 'scratch' and imitation_lr_scale != 1.)
+                             or (lane == 'imitation' and scratch_style)):
+        raise ValueError('Requested treatment does not apply to the selected lane')
+    lanes = (lane,) if lane else LANES
     for start in range(0, total, block):
         end = start + block
-        for lane in LANES:
+        for lane in lanes:
             # A separate random start and the actual pretrained policy have
             # different safe step sizes. Keep all environment draws matched.
-            rate = .00012 if lane == 'scratch' else .000008
-            yield dict(lane=lane, start=start, end=end,
-                       curriculum=.5 if start < 4096 else .2 if start < 16384 else .1,
-                       past=max(0, start - block), lr=rate * (1 + start / 16384) ** -.5,
-                       evaluate=end in (4096, 16384, 32768, 65536) or end == total)
+            rate = .00012 if lane == 'scratch' else .000008 * imitation_lr_scale
+            step = dict(lane=lane, start=start, end=end,
+                        curriculum=.5 if start < 4096 else .2 if start < 16384 else .1,
+                        past=max(0, start - block), lr=rate * (1 + start / 16384) ** -.5,
+                        evaluate=end in (4096, 16384, 32768, 65536) or end == total)
+            if scratch_style and lane == 'scratch' and step['past']:
+                step['past_style'] = scratch_style
+            yield step
 
 
 def anchor(parent, at, block, fixed, spec):
@@ -52,10 +63,13 @@ def anchor(parent, at, block, fixed, spec):
     origin = json.loads(manifest.read_text(encoding='utf8'))['fixed']
     if any(origin[k] != fixed[k] for k in ('imitation', 'rival', 'config')):
         raise ValueError('Mismatched starting weights, rival or architecture')
+    if origin.get('lane') and origin['lane'] != fixed.get('lane'):
+        raise ValueError('Single-lane parent cannot supply the requested lanes')
+    lanes = (origin['lane'],) if origin.get('lane') else LANES
     result = dict(games=at, parent=digest(manifest), source=origin['source'])
     for kind, end in [('models', at), ('past', at - block)]:
         hashes, assignments = {}, None
-        for lane in LANES:
+        for lane in lanes:
             file = parent / f'{lane}-{end:06d}.pt'
             record = json.loads(file.with_suffix('.json').read_text(encoding='utf8'))
             hashes[lane] = digest(file)
@@ -100,6 +114,8 @@ def run(args):
     root = args.directory.resolve()
     if bool(args.from_run) != bool(args.at) or (args.from_run and args.from_run.resolve() == root):
         raise ValueError('Branch with --from-run and --at into a separate directory')
+    if args.initial_panels and (not args.at or args.initial_panels.resolve() == root):
+        raise ValueError('Reuse initial panels only from a separate study at the same anchor')
     if args.at >= (args.until or args.total):
         raise ValueError('Schedule at least one new paired block')
     if not math.isfinite(args.temperature) or args.temperature <= 0:
@@ -108,7 +124,11 @@ def run(args):
         raise ValueError('The block size must be a multiple of games per update')
     if args.until and (args.until > args.total or args.until % args.block):
         raise ValueError('Stop only on a block boundary within the planned schedule')
-    steps = [s for s in schedule(args.total, args.block) if s['start'] >= args.at]
+    lanes = (args.lane,) if args.lane else LANES
+    steps = [s for s in schedule(args.total, args.block, args.imitation_lr_scale, args.scratch_style, args.lane)
+             if s['start'] >= args.at]
+    if args.scratch_style and not any('past_style' in step for step in steps):
+        raise ValueError('Schedule at least one block against a frozen Scratch opponent')
     seed = args.imitation.resolve()
     rival = args.rival.resolve()
     import torch
@@ -127,6 +147,12 @@ def run(args):
                  headless=args.headless, persistent=args.persistent, progress=args.progress,
                  fade=args.fade, ordinary_beliefs=args.ordinary_beliefs, deterministic=args.deterministic,
                  temperature=args.temperature)
+    if args.lane:
+        fixed['lane'] = args.lane
+    if args.imitation_lr_scale != 1.:
+        fixed['imitation_lr_scale'] = args.imitation_lr_scale
+    if args.scratch_style:
+        fixed['scratch_style'] = args.scratch_style
     if args.from_run:
         fixed['anchor'] = anchor(args.from_run, args.at, args.block, fixed, spec)
     engine = ['--runtime', args.runtime, '--groups', args.groups]
@@ -183,22 +209,30 @@ def run(args):
         if summary.exists():
             return
         folder = root / f'{lane}-{end:06d}-panel-{time.time_ns()}'
-        invoke('panel.py', [folder, '--checkpoint', file, '--past', rival,
-                            '--games', args.eval_games, '--deals', args.deals + '-development',
-                            '--workers', args.workers, '--parallel', args.parallel,
-                            '--sample', '--selective', '--profile', *engine,
-                            '--temperature', args.temperature,
-                            '--control-cache', root / 'controls'], folder.with_suffix('.log'))
-        report = json.loads((folder / 'report.json').read_text(encoding='utf8'))
+        reuse = args.initial_panels and end == args.at
+        if reuse:
+            from fork_curve import initial_panel
+            verify_inputs()
+            report = initial_panel(args.initial_panels, folder, fixed, lane, digest(file))
+        else:
+            invoke('panel.py', [folder, '--checkpoint', file, '--past', rival,
+                                '--games', args.eval_games, '--deals', args.deals + '-development',
+                                '--workers', args.workers, '--parallel', args.parallel,
+                                '--sample', '--selective', '--profile', *engine,
+                                '--temperature', args.temperature,
+                                '--control-cache', args.control_cache or root / 'controls'], folder.with_suffix('.log'))
+            report = json.loads((folder / 'report.json').read_text(encoding='utf8'))
         overview = dict(lane=lane, end=end, report=folder.name, seats={
             side: dict(hard=seat['by_opponent']['hard'], transfer=seat['transfer'])
             for side, seat in report['seats'].items()})
+        if reuse:
+            overview['initial_from'] = str(args.initial_panels.resolve())
         with summary.open('x', encoding='utf8') as f:
             json.dump(overview, f, indent=2, allow_nan=False)
         print(json.dumps(overview), flush=True)
 
     initial = checkpoint('scratch', 0)
-    if not args.at:
+    if not args.at and 'scratch' in lanes:
         # Save the actual random initialization, before even one gradient.
         if not initial.exists():
             torch.manual_seed(17)
@@ -207,7 +241,7 @@ def run(args):
         initial_state = torch.load(initial, map_location='cpu', weights_only=True)
         if initial_state['step'] != 0 or not initial_state['metadata']['teacher_free']:
             raise ValueError('Expected a random initial policy')
-    for lane in LANES:
+    for lane in lanes:
         # Never combine measurements from the old runtime with new ones.
         model_file = verified(lane, args.at) if args.at else (initial if lane == 'scratch' else seed)
         panel(lane, args.at, model_file)
@@ -249,6 +283,8 @@ def run(args):
                 train += ['--checkpoint', seed if lane == 'imitation' else initial, '--reset-optimizer']
             if step['past']:
                 train += ['--opponent', 'league', '--past', verified(lane, step['past'])]
+                if 'past_style' in step:
+                    train += ['--past-style', step['past_style']]
             invoke('train.py', train, log)
             result = stats(log.read_text(encoding='utf8').splitlines())
             if result['scheduled'] != args.block or result['incomplete'] > .005 * args.block:
@@ -266,24 +302,32 @@ def run(args):
                 json.dump(result, f, indent=2, allow_nan=False)
             print(json.dumps(result), flush=True)
         verified(lane, end)
-        if lane == LANES[-1]:
-            left, right = [json.loads(checkpoint(s, end).with_suffix('.json').read_text(encoding='utf8'))
-                           for s in LANES]
-            if left['assignments'] != right['assignments']:
-                raise RuntimeError('Training schedules differ between lanes')
+        if lane == lanes[-1]:
+            if len(lanes) == 2:
+                left, right = [json.loads(checkpoint(s, end).with_suffix('.json').read_text(encoding='utf8'))
+                               for s in lanes]
+                if left['assignments'] != right['assignments']:
+                    raise RuntimeError('Training schedules differ between lanes')
             if step['evaluate']:
                 # Evaluation never supplies gradients, opponent choices or
                 # checkpoint selection to the predeclared training schedule.
-                for s in LANES:
+                for s in lanes:
                     panel(s, end, verified(s, end))
 
 
-if __name__ == '__main__':
+def arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
     parser.add_argument('--imitation', type=Path, required=True)
     parser.add_argument('--rival', type=Path, required=True)
     parser.add_argument('--deals', required=True)
+    parser.add_argument('--lane', choices=LANES, help='run one learner only (default both)')
+    parser.add_argument('--imitation-lr-scale', type=float, default=1.,
+                        help='multiply only the imitation PPO learning rate')
+    parser.add_argument('--scratch-style', type=float, default=0.,
+                        help='vary the frozen Scratch Corp opponent during league training only')
+    parser.add_argument('--control-cache', type=Path, help='share non-challenger controls between forks')
+    parser.add_argument('--initial-panels', type=Path, help='reuse only identical starting panels from another fork')
     parser.add_argument('--total', type=positive, default=65536, help='planned PPO games per lane')
     parser.add_argument('--until', type=positive, help='stop after both learners reach this block boundary')
     parser.add_argument('--from-run', type=Path, help='parent study with verified, matched league snapshots')
@@ -307,4 +351,8 @@ if __name__ == '__main__':
     parser.add_argument('--ordinary-beliefs', action='store_true')
     parser.add_argument('--progress', type=fraction, default=0.)
     parser.add_argument('--fade', type=positive, default=8192, help='games to fade progress after the starting checkpoint')
-    run(parser.parse_args())
+    return parser.parse_args(argv)
+
+
+if __name__ == '__main__':
+    run(arguments())

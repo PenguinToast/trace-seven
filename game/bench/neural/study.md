@@ -300,3 +300,22 @@ Two independent PPO processes starting at the same scratch checkpoint used 48 ga
 Both original learners completed 16,384 games with matched assignments, 4,564 exercises and no incomplete matches. In the last block, pooling the two pilots in each league, the Corp won by points in 71 of 1,656 ordinary scratch games and 665 of 1,656 imitation games. The original 48-deal panel gave 23/144 and 21/144 transfer wins for scratch and 75/144 and 70/144 for imitation, in Corp and Runner order. Against Hard the corresponding counts were 0/48, 3/48, 14/48 and 9/48.
 
 With the new runtime at 16,384, fresh development deals and challenger temperature .6, scratch won 75/432 and 74/432 in transfer, and 4/144 and 15/144 against Hard. Imitation won 265/432 and 210/432 in transfer, and 43/144 and 37/144 against Hard. The difference from earlier estimates illustrates the uncertainty of individual panels.
+
+### Development at 32,768 games
+
+Scale B finished another 16,384 games per lane, including 1,619 exercises each, with no incomplete matches. Its two panels share 144 development deals across all seats and opponents. Changes are percentage points since 16,384 on those same deals. The approximate paired 95% intervals measure deal variation for these checkpoints. A second training seed could produce a different learning curve.
+
+| Lane and seat | Hard | Change vs Hard | Medium | Guarded | Frozen | Combined transfer | Transfer change |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Scratch Corp | 13 | +6.2 [1.1, 11.4] | 30 | 34 | 58 | 122/432 | +10.9 [5.8, 16.0] |
+| Scratch Runner | 21 | +4.2 [−1.9, 10.2] | 34 | 44 | 36 | 114/432 | +9.3 [4.8, 13.7] |
+| Imitation Corp | 60 | +11.8 [2.8, 20.8] | 79 | 96 | 103 | 278/432 | +3.0 [−2.2, 8.2] |
+| Imitation Runner | 37 | 0.0 [−8.2, 8.2] | 52 | 84 | 90 | 226/432 | +3.7 [−1.3, 8.7] |
+
+Use `python -B bench/neural/outcomes.py .neural/scale-b --at 32768` for paths to victory against each opponent. In transfer, Scratch Runner lost to Corp points in 296 games, versus 107 for Hard in the same seat. Imitation Runner lost to points in 165 and flatlined in 41, compared with 16 flatlines for Hard. The panels have no run targets or game histories, so those gaps alone cannot explain which moves caused the losses. Confirmation remains unused.
+
+### Matched forks
+
+Use one common set of flags and the same source snapshot in two new directories. Start both studies from `--from-run .neural/scale-b --at 32768 --total 36864`, change the deal prefix, remove `--until`, and share a new `--control-cache .neural/fork-32k-controls`. Run the baseline first. For the second study add `--imitation-lr-scale 2 --scratch-style 1`. Optionally use `--initial-panels .neural/fork-32k-base` to reference the identical verified pre-training measurement. Every subsequently trained checkpoint plays its own full set of challenger games.
+
+Only the imitation optimizer learning rate changes on that lane. For Scratch, a separate per-deal draw chooses −1, 0 or +1. On ordinary frozen Corp turns add that offset to its own agenda play logits and subtract it from asset and upgrade play logits. Other actions, the learner's distribution, exercise games, both registered lists and the evaluation pilots are untouched. `remote_prevalence` reports the share of hidden unadvanced remote cards that were agendas at the first observed Runner action of each turn, split by observed age and ice. These training diagnostics use labels released at game end. The control logs the same random groups with no offset. Compare `python -B bench/neural/fork_curve.py .neural/fork-32k-base .neural/fork-32k-changed` by seat and opponent before deciding on any longer run.

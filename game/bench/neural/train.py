@@ -75,6 +75,7 @@ def arena_config(args):
                   manual=args.manual, version=args.version, workers=args.workers, profile=args.profile,
                   runtime=args.runtime, binary=args.binary, groups=args.groups, headless=args.headless,
                   bf16=getattr(args, 'bf16', False),
+                  pastStyle=getattr(args, 'past_style', 0.),
                   temperature=getattr(args, 'temperature', 1.),
                   deterministic=args.deterministic,
                   ordinaryBeliefs=getattr(args, 'ordinary_beliefs', False),
@@ -211,6 +212,9 @@ def improve(networks, optimizer, step, args, rng, metadata, pool):
                 for row in seq.rows:
                     digest.update(row)
             report(rollout_sha256=digest.hexdigest(), opportunities=opportunity_stats(indexed, jobs, model.spec))
+            if args.past and (args.beliefs or args.belief_mode):
+                from styles import prevalence
+                report(past_style=args.past_style, remote_prevalence=prevalence(indexed, jobs, args.deals, model.spec))
         report(iteration=iteration + 1, completed=sum('winner' in g for g in results),
                practice_handicap=args.handicap,
                progress_weight=weight, ordinary_stats=ordinary_stats(indexed, jobs, results),
@@ -303,6 +307,8 @@ def main(args, eval_pool=None):
             for group in optimizer.param_groups:
                 group['lr'] = args.lr
         if args.mode == 'ppo':
+            if args.past_style and (not args.past or not math.isfinite(args.past_style) or args.past_style < 0):
+                raise ValueError('--past-style needs a frozen opponent and a nonnegative finite scale')
             if args.curriculum and (args.decks or args.pool not in ('varied', 'standard')):
                 raise ValueError('Curriculum uses the varied or standard training pool')
             if args.handicap and (not args.curriculum or args.opponent not in ('self', 'past', 'league')):
@@ -315,6 +321,7 @@ def main(args, eval_pool=None):
             if args.ordinary_beliefs and not (args.beliefs or args.belief_mode):
                 raise ValueError('--ordinary-beliefs requires --beliefs or --belief-mode')
             metadata = dict(teacher_free=pure, games=history.get('games', 0),
+                            used_past_style=bool(history.get('used_past_style') or args.past_style),
                             belief_mode=args.belief_mode or ('shared' if args.beliefs else 'none'),
                             progress_schedule=dict(initial=args.progress, fade=args.fade, start=args.progress_start),
                             used_progress=bool(history.get('used_progress') or args.progress),
@@ -418,6 +425,8 @@ def arguments(argv=None):
                 p.add_argument('--persistent', action='store_true', help='reuse drained workers across updates')
                 p.add_argument('--opponent', choices=levels + ['self', 'past', 'league'], default='self')
                 p.add_argument('--teacher-free', action='store_true', help='require pure self-play ancestry')
+                p.add_argument('--past-style', type=float, default=0.,
+                               help='vary the frozen Corp install distribution on ordinary training deals')
                 p.add_argument('--bf16', action='store_true', help='mixed precision for both rollout and PPO')
                 p.add_argument('--matched', action='store_true', help='fix training assignments per deal')
                 p.add_argument('--gae', type=fraction, default=1.)
