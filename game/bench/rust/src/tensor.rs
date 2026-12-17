@@ -126,7 +126,7 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         Phase::Replace if crate::encounter::placing(g) => "encounter-ice",
         Phase::Replace if run.vaporframe.is_some() => "breach",
         Phase::Replace | Phase::Program if g.servers.agenda_id().is_some() => "breach",
-        Phase::Finished if let Some(phase) = run.lost_in_window => phase.name(),
+        Phase::Finished if let Some(phase) = run.lost_in_window => phase,
         Phase::Finished if crate::encounter::resolving_pass(g) => "movement",
         Phase::Finished if run.encounter.is_some() => "encounter-ice",
         // Successful-run damage (e.g. Argus Crackdown) can flatline the
@@ -167,6 +167,7 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
                 Phase::ApproachIce if crate::approach::vacant(g) => "movement",
                 Phase::EncounterIce if run.encounter.is_none() => "movement",
                 Phase::Access | Phase::Agenda => "breach",
+                Phase::Effect => crate::effects::run_phase(g),
                 phase => phase.name(),
             }
         }

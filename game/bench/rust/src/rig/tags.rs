@@ -241,7 +241,7 @@ impl Pending {
                 "success"
             }
             Self::Privileged | Self::LastConnection | Self::Order => "success",
-            _ if g.effect.rotary || g.identity.access_reality => "breach",
+            _ if crate::reactions::resolving(g, "breach") || g.identity.access_reality => "breach",
             _ if g.effect.success_tag.is_some() => "success",
             Self::Mary(_) => "breach",
             _ if g.run.as_ref().is_some_and(|r| r.ending_tags) => "run-end",

@@ -68,14 +68,80 @@ fn reward(g: &mut Game, i: usize) {
     }
 }
 
+fn event(name: &str) -> &'static str {
+    match name {
+        "the_back" => "usedHardware",
+        "penumbral_toolkit" | "open_market" => "empty",
+        _ => "spendInstalled",
+    }
+}
+
+/// A payment can interrupt a reaction. Match the whole debit before the
+/// first reward resolves, then return to the paying card by instance.
+pub(crate) fn pay_then(
+    g: &mut Game,
+    purpose: Purpose,
+    cost: i16,
+    amount: Option<i16>,
+    finish: fn(&mut Game) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    if !allocate(g, purpose, cost, amount, true)? {
+        return Ok(());
+    }
+    after_payment(g, finish)
+}
+
+fn after_payment(
+    g: &mut Game,
+    finish: fn(&mut Game) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    use crate::reactions::{self, Source, Window};
+    if g.rig.spend_order.is_empty() && g.rig.shackleton.is_none() {
+        return finish(g);
+    }
+    let mut w = Window::nested(g, "payment", super::Phase::Effect, finish);
+    if let Some(site) = g.rig.shackleton.take() {
+        w.push(Source::installed(g, site)?, "spendOutside", |g, a| {
+            g.rig.shackleton = Some(a.site.ok_or("Missing spendOutside source")?);
+            Ok(())
+        });
+    }
+    for i in std::mem::take(&mut g.rig.spend_order) {
+        let trigger = event(&card(g.rig.pieces[i].id).id);
+        w.push(Source::rig(g, i)?, trigger, |g, a| {
+            reward(g, a.rig.ok_or("Missing spend reaction")?);
+            reactions::resume(g)
+        });
+    }
+    w.start(g)
+}
+
+pub(crate) fn resolve_outside(g: &mut Game, a: super::Action) -> Result<(), &'static str> {
+    let accept = a.answer.ok_or("Missing Shackleton damage choice")?;
+    let site = g
+        .rig
+        .shackleton
+        .take()
+        .ok_or("Missing spendOutside prompt")?;
+    if accept {
+        g.servers
+            .get_mut(site)
+            .ok_or("Missing Shackleton Grid")?
+            .extra
+            .shackleton = Some(g.serial);
+        let phase = crate::effects::run_phase(g);
+        crate::encounter::reactions::meat(g, 4, crate::encounter::Resume::Reaction(phase))?;
+        if g.damage.is_some() || g.winner.is_some() {
+            return Ok(());
+        }
+    }
+    crate::reactions::resume(g)
+}
+
 pub(crate) fn triggers(g: &Game) -> impl Iterator<Item = super::Action> + '_ {
     g.rig.spend_order.iter().map(|&i| {
         let id = g.rig.pieces[i].id;
-        let trigger = match card(id).id.as_str() {
-            "the_back" => "usedHardware",
-            "penumbral_toolkit" => "empty",
-            _ => "spendInstalled",
-        };
+        let trigger = event(&card(id).id);
         super::Action {
             kind: "choice",
             purpose: Some("order"),
@@ -134,6 +200,9 @@ fn rewards(g: &mut Game, companion: bool, hardware: bool, empties: Vec<usize>) {
         }
     }
     g.rig.spend_order.extend(empties);
+}
+
+fn single_reward(g: &mut Game) {
     if g.rig.spend_order.len() == 1 {
         let i = g.rig.spend_order.pop().unwrap();
         reward(g, i);
@@ -161,6 +230,7 @@ pub(crate) fn spend(g: &mut Game, slot: usize, n: i16) {
     if n > 0 {
         let companion = debit(g, slot, n);
         rewards(g, companion, false, vec![]);
+        single_reward(g);
     }
 }
 
@@ -408,7 +478,17 @@ pub(crate) fn pay(
     g: &mut Game,
     purpose: Purpose,
     cost: i16,
+    amount: Option<i16>,
+) -> Result<bool, &'static str> {
+    allocate(g, purpose, cost, amount, false)
+}
+
+fn allocate(
+    g: &mut Game,
+    purpose: Purpose,
+    cost: i16,
     mut amount: Option<i16>,
+    window: bool,
 ) -> Result<bool, &'static str> {
     if cost == 0 && amount.is_none() {
         return Ok(true);
@@ -452,7 +532,8 @@ pub(crate) fn pay(
             })
             .map(|(site, _)| site);
         if let Some(site) = grid {
-            if !purpose.breaker()
+            if !window
+                && !purpose.breaker()
                 && !matches!(g.phase, super::Phase::Access | super::Phase::Funding)
             {
                 return Err("Unsupported Shackleton interruption outside breaker activation");
@@ -492,6 +573,11 @@ pub(crate) fn pay(
     }
     if installed {
         rewards(g, companion, hardware, empty);
+        if window {
+            // The common window collects both seats, even on a single reward.
+            return Ok(true);
+        }
+        single_reward(g);
         if g.rig.shackleton.is_some() && !g.rig.spend_order.is_empty() {
             return Err("Unsupported Shackleton and multiple simultaneous spend reactions");
         }

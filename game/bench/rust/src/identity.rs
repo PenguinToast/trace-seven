@@ -178,23 +178,18 @@ pub fn focus(g: &Game) -> crate::deal::CardId {
     }
 }
 
-pub(crate) fn mercury_bonus(g: &mut Game) -> Result<(), &'static str> {
-    g.identity.runner_used = Some(g.serial);
-    g.run.as_mut().ok_or("Missing Mercury run")?.central += 1;
-    Ok(())
-}
-
-pub fn before_breach(g: &mut Game) -> bool {
-    if runner(g) == MERCURY
+pub(crate) fn match_breach(g: &Game, w: &mut crate::reactions::Window) {
+    use crate::reactions::{Source, triggers};
+    if triggers(g.identities[1]).on_breach
+        && runner(g) == MERCURY
         && g.identity.runner_used != Some(g.serial)
-        && g.run
-            .as_ref()
-            .is_some_and(|r| !r.standalone && matches!(r.access_server(), "rd" | "hq") && !r.broke)
+        && g.run.as_ref().is_some_and(|r| !r.standalone && !r.broke)
     {
-        g.phase = Phase::Identity;
-        return true;
+        w.push(Source::identity(g, Side::Runner), "breach", |g, _| {
+            g.phase = Phase::Identity;
+            Ok(())
+        });
     }
-    false
 }
 
 pub(crate) fn dewi_success(g: &mut Game) {
@@ -218,7 +213,7 @@ pub fn run_phase(g: &Game) -> &'static str {
     if g.effect.sync_tag {
         return "initiation";
     }
-    if g.effect.rotary {
+    if crate::reactions::current(g, "breach") {
         return "breach";
     }
     if g.effect.success_tag.is_some() {
@@ -250,8 +245,6 @@ pub fn run_phase(g: &Game) -> &'static str {
         && g.run.as_ref().is_some_and(|r| r.encounter.is_some())
     {
         "encounter-ice"
-    } else if runner(g) == MERCURY {
-        "breach"
     } else {
         "run-end"
     }
@@ -374,7 +367,7 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
         }
         return after_score(g);
     }
-    if std::mem::take(&mut g.effect.rotary) {
+    if crate::reactions::current(g, "breach") {
         return crate::effects::breach::after_rotary(g);
     }
     if let Some(tag) = g.effect.success_tag.take() {
@@ -924,9 +917,10 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     if g.side == Side::Runner && runner(g) == MERCURY {
         if a.answer.ok_or("Missing Mercury response")? {
-            mercury_bonus(g)?;
+            g.identity.runner_used = Some(g.serial);
+            g.run.as_mut().ok_or("Missing Mercury run")?.central += 1;
         }
-        return crate::run::begin_access(g);
+        return crate::reactions::resume(g);
     } else if g.side == Side::Runner && runner(g) == MUSLIHAT {
         if a.answer.ok_or("Missing Muslihat response")? {
             let q = g.deal.runner.deck.remove(0);

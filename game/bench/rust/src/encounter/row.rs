@@ -6,6 +6,50 @@ use crate::rig::{Stop, credits};
 
 type Result<T = ()> = std::result::Result<T, &'static str>;
 
+/// Resolve an encounter-menu index before paying any cost that can remove
+/// the ice. Only the middle section uses the ice's own numbering.
+pub(super) enum Position {
+    StickAndPoke,
+    Base(u8),
+    Thunderbolt,
+}
+
+pub(super) fn position(e: &Encounter, index: u8) -> Result<Position> {
+    if index >= e.count || e.before.saturating_add(e.after) > e.count {
+        return Err("Invalid encounter subroutine position");
+    }
+    Ok(if index < e.before {
+        Position::StickAndPoke
+    } else if index >= e.count - e.after {
+        Position::Thunderbolt
+    } else {
+        Position::Base(index - e.before)
+    })
+}
+
+/// Damage may suspend this instruction. The draw belongs to the row,
+/// including if the Runner prevents all damage, but not after a flatline.
+pub(super) fn stick_and_poke(g: &mut Game, detached: bool) -> Result<bool> {
+    if take(g, 1, false, Side::Corp, Resume::StickAndPoke { detached })? {
+        return Ok(true);
+    }
+    g.deal.draw(false, 1)?;
+    Ok(false)
+}
+
+pub(crate) fn zato_stick_and_poke(g: &mut Game) -> Result {
+    let run = g.run.as_mut().ok_or("Missing run after Zato trash")?;
+    if run.encounter.is_some() {
+        return Err("Unsupported nested Zato instruction");
+    }
+    run.fired_subroutine = true;
+    g.side = Side::Runner;
+    if !stick_and_poke(g, true)? {
+        g.phase = Phase::Movement;
+    }
+    Ok(())
+}
+
 /// Context-independent instructions can survive the loss of the source.
 /// Their only continuation is the caller's end-run interrupt, if requested.
 #[derive(Clone, Copy, Debug)]

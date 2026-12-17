@@ -7,6 +7,7 @@ pub(crate) enum AfterTrash {
     Stavka(u32),
     Anvil(u32),
     Zato(crate::encounter::zato::Arrow),
+    ZatoStickAndPoke,
     Detached(crate::deal::CardId, u8),
     Fired,
     Mic(Phase),
@@ -47,6 +48,7 @@ impl AfterTrash {
             Self::Detached(id, row) => {
                 return crate::servers::roots::detached::start(g, id, row, Phase::EncounterIce);
             }
+            Self::ZatoStickAndPoke => return crate::encounter::row::zato_stick_and_poke(g),
             Self::Zato(arrow) => {
                 g.side = Side::Runner;
                 if arrow.fire(g) {

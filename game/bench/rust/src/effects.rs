@@ -53,7 +53,6 @@ impl EventToll {
 /// numbers only refer to a zone that cannot change before the next choice.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Pending {
-    pub(crate) rotary: bool,
     pub(crate) psi: Option<crate::encounter::psi::Bid>,
     pub(crate) sync: bool,
     pub(crate) sync_tag: bool,
@@ -75,7 +74,6 @@ pub(crate) struct Pending {
     pub(crate) revealed: Vec<CardId>,
     depth_modes: u8,
     expend: Option<CardId>,
-    breach: breach::Queue,
     hand: Option<usize>,
     archive: Option<usize>,
     server: Option<&'static str>,
@@ -156,7 +154,7 @@ pub(crate) fn run_phase(g: &Game) -> &'static str {
     // enters the access queue (e.g. the Mercury/Cupellation choice).
     if g.run.as_ref().is_some_and(|r| r.ended) || g.effect.mode == Some("offer-retry") {
         "run-end"
-    } else if g.effect.breach.active() {
+    } else if crate::reactions::resolving(g, "breach") {
         "breach"
     } else {
         "success"
@@ -164,6 +162,12 @@ pub(crate) fn run_phase(g: &Game) -> &'static str {
 }
 
 pub(crate) fn focus(g: &Game) -> serde_json::Value {
+    if crate::reactions::ordering(g) {
+        return serde_json::Value::Null;
+    }
+    if crate::reactions::current(g, "payment") {
+        return crate::breakers::focus(g);
+    }
     if let Some(b) = g.effect.psi {
         return b.focus(g);
     }
@@ -177,7 +181,7 @@ pub(crate) fn focus(g: &Game) -> serde_json::Value {
         return serde_json::Value::Null;
     }
     if g.rig.funding.is_some() {
-        if g.effect.breach.active() {
+        if crate::reactions::current(g, "breach") {
             return crate::rig::credits::focus(g, || breach::focus(g));
         }
         return crate::rig::credits::focus(
@@ -193,7 +197,7 @@ pub(crate) fn focus(g: &Game) -> serde_json::Value {
         }
         return face;
     }
-    if g.effect.breach.active() {
+    if crate::reactions::current(g, "breach") {
         return breach::focus(g);
     }
     use serde_json::json;
@@ -553,6 +557,14 @@ fn can_pay_run(g: &Game, server: &str) -> bool {
 }
 
 pub fn options(g: &Game, out: &mut Vec<Action>) {
+    if crate::reactions::current(g, "payment") {
+        out.extend([true, false].map(|answer| Action {
+            kind: "choice",
+            answer: Some(answer),
+            ..Default::default()
+        }));
+        return;
+    }
     if let Some(b) = g.effect.psi {
         return b.options(g, out);
     }
@@ -588,7 +600,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
     if let Some(id) = g.effect.expend {
         return expend::options(g, id, out);
     }
-    if g.effect.breach.active() {
+    if crate::reactions::current(g, "breach") {
         return breach::options(g, out);
     }
     let name = card(g.resolving.or(g.delayed.groove).unwrap()).id.as_str();
@@ -804,6 +816,9 @@ pub(crate) fn manifold(
 }
 
 pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if crate::reactions::current(g, "payment") {
+        return crate::rig::credits::resolve_outside(g, a);
+    }
     if let Some(mut b) = g.effect.psi.take() {
         g.side = Side::Runner;
         return match b.commit(g, a)? {
@@ -829,7 +844,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return operations::resolve(g, "ip_enforcement", a);
     }
     if g.rig.funding.is_some() {
-        if g.effect.breach.active() {
+        if crate::reactions::current(g, "breach") {
             return breach::resolve(g, a);
         }
         return pay_event(g, g.resolving.ok_or("Missing event")?, a.contribution);
@@ -856,7 +871,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if let Some(id) = g.effect.expend {
         return expend::resolve(g, id, a);
     }
-    if g.effect.breach.active() {
+    if crate::reactions::current(g, "breach") {
         return breach::resolve(g, a);
     }
     let name = card(g.resolving.or(g.delayed.groove).ok_or("Missing event")?)
