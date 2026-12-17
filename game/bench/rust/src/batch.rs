@@ -182,6 +182,13 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
             }
         }
     }
+    // The suffix can be read without traversing the variable-length zones.
+    // These counters affect legal costs, scoring damage, and optional triggers.
+    obs.extend([
+        g.hand_limit(Side::Runner) as i32,
+        i32::from(g.scored_this_turn),
+        i32::from(g.identity.runner_used_this_turn(g.serial)),
+    ]);
     for a in menu {
         let kind = KINDS
             .iter()
@@ -212,6 +219,12 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
             match a.dynamic {
                 Some("pump") => 1,
                 Some("auto-pump-and-break") => 2,
+                Some("resource-action") => match a.ability_mode {
+                    None => 3,
+                    Some("take-tag") => 4,
+                    Some("remove-tag") => 5,
+                    _ => unreachable!(),
+                },
                 None => 0,
                 _ => unreachable!(),
             },
@@ -227,6 +240,8 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
                 Some("install") => 8,
                 Some("trash") => 9,
                 Some("order") => 10,
+                Some("recover") => 11,
+                Some("recycle") => 12,
                 _ => unreachable!(),
             },
             match a.mode {
@@ -241,6 +256,9 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
                 Some("pay") => 8,
                 Some("take-tag") => 9,
                 Some("done") => 10,
+                Some("gain-2-credits") => -1,
+                Some("draw-2-cards") => -2,
+                Some("trash") => -3,
                 Some(s) => 11 + server(Some(s)),
             },
             a.answer.map_or(-1, i32::from),
@@ -254,6 +272,7 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
                 Some("success") => 1,
                 Some("turnStart") => 2,
                 Some("runEnd") => 3,
+                Some("runStart") => 4,
                 _ => unreachable!(),
             },
         ]);

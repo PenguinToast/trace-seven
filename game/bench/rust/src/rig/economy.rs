@@ -1,0 +1,179 @@
+//! Runner events with a simple payout or a mandatory trash cost.
+use super::{Action, CardId, Game, Kind, Phase, RUNNER, Side, card};
+
+pub fn event(g: &mut Game, slot: usize, id: CardId) -> Result<(), &'static str> {
+    let c = card(id);
+    let cost = c.cost.ok_or("Unknown event price")?;
+    if g.side != Side::Runner
+        || g.clicks[RUNNER] == 0
+        || g.credits[RUNNER] < cost
+        || g.deal.runner.hand.get(slot) != Some(&id)
+    {
+        return Err("Invalid Runner event");
+    }
+    let payout = match c.id.as_str() {
+        "ritual" => Some((0, usize::from(g.clicks[RUNNER] - 1))),
+        "strike_fund" => Some((4, 0)),
+        "steelskin_scarring" => Some((0, 3)),
+        "spec_work" if g.rig.has_kind(Kind::Program) => None,
+        "sell_out" | "isolation" if g.rig.has_kind(Kind::Resource) => None,
+        "moshing" if g.deal.runner.hand.len() >= 4 => None,
+        _ => return Err("Unsupported card effect"),
+    };
+    g.credits[RUNNER] -= cost;
+    g.clicks[RUNNER] -= 1;
+    g.deal.runner.hand.remove(slot);
+    g.resolving = Some(id);
+    if let Some((gain, draw)) = payout {
+        finish(g, gain, draw)
+    } else {
+        g.phase = Phase::RigChoice;
+        Ok(())
+    }
+}
+
+fn finish(g: &mut Game, gain: i16, draw: usize) -> Result<(), &'static str> {
+    g.credits[RUNNER] += gain;
+    g.deal.draw(false, draw)?;
+    crate::effects::finish(g);
+    Ok(())
+}
+
+pub(super) fn pending(g: &Game) -> Option<CardId> {
+    if g.phase == Phase::RigChoice && g.run.is_none() {
+        g.resolving
+    } else {
+        None
+    }
+}
+
+pub(super) fn options(g: &Game, id: CardId, out: &mut Vec<Action>) {
+    let pick = Action {
+        kind: "select",
+        purpose: Some("trash"),
+        ..Action::default()
+    };
+    let target = match card(id).id.as_str() {
+        "moshing" => {
+            for (i, &id) in g.deal.runner.hand.iter().enumerate() {
+                if !g.rig.grip_trash.contains(&i) {
+                    out.push(Action {
+                        id: Some(id),
+                        hand: Some(i),
+                        ..pick
+                    });
+                }
+            }
+            return;
+        }
+        "spec_work" => Kind::Program,
+        "isolation" | "sell_out" => Kind::Resource,
+        _ => return,
+    };
+    for (i, p) in g.rig.pieces.iter().enumerate() {
+        if card(p.id).kind == target {
+            out.push(Action {
+                id: Some(p.id),
+                rig: Some(i),
+                ..pick
+            });
+        }
+    }
+}
+
+pub(super) fn resolve(g: &mut Game, id: CardId, a: Action) -> Result<(), &'static str> {
+    let mut menu = Vec::new();
+    options(g, id, &mut menu);
+    if g.side != Side::Runner || !menu.contains(&a) {
+        return Err("Invalid event trash target");
+    }
+    if let Some(i) = a.rig {
+        g.discard[RUNNER].push(g.rig.pieces.remove(i).id);
+        return if card(id).id == "isolation" {
+            finish(g, 7, 0)
+        } else {
+            finish(g, 4, 2)
+        };
+    }
+    let i = a.hand.ok_or("Expected grip position")?;
+    if matches!(
+        card(g.deal.runner.hand[i]).id.as_str(),
+        "steelskin_scarring" | "strike_fund"
+    ) {
+        return Err("Unsupported Moshing self-trash trigger");
+    }
+    // Hold the chosen positions until all three selections have been made.
+    let picked = &mut g.rig.grip_trash;
+    picked.push(i);
+    if picked.len() < 3 {
+        return Ok(());
+    }
+    for &i in picked.iter() {
+        g.discard[RUNNER].push(g.deal.runner.hand[i]);
+    }
+    picked.sort_unstable();
+    for &i in picked.iter().rev() {
+        g.deal.runner.hand.remove(i);
+    }
+    picked.clear();
+    finish(g, 3, 3)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::id;
+
+    fn play(g: &mut Game, kind: &str) {
+        let mut rows = vec![];
+        g.actions(&mut rows);
+        g.apply(rows.into_iter().find(|a| a.kind == kind).unwrap())
+            .unwrap();
+    }
+
+    #[test]
+    fn moshing_uses_original_positions_then_pays_in_selection_order() {
+        let mut g = crate::menu::test_game(
+            Side::Runner,
+            &["moshing", "strike_fund", "leech", "unity", "cleaver"],
+            4,
+            6,
+        );
+        play(&mut g, "play");
+        let mut rows = vec![];
+        g.actions(&mut rows);
+        assert!(g.apply(rows[0]).is_err());
+        g.apply(rows[2]).unwrap();
+        assert!(g.apply(rows[2]).is_err());
+        g.apply(rows[1]).unwrap();
+        assert_eq!(g.deal.runner.hand.len(), 4);
+        assert_eq!(g.credits[RUNNER], 6);
+        g.apply(rows[3]).unwrap();
+        let expected = ["unity", "leech", "cleaver", "moshing"].map(|s| id(s).unwrap());
+        assert_eq!(g.discard[RUNNER], expected);
+        assert_eq!(g.deal.runner.hand.len(), 4);
+        assert_eq!((g.credits[RUNNER], g.clicks[RUNNER]), (9, 3));
+        assert_eq!(g.phase, Phase::Response);
+    }
+
+    #[test]
+    fn installed_cost_precedes_all_draws_and_credits() {
+        for (source, event, credits, drawn) in [
+            ("daily_casts", "isolation", 12, 0),
+            ("daily_casts", "sell_out", 10, 2),
+            ("leech", "spec_work", 12, 2),
+        ] {
+            let mut g = crate::menu::test_game(Side::Runner, &[source, event], 4, 10);
+            for k in ["play", "continue", "continue", "play"] {
+                play(&mut g, k);
+            }
+            assert_eq!(g.phase, Phase::RigChoice);
+            assert!(g.deal.runner.hand.is_empty());
+            assert_eq!(g.resolving, Some(id(event).unwrap()));
+            play(&mut g, "select");
+            assert_eq!(g.credits[RUNNER], credits);
+            assert_eq!(g.deal.runner.hand.len(), drawn);
+            assert_eq!(g.discard[RUNNER], [id(source).unwrap(), id(event).unwrap()]);
+        }
+    }
+}

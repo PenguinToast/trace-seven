@@ -6,10 +6,11 @@ use crate::game::{Action, Game, Phase};
 use crate::servers::{Installed, Site};
 
 pub fn hand_limit(g: &Game) -> usize {
-    5 + 2 * g.scored[0]
-        .iter()
-        .filter(|&&id| card(id).id == "superconducting_hub")
-        .count()
+    5 + usize::from(card(g.identities[0]).id == "haas_bioroid_precision_design")
+        + 2 * g.scored[0]
+            .iter()
+            .filter(|&&id| card(id).id == "superconducting_hub")
+            .count()
 }
 
 pub(crate) fn option(g: &Game, site: Site, p: &Installed) -> Option<Action> {
@@ -49,13 +50,26 @@ pub(crate) fn option(g: &Game, site: Site, p: &Installed) -> Option<Action> {
     if c.kind == Kind::Agenda {
         if g.active != Side::Corp
             || !matches!(g.phase, Phase::Start | Phase::Response)
-            || p.advancement < c.advancement?
+            || p.advancement < crate::servers::requirement(g, p.id)?
+            || g.servers.teia_no_score(site, g.serial)
+            || (c.id == "vulnerability_audit" && p.serial == g.serial)
+            || (c.id == "azef_protocol"
+                && !g
+                    .servers
+                    .iter()
+                    .any(|s| !s.ice.is_empty() || s.root.len() > usize::from(s.id == site.0)))
         {
             return None;
         }
         a.kind = "score";
     } else {
-        let fee = c.cost.unwrap_or(0);
+        let fee = match c.id.as_str() {
+            "daily_quest" if g.active != Side::Corp || g.phase != Phase::Response => return None,
+            "front_company" if g.active != Side::Corp => return None,
+            "plutus" if g.deal.corp.hand.len() < 3 && g.scored[0].is_empty() => return None,
+            "hype_machine" if g.servers.agenda_turn == Some(g.serial) => 0,
+            _ => c.cost.unwrap_or(0),
+        };
         if p.rezzed || fee > g.credits[0] {
             return None;
         }
@@ -72,6 +86,13 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
         return;
     }
     for s in g.servers.iter() {
+        if g.run.as_ref().is_some_and(|r| r.server == s.id) {
+            for (i, p) in s.ice.iter().enumerate() {
+                if let Some(a) = crate::approach::quote(g, (s.id, true, i), p) {
+                    out.push(a);
+                }
+            }
+        }
         for (i, p) in s.root.iter().enumerate() {
             if let Some(a) = option(g, (s.id, false, i), p) {
                 out.push(a);
@@ -85,11 +106,31 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
     let c = card(id);
     let points = c.points.ok_or("Missing agenda points")? as u8;
     let win = g.points[0] + points >= g.goals[0];
+    let intrinsic = match c.id.as_str() {
+        "offworld_office" | "send_a_message" | "superconducting_hub" | "orbital_superiority" => {
+            true
+        }
+        "blood_in_the_water"
+        | "freedom_of_information"
+        | "ontological_dependence"
+        | "regulatory_capture"
+        | "sacrifice_zone_expansion"
+        | "slash_and_burn_agriculture"
+        | "vulnerability_audit" => false,
+        _ => return Err("Unsupported agenda on score"),
+    };
     if !win {
-        match c.id.as_str() {
-            "offworld_office" | "send_a_message" | "superconducting_hub" => {}
-            "orbital_superiority" => {}
-            _ => return Err("Unsupported agenda on score"),
+        match card(g.identities[0]).id.as_str() {
+            "haas_bioroid_precision_design" if intrinsic => {
+                return Err("Unsupported score trigger ordering");
+            }
+            "issuaq_adaptics_sustaining_diversity" | "poetri_luxury_brands_all_the_rage" => {
+                return Err("Unsupported score identity");
+            }
+            "the_zwicky_group_invisible_hands" if c.id == "offworld_office" => {
+                return Err("Unsupported score credit trigger");
+            }
+            _ => {}
         }
     }
     // The victory check interrupts the score before reactions and remote
@@ -97,6 +138,8 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
     g.servers.remove_root(site, !win);
     g.scored[0].push(id);
     g.points[0] += points;
+    g.scored_this_turn += points;
+    g.servers.agenda_turn = Some(g.serial);
     if win {
         g.phase = Phase::Finished;
         g.winner = Some(Side::Corp);
@@ -109,8 +152,11 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
         } else {
             g.tags += 1;
         }
-    } else {
+    } else if intrinsic {
         offer_agenda(g, id);
+    }
+    if g.winner.is_none() && g.phase != Phase::Agenda {
+        crate::identity::after_score(g)?;
     }
     Ok(())
 }
@@ -130,6 +176,7 @@ fn offer_agenda(g: &mut Game, id: CardId) -> bool {
 /// slot is no longer a valid reference into the accessed pile. Preserve the
 /// remaining breach and its ordinal, then resume it after the Corp answers.
 pub fn on_steal(g: &mut Game, id: CardId) -> bool {
+    g.servers.agenda_turn = Some(g.serial);
     if card(id).id != "send_a_message" || !offer_agenda(g, id) {
         return false;
     }
@@ -193,18 +240,21 @@ pub fn resolve_agenda(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
     } else if a != decline_rez() {
         let site = a.site.ok_or("No free rez target")?;
-        let q = g.servers.get_mut(site).ok_or("Unknown free rez target")?;
+        let q = g.servers.get(site).ok_or("Unknown free rez target")?;
         if !site.1 || a.kind != "select" || a.id != Some(q.id) || q.rezzed {
             return Err("Invalid free rez target");
         }
-        // The starter and boosted ice have no on-rez triggers or extra costs.
-        q.rezzed = true;
+        crate::servers::check_ice_rez(g, q.id)?;
+        g.servers.get_mut(site).unwrap().rezzed = true;
+        crate::servers::after_ice_rez(g, site)?;
     }
     g.servers.agenda = None;
     g.phase = resume;
     if resume == Phase::Access {
         g.side = Side::Runner;
-        crate::run::next(g);
+        crate::run::next(g)?;
+    } else {
+        crate::identity::after_score(g)?;
     }
     Ok(())
 }

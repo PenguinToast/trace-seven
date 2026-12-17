@@ -96,7 +96,7 @@ impl Checks<'_> {
             let mut focus = Value::Null;
             let mut accessing = Value::Null;
             if g.phase == Phase::Replace {
-                focus = g.servers.replacement_focus();
+                focus = g.servers.replacement_focus(g);
             }
             if g.phase == Phase::Program {
                 focus = g.rig.program_focus();
@@ -108,14 +108,24 @@ impl Checks<'_> {
                 && let Some(id) = r.focused(g)
             {
                 focus = json!({"id":print(id)});
-                if let Some(n) = card(id).advancement {
-                    focus["advancement"] = json!(n);
-                }
                 accessing = json!({"id":print(id),"from":r.server,"index":r.index,"total":r.total});
                 if r.root {
                     let p = g.servers.get((r.server, false, r.slot.unwrap())).unwrap();
                     focus = p.projection(r.server.starts_with("remote"), None);
                 }
+                if let Some(n) = crate::servers::requirement(g, id) {
+                    focus["advancement"] = json!(n);
+                }
+            }
+            if g.phase == Phase::Identity {
+                let id = crate::identity::focus(g);
+                focus = json!({"id": print(id)});
+                if let Some(n) = crate::servers::requirement(g, id) {
+                    focus["advancement"] = json!(n);
+                }
+            }
+            if g.phase == Phase::Teia {
+                focus = json!({"id":print(g.identities[0])});
             }
             if g.phase == Phase::EncounterChoice {
                 focus = crate::encounter::focus(g);
@@ -156,7 +166,7 @@ impl Checks<'_> {
             self.compare("state.serial", &oracle["serial"], json!(g.serial));
             self.compare("state.goal", &oracle["goal"], json!(g.goals[0]));
         }
-        let mut servers = g.servers.projection(view.then_some(g.side));
+        let mut servers = g.servers.projection(g, view.then_some(g.side));
         crate::encounter::projection(g, &mut servers);
         let mut rig = g.rig.projection();
         crate::breakers::projection(g, &mut rig);
@@ -171,6 +181,8 @@ impl Checks<'_> {
                 crate::breakers::funding_phase(g).name()
             } else if g.phase == Phase::Toll {
                 "approach-server"
+            } else if g.phase == Phase::Identity {
+                crate::identity::run_phase(g)
             } else if g.phase == Phase::RigChoice {
                 "run-end"
             } else if g.phase == Phase::Trigger {
@@ -250,6 +262,13 @@ impl Checks<'_> {
                 "select" if game.phase == Phase::Discard => {
                     native.len().saturating_sub(game.hand_limit(game.side))
                 }
+                // engine/actions suppresses the preview until all pending
+                // actionEnd effects have run, even if none will actually fire.
+                "end-turn"
+                    if print(game.identities[0]) == "nebula_talent_management_making_stars" =>
+                {
+                    0
+                }
                 "end-turn" => game
                     .hand(game.side)
                     .len()
@@ -263,6 +282,18 @@ impl Checks<'_> {
                 .or_else(|| action.other.map(|i| format!("runner.other.{i}")))
                 .or_else(|| action.archives.map(|i| format!("corp.discard.{i}")))
                 .or_else(|| {
+                    game.identities
+                        .iter()
+                        .position(|&id| Some(id) == action.id)
+                        .map(|seat| {
+                            if seat == 0 {
+                                "corp.identity".into()
+                            } else {
+                                "runner.identity".into()
+                            }
+                        })
+                })
+                .or_else(|| {
                     action
                         .site
                         .map(|(s, ice, i)| format!("{s}.{}.{i}", if ice { "ice" } else { "root" }))
@@ -271,8 +302,9 @@ impl Checks<'_> {
             let actual = json!({
                 "kind":action.kind,"id":action.id.map(print),"hand":action.hand,
                 "card":path,"abilityIndex":action.ability_index,
+                "abilityMode":action.ability_mode,
                 "server":action.server,"creditCost":action.credit_cost,"clickCost":action.click_cost,
-                "installCost":install.then_some(0),"fixedServer":game.run.as_ref().filter(|_|install).map(|r|r.server),
+                "installCost":install.then_some(0),"fixedServer":action.fixed_server.or_else(||game.run.as_ref().filter(|_|install).map(|r|r.server)),
                 "discardCount":(remaining>0).then_some(remaining),
                 "access":action.access,
                 "dynamic":action.dynamic,

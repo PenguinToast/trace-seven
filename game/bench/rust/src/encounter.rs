@@ -15,6 +15,7 @@ pub struct Encounter {
     pub fired: u8,
     pub boosts: Vec<i16>,
     pub reduction: i16,
+    bonus: i16,
     pending: Pending,
 }
 
@@ -22,6 +23,7 @@ pub struct Encounter {
 enum Pending {
     None,
     Funding,
+    TrashProgram,
     Replace(Box<Install>),
 }
 
@@ -38,7 +40,7 @@ pub fn strength(e: &Encounter) -> i16 {
     } else {
         0
     };
-    c.strength.unwrap_or(0) + remote_bonus - e.reduction
+    c.strength.unwrap_or(0) + remote_bonus + e.bonus - e.reduction
 }
 
 fn current(g: &Game) -> &Encounter {
@@ -89,7 +91,7 @@ pub fn focus(g: &Game) -> Value {
             }
             return face;
         }
-        Pending::None => {}
+        Pending::None | Pending::TrashProgram => {}
     }
     let mut face = g
         .servers
@@ -104,9 +106,9 @@ pub fn start(g: &mut Game, site: Site) -> Result<(), &'static str> {
     let ice = g.servers.get(site).ok_or("Missing encountered ice")?.id;
     let name = card(ice).id.as_str();
     let count = match name {
-        "bran_1_0" => 3,
+        "bran_1_0" | "pharos" => 3,
         "karuna" | "tithe" | "whitespace" => 2,
-        "diviner" | "funhouse" | "palisade" => 1,
+        "diviner" | "funhouse" | "palisade" | "ping" | "ballista" => 1,
         _ => return Err("Unsupported ice encounter"),
     };
     g.run.as_mut().unwrap().encounter = Some(Encounter {
@@ -117,6 +119,11 @@ pub fn start(g: &mut Game, site: Site) -> Result<(), &'static str> {
         fired: 0,
         boosts: Vec::new(),
         reduction: 0,
+        bonus: if name == "pharos" && g.servers.get(site).unwrap().advancement >= 3 {
+            5
+        } else {
+            0
+        },
         pending: Pending::None,
     });
     g.side = Side::Runner;
@@ -214,7 +221,28 @@ fn choices(g: &Game) -> [Action; 2] {
 
 pub fn options(g: &Game, out: &mut Vec<Action>) {
     if g.phase == Phase::EncounterChoice {
-        if g.side == Side::Corp {
+        if card(current(g).ice).id == "ballista" {
+            if matches!(current(g).pending, Pending::TrashProgram) {
+                for (i, p) in g.rig.pieces.iter().enumerate() {
+                    if card(p.id).kind == Kind::Program {
+                        out.push(Action {
+                            kind: "select",
+                            id: Some(p.id),
+                            rig: Some(i),
+                            purpose: Some("trash"),
+                            ..Action::default()
+                        });
+                    }
+                }
+            } else {
+                out.extend(["end", "trash"].map(|mode| Action {
+                    kind: "choice",
+                    mode: Some(mode),
+                    purpose: Some("mode"),
+                    ..Action::default()
+                }));
+            }
+        } else if g.side == Side::Corp {
             bran_options(g, out);
         } else if matches!(current(g).pending, Pending::Funding) {
             out.extend(funding(g).rev().map(|n| Action {
@@ -228,6 +256,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
         return;
     }
     if g.side == Side::Runner {
+        crate::rig::arissana(g, out);
         crate::breakers::options(g, out);
     }
     out.push(Action {
@@ -263,7 +292,21 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
         current_mut(g).fired |= 1 << i;
         let mut end = false;
         match (name, i) {
-            ("palisade", _) | ("bran_1_0", 1 | 2) => end = true,
+            ("palisade" | "ping", _) | ("bran_1_0" | "pharos", 1 | 2) => end = true,
+            ("pharos", 0) => {
+                if card(g.identities[0]).id == "nbn_reality_plus" {
+                    return Err("Unsupported tag bonus on Pharos");
+                }
+                g.tags += 1;
+            }
+            ("ballista", 0) => {
+                if g.rig.has_kind(Kind::Program) {
+                    g.phase = Phase::EncounterChoice;
+                    g.side = Side::Corp;
+                    return Ok(());
+                }
+                end = true;
+            }
             ("bran_1_0", 0) => {
                 if g.deal
                     .corp
@@ -328,6 +371,9 @@ fn bran(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let server = g.servers.iter().position(|s| s.id == site.0).unwrap();
     if a.purpose == Some("install") {
         if a.kind == "select" {
+            if site.0.starts_with("remote") && card(g.identities[0]).id == "a_teia_ip_recovery" {
+                return Err("Unsupported A Teia installation during encounter");
+            }
             current_mut(g).pending = Pending::Replace(Box::new(Install {
                 source: a,
                 trash: Vec::new(),
@@ -402,6 +448,27 @@ fn pay(g: &mut Game, n: i16) -> Result<(), &'static str> {
 }
 
 fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if card(current(g).ice).id == "ballista" {
+        let mut valid = Vec::new();
+        options(g, &mut valid);
+        if !valid.contains(&a) {
+            return Err("Invalid Ballista action");
+        }
+        match a.mode {
+            Some("end") => {
+                g.side = Side::Runner;
+                crate::run::finish(g);
+            }
+            Some("trash") => current_mut(g).pending = Pending::TrashProgram,
+            _ => {
+                crate::rig::trash_source(g, a.rig.ok_or("Missing Ballista target")?);
+                g.side = Side::Runner;
+                current_mut(g).pending = Pending::None;
+                return resolve(g);
+            }
+        }
+        return Ok(());
+    }
     if g.side == Side::Corp {
         return bran(g, a);
     }
@@ -496,6 +563,47 @@ mod tests {
         assert_eq!((g.phase, g.side), (Phase::EncounterIce, Side::Runner));
         pass(g);
         pass(g);
+    }
+
+    #[test]
+    fn ballista_requires_an_actual_program_for_the_trash_branch() {
+        let mut empty = encounter("ballista", &[]);
+        fire(&mut empty);
+        assert!(empty.run.is_none());
+        let mut g = encounter("ballista", &[]);
+        let mut rig = crate::menu::test_game(Side::Runner, &["marjanah"], 4, 10);
+        rig.apply(*menu(&rig).iter().find(|a| a.kind == "play").unwrap())
+            .unwrap();
+        while rig.phase == Phase::Program {
+            rig.apply(*menu(&rig).last().unwrap()).unwrap();
+        }
+        g.rig = rig.rig;
+        fire(&mut g);
+        let choices = menu(&g);
+        assert_eq!(g.side, Side::Corp);
+        assert_eq!(
+            choices.iter().map(|a| a.mode.unwrap()).collect::<Vec<_>>(),
+            ["end", "trash"]
+        );
+        g.apply(choices[1]).unwrap();
+        let target = menu(&g)[0];
+        assert_eq!(target.rig, Some(0));
+        g.apply(target).unwrap();
+        assert_eq!(g.discard[1], vec![id("marjanah").unwrap()]);
+        assert_eq!((g.phase, g.side), (Phase::Movement, Side::Runner));
+    }
+
+    #[test]
+    fn pharos_applies_strength_and_tag_independently_of_the_two_stops() {
+        let mut g = encounter("pharos", &[]);
+        let base = strength(current(&g));
+        g.servers.sites[0].ice[0].advancement = 3;
+        start(&mut g, ("hq", true, 0)).unwrap();
+        assert_eq!(strength(current(&g)), base + 5);
+        current_mut(&mut g).broken = 0b110;
+        fire(&mut g);
+        assert_eq!(g.tags, 1);
+        assert_eq!(g.phase, Phase::Movement);
     }
 
     #[test]

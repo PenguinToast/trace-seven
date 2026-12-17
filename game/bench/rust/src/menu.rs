@@ -5,10 +5,6 @@ use crate::game::{Action, Game};
 
 fn available(g: &Game, name: &str, clicks: u8) -> bool {
     match name {
-        // Only ordinary, hostable ice is supported by the native install path.
-        "chisel" | "botulus" | "tranquilizer" | "hush" | "flux_capacitor" | "monkeywrench"
-        | "saci" | "living_mural" | "pichacao" | "slap_vandal" | "physarum_entangler"
-        | "chromatophores" | "stowaway" => g.servers.ice_count() > 0,
         // Additional costs require an installed card.
         "isolation" | "sell_out" => g.rig.has_kind(Kind::Resource),
         "spec_work" => g.rig.has_kind(Kind::Program),
@@ -109,6 +105,9 @@ pub fn hand_options(g: &Game, out: &mut Vec<Action>) {
                 play.credit_cost = Some((p.cost.unwrap_or(0) - ice).max(0));
             }
         } else {
+            if !crate::rig::can_install(g, id) {
+                continue;
+            }
             play.credit_cost = Some(crate::rig::price(g, id));
         }
         if play.credit_cost.unwrap_or(0) <= credits {

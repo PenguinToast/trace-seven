@@ -1,44 +1,16 @@
-//! Starter breaker interfaces during manual-priority encounters.
+//! Native breaker interfaces during manual-priority encounters.
 use crate::catalog::{Side, card};
 use crate::deal::CardId;
 use crate::encounter::{self, Encounter};
 use crate::game::{Action, Game, Phase};
 use serde_json::{Value, json};
 
-/// All four starter breakers charge 1 credit per break activation.
-struct Interface {
-    target: &'static str,
-    price: i16,
-    boost: i16,
-    batch: u8,
-}
-
-fn interface(g: &Game, id: CardId) -> Option<Interface> {
-    let (target, price, boost, batch) = match card(id).id.as_str() {
-        "mayfly" => ("all", 1, 1, 1),
-        "cleaver" => ("barrier", 2, 1, 2),
-        "carmen" => ("sentry", 2, 3, 1),
-        "unity" => {
-            let breakers = g
-                .rig
-                .pieces
-                .iter()
-                .filter(|p| card(p.id).subtypes.iter().any(|s| s == "icebreaker"))
-                .count();
-            ("code gate", 1, breakers as i16, 1)
-        }
-        _ => return None,
-    };
-    Some(Interface {
-        target,
-        price,
-        boost,
-        batch,
-    })
-}
+use crate::rig::programs::{self, interface};
 
 pub(crate) fn pump_price(g: &Game, id: CardId) -> Option<i16> {
-    interface(g, id).map(|b| b.price)
+    interface(g, id)
+        .filter(|b| b.boost > 0)
+        .map(|b| b.pump_cost)
 }
 
 fn current(g: &Game) -> &Encounter {
@@ -54,18 +26,25 @@ fn live(e: &Encounter) -> u8 {
 }
 
 fn strength(g: &Game, i: usize) -> i16 {
-    let printed = card(g.rig.pieces[i].id).strength.unwrap_or(0);
-    printed + current(g).boosts.get(i).copied().unwrap_or(0)
+    let boost = g
+        .run
+        .as_ref()
+        .and_then(|r| r.encounter.as_ref())
+        .and_then(|e| e.boosts.get(i))
+        .copied()
+        .unwrap_or(0);
+    programs::base_strength(g, &g.rig.pieces[i]) + boost
 }
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum PendingBreak {
     Select {
         rig: Option<usize>,
-        remaining: u8,
+        remaining: u16,
         optional: bool,
     },
     Fund(Payment),
+    Exchange(usize),
 }
 
 /// A full break is a series of individually funded pumps and activations.
@@ -76,6 +55,9 @@ pub(crate) struct Payment {
     slot: usize,
     pumps: i16,
     full: bool,
+    // Preserve the selected interface through the last funding prompt.
+    fee: i16,
+    batch: u16,
 }
 
 impl Payment {
@@ -83,7 +65,7 @@ impl Payment {
         if self.pumps > 0 {
             pump_price(g, g.rig.pieces[self.slot].id).unwrap()
         } else {
-            1
+            self.fee
         }
     }
 
@@ -103,6 +85,7 @@ pub fn funding_phase(g: &Game) -> Phase {
 
 pub fn pass_ice(g: &mut Game) {
     g.rig.pending_break = None;
+    g.rig.sole_breaker = None;
     let e = current_mut(g);
     e.boosts.clear();
     e.reduction = 0;
@@ -110,11 +93,14 @@ pub fn pass_ice(g: &mut Game) {
 
 pub fn finish(g: &mut Game) {
     g.rig.pending_break = None;
+    g.rig.sole_breaker = None;
 }
 
 pub fn focus_id(g: &Game) -> Option<CardId> {
     match g.rig.pending_break? {
-        PendingBreak::Select { rig: Some(i), .. } => Some(g.rig.pieces[i].id),
+        PendingBreak::Select { rig: Some(i), .. } | PendingBreak::Exchange(i) => {
+            Some(g.rig.pieces[i].id)
+        }
         PendingBreak::Select { rig: None, .. } => Some(current(g).ice),
         PendingBreak::Fund(_) => g.resolving,
     }
@@ -122,7 +108,7 @@ pub fn focus_id(g: &Game) -> Option<CardId> {
 
 pub fn focus(g: &Game) -> Value {
     match g.rig.pending_break {
-        Some(PendingBreak::Select { rig: Some(i), .. }) => {
+        Some(PendingBreak::Select { rig: Some(i), .. } | PendingBreak::Exchange(i)) => {
             let mut rig = g.rig.projection();
             projection(g, &mut rig);
             rig[i].take()
@@ -137,11 +123,9 @@ pub fn focus(g: &Game) -> Value {
 }
 
 pub fn projection(g: &Game, rig: &mut Value) {
-    if let Some(e) = g.run.as_ref().and_then(|r| r.encounter.as_ref()) {
-        for (i, &boost) in e.boosts.iter().enumerate() {
-            if boost != 0 {
-                rig[i]["strength"] = json!(strength(g, i));
-            }
+    for (i, p) in g.rig.pieces.iter().enumerate() {
+        if card(p.id).strength.is_some() {
+            rig[i]["strength"] = json!(strength(g, i));
         }
     }
 }
@@ -162,6 +146,23 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
                     ..choice
                 });
             }
+            return;
+        }
+        Some(PendingBreak::Exchange(_)) => {
+            for (i, &id) in g.deal.runner.hand.iter().enumerate() {
+                emit(Action {
+                    kind: "select",
+                    id: Some(id),
+                    hand: Some(i),
+                    purpose: Some("trash"),
+                    ..Action::default()
+                });
+            }
+            emit(Action {
+                mode: Some("decline"),
+                purpose: Some("trash"),
+                ..choice
+            });
             return;
         }
         Some(PendingBreak::Select { optional, .. }) => {
@@ -194,14 +195,49 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
         kind: "ability",
         ..Action::default()
     };
-    // Ordinary paid abilities precede Brân's native ability and then the
-    // breaker interfaces, even if Leech was installed last.
+    // Custom paid abilities come first in rig order. Printed pumps and
+    // automatic breaks follow Brân, even for a card with both kinds.
     for (i, p) in g.rig.pieces.iter().enumerate() {
+        let base = Action {
+            rig: Some(i),
+            id: Some(p.id),
+            ..ability
+        };
         if p.virus.unwrap_or(0) > 0 && card(p.id).id == "leech" {
+            emit(base);
+        }
+        if programs::pump_counters(p).is_some_and(|n| n > 0) {
             emit(Action {
-                rig: Some(i),
-                id: Some(p.id),
-                ..ability
+                dynamic: Some("pump"),
+                ..base
+            });
+        }
+        if left == 0 || strength(g, i) < encounter::strength(e) {
+            continue;
+        }
+        if let Some(fee) = programs::alternative(g, p, e.ice)
+            && money >= fee
+        {
+            emit(Action {
+                break_count: Some(1),
+                credit_cost: Some(fee),
+                ..base
+            });
+        }
+        if card(p.id).id == "revolver" && programs::matches(e.ice, "sentry") {
+            let one = Action {
+                break_count: Some(1),
+                ..base
+            };
+            if p.power.unwrap_or(0) > 0 {
+                emit(Action {
+                    ability_mode: Some("power"),
+                    ..one
+                });
+            }
+            emit(Action {
+                ability_mode: Some("trash"),
+                ..one
             });
         }
     }
@@ -223,37 +259,57 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
             rig: Some(i),
             ..ability
         };
-        if left > 0 && (b.target == "all" || card(e.ice).subtypes.iter().any(|s| s == b.target)) {
+        let standard = programs::matches(e.ice, b.target);
+        let alternate = programs::alternative(g, p, e.ice);
+        if left > 0 && (standard || alternate.is_some()) {
             let gap = (encounter::strength(e) - strength(g, i)).max(0);
-            let boost_cost = (gap + b.boost - 1) / b.boost * b.price;
-            let batch = i16::from(b.batch);
-            let total = boost_cost + (left + batch - 1) / batch;
-            if money >= total {
-                emit(Action {
-                    kind: "dynamic-ability",
-                    dynamic: Some("auto-pump-and-break"),
-                    credit_cost: Some(total),
-                    boost_credits: (boost_cost > 0).then_some(boost_cost),
-                    ..base
-                });
+            let boost_cost = if gap == 0 {
+                Some(0)
+            } else if b.boost > 0 {
+                Some((gap + b.boost - 1) / b.boost * b.pump_cost)
+            } else {
+                programs::pump_counters(p)
+                    .filter(|&n| n >= token_count(gap))
+                    .map(|_| 0)
+            };
+            // A shortcut can never substitute a trash cost if power runs out.
+            let revolver = card(p.id).id == "revolver";
+            if let Some(spend) = boost_cost
+                && (!revolver || p.power.unwrap_or(0) >= left as u16)
+            {
+                let (fee, batch) = alternate.map_or((b.fee, b.batch), |price| (price, 1));
+                let batch = batch as i16;
+                let total = spend + (left + batch - 1) / batch * fee;
+                if money >= total {
+                    emit(Action {
+                        kind: "dynamic-ability",
+                        dynamic: Some("auto-pump-and-break"),
+                        credit_cost: Some(total),
+                        boost_credits: (spend > 0).then_some(spend),
+                        ..base
+                    });
+                }
             }
-            if gap == 0 && money >= 1 {
+            if standard && !revolver && gap == 0 && money >= b.fee {
                 emit(Action {
                     break_count: Some(b.batch),
-                    credit_cost: Some(1),
+                    credit_cost: Some(b.fee),
                     ..base
                 });
             }
         }
-        // A pump stays legal even when it cannot help break this ice.
-        if money >= b.price {
+        if b.boost > 0 && money >= b.pump_cost {
             emit(Action {
                 dynamic: Some("pump"),
-                credit_cost: Some(b.price),
+                credit_cost: Some(b.pump_cost),
                 ..base
             });
         }
     }
+}
+
+fn token_count(gap: i16) -> u16 {
+    (gap.max(0) as u16).div_ceil(2)
 }
 
 pub fn options(g: &Game, out: &mut Vec<Action>) {
@@ -261,15 +317,37 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
 }
 
 fn mark_break(g: &mut Game, slot: Option<usize>, i: u8) {
+    let first = current(g).broken == 0;
+    if first || g.rig.sole_breaker != slot {
+        g.rig.sole_breaker = if first { slot } else { None };
+    }
     current_mut(g).broken |= 1 << i;
-    if let Some(slot) = slot
-        && card(g.rig.pieces[slot].id).id == "mayfly"
+    g.run.as_mut().unwrap().broke = true;
+    let Some(slot) = slot else { return };
+    let full = current(g).broken.count_ones() == u32::from(current(g).count)
+        && g.rig.sole_breaker == Some(slot);
+    let p = &mut g.rig.pieces[slot];
+    let name = card(p.id).id.as_str();
+    if name == "mayfly" {
+        p.trash_at_run_end = true;
+    }
+    if full
+        && matches!(name, "abaasy" | "bukhgalter" | "makler")
+        && p.used.replace(g.serial) != Some(g.serial)
     {
-        g.rig.pieces[slot].trash_at_run_end = true;
+        match name {
+            "bukhgalter" => g.credits[1] += 2,
+            "makler" => g.credits[1] += 1,
+            "abaasy" if !g.deal.runner.hand.is_empty() => {
+                g.rig.pending_break = Some(PendingBreak::Exchange(slot));
+                g.phase = Phase::Break;
+            }
+            _ => {}
+        }
     }
 }
 
-fn manual(g: &mut Game, rig: Option<usize>, batch: u8) {
+fn manual(g: &mut Game, rig: Option<usize>, batch: u16) {
     let available = live(current(g));
     if available.count_ones() == 1 {
         mark_break(g, rig, available.trailing_zeros() as u8);
@@ -281,6 +359,14 @@ fn manual(g: &mut Game, rig: Option<usize>, batch: u8) {
         });
         g.phase = Phase::Break;
     }
+}
+
+fn boost(g: &mut Game, slot: usize, amount: i16) {
+    let boosts = &mut current_mut(g).boosts;
+    if boosts.len() <= slot {
+        boosts.resize(slot + 1, 0);
+    }
+    boosts[slot] += amount;
 }
 
 /// One forced payment or the next observable funding decision at a time.
@@ -303,19 +389,20 @@ fn pay(g: &mut Game, mut p: Payment, mut contribution: Option<i16>) {
             return; // Outside an encounter the boost expires immediately.
         }
         if p.pumps > 0 {
-            let boosts = &mut current_mut(g).boosts;
-            if boosts.len() <= p.slot {
-                boosts.resize(p.slot + 1, 0);
-            }
-            boosts[p.slot] += b.boost;
+            boost(g, p.slot, b.boost);
             p.pumps -= 1;
             if !p.full {
                 return;
             }
-        } else if !p.full {
-            return manual(g, Some(p.slot), b.batch);
         } else {
-            for _ in 0..b.batch {
+            let piece = &mut g.rig.pieces[p.slot];
+            if card(piece.id).id == "revolver" {
+                *piece.power.as_mut().unwrap() -= 1;
+            }
+            if !p.full {
+                return manual(g, Some(p.slot), p.batch);
+            }
+            for _ in 0..p.batch {
                 let i = live(current(g)).trailing_zeros() as u8;
                 mark_break(g, Some(p.slot), i);
                 if live(current(g)) == 0 {
@@ -334,6 +421,8 @@ pub(crate) fn outside_pump(g: &mut Game, slot: usize) {
             slot,
             pumps: 1,
             full: false,
+            fee: 0,
+            batch: 0,
         },
         None,
     );
@@ -345,10 +434,29 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if !valid {
         return Err("Invalid breaker activation");
     }
-    if let Some(pending) = g.rig.pending_break.take() {
+    if let Some(pending) = g.rig.pending_break {
         match pending {
-            PendingBreak::Fund(p) => pay(g, p, a.contribution),
+            PendingBreak::Exchange(_) => {
+                if let Some(i) = a.hand {
+                    if matches!(
+                        card(g.deal.runner.hand[i]).id.as_str(),
+                        "steelskin_scarring" | "strike_fund"
+                    ) {
+                        return Err("Unsupported Abaasy self-trash trigger");
+                    }
+                    g.discard[1].push(g.deal.runner.hand.remove(i));
+                    g.deal.draw(false, 1)?;
+                }
+                g.rig.pending_break = None;
+                g.phase = Phase::EncounterIce;
+            }
+            PendingBreak::Fund(p) => {
+                g.rig.pending_break = None;
+                pay(g, p, a.contribution)
+            }
             PendingBreak::Select { rig, remaining, .. } => {
+                g.rig.pending_break = None;
+                g.phase = Phase::EncounterIce;
                 if let Some(i) = a.sub_index {
                     mark_break(g, rig, i);
                     if remaining > 1 && live(current(g)) != 0 {
@@ -357,10 +465,9 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                             remaining: remaining - 1,
                             optional: true,
                         });
-                        return Ok(());
+                        g.phase = Phase::Break;
                     }
                 }
-                g.phase = Phase::EncounterIce;
             }
         }
         return Ok(());
@@ -370,11 +477,45 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
         if card(id).id == "leech" {
             *g.rig.pieces[slot].virus.as_mut().unwrap() -= 1;
             current_mut(g).reduction += 1;
+        } else if a.ability_mode == Some("trash") {
+            // The trash cost resolves before the subroutine choice. A removed
+            // program cannot serve as the focus of our indexed break prompt.
+            if live(current(g)).count_ones() > 1 {
+                return Err("Unsupported Revolver selection after self-trash");
+            }
+            crate::rig::trash_source(g, slot);
+            if current(g).boosts.len() > slot {
+                current_mut(g).boosts.remove(slot);
+            }
+            manual(g, None, 1);
         } else {
-            let pumps = if a.dynamic == Some("pump") {
+            let b = interface(g, id).unwrap();
+            let full = a.kind == "dynamic-ability";
+            let pump = a.dynamic == Some("pump");
+            let piece = &g.rig.pieces[slot];
+            let (fee, batch) = if full {
+                programs::alternative(g, piece, current(g).ice)
+                    .map_or((b.fee, b.batch), |price| (price, 1))
+            } else {
+                (a.credit_cost.unwrap_or(0), a.break_count.unwrap_or(0))
+            };
+            if programs::pump_counters(piece).is_some() && (pump || full) {
+                let n = if pump {
+                    1
+                } else {
+                    token_count(encounter::strength(current(g)) - strength(g, slot))
+                };
+                programs::spend_pump_counters(&mut g.rig.pieces[slot], n);
+                boost(g, slot, 2 * n as i16);
+                if pump {
+                    g.passed = false;
+                    return Ok(());
+                }
+            }
+            let pumps = if pump {
                 1
             } else {
-                a.boost_credits.unwrap_or(0) / pump_price(g, id).unwrap()
+                a.boost_credits.map_or(0, |cost| cost / b.pump_cost)
             };
             pay(
                 g,
@@ -382,7 +523,9 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     phase: g.phase,
                     slot,
                     pumps,
-                    full: a.kind == "dynamic-ability",
+                    full,
+                    fee,
+                    batch,
                 },
                 None,
             );
@@ -439,6 +582,165 @@ mod tests {
         }
         assert_eq!(g.phase, Phase::EncounterIce);
         g
+    }
+
+    #[test]
+    fn marjanah_discounts_every_activation_after_success() {
+        let mut g = encounter("bran_1_0", &["marjanah"]);
+        let before = menu(&g)[1];
+        assert_eq!(
+            (before.boost_credits, before.credit_cost),
+            (Some(5), Some(11))
+        );
+        g.success = true;
+        let after = menu(&g)[1];
+        assert_eq!((after.boost_credits, after.credit_cost), (Some(5), Some(8)));
+        assert!(g.apply(before).is_err());
+        g.apply(after).unwrap();
+        assert_eq!((current(&g).broken, g.credits[1]), (7, 12));
+    }
+
+    #[test]
+    fn euler_keeps_the_paid_batch_and_free_single_separate() {
+        let mut g = encounter("diviner", &["euler"]);
+        let full = menu(&g)[0];
+        assert_eq!((full.credit_cost, full.boost_credits), (Some(1), Some(1)));
+        let mut later = g.clone();
+        later.serial += 1;
+        assert_eq!(menu(&later)[0].credit_cost, Some(3));
+        let pump = menu(&g)[1];
+        g.apply(pump).unwrap();
+        let rows = menu(&g);
+        assert_eq!(
+            (rows[0].break_count, rows[0].credit_cost),
+            (Some(1), Some(0))
+        );
+        assert_eq!(
+            (rows[1].kind, rows[1].credit_cost),
+            ("dynamic-ability", Some(0))
+        );
+        assert_eq!(
+            (rows[2].break_count, rows[2].credit_cost),
+            (Some(2), Some(2))
+        );
+        let mut paid = g.clone();
+        paid.apply(rows[2]).unwrap();
+        g.apply(rows[1]).unwrap();
+        assert_eq!(g.credits[1], paid.credits[1] + 2);
+        assert_eq!(current(&g).broken, 1);
+    }
+
+    #[test]
+    fn automatic_counter_pumps_spend_before_choosing_break_funding() {
+        let mut g = encounter("bran_1_0", &["propeller"]);
+        g.resolving = Some(id("overclock").unwrap());
+        g.run.as_mut().unwrap().credits = 1;
+        let actions = menu(&g);
+        assert_eq!(
+            (actions[0].dynamic, actions[0].credit_cost),
+            (Some("pump"), None)
+        );
+        assert_eq!(actions[1].kind, "runner-ability");
+        assert_eq!(
+            (actions[2].credit_cost, actions[2].boost_credits),
+            (Some(3), None)
+        );
+        g.apply(actions[2]).unwrap();
+        assert_eq!(g.phase, Phase::BreakerFunding);
+        assert_eq!(g.rig.pieces[0].power, Some(1));
+        assert_eq!(strength(&g, 0), 6);
+        take(&mut g, "choice");
+        assert_eq!(current(&g).broken, 7);
+        assert_eq!(g.credits[1], 17);
+        let mut hantu = encounter("karuna", &["hantu"]);
+        assert!(menu(&hantu).iter().any(|a| a.kind == "dynamic-ability"));
+        hantu.rig.purge();
+        assert_eq!(menu(&hantu).len(), 1);
+    }
+
+    #[test]
+    fn revolver_shortcut_never_substitutes_its_trash_mode_for_power() {
+        let mut g = encounter("karuna", &["revolver"]);
+        assert_eq!(menu(&g)[0].credit_cost, Some(2));
+        let mut complete = g.clone();
+        take(&mut complete, "dynamic-ability");
+        assert_eq!(
+            (current(&complete).broken, complete.rig.pieces[0].power),
+            (3, Some(4))
+        );
+        g.rig.pieces[0].power = Some(1);
+        assert!(!menu(&g).iter().any(|a| a.kind == "dynamic-ability"));
+        take(&mut g, "ability");
+        let rows = menu(&g);
+        assert_eq!(
+            (rows[0].ability_mode, rows[1].ability_mode),
+            (Some("power"), Some("trash"))
+        );
+        assert!(g.apply(rows[1]).is_err());
+        g.apply(rows[0]).unwrap();
+        assert_eq!(g.rig.pieces[0].power, Some(0));
+        take(&mut g, "choice");
+        g.apply(rows[1]).unwrap();
+        assert_eq!(current(&g).broken, 3);
+        assert!(g.rig.pieces.is_empty());
+    }
+
+    #[test]
+    fn full_break_rewards_require_one_physical_source_and_one_turn() {
+        let mut g = encounter("tithe", &["bukhgalter", "bukhgalter"]);
+        let initial = g.credits[1];
+        let mut split = g.clone();
+        take(&mut split, "ability");
+        take(&mut split, "choice");
+        let last = menu(&split)
+            .into_iter()
+            .find(|a| a.rig == Some(1) && a.break_count.is_some())
+            .unwrap();
+        split.apply(last).unwrap();
+        assert_eq!(split.credits[1], initial - 2);
+        take(&mut g, "dynamic-ability");
+        assert_eq!(g.credits[1], initial);
+        pass_ice(&mut g);
+        encounter::start(&mut g, ("hq", true, 0)).unwrap();
+        take(&mut g, "dynamic-ability");
+        assert_eq!(g.credits[1], initial - 2);
+        assert_eq!(
+            g.rig.projection()[0],
+            json!({"id":"bukhgalter","strength":1})
+        );
+    }
+
+    #[test]
+    fn abaasy_can_exchange_once_and_resume_the_paid_window() {
+        let mut g = encounter("diviner", &["abaasy"]);
+        g.deal.runner.hand = vec![id("strike_fund").unwrap(), id("num").unwrap()];
+        take(&mut g, "dynamic-ability");
+        assert_eq!(g.phase, Phase::Break);
+        assert_eq!(focus(&g), json!({"id":"abaasy","strength":3}));
+        let rows = menu(&g);
+        assert_eq!(rows[2].mode, Some("decline"));
+        assert!(g.apply(rows[0]).is_err());
+        g.apply(rows[1]).unwrap();
+        assert_eq!(g.phase, Phase::EncounterIce);
+        assert_eq!(g.discard[1], [id("num").unwrap()]);
+        assert_eq!(g.deal.runner.hand.len(), 2);
+    }
+
+    #[test]
+    fn conditional_strength_is_visible_even_after_an_encounter_ends() {
+        let mut g = encounter("tithe", &["gauss", "rising_tide", "echelon"]);
+        assert_eq!(
+            [strength(&g, 0), strength(&g, 1), strength(&g, 2)],
+            [4, 1, 3]
+        );
+        g.serial += 1;
+        g.discard[1].push(id("marjanah").unwrap());
+        g.run = None;
+        let mut rig = g.rig.projection();
+        projection(&g, &mut rig);
+        assert_eq!(rig[0]["strength"], 1);
+        assert_eq!(rig[1]["strength"], 2);
+        assert_eq!(rig[2]["strength"], 3);
     }
 
     #[test]

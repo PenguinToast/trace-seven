@@ -108,14 +108,28 @@ impl Workload {
         {
             return Err("Invalid workload size".into());
         }
-        // Benchmark and vector play only use the two audited identity and
-        // card pools. The separate oracle can probe any registered matchup.
+        // For System Gateway allow only the registered list pairs tested
+        // in full. Arbitrary constructed lists still go through the oracle.
         let source: std::collections::BTreeMap<String, Registration> =
             serde_json::from_str(include_str!("../../../data/decks.json"))
                 .map_err(|e| e.to_string())?;
         self.pairs
             .iter()
             .map(|[corp, runner]| {
+                let matches_list = |list: &Registration, names: [&str; 2]| {
+                    names.into_iter().any(|name| {
+                        let known = &source[name];
+                        list.format == known.format
+                            && list.identity == known.identity
+                            && list.cards == known.cards
+                            && list.side == known.side
+                    })
+                };
+                if matches_list(corp, ["built", "mirror"])
+                    && matches_list(runner, ["docklands", "conduit"])
+                {
+                    return Ok([corp.expand(Side::Corp)?, runner.expand(Side::Runner)?]);
+                }
                 if corp.format != runner.format
                     || !matches!(corp.format.as_str(), "starter" | "boosted")
                     || corp.identity != "the_syndicate_profit_over_principle"
