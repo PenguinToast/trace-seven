@@ -1158,3 +1158,46 @@ E48 recovered all accepted native-b trajectories on replay, including the origin
 Distill-b starts at the same 131,072 checkpoints and reserves a random game from each consecutive block of six in round zero of native-b. This keeps both Standard and varied lists in both partitions. Fit 360 games per branch for two epochs at 0.00003 and score teacher agreement on 72. Then compare direct transfer, self-distillation and full play on 144 openings with prefix `distill-b-development`. No attempt to optimize the model on this development panel is part of fitting.
 
 For the longer continuation, long-f starts at 131,072 games and plans another 65,536 per lineage. Use the long-e mixture and the same 49,152 frozen evaluation policy, with 16 workers, 1,024 slots, resident PPO and `--ready-ms 0`. Use `--deals scale-f` for a new development panel and replay the initial checkpoints on it. Worker order can change training numerics. Measure growth relative to the replayed starting weights. Keep confirmation openings separate.
+
+### Do the two seats interfere?
+
+The shared model can move in different directions on Corp and Runner examples. Before considering [gradient projection](https://arxiv.org/abs/2001.06782), check how often the gradients point in opposing directions on unseen games. Grad-a used the first 96 deals in the seed-17 permutation of native-b round zero for each lane. Replay against the archived TypeScript evidence before reconstructing behavior in FP32 with the initial compact weights. Split the deals into even and odd positions in the permutation. Each seat retains its own observation history. Scratch contributed 33,059 voluntary choices across the 96 deals and Imitation 34,613.
+
+Each entry is a cosine on shared parameters before clipping or AdamW. Within-seat values compare the two halves for Corp, then Runner. The two cross-seat values compare Corp on one half to Runner on the other, then reverse the assignments. These are directional diagnostics on a single rollout, without uncertainty estimates.
+
+| Branch | Loss | Within Corp | Within Runner | Cross 1 | Cross 2 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Scratch | Policy | .242 | .543 | .039 | −.028 |
+| Scratch | Value | .574 | .539 | .562 | .407 |
+| Scratch | Combined | .537 | .601 | .281 | .291 |
+| Imitation | Policy | .288 | .328 | −.002 | −.025 |
+| Imitation | Value | .069 | .263 | −.036 | −.319 |
+| Imitation | Combined | .523 | .332 | −.055 | −.159 |
+
+Cross-seat policy directions were near orthogonal in both lanes. The value directions were aligned on Scratch. On Imitation the negative cross-seat value cosines deserve another sample, though even the within-Corp value cosine was small. Keep both policies shared for now. Test value loss transfer on independent games before considering separate critics. A cosine alone cannot establish how changing one objective would affect actual win rates.
+
+### Carrying credit through pump menus
+
+Pump-a started at 65,536 games per branch. For each of the two arms, train on another 4,096 games per branch, then compare on the same 144 openings at 69,632. Change the actor trace only across eligible pump decisions. Aggregate over Medium, Guarded and Past first. These are paired 95% intervals over openings for the change in percentage points. The Corp uses unchanged mechanics but shares parameters with the affected Runner.
+
+| Branch | Seat | Baseline → carry /432 | Change in pp [95%] | Hard /144 |
+| --- | --- | ---: | ---: | ---: |
+| Scratch | Corp | 144 → 137 | −1.6 [−6.6, +3.4] | 20 → 23 |
+| Scratch | Runner | 121 → 110 | −2.5 [−7.1, +2.1] | 28 → 26 |
+| Imitation | Corp | 267 → 276 | +2.1 [−3.0, +7.2] | 55 → 53 |
+| Imitation | Runner | 248 → 249 | +0.2 [−5.2, +5.6] | 46 → 44 |
+
+Scratch Runner lost twelve net wins against Past. Against Guarded and Medium together it gained one, as did Imitation Runner. Keep the ordinary actor trace. Reproduce with `fork_curve.py .neural/pump-a-base .neural/pump-a-carry`.
+
+### Scheduling inference across archived queues
+
+The side investigation used provisional game lengths to estimate how often the GPU sees short batches. For performance checks after rule corrections, place all 3,456 **accepted** games of each lane into equal contiguous queues. At 384 slots the following dispatch counts follow from the accepted choices, before any measurements of wall time. These are the calls needed to obtain all 3,050,634 policy rows including non-Continue singletons.
+
+| Games per queue | Scratch calls | Imitation calls | Mean rows per call across lanes |
+| ---: | ---: | ---: | ---: |
+| 432 | 11,162 | 12,667 | 128.0 |
+| 864 | 7,916 | 8,899 | 181.4 |
+| 1,728 | 6,287 | 6,170 | 244.9 |
+| 3,456 | 5,582 | 5,050 | 286.9 |
+
+At depth 432, raising the slot cap to 432 saves only 127 calls across both lanes. More slots than queued games give no additional capacity. Reducing the number of launches need not save time when padding, memory bandwidth or the simulator are the limiting factor. Test the scheduler first with frozen weights. Joining distinct PPO rounds into a single on-policy rollout would change how many times the actor updates.
