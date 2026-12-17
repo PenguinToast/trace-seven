@@ -12,7 +12,7 @@ function turn(p: Partial<Puzzle> = {}) {
     corp: { ...base.corp, identity: 'weyland_consortium_built_to_last', hand: ['palisade', 'hedge_fund', 'palisade', 'offworld_office', 'hedge_fund', 'hedge_fund', 'palisade'] },
     runner: { ...base.runner, hand: ['cleaver', 'sure_gamble', 'overclock', 'cleaver', 'overclock', 'sure_gamble', 'cleaver'] },
     ...p,
-  })
+  }, true)
 }
 
 for (const side of ['corp', 'runner'] as const) {
@@ -31,6 +31,12 @@ for (const side of ['corp', 'runner'] as const) {
     assert.deepEqual(game[side].hand.map(f => f.uid), hand.filter(f => !ids.includes(f.uid)).map(f => f.uid))
     assert.deepEqual(game[side].discard.map(f => f.id), [hand[6].id, hand[1].id])
     assert.ok(game[side].discard.every(f => f.faceup === (side === 'runner')))
+    for (const viewer of ['corp', 'runner', 'spectator', 'omni'] as const) {
+      const moves = game.project(viewer).events!.filter(e => e.kind === 'transfer')
+        .filter(e => e.from === 'hand' && e.destination === 'discard')
+      assert.deepEqual(moves.map(e => e.handUid), viewer === side || viewer === 'omni' ? ids : [undefined, undefined])
+      assert.deepEqual(moves.map(e => e.id), side === 'runner' ? [hand[6].id, hand[1].id] : [undefined, undefined])
+    }
   })
 }
 
@@ -60,6 +66,7 @@ test('a partially recorded discard locks earlier choices and commits together at
   const next = actions()[2]
   assert.equal(next.discardCount, 2)
   assert.equal(game.runner.discard.length, 0)
+  assert.ok(!game.project('corp').events?.some(e => e.kind === 'transfer' && e.destination === 'discard'))
   assert.throws(() => game.apply('runner', next.key, { discards: [next.card!, first.card!] }), InvalidDiscard)
   assert.throws(() => game.apply('runner', next.key, { discards: [actions()[0].card!, next.card!] }), InvalidDiscard)
   const ids = [next.card!, actions()[0].card!]

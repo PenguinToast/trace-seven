@@ -409,6 +409,8 @@ export type TransferEvent = {
   side: Side
   from: 'hand' | 'deck' | 'discard' | 'aside'
   destination: 'hand' | 'deck' | 'discard'
+  // A Grip discard is faceup in the Heap. Its hand slot stays private.
+  id?: string
   handUid?: string
   source?: string
   // The preceding public reveal showed exactly this card entering hand.

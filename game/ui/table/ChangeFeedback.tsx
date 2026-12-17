@@ -33,8 +33,9 @@ import { showEffectRelays } from './effectRelay.ts'
 import type { TableControls, TableProps } from './useTableControls.ts'
 import './changes.css'
 
-type Observed = { history: ChangeStep[]; incoming?: PricedLog[] }
-export type Feedback = Pick<Observed, 'incoming'> & { latest?: ChangeStep; liveStep?: ChangeStep; log: ReturnType<typeof useLiveLog> }
+type Announcement = { step: number; rows: ChangeRow[]; discards: string[] }
+type Observed = { history: ChangeStep[]; incoming?: PricedLog[]; announcement?: Announcement }
+export type Feedback = Pick<Observed, 'incoming' | 'announcement'> & { latest?: ChangeStep; liveStep?: ChangeStep; log: ReturnType<typeof useLiveLog> }
 
 type Position = { scope: string; tape?: Playback['tape']; step: number; view: View; recordedAt?: number }
 
@@ -50,7 +51,7 @@ function stepChanges(position: Position, language: Language, before?: Position &
   const { rows } = batch
   const history = changeHistory(before?.history ?? [], batch)
   const from = advancing && !view.winner ? previous : undefined
-  const events = from ? boardEvents(from, view) : []
+  const events = advancing && previous ? boardEvents(previous, view) : []
   const cues = from ? identityCues(from, view, events, rows, language) : []
   const tags = from && statusChange(from, view, 'tags', language.translate)
   const badPub = from && statusChange(from, view, 'badPub', language.translate)
@@ -61,7 +62,12 @@ function stepChanges(position: Position, language: Language, before?: Position &
   const start = tape ? undefined : follow ? before.start : { step, opening: !step ? logWindow(view) : undefined }
   const added = !tape && follow ? before.added.concat(lines) : []
   const liveStep = !tape && follow ? batch : undefined
-  return { ...position, start, added, liveStep, incoming, advancing, targets, rows, cues, tags, badPub, pass, history }
+  // A discard can offer an install before its log caption arrives. Speak
+  // those public titles with the transfer, even if it has no caption yet.
+  const discards = events.flatMap(e => e.kind === 'transfer' && e.id ? [e.id] : [])
+  const announcement = mode !== 'live' ? undefined
+    : rows.length || discards.length ? { step, rows, discards } : before?.announcement
+  return { ...position, start, added, liveStep, incoming, advancing, targets, rows, cues, tags, badPub, pass, history, announcement }
 }
 
 export function useChangeFeedback({ snap, review, editor }: TableProps, { motion, popup, covered }: TableControls): Feedback {
@@ -159,7 +165,7 @@ export function useChangeFeedback({ snap, review, editor }: TableProps, { motion
   // The result covers the live board. Final board resumes at this same
   // join point, while playback supplies its own history from the tape.
   const log = useLiveLog(snap, popup === 'log', covered ? undefined : frame.start, frame.added, frame.history, editor?.log)
-  return { latest: frame.history.find(hasDetails), incoming: frame.incoming, liveStep: frame.liveStep, log }
+  return { latest: frame.history.find(hasDetails), incoming: frame.incoming, liveStep: frame.liveStep, announcement: frame.announcement, log }
 }
 
 export type ReceiptLink = (part: LogPart, key?: string) => React.ReactNode
@@ -198,12 +204,17 @@ function causeCard({ labelMessage }: Pick<ChangeRow, 'labelMessage'>) {
 
 export function ChangeAnnouncement({ changes }: { changes: Feedback }) {
   const language = useLanguage()
-  const latest = changes.latest
+  const latest = changes.announcement
+  const descriptions = latest?.rows.map(row =>
+    language.t(row.side === 'corp' ? 'Corp' : 'Runner') + ' · ' + changeDescription(row, language) +
+    (row.archiveFacedown === undefined ? '' : ' · ' + language.t('From R&D to Archives') + ' · ' +
+      language.translate(lossVisibility(row.archiveFacedown)))) ?? []
+  if (latest?.discards.length) {
+    const titles = language.list(latest.discards.map(id => language.card(cards[id]).title))
+    descriptions.unshift(language.t('From Grip to Heap') + ' · ' + titles)
+  }
   return <span className="changeAnnouncement" role="status">
-    {latest?.mode === 'live' && <span key={latest.step}>{latest.rows.map(row =>
-      language.t(row.side === 'corp' ? 'Corp' : 'Runner') + ' · ' + changeDescription(row, language) +
-      (row.archiveFacedown === undefined ? '' : ' · ' + language.t('From R&D to Archives') + ' · ' +
-        language.translate(lossVisibility(row.archiveFacedown)))).join('. ')}</span>}
+    {latest && <span key={latest.step}>{descriptions.join('. ')}</span>}
   </span>
 }
 

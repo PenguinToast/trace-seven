@@ -1,4 +1,4 @@
-import type { Message } from '../../engine/messages.ts'
+import { msg, type Message } from '../../engine/messages.ts'
 import type { Side } from '../../types.ts'
 import type { PileZone } from './piles.ts'
 import { motionText } from './motionText.ts'
@@ -8,6 +8,22 @@ import { smallCard } from './cardPose.ts'
 import { handOrigin, opponentAnchor } from './handOrigins.ts'
 
 type Source = { side: Side; uid?: string; zone?: string; from?: string }
+
+// On a shallow mat, borrow space above it. Keep the decision and its
+// buttons beside or below the mat completely outside the receipt.
+export function receiptArea(mat: DOMRect, height = 152) {
+  if (mat.height >= height) return mat
+  const top = Math.max(3, mat.bottom - height)
+  return new DOMRect(mat.x, top, mat.width, mat.bottom - top)
+}
+
+export function pilePath(parent: Element, from: 'HQ' | 'Grip' | 'R&D', suffix = '') {
+  const path = document.createElement('span')
+  path.className = 'pilePath'
+  path.append(motionText(msg(from)), document.createElement('span'),
+    motionText(msg(from === 'Grip' ? 'Heap' : 'Archives')) + suffix)
+  parent.append(path)
+}
 
 function centralFor(zone?: string) {
   return zone === 'discard' ? 'archives' : zone === 'hand' ? 'hq' : zone === 'deck' ? 'rd' : undefined

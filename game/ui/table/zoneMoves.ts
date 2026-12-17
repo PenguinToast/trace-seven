@@ -11,6 +11,8 @@ export type ZoneMove = {
   face?: Face
 }
 
+export type DiscardMove = ZoneMove & { id?: string }
+
 export type RevealedCard = {
   id: string
   from: RevealEvent['from']
@@ -52,7 +54,7 @@ function scoreMoves(events: BoardEvent[], before: View, after: View, moves: Zone
 // installs, plays and shuffles. Never pair a disappearing card with a new
 // one by title or pile size. A recovery can leave the discard count unchanged.
 export function zoneMoves(events: BoardEvent[], before: View, after: View, openFan = false) {
-  const moves: ZoneMove[] = [], discards: ZoneMove[] = [], reveals: RevealedCard[] = []
+  const moves: ZoneMove[] = [], discards: DiscardMove[] = [], reveals: RevealedCard[] = []
   for (const [index, e] of events.entries()) {
     if (e.kind === 'reveal' && e.ids) {
       for (const id of e.ids) reveals.push({ id, from: e.from })
@@ -73,8 +75,12 @@ export function zoneMoves(events: BoardEvent[], before: View, after: View, openF
         handUid: destination === 'hand' && (side === after.side || openFan) ? handUid : undefined }
       // Magdalene can pause for an install before the discard count
       // reaches the log. Follow the actual moves once, in selection order.
-      if (from === 'hand' && destination === 'discard') {
-        discards.push(move)
+      if (e.kind === 'transfer' && from === 'hand' && destination === 'discard') {
+        // Archives receives backs even in an open-hand Runner replay.
+        // The short flight used alongside a higher-priority reveal
+        // mustn't pick up the face from a named HQ slot either.
+        const uid = side === 'corp' && before.side === 'runner' ? undefined : move.uid
+        discards.push({ ...move, uid, id: e.id })
         continue
       }
       moves.push(move)
