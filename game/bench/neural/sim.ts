@@ -41,6 +41,7 @@ function encoder(version = 1) {
 type BreakerVariant = 'open' | 'grip' | 'installed' | 'committed'
 type Options = {
   breakerProbe?: BreakerVariant
+  breakerPractice?: 'installed' | 'grip'
   milestones?: boolean
   runAudit?: boolean
   timingProbe?: { compact: boolean; forcedPasses: boolean }
@@ -121,6 +122,10 @@ function pack(dimensions: typeof first.dimensions, row: Observation, answer = -1
 }
 
 function setup(config: Options) {
+  if (config.breakerPractice !== undefined && (!['installed', 'grip'].includes(config.breakerPractice) ||
+      config.version !== 2 || !config.training || config.file || config.decks || config.handicap || config.supervise ||
+      config.search || config.refinement || config.milestones || config.hiddenFolder || config.runAudit ||
+      !['varied', 'standard'].includes(config.pool))) throw Error('Expected isolated breaker training')
   if (config.breakerProbe !== undefined && (!['open', 'grip', 'installed', 'committed'].includes(config.breakerProbe) ||
       config.version !== 2 || config.file || config.training || config.decks || config.handicap || config.timingProbe ||
       config.search || config.refinement || config.milestones || config.hiddenFolder || config.runAudit ||
@@ -161,7 +166,9 @@ function setup(config: Options) {
     if (practice && (decks || (pool !== 'varied' && pool !== 'standard'))) throw Error('Invalid curriculum pool')
     const exercise = config.breakerProbe && (pool === 'varied' || pool === 'standard')
       ? breakerLesson(deal, index, pool, config.breakerProbe, manual, headless) : undefined
-    const lesson = exercise ?? (practice && !config.handicap && (pool === 'varied' || pool === 'standard')
+    const tutorial = config.breakerPractice && (pool === 'varied' || pool === 'standard')
+      ? breakerLesson(deal, index, pool, config.breakerPractice, manual, headless, true) : undefined
+    const lesson = exercise ?? tutorial ?? (practice && !config.handicap && (pool === 'varied' || pool === 'standard')
       ? curriculum(deal, index, pool, manual, headless) : undefined)
     const [corp, runner] = lesson ? [lesson.corp, lesson.runner] :
       decks ?? (gateway ? gateway[index % gateway.length] : matchups(pool, Math.floor(index / width))[index % width])
@@ -177,7 +184,7 @@ function setup(config: Options) {
     const schedule = !decks && (pool === 'dev' || pool === 'confirm') ? [corp.name, runner.name] : undefined
     return { game, deal, lists: { corp: runner.cards, runner: corp.cards }, corp, runner,
       previous, encode, schema, schedule, selective: config.selective, routes: !!config.routes,
-      training: config.training, hiddenFolder: config.hiddenFolder, proposals: config.proposals ?? 8,
+      tutorial: !!tutorial, training: config.training, hiddenFolder: config.hiddenFolder, proposals: config.proposals ?? 8,
       refinement, sampler, probe, registrationPrefix: config.registrationPrefix,
       exercise: exercise && { variant: config.breakerProbe!, guard: exercise.guard, breaker: exercise.breaker,
         turn: game.turn, offered: false, played: false, attacked: false, ready: false, broke: false, stole: false,
@@ -260,8 +267,10 @@ const refinementStats = () => ({ windows: 0, searched: 0, changed: 0, proposals:
 
 function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count = 0, supervise = false): Generator<Request, End, number | number[]> {
   const { game, deal, lists, corp, runner, previous, encode, schema, schedule, selective, routes, training,
-    hiddenFolder, proposals, refinement, sampler, probe, registrationPrefix, exercise } =
+    hiddenFolder, proposals, refinement, sampler, probe, registrationPrefix, exercise, tutorial } =
     start(job.index, job.practice)
+  if (tutorial && (!job.practice || job.corp !== 'net' || job.runner !== 'net'))
+    throw Error('Breaker training requires self-play on practice jobs')
   if (exercise && (job.practice || job.corp !== 'net' || job.runner !== 'net'))
     throw Error('Breaker diagnostics require one frozen network in both seats')
   if (hiddenFolder && (!training || job.corp !== 'net' || job.runner !== 'net' || count || schedule || job.practice ||

@@ -62,7 +62,7 @@ function scored(pool: string[], needed: number) {
 
 type Equipment = { guard: string; breaker: string }
 
-function setup(corp: Deck, runner: Deck, stage: Stage, random: ReturnType<typeof sampler>, equipment?: Equipment) {
+function setup(corp: Deck, runner: Deck, stage: Stage, random: ReturnType<typeof sampler>, equipment?: Equipment, dry = false) {
   const { draw, shuffle } = random
   const attack = stage === 'steal' || stage === 'defend'
   const inHand = stage === 'install' || stage === 'race'
@@ -104,9 +104,15 @@ function setup(corp: Deck, runner: Deck, stage: Stage, random: ReturnType<typeof
   // The unclaimed agendas stay in play. Distribute them between HQ and
   // R&D instead of making a free run on Archives the automatic best play.
   const hq = inHand ? [prize] : []
-  if (agendas.length && draw(2)) hq.push(agendas.pop()!)
+  if (!dry && agendas.length && draw(2)) hq.push(agendas.pop()!)
   hq.push(...stock.splice(0, 1 + draw(3)))
   const rd = shuffle([...agendas, ...stock.splice(0, (stage === 'race' ? 4 : 1) + draw(3))])
+  // Only for the separate exploration experiment. Keep every agenda,
+  // shuffle the tail and leave HQ and the first five single accesses dry.
+  if (dry) {
+    if (stock.length < 5) return
+    rd.unshift(...stock.splice(0, 5))
+  }
   const stack = shuffle(deckCopies(runner.cards))
   if (equipment) {
     const i = stack.indexOf(equipment.breaker)
@@ -160,7 +166,7 @@ export function curriculum(deal: string, index: number, pool: 'standard' | 'vari
   throw Error('No compatible training position for ' + stage)
 }
 
-/** Matched diagnostics only. Keep this out of the regular exercise rotation.
+/** Matched diagnostics and isolated exploration. Outside the usual exercise rotation.
  * One unconditional stop, no on-encounter cost. Palisade is strength 4 here.
  * Each listed breaker can pay for the entire encounter on five credits or less. */
 const equipment: Equipment[] = [
@@ -169,7 +175,7 @@ const equipment: Equipment[] = [
 ]
 
 export function breakerLesson(deal: string, index: number, pool: 'standard' | 'varied',
-  variant: 'grip' | 'installed' | 'open' | 'committed', manual = false, headless = false) {
+  variant: 'grip' | 'installed' | 'open' | 'committed', manual = false, headless = false, dry = false) {
   if (!['standard', 'varied'].includes(pool) || !Number.isSafeInteger(index) || index < 0 ||
       !['grip', 'installed', 'open', 'committed'].includes(variant))
     throw Error('Expected a training pool, nonnegative index and valid breaker variant')
@@ -179,7 +185,7 @@ export function breakerLesson(deal: string, index: number, pool: 'standard' | 'v
         corp.identity === 'thule_subsea_safety_below') continue
     const pair = random.shuffle(equipment.filter(p => corp.cards[p.guard] && runner.cards[p.breaker]))[0]
     if (!pair) continue
-    const position = setup(corp, runner, 'defend', random, pair)
+    const position = setup(corp, runner, 'defend', random, pair, dry)
     if (!position) continue
     const { guard, breaker } = pair
     const turn = 15 + random.draw(8)
