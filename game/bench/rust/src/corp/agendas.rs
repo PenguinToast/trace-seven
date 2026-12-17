@@ -357,43 +357,35 @@ fn facedown(g: &Game) -> impl Iterator<Item = Site> + '_ {
     })
 }
 
-/// Runner reactions occur after the win check and before Corp reactions.
-/// The accessed card has left its pile. Keep its identity, never its old slot.
-pub(crate) fn runner_offer(g: &mut Game, agenda: CardId) -> Result<bool, &'static str> {
-    let Some(i) = g
-        .rig
-        .pieces
-        .iter()
-        .position(|p| match card(p.id).id.as_str() {
-            "pantograph" => true,
-            "hermes" => facedown(g).next().is_some(),
-            _ => false,
-        })
-    else {
-        return Ok(false);
-    };
-    if card(g.identities[1]).id == "tao_salonga_telepresence_magician" && g.servers.ice_count() >= 2
-    {
-        return Err("Unsupported Tao console trigger ordering");
-    }
+/// Resolve the chosen console only. Keep the stolen card's identity across
+/// its optional install or return-to-HQ prompt, never the card's old slot.
+pub(crate) fn runner_offer(g: &mut Game, i: usize) -> Result<(), &'static str> {
+    let agenda = g
+        .run
+        .as_ref()
+        .and_then(|r| r.stolen_focus)
+        .ok_or("Missing stolen agenda")?;
     let source = g.rig.pieces[i].id;
-    if card(source).id == "pantograph" && !crate::rig::offers::pantograph(g, source) {
-        return Ok(false);
+    let prompt = match card(source).id.as_str() {
+        "pantograph" => crate::rig::offers::pantograph(g, source),
+        "hermes" => facedown(g).next().is_some(),
+        _ => return Err("Invalid steal console"),
+    };
+    if !prompt {
+        return Ok(());
     }
-    g.run.as_mut().unwrap().stolen_focus = Some(agenda);
     g.identity.agendas.runner = Some(i);
     g.servers.agenda = Some((agenda, Phase::Access));
     g.phase = Phase::Agenda;
     g.side = Side::Runner;
-    Ok(true)
+    Ok(())
 }
 
 pub(crate) fn resume_steal(g: &mut Game) -> Result<(), &'static str> {
-    let (agenda, resume) = g.servers.agenda.take().ok_or("Missing stolen agenda")?;
-    g.run.as_mut().unwrap().stolen_focus = None;
+    g.servers.agenda.take().ok_or("Missing stolen agenda")?;
     g.identity.agendas.runner = None;
-    g.phase = resume;
-    crate::run::corp_reactions(g, agenda)
+    g.phase = Phase::Trigger;
+    crate::rig::resume_triggers(g)
 }
 
 fn hermes(g: &mut Game, a: Action) -> Result<(), &'static str> {

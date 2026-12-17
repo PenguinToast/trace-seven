@@ -10,8 +10,8 @@ mod operations;
 pub(crate) use events::{
     after_cost, after_run_install, before_breach, sabotage_options, sabotage_trash, success_prompt,
 };
-pub(crate) use operations::after_corp_install;
 pub(crate) use operations::contest::{operation_options, play_operation};
+pub(crate) use operations::{after_corp_install, after_operation_tag};
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Delayed {

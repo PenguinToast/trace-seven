@@ -389,6 +389,7 @@ pub fn requirement(g: &Game, id: CardId) -> Option<u8> {
 
 pub(crate) fn after_ice_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
     if g.run.as_ref().is_some_and(|r| r.server == site.0)
+        && !crate::rig::hosts::attached(g, site, "hush")
         && matches!(
             card(g.servers.get(site).unwrap().id).id.as_str(),
             "ping" | "anemone" | "hafrun" | "unsmiling_tsarevna"

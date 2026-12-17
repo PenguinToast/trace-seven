@@ -244,9 +244,14 @@ pub fn take_tag(g: &mut Game) -> Result<bool, &'static str> {
 /// The two tags arrive together, after the last access. All earlier
 /// Runner triggers have drained before this Corp run-end ability.
 pub(crate) fn amaze_tags(g: &mut Game) -> bool {
+    end_tags(g, 2)
+}
+
+pub(crate) fn end_tags(g: &mut Game, count: u8) -> bool {
     let reality = corp(g) == REALITY && g.identity.corp_used != Some(g.serial);
     let install = crate::rig::tags::eligible(g);
-    g.tags += 2;
+    g.run.as_mut().unwrap().ending_tags = true;
+    g.tags += count;
     if install {
         crate::rig::tags::end_install(g, reality);
         return true;
@@ -281,7 +286,14 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
         return Ok(());
     }
     if g.run.as_ref().is_some_and(|r| r.ending_tags) {
-        crate::run::complete_end(g);
+        if g.rig.ending_run {
+            // Hannah can be ordered before another Runner run-end effect.
+            g.side = Side::Runner;
+            g.run.as_mut().unwrap().ending_tags = false;
+            crate::run::finish(g);
+        } else {
+            crate::run::complete_end(g);
+        }
         return Ok(());
     }
     g.side = Side::Corp;
@@ -299,7 +311,7 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
     if g.run.as_ref().is_some_and(|r| r.encounter.is_some()) {
         return crate::encounter::after_tag(g);
     }
-    crate::effects::finish(g);
+    crate::effects::after_operation_tag(g);
     Ok(())
 }
 

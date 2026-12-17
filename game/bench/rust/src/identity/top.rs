@@ -13,6 +13,7 @@ pub(crate) enum Stage {
     Reveal(Site),
     Advance(Site),
     Order(CardId),
+    Plaza(CardId, bool),
 }
 
 pub(super) fn power(g: &mut Game) -> bool {
@@ -20,6 +21,23 @@ pub(super) fn power(g: &mut Game) -> bool {
         return false;
     }
     g.identity.corp_used = Some(g.serial);
+    true
+}
+
+pub(crate) fn order_plaza(g: &mut Game, id: CardId, give_tag: bool) -> bool {
+    // Reserve the first-trash trigger before the ordinary trash hooks.
+    // The card is in Archives by the time the order menu is presented.
+    if !power(g) {
+        return false;
+    }
+    g.identity.top = Some(Stage::Plaza(id, give_tag));
+    // As with a stolen agenda, retain the accessed copy through the
+    // reaction. The old slot may now point to an unrelated card.
+    let run = g.run.as_mut().unwrap();
+    run.slot = None;
+    run.stolen_focus = Some(id);
+    g.phase = Phase::Identity;
+    g.side = Side::Corp;
     true
 }
 
@@ -72,7 +90,7 @@ pub(super) fn open(g: &mut Game) -> Result<(), &'static str> {
 pub(crate) fn focus(g: &Game) -> serde_json::Value {
     use serde_json::json;
     match g.identity.top.unwrap() {
-        Stage::Order(_) => serde_json::Value::Null,
+        Stage::Order(_) | Stage::Plaza(..) => serde_json::Value::Null,
         Stage::Look => json!({"id":ID,"counters":{"power":g.identity.power}}),
         Stage::Reveal(site) | Stage::Advance(site) => g
             .servers
@@ -100,15 +118,17 @@ pub(super) fn choices(g: &Game, stage: Stage, out: &mut Vec<Action>) {
         ..choice
     };
     match stage {
-        Stage::Order(id) => {
+        Stage::Order(id) | Stage::Plaza(id, _) => {
+            let steal = matches!(stage, Stage::Order(_));
             let pick = Action {
                 purpose: Some("order"),
-                trigger: Some("steal"),
+                trigger: Some(if steal { "steal" } else { "trash" }),
                 ..choice
             };
             out.push(Action {
                 id: Some(id),
-                runner_score: Some(g.scored[1].len() - 1),
+                runner_score: steal.then(|| g.scored[1].len() - 1),
+                archives: (!steal).then(|| g.discard[0].len() - 1),
                 ..pick
             });
             out.push(Action {
@@ -181,6 +201,17 @@ pub(super) fn choices(g: &Game, stage: Stage, out: &mut Vec<Action>) {
 pub(super) fn resolve(g: &mut Game, stage: Stage, a: Action) -> Result<(), &'static str> {
     g.identity.top = None;
     match stage {
+        Stage::Plaza(_, give_tag) => {
+            // With no intervening tag reaction the two orders commute.
+            if give_tag {
+                super::check_tag_install(g)?;
+                g.tags += 1;
+            }
+            g.identity.power += 1;
+            g.side = Side::Runner;
+            g.phase = Phase::Access;
+            return crate::run::next(g);
+        }
         Stage::Order(id) => {
             g.side = Side::Runner;
             g.phase = Phase::Access;

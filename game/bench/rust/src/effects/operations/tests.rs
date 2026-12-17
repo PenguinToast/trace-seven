@@ -21,6 +21,40 @@ fn first(g: &mut Game) {
 }
 
 #[test]
+fn oppo_research_checks_threat_and_affordability_after_reality_plus() {
+    let mut g = test_game(Side::Corp, &["oppo_research"], 3, 5);
+    g.rig.stole = true;
+    g.identities[0] = id("nbn_reality_plus").unwrap();
+    g.points[1] = 3;
+    first(&mut g);
+    assert_eq!((g.phase, g.tags, g.credits[0]), (Phase::Identity, 2, 3));
+    let mut draw = g.clone();
+    choose(&mut draw, |a| a.mode == Some("draw"));
+    assert_eq!((draw.phase, draw.tags, draw.credits[0]), (Phase::End, 2, 3));
+    choose(&mut g, |a| a.mode == Some("gain"));
+    assert_eq!((g.phase, g.clicks[0]), (Phase::Effect, 2));
+    assert_eq!(menu(&g)[0].purpose, Some("optional"));
+    let mut decline = g.clone();
+    choose(&mut decline, |a| a.answer == Some(false));
+    assert_eq!((decline.tags, decline.credits[0]), (2, 5));
+    choose(&mut g, |a| a.answer == Some(true));
+    assert_eq!((g.phase, g.tags, g.credits[0]), (Phase::End, 4, 0));
+    assert_eq!(g.clicks[0], 0);
+    assert_eq!(g.discard[0], [id("oppo_research").unwrap()]);
+
+    let mut rich = test_game(Side::Corp, &["oppo_research"], 3, 12);
+    rich.rig.stole = true;
+    rich.points[0] = 2;
+    let mut early = rich.clone();
+    first(&mut early);
+    assert_eq!((early.phase, early.tags), (Phase::End, 2));
+    rich.points[0] = 3;
+    first(&mut rich);
+    choose(&mut rich, |a| a.answer == Some(true));
+    assert_eq!((rich.phase, rich.tags, rich.credits[0]), (Phase::End, 4, 5));
+}
+
+#[test]
 fn reanimation_offers_replacements_first_and_reveals_only_the_unaffordable_new_copy() {
     let mut g = test_game(Side::Corp, &["pharos", "reanimation_protocol"], 3, 3);
     let ice = id("pharos").unwrap();

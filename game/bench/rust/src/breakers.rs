@@ -326,6 +326,20 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
             });
         }
         crate::rig::paid_abilities(g, i, p).for_each(&mut emit);
+        if card(p.id).id == "arruaceiras_crew" {
+            if p.used != Some(g.serial) {
+                emit(Action {
+                    ability_mode: Some("weaken"),
+                    ..base
+                });
+            }
+            if encounter::strength(e) <= 0 && pool >= 2 {
+                emit(Action {
+                    ability_mode: Some("trash"),
+                    ..base
+                });
+            }
+        }
         if p.virus.unwrap_or(0) > 0 && card(p.id).id == "leech" {
             emit(base);
         }
@@ -533,7 +547,7 @@ pub(crate) fn manual(g: &mut Game, rig: Option<usize>, batch: u16) {
     }
 }
 
-fn boost(g: &mut Game, slot: usize, amount: i16) {
+pub(crate) fn boost(g: &mut Game, slot: usize, amount: i16) {
     let boosts = &mut current_mut(g).boosts;
     if boosts.len() <= slot {
         boosts.resize(slot + 1, 0);
@@ -550,7 +564,6 @@ fn pay(
 ) -> Result<(), &'static str> {
     use crate::rig::credits;
     let id = g.rig.pieces[p.slot].id;
-    let b = interface(g, id).unwrap();
     let stealth = programs::stealth_change(id);
     loop {
         if !paid {
@@ -561,7 +574,9 @@ fn pay(
                 .iter()
                 .filter(|piece| piece.id == id)
                 .count();
-            let (purpose, price) = if p.bypass {
+            let (purpose, price) = if p.bypass && card(id).id == "physarum_entangler" {
+                (credits::Purpose::Ability, i16::from(current(g).count))
+            } else if p.bypass {
                 (credits::Purpose::StealthProgram, 2)
             } else if stealth.is_some() && p.pumps > 0 {
                 (credits::Purpose::StealthProgram, 1)
@@ -595,11 +610,15 @@ fn pay(
             return Ok(()); // Outside an encounter the boost expires immediately.
         }
         if p.bypass {
-            g.rig.pieces[p.slot].used = Some(g.serial);
+            if card(g.rig.pieces[p.slot].id).id == "afterimage" {
+                g.rig.pieces[p.slot].used = Some(g.serial);
+            }
             return encounter::after_bypass(g);
         }
         if p.pumps > 0 {
-            let amount = stealth.unwrap_or(b.boost);
+            let amount = stealth
+                .or_else(|| interface(g, id).map(|b| b.boost))
+                .ok_or("Missing pump interface")?;
             if amount < 0 {
                 current_mut(g).reduction -= amount;
             } else {
@@ -672,6 +691,8 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                         None,
                         false,
                     )?;
+                } else {
+                    return encounter::declined_bypass(g);
                 }
             }
             PendingBreak::Exchange(_) => {
@@ -755,6 +776,8 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
             g.credits[1] -= 1;
             g.rig.pieces[slot].used = Some(g.serial);
             manual(g, Some(slot), 1);
+        } else if card(id).id == "arruaceiras_crew" {
+            return encounter::crew(g, slot, a.ability_mode == Some("weaken"));
         } else if card(id).id == "leech" {
             *g.rig.pieces[slot].virus.as_mut().unwrap() -= 1;
             current_mut(g).reduction += 1;
@@ -867,6 +890,35 @@ mod tests {
         }
         assert_eq!(g.phase, Phase::EncounterIce);
         g
+    }
+
+    #[test]
+    fn audrey_pump_waits_for_the_trashed_card_and_expires_on_pass() {
+        let mut g = encounter("palisade", &["audrey_v2"]);
+        g.rig.pieces[0].virus = Some(1);
+        g.deal.runner.hand = vec![id("strike_fund").unwrap(), id("sure_gamble").unwrap()];
+        let pool = g.credits[1];
+        assert_eq!(strength(&g, 0), 0);
+        assert!(counter_break(&g, 0).is_none());
+        take(&mut g, "ability");
+        assert_eq!(g.phase, Phase::RigChoice);
+        assert_eq!(crate::rig::choice_phase(&g), "encounter-ice");
+        take(&mut g, "select");
+        assert_eq!(g.phase, Phase::Damage);
+        assert_eq!(strength(&g, 0), 0);
+        assert_eq!(g.discard[1].last().copied(), id("strike_fund").ok());
+        take(&mut g, "choice");
+        assert_eq!(g.phase, Phase::EncounterIce);
+        assert_eq!(g.credits[1], pool + 2);
+        assert_eq!(strength(&g, 0), 3);
+        assert!(counter_break(&g, 0).is_some());
+        pass_ice(&mut g);
+        g.phase = Phase::Movement;
+        take(&mut g, "ability");
+        take(&mut g, "select");
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(strength(&g, 0), 0);
+        assert!(g.deal.runner.hand.is_empty());
     }
 
     #[test]
