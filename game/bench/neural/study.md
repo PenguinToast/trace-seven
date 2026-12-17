@@ -341,3 +341,16 @@ A separate 256-game six-worker run compared immediate dispatch (2,951 learner ch
 Fork two more runs from the same 32,768 anchors with the baseline flags, shared controls and identical initial readings. For one, add `--scratch-hazard detached --imitation-hazard detached`. For the other, set both to `shared`. The predictor reads only the pre-action representation of the selected move. It trains on the final eight voluntary Runner decisions before a flatline as positives, and other voluntary Runner decisions from completed ordinary games as negatives. Forced choices, exercises and truncated games have no target. The predictor and the training labels never enter inference.
 
 Use binary cross entropy with weight .2, independently clipped gradients and a separate AdamW optimizer for the head. Only the shared version backpropagates to the learner. Its Brier and log losses are minibatch diagnostics during training. Use `fork_curve.py` on baseline versus detached to check identical trajectories and game outcomes, then detached versus shared to measure the effect on playing strength. Examine points losses as well as flatlines. A passive Runner could reduce flatlines by giving up winning chances.
+
+### Four thousand more games from the same policy
+
+The first two forks used the 16-worker rollout setting, 144 new development deals per opponent (`fork-32k-a-development`), 10% exercises and two 2,048-game blocks per lane. Both started from the same model, optimizer and lagged policy in each lane. No evaluation opponent provided training actions. Transfer combines Medium, Guarded and the frozen neural pilot. The intervals on differences from baseline cluster results on the same deal.
+
+| Learner and seat | Transfer at 32,768 | Baseline at 36,864 | Changed at 36,864 | Change in points [95%] | Hard wins out of 144, baseline → changed |
+|---|---:|---:|---:|---:|---:|
+| Scratch Corp | 125 | 128 | 133 | +1.2 [−3.6, +6.0] | 9 → 8 |
+| Scratch Runner | 119 | 128 | 125 | −0.7 [−5.1, +3.7] | 22 → 19 |
+| Imitation Corp | 283 | 281 | 302 | +4.9 [+0.4, +9.4] | 58 → 58 |
+| Imitation Runner | 244 | 239 | 239 | 0.0 [−4.5, +4.5] | 38 → 33 |
+
+The broader mix of frozen Corp styles gave Scratch no clear advantage. Doubling the imitation learning rate added six Corp wins against Medium, seven against Guarded and eight against the frozen pilot. Runner gained twelve against Medium but lost three against Guarded and nine against the frozen pilot. This is an exploratory signal for a longer test of the larger step size. A single training seed and many comparisons limit the evidence even for Corp. Hard results alone would have missed this direction.

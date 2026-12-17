@@ -148,10 +148,7 @@ def batches(sequences, length, batch_size, rng, bucket=False):
         yield blocks[full:]
 
 
-def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., beliefs=None,
-           slots=None, detached=False, hazard=None):
-    if beliefs is None:
-        beliefs = not rl
+def _host_batch(net, blocks, length, rl, beliefs):
     device = net.device
     n = len(blocks) * length
     rows, memories, following = [], [], []
@@ -176,12 +173,41 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
     hidden = (torch.as_tensor(np.stack(memories), device=device) if rl
               else torch.zeros(len(blocks), net.width, device=device))
     state, board, actions = batch_rows(rows, device, net.spec)
+    target = torch.from_numpy(targets).to(device)
+    answer = torch.as_tensor(np.array([row[2] for row in rows], dtype=np.int64), device=device)
+    after = valid_effects = labels = None
+    if following:
+        valid_effects = torch.as_tensor([x is not None for x in following], device=device)
+        blank = np.zeros(STATE, dtype=np.int16)
+        after = torch.as_tensor(np.stack([blank if x is None else x for x in following]), device=device)
+    if beliefs:
+        raw = np.full(board.shape[:2], -1, dtype=np.float32)
+        for dst, row, real in zip(raw, rows, targets[:, 1]):
+            if real:
+                b = int(row[0])
+                dst[:b] = row[-b:]
+        if (raw >= 0).any():
+            labels = torch.from_numpy(raw).to(device)
+    return (state, board, actions), hidden, target, answer, after, valid_effects, labels
+
+
+def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., beliefs=None,
+           slots=None, detached=False, hazard=None, resident=None):
+    if beliefs is None:
+        beliefs = not rl
+    device = net.device
+    n = len(blocks) * length
+    if resident is not None and not rl:
+        raise ValueError('Resident trajectories are for PPO only')
+    batch = (resident.gather(blocks, length, beliefs or detached) if resident is not None
+             else _host_batch(net, blocks, length, rl, beliefs or detached))
+    (state, board, actions), hidden, targets, answer, after, valid_effects, labels = batch
+    following = net.effects is not None
     if slots is not None:
         slots['steps'] += n
         slots['board'] += n * board.size(1)
         slots['actions'] += n * actions.size(1)
-    y, valid, old_logp, advantage = torch.from_numpy(targets).to(device).unbind(1)
-    answer = torch.as_tensor(np.array([row[2] for row in rows], dtype=np.int64), device=device)
+    y, valid, old_logp, advantage = targets.unbind(1)
     active = valid * (actions[:, :, 1].count_nonzero(dim=1) > 1)
     choices = active.sum().clamp_min(1)
     effect_loss = torch.zeros((), device=device)
@@ -192,9 +218,6 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
                          detach_belief=detached, return_chosen=risk is not None)
             logits, value, belief, _ = output[:4]
         if following:
-            valid_effects = torch.as_tensor([x is not None for x in following], device=device)
-            blank = np.zeros(STATE, dtype=np.int16)
-            after = torch.as_tensor(np.stack([blank if x is None else x for x in following]), device=device)
             delta = (after - state)[:, CHANGES].float().asinh()
             error = F.smooth_l1_loss(output[4], delta, reduction='none').mean(1)
             effect_loss = (error * valid_effects).sum() / valid_effects.sum().clamp_min(1)
@@ -216,27 +239,20 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
             loss = policy + .1 * critic
         accuracy = torch.zeros(4, device=device)
         probe_loss = None
-        if beliefs or detached:
-            labels = np.full(belief.shape, -1, dtype=np.float32)
-            for dst, row, real in zip(labels, rows, targets[:, 1]):
-                if real:
-                    b = int(row[0])
-                    dst[:b] = row[-b:]
-            # No head gradients on an unlabeled batch. Even a zero gradient
-            # tensor would advance AdamW's moments and trigger weight decay.
-            if (labels >= 0).any():
-                labels = torch.from_numpy(labels).to(device)
-                mask = labels >= 0
-                auxiliary = F.binary_cross_entropy_with_logits(belief, labels.clamp_min(0), reduction='none')
-                auxiliary = .2 * ((auxiliary * mask).sum() / mask.sum())
-                if detached:
-                    probe_loss = auxiliary
-                else:
-                    loss = loss + auxiliary
-                with torch.no_grad():
-                    err = (belief.sigmoid() - labels).square()
-                    roots = mask & (board[:, :, 1] == 16)
-                    accuracy = torch.stack([(err * mask).sum(), mask.sum(), (err * roots).sum(), roots.sum()])
+        # No head gradients on an unlabeled batch. Even a zero gradient
+        # tensor would advance AdamW's moments and trigger weight decay.
+        if labels is not None:
+            mask = labels >= 0
+            auxiliary = F.binary_cross_entropy_with_logits(belief, labels.clamp_min(0), reduction='none')
+            auxiliary = .2 * ((auxiliary * mask).sum() / mask.sum())
+            if detached:
+                probe_loss = auxiliary
+            else:
+                loss = loss + auxiliary
+            with torch.no_grad():
+                err = (belief.sigmoid() - labels).square()
+                roots = mask & (board[:, :, 1] == 16)
+                accuracy = torch.stack([(err * mask).sum(), mask.sum(), (err * roots).sum(), roots.sum()])
         loss = loss + .2 * effect_loss
         if risk is not None:
             hazard_loss = hazard.loss(output[5], risk)
@@ -266,7 +282,7 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
         return torch.cat([totals.detach(), accuracy])
 
 
-def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None):
+def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=None):
     mode = getattr(args, 'belief_mode', None)
     if mode is None:
         mode = 'shared' if not rl or getattr(args, 'beliefs', False) else 'none'
@@ -284,7 +300,7 @@ def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None):
     for i, chunk in enumerate(chunks, 1):
         metrics += update(net, optimizer, chunk, args.length, rl, amp,
                           args.entropy if rl else 0., args.kl_penalty if rl else 0., beliefs=mode != 'none',
-                          slots=allocation, detached=mode == 'detached', hazard=hazard)
+                          slots=allocation, detached=mode == 'detached', hazard=hazard, resident=resident)
         if i % 250 == 0:
             print(f'  batch {i}, choices {int(metrics[0]):,}, loss {float(metrics[2]/metrics[0]):.4f}', flush=True)
     count, correct, policy, steps, critic, entropy, drift, clipped, effect_loss, brier, labels, roots, slots = metrics.tolist()

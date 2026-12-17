@@ -157,6 +157,8 @@ def run(args):
                  temperature=args.temperature)
     if args.lane:
         fixed['lane'] = args.lane
+    if args.resident:
+        fixed['resident'] = True
     if args.imitation_lr_scale != 1.:
         fixed['imitation_lr_scale'] = args.imitation_lr_scale
     if args.scratch_style:
@@ -279,6 +281,8 @@ def run(args):
                 train.append('--bf16')
             if args.cuda_graphs:
                 train.append('--cuda-graphs')
+            if args.resident:
+                train.append('--resident')
             if args.bucket:
                 train.append('--bucket')
             if args.persistent:
@@ -365,6 +369,7 @@ def arguments(argv=None):
     parser.add_argument('--groups', type=positive, default=1)
     parser.add_argument('--bf16', action='store_true')
     parser.add_argument('--cuda-graphs', action='store_true')
+    parser.add_argument('--resident', action='store_true')
     parser.add_argument('--batch', type=positive, default=1024)
     parser.add_argument('--bucket', action='store_true')
     parser.add_argument('--headless', action='store_true')

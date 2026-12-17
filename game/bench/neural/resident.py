@@ -1,0 +1,110 @@
+"""Store a frozen PPO rollout once, gather padded recurrent blocks on device.
+
+The board and action tables are ragged. Row 0 in each is reserved for
+padding. Target labels are a separate buffer, never a policy input.
+"""
+import numpy as np
+import torch
+
+from model import STATE
+
+
+class Resident:
+    def __init__(self, sequences, spec, length, device):
+        if not sequences or length < 1 or len({id(s) for s in sequences}) != len(sequences):
+            raise ValueError('Expected distinct seat trajectories and a positive block length')
+        self.device, self.length = torch.device(device), length
+        self.sequences = sequences
+        self.index = {}
+        self.shapes = []
+        width_b, width_a = (spec['dimensions'][k] for k in ('board', 'actions'))
+        size = sum(len(seq.rows) for seq in sequences)
+        blocks = sum((len(s.rows)+length-1)//length for s in sequences)
+        indices = np.empty((blocks, length), dtype=np.int64)
+        info = np.empty((size, 6), dtype=np.int64)
+        targets = np.empty((size, 4), dtype=np.float32)
+        states = np.empty((size+1, STATE), dtype=np.int16)
+        states[-1] = 0
+        boards, actions, labels, hidden = [], [], [], []
+        b_offset = a_offset = 1
+        pos = 0
+        for seq in sequences:
+            n = len(seq.rows)
+            if not n or seq.behavior is None or len(seq.behavior) != n or seq.returns is None or seq.advantages is None:
+                raise ValueError('Compute complete-game PPO credit before staging a rollout')
+            for start in range(0, n, length):
+                key = (id(seq), start)
+                block = len(self.index)
+                self.index[key] = block
+                stop = min(n, start+length)
+                indices[block] = np.minimum(np.arange(start, start+length), stop-1) + pos
+                hidden.append(seq.behavior[start][2])
+                max_b = max_a = 0
+                labeled = False
+                for j in range(start, stop):
+                    row = seq.rows[j]
+                    b, a, answer = map(int, row[:3])
+                    m = 4 + STATE + b*width_b
+                    if b < 1 or not 0 <= answer < a or len(row) != m + a*width_a + b:
+                        raise ValueError('Incompatible PPO row or action index')
+                    states[pos+j] = row[4:4+STATE]
+                    boards.append(row[4+STATE:m])
+                    actions.append(row[m:m+a*width_a])
+                    labels.append(row[-b:])
+                    # Following state crosses a block boundary but never a seat.
+                    after = pos+j+1 if j+1 < n else size
+                    info[pos+j] = (b_offset, b, a_offset, a, answer, after)
+                    b_offset += b
+                    a_offset += a
+                    max_b, max_a = max(max_b, b), max(max_a, a)
+                    labeled = labeled or row[-b:].max() >= 0
+                self.shapes.append((max_b, max_a, labeled, stop-start))
+            dst = targets[pos:pos+n]
+            dst[:, 0], dst[:, 1] = seq.returns, 1.
+            dst[:, 2], dst[:, 3] = [item[0] for item in seq.behavior], seq.advantages
+            pos += n
+        def transfer(arr):
+            return torch.from_numpy(arr).to(self.device)
+        def table(parts, width, pad=0):
+            data = np.concatenate([np.full(width, pad, dtype=np.int16), *parts])
+            return transfer(data.reshape(-1, width))
+        self.board = table(boards, width_b)
+        self.actions = table(actions, width_a)
+        self.labels = table(labels, 1, -1).flatten()
+        self.info, self.targets, self.states = map(transfer, (info, targets, states))
+        self.rows = transfer(indices)
+        self.hidden = transfer(np.stack(hidden))
+        self.bpos = torch.arange(max(s[0] for s in self.shapes), device=self.device)
+        self.apos = torch.arange(max(s[1] for s in self.shapes), device=self.device)
+        self.valid = transfer((np.arange(length) < np.array([s[3] for s in self.shapes])[:, None]))
+
+    def gather(self, blocks, length, beliefs):
+        if length != self.length:
+            raise ValueError('Changed PPO block length')
+        ids = [self.index[id(s), start] for s, start in blocks]
+        b, a, labeled, _ = map(max, zip(*(self.shapes[i] for i in ids)))
+        ix = torch.as_tensor(ids, device=self.device)
+        rows = self.rows.index_select(0, ix).flatten()
+        valid = self.valid.index_select(0, ix).flatten()
+        hidden = self.hidden.index_select(0, ix)
+        meta = self.info.index_select(0, rows)
+        first, nb, offset, na, answer, after = meta.unbind(1)
+        def addresses(begin, counts, cols):
+            return ((begin[:, None] + cols) * (cols < counts[:, None])).flatten()
+        bi = addresses(first, nb, self.bpos[:b])
+        ai = addresses(offset, na, self.apos[:a])
+        n = len(blocks)*length
+        # Use the same strides as batch_rows, including padding at the end
+        # of the last partial block, to preserve kernel choice and numerics.
+        state = self.states.index_select(0, rows)
+        board = self.board.index_select(0, bi).reshape(n, -1)
+        actions = self.actions.index_select(0, ai).reshape(n, -1)
+        buf = torch.cat((state, board, actions), dim=1).int()
+        middle = STATE + board.size(1)
+        inputs = buf[:, :STATE], buf[:, STATE:middle].view(n, b, -1), buf[:, middle:].view(n, a, -1)
+        targets = self.targets.index_select(0, rows) * valid[:, None]
+        following = self.states.index_select(0, after)
+        valid_effects = valid & (after < self.states.size(0)-1)
+        labels = (self.labels.index_select(0, bi).view(n, b).float().masked_fill(~valid[:, None], -1)
+                  if beliefs and labeled else None)
+        return inputs, hidden, targets, answer.contiguous(), following, valid_effects, labels
