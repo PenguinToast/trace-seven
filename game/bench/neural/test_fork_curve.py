@@ -1,0 +1,172 @@
+"""Single-lane interventions must keep the starting panel and matched deals."""
+import hashlib
+import json
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from controls import control_checksum
+from fork_curve import compare, initial_panel, read
+from panel import digest
+from scale import arguments, LANES, schedule
+from scorecard import evaluate, FINAL
+from test_scorecard import fixtures
+
+
+def write(path, value):
+    path.write_text(json.dumps(value), encoding='utf8')
+
+
+class ScheduleTest(unittest.TestCase):
+    def test_default_flags_and_per_lane_treatments(self):
+        args = arguments(['out', '--imitation', 'seed', '--rival', 'frozen', '--deals', 'branch'])
+        self.assertEqual((args.lane, args.imitation_lr_scale, args.scratch_style), (None, 1., 0.))
+        self.assertIsNone(args.initial_panels)
+        self.assertIsNone(args.control_cache)
+        baseline = list(schedule(36864, 2048))
+        changed = list(schedule(36864, 2048, 2., 1.))
+        for step, fork in zip(baseline, changed, strict=True):
+            self.assertNotIn('past_style', step)
+            expected = dict(step)
+            if step['lane'] == 'imitation':
+                expected['lr'] *= 2
+            elif step['past']:
+                expected['past_style'] = 1.
+            self.assertEqual(fork, expected)
+        for lane in LANES:
+            single = list(schedule(36864, 2048, lane=lane))
+            self.assertEqual(single, [s for s in baseline if s['lane'] == lane])
+        for kwargs in [dict(imitation_lr_scale=x) for x in (0, -1, float('inf'), float('nan'))] + [
+                dict(scratch_style=-1), dict(scratch_style=float('nan')), dict(lane='unknown'),
+                dict(lane='imitation', scratch_style=1.), dict(lane='scratch', imitation_lr_scale=2.)]:
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                list(schedule(36864, 2048, **kwargs))
+
+
+class ForkTest(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base, self.fork = Path(tmp.name) / 'baseline', Path(tmp.name) / 'changed'
+        self.anchor = dict(games=16, parent='c'*64, models=dict(scratch='a'*64, imitation='b'*64),
+                           past=dict(scratch='e'*64, imitation='f'*64))
+        self.study(self.base, False)
+        self.study(self.fork, True)
+
+    def study(self, root, changed):
+        root.mkdir()
+        fixed = dict(anchor=self.anchor, source='d'*64, games=4, evaluation=4, training='study',
+                     imitation='7'*64, rival='3'*64, deterministic=True, temperature=.6, workers=2,
+                     parallel=4, groups=1, binary=True, headless=True)
+        if changed:
+            fixed.update(imitation_lr_scale=2., scratch_style=1.)
+        steps = [s for s in schedule(32, 8, 2. if changed else 1., float(changed)) if s['start'] >= 16]
+        write(root / 'experiment.json', dict(fixed=fixed, steps=steps))
+        for lane in LANES:
+            self.panel(root, fixed, lane, 16, self.anchor['models'][lane], changed)
+        for step in steps:
+            lane, end = step['lane'], step['end']
+            checkpoint = root / f'{lane}-{end:06d}.pt'
+            checkpoint.write_bytes(f'{lane}/{end}/{changed}'.encode())
+            assignments = [hashlib.sha256(f'{end}/{i}'.encode()).hexdigest() for i in (0, 1)]
+            sha = digest(checkpoint)
+            write(checkpoint.with_suffix('.json'), dict(step, scheduled=8, incomplete=0, assignments=assignments,
+                                                        sha256=sha))
+            if step['evaluate']:
+                self.panel(root, fixed, lane, end, sha, changed)
+
+    def panel(self, root, fixed, lane, end, checkpoint, changed):
+        name = f'{lane}-{end:06d}'
+        target = root / (name + '-panel-fake')
+        summary = dict(report=target.name, lane=lane, end=end)
+        if end == 16 and changed:
+            initial_panel(self.base, target, fixed, lane, checkpoint)
+            summary['initial_from'] = str(self.base)
+        else:
+            target.mkdir()
+            all_rows = []
+            for opponent in FINAL:
+                rows = list(fixtures(4, (opponent,)))
+                key = hashlib.sha256(opponent.encode()).hexdigest()
+                for i, r in enumerate(rows):
+                    r.update(deals='study-development', checkpoint=checkpoint, seed=17, selective=True,
+                             binary=True, workers=2, parallel=4, groups=1, deterministic=True,
+                             headless=True, split_controls=True, temperature=.6, control_key=key)
+                    r['outcome'].update(i=i, reason='points', steps=7)
+                    if 'net' in (r['corp'], r['runner']):
+                        success = changed and r['index'] < 2 and opponent != 'hard'
+                        r['outcome']['winner'] = 'corp' if (r['corp'] == 'net') == success else 'runner'
+                checksum = control_checksum(key, [r for r in rows if 'net' not in (r['corp'], r['runner'])])
+                for row in rows:
+                    row['control_reference'] = checksum
+                (target / (opponent + '.jsonl')).write_text(''.join(json.dumps(r) + '\n' for r in rows))
+                all_rows.extend(rows)
+            write(target / 'report.json', evaluate(all_rows, games=4, details=True))
+        write(root / (name + '-dev.json'), summary)
+
+    def test_both_interventions_or_one_lanes_paired_deal_intervals(self):
+        report = compare(self.base, self.fork)
+        self.assertEqual(set(report['lanes']), set(LANES))
+        for lane in LANES:
+            trial = compare(self.base, self.fork, lane)
+            self.assertEqual(trial['lanes'], {lane: report['lanes'][lane]})
+            rows = trial['lanes'][lane]['rows']
+            self.assertEqual(len(rows), 10)
+            for r in rows:
+                if r['group'] == 'transfer':
+                    self.assertEqual((r['games'], r['initial'], r['baseline'], r['fork']), (12, 0, 0, 6))
+                    self.assertEqual(r['delta'], .5)
+                    self.assertAlmostEqual(r['paired95'][0], .5 - 1.959964 / 12**.5, places=6)
+                if r['group'] == 'hard':
+                    self.assertEqual(r['delta'], 0.)
+                    self.assertIsNone(r['paired95'])
+        file = self.fork / 'experiment.json'
+        plan = read(file)
+        plan['fixed']['lane'] = 'imitation'
+        del plan['fixed']['scratch_style']
+        plan['steps'] = [s for s in plan['steps'] if s['lane'] == 'imitation']
+        write(file, plan)
+        self.assertEqual(list(compare(self.base, self.fork)['lanes']), ['imitation'])
+
+    def test_disallow_unmatched_anchors_wrong_settings_and_edited_initial_results(self):
+        fixed = read(self.fork / 'experiment.json')['fixed']
+        for change in [dict(source='9'*64), dict(workers=3), dict(temperature=.4),
+                       dict(anchor={**self.anchor, 'parent': '0'*64})]:
+            with self.assertRaisesRegex(ValueError, 'same anchor'):
+                initial_panel(self.base, self.fork / 'bad', dict(fixed, **change), 'scratch', 'a'*64)
+        with self.assertRaisesRegex(ValueError, 'same anchor'):
+            initial_panel(self.base, self.fork / 'bad', fixed, 'scratch', 'b'*64)
+        path = self.fork / 'scratch-000016-panel-fake' / 'hard.jsonl'
+        rows = [json.loads(l) for l in path.read_text().splitlines()]
+        rows[-1]['outcome']['steps'] += 1
+        path.write_text(''.join(json.dumps(r) + '\n' for r in rows))
+        with self.assertRaisesRegex(ValueError, 'Initial evaluation'):
+            compare(self.base, self.fork)
+
+    def test_reject_stale_intermediate_block_or_partial_assignment(self):
+        path = self.fork / 'imitation-000024.json'
+        old = read(path)
+        for change in [dict(assignments=list(reversed(old['assignments']))), dict(sha256='8'*64),
+                       dict(incomplete=1), dict(lr=old['lr']/2), dict(assignments=old['assignments'][:1])]:
+            write(path, dict(old, **change))
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                compare(self.base, self.fork)
+
+    def test_reject_candidate_reuse_and_changed_controls(self):
+        path = self.fork / 'scratch-000032-panel-fake' / 'past.jsonl'
+        rows = [json.loads(l) for l in path.read_text().splitlines()]
+        rows[0]['outcome']['steps'] += 1
+        path.write_text(''.join(json.dumps(r) + '\n' for r in rows))
+        with self.assertRaisesRegex(ValueError, 'control|Control'):
+            compare(self.base, self.fork)
+        for opponent in FINAL:
+            source = self.fork / 'scratch-000016-panel-fake' / (opponent + '.jsonl')
+            (path.parent / source.name).write_bytes(source.read_bytes())
+        with self.assertRaisesRegex(ValueError, 'checkpoint'):
+            compare(self.base, self.fork)
+
+
+if __name__ == '__main__':
+    unittest.main()
