@@ -8,8 +8,8 @@ mod events;
 pub(crate) mod expend;
 mod operations;
 pub(crate) use events::{
-    after_cost, after_run_mode, after_scrounge, before_breach, sabotage_options, sabotage_trash,
-    success_prompt,
+    after_cost, after_price, after_run_mode, after_scrounge, before_breach, sabotage_options,
+    sabotage_trash, success_prompt,
 };
 pub(crate) use operations::contest::{operation_options, play_operation};
 pub(crate) use operations::{after_corp_install, after_operation_damage, after_operation_tag};
@@ -45,8 +45,6 @@ pub(crate) struct Pending {
     first_mode: Option<&'static str>,
     selected: Vec<usize>,
     heap_start: usize,
-    trash_triggers: u8,
-    trash_choice: Option<usize>,
     pub(crate) credits: i16,
     pub(crate) power: u8,
     pub(crate) pending_fire: bool,
@@ -118,6 +116,11 @@ pub(crate) fn focus(g: &Game) -> serde_json::Value {
     }
     use serde_json::json;
     let name = card(g.resolving.or(g.delayed.groove).unwrap()).id.as_str();
+    // Even a mandatory skip names the event. The event-specific prompt
+    // (for instance sabotage after a successful run) has not opened yet.
+    if g.effect.event_toll.is_some() {
+        return json!({"id":name});
+    }
     match name {
         "scapenet" | "hyoubu_precog_manifold" | "mitosis" => json!(null),
         "kakurenbo" if g.effect.mode == Some("trash") => json!({"id":name}),
@@ -140,10 +143,6 @@ pub(crate) fn focus(g: &Game) -> serde_json::Value {
         "corporate_hospitality" | "rigging_up" | "scrounge" => json!(null),
         "katorga_breakout" if g.run.is_some() => json!(null),
         "lie_low" if g.effect.mode.is_some() => json!(null),
-        "the_price" if g.effect.trash_triggers != 0 => g
-            .effect
-            .trash_choice
-            .map_or(json!(null), |i| json!({"id":card(g.discard[1][i]).id})),
         "bahia_bands" | "privileged_access" if g.effect.mode.is_some() => json!(null),
         "mindscaping" if g.effect.mode.is_some() => json!(null),
         "business_as_usual" if matches!(g.effect.mode, Some("advance" | "remove-virus")) => {
@@ -222,9 +221,7 @@ fn pay_event(g: &mut Game, id: CardId, contribution: Option<i16>) -> Result<(), 
         return Ok(());
     }
     crate::rig::played(g, id)?;
-    if matches!(c.id.as_str(), "transfer_of_wealth" | "tailgate")
-        && g.credits[1] < crate::identity::run_cost(g, "hq")
-    {
+    if matches!(c.id.as_str(), "transfer_of_wealth" | "tailgate") && !can_pay_run(g, "hq") {
         // The event was paid and played, even when the run itself is denied.
         g.effect.event_toll = Some("hq");
         return Ok(());
@@ -350,6 +347,11 @@ pub fn finish(g: &mut Game) {
     }
 }
 
+fn can_pay_run(g: &Game, server: &str) -> bool {
+    g.credits[1] >= crate::identity::run_cost(g, server)
+        && g.clicks[1] >= crate::servers::roots::run_clicks(g, server)
+}
+
 pub fn options(g: &Game, out: &mut Vec<Action>) {
     if g.effect.payment.is_some() {
         return operations::options(g, "ip_enforcement", out);
@@ -363,7 +365,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
         return;
     }
     if let Some(server) = g.effect.event_toll {
-        if g.credits[1] < crate::identity::run_cost(g, server) {
+        if !can_pay_run(g, server) {
             out.push(Action {
                 kind: "choice",
                 ..Default::default()
@@ -552,7 +554,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return pay_event(g, g.resolving.ok_or("Missing event")?, a.contribution);
     }
     if let Some(server) = g.effect.event_toll.take() {
-        if g.credits[1] < crate::identity::run_cost(g, server) {
+        if !can_pay_run(g, server) {
             if a.answer.is_some() {
                 return Err("Unaffordable run must be skipped");
             }

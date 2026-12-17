@@ -20,6 +20,10 @@ struct Report {
     truncated: usize,
     steps: usize,
     prefix_steps: usize,
+    // Separate registration from plays, rezzes and activations. Count the
+    // oracle denominator even beyond the end of the supported prefix.
+    registered_games: BTreeMap<String, usize>,
+    card_actions: BTreeMap<String, BTreeMap<&'static str, Activity>>,
     checked_states: usize,
     checked_menus: usize,
     checked_samples: usize,
@@ -41,6 +45,12 @@ struct Report {
     first_unsupported: Option<Value>,
 }
 
+#[derive(Default, Serialize)]
+struct Activity {
+    oracle: usize,
+    matched: usize,
+}
+
 #[derive(Serialize)]
 struct Failure {
     game: usize,
@@ -50,6 +60,49 @@ struct Failure {
 }
 
 impl Report {
+    fn record_lists(&mut self, header: &Value) {
+        for seat in ["corp", "runner"] {
+            let list = &header[seat];
+            if let Some(id) = list["identity"].as_str() {
+                *self.registered_games.entry(id.to_owned()).or_default() += 1;
+            }
+            if let Some(cards) = list["cards"].as_object() {
+                for id in cards.keys() {
+                    *self.registered_games.entry(id.clone()).or_default() += 1;
+                }
+            }
+        }
+    }
+
+    fn record_choice(&mut self, choice: &Value) -> Option<(String, &'static str)> {
+        let kind = match choice["kind"].as_str()? {
+            "play" => "play",
+            "rez" => "rez",
+            "ability" | "runner-ability" | "dynamic-ability" => "ability",
+            _ => return None,
+        };
+        let id = choice["id"].as_str()?.to_owned();
+        self.card_actions
+            .entry(id.clone())
+            .or_default()
+            .entry(kind)
+            .or_default()
+            .oracle += 1;
+        Some((id, kind))
+    }
+
+    fn matched_transition(&mut self, choice: Option<(String, &'static str)>) {
+        self.prefix_steps += 1;
+        if let Some((id, kind)) = choice {
+            self.card_actions
+                .get_mut(&id)
+                .unwrap()
+                .get_mut(kind)
+                .unwrap()
+                .matched += 1;
+        }
+    }
+
     fn unsupported(&mut self, seed: &str, step: usize, reason: &str, action: &Value) {
         self.unsupported += 1;
         *self
@@ -212,6 +265,9 @@ impl Checks<'_> {
             if g.phase == Phase::RigChoice {
                 focus = crate::rig::focus(g);
             }
+            if let Some((slot, _)) = g.rig.carnivore {
+                focus = crate::rig::credits::installed_focus(g, slot);
+            }
             if g.phase == Phase::Toll {
                 let site = g.run.as_ref().unwrap().server;
                 let p = g
@@ -241,9 +297,9 @@ impl Checks<'_> {
             if g.phase == Phase::Agenda {
                 focus = crate::corp::agendas::focus(g);
                 if let Some(r) = &g.run
-                    && (r.server != "rd" || r.root)
+                    && (r.access_server() != "rd" || r.root)
                 {
-                    accessing = json!({"id":print(g.servers.agenda_id().unwrap()),"from":r.server,"index":r.index});
+                    accessing = json!({"id":print(g.servers.agenda_id().unwrap()),"from":r.access_server(),"index":r.index});
                     if r.flagship.is_none() {
                         accessing["total"] = json!(r.total);
                     }
@@ -282,7 +338,7 @@ impl Checks<'_> {
             check("clicks", json!(g.clicks[i]));
             check("points", json!(g.points[i]));
             check("goal", json!(g.goals[i]));
-            check("handSize", json!(g.hand_limit(side)));
+            check("handSize", json!(g.hand_size(side)));
             check("tags", json!(if side.is_corp() { 0 } else { g.tags }));
             check("badPub", json!(if side.is_corp() { g.bad_pub } else { 0 }));
             check("scored", names(&g.scored[i]));
@@ -417,7 +473,7 @@ impl Checks<'_> {
                 "answer":action.answer,
                 "trigger":action.trigger,
                 "mode":action.contribution.map_or_else(||json!(action.mode),|n|json!(n)),
-                "pickPurpose":if action.archives.is_some() && action.purpose.is_none() && action.dynamic!=Some("discard-action"){Some("access")}else if game.phase==Phase::Discard {Some("discard")}else{action.purpose}
+                "pickPurpose":if action.archives.is_some() && action.purpose.is_none() && game.phase == Phase::SelectAccess {Some("access")}else if game.phase==Phase::Discard {Some("discard")}else{action.purpose}
             });
             for (key, value) in actual.as_object().unwrap() {
                 if expected[key] != *value {
@@ -638,6 +694,7 @@ impl Checks<'_> {
 
 struct Replay {
     game: Game,
+    pending_choice: Option<(String, &'static str)>,
     actions: Vec<Action>,
     tensors: Option<TensorReplay>,
     // Independently replay the known random calls for the supported rules.
@@ -660,6 +717,7 @@ impl Replay {
         Ok(Self {
             game,
             actions: Vec::new(),
+            pending_choice: None,
             stream: Chance::new(seed),
             domains: (2..=corp.copies.len())
                 .rev()
@@ -714,7 +772,7 @@ impl Replay {
         }
         if !check.failed && check.step > 0 {
             // Count a transition only after observing its successor state.
-            check.report.prefix_steps += 1;
+            check.report.matched_transition(self.pending_choice.take());
         }
         if let Some(menu) = menu.filter(|_| g.winner.is_none()) {
             g.actions(&mut self.actions);
@@ -763,6 +821,7 @@ pub fn verify<R: BufRead>(input: R) -> Result<Value, String> {
                 *report.tensor_profiles.entry(name).or_default() += 1;
             }
             report.games += 1;
+            report.record_lists(&row);
             let replay = match Replay::new(seed, &row, profile) {
                 Ok(replay) => Some(replay),
                 Err(reason) => {
@@ -796,6 +855,7 @@ pub fn verify<R: BufRead>(input: R) -> Result<Value, String> {
                     .ok_or_else(|| error("illegal oracle choice"))?
                     as usize;
                 check.report.steps += 1;
+                let activity = check.report.record_choice(&menu[choice]);
                 let expected = tensor_words(&row, tensors, menu.len()).map_err(error)?;
                 if let Some(game) = replay {
                     game.check(&row, &mut check, Some(menu));
@@ -806,6 +866,7 @@ pub fn verify<R: BufRead>(input: R) -> Result<Value, String> {
                         if let (Some(t), Some(words)) = (&mut game.tensors, expected) {
                             t.check(&game.game, &game.actions, choice, &words, &mut check);
                         }
+                        game.pending_choice = activity;
                         if let Err(reason) = game.apply(choice) {
                             check.rejected(reason, &menu[choice]);
                             *replay = None;
@@ -847,6 +908,29 @@ pub fn verify<R: BufRead>(input: R) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn registered_copies_and_unreached_actions_do_not_inflate_print_coverage() {
+        let mut report = Report::default();
+        report.record_lists(&json!({"runner":{"identity":"r","cards":{"same":3}}}));
+        let play = json!({"kind":"play","id":"same"});
+        let first = report.record_choice(&play);
+        report.matched_transition(first);
+        // The next play stops. The remaining actions still count toward the denominator.
+        report.record_choice(&play);
+        report.record_choice(&play);
+        report.record_choice(&json!({"kind":"runner-ability","id":"same"}));
+        assert!(
+            report
+                .record_choice(&json!({"kind":"select","id":"same"}))
+                .is_none()
+        );
+        assert_eq!(report.registered_games["same"], 1);
+        assert_eq!(report.registered_games["r"], 1);
+        assert_eq!(report.card_actions["same"]["play"].oracle, 3);
+        assert_eq!(report.card_actions["same"]["play"].matched, 1);
+        assert_eq!(report.card_actions["same"]["ability"].matched, 0);
+    }
 
     #[test]
     fn only_known_or_historical_tensor_headers_can_start_a_replay() {

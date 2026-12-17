@@ -57,7 +57,7 @@ fn initiate(g: &mut Game, server: &'static str) -> Result<(), &'static str> {
     )
 }
 
-fn finish(g: &mut Game, gain: i16, draw: usize) -> Result<(), &'static str> {
+pub(crate) fn finish(g: &mut Game, gain: i16, draw: usize) -> Result<(), &'static str> {
     g.credits[RUNNER] += gain;
     if super::draw::interrupt(g, draw, super::draw::Resume::Event)? {
         return Ok(());
@@ -153,18 +153,13 @@ pub(super) fn resolve(g: &mut Game, id: CardId, a: Action) -> Result<(), &'stati
         };
     }
     let i = a.hand.ok_or("Expected grip position")?;
-    if matches!(
-        card(g.deal.runner.hand[i]).id.as_str(),
-        "steelskin_scarring" | "strike_fund"
-    ) {
-        return Err("Unsupported Moshing self-trash trigger");
-    }
     // Hold the chosen positions until all three selections have been made.
     let picked = &mut g.rig.grip_trash;
     picked.push(i);
     if picked.len() < 3 {
         return Ok(());
     }
+    let start = g.discard[RUNNER].len();
     for &i in picked.iter() {
         g.discard[RUNNER].push(g.deal.runner.hand[i]);
     }
@@ -173,6 +168,13 @@ pub(super) fn resolve(g: &mut Game, id: CardId, a: Action) -> Result<(), &'stati
         g.deal.runner.hand.remove(i);
     }
     picked.clear();
+    if crate::encounter::reactions::grip_trash(g, start, crate::encounter::Resume::Moshing)? {
+        return Ok(());
+    }
+    after_moshing(g)
+}
+
+pub(crate) fn after_moshing(g: &mut Game) -> Result<(), &'static str> {
     finish(g, 3, 3)
 }
 
@@ -199,7 +201,21 @@ mod tests {
         play(&mut g, "play");
         let mut rows = vec![];
         g.actions(&mut rows);
-        assert!(g.apply(rows[0]).is_err());
+        let mut payout = g.clone();
+        for &i in &[0, 2, 3] {
+            payout.apply(rows[i]).unwrap();
+        }
+        assert_eq!(payout.phase, Phase::Damage);
+        assert_eq!(payout.credits[RUNNER], 6);
+        let mut reactions = vec![];
+        payout.actions(&mut reactions);
+        let yes = reactions
+            .into_iter()
+            .find(|a| a.answer == Some(true))
+            .unwrap();
+        payout.apply(yes).unwrap();
+        assert_eq!(payout.credits[RUNNER], 11);
+        assert_eq!(payout.phase, Phase::Response);
         g.apply(rows[2]).unwrap();
         assert!(g.apply(rows[2]).is_err());
         g.apply(rows[1]).unwrap();

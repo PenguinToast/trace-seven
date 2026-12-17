@@ -121,15 +121,37 @@ pub(crate) fn matches(ice: CardId, target: &str) -> bool {
     target == "all" || subtype(ice, target)
 }
 
+// Manual choice order in gameplayMessages.ts. Re-selecting a present
+// subtype is legal. Multiple copies accumulate until the encounter ends.
+pub(crate) const ICE_TYPES: [&str; 11] = [
+    "barrier",
+    "code gate",
+    "sentry",
+    "bioroid",
+    "ap",
+    "destroyer",
+    "observer",
+    "harmonic",
+    "mythic",
+    "trap",
+    "tracer",
+];
+
 pub(crate) fn ice_type(g: &Game, ice: CardId, target: &str) -> bool {
     matches(ice, target)
-        || (matches!(target, "sentry" | "barrier" | "code gate")
-            && g.run
-                .as_ref()
-                .and_then(|r| r.encounter.as_ref())
-                .is_some_and(|e| {
-                    e.ice == ice && super::hosts::attached(g, e.site, "chromatophores")
-                }))
+        || g.run
+            .as_ref()
+            .and_then(|r| r.encounter.as_ref())
+            .is_some_and(|e| {
+                e.ice == ice
+                    && ((matches!(target, "sentry" | "barrier" | "code gate")
+                        && super::hosts::attached(g, e.site, "chromatophores"))
+                        || (e.gained_types != 0
+                            && ICE_TYPES
+                                .iter()
+                                .position(|&name| name == target)
+                                .is_some_and(|i| e.gained_types & (1 << i) != 0)))
+            })
 }
 
 /// A free alternative doesn't replace the paid manual batch. Penrose can

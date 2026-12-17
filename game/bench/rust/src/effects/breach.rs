@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Source {
     Mercury,
+    Extra(usize),
     Cupellation(usize),
     Power { slot: usize, limit: u16 },
 }
@@ -14,7 +15,7 @@ impl Source {
     fn slot(self) -> Option<usize> {
         match self {
             Self::Mercury => None,
-            Self::Cupellation(i) | Self::Power { slot: i, .. } => Some(i),
+            Self::Extra(i) | Self::Cupellation(i) | Self::Power { slot: i, .. } => Some(i),
         }
     }
 }
@@ -33,12 +34,19 @@ impl Queue {
 
 pub(crate) fn begin(g: &mut Game) -> Result<(), &'static str> {
     let mercury = crate::identity::before_breach(g);
-    let server = g.run.as_ref().unwrap().server;
+    let run = g.run.as_ref().unwrap();
+    let server = run.access_server();
     if matches!(server, "hq" | "rd") {
         for (slot, p) in g.rig.pieces.iter().enumerate() {
             // Replacements never enter this queue. Multiple copies may be
             // ordered independently, and each spends only its own power.
             let source = match (card(p.id).id.as_str(), server) {
+                ("manuel_lattes_de_moura", _) if g.tags > 0 => Source::Extra(slot),
+                ("eru_ayase_pessoa", "rd")
+                    if run.server == "archives" && g.points.iter().any(|&n| n >= 3) =>
+                {
+                    Source::Extra(slot)
+                }
                 ("cupellation", "hq") => Source::Cupellation(slot),
                 ("devadatta_drone", "rd") if p.power.unwrap_or(0) > 0 => {
                     Source::Power { slot, limit: 1 }
@@ -79,6 +87,10 @@ fn next(g: &mut Game, mut selected: Option<Source>) -> Result<(), &'static str> 
                 _ => return Ok(()),
             }
         };
+        if let Source::Extra(_) = source {
+            g.run.as_mut().unwrap().central += 1;
+            continue;
+        }
         if let Source::Power { slot, .. } = source
             && g.rig.pieces[slot].power.unwrap_or(0) == 0
         {
@@ -104,7 +116,7 @@ pub(super) fn focus(g: &Game) -> Value {
     match g.effect.breach.asking {
         None => Value::Null,
         Some(Source::Mercury) => json!({"id":card(g.identities[1]).id}),
-        Some(Source::Cupellation(i) | Source::Power { slot: i, .. }) => {
+        Some(Source::Extra(i) | Source::Cupellation(i) | Source::Power { slot: i, .. }) => {
             g.rig.projection()[i].clone()
         }
     }
@@ -158,12 +170,16 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             g.run.as_mut().unwrap().central += usize::from(n);
         } else if a.answer.ok_or("Missing breach decision")? {
             match s {
-                Source::Power { .. } => unreachable!(),
+                Source::Power { .. } | Source::Extra(_) => unreachable!(),
                 Source::Mercury => crate::identity::mercury_bonus(g)?,
                 Source::Cupellation(i) => {
                     for p in &mut q.pending {
                         match p {
-                            Source::Cupellation(k) | Source::Power { slot: k, .. } if *k > i => {
+                            Source::Extra(k)
+                            | Source::Cupellation(k)
+                            | Source::Power { slot: k, .. }
+                                if *k > i =>
+                            {
                                 *k -= 1
                             }
                             _ => {}

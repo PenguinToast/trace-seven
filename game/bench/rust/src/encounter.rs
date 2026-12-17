@@ -20,6 +20,8 @@ pub struct Encounter {
     pub fired: u8,
     pub printed_limit: Option<u8>,
     pub boosts: Vec<i16>,
+    pub(crate) gained_types: u16,
+    pub(crate) non_killer: bool,
     pub reduction: i16,
     pub(crate) bonus: i16,
     pending: Pending,
@@ -40,6 +42,14 @@ enum Pending {
     Drain,
     Boto,
     Recover,
+    RemoveHeap,
+    Lethe,
+    LetheDestination(usize),
+    Arrange {
+        order: [usize; 4],
+        used: usize,
+    },
+    TrashSupport,
     Draw,
     InspectTop,
     ReturnToDeck,
@@ -187,6 +197,8 @@ pub fn start(g: &mut Game, site: Site) -> Result<(), &'static str> {
             || name == "akhet" && p.advancement >= 3)
             .then_some(1),
         boosts: Vec::new(),
+        gained_types: 0,
+        non_killer: false,
         reduction: 0,
         bonus: g.run.as_ref().unwrap().strength_bonus(p.instance)
             + server.rime_bonus()
@@ -323,7 +335,7 @@ fn subtype(id: CardId, name: &str) -> bool {
 
 fn program_target(g: &Game, id: CardId) -> bool {
     card(id).kind == Kind::Program
-        && (card(current(g).ice).id != "hagen"
+        && (!matches!(card(current(g).ice).id.as_str(), "hagen" | "hammer")
             || !["fracter", "killer", "decoder"]
                 .iter()
                 .any(|s| subtype(id, s)))
@@ -359,6 +371,11 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                 | Pending::Advance
                 | Pending::Drain
                 | Pending::Recover
+                | Pending::RemoveHeap
+                | Pending::Lethe
+                | Pending::LetheDestination(_)
+                | Pending::Arrange { .. }
+                | Pending::TrashSupport
                 | Pending::Boto
                 | Pending::TrashAny
                 | Pending::Bounce
@@ -460,13 +477,24 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
         ..Action::default()
     };
     match current(g).pending {
-        Pending::TrashAny | Pending::Bounce => {
-            out.extend(g.rig.pieces.iter().enumerate().map(|(i, p)| Action {
-                rig: Some(i),
-                id: Some(p.id),
-                purpose: matches!(current(g).pending, Pending::TrashAny).then_some("trash"),
-                ..pick
-            }));
+        Pending::TrashAny | Pending::Bounce | Pending::TrashSupport => {
+            let support = matches!(current(g).pending, Pending::TrashSupport);
+            out.extend(
+                g.rig
+                    .pieces
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, p)| {
+                        !support || matches!(card(p.id).kind, Kind::Hardware | Kind::Resource)
+                    })
+                    .map(|(i, p)| Action {
+                        rig: Some(i),
+                        id: Some(p.id),
+                        purpose: (!matches!(current(g).pending, Pending::Bounce))
+                            .then_some("trash"),
+                        ..pick
+                    }),
+            );
             return;
         }
         Pending::Drain => {
@@ -478,8 +506,39 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
             }));
             return;
         }
-        Pending::Recover => {
-            pick.purpose = Some("recover");
+        Pending::Arrange { order, used } => {
+            let start = out.len();
+            for (i, &id) in g.deal.corp.deck.iter().take(4).enumerate() {
+                if !order[..used].contains(&i) {
+                    out.push(Action {
+                        id: Some(id),
+                        purpose: Some("order"),
+                        deck_position: Some(i + 1),
+                        ..pick
+                    });
+                }
+            }
+            out[start..].sort_by_key(|a| a.id);
+            return;
+        }
+        Pending::RemoveHeap => {
+            out.extend(g.discard[1].iter().enumerate().map(|(i, &id)| Action {
+                heap: Some(i),
+                id: Some(id),
+                ..pick
+            }));
+            return;
+        }
+        Pending::LetheDestination(_) => {
+            out.extend([true, false].map(|top| Action {
+                kind: "choice",
+                first_option: Some(top),
+                ..Default::default()
+            }));
+            return;
+        }
+        Pending::Recover | Pending::Lethe => {
+            pick.purpose = matches!(current(g).pending, Pending::Recover).then_some("recover");
             for (i, &id) in g.discard[0].iter().enumerate() {
                 out.push(Action {
                     archives: Some(i),
@@ -617,7 +676,44 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 crate::rig::credits::corp_loss(g, 3);
             }
         }
-        Pending::TrashAny => crate::rig::trash_source(g, a.rig.unwrap()),
+        Pending::TrashAny | Pending::TrashSupport => crate::rig::trash_source(g, a.rig.unwrap()),
+        Pending::Arrange { mut order, used } => {
+            // Preserve the actual positions (including duplicates) until the
+            // last pair is ordered, then move the prefix as one operation.
+            let n = g.deal.corp.deck.len().min(4);
+            order[used] = a.deck_position.unwrap() - 1;
+            if used + 2 < n {
+                return ask(
+                    g,
+                    Pending::Arrange {
+                        order,
+                        used: used + 1,
+                    },
+                );
+            }
+            order[n - 1] = (0..n).find(|k| !order[..n - 1].contains(k)).unwrap();
+            let top = order.map(|slot| g.deal.corp.deck[slot]);
+            g.deal.corp.deck[..n].copy_from_slice(&top[..n]);
+        }
+        Pending::RemoveHeap => {
+            let id = crate::rig::remove_heap(g, a.heap.unwrap());
+            g.servers.removed.push(id);
+        }
+        Pending::Lethe => {
+            if let Some(i) = a.archives {
+                return ask(g, Pending::LetheDestination(i));
+            }
+        }
+        Pending::LetheDestination(i) => {
+            g.archives_public.remove(i);
+            let id = g.discard[0].remove(i);
+            let pos = if a.first_option.unwrap() {
+                0
+            } else {
+                g.deal.corp.deck.len()
+            };
+            g.deal.corp.deck.insert(pos, id);
+        }
         Pending::Bounce => crate::rig::hosts::return_to_grip(g, a.rig.unwrap())?,
         Pending::InspectTop => {
             if a.answer == Some(true) {
@@ -780,10 +876,14 @@ pub(crate) fn outer_install(g: &mut Game, server: &str, trash: &[usize]) {
 pub(crate) fn replace(g: &mut Game, a: Action) -> Result<(), &'static str> {
     crate::servers::replace(g, a)?;
     match g.phase {
-        Phase::Replace => return Ok(()),
+        Phase::Replace | Phase::RootChoice => return Ok(()),
         Phase::Response => {}
         _ => return Err("Unsupported nested encounter install reaction"),
     }
+    resume_install(g)
+}
+
+pub(crate) fn resume_install(g: &mut Game) -> Result<(), &'static str> {
     g.side = Side::Runner;
     if g.run.as_ref().unwrap().encounter.is_none() {
         complete_fire(g);
@@ -803,6 +903,10 @@ pub(crate) fn complete_fire(g: &mut Game) {
     if std::mem::take(&mut g.effect.pending_fire) {
         g.effect.power += 1;
     }
+}
+
+fn diviner_ends(g: &Game) -> bool {
+    card(*g.discard[1].last().unwrap()).cost.unwrap_or(0) % 2 != 0
 }
 
 fn resolve(g: &mut Game) -> Result<(), &'static str> {
@@ -863,7 +967,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 );
                 current_mut(g).bonus += 1;
             }
-            ("hagen", 0) | ("stavka", _) => {
+            ("hagen", 0) | ("stavka", _) | ("hammer", 2) => {
                 if g.rig.pieces.iter().any(|q| program_target(g, q.id)) {
                     return ask(g, Pending::TrashProgram);
                 }
@@ -908,7 +1012,54 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     take(g, 1, true, Side::Corp, Resume::Fired)?;
                 }
             }
-            ("unsmiling_tsarevna" | "jaguarundi", 0) => {
+            ("hammer", 1) => {
+                if g.rig.has_kind(Kind::Resource) || g.rig.has_kind(Kind::Hardware) {
+                    return ask(g, Pending::TrashSupport);
+                }
+            }
+            ("valentao", 0) => g.credits[0] += 2,
+            ("knowledge_seeker", 0) => {
+                let site = current(g).site;
+                *g.servers
+                    .get_mut(site)
+                    .unwrap()
+                    .extra
+                    .virus
+                    .get_or_insert(0) += 1;
+            }
+            ("knowledge_seeker", 1) => {
+                if g.deal.corp.deck.len() > 1 {
+                    return ask(
+                        g,
+                        Pending::Arrange {
+                            order: [0; 4],
+                            used: 0,
+                        },
+                    );
+                }
+            }
+            ("knowledge_seeker", 2) => end = true,
+            ("valentao", 1) => crate::rig::credits::corp_loss(g, 2),
+            ("valentao", 2) => end = g.credits[0] > g.credits[1],
+            ("lethe", 0) => {
+                if !g.discard[0].is_empty() {
+                    return ask(g, Pending::Lethe);
+                }
+            }
+            ("lethe", 1) => {
+                if !g.rig.pieces.is_empty() {
+                    return ask(g, Pending::Bounce);
+                }
+            }
+            ("colossus", _) if g.servers.get(current(g).site).unwrap().advancement >= 3 => {
+                return Err("Unsupported advanced Colossus subroutine");
+            }
+            ("colossus", 1) => {
+                if g.rig.has_kind(Kind::Program) {
+                    return ask(g, Pending::TrashProgram);
+                }
+            }
+            ("unsmiling_tsarevna" | "jaguarundi" | "hammer" | "colossus", 0) => {
                 if crate::identity::take_tag(g)? {
                     return Ok(());
                 }
@@ -927,18 +1078,24 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return ask(g, Pending::Boto);
                 }
             }
-            ("ansel_1_0", 0) => {
+            ("ansel_1_0" | "ansel_2_0", 0) => {
                 if !g.rig.pieces.is_empty() {
                     return ask(g, Pending::TrashAny);
                 }
             }
             ("ansel_1_0", 2) => g.run.as_mut().unwrap().access_lock = true,
+            ("ansel_2_0", 1) => {
+                if !g.discard[1].is_empty() {
+                    return ask(g, Pending::RemoveHeap);
+                }
+            }
+            ("ansel_2_0", 3) => end = true,
             ("drafter", 0) => {
                 if !g.discard[0].is_empty() {
                     return ask(g, Pending::Recover);
                 }
             }
-            ("ansel_1_0" | "drafter", 1) => {
+            ("ansel_1_0" | "drafter", 1) | ("ansel_2_0", 2) => {
                 if g.deal
                     .corp
                     .hand
@@ -1053,13 +1210,20 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
             }
             ("whitespace", 1) => end = g.credits[1] <= 6,
             ("diviner", _) => {
-                damage(g, 1)?;
-                if g.winner.is_none() {
-                    end = card(*g.discard[1].last().unwrap()).cost.unwrap_or(0) % 2 != 0;
+                if take(g, 1, false, Side::Corp, Resume::Diviner(false))? {
+                    return Ok(());
                 }
+                end = diviner_ends(g);
             }
             ("karuna", _) => {
-                damage(g, 2)?;
+                let resume = if i == 0 {
+                    Resume::Karuna
+                } else {
+                    Resume::Fired
+                };
+                if take(g, 2, false, Side::Corp, resume)? {
+                    return Ok(());
+                }
                 if i == 0 && g.winner.is_none() {
                     g.phase = Phase::EncounterChoice;
                     return Ok(());
@@ -1106,7 +1270,26 @@ pub(crate) fn after_bypass(g: &mut Game) -> Result<(), &'static str> {
     pass_effects(g)
 }
 
+pub(crate) fn encounter_end(g: &mut Game) {
+    let Some(e) = g.run.as_ref().and_then(|r| r.encounter.as_ref()) else {
+        return;
+    };
+    let site = e.site;
+    if card(e.ice).id == "knowledge_seeker"
+        && g.servers
+            .get(site)
+            .is_some_and(|p| p.id == e.ice && p.rezzed && p.extra.virus.unwrap_or(0) >= 3)
+        && !crate::rig::hosts::attached(g, site, "hush")
+    {
+        crate::rig::purge(g);
+        let ice = g.servers.get_mut(site).unwrap();
+        ice.rezzed = false;
+        ice.seen = true;
+    }
+}
+
 fn pass_effects(g: &mut Game) -> Result<(), &'static str> {
+    encounter_end(g);
     let name = card(current(g).ice).id.as_str();
     if name == "tatu_bola"
         && g.deal
@@ -1365,6 +1548,11 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
             | Pending::ReturnToDeck
             | Pending::Recycle
             | Pending::Recover
+            | Pending::RemoveHeap
+            | Pending::Lethe
+            | Pending::LetheDestination(_)
+            | Pending::Arrange { .. }
+            | Pending::TrashSupport
             | Pending::Boto
             | Pending::Drain
             | Pending::TrashAny
@@ -1954,6 +2142,29 @@ mod tests {
     }
 
     #[test]
+    fn knowledge_seeker_tracks_duplicate_positions_then_purges_at_encounter_end() {
+        let mut g = encounter("knowledge_seeker", &[]);
+        let site = current(&g).site;
+        g.servers.get_mut(site).unwrap().extra.virus = Some(2);
+        let a = id("hedge_fund").unwrap();
+        let b = id("spin_doctor").unwrap();
+        let c = id("nico_campaign").unwrap();
+        g.deal.corp.deck = vec![a, b, a, c, b];
+        pass(&mut g);
+        pass(&mut g);
+        select(&mut g, |m| m.deck_position == Some(3));
+        assert!(!menu(&g).iter().any(|m| m.deck_position == Some(3)));
+        assert_eq!(g.servers.get(site).unwrap().extra.virus, Some(3));
+        select(&mut g, |m| m.deck_position == Some(4));
+        select(&mut g, |m| m.deck_position == Some(1));
+        assert_eq!(g.deal.corp.deck, [a, c, a, b, b]);
+        assert!(g.run.is_none());
+        let ice = g.servers.get(site).unwrap();
+        assert!(!ice.rezzed && ice.seen);
+        assert_eq!(ice.extra.virus, Some(0));
+    }
+
+    #[test]
     fn drafter_keeps_archives_private_and_defers_all_replacements_until_paid() {
         let mut g = encounter("drafter", &[]);
         let incoming = id("scatter_field").unwrap();
@@ -2354,6 +2565,20 @@ mod tests {
         fire(&mut g);
         assert_eq!((g.credits[1], g.phase), (6, Phase::Response));
         assert!(g.run.is_none());
+    }
+
+    #[test]
+    fn karuna_finishes_damage_reactions_before_the_optional_jack_out() {
+        let mut g = encounter("karuna", &["strike_fund", "cleaver"]);
+        let balance = g.credits[1];
+        fire(&mut g);
+        assert_eq!(g.phase, Phase::Damage);
+        g.apply(menu(&g)[0]).unwrap();
+        assert_eq!(g.credits[1], balance + 2);
+        assert_eq!(g.phase, Phase::EncounterChoice);
+        g.apply(menu(&g)[0]).unwrap();
+        assert!(g.run.is_none() && g.winner.is_none());
+        assert_eq!(g.samples.unwrap(), [2, 1]);
     }
 
     #[test]

@@ -27,7 +27,7 @@ pub(crate) fn available(g: &Game, name: &str, clicks: u8) -> bool {
         "time_bomb" => g.rig.successful_centrals != 0,
         "deep_dive" | "chain_reaction" => g.rig.all_centrals(),
         "digital_rights_management" => g.serial > 1 && !g.rig.hq_success(),
-        "myoshu" => false,
+        "myoshu" => g.scored_older,
         "moshing" => g.hand(Side::Runner).len() >= 4,
         // No extra clicks or click-free actions in this subset.
         "in_the_groove" => clicks == 4,
@@ -59,10 +59,26 @@ pub fn hand_options(g: &Game, out: &mut Vec<Action>) {
         return;
     }
     let credits = g.credits[seat];
-    for (index, &id) in g.hand(g.side).iter().enumerate() {
+    // Bling adds playable cards after the grip. They remain hosted until
+    // actually played, so discard, damage and costs see the true grip.
+    let grip = g.hand(g.side);
+    let hosted = if g.side == Side::Runner {
+        &g.rig.bling[..]
+    } else {
+        &[]
+    };
+    let host = (!hosted.is_empty()).then(|| {
+        g.rig
+            .pieces
+            .iter()
+            .position(|p| card(p.id).id == "bling")
+            .unwrap()
+    });
+    for (index, &id) in grip.iter().chain(hosted).enumerate() {
         let p = card(id);
         let name = p.id.as_str();
-        let hand = Some(index);
+        let hand = (index < grip.len()).then_some(index);
+        let rig_hosted = index.checked_sub(grip.len());
         // A printed hand ability precedes the install for the same copy.
         // Expend quotes its price in the label and hides agenda titles.
         if credits >= 1
@@ -85,13 +101,16 @@ pub fn hand_options(g: &Game, out: &mut Vec<Action>) {
         }
         if p.kind == Kind::Identity
             || p.memory.is_some_and(|mu| mu > g.rig.max_memory())
-            || !available(g, name, clicks)
+            || !(available(g, name, clicks)
+                || (rig_hosted.is_some() && name == "moshing" && grip.len() == 3))
         {
             continue;
         }
         let mut play = Action {
             kind: "play",
             hand,
+            rig: rig_hosted.and(host),
+            rig_hosted,
             id: Some(id),
             ..Action::default()
         };

@@ -7,6 +7,8 @@ pub(super) enum Question {
     Costa,
     Holo,
     Move,
+    Isaac,
+    Cayambe,
     Reap,
     CashOut,
     Predict,
@@ -197,10 +199,14 @@ fn collect(g: &mut Game, end: bool) -> Result<(), &'static str> {
             }
             let eligible = match (end, card(p.id).id.as_str()) {
                 (_, "nihilo_agent") => true,
-                (true, "phat_gioan_baotixita" | "adrian_seis") => true,
+                (true, "phat_gioan_baotixita" | "adrian_seis" | "isaac_liberdade") => true,
                 (
                     false,
                     "nico_campaign"
+                    | "janaina_jk_dumont_kindelan"
+                    | "cold_site_server"
+                    | "cayambe_grid"
+                    | "dr_vientiane_keeling"
                     | "otto_campaign"
                     | "anthill_excavation_contract"
                     | "bladderwort"
@@ -260,7 +266,8 @@ pub(crate) fn apply_trigger(g: &mut Game, a: Action) -> Result<(), &'static str>
 }
 
 fn advance(g: &mut Game) -> Result<(), &'static str> {
-    if matches!(g.phase, Phase::RootChoice | Phase::Identity) || g.winner.is_some() {
+    if matches!(g.phase, Phase::RootChoice | Phase::Identity | Phase::Damage) || g.winner.is_some()
+    {
         return Ok(());
     }
     if g.servers.turn_queue.len() > 1 {
@@ -271,10 +278,10 @@ fn advance(g: &mut Game) -> Result<(), &'static str> {
     Ok(())
 }
 
-pub(super) fn resume(g: &mut Game) -> Result<(), &'static str> {
+pub(crate) fn resume(g: &mut Game) -> Result<(), &'static str> {
     advance(g)?;
     if g.winner.is_some()
-        || matches!(g.phase, Phase::RootChoice | Phase::Identity)
+        || matches!(g.phase, Phase::RootChoice | Phase::Identity | Phase::Damage)
         || !g.servers.turn_queue.is_empty()
     {
         return Ok(());
@@ -336,8 +343,14 @@ fn reward(g: &mut Game, id: CardId, after: AfterTrash) -> Result<(), &'static st
         AfterTrash::Campaign if card(id).id == "otto_campaign" => g.clicks[0] += 2,
         AfterTrash::Campaign => draw(g, 1),
         AfterTrash::Nihilo => {}
-        AfterTrash::Reap => crate::encounter::damage(g, 2)?,
-        AfterTrash::Clearinghouse(n) => crate::encounter::damage(g, usize::from(n))?,
+        AfterTrash::Reap => {
+            crate::encounter::take(g, 2, false, Side::Corp, crate::encounter::Resume::CorpTurn)?;
+        }
+        AfterTrash::Clearinghouse(n) => crate::encounter::reactions::meat(
+            g,
+            usize::from(n),
+            crate::encounter::Resume::CorpTurn,
+        )?,
         AfterTrash::Idiosyncresis(n) => {
             g.credits[0] += 3 * i16::from(n);
             g.credits[1] = (g.credits[1] - 2 * i16::from(n)).max(0);
@@ -400,6 +413,27 @@ fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
             *c = c.saturating_sub(1);
         }
         "refuge_campaign" => g.credits[0] += 2,
+        "cayambe_grid" => {
+            if g.servers
+                .iter()
+                .any(|server| server.id == s.0 && !server.ice.is_empty())
+            {
+                ask(g, p, Question::Cayambe);
+            }
+        }
+        "janaina_jk_dumont_kindelan" => {
+            let c = &mut g.servers.get_mut(s).unwrap().credit;
+            *c = c.checked_add(3).ok_or("Too many stored credits")?;
+        }
+        "cold_site_server" => {
+            let p = g.servers.get_mut(s).unwrap();
+            p.power = 0;
+            p.extra.spent_power = true;
+        }
+        "dr_vientiane_keeling" => {
+            let c = &mut g.servers.get_mut(s).unwrap().power;
+            *c = c.checked_add(1).ok_or("Too many power counters")?;
+        }
         "public_access_plaza" => g.credits[0] += 1,
         "daily_quest" => g.credits[0] += 3,
         "wall_to_wall" => {
@@ -426,7 +460,13 @@ fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
         "bladderwort" => {
             g.credits[0] += 1;
             if g.credits[0] <= 4 {
-                crate::encounter::damage(g, 1)?;
+                crate::encounter::take(
+                    g,
+                    1,
+                    false,
+                    Side::Corp,
+                    crate::encounter::Resume::CorpTurn,
+                )?;
             }
         }
         "svyatogor_excavator" => {
@@ -446,7 +486,7 @@ fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
             g.bad_pub = g.bad_pub.saturating_sub(1);
         }
         "phat_gioan_baotixita" => g.servers.get_mut(s).unwrap().power += 1,
-        "adrian_seis" | "the_holo_man" => ask(g, p, Question::Move),
+        "adrian_seis" | "the_holo_man" | "isaac_liberdade" => ask(g, p, Question::Move),
         "reaper_function" => ask(g, p, Question::Reap),
         "clearinghouse" | "idiosyncresis" => ask(g, p, Question::CashOut),
         "balanced_coverage" => {
@@ -639,6 +679,28 @@ pub(super) fn choices(g: &Game, p: Prompt, q: Question, out: &mut Vec<Action>) {
                 });
             }
         }
+        Question::Isaac | Question::Cayambe => {
+            pick.purpose = Some("advance");
+            let server = p.site.unwrap().0;
+            let s = g.servers.iter().find(|s| s.id == server).unwrap();
+            for (i, ice) in s.ice.iter().enumerate() {
+                if ice.advancement == 0 || matches!(q, Question::Cayambe) {
+                    out.push(Action {
+                        id: Some(ice.id),
+                        site: Some((server, true, i)),
+                        ..pick
+                    });
+                }
+            }
+            if matches!(q, Question::Isaac) {
+                out.push(Action {
+                    kind: "choice",
+                    purpose: pick.purpose,
+                    mode: Some("decline"),
+                    ..Default::default()
+                });
+            }
+        }
         Question::Costa | Question::Holo | Question::Advance => {
             pick.purpose = Some("advance");
             for (site, id) in installed(g) {
@@ -815,13 +877,27 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Question, a: Action) -> Result<
                 let site = p.site.unwrap();
                 forget(g, site);
                 let old = g.servers.remove_root(site, true);
-                g.servers
-                    .sites
-                    .iter_mut()
-                    .find(|s| s.id == dest)
-                    .unwrap()
-                    .root
-                    .push(old);
+                let target = g.servers.sites.iter_mut().find(|s| s.id == dest).unwrap();
+                let site = (target.id, false, target.root.len());
+                target.root.push(old);
+                if card(p.id).id == "isaac_liberdade"
+                    && target.ice.iter().any(|p| p.advancement == 0)
+                {
+                    ask(
+                        g,
+                        Prompt {
+                            site: Some(site),
+                            ..p
+                        },
+                        Question::Isaac,
+                    );
+                }
+            }
+        }
+        Question::Isaac | Question::Cayambe => {
+            if let Some(site) = a.site {
+                let n = &mut g.servers.get_mut(site).unwrap().advancement;
+                *n = n.checked_add(1).ok_or("Too many advancement counters")?;
             }
         }
         Question::Reap if yes => {

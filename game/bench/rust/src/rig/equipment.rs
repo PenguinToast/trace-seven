@@ -9,6 +9,7 @@ pub(super) fn memory(id: CardId) -> u8 {
         | "t400_memory_diamond"
         | "hermes"
         | "amanuensis"
+        | "carnivore"
         | "masterwork_v37"
         | "pantograph"
         | "swift"
@@ -22,12 +23,9 @@ pub(super) fn memory(id: CardId) -> u8 {
     }
 }
 
-pub(super) fn check_install(g: &Game, id: CardId, cost: i16) -> Result<(), &'static str> {
+pub(super) fn check_install(g: &Game, id: CardId) -> Result<(), &'static str> {
     let c = card(id);
     let console = programs::matches(id, "console");
-    if c.id == "bling" && cost == 0 && !g.deal.runner.deck.is_empty() {
-        return Err("Unsupported Bling free install");
-    }
     for p in &g.rig.pieces {
         if console && programs::matches(p.id, "console") {
             if g.rig.memory() + memory(p.id) > g.rig.max_memory() + memory(id) {
@@ -39,9 +37,6 @@ pub(super) fn check_install(g: &Game, id: CardId, cost: i16) -> Result<(), &'sta
             continue;
         }
         match card(p.id).id.as_str() {
-            "bling" if cost == 0 && !g.deal.runner.deck.is_empty() => {
-                return Err("Unsupported Bling free install");
-            }
             "avgustina_ivanovskaya" | "cookbook"
                 if c.kind == Kind::Program && programs::matches(id, "virus") =>
             {
@@ -60,7 +55,12 @@ pub(super) struct InstallCounters {
     credit: i16,
 }
 
-pub(super) fn installed(g: &mut Game, id: CardId, first_program: bool) -> Result<(), &'static str> {
+pub(super) fn installed(
+    g: &mut Game,
+    id: CardId,
+    first_program: bool,
+    paid: i16,
+) -> Result<(), &'static str> {
     if programs::matches(id, "companion")
         && g.rig.companion.replace(g.serial) != Some(g.serial)
         && g.rig.pieces.iter().any(|p| card(p.id).id == "keiko")
@@ -80,7 +80,11 @@ pub(super) fn installed(g: &mut Game, id: CardId, first_program: bool) -> Result
             .pieces
             .iter()
             .any(|p| card(p.id).id == "masterwork_v37");
-    if !environment && !az && !lily && !masterwork {
+    let bling = paid == 0
+        && !g.deal.runner.deck.is_empty()
+        && g.rig.pieces.iter().any(|p| card(p.id).id == "bling");
+    let groove = g.delayed.groove.filter(|_| card(id).cost.unwrap_or(0) > 0);
+    if !environment && !az && !lily && !masterwork && !bling && groove.is_none() {
         if card(id).id == "read_write_share" {
             super::nested::share(g, g.rig.pieces.len() - 1, false);
         } else if card(id).id == "boomerang" {
@@ -110,8 +114,14 @@ pub(super) fn installed(g: &mut Game, id: CardId, first_program: bool) -> Result
         && g.rig
             .offer
             .is_some_and(|o| card(o.source).id == "masterwork_v37");
-    if (g.resolving.is_some_and(|id| card(id).id != "the_price") && !run_hardware)
-        || (g.run.is_some() && !paid_lily && !run_hardware)
+    let paid_bling = bling
+        && !environment
+        && !az
+        && !lily
+        && !masterwork
+        && (g.rig.offer.is_some() || g.rig.nested.resume().is_some());
+    if (g.resolving.is_some_and(|id| card(id).id != "the_price") && !run_hardware && !paid_bling)
+        || (g.run.is_some() && !paid_lily && !run_hardware && !paid_bling)
         || !g.rig.triggers.is_empty()
         || matches!(
             card(id).id.as_str(),
@@ -159,13 +169,21 @@ pub(super) fn installed(g: &mut Game, id: CardId, first_program: bool) -> Result
         if environment && card(p.id).id == "environmental_testing"
             || lily && card(p.id).id == "lilypad"
             || masterwork && card(p.id).id == "masterwork_v37"
+            || bling && card(p.id).id == "bling"
         {
             g.rig.triggers.push(super::Trigger::Installed(n));
         }
     }
+    if let Some(event) = groove {
+        let slot = g.discard[RUNNER]
+            .iter()
+            .rposition(|&id| id == event)
+            .ok_or("Unsupported In the Groove after heap removal")?;
+        g.rig.triggers.push(super::Trigger::Groove(event, slot));
+    }
     g.rig.install_triggers = Some(counters);
     super::advance_triggers(g)?;
-    if g.rig.triggers.is_empty() {
+    if g.rig.triggers.is_empty() && g.phase != Phase::Effect {
         g.rig.install_triggers = None;
     }
     Ok(())
@@ -177,7 +195,11 @@ pub(super) fn resolve_install(
     counters: InstallCounters,
 ) -> Result<(), &'static str> {
     let p = &mut g.rig.pieces[i];
-    if card(p.id).id == "masterwork_v37" {
+    if card(p.id).id == "bling" {
+        if !g.deal.runner.deck.is_empty() {
+            super::nested::bling(g, i);
+        }
+    } else if card(p.id).id == "masterwork_v37" {
         if matches!(g.phase, Phase::Action | Phase::Response)
             && g.run.is_none()
             && g.resolving.is_none()

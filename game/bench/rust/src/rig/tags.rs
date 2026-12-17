@@ -183,18 +183,7 @@ pub(crate) fn pay_trash(g: &mut Game, i: usize) -> Result<(), &'static str> {
 
 pub(crate) fn access(g: &mut Game) -> bool {
     let r = g.run.as_mut().unwrap();
-    if !matches!(r.server, "hq" | "rd") {
-        return false;
-    }
-    if g.tags > 0 {
-        r.central += g
-            .rig
-            .pieces
-            .iter()
-            .filter(|p| card(p.id).id == "manuel_lattes_de_moura")
-            .count();
-    }
-    if r.server == "rd"
+    if r.access_server() == "rd"
         && r.central > 1
         && let Some(i) = g
             .rig

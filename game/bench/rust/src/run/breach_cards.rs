@@ -3,6 +3,10 @@ use crate::catalog::{Card, Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
 
+fn ambush(g: &mut Game, n: usize, core: bool) -> Result<(), &'static str> {
+    crate::encounter::take(g, n, core, Side::Corp, crate::encounter::Resume::Ambush).map(|_| ())
+}
+
 pub(super) fn on_access(g: &mut Game, id: CardId) -> Result<(), &'static str> {
     let r = g.run.as_ref().unwrap();
     let root = r.root.then(|| {
@@ -10,10 +14,10 @@ pub(super) fn on_access(g: &mut Game, id: CardId) -> Result<(), &'static str> {
             .get((r.access_server(), false, r.slot.unwrap()))
             .unwrap()
     });
-    let archived = !r.root && r.server == "archives";
+    let archived = !r.root && r.access_server() == "archives";
     if root.is_some_and(|p| p.faceup()) && card(g.identities[0]).id == crate::identity::BANGUN {
-        crate::encounter::reactions::meat(g, 2)?;
-        if g.winner.is_none() {
+        crate::encounter::reactions::meat(g, 2, crate::encounter::Resume::Bangun)?;
+        if g.winner.is_none() && g.phase != Phase::Damage {
             tags(g, 1)?;
         }
         return Ok(());
@@ -22,9 +26,7 @@ pub(super) fn on_access(g: &mut Game, id: CardId) -> Result<(), &'static str> {
         "angelique_garza_correa" if root.is_some_and(|p| p.rezzed) && g.credits[0] >= 2 => {
             return Err("Unsupported Angelique ambush");
         }
-        "urtica_cipher" if r.root => {
-            crate::encounter::damage(g, 2 + usize::from(root.unwrap().advancement))?
-        }
+        "urtica_cipher" if r.root => ambush(g, 2 + usize::from(root.unwrap().advancement), false)?,
         "mr_hendrik" if r.root => return Err("Unsupported Mr Hendrik payment"),
         "ganked"
             if !archived
@@ -37,7 +39,7 @@ pub(super) fn on_access(g: &mut Game, id: CardId) -> Result<(), &'static str> {
         "esca" => {
             crate::rig::credits::corp_loss(g, 1);
             if g.tags > 0 {
-                crate::encounter::damage(g, 1)?;
+                ambush(g, 1, false)?;
             }
         }
         "chekist_scion" if r.root => tags(g, 1 + root.unwrap().advancement)?,
@@ -55,7 +57,7 @@ fn ask_corp(g: &mut Game) {
     g.side = Side::Corp;
 }
 
-fn tags(g: &mut Game, n: u8) -> Result<(), &'static str> {
+pub(crate) fn tags(g: &mut Game, n: u8) -> Result<(), &'static str> {
     crate::identity::check_tag_install(g)?;
     g.tags += n;
     if card(g.identities[0]).id == "nbn_reality_plus" && g.identity.corp_used != Some(g.serial) {
@@ -119,7 +121,7 @@ pub(super) fn agenda_options(g: &Game, p: &Card, out: &mut Vec<Action>) {
 pub(super) fn steal(g: &mut Game, id: CardId) -> Result<(), &'static str> {
     let c = card(id);
     let r = g.run.as_ref().unwrap();
-    if c.id == "project_vacheron" && (r.root || r.server != "archives") {
+    if c.id == "project_vacheron" && (r.root || r.access_server() != "archives") {
         return Err("Unsupported delayed Project Vacheron points");
     }
     let points =
@@ -350,21 +352,21 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 crate::rig::purge(g);
             }
             if rezzed {
-                crate::encounter::damage(g, 1)?;
+                ambush(g, 1, false)?;
             }
         }
         "behold" | "byte" if yes => {
             g.credits[0] -= 4;
             tags(g, if name == "behold" { 2 } else { 1 })?;
             if name == "byte" && !g.identity.access_reality {
-                crate::encounter::damage(g, 3)?;
+                ambush(g, 3, false)?;
             }
         }
         "cerebral_overwriter" if yes => {
             g.credits[0] -= 3;
             let n = usize::from(root.unwrap().advancement);
             if n > 0 {
-                crate::encounter::core_damage(g, n)?;
+                ambush(g, n, true)?;
             }
         }
         "behold" | "byte" | "cerebral_overwriter" => {}

@@ -249,7 +249,8 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
     {
         return Err("Unsupported Phat score trigger ordering");
     }
-    g.servers.remove_root(site, !win);
+    let agenda = g.servers.remove_root(site, !win);
+    g.scored_older |= agenda.serial < g.serial;
     g.scored[0].push(id);
     g.points[0] += points;
     g.scored_this_turn += points as u8;

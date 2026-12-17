@@ -127,13 +127,17 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
         "the_price" => {
             g.effect.heap_start = g.discard[1].len();
             let n = g.deal.runner.deck.len().min(4);
-            for (k, id) in g.deal.runner.deck.drain(..n).enumerate() {
-                g.discard[1].push(id);
-                if matches!(card(id).id.as_str(), "steelskin_scarring" | "strike_fund") {
-                    g.effect.trash_triggers |= 1 << k;
-                }
+            g.discard[1].extend(g.deal.runner.deck.drain(..n));
+            if n > 0
+                && crate::encounter::reactions::grip_trash(
+                    g,
+                    g.effect.heap_start,
+                    crate::encounter::Resume::Price,
+                )?
+            {
+                return Ok(());
             }
-            price_next(g)
+            after_price(g)
         }
         "scrounge" => {
             let mut targets = vec![];
@@ -148,15 +152,11 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
-// Only the copies just milled by The Price can trigger or be installed.
-// Multiple copies with the same print are distinct, orderable sources.
-fn price_next(g: &mut Game) {
-    let mask = g.effect.trash_triggers;
-    g.effect.trash_choice =
-        (mask.count_ones() == 1).then(|| g.effect.heap_start + mask.trailing_zeros() as usize);
-    if mask == 0 {
-        install_or_finish(g, "the_price")
-    }
+// Buffer Drive can remove one of the milled cards before the install offer.
+// The remaining candidates still begin at the original heap boundary.
+pub(crate) fn after_price(g: &mut Game) {
+    g.phase = Phase::Effect;
+    install_or_finish(g, "the_price")
 }
 
 fn install_or_finish(g: &mut Game, name: &str) {
@@ -352,6 +352,8 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
                         ..Default::default()
                     }),
             );
+            // Canonical print order preserves the original stack positions.
+            out.sort_by_key(|a| a.id);
             out.push(choice("decline", Some("discard")));
         }
         "reprise" if g.effect.mode.is_none() => {
@@ -399,28 +401,6 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
                 }
             }
             out.push(choice("decline", None))
-        }
-        "the_price" if g.effect.trash_choice.is_some() => {
-            out.extend([true, false].map(|answer| Action {
-                kind: "choice",
-                answer: Some(answer),
-                ..Default::default()
-            }));
-        }
-        "the_price" if g.effect.trash_triggers != 0 => {
-            for k in 0..4 {
-                if g.effect.trash_triggers & (1 << k) != 0 {
-                    let i = g.effect.heap_start + k;
-                    out.push(Action {
-                        kind: "choice",
-                        id: Some(g.discard[1][i]),
-                        heap: Some(i),
-                        trigger: Some("trash"),
-                        purpose: Some("order"),
-                        ..Default::default()
-                    })
-                }
-            }
         }
         "bahia_bands" if g.effect.mode.is_none() => {
             for m in [DRAW, INSTALL, TAG, TRASH] {
@@ -588,7 +568,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                 let id = g.deal.runner.deck.remove(i);
                 g.deal.runner.deck.push(id);
             }
-            g.deal.draw(false, 2)?;
+            return crate::rig::finish_draw_event(g, 0, 2);
         }
         "reprise" if g.effect.mode.is_none() => {
             let site = a.site.ok_or("Missing Reprise target")?;
@@ -615,6 +595,8 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             } else {
                 g.credits[1] += 1
             }
+            g.phase = Phase::Trigger;
+            return crate::rig::resume_triggers(g);
         }
         "chastushka" => {
             if let Some(i) = a.hand {
@@ -641,22 +623,6 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
         "chrysopoeian_skimming" if a.hand.is_some() => {
             g.clicks[1] += 1;
             g.deal.draw(false, 1)?;
-        }
-        "the_price" if g.effect.trash_triggers != 0 => {
-            let Some(i) = g.effect.trash_choice else {
-                g.effect.trash_choice = Some(a.heap.ok_or("Missing trash trigger")?);
-                return Ok(());
-            };
-            if a.answer == Some(true) {
-                if card(g.discard[1][i]).id == "strike_fund" {
-                    g.credits[1] += 2
-                } else {
-                    g.deal.draw(false, 2)?;
-                }
-            }
-            g.effect.trash_triggers &= !(1 << (i - g.effect.heap_start));
-            price_next(g);
-            return Ok(());
         }
         "katorga_breakout" => {
             let i = a.heap.ok_or("Missing heap recovery target")?;

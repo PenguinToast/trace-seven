@@ -38,6 +38,7 @@ fn strength(g: &Game, i: usize) -> i16 {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum PendingBreak {
+    Pelangi(usize),
     Bypass(usize),
     Select {
         rig: Option<usize>,
@@ -112,6 +113,7 @@ pub fn focus_id(g: &Game) -> Option<CardId> {
     }
     match g.rig.pending_break? {
         PendingBreak::Select { rig: Some(i), .. }
+        | PendingBreak::Pelangi(i)
         | PendingBreak::Exchange(i)
         | PendingBreak::Bypass(i) => Some(g.rig.pieces[i].id),
         PendingBreak::Select {
@@ -135,6 +137,7 @@ pub fn focus(g: &Game) -> Value {
     match g.rig.pending_break {
         Some(
             PendingBreak::Select { rig: Some(i), .. }
+            | PendingBreak::Pelangi(i)
             | PendingBreak::Exchange(i)
             | PendingBreak::Bypass(i),
         ) => {
@@ -183,6 +186,7 @@ fn break_limit(e: &Encounter, id: CardId) -> u8 {
     }
     match card(e.ice).id.as_str() {
         "semak_samun" if !card(id).subtypes.iter().any(|s| s == "fracter") => 0,
+        "hammer" if !card(id).subtypes.iter().any(|s| s == "killer") => u8::from(!e.non_killer),
         "afshar" if e.site.0 == "hq" => u8::from(e.broken == 0),
         _ => e.count,
     }
@@ -249,6 +253,15 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
         ..Action::default()
     };
     match g.rig.pending_break {
+        Some(PendingBreak::Pelangi(_)) => {
+            for i in 0..programs::ICE_TYPES.len() {
+                emit(Action {
+                    ice_type: Some(i as u8),
+                    ..choice
+                });
+            }
+            return;
+        }
         Some(PendingBreak::Bypass(_)) => {
             for answer in [true, false] {
                 emit(Action {
@@ -422,12 +435,13 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
         "f2p" if g.tags == 0 => Some(2),
         _ => None,
     };
+    let clicks = if card(e.ice).id == "ansel_2_0" { 2 } else { 1 };
     if left > 0
-        && (g.clicks[1] > 0
+        && (g.clicks[1] >= clicks
             && g.servers.bioroid_lock != Some(g.serial)
             && matches!(
                 card(e.ice).id.as_str(),
-                "bran_1_0" | "hakarl_1_0" | "ansel_1_0" | "bumi_1_0"
+                "bran_1_0" | "hakarl_1_0" | "ansel_1_0" | "ansel_2_0" | "bumi_1_0"
             )
             || fee.is_some_and(|n| pool >= n))
     {
@@ -436,7 +450,7 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
             credit_cost: fee,
             id: Some(e.ice),
             site: Some(e.site),
-            break_count: Some(1),
+            break_count: Some(u16::from(clicks)),
             ..Action::default()
         });
     }
@@ -528,6 +542,11 @@ fn mark_break(g: &mut Game, slot: Option<usize>, i: u8) {
         g.rig.sole_breaker = if first { slot } else { None };
     }
     current_mut(g).broken |= 1 << i;
+    if card(current(g).ice).id == "hammer"
+        && !slot.is_some_and(|i| programs::matches(g.rig.pieces[i].id, "killer"))
+    {
+        current_mut(g).non_killer = true;
+    }
     g.run.as_mut().unwrap().broke = true;
     let Some(slot) = slot else { return };
     let full = current(g).broken.count_ones() == u32::from(current(g).count)
@@ -739,6 +758,23 @@ fn tool_break(g: &mut Game, slot: usize, id: CardId, batch: u16) -> Result<(), &
 }
 
 pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let lethe = g
+        .run
+        .as_ref()
+        .and_then(|r| r.encounter.as_ref())
+        .is_some_and(|e| card(e.ice).id == "lethe" && e.broken.count_ones() < u32::from(e.count));
+    activate(g, a)?;
+    if lethe
+        && let Some(e) = g.run.as_ref().and_then(|r| r.encounter.as_ref())
+        && e.broken.count_ones() == u32::from(e.count)
+        && (g.rig.pending_break.is_some() || crate::identity::take_tag(g)?)
+    {
+        return Err("Unsupported simultaneous Lethe full-break tag reaction");
+    }
+    Ok(())
+}
+
+fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let mut valid = false;
     choices(g, |candidate| valid |= candidate == a);
     if !valid {
@@ -746,6 +782,11 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     if let Some(pending) = g.rig.pending_break {
         match pending {
+            PendingBreak::Pelangi(_) => {
+                current_mut(g).gained_types |= 1 << a.ice_type.unwrap();
+                g.rig.pending_break = None;
+                g.phase = Phase::EncounterIce;
+            }
             PendingBreak::Bypass(slot) => {
                 g.rig.pending_break = None;
                 g.phase = Phase::EncounterIce;
@@ -769,17 +810,15 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 }
             }
             PendingBreak::Exchange(_) => {
+                g.rig.pending_break = None;
                 if let Some(i) = a.hand {
-                    if matches!(
-                        card(g.deal.runner.hand[i]).id.as_str(),
-                        "steelskin_scarring" | "strike_fund"
-                    ) {
-                        return Err("Unsupported Abaasy self-trash trigger");
-                    }
+                    let heap = g.discard[1].len();
                     g.discard[1].push(g.deal.runner.hand.remove(i));
+                    if encounter::reactions::grip_trash(g, heap, encounter::Resume::Abaasy)? {
+                        return Ok(());
+                    }
                     g.deal.draw(false, 1)?;
                 }
-                g.rig.pending_break = None;
                 g.phase = Phase::EncounterIce;
             }
             PendingBreak::Fund(mut p) => {
@@ -914,8 +953,9 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     } else if matches!(card(current(g).ice).id.as_str(), "n_pot" | "f2p") {
         encounter::native_payment(g)?;
     } else {
-        g.clicks[1] -= 1;
-        manual(g, None, 1);
+        let clicks = a.break_count.unwrap_or(1);
+        g.clicks[1] -= clicks as u8;
+        manual(g, None, clicks);
     }
     g.passed = false;
     Ok(())
@@ -971,6 +1011,29 @@ mod tests {
         }
         assert_eq!(g.phase, Phase::EncounterIce);
         g
+    }
+
+    #[test]
+    fn pelangi_is_once_per_copy_and_changes_only_this_encounters_breaker_options() {
+        let mut g = encounter("whitespace", &["pelangi", "marjanah"]);
+        assert!(!menu(&g).iter().any(|a| a.kind == "dynamic-ability"));
+        let pay = menu(&g).into_iter().find(|a| a.rig == Some(0)).unwrap();
+        g.apply(pay).unwrap();
+        assert_eq!(g.rig.pieces[0].virus, Some(1));
+        let types = menu(&g);
+        assert_eq!(types.len(), 11);
+        let mut repeat = g.clone();
+        repeat.apply(types[1]).unwrap();
+        assert!(!menu(&repeat).iter().any(|a| a.kind == "dynamic-ability"));
+        g.apply(types[0]).unwrap();
+        assert!(menu(&g).iter().any(|a| a.kind == "dynamic-ability"));
+        assert!(!menu(&g).contains(&pay));
+        let id = current(&g).ice;
+        let site = current(&g).site;
+        assert!(programs::ice_type(&g, id, "barrier"));
+        crate::encounter::start(&mut g, site).unwrap();
+        assert!(!programs::ice_type(&g, id, "barrier"));
+        assert!(!menu(&g).contains(&pay));
     }
 
     #[test]
@@ -1411,7 +1474,19 @@ mod tests {
         assert_eq!(focus(&g), json!({"id":"abaasy","strength":3}));
         let rows = menu(&g);
         assert_eq!(rows[2].mode, Some("decline"));
-        assert!(g.apply(rows[0]).is_err());
+        let mut payout = g.clone();
+        let credits = payout.credits[1];
+        payout.apply(rows[0]).unwrap();
+        assert_eq!(payout.phase, Phase::Damage);
+        assert_eq!(payout.deal.runner.hand.len(), 1);
+        let yes = menu(&payout)
+            .into_iter()
+            .find(|a| a.answer == Some(true))
+            .unwrap();
+        payout.apply(yes).unwrap();
+        assert_eq!(payout.credits[1], credits + 2);
+        assert_eq!(payout.deal.runner.hand.len(), 2);
+        assert_eq!(payout.phase, Phase::EncounterIce);
         g.apply(rows[1]).unwrap();
         assert_eq!(g.phase, Phase::EncounterIce);
         assert_eq!(g.discard[1], [id("num").unwrap()]);

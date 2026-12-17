@@ -12,27 +12,59 @@ pub(crate) enum Resume {
     Operation,
     Fired,
     ThenTag,
+    Karuna,
+    Diviner(bool),
+    CorpTurn,
+    Phat(Phase, usize),
+    Ambush,
+    Bangun,
     IceRez,
     Access,
     Stolen(CardId),
     Upkeep,
     Audrey(Phase),
     Shelter,
+    Carnivore(usize),
+    Abaasy,
+    Moshing,
+    Price,
 }
 
 #[derive(Clone, Debug)]
 enum Prompt {
     Prevent { slot: usize, n: usize, source: Side },
+    Buffer { slot: usize, start: usize },
     Order,
     Offer(Option<usize>),
     Sabotage(Vec<usize>),
 }
 
+impl Prompt {
+    fn order(&self, g: &Game) -> Action {
+        let (id, rig, heap, trigger) = match *self {
+            Self::Buffer { slot, .. } => (g.rig.pieces[slot].id, Some(slot), None, "trash"),
+            Self::Offer(Some(i)) => (g.discard[1][i], None, Some(i), "trash"),
+            Self::Offer(None) => (g.identities[1], None, None, "damage"),
+            _ => unreachable!("Only triggered abilities can be ordered"),
+        };
+        Action {
+            kind: "choice",
+            purpose: Some("order"),
+            trigger: Some(trigger),
+            id: Some(id),
+            rig,
+            heap,
+            ..Default::default()
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Reaction {
     resume: Resume,
-    // None denotes Esa. A heap index distinguishes copies of the same event.
-    waiting: Vec<Option<usize>>,
+    // Each occurrence is queued in its original order, including Buffer Drive
+    // immediately after the first trashed card's own ability, if any.
+    waiting: Vec<Prompt>,
     prompt: Prompt,
     delayed_clone: bool,
 }
@@ -40,9 +72,18 @@ pub(crate) struct Reaction {
 impl Reaction {
     pub(crate) fn run_phase(&self) -> &'static str {
         match self.resume {
-            Resume::Fired | Resume::ThenTag => "encounter-ice",
+            Resume::Fired
+            | Resume::ThenTag
+            | Resume::Diviner(_)
+            | Resume::Karuna
+            | Resume::Abaasy => "encounter-ice",
             Resume::IceRez => "approach-ice",
-            Resume::Access | Resume::Stolen(_) => "breach",
+            Resume::Access
+            | Resume::Stolen(_)
+            | Resume::Ambush
+            | Resume::Bangun
+            | Resume::Phat(_, _)
+            | Resume::Carnivore(_) => "breach",
             Resume::Audrey(phase) => phase.name(),
             _ => unreachable!(),
         }
@@ -61,7 +102,7 @@ impl Reaction {
     fn advance(mut self, g: &mut Game) -> Result<(), &'static str> {
         if !self.waiting.is_empty() {
             self.prompt = if self.waiting.len() == 1 {
-                Prompt::Offer(self.waiting.pop().unwrap())
+                self.waiting.pop().unwrap()
             } else {
                 Prompt::Order
             };
@@ -87,6 +128,31 @@ impl Reaction {
                 }
                 return super::resolve(g);
             }
+            Resume::Karuna => g.phase = Phase::EncounterChoice,
+            Resume::Diviner(odd) => {
+                g.phase = Phase::EncounterIce;
+                if !odd {
+                    return super::resolve(g);
+                }
+                super::complete_fire(g);
+                crate::run::finish(g);
+            }
+            Resume::CorpTurn => {
+                g.phase = Phase::Start;
+                g.side = Side::Corp;
+                return crate::servers::roots::turn::resume(g);
+            }
+            Resume::Phat(phase, later) => {
+                g.phase = phase;
+                g.side = Side::Corp;
+                return crate::servers::roots::after_phat(g, phase, later);
+            }
+            Resume::Ambush | Resume::Bangun => {
+                g.phase = Phase::Access;
+                if matches!(self.resume, Resume::Bangun) {
+                    return crate::run::breach_cards::tags(g, 1);
+                }
+            }
             Resume::IceRez => {
                 g.servers.rez_offer = None;
                 g.phase = Phase::ApproachIce;
@@ -96,6 +162,13 @@ impl Reaction {
             Resume::Upkeep => return crate::rig::companions::resume(g),
             Resume::Audrey(_) => return crate::rig::audrey_paid(g),
             Resume::Shelter => return crate::rig::resources::after_mill(g),
+            Resume::Carnivore(slot) => return crate::run::finish_carnivore(g, slot),
+            Resume::Abaasy => {
+                g.deal.draw(false, 1)?;
+                g.phase = Phase::EncounterIce;
+            }
+            Resume::Moshing => return crate::rig::economy::after_moshing(g),
+            Resume::Price => crate::effects::after_price(g),
             Resume::Stolen(id) => {
                 if !crate::corp::on_steal(g, id) {
                     return crate::run::next(g);
@@ -106,20 +179,39 @@ impl Reaction {
     }
 }
 
-/// A card trashed from the grip for Mystic Maemi can react just as it can
-/// to damage. The trash itself neither deals damage nor triggers damage effects.
-pub(crate) fn upkeep_trash(g: &mut Game, heap: usize) {
-    grip_trash(g, heap, Resume::Upkeep);
+fn trash_triggers(g: &mut Game, start: usize) -> Vec<Prompt> {
+    let buffer = crate::rig::heap::first_trash(g);
+    let mut waiting = Vec::new();
+    for (i, &id) in g.discard[1].iter().enumerate().skip(start) {
+        if matches!(card(id).id.as_str(), "steelskin_scarring" | "strike_fund") {
+            waiting.push(Prompt::Offer(Some(i)));
+        }
+        if i == start
+            && let Some(slot) = buffer
+        {
+            waiting.push(Prompt::Buffer { slot, start });
+        }
+    }
+    waiting
 }
 
-pub(crate) fn grip_trash(g: &mut Game, heap: usize, resume: Resume) {
+/// The last batch of cards trashed from the grip or stack outside damage.
+pub(crate) fn grip_trash(g: &mut Game, heap: usize, resume: Resume) -> Result<bool, &'static str> {
+    let waiting = trash_triggers(g, heap);
+    if waiting.is_empty() {
+        return Ok(false);
+    }
+    if g.damage.is_some() {
+        return Err("Unsupported nested grip trash reaction");
+    }
     Reaction {
         resume,
-        waiting: Vec::new(),
-        prompt: Prompt::Offer(Some(heap)),
+        waiting,
+        prompt: Prompt::Order,
         delayed_clone: false,
     }
-    .open(g);
+    .advance(g)?;
+    Ok(true)
 }
 
 /// True when the caller must stop for a prompt or a flatline.
@@ -164,11 +256,11 @@ pub(crate) fn take(
 }
 
 /// Meat damage cannot be prevented by Airblade even during a run.
-pub(crate) fn meat(g: &mut Game, n: usize) -> Result<(), &'static str> {
+pub(crate) fn meat(g: &mut Game, n: usize, resume: Resume) -> Result<(), &'static str> {
     if g.damage.is_some() {
         return Err("Unsupported nested damage");
     }
-    suffer(g, n, false, Side::Corp, Resume::Unsupported).map(|_| ())
+    suffer(g, n, false, Side::Corp, resume).map(|_| ())
 }
 
 fn suffer(
@@ -194,21 +286,26 @@ fn suffer(
         }
         g.core += n as u8;
     }
-    let mut waiting = Vec::new();
+    let start = g.discard[1].len();
     for _ in 0..n {
         if let Some(samples) = &mut g.samples {
             samples.push(g.deal.runner.hand.len());
         }
         let i = g.deal.chance.random(g.deal.runner.hand.len());
         let id = g.deal.runner.hand.remove(i);
-        if matches!(card(id).id.as_str(), "steelskin_scarring" | "strike_fund") {
-            waiting.push(Some(g.discard[1].len()));
-        }
         g.discard[1].push(id);
     }
+    let mut waiting = trash_triggers(g, start);
+    // Capture the cost before any reaction can move the lost card. A fully
+    // prevented Diviner hit retains the initial false value.
+    let resume = if matches!(resume, Resume::Diviner(_)) {
+        Resume::Diviner(super::diviner_ends(g))
+    } else {
+        resume
+    };
     if core && !g.delayed.esa && card(g.identities[1]).id == ESA {
         g.delayed.esa = true;
-        waiting.push(None);
+        waiting.push(Prompt::Offer(None));
     }
     // Active player resolves their window first. On Runner turns the new
     // public counter is not visible while they decide on their reactions.
@@ -243,7 +340,9 @@ fn source(g: &Game, heap: Option<usize>) -> CardId {
 
 pub(crate) fn focus(g: &Game) -> Value {
     match g.damage.as_ref().unwrap().prompt {
-        Prompt::Prevent { slot, .. } => crate::rig::credits::installed_focus(g, slot),
+        Prompt::Buffer { slot, .. } | Prompt::Prevent { slot, .. } => {
+            crate::rig::credits::installed_focus(g, slot)
+        }
         Prompt::Offer(heap) => json!({"id":card(source(g, heap)).id}),
         _ => Value::Null,
     }
@@ -252,6 +351,7 @@ pub(crate) fn focus(g: &Game) -> Value {
 pub(crate) fn options(g: &Game, out: &mut Vec<Action>) {
     let state = g.damage.as_ref().unwrap();
     match &state.prompt {
+        Prompt::Buffer { start, .. } => crate::rig::heap::options(g, Some(*start), out),
         Prompt::Prevent { slot, n, .. } => {
             let limit = usize::from(g.rig.pieces[*slot].power.unwrap_or(0)).min(*n);
             out.extend((0..=limit).map(|i| Action {
@@ -261,14 +361,7 @@ pub(crate) fn options(g: &Game, out: &mut Vec<Action>) {
                 ..Default::default()
             }));
         }
-        Prompt::Order => out.extend(state.waiting.iter().map(|&heap| Action {
-            kind: "choice",
-            purpose: Some("order"),
-            trigger: Some(if heap.is_some() { "trash" } else { "damage" }),
-            heap,
-            id: Some(source(g, heap)),
-            ..Default::default()
-        })),
+        Prompt::Order => out.extend(state.waiting.iter().map(|p| p.order(g))),
         Prompt::Offer(_) => out.extend([true, false].map(|answer| Action {
             kind: "choice",
             answer: Some(answer),
@@ -286,6 +379,21 @@ pub(crate) fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
     }
     let mut state = g.damage.take().unwrap();
     match &mut state.prompt {
+        Prompt::Buffer { start, .. } => {
+            crate::rig::heap::recover(g, Some(*start), action)?;
+            if let Some(i) = action.heap {
+                // Moving this copy cancels its unresolved trash ability only.
+                state.waiting.retain_mut(|p| {
+                    if let Prompt::Offer(Some(j)) = p {
+                        if *j == i {
+                            return false;
+                        }
+                        *j -= usize::from(*j > i);
+                    }
+                    true
+                });
+            }
+        }
         Prompt::Prevent { slot, n, source } => {
             let count = action.contribution.unwrap() as u16;
             entry::spend_airblade(g, *slot, count)?;
@@ -294,12 +402,8 @@ pub(crate) fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
             }
         }
         Prompt::Order => {
-            let i = state
-                .waiting
-                .iter()
-                .position(|&k| k == action.heap)
-                .unwrap();
-            state.prompt = Prompt::Offer(state.waiting.remove(i));
+            let i = menu.iter().position(|a| *a == action).unwrap();
+            state.prompt = state.waiting.remove(i);
             state.open(g);
             return Ok(());
         }
@@ -313,7 +417,7 @@ pub(crate) fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
                     // A hand or pile mutation can invalidate pending accesses,
                     // including the indices that conceal unaccessed cards in HQ.
                     if g.run.as_ref().is_some_and(|r| {
-                        matches!(state.resume, Resume::Access)
+                        matches!(state.resume, Resume::Access | Resume::Ambush)
                             && (r.central > 0 || matches!(r.server, "hq" | "archives"))
                     }) {
                         return Err("Unsupported sabotage during a central breach");
