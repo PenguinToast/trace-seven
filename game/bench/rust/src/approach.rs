@@ -98,6 +98,7 @@ pub fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
         if g.servers.get(site).ok_or("Missing approached ice")?.rezzed {
             return crate::encounter::start(g, site);
         }
+        g.run.as_mut().unwrap().passed_ice += 1;
         g.side = Side::Runner;
         g.passed = false;
         g.phase = Phase::Movement;

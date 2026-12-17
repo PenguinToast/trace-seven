@@ -13,4 +13,5 @@ pub mod menu;
 pub mod rig;
 pub mod run;
 pub mod servers;
+pub mod tensor;
 pub mod verify;

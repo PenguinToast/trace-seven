@@ -3,7 +3,13 @@ use super::{Action, CardId, Game, Kind, Phase, RUNNER, Side, card};
 
 pub fn event(g: &mut Game, slot: usize, id: CardId) -> Result<(), &'static str> {
     let c = card(id);
-    let cost = c.cost.ok_or("Unknown event price")?;
+    let mut cost = c.cost.ok_or("Unknown event price")?;
+    if c.id == "tailgate" {
+        cost = (cost - g.servers.iter().next().unwrap().ice.len() as i16).max(0);
+        if g.credits[RUNNER] - cost < crate::identity::run_cost(g, "hq") {
+            return Err("Unsupported unaffordable HQ run from Tailgate");
+        }
+    }
     if g.side != Side::Runner
         || g.clicks[RUNNER] == 0
         || g.credits[RUNNER] < cost
@@ -18,18 +24,49 @@ pub fn event(g: &mut Game, slot: usize, id: CardId) -> Result<(), &'static str> 
         "spec_work" if g.rig.has_kind(Kind::Program) => None,
         "sell_out" | "isolation" if g.rig.has_kind(Kind::Resource) => None,
         "moshing" if g.deal.runner.hand.len() >= 4 => None,
+        "bravado" | "carpe_diem" | "tailgate" | "into_the_depths" | "pinhole_threading" => None,
         _ => return Err("Unsupported card effect"),
     };
     g.credits[RUNNER] -= cost;
     g.clicks[RUNNER] -= 1;
     g.deal.runner.hand.remove(slot);
     g.resolving = Some(id);
+    match c.id.as_str() {
+        "bravado" if g.servers.ice_count() == 0 => {
+            // No run means no run-end payout.
+            crate::effects::finish(g);
+            return Ok(());
+        }
+        "carpe_diem" => {
+            if g.identity.mark.is_none() {
+                if let Some(samples) = &mut g.samples {
+                    samples.push(3);
+                }
+                let i = g.deal.chance.random(3);
+                g.identity.mark = Some(g.servers.iter().nth(i).unwrap().id);
+            }
+            g.credits[RUNNER] += 4;
+        }
+        "tailgate" => return initiate(g, "hq"),
+        _ => {}
+    }
     if let Some((gain, draw)) = payout {
         finish(g, gain, draw)
     } else {
         g.phase = Phase::RigChoice;
         Ok(())
     }
+}
+
+fn initiate(g: &mut Game, server: &'static str) -> Result<(), &'static str> {
+    crate::run::initiate(
+        g,
+        Action {
+            kind: "run",
+            server: Some(server),
+            ..Action::default()
+        },
+    )
 }
 
 fn finish(g: &mut Game, gain: i16, draw: usize) -> Result<(), &'static str> {
@@ -54,6 +91,28 @@ pub(super) fn options(g: &Game, id: CardId, out: &mut Vec<Action>) {
         ..Action::default()
     };
     let target = match card(id).id.as_str() {
+        "carpe_diem" => {
+            out.extend([true, false].map(|answer| Action {
+                kind: "choice",
+                purpose: Some("run"),
+                answer: Some(answer),
+                ..Action::default()
+            }));
+            return;
+        }
+        "bravado" | "into_the_depths" | "pinhole_threading" => {
+            for s in g.servers.iter() {
+                if card(id).id != "bravado" || !s.ice.is_empty() {
+                    out.push(Action {
+                        kind: "choice",
+                        purpose: Some("run"),
+                        mode: Some(s.id),
+                        ..Action::default()
+                    });
+                }
+            }
+            return;
+        }
         "moshing" => {
             for (i, &id) in g.deal.runner.hand.iter().enumerate() {
                 if !g.rig.grip_trash.contains(&i) {
@@ -85,10 +144,17 @@ pub(super) fn resolve(g: &mut Game, id: CardId, a: Action) -> Result<(), &'stati
     let mut menu = Vec::new();
     options(g, id, &mut menu);
     if g.side != Side::Runner || !menu.contains(&a) {
-        return Err("Invalid event trash target");
+        return Err("Invalid Runner event choice");
+    }
+    if a.purpose == Some("run") {
+        if a.answer == Some(false) {
+            crate::effects::finish(g);
+            return Ok(());
+        }
+        return initiate(g, a.mode.or(g.identity.mark).ok_or("Missing event server")?);
     }
     if let Some(i) = a.rig {
-        g.discard[RUNNER].push(g.rig.pieces.remove(i).id);
+        super::trash_source(g, i);
         return if card(id).id == "isolation" {
             finish(g, 7, 0)
         } else {

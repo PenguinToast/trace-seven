@@ -1,0 +1,437 @@
+//! Reduced, manual-priority policy tensors. See bench/rust/tensor.ts for the
+//! independently derived acting-seat reference. No referee or target fields.
+use crate::catalog::{Deck, Kind, Side, card};
+use crate::deal::CardId;
+use crate::game::{Action, Game, Phase};
+
+pub const ACTION: usize = 36;
+const PHASES: &[&str] = &[
+    "mulligan",
+    "action",
+    "choice",
+    "access",
+    "start-window",
+    "response",
+    "end-window",
+    "initiation",
+    "approach-ice",
+    "encounter-ice",
+    "movement",
+    "inward",
+    "approach-server",
+    "success",
+    "breach",
+    "run-end",
+];
+const KINDS: &[&str] = &[
+    "credit",
+    "draw",
+    "run",
+    "play",
+    "advance",
+    "score",
+    "rez",
+    "ability",
+    "runner-ability",
+    "dynamic-ability",
+    "expend",
+    "continue",
+    "end-turn",
+    "jack-out",
+    "purge",
+    "trash-resource",
+    "remove-tag",
+    "keep",
+    "mulligan",
+    "choice",
+    "select",
+    "pass",
+    "discard",
+];
+const PURPOSES: &[&str] = &[
+    "optional",
+    "accessLimit",
+    "access",
+    "markIce",
+    "hostOnIce",
+    "host",
+    "install",
+    "replace",
+    "trash",
+    "discard",
+    "recover",
+    "order",
+    "run",
+    "targetServer",
+    "mode",
+    "jackOut",
+    "fireSub",
+    "playOperation",
+    "moveUpgrade",
+    "advance",
+    "removeAdvancement",
+    "derez",
+    "recycle",
+    "returnToDeck",
+    "draw",
+    "forfeit",
+    "psiBid",
+    "preventDamage",
+    "removeTags",
+    "recoverAgenda",
+    "purge",
+];
+fn index(table: &[&str], key: &str) -> i16 {
+    table
+        .iter()
+        .position(|&p| p == key)
+        .expect("supported tensor vocabulary") as i16
+}
+fn phase(key: &str) -> i16 {
+    index(PHASES, key) + 1
+}
+fn run_phase(g: &Game) -> &'static str {
+    if let Some(p) = g.servers.prompt {
+        return p.resume.name();
+    }
+    match g.phase {
+        Phase::EncounterChoice | Phase::Break => "encounter-ice",
+        Phase::BreakerFunding => crate::breakers::funding_phase(g).name(),
+        Phase::Toll => "approach-server",
+        Phase::Identity => crate::identity::run_phase(g),
+        Phase::RigChoice => "run-end",
+        Phase::Trigger => crate::rig::trigger_phase(g),
+        Phase::SelectAccess | Phase::Access | Phase::Funding | Phase::Agenda => "breach",
+        _ => g.phase.name(),
+    }
+}
+type Face = [i16; 32];
+type Choice = [i16; ACTION];
+
+fn face(id: Option<CardId>, zone: i16) -> Face {
+    let mut row = [0; 32];
+    row[1] = zone;
+    row[4] = 1;
+    row[6] = id.is_none() as i16;
+    if let Some(id) = id {
+        row[0] = id as i16;
+        for t in &card(id).subtypes {
+            match t.as_str() {
+                "barrier" => row[23] = 1,
+                "code gate" => row[24] = 1,
+                "sentry" => row[25] = 1,
+                _ => {}
+            }
+        }
+    }
+    row
+}
+
+pub fn registrations(lists: &[Deck; 2]) -> Vec<[i16; 32]> {
+    let mut rows = Vec::new();
+    for (i, d) in lists.iter().enumerate() {
+        let mut copies = d.copies.clone();
+        copies.sort_unstable();
+        for same in copies.chunk_by(|a, b| a == b) {
+            let mut r = [0; 32];
+            r[0] = same[0] as i16;
+            r[1] = i as i16 + 1;
+            r[4] = same.len() as i16;
+            rows.push(r);
+        }
+    }
+    rows
+}
+
+#[derive(Default)]
+pub struct Encoder {
+    board: Vec<Face>,
+    servers: Vec<(&'static str, i16)>,
+    pub choices: Vec<Choice>,
+}
+impl Encoder {
+    fn site(&self, key: &str) -> (i16, i16) {
+        if key == "new" {
+            return (-1, 0);
+        }
+        self.servers
+            .iter()
+            .enumerate()
+            .find_map(|(i, &(id, row))| (key == id).then_some((i as i16 + 1, row)))
+            .unwrap_or_default()
+    }
+    pub fn encode(
+        &mut self,
+        g: &Game,
+        deck: &[Face],
+        menu: &[Action],
+        previous: Option<Choice>,
+        dst: &mut Vec<i16>,
+    ) {
+        let mut state = [0; 48];
+        state[..5].copy_from_slice(&[
+            g.side as i16,
+            g.active as i16,
+            g.turn as i16,
+            phase(g.phase.name()),
+            g.phase.window().map_or(0, phase),
+        ]);
+        let mut hand = 0;
+        let mut identity = [0; 2];
+        let mut discard = 0;
+        let mut other = 0;
+        self.servers.clear();
+        self.choices.clear();
+        let board = &mut self.board;
+        board.clear();
+        board.extend_from_slice(deck);
+        for s in [Side::Corp, Side::Runner] {
+            let i = s as usize;
+            let j = s as i16;
+            let offset = 5 + 8 * i;
+            state[offset..offset + 7].copy_from_slice(&[
+                g.credits[i],
+                g.clicks[i] as i16,
+                g.points[i] as i16,
+                g.goals[i] as i16 - g.points[i] as i16,
+                g.piles(s).deck.len() as i16,
+                g.hand(s).len() as i16,
+                g.hand_limit(s) as i16,
+            ]);
+            identity[i] = board.len() as i16 + 1;
+            board.push(face(Some(g.identities[i]), 3 + j));
+            if g.side == s {
+                hand = board.len() as i16 + 1
+            }
+            board.extend(g.visible_hand(s).map(|id| face(id, 5 + j)));
+            if i == 0 {
+                discard = board.len() as i16 + 1
+            }
+            for (k, id) in g.visible_discard(s).enumerate() {
+                let mut row = face(id, 7 + j);
+                if s.is_corp() {
+                    row[6] = (!g.archives_public[k]) as i16;
+                }
+                board.push(row);
+            }
+            board.extend(g.scored[i].iter().map(|&id| face(Some(id), 9 + j)));
+            if i == 1 {
+                other = board.len() as i16 + 1
+            }
+            for id in g
+                .servers
+                .removed
+                .iter()
+                .copied()
+                .filter(|_| s.is_corp())
+                .chain(g.resolving)
+                .filter(|&id| card(id).side == s)
+                .chain(g.revealed.filter(|_| i == 1))
+                .chain(g.rig.program_id().filter(|_| i == 1))
+            {
+                let mut row = face(Some(id), 11 + j);
+                if g.resolving == Some(id) && card(id).id == "overclock" {
+                    row[8] = g
+                        .run
+                        .as_ref()
+                        .map_or(0, |r| r.expired_event_credits.unwrap_or(r.credits));
+                }
+                board.push(row);
+            }
+        }
+        state[20] = g.tags as i16;
+        state[21] = g.rig.memory() as i16;
+        state[22] = g.rig.max_memory() as i16;
+        let rig = board.len() as i16 + 1;
+        for p in &g.rig.pieces {
+            let mut row = face(Some(p.id), 13);
+            row[7] = p.advancement as i16;
+            row[8] = p.credit;
+            row[9] = p.power.unwrap_or(0) as i16;
+            row[10] = p.virus.unwrap_or(0) as i16;
+            board.push(row);
+        }
+        for (i, s) in g.servers.iter().enumerate() {
+            let site = i as i16 + 1;
+            let slot = board.len();
+            self.servers.push((s.id, slot as i16 + 1));
+            let mut summary = [0; 32];
+            summary[..6].copy_from_slice(&[
+                0,
+                14,
+                site,
+                0,
+                s.root.len() as i16,
+                s.ice.len() as i16,
+            ]);
+            summary[10 + i.min(3)] = 1;
+            if g.run.as_ref().is_some_and(|r| r.server == s.id) {
+                summary[14] = 1;
+                state[25] = site
+            }
+            board.push([0; 32]);
+            for (zone, pieces) in [(15, &s.ice), (16, &s.root)] {
+                for (k, p) in pieces.iter().enumerate() {
+                    let exposed = p.rezzed || p.faceup();
+                    let public = exposed || g.side.is_corp();
+                    let known = (public || p.seen).then_some(p.id);
+                    let mut row = face(known, zone);
+                    row[2] = site;
+                    row[3] = k as i16 + 1;
+                    row[5] = p.rezzed as i16;
+                    row[6] = (!exposed) as i16;
+                    row[7] = p.advancement as i16;
+                    row[8] = p.credit as i16;
+                    row[21] = slot as i16 + 1;
+                    board.push(row);
+                    if zone == 15 {
+                        summary[8] += row[5];
+                        continue;
+                    }
+                    summary[6] += (!public) as i16;
+                    summary[7] = summary[7].max(row[7]);
+                    if let Some(id) = known {
+                        let c = card(id);
+                        summary[22] += (c.kind == Kind::Agenda) as i16;
+                        summary[23] += c.points.unwrap_or(0) as i16;
+                        summary[24] += (c.kind == Kind::Asset) as i16;
+                        summary[25] += c.trash.unwrap_or(0) as i16;
+                        summary[26] += c.subtypes.iter().any(|s| s == "ambush") as i16;
+                    }
+                }
+            }
+            board[slot] = summary;
+        }
+        state[23] = self.servers.len() as i16;
+        let mut access = 0;
+        if let Some(r) = &g.run {
+            state[24] = phase(run_phase(g));
+            state[26] = r.position as i16;
+            state[27] = r.credits;
+            let shown = if g.phase == Phase::Agenda && (r.server != "rd" || r.root) {
+                g.servers.agenda_id()
+            } else if g.side == Side::Runner && matches!(g.phase, Phase::Access | Phase::Funding) {
+                r.focused(g)
+            } else {
+                None
+            };
+            if let Some(id) = shown {
+                state[38] = r.index as i16;
+                state[39] = r.total as i16;
+                let mut row = [0; 32];
+                row[0] = id as i16;
+                row[1] = 18;
+                row[4] = 1;
+                row[15] = 1;
+                board.push(row);
+                access = board.len() as i16;
+            }
+        }
+        if let Some(a) = previous {
+            let mut row = [0; 32];
+            row[0] = a[0];
+            row[1] = 22;
+            for (i, j) in [1, 24, 25, 4, 5, 6, 11, 12, 13, 14, 15, 16, 22, 23]
+                .into_iter()
+                .enumerate()
+            {
+                row[3 + i] = a[j];
+            }
+            board.push(row);
+        }
+        for a in menu {
+            let mut row = [0; ACTION];
+            let purpose = if g.phase == Phase::Discard {
+                Some("discard")
+            } else {
+                a.purpose.or(a.archives.map(|_| "access"))
+            };
+            row[1] = if let Some(k) = a.access {
+                112 + index(&["steal", "trash", "leave", "ability"], k)
+            } else if let Some(k) = purpose {
+                index(PURPOSES, k) + if a.kind == "select" { 72 } else { 32 }
+            } else {
+                index(KINDS, a.kind) + 1
+            };
+            let source = if a.access.is_some() && access > 0 {
+                access
+            } else if let Some(i) = a.hand {
+                hand + i as i16
+            } else if let Some(i) = a.rig {
+                rig + i as i16
+            } else if let Some(i) = a.other {
+                other + i as i16
+            } else if let Some(i) = a.archives {
+                discard + i as i16
+            } else if let Some(i) = g.identities.iter().position(|&id| Some(id) == a.id) {
+                identity[i]
+            } else if let Some((server, ice, i)) = a.site {
+                let (_, slot) = self.site(server);
+                slot + 1
+                    + i as i16
+                    + if ice {
+                        0
+                    } else {
+                        self.board[slot as usize - 1][5]
+                    }
+            } else {
+                0
+            };
+            row[0] = if source == access && access > 0 {
+                self.board[access as usize - 1][0]
+            } else if let Some(id) = a.id {
+                id as i16
+            } else if source > 0 {
+                self.board[source as usize - 1][0]
+            } else {
+                0
+            };
+            row[2] = source;
+            let install = purpose == Some("install") && a.kind == "select";
+            let destination = a
+                .server
+                .or(a.fixed_server)
+                .or_else(|| g.run.as_ref().filter(|_| install).map(|r| r.server))
+                .or(a.mode);
+            if let Some(s) = destination {
+                (row[4], row[3]) = self.site(s);
+            }
+            row[5] = a.credit_cost.unwrap_or_else(|| {
+                if a.kind == "play" && a.id.is_some_and(|id| card(id).id == "ip_enforcement") {
+                    -1
+                } else {
+                    0
+                }
+            });
+            row[6] = a.click_cost.unwrap_or(0) as i16;
+            row[8] = a.break_count.unwrap_or(0) as i16;
+            row[9] = a.boost_credits.unwrap_or(0);
+            row[12] = a.sub_index.map_or(0, |i| i as i16 + 1);
+            row[13] = a.ability_index.map_or(0, |i| i as i16 + 1);
+            row[14] = a.contribution.unwrap_or(0);
+            row[15] = a.answer.map_or(0, |yes| if yes { 1 } else { -1 });
+            row[16] = matches!(a.mode, Some("decline" | "done")) as i16;
+            row[20] = (a.dynamic == Some("pump")) as i16;
+            let code = a
+                .mode
+                .or(a.ability_mode)
+                .or(a.trigger)
+                .unwrap_or("")
+                .bytes()
+                .fold(0u32, |n, k| n.wrapping_mul(31).wrapping_add(k as u32));
+            row[22] = (code & 63) as i16 - 32;
+            row[23] = ((code >> 6) & 63) as i16 - 32;
+            let target = if row[3] != 0 { row[3] } else { source };
+            if target > 0 {
+                row[24..26].copy_from_slice(&self.board[target as usize - 1][2..4])
+            }
+            self.choices.push(row);
+        }
+        let n = self.board.len();
+        dst.extend([n as i16, menu.len() as i16, -1, 0]);
+        dst.extend(state);
+        dst.extend_from_slice(self.board.as_flattened());
+        dst.extend_from_slice(self.choices.as_flattened());
+        dst.resize(dst.len() + n, -1);
+    }
+}

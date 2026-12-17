@@ -127,6 +127,9 @@ impl Checks<'_> {
             if g.phase == Phase::Teia {
                 focus = json!({"id":print(g.identities[0])});
             }
+            if let Some(prompt) = g.servers.prompt {
+                focus = prompt.focus(g);
+            }
             if g.phase == Phase::EncounterChoice {
                 focus = crate::encounter::focus(g);
             }
@@ -179,6 +182,8 @@ impl Checks<'_> {
                 "encounter-ice"
             } else if g.phase == Phase::BreakerFunding {
                 crate::breakers::funding_phase(g).name()
+            } else if let Some(prompt) = g.servers.prompt {
+                prompt.resume.name()
             } else if g.phase == Phase::Toll {
                 "approach-server"
             } else if g.phase == Phase::Identity {
@@ -219,8 +224,12 @@ impl Checks<'_> {
             check("badPub", json!(0));
             check("scored", names(&g.scored[i]));
             let other = g
-                .resolving
-                .into_iter()
+                .servers
+                .removed
+                .iter()
+                .copied()
+                .filter(|_| side.is_corp())
+                .chain(g.resolving)
                 .filter(|&id| card(id).side == side)
                 .chain(g.revealed.filter(|_| !side.is_corp()))
                 .chain(g.rig.program_id().filter(|_| !side.is_corp()))
@@ -307,6 +316,8 @@ impl Checks<'_> {
                 "installCost":install.then_some(0),"fixedServer":action.fixed_server.or_else(||game.run.as_ref().filter(|_|install).map(|r|r.server)),
                 "discardCount":(remaining>0).then_some(remaining),
                 "access":action.access,
+                "accessCard":action.access_rig.map(|i| format!("rig.{i}")),
+                "accessSource":action.access_rig.map(|i| print(game.rig.pieces[i].id)),
                 "dynamic":action.dynamic,
                 "subIndex":action.sub_index,"breakCount":action.break_count,"boostCredits":action.boost_credits,
                 "answer":action.answer,

@@ -5,6 +5,8 @@ use crate::game::{Action, Game, Phase};
 use serde_json::{Value, json};
 use std::sync::LazyLock;
 
+pub(crate) mod roots;
+
 pub type Site = (&'static str, bool, usize);
 
 // Keep stable names in copyable actions. Allocate once across all matches.
@@ -110,6 +112,9 @@ pub struct Servers {
     last_remote: usize,
     pending: Option<Pending>,
     teia: Option<(u32, Teia)>,
+    pub(crate) prompt: Option<roots::Prompt>,
+    pub(crate) removed: Vec<CardId>,
+    calvin_used: Vec<(&'static str, u32)>,
     // Agenda copy in a score area, plus the window or breach to resume.
     pub(crate) agenda: Option<(CardId, Phase)>,
     // Use stable server names because a final payout can remove a remote.
@@ -134,6 +139,9 @@ impl Default for Servers {
             last_remote: 0,
             pending: None,
             teia: None,
+            prompt: None,
+            removed: Vec::new(),
+            calvin_used: Vec::new(),
             agenda: None,
             campaigns: Vec::new(),
             agenda_turn: None,
@@ -283,6 +291,7 @@ pub(crate) fn after_ice_rez(g: &mut Game, site: Site) -> Result<(), &'static str
         if card(g.identities[0]).id == "nbn_reality_plus" {
             return Err("Unsupported tag bonus on rez");
         }
+        crate::identity::check_tag_install(g)?;
         g.tags += 1;
     }
     Ok(())
@@ -581,6 +590,11 @@ fn finish(g: &mut Game, mut pending: Pending) {
         seen: faceup,
     });
     let server = s.id;
+    if card(pending.id).id == "calvin_b4l3y" {
+        g.servers
+            .calvin_used
+            .retain(|&(name, turn)| name != server && turn == g.serial);
+    }
     if pending.site < 3 || card(g.identities[0]).id != "a_teia_ip_recovery" {
         return;
     }

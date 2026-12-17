@@ -1,0 +1,58 @@
+from io import BytesIO
+from types import SimpleNamespace
+import unittest
+
+import numpy as np
+
+from native import Driver, HEADER, END, ROW
+
+
+def frame(rows, terminals=()):
+    body = b''.join(END.pack(*result) for result in terminals)
+    for i, obs in rows:
+        body += ROW.pack(i, len(obs)) + obs.tobytes()
+    return HEADER.pack(0x37545001, len(body), len(rows), len(terminals)) + body
+
+
+def observation(side):
+    row = np.zeros(52+33+36*2, dtype='<i2')
+    row[:5] = (1, 2, -1, 0, side)
+    row[-1] = -1
+    return row
+
+
+def driver(data):
+    process = SimpleNamespace(stdout=BytesIO(data), stdin=BytesIO())
+    return Driver(process, [dict(corp='net', runner='past') for _ in range(3)], 2)
+
+
+class ManualTests(unittest.TestCase):
+    def test_route_mixed_seats_and_reused_lane_through_complete_episodes(self):
+        corp, runner = observation(0), observation(1)
+        d = driver(frame([(0, corp), (1, runner)]) + frame([(2, corp), (1, corp)], [(0, 1, 1)])
+                   + frame([], [(1, 0, 2), (2, 1, 1)]))
+        first = d.receive(0)['batch']
+        self.assertEqual([x['pilot'] for x in first], ['net', 'past'])
+        self.assertEqual(first[0]['row'], corp.tobytes())
+        self.assertEqual(set(first[0]), {'i', 'side', 'pilot', 'row'})
+        self.assertRaises(ValueError, d.send, 0, [0, 2])
+        d.send(0, [0, 1])
+        second = d.receive(0)
+        self.assertEqual([x['i'] for x in second['batch']], [2, 1])
+        self.assertEqual(second['results'], [dict(i=0, winner='runner', steps=1)])
+        d.send(0, [1, 0])
+        self.assertEqual(len(d.receive(0)['results']), 2)
+        self.assertEqual(d.trace, [[0], [1, 0], [1]])
+        self.assertEqual(d.remaining, [0])
+
+    def test_reject_labels_duplicate_deals_and_truncated_episodes(self):
+        corp, runner = observation(0), observation(1)
+        for index in (2, 3, -1):
+            bad = corp.copy()
+            bad[index] += 1
+            self.assertRaises(ValueError, driver(frame([(0, bad), (1, runner)])).receive, 0)
+        self.assertRaises(ValueError, driver(frame([(0, corp), (0, runner)])).receive, 0)
+        d = driver(frame([(0, corp), (1, runner)]) + frame([(2, corp), (1, runner)], [(0, 0, 2)]))
+        d.receive(0)
+        d.send(0, [0, 0])
+        self.assertRaises(ValueError, d.receive, 0)
