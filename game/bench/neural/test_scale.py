@@ -14,6 +14,19 @@ from train import rollout_jobs
 
 
 class ScaleTest(unittest.TestCase):
+    def test_ice_diversity_needs_a_frozen_pilot_but_route_features_start_immediately(self):
+        for step in schedule(8192, 2048, scratch_ice=2., imitation_routes=True):
+            if step['lane'] == 'imitation':
+                self.assertTrue(step['route_features'])
+                self.assertNotIn('past_ice_style', step)
+            else:
+                self.assertNotIn('route_features', step)
+                self.assertEqual(step.get('past_ice_style', 0.), 2. if step['past'] else 0.)
+        for kw in (dict(imitation_ice=float('inf')), dict(scratch_ice=-1.),
+                   dict(scratch_style=1., scratch_ice=2.), dict(lane='scratch', imitation_routes=True)):
+            with self.subTest(kw=kw), self.assertRaises(ValueError):
+                list(schedule(8192, 2048, **kw))
+
     def test_milestones_are_opt_in_and_exclude_flatline_supervision_only_on_the_same_lane(self):
         cli = ['out', '--imitation', 'seed', '--rival', 'frozen', '--deals', 'branch']
         default = arguments(cli)

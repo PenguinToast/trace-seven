@@ -41,7 +41,8 @@ def reference_hash():
     for pattern in ('*.ts', 'ai/**/*.ts', 'engine/**/*.ts', 'data/**/*.json', 'bench/guarded.ts',
                       'bench/neural/*.ts', 'bench/rust/tensor.ts', 'bench/neural/arena.py', 'bench/neural/model.py',
                     'bench/neural/train.py', 'bench/neural/wire.py', 'bench/neural/controls.py',
-                    'bench/neural/collect.py', 'bench/neural/workers.py', 'bench/worlds2026/swiss.json'):
+                    'bench/neural/collect.py', 'bench/neural/workers.py', 'bench/neural/routes.py',
+                    'bench/neural/styles.py', 'bench/worlds2026/swiss.json'):
         for file in sorted(root.glob(pattern)):
             digest.update(file.relative_to(root).as_posix().encode() + b'\0')
             digest.update(file.read_bytes().replace(b'\r\n', b'\n') + b'\0')
@@ -78,6 +79,7 @@ def arena_config(args):
                   runtime=args.runtime, binary=args.binary, groups=args.groups, headless=args.headless,
                   bf16=getattr(args, 'bf16', False),
                   pastStyle=getattr(args, 'past_style', 0.),
+                  pastIceStyle=getattr(args, 'past_ice_style', 0.),
                   temperature=getattr(args, 'temperature', 1.),
                   deterministic=args.deterministic,
                   ordinaryBeliefs=getattr(args, 'ordinary_beliefs', False),
@@ -224,6 +226,9 @@ def improve(networks, optimizer, step, args, rng, metadata, pool, hazard=None, e
             if args.past and (args.beliefs or args.belief_mode):
                 from styles import prevalence
                 report(past_style=args.past_style, remote_prevalence=prevalence(indexed, jobs, args.deals, model.spec))
+            if args.past and model.spec['version'] == 2:
+                from styles import ice_prevalence
+                report(past_ice_style=args.past_ice_style, ice_prevalence=ice_prevalence(indexed, jobs, args.deals, model.spec))
         report(iteration=iteration + 1, completed=sum('winner' in g for g in results),
                practice_handicap=args.handicap,
                actor_gae=args.gae, value_lambda=args.value_lambda, advantage_rms=advantage_rms(sequences),
@@ -256,11 +261,35 @@ def improve(networks, optimizer, step, args, rng, metadata, pool, hazard=None, e
                 report(early_stop='behavior_kl', target=args.target_kl)
                 break
         del resident
+        if model.routes is not None:
+            from routes import FEATURES
+            report(route_offsets=dict(zip(FEATURES, (32 * model.routes.weight.detach()).tanh().tolist())))
         metadata['games'] += len(jobs)
         saving = time.monotonic()
         save(args.output, model, optimizer, step, hazard=hazard, milestones=events, **metadata)
         report(iteration_seconds=round(time.monotonic()-started, 2),
                ppo_seconds=round(saving-training, 3), save_seconds=round(time.monotonic()-saving, 3))
+
+
+def make_optimizer(net, checkpoint, args):
+    restore = bool(checkpoint and not args.reset_optimizer)
+    split = len(checkpoint['optimizer']['param_groups']) == 2 if restore else args.belief_mode is not None
+    params = net.parameters()
+    if split:
+        # Keep belief-only parameters independent in all probe conditions.
+        trunk = [p for name, p in net.named_parameters() if not name.startswith('belief.')]
+        params = [dict(params=trunk), dict(params=net.belief.parameters())]
+    optimizer = torch.optim.AdamW(params, lr=args.lr, fused=net.device.type == 'cuda')
+    if restore:
+        optimizer.load_state_dict(checkpoint['optimizer'])
+        for group in optimizer.param_groups:
+            group['lr'] = args.lr
+    if args.route_features and net.routes is None:
+        # Attach only after restoring all moments by index. The head is
+        # registered last and belongs to the trunk on subsequent resumes.
+        net.enable_routes()
+        optimizer.param_groups[0]['params'].extend(net.routes.parameters())
+    return optimizer
 
 
 def main(args, eval_pool=None):
@@ -308,20 +337,11 @@ def main(args, eval_pool=None):
     else:
         if args.output.exists():
             raise FileExistsError('Choose a new checkpoint output path')
-        restore = bool(checkpoint and not args.reset_optimizer)
-        split = len(checkpoint['optimizer']['param_groups']) == 2 if restore else args.belief_mode is not None
-        params = net.parameters()
-        if split:
-            # Execute exactly the same AdamW kernels for non-probe parameters
-            # with and without a trained probe. AdamW has per-parameter state.
-            trunk = [p for name, p in net.named_parameters() if not name.startswith('belief.')]
-            params = [dict(params=trunk), dict(params=net.belief.parameters())]
-        optimizer = torch.optim.AdamW(params, lr=args.lr, fused=device.type == 'cuda')
-        if restore:
-            optimizer.load_state_dict(checkpoint['optimizer'])
-            for group in optimizer.param_groups:
-                group['lr'] = args.lr
+        optimizer = make_optimizer(net, checkpoint, args)
         if args.mode == 'ppo':
+            if args.past_ice_style:
+                from styles import check_ice_style
+                check_ice_style(args.past_ice_style, args.past_style, args.opponent, checkpoint, past)
             if args.past_style and (not args.past or not math.isfinite(args.past_style) or args.past_style < 0):
                 raise ValueError('--past-style needs a frozen opponent and a nonnegative finite scale')
             if args.curriculum and (args.decks or args.pool not in ('varied', 'standard')):
@@ -341,6 +361,7 @@ def main(args, eval_pool=None):
                 raise ValueError('--ordinary-beliefs requires --beliefs or --belief-mode')
             metadata = dict(teacher_free=pure, games=history.get('games', 0),
                             used_past_style=bool(history.get('used_past_style') or args.past_style),
+                            used_past_ice_style=bool(history.get('used_past_ice_style') or args.past_ice_style),
                             belief_mode=args.belief_mode or ('shared' if args.beliefs else 'none'),
                             progress_schedule=dict(initial=args.progress, fade=args.fade, start=args.progress_start),
                             used_progress=bool(history.get('used_progress') or args.progress),
@@ -406,6 +427,8 @@ def arguments(argv=None):
             p.add_argument('--length', type=positive, default=16)
             p.add_argument('--width', type=positive, default=256)
             p.add_argument('--depth', type=positive, default=4)
+            p.add_argument('--route-features', action='store_true',
+                           help='learn a bounded Runner logit adjustment from visible ICE and breaker types')
             p.add_argument('--server-context', action='store_true', help='link advances, scoring and rezzing to their server')
             p.add_argument('--kind-balance', type=fraction, help='subtract a fraction of log options per action kind')
             p.add_argument('--lr', type=float, default=3e-4 if mode == 'fit' else 1e-5)
@@ -453,6 +476,8 @@ def arguments(argv=None):
                 p.add_argument('--persistent', action='store_true', help='reuse drained workers across updates')
                 p.add_argument('--opponent', choices=levels + ['self', 'past', 'league'], default='self')
                 p.add_argument('--teacher-free', action='store_true', help='require pure self-play ancestry')
+                p.add_argument('--past-ice-style', type=float, default=0.,
+                               help='vary ICE destinations for same-lineage frozen Corp opponents')
                 p.add_argument('--past-style', type=float, default=0.,
                                help='vary the frozen Corp install distribution on ordinary training deals')
                 p.add_argument('--bf16', action='store_true', help='mixed precision for both rollout and PPO')

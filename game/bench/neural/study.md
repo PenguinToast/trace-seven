@@ -547,3 +547,40 @@ The first screen used deployment temperature .6. A follow-up with **the same fit
 | Imitation 1 | 75 → 71 | −2.8 [−11.2, 5.7] | 13 → 16 | +6.3 [−8.5, 21.0] |
 
 At .6 Scratch revisits to Archives fell from 715 to 569 while remote revisits grew from 340 to 479. A change in these counts could reflect different game lengths and opportunities. There was no consistent transfer benefit. Keep both original policies. The opposite movement on Hard and transfer for Imitation illustrates the risk of selection by Hard wins alone.
+
+### Halfway through the longer continuation
+
+At 49,152 games both 144-deal panels finished without a cap. Each reused 1,008 fixed control games. The intervals compare the same seat and deal against the same opponent, clustering the three transfer results for each deal. Transfer combines Medium, Guarded and a frozen imitation policy. The two scripts share some logic with Hard. These are development estimates with one seed per learner and multiple comparisons. The initial Scratch panel includes the one capped non-win against Guarded described above.
+
+| Learner | Transfer wins / 432 at 32,768 → 49,152 | Change in pp [95%] | Hard wins / 144 | Change in pp [95%] |
+|---|---:|---:|---:|---:|
+| Scratch Corp | 128 → 189 | +14.1 [8.4, 19.8] | 8 → 12 | +2.8 [−2.3, 7.9] |
+| Scratch Runner | 124 → 153 | +6.7 [1.8, 11.6] | 26 → 28 | +1.4 [−5.3, 8.1] |
+| Imitation Corp | 278 → 284 | +1.4 [−4.1, 6.9] | 55 → 54 | −0.7 [−10.3, 8.9] |
+| Imitation Runner | 224 → 239 | +3.5 [−1.6, 8.6] | 30 → 43 | +9.0 [1.1, 17.0] |
+
+The matched Hard controls won 366 and 304 transfer games and 84 and 60 mirror games as Corp and Runner respectively. The gap in Scratch Corp remains large. Only five wins against Hard came from scoring. Imitation Runner still flatlined 32 times against Hard (11 in the paired control). Wider transfer progress favors continuing Scratch. Recheck both lanes at the scheduled endpoint without changing the opponent based on these scores. Use `curve.py .neural/long-d` and `outcomes.py .neural/long-d --at 49152`.
+
+### Visible ice and frozen Corp placement
+
+Two separate hypotheses concern whether a learner uses the public board effectively and which boards it gets to practice on. Both operate on the ordinary v2 observations. Neither supplies choices from scripts, a search controller, true hidden labels or future outcomes.
+
+* `train.py ppo --route-features` adds four zero-initialized Runner logit adjustments. Each is bounded to ±1 by tanh applied to 32 times its trainable weight. On a basic run, check whether all visible relevant ice have a corresponding installed breaker type. On a play from grip, check whether a program would provide a missing match or duplicate an existing one. The test requires active, rezzed non-bioroid ice with a live end effect and a printed unconditional End the run subroutine. AI counts as a wildcard. This deliberately rough test cannot establish whether a break is affordable, a bypass is available, or a card has special restrictions. No option is removed. The model retains the setting across saves. The prior optimizer moments are restored before adding the new weights.
+* `--past-ice-style 2` changes only the frozen Corp in ordinary training games against a neural Runner of the same ancestry. A seeded random permutation favors one of HQ, R&D, Archives and remotes per game. Within each physical ice card and quoted cost, apply offsets of ±2 and ±2/3 to destination log probabilities and renormalize to the original group mass. Scripted and evaluation opponents are excluded. No new data enter the learner. The random assignment can be used to analyze exposure in the baseline too.
+
+For each lane, use the frozen 49,152 policy and its own 47,104 predecessor for the paired exposure check. The two arms replay the same varied deals with fresh per-seat sampling streams keyed identically. They do not update any parameters. The output contains per-game counts and a report for each arm.
+
+```powershell
+foreach ($lane in 'scratch','imitation') {
+  python -B bench/neural/route_probe.py ".neural/route-probe-a-$lane" --runtime bun --checkpoint ".neural/long-d/$lane-049152.pt" --past ".neural/long-d/$lane-047104.pt" --games 192 --parallel 96 --workers 4
+}
+```
+
+| Runner, baseline → changed Corp | Preferred server options with ice | Chosen basic runs lacking a match | Chosen installs adding a match | Wins / 192 | Won only with change | Won only without |
+|---|---:|---:|---:|---:|---:|---:|
+| Scratch | 81.4% → 89.1% | 1,143 → 932 | 41 → 49 | 56 → 66 | 23 | 13 |
+| Imitation | 68.2% → 81.5% | 203 → 189 | 68 → 66 | 102 → 97 | 34 | 39 |
+
+Count all offered basic-run destinations across the observed positions, including every remote separately. These are opportunity-weighted exposure measures. The games can differ in length. The treatment changed which sites were protected, but making one opponent more predictable can also make it easier to beat. Test learning separately with matched league forks and the unmodified development panel.
+
+For `scale.py` use `--scratch-routes --imitation-routes` in one fork and `--scratch-ice 2 --imitation-ice 2` in another. Use one unchanged baseline, identical seed, optimizer, checkpoint, game budget, cached controls and initial panels. Compare each treatment with `fork_curve.py`. The first route rollout must be identical before learning. Changing an opponent can affect the first rollout. Six 16-game CPU smoke runs at 49,152 preserved the initial trajectory hash for each lane when adding the weights, changed both when varying the opponent, and completed one PPO epoch each. They do not establish a strength gain.

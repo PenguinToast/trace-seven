@@ -31,7 +31,8 @@ def sources():
 
 def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
              scratch_hazard='none', imitation_hazard='none', scratch_gae=.8, imitation_gae=.8,
-             scratch_milestones='none', imitation_milestones='none'):
+             scratch_milestones='none', imitation_milestones='none', scratch_routes=False, imitation_routes=False,
+             scratch_ice=0., imitation_ice=0.):
     """Freeze the curriculum and opponent before observing any game results."""
     if total % block:
         raise ValueError('Use complete training blocks')
@@ -50,6 +51,12 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
     if any(mode not in MODES or (mode != 'none' and (key not in lanes or hazards[key] != 'none'))
            for key, mode in milestones.items()):
         raise ValueError('Invalid milestone mode or learner, or incompatible hazard treatment')
+    routes = dict(scratch=scratch_routes, imitation=imitation_routes)
+    ice = dict(scratch=scratch_ice, imitation=imitation_ice)
+    for key, amount in ice.items():
+        if (not math.isfinite(amount) or amount < 0 or (amount and key == 'scratch' and scratch_style)
+                or (key not in lanes and (amount or routes[key]))):
+            raise ValueError('Invalid learner, ICE placement scale or simultaneous opponent styles')
     gae = dict(scratch=scratch_gae, imitation=imitation_gae)
     if any(not 0 <= value <= 1 or (key not in lanes and value != .8) for key, value in gae.items()):
         raise ValueError('Invalid actor GAE or learner')
@@ -65,6 +72,10 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
                         evaluate=end == 4096 or end % 16384 == 0 or end == total)
             if scratch_style and lane == 'scratch' and step['past']:
                 step['past_style'] = scratch_style
+            if routes[lane]:
+                step['route_features'] = True
+            if ice[lane] and step['past']:
+                step['past_ice_style'] = ice[lane]
             if hazards[lane] != 'none':
                 step['hazard'] = hazards[lane]
             if milestones[lane] != 'none':
@@ -161,10 +172,13 @@ def run(args):
     lanes = (args.lane,) if args.lane else LANES
     plan = schedule(args.total, args.block, args.imitation_lr_scale, args.scratch_style, args.lane,
                     args.scratch_hazard, args.imitation_hazard, args.scratch_gae, args.imitation_gae,
-                    args.scratch_milestones, args.imitation_milestones)
+                    args.scratch_milestones, args.imitation_milestones, args.scratch_routes, args.imitation_routes,
+                    args.scratch_ice, args.imitation_ice)
     steps = [s for s in plan if s['start'] >= args.at]
     if args.scratch_style and not any('past_style' in step for step in steps):
         raise ValueError('Schedule at least one block against a frozen Scratch opponent')
+    if (args.scratch_ice or args.imitation_ice) and not any('past_ice_style' in step for step in steps):
+        raise ValueError('ICE diversity requires a league block with a trained frozen opponent')
     seed = args.imitation.resolve()
     rival = args.rival.resolve()
     import torch
@@ -194,6 +208,9 @@ def run(args):
     for lane in lanes:
         for key in (lane + '_hazard', lane + '_milestones'):
             if getattr(args, key) != 'none':
+                fixed[key] = getattr(args, key)
+        for key in (lane + '_routes', lane + '_ice'):
+            if getattr(args, key):
                 fixed[key] = getattr(args, key)
         key = lane + '_gae'
         if getattr(args, key) != .8:
@@ -325,6 +342,8 @@ def run(args):
             for treatment in ('hazard', 'milestones'):
                 if treatment in step:
                     train += ['--' + treatment, step[treatment]]
+            if step.get('route_features'):
+                train.append('--route-features')
             # The fade is relative to this experiment's starting weights.
             train += ['--progress', args.progress, '--progress-start', args.at, '--fade', args.at + args.fade]
             if lane == 'scratch':
@@ -337,6 +356,8 @@ def run(args):
                 train += ['--opponent', 'league', '--past', verified(lane, step['past'])]
                 if 'past_style' in step:
                     train += ['--past-style', step['past_style']]
+                if 'past_ice_style' in step:
+                    train += ['--past-ice-style', step['past_ice_style']]
             invoke('train.py', train, log)
             result = stats(log.read_text(encoding='utf8').splitlines(), step.get('gae', .8))
             if result['scheduled'] != args.block or result['incomplete'] > .005 * args.block:
@@ -348,8 +369,10 @@ def run(args):
                         or state['metadata'].get(treatment + '_mode', 'none') != mode
                         or result['last'].get(treatment, {}).get('mode', 'none') != mode):
                     raise RuntimeError(f'Unexpected {treatment} supervision mode')
+            expected = dict(cfg, route_features=True) if step.get('route_features') else cfg
             if (state['metadata']['teacher_free'] != (lane == 'scratch') or
-                    state['metadata']['games'] != end or state['config'] != cfg):
+                    state['metadata']['games'] != end or state['config'] != expected or
+                    (step.get('past_ice_style') and not state['metadata'].get('used_past_ice_style'))):
                 raise RuntimeError('Unexpected learner ancestry or training budget')
             del state
             if output.exists():
@@ -387,6 +410,10 @@ def arguments(argv=None):
     parser.add_argument('--scratch-style', type=float, default=0.,
                         help='vary the frozen Scratch Corp opponent during league training only')
     for lane in LANES:
+        parser.add_argument(f'--{lane}-routes', action='store_true',
+                            help=f'learn visible ICE and breaker logit adjustments in {lane}')
+        parser.add_argument(f'--{lane}-ice', type=float, default=0.,
+                            help=f'vary ICE destinations of the frozen {lane} Corp')
         parser.add_argument(f'--{lane}-hazard', choices=MODES, default='none',
                             help=f'auxiliary flatline supervision for {lane} only')
         parser.add_argument(f'--{lane}-milestones', choices=MODES, default='none',

@@ -97,7 +97,8 @@ class Block(nn.Module):
 
 
 class Policy(nn.Module):
-    def __init__(self, spec, width=256, depth=4, mechanics=False, server_context=False, kind_balance=0.):
+    def __init__(self, spec, width=256, depth=4, mechanics=False, server_context=False, kind_balance=0.,
+                 route_features=False):
         super().__init__()
         if width % 8 or width < 8 or depth < 1:
             raise ValueError('Use a positive depth and width divisible by eight')
@@ -135,6 +136,22 @@ class Policy(nn.Module):
         self.value = nn.Sequential(nn.Linear(w, w), nn.GELU(), nn.Linear(w, 2), nn.Tanh())
         self.belief = nn.Sequential(nn.Linear(w, w // 2), nn.GELU(), nn.Linear(w // 2, 1))
         self.effects = nn.Sequential(nn.LayerNorm(w), nn.Linear(w, len(CHANGES))) if mechanics else None
+
+        self.routes = None
+        if route_features:
+            self.enable_routes()
+
+    def enable_routes(self):
+        """Register last so adding the head leaves every AdamW parameter index intact."""
+        from routes import Routes
+        if not self.linked or self.spec.get('profile'):
+            raise ValueError('Route features require full version two observations')
+        if self.routes is None:
+            head = Routes(self.spec['cardIds'])
+            self.catalog_hash = hashlib.sha256(
+                bytes.fromhex(self.catalog_hash) + head.rules.numpy().tobytes()).hexdigest()
+            self.routes = head.to(self.device)
+            self.config['route_features'] = True
 
     def configure_actions(self, server_context=False, kind_balance=None):
         """Opt in at a training boundary. Keep the choices with the weights."""
@@ -232,6 +249,8 @@ class Policy(nn.Module):
         readout = self.readout(moves + context[:, None], z)
         scores = self.policy(readout)
         logits = scores.gather(2, side[:, None].expand(-1, scores.size(1), -1)).squeeze(2).float()
+        if self.routes is not None:
+            logits = logits + self.routes(state, board, actions)
         balance = self.config.get('kind_balance', 0.)
         if balance:
             # A card with many possible destinations would otherwise receive

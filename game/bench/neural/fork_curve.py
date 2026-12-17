@@ -19,8 +19,10 @@ from panel import digest
 from scorecard import FINAL, SIDES, TRANSFER, digest as is_digest, evaluate, load, paired, read_rows
 
 
-TREATMENTS = {'scratch': dict(scratch_style=0., scratch_hazard='none', scratch_gae=.8, scratch_milestones='none'),
-              'imitation': dict(imitation_lr_scale=1., imitation_hazard='none', imitation_gae=.8, imitation_milestones='none')}
+TREATMENTS = {'scratch': dict(scratch_style=0., scratch_hazard='none', scratch_gae=.8, scratch_milestones='none',
+                               scratch_routes=False, scratch_ice=0.),
+              'imitation': dict(imitation_lr_scale=1., imitation_hazard='none', imitation_gae=.8, imitation_milestones='none',
+                                 imitation_routes=False, imitation_ice=0.)}
 
 
 def read(path):
@@ -106,6 +108,11 @@ def history(root, plan, lane):
                     or record.get(name, 'none') != mode
                     or record.get('last', {}).get(name, {}).get('mode', 'none') != mode):
                 raise ValueError(f'Incorrect treatment in {file}')
+        routes, ice = fixed.get(lane + '_routes', False), fixed.get(lane + '_ice', 0.)
+        if (type(routes) is not bool or not math.isfinite(ice) or ice < 0 or (ice and style)
+                or any(row.get('route_features', False) is not routes or row.get('past_ice_style', 0.) != ice
+                       for row in (step, record))):
+            raise ValueError(f'Incorrect route or opponent intervention in {file}')
         gae = fixed.get(lane + '_gae', .8)
         rate = (.00012 if lane == 'scratch' else .000008 * scale) * (1 + start / 16384) ** -.5
         if (not math.isfinite(rate) or rate <= 0 or not math.isfinite(style) or style < 0
@@ -113,7 +120,8 @@ def history(root, plan, lane):
                 or (step.get('hazard', 'none') != 'none' and step.get('milestones', 'none') != 'none')
                 or step['lr'] != rate or step.get('past_style', 0.) != style):
             raise ValueError(f'Incorrect treatment in {file}')
-        protocol.append((dict(step, lr=0., past_style=0., hazard='none', milestones='none', gae=.8), assignments))
+        protocol.append((dict(step, lr=0., past_style=0., hazard='none', milestones='none', gae=.8,
+                              route_features=False, past_ice_style=0.), assignments))
         if step['evaluate']:
             panels[end] = record['sha256']
         start = end
@@ -179,7 +187,7 @@ def compare(base, fork, lane=None):
             if first_run != second_run:
                 raise ValueError('Rollouts changed in detached control')
             report['lanes'][learner]['identical_rollouts'] = len(first_run)
-        if key.endswith(('_gae', '_milestones')):
+        if key.endswith(('_gae', '_milestones', '_routes')):
             # These are first applied after a complete rollout. Only later games
             # may change when this is the sole training intervention.
             initial_hashes = [rollouts(root, p, learner)[0] for root, p in zip(roots, plans)]
