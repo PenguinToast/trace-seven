@@ -55,6 +55,42 @@ def summary(folder, rounds, lane, elapsed, run_history=False, corp_text=False):
                 decisions_s=totals['decisions']/elapsed)
 
 
+def compare_rollouts(packed, dense, rounds):
+    """Compare sampled transcriptions and all saved updates from the same starting policy."""
+    def log(folder):
+        return [json.loads(line) for line in folder.with_suffix('.log').read_bytes().splitlines()]
+
+    def signature(rows):
+        return [(r['rollout_sha256'], r['behavior_sha256'], r['teacher_free'], r['decisions'])
+                for r in rows if 'iteration' in r]
+
+    a, b = log(packed), log(dense)
+    if len(signature(b)) != rounds or signature(a)[:rounds] != signature(b):
+        raise ValueError('Rollout or PPO input mismatch')
+    for i in range(rounds):
+        file, other = (folder / f'{i:04d}.json' for folder in (packed, dense))
+        for suffix in ('.json', '.choices.json', '.provisional.json', '.disputed.json'):
+            x, y = file.with_suffix(suffix), other.with_suffix(suffix)
+            if x.exists() != y.exists() or x.exists() and digest(x) != digest(y):
+                raise ValueError(f'Different schedules or decisions at {x.name}')
+        left, right = (json.loads(f.with_suffix('.audit.json').read_bytes()) for f in (file, other))
+        if any(left[k] != right[k] for k in ('checked', 'replayed', 'disputed')):
+            raise ValueError(f'Different audit at {file.name}')
+        if digest(file.with_suffix('.pt')) != digest(other.with_suffix('.pt')):
+            raise ValueError(f'Different checkpoint or optimizer at {file.name}')
+
+    def rates(records):
+        times = [r for r in records if 'total_s' in r][:rounds]
+        total = sum(r['total_s'] for r in times)
+        if len(times) != rounds or total <= 0:
+            raise ValueError('Expected timings for every matched update')
+        return dict(total_s=total, decisions_s=sum(r[3] for r in signature(records)[:rounds])/total,
+                    stages={k: sum(r[k] for r in times)
+                            for k in ('rollout_s', 'credit_s', 'staging_s', 'save_s')},
+                    ppo_s=sum(sum(r['epochs_s']) for r in times))
+    return dict(exact_rounds=rounds, packed=rates(a), dense=rates(b))
+
+
 def run(args):
     torch.set_num_threads(2)
     root = args.directory
@@ -97,6 +133,8 @@ def run(args):
                 '--audit-workers', args.workers, '--parallel', args.slots, '--iterations', args.iterations,
                 '--lr', rate, '--kl-penalty', .2, '--entropy', .003, '--length', 16, '--batch', 1024,
                 '--seed', 17, '--epochs', 2, '--resident', '--device', args.device]
+        if args.packed_rollout:
+            opts.append('--packed-rollout')
         if args.corp_text:
             opts.append('--corp-text')
         elif history:
@@ -104,17 +142,43 @@ def run(args):
         if args.device == 'cuda':
             opts.extend(['--bf16', '--cuda-graphs', '--compact-graphs'])
         env = dict(os.environ, TRACE7_POLICY_THREADS=str(args.threads))
-        start = time.monotonic()
-        with folder.with_suffix('.log').open('xb') as f:
-            subprocess.run(list(map(str, opts)), stdout=f, check=True, env=env)
-        verify()
-        performance[lane] = summary(folder, rounds, lane, time.monotonic()-start, history, args.corp_text)
+        def launch(output, command, workload):
+            verify()
+            start = time.monotonic()
+            with output.with_suffix('.log').open('xb') as f:
+                subprocess.run(list(map(str, command)), stdout=f, check=True, env=env)
+            elapsed = time.monotonic()-start
+            verify()
+            return summary(output, workload, lane, elapsed, history, args.corp_text)
+
+        # Both drivers read the very same initial checkpoint. The dense
+        # control has no effect on the subsequent packed optimizer state.
+        if args.compare_dense:
+            n = args.compare_dense
+            dense = root / (lane + '-dense')
+            prefix = root / (lane + '-prefix.json')
+            prefix.write_text(json.dumps(dict(rounds=rounds[:n])), encoding='utf8')
+            control = opts.copy()
+            control.remove('--packed-rollout')
+            control[control.index(schedule)] = prefix
+            control[control.index(folder)] = dense
+            control[control.index('--iterations')+1] = n
+            if lane == 'scratch':
+                launch(dense, control, rounds[:n])
+        performance[lane] = launch(folder, opts, rounds)
+        if args.compare_dense:
+            if lane != 'scratch':
+                launch(dense, control, rounds[:n])
+            comparison = compare_rollouts(folder, dense, n)
+            (root / (lane + '-packing.json')).write_text(json.dumps(comparison, indent=2), encoding='utf8')
+            print(json.dumps(dict(lane=lane, **comparison)), flush=True)
         print(json.dumps(dict(lane=lane, **performance[lane])), flush=True)
         before = root / (lane + '.pt')
         after = folder / f'{len(rounds)-1:04d}.pt'
         saved = json.loads((folder / 'args.json').read_bytes())
         model, state = load(after, dict(base, profile=ARMS[arm]), 'cpu')
-        if (saved['checkpoint_sha256'] != digest(before) or saved['workload_sha256'] != plan['workload']
+        if (saved['packed_rollout'] is not args.packed_rollout
+                or saved['checkpoint_sha256'] != digest(before) or saved['workload_sha256'] != plan['workload']
                 or state['metadata']['teacher_free'] is not (lane == 'scratch')
                 or state['metadata']['games'] != performance[lane]['games']
                 or not all(torch.isfinite(p).all() for p in model.parameters())):
@@ -143,6 +207,9 @@ if __name__ == '__main__':
     for key in (*RATES, 'past', 'exe'):
         p.add_argument('--' + key, type=Path, required=True)
     p.add_argument('--runtime', default='node')
+    p.add_argument('--compare-dense', type=positive, metavar='ROUNDS',
+                   help='Repeat this prefix from initialization with dense staging and require exact parity')
+    p.add_argument('--packed-rollout', action='store_true', help='Use packed staging for every self-play attempt')
     p.add_argument('--corp-text', action='store_true', help='Use compact 7 with extra Corp captions')
     p.add_argument('--run-history', action='store_true',
                    help='Use compact 6 for training and both matched evaluation checkpoints')
@@ -158,6 +225,8 @@ if __name__ == '__main__':
     p.add_argument('--device', choices=('cuda', 'cpu'), default='cuda')
     p.add_argument('--validate', action='store_true', help='Only prepare and verify the two initial policies')
     args = p.parse_args()
+    if args.compare_dense and (not args.packed_rollout or args.compare_dense > args.iterations):
+        p.error('Use --packed-rollout with a comparison prefix no longer than --iterations')
     if not args.deals or not args.seed or args.seed == args.deals:
         p.error('Choose different training and development deal prefixes')
     if args.smoke:

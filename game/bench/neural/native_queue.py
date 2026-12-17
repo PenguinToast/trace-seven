@@ -4,6 +4,17 @@ All modes visit the same ordered set of archived games. Each queue is
 independent. A second cohort overlaps the simulator with the other cohort's
 forward pass, in a deterministic round robin. The policy never sees a future
 action. Only the driver holds the scripted responses.
+
+Compare warm wall times. The model and graph cache persist across modes,
+queue settings and ceiling warmups. The legacy cold flag aliases first_trial
+even when the cache is populated. pack_s ends on submission, so forward_s
+includes outstanding transfer waits. This replay skips action sampling,
+trajectory recording (including history readback), referee retries and PPO.
+
+The staged ceiling samples real frames across the full width distribution.
+rows_s is measured on the sample. estimated_rows_s combines measured mean
+seconds per frame with the exact replay mean rows per frame. Repeats time
+the same sample, so neither rate establishes a precise GPU fraction.
 """
 import argparse
 from collections import Counter
@@ -14,6 +25,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import random
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -145,6 +157,48 @@ def dispatch(lengths, slots):
     return sizes
 
 
+class WidthSample:
+    """Take one systematic sample of complete frames, then replay in time order."""
+
+    def __init__(self, sampler, sizes):
+        if not sizes or min(sizes) <= 0:
+            raise ValueError('Expected positive frame sizes')
+        self.sampler, self.sizes = sampler, sizes
+        n = len(sizes)
+        k = min(n, sampler.count)
+        rng = random.Random(sampler.seed)
+        order = list(range(n))
+        rng.shuffle(order)  # Break width ties without favoring an early queue.
+        order.sort(key=sizes.__getitem__)
+        # Equally spaced ranks with one random origin. Each frame has
+        # probability k/n even when k does not evenly divide n.
+        offset = rng.randrange(n)
+        self.indices = {order[(j*n + offset)//k] for j in range(k)}
+        self.seen = 0
+
+    def observe(self, batch):
+        if self.seen >= len(self.sizes) or len(batch) != self.sizes[self.seen]:
+            raise ValueError('Unexpected ceiling frame width')
+        if self.seen in self.indices:
+            self.sampler.observe(batch)
+        self.seen += 1
+
+    def measure(self, repeat):
+        if self.seen != len(self.sizes):
+            raise ValueError('Incomplete ceiling dispatch')
+        report = self.sampler.measure(repeat=repeat)
+        if report['frames'] != len(self.indices) or report['rows'] != sum(self.sizes[i] for i in self.indices):
+            raise ValueError('Incomplete ceiling sample')
+        rows = sum(self.sizes)
+        # Use total timed seconds across repeats, never average frame rates.
+        mean = rows / self.seen
+        report.update(sampling='systematic_by_width', sampled_indices=sorted(self.indices),
+                      seen_frames=self.seen, seen_rows=rows, mean_rows=mean,
+                      sample_mean_rows=report['rows']/report['frames'],
+                      estimated_rows_s=mean * report['frames'] * repeat / report['seconds'])
+        return report
+
+
 def canonical(frames, total):
     """Compare model predictions at the same (game, decision) after timing."""
     # Store one flat vector per menu, indexed in game-major order. Group
@@ -193,6 +247,7 @@ def differences(old, new):
     return dict(exact=digest0 == digest1, changed=changed, mean_tv=tv/max(1, int((counts > 1).sum())),
                 max_value_difference=float(np.abs(v-w).max()))
 
+
 @torch.inference_mode()
 def execute(queues, exe, threads, cohorts=1, forward=None, sample=None, timeline=None):
     if not 1 <= cohorts <= len(queues) or threads < cohorts or threads % cohorts:
@@ -205,6 +260,10 @@ def execute(queues, exe, threads, cohorts=1, forward=None, sample=None, timeline
     dispatch_hash = hashlib.sha256()
     begins, cpu = [], []
     peak = 0
+    # Each dense seat is a view into a previous batch. Retire it as in
+    # arena.play so a finished deal cannot pin the full batch indefinitely.
+    # Packed history has fixed storage and unique, never reused global ids.
+    memory = forward._memory if forward is not None and not forward.optimized else None
     gpu = forward is not None and forward.model.device.type == 'cuda'
     if gpu:
         torch.cuda.synchronize()
@@ -226,6 +285,10 @@ def execute(queues, exe, threads, cohorts=1, forward=None, sample=None, timeline
                         if r['winner'] is None or sim.trace[j] != deal.choices:
                             raise ValueError(f'Unfinished or changed game {deal.seed}')
                         _verify(deal.expected['deal'], deal.expected, r, sim.hashes[j].hexdigest())
+                        if memory is not None:
+                            first = 2 * (job.begin + j)
+                            memory.pop(first, None)
+                            memory.pop(first + 1, None)
                     batch = reply['batch']
                     if not batch:
                         continue
@@ -273,7 +336,7 @@ def execute(queues, exe, threads, cohorts=1, forward=None, sample=None, timeline
         peak = torch.cuda.max_memory_allocated() // 2**20
     wall = perf_counter() - start
     driver_cpu = process_time() - host_start
-    if begins != [q.begin for q in queues] or sum(sizes) != sum(lengths):
+    if memory or begins != [q.begin for q in queues] or sum(sizes) != sum(lengths):
         raise ValueError('Incomplete queue schedule')
     stats = statistics(sizes)
     expected = statistics([n for q in queues for n in dispatch([len(d.choices) for d in q.deals], q.width)])
@@ -342,7 +405,8 @@ def run(args):
             with TemporaryDirectory() as tmp:
                 queues = plan_queues(Path(tmp), deals, depth, width)
                 if 'ceiling' in args.modes:
-                    sample = Frames(model, graphs, count=args.frames, seed=17)
+                    sizes = [n for q in queues for n in dispatch([len(d.choices) for d in q.deals], q.width)]
+                    sample = WidthSample(Frames(model, graphs, count=args.frames, seed=17), sizes)
                     execute(queues, args.exe, args.threads, sample=sample)
                     emit(stage='ceiling', **key, **sample.measure(repeat=args.ceiling_repeat))
                 matched = {}
@@ -354,19 +418,22 @@ def run(args):
                         for mode in (reversed(modes) if step % 2 else modes):
                             forward = (None if mode == 'sim' else
                                        Forward(model, graphs, len(deals), optimized=mode == 'packed'))
+                            captured_before = len(graphs.entries) if graphs else 0
                             row, scores = execute(queues, args.exe, args.threads, cohort, forward)
                             if scores is not None:
                                 if reference is None:
                                     reference = scores
                                 row.update(differences(reference, scores))
                                 if graphs:
-                                    row.update(captured=len(graphs.entries), oom=sorted(graphs.oom))
+                                    row.update(captured_before=captured_before, captured=len(graphs.entries),
+                                               oom=sorted(graphs.oom))
                             dispatch_key = row['dispatch']
                             if matched.setdefault(('order', cohort), dispatch_key) != dispatch_key:
                                 raise ValueError('Dispatch changed between repeats or packing modes')
                             if scores is not None and matched.setdefault('hash', scores[0]) != scores[0]:
                                 raise ValueError('A repeat, alternate packing or cohort changed the same batch outputs')
-                            emit(stage=mode, **key, cohorts=cohort, trial=step, cold=not step, **row)
+                            emit(stage=mode, **key, cohorts=cohort, trial=step,
+                                 first_trial=step == 0, warm=step > 0, cold=step == 0, **row)
                             del scores, forward
                 if args.timeline is not None:
                     trace(args, queues, model, graphs, len(deals))

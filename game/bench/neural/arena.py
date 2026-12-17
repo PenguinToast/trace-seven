@@ -9,7 +9,7 @@ import numpy as np
 import torch
 
 from collect import sim_command
-from model import COMPACT_PROFILES, Policy, batch_rows
+from model import COMPACT_PROFILES, CORP_PROFILE, HISTORY_PROFILE, TEXT_PROFILE, Policy, batch_rows
 from wire import words
 from workers import WorkerPool, rollout
 
@@ -80,9 +80,12 @@ def _refine(batch, requests, net, answers, memory):
 
 
 def _decide(batch, networks, memory, pending, generators, record, stats, bf16, temperature, graphs=None,
-            refinement=False, styles=None, record_menu=False, ice_style=None):
+            refinement=False, styles=None, record_menu=False, ice_style=None, *, packed_rollout=False):
     # The simulator interleaves opponents. Return answers in its original order.
     answers = [None] * len(batch)
+    if packed_rollout and (not record or refinement or any(
+            item['pilot'] != 'net' or 'search' in item or 'row' not in item for item in batch)):
+        raise ValueError('Expected one complete manual training batch without search')
     if any('search' in item for item in batch):
         _search(batch, networks['net'], answers, memory)
     for pilot in ('net', 'past'):
@@ -94,14 +97,17 @@ def _decide(batch, networks, memory, pending, generators, record, stats, bf16, t
         keep = record and pilot == 'net'
         seats = [(batch[i]['i'], batch[i]['side']) for i in indices]
         rows = [words(batch[i]['row']) for i in indices]
-        inputs = batch_rows(rows, net.device, net.spec)
-        zero = torch.zeros(net.width, device=net.device)
-        hidden = torch.stack([memory.get(seat, zero) for seat in seats])
-        ready = perf_counter()
-        with torch.autocast(net.device.type, dtype=torch.bfloat16, enabled=bf16):
-            call = graphs[pilot] if graphs else net
-            logits, values, _, next_hidden = call(*inputs, hidden=hidden)
-        memory.update(zip(seats, next_hidden.unbind()))
+        if packed_rollout:
+            logits, values, hidden, ready = memory.step(batch, bf16=bf16)
+        else:
+            inputs = batch_rows(rows, net.device, net.spec)
+            zero = torch.zeros(net.width, device=net.device)
+            hidden = torch.stack([memory.get(seat, zero) for seat in seats])
+            ready = perf_counter()
+            with torch.autocast(net.device.type, dtype=torch.bfloat16, enabled=bf16):
+                call = graphs[pilot] if graphs else net
+                logits, values, _, next_hidden = call(*inputs, hidden=hidden)
+            memory.update(zip(seats, next_hidden.unbind()))
         scores = logits.float()
         if pilot == 'past' and styles is not None:
             scores = styles.adjust(scores, seats, inputs[2])
@@ -114,6 +120,8 @@ def _decide(batch, networks, memory, pending, generators, record, stats, bf16, t
         if keep:
             scores = torch.cat((scores, values[:, None], hidden), dim=1)
         output = scores.cpu().numpy()
+        if 'readback_bytes' in stats:
+            stats['readback_bytes'] += output.nbytes
         inferred = perf_counter()
         width = logits.size(1)
         menu = output[:, :width]
@@ -192,7 +200,7 @@ def pilot_profiles(config, jobs, networks):
 @torch.inference_mode()
 def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bool,
          record: bool = False, pool: WorkerPool | None = None, graphs=None,
-         schedule=None, simulator=rollout, record_menu=False) -> tuple[list[dict], list[Trajectory]]:
+         schedule=None, simulator=rollout, record_menu=False, *, packed_rollout=False) -> tuple[list[dict], list[Trajectory]]:
     start = perf_counter()
     if record_menu and not (record and sample):
         raise ValueError('Menu probabilities require sampled training trajectories')
@@ -256,6 +264,20 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
     policy_seed = torch.initial_seed()
     results = {}
     memory, pending, complete = {}, {}, {}
+    if packed_rollout:
+        from native_forward import Forward
+        stats['readback_bytes'] = 0
+        spec = getattr(simulator, 'spec', {})
+        profile = CORP_PROFILE if spec.get('corp_text') else HISTORY_PROFILE if spec.get('run_history') else TEXT_PROFILE
+        if spec.get('forced_passes'):
+            profile += '-pass'
+        if (not record or not sample or set(networks) != {'net'} or not spec.get('captions')
+                or config.get('version') != 2 or networks['net'].spec.get('profile') != profile
+                or any(j['corp'] != 'net' or j['runner'] != 'net' for j in jobs)):
+            raise ValueError('Packed rollouts require sampled manual self-play with one matching compact v5+ policy')
+        # Driver IDs are unique within this call. A recovery call gets a
+        # fresh table indexed by subset-local IDs. Its RNG keys remain global.
+        memory = Forward(networks['net'], graphs['net'] if graphs else None, len(jobs), optimized=True)
     with ExitStack() as stack:
         for net in networks.values():
             stack.callback(net.train, net.training)
@@ -284,7 +306,8 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
                     targets = result.pop('targets', None)
                     for side in ('corp', 'runner'):
                         seat = (i, side)
-                        memory.pop(seat, None)
+                        if not packed_rollout:
+                            memory.pop(seat, None)
                         if generators is not None:
                             generators.pop(seat, None)
                         trajectory = pending.pop(seat, None)
@@ -305,7 +328,7 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
             if batch:
                 answers = _decide(batch, networks, memory, pending, generators, record, stats,
                                   config.get('bf16', False), temperature, graphs, bool(config.get('refinement')), styles,
-                                  record_menu, ice_style)
+                                  record_menu, ice_style, packed_rollout=packed_rollout)
                 for w, offset, size in routes:
                     sim.send(w, answers[offset:offset+size])
             turn = (turn + 1) % groups
@@ -313,6 +336,8 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
             schedule.finish()
     if config.get('profile'):
         elapsed = perf_counter() - start
+        if packed_rollout:
+            stats['upload_bytes'] = memory.upload_bytes
         steps = sum(g['steps'] for g in results.values())
         stats.update(seconds=elapsed, games=len(results), steps=steps, games_per_second=len(results) / elapsed,
                      steps_per_second=steps / elapsed, neural_per_second=stats['neural_steps'] / elapsed,

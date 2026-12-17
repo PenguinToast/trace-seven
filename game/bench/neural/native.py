@@ -13,7 +13,7 @@ from pathlib import Path
 from struct import Struct
 import subprocess
 import sys
-from time import perf_counter
+from time import perf_counter, process_time
 
 import numpy as np
 import torch
@@ -255,6 +255,9 @@ def run(args):
     corp_text = getattr(args, 'corp_text', False)
     run_history = args.run_history or corp_text
     captions = args.captions or run_history
+    packed_rollout = getattr(args, 'packed_rollout', False)
+    if packed_rollout and not captions:
+        raise ValueError('Packed rollouts require compact v5 or later')
     subroutines = args.subroutines or captions
     live_ice = args.live_ice or subroutines
     spec = manual_schema(args.runtime, args.forced_passes, live_ice, subroutines, captions, run_history, corp_text)
@@ -285,6 +288,9 @@ def run(args):
             info.setdefault('warmup', 0)
         file = args.output / f'{i:04d}.json'
         file.write_text(json.dumps(info), encoding='utf8')
+        if device.type == 'cuda':
+            torch.cuda.reset_peak_memory_stats(device)
+        cpu_start = process_time()
         start = perf_counter()
         if args.stream_audit:
             from native_audit import StreamAudit
@@ -297,7 +303,7 @@ def run(args):
                             profile=True, bf16=args.bf16)
             jobs = [dict(index=j, corp='net', runner='net') for j in range(info['games'])]
             results, trajectories = play(settings, jobs, {'net': model}, sample=True, record=True,
-                                         simulator=sim, graphs=graphs)
+                                         simulator=sim, graphs=graphs, packed_rollout=packed_rollout)
             choices = file.with_suffix('.choices.json')
             choices.write_text(json.dumps(sim.trace), encoding='utf8')
             if args.audit_workers:
@@ -313,7 +319,8 @@ def run(args):
                     subset.write_text(json.dumps(retry_spec), encoding='utf8')
                     retry = Manual(subset, args.exe, True, retry=ids, audit=stream)
                     recovered, fresh = play(dict(settings, parallel=width), [jobs[j] for j in ids],
-                                            {'net': model}, sample=True, record=True, simulator=retry, graphs=graphs)
+                                            {'net': model}, sample=True, record=True, simulator=retry, graphs=graphs,
+                                            packed_rollout=packed_rollout)
                     return recovered, fresh, retry
 
                 if retired:
@@ -364,6 +371,7 @@ def run(args):
                                   dynamic=graph.fallback, peak_MiB=torch.cuda.max_memory_allocated() // 2**20)), flush=True)
         sequences, masks = [], []
         digest = hashlib.sha256(json.dumps(results, sort_keys=True).encode())
+        behavior = hashlib.sha256()
         decisions = 0
         for t in trajectories:
             seq = Sequence([item[0] for item in t], int(t[-1][0][3]), [item[1:] for item in t])
@@ -371,6 +379,12 @@ def run(args):
                 digest.update(row)
                 decisions += int(row[1] > 1)
             windows = credit(seq, .8, .95, pump_spec=spec if args.pump_gae else None)
+            # The rules audit covers the transcript. Also check what PPO
+            # saw, so equal action draws cannot mask a staging regression.
+            logp, values, history = zip(*seq.behavior, strict=True)
+            behavior.update(len(t).to_bytes(4, 'little'))
+            for array in (logp, values, history, seq.returns, seq.advantages):
+                behavior.update(np.asarray(array, dtype='<f4', order='C'))
             if windows is not None:
                 masks.append((seq, windows))
             sequences.append(seq)
@@ -379,23 +393,40 @@ def run(args):
         if len(sequences) != 2 * len(jobs):
             raise RuntimeError('Missing one or more seat trajectories')
         print(json.dumps(dict(iteration=i, teacher_free=teacher_free, rollout_sha256=digest.hexdigest(),
+                              behavior_sha256=behavior.hexdigest(),
                               forced_passes=sum(r.get('forced_passes', 0) for r in results),
                               games=len(results), corp_wins=sum(r['winner']=='corp' for r in results),
                               decisions=decisions, decisions_per_second=decisions/elapsed)), flush=True)
+        credited = perf_counter()
         # Stage only the final, credited batch after all repairs and audits.
         resident = None
         if args.epochs and getattr(args, 'resident', False):
             from resident import Resident
             resident = Resident(sequences, model.spec, args.length, model.device,
                                 beliefs=False, pack_readout=getattr(args, 'pack_readout', False))
+        def phase_end():
+            if device.type == 'cuda':
+                torch.cuda.synchronize(device)
+            return perf_counter()
+
+        staged = phase_end()
+        epochs = [staged]
         for _ in range(args.epochs):
             metrics = epoch(model, opt, sequences, args, rng, rl=True, resident=resident)
             print(json.dumps(dict(ppo=metrics)), flush=True)
+            epochs.append(phase_end())
         del resident
         if args.epochs:
             save(args.output / f'{i:04d}.pt', model, opt, (i+1)*args.epochs, teacher_free=teacher_free,
                  games=(i+1)*len(results), profile=spec['profile'], source=str(args.checkpoint))
-        print(json.dumps(dict(total_s=perf_counter()-start, decisions_s=decisions/(perf_counter()-start))), flush=True)
+        end = phase_end()
+        total = end - start
+        print(json.dumps(dict(total_s=total, decisions_s=decisions/total, games_s=len(results)/total,
+                              rollout_s=elapsed, credit_s=credited-start-elapsed, staging_s=staged-credited,
+                              epochs_s=[b-a for a,b in zip(epochs, epochs[1:])], save_s=end-epochs[-1],
+                              driver_cpu_s=process_time()-cpu_start,
+                              peak_MiB=torch.cuda.max_memory_allocated(device)//2**20 if device.type=='cuda' else 0)),
+              flush=True)
 
 
 if __name__ == '__main__':
@@ -433,6 +464,8 @@ if __name__ == '__main__':
     p.add_argument('--epochs', type=int, default=0)
     p.add_argument('--device', choices=['cpu', 'cuda'], default='cpu')
     p.add_argument('--cuda-graphs', action='store_true')
+    p.add_argument('--packed-rollout', action='store_true',
+                   help='Stage one int16 frame and keep both seat histories on device (compact v5+)')
     p.add_argument('--compact-graphs', action='store_true',
                    help='Use smaller optional CUDA graph buckets for short batches and narrow menus')
     p.add_argument('--bf16', action='store_true')
