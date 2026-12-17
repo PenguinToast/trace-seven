@@ -654,3 +654,37 @@ foreach ($lane in 'scratch','imitation') {
 | Imitation Runner | 2,480/7,448 | 78 → 82 | +2.8 [−3.3, 8.9] | 13 → 14 |
 
 The deal, including its repeated opponents, is the unit of uncertainty. No clear gain in either seat. Keep this adjustment out of the default policy. Do not compare these raw rates to the cooler scale-d panel on other deals.
+
+### Exploring legal moves to recover rare actions
+
+Use the 65,536-game policies independently as both seats, frozen on CPU. At temperature 1 the mean Scratch probability on the first basic action menu of the 128 diagnostic deals for a run on the protected remote with a matching program installed was .00225. With the program in grip, the chance of installing a program with a missing visible match was .000110. Imitation gave these choices .749 and .203. The old temperature 1 play almost never generated positive examples of the two-action sequence for Scratch.
+
+For a separate [self-imitation](https://proceedings.mlr.press/v80/oh18b.html) experiment, sample the entire legal menu uniformly whenever the Runner has a basic run available in the main action phase. Preserve the network's own distribution for all other choices including encounters and the entire Corp game. Play 512 installed and 512 grip starts per learner using the same training openings in each pair. Conserve all cards, move the spare agendas into R&D and put five shuffled non-agendas on top. The game proceeds to an ordinary terminal result. These isolated exercises leave regular PPO unchanged.
+
+Use all winning Runner trajectories and replay their actual recurrent states to get the frozen logits. Fit the four visible route offsets by regularized maximum likelihood on the exploratory main menus where at least one feature applied. The penalty is half the sum of squared offsets. Limit offsets to just under 16. The separate PPO study retains its one-logit bound. This is biased toward the practice distribution and towards random choices that happened to precede wins. No hand-authored action targets, opponent moves, true hidden information, or drill indicators enter the network. Keep the original optimizer and game count, store the exercise budget and fitted head separately inside the derived checkpoint, and never use this as a continuation of the matched baseline.
+
+```powershell
+$env:CUDA_VISIBLE_DEVICES = '-1'
+foreach ($lane in 'scratch','imitation') {
+  $dir = ".neural/exp-a-$lane"
+  $parent = ".neural/long-d/$lane-065536.pt"
+  python -B bench/neural/route_explore.py $dir --checkpoint $parent --runtime $env:BUN --games 512
+  python -B bench/neural/breaker_probe.py "$dir/test" --checkpoint "$dir/calibrated.pt" --runtime $env:BUN --games 128
+  foreach ($arm in 'parent','calibrated') {
+    $policy = if ($arm -eq 'parent') { $parent } else { "$dir/calibrated.pt" }
+    python -B bench/neural/panel.py "$dir/check-$arm" --checkpoint $policy --past .neural/study/imit-ppo.pt --games 48 --runtime $env:BUN --workers 3 --parallel 96 --sample --temperature .6 --binary --selective --headless --deterministic --deals exp-a-dev --control-cache .neural/exp-a-controls
+  }
+  python -B bench/neural/curve.py "$dir/check-calibrated" --against "$dir/check-parent"
+}
+```
+
+Scratch produced 122 installed and 26 grip victories with exploration, and imitation 131 and 28. Scratch learned offsets of +5.92 for matching runs and +9.29 for installing a new match. Imitation learned −1.77 and +2.87. Back on the original diagnostic deals, Scratch now stole on 72 of 128 grip and 82 of 128 installed starts, up from zero on both. Imitation moved from 23 to 80 grip steals and fell from 115 to 62 installed steals. Both still stole on all 128 open and all 128 already-committed starts.
+
+On 48 independent development openings, ordinary Runner wins changed as follows. The three non-Hard opponents share deals and form the 144-game transfer column. The paired intervals are approximate and clustered by deal. All 336 controls including Hard against Past were reused after the first panel.
+
+| Runner | Medium | Guarded | Past | Transfer (change in percentage points, 95%) | Hard (change in percentage points, 95%) |
+|---|---:|---:|---:|---:|---:|
+| Scratch | 12 → 9 | 19 → 24 | 15 → 14 | 46 → 47 (+0.7 [−4.3, 5.6]) | 6 → 7 (+2.1 [−2.0, 6.2]) |
+| Imitation | 22 → 24 | 30 → 26 | 32 → 32 | 84 → 82 (−1.4 [−6.9, 4.1]) | 10 → 14 (+8.3 [−1.5, 18.2]) |
+
+The unchanged Corp head retained 51 and 99 transfer wins respectively. The intervention changed behavior in the drills but failed to demonstrate broad improvement. Do not promote these derived policies based on Hard alone. Try exploration on states reached during ordinary play, where threats, hidden ice, affordability and alternative actions vary.

@@ -98,7 +98,7 @@ class Block(nn.Module):
 
 class Policy(nn.Module):
     def __init__(self, spec, width=256, depth=4, mechanics=False, server_context=False, kind_balance=0.,
-                 route_features=False):
+                 route_features=False, route_scale=1.):
         super().__init__()
         if width % 8 or width < 8 or depth < 1:
             raise ValueError('Use a positive depth and width divisible by eight')
@@ -139,15 +139,19 @@ class Policy(nn.Module):
 
         self.routes = None
         if route_features:
-            self.enable_routes()
+            self.enable_routes(route_scale)
+        elif route_scale != 1.:
+            raise ValueError('Route scale without a route head')
 
-    def enable_routes(self):
+    def enable_routes(self, scale=1.):
         """Register last so adding the head leaves every AdamW parameter index intact."""
         from routes import Routes
         if not self.linked or self.spec.get('profile'):
             raise ValueError('Route features require full version two observations')
         if self.routes is None:
-            head = Routes(self.spec['cardIds'])
+            head = Routes(self.spec['cardIds'], scale)
+            if scale != 1.:
+                self.config['route_scale'] = scale
             self.catalog_hash = hashlib.sha256(
                 bytes.fromhex(self.catalog_hash) + head.rules.numpy().tobytes()).hexdigest()
             self.routes = head.to(self.device)

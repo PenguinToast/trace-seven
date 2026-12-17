@@ -112,6 +112,23 @@ test('Breaker diagnostics keep both registrations and hidden orders fixed across
   }
 })
 
+test('Exploration keeps central agendas in play below the initial accesses and conserves both lists', () => {
+  for (let i = 0; i < 32; i++) {
+    const make = (variant: 'grip' | 'installed') =>
+      breakerLesson('dry/' + i, i, 'varied', variant, false, true, true)
+    const a = make('grip'), b = make('installed')
+    for (const { game, corp, runner } of [a, b]) {
+      inventory(game, corp, runner)
+      assert.ok(game.corp.deck.length >= 5)
+      assert.ok([...game.corp.hand, ...game.corp.deck.slice(0, 5)]
+        .every(p => cards[p.id].type !== 'agenda'))
+      assert.equal(cards[game.servers.find(s => s.id === 'remote1')!.root[0].id].type, 'agenda')
+    }
+    assert.deepEqual(a.game.corp.deck.map(p => p.id), b.game.corp.deck.map(p => p.id))
+    assert.deepEqual([a.guard, a.breaker, a.runner], [b.guard, b.breaker, b.runner])
+  }
+})
+
 test('Committed diagnostics charge the run and stop before solving the encounter', () => {
   for (const manual of [false, true]) {
     const make = (variant: 'installed' | 'committed') => breakerLesson('breaker-probe-a/88', 88, 'varied', variant, manual).game

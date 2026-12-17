@@ -32,8 +32,11 @@ def _catalog(ids):
 
 class Routes(nn.Module):
     """Full v2 only. Reads seat observations, never the outcomes or the label tail."""
-    def __init__(self, ids):
+    def __init__(self, ids, scale=1.):
         super().__init__()
+        if not 0 < scale <= 16.:
+            raise ValueError('Expected a route logit scale in (0, 16]')
+        self.scale = scale
         self.register_buffer('rules', _catalog(ids), persistent=False)
         self.weight = nn.Parameter(torch.zeros(len(FEATURES)))
 
@@ -75,6 +78,9 @@ class Routes(nn.Module):
                             install & new, install & relevant & ~new), -1)
 
     def forward(self, state, board, actions):
-        # Four disjoint indicators. Keep each shift within one raw logit,
-        # while allowing small PPO learning rates to move away from zero.
-        return (self.features(state, board, actions) * (32 * self.weight).tanh()).sum(-1)
+        # PPO defaults to one raw logit. The isolated exploration fit
+        # can use wider bounds, stored in the checkpoint configuration.
+        shift = (32 * self.weight).tanh()
+        if self.scale != 1.:
+            shift = self.scale * shift
+        return (self.features(state, board, actions) * shift).sum(-1)
