@@ -189,6 +189,10 @@ impl Checks<'_> {
             self.compare("view.side", &oracle["side"], json!(g.side.name()));
             let mut focus = Value::Null;
             let mut accessing = Value::Null;
+            if let Some((id, index)) = g.effect.dive {
+                focus = json!({"id":print(id)});
+                accessing = json!({"id":print(id),"from":"rd","index":index});
+            }
             if g.phase == Phase::Effect {
                 focus = crate::effects::focus(g);
             }
@@ -205,6 +209,11 @@ impl Checks<'_> {
                 {
                     let p = g.servers.get((r.access_server(), false, slot)).unwrap();
                     focus = p.projection(r.access_server().starts_with("remote"), None);
+                } else if r.access_server() == "archives"
+                    && r.slot
+                        .is_some_and(|i| g.archives_public.get(i) == Some(&false))
+                {
+                    focus["facedown"] = json!(true);
                 }
                 if let Some(n) = crate::servers::requirement(g, id) {
                     focus["advancement"] = json!(n);
@@ -229,6 +238,7 @@ impl Checks<'_> {
             }
             if g.phase == Phase::Identity
                 && !crate::identity::ordering_score(g)
+                && !crate::identity::ordering_quest(g)
                 && !crate::identity::ordering_trash(g)
             {
                 let id = crate::identity::focus(g);
@@ -289,7 +299,11 @@ impl Checks<'_> {
             }
             if g.phase == Phase::Funding {
                 focus = if g.rig.spend_order.is_empty() {
-                    crate::rig::credits::focus(g, || focus)
+                    crate::rig::credits::focus(g, || {
+                        g.rig
+                            .hosting_access
+                            .map_or(focus, |i| crate::rig::credits::installed_focus(g, i))
+                    })
                 } else {
                     Value::Null
                 };
@@ -297,8 +311,14 @@ impl Checks<'_> {
             if g.phase == Phase::Toll && g.rig.funding.is_some() {
                 focus = crate::rig::credits::focus(g, || Value::Null);
             }
-            if g.phase == Phase::Agenda {
-                focus = crate::corp::agendas::focus(g);
+            if g.phase == Phase::Agenda
+                || (g.phase == Phase::Replace
+                    && g.servers.agenda_id().is_some()
+                    && g.servers.barrier_source.is_some())
+            {
+                if g.phase == Phase::Agenda {
+                    focus = crate::corp::agendas::focus(g);
+                }
                 if let Some(r) = &g.run
                     && (r.access_server() != "rd" || r.root)
                 {
@@ -312,13 +332,20 @@ impl Checks<'_> {
             self.compare("view.accessing", &oracle["accessing"], accessing);
         } else {
             self.compare("state.serial", &oracle["serial"], json!(g.serial));
-            self.compare("state.goal", &oracle["goal"], json!(g.goals[0]));
+            self.compare("state.goal", &oracle["goal"], json!(g.base_goal));
         }
         let mut servers = g.servers.projection(g, view.then_some(g.side));
         let mut rig = g.rig.projection();
         g.rig
             .nested
             .project_held(&mut rig, view && g.side.is_corp());
+        if view && g.side.is_corp() {
+            for (slot, piece) in g.rig.pieces.iter().enumerate() {
+                for j in 0..usize::from(piece.flipped) {
+                    rig[slot]["hosted"][j] = json!({"id":null});
+                }
+            }
+        }
         crate::breakers::projection(g, &mut rig);
         crate::rig::hosts::projection(g, &mut servers, &mut rig);
         crate::encounter::projection(g, &mut servers);

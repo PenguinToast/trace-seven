@@ -10,6 +10,10 @@ pub(super) enum Choice {
     Derez(CardId),
     Baklan(usize),
     Lucky(usize, Stop),
+    Sabotage(Sabotage),
+    Nga(usize),
+    Sipa(usize),
+    Cookbook(usize),
     Shred(CardId, usize, Stop),
 }
 
@@ -47,6 +51,14 @@ impl Stop {
     }
 
     pub(crate) fn attempt(self, g: &mut Game) -> Result<(), &'static str> {
+        if matches!(self, Self::Fire)
+            && g.run
+                .as_ref()
+                .and_then(|r| r.encounter.as_ref())
+                .is_some_and(|e| e.no_end && e.fired != 0)
+        {
+            return self.prevent(g);
+        }
         let mut charms = g
             .rig
             .pieces
@@ -92,10 +104,87 @@ impl Stop {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Sabotage {
+    Nga,
+    TimeBomb(usize),
+    Avgustina,
+}
+impl Sabotage {
+    fn amount(self) -> usize {
+        match self {
+            Self::TimeBomb(_) => 3,
+            Self::Nga | Self::Avgustina => 1,
+        }
+    }
+
+    /// The Corp sees HQ and the number of remaining cards, never R&D order.
+    pub(super) fn begin(self, g: &mut Game) {
+        if g.deal.corp.hand.is_empty() {
+            self.finish(g);
+        } else {
+            prompt(g, Choice::Sabotage(self));
+        }
+    }
+
+    fn finish(self, g: &mut Game) {
+        if let Self::TimeBomb(i) = self {
+            trash_source(g, i);
+        }
+        let picks = std::mem::take(&mut g.rig.sabotage_picks);
+        crate::effects::sabotage_trash(g, picks, self.amount());
+    }
+}
+
+pub(super) fn cookbook(g: &mut Game, i: usize) {
+    prompt(g, Choice::Cookbook(i));
+}
+
+pub(super) fn nga(g: &mut Game, i: usize) {
+    prompt(g, Choice::Nga(i));
+}
+
+/// Only the first fully broken outermost ice counts, even if the
+/// Runner installs Sipa later in the turn.
+pub(crate) fn outer_pass(g: &mut Game, simultaneous: bool) -> Result<(), &'static str> {
+    let r = g.run.as_ref().unwrap();
+    let e = r.encounter.as_ref().unwrap();
+    if e.broken.count_ones() != u32::from(e.count)
+        || !g
+            .servers
+            .iter()
+            .any(|s| s.id == e.site.0 && e.site.2 + 1 == s.ice.len())
+        || g.rig.outer_broken.replace(g.serial) == Some(g.serial)
+        || g.servers.ice_count() < 2
+    {
+        return Ok(());
+    }
+    let mut cards = g
+        .rig
+        .pieces
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| card(p.id).id == "sipa");
+    if let Some((i, _)) = cards.next() {
+        if cards.next().is_some()
+            || simultaneous
+            || r.pass_click.is_some()
+            || card(e.ice).id == "tatu_bola"
+        {
+            return Err("Unsupported simultaneous Sipa pass triggers");
+        }
+        prompt(g, Choice::Sipa(i));
+    }
+    Ok(())
+}
+
 fn prompt(g: &mut Game, choice: Choice) {
     g.rig.challenge = Some(choice);
     g.phase = Phase::RigChoice;
-    g.side = if matches!(choice, Choice::Sacrifice(..) | Choice::Shred(..)) {
+    g.side = if matches!(
+        choice,
+        Choice::Sacrifice(..) | Choice::Shred(..) | Choice::Sabotage(_)
+    ) {
         Side::Corp
     } else {
         Side::Runner
@@ -134,7 +223,12 @@ pub(super) fn pay(g: &mut Game, slot: usize, a: Action) -> Result<(), &'static s
 impl Choice {
     pub(super) fn phase(self) -> &'static str {
         match self {
-            Self::Maglectric(_) | Self::Derez(_) => "success",
+            Self::Nga(_) | Self::Sabotage(Sabotage::Nga) | Self::Maglectric(_) | Self::Derez(_) => {
+                "success"
+            }
+            Self::Sabotage(Sabotage::TimeBomb(_)) => "start-window",
+            Self::Sabotage(Sabotage::Avgustina) | Self::Cookbook(_) => "response",
+            Self::Sipa(_) => "movement",
             Self::Baklan(_) => "encounter-ice",
             Self::Lucky(_, stop) | Self::Shred(_, _, stop) => stop.phase(),
             Self::Challenge(_) | Self::Sacrifice(..) => "start-window",
@@ -143,17 +237,25 @@ impl Choice {
 
     pub(super) fn id(self, g: &Game) -> Option<CardId> {
         match self {
-            Self::Maglectric(i) | Self::Baklan(i) | Self::Lucky(i, _) => Some(g.rig.pieces[i].id),
+            Self::Maglectric(i)
+            | Self::Baklan(i)
+            | Self::Lucky(i, _)
+            | Self::Nga(i)
+            | Self::Sipa(i)
+            | Self::Cookbook(i) => Some(g.rig.pieces[i].id),
             Self::Derez(id) | Self::Sacrifice(id, _) | Self::Shred(id, ..) => Some(id),
-            Self::Challenge(_) => None,
+            Self::Challenge(_) | Self::Sabotage(_) => None,
         }
     }
 
     pub(super) fn focus(self, g: &Game) -> Value {
         match self {
-            Self::Maglectric(i) | Self::Baklan(i) | Self::Lucky(i, _) => {
-                credits::installed_focus(g, i)
-            }
+            Self::Maglectric(i)
+            | Self::Baklan(i)
+            | Self::Lucky(i, _)
+            | Self::Nga(i)
+            | Self::Sipa(i)
+            | Self::Cookbook(i) => credits::installed_focus(g, i),
             _ => self
                 .id(g)
                 .map_or(Value::Null, |id| json!({"id":card(id).id})),
@@ -166,6 +268,26 @@ impl Choice {
             ..Default::default()
         };
         match self {
+            Self::Sipa(_) => {
+                let current = g.run.as_ref().unwrap().encounter.as_ref().unwrap().site;
+                for s in g.servers.iter() {
+                    for (i, p) in s.ice.iter().enumerate() {
+                        let site = (s.id, true, i);
+                        if site != current {
+                            out.push(Action {
+                                kind: "select",
+                                site: Some(site),
+                                id: p.rezzed.then_some(p.id),
+                                ..Default::default()
+                            });
+                        }
+                    }
+                }
+                out.push(Action {
+                    mode: Some("decline"),
+                    ..choice
+                });
+            }
             Self::Challenge(_) => {
                 for s in g.servers.iter().filter(|s| !s.ice.is_empty()) {
                     out.push(Action {
@@ -192,12 +314,17 @@ impl Choice {
                     ..choice
                 });
             }
-            Self::Maglectric(_) | Self::Lucky(..) | Self::Shred(..) => {
-                out.extend([true, false].map(|answer| Action {
-                    answer: Some(answer),
-                    ..choice
-                }))
+            Self::Sabotage(src) => {
+                crate::effects::sabotage_options(g, &g.rig.sabotage_picks, src.amount(), out)
             }
+            Self::Nga(_)
+            | Self::Cookbook(_)
+            | Self::Maglectric(_)
+            | Self::Lucky(..)
+            | Self::Shred(..) => out.extend([true, false].map(|answer| Action {
+                answer: Some(answer),
+                ..choice
+            })),
             Self::Derez(_) => {
                 for s in g.servers.iter() {
                     for (ice, row) in [(true, &s.ice), (false, &s.root)] {
@@ -233,6 +360,44 @@ impl Choice {
         }
         g.rig.challenge = None;
         match self {
+            Self::Sipa(_) => {
+                if let Some(site) = a.site {
+                    let current = g.run.as_ref().unwrap().encounter.as_ref().unwrap().site;
+                    crate::approach::swap_ice(g, current, site);
+                    g.run.as_mut().unwrap().encounter.as_mut().unwrap().site = site;
+                }
+                g.phase = Phase::Movement;
+                return Ok(());
+            }
+            Self::Cookbook(_) => {
+                if a.answer == Some(true) {
+                    let target = g.rig.pieces.last_mut().ok_or("Missing Cookbook target")?;
+                    *target.virus.get_or_insert(0) += 1;
+                }
+            }
+            Self::Nga(i) => {
+                if a.answer == Some(true) {
+                    let power = g.rig.pieces[i].power.as_mut().unwrap();
+                    *power -= 1;
+                    if *power == 0 {
+                        trash_source(g, i);
+                    }
+                    Sabotage::Nga.begin(g);
+                    if g.rig.challenge.is_some() {
+                        return Ok(());
+                    }
+                }
+            }
+            Self::Sabotage(src) => {
+                if let Some(i) = a.hand {
+                    g.rig.sabotage_picks.push(i);
+                    if g.rig.sabotage_picks.len() < src.amount().min(g.deal.corp.hand.len()) {
+                        prompt(g, self);
+                        return Ok(());
+                    }
+                }
+                src.finish(g);
+            }
             Self::Lucky(i, stop) => {
                 if a.answer == Some(true) {
                     let id = remove_source(g, i);
@@ -275,7 +440,10 @@ impl Choice {
                     {
                         return Err("Unsupported Ob after Climactic Showdown");
                     }
-                    if !p.rezzed || card(p.id).id != "kessleroid" {
+                    if !p.rezzed
+                        || card(p.id).id != "kessleroid"
+                        || hosts::attached(g, site, "hush")
+                    {
                         crate::servers::roots::trash_installed(g, site);
                     }
                 } else {

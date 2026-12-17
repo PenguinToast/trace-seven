@@ -16,7 +16,7 @@ pub(crate) fn corp_demand(g: &mut Game, amount: i16) {
 
 /// Credit loss can only touch the pool, even when run credits are available.
 pub(crate) fn corp_loss(g: &mut Game, amount: i16) {
-    let loss = amount.min(g.credits[1]);
+    let loss = amount.min(pool(g));
     corp_demand(g, loss);
     g.credits[1] -= loss;
 }
@@ -53,7 +53,7 @@ fn debit(g: &mut Game, slot: usize, n: i16) -> bool {
 fn reward(g: &mut Game, i: usize) {
     match card(g.rig.pieces[i].id).id.as_str() {
         "keiko" => g.credits[1] += 1,
-        "penumbral_toolkit" => {
+        "penumbral_toolkit" | "open_market" => {
             super::trash_source(g, i);
             for slot in &mut g.rig.spend_order {
                 *slot -= usize::from(*slot > i);
@@ -190,6 +190,10 @@ pub(super) fn eligible(g: &Game, purpose: Purpose, index: usize) -> bool {
         "debbie_downtown_moreira" => {
             g.rig.run_source == Some(index) && g.run.as_ref().is_some_and(|r| !r.ended)
         }
+        "open_market" => {
+            matches!(purpose,Purpose::Install(target) if card(target).kind==super::Kind::Resource &&
+            (super::programs::matches(target,"connection") || super::programs::matches(target,"job")))
+        }
         "paladin_poemu" => {
             matches!(purpose, Purpose::Install(target) if !super::programs::matches(target, "connection"))
         }
@@ -214,12 +218,30 @@ pub(crate) fn installed(g: &Game, purpose: Purpose) -> i16 {
         .sum()
 }
 
+fn pool(g: &Game) -> i16 {
+    // Aircheck freezes only the pool, including forced losses. The event
+    // itself is paid before the lock, which spans both runs.
+    if g.effect.pool_locked {
+        0
+    } else {
+        g.credits[1]
+    }
+}
+
+fn trash_budget(g: &Game, purpose: Purpose) -> i16 {
+    if purpose == Purpose::Trash && g.resolving.is_some_and(|id| card(id).id == "bahia_bands") {
+        g.effect.credits
+    } else {
+        0
+    }
+}
+
 pub(crate) fn money(g: &Game, purpose: Purpose) -> i16 {
     let cards = installed(g, purpose);
     if purpose.stealth() {
         cards
     } else {
-        g.credits[1] + g.run.as_ref().map_or(0, |r| r.credits) + cards
+        pool(g) + g.run.as_ref().map_or(0, |r| r.credits) + cards + trash_budget(g, purpose)
     }
 }
 
@@ -227,6 +249,7 @@ pub(crate) fn money(g: &Game, purpose: Purpose) -> i16 {
 enum Source {
     Publicity,
     Event,
+    Trash,
     Installed(usize),
 }
 
@@ -268,7 +291,7 @@ impl Allocation {
         let mut plan = Self {
             accounts: Vec::new(),
             cursor: 0,
-            available: if purpose.stealth() { 0 } else { g.credits[1] },
+            available: if purpose.stealth() { 0 } else { pool(g) },
             owed: cost,
         };
         if !purpose.stealth()
@@ -276,6 +299,7 @@ impl Allocation {
         {
             plan.push(Source::Publicity, r.publicity);
             plan.push(Source::Event, r.event_balance());
+            plan.push(Source::Trash, trash_budget(g, purpose));
         }
         for (i, p) in g.rig.pieces.iter().enumerate() {
             if p.credit > 0 && eligible(g, purpose, i) {
@@ -298,7 +322,7 @@ fn current(g: &Game) -> Source {
 pub(crate) fn focus_id(g: &Game, target: super::CardId) -> Option<super::CardId> {
     match current(g) {
         Source::Publicity => Some(target),
-        Source::Event => g.resolving,
+        Source::Event | Source::Trash => g.resolving,
         Source::Installed(i) => Some(g.rig.pieces[i].id),
     }
 }
@@ -313,6 +337,9 @@ pub(crate) fn installed_focus(g: &Game, i: usize) -> serde_json::Value {
 pub(crate) fn focus(g: &Game, target: impl FnOnce() -> serde_json::Value) -> serde_json::Value {
     match current(g) {
         Source::Publicity => target(),
+        Source::Trash => {
+            serde_json::json!({"id":"bahia_bands","counters":{"credit":g.effect.credits}})
+        }
         Source::Event => serde_json::json!({
             "id":card(g.resolving.unwrap()).id,
             "counters":{"credit":g.run.as_ref().unwrap().event_balance()}
@@ -391,12 +418,15 @@ pub(crate) fn pay(
                 r.publicity -= a.used;
             }
             Source::Event => g.run.as_mut().unwrap().credits -= a.used,
+            Source::Trash => g.effect.credits -= a.used,
             Source::Installed(i) => {
                 installed = true;
                 companion |= debit(g, i, a.used);
                 let p = &g.rig.pieces[i];
                 hardware |= card(p.id).kind == super::Kind::Hardware;
-                if p.credit == 0 && card(p.id).id == "penumbral_toolkit" {
+                if p.credit == 0
+                    && matches!(card(p.id).id.as_str(), "penumbral_toolkit" | "open_market")
+                {
                     empty.push(i);
                 }
             }

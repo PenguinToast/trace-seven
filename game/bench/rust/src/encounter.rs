@@ -6,6 +6,9 @@ use crate::game::{Action, Game, Phase};
 use crate::servers::{Installed, Site};
 use serde_json::{Value, json};
 mod entry;
+mod mycoweb;
+mod printed;
+pub(crate) mod psi;
 pub(crate) use entry::priority;
 pub(crate) mod reactions;
 pub(crate) mod zato;
@@ -19,10 +22,14 @@ pub struct Encounter {
     pub broken: u32,
     pub fired: u32,
     pub printed_limit: Option<u8>,
+    pub(crate) no_end: bool,
     pub boosts: Vec<i16>,
     pub(crate) gained_types: u16,
     pub(crate) non_killer: bool,
     sorocaban_spent: bool,
+    chosen: Option<Kind>,
+    cloud_offered: bool,
+    outer: Option<Box<Encounter>>,
     pub reduction: i16,
     pub(crate) bonus: i16,
     pending: Pending,
@@ -31,6 +38,7 @@ pub struct Encounter {
 #[derive(Clone, Debug)]
 enum Pending {
     None,
+    Printed(printed::Prompt),
     Zato(zato::Offer),
     Entry(Box<entry::Queue>),
     Weaken,
@@ -103,7 +111,12 @@ pub(crate) fn resolving_pass(g: &Game) -> bool {
     g.run
         .as_ref()
         .and_then(|r| r.encounter.as_ref())
-        .is_some_and(|e| matches!(e.pending, Pending::PassTag))
+        .is_some_and(|e| {
+            matches!(
+                e.pending,
+                Pending::PassTag | Pending::Printed(printed::Prompt::Swap)
+            )
+        })
 }
 
 /// Overlay the encounter-specific part of an already projected server list.
@@ -131,6 +144,12 @@ fn overlay(e: &Encounter, face: &mut Value) {
 pub fn focus(g: &Game) -> Value {
     let e = current(g);
     match &e.pending {
+        Pending::Printed(printed::Prompt::Psi(bid @ psi::Bid::Funding(..))) => return bid.focus(g),
+        Pending::Printed(printed::Prompt::Mycoweb(state)) => {
+            if let Some(face) = state.focus(g) {
+                return face;
+            }
+        }
         Pending::Zato(p) => return p.focus(g),
         Pending::Entry(q) => return q.focus(g),
         Pending::InspectTop => {
@@ -177,7 +196,32 @@ pub fn focus(g: &Game) -> Value {
 }
 
 pub fn start(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    enter(g, site, None)
+}
+
+fn enter(g: &mut Game, site: Site, outer: Option<Box<Encounter>>) -> Result<(), &'static str> {
     let ice = g.servers.get(site).ok_or("Missing encountered ice")?.id;
+    if g.delayed
+        .lockdown
+        .is_some_and(|id| card(id).id == "next_activation_command")
+        && (matches!(
+            card(ice).id.as_str(),
+            "bran_1_0"
+                | "hakarl_1_0"
+                | "ansel_1_0"
+                | "ansel_2_0"
+                | "bumi_1_0"
+                | "tyr"
+                | "n_pot"
+                | "f2p"
+        ) || g
+            .rig
+            .pieces
+            .iter()
+            .any(|p| !card(p.id).subtypes.iter().any(|s| s == "icebreaker")))
+    {
+        return Err("Unsupported non-breaker abilities under NEXT Activation Command");
+    }
     let name = card(ice).id.as_str();
     let p = g.servers.get(site).unwrap();
     let server = g.servers.iter().find(|s| s.id == site.0).unwrap();
@@ -187,7 +231,7 @@ pub fn start(g: &mut Game, site: Site) -> Result<(), &'static str> {
         "echo" => p.power,
         _ => card(ice).printed.rows,
     };
-    if count == 0 || count > 31 {
+    if (count == 0 && name != "konjin") || count > 31 {
         return Err("Unsupported number of ice subroutines");
     }
     g.run.as_mut().unwrap().encounters += 1;
@@ -197,6 +241,7 @@ pub fn start(g: &mut Game, site: Site) -> Result<(), &'static str> {
         count,
         broken: 0,
         fired: 0,
+        no_end: false,
         printed_limit: (g.run.as_ref().unwrap().restricted_ice == Some(site)
             || name == "akhet" && p.advancement >= 3)
             .then_some(1),
@@ -204,6 +249,9 @@ pub fn start(g: &mut Game, site: Site) -> Result<(), &'static str> {
         gained_types: u16::from(p.extra.lycian_types),
         non_killer: false,
         sorocaban_spent: false,
+        chosen: None,
+        cloud_offered: false,
+        outer,
         reduction: 0,
         bonus: g.run.as_ref().unwrap().strength_bonus(p.instance)
             + server.rime_bonus()
@@ -290,7 +338,7 @@ fn choices(g: &Game) -> [Action; 2] {
             ..a
         });
     }
-    if card(e.ice).id == "pulse" {
+    if matches!(card(e.ice).id.as_str(), "pulse" | "jaguarundi") {
         return [
             Action {
                 mode: Some("spend"),
@@ -370,6 +418,9 @@ fn program_target(g: &Game, id: CardId) -> bool {
 
 pub fn options(g: &Game, out: &mut Vec<Action>) {
     if g.phase == Phase::EncounterChoice {
+        if let Pending::Printed(p) = current(g).pending {
+            return p.options(g, out);
+        }
         if card(current(g).ice).id == "seraph"
             && current(g).fired == 0
             && matches!(current(g).pending, Pending::None)
@@ -629,10 +680,22 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
         }
         Pending::Install => {
             pick.purpose = Some("install");
-            // The source menu defers the ice price until the server is
-            // chosen, even when Drafter will waive that price.
+            let name = card(current(g).ice).id.as_str();
+            let ice_only = matches!(name, "mycoweb" | "tributary");
+            let eligible = |id| {
+                if ice_only {
+                    card(id).kind == Kind::Ice
+                } else {
+                    crate::servers::can_install(g, id)
+                }
+            };
+            if ice_only {
+                pick.credit_cost = Some(0);
+            }
+            // Drafter defers the ice price until the server is chosen.
+            // Mycoweb and Tributary explicitly quote zero at selection.
             for (i, &id) in g.deal.corp.hand.iter().enumerate() {
-                if crate::servers::can_install(g, id) {
+                if name != "mycoweb" && eligible(id) {
                     out.push(Action {
                         id: Some(id),
                         hand: Some(i),
@@ -640,9 +703,9 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
                     });
                 }
             }
-            if card(current(g).ice).id != "scatter_field" {
+            if !matches!(name, "scatter_field" | "tributary") {
                 for (i, &id) in g.discard[0].iter().enumerate() {
-                    if crate::servers::can_install(g, id) {
+                    if eligible(id) {
                         out.push(Action {
                             id: Some(id),
                             archives: Some(i),
@@ -661,9 +724,13 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
                 ..Action::default()
             };
             crate::servers::quotes(g, base, out);
+            let name = card(current(g).ice).id.as_str();
+            if name == "tributary" {
+                out.retain(|a| a.server != Some(current(g).site.0));
+            }
             for a in &mut out[start..] {
                 a.id = None;
-                if card(current(g).ice).id == "drafter" {
+                if matches!(name, "drafter" | "mycoweb" | "tributary") {
                     a.credit_cost = Some(0);
                 }
             }
@@ -876,6 +943,15 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 g.reason = Some("exhaustion");
                 return Ok(());
             }
+            if card(current(g).ice).id == "tributary"
+                && g.deal
+                    .corp
+                    .hand
+                    .iter()
+                    .any(|&id| card(id).kind == Kind::Ice)
+            {
+                return ask(g, Pending::Install);
+            }
         }
         Pending::Recycle => {
             if let Some(id) = a.id {
@@ -1024,6 +1100,9 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
             continue;
         }
         current_mut(g).fired |= 1 << i;
+        if g.resolving.is_some_and(|id| card(id).id == "take_a_dive") {
+            g.effect.power = 1;
+        }
         if g.resolving
             .is_some_and(|id| card(id).id == "raindrops_cut_stone")
         {
@@ -1065,13 +1144,19 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return ask(g, Pending::InspectTop);
                 }
             }
-            ("ezam", 1) => {
-                g.run.as_mut().unwrap().boosted_ice.extend(
-                    g.servers
-                        .iter()
-                        .flat_map(|s| s.ice.iter().map(|p| p.instance)),
-                );
-                current_mut(g).bonus += 1;
+            ("tributary", 0) => return ask(g, Pending::Draw),
+            ("ezam" | "tributary", 1) => {
+                let n = if name == "ezam" { 1 } else { 2 };
+                g.run
+                    .as_mut()
+                    .unwrap()
+                    .boosted_ice
+                    .extend(g.servers.iter().flat_map(|s| {
+                        s.ice
+                            .iter()
+                            .flat_map(|p| std::iter::repeat_n(p.instance, n))
+                    }));
+                current_mut(g).bonus += n as i16;
             }
             ("hagen", 0) | ("stavka", _) | ("hammer", 2) => {
                 if g.rig.pieces.iter().any(|q| program_target(g, q.id)) {
@@ -1365,7 +1450,39 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 }
             }
             ("lamplighter", 1) => end = g.tags > 0,
-            ("loot_box", 1) => return Err("Unsupported Loot Box reveal and self-trash"),
+            ("loot_box", 1) => return printed::loot(g),
+            ("mycoweb", _) => {
+                if mycoweb::begin(g, current(g).site, i)? {
+                    return Ok(());
+                }
+            }
+            ("engram_flush", _) => {
+                if printed::matching_grip(g).next().is_some() {
+                    return ask(g, Pending::Printed(printed::Prompt::Reveal));
+                }
+            }
+            ("saisentan", _) => {
+                if take(g, 1, false, Side::Corp, Resume::Saisentan(false))? {
+                    return Ok(());
+                }
+                if printed::hit(g) {
+                    take(g, 1, false, Side::Corp, Resume::Fired)?;
+                }
+            }
+            ("cloud_eater", 0) => {
+                if !g.rig.pieces.is_empty() {
+                    return ask(g, Pending::TrashAny);
+                }
+            }
+            ("cloud_eater", 1) => {
+                g.tags += 1;
+                if crate::identity::take_tag(g)? {
+                    return Ok(());
+                }
+            }
+            ("cloud_eater", 2) => {
+                take(g, 3, false, Side::Corp, Resume::Fired)?;
+            }
             (
                 "event_horizon" | "grubber" | "loot_box" | "lamplighter" | "paywall" | "attini"
                 | "gold_farmer",
@@ -1514,17 +1631,33 @@ pub(crate) fn after_derez(g: &mut Game) -> Result<(), &'static str> {
 }
 
 fn pass_effects(g: &mut Game) -> Result<(), &'static str> {
+    if printed::cloud_eater(g)? {
+        return Ok(());
+    }
     encounter_end(g);
+    if let Some(outer) = current_mut(g).outer.take() {
+        // Forced encounters resolve their own subroutines but do not pass
+        // that ice or change which server the run is attacking.
+        crate::breakers::pass_ice(g);
+        if !g
+            .servers
+            .get(outer.site)
+            .is_some_and(|p| p.id == outer.ice && p.rezzed)
+        {
+            return Err("Unsupported movement of Konjin during forced encounter");
+        }
+        g.run.as_mut().unwrap().encounter = Some(*outer);
+        g.passed = false;
+        return priority(g);
+    }
     let name = card(current(g).ice).id.as_str();
-    if name == "tatu_bola"
+    let swap = name == "tatu_bola"
+        && !crate::rig::hosts::attached(g, current(g).site, "hush")
         && g.deal
             .corp
             .hand
             .iter()
-            .any(|&id| card(id).kind == Kind::Ice)
-    {
-        return Err("Unsupported Tatu-Bola pass swap");
-    }
+            .any(|&id| card(id).kind == Kind::Ice);
     let pass_tag = name == "phoneutria" && g.deal.runner.hand.len() >= 4
         || name == "virtual_service_agent"
             && !g
@@ -1542,9 +1675,13 @@ fn pass_effects(g: &mut Game) -> Result<(), &'static str> {
     passed(g);
     let site = current(g).site;
     let tag = pass_tag && !crate::rig::hosts::attached(g, site, "hush");
-    crate::approach::pass_click(g, site, tag)?;
+    crate::approach::pass_click(g, site, tag || swap)?;
+    crate::rig::outer_pass(g, tag)?;
     if tag && crate::identity::take_tag(g)? {
         current_mut(g).pending = Pending::PassTag;
+    }
+    if swap {
+        return ask(g, Pending::Printed(printed::Prompt::Swap));
     }
     Ok(())
 }
@@ -1711,6 +1848,9 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
 }
 
 fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if let Pending::Printed(p) = current(g).pending {
+        return p.choose(g, a);
+    }
     if card(current(g).ice).id == "seraph"
         && current(g).fired == 0
         && matches!(current(g).pending, Pending::None)
@@ -1859,6 +1999,14 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     if !choices(g).contains(&a) {
         return Err("Invalid ice choice");
+    }
+    if card(current(g).ice).id == "jaguarundi" {
+        if a.mode == Some("spend") {
+            g.clicks[1] -= 1;
+        } else if crate::identity::take_tag(g)? {
+            return Ok(());
+        }
+        return priority(g);
     }
     if a.mode == Some("end") {
         return crate::rig::Stop::Fire.attempt(g);
@@ -2019,6 +2167,111 @@ mod tests {
         assert_eq!((g.phase, g.side), (Phase::EncounterIce, Side::Runner));
         pass(g);
         pass(g);
+    }
+
+    #[test]
+    fn konjin_forces_a_remote_encounter_then_restores_the_original_window_without_passing() {
+        let mut g = before_run("konjin", &[]);
+        let mut inner = g.servers.sites[0].ice[0].clone();
+        inner.id = id("whitespace").unwrap();
+        inner.instance = 2;
+        g.servers.sites.push(crate::servers::Server {
+            id: "remote1",
+            ice: vec![inner],
+            root: vec![],
+        });
+        let mut g = begin(g);
+        select(&mut g, |a| a.contribution == Some(1));
+        select(&mut g, |a| a.contribution == Some(0));
+        select(&mut g, |a| a.site == Some(("remote1", true, 0)));
+        fire(&mut g);
+        assert_eq!(g.credits[1], 7);
+        assert_eq!(current(&g).site, ("hq", true, 0));
+        assert_eq!(g.run.as_ref().unwrap().passed_ice, 0);
+        fire(&mut g);
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(g.run.as_ref().unwrap().passed_ice, 1);
+    }
+
+    #[test]
+    fn konjin_keeps_the_corp_bid_sealed_until_both_sides_commit() {
+        let g = encounter("konjin", &[]);
+        assert_eq!(current(&g).count, 0);
+        let mut zero = g.clone();
+        let mut two = g.clone();
+        select(&mut zero, |a| a.contribution == Some(0));
+        select(&mut two, |a| a.contribution == Some(2));
+        assert_eq!(two.side, Side::Runner);
+        assert_eq!(menu(&zero), menu(&two));
+        assert_eq!(zero.credits, g.credits);
+        assert_eq!(two.credits, g.credits);
+        select(&mut two, |a| a.contribution == Some(2));
+        assert_eq!(two.credits, [g.credits[0] - 2, g.credits[1] - 2]);
+        fire(&mut two);
+        assert_eq!(two.phase, Phase::Movement);
+    }
+
+    #[test]
+    fn saisentan_only_bonuses_the_first_hit_of_each_unbroken_row() {
+        for (kind, count) in [(0, 6), (1, 3)] {
+            let mut g = encounter("saisentan", &["sure_gamble"; 6]);
+            select(&mut g, |a| a.runner_type == Some(kind));
+            fire(&mut g);
+            assert_eq!(g.phase, Phase::Movement);
+            assert_eq!(g.discard[1].len(), count);
+            assert_eq!(
+                g.samples.unwrap(),
+                (7 - count..=6).rev().collect::<Vec<_>>()
+            );
+        }
+    }
+
+    #[test]
+    fn engram_flush_resumes_after_a_grip_trash_trigger_and_recomputes_targets() {
+        let mut g = encounter("engram_flush", &["strike_fund", "mayfly", "sure_gamble"]);
+        let before = g.credits[1];
+        select(&mut g, |a| a.runner_type == Some(0));
+        fire(&mut g);
+        assert_eq!(menu(&g).len(), 3);
+        select(&mut g, |a| a.id == id("strike_fund").ok());
+        assert_eq!((g.phase, g.side), (Phase::Damage, Side::Runner));
+        select(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.credits[1], before + 2);
+        assert_eq!(menu(&g).len(), 2);
+        assert_eq!(menu(&g)[0].id, id("sure_gamble").ok());
+        select(&mut g, |a| a.mode == Some("decline"));
+        assert_eq!(g.phase, Phase::Movement);
+    }
+
+    #[test]
+    fn cloud_eater_requires_one_extra_choice_only_on_the_rez_turn() {
+        for fresh in [true, false] {
+            let mut g = before_run("cloud_eater", &["sure_gamble"; 5]);
+            g.servers.sites[0].ice[0].extra.cloud_eater_rez = Some(g.serial - u32::from(!fresh));
+            let mut g = begin(g);
+            fire(&mut g);
+            assert_eq!(g.tags, 2);
+            assert_eq!(g.discard[1].len(), 3);
+            if fresh {
+                assert_eq!(menu(&g).len(), 3);
+                select(&mut g, |a| a.mode == Some("tags"));
+                assert_eq!(g.tags, 4);
+            }
+            assert_eq!(g.phase, Phase::Movement);
+        }
+    }
+
+    #[test]
+    fn tributary_can_move_to_another_server_before_the_first_approach() {
+        let mut g = before_run("tributary", &[]);
+        let old = g.servers.sites[0].ice[0].instance;
+        select(&mut g, |a| a.kind == "run" && a.server == Some("archives"));
+        assert_eq!((g.phase, g.side), (Phase::RootChoice, Side::Corp));
+        select(&mut g, |a| a.answer == Some(true));
+        assert_eq!((g.phase, g.side), (Phase::Initiation, Side::Runner));
+        assert!(g.servers.sites[0].ice.is_empty());
+        assert_eq!(g.servers.sites[2].ice[0].instance, old);
+        assert_eq!(g.run.as_ref().unwrap().position, 1);
     }
 
     #[test]
@@ -2555,6 +2808,10 @@ mod tests {
                 id: id(program).unwrap(),
                 host: Some(("hq", true, slot)),
                 installed: 1,
+                install_strength: 0,
+                copies: 0,
+                flipped: 0,
+                equipped: None,
                 credit: 0,
                 advancement: 0,
                 virus: None,

@@ -167,6 +167,8 @@ pub struct Game {
     pub(crate) acted: bool,
     pub discard: [Vec<CardId>; 2],
     pub goals: [u8; 2],
+    // Match.goal remains fixed even if Issuaq changes the Corp's objective.
+    pub(crate) base_goal: u8,
     pub identities: [CardId; 2],
     pub identity: crate::identity::Abilities,
     pub rig: crate::rig::Rig,
@@ -209,7 +211,8 @@ impl Game {
             scored_this_turn: 0,
             scored_older: false,
             acted: false,
-            goals: [corp.goal, runner.goal],
+            goals: [corp.goal.max(runner.goal); 2],
+            base_goal: corp.goal.max(runner.goal),
             identities: [corp.identity, runner.identity],
             identity: Default::default(),
             discard: Default::default(),
@@ -252,7 +255,9 @@ impl Game {
 
     pub fn visible_hand(&self, owner: Side) -> impl Iterator<Item = Option<CardId>> + '_ {
         let breach = self.run.as_ref().filter(|r| {
-            r.server == "hq"
+            // The attacked server can differ from the breached one.
+            // R&D indices must never reveal cards in HQ.
+            r.access_server() == "hq"
                 && owner.is_corp()
                 && (r.total > 0 || (r.flagship.is_some() && r.index > 0))
                 && (r.stolen_focus.is_some()
@@ -374,6 +379,7 @@ impl Game {
             Phase::EncounterIce | Phase::EncounterChoice => crate::encounter::options(self, out),
             Phase::Break | Phase::BreakerFunding => crate::breakers::options(self, out),
             Phase::Effect => crate::effects::options(self, out),
+            Phase::Access if self.effect.dive.is_some() => crate::effects::options(self, out),
             _ => crate::run::options(self, out),
         }
     }
@@ -655,6 +661,14 @@ impl Game {
         if self.phase == Phase::Replace && crate::encounter::placing(self) {
             return crate::encounter::replace(self, a);
         }
+        if self.phase == Phase::Replace && self.servers.barrier_source.is_some() {
+            crate::servers::replace(self, a)?;
+            crate::approach::barrier::resume(self)?;
+            if self.phase == Phase::Agenda {
+                return crate::corp::finish_agenda(self);
+            }
+            return Ok(());
+        }
         if self.phase == Phase::Replace
             && let Some(offer) = self.identity.ob
         {
@@ -706,7 +720,9 @@ impl Game {
         if self.phase == Phase::Trigger {
             return crate::rig::apply_trigger(self, a);
         }
-        if self.phase == Phase::Effect {
+        if self.phase == Phase::Effect
+            || (self.phase == Phase::Access && self.effect.dive.is_some())
+        {
             return crate::effects::resolve(self, a);
         }
         if self.phase == Phase::CorpTrigger {

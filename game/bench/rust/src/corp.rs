@@ -124,7 +124,14 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
     roots::paid_options(g, out);
 }
 
-fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
+pub(crate) fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    if card(g.servers.get(site).unwrap().id).id == "azef_protocol" {
+        return agendas::azef(g, site);
+    }
+    paid_score(g, site)
+}
+
+fn paid_score(g: &mut Game, site: Site) -> Result<(), &'static str> {
     let installed = g.servers.get(site).unwrap();
     let id = installed.id;
     let c = card(id);
@@ -133,11 +140,18 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
     // Manual reaction order includes a printed on-score ability even when
     // it currently has no valid targets or pays out zero counters.
     let mut printed = true;
+    // Placement effects do not count as advancing for Issuaq.
+    let issuaq = !win
+        && card(g.identities[0]).id == "issuaq_adaptics_sustaining_diversity"
+        && installed.serial != g.serial
+        && installed.extra.last_advance != Some(g.serial);
     let effect = match c.id.as_str() {
-        // The additional cost precedes the transfer even on a winning play.
-        "azef_protocol" => return Err("Unsupported Azef scoring cost"),
         _ if win => false,
         "offworld_office"
+        | "azef_protocol"
+        | "stoke_the_embers"
+        | "kingmaking"
+        | "let_them_dream"
         | "next_big_thing"
         | "longevity_serum"
         | "send_a_message"
@@ -165,10 +179,9 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
         {
             true
         }
-        // Who has a trigger is public. Which cards in Archives can be
-        // installed is private, and only checked on resolution.
-        "hybrid_release" => g.archives_public.contains(&false),
-        "regenesis" if !g.archives_public.contains(&false) => false,
+        // Manual timing offers an order even when all Archives cards are
+        // faceup. Test for valid targets only when the trigger resolves.
+        "hybrid_release" | "regenesis" => true,
         "elivagar_bifurcation" => agendas::derez_target(g),
         "kimberlite_field"
             if !g
@@ -188,6 +201,7 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
             false
         }
         "blood_in_the_water"
+        | "aggressive_trendsetting"
         | "freedom_of_information"
         | "ontological_dependence"
         | "regulatory_capture"
@@ -206,11 +220,14 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
             return Err("Unsupported Malapert score search");
         }
         match card(g.identities[0]).id.as_str() {
-            "issuaq_adaptics_sustaining_diversity" | "poetri_luxury_brands_all_the_rage" => {
+            "poetri_luxury_brands_all_the_rage" => {
                 return Err("Unsupported score identity");
             }
             "the_zwicky_group_invisible_hands"
-                if matches!(c.id.as_str(), "offworld_office" | "bellona" | "greenmail") =>
+                if matches!(
+                    c.id.as_str(),
+                    "offworld_office" | "bellona" | "greenmail" | "stoke_the_embers"
+                ) =>
             {
                 return Err("Unsupported score credit trigger");
             }
@@ -221,6 +238,9 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
     let phat = !win && roots::on_agenda(g, site.0, true)?;
     let djupstad = !win && roots::active(g, Some(site.0), "djupstad_grid");
     let loss = if win { 0 } else { roots::magistrate(g) };
+    if issuaq && (printed || phat || djupstad || loss > 0 || !g.servers.power_triggers.is_empty()) {
+        return Err("Unsupported simultaneous Issuaq score triggers");
+    }
     if loss > 0 {
         if effect
             || phat
@@ -245,7 +265,11 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
         return Err("Unsupported Djupstad score trigger ordering");
     }
     if phat
-        && ((effect && c.id != "hybrid_release")
+        && ((effect
+            && !matches!(
+                c.id.as_str(),
+                "hybrid_release" | "regenesis" | "kingmaking" | "let_them_dream"
+            ))
             || card(g.identities[0]).id == "haas_bioroid_precision_design")
     {
         return Err("Unsupported Phat score trigger ordering");
@@ -256,6 +280,16 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
     g.points[0] += points;
     g.scored_this_turn += points as u8;
     g.servers.agenda_turn = Some(g.serial);
+    if issuaq {
+        g.identity.power += 1;
+        g.goals[0] -= 1;
+        if g.points[0] >= i16::from(g.goals[0]) {
+            g.phase = Phase::Finished;
+            g.winner = Some(Side::Corp);
+            g.reason = Some("points");
+            return Ok(());
+        }
+    }
     if djupstad {
         crate::encounter::core_damage(g, 1)?;
         if g.winner.is_some() {
@@ -287,6 +321,17 @@ pub(crate) fn resolve_scored(g: &mut Game, id: CardId, effect: bool) -> Result<(
         let c = card(id);
         match c.id.as_str() {
             "next_big_thing" => agendas::charge(g, Side::Corp),
+            "azef_protocol" => {
+                crate::encounter::reactions::meat(g, 2, crate::encounter::Resume::Unsupported)?
+            }
+            "stoke_the_embers" => {
+                if roots::installed(g).next().is_some() || !g.rig.pieces.is_empty() {
+                    offer_agenda(g, id);
+                } else {
+                    g.credits[0] += 3;
+                }
+            }
+            "kingmaking" | "let_them_dream" | "regenesis" => agendas::search::start(g, id),
             "longevity_serum" => agendas::serum(g, id),
             "hybrid_release" => {
                 if agendas::hybrid_target(g) {
@@ -526,6 +571,9 @@ pub fn resolve_agenda(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
     } else if name == "send_a_message" && g.servers.rez_offer.is_some() {
         crate::approach::rez_choice(g, a)?;
+        if g.servers.rez_offer.is_some() {
+            return Ok(());
+        }
     } else if a != decline_rez() {
         let site = a.site.ok_or("No free rez target")?;
         let q = g.servers.get(site).ok_or("Unknown free rez target")?;
@@ -535,11 +583,19 @@ pub fn resolve_agenda(g: &mut Game, a: Action) -> Result<(), &'static str> {
         crate::servers::check_ice_rez(g, q.id)?;
         g.servers.get_mut(site).unwrap().rezzed = true;
         crate::servers::after_ice_rez(g, site)?;
-        if g.servers.rez_offer.is_some() {
+        if g.servers.rez_offer.is_some() || g.phase == Phase::RigChoice {
             return Ok(());
         }
     }
-    g.servers.agenda = None;
+    finish_agenda(g)
+}
+
+pub(crate) fn finish_agenda(g: &mut Game) -> Result<(), &'static str> {
+    let (_, resume) = g
+        .servers
+        .agenda
+        .take()
+        .ok_or("Missing agenda continuation")?;
     g.phase = resume;
     if resume == Phase::Access {
         g.side = Side::Runner;
@@ -558,8 +614,7 @@ fn withdraw(g: &mut Game, site: Site) -> bool {
     if p.credit > 0 {
         return false;
     }
-    let trashed = g.servers.remove_root(site, true);
-    g.archive(trashed.id, true);
+    let trashed = crate::servers::roots::trash_installed(g, site);
     crate::identity::ob::pause(g, trashed.id);
     true
 }
@@ -731,6 +786,24 @@ mod tests {
         }
         assert_eq!(g.phase, Phase::Response);
         assert_eq!(g.discard[0], [ice]);
+        assert_eq!(g.archives_public, [true]);
+    }
+
+    #[test]
+    fn manual_score_order_includes_regenesis_without_a_facedown_target() {
+        let mut g = roots(&["regenesis", "phat_gioan_baotixita"]);
+        g.servers.sites[3].root[0].advancement = 5;
+        g.servers.sites[4].root[0].rezzed = true;
+        g.servers.sites[4].root[0].power = 2;
+        g.archive(id("regenesis").unwrap(), true);
+        play(&mut g, "score");
+        let order = menu(&g);
+        assert_eq!(order.len(), 2);
+        assert_eq!(order[0].corp_score, Some(0));
+        assert_eq!(order[1].site, Some(("remote2", false, 0)));
+        g.apply(order[0]).unwrap();
+        assert_eq!(menu(&g).len(), 3);
+        assert_eq!(g.scored[0].len(), 1);
         assert_eq!(g.archives_public, [true]);
     }
 
@@ -992,6 +1065,179 @@ mod tests {
         assert_eq!(win.scored[0], [id("offworld_office").unwrap()]);
         assert_eq!((win.credits[0], win.points[0]), (5, 7));
         assert!(win.servers.sites[4].root.is_empty());
+    }
+
+    #[test]
+    fn azef_pays_before_scoring_and_ob_precedes_even_a_winning_transfer() {
+        let mut g = roots(&["regolith_mining_license", "azef_protocol"]);
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        g.servers.sites[3].root[0].rezzed = true;
+        g.servers.sites[4].root[0].advancement = 3;
+        g.deal.runner.hand.clear();
+        play(&mut g, "score");
+        assert_eq!(menu(&g).len(), 1);
+        assert_eq!(menu(&g)[0].site, Some(("remote1", false, 0)));
+        play(&mut g, "select");
+        assert_eq!(g.phase, Phase::Identity);
+        assert_eq!(g.points[0], 0);
+        assert_eq!(g.discard[0], vec![id("regolith_mining_license").unwrap()]);
+        let decline = menu(&g)
+            .into_iter()
+            .find(|a| a.answer == Some(false))
+            .unwrap();
+        let mut win = g.clone();
+        win.points[0] = 5;
+        win.apply(decline).unwrap();
+        assert_eq!(win.reason, Some("points"));
+        g.apply(decline).unwrap();
+        assert_eq!(g.points[0], 2);
+        assert_eq!(g.reason, Some("flatline"));
+    }
+
+    #[test]
+    fn sacrifice_zone_is_optional_each_success_until_an_advancement_is_spent() {
+        let mut g = roots(&["sacrifice_zone_expansion"]);
+        g.deal.corp.hand.push(id("ping").unwrap());
+        g.servers.sites[3].root[0].advancement = 2;
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        let hand = g.deal.runner.hand.len();
+        for answer in [Some(false), Some(true), None] {
+            let mut run = crate::run::Run::default();
+            run.server = "hq";
+            g.run = Some(run);
+            crate::run::breach(&mut g).unwrap();
+            if let Some(value) = answer {
+                assert_eq!(g.phase, Phase::RootChoice);
+                assert_eq!(g.side, Side::Corp);
+                g.apply(
+                    menu(&g)
+                        .into_iter()
+                        .find(|a| a.answer == Some(value))
+                        .unwrap(),
+                )
+                .unwrap();
+            }
+            assert_eq!(g.phase, Phase::Access);
+            assert_eq!(g.side, Side::Runner);
+            assert_eq!(
+                g.deal.runner.hand.len(),
+                hand - usize::from(answer != Some(false))
+            );
+            g.apply(
+                menu(&g)
+                    .into_iter()
+                    .find(|a| a.access == Some("leave"))
+                    .unwrap(),
+            )
+            .unwrap();
+            assert!(g.run.is_none());
+        }
+        assert_eq!(g.servers.sites[3].root[0].advancement, 1);
+    }
+
+    #[test]
+    fn daily_quest_pays_only_at_its_selected_position_in_success_order() {
+        let mut g = roots(&["daily_quest", "kingmaking"]);
+        g.identities[0] = id("pravdivost_consulting_political_solutions").unwrap();
+        g.servers.sites[3].root[0].rezzed = true;
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        let mut run = crate::run::Run::default();
+        run.server = "remote1";
+        g.run = Some(run);
+        let previous = g.credits[1];
+        crate::run::breach(&mut g).unwrap();
+        assert_eq!(g.credits[1], previous);
+        assert_eq!(menu(&g).len(), 2);
+        for a in menu(&g) {
+            let mut branch = g.clone();
+            assert_eq!(a.trigger, Some("success"));
+            branch.apply(a).unwrap();
+            assert_eq!(
+                branch.credits[1],
+                previous + if a.site.is_some() { 2 } else { 0 }
+            );
+            play(&mut branch, "select");
+            assert_eq!(branch.credits[1], previous + 2);
+            assert_eq!(branch.phase, Phase::Access);
+            assert_eq!(branch.servers.sites[4].root[0].advancement, 1);
+        }
+    }
+
+    #[test]
+    fn kingmaking_adds_a_small_agenda_without_triggering_its_printed_ability() {
+        let mut g = roots(&["kingmaking"]);
+        g.servers.sites[3].root[0].advancement = 4;
+        let hub = id("superconducting_hub").unwrap();
+        let big = id("send_a_message").unwrap();
+        g.deal.corp.deck = vec![big, hub];
+        play(&mut g, "score");
+        let before = g.points[0];
+        assert_eq!(menu(&g).len(), 4);
+        let mut short = g.clone();
+        short.apply(menu(&short)[3]).unwrap();
+        assert_eq!(short.winner, Some(Side::Runner));
+        assert_eq!(short.reason, Some("exhaustion"));
+        assert!(short.deal.corp.hand.is_empty());
+        g.apply(menu(&g)[2]).unwrap();
+        assert_eq!(menu(&g).len(), 2);
+        assert_eq!(menu(&g)[0].hand, Some(1));
+        let mut win = g.clone();
+        win.points[0] = 6;
+        play(&mut win, "select");
+        assert_eq!(win.winner, Some(Side::Corp));
+        play(&mut g, "select");
+        assert_eq!(g.deal.corp.hand, vec![big]);
+        assert_eq!(g.phase, Phase::Response);
+        assert_eq!(g.points[0], before + 1);
+        assert_eq!(g.scored_this_turn, before as u8);
+    }
+
+    #[test]
+    fn dream_search_shuffles_even_when_no_agenda_is_taken_and_masks_deck_slots() {
+        let mut g = roots(&["let_them_dream"]);
+        g.servers.sites[3].root[0].advancement = 4;
+        let small = id("superconducting_hub").unwrap();
+        let big = id("send_a_message").unwrap();
+        let ice = id("ping").unwrap();
+        g.deal.corp.deck = vec![small, ice, big, small];
+        play(&mut g, "score");
+        g.apply(menu(&g)[1]).unwrap();
+        assert_eq!(menu(&g).len(), 4);
+        assert!(menu(&g).iter().all(|a| a.deck_position.is_none()));
+        let mut declined = g.clone();
+        let before = g.deal.chance.counter();
+        declined.apply(menu(&declined)[3]).unwrap();
+        assert_eq!(declined.phase, Phase::Response);
+        assert_eq!(declined.deal.chance.counter(), before + 3);
+        let selected = menu(&g)
+            .into_iter()
+            .find(|a| a.stack_slot == Some(3))
+            .unwrap();
+        g.apply(selected).unwrap();
+        assert_eq!(agendas::focus(&g)["id"], "superconducting_hub");
+        assert_eq!(g.deal.corp.deck, declined.deal.corp.deck);
+        g.apply(menu(&g)[0]).unwrap();
+        assert_eq!(g.deal.corp.hand, [small]);
+        assert_eq!(g.deal.corp.deck.len(), 3);
+        assert_eq!(g.phase, Phase::Response);
+    }
+
+    #[test]
+    fn issuaq_counts_an_older_agenda_only_without_a_basic_advance_this_turn() {
+        let mut g = roots(&["blood_in_the_water"]);
+        g.identities[0] = id("issuaq_adaptics_sustaining_diversity").unwrap();
+        g.serial += 2;
+        g.servers.sites[3].root[0].advancement = 5;
+        let mut advanced = g.clone();
+        advanced.servers.sites[3].root[0].extra.last_advance = Some(g.serial);
+        play(&mut advanced, "score");
+        assert_eq!(advanced.goals, [7, 7]);
+        g.points[0] = 4;
+        play(&mut g, "score");
+        assert_eq!(g.goals, [6, 7]);
+        assert_eq!(g.winner, Some(Side::Corp));
     }
 
     #[test]

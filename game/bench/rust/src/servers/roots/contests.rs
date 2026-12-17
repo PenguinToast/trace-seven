@@ -1,0 +1,140 @@
+//! Psi games interrupting the approach-server or success step of a run.
+use super::*;
+use crate::encounter::psi::Bid;
+const SEIS: &str = "adrian_seis";
+const NISEI: &str = "letheia_nisei";
+
+#[derive(Clone, Copy, Debug)]
+pub(super) enum State {
+    Bid(Bid),
+    Trash,
+    Jack,
+}
+
+impl Prompt {
+    pub(crate) fn success_psi(self) -> bool {
+        matches!(self.step, Step::Contest(_)) && card(self.id).id == SEIS
+    }
+}
+
+pub(crate) fn approach_psi(g: &mut Game) -> Result<bool, &'static str> {
+    if std::mem::replace(&mut g.run.as_mut().unwrap().approached, true) {
+        return Ok(false);
+    }
+    open(g, NISEI)
+}
+
+pub(crate) fn success_psi(g: &mut Game) -> Result<bool, &'static str> {
+    if g.run.as_ref().unwrap().adrian.is_some() {
+        return Ok(false);
+    }
+    open(g, SEIS)
+}
+
+fn open(g: &mut Game, name: &str) -> Result<bool, &'static str> {
+    let server = g.run.as_ref().unwrap().server;
+    let mut sources = sources(g).filter(|(site, p)| site.0 == server && card(p.id).id == name);
+    let Some((site, p)) = sources.next() else {
+        return Ok(false);
+    };
+    if sources.next().is_some()
+        || name == NISEI
+            && (active(g, Some(server), "anoetic_void")
+                || active(g, Some(server), "manegarm_skunkworks"))
+        || name == SEIS
+            && (card(g.identities[0]).id.starts_with("pravdivost_") || g.delayed.lockdown.is_some())
+    {
+        return Err("Unsupported simultaneous root psi triggers");
+    }
+    let id = p.id;
+    drop(sources);
+    Prompt {
+        id,
+        site: Some(site),
+        resume: Phase::ApproachServer,
+        first: None,
+        step: Step::Contest(State::Bid(Bid::Corp)),
+    }
+    .open(g);
+    Ok(true)
+}
+
+impl State {
+    pub(super) fn focus(self, g: &Game, p: Prompt) -> Value {
+        match self {
+            Self::Bid(bid) => bid.focus(g),
+            Self::Trash => g
+                .servers
+                .get(p.site.unwrap())
+                .unwrap()
+                .projection(false, None),
+            Self::Jack => Value::Null,
+        }
+    }
+
+    pub(super) fn choices(self, g: &Game, out: &mut Vec<Action>) {
+        if let Self::Bid(bid) = self {
+            return bid.options(g, out);
+        }
+        out.extend([true, false].map(|answer| Action {
+            kind: "choice",
+            answer: Some(answer),
+            purpose: matches!(self, Self::Jack).then_some("jackOut"),
+            ..Default::default()
+        }));
+    }
+
+    pub(super) fn answer(self, g: &mut Game, mut p: Prompt, a: Action) -> Result<(), &'static str> {
+        let site = p.site.unwrap();
+        match self {
+            Self::Bid(mut bid) => {
+                let Some(different) = bid.commit(g, a)? else {
+                    p.step = Step::Contest(Self::Bid(bid));
+                    p.open(g);
+                    g.side = Side::Runner;
+                    return Ok(());
+                };
+                if p.success_psi() {
+                    p.restore(g);
+                    g.side = Side::Runner;
+                    let run = g.run.as_mut().unwrap();
+                    run.adrian = Some(different);
+                    run.roots.retain(|&i| (i == site.2) == different);
+                    return crate::run::after_sacrifice(g);
+                }
+                if different {
+                    p.step = Step::Contest(Self::Trash);
+                    p.open(g);
+                    return Ok(());
+                }
+            }
+            Self::Trash if a.answer == Some(true) => {
+                let position = g.servers.iter().find(|s| s.id == site.0).unwrap().ice.len();
+                let old = trash_installed(g, site);
+                if crate::identity::ob::pause(g, old.id) {
+                    return Err("Unsupported Ob during Letheia redirect");
+                }
+                g.run.as_mut().unwrap().position = position;
+                p.step = Step::Contest(Self::Jack);
+                p.open(g);
+                g.side = Side::Runner;
+                return Ok(());
+            }
+            Self::Jack => {
+                p.restore(g);
+                g.side = Side::Runner;
+                if a.answer == Some(true) {
+                    g.run.as_mut().unwrap().withdrawal = true;
+                    crate::run::finish(g);
+                } else if !crate::run::finish_if_vanished(g) {
+                    crate::approach::start(g);
+                }
+                return Ok(());
+            }
+            Self::Trash => (),
+        }
+        p.restore(g);
+        g.side = Side::Runner;
+        crate::run::breach(g)
+    }
+}

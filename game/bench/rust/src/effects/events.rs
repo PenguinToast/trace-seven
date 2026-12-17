@@ -2,9 +2,12 @@
 //! end-of-run cleanup as basic runs. Choices here own the event only.
 use super::*;
 use crate::rig;
+mod board;
 mod run_choices;
 mod selection;
+mod setup;
 pub(crate) use run_choices::finish_aside;
+pub(crate) use setup::completed as after_setup;
 
 const INSTALL: &str = "install-at-a-1-credit-discount";
 const DRAW: &str = "draw-2-cards";
@@ -16,6 +19,14 @@ pub(super) fn supported(name: &str) -> bool {
         name,
         "lie_low"
             | "ashen_epilogue"
+            | "aircheck"
+            | "trick_shot"
+            | "beta_build"
+            | "window_of_opportunity"
+            | "spark_of_inspiration"
+            | "rejig"
+            | "spree"
+            | "take_a_dive"
             | "kompromat"
             | "burner"
             | "harmony_ar_therapy"
@@ -25,6 +36,9 @@ pub(super) fn supported(name: &str) -> bool {
             | "rigging_up"
             | "scrounge"
             | "charm_offensive"
+            | "direct_access"
+            | "chain_reaction"
+            | "deep_dive"
             | "shred"
             | "always_have_a_backup_plan"
             | "maintenance_access"
@@ -64,6 +78,13 @@ pub(super) fn choice_event(g: &Game, name: &str) -> bool {
             | "chastushka"
     ) || (name == "always_have_a_backup_plan" && g.effect.mode == Some("offer-retry"))
         || name == "blueberry_diesel"
+        || matches!(name, "chain_reaction" | "charm_offensive" | "deep_dive")
+        || (name == "direct_access" && g.effect.direct)
+        || (matches!(
+            name,
+            "beta_build" | "window_of_opportunity" | "spark_of_inspiration" | "rejig"
+        ) && g.effect.mode != Some("run"))
+        || (matches!(name, "aircheck" | "trick_shot") && g.effect.mode.is_some())
         || (name == "reprise" && g.effect.mode != Some("run"))
         || (g.run.is_some()
             && matches!(
@@ -135,6 +156,51 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
             g.effect.mode = Some("confirm")
         }
         "harmony_ar_therapy" if g.discard[1].is_empty() => selection::harmony(g, None),
+        "beta_build" | "window_of_opportunity" | "spark_of_inspiration" | "rejig" => {
+            return setup::begin(g, name);
+        }
+        "spree" => {
+            if g.rig
+                .pieces
+                .iter()
+                .any(|p| rig::programs::matches(p.id, "trojan"))
+            {
+                return Err("Unsupported Spree rehost choices");
+            }
+            g.effect.power = 3;
+        }
+        "aircheck" => {
+            g.effect.credits = 4;
+            g.effect.pool_locked = true;
+        }
+        "direct_access" => {
+            if card(g.identities[0]).id != "weyland_consortium_built_to_last"
+                || card(g.identities[1]).id != "zahya_sadeghi_versatile_smuggler"
+            {
+                return Err("Unsupported Direct Access identity blanking");
+            }
+        }
+        "chain_reaction"
+            if g.servers
+                .iter()
+                .map(|s| s.root.len() + s.ice.len())
+                .sum::<usize>()
+                < 2 =>
+        {
+            return Err("Unsupported partial Chain Reaction selection");
+        }
+        "deep_dive" => {
+            let n = 8.min(g.deal.corp.deck.len());
+            if n == 0 {
+                finish(g);
+            } else {
+                g.effect.aside = g.deal.corp.deck.drain(..n).collect();
+            }
+        }
+        "trick_shot" => {
+            g.effect.credits = 4;
+            return auto_run(g, "rd");
+        }
         "concerto" => {
             if !g.deal.runner.deck.is_empty() {
                 let id = g.deal.runner.deck.remove(0);
@@ -213,12 +279,22 @@ fn installs(g: &Game, name: &str, out: &mut Vec<Action>) {
     } else {
         &g.deal.runner.hand
     };
-    let discount = discount(name);
+    let discount = if name == "privileged_access" && g.effect.mode == Some(PROGRAM) {
+        0
+    } else {
+        discount(name)
+    };
     for (i, &id) in source.iter().enumerate().skip(g.effect.heap_start) {
         let kind = card(id).kind;
         if (name == "rigging_up" && !matches!(kind, Kind::Hardware | Kind::Program))
             || (name == "scrounge" && kind != Kind::Program)
-            || (name == "privileged_access" && kind != Kind::Resource)
+            || (name == "privileged_access"
+                && kind
+                    != if g.effect.mode == Some(PROGRAM) {
+                        Kind::Program
+                    } else {
+                        Kind::Resource
+                    })
             || !rig::can_install_discount(g, id, discount)
         {
             continue;
@@ -240,31 +316,18 @@ fn installs(g: &Game, name: &str, out: &mut Vec<Action>) {
 
 fn install(g: &mut Game, name: &str, a: Action) -> Result<(), &'static str> {
     let id = if let Some(i) = a.heap {
-        g.discard[1].remove(i)
+        rig::remove_heap(g, i)
     } else if let Some(i) = a.hand {
         g.deal.runner.hand.remove(i)
     } else {
         return Err("Missing Runner install target");
     };
-    if name == "rigging_up"
-        && matches!(
-            card(id).id.as_str(),
-            "hyperbaric"
-                | "hippocampic_mechanocytes"
-                | "dr_nuka_vrolyck"
-                | "coalescence"
-                | "devadatta_drone"
-                | "malandragem"
-                | "endurance"
-                | "nga"
-                | "poison_vial"
-                | "propeller"
-                | "revolver"
-        )
-    {
-        return Err("Unsupported Rigging Up charge prompt");
-    }
-    rig::install_from_effect(g, id, discount(name))
+    let discount = if name == "privileged_access" && g.effect.mode == Some(PROGRAM) {
+        0
+    } else {
+        discount(name)
+    };
+    rig::install_from_effect(g, id, discount)
 }
 
 pub(crate) fn success_prompt(g: &mut Game) -> Result<(), &'static str> {
@@ -311,27 +374,80 @@ pub(crate) fn before_breach(g: &mut Game) -> Result<bool, &'static str> {
             if crate::rig::tags::privileged(g)? {
                 return Ok(true);
             }
-            if crate::identity::take_tag(g)? {
-                return Err("Unsupported Reality Plus reaction to Privileged Access");
-            }
-            if g.points.iter().any(|&n| n >= 3) {
-                return Err("Unsupported Privileged Access mode order");
-            }
-            if g.run.as_ref().unwrap().credits > 0 {
-                return Err("Unsupported Privileged Access run credit install");
-            }
-            g.effect.mode = Some("resource");
-            g.phase = Phase::Effect;
-            let mut targets = vec![];
-            installs(g, "privileged_access", &mut targets);
-            if targets.is_empty() {
-                crate::run::finish(g)
-            }
+            // The Runner's tag trigger resolves before the Corp's reward.
+            g.tags += 1;
+            begin_privileged(g);
             return Ok(true);
         }
         _ => {}
     }
     Ok(false)
+}
+
+pub(crate) fn after_success_tag(g: &mut Game, tag: SuccessTag) -> Result<(), &'static str> {
+    g.side = Side::Runner;
+    match tag {
+        SuccessTag::Eye => g.run.as_mut().unwrap().central += 1,
+        SuccessTag::Transfer(gain) => g.credits[1] += gain,
+        SuccessTag::Privileged => {
+            crate::run::finish(g);
+            return Ok(());
+        }
+    }
+    resume(g)
+}
+
+const PROGRAM: &str = "install-a-program";
+const RESOURCE: &str = "install-a-resource";
+
+pub(crate) fn begin_privileged(g: &mut Game) {
+    g.phase = Phase::Effect;
+    if g.points.iter().any(|&n| n >= 3) {
+        g.modes_left = 2;
+    } else {
+        g.modes_left = 1;
+        privileged_mode(g, RESOURCE);
+    }
+}
+
+fn privileged_mode(g: &mut Game, mode: &'static str) {
+    g.effect.mode = Some(mode);
+    let mut targets = vec![];
+    installs(g, "privileged_access", &mut targets);
+    if targets.is_empty() {
+        next_privileged(g);
+    }
+}
+
+pub(crate) fn next_privileged(g: &mut Game) {
+    g.effect.first_mode = g.effect.mode.take();
+    g.phase = Phase::Effect;
+    g.modes_left -= 1;
+    if g.modes_left == 0 && !rig::tags::last_connection(g) {
+        finish_privileged(g);
+    }
+}
+
+pub(crate) fn after_rigging(g: &mut Game) {
+    if g.effect
+        .installed
+        .and_then(|i| g.rig.pieces.get(i))
+        .is_some_and(|p| p.power.unwrap_or(0) > 0)
+    {
+        g.phase = Phase::Effect;
+        g.effect.mode = Some("charge");
+    } else {
+        finish(g)
+    }
+}
+
+pub(crate) fn finish_privileged(g: &mut Game) {
+    if card(g.identities[0]).id == "nbn_reality_plus" && g.identity.corp_used != Some(g.serial) {
+        g.effect.success_tag = Some(SuccessTag::Privileged);
+        crate::identity::ask_reality(g);
+    } else {
+        crate::run::finish(g)
+    }
 }
 
 // The second choice is optional even if there was no legal install.
@@ -350,6 +466,28 @@ pub(crate) fn after_scrounge(g: &mut Game) {
 
 pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
     match name {
+        "privileged_access" if g.effect.mode.is_none() => {
+            out.extend(
+                [RESOURCE, PROGRAM]
+                    .into_iter()
+                    .filter(|m| Some(*m) != g.effect.first_mode)
+                    .map(|m| choice(m, Some("mode"))),
+            );
+        }
+        "rigging_up" if g.effect.mode == Some("charge") => {
+            out.extend([true, false].map(|yes| Action {
+                kind: "choice",
+                answer: Some(yes),
+                ..Default::default()
+            }))
+        }
+        "aircheck" | "trick_shot" => run_choices::second_options(g, out),
+        "beta_build" | "window_of_opportunity" | "rejig" | "spark_of_inspiration" => {
+            setup::options(g, name, out)
+        }
+        "direct_access" | "charm_offensive" | "chain_reaction" | "deep_dive" => {
+            board::options(g, name, out)
+        }
         "khusyuk" => run_choices::costs(g, out),
         "into_the_depths" => run_choices::modes(g, out),
         "scrounge" if g.effect.mode == Some("bottom") => {
@@ -505,7 +643,7 @@ fn bahia(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 crate::rig::tags::removed(g);
             }
             TAG => {}
-            TRASH => return Err("Unsupported Bahia Bands restricted trash credits"),
+            TRASH => g.effect.credits = 4,
             _ => return Err("Invalid Bahia Bands mode"),
         }
     }
@@ -585,6 +723,13 @@ pub(crate) fn sabotage_trash(g: &mut Game, mut picked: Vec<usize>, amount: usize
 
 pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'static str> {
     match name {
+        "aircheck" | "trick_shot" => return run_choices::second(g, a),
+        "beta_build" | "window_of_opportunity" | "rejig" | "spark_of_inspiration" => {
+            return setup::resolve(g, name, a);
+        }
+        "direct_access" | "charm_offensive" | "chain_reaction" | "deep_dive" => {
+            return board::resolve(g, name, a);
+        }
         "scrounge" if g.effect.mode == Some("bottom") => {
             if a.mode != Some("decline") {
                 let slot = a.heap.ok_or("Expected a heap program")?;
@@ -675,8 +820,23 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             }
             return install(g, name, a);
         }
+        "rigging_up" if g.effect.mode == Some("charge") => {
+            if a.answer.ok_or("Missing charge decision")? {
+                let p = &mut g.rig.pieces[g.effect.installed.ok_or("Missing charge target")?];
+                let n = p.power.as_mut().ok_or("Missing power counter")?;
+                *n = n.checked_add(1).ok_or("Power overflow")?;
+            }
+        }
+        "privileged_access" if g.effect.mode.is_none() => {
+            let mode = a
+                .mode
+                .filter(|m| matches!(*m, PROGRAM | RESOURCE) && Some(*m) != g.effect.first_mode)
+                .ok_or("Invalid Privileged Access mode")?;
+            privileged_mode(g, mode);
+            return Ok(());
+        }
         "privileged_access" if a.mode == Some("decline") => {
-            crate::run::finish(g);
+            next_privileged(g);
             return Ok(());
         }
         "the_price" | "rigging_up" | "privileged_access" if a.mode != Some("decline") => {

@@ -1,0 +1,592 @@
+//! Multi-card choices retain the original zone order until the player has
+//! committed the selection. Action rows never carry private deck offsets.
+use super::*;
+use crate::servers::{Site, roots};
+
+const TYPES: [&str; 4] = ["event", "hardware", "program", "resource"];
+const KINDS: [Kind; 4] = [Kind::Event, Kind::Hardware, Kind::Program, Kind::Resource];
+const CLEARANCE: [&str; 4] = [GAIN, "draw-2-cards", "gain-1-click", "install-a-non-agenda"];
+
+pub(super) fn supported(name: &str) -> bool {
+    matches!(
+        name,
+        "red_level_clearance"
+            | "game_over"
+            | "scapegoat"
+            | "simulation_reset"
+            | "extract"
+            | "mutually_assured_destruction"
+            | "realloc"
+            | "touch_ups"
+            | "big_deal"
+            | "complete_image"
+            | "secure_and_protect"
+            | "unleash"
+    )
+}
+
+pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
+    if matches!(name, "extract" | "realloc" | "red_level_clearance")
+        && card(g.identities[0]).id == "the_zwicky_group_invisible_hands"
+    {
+        return Err("Unsupported Zwicky operation payout");
+    }
+    match name {
+        "scapegoat" => g.side = Side::Runner,
+        "extract" => g.credits[0] += 6,
+        "unleash" => remove_tags(g, 1)?,
+        "red_level_clearance" => g.modes_left = 2,
+        _ => {}
+    }
+    let mut actions = Vec::new();
+    options(g, name, &mut actions);
+    if actions.is_empty() {
+        finish(g);
+    }
+    Ok(())
+}
+
+fn sites(g: &Game) -> impl Iterator<Item = (Site, &servers::Installed)> {
+    g.servers.iter().flat_map(|s| {
+        [(true, &s.ice), (false, &s.root)]
+            .into_iter()
+            .flat_map(move |(ice, row)| {
+                row.iter()
+                    .enumerate()
+                    .map(move |(i, p)| ((s.id, ice, i), p))
+            })
+    })
+}
+
+fn candidate(g: &Game, i: usize) -> bool {
+    let id = g.rig.pieces[i].id;
+    !g.effect.selected.contains(&i)
+        && !crate::rig::programs::matches(id, "icebreaker")
+        && TYPES
+            .iter()
+            .zip(KINDS)
+            .any(|(&t, k)| Some(t) == g.effect.mode && k == card(id).kind)
+}
+
+pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
+    let pick = Action {
+        kind: "select",
+        ..Default::default()
+    };
+    let ask = Action {
+        kind: "choice",
+        ..Default::default()
+    };
+    match name {
+        "complete_image" => {
+            for id in 1..=crate::catalog::count() as CardId {
+                if !card(id).side.is_corp() && card(id).kind != Kind::Identity {
+                    out.push(Action {
+                        id: Some(id),
+                        ..ask
+                    })
+                }
+            }
+        }
+        "secure_and_protect" => {
+            if g.effect.recovered.is_some() {
+                for s in g.servers.iter().take(3) {
+                    out.push(Action {
+                        server: Some(s.id),
+                        credit_cost: Some((s.ice.len() as i16 - 3).max(0)),
+                        purpose: Some("install"),
+                        ..ask
+                    })
+                }
+            } else {
+                for (i, &id) in g.deal.corp.deck.iter().enumerate() {
+                    if card(id).kind == Kind::Ice {
+                        out.push(Action {
+                            id: Some(id),
+                            stack_slot: Some(i),
+                            ..pick
+                        })
+                    }
+                }
+                out.sort_by_key(|a| a.id);
+                if !out.is_empty() {
+                    out.push(choice("decline", None));
+                }
+            }
+        }
+        "simulation_reset" => {
+            let recycle = g.effect.mode.is_some();
+            let pile = if recycle {
+                &g.discard[0]
+            } else {
+                &g.deal.corp.hand
+            };
+            for (i, &id) in pile.iter().enumerate() {
+                if !g.effect.selected.contains(&i) {
+                    out.push(Action {
+                        id: Some(id),
+                        hand: (!recycle).then_some(i),
+                        archives: recycle.then_some(i),
+                        purpose: Some(if recycle { "recycle" } else { "trash" }),
+                        ..pick
+                    });
+                }
+            }
+            if !recycle && !out.is_empty() {
+                out.push(choice("decline", Some("trash")));
+            }
+        }
+        "red_level_clearance" if g.effect.mode.is_none() => {
+            out.extend(
+                CLEARANCE
+                    .into_iter()
+                    .filter(|&m| Some(m) != g.effect.first_mode)
+                    .map(|m| choice(m, Some("mode"))),
+            );
+        }
+        "red_level_clearance" => {
+            if let Some(i) = g.effect.hand {
+                servers::quotes(
+                    g,
+                    Action {
+                        id: Some(g.deal.corp.hand[i]),
+                        purpose: Some("install"),
+                        ..ask
+                    },
+                    out,
+                );
+            } else {
+                for (i, &id) in g.deal.corp.hand.iter().enumerate() {
+                    if card(id).kind != Kind::Agenda && servers::can_install(g, id) {
+                        out.push(Action {
+                            id: Some(id),
+                            hand: Some(i),
+                            purpose: Some("install"),
+                            credit_cost: (card(id).kind != Kind::Ice).then_some(0),
+                            ..pick
+                        });
+                    }
+                }
+            }
+        }
+        "game_over" if g.effect.mode.is_none() => out.extend(TYPES.map(|t| choice(t, None))),
+        "scapegoat" if g.effect.mode.is_none() => out.extend(text_pair()),
+        "scapegoat" | "game_over" => {
+            for (i, p) in g.rig.pieces.iter().enumerate() {
+                if name == "scapegoat" || candidate(g, i) {
+                    out.push(Action {
+                        id: Some(p.id),
+                        rig: Some(i),
+                        ..pick
+                    })
+                }
+            }
+            if name == "game_over" && !out.is_empty() {
+                out.push(choice("decline", None));
+            }
+        }
+        "big_deal" if g.effect.site.is_some() => out.extend([true, false].map(|b| Action {
+            answer: Some(b),
+            ..ask
+        })),
+        "touch_ups" if g.effect.mode == Some("type") => out.extend((0..4).map(|i| Action {
+            runner_type: Some(i),
+            ..ask
+        })),
+        "touch_ups" if g.effect.mode.is_some() => {
+            for (i, &id) in g.deal.runner.hand.iter().enumerate() {
+                if !g.effect.selected.contains(&i) && card(id).kind == KINDS[g.effect.hand.unwrap()]
+                {
+                    out.push(Action {
+                        id: Some(id),
+                        stack_slot: Some(i),
+                        ..ask
+                    });
+                }
+            }
+            if !out.is_empty() {
+                out.push(choice("decline", None));
+            }
+        }
+        "unleash" if g.effect.site.is_some() => {
+            let p = g.servers.get(g.effect.site.unwrap()).unwrap();
+            for i in 0..card(p.id).printed.rows {
+                out.push(Action {
+                    contribution: Some(i16::from(i)),
+                    purpose: Some("fireSub"),
+                    ..ask
+                })
+            }
+            out.push(choice("decline", Some("fireSub")));
+        }
+        _ => {
+            for (site, p) in sites(g) {
+                if g.effect.sites.contains(&site) {
+                    continue;
+                }
+                let purpose = match name {
+                    "realloc" if site.1 && p.rezzed => Some("derez"),
+                    "extract" => Some("trash"),
+                    "mutually_assured_destruction" if p.rezzed => Some("trash"),
+                    "big_deal" => Some("advance"),
+                    "touch_ups" if servers::advanceable(p) => Some("advance"),
+                    "unleash" if site.1 && !p.rezzed => None,
+                    _ => continue,
+                };
+                out.push(Action {
+                    site: Some(site),
+                    id: Some(p.id),
+                    purpose,
+                    ..pick
+                });
+            }
+            if name == "big_deal" {
+                out.extend(g.rig.pieces.iter().enumerate().map(|(i, p)| Action {
+                    id: Some(p.id),
+                    purpose: Some("advance"),
+                    rig: Some(i),
+                    ..pick
+                }));
+            }
+            if !out.is_empty() && matches!(name, "extract" | "mutually_assured_destruction") {
+                out.push(choice("decline", Some("trash")));
+            }
+        }
+    }
+}
+
+fn collect(g: &mut Game, name: &str) -> bool {
+    let mut actions = Vec::new();
+    options(g, name, &mut actions);
+    !actions.is_empty()
+}
+
+fn reset(g: &mut Game, a: Action) -> Result<bool, &'static str> {
+    if g.effect.mode.is_none() {
+        if let Some(i) = a.hand {
+            g.effect.selected.push(i);
+            if g.effect.selected.len() < 5.min(g.deal.corp.hand.len()) {
+                return Ok(true);
+            }
+        }
+        if g.effect.selected.is_empty() {
+            return Ok(false);
+        }
+        if card(g.identities[0]).id == "au_co_the_gold_standard_in_clones" {
+            return Err("Unsupported Au Co during Simulation Reset");
+        }
+        let mut slots = std::mem::take(&mut g.effect.selected);
+        g.modes_left = slots.len();
+        for &i in &slots {
+            g.archive(g.deal.corp.hand[i], false);
+        }
+        slots.sort_unstable();
+        for i in slots.into_iter().rev() {
+            g.deal.corp.hand.remove(i);
+        }
+        g.effect.mode = Some("recycle");
+        return Ok(true);
+    }
+    g.effect.selected.push(a.archives.unwrap());
+    if g.effect.selected.len() != g.modes_left {
+        return Ok(true);
+    }
+    let mut slots = std::mem::take(&mut g.effect.selected);
+    for &i in &slots {
+        g.deal.corp.deck.insert(0, g.discard[0][i]);
+    }
+    slots.sort_unstable();
+    for i in slots.into_iter().rev() {
+        g.discard[0].remove(i);
+        g.archives_public.remove(i);
+    }
+    shuffle(g);
+    Ok(!draw_corp(g, g.modes_left))
+}
+
+fn targets(g: &mut Game, name: &str, a: Action) -> Result<bool, &'static str> {
+    if let Some(site) = a.site {
+        g.effect.sites.push(site);
+        if (name == "mutually_assured_destruction"
+            || (name == "realloc" && g.effect.sites.len() < 2))
+            && collect(g, name)
+        {
+            return Ok(true);
+        }
+    }
+    let mut chosen = std::mem::take(&mut g.effect.sites);
+    if chosen.is_empty() {
+        return Ok(false);
+    }
+    if name == "realloc" {
+        for site in chosen {
+            let ice = g.servers.get_mut(site).ok_or("Derez target disappeared")?;
+            ice.rezzed = false;
+            ice.seen = true;
+            g.credits[0] += card(ice.id).cost.unwrap_or(0);
+        }
+        return Ok(false);
+    }
+    if card(g.identities[0]).id.starts_with("ob_") || roots::active(g, None, "storgotic_resonator")
+    {
+        return Err("Unsupported simultaneous Corp trash effects");
+    }
+    let count = chosen.len();
+    while !chosen.is_empty() {
+        let site = chosen.remove(0);
+        let p = g.servers.get(site).ok_or("Missing Corp trash target")?;
+        if p.rezzed
+            && matches!(
+                card(p.id).id.as_str(),
+                "vaporframe_fabricator" | "nanoetching_matrix" | "calvin_b4l3y"
+            )
+        {
+            return Err("Unsupported simultaneous asset trash effect");
+        }
+        roots::trash_installed(g, site);
+        for (s, ice, i) in &mut chosen {
+            if (*s, *ice) == (site.0, site.1) && *i > site.2 {
+                *i -= 1;
+            }
+        }
+    }
+    if name == "extract" {
+        g.credits[0] += 3;
+        Ok(false)
+    } else {
+        let interrupted = crate::identity::take_tag(g)?;
+        g.tags += count as u8 - 1;
+        Ok(interrupted)
+    }
+}
+
+pub(super) fn clearance(g: &mut Game) {
+    g.effect.mode = None;
+    g.effect.hand = None;
+    g.modes_left -= 1;
+    if g.modes_left == 0 {
+        finish(g);
+    } else {
+        g.phase = Phase::Effect;
+    }
+}
+
+pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'static str> {
+    let mut rows = vec![];
+    options(g, name, &mut rows);
+    if !rows.contains(&a) {
+        return Err("Invalid operation selection");
+    }
+    match name {
+        "red_level_clearance" => {
+            if let Some(i) = g.effect.hand {
+                servers::install(
+                    g,
+                    Action {
+                        hand: Some(i),
+                        id: Some(g.deal.corp.hand[i]),
+                        ..a
+                    },
+                )?;
+                return after_corp_install(g);
+            }
+            if let Some(i) = a.hand {
+                g.effect.hand = Some(i);
+                return Ok(());
+            }
+            g.effect.first_mode = a.mode;
+            match a.mode.unwrap() {
+                GAIN => g.credits[0] += 2,
+                "draw-2-cards" => {
+                    if !draw_corp(g, 2) {
+                        return Ok(());
+                    }
+                }
+                "gain-1-click" => g.clicks[0] += 1,
+                _ => {
+                    g.effect.mode = Some("install");
+                    if collect(g, name) {
+                        return Ok(());
+                    }
+                }
+            }
+            clearance(g);
+            return Ok(());
+        }
+        "simulation_reset" => {
+            if reset(g, a)? {
+                return Ok(());
+            }
+        }
+        "complete_image" => {
+            if g.deal.runner.hand.is_empty() {
+                crate::encounter::damage(g, 1)?;
+            } else {
+                let n = g.discard[1].len();
+                crate::encounter::damage(g, 1)?;
+                if g.winner.is_some() || g.discard[1].get(n).copied() == a.id {
+                    return Ok(());
+                }
+            }
+            if g.winner.is_some() {
+                return Ok(());
+            }
+        }
+        "secure_and_protect" => {
+            if let Some(id) = g.effect.recovered {
+                servers::install(g, Action { id: Some(id), ..a })?;
+                return after_corp_install(g);
+            }
+            g.effect.recovered = a.stack_slot.map(|i| g.deal.corp.deck.remove(i));
+            shuffle(g);
+            if g.effect.recovered.is_some() {
+                if card(g.identities[0]).id == "hyoubu_institute_absolute_clarity" {
+                    return Err("Unsupported Hyoubu search reveal");
+                }
+                return Ok(());
+            }
+        }
+        "extract" | "mutually_assured_destruction" | "realloc" => {
+            if targets(g, name, a)? {
+                return Ok(());
+            }
+        }
+        "big_deal" if a.answer.is_some() => {
+            if a.answer == Some(true) {
+                let site = g.effect.site.unwrap();
+                crate::corp::score(g, site)?;
+                if g.winner.is_some() {
+                    return Ok(());
+                }
+                if g.phase != Phase::Effect {
+                    return Err("Unsupported suspended score during Big Deal");
+                }
+            }
+        }
+        "big_deal" | "touch_ups" if g.effect.mode.is_none() => {
+            if let Some(site) = a.site {
+                let p = g
+                    .servers
+                    .get_mut(site)
+                    .ok_or("Missing advancement target")?;
+                p.advancement = p
+                    .advancement
+                    .checked_add(if name == "big_deal" { 4 } else { 2 })
+                    .ok_or("Advancement overflow")?;
+                if name == "touch_ups" {
+                    g.effect.mode = Some("type");
+                    return Ok(());
+                }
+                let p = g.servers.get(site).unwrap();
+                if card(p.id).kind == Kind::Agenda
+                    && p.advancement >= servers::requirement(g, p.id).unwrap_or(u8::MAX)
+                    && g.servers.score_lock_turn != Some(g.serial)
+                    && !g.servers.teia_no_score(site, g.serial)
+                    && !(p.serial == g.serial
+                        && (p.extra.mitosis || card(p.id).id == "vulnerability_audit"))
+                {
+                    g.effect.site = Some(site);
+                    return Ok(());
+                }
+            } else {
+                g.rig.pieces[a.rig.unwrap()].advancement += 4;
+            }
+        }
+        "touch_ups" => {
+            if let Some(k) = a.runner_type {
+                g.effect.mode = Some("grip");
+                g.effect.hand = Some(k as usize);
+                if collect(g, name) {
+                    return Ok(());
+                }
+            } else {
+                if let Some(i) = a.stack_slot {
+                    g.effect.selected.push(i);
+                    if g.effect.selected.len() < 2 && collect(g, name) {
+                        return Ok(());
+                    }
+                }
+                let mut slots = std::mem::take(&mut g.effect.selected);
+                if !slots.is_empty() {
+                    for &i in &slots {
+                        g.deal.runner.deck.insert(0, g.deal.runner.hand[i]);
+                    }
+                    slots.sort_unstable();
+                    for i in slots.into_iter().rev() {
+                        g.deal.runner.hand.remove(i);
+                    }
+                    shuffle_stack(g);
+                }
+            }
+        }
+        "game_over" => {
+            g.side = Side::Runner;
+            if g.effect.mode.is_none() {
+                g.effect.mode = a.mode;
+            }
+            if let Some(i) = a.rig {
+                g.credits[1] -= 3;
+                g.effect.selected.push(i);
+            }
+            if a.mode != Some("decline") && g.credits[1] >= 3 && collect(g, name) {
+                return Ok(());
+            }
+            let targets: Vec<_> = (0..g.rig.pieces.len())
+                .filter(|&i| candidate(g, i))
+                .collect();
+            if targets.len() > 1 {
+                return Err("Unsupported simultaneous Game Over trash");
+            }
+            if let Some(&i) = targets.first() {
+                roots::corp_trash(g, i)?;
+            }
+            if g.rig.memory() > g.rig.max_memory() {
+                return Err("Unsupported memory overflow after Game Over");
+            }
+            if crate::identity::editorial::available(g)
+                || card(g.identities[0]).id == "the_zwicky_group_invisible_hands"
+            {
+                return Err("Unsupported Game Over bad publicity reaction");
+            }
+            g.bad_pub += 1;
+        }
+        "scapegoat" => {
+            if a.first_option == Some(true) {
+                g.bad_pub = g.bad_pub.saturating_sub(2);
+            } else if let Some(i) = a.rig {
+                if card(g.rig.pieces[i].id).id == "nanuq" {
+                    return Err("Unsupported Nanuq Scapegoat");
+                }
+                crate::rig::hosts::return_to_grip(g, i)?;
+                g.deal
+                    .runner
+                    .deck
+                    .insert(0, g.deal.runner.hand.pop().unwrap());
+                shuffle_stack(g);
+            } else if !g.rig.pieces.is_empty() {
+                g.side = Side::Corp;
+                g.effect.mode = Some("shuffle");
+                return Ok(());
+            }
+        }
+        "unleash" => {
+            if let Some(site) = a.site {
+                let id = g.servers.get(site).unwrap().id;
+                if card(id).id != "palisade" {
+                    return Err("Unsupported Unleash rez or subroutine");
+                }
+                servers::check_ice_rez(g, id)?;
+                let p = g.servers.get_mut(site).unwrap();
+                p.rezzed = true;
+                p.seen = true;
+                servers::after_ice_rez(g, site)?;
+                g.effect.site = Some(site);
+                return Ok(());
+            }
+            // Palisade can only end the run. Unleash fires outside a run.
+        }
+        _ => return Err("Unsupported operation selection"),
+    }
+    finish(g);
+    Ok(())
+}

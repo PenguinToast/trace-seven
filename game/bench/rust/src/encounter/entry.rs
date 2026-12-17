@@ -162,7 +162,8 @@ impl Queue {
                 let ability = match name {
                     "jaguarundi" | "starlit_knight" => threat(g),
                     "anvil" | "funhouse" | "sandstone" | "mestnichestvo" | "syailendra"
-                    | "paywall" | "vasilisa" | "seraph" => true,
+                    | "paywall" | "vasilisa" | "seraph" | "konjin" | "engram_flush"
+                    | "saisentan" => true,
                     _ => false,
                 };
                 let ability = ability && !crate::rig::hosts::attached(g, site, "hush");
@@ -205,7 +206,9 @@ impl Queue {
                         if strength(current(g)) > 0 {
                             *g.rig.pieces[i].virus.get_or_insert(0) += 1;
                             current_mut(g).bonus -= 1;
-                        } else if card(current(g).ice).id != "kessleroid" {
+                        } else if card(current(g).ice).id != "kessleroid"
+                            || crate::rig::hosts::attached(g, current(g).site, "hush")
+                        {
                             return Err("Unsupported Chisel host trash");
                         }
                         return self.advance(g);
@@ -310,6 +313,8 @@ pub(super) fn intrinsic(g: &mut Game) -> Result<(), &'static str> {
     let site = current(g).site;
     let p = g.servers.get_mut(site).unwrap();
     match card(p.id).id.as_str() {
+        "engram_flush" | "saisentan" => return ask(g, Pending::Printed(printed::Prompt::NameType)),
+        "konjin" => return ask(g, Pending::Printed(printed::Prompt::Psi(psi::Bid::Corp))),
         "funhouse" | "seraph" => {
             g.phase = Phase::EncounterChoice;
             return Ok(());
@@ -336,7 +341,15 @@ pub(super) fn intrinsic(g: &mut Game) -> Result<(), &'static str> {
             }
             current_mut(g).count = n;
         }
-        "jaguarundi" => return Err("Unsupported Jaguarundi threat click or tag"),
+        "jaguarundi" => {
+            if g.clicks[1] > 0 {
+                g.phase = Phase::EncounterChoice;
+                return Ok(());
+            }
+            if crate::identity::take_tag(g)? {
+                return Ok(());
+            }
+        }
         "anvil" => {
             if crate::approach::sacrifice::available(g, site) {
                 return ask(g, Pending::Protect);

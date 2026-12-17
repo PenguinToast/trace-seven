@@ -1,13 +1,13 @@
 //! Tagged Runner effects. An install interrupts the source of the tag,
 //! including the middle of a success trigger or an ICE firing sequence.
-use super::{Action, CardId, Game, Kind, Phase, Side, card, offers, programs};
+use super::{Action, CardId, Game, Phase, Side, card, offers, programs};
 const SEBASTIAO: &str = "sebastiao_souza_pessoa_activist_organizer";
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Pending {
-    Transfer(i16),
     Order,
     Privileged,
+    LastConnection,
     Resume,
     BeforeReality,
     AfterReality,
@@ -22,13 +22,24 @@ pub(crate) fn removed(g: &mut Game) {
         .rig
         .pieces
         .iter()
-        .filter(|p| card(p.id).id == "valentina_ferreira_carvalho")
+        .enumerate()
+        .filter(|(i, p)| card(p.id).id == "valentina_ferreira_carvalho" && !super::muted(g, *i))
         .count() as i16;
 }
 
 pub(crate) fn on_trash(g: &mut Game) -> Result<(), &'static str> {
     if g.rig.first_trash.replace(g.serial) == Some(g.serial) {
         return Ok(());
+    }
+    if g.rig.pieces.iter().any(|p| card(p.id).id == "demolisher") {
+        if g.rig
+            .pieces
+            .iter()
+            .any(|p| card(p.id).id == "solidarity_badge")
+        {
+            return Err("Unsupported simultaneous Demolisher and Badge");
+        }
+        g.credits[1] += 1;
     }
     if !g
         .rig
@@ -97,15 +108,17 @@ pub(crate) fn after_reality(g: &mut Game) -> bool {
     true
 }
 
-pub(super) fn transfer(g: &mut Game, gain: i16) {
-    let install = eligible(g);
-    g.tags += 1;
-    if install {
-        g.rig.tag = Some(Pending::Transfer(gain));
-        offers::connection(g);
+pub(super) fn success(g: &mut Game, tag: crate::effects::SuccessTag) -> Result<(), &'static str> {
+    if crate::identity::take_tag(g)? {
+        g.effect.success_tag = Some(tag);
     } else {
-        g.credits[1] += gain;
+        match tag {
+            crate::effects::SuccessTag::Transfer(gain) => g.credits[1] += gain,
+            crate::effects::SuccessTag::Eye => g.run.as_mut().unwrap().central += 1,
+            _ => return Err("Unexpected success trigger"),
+        }
     }
+    Ok(())
 }
 
 pub(crate) fn privileged(g: &mut Game) -> Result<bool, &'static str> {
@@ -114,25 +127,6 @@ pub(crate) fn privileged(g: &mut Game) -> Result<bool, &'static str> {
     if g.tags != 0 || card(g.identities[1]).id != SEBASTIAO {
         return Ok(false);
     }
-    if g.points.iter().any(|&n| n >= 3)
-        || g.run.as_ref().unwrap().credits > 0
-        || card(g.identities[0]).id == "nbn_reality_plus"
-        || g.discard[1]
-            .iter()
-            .any(|&id| card(id).kind == Kind::Resource && super::can_install_discount(g, id, 2))
-    {
-        return Err("Unsupported simultaneous Privileged Access and connection installs");
-    }
-    // Even without a heap target, the event participates in ordering.
-    // The connection goes straight to the rig, so no new target can appear
-    // unless installing a duplicate unique resource would trash a copy.
-    if g.deal.runner.hand.iter().any(|&id| {
-        programs::matches(id, "connection")
-            && card(id).unique
-            && g.rig.pieces.iter().any(|p| p.id == id)
-    }) {
-        return Err("Unsupported new heap target during Privileged Access");
-    }
     g.tags += 1;
     g.rig.tag = Some(Pending::Order);
     g.side = Side::Runner;
@@ -140,15 +134,29 @@ pub(crate) fn privileged(g: &mut Game) -> Result<bool, &'static str> {
     Ok(true)
 }
 
+pub(crate) fn last_connection(g: &mut Game) -> bool {
+    if std::mem::take(&mut g.effect.connection_due)
+        && g.deal
+            .runner
+            .hand
+            .iter()
+            .any(|&id| programs::matches(id, "connection") && super::can_install_discount(g, id, 2))
+    {
+        g.rig.tag = Some(Pending::LastConnection);
+        offers::connection(g);
+        return true;
+    }
+    false
+}
+
 pub(super) fn complete(g: &mut Game) -> Result<(), &'static str> {
     match g.rig.tag.take() {
-        Some(Pending::Transfer(gain)) => {
-            g.credits[1] += gain;
-            g.phase = Phase::ApproachServer;
-            super::resume_triggers(g)
-        }
         Some(Pending::Privileged) => {
-            crate::run::finish(g);
+            crate::effects::begin_privileged(g);
+            Ok(())
+        }
+        Some(Pending::LastConnection) => {
+            crate::effects::finish_privileged(g);
             Ok(())
         }
         Some(Pending::Resume) => crate::identity::after_tag(g),
@@ -208,7 +216,8 @@ impl Pending {
     }
     pub(super) fn phase(self, g: &Game) -> &'static str {
         match self {
-            Self::Transfer(_) | Self::Privileged | Self::Order => "success",
+            Self::Privileged | Self::LastConnection | Self::Order => "success",
+            _ if g.effect.success_tag.is_some() => "success",
             Self::Mary(_) => "breach",
             _ if g.run.as_ref().is_some_and(|r| r.ending_tags) => "run-end",
             _ if g.servers.rez_offer.is_some() => "approach-ice",
@@ -354,13 +363,16 @@ impl Pending {
                 return crate::run::access_counted(g);
             }
             Self::Order => {
-                if g.deal.runner.hand.iter().any(|&id| {
+                if a.other.is_some() {
+                    g.effect.connection_due = true;
+                    crate::effects::begin_privileged(g);
+                } else if g.deal.runner.hand.iter().any(|&id| {
                     programs::matches(id, "connection") && super::can_install_discount(g, id, 2)
                 }) {
                     g.rig.tag = Some(Self::Privileged);
                     offers::connection(g);
                 } else {
-                    crate::run::finish(g);
+                    crate::effects::begin_privileged(g);
                 }
             }
             _ => return Err("Missing tag install"),

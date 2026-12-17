@@ -17,6 +17,7 @@ pub(crate) struct Offer {
     turn: Option<AfterTrash>,
     ice: Option<crate::approach::AfterTrash>,
     hype: Option<u32>,
+    azef: Option<u32>,
     searching: bool,
     pub(crate) held: Option<CardId>,
 }
@@ -31,6 +32,7 @@ pub(crate) fn pause(g: &mut Game, trigger: CardId) -> bool {
         turn: None,
         ice: None,
         hype: None,
+        azef: None,
         searching: false,
         held: None,
     });
@@ -52,6 +54,14 @@ pub(crate) fn pause_ice(g: &mut Game, trigger: CardId, after: crate::approach::A
         return false;
     }
     g.identity.ob.as_mut().unwrap().ice = Some(after);
+    true
+}
+
+pub(crate) fn pause_azef(g: &mut Game, trigger: CardId, instance: u32) -> bool {
+    if !pause(g, trigger) {
+        return false;
+    }
+    g.identity.ob.as_mut().unwrap().azef = Some(instance);
     true
 }
 
@@ -127,6 +137,9 @@ pub(super) fn menu(g: &Game, offer: Offer, out: &mut Vec<Action>) {
 fn resume(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
     g.identity.ob = None;
     g.phase = offer.resume;
+    if let Some(instance) = offer.azef {
+        return crate::corp::agendas::after_azef(g, instance);
+    }
     if let Some(after) = offer.turn {
         return turn::after_ob(g, offer.trigger, after);
     }

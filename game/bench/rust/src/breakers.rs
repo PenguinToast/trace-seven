@@ -25,7 +25,7 @@ fn live(e: &Encounter) -> u32 {
     ((1 << e.count) - 1) & !(e.broken | e.fired)
 }
 
-fn strength(g: &Game, i: usize) -> i16 {
+pub(crate) fn strength(g: &Game, i: usize) -> i16 {
     let boost = g
         .run
         .as_ref()
@@ -59,9 +59,20 @@ pub(crate) struct Payment {
     pumps: i16,
     full: bool,
     bypass: bool,
+    cost: Extra,
+
     // Preserve the selected interface through the last funding prompt.
     fee: i16,
     batch: u16,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Extra {
+    None,
+    Once,
+    Power,
+    Printed,
+    Flip,
 }
 
 impl Payment {
@@ -96,7 +107,10 @@ pub fn pass_ice(g: &mut Game) {
 
 pub fn finish(g: &mut Game) {
     for p in &mut g.rig.pieces {
-        if card(p.id).id == "slap_vandal" {
+        if matches!(
+            card(p.id).id.as_str(),
+            "slap_vandal" | "pressure_spike" | "utae"
+        ) {
             p.used = None;
         }
     }
@@ -399,8 +413,27 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
             emit(Action {
                 break_count: Some(1),
                 credit_cost: Some(fee),
+                ability_mode: (card(p.id).id == "utae").then_some("virtual"),
                 ..base
             });
+        }
+        let utae = card(p.id).id == "utae"
+            && p.used.is_none()
+            && programs::ice_type(g, e.ice, "code gate");
+        let lobo = card(p.id).id == "lobisomem"
+            && p.power.unwrap_or(0) > 0
+            && programs::ice_type(g, e.ice, "barrier");
+        let matryoshka = card(p.id).id == "matryoshka" && p.copies > p.flipped;
+        if utae || lobo || matryoshka {
+            let max = left.min(money).min(i16::from(break_limit(e, p.id)));
+            for count in 1..=max {
+                emit(Action {
+                    ability_mode: utae.then_some("paid"),
+                    break_count: Some(count as u16),
+                    credit_cost: Some(count),
+                    ..base
+                });
+            }
         }
         if card(p.id).id == "slap_vandal"
             && p.host == Some(e.site)
@@ -551,6 +584,15 @@ fn mark_break(g: &mut Game, slot: Option<usize>, i: u8) {
         current_mut(g).non_killer = true;
     }
     g.run.as_mut().unwrap().broke = true;
+    if encounter::strength(current(g)) <= 0 && g.rig.weak_broken.replace(g.serial) != Some(g.serial)
+    {
+        g.credits[1] += g
+            .rig
+            .pieces
+            .iter()
+            .filter(|p| card(p.id).id == "the_tungsten_tailor")
+            .count() as i16;
+    }
     let Some(slot) = slot else { return };
     let full = current(g).broken.count_ones() == u32::from(current(g).count)
         && g.rig.sole_breaker == Some(slot);
@@ -559,9 +601,22 @@ fn mark_break(g: &mut Game, slot: Option<usize>, i: u8) {
     if name == "mayfly" {
         p.trash_at_run_end = true;
     }
-    if full && name == "curupira" {
+    if full && name == "orca" && p.used.replace(g.serial) != Some(g.serial) {
+        let id = p.id;
+        if g.rig.pieces.iter().any(|q| q.power.unwrap_or(0) > 0) {
+            g.rig.charge = Some((id, Phase::EncounterIce, true));
+            g.phase = Phase::RigChoice;
+        }
+        return;
+    }
+    if full
+        && (name == "curupira"
+            || name == "lobisomem" && programs::ice_type(g, current(g).ice, "code gate"))
+    {
+        let p = &mut g.rig.pieces[slot];
         *p.power.get_or_insert(0) += 1;
     }
+    let p = &mut g.rig.pieces[slot];
     if full
         && matches!(name, "abaasy" | "bukhgalter" | "makler")
         && p.used.replace(g.serial) != Some(g.serial)
@@ -655,6 +710,17 @@ fn pay(
         }
         paid = false;
         g.phase = p.phase;
+        if card(id).id == "banner" {
+            current_mut(g).no_end = true;
+            return Ok(());
+        }
+        if p.cost == Extra::Printed && card(id).id == "pressure_spike" {
+            g.rig.pieces[p.slot].used = Some(g.serial);
+            if p.phase == Phase::EncounterIce {
+                boost(g, p.slot, 9);
+            }
+            return Ok(());
+        }
         if p.phase != Phase::EncounterIce {
             return Ok(()); // Outside an encounter the boost expires immediately.
         }
@@ -679,7 +745,13 @@ fn pay(
             }
         } else {
             let piece = &mut g.rig.pieces[p.slot];
-            if card(piece.id).id == "revolver" {
+            if p.cost == Extra::Once {
+                piece.used = Some(g.serial);
+            }
+            if p.cost == Extra::Flip {
+                piece.flipped += 1;
+            }
+            if p.cost == Extra::Power || card(piece.id).id == "revolver" {
                 *piece.power.as_mut().unwrap() -= 1;
             }
             if !p.full {
@@ -697,6 +769,26 @@ fn pay(
     }
 }
 
+/// A single paid program action goes through normal run-credit selection.
+/// Neither the threat pump nor Banner is part of an automatic full break.
+pub(crate) fn special(g: &mut Game, slot: usize) -> Result<(), &'static str> {
+    pay(
+        g,
+        Payment {
+            phase: g.phase,
+            slot,
+            pumps: 0,
+            full: false,
+            bypass: false,
+            cost: Extra::Printed,
+            fee: 2,
+            batch: 0,
+        },
+        None,
+        false,
+    )
+}
+
 pub(crate) fn outside_pump(g: &mut Game, slot: usize) -> Result<(), &'static str> {
     pay(
         g,
@@ -706,6 +798,7 @@ pub(crate) fn outside_pump(g: &mut Game, slot: usize) -> Result<(), &'static str
             pumps: 1,
             full: false,
             bypass: false,
+            cost: Extra::None,
             fee: 0,
             batch: 0,
         },
@@ -802,6 +895,7 @@ fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
                             pumps: 0,
                             full: false,
                             bypass: true,
+                            cost: Extra::None,
                             fee: 0,
                             batch: 0,
                         },
@@ -946,6 +1040,24 @@ fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     pumps,
                     full,
                     bypass: false,
+                    cost: if a.ability_mode == Some("paid") {
+                        Extra::Once
+                    } else if !full && !pump && card(id).id == "matryoshka" {
+                        Extra::Flip
+                    } else if !full
+                        && !pump
+                        && card(id).id == "lobisomem"
+                        && programs::ice_type(g, current(g).ice, "barrier")
+                    {
+                        if programs::ice_type(g, current(g).ice, "code gate")
+                            && a.break_count == Some(1)
+                        {
+                            return Err("Unsupported ambiguous Lobisomem single break on dual ice");
+                        }
+                        Extra::Power
+                    } else {
+                        Extra::None
+                    },
                     fee,
                     batch,
                 },
@@ -1017,6 +1129,45 @@ mod tests {
         }
         assert_eq!(g.phase, Phase::EncounterIce);
         g
+    }
+
+    #[test]
+    fn banner_prohibits_both_stops_but_leaves_the_other_subroutines_intact() {
+        let mut g = encounter("pharos", &["banner"]);
+        current_mut(&mut g).reduction = 10;
+        let balance = g.credits[1];
+        let banner = menu(&g)
+            .into_iter()
+            .find(|a| a.id == id("banner").ok())
+            .unwrap();
+        g.apply(banner).unwrap();
+        assert!(!menu(&g).contains(&banner));
+        assert_eq!(g.credits[1], balance - 2);
+        take(&mut g, "continue");
+        take(&mut g, "continue");
+        assert_eq!(g.tags, 1);
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(current(&g).fired, 7);
+    }
+
+    #[test]
+    fn pressure_spike_separates_the_threat_boost_from_the_printed_pump() {
+        let mut g = encounter("palisade", &["pressure_spike"]);
+        assert!(
+            !menu(&g)
+                .iter()
+                .any(|a| a.ability_mode == Some("threat-pump"))
+        );
+        g.points[0] = 4;
+        let spike = menu(&g)
+            .into_iter()
+            .find(|a| a.ability_mode == Some("threat-pump"))
+            .unwrap();
+        let balance = g.credits[1];
+        g.apply(spike).unwrap();
+        assert_eq!((strength(&g, 0), g.credits[1]), (10, balance - 2));
+        assert!(!menu(&g).contains(&spike));
+        assert!(menu(&g).iter().any(|a| a.dynamic == Some("pump")));
     }
 
     #[test]

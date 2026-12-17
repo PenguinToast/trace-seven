@@ -21,6 +21,7 @@ pub struct Run {
     pub credits: i16,
     pub(crate) publicity: i16,
     pub(crate) successful: bool,
+    pub(crate) breached_target: bool,
     // The active Flagship still limits the breach after the Runner trashes
     // it. Its own physical copy is exempt from the one-other-card limit.
     pub(crate) flagship: Option<u32>,
@@ -32,7 +33,7 @@ pub struct Run {
     pub(crate) interrupt: Option<&'static str>,
     // Printed types accessed from Archives, even if the physical copy
     // leaves Archives before the run-end reaction.
-    charm: Vec<CardId>,
+    pub(crate) charm: Vec<CardId>,
     // Overclock remains in play during run-end reactions. Its last printed
     // counter stays visible after the credits cease to be spendable.
     pub(crate) expired_event_credits: Option<i16>,
@@ -64,6 +65,8 @@ pub struct Run {
     pub(crate) boosted_ice: Vec<u32>,
     pub(crate) weakened_ice: Vec<u32>,
     pub(crate) access_lock: bool,
+    pub(crate) approached: bool,
+    pub(crate) adrian: Option<bool>,
     amaze: bool,
     pub(crate) ending_tags: bool,
 }
@@ -90,9 +93,30 @@ impl Run {
         !self.hidden.contains(&i)
     }
     pub(crate) fn add_hidden_hq(&mut self, added: std::ops::Range<usize>) {
-        if self.server == "hq" {
+        if self.access_server() == "hq" {
             self.hidden.extend(added);
         }
+    }
+
+    /// Accesses count opportunities, not a snapshot of the original top cards.
+    /// Return true if the draw also moved the card being accessed out of R&D.
+    pub(crate) fn central_draw(&mut self, added: std::ops::Range<usize>, left: usize) -> bool {
+        if self.access_server() != "rd" {
+            self.add_hidden_hq(added);
+            return false;
+        }
+        let n = added.len();
+        let first = self.hidden.first().copied().unwrap_or(0).saturating_sub(n);
+        self.hidden.clear();
+        self.hidden.extend(first..(first + self.central).min(left));
+        self.central = self.hidden.len();
+        if !self.root
+            && let Some(i) = self.slot
+        {
+            self.slot = i.checked_sub(n);
+            return self.slot.is_none();
+        }
+        false
     }
     pub fn focused(&self, g: &Game) -> Option<CardId> {
         let i = self.slot?;
@@ -168,6 +192,13 @@ pub(crate) fn other_cards(g: &Game, side: Side) -> impl Iterator<Item = CardId> 
         .chain(removed.skip(slot))
         .chain(
             g.effect
+                .revealed
+                .iter()
+                .copied()
+                .filter(move |_| !side.is_corp()),
+        )
+        .chain(
+            g.effect
                 .aside
                 .iter()
                 .copied()
@@ -200,7 +231,7 @@ pub(super) fn accepted_toll(g: &mut Game, server: &'static str) -> Result<(), &'
     let position = s.ice.len();
     let credits = match g.resolving.map(|id| card(id).id.as_str()) {
         Some("overclock") => 5,
-        Some("concerto") => g.effect.credits,
+        Some("concerto" | "aircheck" | "trick_shot") => g.effect.credits,
         _ => 0,
     };
     if g.resolving.is_none() && !std::mem::take(&mut g.rig.eru_cost) {
@@ -228,7 +259,22 @@ pub(super) fn accepted_toll(g: &mut Game, server: &'static str) -> Result<(), &'
     if g.winner.is_some() {
         return Ok(());
     }
-    crate::rig::run_start(g)
+    crate::rig::run_start(g)?;
+    if g.delayed
+        .lockdown
+        .is_some_and(|id| card(id).id == "sync_rerouting")
+    {
+        if g.phase != Phase::Initiation {
+            return Err("Unsupported simultaneous SYNC triggers");
+        }
+        if crate::rig::credits::money(g, crate::rig::credits::Purpose::Other) >= 4 {
+            g.effect.sync = true;
+            g.phase = Phase::Effect;
+        } else if crate::identity::take_tag(g)? {
+            return Err("Unsupported SYNC tag interruption");
+        }
+    }
+    Ok(())
 }
 
 /// A remote disappears as soon as its last installed card leaves. Keep the
@@ -256,29 +302,20 @@ pub(crate) fn finish(g: &mut Game) {
                 r.interrupt = Some("Unsupported Shred end-run payment");
                 return;
             }
-            Some("charm_offensive")
-                if !r.charm.is_empty()
-                    && g.servers.iter().any(|s| {
-                        s.ice
-                            .iter()
-                            .chain(&s.root)
-                            .any(|p| p.rezzed && r.charm.contains(&p.id))
-                    }) =>
-            {
-                r.interrupt = Some("Unsupported Charm Offensive trash target");
-                return;
-            }
             _ => {}
         }
     }
     crate::encounter::complete_fire(g);
     crate::encounter::encounter_end(g);
     if let Some(r) = &mut g.run {
-        if g.resolving
-            .is_some_and(|id| matches!(card(id).id.as_str(), "overclock" | "concerto"))
-        {
+        if g.resolving.is_some_and(|id| {
+            matches!(
+                card(id).id.as_str(),
+                "overclock" | "concerto" | "aircheck" | "trick_shot"
+            )
+        }) {
             let balance = r.event_balance();
-            r.expired_event_credits.get_or_insert(balance);
+            g.effect.credits = *r.expired_event_credits.get_or_insert(balance);
         }
         r.credits = 0;
         r.publicity = 0;
@@ -299,7 +336,34 @@ pub(crate) fn finish(g: &mut Game) {
 pub(crate) fn complete_end(g: &mut Game) {
     crate::breakers::finish(g);
     g.run = None;
+    if g.resolving.is_some_and(|id| card(id).id == "direct_access") {
+        g.side = Side::Runner;
+        g.effect.direct = true;
+        g.phase = Phase::Effect;
+        return;
+    }
     crate::effects::finish(g);
+}
+
+pub(crate) fn second_run(g: &mut Game, server: &'static str) -> Result<(), &'static str> {
+    if g.run
+        .as_ref()
+        .is_none_or(|r| !r.ended || (r.amaze && r.stolen))
+    {
+        return Err("Unsupported suspended run before second remote");
+    }
+    crate::rig::close_first(g)?;
+    crate::breakers::finish(g);
+    g.run = None;
+    g.effect.again = true;
+    initiate(
+        g,
+        Action {
+            kind: "run",
+            server: Some(server),
+            ..Default::default()
+        },
+    )
 }
 
 fn choose(g: &mut Game, index: usize) -> Result<(), &'static str> {
@@ -390,6 +454,9 @@ pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
     }
     let server = g.run.as_ref().unwrap().server;
     if g.phase != Phase::Toll && g.phase != Phase::RootChoice {
+        if crate::servers::roots::approach_psi(g)? {
+            return Ok(());
+        }
         let s = g.servers.iter().find(|s| s.id == server).unwrap();
         let tolls = s
             .root
@@ -406,15 +473,6 @@ pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
             g.phase = Phase::Toll;
             return Ok(());
         }
-    }
-    if g.servers.iter().any(|other| {
-        other.id != server
-            && other
-                .root
-                .iter()
-                .any(|p| card(p.id).id == "sacrifice_zone_expansion" && p.advancement > 0)
-    }) {
-        return Err("Unsupported Sacrifice Zone Expansion success trigger");
     }
     let s = g.servers.iter().find(|s| s.id == server).unwrap();
     let r = g.run.as_mut().unwrap();
@@ -435,13 +493,6 @@ pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
         // Reaching the server still causes a breach. Only the success
         // window and the effects conditional on success are skipped.
         return crate::effects::breach::begin(g);
-    }
-    if g.delayed.manifold == Some(server)
-        && g.delayed
-            .lockdown
-            .is_some_and(|id| card(id).id == "hyoubu_precog_manifold")
-    {
-        return Err("Unsupported Hyoubu Precog Manifold psi on successful run");
     }
     let mut n = 1 + g.rig.bonus_access();
     if g.resolving.is_some_and(|id| card(id).id == "jailbreak") {
@@ -472,9 +523,33 @@ pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub(crate) fn after_success(g: &mut Game) -> Result<(), &'static str> {
+    if crate::servers::roots::sacrifice(g)? {
+        return Ok(());
+    }
+    after_sacrifice(g)
+}
+
+pub(crate) fn after_sacrifice(g: &mut Game) -> Result<(), &'static str> {
+    if crate::servers::roots::success_psi(g)? {
+        return Ok(());
+    }
     if crate::identity::on_success(g) {
         return Ok(());
     }
+    if g.delayed.manifold == Some(g.run.as_ref().unwrap().server)
+        && g.delayed
+            .lockdown
+            .is_some_and(|id| card(id).id == "hyoubu_precog_manifold")
+    {
+        g.effect.psi = Some(crate::encounter::psi::Bid::Corp);
+        g.phase = Phase::Effect;
+        g.side = Side::Corp;
+        return Ok(());
+    }
+    after_manifold(g)
+}
+
+pub(crate) fn after_manifold(g: &mut Game) -> Result<(), &'static str> {
     if g.delayed
         .lockdown
         .is_some_and(|id| card(id).id == "argus_crackdown")
@@ -542,6 +617,8 @@ pub(crate) fn pinhole_select(g: &mut Game, a: Action) -> Result<(), &'static str
 }
 
 pub(crate) fn begin_access(g: &mut Game) -> Result<(), &'static str> {
+    let run = g.run.as_mut().unwrap();
+    run.breached_target |= run.access_server() == run.server;
     if crate::rig::tags::access(g) {
         return Ok(());
     }
@@ -568,6 +645,10 @@ pub(crate) fn access_counted(g: &mut Game) -> Result<(), &'static str> {
         _ => {}
     }
     r.central = r.hidden.len().min(n);
+    if r.adrian == Some(true) {
+        r.central = 0;
+        r.remaining.clear();
+    }
     if r.flagship.is_some() {
         r.central = r.central.min(1);
         r.total = 0;
@@ -585,6 +666,9 @@ fn trash_cost(g: &Game, r: &Run, p: &crate::catalog::Card) -> Option<i16> {
             || crate::servers::roots::active(g, Some(r.access_server()), "mahkota_langit_grid"))
     {
         amount += 2;
+    }
+    if g.rig.pieces.iter().any(|q| card(q.id).id == "demolisher") {
+        amount = (amount - 1).max(0);
     }
     Some(amount)
 }
@@ -676,7 +760,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             }
             for &i in &r.remaining {
                 out.push(Action {
-                    id: Some(g.discard[0][i]),
+                    id: g.archives_public[i].then_some(g.discard[0][i]),
                     archives: Some(i),
                     ..choice
                 });
@@ -788,6 +872,8 @@ fn payment(g: &mut Game, cost: i16, action: Action) -> Result<bool, &'static str
         .ok_or("Missing accessed card")?;
     let purpose = if card(id).kind == Kind::Agenda {
         Purpose::Other
+    } else if g.rig.hosting_access.is_some() {
+        Purpose::Ability
     } else if g.rig.lampades.is_some() {
         Purpose::StealthProgram
     } else {
@@ -859,16 +945,25 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
         {
             return Err("Invalid Cupellation host");
         }
-        if r.credits > 0
-            || r.root
-            || crate::rig::credits::installed(g, crate::rig::credits::Purpose::Ability) > 0
+        // Hosting is not a trash. Pay with the same manual sources as
+        // other program abilities and track the physical copy through
+        // depletion of a credit source earlier in the rig.
+        if r.root
+            && g.servers
+                .get((r.access_server(), false, r.slot.unwrap()))
+                .is_some_and(|q| q.extra.hosted_bad_pub > 0)
         {
-            return Err("Unsupported Cupellation funding or installed card host");
+            return Err("Unsupported Cupellation hosted publicity");
         }
-        if g.credits[1] < 1 {
-            return Err("Cannot pay Cupellation cost");
+        g.rig.hosting_access = Some(k);
+        if !payment(g, 1, action)? {
+            return Ok(());
         }
-        g.credits[1] -= 1;
+        let k = g
+            .rig
+            .hosting_access
+            .take()
+            .ok_or("Missing Cupellation during payment")?;
         let hosted = remove_accessed(g, false)?;
         g.rig.pieces[k].cupellation = Some(hosted);
         return next(g);
@@ -965,6 +1060,13 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                 return Ok(());
             }
             let hostile = g.run.as_ref().unwrap().root && installed_trash(g)?;
+            let r = g.run.as_ref().unwrap();
+            if r.root
+                && crate::servers::roots::yakov(g, r.access_server())
+                && (hostile || p.id == "public_access_plaza")
+            {
+                return Err("Unsupported simultaneous Yakov trash triggers");
+            }
             remove_accessed(g, false)?;
             let r = g.run.as_mut().unwrap();
             if grid {
@@ -1088,6 +1190,18 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
             return crate::approach::apply(g, a);
         }
         (Phase::Funding, "choice") => {
+            if let Some(k) = g.rig.hosting_access {
+                return access(
+                    g,
+                    Action {
+                        access: Some("ability"),
+                        purpose: Some("host"),
+                        access_rig: Some(k),
+                        credit_cost: Some(1),
+                        ..a
+                    },
+                );
+            }
             if g.run.as_ref().unwrap().stolen_focus.is_some() {
                 return breach_cards::pay_thule(g, a);
             }
@@ -1164,6 +1278,37 @@ mod tests {
             .find(|a| f(a))
             .unwrap_or_else(|| panic!("Missing {:?} action: {rows:?}", g.phase));
         g.apply(action).unwrap();
+    }
+
+    #[test]
+    fn reality_draw_rebases_both_current_and_future_accesses_by_copy() {
+        for slot in [0, 2] {
+            let mut g = test_game(Side::Runner, &[], 3, 10);
+            g.identities[0] = id("nbn_reality_plus").unwrap();
+            let trap = id("behold").unwrap();
+            let ice = id("ping").unwrap();
+            g.deal.corp.deck = vec![ice; 5];
+            g.deal.corp.deck[slot] = trap;
+            g.run = Some(Run {
+                server: "rd",
+                index: slot + 1,
+                total: slot + 2,
+                central: 1,
+                hidden: vec![slot + 1],
+                slot: Some(slot),
+                ..Default::default()
+            });
+            breach_cards::tags(&mut g, 1).unwrap();
+            pick(&mut g, |a| a.mode == Some("draw"));
+            if slot == 2 {
+                assert_eq!(g.run.as_ref().unwrap().focused(&g), Some(trap));
+                pick(&mut g, |a| a.access == Some("leave"));
+            }
+            let r = g.run.as_ref().unwrap();
+            assert_eq!(r.focused(&g), Some(ice));
+            assert_eq!(r.slot, Some(usize::from(slot == 2)));
+            assert_eq!(r.index, r.total);
+        }
     }
 
     #[test]

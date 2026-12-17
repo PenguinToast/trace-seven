@@ -3,6 +3,8 @@ use super::*;
 use crate::{deal::CardId, servers};
 use serde_json::{Value, json};
 
+pub(super) mod search;
+
 #[derive(Debug, Default, Clone)]
 pub(crate) struct State {
     // One counter per scored or stolen Next Big Thing. A spent copy stays
@@ -13,6 +15,27 @@ pub(crate) struct State {
     runner: Option<usize>,
     phat: Option<Order>,
     install: Option<Pick>,
+    search: Option<search::Step>,
+    azef: Option<Site>,
+}
+
+pub(super) fn azef(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    // The scoring cost is paid while the agenda is installed. Even a
+    // game-winning score waits for a trash-triggered Ob search and rez.
+    if g.servers.agenda.is_some() || !roots::installed(g).any(|(s, _)| s != site) {
+        return Err("Unavailable Azef scoring cost");
+    }
+    g.identity.agendas.azef = Some(site);
+    offer_agenda(g, g.servers.get(site).unwrap().id);
+    Ok(())
+}
+
+pub(crate) fn after_azef(g: &mut Game, instance: u32) -> Result<(), &'static str> {
+    let site = roots::installed(g)
+        .map(|(s, _)| s)
+        .find(|&s| g.servers.get(s).unwrap().instance == instance)
+        .ok_or("Unsupported Azef replacement during scoring")?;
+    paid_score(g, site)
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -271,11 +294,21 @@ pub(super) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
 }
 
 pub(crate) fn focus(g: &Game) -> Value {
+    if let Some(site) = g.identity.agendas.azef {
+        return g
+            .servers
+            .get(site)
+            .unwrap()
+            .projection(true, Some(Side::Corp));
+    }
     if g.servers.rez_offer.is_some() {
         return crate::approach::rez_focus(g);
     }
     if matches!(g.identity.agendas.phat, Some(Order::Choose(_))) {
         return Value::Null;
+    }
+    if let Some(face) = search::focus(g) {
+        return face;
     }
     if let Some(pick) = g.identity.agendas.install {
         if let Some(id) = pick.card(g) {
@@ -441,6 +474,10 @@ fn hermes(g: &mut Game, a: Action) -> Result<(), &'static str> {
 
 pub(super) fn handles(g: &Game, name: &str) -> bool {
     g.identity.agendas.install.is_some()
+        || g.identity.agendas.azef.is_some()
+        || name == "stoke_the_embers"
+        || g.identity.agendas.search.is_some()
+        || matches!(g.identity.agendas.phat, Some(Order::Choose(_)))
         || matches!(
             name,
             "next_big_thing" | "longevity_serum" | "elivagar_bifurcation" | "hybrid_release"
@@ -482,6 +519,35 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) -> bool {
     }
     if let Some(pick) = g.identity.agendas.install {
         pick.choices(g, out);
+        return true;
+    }
+    if let Some(step) = g.identity.agendas.search {
+        step.choices(g, out);
+        return true;
+    }
+    if g.identity.agendas.azef.is_some() || name == "stoke_the_embers" {
+        let cost = g.identity.agendas.azef;
+        let choose = Action {
+            kind: "select",
+            purpose: Some(if cost.is_some() { "trash" } else { "advance" }),
+            ..Default::default()
+        };
+        for (site, id) in roots::installed(g) {
+            if Some(site) != cost {
+                out.push(Action {
+                    site: Some(site),
+                    id: Some(id),
+                    ..choose
+                });
+            }
+        }
+        if cost.is_none() {
+            out.extend(g.rig.pieces.iter().enumerate().map(|(i, p)| Action {
+                rig: Some(i),
+                id: Some(p.id),
+                ..choose
+            }));
+        }
         return true;
     }
     if !handles(g, name) {
@@ -558,6 +624,35 @@ pub(super) fn resolve(
     }
     if let Some(pick) = g.identity.agendas.install {
         return pick.answer(g, a);
+    }
+    if let Some(step) = g.identity.agendas.search.take() {
+        return step.resolve(g, a, resume);
+    }
+    if let Some(site) = g.identity.agendas.azef.take() {
+        g.servers.agenda = None;
+        g.phase = resume;
+        let instance = g.servers.get(site).unwrap().instance;
+        let target = a.site.unwrap();
+        if target.1 && g.rig.pieces.iter().any(|p| p.host == Some(target)) {
+            return Err("Unsupported Azef hosted ice trash");
+        }
+        let old = roots::trash_installed(g, target);
+        if old.rezzed && crate::identity::ob::pause_azef(g, old.id, instance) {
+            return Ok(());
+        }
+        return after_azef(g, instance);
+    }
+    if name == "stoke_the_embers" {
+        let count = if let Some(site) = a.site {
+            &mut g.servers.get_mut(site).unwrap().advancement
+        } else {
+            &mut g.rig.pieces[a.rig.unwrap()].advancement
+        };
+        *count = count
+            .checked_add(1)
+            .ok_or("Too many advancement counters")?;
+        g.credits[0] += 3;
+        return super::finish_agenda(g);
     }
     if name == "elivagar_bifurcation" {
         if let Some(site) = a.site {

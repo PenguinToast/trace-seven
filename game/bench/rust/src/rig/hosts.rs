@@ -4,7 +4,7 @@ use super::{Action, CardId, Game, RUNNER, Side, card};
 use crate::servers::Site;
 use serde_json::{Value, json};
 
-pub(super) fn required(id: CardId) -> bool {
+pub(crate) fn required(id: CardId) -> bool {
     matches!(
         card(id).id.as_str(),
         "botulus"
@@ -73,6 +73,17 @@ pub(crate) fn suppressible(ice: CardId) -> bool {
                 | "tree_line"
                 | "lamplighter"
                 | "sandstone"
+                | "kessleroid"
+                | "hagen"
+                | "piranhas"
+                | "tatu_bola"
+                | "cloud_eater"
+                | "tributary"
+                | "engram_flush"
+                | "saisentan"
+                | "konjin"
+                | "jaguarundi"
+                | "ablative_barrier"
         )
 }
 

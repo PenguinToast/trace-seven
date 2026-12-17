@@ -12,6 +12,8 @@ enum Source {
     Connection,
     Pantograph,
     Masterwork,
+    Barry(crate::servers::Site),
+    Artist,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -60,6 +62,25 @@ pub(super) fn connection(g: &mut Game) {
     });
 }
 
+pub(super) fn artist_equipment(g: &Game, id: CardId) -> bool {
+    matches!(card(id).kind, Kind::Hardware | Kind::Program)
+        && (card(id).id != "time_bomb" || g.rig.successful_centrals != 0)
+        && super::can_install_discount(g, id, 1)
+}
+
+pub(super) fn artist(g: &mut Game, source: CardId) -> Result<(), &'static str> {
+    if !g.deal.runner.hand.iter().any(|&id| artist_equipment(g, id)) {
+        return Err("No equipment for The Artist");
+    }
+    Offer {
+        source,
+        resume: Phase::Response,
+        zone: Source::Artist,
+    }
+    .begin(g);
+    Ok(())
+}
+
 pub(super) fn masterwork(g: &mut Game, source: CardId) {
     Offer {
         source,
@@ -67,6 +88,48 @@ pub(super) fn masterwork(g: &mut Game, source: CardId) {
         zone: Source::Masterwork,
     }
     .begin(g);
+}
+
+/// The active Runner may install before the Corp resolves its rez triggers.
+/// Keep the rezzed copy in place; even Envelopment has no counters yet.
+pub(crate) fn barry(g: &mut Game, site: crate::servers::Site) -> Result<bool, &'static str> {
+    let source = g.identities[RUNNER];
+    if card(source).id != "barry_baz_wong_tri_maf_veteran" {
+        return Ok(false);
+    }
+    let offer = Offer {
+        source,
+        resume: g.phase,
+        zone: Source::Barry(site),
+    };
+    let mut actions = Vec::new();
+    offer.options(g, &mut actions);
+    if !actions.iter().any(|a| a.kind == "select") {
+        return Ok(false);
+    }
+    if g.active != Side::Runner
+        || g.side != Side::Corp
+        || g.rig.offer.is_some()
+        || !matches!(
+            g.phase,
+            Phase::ApproachIce
+                | Phase::Initiation
+                | Phase::Inward
+                | Phase::ApproachServer
+                | Phase::Agenda
+        )
+    {
+        return Err("Unsupported nested Barry rez continuation");
+    }
+    if g.phase == Phase::Agenda {
+        // Send a Message has left its old zone, but this installation
+        // interrupts the Runner's still-visible access to that agenda.
+        g.run.as_mut().ok_or("Missing Barry breach")?.stolen_focus = g.servers.agenda_id();
+    }
+    g.side = Side::Runner;
+    g.phase = Phase::RigChoice;
+    g.rig.offer = Some(offer);
+    Ok(true)
 }
 
 pub(crate) fn pantograph(g: &mut Game, source: CardId) -> bool {
@@ -166,9 +229,15 @@ impl Offer {
         let connection = matches!(self.zone, Source::Connection);
         let pantograph = matches!(self.zone, Source::Pantograph);
         let masterwork = matches!(self.zone, Source::Masterwork);
+        let barry = matches!(self.zone, Source::Barry(_));
         let grip = matches!(
             self.zone,
-            Source::Grip | Source::Connection | Source::Pantograph | Source::Masterwork
+            Source::Grip
+                | Source::Connection
+                | Source::Pantograph
+                | Source::Masterwork
+                | Source::Barry(_)
+                | Source::Artist
         );
         let stack = matches!(self.zone, Source::Stack);
         let (start, discount) = match self.zone {
@@ -176,6 +245,7 @@ impl Offer {
             Source::Heap => (0, 3),
             Source::Connection => (0, 2),
             Source::Masterwork => (0, -1),
+            Source::Artist => (0, 1),
             _ => (0, 0),
         };
         let cards = if grip {
@@ -186,8 +256,14 @@ impl Offer {
             &g.discard[RUNNER]
         };
         for (i, &id) in cards.iter().enumerate().skip(start) {
-            let eligible = if masterwork {
+            let eligible = if matches!(self.zone, Source::Artist) {
+                artist_equipment(g, id)
+            } else if masterwork {
                 card(id).kind == Kind::Hardware
+            } else if barry {
+                matches!(card(id).kind, Kind::Resource | Kind::Hardware)
+                    && (card(id).id != "time_bomb"
+                        || (g.active == Side::Runner && g.rig.successful_centrals != 0))
             } else if pantograph {
                 matches!(
                     card(id).kind,
@@ -226,6 +302,7 @@ impl Offer {
             || connection
             || pantograph
             || masterwork
+            || barry
             || matches!(self.zone, Source::Discarded(_))
         {
             out.push(Action {
@@ -260,7 +337,7 @@ impl Offer {
         if a.mode == Some("decline") {
             if matches!(
                 self.zone,
-                Source::Connection | Source::Pantograph | Source::Masterwork
+                Source::Connection | Source::Pantograph | Source::Masterwork | Source::Barry(_)
             ) {
                 return self.complete(g);
             }
@@ -284,6 +361,7 @@ impl Offer {
             Source::Heap => 3,
             Source::Connection => 2,
             Source::Masterwork => -1,
+            Source::Artist => 1,
             _ => 0,
         };
         super::begin_install(g, id, None, discount)
@@ -308,6 +386,17 @@ impl Offer {
         }
         if g.winner.is_none() {
             g.phase = self.resume;
+            if let Source::Barry(site) = self.zone {
+                g.side = Side::Corp;
+                if self.resume == Phase::Agenda {
+                    g.run.as_mut().ok_or("Missing Barry breach")?.stolen_focus = None;
+                }
+                crate::servers::after_barry(g, site)?;
+                if self.resume == Phase::Agenda && g.servers.rez_offer.is_none() {
+                    return crate::corp::finish_agenda(g);
+                }
+                return Ok(());
+            }
             if matches!(self.zone, Source::Masterwork) && g.rig.starting_run {
                 return super::resume_triggers(g);
             }
