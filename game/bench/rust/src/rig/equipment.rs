@@ -248,6 +248,13 @@ pub fn encounter_start(g: &Game, ice: CardId) -> Result<(), &'static str> {
             {
                 return Err("Unsupported Laser Pointer bypass choice");
             }
+            "backstitching"
+                if g.run
+                    .as_ref()
+                    .is_some_and(|r| Some(r.server) == g.identity.mark) =>
+            {
+                return Err("Unsupported Backstitching encounter bypass");
+            }
             "devil_charm" => return Err("Unsupported Devil Charm encounter choice"),
             "arruaceiras_crew" => {
                 return Err("Unsupported paid encounter effect");

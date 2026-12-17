@@ -91,6 +91,20 @@ pub(crate) fn lat_draw(g: &Game) -> bool {
         && g.deal.runner.hand.len() == g.deal.corp.hand.len()
 }
 
+pub(crate) fn has_turn_start(g: &Game) -> bool {
+    g.identity.digital || matches!(runner(g), MUSLIHAT | SABLE)
+}
+
+pub(crate) fn identify_mark(g: &mut Game) {
+    if g.identity.mark.is_none() {
+        if let Some(samples) = &mut g.samples {
+            samples.push(3);
+        }
+        let i = g.deal.chance.random(3);
+        g.identity.mark = Some(g.servers.iter().nth(i).unwrap().id);
+    }
+}
+
 pub fn runner_start(g: &mut Game) -> Result<(), &'static str> {
     if g.identity.digital {
         // A Class Act interruption must resume both draw and credit loss.
@@ -98,25 +112,8 @@ pub fn runner_start(g: &mut Game) -> Result<(), &'static str> {
         g.credits[1] = (g.credits[1] - 1).max(0);
         return Ok(());
     }
-    if !matches!(runner(g), MUSLIHAT | SABLE) {
-        return Ok(());
-    }
-    if g.rig.pieces.iter().any(|p| {
-        matches!(card(p.id).id.as_str(), "fermenter" | "rezeki")
-            || (p.credit > 0
-                && matches!(
-                    card(p.id).id.as_str(),
-                    "daily_casts" | "smartware_distributor"
-                ))
-    }) {
-        return Err("Unsupported identity and installed turn-start ordering");
-    }
     if runner(g) == SABLE {
-        if let Some(samples) = &mut g.samples {
-            samples.push(3);
-        }
-        let i = g.deal.chance.random(3);
-        g.identity.mark = Some(g.servers.iter().nth(i).unwrap().id);
+        identify_mark(g);
     } else if let Some(&id) = g.deal.runner.deck.first() {
         let c = card(id);
         if c.subtypes
@@ -687,7 +684,8 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             let q = g.deal.runner.deck.remove(0);
             g.deal.runner.hand.push(q);
         }
-        g.after_start();
+        g.phase = Phase::Trigger;
+        return crate::rig::resume_triggers(g);
     } else if g.side == Side::Runner {
         if a.answer.ok_or("Missing Zahya response")? {
             g.credits[1] += g.run.as_ref().ok_or("Missing run")?.index as i16;

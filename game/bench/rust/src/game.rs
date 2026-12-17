@@ -432,11 +432,10 @@ impl Game {
                     // sources refill immediately before turn-start triggers.
                     crate::rig::credits::refill(self);
                     crate::rig::runner_start(self)?;
-                    if matches!(self.phase, Phase::RigChoice | Phase::Trigger) {
-                        return Ok(());
-                    }
-                    crate::identity::runner_start(self)?;
-                    if matches!(self.phase, Phase::Trigger | Phase::Identity) {
+                    if matches!(
+                        self.phase,
+                        Phase::RigChoice | Phase::Trigger | Phase::Identity
+                    ) {
                         return Ok(());
                     }
                 }
