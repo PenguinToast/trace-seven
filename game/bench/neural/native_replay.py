@@ -1,0 +1,97 @@
+"""Recheck every accepted choice array against stored TypeScript policy evidence.
+
+This replays the exact compact observation protocol, including forced-pass
+bypass. It complements the slower expanded TypeScript replay of recoveries.
+"""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import sys
+from time import perf_counter
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from native import Manual, POLICY_LIMIT
+from native_audit import _verify
+
+
+def replay(path, exe):
+    sim = Manual(path, exe, shadow=True)
+    n = sim.spec['games']
+    choices = json.loads(path.with_suffix('.choices.json').read_bytes())
+    audit = json.loads(path.with_suffix('.audit.json').read_bytes())
+    expected = audit['checked']
+    replaced = set(audit['replayed'])
+    if (len(expected) != n or len(choices) != n or len(replaced) != len(audit['replayed'])
+            or not replaced <= set(range(n)) or not set(audit['disputed']) <= replaced):
+        raise ValueError('Incomplete reference set')
+    for i, (row, seq) in enumerate(zip(expected, choices, strict=True)):
+        if (row['deal'] != i or not seq or row['winner'] not in ('corp', 'runner')
+                or len(seq) + row['passes'] != row['steps'] or not 0 <= row['passes'] < row['steps'] <= POLICY_LIMIT
+                or len(bytes.fromhex(row['digest'])) != 32):
+            raise ValueError(f'Malformed reference on deal {i}')
+    jobs = [dict(index=i, corp='net', runner='net') for i in range(n)]
+    config = dict(version=2, parallel=sim.spec['parallel'], maxSteps=POLICY_LIMIT, seed=sim.spec['seed'])
+    ends = {}
+    start = perf_counter()
+    with sim([], config, jobs, None) as driver:
+        while driver.remaining[0]:
+            frame = driver.receive(0)
+            for result in frame['results']:
+                ends[result['i']] = result
+            if not frame['batch']:
+                break
+            answers = []
+            for i, size in driver.pending:
+                k = len(driver.trace[i])
+                if k >= len(choices[i]) or not 0 <= choices[i][k] < size:
+                    raise ValueError(f'Archived move invalid at {path}, deal {i}, choice {k}')
+                answers.append(choices[i][k])
+            driver.send(0, answers)
+    elapsed = perf_counter() - start
+    passed, unsupported, mismatched = [], [], []
+    for i in range(n):
+        if ends[i]['winner'] is None:
+            unsupported.append(i)
+            continue
+        try:
+            _verify(i, expected[i], ends[i], sim.digests[i])
+        except ValueError:
+            mismatched.append(i)
+        else:
+            if sim.trace[i] != choices[i]:
+                raise ValueError('Policy replay consumed a different transcript')
+            passed.append(i)
+    return dict(workload=str(path), games=n, complete=len(passed),
+                steps=sum(expected[i]['steps'] for i in passed),
+                rows=sum(len(choices[i]) for i in passed),
+                recovered=len(replaced.intersection(passed)), unsupported=unsupported, mismatched=mismatched,
+                regressions=sorted(set(unsupported+mismatched)-replaced), seconds=elapsed)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('lanes', type=Path, nargs='+')
+    parser.add_argument('--exe', required=True, type=Path)
+    args = parser.parse_args()
+    if len(set(p.resolve() for p in args.lanes)) != len(args.lanes):
+        parser.error('Repeated lane')
+    totals = dict(games=0, complete=0, steps=0, rows=0, recovered=0,
+                  unsupported=0, mismatched=0, regressions=0, seconds=0.)
+    for lane in args.lanes:
+        count = json.loads((lane/'args.json').read_bytes())['iterations']
+        if count < 1:
+            raise ValueError('Empty training run')
+        for i in range(count):
+            report = replay(lane / f'{i:04d}.json', args.exe)
+            print(json.dumps(report), flush=True)
+            for key in totals:
+                x = report[key]
+                totals[key] += len(x) if isinstance(x, list) else x
+    print(json.dumps(dict(exe_sha256=hashlib.sha256(args.exe.read_bytes()).hexdigest(), **totals)))
+    if totals['complete'] != totals['games']:
+        sys.exit(1)
+
+
+if __name__ == '__main__':
+    main()

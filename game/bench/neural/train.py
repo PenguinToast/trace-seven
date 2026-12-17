@@ -41,7 +41,7 @@ def reference_hash():
     digest = hashlib.sha256()
     for pattern in ('*.ts', 'ai/**/*.ts', 'engine/**/*.ts', 'data/**/*.json', 'bench/guarded.ts',
                     'bench/neural/*.ts', 'bench/rust/tensor.ts', 'bench/rust/live.ts',
-                    'bench/rust/captions.ts',
+                    'bench/rust/captions.ts', 'bench/rust/corp_text.ts',
                     'bench/rust/preview.json', 'bench/neural/arena.py', 'bench/neural/model.py',
                     'bench/neural/train.py', 'bench/neural/wire.py', 'bench/neural/controls.py',
                     'bench/neural/collect.py', 'bench/neural/workers.py', 'bench/neural/routes.py',

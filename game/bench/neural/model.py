@@ -13,6 +13,7 @@ from torch.nn import functional as F
 from collect import sim_command
 
 STATE, BOARD, ACTION = 48, 20, 24
+INDEX_MODES = ('dense', 'members', 'lookup', 'both')
 PROFILE = 'manual-compact-2'
 LIVE_PROFILE = 'manual-compact-3'
 SUB_PROFILE = 'manual-compact-4'
@@ -115,6 +116,13 @@ class Block(nn.Module):
         return x + self.ff(x)
 
 
+def _row_indices(local, offsets, width):
+    # Reject bad pointers just as gather/scatter would. Adding the offset
+    # alone could silently read or write the adjacent observation instead.
+    invalid = (local < 0) | (local >= width)
+    return (local + offsets).masked_fill_(invalid, offsets.numel() * width).flatten()
+
+
 class Policy(nn.Module):
     def __init__(self, spec, width=256, depth=4, mechanics=False, server_context=False, kind_balance=0.,
                  route_features=False, route_scale=1.):
@@ -125,6 +133,7 @@ class Policy(nn.Module):
         self.config = dict(width=w, depth=depth, mechanics=mechanics)
         self.spec = spec
         self.linked = spec['version'] == 2
+        self._index_mode = 'dense'
         self.configure_actions(server_context, kind_balance)
         self._catalog = None
         table = card_features(spec['cardIds'])
@@ -210,17 +219,31 @@ class Policy(nn.Module):
         self._catalog = None
         return super().train(mode)
 
-    def _members(self, pieces, board):
+    def configure_indexing(self, mode='dense'):
+        """Training-only execution experiment. Neither checkpoints nor inference use this setting."""
+        if mode not in INDEX_MODES:
+            raise ValueError(f'Unknown indexing mode {mode!r}')
+        if not self.linked and mode in ('members', 'both'):
+            raise ValueError('Member indexing requires version two links')
+        self._index_mode = mode
+
+    def _members(self, pieces, board, offsets=None):
         # Pool every attachment into its host, every server's members into
         # that server. The message includes both identity and ordered position.
         # Null links send zero to their own slot to avoid a shared write hotspot.
         messages = self.send(pieces)
-        inbox = torch.zeros_like(messages)
+        inbox = torch.zeros_like(messages if offsets is None else messages.flatten(0, 1))
         origin = torch.arange(board.size(1), device=board.device)
         for destination in (board[:, :, 20], board[:, :, 21]):
             index = torch.where(destination > 0, destination - 1, origin)
-            inbox.scatter_add_(1, index.unsqueeze(-1).expand_as(messages),
-                               messages * (destination > 0).unsqueeze(-1))
+            sent = messages * (destination > 0).unsqueeze(-1)
+            if offsets is None:
+                inbox.scatter_add_(1, index.unsqueeze(-1).expand_as(messages), sent)
+            else:
+                rows = _row_indices(index, offsets, board.size(1))
+                inbox.index_add_(0, rows, sent.flatten(0, 1))
+        if offsets is not None:
+            inbox = inbox.view_as(messages)
         return self.local_norm(pieces + self.receive(inbox))
 
     def forward(self, state, board, actions, hidden, selected=None, detach_belief=False, return_chosen=False,
@@ -229,6 +252,9 @@ class Policy(nn.Module):
         # positions explicitly. A zero pointer is a missing source or target.
         side = state[:, :1].long()
         n = state.shape[0]
+        mode = self._index_mode if self.training and torch.is_grad_enabled() else 'dense'
+        if mode != 'dense':
+            batch = torch.arange(n, device=board.device)[:, None]
         cards = self._catalog
         if cards is None or not torch.is_inference_mode_enabled():
             cards = self.design.weight + self.text(self.prints) * 8.
@@ -238,10 +264,16 @@ class Policy(nn.Module):
         pieces = cards[board[:, :, 0]] + self.zone(board[:, :, 1]) + self.piece(fields.float().asinh())
         pieces = self.input_norm(pieces)
         if self.linked:
-            pieces = self._members(pieces, board)
+            offsets = batch * board.size(1) if mode in ('members', 'both') else None
+            pieces = self._members(pieces, board, offsets)
         address = F.pad(pieces, (0, 0, 1, 0))
+        # Each observation has its own zero vector for absent pointers.
+        starts = batch * address.size(1) if mode in ('lookup', 'both') else None
 
         def lookup(index):
+            if starts is not None:
+                rows = _row_indices(index, starts, address.size(1))
+                return address.flatten(0, 1).index_select(0, rows).view(n, -1, self.width)
             return address.gather(1, index.unsqueeze(-1).expand(-1, -1, self.width))
 
         legal = actions[:, :, 1] != 0

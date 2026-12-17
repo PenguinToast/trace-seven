@@ -33,6 +33,36 @@ def driver(data):
 
 
 class ManualTests(unittest.TestCase):
+    def test_saved_replay_separates_retired_from_changed_evidence_and_old_recoveries(self):
+        from native_replay import replay
+        # Accept one recovered deal, reject one same-winner hash change
+        # and keep the last unsupported episode out of matched totals.
+        obs = observation(1)
+        data = obs.tobytes()
+        digest = hashlib.sha256(len(data).to_bytes(4, 'little') + data + bytes(4)).hexdigest()
+        packets = []
+        for rows, endings in [([(i, obs) for i in range(3)], []), ([], [(0, 1, 1), (1, 1, 1), (2, 2, 1)])]:
+            packet = frame(rows, endings)
+            packets.append((POLICY_MAGIC+2).to_bytes(4, 'little') + packet[4:])
+        with tempfile.TemporaryDirectory() as d, patch('native.subprocess.Popen') as proc:
+            p = proc.return_value.__enter__.return_value
+            p.stdout, p.stdin, p.wait.return_value = BytesIO(b''.join(packets)), BytesIO(), 0
+            path = Path(d)/'0000.json'
+            path.write_text(json.dumps(dict(seed='test', games=3, parallel=3, forced_passes=False)))
+            choices = path.with_suffix('.choices.json')
+            choices.write_text(json.dumps([[0], [0], [0]]))
+            evidence = [dict(deal=i, winner='runner', steps=1, passes=0,
+                             digest=digest if i != 1 else '00'*32) for i in range(3)]
+            path.with_suffix('.audit.json').write_text(json.dumps(
+                dict(checked=evidence, replayed=[0, 2], disputed=[0])))
+            result = replay(path, 'unused')
+            self.assertEqual([result[k] for k in ('complete','steps','rows','recovered')], [1]*4)
+            self.assertEqual(result['unsupported'], [2])
+            self.assertEqual(result['mismatched'], [1])
+            self.assertEqual(result['regressions'], [1])
+            choices.write_text(json.dumps([[0], [0]]))
+            self.assertRaises(ValueError, replay, path, 'unused')
+
     def test_preselect_all_registration_pairs_and_deal_seeds_before_the_first_update(self):
         a = dict(seed='league/0/0', games=2, parallel=1, pairs=[['c', 'r'], ['d', 's']])
         b = dict(a, seed='league/1/0', pairs=[['c', 's'], ['d', 'r']])

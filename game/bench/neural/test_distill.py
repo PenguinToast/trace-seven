@@ -1,5 +1,6 @@
 """The reference provides only seat-visible soft targets for compact self-play."""
 from copy import deepcopy
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -9,10 +10,13 @@ from unittest.mock import patch
 import torch
 
 from arena import pilot_profiles
-from distill import compact_student, divergences, epoch, panel, targets
+from distill import _unchanged, admit, compact_student, divergences, epoch, examples, panel, targets, validation_deals
+from distill_trial import validate_student
 from input_probe import parts
 from model import checkpoint_profile, save
 from native import initialize, manual_schema
+from panel import digest
+from profile_trial import transfer
 from test_belief_loss import learner, seat
 
 
@@ -24,10 +28,156 @@ def sample():
     return pairs
 
 
+def write(path, data):
+    path.write_text(json.dumps(data, default=str), encoding='utf8')
+
+
+def initial(folder, lane='scratch'):
+    """A small real profile_trial transfer, with two archived rounds."""
+    scratch = lane == 'scratch'
+    trace = folder / lane
+    trace.mkdir()
+    full, copy = folder / ('full-' + lane + '.pt'), folder / (lane + '.pt')
+    net, opt = learner()
+    save(full, net, opt, 111, teacher_free=scratch, games=4096)
+    profile = 'manual-compact-5-pass'
+    transfer(full, copy, net.spec, profile, scratch)
+    workload = folder / 'workload.json'
+    rounds = [dict(seed=f'trial/{i}/0', games=3, parallel=3, pairs=[[{}, {}]]*3) for i in range(2)]
+    write(workload, dict(rounds=rounds))
+    trial = dict(directory=folder, seed='trial', iterations=2, workers=2, slots=2)
+    trial[lane] = full
+    write(folder / 'experiment.json', dict(arguments=trial, frozen={lane: digest(full)},
+                                           workload=digest(workload), arm='v5-pass'))
+    write(trace / 'args.json', dict(output=trace, transfer=False, checkpoint=copy, checkpoint_sha256=digest(copy),
+                                    workload=workload, workload_sha256=digest(workload), profile=profile,
+                                    stream_audit=True, repair_mismatches=True, reference=False, audit_workers=2,
+                                    captions=True, iterations=2, parallel=2, forced_passes=True))
+    write(trace / '0000.json', dict(rounds[0], parallel=2, forced_passes=True, live_ice=True, subroutines=True,
+                                    captions=True, mode='policy', warmup=0))
+    write(trace / '0000.choices.json', [[0, 1], [0, 0], [1, 1]])
+    report = dict(streamed=True, replayed=[2], disputed=[2], native_s=1., recovery_s=1., audit_s=1.)
+    rows = [dict(deal=i, steps=3, passes=1, winner='corp', digest=str(i)*64) for i in range(3)]
+    write(trace / '0000.audit.json', dict(report, checked=rows))
+    update = dict(iteration=0, teacher_free=scratch, games=3, forced_passes=3, corp_wins=3)
+    trace.with_suffix('.log').write_text(json.dumps(dict(report, verified=3)) + '\n' + json.dumps(update), encoding='utf8')
+    return SimpleNamespace(trace=trace, checkpoint=full, games=2, audited_initial=True, runtime='node'), net.spec, rows
+
+
 class DistillTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         torch.set_num_threads(1)
+
+    def test_initial_copy_is_opt_in_and_reaudits_even_the_unused_deals(self):
+        for lane in ('scratch', 'imitation'):
+            with self.subTest(lane=lane), TemporaryDirectory() as folder:
+                args, spec, rows = initial(Path(folder), lane)
+                with patch('distill.schema', return_value=spec), patch('distill.audit_games', return_value=rows) as replay:
+                    args.audited_initial = False
+                    with self.assertRaisesRegex(ValueError, 'same full policy'):
+                        admit(args)
+                    args.audited_initial = True
+                    teacher, meta = admit(args)
+                    self.assertNotIn('profile', teacher.spec)
+                    self.assertEqual((meta['lane'], meta['teacher_free']), (lane, lane == 'scratch'))
+                    self.assertEqual(meta['audited_initial']['parent_games'], 4096)
+                    self.assertEqual(meta['audited_initial']['games'], 3)
+                    self.assertEqual(replay.call_count, 1)
+                    self.assertEqual(replay.call_args.args[4], [[0, 1], [0, 0], [1, 1]])
+                    self.assertEqual(replay.call_args.args[5], [r['digest'] for r in rows])
+                    self.assertEqual(replay.call_args.kwargs, {})
+                    # Existing explicit transfers still use their original path.
+                    write(args.trace / 'args.json', dict(transfer=True, checkpoint=args.checkpoint,
+                                                        checkpoint_sha256=digest(args.checkpoint)))
+                    with self.assertRaisesRegex(ValueError, 'inputs changed'):
+                        _unchanged(args, meta)
+                    args.audited_initial = False
+                    self.assertNotIn('audited_initial', admit(args)[1])
+                    self.assertEqual(replay.call_count, 1)
+
+    def test_logged_digest_does_not_excuse_a_modified_compact_copy(self):
+        with TemporaryDirectory() as folder:
+            args, spec, rows = initial(Path(folder))
+            path = args.trace.with_suffix('.pt')
+            original = torch.load(path, map_location='cpu', weights_only=True)
+            record = args.trace / 'args.json'
+            for change in ('parent', 'ancestry', 'config', 'weights', 'dtype', 'step'):
+                with self.subTest(change=change):
+                    ck = deepcopy(original)
+                    if change == 'parent':
+                        ck['metadata']['transfer_from'] = 'a'*64
+                    elif change == 'ancestry':
+                        ck['metadata']['teacher_free'] = False
+                    elif change == 'config':
+                        ck['config']['kind_balance'] = 1.
+                    elif change == 'step':
+                        ck['step'] += 1
+                    else:
+                        name = next(iter(ck['model']))
+                        v = ck['model'][name]
+                        ck['model'][name] = v.double() if change == 'dtype' else v + 1
+                    torch.save(ck, path)
+                    write(record, dict(json.loads(record.read_bytes()), checkpoint_sha256=digest(path)))
+                    with patch('distill.schema', return_value=spec), patch('distill.audit_games', return_value=rows) as audit:
+                        with self.assertRaises(ValueError):
+                            admit(args)
+                        audit.assert_not_called()
+
+    def test_mixed_pilots_later_rounds_and_partial_audits_are_rejected(self):
+        with TemporaryDirectory() as folder:
+            args, spec, rows = initial(Path(folder))
+            def bad(relative, edit):
+                path = args.trace / relative
+                old = path.read_bytes()
+                data = json.loads(old)
+                edit(data)
+                write(path, data)
+                try:
+                    with self.assertRaises(ValueError):
+                        admit(args)
+                finally:
+                    path.write_bytes(old)
+            with patch('distill.schema', return_value=spec), patch('distill.audit_games', return_value=rows) as audit:
+                bad('args.json', lambda d: d.update(opponent='past'))
+                bad('args.json', lambda d: d.update(checkpoint=args.trace / '0000.pt'))
+                bad('args.json', lambda d: d.update(output=Path(folder) / 'imitation'))
+                bad('../experiment.json', lambda d: d['frozen'].update(scratch='1'*64))
+                bad('../experiment.json', lambda d: d['arguments'].update(run_history=True))
+                bad('0000.json', lambda d: d.update(seed='trial/1/0'))
+                bad('0000.json', lambda d: d['pairs'][1][1].update(name='other'))
+                bad('0000.json', lambda d: d.update(ordinals=[0, 1, 2]))
+                bad('0000.choices.json', lambda d: d[2].pop())
+                bad('0000.audit.json', lambda d: d['checked'].pop())
+                bad('0000.audit.json', lambda d: d['checked'][2].update(winner=None))
+                bad('0000.audit.json', lambda d: d.update(replayed=[]))
+                audit.assert_not_called()
+                bad('0000.audit.json', lambda d: d['checked'][2].update(digest='f'*64))
+                audit.assert_called_once()
+
+    def test_final_repaired_choices_have_to_pass_the_independent_referee(self):
+        with TemporaryDirectory() as folder:
+            args, spec, rows = initial(Path(folder), 'imitation')
+            # Keep every count and winner intact, but change a chosen index
+            # on the recovered third deal outside the requested two.
+            write(args.trace / '0000.choices.json', [[0, 1], [0, 0], [1, 0]])
+
+            def referee(command, input, **kwargs):
+                self.assertEqual(command[-1], args.trace / '0000.json')
+                replies = []
+                for line in input.splitlines():
+                    request = json.loads(line)
+                    self.assertTrue(request['complete'])
+                    row = rows[request['deal']]
+                    if request['deal'] == 2:
+                        self.assertEqual(request['choices'], [1, 0])
+                        row = dict(row, digest='f'*64)
+                    replies.append(json.dumps(row))
+                return SimpleNamespace(stdout='\n'.join(replies).encode())
+
+            with patch('distill.schema', return_value=spec), patch('native_audit.subprocess.run', side_effect=referee):
+                with self.assertRaisesRegex(ValueError, 'TS disagreement on deal 2'):
+                    admit(args)
 
     def test_student_checkpoint_matches_native_without_reinterpreting_history(self):
         teacher, _ = learner()
@@ -80,6 +230,51 @@ class DistillTests(unittest.TestCase):
                     self.assertEqual(config['timingProbe'], expected)
                     self.assertEqual(pilot_profiles(config, jobs, pilots),
                                      {} if net is teacher else {'net': student.spec['profile']})
+
+    def test_matched_trial_rejects_crossed_parents_and_incomplete_students(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder)
+            net, opt = learner()
+            base = net.spec
+            profile = 'manual-compact-5-pass'
+            net.spec = dict(base, profile=profile)
+            args = dict(games=6, validation=2, spread_validation=False, forced_passes=True,
+                        audited_initial=True, lr=1.e-5, epochs=2)
+            meta = dict(profile=profile, arguments=args, source='a'*64, lane='scratch',
+                        teacher_free=True, audited_initial=dict(games=6), validation_deals=[4,5])
+            write(path / 'study.json', meta)
+            save(path / 'student.pt', net, opt, 2, **meta)
+            self.assertEqual(validate_student(path, base, 'scratch', 'a'*64)[0], 'v5-pass')
+            for lane, source in [('scratch', 'b'*64), ('imitation', 'a'*64)]:
+                with self.assertRaisesRegex(ValueError, 'audited transfer'):
+                    validate_student(path, base, lane, source)
+            save(path / 'student.pt', net, opt, 1, **meta)
+            with self.assertRaisesRegex(ValueError, 'training record'):
+                validate_student(path, base, 'scratch', 'a'*64)
+
+    def test_validation_is_reserved_per_game_across_the_whole_registration_schedule(self):
+        indices = validation_deals(432, 72, True)
+        self.assertEqual(indices, validation_deals(432, 72, True))
+        self.assertEqual([i // 6 for i in indices], list(range(72)))
+        self.assertEqual(validation_deals(64, 16, False), list(range(48, 64)))
+        args = SimpleNamespace(games=3, forced_passes=False)
+        rows = []
+        for i in range(args.games):
+            for side in (1, 0):
+                full, small = sample()[0]
+                full[4] = small[4] = side
+                small[5] = i
+                rows.append(((i, side), full, small))
+        teacher, _ = learner()
+        with patch('distill.paired_rows', return_value=rows):
+            train, valid = examples(args, teacher.eval(), {1})
+            def seats(group):
+                return [(int(h[0][0][0][5]), int(h[0][0][0][4])) for h in group]
+            self.assertEqual(seats(train), [(0, 0), (0, 1), (2, 0), (2, 1)])
+            self.assertEqual(seats(valid), [(1, 0), (1, 1)])
+            rows.pop()
+            with self.assertRaisesRegex(ValueError, 'Missing seat'):
+                examples(args, teacher, {1})
 
     def test_detached_targets_include_forced_steps_and_reset_each_seat(self):
         teacher, _ = learner()
