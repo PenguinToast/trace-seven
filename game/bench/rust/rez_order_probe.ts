@@ -1,8 +1,10 @@
 /**
  * Fixed Open deals through the priority window after a manual rez order.
  * Default stdout is privileged oracle JSONL with compact-7 observations.
+ * The longer 48-branch Laboratory test runs only with --case lab-mix.
  *
  * node --experimental-strip-types bench/rust/rez_order_probe.ts --case lab
+ * node --experimental-strip-types bench/rust/rez_order_probe.ts --case lab-mix --verify .neural/trace7-sim.exe
  * node --experimental-strip-types bench/rust/rez_order_probe.ts --verify .neural/trace7-sim.exe
  */
 import assert from 'node:assert/strict'
@@ -27,45 +29,69 @@ const pair: [Deck, Deck] = [
 
 const deals = {
   lab: { index: 681, order: 99, installs: [proto, palisade, palisade, lab], sources: [proto, proto] },
+  'lab-mix': { index: 297, order: 99, installs: [proto, palisade, 'echo', lab], sources: ['echo', proto, 'echo', proto] },
   ablative: { index: 38, order: 28, installs: [proto, barrier], sources: [barrier, proto] },
   grid: { index: 72, order: 72, installs: ['echo', grid, palisade], sources: ['echo', grid] },
 }
 type Deal = keyof typeof deals
 
-// Reverse the two physical Palisade selections independently of trigger
+// Reverse the two physical Laboratory selections independently of trigger
 // order. For Brasília, cross both orders with accepting or skipping the boost.
-export function probe(name: Deal, first: number, alternate: boolean, tensors = false) {
+export function probe(name: Deal, first: number, alternate: boolean, tensors = false, tail = 0) {
   const { index, order, installs, sources } = deals[name]
-  const limit = order + (name === 'grid' ? 3 : 2)
+  const laboratory = name === 'lab' || name === 'lab-mix'
+  const limit = order + sources.length + Number(name === 'grid')
+  // For the four-trigger queue, select from three remaining entries, then
+  // two. The engine resolves the final entry without prompting again.
+  const picks = [first, Math.floor(tail / 2), tail % 2]
+  const pending: { source: string; target?: string }[] = []
+  let echoPower = 0, protoPower = 1
   let step = -1, installed = 0, ran = false, picked = 0
   function choose(v: View) {
     step++
     const { side, phase, actions } = v
     const find = (kind: string, id?: string, server?: string) =>
       actions.findIndex(a => a.kind === kind && (!id || a.id === id) && (!server || a.server === server))
-    if (step === order) {
+    if (step >= order && step < order + sources.length - 1) {
       assert.equal(side, 'corp')
       assert.equal(phase, 'choice')
       assert.equal(v.focus, undefined)
       assert.equal(v.window, undefined)
-      assert.deepEqual(actions.map(a => a.id), sources)
       assert.ok(actions.every(a => a.kind === 'choice' && a.trigger === 'rez' && a.pickPurpose === 'order'))
-      const subjects = v.servers.find(s => s.id === 'hq')!.ice.map(f => f.uid)
-      if (alternate) subjects.reverse()
-      assert.deepEqual(actions.map(a => a.triggerSubject), name === 'lab' ? subjects : [undefined, undefined])
-      if (name !== 'grid') assert.equal(v.servers.flatMap(s => s.root).find(f => f.id === proto)?.counters?.power, 1)
-      return first
+      const ice = v.servers.find(s => s.id === 'hq')!.ice
+      if (step === order) {
+        const subjects = ice.map(f => f.uid)
+        if (alternate) subjects.reverse()
+        for (const [i, source] of sources.entries())
+          pending.push({ source, target: laboratory ? subjects[Math.floor(i * 2 / sources.length)] : undefined })
+      }
+      assert.deepEqual(actions.map(a => a.id), pending.map(p => p.source))
+      // Only copies with more than one remaining trigger get a subject.
+      assert.deepEqual(actions.map(a => a.triggerSubject),
+        pending.map(p => pending.some(q => p !== q && q.source === p.source) ? p.target : undefined))
+      if (name !== 'grid') assert.equal(v.servers.flatMap(s => s.root).find(f => f.id === proto)?.counters?.power, protoPower)
+      if (name === 'lab-mix') {
+        assert.equal(v.run?.phase, 'initiation')
+        assert.ok(ice.every(f => f.rezzed))
+        assert.equal(ice[1].counters?.power ?? 0, echoPower)
+      }
+      const pick = picks[step - order]
+      const [chosen] = pending.splice(pick, 1)
+      if (chosen.source === proto) protoPower++
+      if (chosen.source === 'echo' && chosen.target === ice[1]?.uid) echoPower++
+      return pick
     }
     if (step === limit - 1) {
-      assert.equal(side, name === 'lab' ? 'runner' : 'corp')
-      assert.equal(v.window, name === 'lab' ? 'initiation' : 'approach-ice')
+      assert.equal(side, laboratory ? 'runner' : 'corp')
+      assert.equal(v.window, laboratory ? 'initiation' : 'approach-ice')
       if (name === 'grid') {
         const [echo, ice] = v.servers.find(s => s.id === 'hq')!.ice
         assert.equal(!!echo.rezzed, alternate)
         assert.equal(ice.strength, alternate ? 2 : 5)
       } else {
         const support = v.servers.flatMap(s => s.root).find(f => f.id === proto)
-        assert.equal(support?.counters?.power, name === 'lab' ? 3 : 2)
+        assert.equal(support?.counters?.power, laboratory ? 3 : 2)
+        if (name === 'lab-mix') assert.equal(v.servers.find(s => s.id === 'hq')!.ice[1].counters?.power, 1)
       }
       return find('continue')
     }
@@ -81,7 +107,7 @@ export function probe(name: Deal, first: number, alternate: boolean, tensors = f
     }
     if (actions[0].pickPurpose === 'replace') return actions.findIndex(a => a.mode === 'decline')
     if (side === 'corp') {
-      const rez = actions.findIndex(a => a.kind === 'rez' && (name !== 'lab' || a.id === proto))
+      const rez = actions.findIndex(a => a.kind === 'rez' && (!laboratory || a.id === proto))
       if (rez >= 0) return rez
       if (find('score', lab) >= 0) return find('score', lab)
       if (phase === 'action' && v.corp.clicks) {
@@ -93,19 +119,19 @@ export function probe(name: Deal, first: number, alternate: boolean, tensors = f
         if (find('advance', lab) >= 0) return find('advance', lab)
       }
     } else if (phase === 'action' && v.runner.clicks &&
-        (name !== 'lab' || v.corp.scored.some(f => f.id === lab)) && (!ran || v.servers.find(s => s.id === 'hq')!.ice.length === 2)) {
+        (!laboratory || v.corp.scored.some(f => f.id === lab)) && (!ran || v.servers.find(s => s.id === 'hq')!.ice.length === 2)) {
       ran = true
       return find('run', undefined, 'hq')
     }
     for (const kind of ['keep', 'credit', 'continue', 'pass', 'end-turn']) if (find(kind) >= 0) return find(kind)
     throw Error('Unexpected ' + name + ' decision at step ' + step)
   }
-  const options = { seed: 'orders-e48/' + name, index, limit, mode: 'policy' as const, tensors,
+  const options = { seed: 'orders-e48/' + (laboratory ? 'lab' : name), index, limit, mode: 'policy' as const, tensors,
     liveIce: tensors, subroutines: tensors, captions: tensors, runHistory: tensors, corpText: tensors }
   const rows = Array.from(trace(pair, options, choose))
   const end = rows.at(-1)!
   assert.ok(end.type === 'end' && end.truncated && end.step === limit)
-  return { name, first, alternate, order, steps: limit, rows }
+  return { name, first, alternate, order, ...(name === 'lab-mix' ? { picks } : {}), steps: limit, rows }
 }
 
 function verify(file: string, { rows, ...plan }: ReturnType<typeof probe>) {
@@ -130,14 +156,16 @@ if (import.meta.main) {
   } })
   if (values.verify && values['rules-only']) throw Error('Verification requires tensors')
   if (!canPair(...pair) || pair.some(d => validate(d).length)) throw Error('Invalid rez order registration')
-  const names = (Object.keys(deals) as Deal[]).filter(name => values.case === undefined || values.case === name)
-  if (!names.length) throw Error('Expected --case lab, ablative or grid')
+  const names = (Object.keys(deals) as Deal[]).filter(name => values.case === undefined ? name !== 'lab-mix' : values.case === name)
+  if (!names.length) throw Error('Expected --case lab, lab-mix, ablative or grid')
   const reports = []
-  for (const name of names) for (const first of [0, 1]) for (const alternate of name === 'ablative' ? [false] : [false, true]) {
-    const p = probe(name, first, alternate, !values['rules-only'])
-    if (values.verify) reports.push(verify(values.verify, p))
-    else for (const row of p.rows)
-      if (!process.stdout.write(JSON.stringify(row) + '\n')) await once(process.stdout, 'drain')
+  for (const name of names) for (const first of deals[name].sources.keys()) {
+    for (const alternate of name === 'ablative' ? [false] : [false, true]) for (let tail = 0; tail < (name === 'lab-mix' ? 6 : 1); tail++) {
+      const p = probe(name, first, alternate, !values['rules-only'], tail)
+      if (values.verify) reports.push(verify(values.verify, p))
+      else for (const row of p.rows)
+        if (!process.stdout.write(JSON.stringify(row) + '\n')) await once(process.stdout, 'drain')
+    }
   }
   if (values.verify) {
     const matchedPrefixes = reports.filter(r => r.matchedPrefix).length

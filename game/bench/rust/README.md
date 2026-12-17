@@ -599,3 +599,9 @@ E55 matched all 161 Standard and 271 varied `port-z` games, including 290,462 te
 * Plutus playing Petty Cash from Archives grants the bonus click after income, including after an optional Zwicky draw.
 
 Across the E55 random tensor archives from `port-e` through `port-z`, 6,586 complete games and four capped prefixes agreed for 4,292,580 decisions. The registered lists contained all 613 designs. Play, rez and ability events exercised 562 different designs in 266,145 matched actions. Registration does not establish that every triggered ability and ordering has been tested.
+
+### Grouped Laboratory reactions
+
+E56 shares the rez queue between ordinary reactions and simultaneous ice rezzes. Freeze each matching physical source and affected ice when collecting the triggers. Both selected ice are active for both events. Recompute the menu after each choice so that only repeated triggers from the same source need a disambiguating subject. A replacement card in the old slot cannot inherit an effect.
+
+Run `node --experimental-strip-types bench/rust/rez_order_probe.ts --case lab-mix --verify EXE`. The two target orders and 24 permutations per order matched all 48 TypeScript prefixes and 4,944 compact 7 decisions. With the default order and mixed approach suites, 86 prefixes and 6,708 decisions agreed. The E56 build also matched all 6,912 accepted native-b games. Continue to send unsupported mixtures of printed Laboratory reactions and other listeners to the referee.
