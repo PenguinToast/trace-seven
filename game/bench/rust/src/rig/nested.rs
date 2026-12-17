@@ -1,0 +1,802 @@
+//! Runner installations issued by a paid ability, or by another installation.
+//! Keep the interrupted window until every host and replacement choice resolves.
+use super::*;
+
+#[derive(Clone, Copy, Debug)]
+enum Choice {
+    Madani(usize),
+    GachaInstall,
+    GachaKeep,
+    Share(usize, bool),
+    Lilypad(usize),
+    Muse(usize, Option<Zone>),
+    Recover(usize),
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Zone {
+    Stack,
+    Heap,
+    Grip,
+}
+
+#[derive(Default, Clone, Debug)]
+pub(crate) struct State {
+    resume: Option<Phase>,
+    choice: Option<Choice>,
+    gacha: Option<CardId>,
+    // These cards are public and set aside, not in the stack or hand.
+    pub(crate) aside: Vec<CardId>,
+    selected: Vec<usize>,
+    // Handle duplicate copies without granting the Corp the card identities.
+    held: Vec<(usize, Vec<CardId>)>,
+    // Installed Muse children live in the rig in chronological order. A
+    // pending child is shown on its host but cannot act before payment.
+    links: Vec<(usize, usize)>,
+    pub(crate) attaching: Option<usize>,
+}
+
+impl State {
+    pub(super) fn active(&self) -> bool {
+        self.choice.is_some()
+    }
+    pub(super) fn resume(&self) -> Option<Phase> {
+        self.resume
+    }
+    pub(super) fn focus(&self) -> Option<usize> {
+        match self.choice {
+            Some(
+                Choice::Madani(i) | Choice::Share(i, _) | Choice::Lilypad(i) | Choice::Muse(i, _),
+            ) => Some(i),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn child(&self, host: usize) -> Option<usize> {
+        self.links
+            .iter()
+            .find(|(h, _)| *h == host)
+            .map(|&(_, child)| child)
+    }
+
+    pub(crate) fn parent(&self, child: usize) -> Option<usize> {
+        self.links
+            .iter()
+            .find(|(_, i)| *i == child)
+            .map(|&(host, _)| host)
+    }
+
+    pub(super) fn installed(&mut self, i: usize) {
+        if let Some(host) = self.attaching.take() {
+            self.links.push((host, i));
+        }
+    }
+
+    pub(crate) fn held(&self, i: usize) -> &[CardId] {
+        self.held
+            .iter()
+            .find(|(slot, _)| *slot == i)
+            .map_or(&[], |(_, cards)| cards)
+    }
+
+    fn take(&mut self, i: usize) -> Vec<CardId> {
+        self.held
+            .iter()
+            .position(|(slot, _)| *slot == i)
+            .map_or_else(Vec::new, |at| self.held.swap_remove(at).1)
+    }
+
+    pub(super) fn remove(&mut self, i: usize) -> Vec<CardId> {
+        let removed = self.take(i);
+        self.links.retain_mut(|(host, child)| {
+            if *host == i || *child == i {
+                return false;
+            }
+            *host -= usize::from(*host > i);
+            *child -= usize::from(*child > i);
+            true
+        });
+        if let Some(host) = &mut self.attaching {
+            *host -= usize::from(*host > i);
+        }
+        for (slot, _) in &mut self.held {
+            *slot -= usize::from(*slot > i);
+        }
+        removed
+    }
+
+    pub(crate) fn project_held(&self, rig: &mut Value, public: bool) {
+        for (slot, ids) in &self.held {
+            rig[*slot]["hosted"] = Value::Array(
+                ids.iter()
+                    .map(|&id| {
+                        if public {
+                            json!({"id":null})
+                        } else {
+                            json!({"id":card(id).id, "facedown":true})
+                        }
+                    })
+                    .collect(),
+            );
+        }
+    }
+
+    pub(super) fn project_muse(&self, rig: &mut Value, pending: Option<CardId>) {
+        for &(host, child) in &self.links {
+            let nested = rig[child].take();
+            rig[host]["hosted"] = Value::Array(vec![nested]);
+        }
+        if let (Some(host), Some(id)) = (self.attaching, pending) {
+            rig[host]["hosted"] = json!([{"id":card(id).id}]);
+        }
+    }
+}
+
+pub(super) fn muse(g: &mut Game, i: usize) {
+    offer(g, Choice::Muse(i, None));
+}
+
+pub(super) fn share(g: &mut Game, i: usize, start: bool) {
+    if !g.deal.runner.hand.is_empty() && g.rig.nested.held(i).len() < 4 {
+        offer(g, Choice::Share(i, start));
+    }
+}
+
+pub(super) fn lilypad(g: &mut Game, i: usize) {
+    offer(g, Choice::Lilypad(i));
+}
+
+pub(super) fn shuffle_hosted(g: &mut Game, i: usize) {
+    let held = g.rig.nested.take(i);
+    trash_source(g, i);
+    for id in held {
+        g.deal.runner.deck.insert(0, id);
+    }
+    crate::effects::shuffle_stack(g);
+}
+
+pub(super) fn recover(g: &mut Game, remaining: usize) {
+    if remaining > 0
+        && g.discard[RUNNER]
+            .iter()
+            .any(|&id| card(id).printed.trash_cost)
+    {
+        offer(g, Choice::Recover(remaining));
+    } else {
+        // Removing The Back always shuffles, even on a decline or with
+        // zero eligible heap cards. There is only one shuffle for the batch.
+        crate::effects::shuffle_stack(g);
+        g.phase = Phase::Response;
+    }
+}
+
+fn offer(g: &mut Game, choice: Choice) {
+    g.rig.nested.choice = Some(choice);
+    g.phase = Phase::RigChoice;
+}
+
+pub(super) fn paid(g: &mut Game, slot: usize) -> Result<(), &'static str> {
+    if g.rig.nested.resume.is_some() || g.rig.offer.is_some() {
+        return Err("Unsupported recursive Runner paid install");
+    }
+    g.rig.nested.resume = Some(g.phase);
+    if card(g.rig.pieces[slot].id).id == "madani" {
+        g.rig.pieces[slot].used = Some(g.serial);
+        offer(g, Choice::Madani(slot));
+        return Ok(());
+    }
+    if g.resolving.is_some() {
+        return Err("Unsupported Gachapon removal order during a run event");
+    }
+    let id = g.rig.pieces[slot].id;
+    trash_source(g, slot);
+    let deck = &mut g.deal.runner.deck;
+    g.rig.nested.aside = deck.drain(..deck.len().min(6)).collect();
+    g.rig.nested.gacha = Some(id);
+    offer(g, Choice::GachaInstall);
+    let mut menu = vec![];
+    options(g, &mut menu);
+    if menu.len() <= 1 {
+        offer(g, Choice::GachaKeep);
+    }
+    Ok(())
+}
+
+pub(super) fn focus_id(g: &Game) -> Option<CardId> {
+    let n = &g.rig.nested;
+    n.focus().map(|i| g.rig.pieces[i].id).or(n.gacha)
+}
+
+pub(super) fn focus(g: &Game) -> Value {
+    let n = &g.rig.nested;
+    if let Some(i) = n.focus() {
+        let mut faces = g.rig.projection();
+        n.project_held(&mut faces, false);
+        return faces[i].take();
+    }
+    n.gacha.map_or(Value::Null, |id| json!({"id":card(id).id}))
+}
+
+fn other_offset(g: &Game) -> usize {
+    g.servers
+        .removed
+        .iter()
+        .filter(|&&id| card(id).side == Side::Runner)
+        .count()
+}
+
+fn install(g: &Game, id: CardId, discount: i16) -> Option<Action> {
+    let pool = credits::money(g, credits::Purpose::Install(id));
+    let host = match g.rig.nested.choice {
+        Some(Choice::Muse(i, _)) if !programs::matches(id, "trojan") => Some(i),
+        _ => None,
+    };
+    if !plan::affordable(g, id, pool + discount, host, &[], None) {
+        return None;
+    }
+    let review = card(id).id == "principia"
+        && g.rig.memory() + card(id).memory.unwrap_or(0) > g.rig.max_memory();
+    Some(Action {
+        kind: "select",
+        id: Some(id),
+        purpose: Some("install"),
+        credit_cost: (!review).then_some((price(g, id) - discount).max(0)),
+        ..Default::default()
+    })
+}
+
+pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
+    let n = &g.rig.nested;
+    match n.choice.unwrap() {
+        Choice::Recover(_) => {
+            for (i, &id) in g.discard[RUNNER].iter().enumerate() {
+                if card(id).printed.trash_cost {
+                    out.push(Action {
+                        kind: "select",
+                        id: Some(id),
+                        heap: Some(i),
+                        ..Default::default()
+                    });
+                }
+            }
+            out.push(Action {
+                kind: "choice",
+                mode: Some("decline"),
+                ..Default::default()
+            });
+        }
+        Choice::Muse(_, None) => {
+            // The printed Stack / Heap / Grip choices have no mode in the
+            // reference menu. Preserve that order and their identical captions
+            // on the compact wire, without exposing any private card slots.
+            out.extend([Some(true), Some(false), None].map(|first_option| Action {
+                kind: "choice",
+                first_option,
+                ..Default::default()
+            }));
+        }
+        Choice::Muse(_, Some(zone)) => {
+            let cards = match zone {
+                Zone::Stack => &g.deal.runner.deck,
+                Zone::Heap => &g.discard[RUNNER],
+                Zone::Grip => &g.deal.runner.hand,
+            };
+            for (i, &id) in cards.iter().enumerate() {
+                if card(id).kind != Kind::Program || programs::matches(id, "daemon") {
+                    continue;
+                }
+                if let Some(a) = install(g, id, 0) {
+                    out.push(Action {
+                        hand: matches!(zone, Zone::Grip).then_some(i),
+                        heap: matches!(zone, Zone::Heap).then_some(i),
+                        stack_slot: matches!(zone, Zone::Stack).then_some(i),
+                        ..a
+                    });
+                }
+            }
+            if matches!(zone, Zone::Stack) {
+                out.sort_by_key(|a| a.id);
+                out.push(Action {
+                    kind: "choice",
+                    purpose: Some("install"),
+                    mode: Some("decline"),
+                    ..Default::default()
+                });
+            }
+        }
+        Choice::Share(..) => {
+            for (i, &id) in g.deal.runner.hand.iter().enumerate() {
+                out.push(Action {
+                    kind: "select",
+                    id: Some(id),
+                    hand: Some(i),
+                    purpose: Some("host"),
+                    ..Default::default()
+                });
+            }
+            out.push(Action {
+                kind: "choice",
+                mode: Some("decline"),
+                purpose: Some("host"),
+                ..Default::default()
+            });
+        }
+        Choice::Lilypad(_) => {
+            out.extend([true, false].map(|answer| Action {
+                kind: "choice",
+                answer: Some(answer),
+                ..Default::default()
+            }));
+        }
+        Choice::Madani(slot) => {
+            for (j, &id) in g.rig.madani.iter().enumerate() {
+                if let Some(a) = install(g, id, 0) {
+                    out.push(Action {
+                        rig: Some(slot),
+                        rig_hosted: Some(j),
+                        ..a
+                    });
+                }
+            }
+        }
+        Choice::GachaInstall => {
+            let offset = other_offset(g);
+            for (i, &id) in n.aside.iter().enumerate() {
+                let eligible = card(id).kind == Kind::Program
+                    || (card(id).kind == Kind::Resource && programs::matches(id, "virtual"));
+                if eligible && let Some(a) = install(g, id, 2) {
+                    out.push(Action {
+                        other: Some(offset + i),
+                        ..a
+                    });
+                }
+            }
+            out.push(Action {
+                kind: "choice",
+                purpose: Some("install"),
+                mode: Some("decline"),
+                ..Default::default()
+            });
+        }
+        Choice::GachaKeep => {
+            let offset = other_offset(g);
+            for (i, &id) in n.aside.iter().enumerate() {
+                if !n.selected.contains(&i) {
+                    out.push(Action {
+                        kind: "select",
+                        id: Some(id),
+                        other: Some(offset + i),
+                        ..Default::default()
+                    });
+                }
+            }
+        }
+    }
+}
+
+fn end_paid(g: &mut Game) {
+    let state = &mut g.rig.nested;
+    state.choice = None;
+    state.gacha = None;
+    g.phase = state.resume.take().unwrap();
+}
+
+pub(super) fn after_install(g: &mut Game) -> Result<bool, &'static str> {
+    let n = &g.rig.nested;
+    if n.active() || g.rig.install_triggers.is_some() {
+        return Ok(true);
+    }
+    if n.resume.is_none() || g.winner.is_some() {
+        return Ok(g.winner.is_some());
+    }
+    if matches!(
+        g.phase,
+        Phase::Trigger | Phase::Effect | Phase::RigChoice | Phase::Damage
+    ) {
+        return Err("Unsupported simultaneous paid install triggers");
+    }
+    if n.gacha.is_some() && !n.aside.is_empty() {
+        offer(g, Choice::GachaKeep);
+    } else {
+        end_paid(g);
+    }
+    Ok(true)
+}
+
+pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let mut menu = vec![];
+    options(g, &mut menu);
+    if !menu.contains(&a) {
+        return Err("Invalid nested Runner choice");
+    }
+    let choice = g.rig.nested.choice.take().unwrap();
+    let (id, discount) = match choice {
+        Choice::Recover(remaining) => {
+            if let Some(slot) = a.heap {
+                g.deal.runner.deck.insert(0, g.discard[RUNNER].remove(slot));
+                recover(g, remaining - 1);
+            } else {
+                recover(g, 0);
+            }
+            return Ok(());
+        }
+        Choice::Muse(host, None) => {
+            let zone = match a.first_option {
+                Some(true) => Zone::Stack,
+                Some(false) => Zone::Heap,
+                None => Zone::Grip,
+            };
+            offer(g, Choice::Muse(host, Some(zone)));
+            menu.clear();
+            options(g, &mut menu);
+            if menu.is_empty() {
+                g.rig.nested.choice = None;
+                return resume(g, false);
+            }
+            return Ok(());
+        }
+        Choice::Muse(host, Some(zone)) => {
+            let id = match zone {
+                Zone::Stack => {
+                    // Muse shuffles the entire stack, including the found
+                    // physical copy, before installing. Track that exact copy
+                    // through Fisher-Yates even if another copy has the same ID.
+                    let Some(i) = a.stack_slot else {
+                        crate::effects::shuffle_stack(g);
+                        return resume(g, false);
+                    };
+                    let id = std::mem::replace(&mut g.deal.runner.deck[i], 0);
+                    crate::effects::shuffle_stack(g);
+                    let found = g.deal.runner.deck.iter().position(|&c| c == 0).unwrap();
+                    g.deal.runner.deck.remove(found);
+                    id
+                }
+                Zone::Heap => g.discard[RUNNER].remove(a.heap.unwrap()),
+                Zone::Grip => g.deal.runner.hand.remove(a.hand.unwrap()),
+            };
+            if !programs::matches(id, "trojan") {
+                g.rig.nested.attaching = Some(host);
+            }
+            (id, 0)
+        }
+        Choice::Share(i, start) => {
+            if let Some(slot) = a.hand {
+                let id = g.deal.runner.hand.remove(slot);
+                let held = &mut g.rig.nested.held;
+                if let Some((_, ids)) = held.iter_mut().find(|(host, _)| *host == i) {
+                    ids.push(id);
+                } else {
+                    held.push((i, vec![id]));
+                }
+                g.deal.draw(false, 1)?;
+            }
+            return resume(g, start);
+        }
+        Choice::Lilypad(_) => {
+            if a.answer == Some(true) {
+                g.deal.draw(false, 1)?;
+            }
+            return resume(g, false);
+        }
+        Choice::Madani(_) => (g.rig.madani.remove(a.rig_hosted.unwrap()), 0),
+        Choice::GachaInstall => {
+            if let Some(i) = a.other {
+                let slot = i - other_offset(g);
+                (g.rig.nested.aside.remove(slot), 2)
+            } else {
+                offer(g, Choice::GachaKeep);
+                return Ok(());
+            }
+        }
+        Choice::GachaKeep => {
+            let slot = a.other.unwrap() - other_offset(g);
+            let n = &mut g.rig.nested;
+            n.selected.push(slot);
+            if n.selected.len() < n.aside.len().min(3) {
+                offer(g, Choice::GachaKeep);
+                return Ok(());
+            }
+            // Each selected card goes to the top, in the chosen order,
+            // before the engine's ordinary stack shuffle.
+            for &i in &n.selected {
+                g.deal.runner.deck.insert(0, n.aside[i]);
+            }
+            let selected = std::mem::take(&mut n.selected);
+            let aside = std::mem::take(&mut n.aside);
+            crate::effects::shuffle_stack(g);
+            for (i, id) in aside.into_iter().enumerate() {
+                if !selected.contains(&i) {
+                    g.servers.removed.push(id);
+                }
+            }
+            end_paid(g);
+            return Ok(());
+        }
+    };
+    g.phase = Phase::Response;
+    begin_install(g, id, None, discount)
+}
+
+pub(super) fn resume(g: &mut Game, start: bool) -> Result<(), &'static str> {
+    if start || g.rig.install_triggers.is_some() {
+        g.phase = Phase::Trigger;
+        return resume_triggers(g);
+    }
+    g.phase = Phase::Response;
+    if !after_install(g)? {
+        if let Some(offer) = g.rig.offer {
+            return offer.complete(g);
+        }
+        if g.resolving.is_some() {
+            if event_install(g) {
+                return crate::effects::after_run_install(g);
+            }
+            finish_event(g);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{catalog::id, menu::test_game, tensor::Encoder};
+
+    fn menu(g: &Game) -> Vec<Action> {
+        let mut actions = vec![];
+        g.actions(&mut actions);
+        actions
+    }
+
+    fn pick(g: &mut Game, test: impl Fn(&Action) -> bool) {
+        let a = menu(g).into_iter().find(test).unwrap();
+        g.apply(a).unwrap();
+    }
+
+    fn install_first(g: &mut Game) {
+        pick(g, |a| a.kind == "play" && a.hand == Some(0));
+    }
+
+    fn pass(g: &mut Game) {
+        pick(g, |a| a.kind == "continue");
+    }
+
+    fn input(g: &Game) -> Vec<i16> {
+        let mut dst = vec![];
+        Encoder::default().encode(g, &[], &menu(g), None, &mut dst);
+        dst
+    }
+
+    #[test]
+    fn the_back_recovers_two_per_power_and_shuffles_once_even_if_declined() {
+        let mut g = test_game(Side::Runner, &["the_back"], 4, 12);
+        install_first(&mut g);
+        pass(&mut g);
+        pass(&mut g);
+        g.rig.pieces[0].power = Some(1);
+        g.deal.runner.deck = ["sure_gamble", "cleaver"].map(|s| id(s).unwrap()).to_vec();
+        let heap = ["gachapon", "the_back", "gachapon", "read_write_share"].map(|s| id(s).unwrap());
+        g.discard[RUNNER] = heap.to_vec();
+        let before = g.deal.chance.counter();
+        let mut zero = g.clone();
+        zero.rig.pieces[0].power = None;
+        pick(&mut zero, |a| a.kind == "ability");
+        assert_eq!(zero.phase, Phase::Response);
+        assert_eq!(zero.deal.chance.counter(), before + 1);
+        pick(&mut g, |a| a.kind == "ability");
+        assert_eq!(g.clicks[RUNNER], 2);
+        assert_eq!(g.servers.removed, [heap[1]]);
+        assert!(g.rig.pieces.is_empty());
+        assert_eq!(focus(&g), Value::Null);
+        assert_eq!(
+            menu(&g).iter().filter_map(|a| a.heap).collect::<Vec<_>>(),
+            [0, 2, 3]
+        );
+        let mut decline = g.clone();
+        pick(&mut decline, |a| a.mode == Some("decline"));
+        assert_eq!(decline.deal.chance.counter(), before + 1);
+        assert_eq!(decline.deal.runner.deck, zero.deal.runner.deck);
+        assert_eq!(decline.discard[RUNNER], heap);
+        pick(&mut g, |a| a.heap == Some(2));
+        assert_eq!(g.deal.chance.counter(), before);
+        assert_eq!(g.deal.runner.deck[0], heap[2]);
+        pick(&mut g, |a| a.heap == Some(2));
+        assert_eq!(g.phase, Phase::Response);
+        assert_eq!(g.deal.chance.counter(), before + 3);
+        assert_eq!(g.discard[RUNNER], heap[..2]);
+        assert_eq!(g.deal.runner.deck.len(), 4);
+    }
+
+    #[test]
+    fn private_host_hides_identity_but_shows_count_and_shuffles_back_once() {
+        let mut g = test_game(Side::Runner, &["read_write_share", "sure_gamble"], 4, 15);
+        g.deal.runner.deck = vec![id("cleaver").unwrap()];
+        install_first(&mut g);
+        pick(&mut g, |a| a.hand == Some(0));
+        assert_eq!(g.deal.runner.hand, [id("cleaver").unwrap()]);
+        assert!(g.deal.runner.deck.is_empty());
+        assert_eq!(g.rig.nested.held(0), [id("sure_gamble").unwrap()]);
+        let mut swapped = g.clone();
+        swapped.rig.nested.held[0].1[0] = id("overclock").unwrap();
+        assert_ne!(input(&g), input(&swapped));
+        let mut public = g.clone();
+        pass(&mut public);
+        pass(&mut swapped);
+        assert_eq!(public.side, Side::Corp);
+        assert_eq!(input(&public), input(&swapped));
+        swapped.rig.nested.held.clear();
+        assert_ne!(input(&public), input(&swapped));
+        let mut faces = public.rig.projection();
+        public.rig.nested.project_held(&mut faces, true);
+        assert_eq!(faces[0]["hosted"], json!([{"id":null}]));
+        pick(&mut g, |a| a.kind == "ability");
+        assert!(g.rig.pieces.is_empty());
+        assert_eq!(g.deal.runner.deck, [id("sure_gamble").unwrap()]);
+        assert_eq!(g.discard[RUNNER], [id("read_write_share").unwrap()]);
+    }
+
+    #[test]
+    fn simulchip_cost_removes_muse_and_hosted_program_before_the_selected_hardware() {
+        let mut g = test_game(
+            Side::Runner,
+            &["muse", "conduit", "simulchip", "simulchip"],
+            4,
+            15,
+        );
+        install_first(&mut g);
+        pick(&mut g, |a| a.first_option.is_none());
+        pick(&mut g, |a| a.hand == Some(0));
+        assert_eq!(g.rig.nested.child(0), Some(1));
+        for _ in 0..2 {
+            pass(&mut g);
+            pass(&mut g);
+            install_first(&mut g);
+        }
+        g.rig.pieces[2].used = Some(g.serial);
+        pick(&mut g, |a| a.rig == Some(3) && a.kind == "ability");
+        pick(&mut g, |a| a.rig == Some(0) && a.purpose == Some("trash"));
+        assert_eq!(g.rig.pieces.len(), 1);
+        assert_eq!(g.rig.pieces[0].used, Some(g.serial));
+        assert_eq!(
+            g.discard[RUNNER],
+            ["muse", "conduit", "simulchip"].map(|k| id(k).unwrap())
+        );
+    }
+
+    #[test]
+    fn muse_rebases_while_pending_and_trashes_its_installed_child() {
+        let mut g = test_game(Side::Runner, &["cupellation", "muse", "propeller"], 4, 15);
+        install_first(&mut g);
+        pass(&mut g);
+        pass(&mut g);
+        install_first(&mut g);
+        pick(&mut g, |a| a.mode == Some("decline"));
+        pick(&mut g, |a| a.first_option.is_none());
+        pick(&mut g, |a| a.hand == Some(0));
+        assert_eq!(g.phase, Phase::Program);
+        assert_eq!(g.rig.pieces.len(), 2);
+        assert_eq!(g.rig.other_program(), None);
+        assert_eq!(g.rig.nested.attaching, Some(1));
+        assert!(!menu(&g).iter().any(|a| a.rig == Some(1)));
+        pick(&mut g, |a| a.rig == Some(0));
+        assert_eq!(g.phase, Phase::Response);
+        assert_eq!(g.rig.nested.child(0), Some(1));
+        assert_eq!(g.rig.memory(), 2);
+        assert_eq!(hosts::path(&g, 1), "rig.0.hosted.0");
+        let mut rig = g.rig.projection();
+        hosts::projection(&g, &mut Value::Null, &mut rig);
+        assert_eq!(rig[0]["hosted"][0]["counters"]["power"], 4);
+        trash_source(&mut g, 0);
+        assert!(g.rig.pieces.is_empty() && g.rig.nested.links.is_empty());
+        assert_eq!(
+            g.discard[RUNNER],
+            ["cupellation", "muse", "propeller"].map(|name| id(name).unwrap())
+        );
+    }
+
+    #[test]
+    fn gachapon_keeps_three_distinct_physical_copies_and_restores_priority() {
+        let mut g = test_game(Side::Runner, &["gachapon"], 4, 15);
+        let copies = [
+            "sure_gamble",
+            "cleaver",
+            "sure_gamble",
+            "overclock",
+            "cupellation",
+            "propeller",
+            "muse",
+        ]
+        .map(|name| id(name).unwrap());
+        g.deal.runner.deck = copies.to_vec();
+        install_first(&mut g);
+        let (credits, clicks) = (g.credits[RUNNER], g.clicks[RUNNER]);
+        pick(&mut g, |a| a.kind == "ability");
+        assert_eq!(g.rig.nested.aside, copies[..6]);
+        assert_eq!(g.deal.runner.deck, [copies[6]]);
+        pick(&mut g, |a| a.other == Some(1));
+        assert_eq!(
+            g.credits[RUNNER],
+            credits - (card(copies[1]).cost.unwrap() - 2).max(0)
+        );
+        assert_eq!(g.rig.pieces[0].id, copies[1]);
+        pick(&mut g, |a| a.other == Some(0));
+        assert!(!menu(&g).iter().any(|a| a.other == Some(0)));
+        pick(&mut g, |a| a.other == Some(1));
+        pick(&mut g, |a| a.other == Some(3));
+        assert_eq!(g.phase, Phase::Response);
+        assert_eq!(g.clicks[RUNNER], clicks);
+        assert!(g.rig.nested.aside.is_empty());
+        assert_eq!(g.servers.removed, [copies[3], copies[5]]);
+        let mut expected = [copies[0], copies[2], copies[4], copies[6]];
+        expected.sort();
+        g.deal.runner.deck.sort();
+        assert_eq!(g.deal.runner.deck, expected);
+    }
+
+    #[test]
+    fn recurring_credits_are_loaded_before_lilypad_without_an_order_prompt() {
+        for (name, amount) in [("azimat", 2), ("cezve", 2), ("mantle", 1)] {
+            let mut g = test_game(Side::Runner, &["lilypad", name], 4, 10);
+            install_first(&mut g);
+            pass(&mut g);
+            pass(&mut g);
+            install_first(&mut g);
+            assert_eq!(g.phase, Phase::RigChoice);
+            assert_eq!(focus_id(&g), id("lilypad").ok());
+            assert_eq!(g.rig.pieces[1].credit, amount);
+            pick(&mut g, |a| a.answer == Some(true));
+            assert_eq!(g.phase, Phase::Response);
+            assert_eq!(g.rig.pieces[1].credit, amount);
+        }
+    }
+
+    #[test]
+    fn lilypad_and_simulchip_resume_the_same_run_after_ordered_reactions() {
+        let mut g = test_game(Side::Runner, &["lilypad", "simulchip"], 4, 15);
+        for _ in 0..2 {
+            install_first(&mut g);
+            pass(&mut g);
+            pass(&mut g);
+        }
+        g.discard[RUNNER].push(id("fermenter").unwrap());
+        g.rig.trashed_program = Some(g.serial);
+        pick(&mut g, |a| a.kind == "run" && a.server == Some("rd"));
+        pick(&mut g, |a| a.id == id("simulchip").ok());
+        pick(&mut g, |a| a.heap == Some(0));
+        assert_eq!(g.phase, Phase::Trigger);
+        assert_eq!(trigger_phase(&g), "initiation");
+        pick(&mut g, |a| a.rig == Some(0));
+        assert_eq!(choice_phase(&g), "initiation");
+        assert_eq!(focus_id(&g), id("lilypad").ok());
+        pick(&mut g, |a| a.answer == Some(false));
+        assert_eq!(g.phase, Phase::Initiation);
+        assert_eq!(g.run.unwrap().server, "rd");
+        assert_eq!(g.rig.pieces[1].virus, Some(1));
+    }
+
+    #[test]
+    fn lilypad_may_draw_before_install_trigger_counters_only_on_first_program() {
+        let mut g = test_game(
+            Side::Runner,
+            &["lilypad", "propeller", "cupellation"],
+            4,
+            20,
+        );
+        install_first(&mut g);
+        pass(&mut g);
+        pass(&mut g);
+        let cards = g.deal.runner.hand.len();
+        install_first(&mut g);
+        assert_eq!(g.phase, Phase::Trigger);
+        assert_eq!(g.rig.pieces[1].power, None);
+        pick(&mut g, |a| a.rig == Some(0));
+        pick(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.deal.runner.hand.len(), cards);
+        assert_eq!(g.rig.pieces[1].power, Some(4));
+        pass(&mut g);
+        pass(&mut g);
+        install_first(&mut g);
+        pick(&mut g, |a| a.mode == Some("decline"));
+        assert_eq!(g.phase, Phase::Response);
+    }
+}

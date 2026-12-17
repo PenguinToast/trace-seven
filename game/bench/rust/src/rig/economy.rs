@@ -1,36 +1,24 @@
 //! Runner events with a simple payout or a mandatory trash cost.
 use super::{Action, CardId, Game, Kind, Phase, RUNNER, Side, card};
 
-pub fn event(g: &mut Game, slot: usize, id: CardId) -> Result<(), &'static str> {
+/// The event has already left grip and both click and credit costs are paid.
+pub fn event(g: &mut Game, id: CardId) -> Result<(), &'static str> {
     let c = card(id);
-    let mut cost = c.cost.ok_or("Unknown event price")?;
-    if c.id == "tailgate" {
-        cost = (cost - g.servers.iter().next().unwrap().ice.len() as i16).max(0);
-        if g.credits[RUNNER] - cost < crate::identity::run_cost(g, "hq") {
-            return Err("Unsupported unaffordable HQ run from Tailgate");
-        }
-    }
-    if g.side != Side::Runner
-        || g.clicks[RUNNER] == 0
-        || g.credits[RUNNER] < cost
-        || g.deal.runner.hand.get(slot) != Some(&id)
-    {
-        return Err("Invalid Runner event");
-    }
     let payout = match c.id.as_str() {
-        "ritual" => Some((0, usize::from(g.clicks[RUNNER] - 1))),
+        "ritual" => Some((0, usize::from(g.clicks[RUNNER]))),
+        "sure_gamble" => Some((9, 0)),
+        "creative_commission" | "vrcation" => {
+            g.clicks[RUNNER] = g.clicks[RUNNER].saturating_sub(1);
+            Some(if c.id == "vrcation" { (0, 4) } else { (5, 0) })
+        }
         "strike_fund" => Some((4, 0)),
         "steelskin_scarring" => Some((0, 3)),
         "spec_work" if g.rig.has_kind(Kind::Program) => None,
         "sell_out" | "isolation" if g.rig.has_kind(Kind::Resource) => None,
-        "moshing" if g.deal.runner.hand.len() >= 4 => None,
+        "moshing" if g.deal.runner.hand.len() >= 3 => None,
         "bravado" | "carpe_diem" | "tailgate" | "into_the_depths" | "pinhole_threading" => None,
         _ => return Err("Unsupported card effect"),
     };
-    g.credits[RUNNER] -= cost;
-    g.clicks[RUNNER] -= 1;
-    g.deal.runner.hand.remove(slot);
-    g.resolving = Some(id);
     match c.id.as_str() {
         "bravado" if g.servers.ice_count() == 0 => {
             // No run means no run-end payout.

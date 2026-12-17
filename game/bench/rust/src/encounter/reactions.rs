@@ -14,6 +14,7 @@ pub(crate) enum Resume {
     IceRez,
     Access,
     Stolen(CardId),
+    Upkeep,
 }
 
 #[derive(Clone, Debug)]
@@ -86,6 +87,7 @@ impl Reaction {
                 g.side = Side::Corp;
             }
             Resume::Access => return crate::run::next(g),
+            Resume::Upkeep => return crate::rig::companions::resume(g),
             Resume::Stolen(id) => {
                 if !crate::corp::on_steal(g, id) {
                     return crate::run::next(g);
@@ -94,6 +96,18 @@ impl Reaction {
         }
         Ok(())
     }
+}
+
+/// A card trashed from the grip for Mystic Maemi can react just as it can
+/// to damage. The trash itself neither deals damage nor triggers damage effects.
+pub(crate) fn upkeep_trash(g: &mut Game, heap: usize) {
+    Reaction {
+        resume: Resume::Upkeep,
+        waiting: Vec::new(),
+        prompt: Prompt::Offer(Some(heap)),
+        delayed_clone: false,
+    }
+    .open(g);
 }
 
 /// True when the caller must stop for a prompt or a flatline.

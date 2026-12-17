@@ -70,8 +70,8 @@ pub(crate) fn interface(g: &Game, id: CardId) -> Option<Interface> {
         "num" => ("sentry", 2, 1, 0, 0),
         "euler" => ("code gate", 2, 2, 1, 1),
         "odore" => ("sentry", 2, 999, 3, 3),
-        // No native rig or identity currently provides stealth credits.
-        // The printed break is legal independently of those paid abilities.
+        // These Stealth abilities are separate from the printed pump.
+        // They cannot be bundled into an automatic break at a strength gap.
         "afterimage" => ("sentry", 1, 2, 0, 0),
         "corsair" => ("barrier", 1, 1, 0, 0),
         "penrose" => ("code gate", 1, 1, 0, 0),
@@ -148,6 +148,16 @@ pub(crate) fn alternative(g: &Game, p: &Installed, ice: CardId) -> Option<i16> {
         {
             Some(0)
         }
+        _ => None,
+    }
+}
+
+/// Positive changes target the breaker, negative changes target the ice.
+pub(crate) fn stealth_change(id: CardId) -> Option<i16> {
+    match card(id).id.as_str() {
+        "afterimage" => Some(2),
+        "penrose" => Some(3),
+        "corsair" => Some(-3),
         _ => None,
     }
 }

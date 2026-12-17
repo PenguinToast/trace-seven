@@ -52,12 +52,13 @@ pub(crate) fn on_trash(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub(crate) fn eligible(g: &Game) -> bool {
-    let pool = g.credits[1] + g.run.as_ref().map_or(0, |r| r.credits);
     g.tags == 0
         && card(g.identities[1]).id == SEBASTIAO
-        && g.deal.runner.hand.iter().any(|&id| {
-            programs::matches(id, "connection") && super::can_pay_install(g, id, pool + 2)
-        })
+        && g.deal
+            .runner
+            .hand
+            .iter()
+            .any(|&id| programs::matches(id, "connection") && super::can_install_discount(g, id, 2))
 }
 
 pub(crate) fn interrupt(g: &mut Game, reality: bool) -> Result<bool, &'static str> {
@@ -354,8 +355,7 @@ impl Pending {
             }
             Self::Order => {
                 if g.deal.runner.hand.iter().any(|&id| {
-                    programs::matches(id, "connection")
-                        && super::can_pay_install(g, id, g.credits[1] + 2)
+                    programs::matches(id, "connection") && super::can_install_discount(g, id, 2)
                 }) {
                     g.rig.tag = Some(Self::Privileged);
                     offers::connection(g);

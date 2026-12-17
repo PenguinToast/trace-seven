@@ -212,6 +212,7 @@ pub(crate) fn rez(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static
         | "public_access_plaza"
         | "bass_ch1r180g4"
         | "manegarm_skunkworks"
+        | "shackleton_grid"
         | "amaze_amusements"
         | "spin_doctor"
         | "moon_pool"
@@ -260,7 +261,13 @@ pub(crate) fn rez(g: &mut Game, mut site: Site, fee: i16) -> Result<(), &'static
     };
     let p = g.servers.get_mut(site).unwrap();
     p.rezzed = true;
-    p.credit = stored;
+    // Campaigns load additional counters on every rez, even if a
+    // derezzed copy is still holding some of the previous payout.
+    if c.id == "mahkota_langit_grid" {
+        p.credit = p.credit.max(stored);
+    } else {
+        p.credit += stored;
+    }
     p.power = match c.id.as_str() {
         "nihilo_agent" => 3,
         "perfect_recall" => 1,
@@ -1209,6 +1216,17 @@ mod tests {
             .find(|a| test(a))
             .unwrap_or_else(|| panic!("{menu:?}"));
         g.apply(*action).unwrap();
+    }
+
+    #[test]
+    fn rezzing_a_derezzed_campaign_adds_to_unspent_counters() {
+        let mut g = remote(&["nico_campaign"]);
+        let campaign = &mut g.servers.sites[3].root[0];
+        assert_eq!(campaign.credit, 9);
+        campaign.credit = 3;
+        campaign.rezzed = false;
+        pick(&mut g, "rez");
+        assert_eq!(g.servers.sites[3].root[0].credit, 12);
     }
 
     #[test]

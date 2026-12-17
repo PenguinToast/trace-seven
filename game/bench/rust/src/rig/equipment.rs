@@ -41,9 +41,6 @@ pub(super) fn check_install(g: &Game, id: CardId, cost: i16) -> Result<(), &'sta
             "bling" if cost == 0 && !g.deal.runner.deck.is_empty() => {
                 return Err("Unsupported Bling free install");
             }
-            "lilypad" if c.kind == Kind::Program && g.rig.first_program != Some(g.serial) => {
-                return Err("Unsupported Lilypad draw prompt");
-            }
             "avgustina_ivanovskaya" | "cookbook"
                 if c.kind == Kind::Program && programs::matches(id, "virus") =>
             {
@@ -62,7 +59,7 @@ pub(super) struct InstallCounters {
     credit: i16,
 }
 
-pub(super) fn installed(g: &mut Game, id: CardId) -> Result<(), &'static str> {
+pub(super) fn installed(g: &mut Game, id: CardId, first_program: bool) -> Result<(), &'static str> {
     if programs::matches(id, "companion")
         && g.rig.companion.replace(g.serial) != Some(g.serial)
         && g.rig.pieces.iter().any(|p| card(p.id).id == "keiko")
@@ -75,11 +72,31 @@ pub(super) fn installed(g: &mut Game, id: CardId) -> Result<(), &'static str> {
             .pieces
             .iter()
             .any(|p| card(p.id).id == "environmental_testing");
-    if !environment && !az {
+    let lily = first_program && g.rig.pieces.iter().any(|p| card(p.id).id == "lilypad");
+    if !environment && !az && !lily {
+        if card(id).id == "read_write_share" {
+            super::nested::share(g, g.rig.pieces.len() - 1, false);
+        } else if card(id).id == "muse" {
+            if g.rig
+                .offer
+                .is_some_and(|o| card(o.source).id.starts_with("arissana_"))
+            {
+                return Err("Unsupported temporary Muse program and hosted install");
+            }
+            super::nested::muse(g, g.rig.pieces.len() - 1);
+        }
         return Ok(());
     }
-    if g.resolving.is_some()
-        || g.run.is_some()
+    // A paid install keeps the interrupted window in its offer. A separate
+    // event, access reaction, or pending trigger queue needs its own resume.
+    let paid_lily = lily
+        && !environment
+        && !az
+        && g.rig
+            .offer
+            .is_some_and(|offer| offer.resume.window().is_some());
+    if g.resolving.is_some_and(|id| card(id).id != "the_price")
+        || (g.run.is_some() && !paid_lily)
         || !g.rig.triggers.is_empty()
         || matches!(
             card(id).id.as_str(),
@@ -91,18 +108,25 @@ pub(super) fn installed(g: &mut Game, id: CardId) -> Result<(), &'static str> {
                 | "zenit_chip_jz_2mj"
                 | "basilar_synthgland_2kvj"
                 | "keiko"
+                | "muse"
+                | "read_write_share"
         )
     {
         return Err("Unsupported simultaneous Runner install effects");
     }
-    // Manual timing offers the entering card first, followed by listeners
-    // in rig order. No counters have appeared before that decision.
+    // Recurring credits arrive at placement, before the install window.
+    // Counters granted by the entering card's install ability are delayed
+    // until that ability resolves in the chosen order with other listeners.
     let i = g.rig.pieces.len() - 1;
     let incoming = &mut g.rig.pieces[i];
     let counters = InstallCounters {
         virus: incoming.virus.take(),
         power: incoming.power.take(),
-        credit: std::mem::take(&mut incoming.credit),
+        credit: if super::credits::recurring(&card(id).id).is_some() {
+            0
+        } else {
+            std::mem::take(&mut incoming.credit)
+        },
     };
     if counters.virus.is_some()
         || counters.power.is_some()
@@ -116,7 +140,9 @@ pub(super) fn installed(g: &mut Game, id: CardId) -> Result<(), &'static str> {
         g.rig.triggers.push(super::Trigger::Identity);
     }
     for (n, p) in g.rig.pieces.iter().enumerate() {
-        if environment && card(p.id).id == "environmental_testing" {
+        if environment && card(p.id).id == "environmental_testing"
+            || lily && card(p.id).id == "lilypad"
+        {
             g.rig.triggers.push(super::Trigger::Installed(n));
         }
     }
@@ -134,7 +160,9 @@ pub(super) fn resolve_install(
     counters: InstallCounters,
 ) -> Result<(), &'static str> {
     let p = &mut g.rig.pieces[i];
-    if card(p.id).id == "environmental_testing" {
+    if card(p.id).id == "lilypad" {
+        super::nested::lilypad(g, i);
+    } else if card(p.id).id == "environmental_testing" {
         let counter = p.power.get_or_insert(0);
         *counter += 1;
         if *counter >= 4 {
@@ -230,6 +258,30 @@ pub fn encounter_start(g: &Game, ice: CardId) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// A card in the play area is still being paid for until payment completes.
+pub fn played(g: &mut Game, id: CardId) -> Result<(), &'static str> {
+    let first = g.rig.first_event.replace(g.serial) != Some(g.serial);
+    let run = programs::matches(id, "run");
+    let first_run = run && g.rig.first_run_event.replace(g.serial) != Some(g.serial);
+    let mut triggers = 0;
+    for p in &mut g.rig.pieces {
+        match card(p.id).id.as_str() {
+            "touchstone" if first => {
+                p.credit += 1;
+                p.used = Some(g.serial);
+            }
+            "debbie_downtown_moreira" if run => p.credit += 1,
+            "swift" if first_run => g.clicks[RUNNER] += 1,
+            _ => continue,
+        }
+        triggers += 1;
+    }
+    if triggers > 1 {
+        return Err("Unsupported simultaneous played-event triggers");
+    }
+    Ok(())
+}
+
 pub fn before_action(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if g.phase == Phase::Access
         && a.access == Some("ability")
@@ -241,46 +293,25 @@ pub fn before_action(g: &mut Game, a: Action) -> Result<(), &'static str> {
     {
         return Err("Unsupported Runner hosting during access");
     }
-    if a.kind == "play"
-        && g.side == Side::Runner
-        && a.id
-            .is_some_and(|id| card(id).kind == Kind::Event && programs::matches(id, "run"))
-    {
-        let swift = g.rig.first_run_event.replace(g.serial) != Some(g.serial)
-            && g.rig.pieces.iter().any(|p| card(p.id).id == "swift");
-        for p in &mut g.rig.pieces {
-            if card(p.id).id == "debbie_downtown_moreira" {
-                if swift {
-                    return Err("Unsupported simultaneous Debbie and Swift run-event triggers");
-                }
-                p.credit += 1;
-            }
-        }
-        if swift {
-            g.clicks[RUNNER] += 1;
-        }
-    }
     if a.kind == "score" || a.access == Some("steal") {
         for p in &g.rig.pieces {
             match card(p.id).id.as_str() {
                 "hermes"
-                    if g.servers
-                        .iter()
-                        .any(|s| s.ice.iter().chain(&s.root).any(|q| !q.rezzed)) =>
+                    if a.kind == "score"
+                        && g.servers
+                            .iter()
+                            .any(|s| s.ice.iter().chain(&s.root).any(|q| !q.rezzed)) =>
                 {
                     return Err("Unsupported Hermes return to HQ");
                 }
-                "pantograph" => return Err("Unsupported Pantograph install on score or steal"),
+                "pantograph" if a.kind == "score" => {
+                    return Err("Unsupported Pantograph install on score");
+                }
                 "marrow" if a.kind == "score" => {
                     return Err("Unsupported Marrow sabotage on score");
                 }
                 "daeg_first_net_cat" if g.rig.pieces.iter().any(|p| p.power.unwrap_or(0) > 0) => {
                     return Err("Unsupported Daeg charge on score or steal");
-                }
-                "mystic_maemi" | "paladin_poemu" | "trickster_taka"
-                    if a.access == Some("steal") =>
-                {
-                    return Err("Unsupported companion credits from agenda theft");
                 }
                 _ => {}
             }

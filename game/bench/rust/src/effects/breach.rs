@@ -67,6 +67,7 @@ pub(crate) fn begin(g: &mut Game) -> Result<(), &'static str> {
 
 fn next(g: &mut Game, mut selected: Option<Source>) -> Result<(), &'static str> {
     g.phase = Phase::Effect;
+    let extra = crate::rig::credits::installed(g, crate::rig::credits::Purpose::Ability);
     let q = &mut g.effect.breach;
     loop {
         let source = if let Some(s) = selected.take() {
@@ -87,7 +88,7 @@ fn next(g: &mut Game, mut selected: Option<Source>) -> Result<(), &'static str> 
             if g.rig.pieces[i].cupellation.is_none() {
                 continue;
             }
-            if g.run.as_ref().unwrap().credits > 0 {
+            if g.run.as_ref().unwrap().credits > 0 || extra > 0 {
                 return Err("Unsupported Cupellation breach run credit payment");
             }
             if g.credits[1] == 0 {

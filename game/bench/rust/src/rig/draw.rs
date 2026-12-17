@@ -82,6 +82,7 @@ pub(crate) fn turn_end(g: &mut Game) -> Result<(), &'static str> {
             match card(p.id).id.as_str() {
                 "bling" => {}
                 "amanuensis" if g.tags > 0 => {}
+                _ if p.credit >= 3 && super::companions::loads(p.id) => {}
                 _ => continue,
             }
             g.rig.triggers.push(super::Trigger::Installed(i));

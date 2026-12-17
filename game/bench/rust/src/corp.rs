@@ -5,6 +5,8 @@ use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
 use crate::servers::{Installed, Site, roots};
 
+pub(crate) mod agendas;
+
 pub fn hand_limit(g: &Game) -> usize {
     5 + usize::from(card(g.identities[0]).id == "haas_bioroid_precision_design")
         + 2 * g.scored[0]
@@ -112,17 +114,8 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             }
         }
     }
-    if g.phase == Phase::Action && g.tags > 0 && g.clicks[0] > 0 {
-        for (i, &id) in g.scored[1].iter().enumerate() {
-            if card(id).id == "oracle_thinktank" {
-                out.push(Action {
-                    kind: "ability",
-                    id: Some(id),
-                    runner_score: Some(i),
-                    ..Action::default()
-                });
-            }
-        }
+    if g.phase == Phase::Action && g.clicks[0] > 0 {
+        agendas::abilities(g, out);
     }
     roots::paid_options(g, out);
 }
@@ -138,6 +131,8 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
         "azef_protocol" => return Err("Unsupported Azef scoring cost"),
         _ if win => false,
         "offworld_office"
+        | "next_big_thing"
+        | "longevity_serum"
         | "send_a_message"
         | "superconducting_hub"
         | "orbital_superiority"
@@ -163,8 +158,12 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
         {
             true
         }
-        "hybrid_release" | "regenesis" if !g.archives_public.contains(&false) => false,
-        "kimberlite_field" | "elivagar_bifurcation"
+        // Who has a trigger is public. Which cards in Archives can be
+        // installed is private, and only checked on resolution.
+        "hybrid_release" => g.archives_public.contains(&false),
+        "regenesis" if !g.archives_public.contains(&false) => false,
+        "elivagar_bifurcation" => agendas::derez_target(g),
+        "kimberlite_field"
             if !g
                 .servers
                 .iter()
@@ -214,7 +213,10 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
     if djupstad && (phat || effect || card(g.identities[0]).id == "haas_bioroid_precision_design") {
         return Err("Unsupported Djupstad score trigger ordering");
     }
-    if phat && (effect || card(g.identities[0]).id == "haas_bioroid_precision_design") {
+    if phat
+        && ((effect && c.id != "hybrid_release")
+            || card(g.identities[0]).id == "haas_bioroid_precision_design")
+    {
         return Err("Unsupported Phat score trigger ordering");
     }
     g.servers.remove_root(site, !win);
@@ -229,6 +231,9 @@ fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
         }
     }
     if phat {
+        if effect {
+            return agendas::order_phat(g, id);
+        }
         return roots::phat(g, None, 0);
     }
     if win {
@@ -247,14 +252,24 @@ pub(crate) fn resolve_scored(g: &mut Game, id: CardId, effect: bool) -> Result<(
     if effect {
         let c = card(id);
         match c.id.as_str() {
+            "next_big_thing" => agendas::charge(g, Side::Corp),
+            "longevity_serum" => agendas::serum(g, id),
+            "hybrid_release" => {
+                if agendas::hybrid_target(g) {
+                    offer_agenda(g, id);
+                }
+            }
             "offworld_office" => g.credits[0] += 7,
             "bellona" => g.credits[0] += 5,
             "greenmail" => g.credits[0] += 2,
             "artificial_cryptocrash" => g.credits[1] = (g.credits[1] - 7).max(0),
             "melies_city_luxury_line" => g.clicks[0] += 1,
             "witch_hunt" => {
-                g.bad_pub += 1;
+                use crate::identity::editorial::{Resume, gain};
                 g.servers.witch_turn = Some(g.serial);
+                if gain(g, Resume::Score(g.phase)) {
+                    return Ok(());
+                }
             }
             "luminal_transubstantiation" => {
                 g.clicks[0] += 3;
@@ -288,6 +303,7 @@ pub(crate) fn resolve_scored(g: &mut Game, id: CardId, effect: bool) -> Result<(
                 crate::encounter::damage(g, n)?;
             }
             "above_the_law"
+            | "elivagar_bifurcation"
             | "sds_drone_deployment"
             | "post_truth_dividend"
             | "superconducting_hub"
@@ -348,6 +364,9 @@ pub fn agenda_options(g: &Game, out: &mut Vec<Action>) {
         return;
     };
     let name = card(id).id.as_str();
+    if agendas::options(g, name, out) {
+        return;
+    }
     if name == "the_basalt_spire" {
         if g.run.as_ref().unwrap().recovering {
             for (i, &q) in g.discard[0].iter().enumerate() {
@@ -416,7 +435,9 @@ pub fn agenda_options(g: &Game, out: &mut Vec<Action>) {
 pub fn resolve_agenda(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let (id, resume) = g.servers.agenda.ok_or("No pending agenda")?;
     let name = card(id).id.as_str();
-    if name == "the_basalt_spire" {
+    if g.side == Side::Runner || agendas::handles(g, name) {
+        return agendas::resolve(g, a, id, resume);
+    } else if name == "the_basalt_spire" {
         let run = g.run.as_mut().ok_or("Missing Basalt Spire breach")?;
         if run.recovering {
             let i = a.archives.ok_or("Missing recovery target")?;
@@ -502,6 +523,9 @@ fn withdraw(g: &mut Game, site: Site) -> bool {
 }
 
 pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if a.id.is_some_and(|id| card(id).id == "next_big_thing") && a.kind == "ability" {
+        return agendas::activate(g, a);
+    }
     if let Some(i) = a.runner_score {
         let id = *g.scored[1].get(i).ok_or("Missing stolen agenda")?;
         if g.side != Side::Corp
@@ -518,6 +542,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
         g.tags -= 1;
         g.points[1] -= 1;
         g.scored[1].remove(i);
+        agendas::removed(g, Side::Runner, i);
         g.deal.corp.deck.insert(0, id);
         if let Some(samples) = &mut g.samples {
             samples.extend((2..=g.deal.corp.deck.len()).rev());
@@ -595,6 +620,112 @@ mod tests {
     fn play(g: &mut Game, kind: &str) {
         let a = menu(g).into_iter().find(|a| a.kind == kind).unwrap();
         g.apply(a).unwrap();
+    }
+
+    #[test]
+    fn next_big_thing_spends_only_the_selected_copy_and_rebases_after_recovery() {
+        let mut g = roots(&["next_big_thing"]);
+        let agenda = id("next_big_thing").unwrap();
+        g.servers.sites[3].root[0].advancement = 5;
+        play(&mut g, "score");
+        g.scored[1].push(id("oracle_thinktank").unwrap());
+        g.scored[1].push(agenda);
+        agendas::charge(&mut g, Side::Runner);
+        g.tags = 1;
+        g.points[1] = 4;
+        g.clicks[0] = 3;
+        g.phase = Phase::Action;
+        let uses = |g: &Game| {
+            menu(g)
+                .into_iter()
+                .filter(|a| a.kind == "ability")
+                .collect::<Vec<_>>()
+        };
+        let offers = uses(&g);
+        assert_eq!(offers.len(), 3);
+        assert_eq!(offers[0].corp_score, Some(0));
+        assert_eq!(offers[1].runner_score, Some(0));
+        assert_eq!(offers[2].runner_score, Some(1));
+        g.apply(offers[1]).unwrap();
+        g.phase = Phase::Action;
+        let rebased = uses(&g);
+        assert_eq!(rebased[1].runner_score, Some(0));
+        g.apply(rebased[1]).unwrap();
+        assert_eq!(g.clicks[0], 1);
+        assert_eq!(g.phase, Phase::Agenda);
+        assert_eq!(agendas::focus(&g)["counters"]["agenda"], 0);
+        let hand = g.deal.corp.hand.clone();
+        assert_eq!(hand.len(), 4);
+        let cards = menu(&g);
+        g.apply(cards[2]).unwrap();
+        assert!(!menu(&g).contains(&cards[2]));
+        g.apply(cards[0]).unwrap();
+        g.apply(*menu(&g).last().unwrap()).unwrap();
+        assert_eq!(g.deal.corp.hand, [hand[1], hand[3]]);
+        assert_eq!(g.phase, Phase::Response);
+        g.phase = Phase::Action;
+        assert_eq!(uses(&g), [offers[0]]);
+    }
+
+    #[test]
+    fn longevity_recycles_at_most_three_and_preserves_visibility_of_unselected_archives() {
+        let mut g = roots(&["longevity_serum"]);
+        g.servers.sites[3].root[0].advancement = 3;
+        let op = id("hedge_fund").unwrap();
+        let ice = id("palisade").unwrap();
+        g.archive(ice, true);
+        g.archive(op, false);
+        g.deal.corp.hand = vec![op, ice, op];
+        play(&mut g, "score");
+        let hand = menu(&g);
+        g.apply(hand[1]).unwrap();
+        g.apply(hand[0]).unwrap();
+        g.apply(*hand.last().unwrap()).unwrap();
+        assert_eq!(g.deal.corp.hand, [op]);
+        assert_eq!(g.discard[0], [ice, op, ice, op]);
+        let archives = menu(&g);
+        for i in [3, 1, 2] {
+            g.apply(archives[i]).unwrap();
+        }
+        assert_eq!(g.phase, Phase::Response);
+        assert_eq!(g.discard[0], [ice]);
+        assert_eq!(g.archives_public, [true]);
+    }
+
+    #[test]
+    fn hybrid_and_phat_can_resolve_in_either_order_with_one_free_install() {
+        for phat_first in [false, true] {
+            let mut g = roots(&["hybrid_release", "phat_gioan_baotixita"]);
+            g.servers.sites[3].root[0].advancement = 2;
+            g.servers.sites[4].root[0].rezzed = true;
+            let target = id("moon_pool").unwrap();
+            g.archive(id("hedge_fund").unwrap(), false);
+            g.archive(target, true);
+            g.archive(target, false);
+            let clicks = g.clicks[0];
+            let grip = g.deal.runner.hand.len();
+            play(&mut g, "score");
+            let order = menu(&g);
+            assert_eq!(order.len(), 2);
+            assert_eq!(order[0].corp_score, Some(0));
+            assert_eq!(order[1].site, Some(("remote2", false, 0)));
+            g.apply(order[usize::from(phat_first)]).unwrap();
+            assert_eq!(g.deal.runner.hand.len(), grip - usize::from(phat_first));
+            let candidates = menu(&g);
+            assert_eq!(candidates.len(), 2);
+            assert_eq!(candidates[0].archives, Some(2));
+            g.apply(candidates[0]).unwrap();
+            let destination = menu(&g)
+                .into_iter()
+                .find(|a| a.server == Some("new"))
+                .unwrap();
+            g.apply(destination).unwrap();
+            assert_eq!(g.servers.get(("remote3", false, 0)).unwrap().id, target);
+            assert_eq!(g.archives_public, [false, true]);
+            assert_eq!(g.clicks[0], clicks);
+            assert_eq!(g.phase, Phase::Response);
+            assert_eq!(g.deal.runner.hand.len(), grip - 1);
+        }
     }
 
     #[test]

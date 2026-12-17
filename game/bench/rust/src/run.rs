@@ -12,7 +12,12 @@ pub struct Run {
     pub position: usize,
     // Supported runs move inward only and cannot pass the same ice twice.
     pub(crate) passed_ice: usize,
+    // The public run balance includes event credits. Track the temporary
+    // bad-publicity portion separately for manual allocation.
     pub credits: i16,
+    pub(crate) publicity: i16,
+    pub(crate) successful: bool,
+    pub(crate) ended: bool,
     // Overclock remains in play during run-end reactions. Its last printed
     // counter stays visible after the credits cease to be spendable.
     pub(crate) expired_event_credits: Option<i16>,
@@ -27,7 +32,7 @@ pub struct Run {
     pub(crate) other_root: Option<&'static str>,
     // A trashed Mahkota keeps modifying trash costs at its server during this run.
     removed_grid: Option<&'static str>,
-    roots: Vec<usize>,
+    pub(crate) roots: Vec<usize>,
     pub(crate) central: usize,
     pub(crate) broke: bool,
     hidden: Vec<usize>,
@@ -46,6 +51,9 @@ pub struct Run {
 }
 
 impl Run {
+    pub(crate) fn event_balance(&self) -> i16 {
+        self.credits - self.publicity
+    }
     pub(crate) fn strength_bonus(&self, instance: u32) -> i16 {
         self.boosted_ice.iter().filter(|&&x| x == instance).count() as i16
     }
@@ -55,6 +63,11 @@ impl Run {
     }
     pub fn seen_hq(&self, i: usize) -> bool {
         !self.hidden.contains(&i)
+    }
+    pub(crate) fn add_hidden_hq(&mut self, added: std::ops::Range<usize>) {
+        if self.server == "hq" {
+            self.hidden.extend(added);
+        }
     }
     pub fn focused(&self, g: &Game) -> Option<CardId> {
         let i = self.slot?;
@@ -110,9 +123,6 @@ pub(super) fn accepted_toll(g: &mut Game, server: &'static str) -> Result<(), &'
         Some("concerto") => g.effect.credits,
         _ => 0,
     };
-    if credits > 0 && g.bad_pub > 0 {
-        return Err("Unsupported combined event and bad publicity payment");
-    }
     if g.resolving.is_none() {
         g.clicks[1] -= 1;
     }
@@ -126,6 +136,7 @@ pub(super) fn accepted_toll(g: &mut Game, server: &'static str) -> Result<(), &'
         server,
         position,
         credits: credits + i16::from(g.bad_pub),
+        publicity: i16::from(g.bad_pub),
         ..Run::default()
     });
     g.phase = Phase::Initiation;
@@ -134,13 +145,17 @@ pub(super) fn accepted_toll(g: &mut Game, server: &'static str) -> Result<(), &'
 }
 
 pub(crate) fn finish(g: &mut Game) {
+    crate::encounter::complete_fire(g);
     if let Some(r) = &mut g.run {
         if g.resolving
             .is_some_and(|id| matches!(card(id).id.as_str(), "overclock" | "concerto"))
         {
-            r.expired_event_credits.get_or_insert(r.credits);
+            let balance = r.event_balance();
+            r.expired_event_credits.get_or_insert(balance);
         }
         r.credits = 0;
+        r.publicity = 0;
+        r.ended = true;
     }
     if crate::rig::run_end(g) {
         return;
@@ -282,6 +297,7 @@ pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
         n += 1
     }
     g.run.as_mut().unwrap().central = n;
+    g.run.as_mut().unwrap().successful = true;
     g.success = true;
     crate::identity::success(g, server);
     crate::rig::success(g, server)?;
@@ -406,6 +422,13 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
     };
     match g.phase {
         Phase::Toll => {
+            if g.rig.funding.is_some() {
+                out.extend(crate::rig::credits::choices(g).map(|n| Action {
+                    contribution: Some(n),
+                    ..choice
+                }));
+                return;
+            }
             let choice = Action {
                 purpose: Some("mode"),
                 ..choice
@@ -421,7 +444,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                     ..choice
                 });
             }
-            if g.credits[1] + r.credits >= 5 {
+            if crate::rig::credits::money(g, crate::rig::credits::Purpose::Other) >= 5 {
                 out.push(Action {
                     mode: Some("pay"),
                     credit_cost: Some(5),
@@ -432,19 +455,11 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
         Phase::ApproachIce | Phase::Inward => crate::approach::options(g, out),
         Phase::AccessChoice => breach_cards::options(g, out),
         Phase::Funding => {
-            let p = card(r.focused(g).unwrap());
-            let cost = if p.kind == Kind::Agenda {
-                breach_cards::steal_fee(g, p)
-            } else {
-                trash_cost(g, r, p).unwrap()
-            };
-            let source = r.credits
-                + if p.kind == Kind::Agenda {
-                    0
-                } else {
-                    crate::rig::credits::available(g, "azimat")
-                };
-            for n in ((cost - g.credits[1]).max(0)..=cost.min(source)).rev() {
+            if !g.rig.spend_order.is_empty() {
+                out.extend(crate::rig::credits::triggers(g));
+                return;
+            }
+            for n in crate::rig::credits::choices(g) {
                 out.push(Action {
                     contribution: Some(n),
                     ..choice
@@ -493,8 +508,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                 if !r.access_lock
                     && (r.root || r.server != "archives")
                     && let Some(price) = trash_cost(g, r, p)
-                    && g.credits[1] + r.credits + crate::rig::credits::available(g, "azimat")
-                        >= price
+                    && crate::rig::credits::money(g, crate::rig::credits::Purpose::Trash) >= price
                 {
                     out.push(Action {
                         access: Some("trash"),
@@ -562,50 +576,30 @@ fn remove_accessed(g: &mut Game, terminal: bool) -> Result<CardId, &'static str>
     Ok(id)
 }
 
-// An Overclock split is a separate, visible decision before moving the card.
-fn payment(g: &mut Game, cost: i16, contribution: Option<i16>) -> Result<bool, &'static str> {
-    if cost > 0
-        && g.run
-            .as_ref()
-            .and_then(|r| r.focused(g))
-            .is_some_and(|id| card(id).kind != Kind::Agenda)
-        && let Some(i) = crate::rig::credits::single(g, "azimat")?
-    {
-        let upper = g.rig.pieces[i].credit.min(cost);
-        let lower = (cost - g.credits[1]).max(0);
-        if lower < upper && contribution.is_none() {
-            g.phase = Phase::Funding;
-            return Ok(false);
+fn payment(g: &mut Game, cost: i16, action: Action) -> Result<bool, &'static str> {
+    use crate::rig::credits::{self, Purpose};
+    let id = g
+        .run
+        .as_ref()
+        .unwrap()
+        .focused(g)
+        .ok_or("Missing accessed card")?;
+    let purpose = if card(id).kind == Kind::Agenda {
+        Purpose::Other
+    } else {
+        Purpose::Trash
+    };
+    if !g.rig.spend_order.is_empty() {
+        if !credits::triggers(g).any(|a| a.rig == action.rig && a.trigger == action.trigger) {
+            return Err("Invalid ordered access payment");
         }
-        let n = contribution.unwrap_or(upper);
-        if !(lower..=upper).contains(&n) {
-            return Err("Invalid Azimat contribution");
-        }
-        crate::rig::credits::spend(g, i, n);
-        g.credits[1] -= cost - n;
+        return credits::ordered(g, action.rig.ok_or("Missing spend source")?);
+    }
+    if credits::pay(g, purpose, cost, action.contribution)? && g.rig.spend_order.is_empty() {
         return Ok(true);
     }
-    let r = g.run.as_mut().unwrap();
-    if cost > g.credits[1] + r.credits {
-        return Err("Cannot afford access cost");
-    }
-    if cost > 0 && r.credits > 0 && g.credits[1] > 0 && contribution.is_none() {
-        if !g
-            .resolving
-            .is_some_and(|id| matches!(card(id).id.as_str(), "overclock" | "concerto"))
-        {
-            return Err("Unsupported bad publicity access funding split");
-        }
-        g.phase = Phase::Funding;
-        return Ok(false);
-    }
-    let n = contribution.unwrap_or(cost.min(r.credits));
-    if !(0..=cost.min(r.credits)).contains(&n) || cost - n > g.credits[1] {
-        return Err("Invalid access payment");
-    }
-    g.credits[1] -= cost - n;
-    r.credits -= n;
-    Ok(true)
+    g.phase = Phase::Funding;
+    Ok(false)
 }
 
 fn access(g: &mut Game, action: Action) -> Result<(), &'static str> {
@@ -628,7 +622,10 @@ fn access(g: &mut Game, action: Action) -> Result<(), &'static str> {
         {
             return Err("Invalid Cupellation host");
         }
-        if r.credits > 0 || r.root {
+        if r.credits > 0
+            || r.root
+            || crate::rig::credits::installed(g, crate::rig::credits::Purpose::Ability) > 0
+        {
             return Err("Unsupported Cupellation funding or installed card host");
         }
         if g.credits[1] < 1 {
@@ -663,7 +660,7 @@ fn access(g: &mut Game, action: Action) -> Result<(), &'static str> {
         }
         Some("steal") if p.kind == Kind::Agenda && r.other_root.is_none() => {
             let fee = breach_cards::steal_fee(g, p);
-            if fee > 0 && !payment(g, fee, action.contribution)? {
+            if fee > 0 && !payment(g, fee, action)? {
                 return Ok(());
             }
             match p.id.as_str() {
@@ -710,7 +707,7 @@ fn access(g: &mut Game, action: Action) -> Result<(), &'static str> {
             }
             if let Some(k) = tool {
                 crate::rig::trash_source(g, k);
-            } else if !payment(g, trash_cost(g, r, p).unwrap(), action.contribution)? {
+            } else if !payment(g, trash_cost(g, r, p).unwrap(), action)? {
                 return Ok(());
             }
             remove_accessed(g, false)?;
@@ -742,6 +739,17 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     match (g.phase, a.kind) {
         (Phase::AccessChoice, _) => return breach_cards::resolve(g, a),
         (Phase::Toll, "choice") => {
+            if g.rig.funding.is_some() {
+                if !crate::rig::credits::pay(
+                    g,
+                    crate::rig::credits::Purpose::Other,
+                    5,
+                    a.contribution,
+                )? {
+                    return Ok(());
+                }
+                return breach(g);
+            }
             match a.mode {
                 Some("end") => {
                     finish(g);
@@ -749,13 +757,9 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 }
                 Some("click") => g.clicks[1] -= 2,
                 Some("pay") => {
-                    let run = g.run.as_mut().unwrap();
-                    if run.credits > 0 && g.credits[1] > 0 {
-                        return Err("Unsupported split toll payment");
+                    if !crate::rig::credits::pay(g, crate::rig::credits::Purpose::Other, 5, None)? {
+                        return Ok(());
                     }
-                    let from_run = run.credits.min(5);
-                    run.credits -= from_run;
-                    g.credits[1] -= 5 - from_run;
                 }
                 _ => return Err("Invalid toll choice"),
             }

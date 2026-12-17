@@ -56,11 +56,12 @@ fn ask_corp(g: &mut Game) {
 }
 
 fn tags(g: &mut Game, n: u8) -> Result<(), &'static str> {
-    if card(g.identities[0]).id == "nbn_reality_plus" {
-        return Err("Unsupported Reality Plus access trigger");
-    }
     crate::identity::check_tag_install(g)?;
     g.tags += n;
+    if card(g.identities[0]).id == "nbn_reality_plus" && g.identity.corp_used != Some(g.serial) {
+        g.identity.access_reality = true;
+        crate::identity::ask_reality(g);
+    }
     Ok(())
 }
 
@@ -92,7 +93,7 @@ pub(super) fn extra_cost(g: &Game, p: &Card) -> bool {
 
 pub(super) fn agenda_options(g: &Game, p: &Card, out: &mut Vec<Action>) {
     let fee = steal_fee(g, p);
-    let allowed = g.credits[1] + g.run.as_ref().unwrap().credits >= fee
+    let allowed = crate::rig::credits::money(g, crate::rig::credits::Purpose::Other) >= fee
         && match p.id.as_str() {
             "melies_city_luxury_line" => g.clicks[1] > 0,
             "sds_drone_deployment" => g.rig.has_kind(Kind::Program),
@@ -135,7 +136,10 @@ pub(super) fn steal(g: &mut Game, id: CardId) -> Result<(), &'static str> {
         g.reason = Some("points");
         return Ok(());
     }
-    if crate::identity::tao::offer(g, Some(id)) {
+    if crate::rig::companions::steal(g, id)?
+        || crate::corp::agendas::runner_offer(g, id)?
+        || crate::identity::tao::offer(g, Some(id))
+    {
         return Ok(());
     }
     corp_reactions(g, id)
@@ -180,8 +184,24 @@ fn steal_damage(g: &Game, id: CardId) -> usize {
 pub(crate) fn after_steal(g: &mut Game, id: CardId) -> Result<(), &'static str> {
     let c = card(id);
     let thule = match card(g.identities[0]).id.as_str() {
-        "poetri_luxury_brands_all_the_rage" => {
-            return Err("Unsupported Corp identity on steal");
+        "poetri_luxury_brands_all_the_rage" if !g.deal.corp.hand.is_empty() => {
+            if matches!(
+                c.id.as_str(),
+                "send_a_message"
+                    | "fujii_asset_retrieval"
+                    | "sting"
+                    | "tomorrows_headline"
+                    | "oracle_thinktank"
+                    | "witch_hunt"
+                    | "the_basalt_spire"
+                    | "next_big_thing"
+            ) {
+                return Err("Unsupported simultaneous Poetri steal triggers");
+            }
+            if crate::corp::agendas::poetri(g, id) {
+                return Ok(());
+            }
+            false
         }
         "thule_subsea_safety_below" => true,
         _ => false,
@@ -196,15 +216,21 @@ pub(crate) fn after_steal(g: &mut Game, id: CardId) -> Result<(), &'static str> 
                 | "oracle_thinktank"
                 | "witch_hunt"
                 | "the_basalt_spire"
+                | "next_big_thing"
         )
     {
         return Err("Unsupported Thule steal ordering");
     }
     match c.id.as_str() {
         "next_big_thing" => {
-            return Err("Unsupported stolen agenda effect");
+            crate::corp::agendas::charge(g, Side::Runner);
         }
-        "witch_hunt" => g.bad_pub += 1,
+        "witch_hunt" => {
+            use crate::identity::editorial::{Resume, gain};
+            if gain(g, Resume::Steal(id)) {
+                return Ok(());
+            }
+        }
         "tomorrows_headline" | "oracle_thinktank" => {
             if crate::identity::take_tag(g)? {
                 g.servers.agenda_turn = Some(g.serial);
@@ -321,7 +347,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         "behold" | "byte" if yes => {
             g.credits[0] -= 4;
             tags(g, if name == "behold" { 2 } else { 1 })?;
-            if name == "byte" {
+            if name == "byte" && !g.identity.access_reality {
                 crate::encounter::damage(g, 3)?;
             }
         }
@@ -413,6 +439,67 @@ mod tests {
 
     fn choose(g: &mut Game, index: usize) {
         g.apply(menu(g)[index]).unwrap();
+    }
+
+    #[test]
+    fn reality_plus_draw_resumes_behold_without_exposing_the_new_hq_cards() {
+        let mut g = test_game(Side::Runner, &["sure_gamble"], 2, 5);
+        g.identities[0] = id("nbn_reality_plus").unwrap();
+        let asset = id("behold").unwrap();
+        g.deal.corp.hand = vec![asset];
+        g.credits[0] = 4;
+        g.run = Some(Run {
+            server: "hq",
+            central: 1,
+            ..Run::default()
+        });
+        begin_access(&mut g).unwrap();
+        choose(&mut g, 0);
+        assert_eq!((g.phase, g.side, g.tags), (Phase::Identity, Side::Corp, 2));
+        assert_eq!(g.credits[0], 0);
+        let reward = menu(&g)
+            .into_iter()
+            .find(|a| a.mode == Some("draw"))
+            .unwrap();
+        g.apply(reward).unwrap();
+        assert_eq!((g.phase, g.side), (Phase::Access, Side::Runner));
+        assert_eq!(
+            g.visible_hand(Side::Corp).collect::<Vec<_>>(),
+            [Some(asset), None, None]
+        );
+        assert_eq!(g.run.as_ref().unwrap().focused(&g), Some(asset));
+        choose(&mut g, 0);
+        assert!(g.run.is_none());
+    }
+
+    #[test]
+    fn pantograph_installs_before_stolen_agenda_damage_without_an_extra_click() {
+        let mut g = test_game(
+            Side::Runner,
+            &[
+                "pantograph",
+                "stoneship_chart_room",
+                "sure_gamble",
+                "overclock",
+            ],
+            3,
+            5,
+        );
+        let install = menu(&g).into_iter().find(|a| a.hand == Some(0)).unwrap();
+        g.apply(install).unwrap();
+        let balance = g.credits[1];
+        begin(&mut g, &["fujii_asset_retrieval"]);
+        choose(&mut g, 0);
+        assert_eq!((g.phase, g.side), (Phase::Agenda, Side::Runner));
+        assert_eq!(g.credits[1], balance + 1);
+        assert_eq!(g.hand(Side::Runner).len(), 3);
+        assert_eq!(menu(&g)[0].id, Some(id("stoneship_chart_room").unwrap()));
+        choose(&mut g, 0);
+        assert_eq!(g.rig.pieces.len(), 2);
+        assert_eq!(g.clicks[1], 2);
+        assert_eq!(g.hand(Side::Runner).len(), 0);
+        assert!(g.run.is_none());
+        assert_eq!(g.winner, None);
     }
 
     #[test]

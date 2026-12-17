@@ -93,7 +93,13 @@ pub(crate) fn purge(g: &mut Game) {
 /// Returning a program to grip does not satisfy Simulchip's trash condition.
 pub(crate) fn return_to_grip(g: &mut Game, i: usize) -> Result<(), &'static str> {
     let p = &g.rig.pieces[i];
-    if p.host.is_some() || p.cupellation.is_some() || card(p.id).id == "madani" {
+    if p.host.is_some()
+        || p.cupellation.is_some()
+        || card(p.id).id == "madani"
+        || g.rig.nested.parent(i).is_some()
+        || g.rig.nested.child(i).is_some()
+        || !g.rig.nested.held(i).is_empty()
+    {
         return Err("Unsupported hosted cards on F2P return");
     }
     let old = g.rig.trashed_program;
@@ -146,8 +152,15 @@ fn modifier(g: &Game, site: Site) -> i16 {
 /// Reconstruct the public path, preserving relative installation order
 /// independently on each host and among unhosted rig pieces.
 pub(crate) fn path(g: &Game, i: usize) -> String {
+    if let Some(host) = g.rig.nested.parent(i) {
+        return format!("{}.hosted.0", path(g, host));
+    }
     let host = g.rig.pieces[i].host;
-    let k = g.rig.pieces[..i].iter().filter(|p| p.host == host).count();
+    let k = g.rig.pieces[..i]
+        .iter()
+        .enumerate()
+        .filter(|(j, p)| p.host == host && g.rig.nested.parent(*j).is_none())
+        .count();
     if let Some((server, _, n)) = host {
         format!("{server}.ice.{n}.hosted.{k}")
     } else {
@@ -156,7 +169,9 @@ pub(crate) fn path(g: &Game, i: usize) -> String {
 }
 
 pub(crate) fn projection(g: &Game, servers: &mut Value, rig: &mut Value) {
+    g.rig.nested.project_muse(rig, g.rig.program_id());
     if g.rig.pending_host().is_none() && !g.rig.pieces.iter().any(|p| p.host.is_some()) {
+        rig.as_array_mut().unwrap().retain(|row| !row.is_null());
         return;
     }
     for (s, server) in g.servers.iter().enumerate() {

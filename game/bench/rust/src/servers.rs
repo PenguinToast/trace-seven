@@ -20,6 +20,7 @@ pub(crate) struct ExtraCounters {
     pub(crate) virus: Option<u8>,
     pub(crate) spent_power: bool,
     pub(crate) spent_advancement: bool,
+    pub(crate) shackleton: Option<u32>,
 }
 
 #[derive(Debug, Clone)]
@@ -96,7 +97,7 @@ impl Installed {
             let n = if c.id == "envelopment" && self.rezzed {
                 self.power + 1
             } else {
-                c.printed_rows
+                c.printed.rows
             };
             face["subs"] = json!(vec![[0, 0]; usize::from(n)]);
         }
@@ -320,7 +321,8 @@ impl Servers {
                 let row = |cards: &[Installed]| -> Value {
                     cards
                         .iter()
-                        .map(|p| {
+                        .enumerate()
+                        .map(|(k, p)| {
                             let mut face = p.projection(i >= 3, viewer);
                             if !p.rezzed && viewer == Some(Side::Runner) {
                                 return face;
@@ -333,6 +335,11 @@ impl Servers {
                                 face["subs"] = json!(vec![[0, 0]; 3]);
                             }
                             let bonus = match c.id.as_str() {
+                                _ if c.kind == Kind::Ice
+                                    && crate::rig::hosts::attached(g, (s.id, true, k), "hush") =>
+                                {
+                                    0
+                                }
                                 "bathynomus" if s.id == "archives" => 3,
                                 "boto" if g.points[0].max(g.points[1]) >= 4 => 2,
                                 "capacitor" if g.tags > 0 => 2,
@@ -585,7 +592,14 @@ fn install_from_pile(g: &mut Game, a: Action, teia: bool) -> Result<(), &'static
         (None, Some(i), None) if g.phase == Phase::Identity && i < 3 => {
             (Origin::Rd(i), g.deal.corp.deck.get(i).copied())
         }
-        (None, None, Some(i)) if subroutine || reanimation => {
+        (None, None, Some(i))
+            if subroutine
+                || reanimation
+                || (g.phase == Phase::Effect
+                    && g.servers
+                        .agenda_id()
+                        .is_some_and(|id| card(id).id == "hybrid_release")) =>
+        {
             (Origin::Archives(i), g.discard[0].get(i).copied())
         }
         (None, None, None) if held.is_some() && g.phase == Phase::Identity => {
