@@ -2,9 +2,11 @@
 import argparse
 from collections import Counter
 import hashlib
+import io
 import json
 import math
 from pathlib import Path
+import re
 import subprocess
 import sys
 import time
@@ -15,7 +17,7 @@ from controls import runtime_identity
 from hazard import MODES
 from panel import digest
 from model import Policy, load, save, schema
-from train import fraction, reference_hash
+from train import fraction, reference_hash, rollout_jobs
 
 HERE = Path(__file__).resolve().parent
 LANES = ('scratch', 'imitation')
@@ -29,14 +31,27 @@ def sources():
     return fingerprint.hexdigest()
 
 
+def expected_past(start, block, at=0, archive_lag=0):
+    """Even blocks use the usual lag. Odd blocks count from the fork point."""
+    if archive_lag:
+        if (type(archive_lag) is not int or archive_lag <= block or archive_lag % block
+                or at < archive_lag or at % block):
+            raise ValueError('Use a fork with a trained archive at a whole lag longer than one block')
+        if start >= at and (start - at) // block % 2:
+            return start - archive_lag
+    return max(0, start - block)
+
+
 def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
              scratch_hazard='none', imitation_hazard='none', scratch_gae=.8, imitation_gae=.8,
              scratch_milestones='none', imitation_milestones='none', scratch_routes=False, imitation_routes=False,
              scratch_ice=0., imitation_ice=0., scratch_pump_gae=False, imitation_pump_gae=False,
-             scratch_main_credit=None, imitation_main_credit=None):
+             scratch_main_credit=None, imitation_main_credit=None, *, at=0, archive_lag=0):
     """Freeze the curriculum and opponent before observing any game results."""
     if total % block:
         raise ValueError('Use complete training blocks')
+    if archive_lag and total < at + 2 * block:
+        raise ValueError('Schedule at least one recent and one archived block')
     if not math.isfinite(imitation_lr_scale) or imitation_lr_scale <= 0:
         raise ValueError('Use a finite positive imitation learning rate scale')
     if not math.isfinite(scratch_style) or scratch_style < 0:
@@ -76,7 +91,8 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
             rate = .00012 if lane == 'scratch' else .000008 * imitation_lr_scale
             step = dict(lane=lane, start=start, end=end,
                         curriculum=.5 if start < 4096 else .2 if start < 16384 else .1,
-                        past=max(0, start - block), lr=rate * (1 + start / 16384) ** -.5,
+                        past=expected_past(start, block, at, archive_lag),
+                        lr=rate * (1 + start / 16384) ** -.5,
                         evaluate=end == 4096 or end % 16384 == 0 or end == total)
             if scratch_style and lane == 'scratch' and step['past']:
                 step['past_style'] = scratch_style
@@ -183,6 +199,201 @@ def stats(lines, gae=None, pump_gae=False, main_credit=None):
                 **(dict(pump_advantage=pumps) if pumps else {}))
 
 
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def window(experiment, lane, end, count):
+    fixed = experiment['fixed']
+    steps = [s for s in experiment['steps'] if s['lane'] == lane]
+    if lane not in LANES or fixed.get('lane', lane) != lane or not steps or count < 1:
+        raise ValueError('Expected a single available lane and a positive checkpoint count')
+    anchor = fixed.get('anchor', {})
+    origin = anchor.get('games', 0)
+    hashes = [fixed['source'], fixed['imitation'], fixed['rival']]
+    if anchor:
+        hashes.extend([anchor['source'], anchor['parent'], anchor['models'][lane], anchor['past'][lane]])
+    if not all(re.fullmatch('[0-9a-f]{64}', h) for h in hashes):
+        raise ValueError('Missing source or ancestry fingerprint')
+    # fixed.games is the rollout size. Infer the promotion interval from the plan.
+    block = steps[0]['end'] - steps[0]['start']
+    if (block < 1 or fixed['games'] < 1 or block % fixed['games'] or origin % block
+            or end % block or end - count * block < origin):
+        raise ValueError('Expected a complete window on scale block boundaries')
+    for i, s in enumerate(steps):
+        start = origin + i * block
+        if s['start'] != start or s['end'] != start + block or s['past'] != expected_past(
+                start, block, origin, fixed.get('archive_lag', 0)):
+            raise ValueError('Noncontiguous scale lane or incorrect lagged opponent')
+    stop = (end - origin) // block
+    if stop > len(steps):
+        raise ValueError('Endpoint outside experiment')
+    return steps[stop - count:stop]
+
+
+def assignments(fixed, step):
+    # Recreate only the public scale schedule. This never instantiates a game.
+    args = argparse.Namespace(start=step['start'], games=fixed['games'], seed=17, matched=True,
+                              deals=fixed['training'], curriculum=step['curriculum'],
+                              opponent='league' if step['past'] else 'self')
+    return [sha(json.dumps(rollout_jobs(args, i, None), sort_keys=True).encode())
+            for i in range((step['end'] - step['start']) // args.games)]
+
+
+def verified_block(path, fixed, step, previous):
+    """Validate a complete scale checkpoint, its sidecars and the actual optimizer history."""
+    import torch
+    metrics_bytes = path.with_suffix('.json').read_bytes()
+    metrics = json.loads(metrics_bytes)
+    name = metrics['log']
+    if not re.fullmatch(re.escape(path.stem) + r'\.[0-9]+\.log', name):
+        raise ValueError(f'Unexpected log name for {path}')
+    log = path.with_name(name).read_bytes()
+    lines = log.decode().splitlines()
+    summary = stats(lines, step.get('gae', .8), step.get('pump_gae', False), step.get('main_credit'))
+    block = step['end'] - step['start']
+    if (any(metrics.get(k) != v for k, v in {**step, **summary}.items())
+            or summary['scheduled'] != block or not 0 <= summary['incomplete'] <= .005 * block
+            or assignments(fixed, step) != summary['assignments']):
+        raise ValueError(f'Unverified training metrics or assignments for {path}')
+    info = dict(checkpoint=path.name, games=step['end'], sha256=metrics['sha256'],
+                metrics_sha256=sha(metrics_bytes), log_sha256=sha(log))
+    if 'archive_lag' in fixed:
+        _, expected = archive_opponent(path.parent, fixed, step)
+        if metrics.get('past_sha256') != expected:
+            raise ValueError(f'Wrong frozen opponent for {path}')
+        info.update(past=step['past'], past_sha256=expected)
+    if fixed.get('ready_ms') is not None:
+        info['dispatch_sha256'] = digest(path.with_suffix('.dispatch.jsonl'))
+        if info['dispatch_sha256'] != metrics.get('dispatch_sha256'):
+            raise ValueError(f'Dispatch digest mismatch for {path}')
+    raw = path.read_bytes()
+    if sha(raw) != info['sha256']:
+        raise ValueError(f'Checkpoint digest mismatch for {path}')
+    state = torch.load(io.BytesIO(raw), map_location='cpu', weights_only=True)
+    metadata = state['metadata']
+    start = fixed.get('anchor', {}).get('games', 0)
+    progress = dict(initial=fixed['progress'], fade=start + fixed['fade'], start=start)
+    if (metadata.get('teacher_free') is not (step['lane'] == 'scratch')
+            or metadata.get('games') != step['end'] or not state.get('optimizer')
+            or 'average' in metadata or metadata.get('inference_only')
+            or metadata.get('progress_schedule') != progress or metadata.get('belief_mode') != 'shared'
+            or (step.get('past_style') and not metadata.get('used_past_style'))
+            or (step.get('past_ice_style') and not metadata.get('used_past_ice_style'))
+            or metadata.get('pump_gae', False) is not step.get('pump_gae', False)
+            or metadata.get('main_credit') != step.get('main_credit')):
+        raise ValueError(f'Unexpected learner ancestry for {path}')
+    records = [json.loads(line) for line in lines if line.startswith('{')]
+    prior = records[0]['prior_choices']
+    choices = sum(r['ppo']['choices'] for r in records if 'ppo' in r)
+    if ([r for r in records if 'teacher_free' in r] != [dict(metadata, games=step['start'])]
+            or choices <= 0 or state['step'] != prior + choices
+            or (previous is not None and prior != previous)):
+        raise ValueError(f'Inconsistent learner history for {path}')
+    info['step'] = state['step']
+    return state, info
+
+
+def archive_inputs(parent, fixed, steps, spec=None):
+    """Pin only scheduled, same-lane snapshots. The archive is never an evaluation field."""
+    parent = Path(parent).resolve()
+    manifest = parent / 'experiment.json'
+    origin_plan = json.loads(manifest.read_bytes())
+    origin, start = origin_plan['fixed'], fixed['anchor']
+    at, lag = start['games'], fixed['archive_lag']
+    if (digest(manifest) != start['parent'] or origin['source'] != start['source']
+            or any(origin[k] != fixed[k] for k in ('imitation', 'config'))
+            or origin['rival'] != start.get('parent_rival', fixed['rival'])
+            or (origin.get('lane') and origin['lane'] != fixed.get('lane'))):
+        raise ValueError('Archive must be part of the pinned parent study')
+    lanes = (fixed['lane'],) if fixed.get('lane') else LANES
+    if not steps or type(lag) is not int or lag <= 0:
+        raise ValueError('Missing archive schedule or invalid lag')
+    block = steps[0]['end'] - at
+    if block <= 0 or steps[-1]['end'] < at + 2 * block:
+        raise ValueError('Missing recent and historical blocks')
+    expected = [(lane, n, n + block, expected_past(n, block, at, lag))
+                for n in range(at, steps[-1]['end'], block) for lane in lanes]
+    if [(s['lane'], s['start'], s['end'], s['past']) for s in steps] != expected:
+        raise ValueError('Incorrect alternating archive schedule')
+    # Also verify the initial models and the ordinary lag used in block one.
+    ends = sorted({at, *(s['past'] for s in steps if s['past'] <= at)})
+    excluded = {fixed['imitation'], fixed['rival'], origin['rival'], origin.get('anchor', {}).get('parent_rival')}
+    pins, histories = {}, {}
+    net = None
+    for end in ends:
+        for lane in lanes:
+            file = parent / f'{lane}-{end:06d}.pt'
+            previous, = window(origin_plan, lane, end, 1)
+            if previous['start'] != end - block:
+                raise ValueError('Parent and archive block sizes differ')
+            prior = pins.get(f'{lane}-{end - block:06d}.pt', {}).get('step')
+            state, info = verified_block(file, origin, previous, prior)
+            if spec is None:
+                spec = state['schema']
+            if spec.get('version') != 2 or 'profile' in spec:
+                raise ValueError('Archive opponents require full v2 observations')
+            if net is None:
+                net = Policy(spec, **fixed['config'])
+            history = {k: v for k, v in state['metadata'].items() if k != 'games'}
+            if (state['schema'] != spec or state['catalog_hash'] != net.catalog_hash
+                    or state['config'] != fixed['config'] or info['sha256'] in excluded
+                    or histories.setdefault(lane, history) != history):
+                raise ValueError(f'Incompatible, repeated or reserved archive checkpoint {file}')
+            net.load_state_dict(state['model'], strict=True)
+            if end in (at, at - block):
+                kind = 'models' if end == at else 'past'
+                dispatch = start.get('dispatch', {}).get(kind, {}).get(lane)
+                if info['sha256'] != start[kind][lane] or dispatch != info.get('dispatch_sha256'):
+                    raise ValueError(f'Archive differs from anchor {file}')
+            excluded.add(info['sha256'])
+            pins[file.name] = info
+    return dict(directory=str(parent), inputs=pins, catalog_hash=net.catalog_hash,
+                schema_sha256=sha(json.dumps(spec, sort_keys=True).encode()))
+
+
+def validate_archive(plan, spec=None):
+    fixed = plan['fixed']
+    if 'archive' in fixed or 'archive_lag' in fixed:
+        pins = fixed.get('archive', {})
+        if ('archive_lag' not in fixed or not pins.get('directory')
+                or pins != archive_inputs(pins['directory'], fixed, plan['steps'], spec)):
+            raise ValueError('Archive provenance or checkpoint hashes changed')
+
+
+def archive_opponent(root, fixed, step):
+    """Resolve and recheck the actual frozen input at a training or reporting boundary."""
+    start, end = step['start'], step['past']
+    block, lane = step['end'] - start, step['lane']
+    anchor = fixed['anchor']
+    at = anchor['games']
+    if (end != expected_past(start, block, at, fixed['archive_lag'])
+            or start < at or (start - at) % block):
+        raise ValueError('Wrong archive opponent age')
+    name = f'{lane}-{end:06d}.pt'
+    if end <= at:
+        archive = fixed['archive']
+        file = Path(archive['directory']) / name
+        pin = archive['inputs'][name]
+        metrics = file.with_suffix('.json').read_bytes()
+        if (digest(file.parent / 'experiment.json') != anchor['parent']
+                or sha(metrics) != pin['metrics_sha256']
+                or digest(file.with_name(json.loads(metrics)['log'])) != pin['log_sha256']
+                or ('dispatch_sha256' in pin and digest(file.with_suffix('.dispatch.jsonl')) != pin['dispatch_sha256'])):
+            raise ValueError(f'Changed archive sidecar for {file}')
+    else:
+        file = root / name
+        pin = json.loads(file.with_suffix('.json').read_bytes())
+        if (pin['lane'] != lane or pin['start'] != end-block or pin['end'] != end
+                or pin['scheduled'] != block or not 0 <= pin['incomplete'] <= .005 * block
+                or (fixed.get('ready_ms') is not None
+                    and digest(file.with_suffix('.dispatch.jsonl')) != pin['dispatch_sha256'])):
+            raise ValueError(f'Invalid fork opponent {file}')
+    if digest(file) != pin['sha256'] or pin['sha256'] in (fixed['rival'], fixed['imitation']):
+        raise ValueError(f'Changed or reserved frozen opponent {file}')
+    return file, pin['sha256']
+
+
 def run(args):
     root = args.directory.resolve()
     if bool(args.from_run) != bool(args.at) or (args.from_run and args.from_run.resolve() == root):
@@ -194,6 +405,8 @@ def run(args):
         raise ValueError('--registration-prefix requires --binary')
     if args.new_rival and not args.from_run:
         raise ValueError('Use --new-rival only when branching from a parent study')
+    if args.archive_lag and not args.from_run:
+        raise ValueError('An archive comparison requires --from-run and --at')
     if args.initial_panels and (not args.at or args.initial_panels.resolve() == root):
         raise ValueError('Reuse initial panels only from a separate study at the same anchor')
     if args.at >= (args.until or args.total):
@@ -209,7 +422,8 @@ def run(args):
                     args.scratch_hazard, args.imitation_hazard, args.scratch_gae, args.imitation_gae,
                     args.scratch_milestones, args.imitation_milestones, args.scratch_routes, args.imitation_routes,
                     args.scratch_ice, args.imitation_ice, args.scratch_pump_gae, args.imitation_pump_gae,
-                    args.scratch_main_credit, args.imitation_main_credit)
+                    args.scratch_main_credit, args.imitation_main_credit,
+                    at=args.at, archive_lag=args.archive_lag)
     steps = [s for s in plan if s['start'] >= args.at]
     if args.scratch_style and not any('past_style' in step for step in steps):
         raise ValueError('Schedule at least one block against a frozen Scratch opponent')
@@ -262,6 +476,9 @@ def run(args):
             fixed[key] = getattr(args, key)
     if args.from_run:
         fixed['anchor'] = anchor(args.from_run, args.at, args.block, fixed, spec, new_rival=args.new_rival)
+    if args.archive_lag:
+        fixed['archive_lag'] = args.archive_lag
+        fixed['archive'] = archive_inputs(args.from_run, fixed, steps, spec)
     engine = ['--runtime', args.runtime, '--groups', args.groups]
     if args.binary:
         engine.append('--binary')
@@ -359,6 +576,10 @@ def run(args):
         # Never combine measurements from the old runtime with new ones.
         model_file = verified(lane, args.at) if args.at else (initial if lane == 'scratch' else seed)
         panel(lane, args.at, model_file)
+    if args.archive_lag:
+        previous = {lane: fixed['archive']['inputs'][checkpoint(lane, args.at).name]['step'] for lane in lanes}
+        catalogs = {lane: (Policy(spec, **dict(cfg, route_features=True)).catalog_hash
+                           if fixed.get(lane + '_routes') else init['catalog_hash']) for lane in lanes}
     for step in steps:
         lane, start, end = step['lane'], step['start'], step['end']
         if args.until and end > args.until:
@@ -411,7 +632,13 @@ def run(args):
             else:
                 train += ['--checkpoint', seed if lane == 'imitation' else initial, '--reset-optimizer']
             if step['past']:
-                train += ['--opponent', 'league', '--past', verified(lane, step['past'])]
+                if args.archive_lag:
+                    past_file, past_hash = archive_opponent(root, fixed, step)
+                else:
+                    past_file = verified(lane, step['past'])
+                    if args.from_run:
+                        past_hash = digest(past_file)
+                train += ['--opponent', 'league', '--past', past_file]
                 if 'past_style' in step:
                     train += ['--past-style', step['past_style']]
                 if 'past_ice_style' in step:
@@ -419,6 +646,10 @@ def run(args):
             invoke('train.py', train, log)
             result = stats(log.read_text(encoding='utf8').splitlines(), step.get('gae', .8),
                            step.get('pump_gae', False), step.get('main_credit'))
+            if args.from_run:
+                if digest(past_file) != past_hash:
+                    raise RuntimeError(f'Frozen opponent changed during training: {past_file}')
+                result['past_sha256'] = past_hash
             if result['scheduled'] != args.block or result['incomplete'] > .005 * args.block:
                 raise RuntimeError(f'Investigate incomplete training games in {log}')
             state = torch.load(temp, map_location='cpu', weights_only=True)
@@ -450,6 +681,13 @@ def run(args):
                 json.dump(result, f, indent=2, allow_nan=False)
             print(json.dumps(result), flush=True)
         verified(lane, end)
+        if args.archive_lag:
+            state, info = verified_block(output, fixed, step, previous[lane])
+            expected = dict(cfg, route_features=True) if step.get('route_features') else cfg
+            if state['schema'] != spec or state['config'] != expected or state['catalog_hash'] != catalogs[lane]:
+                raise ValueError(f'Incompatible learner checkpoint {output}')
+            previous[lane] = info['step']
+            del state
         if lane == lanes[-1]:
             if len(lanes) == 2:
                 left, right = [json.loads(checkpoint(s, end).with_suffix('.json').read_text(encoding='utf8'))
@@ -496,6 +734,8 @@ def arguments(argv=None):
     parser.add_argument('--until', type=positive, help='stop after both learners reach this block boundary')
     parser.add_argument('--from-run', type=Path, help='parent study with verified, matched league snapshots')
     parser.add_argument('--at', type=positive, default=0, help='cumulative games at the parent boundary')
+    parser.add_argument('--archive-lag', type=positive, default=0,
+                        help='alternate recent and older same-lane opponents, lag measured from each block start')
     parser.add_argument('--block', type=positive, default=2048)
     parser.add_argument('--games', type=positive, default=512, help='deals per frozen rollout')
     parser.add_argument('--eval-games', type=positive, default=144)
