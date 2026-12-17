@@ -4,6 +4,7 @@ import { AccountError } from './input.ts'
 
 export const secret = () => randomBytes(32).toString('base64url')
 export const digest = (s: string) => createHash('sha256').update(s).digest('hex')
+export const storageId = (owner: string) => digest('storage\0' + owner)
 
 // Memory-bound asynchronous hashing. Cap the number of concurrent KDFs so
 // logins cannot starve gameplay or the file-serving thread pool.

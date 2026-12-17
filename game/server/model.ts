@@ -394,6 +394,7 @@ export function brief(m: Match, s: Side): Brief {
 }
 // The colon keeps the opaque directory ID outside the invitation alphabet.
 export const privateRoomId = (id: string) => 'private:' + createHash('sha256').update(id).digest('base64url')
+export const joinKey = (id: string, owner: string) => createHash('sha256').update(`joined\0${id}\0${owner}`).digest('hex')
 export const newWatchInvite = () => 'view_' + id()
 export const isWatchInvite = (key: string) => /^view_[A-Za-z0-9_-]{24}$/.test(key)
 
@@ -417,6 +418,7 @@ export function isViewer(r: Room, name: string) {
 }
 
 export type RoomProfile = Pick<SeatInfo, 'portrait' | 'profileKey'>
+export type RoomPresence = { online: Set<string>; mobile: Set<string> }
 
 export function roomActivityMinute(r: Room | Match) {
   const at = r.lastActiveAt ?? ('at' in r ? r.at : undefined)
@@ -425,7 +427,7 @@ export function roomActivityMinute(r: Room | Match) {
 
 // Direct inspections and updates must echo the exact address the viewer
 // supplied. A watch invitation never discloses the private seat invitation.
-export function roomInfo(r: Room, online: (owner: string) => boolean, owner?: string, viewers?: string[], profiles?: Map<string, RoomProfile>, key = r.id): RoomInfo {
+export function roomInfo(r: Room, { online, mobile }: RoomPresence, owner?: string, viewers?: string[], profiles?: Map<string, RoomProfile>, key = r.id): RoomInfo {
   const status = r.match ? 'playing' : r.seats.corp && r.seats.runner ? 'preparing' : 'open'
   const corp = r.seats.corp?.deck?.identity, runner = r.seats.runner?.deck?.identity
   const identities = corp || runner ? { corp, runner } : undefined
@@ -459,13 +461,16 @@ export function roomInfo(r: Room, online: (owner: string) => boolean, owner?: st
       .map((s) => {
         const v = r.seats[s]!
         const profile = v.account ? profiles?.get(v.owner) : undefined
-        return [s, { name: v.name, account: v.account, ready: v.ready, online: online(v.owner),
+        const connected = online.has(v.owner)
+        return [s, { name: v.name, account: v.account, ready: v.ready, online: connected,
+          mobile: (!r.match && !connected && mobile.has(v.owner)) || undefined,
           profileKey: profile?.profileKey, portrait: owner !== undefined && !r.match ? profile?.portrait : undefined,
           cardBack: v.ready ? seatBack(v) : undefined }]
       }),
   )
   return {
     ...info,
+    joinKey: side && joinKey(r.id, owner!),
     spectators,
     watchOnly: key !== r.id || undefined,
     watchInvite: side && viewing === 'invite' ? r.watchInvite : undefined,

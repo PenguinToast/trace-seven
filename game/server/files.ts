@@ -58,6 +58,7 @@ const assets = new Map(Object.entries({
   '/guides/language.js': 'public/pages/language.js',
   '/manifest.json': 'public/manifest.json', '/rulings.json': 'public/rulings.json',
   '/trace-seven.webmanifest': 'public/site.webmanifest',
+  '/join-alerts.js': 'public/join-alerts.js',
   '/game.js': 'public/game.js', '/game.css': 'public/game.css',
 }).map(([url, file]) => [url, resolve(root, file)]))
 for (const locale of translated)
@@ -150,7 +151,9 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
     const size = Number(stat.size)
     if (!stat.isFile() || !size) return void res.writeHead(404).end()
 
-    if (guideAt(url)) {
+    if (url === '/join-alerts.js') {
+      res.setHeader('Content-Security-Policy', locked + "; img-src 'self'")
+    } else if (guideAt(url)) {
       res.setHeader('Link', `<${site}${url}>; rel="canonical"`)
       res.setHeader('Content-Security-Policy', locked + "; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; manifest-src 'self'")
     } else if (route) {
@@ -161,8 +164,9 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
       // Safari needs the WebSocket origin explicitly. Only use the validated
       // origin. IPv6 literals are outside the CSP host grammar.
       const ws = origin.includes('[') ? '' : ' ' + origin.replace(/^http/, 'ws')
+      const worker = origin.includes('[') ? "'self'" : origin + '/join-alerts.js'
       res.setHeader('Content-Security-Policy', locked +
-        "; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; manifest-src 'self'; worker-src 'none'; connect-src 'self'" + ws +
+        "; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; manifest-src 'self'; worker-src " + worker + "; connect-src 'self'" + ws +
         ' https://netrunnerdb.com/api/2.0/public/decklist/ https://netrunnerdb.com/api/2.0/public/deck/')
     }
 

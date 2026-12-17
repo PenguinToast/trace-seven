@@ -18,6 +18,18 @@ test('a public vacancy stays listed for twelve hours while the host is connected
   assert.ok(!activeListing({ ...room, lastActiveAt: undefined }, now))
 })
 
+test('join alerts cover disconnected public hosts without extending the window or changing other listings', () => {
+  const host = { ...offline, mobile: true }
+  const vacancy = { ...room, seats: { runner: host } }
+  const cutoff = now + 12 * 60 * 60_000
+  assert.ok(activeListing(vacancy, cutoff - 1))
+  assert.ok(!activeListing(vacancy, cutoff))
+  assert.ok(!activeListing({ ...vacancy, seats: { runner: offline } }, now))
+  assert.ok(!activeListing({ ...vacancy, seats: { runner: host, corp: offline } }, now))
+  assert.ok(!activeListing({ ...vacancy, private: true }, now + 15 * 60_000))
+  assert.ok(!activeListing({ ...vacancy, match: 'game' }, now))
+})
+
 test('full rooms and games still need recent table activity', () => {
   const full = { ...room, seats: { corp: online, runner: offline } }
   assert.ok(activeListing(full, now + 14 * 60_000))
