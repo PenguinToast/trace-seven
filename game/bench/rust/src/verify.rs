@@ -13,6 +13,26 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io::BufRead;
 
+pub(crate) fn access_payment_focus(g: &Game, accessed: Value) -> Value {
+    crate::rig::credits::focus(g, || {
+        if let Some(i) = g.rig.hosting_access {
+            return crate::rig::credits::installed_focus(g, i);
+        }
+        // Steal fees and Thule's payment have no target. The agenda
+        // stays visible as the access, independent of the credit prompt.
+        let run = g.run.as_ref().unwrap();
+        if run.stolen_focus.is_some()
+            || run
+                .focused(g)
+                .is_some_and(|id| card(id).kind == crate::catalog::Kind::Agenda)
+        {
+            Value::Null
+        } else {
+            accessed
+        }
+    })
+}
+
 #[derive(Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Report {
@@ -323,11 +343,7 @@ impl Checks<'_> {
                         .unwrap()
                         .projection(site.0.starts_with("remote"), None)
                 } else if g.rig.spend_order.is_empty() {
-                    crate::rig::credits::focus(g, || {
-                        g.rig
-                            .hosting_access
-                            .map_or(focus, |i| crate::rig::credits::installed_focus(g, i))
-                    })
+                    access_payment_focus(g, focus)
                 } else {
                     Value::Null
                 };

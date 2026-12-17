@@ -945,6 +945,43 @@ mod tests {
     }
 
     #[test]
+    fn message_can_boost_ice_at_another_server_and_resume_the_breach() {
+        for other in [false, true] {
+            let mut g = rd(&["send_a_message", "hedge_fund"]);
+            let mut grid = unrezzed_ice("brasilia_government_grid");
+            grid.rezzed = true;
+            grid.instance = 82;
+            g.servers.sites[1].root.push(grid);
+            g.servers.sites[0].ice.push(unrezzed_ice("palisade"));
+            if other {
+                let mut target = unrezzed_ice("tithe");
+                target.instance = 83;
+                target.rezzed = true;
+                g.servers.sites[2].ice.push(target);
+            }
+            choose(&mut g, 0);
+            choose(&mut g, 0);
+            if other {
+                assert_eq!(g.phase, Phase::Agenda);
+                assert_eq!(menu(&g).len(), 2);
+                let mut skip = g.clone();
+                choose(&mut skip, 1);
+                assert_eq!(skip.phase, Phase::Access);
+                assert!(skip.servers.sites[2].ice[0].rezzed);
+                choose(&mut g, 0);
+                assert!(!g.servers.sites[2].ice[0].rezzed);
+                assert_eq!(g.run.as_ref().unwrap().boosted_ice, [4; 3]);
+            }
+            assert_eq!(g.phase, Phase::Access);
+            assert!(g.servers.rez_offer.is_none());
+            assert_eq!(
+                g.run.as_ref().unwrap().visible_access(&g),
+                id("hedge_fund").ok()
+            );
+        }
+    }
+
+    #[test]
     fn message_free_rez_preserves_the_breach_through_echo_ordering_or_hakarl_derez() {
         for name in ["echo", "hakarl_1_0"] {
             let mut g = rd(&["send_a_message", "hedge_fund"]);
@@ -1651,6 +1688,29 @@ mod tests {
         choose(&mut g, 0);
         assert_eq!(g.credits, [corp + 1, 0]);
         assert_eq!(g.scored[1], [id("bellona").unwrap()]);
+    }
+
+    #[test]
+    fn publicity_allocation_for_a_steal_has_an_access_but_no_target() {
+        let mut g = rd(&["bellona"]);
+        let r = g.run.as_mut().unwrap();
+        r.publicity = 1;
+        r.credits = 1;
+        choose(&mut g, 0);
+        assert_eq!(g.phase, Phase::Funding);
+        assert_eq!(
+            g.run.as_ref().unwrap().visible_access(&g),
+            id("bellona").ok()
+        );
+        assert!(
+            crate::verify::access_payment_focus(&g, serde_json::json!({"id":"bellona"})).is_null()
+        );
+        let pay = menu(&g)
+            .into_iter()
+            .find(|a| a.contribution == Some(1))
+            .unwrap();
+        g.apply(pay).unwrap();
+        assert_eq!((g.credits[1], g.points[1]), (1, 3));
     }
 
     #[test]

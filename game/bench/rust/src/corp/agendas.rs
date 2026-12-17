@@ -35,6 +35,7 @@ pub(crate) struct State {
     queue: Option<order::Queue>,
     question: Option<order::Question>,
     install: Option<Pick>,
+    pub(crate) stoke_install: bool,
     search: Option<search::Step>,
     azef: Option<Site>,
     kimberlite: Option<i16>,
@@ -317,6 +318,11 @@ impl Pick {
                 (None, slot)
             }
         };
+        // Both The Powers That Be and Hybrid Release can install Stoke
+        // from Archives. Preserve the origin across any replacement menu;
+        // after placement this slot may already refer to a different card.
+        g.identity.agendas.stoke_install =
+            archives.is_some() && card(target).id == "stoke_the_embers";
         g.phase = Phase::Effect;
         servers::install(
             g,
@@ -344,6 +350,18 @@ pub(crate) fn after_install(g: &mut Game) -> Result<(), &'static str> {
     }
     if !matches!(g.phase, Phase::Effect | Phase::Agenda | Phase::Response) {
         return Err("Unsupported nested agenda install trigger");
+    }
+    if g.identity.agendas.stoke_install {
+        let site = roots::installed(g)
+            .find(|&(site, id)| {
+                card(id).id == "stoke_the_embers"
+                    && g.servers.get(site).unwrap().instance == g.servers.installed_count
+            })
+            .map(|(site, _)| site)
+            .ok_or("Missing newly installed Stoke the Embers")?;
+        g.identity.top = Some(crate::identity::top::Stage::Reveal(site));
+        g.phase = Phase::Identity;
+        return Ok(());
     }
     // Preserve both the agenda and the unresolved score queue. The first
     // root installation interrupts The Powers That Be before the next
@@ -1103,5 +1121,67 @@ pub(super) fn resolve(
         Ok(())
     } else {
         crate::identity::after_score(g)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::id;
+
+    fn choose(g: &mut Game, predicate: impl Fn(&Action) -> bool) {
+        let mut menu = Vec::new();
+        g.actions(&mut menu);
+        g.apply(menu.into_iter().find(predicate).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn powers_reveals_only_the_archives_copy_before_resuming_the_score() {
+        let mut g = crate::menu::test_game(
+            Side::Corp,
+            &["the_powers_that_be", "offworld_office", "stoke_the_embers"],
+            3,
+            10,
+        );
+        let stoke = id("stoke_the_embers").unwrap();
+        g.archive(stoke, true);
+        choose(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+        for _ in 0..2 {
+            choose(&mut g, |a| a.kind == "continue");
+        }
+        choose(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+        g.servers.sites[3].root[0].rezzed = true;
+        g.servers.sites[4].root[0].advancement = 4;
+        choose(&mut g, |a| a.kind == "score");
+        choose(&mut g, |a| a.id == id("the_powers_that_be").ok());
+        let target = ("remote3", false, 0);
+        let mut hq = g.clone();
+        choose(&mut hq, |a| a.hand == Some(0));
+        choose(&mut hq, |a| a.server == Some("new"));
+        assert_eq!(hq.discard[0], [stoke]);
+        assert_eq!((hq.phase, hq.credits[0]), (Phase::Response, 17));
+        assert!(!hq.servers.get(target).unwrap().seen);
+
+        choose(&mut g, |a| a.archives == Some(0));
+        choose(&mut g, |a| a.server == Some("new"));
+        assert_eq!(g.deal.corp.hand, [stoke]);
+        assert!(g.discard[0].is_empty() && g.archives_public.is_empty());
+        assert_eq!((g.phase, g.credits[0]), (Phase::Identity, 10));
+        assert!(!g.servers.get(target).unwrap().seen);
+        for reveal in [false, true] {
+            let mut branch = g.clone();
+            choose(&mut branch, |a| a.answer == Some(reveal));
+            if reveal {
+                assert_eq!(branch.credits[0], 10);
+                choose(&mut branch, |a| a.site == Some(target));
+            }
+            let installed = branch.servers.get(target).unwrap();
+            assert_eq!(installed.seen, reveal);
+            assert_eq!(installed.advancement, u8::from(reveal));
+            assert_eq!(branch.credits[0], if reveal { 19 } else { 17 });
+            assert_eq!((branch.phase, branch.side), (Phase::Response, Side::Corp));
+            assert!(branch.servers.agenda_id().is_none());
+            assert!(!powers(&branch));
+        }
     }
 }

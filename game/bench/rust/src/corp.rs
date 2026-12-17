@@ -1396,6 +1396,38 @@ mod tests {
     }
 
     #[test]
+    fn plutus_plays_petty_cash_from_archives_and_gains_a_click_after_income() {
+        for zwicky in [false, true] {
+            let mut g = roots(&["plutus"]);
+            g.servers.sites[3].root[0].rezzed = true;
+            if zwicky {
+                g.identities[0] = id("the_zwicky_group_invisible_hands").unwrap();
+            }
+            let cash = id("petty_cash").unwrap();
+            g.archive(cash, false);
+            g.credits[0] = 3;
+            g.clicks[0] = 3;
+            g.phase = Phase::Start;
+            servers::roots::turn::start(&mut g).unwrap();
+            play(&mut g, "select");
+            assert_eq!(g.credits[0], 5);
+            if zwicky {
+                assert_eq!(g.phase, Phase::Agenda);
+                assert_eq!(g.clicks[0], 3);
+                assert_eq!(g.resolving, Some(cash));
+                assert!(g.deal.corp.hand.is_empty());
+                g.apply(draw_choice(true)).unwrap();
+            }
+            assert_eq!(g.phase, Phase::Response);
+            assert_eq!(g.clicks[0], 4);
+            assert!(!g.acted);
+            assert_eq!(g.deal.corp.hand.len(), if zwicky { 2 } else { 1 });
+            assert_eq!(g.servers.removed, [cash]);
+            assert!(g.discard[0].is_empty() && g.archives_public.is_empty());
+        }
+    }
+
+    #[test]
     fn plutus_resumes_start_after_the_transaction_and_removes_it_from_play() {
         for name in ["hedge_fund", "hansei_review"] {
             let mut g = roots(&["plutus", "refuge_campaign"]);
