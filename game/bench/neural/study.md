@@ -1709,3 +1709,16 @@ The [matched self-distillation study](#does-the-extra-runner-history-survive-sel
 Adding public history to the student changed Runner transfer by −0.2 pp (paired 95% interval −5.6 to +5.2) for Scratch and +4.9 (−0.4 to +10.1) for Imitation. The corresponding direct-copy changes were +3.7 (−1.0 to +8.4) and +7.2 (+1.1 to +13.2). The Imitation student with history still trailed its full parent by 6.0 pp as Runner (−11.8 to −0.3). The Scratch compact 6 student gained one Corp win and lost one Runner win compared with its direct copy. This gives little support for more of the same distillation on Scratch.
 
 Adapt-a tests [eight audited updates](README.md#does-the-adapted-compact-policy-retain-full-strength) starting from the 245,760-game Scratch model. Evaluate all three policies with the same manual settings. Do not compare their raw rates with Long-f's smart timing and selective additional choices. The CPU integration test used four training games, 2,251 referee steps, 1,061 voluntary decisions, two updates and two openings per opponent in three panels. There were no training disputes or replays. The complete preflight verified 3,456 training registrations across eight rounds. Neither check estimates strength.
+
+### Index-a on the 4090
+
+Run `index_bench.py .neural/native-b/scratch --exe .neural/progress-e48.exe --iteration 2 --device cuda --repeat 2 --profile-batches 8 --arms members lookup both` and repeat with Imitation. This study used the earlier frozen four-arm version. Compare the same 432 audited games per learner, initial AdamW state, 1,024-row minibatches, length 16, BF16, two epochs and shuffle seed 17. The warm seconds include setup and exclude generating the rollout. Each mode repeated its own optimizer and model digest across the cold run and both warm trials.
+
+| Lane | Voluntary choices per epoch | Dense | Member sums | Action lookup | Both |
+|---|---:|---:|---:|---:|---:|
+| Scratch | 160,508 | 28.47 | 27.21 | 27.55 | 25.04 |
+| Imitation | 173,602 | 25.96 | 26.44 | 27.34 | 25.24 |
+
+Only the action lookup alternative reproduced every dense parameter, moment, fixed probe and metric in both lanes. Its throughput was 1.033× and 0.949× dense respectively. Combining both changes reached 1.137× and 1.029×, with maximum probe differences .00384 and .01425. Changing how the model sums messages from card attachments and servers accounted for the drift in this replay. Keep the existing implementation for locked training.
+
+The separate eight-update traces had no usable dense GPU events in either lane. Do not infer zero work or a per-kernel speedup from those samples. The other traces included substantial time indexing tensors. CPU evaluations and local checks overlapped parts of the experiment and warm samples varied. The queue-depth comparison starts after both learners finish this study.
