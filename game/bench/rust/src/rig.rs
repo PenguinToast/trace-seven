@@ -353,6 +353,9 @@ impl Rig {
     }
 
     pub fn program_focus(&self) -> Value {
+        if !self.spend_order.is_empty() {
+            return Value::Null;
+        }
         self.program_id()
             .map_or(Value::Null, |id| json!({"id":card(id).id}))
     }
@@ -883,7 +886,9 @@ fn event_install(g: &Game) -> bool {
 }
 
 fn fund_install(g: &mut Game, pending: PendingProgram, n: Option<i16>) -> Result<(), &'static str> {
-    if !credits::pay(g, credits::Purpose::Install(pending.id), pending.cost, n)? {
+    if !credits::pay(g, credits::Purpose::Install(pending.id), pending.cost, n)?
+        || !g.rig.spend_order.is_empty()
+    {
         // Returning via Phase::Program bypasses the regular end-of-action
         // transition, so resume in the response window after payment.
         let mut pending = pending;
@@ -894,6 +899,10 @@ fn fund_install(g: &mut Game, pending: PendingProgram, n: Option<i16>) -> Result
         g.phase = Phase::Program;
         return Ok(());
     }
+    finish_paid_install(g, pending)
+}
+
+fn finish_paid_install(g: &mut Game, pending: PendingProgram) -> Result<(), &'static str> {
     g.phase = pending.resume;
     place_paid(g, pending.id, pending.credit, pending.host, pending.cost)?;
     if g.rig.borrowed_tag && card(pending.id).id == "borrowed_goods" {
@@ -1163,6 +1172,10 @@ fn select(i: usize, p: &Installed) -> Action {
 }
 
 pub fn replacements(g: &Game, out: &mut Vec<Action>) {
+    if !g.rig.spend_order.is_empty() {
+        out.extend(credits::triggers(g));
+        return;
+    }
     if g.rig.funding.is_some() {
         out.extend(credits::choices(g).map(|n| Action {
             kind: "choice",
@@ -1203,6 +1216,17 @@ pub fn replacements(g: &Game, out: &mut Vec<Action>) {
 }
 
 pub fn replace(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if !g.rig.spend_order.is_empty() {
+        if !credits::triggers(g).any(|t| t == a) {
+            return Err("Invalid install spend trigger");
+        }
+        if !credits::ordered(g, a.rig.ok_or("Missing install spend source")?)? {
+            return Ok(());
+        }
+        // Contributions were already debited before these triggers fired.
+        let pending = g.rig.pending.take().ok_or("Missing paid install")?;
+        return finish_paid_install(g, pending);
+    }
     if g.rig.funding.is_some() {
         let mut menu = Vec::new();
         replacements(g, &mut menu);
@@ -4591,6 +4615,21 @@ mod tests {
     }
 
     #[test]
+    fn f2p_returns_cupellation_but_archives_its_hosted_card_once() {
+        let mut g = game(&["cupellation"]);
+        play(&mut g, "play");
+        let hosted = id("nihilo_agent").unwrap();
+        g.rig.pieces[0].cupellation = Some(hosted);
+        hosts::return_to_grip(&mut g, 0).unwrap();
+        assert!(g.rig.pieces.is_empty());
+        assert_eq!(g.deal.runner.hand, [id("cupellation").unwrap()]);
+        assert_eq!(g.discard[0], [hosted]);
+        assert_eq!(g.archives_public, [true]);
+        assert!(g.discard[RUNNER].is_empty());
+        assert_eq!(g.rig.trashed_program, None);
+    }
+
+    #[test]
     fn replacing_cupellation_archives_its_hosted_card_exactly_once() {
         let mut g = game(&["cupellation", "revolver"]);
         play(&mut g, "play");
@@ -4911,6 +4950,46 @@ mod tests {
             assert_eq!((branch.phase, branch.core), (Phase::Response, 2));
             assert_eq!(branch.deal.runner.hand.len(), 1);
             assert!(branch.rig.az_discount.is_none());
+        }
+    }
+
+    #[test]
+    fn hiram_orders_each_self_trashed_hardware_without_revealing_rd() {
+        let mut g = game(&["basilar_synthgland_2kvj", "simulchip", "madani"]);
+        g.identities[1] = id("hiram_0mission_svensson_shadow_of_the_past").unwrap();
+        let mut corp = g.clone();
+        corp.deal.runner.hand.remove(0);
+        assert!(
+            !crate::encounter::reactions::take(
+                &mut corp,
+                2,
+                true,
+                Side::Corp,
+                crate::encounter::Resume::Install,
+            )
+            .unwrap()
+        );
+        let deck = g.deal.corp.deck.clone();
+        g.apply(action(&g, "play")).unwrap();
+        let mut triggers = vec![];
+        g.actions(&mut triggers);
+        assert_eq!(triggers.len(), 2);
+        for install in triggers {
+            let mut branch = g.clone();
+            branch.apply(install).unwrap();
+            let mut choices = vec![];
+            branch.actions(&mut choices);
+            assert_eq!(choices.len(), 2);
+            assert_ne!(choices[0], choices[1]);
+            for a in choices {
+                assert_eq!((a.trigger, a.id), (Some("trash"), Some(g.identities[1])));
+                assert!(a.heap.is_none() && a.rig.is_none());
+                let mut resolved = branch.clone();
+                resolved.apply(a).unwrap();
+                assert_eq!((resolved.phase, resolved.core), (Phase::Response, 2));
+                assert_eq!(resolved.deal.corp.deck, deck);
+                assert!(resolved.damage.is_none());
+            }
         }
     }
 
@@ -5575,6 +5654,99 @@ mod tests {
             g.discard[1],
             ["mayfly", "sure_gamble"].map(|s| id(s).unwrap())
         );
+    }
+
+    #[test]
+    fn simulchip_reinstalls_coalescence_in_either_order_with_environmental_testing() {
+        let mut g = game(&["coalescence", "environmental_testing", "simulchip"]);
+        for _ in 0..3 {
+            play(&mut g, "play");
+        }
+        // When Testing goes first, Coalescence moves before its own trigger.
+        g.rig.pieces[1].power = Some(3);
+        g.credits[RUNNER] = 0;
+        g.apply(action(&g, "run")).unwrap();
+        let mut menu = vec![];
+        g.actions(&mut menu);
+        let use_chip = menu.iter().find(|a| a.rig == Some(2)).unwrap();
+        g.apply(*use_chip).unwrap();
+        for purpose in ["trash", "install"] {
+            let a = action(&g, "select");
+            assert_eq!((a.id, a.purpose), (id("coalescence").ok(), Some(purpose)));
+            g.apply(a).unwrap();
+        }
+        assert_eq!(g.rig.pieces[1].power, None);
+        menu.clear();
+        g.actions(&mut menu);
+        assert_eq!(menu.len(), 2);
+        for order in menu {
+            assert_eq!(order.trigger, Some("install"));
+            let mut branch = g.clone();
+            branch.apply(order).unwrap();
+            assert_eq!(branch.phase, Phase::Initiation);
+            assert_eq!(branch.rig.pieces.len(), 1);
+            assert_eq!(branch.rig.pieces[0].id, id("coalescence").unwrap());
+            assert_eq!(branch.rig.pieces[0].power, Some(2));
+            assert_eq!(branch.credits[RUNNER], 9);
+            branch.apply(action(&branch, "ability")).unwrap();
+            assert_eq!(branch.credits[RUNNER], 11);
+        }
+    }
+
+    #[test]
+    fn paladin_orders_both_spend_rewards_after_debit_and_before_placement() {
+        let mut g = game(&["the_twinning", "paladin_poemu", "keiko", "simulchip"]);
+        for _ in 0..3 {
+            play(&mut g, "play");
+        }
+        g.serial += 2;
+        g.rig.pieces[1].credit = 2;
+        // With an empty pool, the automatic debit still suspends the install.
+        let mut automatic = g.clone();
+        automatic.credits[RUNNER] = 0;
+        automatic.apply(action(&automatic, "play")).unwrap();
+        let first = action(&automatic, "choice");
+        assert_eq!(first.trigger, Some("spendInstalled"));
+        automatic.apply(first).unwrap();
+        assert_eq!(automatic.phase, Phase::Response);
+        assert_eq!(automatic.credits[RUNNER], 1);
+        assert_eq!(automatic.rig.pieces[1].credit, 1);
+
+        g.credits[RUNNER] = 1;
+        g.apply(action(&g, "play")).unwrap();
+        let mut menu = vec![];
+        g.actions(&mut menu);
+        let pay = |n| *menu.iter().find(|a| a.contribution == Some(n)).unwrap();
+        let mut pool = g.clone();
+        pool.apply(pay(0)).unwrap();
+        assert_eq!(pool.phase, Phase::Response);
+        assert_eq!(pool.credits[RUNNER], 0);
+        assert_eq!(pool.rig.pieces[0].power, None);
+        assert_eq!(pool.rig.pieces[1].credit, 2);
+        g.apply(pay(1)).unwrap();
+        assert_eq!(g.rig.pieces[1].credit, 1);
+        assert_eq!(g.credits[RUNNER], 1);
+        assert_eq!(g.rig.program_id(), id("simulchip").ok());
+        assert_eq!(g.rig.program_focus(), Value::Null);
+        assert_eq!(g.rig.pieces.len(), 3);
+        menu.clear();
+        g.actions(&mut menu);
+        assert_eq!(menu.len(), 2);
+        for (order, i) in menu.into_iter().zip([0, 2]) {
+            assert_eq!(
+                (order.trigger, order.rig),
+                (Some("spendInstalled"), Some(i))
+            );
+            let mut branch = g.clone();
+            branch.apply(order).unwrap();
+            assert_eq!(branch.phase, Phase::Response);
+            assert_eq!(branch.rig.pieces[0].power, Some(1));
+            assert_eq!(branch.rig.pieces[1].credit, 1);
+            assert_eq!(branch.credits[RUNNER], 2);
+            assert_eq!(branch.rig.pieces[3].id, id("simulchip").unwrap());
+            assert!(branch.rig.spend_order.is_empty());
+            assert_eq!(branch.rig.program_id(), None);
+        }
     }
 
     #[test]

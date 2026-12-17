@@ -34,10 +34,14 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
     match name {
         "scapegoat" => g.side = Side::Runner,
         "extract" => g.credits[0] += 6,
-        "unleash" => remove_tags(g, 1)?,
+        "unleash" => return remove_tags(g, 1, TagEffect::Unleash),
         "red_level_clearance" => g.modes_left = 2,
         _ => {}
     }
+    after_cost(g, name)
+}
+
+pub(super) fn after_cost(g: &mut Game, name: &str) -> Result<(), &'static str> {
     let mut actions = Vec::new();
     options(g, name, &mut actions);
     if actions.is_empty() {

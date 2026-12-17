@@ -356,6 +356,22 @@ pub(crate) fn focus(g: &Game, target: impl FnOnce() -> serde_json::Value) -> ser
     }
 }
 
+// These install rewards leave the pending host and replacement slots intact.
+// Depleting an account that trashes itself would need additional rebasing.
+fn install_rewards(g: &Game, purpose: Purpose) -> bool {
+    matches!(purpose, Purpose::Install(_))
+        && g.run.is_none()
+        && g.resolving.is_none()
+        && g.rig.offer.is_none()
+        && g.rig.nested.resume().is_none()
+        && g.rig.spend_order.iter().all(|&i| {
+            matches!(
+                card(g.rig.pieces[i].id).id.as_str(),
+                "keiko" | "the_twinning"
+            )
+        })
+}
+
 pub(crate) fn pay(
     g: &mut Game,
     purpose: Purpose,
@@ -450,6 +466,7 @@ pub(crate) fn pay(
         if !g.rig.spend_order.is_empty()
             && !purpose.breaker()
             && !matches!(g.phase, super::Phase::Access | super::Phase::Funding)
+            && !install_rewards(g, purpose)
         {
             return Err("Unsupported simultaneous non-breaker spend triggers");
         }

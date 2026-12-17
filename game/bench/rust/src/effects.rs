@@ -18,12 +18,16 @@ pub(crate) use operations::{after_corp_install, after_operation_damage, after_op
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Delayed {
     pub(crate) lockdown: Option<CardId>,
+    // A lockdown stays in play where it was played. The append-only removal
+    // log mixes both players, so split at this offset before filtering by owner.
+    pub(crate) lockdown_slot: Option<usize>,
     pub(crate) manifold: Option<&'static str>,
     pub(crate) first_action: bool,
     pub(crate) next_clicks: i8,
     mandate_turn: Option<u32>,
     // Parent operation remains in the public play area during the nested play.
     pub(crate) commandment: Option<(CardId, bool)>,
+    pub(crate) commandment_slot: Option<usize>,
     pub(crate) groove: Option<CardId>,
     pub(crate) esa: bool,
 }
@@ -459,6 +463,7 @@ pub fn finish(g: &mut Game) {
                 | "next_activation_command"
         ) {
             g.delayed.lockdown = Some(id);
+            g.delayed.lockdown_slot = Some(g.servers.removed.len());
         } else if g.servers.plutus == Some(id)
             || matches!(
                 card(id).id.as_str(),
@@ -496,6 +501,7 @@ pub fn finish(g: &mut Game) {
         operations::after_commandment(g, first);
         return;
     }
+    g.delayed.commandment_slot = None;
     if terminal {
         // Finish resolving the operation, including any responses to its
         // tags, before the terminal rule closes the action phase.
@@ -1029,6 +1035,69 @@ mod tests {
         for _ in 0..7 {
             pick(g, |a| a.kind == "continue");
         }
+    }
+
+    #[test]
+    fn lockdown_keeps_its_public_slot_across_later_removals_and_plays() {
+        for (asset, lockdown) in [
+            ("spin_doctor", "argus_crackdown"),
+            ("moon_pool", "sync_rerouting"),
+        ] {
+            let mut g = test_game(
+                Side::Corp,
+                &[asset, lockdown, "predictive_planogram"],
+                3,
+                12,
+            );
+            let earlier = id("spin_doctor").unwrap();
+            let runner = id("devil_charm").unwrap();
+            g.servers.removed.extend([earlier, runner]);
+            g.archive(id("palisade").unwrap(), false);
+            pick(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+            pick(&mut g, |a| a.kind == "rez");
+            for _ in 0..2 {
+                pick(&mut g, |a| a.kind == "continue");
+            }
+            play_first(&mut g);
+            pick(&mut g, |a| a.kind == "ability" && a.id == id(asset).ok());
+            let other = |g: &Game| crate::run::other_cards(g, Side::Corp).collect::<Vec<_>>();
+            let mut expected = vec![earlier, id(lockdown).unwrap(), id(asset).unwrap()];
+            assert_eq!(other(&g), expected);
+            assert_eq!(
+                crate::run::other_cards(&g, Side::Runner).collect::<Vec<_>>(),
+                [runner]
+            );
+            for _ in 0..4 {
+                if g.phase == Phase::Action {
+                    break;
+                }
+                pick(&mut g, |a| {
+                    a.kind == "continue" || a.mode == Some("decline")
+                });
+            }
+            assert_eq!(g.phase, Phase::Action);
+            play_first(&mut g);
+            expected.push(id("predictive_planogram").unwrap());
+            assert_eq!(other(&g), expected);
+        }
+    }
+
+    #[test]
+    fn mandate_remains_before_its_lockdown_until_the_bonus_is_resolved() {
+        let mut g = test_game(Side::Corp, &["sudden_commandment", "napd_cordon"], 3, 9);
+        g.points[0] = 3;
+        play_first(&mut g);
+        pick(&mut g, |a| a.hand == Some(0));
+        let lockdown = id("napd_cordon").unwrap();
+        assert_eq!(
+            crate::run::other_cards(&g, Side::Corp).collect::<Vec<_>>(),
+            [id("sudden_commandment").unwrap(), lockdown]
+        );
+        pick(&mut g, |a| a.answer == Some(false));
+        assert_eq!(
+            crate::run::other_cards(&g, Side::Corp).collect::<Vec<_>>(),
+            [lockdown]
+        );
     }
 
     #[test]

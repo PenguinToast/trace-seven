@@ -181,7 +181,7 @@ pub(super) fn installed(
                 let source = card(offer.source).id.as_str();
                 match card(id).id.as_str() {
                     "azimat" => source.starts_with("arissana_") || source == "simulchip",
-                    "cupellation" => source == "simulchip",
+                    "cupellation" | "coalescence" => source == "simulchip",
                     "rising_tide" => source == "self_modifying_code",
                     "simulchip" => source == "pantograph",
                     _ => false,

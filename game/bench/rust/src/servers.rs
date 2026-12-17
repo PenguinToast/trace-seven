@@ -1160,13 +1160,19 @@ fn finish(g: &mut Game, mut pending: Pending) {
         }
         Origin::SetAside => g.effect.recovered = None,
     }
-    if g.servers.barrier_source.is_some()
-        && g.servers.agenda.is_some()
+    if g.servers
+        .agenda
+        .is_some_and(|(_, resume)| resume == Phase::Access)
+        && !g.effect.aside_access
         && let Some(r) = &mut g.run
-        && r.server == "archives"
+        && r.access_server() == "archives"
+        && r.adrian != Some(true)
+        && r.flagship.is_none()
+        && !pending.trash.is_empty()
     {
-        // During an Archives breach a replacement enters Archives after
-        // the initial flip. Its position, but not its face, is selectable.
+        // Both Poétri and a free rez of Ablative Barrier can install after
+        // the initial flip. New Archives positions inherit their actual
+        // visibility, so a facedown replacement is still selectable.
         let n = pending.trash.len();
         r.remaining
             .extend(g.discard[0].len() - n..g.discard[0].len());

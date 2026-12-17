@@ -751,15 +751,11 @@ mod tests {
         assert_eq!(menu(&g).len(), 2);
     }
 
-    #[test]
-    fn send_a_message_resumes_the_breach_after_either_reality_plus_reward() {
-        let mut g = rd(&["send_a_message"]);
-        g.identities[0] = id("nbn_reality_plus").unwrap();
-        g.deal.corp.deck.extend([id("hedge_fund").unwrap(); 3]);
-        g.servers.sites[1].ice.push(crate::servers::Installed {
+    fn unrezzed_ice(name: &str) -> crate::servers::Installed {
+        crate::servers::Installed {
             instance: 4,
             faceup_agenda: false,
-            id: id("ping").unwrap(),
+            id: id(name).unwrap(),
             rezzed: false,
             advancement: 0,
             credit: 0,
@@ -767,7 +763,99 @@ mod tests {
             extra: Default::default(),
             serial: 1,
             seen: false,
+        }
+    }
+
+    #[test]
+    fn poetri_replacement_enlarges_archives_without_flipping_the_new_card() {
+        let mut g = test_game(Side::Runner, &[], 3, 5);
+        g.identities[0] = id("poetri_luxury_brands_all_the_rage").unwrap();
+        g.deal.corp.hand = vec![id("maskirovka").unwrap()];
+        g.servers.sites[0].ice.push(unrezzed_ice("palisade"));
+        g.archive(id("ontological_dependence").unwrap(), true);
+        g.archive(id("hedge_fund").unwrap(), false);
+        g.run = Some(Run {
+            server: "archives",
+            ..Run::default()
         });
+        begin_access(&mut g).unwrap();
+        choose(&mut g, 0);
+        let steal = menu(&g)
+            .into_iter()
+            .find(|a| a.access == Some("steal"))
+            .unwrap();
+        g.apply(steal).unwrap();
+        choose(&mut g, 0);
+        let hq = menu(&g)
+            .into_iter()
+            .find(|a| a.server == Some("hq"))
+            .unwrap();
+        g.apply(hq).unwrap();
+        let replace = menu(&g)
+            .into_iter()
+            .find(|a| a.site == Some(("hq", true, 0)))
+            .unwrap();
+        g.apply(replace).unwrap();
+        assert_eq!(g.run.as_ref().unwrap().total, 3);
+        let options = menu(&g);
+        assert_eq!(options.len(), 2);
+        assert_eq!(options[0].id, id("hedge_fund").ok());
+        assert_eq!((options[1].archives, options[1].id), (Some(1), None));
+        g.apply(options[1]).unwrap();
+        assert_eq!(g.run.as_ref().unwrap().focused(&g), id("palisade").ok());
+    }
+
+    #[test]
+    fn send_a_message_keeps_wave_search_inside_the_breach_until_finished() {
+        let mut g = rd(&["send_a_message"]);
+        let ice = id("palisade").unwrap();
+        g.servers.sites[1].ice.push(unrezzed_ice("wave"));
+        g.deal
+            .corp
+            .deck
+            .extend([ice, id("hedge_fund").unwrap(), id("hedge_fund").unwrap()]);
+        choose(&mut g, 0);
+        choose(&mut g, 0);
+        assert_eq!((g.phase, g.side), (Phase::Agenda, Side::Corp));
+        assert!(g.run.as_ref().unwrap().visible_access(&g).is_none());
+        let mut declined = g.clone();
+        choose(&mut declined, 1);
+        assert_eq!(declined.phase, Phase::Response);
+        assert_eq!(declined.deal.corp.deck, g.deal.corp.deck);
+        let mut empty = g.clone();
+        empty.deal.corp.deck.remove(0);
+        empty.samples = Some(vec![]);
+        choose(&mut empty, 0);
+        assert_eq!(empty.phase, Phase::Response);
+        assert_eq!(empty.samples.unwrap(), [2]);
+        choose(&mut g, 0);
+        assert_eq!(g.phase, Phase::Agenda);
+        let options = menu(&g);
+        assert_eq!(options.len(), 2);
+        assert_eq!(options[0].id, Some(ice));
+        for a in options {
+            let mut branch = g.clone();
+            branch.samples = Some(vec![]);
+            branch.apply(a).unwrap();
+            assert_eq!((branch.phase, branch.side), (Phase::Response, Side::Runner));
+            assert!(branch.run.is_none() && branch.servers.agenda.is_none());
+            assert_eq!(
+                branch.deal.corp.hand.len(),
+                g.deal.corp.hand.len() + usize::from(a.id.is_some())
+            );
+            assert_eq!(
+                branch.samples.unwrap(),
+                if a.id.is_some() { vec![2] } else { vec![3, 2] }
+            );
+        }
+    }
+
+    #[test]
+    fn send_a_message_resumes_the_breach_after_either_reality_plus_reward() {
+        let mut g = rd(&["send_a_message"]);
+        g.identities[0] = id("nbn_reality_plus").unwrap();
+        g.deal.corp.deck.extend([id("hedge_fund").unwrap(); 3]);
+        g.servers.sites[1].ice.push(unrezzed_ice("ping"));
         choose(&mut g, 0);
         choose(&mut g, 0);
         assert_eq!((g.tags, g.phase), (1, Phase::Identity));

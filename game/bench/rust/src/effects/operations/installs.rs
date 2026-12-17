@@ -56,13 +56,8 @@ fn pay(g: &mut Game, x: i16) -> Result<(), &'static str> {
         return Err("Missing operation in HQ");
     }
     g.credits[0] -= x;
-    remove_tags(g, x as u8)?;
     g.resolving = Some(g.deal.corp.hand.remove(slot));
-    if card(g.identities[0]).id == "nebula_talent_management_making_stars" {
-        crate::identity::operation(g);
-    }
-    g.effect.credits = x;
-    offer(g, "ip_enforcement")
+    remove_tags(g, x as u8, TagEffect::Recover(x))
 }
 
 pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {

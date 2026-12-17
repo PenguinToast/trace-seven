@@ -165,14 +165,41 @@ pub(super) fn resolve(g: &mut Game, site: Site, a: Action) -> Result<(), &'stati
     }
     if a.answer == Some(true) {
         g.servers.wave_search = true;
-        return Ok(());
+        // With no ice left, the optional pick has no decision. Searching
+        // still shuffles R&D before the interrupted window can continue.
+        if g.deal
+            .corp
+            .deck
+            .iter()
+            .any(|&id| card(id).kind == Kind::Ice)
+        {
+            return Ok(());
+        }
     }
     if std::mem::take(&mut g.servers.wave_search) {
+        if g.phase == Phase::Agenda
+            && g.run
+                .as_ref()
+                .is_some_and(|r| r.access_server() == "rd" && r.central > 0 && r.index > 1)
+        {
+            return Err("Unsupported Wave shuffle after prior R&D accesses");
+        }
         if let Some(index) = a.stack_slot {
             if card(g.identities[0]).id == "hyoubu_institute_absolute_clarity" {
                 return Err("Unsupported Wave reveal reaction");
             }
+            let hq = g.deal.corp.hand.len();
             g.deal.corp.hand.push(g.deal.corp.deck.remove(index));
+            if g.phase == Phase::Agenda
+                && let Some(r) = &mut g.run
+            {
+                r.add_hidden_hq(hq..hq + 1);
+                if r.access_server() == "rd" {
+                    let prior = r.central;
+                    r.central_draw(0..0, g.deal.corp.deck.len());
+                    r.total = r.total.saturating_sub(prior - r.central);
+                }
+            }
         }
         if let Some(samples) = &mut g.samples {
             samples.extend((2..=g.deal.corp.deck.len()).rev());
@@ -180,6 +207,9 @@ pub(super) fn resolve(g: &mut Game, site: Site, a: Action) -> Result<(), &'stati
         g.deal.shuffle(true);
     }
     g.servers.rez_offer = None;
-    g.phase = Phase::ApproachIce;
+    // The agenda owns its continuation until the entire search resolves.
+    if g.phase != Phase::Agenda {
+        g.phase = Phase::ApproachIce;
+    }
     Ok(())
 }

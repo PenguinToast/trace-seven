@@ -51,6 +51,7 @@ enum Prompt {
         sabotage: bool,
     },
     Aniccam(usize),
+    Hiram(usize),
     Prevent {
         slot: usize,
         n: usize,
@@ -70,6 +71,7 @@ impl Prompt {
         let (id, rig, heap, trigger) = match *self {
             Self::Buffer { slot, .. } => (g.rig.pieces[slot].id, Some(slot), None, "trash"),
             Self::Aniccam(slot) => (g.rig.pieces[slot].id, Some(slot), None, "trash"),
+            Self::Hiram(_) => (g.identities[1], None, None, "trash"),
             Self::Offer(Some(i)) => (g.discard[1][i], None, Some(i), "trash"),
             Self::Offer(None) => (g.identities[1], None, None, "damage"),
             _ => unreachable!("Only triggered abilities can be ordered"),
@@ -81,6 +83,12 @@ impl Prompt {
             id: Some(id),
             rig,
             heap,
+            // The subject distinguishes multiple listens on the same identity.
+            // It isn't an action source or a public pointer into the deck.
+            stack_slot: match *self {
+                Self::Hiram(i) => Some(i),
+                _ => None,
+            },
             ..Default::default()
         }
     }
@@ -137,7 +145,7 @@ impl Reaction {
     }
 
     fn advance(mut self, g: &mut Game) -> Result<(), &'static str> {
-        draw_if_last(g, &mut self.waiting)?;
+        automatic_if_last(g, &mut self.waiting)?;
         if !self.waiting.is_empty() {
             self.prompt = if self.waiting.len() == 1 {
                 self.waiting.pop().unwrap()
@@ -262,12 +270,17 @@ impl Reaction {
     }
 }
 
-fn trash_triggers(g: &mut Game, start: usize) -> Vec<Prompt> {
+fn trash_triggers(g: &mut Game, start: usize, source: Side) -> Vec<Prompt> {
     let buffer = crate::rig::heap::first_trash(g);
+    let hiram = source == Side::Runner
+        && card(g.identities[1]).id == "hiram_0mission_svensson_shadow_of_the_past";
     let mut waiting = Vec::new();
     for (i, &id) in g.discard[1].iter().enumerate().skip(start) {
         if matches!(card(id).id.as_str(), "steelskin_scarring" | "strike_fund") {
             waiting.push(Prompt::Offer(Some(i)));
+        }
+        if hiram && card(id).kind == Kind::Hardware {
+            waiting.push(Prompt::Hiram(i));
         }
         // Count the first event even if Aniccam enters play later in the
         // turn. Event resolution tracks its trash in effects::finish.
@@ -287,8 +300,11 @@ fn trash_triggers(g: &mut Game, start: usize) -> Vec<Prompt> {
     waiting
 }
 
-fn draw_if_last(g: &mut Game, waiting: &mut Vec<Prompt>) -> Result<(), &'static str> {
-    if matches!(waiting.as_slice(), [Prompt::Aniccam(_)]) {
+fn automatic_if_last(g: &mut Game, waiting: &mut Vec<Prompt>) -> Result<(), &'static str> {
+    if matches!(waiting.as_slice(), [Prompt::Hiram(_)]) {
+        // The private look resolves without a decision or a change to R&D.
+        waiting.clear();
+    } else if matches!(waiting.as_slice(), [Prompt::Aniccam(_)]) {
         waiting.clear();
         if let Some(selection) = crate::rig::draw::damage_draw(g, 1)? {
             waiting.push(Prompt::FirstDraw {
@@ -304,8 +320,13 @@ fn draw_if_last(g: &mut Game, waiting: &mut Vec<Prompt>) -> Result<(), &'static 
 
 /// The last batch of cards trashed from the grip or stack outside damage.
 pub(crate) fn grip_trash(g: &mut Game, heap: usize, resume: Resume) -> Result<bool, &'static str> {
-    let mut waiting = trash_triggers(g, heap);
-    draw_if_last(g, &mut waiting)?;
+    // Vera and the ice reveal are Corp effects, even on the Runner's turn.
+    let source = match resume {
+        Resume::Fired | Resume::Access | Resume::Score(_) => Side::Corp,
+        _ => Side::Runner,
+    };
+    let mut waiting = trash_triggers(g, heap, source);
+    automatic_if_last(g, &mut waiting)?;
     if waiting.is_empty() {
         return Ok(false);
     }
@@ -413,7 +434,7 @@ pub(super) fn suffer(
         let id = g.deal.runner.hand.remove(i);
         g.discard[1].push(id);
     }
-    let mut waiting = trash_triggers(g, start);
+    let mut waiting = trash_triggers(g, start, source);
     if source == Side::Corp {
         crate::servers::roots::damage_trash(g, start, !waiting.is_empty())?;
     }
@@ -430,7 +451,7 @@ pub(super) fn suffer(
         g.delayed.esa = true;
         waiting.push(Prompt::Offer(None));
     }
-    draw_if_last(g, &mut waiting)?;
+    automatic_if_last(g, &mut waiting)?;
     // Active player resolves their window first. On Runner turns the new
     // public counter is not visible while they decide on their reactions.
     let clone =
@@ -479,7 +500,7 @@ pub(crate) fn options(g: &Game, out: &mut Vec<Action>) {
     let state = g.damage.as_ref().unwrap();
     match &state.prompt {
         Prompt::FirstDraw { selection, .. } => selection.options(g, out),
-        Prompt::Aniccam(_) => unreachable!("Aniccam draws without a prompt"),
+        Prompt::Aniccam(_) | Prompt::Hiram(_) => unreachable!("Automatic trash ability"),
         Prompt::Buffer { start, .. } => crate::rig::heap::options(g, Some(*start), out),
         Prompt::Prevent { slot, n, .. } => {
             let limit = usize::from(g.rig.pieces[*slot].power.unwrap_or(0)).min(*n);
@@ -547,6 +568,9 @@ pub(crate) fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
         Prompt::Order => {
             let i = menu.iter().position(|a| *a == action).unwrap();
             state.prompt = state.waiting.remove(i);
+            if matches!(state.prompt, Prompt::Hiram(_)) {
+                return state.advance(g);
+            }
             if matches!(state.prompt, Prompt::Aniccam(_)) {
                 if let Some(selection) = crate::rig::draw::damage_draw(g, 1)? {
                     state.prompt = Prompt::FirstDraw {
@@ -597,7 +621,7 @@ pub(crate) fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
             }
         }
         Prompt::Offer(_) => {}
-        Prompt::Aniccam(_) => unreachable!("Aniccam draws without a prompt"),
+        Prompt::Aniccam(_) | Prompt::Hiram(_) => unreachable!("Automatic trash ability"),
         Prompt::Sabotage(picked) => {
             if let Some(i) = action.hand {
                 picked.push(i);

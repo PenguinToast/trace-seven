@@ -8,6 +8,8 @@ pub(crate) enum Resume {
     Payout,
     Runner(untag::Resume),
     EndLine,
+    Nihilo,
+    Operation(crate::effects::operations::TagEffect),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -126,6 +128,12 @@ impl Offer {
             Resume::Runner(next) => {
                 g.side = Side::Runner;
                 next.finish(g)
+            }
+            Resume::Operation(effect) => effect.resume(g),
+            Resume::Nihilo => {
+                g.bad_pub = g.bad_pub.saturating_sub(1);
+                g.phase = Phase::Start;
+                servers::roots::turn::resume(g)
             }
             Resume::EndLine => {
                 g.phase = Phase::Effect;

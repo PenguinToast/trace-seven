@@ -181,25 +181,8 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
                 return Ok(());
             }
         }
-        "backroom_machinations" | "myoshu" => {
-            if name == "backroom_machinations" {
-                remove_tags(g, 1)?;
-            }
-            // Added directly to score. This neither scores an installed
-            // agenda nor triggers "when scored" or Neurospike.
-            let id = g.resolving.take().ok_or("Missing scoring operation")?;
-            g.scored[0].push(id);
-            g.points[0] += if name == "myoshu" { 2 } else { 1 };
-            if g.points[0] >= i16::from(g.goals[0]) {
-                g.phase = Phase::Finished;
-                g.winner = Some(Side::Corp);
-                g.reason = Some("points");
-            } else {
-                finish(g);
-                crate::identity::operation(g);
-            }
-            return Ok(());
-        }
+        "backroom_machinations" => return remove_tags(g, 1, TagEffect::Score(1)),
+        "myoshu" => return TagEffect::Score(2).resume(g),
         "measured_response" if g.credits[1] >= 8 => {
             g.side = Side::Runner;
             return Ok(());
@@ -343,14 +326,82 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn remove_tags(g: &mut Game, n: u8) -> Result<(), &'static str> {
-    if n > 0 && crate::identity::synapse::first(g) && !g.deal.corp.hand.is_empty() {
-        return Err("Unsupported operation with first Synapse removal");
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum TagEffect {
+    Transfer(i16),
+    Score(i16),
+    Advance(u32),
+    Unleash,
+    Recover(i16),
+}
+
+impl TagEffect {
+    pub(crate) fn resume(self, g: &mut Game) -> Result<(), &'static str> {
+        match self {
+            Self::Transfer(limit) => {
+                let transfer = g.credits[1].min(limit);
+                g.credits[1] -= transfer;
+                crate::corp::income(g, transfer);
+                if g.phase == Phase::Agenda {
+                    return Ok(());
+                }
+            }
+            Self::Score(points) => {
+                // Added directly to score, without triggering score reactions.
+                let id = g.resolving.take().ok_or("Missing scoring operation")?;
+                g.scored[0].push(id);
+                g.points[0] += points;
+                if g.points[0] >= i16::from(g.goals[0]) {
+                    g.phase = Phase::Finished;
+                    g.winner = Some(Side::Corp);
+                    g.reason = Some("points");
+                } else {
+                    finish(g);
+                    crate::identity::operation(g);
+                }
+                return Ok(());
+            }
+            Self::Unleash => {
+                g.phase = Phase::Effect;
+                return selection::after_cost(g, "unleash");
+            }
+            Self::Recover(x) => {
+                g.phase = Phase::Effect;
+                if card(g.identities[0]).id == "nebula_talent_management_making_stars" {
+                    crate::identity::operation(g);
+                }
+                g.effect.credits = x;
+                return installs::offer(g, "ip_enforcement");
+            }
+            Self::Advance(instance) => {
+                // A Synapse install can shift ice indices before the counter lands.
+                let target = g
+                    .servers
+                    .sites
+                    .iter_mut()
+                    .flat_map(|s| s.ice.iter_mut().chain(&mut s.root))
+                    .find(|p| p.instance == instance)
+                    .ok_or("Unsupported removal of Greasing the Palm target")?;
+                target.advancement = target
+                    .advancement
+                    .checked_add(1)
+                    .ok_or("Too many advancements")?;
+            }
+        }
+        finish(g);
+        Ok(())
     }
+}
+
+fn remove_tags(g: &mut Game, n: u8, effect: TagEffect) -> Result<(), &'static str> {
+    use crate::identity::synapse;
     g.tags = g.tags.checked_sub(n).ok_or("Insufficient tags")?;
-    // These costs are paid by the Corp. Valentina only rewards a
-    // Runner-initiated removal, including when an effect spends many tags.
-    Ok(())
+    // Synapse triggers once for a positive removal, regardless of count.
+    // The Corp pays these costs, so Valentina never rewards the Runner.
+    if n > 0 && synapse::removed(g, synapse::Resume::Operation(effect))? {
+        return Ok(());
+    }
+    effect.resume(g)
 }
 
 fn policing(g: &mut Game) {
@@ -914,13 +965,8 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             }
             _ => {
                 let n = a.contribution.ok_or("Missing tag count")?;
-                remove_tags(g, u8::try_from(n).map_err(|_| "Invalid tag count")?)?;
-                let transfer = g.credits[1].min(5 * n);
-                g.credits[1] -= transfer;
-                crate::corp::income(g, transfer);
-                if g.phase == Phase::Agenda {
-                    return Ok(());
-                }
+                let amount = u8::try_from(n).map_err(|_| "Invalid tag count")?;
+                return remove_tags(g, amount, TagEffect::Transfer(5 * n));
             }
         },
         "shipment_from_vladisibirsk" | "flood_the_market" => {
@@ -1021,12 +1067,13 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
         }
         "greasing_the_palm" if g.effect.mode == Some("bonus") => {
             if a.answer == Some(true) {
-                remove_tags(g, 1)?;
-                let site = g.effect.site.unwrap();
-                g.servers
-                    .get_mut(site)
-                    .ok_or("Missing Greasing the Palm target")?
-                    .advancement += 1;
+                let site = g.effect.site.ok_or("Missing Greasing the Palm target")?;
+                let instance = g
+                    .servers
+                    .get(site)
+                    .ok_or("Missing installed target")?
+                    .instance;
+                return remove_tags(g, 1, TagEffect::Advance(instance));
             }
         }
         "top_down_solutions"

@@ -202,10 +202,11 @@ pub(super) fn purge_listener(g: &mut Game, i: usize) {
 }
 
 /// Returning a program to grip does not satisfy Simulchip's trash condition.
+/// Cupellation itself returns. Its faceup, uninstalled Corp card is archived
+/// once by remove_source, just as when the host leaves by any other means.
 pub(crate) fn return_to_grip(g: &mut Game, i: usize) -> Result<(), &'static str> {
     let p = &g.rig.pieces[i];
-    if (p.host.is_some() && !matches!(card(p.id).id.as_str(), "chisel" | "hush"))
-        || p.cupellation.is_some()
+    if (p.host.is_some() && !required(p.id))
         || !p.extra_hosts.is_empty()
         || card(p.id).id == "madani" && !g.rig.madani.is_empty()
         || g.rig.nested.parent(i).is_some()
@@ -214,14 +215,13 @@ pub(crate) fn return_to_grip(g: &mut Game, i: usize) -> Result<(), &'static str>
     {
         return Err("Unsupported hosted cards on F2P return");
     }
-    if let Some(host) = p.host
-        && let Some(e) = g.run.as_mut().and_then(|r| r.encounter.as_mut())
-        && e.site == host
-    {
-        if card(p.id).id == "hush" {
+    if let Some(e) = g.run.as_mut().and_then(|r| r.encounter.as_mut()) {
+        if p.host == Some(e.site) && card(p.id).id == "hush" {
             return Err("Unsupported restoring encounter text during F2P return");
         }
-        e.bonus += p.virus.unwrap_or(0) as i16;
+        // Undo only the modifier cached on entry. Botulus counters do not
+        // affect strength, and Monkeywrench can be on a different layer.
+        e.bonus -= contribution(p, e.site);
     }
     let id = super::remove_source(g, i);
     if g.rig.memory() > g.rig.max_memory() || usize::from(g.core) > g.rig.hand_limit() {
@@ -256,20 +256,20 @@ pub(crate) fn edit_ice(g: &mut Game, server: &str, removed: &[usize], insert: Op
     }
 }
 
-pub(crate) fn modifier(g: &Game, site: Site) -> i16 {
-    let mut delta = 0;
-    for p in &g.rig.pieces {
-        if let Some(host) = p.host
-            && host.0 == site.0
-        {
-            match card(p.id).id.as_str() {
-                "monkeywrench" => delta -= if host == site { 2 } else { 1 },
-                "chisel" if host == site => delta -= p.virus.unwrap_or(0) as i16,
-                _ => {}
-            }
-        }
+fn contribution(p: &super::Installed, site: Site) -> i16 {
+    let Some(host) = p.host.filter(|host| host.0 == site.0) else {
+        return 0;
+    };
+    match card(p.id).id.as_str() {
+        "monkeywrench" if host == site => -2,
+        "monkeywrench" => -1,
+        "chisel" if host == site => -(p.virus.unwrap_or(0) as i16),
+        _ => 0,
     }
-    delta
+}
+
+pub(crate) fn modifier(g: &Game, site: Site) -> i16 {
+    g.rig.pieces.iter().map(|p| contribution(p, site)).sum()
 }
 
 /// Reconstruct the public path, preserving relative installation order

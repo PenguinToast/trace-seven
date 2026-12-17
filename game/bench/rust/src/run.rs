@@ -299,18 +299,20 @@ pub(crate) fn event_slot(g: &Game) -> usize {
 }
 
 pub(crate) fn other_cards(g: &Game, side: Side) -> impl Iterator<Item = CardId> + '_ {
-    let removed = g
-        .servers
-        .removed
+    let removed = &g.servers.removed;
+    let (early, late) = removed.split_at(g.delayed.lockdown_slot.unwrap_or(removed.len()));
+    let settled = early
         .iter()
         .copied()
+        .chain(g.delayed.lockdown)
+        .chain(late.iter().copied())
         .filter(move |&id| card(id).side == side);
     let slot = if side.is_corp() {
-        g.servers.removed.len()
+        g.delayed.commandment_slot.unwrap_or(removed.len() + 1)
     } else {
         event_slot(g)
     };
-    removed
+    settled
         .clone()
         .take(slot)
         .chain(
@@ -318,12 +320,11 @@ pub(crate) fn other_cards(g: &Game, side: Side) -> impl Iterator<Item = CardId> 
                 .commandment
                 .map(|(id, _)| id)
                 .into_iter()
-                .chain(g.delayed.lockdown)
                 .chain(g.resolving)
                 .chain(g.effect.recovered)
                 .filter(move |&id| card(id).side == side),
         )
-        .chain(removed.skip(slot))
+        .chain(settled.skip(slot))
         .chain(
             g.effect
                 .revealed
