@@ -83,10 +83,7 @@ impl Installed {
         if self.credit > 0 || self.rezzed && card(self.id).id == "mahkota_langit_grid" {
             face["counters"]["credit"] = json!(self.credit);
         }
-        if self.power > 0
-            || self.extra.spent_power
-            || self.rezzed && card(self.id).id == "perfect_recall"
-        {
+        if self.power > 0 || self.extra.spent_power {
             face["counters"]["power"] = json!(self.power);
         }
         // Counters are observable even on an unrezzed root. Its printed
@@ -257,6 +254,7 @@ pub struct Servers {
     pub(crate) mic: Option<Phase>,
     pub(crate) bioroid_lock: Option<u32>,
     pub(crate) rez_order: Vec<roots::RezTrigger>,
+    pub(crate) echo_order: Vec<Site>,
     pub(crate) first_faction_trash: Option<u32>,
     pub(crate) drago: Option<crate::game::Phase>,
     pub(crate) ice_trash: Option<crate::approach::IceTrash>,
@@ -317,6 +315,7 @@ impl Default for Servers {
             mic: None,
             bioroid_lock: None,
             rez_order: Vec::new(),
+            echo_order: Vec::new(),
             first_faction_trash: None,
             drago: None,
             ice_trash: None,
@@ -972,6 +971,7 @@ fn install_from_pile(
         && !g.servers.root_installs.contains(&(dest, g.serial))
         && ((matches!(origin, Origin::Rd(_)) || g.servers.agenda_id().is_some())
             && !crate::corp::agendas::research::free(g)
+            && !crate::corp::agendas::poetri_install(g)
             || (!use_click && !subroutine && g.phase != Phase::Effect && held.is_none())
             || card(g.identities[0]).id == "a_teia_ip_recovery"
             || !use_click

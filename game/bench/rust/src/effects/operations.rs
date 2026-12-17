@@ -558,23 +558,31 @@ pub(crate) fn after_corp_install(g: &mut Game) -> Result<(), &'static str> {
 }
 
 fn business_targets(g: &Game, mode: &'static str, out: &mut Vec<Action>) {
-    if mode == "advance" {
-        for s in g.servers.iter() {
-            for (ice, row) in [(true, &s.ice), (false, &s.root)] {
-                for (i, p) in row.iter().enumerate() {
-                    let site = Some((s.id, ice, i));
-                    if site != g.effect.site && servers::advanceable(p) {
-                        out.push(Action {
-                            kind: "select",
-                            site,
-                            id: Some(p.id),
-                            purpose: Some("advance"),
-                            ..Default::default()
-                        });
-                    }
+    let advance = mode == "advance";
+    // Both effects visit Corp installs in server order, ice before root.
+    // Only the virus choice then includes the Runner's installed cards.
+    for s in g.servers.iter() {
+        for (ice, row) in [(true, &s.ice), (false, &s.root)] {
+            for (i, p) in row.iter().enumerate() {
+                let site = Some((s.id, ice, i));
+                let eligible = if advance {
+                    site != g.effect.site && servers::advanceable(p)
+                } else {
+                    p.extra.virus.unwrap_or(0) > 0
+                };
+                if eligible {
+                    out.push(Action {
+                        kind: "select",
+                        site,
+                        id: Some(p.id),
+                        purpose: Some(if advance { "advance" } else { "purge" }),
+                        ..Default::default()
+                    });
                 }
             }
         }
+    }
+    if advance {
         if !out.is_empty() {
             out.push(choice("decline", Some("advance")))
         }
@@ -664,7 +672,12 @@ fn business(g: &mut Game, a: Action) -> Result<(), &'static str> {
         "remove-virus" => {
             // Business as Usual clears the marker entirely, unlike paying
             // the last counter from a card that retains a zero balance.
-            g.rig.pieces[a.rig.ok_or("Missing virus target")?].virus = None;
+            if let Some(site) = a.site {
+                let p = g.servers.get_mut(site).ok_or("Missing virus target")?;
+                p.extra.virus = None;
+            } else {
+                g.rig.pieces[a.rig.ok_or("Missing virus target")?].virus = None;
+            }
         }
         _ => return Err("Invalid Business as Usual choice"),
     }

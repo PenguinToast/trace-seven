@@ -11,6 +11,7 @@ pub(super) enum State {
     Row(Site),
     Draw(Site, usize),
     Horizon(Site, u8),
+    JackOut(Site),
 }
 
 const HORIZON_COST: i16 = 3;
@@ -61,7 +62,8 @@ impl State {
             | Self::Copy(s, _)
             | Self::Row(s)
             | Self::Draw(s, _)
-            | Self::Horizon(s, _) => s,
+            | Self::Horizon(s, _)
+            | Self::JackOut(s) => s,
         };
         if site == current(g).site {
             return None;
@@ -115,9 +117,13 @@ impl State {
             }));
             return;
         }
-        if matches!(self, Self::Draw(..)) {
+        if matches!(self, Self::Draw(..) | Self::JackOut(_)) {
             out.extend([true, false].map(|answer| Action {
-                purpose: Some("draw"),
+                purpose: Some(if matches!(self, Self::JackOut(_)) {
+                    "jackOut"
+                } else {
+                    "draw"
+                }),
                 answer: Some(answer),
                 ..a
             }));
@@ -210,6 +216,13 @@ impl State {
                     return Ok(true);
                 }
             }
+            Self::JackOut(_) => {
+                if a.answer == Some(true) {
+                    g.run.as_mut().unwrap().withdrawal = true;
+                    crate::run::finish(g);
+                    return Ok(true);
+                }
+            }
             Self::Row(site) => {
                 if g.effect.pending_fire {
                     return Err("Unsupported Raindrops copied subroutine");
@@ -242,6 +255,23 @@ impl State {
                     // The borrowed arrow deals Corp damage, but any prevention
                     // or grip-trash prompt returns to Mycoweb's next row.
                     return take(g, 1, false, Side::Corp, Resume::Fired);
+                }
+                if name == "karuna" {
+                    if i == 1 {
+                        return take(g, 2, false, Side::Corp, Resume::Fired);
+                    }
+                    // Damage prevention and trash reactions finish before the
+                    // Runner decides. Keep Karunā as the prompt's source, but
+                    // resume Mycoweb's next row if the Runner stays.
+                    let suspended = take(g, 2, false, Side::Corp, Resume::Karuna)?;
+                    if g.winner.is_none() {
+                        current_mut(g).pending =
+                            Pending::Printed(printed::Prompt::Mycoweb(Self::JackOut(site)));
+                        if !suspended {
+                            g.phase = Phase::EncounterChoice;
+                        }
+                    }
+                    return Ok(true);
                 }
                 if name == "winchester" {
                     trace::start(g, site, i)?;
@@ -315,4 +345,85 @@ pub(super) fn begin(g: &mut Game, source: Site, row: u8) -> Result<bool, &'stati
     }
     ask(g, Pending::Printed(printed::Prompt::Mycoweb(state)))?;
     Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::id;
+
+    fn menu(g: &Game) -> Vec<Action> {
+        let mut actions = Vec::new();
+        g.actions(&mut actions);
+        actions
+    }
+
+    fn select(g: &mut Game, pick: impl Fn(&Action) -> bool) {
+        g.apply(menu(g).into_iter().find(pick).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn copied_karuna_only_offers_jack_out_after_the_first_rows_damage_reactions() {
+        let mut g = crate::menu::test_game(Side::Runner, &["strike_fund", "cleaver"], 4, 10);
+        for (i, name) in ["mycoweb", "karuna", "whitespace"].iter().enumerate() {
+            g.servers.sites[i].ice.push(Installed {
+                instance: i as u32 + 1,
+                faceup_agenda: false,
+                id: id(name).unwrap(),
+                rezzed: true,
+                advancement: 0,
+                credit: 0,
+                power: 0,
+                extra: Default::default(),
+                serial: 1,
+                seen: false,
+            });
+        }
+        select(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        for _ in 0..6 {
+            select(&mut g, |a| a.kind == "continue");
+        }
+        select(&mut g, |a| a.id == id("karuna").ok());
+        let mut lethal = g.clone();
+        lethal.deal.runner.hand.clear();
+        select(&mut lethal, |a| a.contribution == Some(0));
+        assert_eq!(lethal.winner, Some(Side::Corp));
+        assert_eq!(lethal.phase, Phase::Finished);
+
+        for row in [0, 1] {
+            let mut g = g.clone();
+            let balance = g.credits[1];
+            select(&mut g, |a| a.contribution == Some(row));
+            assert_eq!(g.phase, Phase::Damage);
+            assert_eq!(current(&g).fired, 0b0111);
+            g.apply(menu(&g)[0]).unwrap();
+            assert_eq!(g.credits[1], balance + 2);
+            if row == 0 {
+                assert_eq!((g.phase, g.side), (Phase::EncounterChoice, Side::Runner));
+                assert_eq!(focus(&g)["id"], "karuna");
+                assert_eq!(focus(&g)["subs"], json!([[0, 0], [0, 0]]));
+                let options = menu(&g);
+                assert_eq!(options.len(), 2);
+                assert!(options.iter().all(|a| a.purpose == Some("jackOut")));
+                assert_eq!(
+                    [options[0].answer, options[1].answer],
+                    [Some(true), Some(false)]
+                );
+                let mut leave = g.clone();
+                leave.apply(options[0]).unwrap();
+                assert!(leave.run.is_none() && leave.winner.is_none());
+                g.apply(options[1]).unwrap();
+            }
+            // Declining or borrowing only the second row resumes the same
+            // Mycoweb, without firing any additional row on Karunā.
+            assert_eq!(current(&g).fired, 0b1111);
+            assert_eq!(focus(&g)["id"], "mycoweb");
+            assert_eq!(g.side, Side::Corp);
+            assert_eq!(g.discard[1].len(), 2);
+            select(&mut g, |a| a.id == id("whitespace").ok());
+            select(&mut g, |a| a.contribution == Some(0));
+            assert_eq!(g.phase, Phase::Movement);
+            assert_eq!(g.credits[1], balance - 1);
+        }
+    }
 }

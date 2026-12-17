@@ -111,6 +111,7 @@ impl Wall {
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum AfterTrash {
     Excavate,
+    Extract,
     Campaign,
     Nihilo,
     Search,
@@ -522,7 +523,7 @@ pub(crate) fn after_tag(g: &mut Game, site: Site) -> Result<(), &'static str> {
     resume(g)
 }
 
-pub(super) fn trash(g: &mut Game, site: Site, after: AfterTrash) -> Result<(), &'static str> {
+pub(crate) fn trash(g: &mut Game, site: Site, after: AfterTrash) -> Result<(), &'static str> {
     forget(g, site);
     let (old, yakov) = trash_for_ob(g, site);
     if old.rezzed && yakov.is_some() && crate::identity::ob::runner_trash(old.id) {
@@ -539,12 +540,16 @@ pub(super) fn trash(g: &mut Game, site: Site, after: AfterTrash) -> Result<(), &
 
 pub(crate) fn after_ob(g: &mut Game, id: CardId, after: AfterTrash) -> Result<(), &'static str> {
     reward(g, id, after)?;
+    if matches!(after, AfterTrash::Extract) {
+        crate::effects::finish(g);
+        return Ok(());
+    }
     resume(g)
 }
 
 fn reward(g: &mut Game, id: CardId, after: AfterTrash) -> Result<(), &'static str> {
     match after {
-        AfterTrash::Excavate => g.credits[0] += 3,
+        AfterTrash::Excavate | AfterTrash::Extract => g.credits[0] += 3,
         AfterTrash::Campaign if card(id).id == "otto_campaign" => g.clicks[0] += 2,
         AfterTrash::Campaign => draw(g, 1),
         AfterTrash::Nihilo => {}

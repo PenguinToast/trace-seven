@@ -474,6 +474,56 @@ mod tests {
     }
 
     #[test]
+    fn laboratory_hakarl_invalidates_tiered_before_sync_or_the_last_automatic_trigger() {
+        let mut g = ready("lightning_laboratory", "hakarl_1_0", false);
+        g.identity.agendas.lab.push((0, None));
+        let mut asset = g.servers.sites[0].ice[0].clone();
+        asset.instance = 2;
+        asset.id = id("tiered_subscription").unwrap();
+        asset.rezzed = true;
+        g.servers.sites.push(crate::servers::Server {
+            id: "remote1",
+            ice: Vec::new(),
+            root: vec![asset],
+        });
+        g.delayed.lockdown = Some(id("sync_rerouting").unwrap());
+        let before = g.credits[0];
+        play(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        let tiered = Some(("remote1", false, 0));
+        for sync_first in [false, true] {
+            let mut branch = g.clone();
+            if sync_first {
+                play(&mut branch, |a| a.corp_other == Some(0));
+                play(&mut branch, |a| a.answer == Some(false));
+            }
+            play(&mut branch, |a| a.corp_score == Some(0));
+            play(&mut branch, |a| a.answer == Some(true));
+            play(&mut branch, |a| a.site == Some(("hq", true, 0)));
+            assert_eq!(branch.phase, Phase::IceRez);
+            let mut decline = branch.clone();
+            play(&mut branch, |a| a.site == tiered);
+            assert!(!branch.servers.sites[3].root[0].rezzed);
+            play(&mut decline, |a| a.mode == Some("decline"));
+            if !sync_first {
+                // A single surviving trigger goes directly to the Runner's
+                // payment prompt. Declining Hákarl preserves the order menu.
+                assert_eq!((branch.side, branch.phase), (Side::Runner, Phase::Effect));
+                play(&mut branch, |a| a.answer == Some(true));
+                play(&mut decline, |a| a.site == tiered);
+                play(&mut decline, |a| a.answer == Some(true));
+            }
+            assert_eq!(branch.credits[0], before);
+            assert_eq!(decline.credits[0], before + 1);
+            for state in [branch, decline] {
+                assert_eq!(state.tags, u8::from(sync_first));
+                assert_eq!(state.credits[1], if sync_first { 10 } else { 6 });
+                assert_eq!((state.side, state.phase), (Side::Runner, Phase::Initiation));
+                assert!(state.servers.subscriptions.is_empty());
+            }
+        }
+    }
+
+    #[test]
     fn single_laboratory_rez_grants_thunderbolt_before_initiation_priority() {
         let mut g = ready("lightning_laboratory", "ansel_2_0", false);
         g.identities[0] = id("thunderbolt_armaments_peace_through_power").unwrap();
@@ -576,6 +626,41 @@ mod tests {
         assert!(g.deal.runner.hand.is_empty() && g.deal.corp.hand.is_empty());
         assert_eq!((g.side, g.phase), (Side::Runner, Phase::Initiation));
         assert!(g.servers.rez_order.is_empty() && g.servers.rez_resume.is_none());
+    }
+
+    #[test]
+    fn laboratory_bumi_returns_to_initiation_after_trashing_or_declining() {
+        let mut g = ready("lightning_laboratory", "bumi_1_0", false);
+        g.identity.agendas.lab.push((0, None));
+        let trojan = id("stowaway").unwrap();
+        g.deal.runner.hand = vec![trojan];
+        play(&mut g, |a| a.kind == "play");
+        play(&mut g, |a| a.site == Some(("hq", true, 0)));
+        for _ in 0..2 {
+            play(&mut g, |a| a.kind == "continue");
+        }
+        play(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        play(&mut g, |a| a.answer == Some(true));
+        play(&mut g, |a| a.kind == "select");
+        assert_eq!((g.phase, g.side), (Phase::IceRez, Side::Corp));
+        assert_eq!(
+            crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            "initiation"
+        );
+        for trash in [false, true] {
+            let mut branch = g.clone();
+            play(&mut branch, |a| {
+                a.purpose == Some("trash") && a.rig.is_some() == trash
+            });
+            assert_eq!(branch.discard[1].contains(&trojan), trash);
+            assert_eq!(branch.rig.pieces.is_empty(), trash);
+            assert_eq!(
+                (branch.phase, branch.side),
+                (Phase::Initiation, Side::Runner)
+            );
+            assert!(branch.servers.rez_offer.is_none() && branch.servers.rez_resume.is_none());
+            assert!(branch.servers.sites[0].ice[0].rezzed);
+        }
     }
 
     #[test]

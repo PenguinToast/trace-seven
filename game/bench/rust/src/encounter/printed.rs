@@ -163,8 +163,8 @@ impl Prompt {
             }
             Self::OtherIce => {
                 if let Some(site) = a.site {
-                    // No board-changing rows or inline ICE movement until
-                    // those paths can also rebase the suspended encounter.
+                    // Board-changing rows must also rebase the suspended
+                    // encounter or stop before mutating the ice layout.
                     let name = card(a.id.unwrap()).id.as_str();
                     if !matches!(
                         name,
@@ -177,6 +177,7 @@ impl Prompt {
                             // Boto only trashes from HQ. Its optional end-run
                             // rows never change the suspended ice's location.
                             | "boto"
+                            | "bran_1_0"
                             | "afshar"
                             | "palisade"
                             | "ping"

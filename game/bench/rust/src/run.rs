@@ -60,7 +60,6 @@ pub struct Run {
     // window, even if the run ends before reaching the server.
     pub(crate) no_success: bool,
     pub(crate) pass_click: Option<usize>,
-    pub(crate) echo_order: Vec<crate::servers::Site>,
     pub(crate) pending_grid: Option<u32>,
     pub(crate) ended: bool,
     pub(crate) withdrawal: bool,
@@ -485,30 +484,17 @@ fn begin(g: &mut Game, server: &'static str, free: bool) -> Result<(), &'static 
         return Ok(());
     }
     crate::rig::run_start(g)?;
-    // The active Runner gets Padma's optional charge before the Corp
-    // resolves SYNC. Check available credits only after charging.
-    if g.rig.charge != Some((g.identities[1], Phase::Initiation, true)) {
-        sync_start(g)?;
-    }
-    // Scored agenda listeners share the Corp queue. Game::apply drains it
-    // when the last Runner run-start reaction gives back initiation.
+    // Game::apply drains the Corp queue only after the active Runner's
+    // reactions, including any optional charge, give back initiation.
     Ok(())
 }
 
 pub(crate) fn sync_start(g: &mut Game) -> Result<(), &'static str> {
-    if g.delayed
-        .lockdown
-        .is_some_and(|id| card(id).id == "sync_rerouting")
-    {
-        if g.phase != Phase::Initiation || !g.servers.subscriptions.is_empty() {
-            return Err("Unsupported simultaneous SYNC triggers");
-        }
-        if crate::rig::credits::money(g, crate::rig::credits::Purpose::Other) >= 4 {
-            g.effect.sync = true;
-            g.phase = Phase::Effect;
-        } else {
-            g.effect.sync_tag = crate::identity::take_tag(g)?;
-        }
+    if crate::rig::credits::money(g, crate::rig::credits::Purpose::Other) >= 4 {
+        g.effect.sync = true;
+        g.phase = Phase::Effect;
+    } else {
+        g.effect.sync_tag = crate::identity::take_tag(g)?;
     }
     Ok(())
 }
@@ -846,7 +832,7 @@ pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
         return crate::effects::breach::begin(g);
     }
     let mut n = 1 + g.rig.bonus_access();
-    if g.resolving.is_some_and(|id| card(id).id == "jailbreak") {
+    if matches!(server, "hq" | "rd") && g.resolving.is_some_and(|id| card(id).id == "jailbreak") {
         n += 1;
     }
     g.run.as_mut().unwrap().central = n;

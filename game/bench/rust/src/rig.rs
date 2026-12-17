@@ -2610,7 +2610,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if let Some(tag) = g.rig.tag {
         return tag.resolve(g, a);
     }
-    if let Some((source, resume, optional)) = g.rig.charge {
+    if let Some((_, resume, _)) = g.rig.charge {
         let mut legal = Vec::new();
         choices(g, &mut legal);
         if !legal.contains(&a) {
@@ -2627,9 +2627,6 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         g.rig.charge = None;
         g.phase = resume;
-        if source == g.identities[RUNNER] && resume == Phase::Initiation && optional {
-            return crate::run::sync_start(g);
-        }
         if resume == Phase::Trigger {
             return resume_triggers(g);
         }
@@ -3227,20 +3224,17 @@ pub fn success(g: &mut Game, server: &str) -> Result<(), &'static str> {
         }
     }
     if g.resolving.is_some_and(|id| {
-        matches!(
-            card(id).id.as_str(),
-            "jailbreak"
-                | "clean_getaway"
-                | "transfer_of_wealth"
-                | "tailgate"
-                | "bahia_bands"
-                | "katorga_breakout"
-                | "joy_ride"
-        ) || (matches!(card(id).id.as_str(), "finality" | "illumination") && server == "rd")
-            || (card(id).id == "into_the_depths" && g.run.as_ref().unwrap().passed_ice > 0)
-            || (card(id).id == "eye_for_an_eye" && server == "hq")
-            || (card(id).id == "take_a_dive" && matches!(server, "hq" | "rd"))
-            || (card(id).id == "trick_shot" && server == "rd" && !g.effect.again)
+        // Redirection can change the successful server after a run event
+        // was played. Ineligible events offer no trigger or order choice.
+        match card(id).id.as_str() {
+            "clean_getaway" | "bahia_bands" | "katorga_breakout" => true,
+            "transfer_of_wealth" | "tailgate" | "eye_for_an_eye" => server == "hq",
+            "jailbreak" | "take_a_dive" => matches!(server, "hq" | "rd"),
+            "finality" | "illumination" | "joy_ride" => server == "rd",
+            "trick_shot" => server == "rd" && !g.effect.again,
+            "into_the_depths" => g.run.as_ref().unwrap().passed_ice > 0,
+            _ => false,
+        }
     }) {
         g.rig.triggers.push(Trigger::Event);
     }
@@ -6060,6 +6054,22 @@ mod tests {
     }
 
     #[test]
+    fn arissana_charges_testing_before_returning_to_priority() {
+        let mut g = game(&["environmental_testing", "cupellation"]);
+        g.identities[1] = id("arissana_rocha_nahu_street_artist").unwrap();
+        play(&mut g, "play");
+        g.apply(action(&g, "run")).unwrap();
+        g.apply(action(&g, "ability")).unwrap();
+        g.apply(action(&g, "select")).unwrap();
+        assert_eq!((g.phase, g.side), (Phase::Initiation, Side::Runner));
+        assert_eq!(g.rig.pieces[0].power, Some(1));
+        assert_eq!(g.rig.pieces.len(), 2);
+        crate::run::finish(&mut g);
+        assert_eq!(g.rig.pieces.len(), 1);
+        assert_eq!(g.discard[1], [id("cupellation").unwrap()]);
+    }
+
+    #[test]
     fn arissana_pauses_run_for_program_review_then_trashes_the_temporary_install() {
         let mut g = game(&["leech", "mayfly", "cleaver"]);
         g.identities[1] = id("arissana_rocha_nahu_street_artist").unwrap();
@@ -7340,6 +7350,48 @@ mod tests {
                 assert_eq!(pick.credit_cost, Some(cost));
             }
             assert_eq!(g.rig.hq_success(), server == "hq");
+        }
+    }
+
+    #[test]
+    fn redirected_jailbreak_breaches_archives_without_a_draw() {
+        let mut g = game(&["jailbreak"]);
+        g.apply(action(&g, "play")).unwrap();
+        g.apply(action(&g, "choice")).unwrap();
+        g.run.as_mut().unwrap().server = "archives";
+        g.archive(id("ontological_dependence").unwrap(), false);
+        for _ in 0..7 {
+            g.apply(action(&g, "continue")).unwrap();
+        }
+        let run = g.run.as_ref().unwrap();
+        assert_eq!((g.phase, run.central, run.total), (Phase::Access, 0, 1));
+        assert!(g.deal.runner.hand.is_empty());
+        assert_eq!(
+            run.visible_access(&g),
+            Some(id("ontological_dependence").unwrap())
+        );
+    }
+
+    #[test]
+    fn redirected_events_do_not_trigger_on_archives() {
+        for event in ["transfer_of_wealth", "joy_ride", "jailbreak", "tailgate"] {
+            let mut g = game(&[]);
+            let credits = g.credits;
+            let mut menu = Vec::new();
+            g.actions(&mut menu);
+            g.apply(
+                *menu
+                    .iter()
+                    .find(|a| a.kind == "run" && a.server == Some("archives"))
+                    .unwrap(),
+            )
+            .unwrap();
+            g.resolving = Some(id(event).unwrap());
+            success(&mut g, "archives").unwrap();
+            assert_eq!((g.credits, g.tags), (credits, 0));
+            assert!(g.rig.triggers.is_empty());
+            assert!(g.deal.runner.hand.is_empty());
+            assert_eq!(g.run.as_ref().unwrap().central, 0);
         }
     }
 

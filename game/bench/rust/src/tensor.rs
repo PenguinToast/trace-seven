@@ -162,7 +162,7 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         _ if let Some(p) = g.servers.prompt => match p.resume {
             Phase::ApproachIce if crate::approach::vacant(g) => "movement",
             Phase::EncounterIce if run.encounter.is_none() => "movement",
-            Phase::Access => "breach",
+            Phase::Access | Phase::Agenda => "breach",
             phase => phase.name(),
         },
         Phase::Toll => "approach-server",

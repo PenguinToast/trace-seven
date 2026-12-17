@@ -158,6 +158,10 @@ pub(crate) fn poetri(g: &mut Game, id: CardId) -> bool {
     true
 }
 
+pub(crate) fn poetri_install(g: &Game) -> bool {
+    matches!(g.identity.agendas.install, Some(Pick::Poetri(Some(_))))
+}
+
 pub(crate) fn powers(g: &Game) -> bool {
     matches!(g.identity.agendas.install, Some(Pick::Powers(..)))
 }
@@ -352,7 +356,11 @@ pub(crate) fn after_install(g: &mut Game) -> Result<(), &'static str> {
     if g.identity.agendas.research.is_some() {
         return research::after_install(g);
     }
-    if g.phase == Phase::Replace {
+    if g.phase == Phase::Replace
+        || (poetri_install(g)
+            && g.phase == Phase::RootChoice
+            && g.servers.prompt.is_some_and(|p| p.agenda_install()))
+    {
         return Ok(());
     }
     // The Archives copy has already moved. Leave the score queue suspended

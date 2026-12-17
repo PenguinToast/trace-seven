@@ -359,8 +359,16 @@ fn targets(g: &mut Game, name: &str, a: Action) -> Result<bool, &'static str> {
         }
         return Ok(false);
     }
-    if card(g.identities[0]).id.starts_with("ob_") || roots::active(g, None, "storgotic_resonator")
-    {
+    if roots::active(g, None, "storgotic_resonator") {
+        return Err("Unsupported simultaneous Corp trash effects");
+    }
+    if name == "extract" {
+        // The operation stays in play until any Ob search, installation
+        // and rez have completed. Only then pay its three credits.
+        roots::turn::trash(g, chosen[0], roots::turn::AfterTrash::Extract)?;
+        return Ok(g.phase == Phase::Identity);
+    }
+    if card(g.identities[0]).id.starts_with("ob_") {
         return Err("Unsupported simultaneous Corp trash effects");
     }
     let count = chosen.len();
@@ -382,14 +390,9 @@ fn targets(g: &mut Game, name: &str, a: Action) -> Result<bool, &'static str> {
             }
         }
     }
-    if name == "extract" {
-        g.credits[0] += 3;
-        Ok(false)
-    } else {
-        let interrupted = crate::identity::take_tag(g)?;
-        g.tags += count as u8 - 1;
-        Ok(interrupted)
-    }
+    let interrupted = crate::identity::take_tag(g)?;
+    g.tags += count as u8 - 1;
+    Ok(interrupted)
 }
 
 pub(super) fn clearance(g: &mut Game) {
@@ -693,6 +696,55 @@ mod tests {
         let mut menu = Vec::new();
         g.actions(&mut menu);
         g.apply(menu.into_iter().find(accepts).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn extract_waits_for_ob_before_paying_and_discarding_the_operation() {
+        let mut g = test_game(Side::Corp, &["the_holo_man", "extract"], 3, 10);
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        choose(&mut g, |a| a.kind == "play" && a.server == Some("new"));
+        g.servers.sites[3].root[0].rezzed = true;
+        for _ in 0..2 {
+            choose(&mut g, |a| a.kind == "continue");
+        }
+        choose(&mut g, |a| a.kind == "play");
+        let before = g.credits[0];
+        choose(&mut g, |a| a.kind == "select");
+        assert_eq!(g.phase, Phase::Identity);
+        assert_eq!(g.credits[0], before);
+        assert_eq!(g.discard[0], [id("the_holo_man").unwrap()]);
+        for accept in [false, true] {
+            let mut b = g.clone();
+            b.deal.corp.deck.clear();
+            choose(&mut b, |a| a.answer == Some(accept));
+            assert_eq!(b.phase, Phase::Response);
+            assert_eq!(b.credits[0], before + 3);
+            assert_eq!(b.identity.corp_used == Some(b.serial), accept);
+            assert_eq!(
+                b.discard[0],
+                [id("the_holo_man").unwrap(), id("extract").unwrap()]
+            );
+        }
+    }
+
+    #[test]
+    fn extract_trashing_a_facedown_card_leaves_ob_available() {
+        let mut g = test_game(Side::Corp, &["superdeep_borehole", "extract"], 3, 10);
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        choose(&mut g, |a| a.kind == "play" && a.server == Some("new"));
+        for _ in 0..2 {
+            choose(&mut g, |a| a.kind == "continue");
+        }
+        choose(&mut g, |a| a.kind == "play");
+        let before = g.credits[0];
+        choose(&mut g, |a| a.kind == "select");
+        assert_eq!(g.phase, Phase::Response);
+        assert!(g.identity.ob.is_none());
+        assert_eq!(g.credits[0], before + 3);
+        assert_eq!(
+            g.discard[0],
+            [id("superdeep_borehole").unwrap(), id("extract").unwrap()]
+        );
     }
 
     #[test]

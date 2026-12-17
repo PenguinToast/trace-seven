@@ -1511,6 +1511,118 @@ mod tests {
         }
     }
 
+    fn poetri_grid(mut g: Game) -> Game {
+        let mut corp = test_game(Side::Corp, &["tranquility_home_grid"], 3, 10);
+        let new = menu(&corp)
+            .into_iter()
+            .find(|a| a.server == Some("new"))
+            .unwrap();
+        corp.apply(new).unwrap();
+        corp.servers.sites[3].root[0].rezzed = true;
+        g.servers = corp.servers;
+        g.identities[0] = id("poetri_luxury_brands_all_the_rage").unwrap();
+        if g.run.as_ref().unwrap().access_server() == "rd" {
+            g.deal.corp.hand = vec![id("mercia_b4ll4rd").unwrap()];
+        }
+        let steal = menu(&g)
+            .into_iter()
+            .find(|a| a.access == Some("steal"))
+            .unwrap();
+        g.apply(steal).unwrap();
+        let target = menu(&g).into_iter().find(|a| a.hand == Some(0)).unwrap();
+        g.apply(target).unwrap();
+        let site = menu(&g)
+            .into_iter()
+            .find(|a| a.server == Some("remote1"))
+            .unwrap();
+        g.apply(site).unwrap();
+        assert_eq!(g.phase, Phase::Replace);
+        g
+    }
+
+    #[test]
+    fn poetri_waits_for_a_retained_tranquility_before_resuming_the_steal() {
+        let mut g = poetri_grid(rd(&["ontological_dependence", "hedge_fund"]));
+        let mut trash = g.clone();
+        let remove = menu(&trash)
+            .into_iter()
+            .find(|a| a.kind == "select")
+            .unwrap();
+        trash.apply(remove).unwrap();
+        assert_eq!((trash.phase, trash.side), (Phase::Access, Side::Runner));
+        let keep = menu(&g)
+            .into_iter()
+            .find(|a| a.mode == Some("decline"))
+            .unwrap();
+        g.apply(keep).unwrap();
+        assert_eq!((g.phase, g.side), (Phase::RootChoice, Side::Corp));
+        assert_eq!(
+            crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            "breach"
+        );
+        let mut draw = g.clone();
+        let take = menu(&draw)
+            .into_iter()
+            .find(|a| a.first_option == Some(false))
+            .unwrap();
+        draw.apply(take).unwrap();
+        assert!(draw.run.is_none());
+        assert_eq!(draw.winner, None);
+        assert_eq!(draw.deal.corp.hand, [id("hedge_fund").unwrap()]);
+        let credits = menu(&g)
+            .into_iter()
+            .find(|a| a.first_option == Some(true))
+            .unwrap();
+        g.apply(credits).unwrap();
+        assert_eq!((g.phase, g.side), (Phase::Access, Side::Runner));
+        assert_eq!(g.credits[0], trash.credits[0] + 2);
+        assert_eq!(g.servers.sites[3].root.len(), 2);
+        assert_eq!(
+            g.run.as_ref().unwrap().visible_access(&g),
+            Some(id("hedge_fund").unwrap())
+        );
+    }
+
+    #[test]
+    fn poetri_grid_draw_rebases_unvisited_rd_and_fills_a_deferred_hq_access() {
+        let rd = rd(&["hedge_fund", "ontological_dependence", "palisade"]);
+        let mut hq = test_game(Side::Runner, &[], 3, 5);
+        hq.run = Some(Run {
+            server: "hq",
+            central: 3,
+            ..Run::default()
+        });
+        // Leave the installable card in HQ, then steal the agenda. The
+        // third access becomes available only when the Grid draws a card.
+        let first = hq.deal.chance.clone().random(2);
+        hq.deal.corp.hand = vec![id("ontological_dependence").unwrap(); 2];
+        hq.deal.corp.hand[first] = id("mercia_b4ll4rd").unwrap();
+        hq.deal.corp.deck = vec![id("palisade").unwrap()];
+        begin_access(&mut hq).unwrap();
+        for mut branch in [rd, hq] {
+            let leave = menu(&branch)
+                .into_iter()
+                .find(|a| a.access == Some("leave"))
+                .unwrap();
+            branch.apply(leave).unwrap();
+            let mut branch = poetri_grid(branch);
+            let keep = menu(&branch)
+                .into_iter()
+                .find(|a| a.mode == Some("decline"))
+                .unwrap();
+            branch.apply(keep).unwrap();
+            let draw = menu(&branch)
+                .into_iter()
+                .find(|a| a.first_option == Some(false))
+                .unwrap();
+            branch.apply(draw).unwrap();
+            let r = branch.run.as_ref().unwrap();
+            assert_eq!((branch.phase, branch.side), (Phase::Access, Side::Runner));
+            assert_eq!((r.index, r.total), (3, 3));
+            assert_eq!(r.visible_access(&branch), Some(id("palisade").unwrap()));
+        }
+    }
+
     #[test]
     fn poetri_can_offer_a_new_root_without_disclosing_it_before_inclusion() {
         let mut g = rd(&["ontological_dependence"]);

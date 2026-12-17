@@ -59,13 +59,16 @@ pub(super) fn target(
     Ok(site)
 }
 
-// Restrict suppression to printed rows and the separately handled
-// rez/pass triggers. Dynamic strength and gained rows need other hooks.
+// Only suppress hosts whose non-printed effects honor the attachment.
+// This includes the rez/pass listeners, dynamic strength and gained rows.
 pub(crate) fn suppressible(ice: CardId) -> bool {
     card(ice).printed.subroutines_only
         || matches!(
             card(ice).id.as_str(),
             "virtual_service_agent"
+                | "klevetnik"
+                | "akhet"
+                | "echo"
                 | "boto"
                 | "biawak"
                 | "grubber"
@@ -419,4 +422,133 @@ pub(crate) fn encounter(g: &mut Game, site: Site) -> Result<(), &'static str> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::id;
+    use crate::game::Phase;
+    use crate::servers::Installed;
+
+    fn ice(name: &str, instance: u32) -> Installed {
+        Installed {
+            instance,
+            id: id(name).unwrap(),
+            rezzed: true,
+            advancement: 0,
+            power: 0,
+            credit: 0,
+            extra: Default::default(),
+            serial: 1,
+            seen: false,
+            faceup_agenda: false,
+        }
+    }
+
+    fn pick(g: &mut Game, select: impl Fn(&Action) -> bool) {
+        let mut actions = Vec::new();
+        g.actions(&mut actions);
+        g.apply(actions.into_iter().find(select).unwrap()).unwrap();
+    }
+
+    fn pass(g: &mut Game, n: usize) {
+        for _ in 0..n {
+            pick(g, |a| a.kind == "continue");
+        }
+    }
+
+    #[test]
+    fn moving_hush_restores_echo_and_disables_only_akhets_static_effects() {
+        let mut g = crate::menu::test_game(Side::Runner, &["hush"], 4, 10);
+        let mut echo = ice("echo", 1);
+        echo.power = 2;
+        let mut akhet = ice("akhet", 2);
+        akhet.advancement = 3;
+        let base = card(akhet.id).strength.unwrap();
+        g.servers.sites[0].ice.push(echo);
+        g.servers.sites[1].ice.push(akhet);
+        pick(&mut g, |a| a.kind == "play");
+        pick(&mut g, |a| a.site == Some(("hq", true, 0)));
+        pass(&mut g, 2);
+        assert_eq!(g.servers.sites[1].ice_strength(&g, 0, 0), base + 3);
+        assert!(crate::servers::roots::echo_listeners(&g).next().is_none());
+        let mut through = g.clone();
+        pick(&mut through, |a| a.kind == "run" && a.server == Some("hq"));
+        pass(&mut through, 4);
+        assert_eq!(through.phase, Phase::EncounterIce);
+        assert_eq!(
+            through
+                .run
+                .as_ref()
+                .unwrap()
+                .encounter
+                .as_ref()
+                .unwrap()
+                .count,
+            0
+        );
+        pass(&mut through, 2);
+        assert_eq!(through.phase, Phase::Movement);
+
+        pick(&mut g, |a| a.kind == "ability" && a.id == id("hush").ok());
+        pick(&mut g, |a| a.site == Some(("rd", true, 0)));
+        pass(&mut g, 2);
+        assert_eq!(
+            crate::servers::roots::echo_listeners(&g).next(),
+            Some(("hq", true, 0))
+        );
+        assert_eq!(g.servers.sites[0].ice[0].power, 2);
+        assert_eq!(g.servers.sites[1].ice_strength(&g, 0, 0), base);
+        let mut restored = g.clone();
+        pick(&mut restored, |a| a.kind == "run" && a.server == Some("hq"));
+        pass(&mut restored, 4);
+        assert_eq!(
+            restored
+                .run
+                .as_ref()
+                .unwrap()
+                .encounter
+                .as_ref()
+                .unwrap()
+                .count,
+            2
+        );
+        pick(&mut g, |a| a.kind == "run" && a.server == Some("rd"));
+        pass(&mut g, 4);
+        let e = g.run.as_ref().unwrap().encounter.as_ref().unwrap();
+        assert_eq!((e.count, e.printed_limit), (2, Some(2)));
+        let balance = g.credits[0];
+        pass(&mut g, 2);
+        assert_eq!(g.credits[0], balance + 1);
+        pick(&mut g, |a| a.site == Some(("rd", true, 0)));
+        assert_eq!(g.servers.sites[1].ice[0].advancement, 4);
+        assert!(g.run.is_none());
+    }
+
+    #[test]
+    fn hush_skips_klevetnik_resource_prompt_but_preserves_end_the_run() {
+        let mut g = crate::menu::test_game(Side::Runner, &["daily_casts", "hush"], 4, 10);
+        let site = ("hq", true, 0);
+        g.credits[0] = 20;
+        g.servers.sites[0].ice.push(ice("klevetnik", 1));
+        g.servers.sites[0].ice[0].rezzed = false;
+        pick(&mut g, |a| {
+            a.kind == "play" && a.id == id("daily_casts").ok()
+        });
+        pass(&mut g, 2);
+        let mut plain = g.clone();
+        pick(&mut g, |a| a.kind == "play");
+        pick(&mut g, |a| a.site == Some(site));
+        pass(&mut g, 2);
+        for state in [&mut g, &mut plain] {
+            pick(state, |a| a.kind == "run" && a.server == Some("hq"));
+            pass(state, 3);
+            pick(state, |a| a.kind == "rez" && a.site == Some(site));
+        }
+        assert_eq!(plain.phase, Phase::IceRez);
+        assert_eq!(g.phase, Phase::ApproachIce);
+        pass(&mut g, 4);
+        assert!(g.run.is_none());
+    }
 }
