@@ -32,7 +32,7 @@ def sources():
 def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
              scratch_hazard='none', imitation_hazard='none', scratch_gae=.8, imitation_gae=.8,
              scratch_milestones='none', imitation_milestones='none', scratch_routes=False, imitation_routes=False,
-             scratch_ice=0., imitation_ice=0.):
+             scratch_ice=0., imitation_ice=0., scratch_pump_gae=False, imitation_pump_gae=False):
     """Freeze the curriculum and opponent before observing any game results."""
     if total % block:
         raise ValueError('Use complete training blocks')
@@ -60,6 +60,9 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
     gae = dict(scratch=scratch_gae, imitation=imitation_gae)
     if any(not 0 <= value <= 1 or (key not in lanes and value != .8) for key, value in gae.items()):
         raise ValueError('Invalid actor GAE or learner')
+    pumps = dict(scratch=scratch_pump_gae, imitation=imitation_pump_gae)
+    if any(type(flag) is not bool or (flag and key not in lanes) for key, flag in pumps.items()):
+        raise ValueError('Invalid pump GAE or learner')
     for start in range(0, total, block):
         end = start + block
         for lane in lanes:
@@ -82,6 +85,8 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
                 step['milestones'] = milestones[lane]
             if gae[lane] != .8:
                 step['gae'] = gae[lane]
+            if pumps[lane]:
+                step['pump_gae'] = True
             yield step
 
 
@@ -131,7 +136,7 @@ def anchor(parent, at, block, fixed, spec, *, new_rival=False):
     return result
 
 
-def stats(lines, gae=None):
+def stats(lines, gae=None, pump_gae=False):
     records = [json.loads(line) for line in lines if line.startswith('{')]
     games = [row for row in records if 'ordinary_finishes' in row]
     reports = [row['ppo'] for row in records if 'ppo' in row]
@@ -143,6 +148,11 @@ def stats(lines, gae=None):
     rms = [g['advantage_rms'] for g in games if 'advantage_rms' in g]
     if (gae is not None or rms) and len(rms) != len(games):
         raise RuntimeError('Missing advantage summary')
+    pumps = [g['pump_advantage'] for g in games if 'pump_advantage' in g]
+    if (any(g.get('pump_gae', False) is not pump_gae for g in games)
+            or len(pumps) != (len(games) if pump_gae else 0)
+            or any(set(summary) != {'eligible', 'other'} for summary in pumps)):
+        raise RuntimeError('Unexpected pump credit setting or missing Runner diagnostics')
     scheduled = sum(g['scheduled'] for g in games)
     ordinary = sum((Counter(g['ordinary_finishes']) for g in games), Counter())
     by_pilot = sum((Counter(g['ordinary_by_pilot']) for g in games), Counter())
@@ -155,7 +165,8 @@ def stats(lines, gae=None):
                 all_neural_steps=steps, learner_steps=dict(learner), ordinary_by_pilot=dict(by_pilot),
                 seconds=records[-1]['seconds'], peak_MiB=records[-1]['peak_MiB'],
                 max_kl=max(r['behavior_kl'] for r in reports), last=reports[-1],
-                **(dict(advantage_rms=rms) if rms else {}))
+                **(dict(advantage_rms=rms) if rms else {}),
+                **(dict(pump_advantage=pumps) if pumps else {}))
 
 
 def run(args):
@@ -183,7 +194,7 @@ def run(args):
     plan = schedule(args.total, args.block, args.imitation_lr_scale, args.scratch_style, args.lane,
                     args.scratch_hazard, args.imitation_hazard, args.scratch_gae, args.imitation_gae,
                     args.scratch_milestones, args.imitation_milestones, args.scratch_routes, args.imitation_routes,
-                    args.scratch_ice, args.imitation_ice)
+                    args.scratch_ice, args.imitation_ice, args.scratch_pump_gae, args.imitation_pump_gae)
     steps = [s for s in plan if s['start'] >= args.at]
     if args.scratch_style and not any('past_style' in step for step in steps):
         raise ValueError('Schedule at least one block against a frozen Scratch opponent')
@@ -223,7 +234,7 @@ def run(args):
         for key in (lane + '_hazard', lane + '_milestones'):
             if getattr(args, key) != 'none':
                 fixed[key] = getattr(args, key)
-        for key in (lane + '_routes', lane + '_ice'):
+        for key in (lane + '_routes', lane + '_ice', lane + '_pump_gae'):
             if getattr(args, key):
                 fixed[key] = getattr(args, key)
         key = lane + '_gae'
@@ -367,6 +378,8 @@ def run(args):
                     train += ['--' + treatment, step[treatment]]
             if step.get('route_features'):
                 train.append('--route-features')
+            if step.get('pump_gae'):
+                train.append('--pump-gae')
             # The fade is relative to this experiment's starting weights.
             train += ['--progress', args.progress, '--progress-start', args.at, '--fade', args.at + args.fade]
             if lane == 'scratch':
@@ -382,7 +395,8 @@ def run(args):
                 if 'past_ice_style' in step:
                     train += ['--past-ice-style', step['past_ice_style']]
             invoke('train.py', train, log)
-            result = stats(log.read_text(encoding='utf8').splitlines(), step.get('gae', .8))
+            result = stats(log.read_text(encoding='utf8').splitlines(), step.get('gae', .8),
+                           step.get('pump_gae', False))
             if result['scheduled'] != args.block or result['incomplete'] > .005 * args.block:
                 raise RuntimeError(f'Investigate incomplete training games in {log}')
             state = torch.load(temp, map_location='cpu', weights_only=True)
@@ -395,6 +409,7 @@ def run(args):
             expected = dict(cfg, route_features=True) if step.get('route_features') else cfg
             if (state['metadata']['teacher_free'] != (lane == 'scratch') or
                     state['metadata']['games'] != end or state['config'] != expected or
+                    state['metadata'].get('pump_gae', False) is not step.get('pump_gae', False) or
                     (step.get('past_ice_style') and not state['metadata'].get('used_past_ice_style'))):
                 raise RuntimeError('Unexpected learner ancestry or training budget')
             del state
@@ -449,6 +464,8 @@ def arguments(argv=None):
                             help=f'auxiliary agenda and run supervision for {lane} only')
         parser.add_argument(f'--{lane}-gae', type=fraction, default=.8,
                             help=f'actor GAE lambda for {lane} (default .8, critic stays .95)')
+        parser.add_argument(f'--{lane}-pump-gae', action='store_true',
+                            help=f'carry full actor credit through non-encounter pump/Continue menus in {lane}')
     parser.add_argument('--control-cache', type=Path, help='share non-challenger controls between forks')
     parser.add_argument('--initial-panels', type=Path, help='reuse only identical starting panels from another fork')
     parser.add_argument('--total', type=positive, default=65536, help='planned PPO games per lane')

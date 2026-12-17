@@ -798,3 +798,24 @@ foreach ($lane in 'scratch','imitation') {
     python -B bench/neural/deviation.py ".neural/long-d/$lane-065536.pt" ".neural/long-d/$lane-063488.pt" ".neural/paired-$lane-b.json" --runtime $env:BUN --pairs 512 --parallel 128 --workers 4 --deals probe-b
 }
 ```
+
+### Credit across pump decisions
+
+A Runner who installs a breaker can acquire extra paid windows with each subsequent action. At actor λ = .8, ten extra decisions put a factor of .107 on earlier credit from the same subsequent outcome. Test whether that impedes learning the long route from install to steal. Keep training every actual pump and every decision to pass.
+
+Use `train.py ppo --gae .8 --pump-gae` to set the actor carry to one across Runner menus with exactly one Continue and only pump alternatives outside encounters. No action is removed or prescribed. The criterion uses the visible run phase and menu before sampling. It affects earlier decisions, leaving the current choice's own term and every value target intact. The flag has no effect when actor λ is already one. Each update reports the count and RMS advantage on these menus and on all other voluntary Runner choices, including practice.
+
+Fork both lanes from the same 65,536 and 63,488 snapshots. Use a fresh synchronous comparison, 4,096 games per arm per lane, with identical training assignments, deals, learning rates, frozen development opponent and control cache. Set `--scratch-pump-gae --imitation-pump-gae` only for the treatment. Check the initial rollout hashes before comparing with `fork_curve.py`. Compare Runner transfer first, then Hard separately and Corp for regressions. No hard-coded opponent participates in training.
+
+### Development at 81,920 games
+
+The first continuation block used 144 paired deals per seat and opponent. Numbers in parentheses are changes from the same lane's 65,536-game baseline on the new panel. Transfer pools Medium, Guarded and the frozen rival.
+
+| Learner | Seat | Hard wins / 144 | Transfer wins / 432 |
+|---|---|---:|---:|
+| Scratch | Corp | 18 (−0.7 pp) | 160 (+6.5 pp) |
+| Scratch | Runner | 20 (−7.6 pp) | 146 (−0.2 pp) |
+| Imitation | Corp | 56 (+4.9 pp) | 292 (+7.9 pp) |
+| Imitation | Runner | 44 (+3.5 pp) | 232 (−3.0 pp) |
+
+The paired 95% intervals for Corp transfer were [+1.2, +11.7] and [+2.4, +13.3] points respectively. Both Runner transfer intervals included zero. Scratch Runner declined against Hard [−14.1, −1.2]. These are exploratory repeated comparisons. Keep the confirmation set closed.
