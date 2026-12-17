@@ -1549,3 +1549,16 @@ Three independent 4,096-game continuations from the same Imitation 131,072 model
 | 6× | 360.06 | .00487, .00385 | 278 | 253 | 48 | 52 |
 
 The optimizer moved the policy more at higher rates. Transfer gains against 1× at 3× were −1.2 points for Corp (paired 95% interval −6.4 to +4.1) and +2.3 for Runner (−2.6 to +7.2). At 6× the changes were +0.5 and −0.5 points respectively. All four Hard intervals against 1× also include zero. The time differences include competing CPU work. Keep the second training repeat and the Scratch allocation unchanged. No confirmation decisions used.
+
+### Long-f second Scratch interval
+
+At 163,840 games the same 144 development openings per seat and rival give the following paired results. The change column measures the last 16,384 games. Hard games were kept separate from training and the three-opponent transfer measure.
+
+| Seat | Medium | Guarded | Past | Transfer /432 | Change in points [95%] | Hard /144 | Hard change [95%] |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp | 88 → 85 | 96 → 90 | 84 → 73 | 268 → 248 | −4.6 [−10.3, +1.1] | 50 → 43 | −4.9 [−14.2, +4.5] |
+| Runner | 55 → 63 | 72 → 81 | 81 → 90 | 208 → 234 | +6.0 [+0.6, +11.4] | 33 → 28 | −3.5 [−11.1, +4.1] |
+
+Compared with 131,072, transfer changed +0.7 points [−5.6, +7.0] as Corp and +7.4 [+2.1, +12.7] as Runner. Guarded accounts for 20 of the 32 additional Runner wins over the two intervals. Neither seat demonstrated improvement against Hard. These are repeated exploratory comparisons on reused openings. Continue the locked allocation and assess generalization separately.
+
+The second interval logged 2,807,704 learner steps and 2,393,380 voluntary choices over 1,593.11 training seconds (10.28 games/s and 1,762 learner steps/s). Compared with the first interval the actor's input packing and memory work rose from 196 to 459 seconds, inference from 241 to 347 seconds and rollout read time from 23 to 31 seconds. The same trainer and number of games ran under different CPU load, including Rust compilation and verification. Exclude these concurrent blocks from controlled hardware comparisons.
