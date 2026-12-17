@@ -1,5 +1,7 @@
 """Memory-mapped games. The two players have independent return and memory streams."""
 import json
+import math
+from collections import Counter
 from copy import copy
 from dataclasses import dataclass
 
@@ -9,7 +11,7 @@ from torch.nn import functional as F
 
 import hazard as flatline
 import milestones
-from model import BOARD, CHANGES, STATE, batch_rows
+from model import BOARD, CHANGES, COMPACT_PROFILES, STATE, batch_rows
 
 
 @dataclass
@@ -162,6 +164,84 @@ def pump_advantage(masked):
                 squares[group] += float(advantage) ** 2
     return {key: dict(count=n, rms=round((squares[i] / n) ** .5, 6) if n else None)
             for i, (key, n) in enumerate(zip(('other', 'eligible'), counts))}
+
+
+def main_credit(seq, spec, weight):
+    """Blend into the actor advantages after credit(), before chunking a seat.
+
+    Each voluntary main action looks ahead to this seat's next such choice,
+    across any intervening turns or windows. Use its frozen pre-action value,
+    or the actual outcome when no such decision remains. The blend does not
+    propagate recursively or change the critic, observations or legal moves.
+
+    Both encode.ts and rust/src/tensor.rs pack four header words, including
+    menu size at row[1]. State[0,1,3] at row[4,5,7] are the deciding seat,
+    active seat (Corp 0, Runner 1), and one-based phase (action 2). State[4]
+    and state[24] describe a window and run respectively, not the decision.
+    """
+    if not 0 <= weight <= 1:
+        raise ValueError('Main credit weight must be in [0,1]')
+    if (spec.get('version') != 2 or spec.get('dimensions') != dict(state=48, board=32, actions=36)
+            or ('profile' in spec and spec['profile'] not in COMPACT_PROFILES)):
+        raise ValueError('Main credit requires full v2 or a supported compact v2 observation')
+    n = len(seq.rows)
+    if (not n or seq.result not in (-1, 1) or seq.behavior is None or len(seq.behavior) != n
+            or seq.returns is None or seq.advantages is None
+            or len(seq.returns) != n or len(seq.advantages) != n):
+        raise ValueError('Apply credit() to one complete seat trajectory first')
+    mask = np.zeros(n, dtype=bool)
+    seat = None
+    for i, row in enumerate(seq.rows):
+        if len(row) < 4 + STATE or row[1] < 1 or row[4] not in (0, 1) or row[5] not in (0, 1):
+            raise ValueError('Invalid menu or seat in main credit trajectory')
+        if seat is None:
+            seat = row[4]
+        elif row[4] != seat:
+            raise ValueError('Main credit cannot mix deciding seats')
+        mask[i] = row[1] > 1 and row[5] == seat and row[7] == 2
+
+    if weight:
+        following = float(seq.result)
+        for i in np.flatnonzero(mask)[::-1]:
+            old = float(seq.behavior[i][1])
+            seq.advantages[i] = (1 - weight) * float(seq.advantages[i]) + weight * (following - old)
+            following = old
+    return mask
+
+
+def main_advantage(masked):
+    """Choice-weighted final actor RMS and game-weighted win calibration.
+
+    Average each seat's old win forecasts and Brier errors within a game
+    first, so a match with many ordering prompts gets one calibration vote
+    per represented group. Forced decisions enter neither group.
+    """
+    totals = {side: {key: Counter() for key in ('main', 'other')} for side in ('corp', 'runner')}
+    for seq, main in masked:
+        seat = totals[('corp', 'runner')[int(seq.rows[0][4])]]
+        active = np.fromiter((r[1] > 1 for r in seq.rows), dtype=bool)
+        predictions = np.fromiter(((float(b[1]) + 1) / 2 for b in seq.behavior), dtype=float)
+        win = (seq.result + 1) / 2
+        for key, group in (('main', main), ('other', active & ~main)):
+            if not group.any():
+                continue
+            a = seq.advantages[group].astype(float)
+            p = predictions[group]
+            record = seat[key]
+            record['count'] += len(a)
+            record['squares'] += float(a @ a)
+            record['games'] += 1
+            record['predicted'] += float(p.mean())
+            record['observed'] += float(win)
+            record['brier'] += float(((p - win) ** 2).mean())
+    for seat in totals.values():
+        for key, record in seat.items():
+            count, games = record['count'], record['games']
+            seat[key] = dict(count=count, games=games,
+                             rms=round(math.sqrt(record['squares'] / count), 6) if count else None,
+                             **{name: round(record[name] / games, 6) if games else None
+                                for name in ('predicted', 'observed', 'brier')})
+    return totals
 
 
 def batches(sequences, length, batch_size, rng, bucket=False):

@@ -45,6 +45,9 @@ class ScheduleTest(unittest.TestCase):
             self.assertEqual(treatment, [dict(s, hazard='shared') if s['lane'] == lane else s for s in baseline])
             longer = list(schedule(36864, 2048, **{lane + '_gae': .95}))
             self.assertEqual(longer, [dict(s, gae=.95) if s['lane'] == lane else s for s in baseline])
+            for blend in (0., .2):
+                steps = list(schedule(36864, 2048, **{lane + '_main_credit': blend}))
+                self.assertEqual(steps, [dict(s, main_credit=blend) if s['lane'] == lane else s for s in baseline])
             pumps = list(schedule(36864, 2048, **{lane + '_pump_gae': True}))
             self.assertEqual(pumps, [dict(s, pump_gae=True) if s['lane'] == lane else s for s in baseline])
         for kwargs in [dict(imitation_lr_scale=x) for x in (0, -1, float('inf'), float('nan'))] + [
@@ -52,6 +55,8 @@ class ScheduleTest(unittest.TestCase):
                 dict(lane='imitation', scratch_style=1.), dict(lane='scratch', imitation_lr_scale=2.),
                 dict(lane='imitation', scratch_hazard='detached'), dict(imitation_hazard='invalid'),
                 dict(lane='scratch', imitation_pump_gae=True), dict(scratch_pump_gae=1),
+                dict(scratch_main_credit=float('nan')), dict(imitation_main_credit=.2, imitation_pump_gae=True),
+                dict(lane='scratch', imitation_main_credit=0.), dict(scratch_main_credit=True),
                 dict(scratch_gae=float('nan')), dict(imitation_gae=1.1), dict(lane='scratch', imitation_gae=0.)]:
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 list(schedule(36864, 2048, **kwargs))
@@ -176,6 +181,9 @@ class ForkTest(unittest.TestCase):
     def test_pump_credit_change_requires_matching_first_rollout_and_verified_settings(self):
         self.check_credit('pump_gae', False, True)
 
+    def test_main_credit_change_requires_matching_first_rollout_and_verified_settings(self):
+        self.check_credit('main_credit', None, .2)
+
     def check_credit(self, key, before, after):
         other = self.base.parent / key
         self.study(other, False)
@@ -188,6 +196,8 @@ class ForkTest(unittest.TestCase):
                 block = read(path)
                 if directory == other:
                     block[key] = after
+                    if key == 'main_credit':
+                        block['main_advantage'] = [dict(corp={}, runner={})] * 2
                     if key == 'pump_gae':
                         block['pump_advantage'] = [dict(eligible=dict(count=1, rms=.5),
                                                        other=dict(count=3, rms=.7))] * 2

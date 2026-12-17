@@ -2,20 +2,51 @@
 import torch
 
 SIZES = (16, 64, 128, 192, 256, 384, 512, 768, 1024)
+COMPACT_SIZES = (1, 4, 8, 16, 32, 64, 96, *SIZES[2:])
 
 
-def bucket(size, board, actions):
-    # Common cases only. Menus and boards have no hard limit in the arena.
+def bucket(size, board, actions, *, compact=False):
+    """Return a graph key, or None to run every row without padding."""
+    # Couple the two caps to bound the number of private CUDA graph pools.
+    # Most 96-game manual batches fit here, including the long, thin tail.
+    if compact and board <= 160 and actions <= 32:
+        return next(((n, 160, 32) for n in COMPACT_SIZES if size <= n), None)
+    # Larger boards and menus share the original, coarser batch buckets.
+    # Keep integer keys for existing callers and benchmark manifests.
     if board <= 192 and actions <= 64:
-        return next((n for n in SIZES if size <= n), None)
+        n = next((n for n in SIZES if size <= n), None)
+        return (n, 192, 64) if compact and n is not None else n
+
+
+def _shape(key):
+    return key if isinstance(key, tuple) else (key, 192, 64)
+
+
+def estimate_shapes(batches, *, compact=False):
+    """Count padded rows from (lanes, max board, max menu) triples, excluding OOM."""
+    graphs = set()
+    lanes = board_rows = action_rows = fallback = 0
+    for n, b, a in batches:
+        key = bucket(n, b, a, compact=compact)
+        if key is None:
+            fallback += 1
+        else:
+            graphs.add(key)
+            n, b, a = _shape(key)
+        lanes += n
+        board_rows += n * b
+        action_rows += n * a
+    return dict(graphs=len(graphs), fallback=fallback, lanes=lanes,
+                board_rows=board_rows, action_rows=action_rows)
 
 
 def buffers(inputs, size):
     state, board, actions, hidden = inputs
-    return (state.new_zeros(size, state.size(1)),
-            board.new_zeros(size, 192, board.size(2)),
-            actions.new_zeros(size, 64, actions.size(2)),
-            hidden.new_zeros(size, hidden.size(1)))
+    n, b, a = _shape(size)
+    return (state.new_zeros(n, state.size(1)),
+            board.new_zeros(n, b, board.size(2)),
+            actions.new_zeros(n, a, actions.size(2)),
+            hidden.new_zeros(n, hidden.size(1)))
 
 
 def populate(static, inputs):
@@ -37,11 +68,12 @@ class RolloutGraphs:
     catalog cache is bypassed at capture so every replay reads live weights.
     """
 
-    def __init__(self, net, bf16):
+    def __init__(self, net, bf16, *, compact=False):
         if net.device.type != 'cuda':
             raise ValueError('Rollout graphs require CUDA')
         self.net = net
         self.bf16 = bf16
+        self.compact = compact
         self.entries = {}
         self.oom = set()
         self.fallback = self.replays = 0
@@ -80,7 +112,7 @@ class RolloutGraphs:
 
     def __call__(self, state, board, actions, hidden):
         n, menus = actions.shape[:2]
-        size = bucket(n, board.size(1), menus)
+        size = bucket(n, board.size(1), menus, compact=self.compact)
         inputs = state, board, actions, hidden
         if size in self.entries:
             populate(self.entries[size][0], inputs)

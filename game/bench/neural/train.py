@@ -23,7 +23,7 @@ from controls import ControlCache
 import hazard as flatline
 import milestones
 from inference import RolloutGraphs
-from learning import Sequence, credit, dataset, designs, epoch, pump_advantage
+from learning import Sequence, credit, dataset, designs, epoch, main_advantage, main_credit, pump_advantage
 from model import Policy, checkpoint_profile, checkpoint_version, load, save, schema
 from progress import add_progress, advantage_rms, ordinary_stats, score_weight
 from opportunities import opportunity_stats
@@ -215,6 +215,7 @@ def rollout_jobs(args, iteration, rng):
 
 def improve(networks, optimizer, step, args, rng, metadata, pool, hazard=None, events=None):
     model = networks['net']
+    blend = getattr(args, 'main_credit', None)
     pump_spec = model.spec if getattr(args, 'pump_gae', False) else None
     graphs = {k: RolloutGraphs(net, args.bf16) for k, net in networks.items()} if args.cuda_graphs else None
     dispatch = None
@@ -246,11 +247,13 @@ def improve(networks, optimizer, step, args, rng, metadata, pool, hazard=None, e
             milestones.attach(indexed, jobs, results)
             for game in results:
                 game.pop('milestones', None)  # hash gameplay identically across treatments
-        pump_masks = []
+        pump_masks, main_masks = [], []
         for i, seq in indexed:
             windows = credit(seq, args.gae, args.value_lambda, pump_spec=pump_spec)
             if windows is not None:
                 pump_masks.append((seq, windows))
+            if blend is not None:
+                main_masks.append((seq, main_credit(seq, model.spec, blend)))
             if weight and not jobs[i].get('practice'):
                 add_progress(seq, results[i]['points'], weight)
         if args.profile:
@@ -271,6 +274,7 @@ def improve(networks, optimizer, step, args, rng, metadata, pool, hazard=None, e
                practice_handicap=args.handicap,
                actor_gae=args.gae, value_lambda=args.value_lambda, advantage_rms=advantage_rms(sequences),
                **(dict(pump_gae=True, pump_advantage=pump_advantage(pump_masks)) if pump_spec is not None else {}),
+               **(dict(main_credit=blend, main_advantage=main_advantage(main_masks)) if blend is not None else {}),
                progress_weight=weight, ordinary_stats=ordinary_stats(indexed, jobs, results),
                schedule=hashlib.sha256(json.dumps(jobs, sort_keys=True).encode()).hexdigest(),
                learner={side: sum(len(s.rows) for s in sequences if s.rows[0][4] == i)
@@ -412,6 +416,11 @@ def main(args, eval_pool=None):
                 metadata.update(hazard_mode=args.hazard, used_hazard=True)
             if events is not None or history.get('used_milestones'):
                 metadata.update(milestones_mode=args.milestones, used_milestones=True)
+            blend = getattr(args, 'main_credit', None)
+            if blend is not None and (getattr(args, 'pump_gae', False) or args.progress != 0.):
+                raise ValueError('Use main-action credit separately from pump credit and shaping')
+            if blend is not None or history.get('used_main_credit'):
+                metadata.update(main_credit=blend, used_main_credit=bool(blend or history.get('used_main_credit')))
             if getattr(args, 'pump_gae', False) or history.get('used_pump_gae'):
                 metadata.update(pump_gae=getattr(args, 'pump_gae', False), used_pump_gae=True)
             report(**metadata)
@@ -534,6 +543,8 @@ def arguments(argv=None):
                 p.add_argument('--matched', action='store_true', help='fix training assignments per deal')
                 p.add_argument('--gae', type=fraction, default=1.)
                 # Omit a disabled flag from vars(args) to preserve legacy dispatch hashes.
+                p.add_argument('--main-credit', type=fraction, default=argparse.SUPPRESS,
+                               help='blend next main-action value into voluntary main advantages (zero logs control)')
                 p.add_argument('--pump-gae', action='store_true', default=argparse.SUPPRESS,
                                help='carry full actor credit across Runner pump/Continue menus outside encounters')
                 p.add_argument('--value-lambda', type=fraction, default=1.)
