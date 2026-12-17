@@ -250,6 +250,7 @@ pub struct Servers {
     pending: Option<Pending>,
     pub(crate) warm: Option<(u32, CardId, &'static str)>,
     teia: Option<(u32, Teia)>,
+    pub(crate) after_swap: Option<AfterSwap>,
     pub(crate) prompt: Option<roots::Prompt>,
     pub(crate) rez_offer: Option<Site>,
     pub(crate) mic: Option<Phase>,
@@ -307,6 +308,7 @@ impl Default for Servers {
             pending: None,
             warm: None,
             teia: None,
+            after_swap: None,
             prompt: None,
             rez_offer: None,
             mic: None,
@@ -1217,8 +1219,12 @@ fn finish(g: &mut Game, mut pending: Pending) {
     if pending.site < 3 || card(g.identities[0]).id != "a_teia_ip_recovery" {
         return;
     }
-    if pending.teia {
-        let restriction = if card(pending.id).kind == Kind::Agenda {
+    note_remote_install(g, server, pending.id, pending.teia);
+}
+
+fn note_remote_install(g: &mut Game, server: &'static str, id: CardId, bonus: bool) {
+    if bonus {
+        let restriction = if card(id).kind == Kind::Agenda {
             Teia::NoScore(server)
         } else {
             Teia::Spent
@@ -1228,7 +1234,7 @@ fn finish(g: &mut Game, mut pending: Pending) {
         && turn == g.serial
     {
         // Replacing a bonus agenda with another card removes the restriction.
-        if matches!(card(pending.id).kind, Kind::Agenda | Kind::Asset)
+        if matches!(card(id).kind, Kind::Agenda | Kind::Asset)
             && matches!(status, Teia::NoScore(target) if server == target)
         {
             g.servers.teia = Some((g.serial, Teia::Spent));
@@ -1316,6 +1322,76 @@ pub(crate) fn teia_eligible(id: CardId, server: &str) -> bool {
     ) && location(c, server)
 }
 
+// Keep the interrupted run out of the active prompt while the Corp
+// chooses an optional installation and any replaced cards.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum AfterSwap {
+    Mitra,
+    Tatu,
+    Yagi(roots::Prompt),
+}
+
+impl AfterSwap {
+    pub(crate) fn run_phase(self) -> &'static str {
+        match self {
+            Self::Mitra => "approach-ice",
+            Self::Tatu => "movement",
+            Self::Yagi(p) => p.resume.name(),
+        }
+    }
+
+    fn resume(self, g: &mut Game) {
+        g.side = Side::Runner;
+        match self {
+            Self::Mitra => g.phase = Phase::ApproachIce,
+            Self::Tatu => {
+                // The credit gain follows the installation.
+                g.credits[0] += 4;
+                g.phase = Phase::Movement;
+            }
+            Self::Yagi(p) => {
+                g.servers.prompt = Some(p);
+                g.phase = Phase::RootChoice;
+            }
+        }
+    }
+}
+
+pub(crate) fn after_swap(g: &mut Game, site: Site, next: AfterSwap) -> Result<(), &'static str> {
+    let id = g.servers.get(site).ok_or("Missing swapped card")?.id;
+    if site.0.starts_with("remote") && crate::identity::corp(g) == "a_teia_ip_recovery" {
+        if g.servers.after_swap.is_some() {
+            return Err("Nested A Teia installations");
+        }
+        note_remote_install(g, site.0, id, false);
+        if g.phase == Phase::Teia {
+            g.servers.after_swap = Some(next);
+            g.side = Side::Corp;
+            return Ok(());
+        }
+    }
+    next.resume(g);
+    Ok(())
+}
+
+fn resume_teia(g: &mut Game) {
+    if let Some(next) = g.servers.after_swap.take() {
+        next.resume(g);
+    } else {
+        g.phase = Phase::Response;
+    }
+}
+
+pub(crate) fn teia_replace(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    replace(g, a)?;
+    if g.phase == Phase::Response {
+        resume_teia(g);
+    } else if g.phase != Phase::Replace {
+        return Err("Unsupported reaction to A Teia replacement");
+    }
+    Ok(())
+}
+
 fn teia_pick(id: CardId, hand: usize, server: &'static str) -> Action {
     Action {
         kind: "select",
@@ -1355,7 +1431,7 @@ pub(crate) fn teia_resolve(g: &mut Game, a: Action) -> Result<(), &'static str> 
     }
     if a == teia_decline() {
         g.servers.teia = Some((turn, Teia::Spent));
-        g.phase = Phase::Response;
+        resume_teia(g);
         return Ok(());
     }
     let hand = a.hand.ok_or("Missing A Teia slot")?;
@@ -1365,7 +1441,9 @@ pub(crate) fn teia_resolve(g: &mut Game, a: Action) -> Result<(), &'static str> 
     }
     install_from_pile(g, a, true, None, false)?;
     if g.phase == Phase::Teia {
-        g.phase = Phase::Response;
+        resume_teia(g);
+    } else if g.servers.after_swap.is_some() && g.phase != Phase::Replace {
+        return Err("Unsupported reaction to A Teia bonus install");
     }
     Ok(())
 }
