@@ -25,6 +25,10 @@ def run(args):
         raise ValueError('Confirmation needs complete rotations and generates a fresh prefix')
     if args.routes and not args.search:
         raise ValueError('Specify --search for route planning')
+    if args.generator and not args.refine_worlds:
+        raise ValueError('Specify --refine-worlds for a learned sampler')
+    if args.refine_worlds and (confirm or args.binary or args.search or args.refine_worlds > args.proposals):
+        raise ValueError('Use compatible development settings for frozen-policy search')
     checkpoint = digest(args.checkpoint)
     frozen = digest(args.past)
     if checkpoint == frozen:
@@ -40,6 +44,11 @@ def run(args):
     common += ['--temperature', str(args.temperature)]
     if args.search:
         common += ['--search', str(args.search)]
+    if args.refine_worlds:
+        common += ['--refine-worlds', str(args.refine_worlds), '--proposals', str(args.proposals),
+                   '--refine-limit', str(args.refine_limit)]
+        if args.generator:
+            common += ['--generator', str(args.generator)]
     for flag in ('routes', 'sample', 'manual', 'selective', 'binary', 'profile', 'headless', 'deterministic'):
         if getattr(args, flag):
             common.append('--' + flag)
@@ -83,6 +92,10 @@ if __name__ == '__main__':
     parser.add_argument('--temperature', type=float, default=1.)
     parser.add_argument('--control-cache', type=Path)
     parser.add_argument('--search', type=positive)
+    parser.add_argument('--refine-worlds', type=positive)
+    parser.add_argument('--refine-limit', type=positive, default=6)
+    parser.add_argument('--proposals', type=positive, default=8)
+    parser.add_argument('--generator', type=Path)
     parser.add_argument('--deals', help='repeat a prefix on the development field')
     parser.add_argument('--confirm', action='store_true', help='consume the independent confirmation field')
     for name in ('routes', 'sample', 'manual', 'selective', 'binary', 'profile', 'headless', 'deterministic'):

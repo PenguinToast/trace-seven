@@ -41,8 +41,11 @@ def compare_panels(current, earlier):
     settings, new = extract(current)
     baseline, old = extract(earlier)
     changed = [k for k in settings if settings[k] != baseline[k]]
-    if len(changed) != 1 or changed[0] not in ('checkpoint', 'temperature'):
-        raise ValueError('Vary just the checkpoint or the challenger temperature')
+    if len(changed) != 1 or changed[0] not in ('checkpoint', 'temperature', 'refinement'):
+        raise ValueError('Vary only checkpoint, challenger temperature or refinement')
+    if changed[0] == 'refinement' and baseline['refinement'] and settings['refinement']:
+        if any(settings['refinement'][k] != baseline['refinement'][k] for k in ('limit', 'count', 'proposals')):
+            raise ValueError('Different refinement budgets')
     if len(new) != len(old):
         raise ValueError('Different deal counts')
     for a, b in zip(new, old):
@@ -96,7 +99,7 @@ def curve(root):
                 expected = read(root / info['report'] / 'plan.json')['checkpoint']
             if checkpoint != expected:
                 raise ValueError(f'Wrong checkpoint for {name}')
-            if (settings['pool'] != 'dev' or settings['past'] != fixed['rival'] or settings['search']
+            if (settings['pool'] != 'dev' or settings['past'] != fixed['rival'] or settings['search'] or settings['refinement']
                     or settings['deals'] != fixed['training'] + '-development'
                     or set(opponents) != set(FINAL)):
                 raise ValueError(f'Unexpected development field for {name}')

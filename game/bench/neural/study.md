@@ -269,6 +269,19 @@ python -B bench/neural/belief_curve.py .neural/belief-a
 
 First check identical non-probe weights, rollout digests and choices for `none` and `detached`. The analysis checks every candidate outcome and step count. Play all candidate matches even when the parameters match. Use the fixed control store across all arms, stages and lanes. For each side compare shared against none at the same training budget and compare gains from stage zero. Prioritize the equal mixture of Medium, Guarded and the frozen pilot, keep Hard separate and examine all individual opponents. Belief accuracy alone cannot establish a playing advantage.
 
+#### Results of the clean start
+
+All six models reached 1,024 self-play games. The no-label and detached arms matched on training deal schedules, rollout digests and non-probe weights. Their 1,536 paired challenger results at the two checkpoints were identical down to step count. Every panel used the same 336 control results. The initial 1,024 demonstration games for imitation were a small common sample, so these win rates cannot be compared directly with the full-scale learners.
+
+| Lane and seat | Transfer at start, none → shared | Transfer after PPO, none → shared | Paired difference after PPO, points (95%) | Hard after PPO, none → shared |
+| --- | ---: | ---: | ---: | ---: |
+| Scratch Corp | 3 → 3 | 6 → 7 | +0.7 (−2.4 to +3.8) | 0 → 0 |
+| Scratch Runner | 11 → 11 | 9 → 10 | +0.7 (−4.3 to +5.6) | 2 → 2 |
+| Imitation Corp | 17 → 23 | 21 → 25 | +2.8 (−4.5 to +10.0) | 4 → 2 |
+| Imitation Runner | 24 → 28 | 25 → 30 | +3.5 (−4.8 to +11.8) | 1 → 2 |
+
+Transfer counts are out of 144 per seat, with 48 games against each of Medium, Guarded and the frozen neural pilot. Hard counts are out of 48 per seat. On the imitation lane, the shared model already led by six Corp and four Runner wins after the supervised fit. Over PPO that lead shrank by two Corp wins and grew by one Runner win. The corresponding scratch changes were one additional win per seat. This screen gives no clear evidence for faster learning. Retain all three modes for replication at larger budgets. A [separate study](search.md) tests using beliefs only at decision time.
+
 ### Continuing across trainer changes
 
 A new study can start from a paired checkpoint and its lagged opponents. Supply the same base imitation weights and the same frozen evaluation opponent. The trainer verifies the parent manifest, model hashes, architecture, optimizer presence, game counts, ancestry and matched assignments. It reevaluates both starting policies with the new code and fixed controls before training. Keep the old study intact. For a new study `--fade` counts games from its starting checkpoint.

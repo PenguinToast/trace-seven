@@ -11,7 +11,7 @@ import numpy as np
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from arena import _decide, _resolve, play
+from arena import _decide, _refine, _resolve, play
 from test_learning import observation
 from model import schema
 from workers import WorkerPool
@@ -120,6 +120,34 @@ class ArenaTest(unittest.TestCase):
                 np.testing.assert_array_equal(row[:-row[0]], truth[:-row[0]])
                 self.assertTrue(np.all(row[-row[0]:] == -1))
                 self.assertTrue(np.any(truth[-row[0]:] >= 0))
+
+    def test_next_seat_leaves_do_not_borrow_or_advance_live_memory(self):
+        class Value(Counter):
+            def forward(self, state, board, actions, hidden):
+                logits, value, _, next_hidden = super().forward(state, board, actions, hidden)
+                return logits, value + .25, None, next_hidden
+
+        leaf = dict(row=observation(2), same=True)
+        opponent = dict(leaf, same=False)
+        batch = [dict(i=9, side='corp'), dict(i=5, side='runner')]
+        memory = {(9, 'corp'): torch.tensor([.5]), (9, 'runner'): torch.tensor([.9]),
+                  (5, 'runner'): torch.tensor([-.5])}
+        before = {key: t.clone() for key, t in memory.items()}
+        # The alternative must beat +.25 for Corp (same seat receives
+        # +.75). Opponent gets -.25 from a fresh history, beating -.5.
+        requests = [(0, dict(pairs=[[.25, leaf], [.25, leaf]], moves=[1, 2])),
+                    (1, dict(pairs=[[-.5, opponent], [0., leaf]], moves=[3, 4]))]
+        answers = [None, None]
+        pilot = Value(self.pilots['net'].spec)
+        _refine(batch, requests, pilot, answers, memory)
+        self.assertEqual(answers, [2, 3])
+        _refine(batch, [(1, dict(pairs=[[-.5, opponent], [0., opponent]], moves=[5, 6]))],
+                pilot, answers, memory)
+        self.assertEqual(answers, [2, 5])
+        _refine(batch, [(0, dict(pairs=[[-.5, opponent]], moves=[7, 8]))],
+                pilot, answers, memory)
+        self.assertEqual(answers, [8, 5])
+        torch.testing.assert_close(memory, before)
 
     def test_search_averages_paired_worlds_before_selecting_one_move(self):
         search = dict(moves=[9, 4], outcomes=[[1, -1], ['a', 'b'], ['c', 'd']])

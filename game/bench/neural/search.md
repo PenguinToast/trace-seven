@@ -1,0 +1,109 @@
+# Does a learned belief model help search?
+
+**Keep the frozen policy as the reference.** In the `search-a` development screen, learned weighting matched equal weighting on Corp transfer wins and lost one of 144 Runner transfer games relative to equal weighting for each checkpoint. Neither checkpoint improved against Hard with learned search. The model ranked hidden assignments well in self-play, but its probability estimates for several important zones got worse.
+
+[Sokota et al., *Scalable decision-making for games of imperfect information*](https://www.nature.com/articles/s41586-026-11036-y) inspired this experiment. Ataraxos learns beliefs from self-play and uses them to evaluate moves at decision time. Here we tested a much smaller intervention, comparing two actions in two sampled worlds while keeping all policy and value weights fixed.
+
+## What changed between games
+
+We froze the [scale study](study.md) checkpoints after 16,384 scheduled games. **Scratch** started without a teacher. **Imitation** started from demonstrations. Each played 48 matched development deals in each seat against Hard, Medium, historical Guarded and a separate frozen neural player, Past (`imit-ppo.pt`). Each of three conditions therefore had 384 challenger games per checkpoint. The deals, lists, policy sampling streams, opponents and Hard controls were matched. Outcomes can diverge after a changed move.
+
+* **Base** samples a legal action at temperature 0.6.
+* **Legal** compares that draw with the highest-scoring distinct menu entry. At the first eligible action decision each turn, up to six times per game, [the sampler](worlds.ts) attempts eight assignments from both registered lists. It respects observed identities, held cards, known draw positions, server occupancy and installation restrictions. The proposal already uses the existing remote agenda estimate. Equal weights apply to the resulting proposals.
+* **Learned** uses a separate score for each proposed joint assignment. Both search conditions select two proposal indices without replacement using the [same keyed random draws](resample.ts). The two moves share those worlds. Each [branch](refine.ts) applies the move and follows forced prompts to a terminal result or the next real choice. The frozen critic uses the acting player's recurrent state for a same-seat choice and fresh memory for an opposing choice, reversing the latter value. A switch requires positive improvement in both worlds and mean improvement above 0.08 on the win-minus-loss scale.
+
+Unsupported positions, insufficient proposals, empty targets or an incomplete pair budget leave the original draw in place. Neither search consults the real hidden cards. There is no full-game rollout or online update.
+
+## Matched wins
+
+Wins are **base / legal / learned**, out of 48 per opponent. Transfer averages Medium, Guarded and Past, with 144 games on the same 48 deals. Differences are percentage points calculated before rounding. Brackets show approximate paired 95% intervals, equally weighting deck-family pairs and clustering opponents by deal. A plain 0 means no observed variation in the paired differences, so the interval is omitted. These exploratory comparisons have no adjustment for multiple testing.
+
+| Checkpoint and seat | Opponent | Wins | Legal − base | Learned − base | Learned − legal |
+|---|---|---:|---:|---:|---:|
+| Scratch Corp | Hard | 2 / 2 / 2 | 0 | 0 | 0 |
+| | Medium | 8 / 9 / 9 | +2.1 [−2.0, +6.2] | +2.1 [−2.0, +6.2] | 0 |
+| | Guarded | 2 / 5 / 5 | +6.2 [−0.7, +13.2] | +6.2 [−0.7, +13.2] | 0 |
+| | Past | 11 / 12 / 12 | +2.1 [−2.0, +6.2] | +2.1 [−2.0, +6.2] | 0 |
+| | Transfer | 21 / 26 / 26 | +3.5 [+0.6, +6.4] | +3.5 [+0.6, +6.4] | 0 |
+| Scratch Runner | Hard | 5 / 4 / 4 | −2.1 [−6.2, +2.0] | −2.1 [−6.2, +2.0] | 0 |
+| | Medium | 8 / 7 / 7 | −2.1 [−9.2, +5.0] | −2.1 [−9.2, +5.0] | 0 |
+| | Guarded | 5 / 6 / 6 | +2.1 [−2.0, +6.2] | +2.1 [−2.0, +6.2] | 0 |
+| | Past | 9 / 12 / 11 | +6.2 [−2.8, +15.3] | +4.2 [−5.9, +14.2] | −2.1 [−6.2, +2.0] |
+| | Transfer | 22 / 25 / 24 | +2.1 [−2.0, +6.2] | +1.4 [−2.9, +5.7] | −0.7 [−2.1, +0.7] |
+| Imitation Corp | Hard | 19 / 16 / 14 | −6.2 [−18.5, +6.0] | −10.4 [−22.4, +1.6] | −4.2 [−9.9, +1.5] |
+| | Medium | 30 / 30 / 30 | 0.0 [−10.1, +10.1] | 0.0 [−10.1, +10.1] | 0 |
+| | Guarded | 29 / 29 / 29 | 0.0 [−5.8, +5.8] | 0.0 [−5.8, +5.8] | 0 |
+| | Past | 34 / 34 / 34 | 0.0 [−8.3, +8.3] | 0.0 [−8.3, +8.3] | 0 |
+| | Transfer | 93 / 93 / 93 | 0.0 [−4.3, +4.3] | 0.0 [−4.3, +4.3] | 0 |
+| Imitation Runner | Hard | 9 / 9 / 8 | 0.0 [−8.3, +8.3] | −2.1 [−9.2, +5.0] | −2.1 [−6.2, +2.0] |
+| | Medium | 20 / 23 / 22 | +6.2 [−6.0, +18.5] | +4.2 [−8.8, +17.2] | −2.1 [−6.2, +2.0] |
+| | Guarded | 30 / 31 / 29 | +2.1 [−12.8, +16.9] | −2.1 [−16.9, +12.8] | −4.2 [−9.9, +1.5] |
+| | Past | 24 / 24 / 26 | 0.0 [−8.3, +8.3] | +4.2 [−5.9, +14.2] | +4.2 [−4.0, +12.3] |
+| | Transfer | 74 / 78 / 77 | +2.8 [−3.9, +9.5] | +2.1 [−5.0, +9.2] | −0.7 [−4.3, +2.9] |
+
+The clearest positive result, five extra Scratch Corp transfer wins, was shared by both searches. Imitation Corp fell from 39.6% to 29.2% against Hard with learned weights. The interval includes zero. The development sample cannot establish a reliable advantage or equivalence, and the independent confirmation field was not used.
+
+## Search cost and decisions
+
+| Checkpoint | Condition | Engine steps | Legal proposals | Searched / attempted | Rejected world pairs | Moves changed | Arena seconds |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Scratch | Base | 81,976 | — | — | — | — | 61.2 |
+| | Legal | 81,553 | 17,655 | 2,091 / 2,227 | 238 | 108 | 215.6 |
+| | Learned | 81,681 | 17,663 | 2,094 / 2,228 | 234 | 104 | 76.0 |
+| Imitation | Base | 89,288 | — | — | — | — | 71.4 |
+| | Legal | 89,357 | 17,911 | 2,089 / 2,258 | 308 | 249 | 79.8 |
+| | Learned | 89,958 | 17,937 | 2,092 / 2,261 | 308 | 249 | 77.3 |
+
+Each completed search costs four candidate branches plus any forced steps. Rejections count worlds where at least one move could not be evaluated. Timings sum the four challenger arenas and exclude controls and fitting. **Concurrent runs confound wall time.** The 215.6 s outlier includes 159.1 s for Guarded alone. These measurements cannot establish a speedup or isolate the overhead of learned scoring.
+
+Learned search changed 5.0% of searched moves for Scratch and 11.9% for Imitation. Of the original Runner run choices it changed 78/808 and 85/417 respectively. For Imitation Runner, changes occurred with newly seen remote cards in 67/386 decisions and older ones in 53/263, with new ice in 78/478 and older ice in 112/685. These indicators overlap. They describe what was observable when a move changed, without attributing the change or later outcome to a particular hidden card.
+
+## What the model learned
+
+Each frozen policy played itself on 813 varied training deals and 271 separately seeded validation deals. The [collector](collect_worlds.py) recorded at most one eligible decision per side per turn, requiring eight proposals. The [features](hypotheses.ts) include both lists, the acting projection, remembered cards, the latest 12 projected events and observed installation age. Targets cover unknown installed ice and roots, the unknown remainder of the opposing hand as a multiset, and unknown R&D and stack tops. Actual labels stay local until the game ends. All four manifests recorded zero contradictions. Scratch skipped 187 training and 112 validation observations as unavailable. Imitation skipped 717 and 228.
+
+The [32-wide scorer](generative.py) learned to distinguish the actual assignment from eight alternatives using joint cross-entropy plus 0.2 times the zone loss. The diagnostic includes the truth among nine candidates. Chance top-one is 11.1%, uniform negative log likelihood is 2.197 nats. Calibration and effective sample size use only the eight proposals.
+
+| Checkpoint | Training / validation observations | Held-out top-one | Negative log likelihood | Mean effective proposals |
+|---|---:|---:|---:|---:|
+| Scratch | 20,429 / 7,405 | 36.7% | 1.740 | 4.40 / 8 |
+| Imitation | 21,590 / 7,080 | 42.2% | 1.646 | 3.54 / 8 |
+
+**Agenda Brier scores** below use equal → learned probabilities. Lower is better. HQ measures at least one agenda among unknown copies. Each remote observation concerns one hidden root card. New means first observed this turn. Moving to a different server or zone, or disappearing, resets the age.
+
+| Hidden location | Scratch agenda rate | Scratch Brier | Imitation agenda rate | Imitation Brier |
+|---|---:|---:|---:|---:|
+| HQ | 48.0% | .255 → .296 | 48.9% | .270 → .292 |
+| R&D top | 20.9% | .191 → .216 | 21.2% | .195 → .230 |
+| Remote, new | 62.5% | .293 → .310 | 52.0% | .133 → .148 |
+| Remote, older | 89.9% | .276 → .259 | 15.7% | .054 → .056 |
+
+Older remote cards had sharply different agenda rates in these two self-play populations. Age alone is a poor transferable rule. Card-identity Brier for ice also worsened, from .897 to 1.107 and .905 to 1.107. Eight proposals included the actual R&D top in only 42.6% and 40.2% of cases. Reweighting cannot recover a missing card. More diverse proposals and calibration on independent deals are worth testing before increasing search depth.
+
+## Reproduce
+
+From `game/`, inspect the saved panels with `python -B bench/neural/search_curve.py .neural/search-a`. The calibration figures come from the last JSON records in `.neural/search-a/{scratch,imitation}-fit.log` and the collection counts from `.neural/worlds-a/*.manifest.json`. The PowerShell commands below use fresh directories, the original frozen weights and the local Bun runtime. Collection needs CUDA. Use the same interpreter for all stages.
+
+```powershell
+$bun = '.neural/runtime/node_modules/@oven/bun-windows-x64/bin/bun.exe'
+$w = '.neural/worlds-replay'
+$s = '.neural/search-replay'
+New-Item -ItemType Directory -Path $s | Out-Null
+foreach ($lane in 'scratch','imitation') {
+  $ck = ".neural/scale-a/${lane}-016384.pt"
+  foreach ($split in 'train','validation') {
+    $n = if ($split -eq 'train') { 813 } else { 271 }
+    python -B bench/neural/collect_worlds.py --checkpoint $ck --deals "worlds-a-$split" --games $n --output "$w/$lane-$split.jsonl" --proposals 8 --runtime $bun --workers 4 --parallel 128 --batch 192
+  }
+  python -B bench/neural/generative.py fit "$w/$lane-train.jsonl" --validation "$w/$lane-validation.jsonl" --output "$s/$lane.json" --epochs 6 --width 32 --batch 256 --lr .003 --seed 17 --breakdown | Tee-Object "$s/$lane-fit.log"
+  $common = @('--checkpoint', $ck, '--past', '.neural/study/imit-ppo.pt', '--runtime', $bun,
+    '--control-cache', "$s/controls", '--deals', 'refinement-screen-a', '--games', '48',
+    '--parallel', '96', '--workers', '4', '--temperature', '.6', '--deterministic',
+    '--sample', '--profile', '--selective', '--headless')
+  $search = @('--proposals', '8', '--refine-limit', '6', '--refine-worlds', '2')
+  python -B bench/neural/panel.py "$s/$lane/base" @common
+  python -B bench/neural/panel.py "$s/$lane/legal" @common @search
+  python -B bench/neural/panel.py "$s/$lane/learned" @common @search --generator "$s/$lane.json"
+}
+python -B bench/neural/search_curve.py $s
+```
