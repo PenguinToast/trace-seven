@@ -350,9 +350,12 @@ def runner_exploration(state, actions, logp, active, num_kinds):
 
 
 def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., beliefs=None,
-           slots=None, detached=False, hazard=None, resident=None, runner_barrier=0., exploration=None):
+           slots=None, detached=False, hazard=None, resident=None, runner_barrier=0., exploration=None,
+           *, backward_only=False, change_indices=CHANGES):
     if beliefs is None:
         beliefs = not rl
+    if backward_only and (not rl or optimizer is None or beliefs or detached or hazard is not None):
+        raise ValueError('Backward-only capture requires PPO without auxiliary optimizers or beliefs')
     device = net.device
     n = len(blocks) * length
     if resident is not None and not rl:
@@ -381,7 +384,7 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
                          compute_belief=labels is not None, readout_layout=layout)
             logits, value, belief, _ = output[:4]
         if following:
-            delta = (after - state)[:, CHANGES].float().asinh()
+            delta = (after - state)[:, change_indices].float().asinh()
             error = F.smooth_l1_loss(output[4], delta, reduction='none').mean(1)
             effect_loss = (error * valid_effects).sum() / valid_effects.sum().clamp_min(1)
         logp = logits.log_softmax(1)
@@ -431,19 +434,20 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
             if outcomes is not None:
                 hazard.optimizer.zero_grad(set_to_none=True)
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(net.parameters(), 1., error_if_nonfinite=True)
-            if probe_loss is not None:
-                # Until now the probe has no gradients. Its detached graph
-                # and separate clip cannot rescale the policy's AdamW update.
-                probe_loss.backward()
-                torch.nn.utils.clip_grad_norm_(net.belief.parameters(), 1., error_if_nonfinite=True)
-            if outcomes is not None:
-                if hazard.mode == 'detached':
-                    outcome_loss.backward()
-                # Keep the separate head out of the policy gradient norm.
-                torch.nn.utils.clip_grad_norm_(hazard.head.parameters(), 1., error_if_nonfinite=True)
-                hazard.optimizer.step()
-            optimizer.step()
+            if not backward_only:
+                torch.nn.utils.clip_grad_norm_(net.parameters(), 1., error_if_nonfinite=True)
+                if probe_loss is not None:
+                    # Until now the probe has no gradients. Its detached graph
+                    # and separate clip cannot rescale the policy's AdamW update.
+                    probe_loss.backward()
+                    torch.nn.utils.clip_grad_norm_(net.belief.parameters(), 1., error_if_nonfinite=True)
+                if outcomes is not None:
+                    if hazard.mode == 'detached':
+                        outcome_loss.backward()
+                    # Keep the separate head out of the policy gradient norm.
+                    torch.nn.utils.clip_grad_norm_(hazard.head.parameters(), 1., error_if_nonfinite=True)
+                    hazard.optimizer.step()
+                optimizer.step()
         hits = (selected >= logp.amax(1) - 1e-6).float() * active
         totals = torch.stack([active.sum(), hits.sum(), policy * active.sum(), valid.sum(),
                               critic * valid.sum(), (entropy * active).sum(), drift, clipped, effect_loss * valid.sum()])

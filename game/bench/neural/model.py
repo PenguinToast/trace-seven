@@ -13,7 +13,7 @@ from torch.nn import functional as F
 from collect import sim_command
 
 STATE, BOARD, ACTION = 48, 20, 24
-INDEX_MODES = ('dense', 'members', 'lookup', 'both')
+INDEX_MODES = ('dense', 'members', 'lookup', 'both', 'embedding', 'select')
 PROFILE = 'manual-compact-2'
 LIVE_PROFILE = 'manual-compact-3'
 SUB_PROFILE = 'manual-compact-4'
@@ -253,15 +253,24 @@ class Policy(nn.Module):
         side = state[:, :1].long()
         n = state.shape[0]
         mode = self._index_mode if self.training and torch.is_grad_enabled() else 'dense'
-        if mode != 'dense':
+        if mode in ('members', 'lookup', 'both'):
             batch = torch.arange(n, device=board.device)[:, None]
         cards = self._catalog
         if cards is None or not torch.is_inference_mode_enabled():
             cards = self.design.weight + self.text(self.prints) * 8.
             if not self.training and torch.is_inference_mode_enabled():
                 self._catalog = cards
+        # Test repeated reads of the *computed* catalogue during PPO. Zero
+        # can denote a hidden design in a real slot. It has a gradient too.
+        def designs(rows):
+            if mode == 'embedding':
+                return F.embedding(rows.contiguous(), cards)
+            if mode == 'select':
+                return cards.index_select(0, rows.reshape(-1)).view(*rows.shape, self.width)
+            return cards[rows]
+
         fields = torch.cat([board[:, :, 2:20], board[:, :, 22:]], -1) if self.linked else board[:, :, 2:]
-        pieces = cards[board[:, :, 0]] + self.zone(board[:, :, 1]) + self.piece(fields.float().asinh())
+        pieces = designs(board[:, :, 0]) + self.zone(board[:, :, 1]) + self.piece(fields.float().asinh())
         pieces = self.input_norm(pieces)
         if self.linked:
             offsets = batch * board.size(1) if mode in ('members', 'both') else None
@@ -277,7 +286,7 @@ class Policy(nn.Module):
             return address.gather(1, index.unsqueeze(-1).expand(-1, -1, self.width))
 
         legal = actions[:, :, 1] != 0
-        moves = cards[actions[:, :, 0]] + self.kind(actions[:, :, 1]) + self.option(actions[:, :, 4:].float().asinh())
+        moves = designs(actions[:, :, 0]) + self.kind(actions[:, :, 1]) + self.option(actions[:, :, 4:].float().asinh())
         source = lookup(actions[:, :, 2].long())
         target = lookup(self.destinations(board, actions))
         z = self.queries + self.state(state.float().asinh())[:, None]
