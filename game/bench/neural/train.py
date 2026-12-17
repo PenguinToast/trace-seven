@@ -1,6 +1,7 @@
 """Fit, improve and evaluate the full-pool open-decklist player."""
 import argparse
 from collections import Counter
+from contextlib import nullcontext
 import hashlib
 import json
 import math
@@ -16,8 +17,11 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arena import play
 from collect import positive
+from controls import ControlCache
 from learning import Sequence, credit, dataset, designs, epoch
 from model import Policy, checkpoint_version, load, save, schema
+from progress import add_progress, ordinary_stats, score_weight
+from workers import WorkerPool
 
 
 def report(**values):
@@ -30,7 +34,8 @@ def reference_hash():
     digest = hashlib.sha256()
     for pattern in ('*.ts', 'ai/**/*.ts', 'engine/**/*.ts', 'data/**/*.json', 'bench/guarded.ts',
                     'bench/neural/*.ts', 'bench/neural/arena.py', 'bench/neural/model.py',
-                    'bench/neural/train.py', 'bench/worlds2026/swiss.json'):
+                    'bench/neural/train.py', 'bench/neural/wire.py', 'bench/neural/controls.py',
+                    'bench/neural/collect.py', 'bench/neural/workers.py', 'bench/worlds2026/swiss.json'):
         for file in sorted(root.glob(pattern)):
             digest.update(file.relative_to(root).as_posix().encode() + b'\0')
             digest.update(file.read_bytes().replace(b'\r\n', b'\n') + b'\0')
@@ -46,6 +51,9 @@ def fingerprints(args):
 def arena_config(args):
     config = dict(pool=args.pool, seed=args.deals, parallel=args.parallel, maxSteps=args.max_steps,
                   manual=args.manual, version=args.version, workers=args.workers, profile=args.profile,
+                  runtime=args.runtime, binary=args.binary, groups=args.groups, headless=args.headless,
+                  bf16=getattr(args, 'bf16', False),
+                  ordinaryBeliefs=getattr(args, 'ordinary_beliefs', False),
                   search=getattr(args, 'search', 0), selective=args.selective,
                   supervise=getattr(args, 'beliefs', False), routes=getattr(args, 'routes', False))
     if args.decks:
@@ -71,9 +79,14 @@ def compare(networks, args, frozen):
                 jobs.append({'index': i, side: args.baseline, other: args.opponent})
             positions[j].append((control, len(jobs)))
             jobs.append({'index': i, side: 'net', other: args.opponent})
-    results, _ = play(arena_config(args), jobs, networks, args.sample)
+    config = arena_config(args)
+    cache = ControlCache(args.control_cache, config, jobs, frozen['reference'], args.seed, args.sample)
+    results = cache.run(lambda group: play(config, group, networks, args.sample)[0])
     if frozen != fingerprints(args):
         raise RuntimeError('Code or a checkpoint changed during evaluation. Discard this run.')
+    cache.commit()
+    if args.control_cache:
+        report(scripted_cache_hits=cache.hits)
     for j, side in enumerate(('corp', 'runner')):
         baseline = [results[a] for a, b in positions[j]]
         neural = [results[b] for a, b in positions[j]]
@@ -90,7 +103,9 @@ def compare(networks, args, frozen):
     if args.results:
         meta = dict(pool=args.pool, deals=args.deals, seed=args.seed, sample=args.sample,
                     manual=args.manual, version=args.version, search=args.search, routes=args.routes,
-                    selective=args.selective, **frozen)
+                    selective=args.selective, runtime=args.runtime, groups=args.groups,
+                    binary=args.binary and not args.search, workers=args.workers, parallel=args.parallel,
+                    split_controls=bool(args.control_cache), headless=args.headless, **frozen)
         with args.results.open('x', encoding='utf8') as f:
             for job, result in zip(jobs, results):
                 print(json.dumps(dict(job, **meta, outcome=result)), file=f)
@@ -113,19 +128,33 @@ def rollout_jobs(args, iteration, rng):
     return jobs
 
 
-def improve(networks, optimizer, step, args, rng, metadata):
+def improve(networks, optimizer, step, args, rng, metadata, pool):
     model = networks['net']
     # No scripted players in the league. Even on the imitation branch,
     # promote for transfer to unseen opponents and keep Hard out of PPO.
     for iteration in range(args.iterations):
         started = time.monotonic()
         jobs = rollout_jobs(args, iteration, rng)
-        results, trajectories = play(arena_config(args), jobs, networks, sample=True, record=True)
+        results, trajectories = play(arena_config(args), jobs, networks, sample=True, record=True, pool=pool)
         sequences = [Sequence([t[0] for t in seq], int(seq[-1][0][3]), [t[1:] for t in seq])
                      for seq in trajectories]
-        for seq in sequences:
+        offset = metadata['games']
+        weight = score_weight(args.progress, args.fade, offset, args.progress_start)
+        indexed = [(t.job, seq) for t, seq in zip(trajectories, sequences, strict=True)]
+        for i, seq in indexed:
             credit(seq, args.gae, args.value_lambda)
+            if weight and not jobs[i].get('practice'):
+                add_progress(seq, results[i]['points'], weight)
+        if args.profile:
+            # In stable deal/seat order. Include every menu, action, end label
+            # and winner so speed trials can detect changed trajectories.
+            digest = hashlib.sha256(json.dumps(results, sort_keys=True).encode())
+            for seq in sequences:
+                for row in seq.rows:
+                    digest.update(row)
+            report(rollout_sha256=digest.hexdigest())
         report(iteration=iteration + 1, completed=sum('winner' in g for g in results),
+               progress_weight=weight, ordinary_stats=ordinary_stats(indexed, jobs, results),
                schedule=hashlib.sha256(json.dumps(jobs, sort_keys=True).encode()).hexdigest(),
                learner={side: sum(len(s.rows) for s in sequences if s.rows[0][4] == i)
                         for i, side in enumerate(('corp', 'runner'))},
@@ -141,6 +170,7 @@ def improve(networks, optimizer, step, args, rng, metadata):
             raise RuntimeError('No complete trajectories. Check stalled games.')
         # Reuse only the fresh batch. Discard opponent actions, including those
         # played by a frozen earlier version of this network.
+        training = time.monotonic()
         for _ in range(args.epochs):
             metrics = epoch(model, optimizer, sequences, args, rng, rl=True)
             report(ppo=metrics)
@@ -149,8 +179,10 @@ def improve(networks, optimizer, step, args, rng, metadata):
                 report(early_stop='behavior_kl', target=args.target_kl)
                 break
         metadata['games'] += len(jobs)
+        saving = time.monotonic()
         save(args.output, model, optimizer, step, **metadata)
-        report(iteration_seconds=round(time.monotonic()-started, 2))
+        report(iteration_seconds=round(time.monotonic()-started, 2),
+               ppo_seconds=round(saving-training, 3), save_seconds=round(time.monotonic()-saving, 3))
 
 
 def main(args):
@@ -165,7 +197,9 @@ def main(args):
         args.version = checkpoint_version(args.checkpoint)
     elif args.mode == 'fit':
         args.version = json.loads((args.data / 'collection.json').read_text(encoding='utf8')).get('version', 1)
-    spec = schema(args.version)
+    if getattr(args, 'bf16', False) and (device.type != 'cuda' or not torch.cuda.is_bf16_supported()):
+        raise ValueError('Mixed precision PPO requires CUDA with bfloat16')
+    spec = schema(args.version, args.runtime)
     checkpoint = None
     if args.checkpoint:
         net, checkpoint = load(args.checkpoint, spec, device)
@@ -200,9 +234,15 @@ def main(args):
                 c is None or c.get('metadata', {}).get('teacher_free') is True for c in [checkpoint, past])
             if args.teacher_free and not pure:
                 raise ValueError('Teacher-free training requires self-play and verified teacher-free checkpoints')
-            metadata = dict(teacher_free=pure, games=checkpoint.get('metadata', {}).get('games', 0) if checkpoint else 0)
+            history = checkpoint.get('metadata', {}) if checkpoint else {}
+            if args.ordinary_beliefs and not args.beliefs:
+                raise ValueError('--ordinary-beliefs requires --beliefs')
+            metadata = dict(teacher_free=pure, games=history.get('games', 0),
+                            progress_schedule=dict(initial=args.progress, fade=args.fade, start=args.progress_start),
+                            used_progress=bool(history.get('used_progress') or args.progress))
             report(**metadata)
-            improve(networks, optimizer, step, args, rng, metadata)
+            with (WorkerPool() if args.persistent else nullcontext()) as pool:
+                improve(networks, optimizer, step, args, rng, metadata, pool)
         else:
             train, valid = dataset(args.data, spec)
             for extra in args.include:
@@ -227,19 +267,21 @@ def fraction(s):
     return x
 
 
-if __name__ == '__main__':
+def arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest='mode', required=True)
     for mode in ('fit', 'ppo', 'eval'):
         p = modes.add_parser(mode)
         p.add_argument('--device', choices=['cuda', 'cpu'], default='cuda' if torch.cuda.is_available() else 'cpu')
         p.add_argument('--seed', type=int, default=17)
+        p.add_argument('--runtime', default='node', help='node or bun executable')
         p.add_argument('--checkpoint', type=Path, required=mode == 'eval')
         if mode != 'eval':
             p.add_argument('--output', type=Path, required=True)
             p.add_argument('--reset-optimizer', action='store_true')
             p.add_argument('--epochs', type=positive, default=1 if mode == 'fit' else 2)
             p.add_argument('--batch', type=positive, default=512)
+            p.add_argument('--bucket', action='store_true', help='group similar-size history blocks')
             p.add_argument('--length', type=positive, default=16)
             p.add_argument('--width', type=positive, default=256)
             p.add_argument('--depth', type=positive, default=4)
@@ -260,6 +302,9 @@ if __name__ == '__main__':
             p.add_argument('--parallel', type=positive, default=64)
             p.add_argument('--workers', type=positive, default=1)
             p.add_argument('--profile', action='store_true')
+            p.add_argument('--groups', type=positive, default=1, help='interleaved groups of simulator workers')
+            p.add_argument('--binary', action='store_true', help='binary observations outside search')
+            p.add_argument('--headless', action='store_true', help='omit display-only explanations and stat deltas')
             p.add_argument('--past', type=Path, help='frozen neural opponent')
             p.add_argument('--max-steps', type=positive, default=3000)
             levels = ['easy', 'medium', 'hard', 'guarded']
@@ -268,8 +313,14 @@ if __name__ == '__main__':
                 p.add_argument('--iterations', type=positive, default=1)
                 p.add_argument('--curriculum', type=fraction, default=0., help='fraction of late-game training positions')
                 p.add_argument('--beliefs', action='store_true', help='train on hidden labels released after each game')
+                p.add_argument('--ordinary-beliefs', action='store_true', help='exclude exercises from belief training')
+                p.add_argument('--progress', type=fraction, default=0., help='initial ordinary-game point incentive')
+                p.add_argument('--fade', type=positive, default=8192, help='learner game count at zero incentive')
+                p.add_argument('--progress-start', type=int, default=0, help='first learner game with incentive')
+                p.add_argument('--persistent', action='store_true', help='reuse drained workers across updates')
                 p.add_argument('--opponent', choices=levels + ['self', 'past', 'league'], default='self')
                 p.add_argument('--teacher-free', action='store_true', help='require pure self-play ancestry')
+                p.add_argument('--bf16', action='store_true', help='mixed precision for both rollout and PPO')
                 p.add_argument('--matched', action='store_true', help='fix training assignments per deal')
                 p.add_argument('--gae', type=fraction, default=1.)
                 p.add_argument('--value-lambda', type=fraction, default=1.)
@@ -283,4 +334,9 @@ if __name__ == '__main__':
                 p.add_argument('--routes', action='store_true', help='reserve Runner search for a run or last click')
                 p.add_argument('--sample', action='store_true', help='sample moves instead of greedy play')
                 p.add_argument('--results', type=Path, help='new file for per-deal results')
-    main(parser.parse_args())
+                p.add_argument('--control-cache', type=Path, help='reuse scripted controls on dev only')
+    return parser.parse_args(argv)
+
+
+if __name__ == '__main__':
+    main(arguments())

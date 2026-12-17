@@ -1,16 +1,16 @@
 """Batch independent headless matches, keeping recurrent memory private to each seat."""
-import base64
 import json
 import random
-import subprocess
 from contextlib import ExitStack
 from time import perf_counter
 
 import numpy as np
 import torch
 
-from collect import SIM
+from collect import sim_command
 from model import Policy, batch_rows
+from wire import words
+from workers import WorkerPool, rollout
 
 
 def _sample(logp, seats, generators):
@@ -41,7 +41,7 @@ def _resolve(search, values):
 
 def _search(batch, net, answers):
     requests = [(i, item['search']) for i, item in enumerate(batch) if 'search' in item]
-    rows = [np.frombuffer(base64.b64decode(leaf), dtype='<i2')
+    rows = [words(leaf)
             for _, req in requests for pair in req['outcomes'] for leaf in pair if isinstance(leaf, str)]
     # Start a fresh value block at the synthetic next turn. Branches never
     # advance the live seat's recurrent state or its sampling stream.
@@ -56,7 +56,7 @@ def _search(batch, net, answers):
         answers[i] = _resolve(request, values)
 
 
-def _decide(batch, networks, memory, pending, generators, record, stats):
+def _decide(batch, networks, memory, pending, generators, record, stats, bf16):
     # The simulator interleaves opponents. Return answers in its original order.
     answers = [None] * len(batch)
     if any('search' in item for item in batch):
@@ -69,12 +69,13 @@ def _decide(batch, networks, memory, pending, generators, record, stats):
         net = networks[pilot]
         keep = record and pilot == 'net'
         seats = [(batch[i]['i'], batch[i]['side']) for i in indices]
-        rows = [np.frombuffer(base64.b64decode(batch[i]['row']), dtype='<i2') for i in indices]
+        rows = [words(batch[i]['row']) for i in indices]
         inputs = batch_rows(rows, net.device, net.spec)
         zero = torch.zeros(net.width, device=net.device)
         hidden = torch.stack([memory.get(seat, zero) for seat in seats])
         ready = perf_counter()
-        logits, values, _, next_hidden = net(*inputs, hidden=hidden)
+        with torch.autocast(net.device.type, dtype=torch.bfloat16, enabled=bf16):
+            logits, values, _, next_hidden = net(*inputs, hidden=hidden)
         memory.update(zip(seats, next_hidden.unbind()))
         scores = logits.float()
         if generators is not None or keep:
@@ -95,7 +96,9 @@ def _decide(batch, networks, memory, pending, generators, record, stats):
             for seat, row, move, step in zip(seats, rows, moves, output):
                 row = row.copy()
                 row[2] = move
-                pending.setdefault(seat, []).append((row, float(step[move]), float(step[width]), step[width+1:]))
+                if seat not in pending:
+                    pending[seat] = Trajectory(seat[0])
+                pending[seat].append((row, float(step[move]), float(step[width]), step[width+1:]))
         stats['batches'] += 1
         stats['neural_steps'] += len(indices)
         stats['max_batch'] = max(stats['max_batch'], len(indices))
@@ -107,13 +110,16 @@ def _decide(batch, networks, memory, pending, generators, record, stats):
     return answers
 
 
-def _send(proc, message):
-    proc.stdin.write(json.dumps(message).encode() + b'\n')
-    proc.stdin.flush()
+class Trajectory(list):
+    """A seat's private observations, tagged only for post-game training."""
+
+    def __init__(self, job):
+        super().__init__()
+        self.job = job
 
 
 def _label(trajectory, targets):
-    raw = np.frombuffer(base64.b64decode(targets), dtype='<i2')
+    raw = words(targets)
     cursor = 0
     for row, *_ in trajectory:
         count = int(row[0])
@@ -125,11 +131,14 @@ def _label(trajectory, targets):
 
 @torch.inference_mode()
 def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bool,
-         record: bool = False) -> tuple[list[dict], list[list[tuple]]]:
+         record: bool = False, pool: WorkerPool | None = None) -> tuple[list[dict], list[Trajectory]]:
     start = perf_counter()
     if record and config.get('search'):
         raise ValueError('Hybrid evaluations are off-policy and cannot produce PPO trajectories')
-    config = dict(config, supervise=record and config.get('supervise', False))
+    config = dict(config, training=record, supervise=record and config.get('supervise', False))
+    command = sim_command(config.pop('runtime', 'node'))
+    if config.get('search'):
+        config['binary'] = False
     if (config.get('file') or config.get('parallel', 0) < 1 or config.get('maxSteps', 0) < 1
             or config.get('workers', 1) < 1):
         raise ValueError('Expected positive parallel, workers and maxSteps')
@@ -140,85 +149,61 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
         config = dict(config, version=versions.pop())
     parallel = min(config['parallel'], len(jobs))
     workers = min(config.get('workers', 1), parallel)
+    if config.get('groups', 1) < 1:
+        raise ValueError('Expected positive worker groups')
+    groups = min(workers, config.get('groups', 1))
     stats = dict(workers=workers, parallel=parallel, batches=0, neural_steps=0, max_batch=0,
                  read_s=0., pack_s=0., inference_s=0., sample_record_s=0.)
     generators = {} if sample else None
     policy_seed = torch.initial_seed()
     results = {}
     memory, pending, complete = {}, {}, {}
-    procs = []
     with ExitStack() as stack:
         for net in networks.values():
             stack.callback(net.train, net.training)
             net.eval()
-        try:
-            # Contiguous partitions avoid assigning all baseline jobs to
-            # one worker when evaluation alternates baseline and neural seats.
-            remaining = []
-            for w in range(workers):
-                first = len(jobs) * w // workers
-                last = len(jobs) * (w + 1) // workers
-                slots = parallel * (w + 1) // workers - parallel * w // workers
-                proc = stack.enter_context(subprocess.Popen(
-                    SIM, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=1 << 20))
-                procs.append((proc, first, last))
-                remaining.append(last - first)
-                _send(proc, dict(config, jobs=jobs[first:last], parallel=slots))
-            while len(results) < len(jobs):
-                batch, routes = [], []
-                for w, (proc, first, last) in enumerate(procs):
-                    if not remaining[w]:
-                        continue
-                    before = perf_counter()
-                    line = proc.stdout.readline()
-                    if not line:
-                        raise RuntimeError(f'Simulator {w} stopped with {remaining[w]} games remaining')
-                    reply = json.loads(line)
-                    stats['read_s'] += perf_counter() - before
-                    # Remap local indices before any memory or trajectory lookup.
-                    for item in reply['results'] + reply['batch']:
-                        item['i'] += first
-                        if not first <= item['i'] < last or item['i'] in results:
-                            raise RuntimeError(f'Unexpected job from simulator {w}')
-                    for result in reply['results']:
-                        i = result['i']
-                        results[i] = result
-                        remaining[w] -= 1
-                        targets = result.pop('targets', None)
-                        for side in ('corp', 'runner'):
-                            seat = (i, side)
-                            memory.pop(seat, None)
-                            if generators is not None:
-                                generators.pop(seat, None)
-                            trajectory = pending.pop(seat, None)
-                            if trajectory and result.get('winner'):
-                                if config['supervise']:
-                                    _label(trajectory, targets[side])
-                                trajectory[-1][0][3] = 1 if result['winner'] == side else -1
-                                complete[seat] = trajectory
-                    if not remaining[w]:
-                        proc.stdin.close()
-                    if reply['batch']:
-                        routes.append((proc, len(batch), len(reply['batch'])))
-                        batch.extend(reply['batch'])
-                if generators is not None:
-                    for item in batch:
-                        seat = i, side = item['i'], item['side']
-                        if seat not in generators:
-                            key = [policy_seed, config['seed'], jobs[i]['index'], side]
-                            generators[seat] = random.Random(json.dumps(key))
-                if batch:
-                    answers = _decide(batch, networks, memory, pending, generators, record, stats)
-                    for proc, offset, size in routes:
-                        _send(proc, answers[offset:offset+size])
-            for proc, _, _ in procs:
-                if proc.wait(timeout=10):
-                    raise subprocess.CalledProcessError(proc.returncode, SIM)
-        except BaseException:
-            for proc, _, _ in procs:
-                if proc.poll() is None:
-                    proc.kill()
-            raise
+        # Prefetch while the GPU works. Fixed cohorts keep the next batch
+        # independent of which OS pipe happens to finish first.
+        sim = stack.enter_context(rollout(command, config, jobs, pool))
+        turn = 0
+        while len(results) < len(jobs):
+            batch, routes = [], []
+            for w in range(turn, workers, groups):
+                if not sim.remaining[w]:
+                    continue
+                before = perf_counter()
+                reply = sim.receive(w)
+                stats['read_s'] += perf_counter() - before
+                for result in reply['results']:
+                    i = result['i']
+                    results[i] = result
+                    targets = result.pop('targets', None)
+                    for side in ('corp', 'runner'):
+                        seat = (i, side)
+                        memory.pop(seat, None)
+                        if generators is not None:
+                            generators.pop(seat, None)
+                        trajectory = pending.pop(seat, None)
+                        if trajectory and result.get('winner'):
+                            if config['supervise'] and not (config.get('ordinaryBeliefs') and jobs[i].get('practice')):
+                                _label(trajectory, targets[side])
+                            trajectory[-1][0][3] = 1 if result['winner'] == side else -1
+                            complete[seat] = trajectory
+                if reply['batch']:
+                    routes.append((w, len(batch), len(reply['batch'])))
+                    batch.extend(reply['batch'])
+            if generators is not None:
+                for item in batch:
+                    seat = i, side = item['i'], item['side']
+                    if seat not in generators:
+                        key = [policy_seed, config['seed'], jobs[i]['index'], side]
+                        generators[seat] = random.Random(json.dumps(key))
+            if batch:
+                answers = _decide(batch, networks, memory, pending, generators, record, stats,
+                                  config.get('bf16', False))
+                for w, offset, size in routes:
+                    sim.send(w, answers[offset:offset+size])
+            turn = (turn + 1) % groups
     if config.get('profile'):
         elapsed = perf_counter() - start
         steps = sum(g['steps'] for g in results.values())

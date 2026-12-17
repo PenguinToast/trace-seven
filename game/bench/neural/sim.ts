@@ -17,6 +17,7 @@ import { attack, counters, plan, type Search } from './planning.ts'
 import { curriculum } from './curriculum.ts'
 import { options } from './options.ts'
 import { observeStack, type StackMemory } from './stackMemory.ts'
+import { writeReply } from './wire.ts'
 
 const cardIds = Object.keys(cards).sort()
 function encoder(version = 1) {
@@ -29,9 +30,10 @@ function encoder(version = 1) {
 }
 
 type Options = {
+  training?: boolean; persistent?: boolean
   pool: Pool; seed: string; games: number; shard: number; workers: number; maxSteps: number
   file?: string; parallel: number; manual?: boolean; decks?: [Deck, Deck]; version?: number; search?: number
-  selective?: boolean; supervise?: boolean; routes?: boolean
+  selective?: boolean; supervise?: boolean; routes?: boolean; binary?: boolean; headless?: boolean
 }
 type Observation = ReturnType<typeof first.encode>
 
@@ -77,7 +79,7 @@ function pack(dimensions: typeof first.dimensions, row: Observation, answer = -1
 }
 
 function setup(config: Options) {
-  const { decks, pool, seed, manual } = config
+  const { decks, pool, seed, manual, headless } = config
   const { encode, schema } = encoder(config.version)
   if (decks) {
     const [corp, runner] = decks
@@ -88,16 +90,17 @@ function setup(config: Options) {
   return (index: number, practice = false) => {
     const deal = seed + '/' + index
     if (practice && (decks || (pool !== 'varied' && pool !== 'standard'))) throw Error('Invalid curriculum pool')
-    const lesson = practice && (pool === 'varied' || pool === 'standard') ? curriculum(deal, index, pool, manual) : undefined
+    const lesson = practice && (pool === 'varied' || pool === 'standard') ? curriculum(deal, index, pool, manual, headless) : undefined
     const [corp, runner] = lesson ? [lesson.corp, lesson.runner] :
       decks ?? matchups(pool, Math.floor(index / width))[index % width]
     const timing = manual ? { corp: { manualWindows: true }, runner: { manualWindows: true } } : undefined
     const game = lesson?.game ?? new Match(deal, corp, runner, undefined, undefined, false,
-      corp.format === runner.format ? corp.format : undefined, timing)
+      corp.format === runner.format ? corp.format : undefined, timing, headless ? 'headless' : 'full')
     const previous: Partial<Record<Side, number[]>> = {}
     const schedule = !decks && (pool === 'dev' || pool === 'confirm') ? [corp.name, runner.name] : undefined
     return { game, deal, lists: { corp: runner.cards, runner: corp.cards }, corp, runner,
-      previous, encode, schema, schedule, selective: config.selective, routes: !!config.routes }
+      previous, encode, schema, schedule, selective: config.selective, routes: !!config.routes,
+      training: config.training }
   }
 }
 const memories = (): Record<Side, Memory> => ({ corp: {}, runner: {} })
@@ -160,12 +163,13 @@ function collect(config: Options) {
 
 type Pilot = Difficulty | 'net' | 'past' | 'guarded'
 type Job = { index: number; corp: Pilot; runner: Pilot; practice?: boolean }
-type End = { winner?: Side; reason?: string; steps: number; corp: string; runner: string; lists: string[];
-  schedule?: string[]; planning?: ReturnType<typeof counters>; targets?: Record<Side, string> }
-type Request = { side: Side; pilot: 'net' | 'past' } & ({ row: string } | { search: Search })
+type End = { winner?: Side; reason?: string; steps: number; corp: string; runner: string; lists: string[]; points?: number[];
+  schedule?: string[]; planning?: ReturnType<typeof counters>; targets?: Record<Side, Buffer> }
+type Request = { side: Side; pilot: 'net' | 'past' } & ({ row: Buffer } | { search: Search })
 
 function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count = 0, supervise = false): Generator<Request, End, number> {
-  const { game, deal, lists, corp, runner, previous, encode, schema, schedule, selective, routes } = start(job.index, job.practice)
+  const { game, deal, lists, corp, runner, previous, encode, schema, schedule, selective, routes, training } =
+    start(job.index, job.practice)
   const memory = memories()
   const archive = memories()
   const tried = { corp: new Set<number>(), runner: new Set<number>() }
@@ -187,8 +191,7 @@ function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count =
         targets[side].push(Buffer.from(tail))
         tail.fill(255)
       }
-      const row = data.toString('base64')
-      let index = yield { side, pilot, row }
+      let index = yield { side, pilot, row: data }
       if (planning && pilot === 'net' && !menu.actions[index]?.plan) {
         const { preferred, search } = plan(x, memory[side], list, v.actions[index], policyRoll(deal, v),
           count, routes, tried[side], planning, stacks[side]!, (view, opponent, m, last) => {
@@ -216,8 +219,9 @@ function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count =
   const hashes = [corp, runner].map(d => createHash('sha256')
     .update(JSON.stringify([d.identity, Object.entries(d.cards).sort()])).digest('hex').slice(0, 16))
   return { winner: game.winner, reason: game.winCondition, steps, corp: corp.identity, runner: runner.identity,
+    points: training && game.winner ? [game.corp.points, game.runner.points] : undefined,
     lists: hashes, schedule, planning, targets: supervise && game.winner ? {
-      corp: Buffer.concat(targets.corp).toString('base64'), runner: Buffer.concat(targets.runner).toString('base64'),
+      corp: Buffer.concat(targets.corp), runner: Buffer.concat(targets.runner),
     } : undefined }
 }
 
@@ -239,7 +243,7 @@ async function serve(config: Options, jobs: Job[], lines: AsyncIterator<string>)
         running.delete(i)
       } else batch.push({ i, ...result.value })
     }
-    console.log(JSON.stringify({ batch, results }))
+    writeReply(!!config.binary, batch, results)
     if (batch.length) {
       const line = await lines.next()
       if (line.done) throw Error('Inference stopped')
@@ -254,8 +258,13 @@ else {
   const lines = createInterface({ input: process.stdin })
   try {
     const input = lines[Symbol.asyncIterator]()
-    const config = JSON.parse((await input.next()).value)
-    if (config.file) collect(config)
-    else await serve(config, config.jobs, input)
+    for (;;) {
+      const line = await input.next()
+      if (line.done) break
+      const config = JSON.parse(line.value)
+      if (config.file) collect(config)
+      else await serve(config, config.jobs, input)
+      if (!config.persistent) break
+    }
   } finally { lines.close() }
 }

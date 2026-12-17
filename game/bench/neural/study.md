@@ -97,3 +97,61 @@ python -B bench/neural/diagnose.py .neural/study/varied-v2 .neural/study/standar
 ```
 
 On 440 whole-game validation deals, withholding the opposing registration in every frame of each 16-observation block changed the highest-scoring option on 1.52% of Corp and 4.76% of Runner choices. The mean total variation distance was .0126 and .0351. This probes reliance on the list. It does not measure the effect on win rate or substitute for retraining a list-blind control. On the same positions the hidden-agenda Brier score was .0864 versus .1726 for a constant predictor using the observed frequency. For end-the-run text the scores were .1837 and .1869. The root predictions are more promising than the ice predictions. Validate them under other styles before using them to guide planning.
+
+### Matched self-play and replication
+
+The first paired run uses trainer revision `54a360fc` throughout. At 4,096 games per learner the assignments matched, with 2,052 exercises and 2,044 ordinary starts. Every game finished. Transfer below pools equal counts against Medium, Guarded and the frozen 1,024-game PPO pilot. The intervals on changes cluster the three opponents by deal.
+
+| Learner and field | Corp transfer before → after | Runner transfer before → after | Corp against Hard | Runner against Hard |
+| --- | ---: | ---: | ---: | ---: |
+| Scratch, 48 deals | 2 → 8 / 144 | 11 → 15 / 144 | 0 → 0 / 48 | 2 → 3 / 48 |
+| Imitation, 48 deals | 66 → 74 / 144 | 49 → 62 / 144 | 12 → 7 / 48 | 10 → 14 / 48 |
+| Imitation, fresh 144 deals | 215 → 232 / 432 | 148 → 156 / 432 | 27 → 45 / 144 | 11 → 21 / 144 |
+
+The last row compares the same two imitation checkpoints using `panel.py --games 144 --workers 5 --parallel 144 --sample --selective --deals paired-4090-a-replication`. The new deals cover all 144 development family pairs once. Transfer gains were +3.9 percentage points for Corp (paired 95% interval −1.8 to +9.6) and +1.9 for Runner (−3.5 to +7.2). The Runner gain against Medium reversed. Against Guarded the Corp improved from 60 to 80 wins, while against the frozen network it fell from 91 to 84. The much larger apparent gains against Hard do not warrant selecting on Hard alone. Both screens remain exploratory.
+
+The scratch Corp won 209 of the 416 exercises on points in games 6,145 through 8,192, but only four of 1,632 ordinary starts in the same block. These counts include the older league opponent. In the 440-game validation probe at 4,096, the network assigned mean probability .75 to an unknown root being an agenda, compared with an observed frequency of .222. The late-game exercises often place an immediately valuable agenda in a remote. Track this distribution shift alongside ordinary progress and final outcomes.
+
+### Why each neural control gets a separate run
+
+In the original 48-deal panels, all 240 scripted control results repeated exactly. The frozen Runner playing Hard Corp changed its game length on deals 8 and 45 without changing the winner. Replaying with the two original batch compositions matched 384/384 recorded games. At the first divergence the observation history, model and random draw agreed. On deal 8 the cumulative probability at the same choice boundary was .46159336 in one padded batch and .46167580 in another, straddling .46166331. Higher precision removed both sampled differences, but finite precision still requires care. Current panels run these controls independently so the challenger's game length cannot change the control's padded shapes. They always play fresh games.
+
+### Throughput on the Windows desktop
+
+The [benchmark](README.md#local-performance-options) used Node 26.2.0 and Bun 1.4.4, one worker, eight slots, two repetitions in reversed order, and the seeded varied-deck menu sampler. Omit `--headless` to reproduce the table. Median full time includes launch, 80 games and shutdown. Warm rates cover 64 completions after burn-in, 12,588 steps and 9,515 non-forced choices. All runs agreed on the schema and exact digests of observations, ordered menus, selections and outcomes including hidden targets. Other training jobs shared the machine. An earlier pass even reversed the runtime ordering on JSON.
+
+| Runtime and protocol | Full seconds | Warm seconds | Warm games/s | Steps/s | Choices/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Node JSON | 21.17 | 14.45 | 4.43 | 871 | 658 |
+| Bun JSON | 17.55 | 13.04 | 4.91 | 965 | 729 |
+| Node binary | 19.46 | 13.42 | 4.77 | 938 | 709 |
+| Bun binary | 15.37 | 11.16 | 5.73 | 1,128 | 853 |
+
+A separate Node profile put roughly 11% each in unavailable-action explanations and stat tracking. In three full and three headless runs with binary transport the warm median fell from 12.94 to 9.44 seconds with identical digests. One pair measured 14.61 vs 10.52 seconds of process CPU time. A six-deal panel repeated byte-for-byte with 30 of 90 games served by the scripted control cache. The remaining 60 included all Past games.
+
+For end-to-end timings, start each trial from the same imitation checkpoint. Vary the runtime, then remove `--binary`. The times include importing Python dependencies, the GPU rollout, two PPO epochs and saving. Use a fresh output path for each trial.
+
+```sh
+python -B bench/neural/train.py ppo --checkpoint .neural/study/imit-v2.pt --reset-optimizer --games 128 --deals speed-repro-a --matched --selective --curriculum .2 --opponent self --profile --beliefs --batch 1024 --pool varied --workers 4 --parallel 96 --lr .000008 --entropy .003 --gae .8 --value-lambda .95 --kl-penalty .2 --runtime bun --binary --output .neural/speed-trial.pt
+```
+
+| Runtime and protocol | Wall seconds, both trials | Rollout games/s | Rollout observations/s |
+| --- | ---: | ---: | ---: |
+| Node JSON | 46.83, 36.24 | 5.7, 6.1 | 1,240, 1,317 |
+| Bun JSON | 35.68, 44.78 | 6.1, 5.8 | 1,314, 1,255 |
+| Node binary | 36.27, 66.52 | 6.4, 2.6 | 1,398, 564 |
+| Bun binary | 31.28, 36.47 | 7.4, 6.2 | 1,597, 1,343 |
+
+All eight runs completed 128 games with 56 Corp wins on points, 20 flatlines, 43 Runner wins on points and nine exhaustions. Six CUDA trajectories matched at 27,786 observations, while two Node runs matched each other at 27,778. Exact runtime parity is established for the fixed CPU action stream only. The slower Node binary run also spent three times as long in GPU inference. Use Bun binary for new local trials, and treat the size of the improvement as uncertain.
+
+With headless Bun, sorting blocks reduced allocated board entries from 1.68 to 1.36 times the useful count and action entries from 6.73 to 3.33 times. Splitting the four workers between two alternating groups cut exposed wait from 10.94 to 5.58 seconds but increased inference time from 6.37 to 16.32 seconds. Keep one group. One mixed precision trial took 29.57 seconds with 5.22 seconds in PPO, versus 33.96 and 9.40 seconds respectively for the bucketed full precision run. Mixed precision changes trajectories. Compare learning curves as well as time.
+
+### Point progress experiment
+
+The [competitive self-play curriculum](https://arxiv.org/abs/1710.03748) motivates an early extra objective that vanishes. The experiment forks the same teacher-free weights and optimizer at 8,192 games. Run the following twice, changing `--progress .45` to `--progress 0` and using distinct outputs. Both runs withhold exercise labels from the belief loss.
+
+```sh
+python -B bench/neural/train.py ppo --checkpoint .neural/scale-a/scratch-008192.pt --past .neural/scale-a/scratch-006144.pt --teacher-free --beliefs --ordinary-beliefs --progress .45 --fade 9728 --progress-start 8192 --opponent league --games 256 --iterations 8 --start 8192 --deals score-study-b --seed 17 --matched --selective --curriculum .2 --pool varied --workers 5 --parallel 160 --runtime bun --binary --headless --profile --bucket --persistent --bf16 --batch 1024 --lr .000098 --entropy .003 --gae .8 --value-lambda .95 --kl-penalty .2 --output .neural/score-b/progress.pt
+```
+
+Accumulate changes in own minus rival points, divided by three and decayed by .9 per voluntary choice. Include the final move and count forced prompts as zero elapsed choices. Apply the extra advantage only on ordinary starts. The last two rollouts are win-only. Check the fraction of ordinary learner seats ending with points, four or more points, win rate and terminal Brier score. The latter compares each pre-action forecast with the final win indicator and averages within seats before averaging across games. Neither branch can use future point totals or hidden labels as a policy input. Confirm any promising difference against independent opponents because self-play also changes the competition.

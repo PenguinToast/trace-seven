@@ -1,5 +1,6 @@
 """Memory-mapped games. The two players have independent return and memory streams."""
 import json
+from copy import copy
 from dataclasses import dataclass
 
 import numpy as np
@@ -114,17 +115,38 @@ def credit(seq, actor_lambda, value_lambda):
             critic = old + value_lambda * (critic - old)
 
 
-def batches(sequences, length, batch_size, rng):
+def batches(sequences, length, batch_size, rng, bucket=False):
     # Shuffle blocks, never the order within a block. Zero-weight padding at
     # the tail keeps short games and the last (often decisive) move.
     blocks = [(s, i) for s in sequences for i in range(0, len(s.rows), length)]
     rng.shuffle(blocks)
     count = max(1, batch_size // length)
-    for start in range(0, len(blocks), count):
-        yield blocks[start:start + count]
+    if not bucket or count == 1:
+        for start in range(0, len(blocks), count):
+            yield blocks[start:start + count]
+        return
+
+    def shape(block):
+        seq, start = block
+        part = seq.rows[start:start + length]
+        actions = max(int(row[1]) for row in part)
+        return (actions + 7) // 8, max(int(row[0]) for row in part)
+
+    # Sort only a small random window at a time. Keep the original partial
+    # batch so rare large menus never accumulate in a tiny final update.
+    # Shuffle the full batches on a copy to leave future RNG draws unchanged.
+    order = copy(rng)
+    full = len(blocks) // count * count
+    for start in range(0, full, 16 * count):
+        window = sorted(blocks[start:min(full, start + 16 * count)], key=shape)
+        groups = [window[i:i+count] for i in range(0, len(window), count)]
+        order.shuffle(groups)
+        yield from groups
+    if full < len(blocks):
+        yield blocks[full:]
 
 
-def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., beliefs=False):
+def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., beliefs=False, slots=None):
     device = net.device
     n = len(blocks) * length
     rows, memories, following = [], [], []
@@ -149,6 +171,10 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
     hidden = (torch.as_tensor(np.stack(memories), device=device) if rl
               else torch.zeros(len(blocks), net.width, device=device))
     state, board, actions = batch_rows(rows, device, net.spec)
+    if slots is not None:
+        slots['steps'] += n
+        slots['board'] += n * board.size(1)
+        slots['actions'] += n * actions.size(1)
     y, valid, old_logp, advantage = torch.from_numpy(targets).to(device).unbind(1)
     answer = torch.as_tensor(np.array([row[2] for row in rows], dtype=np.int64), device=device)
     active = valid * (actions[:, :, 1].count_nonzero(dim=1) > 1)
@@ -210,11 +236,14 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
 
 def epoch(net, optimizer, sequences, args, rng, rl=False):
     net.train(optimizer is not None)
-    amp = net.device.type == 'cuda' and torch.cuda.is_bf16_supported() and not rl
+    amp = net.device.type == 'cuda' and torch.cuda.is_bf16_supported() and (not rl or args.bf16)
     metrics = torch.zeros(13, device=net.device, dtype=torch.float64)
-    for i, chunk in enumerate(batches(sequences, args.length, args.batch, rng), 1):
+    allocation = dict(steps=0, board=0, actions=0) if rl and getattr(args, 'profile', False) else None
+    chunks = batches(sequences, args.length, args.batch, rng, bucket=getattr(args, 'bucket', False))
+    for i, chunk in enumerate(chunks, 1):
         metrics += update(net, optimizer, chunk, args.length, rl, amp,
-                          args.entropy if rl else 0., args.kl_penalty if rl else 0., rl and args.beliefs)
+                          args.entropy if rl else 0., args.kl_penalty if rl else 0., rl and args.beliefs,
+                          slots=allocation)
         if i % 250 == 0:
             print(f'  batch {i}, choices {int(metrics[0]):,}, loss {float(metrics[2]/metrics[0]):.4f}', flush=True)
     count, correct, policy, steps, critic, entropy, drift, clipped, effect_loss, brier, labels, roots, slots = metrics.tolist()
@@ -222,6 +251,12 @@ def epoch(net, optimizer, sequences, args, rng, rl=False):
         raise ValueError('No multi-option decisions')
     result = dict(steps=int(steps), choices=int(count), policy_loss=round(policy/count, 5),
                   value_mse=round(critic/steps, 5), entropy=round(entropy/count, 5))
+    if allocation is not None:
+        # Count real entries on the CPU without synchronizing each GPU batch.
+        live = dict(steps=int(steps), board=sum(int(r[0]) for s in sequences for r in s.rows),
+                    actions=sum(int(r[1]) for s in sequences for r in s.rows))
+        result['padding'] = {k: dict(live=live[k], allocated=n, multiple=round(n / live[k], 3))
+                             for k, n in allocation.items()}
     if net.effects is not None:
         result['change_loss'] = round(effect_loss/steps, 5)
     if labels:

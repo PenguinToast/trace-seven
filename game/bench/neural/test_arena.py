@@ -12,6 +12,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arena import _resolve, play
 from model import schema
+from workers import WorkerPool
 
 
 class Counter(torch.nn.Module):
@@ -55,6 +56,14 @@ class ArenaTest(unittest.TestCase):
         self.assertEqual(single, multi)
         self.assertEqual([game['i'] for game in multi], list(range(len(jobs))))
         self.assertGreater(json.loads(output.getvalue())['arena']['max_batch'], 2)
+        pipelined, groups = play(dict(self.config, workers=3, groups=2, binary=True), jobs, self.pilots,
+                                 sample=True, record=True)
+        self.assertEqual(pipelined, single)
+        for a, b in zip(history, groups, strict=True):
+            for (row, *old), (new, *info) in zip(a, b, strict=True):
+                np.testing.assert_array_equal(row, new)
+                np.testing.assert_allclose(old[:2], info[:2])
+                np.testing.assert_array_equal(old[2], info[2])
         seats = [(side, game['winner']) for job, game in zip(jobs, multi)
                  for side in ('corp', 'runner') if job[side] == 'net']
         self.assertEqual(len(traces), len(seats))
@@ -78,6 +87,25 @@ class ArenaTest(unittest.TestCase):
         self.assertEqual([game['steps'] for game in results], [1, 1, 1])
         self.assertTrue(all('winner' not in game for game in results))
         self.assertEqual(traces, [])
+
+    def test_persistent_pool_resets_ids_memory_and_eof_between_rollouts(self):
+        jobs = [dict(index=i, corp='net', runner='net') for i in (44, 12, 36)]
+        single, history = play(self.config, jobs, self.pilots, sample=True, record=True)
+        with WorkerPool() as pool:
+            config = dict(self.config, binary=True, workers=2, groups=2, headless=True)
+            first, _ = play(dict(config, maxSteps=3), jobs, self.pilots, sample=True, record=True, pool=pool)
+            self.assertTrue(all(game['steps'] == 3 for game in first))
+            # Drain all-scripted batches without sending spurious answers.
+            script = [dict(j, corp='medium', runner='medium') for j in jobs]
+            results, _ = play(dict(config, parallel=1, binary=False), script, {}, False, pool=pool)
+            self.assertEqual(len(results), len(jobs))
+            again, traces = play(config, jobs, self.pilots, True, record=True, pool=pool)
+            self.assertEqual(single, again)
+            for expected, actual in zip(history, traces, strict=True):
+                self.assertEqual(expected.job, actual.job)
+                for a, b in zip(expected, actual, strict=True):
+                    np.testing.assert_array_equal(a[0], b[0])
+                    np.testing.assert_array_equal(a[-1], b[-1])
 
     def test_targets_are_withheld_until_the_result(self):
         jobs = [dict(index=2, corp='net', runner='net')]

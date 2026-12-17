@@ -51,7 +51,24 @@ Omit the PPO checkpoint for random initialization. Add `--teacher-free` to enfor
 
 The default return is the final result for the same seat. For [generalized advantage estimation](https://arxiv.org/abs/1506.02438) set `--gae` and `--value-lambda` separately. They mix in the next voluntary decision's value without discounting the outcome by the number of prompts. PPO logs the approximate behavior KL and clip fraction. `--target-kl` skips remaining epochs on a batch after excessive divergence. `--kl-penalty` adds a cost for drift. Use `--reset-optimizer` to discard imitation optimizer state at the switch to self-play.
 
-Use `--workers 6 --parallel 192 --profile` to run six Node processes with up to 192 live games in total. Requests are combined at each step for a single GPU learner. Workers restart between rollouts. The profile separates simulator and JSON read time, packing, neural inference and sampling. It excludes neural search leaf values from the inference counter. Sampling streams depend on the experiment seed, deal prefix and index, and acting side. Different batch shapes can still change floating point results.
+Use `--workers 6 --parallel 192 --profile` for six simulator processes and up to 192 live games in total. A single GPU learner combines requests. Sampling streams depend on the experiment seed, deal prefix and index, and acting side. Floating point results can vary even on repeated CUDA runs. A rollout digest includes all completed learner observations, menus, selections, labels and outcomes. Profiled timings separate exposed pipe wait, packing, inference, sampling, PPO and checkpointing. Reader threads can overlap engine and GPU work. The read timer measures only the remaining wait and routing work. Search leaf evaluations are outside the inference timer.
+
+### Local performance options
+
+Node is the portable default. Set `--runtime bun` or give the path to a native Bun executable for collection, training, panels or the paired study. To try the pinned Windows build in a disposable directory under `game/`, use PowerShell with a CUDA-capable Python environment.
+
+```powershell
+npm install --prefix .neural/runtime --no-save --ignore-scripts --no-audit --no-fund --package-lock=false @oven/bun-windows-x64@1.4.4
+$bun = '.neural/runtime/node_modules/@oven/bun-windows-x64/bin/bun.exe'
+python -B bench/neural/runtime_bench.py --bun $bun --games 64 --warmup 16 --parallel 8 --repeat 2 --binary --headless
+python -B bench/neural/train.py ppo --teacher-free --beliefs --ordinary-beliefs --pool varied --selective --games 256 --iterations 4 --workers 5 --parallel 160 --runtime $bun --binary --headless --persistent --bucket --bf16 --profile --batch 1024 --width 192 --depth 3 --lr .0001 --output .neural/fast.pt
+```
+
+- `--headless` skips unavailable-action explanations and stat-change tracking in offline matches. Legal choices, seat projection and game rules stay active. `--binary` transfers the same packed rows directly, with end labels withheld until completion. Hybrid search uses JSON. The CPU benchmark checks schema bytes plus hashes of observations, legal menus, chosen moves and results across repeats and runtimes. Repeat without each flag to compare.
+- `--persistent` keeps simulator processes alive across PPO updates. Each rollout fully drains before the optimizer runs. Opponents, games, recurrent memory and policy RNG state are initialized anew for each rollout. `--groups 2` alternates two fixed sets of workers to overlap inference with simulation. Fixed grouping prevents OS arrival order from determining batches. The default of one worked better on short games.
+- `--bucket` groups similarly sized history blocks inside shuffled windows and shuffles the resulting minibatches. It changes optimization order. `--bf16` enables CUDA bfloat16 autocast for both rollout and PPO. This changes the policy numerics. Monitor behavior KL, clipping, game lengths and transfer alongside throughput.
+- `panel.py` keeps one Python process for all four evaluations. For development use `--control-cache .neural/controls` to reuse fully scripted controls. Keys include the simulator executable digest, code, deck inputs, schedule, pilots and settings. Missing, corrupted or mismatched data cannot silently enter the report. Every neural match still runs, including the frozen opponent controls. Confirmation rejects the cache. `scale.py --cache` stores these controls under the experiment directory.
+- `--ordinary-beliefs` leaves exercises out of the hidden-card loss. An optional `--progress .45 --progress-start 8192 --fade 9728` adds temporary actor credit for changes to the public point margin in ordinary games. It decays linearly by cumulative scheduled training games, evaluated at the start of each rollout. The win critic always uses the original outcome objective. The default weight is zero.
 
 See the [second experiment and evaluation protocol](study.md) for the curriculum, hybrid pilot, development field and reserved confirmation tests.
 

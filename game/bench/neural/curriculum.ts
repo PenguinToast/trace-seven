@@ -110,7 +110,7 @@ function setup(corp: Deck, runner: Deck, stage: Stage, random: ReturnType<typeof
   return position
 }
 
-export function curriculum(deal: string, index: number, pool: 'standard' | 'varied', manual = false) {
+export function curriculum(deal: string, index: number, pool: 'standard' | 'varied', manual = false, headless = false) {
   if (!['standard', 'varied'].includes(pool) || !Number.isSafeInteger(index) || index < 0)
     throw Error('Expected a training pool and nonnegative curriculum index')
   const stage = stages[index % stages.length]
@@ -129,7 +129,7 @@ export function curriculum(deal: string, index: number, pool: 'standard' | 'vari
         g.turn = turn
         g.serial = 2 * turn - Number(position.side === 'corp')
       },
-    }, false, corp.format, timing)
+    }, false, corp.format, timing, headless ? 'headless' : 'full')
     return { game, corp, runner, stage }
   }
   throw Error('No compatible training position for ' + stage)

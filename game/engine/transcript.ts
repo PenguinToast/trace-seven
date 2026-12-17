@@ -213,6 +213,7 @@ export class Transcript {
     if (p.faceup === faceup) return
     const from = Number(p.faceup)
     p.faceup = faceup
+    if (this.game.headless) return
     for (const h of this.histories)
       h.statChanges?.push({ stat: 'faceup', side: p.owner, uid: p.uid, from, to: Number(faceup),
         cause: projectOrigin(cause, h.viewer) })
@@ -223,8 +224,9 @@ export class Transcript {
   }
 
   resetDetails() {
+    // An empty array also signals support for complete click receipts.
     for (const history of this.histories) history.statChanges = []
-    this.stats = new StatTracker(this.game)
+    this.stats = this.game.headless ? undefined : new StatTracker(this.game)
     this.hasReceipts = true
     for (const history of this.histories) history.boardReceipts.length = 0
     this.resolutions = undefined
