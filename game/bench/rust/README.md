@@ -764,3 +764,11 @@ Hosted cards affect a specific installation. Live ice subtype queries account fo
 A nested remote run checks its own fees. Preserve the completed run through the toll decision, apply the correct funding source and let other effects supply funds before the Runner selects the event. Further nesting with multiple outstanding run-end reactions still requires a separate migration.
 
 All 833 Rust tests, Clippy and 148 TypeScript tests passed. The six original suites, previous probes, 433 installation prefixes (12,557 steps) and four new Cat's Cradle traces matched. The fixed replay matched all 1,728 audit-f games (1,403,140 steps and 772,639 policy inputs, including 11 recoveries) and all 20,736 earlier games (17,639,435 steps and 9,261,748 policy inputs, including 242 recoveries). These results establish regression coverage on accepted transcripts. Audit-g uses two new 432-game full-pool rotations (34 and 37) per frozen policy to check first-pass behavior.
+
+### E83 · Nested runs
+
+A new run can interrupt the last timing window of the previous one. Match the whole run-end window once, including the Corp and persistent abilities. Deferred snapshots such as Arissana and Boomerang follow active sources in the order the snapshots were created. Store each displaced run with its child, including its server, access count and expired run credits. Only the accepted new run spends funds. On return, update the restored view of the shared event balance and resume the existing window. A standalone breach like Virtuoso's has no run-end window of its own.
+
+Use `node --experimental-strip-types bench/rust/run_end_probe.ts --verify <exe>`. E82 stopped on seven of 11 scenarios. An eighth, case 4, exposed an incorrect event balance in the policy tensor after paid trash in the nested run. E83 matched all 536 steps across the 11 cases, including a winning steal, a failed retried run, an active or trashed AMAZE Amusements and a declined retry. The 1,728 audit-f games and all 833 Rust tests, Clippy and 152 TypeScript tests passed.
+
+E83 also matched all 20,736 earlier transcripts, including 242 previously recovered games, 17,639,435 steps and 9,261,748 compact policy inputs.

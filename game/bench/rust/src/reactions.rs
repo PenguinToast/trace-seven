@@ -29,6 +29,9 @@ enum Origin {
     },
     Archives(usize),
     Heap(usize),
+    // A delayed effect survives losing the zone path to its source.
+    DelayedHeap(Option<usize>),
+    Retained,
     Persistent(usize),
     CorpScore(usize),
     RunnerScore(usize),
@@ -48,6 +51,19 @@ pub(crate) struct Source {
 }
 
 impl Source {
+    pub(crate) fn delayed_heap(id: CardId, slot: Option<usize>) -> Self {
+        Self {
+            id,
+            origin: Origin::DelayedHeap(slot),
+        }
+    }
+    pub(crate) fn retained(id: CardId) -> Self {
+        Self {
+            id,
+            origin: Origin::Retained,
+        }
+    }
+
     pub(crate) fn heap(g: &Game, slot: usize) -> Result<Self> {
         Ok(Self {
             id: *g.discard[1].get(slot).ok_or("Missing heap source")?,
@@ -218,6 +234,10 @@ impl Source {
                         .count(),
                 );
             }
+            Origin::DelayedHeap(slot) => {
+                a.heap = slot.filter(|&i| g.discard[1].get(i) == Some(&self.id));
+            }
+            Origin::Retained => {}
             Origin::Persistent(index) => {
                 let grid = g.run.as_ref()?.removed_tucana.get(index)?;
                 // The matched source is the pre-trash snapshot. Its Archives
@@ -439,6 +459,13 @@ impl Stack {
     }
 
     pub(crate) fn heap_removed(&mut self, slot: usize) {
+        for frame in &mut self.0 {
+            for p in &mut frame.window.pending {
+                if let Origin::DelayedHeap(path) = &mut p.source.origin {
+                    *path = path.and_then(|i| (i != slot).then(|| i - usize::from(i > slot)));
+                }
+            }
+        }
         self.rebase(slot, |source| match source {
             Origin::Heap(i) => Some(i),
             _ => None,

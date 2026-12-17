@@ -414,14 +414,9 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
         return Ok(());
     }
     if g.run.as_ref().is_some_and(|r| r.ending_tags) {
-        if g.rig.ending_run {
-            // Hannah can be ordered before another Runner run-end effect.
-            g.side = Side::Runner;
-            g.run.as_mut().unwrap().ending_tags = false;
-            crate::run::finish(g);
-        } else {
-            crate::run::complete_end(g);
-        }
+        g.side = Side::Runner;
+        g.run.as_mut().unwrap().ending_tags = false;
+        crate::run::finish(g);
         return Ok(());
     }
     g.side = Side::Corp;

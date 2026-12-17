@@ -1367,7 +1367,7 @@ mod tests {
         pick(&mut g, |a| a.first_option.is_none());
         pick(&mut g, |a| a.hand == Some(0));
         assert_eq!(choice_phase(&g), "initiation");
-        assert!(!g.rig.arissana_pending);
+        assert!(g.run.as_ref().unwrap().deferred.is_empty());
         pick(&mut g, |a| a.rig == Some(0));
         assert_eq!(g.phase, Phase::Initiation);
         assert_eq!(g.rig.temporary_program, Some(0));
@@ -1414,7 +1414,7 @@ mod tests {
                 }
             });
             assert_eq!(branch.phase, Phase::Initiation);
-            assert_eq!(branch.rig.arissana_pending, !remove);
+            assert_eq!(branch.run.as_ref().unwrap().deferred.is_empty(), remove);
             crate::run::finish(&mut branch);
             assert_eq!(branch.discard[RUNNER], [id("muse").unwrap()]);
             assert_eq!(branch.rig.pieces.len(), 1);
