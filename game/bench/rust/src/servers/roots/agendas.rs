@@ -7,8 +7,7 @@ pub(super) enum Choice {
     Spend(&'static str),
     Ice(&'static str, bool, Option<usize>),
     Barry(LabPair),
-    PassOrder(Site),
-    Pass(Site, bool),
+    Pass(bool),
 }
 
 // Both ice protect the attacked server. Preserve the original event order
@@ -168,88 +167,50 @@ pub(super) fn end(g: &mut Game, a: Action) -> Result<(), &'static str> {
     Ok(())
 }
 
-pub(crate) fn pass(g: &mut Game, site: Site, other: bool) -> Result<(), &'static str> {
-    let Some(p) = g.servers.get(site) else {
-        return Ok(());
-    };
-    if !p.rezzed
-        || !["code gate", "sentry"]
-            .iter()
-            .any(|kind| crate::rig::programs::installed_type(g, site, p, kind))
-    {
-        return Ok(());
-    }
-    if waiting(g).next().is_some() {
-        return Err("Unsupported nested pass during Sisyphus reactions");
-    }
-    let copies = &mut g.identity.agendas.sisyphus;
-    copies.retain(|(_, used)| *used == Some(g.serial));
-    for (slot, &id) in g.scored[0].iter().enumerate() {
-        if card(id).id == "sisyphus_protocol" && !copies.iter().any(|&(i, _)| i == slot) {
-            copies.push((slot, None));
-        }
-    }
-    if waiting(g).next().is_none() {
-        return Ok(());
-    }
-    if other || g.phase != Phase::Movement {
-        return Err("Unsupported simultaneous Sisyphus pass reactions");
-    }
-    resume_pass(g, site)
-}
-
-fn waiting(g: &Game) -> impl Iterator<Item = usize> + '_ {
+pub(crate) fn match_pass(
+    g: &mut Game,
+    w: &mut crate::reactions::Window,
+) -> Result<(), &'static str> {
+    use crate::reactions::{Source, triggers};
     g.identity
         .agendas
         .sisyphus
-        .iter()
-        .filter_map(|&(i, used)| used.is_none().then_some(i))
-}
-
-// Do not rematch on returning from a forced encounter. New score slots
-// cannot join this window. Forfeited ones are removed by agendas::removed.
-pub(crate) fn resume_pass(g: &mut Game, site: Site) -> Result<(), &'static str> {
-    let (slot, ordering) = {
-        let mut pending = waiting(g);
-        let Some(slot) = pending.next() else {
-            return Ok(());
-        };
-        (slot, pending.next().is_some())
-    };
-    if ordering {
-        let id = g.scored[0][slot];
-        ask(g, id, Phase::Movement, Choice::PassOrder(site));
-        return Ok(());
+        .retain(|&(_, used)| used == g.serial);
+    for (slot, &id) in g.scored[0].iter().enumerate() {
+        if triggers(id).on_pass_ice && !g.identity.agendas.sisyphus.contains(&(slot, g.serial)) {
+            w.push(Source::corp_score(g, slot)?, "passIce", offer_repeat);
+        }
     }
-    offer_repeat(g, site, slot)
+    Ok(())
 }
 
-fn offer_repeat(g: &mut Game, site: Site, slot: usize) -> Result<(), &'static str> {
-    let (_, used) = g
-        .identity
-        .agendas
-        .sisyphus
-        .iter_mut()
-        .find(|(i, used)| *i == slot && used.is_none())
-        .ok_or("Missing Sisyphus reaction")?;
-    *used = Some(g.serial);
-    // Even an unavailable trigger is ordered in manual timing. Recheck
-    // whether its cost is payable after all previous encounters and costs.
+fn offer_repeat(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let slot = a.corp_score.ok_or("Missing agenda source")?;
+    g.identity.agendas.sisyphus.push((slot, g.serial));
+    // Even an unavailable reaction is ordered in manual timing. Earlier
+    // encounters and their costs can change both choices.
     if g.credits[0] > 0 || !g.deal.corp.hand.is_empty() {
-        let id = g.scored[0][slot];
-        ask(g, id, Phase::Movement, Choice::Pass(site, false));
+        ask(g, g.scored[0][slot], Phase::Movement, Choice::Pass(false));
         Ok(())
     } else {
-        resume_pass(g, site)
+        crate::reactions::resume(g)
     }
+}
+
+fn paid_repeat(g: &mut Game) -> Result<(), &'static str> {
+    if let Some(e) = g.run.as_ref().and_then(|r| r.encounter.as_ref())
+        && g.servers
+            .get(e.site)
+            .is_some_and(|p| p.instance == e.instance && p.rezzed)
+    {
+        return crate::encounter::repeat(g, e.site);
+    }
+    crate::reactions::resume(g)
 }
 
 impl Choice {
     pub(super) fn focus(self, id: CardId) -> Value {
-        if matches!(
-            self,
-            Self::Barry(_) | Self::PassOrder(_) | Self::Pass(_, true)
-        ) {
+        if matches!(self, Self::Barry(_) | Self::Pass(true)) {
             return Value::Null;
         }
         let c = card(id);
@@ -286,14 +247,7 @@ impl Choice {
                 trigger_subject: Some(crate::game::TriggerSubject::Server(site)),
                 ..base
             })),
-            Self::PassOrder(_) => out.extend(waiting(g).map(|i| Action {
-                id: Some(g.scored[0][i]),
-                corp_score: Some(i),
-                purpose: Some("order"),
-                trigger: Some("passIce"),
-                ..base
-            })),
-            Self::Pass(_, false) => {
+            Self::Pass(false) => {
                 for mode in ["decline", "pay", "trash"] {
                     if (mode == "pay" && g.credits[0] == 0)
                         || (mode == "trash" && g.deal.corp.hand.is_empty())
@@ -307,7 +261,7 @@ impl Choice {
                     });
                 }
             }
-            Self::Pass(_, true) => {
+            Self::Pass(true) => {
                 out.extend(g.deal.corp.hand.iter().enumerate().map(|(i, &id)| Action {
                     kind: "select",
                     purpose: Some("trash"),
@@ -378,32 +332,21 @@ impl Choice {
                 // depends on which ice was selected.
                 return crate::rig::offers::laboratory(g, pair, true);
             }
-            Self::PassOrder(site) => {
-                return offer_repeat(g, site, a.corp_score.ok_or("Missing Sisyphus slot")?);
-            }
-            Self::Pass(site, trash) => {
+            Self::Pass(trash) => {
                 if trash {
                     let i = a.hand.ok_or("Missing Sisyphus trash")?;
-                    let id = g.deal.corp.hand.remove(i);
-                    g.archive(id, false);
-                    if crate::identity::corp(g) == "au_co_the_gold_standard_in_clones" {
-                        g.servers.clone_power += 1;
-                    }
-                } else {
-                    match a.mode {
-                        Some("decline") => return resume_pass(g, site),
-                        Some("pay") => g.credits[0] -= 1,
-                        Some("trash") => {
-                            ask(g, p.id, p.resume, Self::Pass(site, true));
-                            return Ok(());
-                        }
-                        _ => return Err("Invalid Sisyphus payment"),
-                    }
+                    return crate::reactions::hq::trash(g, &[i], false, paid_repeat);
                 }
-                if g.servers.get(site).is_some_and(|p| p.rezzed) {
-                    return crate::encounter::repeat(g, site);
+                match a.mode {
+                    Some("decline") => return crate::reactions::resume(g),
+                    Some("pay") => g.credits[0] -= 1,
+                    Some("trash") => {
+                        ask(g, p.id, p.resume, Self::Pass(true));
+                        return Ok(());
+                    }
+                    _ => return Err("Invalid Sisyphus payment"),
                 }
-                return resume_pass(g, site);
+                return paid_repeat(g);
             }
         }
         Ok(())

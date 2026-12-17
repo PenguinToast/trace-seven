@@ -137,7 +137,7 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
             "success"
         }
         Phase::IceRez | Phase::Finished if g.servers.rez_resume == Some(Phase::Agenda) => "breach",
-        Phase::IceRez if run.pass_click.is_some() => "movement",
+        Phase::IceRez if crate::reactions::current(g, "passIce") => "movement",
         Phase::IceRez if run.ob_rez.is_some() => "encounter-ice",
         Phase::Finished if let Some(phase) = g.servers.rez_resume => phase.name(),
         Phase::IceRez => g
