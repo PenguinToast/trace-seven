@@ -76,6 +76,16 @@ impl Installed {
         self.rezzed || reactions::triggers(self.id).printed_faceup
     }
 
+    fn requirement(&self, g: &Game, server: &str) -> Option<u8> {
+        let c = card(self.id);
+        // Light the Fire! suppresses the intrinsic adjustment on this root.
+        // A variable printed value (Blood in the Water) starts at zero.
+        if c.kind == Kind::Agenda && crate::rig::fire::blank(g, server) {
+            return Some(c.advancement.unwrap_or_default());
+        }
+        requirement(g, self.id)
+    }
+
     fn printed_bonus(&self, remote: bool) -> i16 {
         match card(self.id).id.as_str() {
             "palisade" if remote => 2,
@@ -428,10 +438,13 @@ impl Servers {
         if let Some(payment) = &self.payment {
             return Some(Source::Site(payment.source()));
         }
-        match self.pending.as_ref()?.origin {
+        let p = self.pending.as_ref()?;
+        match p.origin {
             Origin::Hq(i) => Some(Source::Hq(i)),
             Origin::Archives(i) => Some(Source::Archive(i)),
-            Origin::Rd(_) | Origin::SetAside => None,
+            Origin::SetAside if matches!(p.caller, Caller::Ob) => Some(Source::Held),
+            Origin::SetAside => Some(Source::Recovered),
+            Origin::Rd(_) => Some(Source::Deck),
         }
     }
 
@@ -514,10 +527,10 @@ impl Servers {
                         .enumerate()
                         .map(|(k, p)| {
                             let mut face = p.projection(i >= 3, viewer);
-                            if !p.rezzed && viewer == Some(Side::Runner) {
+                            if !p.rezzed && !p.faceup() && viewer == Some(Side::Runner) {
                                 return face;
                             }
-                            if let Some(n) = requirement(g, p.id) {
+                            if let Some(n) = p.requirement(g, s.id) {
                                 face["advancement"] = json!(n);
                             }
                             let c = card(p.id);
@@ -1237,6 +1250,10 @@ fn finish(g: &mut Game, mut pending: Pending) -> Result<(), &'static str> {
         {
             g.reactions.archive_target(old.instance, g.discard[0].len());
         }
+        // A resolving ability may install over its own source. Move its
+        // address just as archive_installed does for an ordinary trash.
+        g.reactions
+            .selected_to_archives(old.instance, g.discard[0].len());
         g.bad_pub += old.extra.hosted_bad_pub;
         g.archive_from_play(old.instance, old.id, old.rezzed || old.faceup());
     }
@@ -2108,6 +2125,56 @@ mod tests {
         g.deal.runner.hand.truncate(2);
         g.actions(&mut menu);
         assert_eq!(menu[0].kind, "score");
+    }
+
+    #[test]
+    fn light_the_fire_blanks_only_the_attacked_agendas_requirement() {
+        for name in [
+            "blood_in_the_water",
+            "freedom_of_information",
+            "regulatory_capture",
+            "ontological_dependence",
+        ] {
+            let mut g = position(&[name, name]);
+            for _ in 0..2 {
+                let play = installs(&g, 0)
+                    .into_iter()
+                    .find(|a| a.server == Some("new"))
+                    .unwrap();
+                install(&mut g, play).unwrap();
+            }
+            g.deal.runner.hand.truncate(1);
+            g.tags = 1;
+            g.bad_pub = 1;
+            g.core = 1;
+            g.servers.sites[3].root[0].advancement = 2;
+            let agenda = id(name).unwrap();
+            let live = requirement(&g, agenda).unwrap();
+            let printed = card(agenda).advancement.unwrap_or_default();
+            assert_ne!(live, printed);
+            let r = g.run.get_or_insert_default();
+            r.server = "remote1";
+            r.fire = Some((id("light_the_fire").unwrap(), None));
+            for viewer in [None, Some(Side::Corp)] {
+                let servers = g.servers.projection(&g, viewer);
+                assert_eq!(servers[3]["root"][0]["advancement"], printed);
+                assert_eq!(servers[4]["root"][0]["advancement"], live);
+            }
+            assert_eq!(
+                g.servers.projection(&g, Some(Side::Runner))[3]["root"][0],
+                json!({"id":null,"counters":{"advancement":2}})
+            );
+            g.servers.sites[3].root[0].faceup_agenda = true;
+            assert_eq!(
+                g.servers.projection(&g, Some(Side::Runner))[3]["root"][0]["advancement"],
+                printed
+            );
+            g.run.as_mut().unwrap().ended = true;
+            assert_eq!(
+                g.servers.projection(&g, Some(Side::Runner))[3]["root"][0]["advancement"],
+                live
+            );
+        }
     }
 
     #[test]

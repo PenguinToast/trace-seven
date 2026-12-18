@@ -13,7 +13,7 @@ enum Step {
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Offer {
-    grid: Site,
+    pub(super) grid: Site,
     step: Step,
 }
 

@@ -67,6 +67,17 @@ impl Choice {
         }
     }
 
+    pub(super) fn focus_source(self, g: &Game) -> crate::tensor::focus::Source {
+        use crate::tensor::focus::Source;
+        match self.step {
+            Step::Install(i) | Step::Place(i) if self.name(g) == "project_ingatan" => {
+                Source::Archive(i)
+            }
+            Step::Install(_) | Step::Place(_) => Source::Deck,
+            Step::Spend | Step::Target => Source::Score(self.slot),
+        }
+    }
+
     pub(super) fn focus(self, g: &Game) -> Value {
         if let Step::Install(i) | Step::Place(i) = self.step {
             let id = self.pile(g)[i];

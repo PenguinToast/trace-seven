@@ -109,7 +109,10 @@ impl Wall {
             "advance" => return ask(g, p, Question::WallAdvance(self)),
             "return" => {
                 let site = p.site.take().unwrap();
-                g.deal.corp.hand.push(g.servers.remove_root(site, true).id);
+                let returned = g.servers.remove_root(site, true);
+                g.reactions
+                    .selected_to_hq(returned.instance, g.deal.corp.hand.len());
+                g.deal.corp.hand.push(returned.id);
             }
             _ => unreachable!(),
         }

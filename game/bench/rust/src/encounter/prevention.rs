@@ -105,6 +105,16 @@ impl Prevention {
         }
     }
 
+    // Alternating priority can change the offered card without changing
+    // the damage frame. Use the same occurrence as the visible prompt.
+    pub(super) fn focus_source(self) -> crate::tensor::focus::Source {
+        use crate::tensor::focus::Source;
+        match self.offer {
+            Offer::Condenser(site) => Source::Site(site),
+            Offer::Airblade(slot) => Source::Rig(slot),
+        }
+    }
+
     pub(super) fn focus(self, g: &Game) -> Value {
         match self.offer {
             Offer::Condenser(site) => g

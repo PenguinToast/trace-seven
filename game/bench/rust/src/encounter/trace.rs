@@ -53,6 +53,15 @@ impl Bid {
         }
     }
 
+    pub(crate) fn focus_source(self, g: &Game) -> Option<crate::tensor::focus::Source> {
+        use crate::tensor::focus::Source;
+        match self {
+            Self::Switch(_) => switches(g).next().map(Source::Rig),
+            Self::Funding(..) => credits::focus_source(g, None),
+            _ => None,
+        }
+    }
+
     pub(crate) fn focus(self, g: &Game) -> Option<Value> {
         match self {
             Self::Switch(_) => Some(credits::installed_focus(g, switches(g).next().unwrap())),

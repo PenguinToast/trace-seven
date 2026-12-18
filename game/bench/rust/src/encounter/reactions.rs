@@ -538,6 +538,7 @@ fn source(g: &Game, heap: Option<usize>) -> CardId {
 pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
     use crate::tensor::focus::Source;
     match &g.damage.as_ref()?.prompt {
+        Prompt::Prevent(window) => Some(window.focus_source()),
         Prompt::FirstDraw { selection, .. } => Some(Source::Rig(selection.slot)),
         Prompt::Buffer { slot, .. } => Some(Source::Rig(*slot)),
         Prompt::Offer(Some(slot)) => Some(Source::Heap(*slot)),
@@ -719,6 +720,54 @@ mod tests {
             let action = menu(g).into_iter().find(|a| a.kind == kind).unwrap();
             g.apply(action).unwrap();
         }
+    }
+
+    #[test]
+    fn prevention_focus_follows_the_offer_as_priority_changes() {
+        use crate::tensor::focus::Source;
+        let mut g =
+            crate::menu::test_game(Side::Runner, &["buffer_drive", "airbladex_jsrf_ed"], 4, 12);
+        install(&mut g);
+        install(&mut g);
+        let run = menu(&g)
+            .into_iter()
+            .find(|a| a.kind == "run" && a.server == Some("hq"))
+            .unwrap();
+        g.apply(run).unwrap();
+        g.servers.sites.push(crate::servers::Server {
+            id: "remote1",
+            ice: Vec::new(),
+            root: vec![Installed {
+                instance: 3,
+                faceup_agenda: false,
+                id: id("prana_condenser").unwrap(),
+                rezzed: true,
+                advancement: 0,
+                credit: 0,
+                power: 0,
+                extra: Default::default(),
+                serial: 1,
+                seen: false,
+            }],
+        });
+        assert!(take(&mut g, 2, false, Side::Corp, Resume::RunStart).unwrap());
+        assert_eq!(focus_source(&g), Some(Source::Rig(1)));
+        assert_eq!(focus(&g)["id"], "airbladex_jsrf_ed");
+        let decline = menu(&g)
+            .into_iter()
+            .find(|a| a.contribution == Some(0))
+            .unwrap();
+        g.apply(decline).unwrap();
+        assert_eq!(focus_source(&g), Some(Source::Site(("remote1", false, 0))));
+        assert_eq!(focus(&g)["id"], "prana_condenser");
+        let prevent = menu(&g)
+            .into_iter()
+            .find(|a| a.answer == Some(true))
+            .unwrap();
+        g.apply(prevent).unwrap();
+        assert_eq!(focus_source(&g), Some(Source::Rig(1)));
+        assert_eq!(focus(&g)["id"], "airbladex_jsrf_ed");
+        assert_eq!(menu(&g).len(), 2); // Only one damage remains.
     }
 
     #[test]

@@ -125,6 +125,22 @@ impl Search {
         }
     }
 
+    pub(super) fn focus_source(self, g: &Game) -> Option<crate::tensor::focus::Source> {
+        use crate::tensor::focus::Source;
+        if servers::funding::focus(g).is_some() {
+            return g.servers.replacement_source();
+        }
+        match self.step {
+            Step::Confirm | Step::Find if self.source.is_none() => {
+                crate::reactions::agenda_source(g)
+            }
+            Step::Confirm => crate::reactions::running_source(g),
+            Step::Find => None,
+            Step::Place(_, Some(_)) => Some(Source::Deck),
+            Step::Place(_, None) | Step::Discount(..) => Some(Source::Recovered),
+        }
+    }
+
     pub(super) fn focus(self, g: &Game) -> Value {
         if let Some(face) = servers::funding::focus(g) {
             return face;

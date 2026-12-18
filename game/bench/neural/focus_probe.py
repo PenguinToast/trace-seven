@@ -36,7 +36,7 @@ def apply_edits(small, edits):
     seen = set()
     for count, option, old, new in edits:
         if (count != len(menu) or not 0 <= option < count or option in seen
-                or menu[option, COLUMNS].tolist() != old or old[1] != 0):
+                or menu[option, COLUMNS].tolist() != old):
             raise ValueError('Changed compact action or duplicate edit')
         seen.add(option)
         source = new[1]
@@ -45,7 +45,14 @@ def apply_edits(small, edits):
         face, zone, site, position = map(int, board[source - 1, :4])
         if face <= 0 or not (3 <= zone <= 13 or 15 <= zone <= 17):
             raise ValueError('Expected a visible physical card')
-        expected = [old[0] or face, source, old[2], *(old[3:] if old[2] else [site, position])]
+        if old[1]:
+            # Compact access actions initially point at the accessed card.
+            # Only explicit, visible Runner tools can replace that link.
+            if (not 1 <= old[1] <= len(board) or zone not in (12, 13, 17)
+                    or board[old[1] - 1, 1] != 18 or board[old[1] - 1, 0] != old[0]
+                    or old[0] <= 0 or menu[option, 1] not in (113, 115)):
+                raise ValueError('Invalid explicit access tool')
+        expected = [face if old[1] else old[0] or face, source, old[2], *(old[3:] if old[2] else [site, position])]
         if expected != new:
             raise ValueError('Changed explicit target, print or position')
         menu[option, COLUMNS] = expected
@@ -68,8 +75,10 @@ def apply_targets(small, edits, combined=None):
         if not 1 <= slot <= len(board):
             raise ValueError('Invalid target')
         face, zone, site, position = map(int, board[slot - 1, :4])
-        if (zone != 14 and (zone not in (7, 15) or face <= 0)
-                or new != [*old[:2], slot, site, position]):
+        order = original[option, 1] == 43
+        visible = (zone in (8, 15, 16) and face > 0) if order else (
+            zone == 14 or zone in (7, 15) and face > 0)
+        if not visible or new != [*old[:2], slot, site, position]:
             raise ValueError('Invalid visible destination or coordinates')
         menu[option, [3, 24, 25]] = [slot, site, position]
     return dest
@@ -98,11 +107,13 @@ def align(rows, result, *, targets=False):
         if group or target:
             views = changes[id(small)] = {}
             if group:
+                if side != 1 and any(old[1] for _, _, old, _ in group):
+                    raise ValueError('Unexpected Corp access edit')
                 views['rust'] = apply_edits(small, group)
             if target:
-                if side != 1:
-                    raise ValueError('Unexpected Corp target edit')
                 views['targets'] = apply_targets(small, target)
+                if side != 1 and any(parts(small)[2][i, 1] != 43 for _, i, _, _ in target):
+                    raise ValueError('Unexpected Corp target edit')
             if targets:
                 views['both'] = (apply_targets(small, target, views['rust'])
                                  if group and target else views['rust' if group else 'targets'])

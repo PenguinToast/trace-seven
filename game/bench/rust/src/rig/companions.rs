@@ -21,7 +21,7 @@ pub(crate) fn score_or_steal(g: &mut Game, slot: usize, resume: Phase) {
         let id = super::remove_source(g, slot);
         g.servers.removed.push(id);
     } else if g.rig.pieces.iter().any(|p| p.power.unwrap_or(0) > 0) {
-        g.rig.charge = Some((source, resume, true));
+        g.rig.charge = Some((source, resume, super::Charge::Optional));
         g.phase = Phase::RigChoice;
     }
 }

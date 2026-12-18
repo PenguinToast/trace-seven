@@ -1996,3 +1996,29 @@ which implementations supplied the address, the role and the
 projected zone. Empty maps mean that seat had no target gaps.
 [Run the complete comparison](../neural/study.md#e184--compare-individual-destinations-against-the-projected-menu)
 to reconcile the counts with every archived step and sparse edit.
+
+### Audit the complete current menu
+
+From `game/`, run the offline verifier on an independently audited
+compact 8 round with its original choices and deal numbering.
+
+```sh
+python -B bench/neural/focus_suite.py .neural/ts-129-heads-b/control --exe bench/rust/target/release/trace7-sim --round 1 --current --destinations
+```
+
+The TypeScript oracle resolves physical copies in the acting player's
+projection. Rust first computes its own source and destination proposals
+and combines the action print, both addresses and both server coordinates.
+Destination coordinates take priority. A prompt for a card still in the
+deck can introduce a detached face only from a visible prompt. The verifier
+checks all 32 words on that face and checks the prompt marker separately
+from the menu. An old access token can have the same row number by chance.
+
+Wrong edits abort. Add `--require-exact` to reject any incomplete
+menu, including a coincidentally correct address with a missing face.
+Otherwise inspect `current_exact_menus` against `current_menus`
+for each seat even on a successful exit. A missing marker can leave
+every option correct. Diagnose `missing_` by phase, zone and printed
+card and `remaining_` by phase and zone. Neither the labels nor any
+reference edits feed the native policy. This diagnostic preserves the
+existing observation and history contract of the live training profiles.

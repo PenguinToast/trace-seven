@@ -7,11 +7,17 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
+mod current;
 mod shadow;
 
+#[cfg_attr(test, derive(Debug, PartialEq))]
 pub(crate) enum Source {
     Identity(Side),
     Playing,
+    Lockdown,
+    Recovered,
+    Deck,
+    RunnerRemoved,
     Removed,
     PendingProgram,
     Held,
@@ -34,38 +40,70 @@ fn source(g: &Game, visible: CardId) -> Option<Source> {
         return Some(Source::Identity(card(visible).side));
     }
     match g.phase {
-        Phase::Access | Phase::AccessChoice
-            if g.side == Side::Runner
-                && g.servers.prompt.is_none()
-                && g.run
-                    .as_ref()
-                    .is_some_and(|r| r.trend.is_none() && r.vaporframe.is_none()) =>
-        {
-            Some(Source::Access)
-        }
-        Phase::RootChoice => g.servers.prompt?.focus_source(),
-        Phase::Identity if g.side.is_corp() && g.identity.top.is_none() => {
-            if let Some(site) = g.identity.bangun {
-                Some(Source::Site(site))
-            } else if let Some(i) = g.identity.synapse.and_then(|p| p.slot) {
+        Phase::Access | Phase::AccessChoice if g.servers.prompt.is_none() => {
+            let r = g.run.as_ref()?;
+            if let Some((i, _)) = g.rig.carnivore {
+                Some(Source::Rig(i))
+            } else if let Some(i) = r.vaporframe {
                 Some(Source::Hq(i))
+            } else if r.trend.is_some() || crate::reactions::access_trash(g).is_some() {
+                crate::reactions::running_source(g)
             } else {
-                g.identity.ob?.held.map(|_| Source::Held)
+                Some(Source::Access)
             }
         }
+        Phase::RootChoice => g.servers.prompt?.focus_source(g),
+        Phase::Identity => crate::identity::focus_source(g),
         Phase::Program if g.rig.funding.is_none() => Some(Source::PendingProgram),
         Phase::Program => crate::rig::credits::focus_source(g, Some(Source::PendingProgram)),
-        Phase::Funding | Phase::Toll if g.rig.shackleton.is_none() => {
-            crate::rig::credits::focus_source(g, None)
+        Phase::Funding => {
+            if let Some(site) = g.rig.shackleton {
+                return Some(Source::Site(site));
+            }
+            let target = if let Some(i) = g.rig.hosting_access {
+                Some(Source::Rig(i))
+            } else {
+                (card(visible).kind != Kind::Agenda).then_some(Source::Access)
+            };
+            crate::rig::credits::focus_source(g, target)
+        }
+        Phase::Toll if g.rig.funding.is_some() => crate::rig::credits::focus_source(g, None),
+        Phase::Toll if crate::reactions::current(g, "approachServer") => {
+            crate::reactions::running_source(g)
         }
         Phase::RigChoice if g.rig.carnivore.is_none() => crate::rig::focus_source(g),
         Phase::Damage => crate::encounter::reactions::focus_source(g),
-        Phase::IceRez => crate::approach::rez_focus_source(g),
-        Phase::Agenda => crate::corp::agendas::focus_source(g),
-        Phase::Effect if g.servers.prompt.is_none() => crate::effects::focus_source(g),
-        Phase::Replace if g.side == Side::Corp && g.servers.agenda_id().is_none() => {
-            g.servers.replacement_source()
+        Phase::IceRez if g.run.as_ref().is_some_and(|r| r.brasilia.is_some()) => {
+            crate::reactions::running_source(g)
         }
+        Phase::IceRez => match g.servers.barrier_source {
+            Some((true, i)) => Some(Source::Archive(i)),
+            Some((false, i)) => Some(Source::Hq(i)),
+            None => crate::approach::rez_focus_source(g),
+        },
+        Phase::Agenda => crate::corp::agendas::focus_source(g),
+        Phase::Effect if g.servers.prompt.is_none() => {
+            if crate::reactions::current(g, "payment") {
+                return crate::breakers::focus_source(g);
+            }
+            if g.effect.psi.is_none() && g.run.as_ref().is_none_or(|r| r.slot.is_none()) {
+                let target = if g.effect.sync {
+                    Some(Source::Lockdown)
+                } else if crate::reactions::current(g, "breach") {
+                    crate::reactions::running_rig(g).map(Source::Rig)
+                } else if g.effect.recovered.is_some() {
+                    Some(Source::Recovered)
+                } else {
+                    crate::effects::focus_source(g)
+                };
+                if g.rig.funding.is_some() {
+                    return crate::rig::credits::focus_source(g, target);
+                }
+                return target;
+            }
+            None
+        }
+        Phase::Replace if g.side == Side::Corp => g.servers.replacement_source(),
         Phase::EncounterChoice => crate::encounter::focus_source(g),
         Phase::Break | Phase::BreakerFunding => crate::breakers::focus_source(g),
         _ => None,
@@ -96,10 +134,17 @@ impl Encoder {
                     .position(|r| r[1] == zone && r[2] == site && r[3] == position)?
             }
             Source::Hq(i) if g.side == Side::Corp => zone_slot(5, i)?,
-            Source::Archive(i) if g.side == Side::Corp => zone_slot(7, i)?,
+            Source::Archive(i) if g.side.is_corp() || g.archives_public.get(i) == Some(&true) => {
+                zone_slot(7, i)?
+            }
             Source::Heap(i) => zone_slot(8, i)?,
             Source::Held if g.side.is_corp() => {
+                g.identity.ob?.held?;
                 zone_slot(11, crate::run::other_cards(g, Side::Corp).count())?
+            }
+            Source::Lockdown if g.delayed.lockdown == Some(visible) => {
+                let action = crate::reactions::Source::lockdown(visible).resolve(g)?;
+                zone_slot(11, action.corp_other?)?
             }
             Source::Score(i) => zone_slot(9, i)?,
             Source::RunnerScore(i) => zone_slot(10, i)?,
@@ -113,14 +158,27 @@ impl Encoder {
                     self.board
                         .iter()
                         .rposition(|r| r[1..4] == [17, site, pos])?
+                } else if let Some(host) = g.rig.nested.attaching {
+                    let parent = *self.rig_rows.get(host)?;
+                    if parent == 0 || g.rig.program_id().is_none() {
+                        return None;
+                    }
+                    // The pending child follows all installed siblings on
+                    // its actual host, irrespective of their printed names.
+                    self.board
+                        .iter()
+                        .rposition(|r| r[1] == 17 && r[20] == parent)?
                 } else {
                     g.rig.other_program()?;
                     // projected_other puts an incoming unhosted program after
                     // the play area and set-asides, before later removals.
-                    if g.revealed.is_some() || !g.rig.nested.aside.is_empty() {
-                        return None;
-                    }
-                    zone_slot(12, crate::run::other_cards(g, Side::Runner).count())?
+                    let prior = g
+                        .revealed
+                        .into_iter()
+                        .chain(g.rig.nested.aside.iter().copied())
+                        .filter(|&id| card(id).side == Side::Runner)
+                        .count();
+                    zone_slot(12, crate::run::other_cards(g, Side::Runner).count() + prior)?
                 }
             }
             Source::Playing
@@ -128,24 +186,36 @@ impl Encoder {
             {
                 zone_slot(12, crate::run::event_slot(g))?
             }
-            // In normal play the active operation follows the settled pile
-            // and any parent operations. Spin Doctor/Moon Pool append to the
-            // settled pile. Abstain if later cards could follow the source.
-            Source::Playing | Source::Removed => {
+            // other_cards inserts parent operations, the active operation
+            // and a recovered card together, before any later removals.
+            Source::Playing | Source::Recovered => {
+                let operation = g.resolving.filter(|&id| card(id).kind == Kind::Operation);
+                let after = match src {
+                    Source::Playing if operation == Some(visible) => 0,
+                    Source::Recovered if g.effect.recovered == Some(visible) => {
+                        usize::from(operation.is_some())
+                    }
+                    _ => return None,
+                };
+                let settled = g
+                    .servers
+                    .removed
+                    .iter()
+                    .filter(|&&id| card(id).side.is_corp())
+                    .count()
+                    + usize::from(g.delayed.lockdown.is_some());
+                let start = g.delayed.commandment_slot.unwrap_or(settled).min(settled);
+                zone_slot(11, start + g.delayed.operation_parents.len() + after)?
+            }
+            Source::RunnerRemoved => zone_slot(12, crate::run::last_runner_removal(g)?)?,
+            Source::Removed => {
                 if g.delayed.commandment_slot.is_some()
                     || g.effect.recovered.is_some()
                     || !g.effect.aside.is_empty()
+                    || !g.delayed.operation_parents.is_empty()
+                    || g.resolving.is_some_and(|id| card(id).side.is_corp())
                 {
                     return None;
-                }
-                match src {
-                    Source::Playing
-                        if card(visible).kind == Kind::Operation
-                            && g.resolving == Some(visible) => {}
-                    Source::Removed
-                        if g.delayed.operation_parents.is_empty()
-                            && g.resolving.is_none_or(|id| card(id).side == Side::Runner) => {}
-                    _ => return None,
                 }
                 zone_slot(
                     11,
@@ -183,6 +253,7 @@ struct Label<'a> {
     links: Option<Vec<shadow::Link>>,
     #[serde(borrow)]
     destinations: Option<Vec<(usize, &'a str, bool)>>,
+    current: Option<Vec<i16>>,
 }
 
 #[derive(Default, Serialize)]
@@ -218,6 +289,8 @@ struct Seat {
     links: Option<shadow::Report>,
     #[serde(skip_serializing_if = "Option::is_none")]
     targets: Option<shadow::Report>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    current: Option<current::Report>,
 }
 
 #[derive(Default)]
@@ -226,6 +299,7 @@ pub(crate) struct Probe {
     first_wrong: Option<Value>,
     with_links: Option<bool>,
     with_destinations: Option<bool>,
+    with_current: Option<bool>,
 }
 
 impl Probe {
@@ -247,11 +321,21 @@ impl Probe {
         }
         let shadow = if enabled {
             Some((
-                encoder.shadow_choices(predicted)?,
+                encoder.shadow_sources(g, menu, seen, predicted)?,
                 encoder.shadow_targets(g, menu, words)?,
             ))
         } else {
             None
+        };
+        let joint = label.get("current").is_some();
+        if *self.with_current.get_or_insert(joint) != joint || joint && !enabled {
+            return Err("Invalid or mixed current-link traces");
+        }
+        let proposal = match &shadow {
+            Some((sources, targets)) if joint => Some(current::predict(
+                g, encoder, seen, predicted, sources, targets,
+            )?),
+            _ => None,
         };
         let target = Label::deserialize(label).map_err(|_| "Missing or invalid focusTrace")?;
         let tagged = label.get("destinations").is_some();
@@ -280,6 +364,14 @@ impl Probe {
         let seat = &mut self.seats[g.side as usize];
         seat.steps += 1;
         let prefix = encoder.board.iter().take_while(|f| f[1] <= 17).count();
+        if let Some(proposal) = proposal
+            && let Some(wrong) = seat
+                .current
+                .get_or_insert_default()
+                .check(g, encoder, proposal, &target, prefix)?
+        {
+            self.first_wrong.get_or_insert(wrong);
+        }
         if let Some((sources, targets)) = shadow {
             for (patch, report, rows) in [
                 (shadow::Patch::Source, &mut seat.links, sources),
@@ -521,6 +613,30 @@ mod tests {
         g.run.as_mut().unwrap().server = "rd";
         g.deal.corp.deck[1] = agenda;
         assert_eq!(encode(&g).resolve(&g, Some(agenda)), None);
+    }
+
+    #[test]
+    fn paid_removal_preserves_the_exact_copy_between_an_event_and_reveals() {
+        let mut g = test_game(Side::Runner, &[], 4, 15);
+        let buffer = id("buffer_drive").unwrap();
+        g.servers.removed = vec![buffer, id("hedge_fund").unwrap(), buffer];
+        g.resolving = Some(id("overclock").unwrap());
+        g.effect.revealed.push(buffer);
+        for (event, expected) in [(1, 2), (2, 1)] {
+            g.delayed.event_slot = Some(event);
+            let e = encode(&g);
+            let slots = e
+                .board
+                .iter()
+                .enumerate()
+                .filter_map(|(i, f)| (f[1] == 12).then_some(i + 1))
+                .collect::<Vec<_>>();
+            assert_eq!(slots.len(), 4);
+            assert_eq!(
+                e.locate(&g, Source::RunnerRemoved, buffer),
+                Some(slots[expected])
+            );
+        }
     }
 
     #[test]

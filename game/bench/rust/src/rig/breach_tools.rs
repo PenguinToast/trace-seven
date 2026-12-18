@@ -2,6 +2,12 @@
 //! copies in their original zones until a player commits the action.
 use super::*;
 
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Owner {
+    Installed(usize),
+    Trashed(Option<usize>),
+}
+
 #[derive(Clone, Debug)]
 pub(super) enum Prompt {
     Swap {
@@ -14,7 +20,7 @@ pub(super) enum Prompt {
     Reorder(usize),
     Arrange {
         id: CardId,
-        slot: Option<usize>,
+        owner: Owner,
         chosen: Vec<usize>,
     },
     Trade(usize),
@@ -44,7 +50,12 @@ impl Prompt {
         match self {
             Self::Archives { host, .. } => Some(*host),
             Self::Reorder(slot) | Self::Trade(slot) | Self::Swap { slot, .. } => Some(*slot),
-            Self::Arrange { slot, .. } | Self::Search { slot, .. } => *slot,
+            Self::Arrange {
+                owner: Owner::Installed(i),
+                ..
+            } => Some(*i),
+            Self::Arrange { .. } => None,
+            Self::Search { slot, .. } => *slot,
         }
     }
 
@@ -204,11 +215,11 @@ impl Prompt {
                 }
                 replacement::commit(g)?;
                 let id = g.rig.pieces[slot].id;
-                let slot = deplete(g, slot)?;
+                let owner = deplete(g, slot)?;
                 if g.deal.corp.deck.len() > 1 {
                     Self::Arrange {
                         id,
-                        slot,
+                        owner,
                         chosen: vec![],
                     }
                     .open(g);
@@ -219,13 +230,13 @@ impl Prompt {
             }
             Self::Arrange {
                 id,
-                slot,
+                owner,
                 mut chosen,
             } => {
                 chosen.push(a.deck_position.unwrap() - 1);
                 let count = g.deal.corp.deck.len().min(4);
                 if chosen.len() + 1 < count {
-                    Self::Arrange { id, slot, chosen }.open(g);
+                    Self::Arrange { id, owner, chosen }.open(g);
                 } else {
                     // The remaining unchosen copy is the final card.
                     chosen.push((0..count).find(|i| !chosen.contains(i)).unwrap());
@@ -366,17 +377,16 @@ pub(super) fn reorder(g: &mut Game, slot: usize) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn deplete(g: &mut Game, slot: usize) -> Result<Option<usize>, &'static str> {
+fn deplete(g: &mut Game, slot: usize) -> Result<Owner, &'static str> {
     let n = g.rig.pieces[slot]
         .power
         .as_mut()
         .ok_or("Missing Cataloguer counter")?;
     *n = n.checked_sub(1).ok_or("Empty Cataloguer")?;
     if *n == 0 {
-        trash_source(g, slot);
-        Ok(None)
+        Ok(Owner::Trashed(trash_for_prompt(g, slot)))
     } else {
-        Ok(Some(slot))
+        Ok(Owner::Installed(slot))
     }
 }
 
@@ -697,6 +707,26 @@ mod tests {
                 .collect::<Vec<_>>(),
             [2, 2, 1]
         );
+    }
+
+    #[test]
+    fn depleted_cataloguer_keeps_its_own_heap_address_through_reordering() {
+        let mut g = test_game(Side::Runner, &["cataloguer"], 4, 10);
+        let tool = id("cataloguer").unwrap();
+        g.discard[1].push(tool);
+        g.deal.corp.deck = vec![id("hedge_fund").unwrap(); 4];
+        play(&mut g);
+        g.rig.pieces[0].power = Some(1);
+        run(&mut g, "rd");
+        pick(&mut g, |a| a.answer == Some(true));
+        assert!(matches!(focus_source(&g), Some(Focus::Heap(1))));
+        pick(&mut g, |a| a.deck_position == Some(3));
+        assert!(matches!(focus_source(&g), Some(Focus::Heap(1))));
+        remove_heap(&mut g, 0);
+        assert!(matches!(focus_source(&g), Some(Focus::Heap(0))));
+        remove_heap(&mut g, 0);
+        g.discard[1].push(tool);
+        assert!(focus_source(&g).is_none());
     }
 
     #[test]

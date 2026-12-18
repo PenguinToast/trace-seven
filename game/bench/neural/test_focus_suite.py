@@ -31,6 +31,31 @@ def chunk(deal=0):
 
 
 class FocusSuiteTest(unittest.TestCase):
+    def test_current_requires_a_reference_for_every_detached_prompt_and_option(self):
+        report = dict(menus=2, exact_menus=1, detached=2, detached_exact=1, missing_marker=1,
+                      options=4, original_gaps=3, resolved=2, detached_resolved=1, unresolved=1,
+                      unresolved_by_phase={'Identity/18': 1}, missing_by_prompt={'Identity/18/palisade': 1})
+        side = dict(current=report, steps=2, links=dict(options=4, before=dict(options=3)),
+                    by_zone={'18': dict(unknown=2)})
+        self.assertEqual(suite.current_counts('corp', side)['corp_remaining_Identity/18'], 1)
+        for change in (dict(detached=1), dict(detached_exact=3), dict(missing_marker=0),
+                       dict(unresolved_by_phase={}), dict(missing_by_prompt={}), dict(exact_menus=2), dict(resolved=3),
+                       dict(detached_resolved=3), dict(original_gaps=4), dict(menus=1), dict(options=True)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                suite.current_counts('corp', dict(side, current=dict(report, **change)))
+
+    def test_exact_gate_catches_an_alias_even_with_no_unresolved_options(self):
+        stats = dict(steps=2, options=5, current_menus=2, current_options=5, current_exact_menus=2,
+                     current_missing_marker=0, current_unresolved=0)
+        whole = {s + '_' + k: v for k, v in stats.items() for s in suite.SEATS}
+        suite.require_exact(whole)
+        for key, bad in (('runner_current_exact_menus', 1), ('corp_current_missing_marker', 1),
+                         ('corp_current_options', 4), ('runner_current_unresolved', 1)):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                suite.require_exact({**whole, key: bad})
+        with self.assertRaises(ValueError):
+            suite.require_exact({})
+
     def test_opt_in_requires_complete_per_seat_accounting(self):
         checked = [dict(steps=2)]
         result = chunk()

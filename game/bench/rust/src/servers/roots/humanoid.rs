@@ -49,12 +49,14 @@ pub(in crate::servers) fn offer(g: &mut Game, id: CardId, count: u8) {
     {
         Choice::Card(count)
     } else if single {
+        g.reactions.clear_paid_source();
         g.phase = Phase::Response;
         return;
     } else {
         let mut options = Vec::new();
         effects::operation_options(g, &mut options, true);
         if options.is_empty() {
+            g.reactions.clear_paid_source();
             g.phase = Phase::Response;
             return;
         }
@@ -149,8 +151,12 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Choice, a: Action) -> Result<()
                 servers::Caller::Chain(source, count + 1),
             );
         }
-        Choice::Operation if a.hand.is_some() => effects::play_operation(g, a)?,
-        Choice::Operation => {}
+        Choice::Operation => {
+            g.reactions.clear_paid_source();
+            if a.hand.is_some() {
+                effects::play_operation(g, a)?;
+            }
+        }
     }
     Ok(())
 }

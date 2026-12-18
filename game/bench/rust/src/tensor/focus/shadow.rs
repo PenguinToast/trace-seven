@@ -1,8 +1,8 @@
 //! Offline focus links, on copies of the already verified compact 8 rows.
 //! Compare every option with the acting seat's linked TypeScript projection.
 //! The baseline and shadow share history. Neither is a new policy profile.
-use super::{Encoder, Game, Label, Phase, Side, card};
-use crate::game::Action;
+use super::{CardId, Encoder, Game, Label, Phase, Side, Source, card};
+use crate::game::{Action, TriggerSubject};
 use crate::rig::{self, credits};
 use crate::servers::roots;
 use crate::tensor::Choice;
@@ -11,6 +11,56 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 impl Encoder {
+    pub(super) fn shadow_sources(
+        &self,
+        g: &Game,
+        menu: &[Action],
+        seen: Option<CardId>,
+        focus: Option<usize>,
+    ) -> Result<Vec<Choice>, &'static str> {
+        if self.choices.len() != menu.len() {
+            return Err("Misaligned legal source menu");
+        }
+        let mut rows = self.shadow_choices(focus)?;
+        if g.phase != Phase::Access || g.side != Side::Runner {
+            return Ok(rows);
+        }
+        for (row, a) in rows.iter_mut().zip(menu) {
+            // A tool names its own physical source, even though compact 8
+            // still points to the synthetic card being accessed.
+            if !matches!(a.access, Some("trash" | "ability")) || a.id.is_some() {
+                continue;
+            }
+            let Some(old) = (row[2] as usize)
+                .checked_sub(1)
+                .and_then(|i| self.board.get(i))
+            else {
+                continue;
+            };
+            if old[1] != 18 || old[0] <= 0 || Some(old[0]) != seen.map(|id| id as i16) {
+                continue;
+            }
+            let tool = match (a.access_rig, a.access_event) {
+                (Some(i), false) => g.rig.pieces.get(i).map(|p| (Source::Rig(i), p.id)),
+                (None, true) => g.resolving.map(|id| (Source::Playing, id)),
+                _ => None,
+            };
+            let Some(slot) = tool.and_then(|(src, id)| self.locate(g, src, id)) else {
+                continue;
+            };
+            let face = &self.board[slot - 1];
+            if !matches!(face[1], 12 | 13 | 17) || face[0] <= 0 {
+                continue;
+            }
+            row[0] = face[0];
+            row[2] = i16::try_from(slot).map_err(|_| "Invalid access tool slot")?;
+            if row[3] == 0 {
+                row[24..26].copy_from_slice(&face[2..4]);
+            }
+        }
+        Ok(rows)
+    }
+
     pub(super) fn shadow_choices(&self, focus: Option<usize>) -> Result<Vec<Choice>, &'static str> {
         let mut rows = self.choices.clone();
         let Some(slot) = focus else {
@@ -52,19 +102,20 @@ impl Encoder {
             return Err("Misaligned legal target menu");
         }
         let mut rows = self.choices.clone();
-        if g.side != Side::Runner {
-            return Ok(rows);
-        }
-        let ice = self.visible_ice(g, words);
+        let ice = if g.side == Side::Runner {
+            self.visible_ice(g, words)
+        } else {
+            None
+        };
         for (row, a) in rows.iter_mut().zip(menu) {
-            if row[3] != 0
-                || a.trigger_subject.is_some()
-                || a.server.is_some()
-                || a.fixed_server.is_some()
-            {
+            if row[3] != 0 {
                 continue;
             }
-            let target = if a.sub_index.is_some()
+            let target = if let Some(subject) = a.trigger_subject {
+                self.visible_subject(subject)
+            } else if g.side != Side::Runner || a.server.is_some() || a.fixed_server.is_some() {
+                None
+            } else if a.sub_index.is_some()
                 || a.break_count.is_some_and(|n| n > 0)
                 || matches!(a.dynamic, Some("pump" | "auto-pump-and-break"))
             {
@@ -82,6 +133,33 @@ impl Encoder {
         Ok(rows)
     }
 
+    // The legal ordering menu already discloses the subject. Follow its
+    // exact current path, including duplicate copies and hosted children.
+    // It is distinct from the listener in the source column.
+    fn visible_subject(&self, subject: TriggerSubject) -> Option<i16> {
+        let (i, row) = match subject {
+            TriggerSubject::Heap(slot) => self
+                .board
+                .iter()
+                .enumerate()
+                .filter(|(_, f)| f[1] == 8)
+                .nth(slot)?,
+            TriggerSubject::Server((key, is_ice, offset)) => {
+                let server = self.site(key).0;
+                let pos = i16::try_from(offset.checked_add(1)?).ok()?;
+                let zone = if is_ice { 15 } else { 16 };
+                self.board
+                    .iter()
+                    .enumerate()
+                    .find(|(_, f)| server > 0 && f[1..4] == [zone, server, pos])?
+            }
+        };
+        if row[0] <= 0 {
+            return None;
+        }
+        i16::try_from(i + 1).ok()
+    }
+
     // live::fill normally supplies this already. The packed current marker
     // covers installations only. After a trash the visible run may still
     // name the exact departed copy through the movement window.
@@ -94,19 +172,13 @@ impl Encoder {
             .enumerate()
             .filter(|(_, b)| b[1] == 15 && b[16] == 1);
         let Some((i, face)) = current.next() else {
-            let run = g.run.as_ref()?;
-            let (instance, slot) = run.archived_ice?;
-            if !matches!(g.phase, Phase::EncounterIce | Phase::Movement)
-                || run.ended
-                || run.encounter.is_some()
-                || run.access_encounter.is_some()
-                || run.suspended_konjin.is_some()
-                || run.replacement_ice.is_some()
-                || run.approached_ice != Some(instance)
-                || !*g.archives_public.get(slot)?
-            {
+            if !matches!(
+                g.phase,
+                Phase::ApproachIce | Phase::EncounterIce | Phase::Movement
+            ) {
                 return None;
             }
+            let slot = g.run.as_ref()?.public_departed_ice(g)?;
             // Hidden Archives rows still occupy their physical slots.
             let (i, face) = packed
                 .chunks_exact(32)
@@ -390,7 +462,13 @@ impl Report {
                 // coordinates whenever the target already agrees.
                 let wrong = match patch {
                     Patch::Source => {
-                        !fallback
+                        let tool = label.seat == "runner"
+                            && old[1] as usize == prefix + 1
+                            && e.board.get(prefix).is_some_and(|r| r[1] == 18)
+                            && new[1] > 0
+                            && new[1] as usize <= prefix
+                            && matches!(e.board[new[1] as usize - 1][1], 12 | 13 | 17);
+                        (!fallback && !tool)
                             || new[..2] != expected[..2]
                             || new[2] == target && new[3..] != expected[3..]
                     }
@@ -447,6 +525,116 @@ mod tests {
     use crate::{catalog::id, menu::test_game, tensor::ACTION};
 
     #[test]
+    fn access_tools_use_the_selected_copy_even_on_a_detached_deck_access() {
+        let mut g = test_game(Side::Runner, &["sure_gamble"], 4, 12);
+        let tool = id("gourmand").unwrap();
+        let event = id("eye_for_an_eye").unwrap();
+        let accessed = id("regolith_mining_license").unwrap();
+        for _ in 0..2 {
+            rig::place(&mut g, tool, 0, None).unwrap();
+        }
+        g.deal.corp.deck[0] = accessed;
+        g.resolving = Some(event);
+        g.phase = Phase::Access;
+        let r = g.run.get_or_insert_default();
+        r.server = "rd";
+        r.slot = Some(0);
+        let mut menu = vec![];
+        g.actions(&mut menu);
+        let mut e = Encoder::default();
+        e.encode(&g, &[], &menu, None, &mut vec![]);
+        let original = e.choices.clone();
+        let rows = e.shadow_sources(&g, &menu, Some(accessed), None).unwrap();
+        let mut tools = 0;
+        for (i, a) in menu.iter().enumerate() {
+            let slot = if let Some(j) = a.access_rig {
+                e.rig_rows[j]
+            } else if a.access_event {
+                (e.board.iter().position(|b| b[1] == 12).unwrap() + 1) as i16
+            } else {
+                assert_eq!(rows[i], original[i]);
+                continue;
+            };
+            tools += 1;
+            assert_eq!(e.board[original[i][2] as usize - 1][1], 18);
+            assert_eq!(rows[i][2], slot);
+            assert_eq!(rows[i][0], if a.access_event { event } else { tool } as i16);
+        }
+        assert_eq!(tools, 3);
+        assert_eq!(e.choices, original);
+        assert_eq!(e.shadow_sources(&g, &menu, None, None).unwrap(), original);
+        let second = menu.iter().position(|a| a.access_rig == Some(1)).unwrap();
+        e.board[e.rig_rows[1] as usize - 1][0] = 0;
+        let hidden = e.shadow_sources(&g, &menu, Some(accessed), None).unwrap();
+        assert_eq!(hidden[second], original[second]);
+    }
+
+    #[test]
+    fn paid_agenda_keeps_the_spent_copy_in_either_score_area() {
+        let id = id("next_big_thing").unwrap();
+        for owner in [Side::Corp, Side::Runner] {
+            let mut g = test_game(Side::Corp, &[], 3, 10);
+            g.scored = [vec![id; 2], vec![id; 2]];
+            crate::corp::agendas::charge(&mut g, owner);
+            let mut menu = vec![];
+            g.actions(&mut menu);
+            let use_copy = menu.into_iter().find(|a| a.id == Some(id)).unwrap();
+            g.apply(use_copy).unwrap();
+            assert_eq!(g.phase, Phase::Agenda);
+            let mut e = Encoder::default();
+            e.encode(&g, &[], &[], None, &mut vec![]);
+            let expected = e
+                .board
+                .iter()
+                .enumerate()
+                .filter(|(_, b)| b[1] == 9 + owner as i16)
+                .nth(1)
+                .unwrap()
+                .0
+                + 1;
+            assert_eq!(e.resolve(&g, Some(id)), Some(expected));
+        }
+    }
+
+    #[test]
+    fn ordering_links_to_the_chosen_copy_without_changing_the_listener() {
+        let mut e = Encoder::default();
+        let mut heap = [0; 32];
+        heap[..2].copy_from_slice(&[42, 8]);
+        let mut installed = [0; 32];
+        installed[..4].copy_from_slice(&[42, 15, 2, 1]);
+        e.board.extend([heap, [0; 32], heap, installed]);
+        e.servers.extend([("hq", 0), ("rd", 0)]);
+        let mut row = [0; ACTION];
+        row[2] = 1;
+        e.choices = vec![row; 3];
+        let menu = [
+            TriggerSubject::Heap(1),
+            TriggerSubject::Server(("rd", true, 0)),
+            TriggerSubject::Heap(2),
+        ]
+        .map(|subject| Action {
+            kind: "choice",
+            purpose: Some("order"),
+            trigger_subject: Some(subject),
+            ..Default::default()
+        });
+        for side in [Side::Runner, Side::Corp] {
+            let g = test_game(side, &[], 1, 3);
+            let edited = e.shadow_targets(&g, &menu, &[]).unwrap();
+            assert_eq!(link(&edited[0]), [0, 1, 3, 0, 0]);
+            assert_eq!(link(&edited[1]), [0, 1, 4, 2, 1]);
+            assert_eq!(edited[2], row);
+        }
+        e.board[2][0] = 0;
+        assert_eq!(e.visible_subject(TriggerSubject::Heap(1)), None);
+        assert_eq!(
+            e.visible_subject(TriggerSubject::Server(("hq", true, 0))),
+            None
+        );
+    }
+
+    #[test]
     fn destination_labels_cover_every_target_gap_without_guiding_the_prediction() {
         let mut e = Encoder::default();
         let mut server = [0; 32];
@@ -469,6 +657,7 @@ mod tests {
             position: 0,
             path: Some("focus"),
             id: None,
+            current: None,
             fallback: vec![],
             links: Some(vec![
                 [0, 0, 1, 2, 0],
@@ -613,6 +802,13 @@ mod tests {
         assert_eq!(target(&hidden), None);
         let old = roots::trash_installed(&mut g, site);
         assert!(g.reactions.advance_archived(old.instance).is_err());
+        // A paid ability can also trash the approached copy before the
+        // encounter opens. The Runner still sees its departed address.
+        let mut approach = g.clone();
+        approach.phase = Phase::ApproachIce;
+        assert_eq!(target(&approach), Some(2));
+        approach.archives_public[2] = false;
+        assert_eq!(target(&approach), None);
         assert_eq!(target(&g), Some(2));
         take(&mut g, "continue");
         take(&mut g, "continue");

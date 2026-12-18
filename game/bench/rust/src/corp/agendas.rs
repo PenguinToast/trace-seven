@@ -20,6 +20,9 @@ pub(crate) struct State {
     // One counter per scored or stolen Next Big Thing. A spent copy stays
     // in the score area but cannot pay for the ability again.
     charged: Vec<(Side, usize)>,
+    // Spending removes the charge before the HQ selection. The prompt
+    // still belongs to this exact scored or stolen copy.
+    activated: Option<(Side, usize)>,
     // Paid abilities on scored Corp cards. Keep the counter and last-use
     // turn with the individual score slot, including across forfeitures.
     counters: Vec<(usize, u8, Option<u32>)>,
@@ -379,6 +382,11 @@ pub(crate) fn spend(g: &mut Game, slot: usize) -> Result<u8, &'static str> {
 
 pub(crate) fn removed(g: &mut Game, side: Side, i: usize) {
     g.reactions.score_removed(side, i);
+    if let Some((owner, slot)) = g.identity.agendas.activated
+        && owner == side
+    {
+        g.identity.agendas.activated = (slot != i).then_some((owner, slot - usize::from(slot > i)));
+    }
     if side == Side::Corp {
         g.servers.witches.retain_mut(|slot| {
             if *slot == i {
@@ -496,6 +504,7 @@ pub(super) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
         g.phase = Phase::Finished;
     } else {
         g.phase = Phase::Response;
+        g.identity.agendas.activated = Some(key);
         offer_agenda(g, a.id.unwrap());
     }
     Ok(())
@@ -506,8 +515,14 @@ pub(super) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
 pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
     use crate::tensor::focus::Source;
     let a = &g.identity.agendas;
-    if crate::reactions::ordering(g) || a.dividend.is_some() || a.research.is_some() {
+    if crate::reactions::ordering(g) {
         return None;
+    }
+    if let Some(d) = a.dividend {
+        return Some(d.focus_source(g));
+    }
+    if let Some(r) = a.research {
+        return r.focus_source(g);
     }
     if matches!(a.psi, Some(crate::encounter::psi::Bid::Funding(..))) {
         return crate::rig::credits::focus_source(g, None);
@@ -518,21 +533,29 @@ pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
     if g.servers.rez_offer.is_some() {
         return crate::approach::rez_focus_source(g);
     }
-    if let Some(order::Question::Malapert(site, _)) = a.question {
-        return Some(Source::Site(site));
+    if let Some(q) = a.question {
+        return Some(match q {
+            order::Question::Malapert(site, _) => Source::Site(site),
+            order::Question::Salvo(i) => Source::Score(i),
+        });
     }
     if let Some(search::Step::Move(zone, i)) = a.search {
         return match zone {
             search::Zone::Hand => Some(Source::Hq(i)),
             search::Zone::Archives => Some(Source::Archive(i)),
-            search::Zone::Deck => None,
+            search::Zone::Deck => Some(Source::Deck),
         };
     }
     match a.install {
         Some(Pick::Hybrid(Some(i)) | Pick::Powers(_, Some((false, i)))) => Some(Source::Archive(i)),
         Some(Pick::Poetri(Some(i)) | Pick::Powers(_, Some((true, i)))) => Some(Source::Hq(i)),
         Some(Pick::Powers(site, None)) => Some(Source::Site(site)),
-        Some(Pick::Top(_) | Pick::Poetri(None)) => None,
+        Some(Pick::Top(Some(_))) => Some(Source::Deck),
+        Some(Pick::Top(None) | Pick::Poetri(None)) => None,
+        None if a.activated.is_some() => a.activated.map(|(side, i)| match side {
+            Side::Corp => Source::Score(i),
+            Side::Runner => Source::RunnerScore(i),
+        }),
         Some(Pick::Hybrid(None)) | None => a
             .runner
             .map(Source::Rig)
@@ -1048,6 +1071,7 @@ pub(super) fn resolve(
     g.servers.agenda = None;
     g.phase = resume;
     if name == "next_big_thing" {
+        g.identity.agendas.activated = None;
         Ok(())
     } else {
         crate::identity::after_score(g)

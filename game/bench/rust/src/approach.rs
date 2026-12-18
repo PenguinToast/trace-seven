@@ -267,15 +267,22 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
 
 pub(crate) fn rez_focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
     use crate::tensor::focus::Source;
-    if mitra::current(g).is_some()
-        || brasilia::prompt(g).is_some()
-        || g.servers.barrier_source.is_some()
-        || g.servers.mic.is_some()
-    {
+    if let Some(prompt) = mitra::current(g) {
+        // Only the initial question focuses the installed upgrade. The swap
+        // prompt follows its trash and carries no source face.
+        return match prompt {
+            mitra::Prompt::Offer(site) => Some(Source::Site(site)),
+            mitra::Prompt::Swap => None,
+        };
+    }
+    if brasilia::prompt(g).is_some() || g.servers.barrier_source.is_some() {
         return None;
     }
     if crate::reactions::current(g, "passIce") {
         return crate::reactions::running_rig(g).map(Source::Rig);
+    }
+    if g.servers.mic.is_some() {
+        return g.reactions.paid_source();
     }
     g.servers.rez_offer.map(Source::Site)
 }
@@ -495,6 +502,7 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return crate::reactions::resume(g);
     }
     if let Some(resume) = g.servers.mic.take() {
+        g.reactions.clear_paid_source();
         if a.mode == Some("spend") {
             g.clicks[1] -= 1;
             g.phase = resume;
@@ -633,6 +641,11 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return Err("Inactive ice ability");
     }
     let after = if card(p.id).id == "m_i_c" {
+        if g.clicks[1] > 0 {
+            // Reserve the trash receipt before an Ob install can append
+            // other cards to Archives or remove an earlier copy.
+            g.reactions.paid_to_archives(g.discard[0].len());
+        }
         if g.phase == Phase::ApproachIce && location(g) == Some(site) {
             // Already passed ice can move into this slot. It does not
             // become the newly approached ice if the Runner pays to stay.
@@ -992,19 +1005,30 @@ mod tests {
         let mut g = approach(false);
         g.servers.installed_count = 6;
         let mut source = installed("mitra_aman");
+        source.instance = 5;
+        g.servers.sites[1].root.push(source.clone());
+        source.instance = 6;
         source.rezzed = true;
         g.servers.sites[1].root.push(source);
         g.deal.corp.hand = vec![id("tithe").unwrap()];
         start(&mut g);
         assert_eq!(g.phase, Phase::IceRez);
+        assert_eq!(
+            rez_focus_source(&g),
+            Some(crate::tensor::focus::Source::Site(("rd", false, 1)))
+        );
         let mut declined = g.clone();
         declined.apply(menu(&declined)[1]).unwrap();
+        assert!(mitra::current(&declined).is_none());
         assert_eq!(
             (declined.credits[0], declined.phase),
             (6, Phase::ApproachIce)
         );
         g.apply(menu(&g)[0]).unwrap();
         assert_eq!(g.credits[0], 9);
+        assert_eq!(g.servers.sites[1].root[0].instance, 5);
+        assert!(rez_focus(&g).is_null());
+        assert!(rez_focus_source(&g).is_none());
         g.apply(menu(&g)[0]).unwrap();
         assert_eq!(g.phase, Phase::ApproachIce);
         assert_eq!(g.side, Side::Runner);
@@ -2419,9 +2443,17 @@ mod tests {
         let clicks = g.clicks[1];
         g.apply(ability).unwrap();
         assert_eq!(rez_focus(&g)["id"], "m_i_c");
+        let mut displaced = g.clone();
+        let original = displaced.discard[0].len() - 1;
+        displaced.archive(id("m_i_c").unwrap(), true);
+        assert!(matches!(
+            rez_focus_source(&displaced),
+            Some(crate::tensor::focus::Source::Archive(i)) if i == original
+        ));
         assert_eq!(menu(&g)[0].click_cost, Some(1));
         assert_eq!(menu(&g)[1].mode, Some("resolve"));
         g.apply(menu(&g)[0]).unwrap();
+        assert!(g.reactions.paid_source().is_none());
         assert_eq!(
             (g.phase, g.side, g.clicks[1]),
             (Phase::ApproachIce, Side::Corp, clicks - 1)

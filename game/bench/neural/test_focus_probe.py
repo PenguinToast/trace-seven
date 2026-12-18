@@ -13,6 +13,25 @@ from test_structure_probe import position
 
 
 class FocusProbeTest(unittest.TestCase):
+    def test_explicit_access_uses_visible_tool_instead_of_synthetic_card(self):
+        small = position(False, focus=True)
+        _, board, menu = parts(small)
+        menu[0, 1] = 113
+        old = [4, 7, 0, 0, 0]
+        edit = [2, 0, old, [9, 3, 0, 1, 1]]
+        for zone in (12, 13, 17):
+            board[2, :2] = (9, zone)
+            changed = apply_edits(small, [edit])
+            self.assertEqual(parts(changed)[2][0, [0, 2, 3, 24, 25]].tolist(), edit[-1])
+        for col, n in ((0, 5), (1, 16)):
+            board[6, col] = n
+            with self.assertRaisesRegex(ValueError, 'access tool'):
+                apply_edits(small, [edit])
+            board[6, col] = (4, 18)[col]
+        menu[0, 1] = 1
+        with self.assertRaisesRegex(ValueError, 'access tool'):
+            apply_edits(small, [edit])
+
     def test_sparse_edit_is_aligned_to_the_acting_seat_and_original_menu(self):
         full, small = position(True), position(False)
         prior = small.copy()
@@ -50,6 +69,19 @@ class FocusProbeTest(unittest.TestCase):
             apply_targets(small, target * 2)
         with self.assertRaisesRegex(ValueError, 'destination'):
             apply_targets(small, [[2, 1, old, [0, 0, 5, 1, 2]]])
+
+    def test_ordering_subject_uses_an_explicit_visible_heap_copy(self):
+        small = position(False)
+        _, board, menu = parts(small)
+        board[2, :4] = [4, 8, 0, 0]
+        edit = [2, 1, [0] * 5, [0, 0, 3, 0, 0]]
+        with self.assertRaisesRegex(ValueError, 'destination'):
+            apply_targets(small, [edit])
+        menu[1, 1] = 43
+        self.assertEqual(parts(apply_targets(small, [edit]))[2][1, 3], 3)
+        board[2, 0] = 0
+        with self.assertRaisesRegex(ValueError, 'destination'):
+            apply_targets(small, [edit])
 
     def test_chunk_rejects_a_missing_step_or_repeated_prediction(self):
         empty = dict(options=2, menus=1, source=0, target=0, coordinates=0)

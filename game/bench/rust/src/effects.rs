@@ -182,13 +182,19 @@ pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
     {
         return None;
     }
+    if g.resolving.is_some_and(|id| card(id).id == "unleash") {
+        return p.site.map(Source::Site);
+    }
     if let Some(slot) = p.hand {
         return Some(Source::Hq(slot));
     }
     if let Some(slot) = p.archive {
         return Some(Source::Archive(slot));
     }
-    if p.expend.is_some() || p.event_toll.is_some() && g.rig.fire_start.is_some() {
+    if p.expend.is_some() {
+        return g.reactions.paid_source();
+    }
+    if p.event_toll.is_some() && g.rig.fire_start.is_some() {
         return None;
     }
     Some(Source::Playing)
@@ -517,6 +523,9 @@ pub(crate) fn after_income(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub fn finish(g: &mut Game) {
+    if g.effect.expend.is_some() {
+        g.reactions.clear_paid_source();
+    }
     g.effect = Pending::default();
     g.delayed.event_slot = None;
     if let Some(id) = g.resolving.take() {
@@ -1466,6 +1475,26 @@ mod tests {
             assert_eq!(branch.servers.clone_power, 2);
             assert!(branch.effect.expend.is_none() && branch.damage.is_none());
         }
+    }
+
+    #[test]
+    fn expended_copy_tracks_its_archive_address_until_the_recycle_decision_ends() {
+        use crate::tensor::focus::Source;
+        let mut g = test_game(Side::Corp, &["descent", "send_a_message"], 3, 4);
+        let descent = id("descent").unwrap();
+        g.archive(id("offworld_office").unwrap(), true);
+        pick(&mut g, |a| a.kind == "expend");
+        assert!(matches!(focus_source(&g), Some(Source::Archive(1))));
+        g.archive(descent, true);
+        pick(&mut g, |a| a.archives == Some(0));
+        assert!(matches!(focus_source(&g), Some(Source::Archive(0))));
+        let mut gone = g.clone();
+        gone.discard[0].remove(0);
+        gone.reactions
+            .remove_archive(&mut gone.archives_public, gone.run.as_mut(), 0);
+        assert!(focus_source(&gone).is_none());
+        pick(&mut g, |a| a.mode == Some("decline"));
+        assert!(g.reactions.paid_source().is_none());
     }
 
     #[test]

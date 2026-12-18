@@ -190,6 +190,10 @@ mod tests {
         play(&mut g, |a| a.kind == "ability" && a.rig == Some(0));
         assert!(g.rig.pieces.is_empty());
         assert_eq!(g.servers.removed, [id("buffer_drive").unwrap()]);
+        assert_eq!(
+            crate::rig::focus_source(&g),
+            Some(crate::tensor::focus::Source::RunnerRemoved)
+        );
         assert_eq!(menu(&g).len(), 3);
         play(&mut g, |a| a.heap == Some(1));
         assert_eq!(g.deal.runner.deck[0], chosen);

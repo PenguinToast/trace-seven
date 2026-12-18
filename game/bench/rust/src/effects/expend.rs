@@ -16,6 +16,7 @@ pub(crate) fn begin(g: &mut Game, a: Action) -> Result<(), &'static str> {
     g.credits[0] -= 1;
     g.clicks[0] -= 1;
     g.effect.expend = Some(id);
+    g.reactions.paid_to_archives(g.discard[0].len());
     g.phase = Phase::Effect;
     crate::reactions::hq::trash(g, &[i], true, after_cost)
 }
@@ -28,6 +29,7 @@ fn after_cost(g: &mut Game) -> Result<(), &'static str> {
             // The HQ trash has resolved. Meat damage is the entire instruction:
             // no pending selection or net prevention window remains after it.
             g.effect.expend = None;
+            g.reactions.clear_paid_source();
             g.phase = Phase::Response;
             return crate::encounter::reactions::meat(g, 1, crate::encounter::Resume::CorpAction);
         }

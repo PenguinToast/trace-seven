@@ -61,6 +61,7 @@ pub(crate) enum PendingBreak {
     Select {
         rig: Option<usize>,
         trashed: Option<CardId>,
+        heap: Option<usize>,
         remaining: u16,
         prior: SubMask,
     },
@@ -176,7 +177,7 @@ pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
         | PendingBreak::Bypass(i) => Some(Source::Rig(i)),
         PendingBreak::Select { trashed: None, .. } => encounter::focus_source(g),
         PendingBreak::Fund(p, _) => crate::rig::credits::focus_source(g, Some(Source::Rig(p.slot))),
-        PendingBreak::Select { .. } => None,
+        PendingBreak::Select { heap, .. } => heap.map(Source::Heap),
     }
 }
 
@@ -751,6 +752,7 @@ pub(crate) fn manual(g: &mut Game, rig: Option<usize>, batch: u16) -> Result<(),
         g.rig.pending_break = Some(PendingBreak::Select {
             rig,
             trashed: None,
+            heap: None,
             remaining: batch,
             prior,
         });
@@ -947,22 +949,25 @@ fn after_break(g: &mut Game, id: CardId) -> Result<(), &'static str> {
 fn tool_break(g: &mut Game, slot: usize, id: CardId, batch: u16) -> Result<(), &'static str> {
     let batch = batch.min(u16::from(break_limit(current(g), id)));
     let mut trash = true;
-    match card(id).id.as_str() {
+    let address = match card(id).id.as_str() {
         "boomerang" => crate::rig::trash_boomerang(g, slot),
         "poison_vial" => {
             let power = g.rig.pieces[slot].power.as_mut().unwrap();
             *power -= 1;
             trash = *power == 0;
             if trash {
-                crate::rig::trash_source(g, slot);
+                crate::rig::trash_for_prompt(g, slot)
+            } else {
+                None
             }
         }
-        "revolver" => crate::rig::trash_source(g, slot),
+        "revolver" => crate::rig::trash_for_prompt(g, slot),
         _ => return Err("Invalid manual break tool"),
-    }
+    };
     manual(g, (!trash).then_some(slot), batch)?;
-    if trash && let Some(PendingBreak::Select { trashed, .. }) = &mut g.rig.pending_break {
+    if trash && let Some(PendingBreak::Select { trashed, heap, .. }) = &mut g.rig.pending_break {
         *trashed = Some(id);
+        *heap = address;
     }
     after_break(g, id)
 }
@@ -1068,6 +1073,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
             PendingBreak::Select {
                 rig,
                 trashed,
+                heap,
                 remaining,
                 prior,
             } => {
@@ -1082,6 +1088,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                         g.rig.pending_break = Some(PendingBreak::Select {
                             rig,
                             trashed,
+                            heap,
                             remaining: remaining - 1,
                             prior,
                         });
@@ -1773,6 +1780,14 @@ mod tests {
         let boom = id("boomerang").unwrap();
         assert_eq!(g.discard[1], [boom]);
         assert_eq!(focus_id(&g), Some(boom));
+        let mut moved = g.clone();
+        assert!(matches!(
+            focus_source(&moved),
+            Some(crate::tensor::focus::Source::Heap(0))
+        ));
+        crate::rig::remove_heap(&mut moved, 0);
+        moved.discard[1].push(boom);
+        assert!(focus_source(&moved).is_none());
         assert_eq!(menu(&g).len(), 2);
         g.apply(menu(&g)[1]).unwrap();
         assert_eq!(current(&g).broken, 2);

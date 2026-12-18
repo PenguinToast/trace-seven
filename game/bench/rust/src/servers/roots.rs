@@ -22,6 +22,14 @@ pub(crate) use contests::after_letheia;
 use rez::AfterRez;
 pub(crate) use utility::{corp_trash, reduced_service, vovo_discount};
 
+// Keep the paid copy even when another scored agenda has the same print
+// and counter count. Follow-up prompts may switch to an installed target.
+#[derive(Clone, Copy, Debug)]
+struct SpentAgenda {
+    slot: usize,
+    left: u8,
+}
+
 #[derive(Clone, Copy, Debug)]
 enum Step {
     Zwicky,
@@ -48,13 +56,13 @@ enum Step {
     Vera(bool),
     Divest(usize),
     Recall,
-    Basalt(u8),
-    Sermon(u8),
-    Edition(u8),
-    Lotus(u8),
+    Basalt(SpentAgenda),
+    Sermon(SpentAgenda),
+    Edition(SpentAgenda),
+    Lotus(SpentAgenda),
     LotusDestination,
     LotusAdvance,
-    Yagi(u8, yagi::Choice),
+    Yagi(SpentAgenda, yagi::Choice),
     ReturnResource,
     Trash,
     Recycle,
@@ -75,21 +83,52 @@ pub(crate) struct Prompt {
 
 impl Prompt {
     /// Physical owner of the projected prompt, if the continuation retained it.
-    pub(crate) fn focus_source(self) -> Option<crate::tensor::focus::Source> {
+    pub(crate) fn focus_source(self, g: &Game) -> Option<crate::tensor::focus::Source> {
+        use crate::encounter::trace::Bid;
         use crate::tensor::focus::Source;
         match self.step {
+            Step::Cayambe(_)
+            | Step::Detached(detached::Choice::Funding)
+            | Step::Contest(contests::State::Bid(_))
+                if g.rig.funding.is_some() =>
+            {
+                crate::rig::credits::focus_source(g, None)
+            }
+            Step::Detached(detached::Choice::Trace(bid @ (Bid::Switch(_) | Bid::Funding(..)))) => {
+                bid.focus_source(g)
+            }
+            Step::Detached(_) if self.resume == Phase::EncounterIce => {
+                // Zato paid by trashing the encountered ice. Use the exact
+                // public copy tracked through any intervening Ob search.
+                let slot = g.run.as_ref()?.public_departed_ice(g)?;
+                (g.discard[0].get(slot) == Some(&self.id)).then_some(Source::Archive(slot))
+            }
             Step::Divest(i) | Step::Stegodon(i) => Some(Source::Score(i)),
+            Step::Basalt(a)
+            | Step::Sermon(a)
+            | Step::Edition(a)
+            | Step::Lotus(a)
+            | Step::Yagi(a, _) => Some(Source::Score(a.slot)),
+            Step::AgendaRun(_) => crate::reactions::running_source(g),
+            Step::Turn(turn::Question::Reveal) => Some(Source::Deck),
+            Step::Turn(
+                turn::Question::Wall(_)
+                | turn::Question::WallAdvance(_)
+                | turn::Question::WarmDerez
+                | turn::Question::Operation,
+            ) if self.site.is_none() => crate::reactions::running_source(g),
             Step::Utility(utility::Choice::Destination(i))
+            | Step::MerciaSite(i)
             | Step::Turn(turn::Question::WarmDest(i))
             | Step::Humanoid(humanoid::Choice::Server { hand: i, .. }) => Some(Source::Hq(i)),
             // Spin Doctor / Moon Pool append themselves to removed on payment.
-            Step::Recycle | Step::Trash if self.site.is_none() => Some(Source::Removed),
-            Step::Detached(_)
-            | Step::Cayambe(_)
-            | Step::Humanoid(_)
-            | Step::Turn(turn::Question::Reveal)
-            | Step::MerciaSite(_)
-            | Step::Contest(contests::State::Bid(_) | contests::State::Jack) => None,
+            Step::Recycle | Step::Trash | Step::Advance(_) if self.site.is_none() => {
+                Some(Source::Removed)
+            }
+            Step::Humanoid(_) => g.reactions.paid_source(),
+            Step::Detached(_) | Step::Contest(contests::State::Bid(_) | contests::State::Jack) => {
+                None
+            }
             _ => self.site.map(Source::Site),
         }
     }
@@ -123,7 +162,7 @@ impl Prompt {
         | Step::Edition(n)
         | Step::Yagi(n, _) = self.step
         {
-            return json!({"id":card(self.id).id,"advancement":card(self.id).advancement,"counters":{"agenda":n}});
+            return json!({"id":card(self.id).id,"advancement":card(self.id).advancement,"counters":{"agenda":n.left}});
         }
         if let Step::Contest(state) = self.step {
             return state.focus(g, self);
@@ -800,7 +839,7 @@ pub(crate) fn scored_ability(g: &mut Game, a: Action) -> Result<(), &'static str
             id: g.scored[0][slot],
             site: None,
             resume: g.phase,
-            step: Step::Yagi(left, yagi::Choice::Return),
+            step: Step::Yagi(SpentAgenda { slot, left }, yagi::Choice::Return),
             first: None,
         }
         .open(g);
@@ -817,9 +856,9 @@ pub(crate) fn scored_ability(g: &mut Game, a: Action) -> Result<(), &'static str
             site: None,
             resume: g.phase,
             step: if card(g.scored[0][slot]).id == "lotus_haze" {
-                Step::Lotus(left)
+                Step::Lotus(SpentAgenda { slot, left })
             } else {
-                Step::Edition(left)
+                Step::Edition(SpentAgenda { slot, left })
             },
             first: None,
         }
@@ -838,7 +877,7 @@ pub(crate) fn scored_ability(g: &mut Game, a: Action) -> Result<(), &'static str
                 id: g.scored[0][slot],
                 site: None,
                 resume: g.phase,
-                step: Step::Sermon(left),
+                step: Step::Sermon(SpentAgenda { slot, left }),
                 first: None,
             }
             .open(g);
@@ -872,7 +911,7 @@ pub(crate) fn scored_ability(g: &mut Game, a: Action) -> Result<(), &'static str
         id: a.id.unwrap(),
         site: None,
         resume: g.phase,
-        step: Step::Basalt(left),
+        step: Step::Basalt(SpentAgenda { slot, left }),
         first: None,
     });
     crate::identity::corp_trash_rd(g, 0, |g| {
@@ -930,6 +969,7 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
             g.clicks[0] -= 1;
             let previous = g.servers.remove_root(site, true);
             g.credits[0] += i16::from(previous.credit);
+            g.reactions.paid_to_hq(g.deal.corp.hand.len());
             g.deal.corp.hand.push(id);
             humanoid::offer(g, id, 0);
             return Ok(());
@@ -937,6 +977,8 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
         if name == "humanoid_resources" {
             g.clicks[0] -= 3;
             use crate::identity::ob;
+            // The trash appends this copy before opening Ob or Yakov.
+            g.reactions.paid_to_archives(g.discard[0].len());
             if ob::trash(g, site, ob::After::Ability)?.is_some() {
                 humanoid::after_trash(g, id);
             }
@@ -1955,6 +1997,8 @@ pub(crate) fn trash_for_ob(g: &mut Game, site: Site) -> (Installed, Option<Yakov
 
 pub(crate) fn archive_installed(g: &mut Game, site: Site) -> Installed {
     let old = uninstall(g, site);
+    g.reactions
+        .selected_to_archives(old.instance, g.discard[0].len());
     g.archive_from_play(old.instance, old.id, old.rezzed || old.faceup());
     old
 }
@@ -2357,6 +2401,51 @@ mod tests {
     fn pick(g: &mut Game, kind: &str) {
         let a = options(g).into_iter().find(|a| a.kind == kind).unwrap();
         g.apply(a).unwrap();
+    }
+
+    #[test]
+    fn zato_prompt_tracks_only_the_revealed_ice_after_archives_moves() {
+        use crate::tensor::focus::Source;
+        let mut g = test_game(Side::Runner, &[], 4, 10);
+        let ice = id("event_horizon").unwrap();
+        g.archive(ice, true);
+        g.run.get_or_insert_default().approached_ice = Some(9);
+        g.archive_from_play(9, ice, true);
+        g.archive(ice, true);
+        detached::start(&mut g, ice, 0, Phase::EncounterIce).unwrap();
+        let prompt = g.servers.prompt.unwrap();
+        assert_eq!(prompt.focus_source(&g), Some(Source::Archive(1)));
+        g.archives_public[1] = false;
+        assert_eq!(prompt.focus_source(&g), None);
+        g.archives_public[1] = true;
+        for expected in [Some(Source::Archive(0)), None] {
+            g.reactions
+                .remove_archive(&mut g.archives_public, g.run.as_mut(), 0);
+            g.discard[0].remove(0);
+            assert_eq!(prompt.focus_source(&g), expected);
+        }
+    }
+
+    #[test]
+    fn paid_agenda_prompt_retains_the_selected_scored_copy_after_drawing() {
+        let mut g = test_game(Side::Corp, &[], 3, 12);
+        g.phase = Phase::Response;
+        for n in [4, 5] {
+            g.scored[0].push(id("flower_sermon").unwrap());
+            crate::corp::agendas::load_counters(&mut g, n);
+        }
+        g.deal.corp.deck = vec![id("hedge_fund").unwrap(); 2];
+        let paid = options(&g)
+            .into_iter()
+            .find(|a| a.corp_score == Some(1))
+            .unwrap();
+        g.apply(paid).unwrap();
+        let prompt = g.servers.prompt.unwrap();
+        assert_eq!(prompt.focus(&g)["counters"]["agenda"], 4);
+        assert_eq!(
+            prompt.focus_source(&g),
+            Some(crate::tensor::focus::Source::Score(1))
+        );
     }
 
     fn remote(hand: &[&str]) -> Game {
@@ -3295,6 +3384,11 @@ mod tests {
         assert_eq!(replace.credits[0], 6);
         assert_eq!(replace.servers.sites[0].ice.len(), 1);
         assert_eq!(options(&replace)[0].purpose, Some("playOperation"));
+        // The installed ice has also gone to Archives during replacement.
+        assert!(matches!(
+            replace.servers.prompt.unwrap().focus_source(&replace),
+            Some(crate::tensor::focus::Source::Archive(0))
+        ));
         answer(&mut g, |a| a.mode == Some("decline"));
         assert_eq!(g.credits[0], 5);
         assert_eq!(g.servers.sites[0].ice.len(), 2);
@@ -3304,6 +3398,7 @@ mod tests {
             (Phase::Response, 0, 9)
         );
         assert!(g.deal.corp.hand.is_empty() && g.servers.prompt.is_none());
+        assert!(g.reactions.paid_source().is_none());
     }
 
     #[test]
@@ -3512,6 +3607,24 @@ mod tests {
             g.servers.prompt.unwrap().focus(&g),
             json!({"id":"wall_to_wall"})
         );
+        // The same effect can draw a second copy after moving itself.
+        // Neither a duplicate nor a later hand removal can steal its address.
+        let mut moved = g.clone();
+        let wall = id("wall_to_wall").unwrap();
+        moved.deal.corp.deck[0] = wall;
+        answer(&mut moved, |a| a.mode == Some("draw"));
+        let owner = |g: &Game| match g.servers.prompt.unwrap().focus_source(g) {
+            Some(crate::tensor::focus::Source::Hq(i)) => Some(i),
+            _ => None,
+        };
+        assert_eq!(moved.deal.corp.hand[1..], [wall, wall]);
+        assert_eq!(owner(&moved), Some(1));
+        moved.deal.corp.hand.remove(0);
+        moved.reactions.hq_removed(0);
+        assert_eq!(owner(&moved), Some(0));
+        moved.deal.corp.hand.remove(0);
+        moved.reactions.hq_removed(0);
+        assert_eq!(owner(&moved), None);
         answer(&mut g, |a| a.mode == Some("gain"));
         assert_eq!(
             options(&g)
@@ -3703,6 +3816,10 @@ mod tests {
             g.deal.corp.hand.last(),
             Some(&id("janaina_jk_dumont_kindelan").unwrap())
         );
+        assert!(matches!(
+            g.servers.prompt.unwrap().focus_source(&g),
+            Some(crate::tensor::focus::Source::Hq(i)) if i + 1 == g.deal.corp.hand.len()
+        ));
         answer(&mut g, |a| a.id == id("janaina_jk_dumont_kindelan").ok());
         answer(&mut g, |a| a.server == Some("new"));
         assert_eq!((g.phase, g.clicks[0]), (Phase::Response, 2));
@@ -3858,6 +3975,10 @@ mod tests {
         pick(&mut g, "continue");
         pick(&mut g, "continue");
         assert_eq!((g.side, g.phase), (Side::Runner, Phase::RootChoice));
+        assert_eq!(
+            g.servers.prompt.unwrap().focus_source(&g),
+            Some(crate::tensor::focus::Source::Site(("remote1", false, 0)))
+        );
         let mut decline = g.clone();
         answer(&mut decline, |a| a.answer == Some(false));
         assert_eq!(decline.credits[1], 2);

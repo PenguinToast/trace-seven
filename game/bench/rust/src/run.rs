@@ -163,6 +163,21 @@ pub struct Run {
 }
 
 impl Run {
+    /// During a paid window or detached subroutine, the approached ice
+    /// can already be in Archives. Never substitute a different encounter
+    /// or a newly trashed copy of the same print.
+    pub(crate) fn public_departed_ice(&self, g: &Game) -> Option<usize> {
+        let (instance, slot) = self.archived_ice?;
+        (!self.ended
+            && self.encounter.is_none()
+            && self.access_encounter.is_none()
+            && self.suspended_konjin.is_none()
+            && self.replacement_ice.is_none()
+            && self.approached_ice == Some(instance)
+            && g.archives_public.get(slot) == Some(&true))
+        .then_some(slot)
+    }
+
     pub(crate) fn event_balance(&self) -> i16 {
         self.credits - self.publicity
     }
@@ -424,6 +439,40 @@ pub(crate) fn event_slot(g: &Game) -> usize {
     })
 }
 
+fn resolving_cards(g: &Game, side: Side) -> impl Iterator<Item = CardId> + '_ {
+    g.delayed
+        .operation_parents
+        .iter()
+        .map(|&(id, _)| id)
+        .chain(g.resolving)
+        .chain(g.effect.recovered)
+        .filter(move |&id| card(id).side == side)
+}
+
+/// Both paid removal prompts open immediately after appending their
+/// source. Locate that entry even with an event and a duplicate in play.
+pub(crate) fn last_runner_removal(g: &Game) -> Option<usize> {
+    if card(*g.servers.removed.last()?).side != Side::Runner {
+        return None;
+    }
+    let (settled, later) = removals(g, Side::Runner);
+    if !later.is_empty() {
+        // Removals during an install follow the incoming card.
+        return projected_other(g, Side::Runner, g.side.is_corp())
+            .count()
+            .checked_sub(1);
+    }
+    let mut slot = settled
+        .iter()
+        .filter(|&&id| card(id).side == Side::Runner)
+        .count()
+        .checked_sub(1)?;
+    if event_slot(g) <= slot {
+        slot += resolving_cards(g, Side::Runner).count();
+    }
+    Some(slot)
+}
+
 pub(crate) fn other_cards(g: &Game, side: Side) -> impl Iterator<Item = CardId> + '_ {
     let (removed, _) = removals(g, side);
     let (early, late) = removed.split_at(g.delayed.lockdown_slot.unwrap_or(removed.len()));
@@ -441,15 +490,7 @@ pub(crate) fn other_cards(g: &Game, side: Side) -> impl Iterator<Item = CardId> 
     settled
         .clone()
         .take(slot)
-        .chain(
-            g.delayed
-                .operation_parents
-                .iter()
-                .map(|&(id, _)| id)
-                .chain(g.resolving)
-                .chain(g.effect.recovered)
-                .filter(move |&id| card(id).side == side),
-        )
+        .chain(resolving_cards(g, side))
         .chain(settled.skip(slot))
         .chain(
             g.effect

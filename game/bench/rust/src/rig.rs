@@ -125,6 +125,12 @@ impl PendingProgram {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Charge {
+    Optional,
+    Trashed(Option<usize>),
+}
+
 #[derive(Default, Clone, Debug)]
 pub struct Rig {
     next_instance: u32,
@@ -188,7 +194,7 @@ pub struct Rig {
     pub(crate) stolen_at: Option<u32>,
     pub(crate) next_main: usize,
     pub(crate) first_hq_breach: Option<u32>,
-    pub(crate) charge: Option<(CardId, Phase, bool)>,
+    pub(crate) charge: Option<(CardId, Phase, Charge)>,
     hosting: Option<usize>,
     rehost: Option<usize>,
     drawing: Option<draw::Selection>,
@@ -513,7 +519,7 @@ pub(crate) fn run_start(
     {
         window.push(Source::identity(g, Side::Runner), "runStart", |g, _| {
             if g.rig.pieces.iter().any(|p| p.power.unwrap_or(0) > 0) {
-                g.rig.charge = Some((g.identities[RUNNER], Phase::Initiation, true));
+                g.rig.charge = Some((g.identities[RUNNER], Phase::Initiation, Charge::Optional));
                 g.phase = Phase::RigChoice;
             }
             Ok(())
@@ -1776,8 +1782,9 @@ pub fn pay(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return Activation::begin(g, slot, Ability::Reveal);
             }
             "stoneship_chart_room" if a.ability_mode == Some("charge") => {
-                g.rig.charge = Some((p.id, g.phase, false));
-                trash_source(g, slot);
+                let (id, resume) = (p.id, g.phase);
+                let heap = trash_for_prompt(g, slot);
+                g.rig.charge = Some((id, resume, Charge::Trashed(heap)));
                 g.phase = Phase::RigChoice;
                 return Ok(());
             }
@@ -2093,16 +2100,27 @@ pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
         return q.slot().map(Source::Rig);
     }
     if let Some(tool) = &r.tool {
+        if let breach_tools::Prompt::Arrange {
+            owner: breach_tools::Owner::Trashed(i),
+            ..
+        } = tool
+        {
+            return i.map(Source::Heap);
+        }
         return tool.slot().map(Source::Rig);
     }
     if let Some(q) = r.upkeep_choice {
         return q.slot().map(Source::Rig);
     }
     if let Some(q) = r.challenge {
-        return q.slot().map(Source::Rig);
+        return match q {
+            challenge::Choice::Shred(..) => Some(Source::Playing),
+            challenge::Choice::Sacrifice(..) => Some(Source::RunnerRemoved),
+            _ => q.slot().map(Source::Rig),
+        };
     }
     if r.buffer.is_some() {
-        return None;
+        return Some(Source::RunnerRemoved);
     }
     if let Some(i) = r.resource_choice {
         return Some(Source::Rig(i));
@@ -2119,15 +2137,18 @@ pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
         };
     }
     if r.nested.active() {
-        return r.nested.focus_source();
+        return r.nested.focus_source(g);
     }
     if let Some(offer) = r.offer
         && r.drawing.is_none()
     {
         return offer.focus_source(g);
     }
-    if r.charge.is_some() {
-        return None;
+    if let Some((_, _, charge)) = r.charge {
+        return match charge {
+            Charge::Optional => None,
+            Charge::Trashed(heap) => heap.map(Source::Heap),
+        };
     }
     if economy::pending(g).is_some() {
         return Some(Source::Playing);
@@ -2340,7 +2361,7 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
     if let Some(tag) = g.rig.tag {
         return tag.options(g, out);
     }
-    if let Some((_, _, optional)) = g.rig.charge {
+    if let Some((_, _, charge)) = g.rig.charge {
         for (i, p) in g
             .rig
             .pieces
@@ -2355,7 +2376,7 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
                 ..Action::default()
             });
         }
-        if optional {
+        if matches!(charge, Charge::Optional) {
             out.push(Action {
                 kind: "choice",
                 mode: Some("decline"),
@@ -2658,15 +2679,15 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     request_run(g, server)
 }
 
-pub(crate) fn trash_boomerang(g: &mut Game, i: usize) {
+pub(crate) fn trash_boomerang(g: &mut Game, i: usize) -> Option<usize> {
     let id = g.rig.pieces[i].id;
-    let heap = g.discard[RUNNER].len();
-    trash_source(g, i);
+    let heap = trash_for_prompt(g, i);
     g.run
         .as_mut()
         .unwrap()
         .deferred
-        .push(run_end::Deferred::ReturnCopy(id, Some(heap)));
+        .push(run_end::Deferred::ReturnCopy(id, heap));
+    heap
 }
 
 pub(crate) fn remove_heap(g: &mut Game, i: usize) -> CardId {
@@ -2680,6 +2701,19 @@ pub(crate) fn remove_heap(g: &mut Game, i: usize) -> CardId {
         rebase(slot);
     }
     rebase(&mut g.rig.nested.gacha_heap);
+    if let Some((_, _, Charge::Trashed(heap))) = &mut g.rig.charge {
+        rebase(heap);
+    }
+    if let Some(crate::breakers::PendingBreak::Select { heap, .. }) = &mut g.rig.pending_break {
+        rebase(heap);
+    }
+    if let Some(breach_tools::Prompt::Arrange {
+        owner: breach_tools::Owner::Trashed(slot),
+        ..
+    }) = &mut g.rig.tool
+    {
+        rebase(slot);
+    }
     if let Some((_, slot)) = &mut g.rig.fire_start {
         rebase(slot);
     }
@@ -2704,7 +2738,7 @@ pub(crate) fn trash_source(g: &mut Game, i: usize) {
 
 // A paid program or hardware ability can keep its source as the focus of
 // several prompts. The host enters the heap before any attached copies.
-fn trash_for_prompt(g: &mut Game, i: usize) -> Option<usize> {
+pub(crate) fn trash_for_prompt(g: &mut Game, i: usize) -> Option<usize> {
     let slot = g.discard[RUNNER].len();
     trash_destination(g, i);
     let entered = (g.discard[RUNNER].len() > slot).then_some(slot);
@@ -4204,6 +4238,7 @@ mod tests {
     fn padma_charges_once_on_rd_and_chart_room_trashes_before_a_mandatory_charge() {
         let mut g = game(&["stoneship_chart_room", "dr_nuka_vrolyck"]);
         g.identities[1] = id("captain_padma_isbister_intrepid_explorer").unwrap();
+        g.discard[1].push(id("stoneship_chart_room").unwrap());
         play(&mut g, "play");
         g.apply(action(&g, "play")).unwrap();
         let mut rows = Vec::new();
@@ -4215,6 +4250,15 @@ mod tests {
                 .unwrap(),
         )
         .unwrap();
+        assert_eq!(
+            focus_source(&g),
+            Some(crate::tensor::focus::Source::Heap(1))
+        );
+        remove_heap(&mut g, 0);
+        assert_eq!(
+            focus_source(&g),
+            Some(crate::tensor::focus::Source::Heap(0))
+        );
         assert_eq!(action(&g, "select").rig, Some(0));
         g.actions(&mut rows);
         assert_eq!(rows.len(), 1);

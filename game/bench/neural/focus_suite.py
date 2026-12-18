@@ -29,6 +29,8 @@ def predictions(args, start=0, games=None):
                '--round', str(args.iteration), '--start', str(start), '--games', str(games)]
     if getattr(args, 'destinations', False):
         command.append('--destinations')
+    if getattr(args, 'current', False):
+        command.append('--current')
     with subprocess.Popen(command, stdout=subprocess.PIPE) as oracle:
         try:
             checked = subprocess.run([args.exe, 'focus', '-'], stdin=oracle.stdout, stdout=subprocess.PIPE)
@@ -73,7 +75,38 @@ def destination_counts(seat, stats):
     return {f'{seat}_destinations_{key}': count for key, count in counts.items()}
 
 
-def summarize(result, checked, start, *, destinations=False):
+def current_counts(seat, side):
+    stats = side.get('current')
+    fields = ('menus', 'exact_menus', 'detached', 'detached_exact', 'missing_marker',
+              'options', 'original_gaps', 'resolved', 'detached_resolved', 'unresolved')
+    if not isinstance(stats, dict) or any(type(stats.get(k)) is not int or stats[k] < 0 for k in fields):
+        raise ValueError('Missing or invalid current coverage')
+    # Early shadow binaries predate the per-print marker diagnostic.
+    missing = stats.get('missing_by_prompt', {})
+    if ('missing_by_prompt' in stats and
+            (not isinstance(missing, dict) or any(type(n) is not int or n <= 0 for n in missing.values())
+             or sum(missing.values()) != stats['missing_marker'])):
+        raise ValueError('Inconsistent missing prompt coverage')
+    gaps = stats.get('unresolved_by_phase')
+    if (not isinstance(gaps, dict) or any(type(n) is not int or n <= 0 for n in gaps.values())
+            or sum(gaps.values()) != stats['unresolved']
+            or stats['menus'] != side['steps']
+            or stats['options'] != side['links']['options']
+            or stats['original_gaps'] != side['links']['before']['options']
+            or stats['original_gaps'] != stats['resolved'] + stats['unresolved']
+            or stats['detached'] != side['by_zone'].get('18', {}).get('unknown', 0)
+            or stats['detached_exact'] > stats['detached']
+            or stats['detached'] - stats['detached_exact'] > stats['missing_marker']
+            or stats['detached_resolved'] > stats['resolved']
+            or stats['exact_menus'] + stats['missing_marker'] > stats['menus']
+            or (stats['unresolved'] and stats['exact_menus'] == stats['menus'])):
+        raise ValueError('Inconsistent current coverage')
+    return {f'{seat}_current_{k}': stats[k] for k in fields} | {
+        f'{seat}_remaining_{k}': v for k, v in gaps.items()} | {
+        f'{seat}_missing_{k}': v for k, v in missing.items()}
+
+
+def summarize(result, checked, start, *, destinations=False, current=False):
     n = result['games']
     chunk = checked[start:start+n]
     if (not n or len(chunk) != n or result['passed'] is not True
@@ -105,14 +138,30 @@ def summarize(result, checked, start, *, destinations=False):
                     totals[f'{seat}_{field}_{when}_{key}'] = stats[when][key]
         if destinations:
             totals.update(destination_counts(seat, side['targets']))
+        if current:
+            totals.update(current_counts(seat, side))
     return totals
+
+
+def require_exact(report):
+    """A numeric action match alone can conceal a missing face or marker."""
+    for seat in SEATS:
+        steps = report.get(seat + '_steps')
+        if (type(steps) is not int or steps < 1
+                or report.get(seat + '_current_menus') != steps
+                or report.get(seat + '_current_exact_menus') != steps
+                or report.get(seat + '_current_missing_marker') != 0
+                or report.get(seat + '_current_unresolved') != 0
+                or report.get(seat + '_current_options') != report[seat + '_options']):
+            raise ValueError(f'Incomplete {seat} current menu coverage')
 
 
 def run(args):
     prefix = f'{args.iteration:04d}'
     paths = [args.trace / (prefix + suffix) for suffix in ('.json', '.choices.json', '.audit.json')]
     destinations = getattr(args, 'destinations', False)
-    extras = ('link_probe', 'tensor') if destinations else ()
+    current = getattr(args, 'current', False)
+    extras = ('link_probe', 'tensor') if destinations or current else ()
 
     def hashes():
         files = [*paths, args.exe, TRACE, *(TRACE.with_name(k + '.ts') for k in extras)]
@@ -128,7 +177,7 @@ def run(args):
 
     def batch(start):
         count = min(args.chunk, len(checked) - start)
-        return summarize(predictions(args, start, count), checked, start, destinations=destinations)
+        return summarize(predictions(args, start, count), checked, start, destinations=destinations, current=current)
 
     total = Counter()
     with ThreadPoolExecutor(args.workers) as pool:
@@ -136,6 +185,8 @@ def run(args):
             total.update(part)
     if total['games'] != len(checked) or hashes() != before:
         raise ValueError('Missing games or changed verification inputs')
+    if getattr(args, 'require_exact', False):
+        require_exact(total)
     extra_hashes = dict(zip(extras, before[5:], strict=True))
     return dict(seed=work['seed'], inputs=before[:3], simulator=before[3], trace=before[4], **extra_hashes, **total)
 
@@ -150,4 +201,11 @@ if __name__ == '__main__':
     p.add_argument('--runtime', default='bun')
     p.add_argument('--destinations', action='store_true',
                    help='audit TS and native restoration of every different target')
-    print(json.dumps(run(p.parse_args()), sort_keys=True))
+    p.add_argument('--current', action='store_true',
+                   help='check combined action links and the acting prompt face')
+    p.add_argument('--require-exact', action='store_true',
+                   help='fail on any missing current prompt, detached face or action field')
+    args = p.parse_args()
+    if args.require_exact and not args.current:
+        p.error('--require-exact needs --current')
+    print(json.dumps(run(args), sort_keys=True))

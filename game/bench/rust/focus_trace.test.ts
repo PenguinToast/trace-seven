@@ -96,6 +96,20 @@ test('No inferred card from a hidden hand, an access placeholder, or another vis
   assert.throws(() => focusPath({ ...v, corp: { ...v.corp, deckOrder: ['spin_doctor'] } }, opponent), /acting seat/)
 })
 
+test('Only an off-board focus adds a current face, independent of the synthetic access', () => {
+  const v = runnerView()
+  assert.throws(() => focusPath(v, opponent, false, false, true), /requires --links/)
+  assert.deepEqual(focusPath(v, opponent, true, false, true).current, [])
+  v.focus = { uid: 'revealed', id: 'palisade' }
+  const { current, ...original } = focusPath(v, opponent, true, false, true)
+  assert.deepEqual(original, focusPath(v, opponent, true))
+  assert.equal(current?.length, 32)
+  assert.deepEqual([1, 4, 15, 23].map(i => current![i]), [18, 1, 1, 1])
+  assert.notEqual(current![0], observation(v, opponent).board.find(b => b[1] === 18)![0])
+  v.focus = undefined
+  assert.deepEqual(focusPath(v, opponent, true, false, true).current, [])
+})
+
 test('Projected summaries, hosted children and resolving duplicates retain physical pile order', () => {
   const v = runnerView()
   v.accessing = undefined

@@ -871,9 +871,37 @@ struct ArchivedTarget {
 }
 
 #[derive(Debug, Default, Clone)]
-pub(crate) struct Stack(Vec<Frame>, Vec<ArchivedTarget>);
+pub(crate) struct Stack(
+    Vec<Frame>,
+    Vec<ArchivedTarget>,
+    // Corp abilities can pay by returning or trashing their source.
+    // They have no parent listener frame, but their prompts can span many
+    // child frames. This address is independent of advancement eligibility.
+    Option<Origin>,
+);
 
 impl Stack {
+    pub(crate) fn paid_to_hq(&mut self, slot: usize) {
+        self.2 = Some(Origin::Hq(slot));
+    }
+
+    pub(crate) fn paid_to_archives(&mut self, slot: usize) {
+        self.2 = Some(Origin::Archives(slot));
+    }
+
+    pub(crate) fn clear_paid_source(&mut self) {
+        self.2 = None;
+    }
+
+    pub(crate) fn paid_source(&self) -> Option<crate::tensor::focus::Source> {
+        use crate::tensor::focus::Source;
+        match self.2? {
+            Origin::Hq(i) => Some(Source::Hq(i)),
+            Origin::Archives(i) => Some(Source::Archive(i)),
+            _ => None,
+        }
+    }
+
     pub(crate) fn archive_target(&mut self, instance: u32, slot: usize) {
         self.1.push(ArchivedTarget {
             instance,
@@ -924,6 +952,9 @@ impl Stack {
             }
             true
         };
+        if self.2.as_mut().is_some_and(|p| !keep(p)) {
+            self.2 = None;
+        }
         for frame in &mut self.0 {
             frame
                 .window
@@ -936,6 +967,26 @@ impl Stack {
                 *origin = Origin::Retained;
             }
         }
+    }
+
+    // A selected installation may move itself as a cost. Track its address
+    // through any subsequent child windows without moving pending listeners,
+    // which still require the original installation to remain active.
+    fn move_selected(&mut self, instance: u32, to: Origin) {
+        if instance != 0
+            && let Some(origin) = self.0.last_mut().and_then(|f| f.state.selected_origin())
+            && matches!(*origin, Origin::Board { instance: i, .. } if i == instance)
+        {
+            *origin = to;
+        }
+    }
+
+    pub(crate) fn selected_to_hq(&mut self, instance: u32, slot: usize) {
+        self.move_selected(instance, Origin::Hq(slot));
+    }
+
+    pub(crate) fn selected_to_archives(&mut self, instance: u32, slot: usize) {
+        self.move_selected(instance, Origin::RemovedRoot(slot));
     }
 
     pub(crate) fn recover_agenda(&mut self, slot: usize, hq: usize) {
@@ -959,6 +1010,9 @@ impl Stack {
 
     pub(crate) fn heap_removed(&mut self, slot: usize) {
         for frame in &mut self.0 {
+            if let Some(Origin::DelayedHeap(path)) = frame.state.selected_origin() {
+                *path = path.and_then(|i| (i != slot).then(|| i - usize::from(i > slot)));
+            }
             for p in &mut frame.window.pending {
                 if let Origin::DelayedHeap(path) = &mut p.source.origin {
                     *path = path.and_then(|i| (i != slot).then(|| i - usize::from(i > slot)));
@@ -1328,6 +1382,17 @@ fn fire(g: &mut Game, mut frame: Frame, selected: usize, mut a: Action) -> Resul
     (p.run)(g, a)
 }
 
+/// Only the currently resolving delayed listener names a heap copy.
+pub(crate) fn running_delayed_heap(g: &Game) -> Option<usize> {
+    let FrameState::Resolving(s) = g.reactions.0.last()?.state else {
+        return None;
+    };
+    match s.origin {
+        Origin::DelayedHeap(slot) => slot,
+        _ => None,
+    }
+}
+
 /// After a child instruction, identify the original installation even
 /// when a neighbor moved or multiple copies of this print are installed.
 pub(crate) fn running_rig(g: &Game) -> Option<usize> {
@@ -1336,6 +1401,32 @@ pub(crate) fn running_rig(g: &Game) -> Option<usize> {
         return None;
     };
     g.rig.pieces.iter().position(|p| p.instance == instance)
+}
+
+/// Physical origin of the selected listener, for prompts that focus that
+/// listener itself. Never borrow the origin of an interrupted parent.
+pub(crate) fn running_source(g: &Game) -> Option<crate::tensor::focus::Source> {
+    use crate::tensor::focus::Source as Focus;
+    let FrameState::Resolving(s) = g.reactions.0.last()?.state else {
+        return None;
+    };
+    match s.origin {
+        Origin::Board { instance, .. } => {
+            installed_site(g, NonZeroU32::new(instance)?).map(Focus::Site)
+        }
+        Origin::Archives(i) | Origin::RemovedRoot(i) => Some(Focus::Archive(i)),
+        Origin::Hq(i) if g.side.is_corp() => Some(Focus::Hq(i)),
+        Origin::CorpScore(i) => Some(Focus::Score(i)),
+        Origin::RunnerScore(i) | Origin::RetainedScore(i) => Some(Focus::RunnerScore(i)),
+        Origin::Persistent(i) => g
+            .run
+            .as_ref()?
+            .persistent
+            .get(i)?
+            .archive
+            .map(Focus::Archive),
+        _ => None,
+    }
 }
 
 /// An agenda's own prompt sees only the top resolving frame. A suspended

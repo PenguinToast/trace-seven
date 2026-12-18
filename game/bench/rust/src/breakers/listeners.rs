@@ -157,7 +157,7 @@ fn charge(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return reactions::resume(g);
     }
     let id = a.id.ok_or("Missing charge source")?;
-    g.rig.charge = Some((id, Phase::EncounterIce, true));
+    g.rig.charge = Some((id, Phase::EncounterIce, crate::rig::Charge::Optional));
     g.phase = Phase::RigChoice;
     Ok(())
 }

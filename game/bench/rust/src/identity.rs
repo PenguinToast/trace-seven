@@ -150,6 +150,36 @@ pub fn runner_start(g: &mut Game) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// Prompt provenance for the acting projection. A look at the top card
+/// identifies no address in a hand or discard, even for a matching print.
+pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
+    use crate::tensor::focus::Source;
+    use top::Stage;
+    if let Some(site) = g.identity.bangun {
+        return Some(Source::Site(site));
+    }
+    if let Some(stage) = g.identity.top {
+        return match stage {
+            Stage::Look => Some(Source::Identity(Side::Corp)),
+            Stage::Destination(_) => Some(Source::Deck),
+            Stage::Reveal(site) | Stage::Advance(site) => Some(Source::Site(site)),
+        };
+    }
+    if let Some(i) = g.identity.synapse.and_then(|p| p.slot) {
+        return Some(Source::Hq(i));
+    }
+    if g.side.is_corp() && corp(g) == MELIES && !g.identity.campus_recover {
+        return Some(Source::Deck);
+    }
+    if g.identity.ob.and_then(|p| p.held).is_some() {
+        return Some(Source::Held);
+    }
+    match card(g.identities[g.side as usize]).id.as_str() {
+        MUSLIHAT | NUVEM => Some(Source::Deck),
+        _ => None,
+    }
+}
+
 pub fn focus(g: &Game) -> crate::deal::CardId {
     if let Some(off) = g.identity.synapse
         && let Some(i) = off.slot

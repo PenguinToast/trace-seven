@@ -66,9 +66,11 @@ impl State {
     pub(super) fn resume(&self) -> Option<Phase> {
         self.resume
     }
-    pub(super) fn focus_source(&self) -> Option<crate::tensor::focus::Source> {
+    pub(super) fn focus_source(&self, g: &Game) -> Option<crate::tensor::focus::Source> {
         use crate::tensor::focus::Source;
         match self.choice? {
+            Choice::ReturnCopy(_) => crate::reactions::running_delayed_heap(g).map(Source::Heap),
+            Choice::Revealed(_) => Some(Source::Deck),
             Choice::ChestType | Choice::ChestPick(_) | Choice::GachaInstall | Choice::GachaKeep => {
                 self.gacha_heap.map(Source::Heap)
             }

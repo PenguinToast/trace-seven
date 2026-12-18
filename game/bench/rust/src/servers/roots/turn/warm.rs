@@ -189,6 +189,36 @@ mod tests {
     }
 
     #[test]
+    fn installing_over_warm_reception_keeps_its_archives_slot_for_the_derez_offer() {
+        let mut g = test_game(
+            Side::Corp,
+            &["warm_reception", "manegarm_skunkworks"],
+            3,
+            10,
+        );
+        for server in ["remote1", "remote2"] {
+            g.phase = Phase::Action;
+            pick(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+            g.servers.get_mut((server, false, 0)).unwrap().rezzed = true;
+        }
+        g.archive(id("warm_reception").unwrap(), true);
+        g.deal.corp.hand = vec![id("greenmail").unwrap()];
+        g.serial += 2;
+        g.phase = Phase::Start;
+        g.turn_start_reactions().unwrap();
+        pick(&mut g, |a| a.hand == Some(0));
+        pick(&mut g, |a| a.server == Some("remote1"));
+        let p = g.servers.prompt.unwrap();
+        assert!(matches!(p.step, Step::Turn(Question::WarmDerez)));
+        assert_eq!(
+            p.focus_source(&g),
+            Some(crate::tensor::focus::Source::Archive(1))
+        );
+        pick(&mut g, |a| a.mode == Some("decline"));
+        assert_eq!(g.phase, Phase::Response);
+    }
+
+    #[test]
     fn nested_teia_does_not_move_the_warm_reception_lock_to_the_newest_copy() {
         let mut g = test_game(Side::Corp, &["warm_reception"], 3, 10);
         pick(&mut g, |a| a.server == Some("new"));

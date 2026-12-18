@@ -37,10 +37,14 @@ fn rows(g: &Game, site: Site, p: &Installed) -> u8 {
 }
 
 impl State {
-    pub(super) fn focus(self, g: &Game) -> Option<Value> {
-        let site = match self {
+    pub(super) fn site(self) -> Site {
+        match self {
             Self::Rez(s) | Self::Stavka(s) | Self::Copy(s, _) | Self::Row(s) => s,
-        };
+        }
+    }
+
+    pub(super) fn focus(self, g: &Game) -> Option<Value> {
+        let site = self.site();
         if site == current(g).site {
             return None;
         }

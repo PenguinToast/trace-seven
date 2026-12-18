@@ -287,15 +287,15 @@ pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
         | Pending::Trace(site, trace::Bid::Corp(..) | trace::Bid::Runner(..)) => {
             Some(Source::Site(*site))
         }
-        Pending::Printed(
-            printed::Prompt::Psi(psi::Bid::Funding(..)) | printed::Prompt::Mycoweb(_),
-        )
-        | Pending::Zato(_)
-        | Pending::Bypass(_)
-        | Pending::Trace(..)
-        | Pending::InspectTop
+        Pending::Printed(printed::Prompt::Mycoweb(state)) => Some(Source::Site(state.site())),
+        Pending::Zato(p) => Some(Source::Site(p.grid)),
+        Pending::Bypass(bypass::Prompt::Capybara(i)) => Some(Source::Rig(*i)),
+        Pending::Bypass(bypass::Prompt::Jeitinho(i)) => Some(Source::Heap(*i)),
+        Pending::InspectTop => Some(Source::Deck),
+        Pending::Trace(_, bid) => bid.focus_source(g),
+        Pending::Printed(printed::Prompt::Psi(psi::Bid::Funding(..)))
         | Pending::Funding(_)
-        | Pending::Crew(_) => None,
+        | Pending::Crew(_) => crate::rig::credits::focus_source(g, None),
         _ => Some(Source::Site(e.site)),
     }
 }

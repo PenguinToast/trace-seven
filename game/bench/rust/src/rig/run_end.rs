@@ -259,6 +259,14 @@ mod tests {
             r.successful = true;
             r.deferred.push(Deferred::ReturnCopy(tool, Some(1)));
             crate::run::finish(&mut g);
+            use crate::tensor::focus::Source as Focus;
+            let mut moved = g.clone();
+            assert!(matches!(focus_source(&moved), Some(Focus::Heap(1))));
+            remove_heap(&mut moved, 0);
+            assert!(matches!(focus_source(&moved), Some(Focus::Heap(0))));
+            remove_heap(&mut moved, 0);
+            moved.discard[1].push(tool);
+            assert!(focus_source(&moved).is_none());
             assert_eq!(
                 crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
                 "run-end"

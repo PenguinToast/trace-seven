@@ -919,6 +919,10 @@ mod tests {
             }
             choose(&mut g, |a| a.kind == "play");
             choose(&mut g, |a| a.kind == "select");
+            assert_eq!(
+                crate::effects::focus_source(&g),
+                Some(crate::tensor::focus::Source::Site(("hq", true, 0)))
+            );
             choose(&mut g, |a| a.contribution == Some(row));
             if row == 2 {
                 choose(&mut g, |a| {
