@@ -261,6 +261,45 @@ pub(crate) fn standalone_focus(g: &Game, site: Site) -> Value {
     face
 }
 
+pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
+    use crate::tensor::focus::Source;
+    let run = g.run.as_ref()?;
+    let e = run.encounter.as_ref()?;
+    if run.trend.is_some() {
+        return None;
+    }
+    let incoming = |hand: Option<usize>, archive: Option<usize>| {
+        hand.map(Source::Hq)
+            .or_else(|| archive.map(Source::Archive))
+    };
+    match &e.pending {
+        Pending::Entry(entry::Prompt::Rig(i)) => Some(Source::Rig(*i)),
+        Pending::Entry(entry::Prompt::Event) => Some(Source::Playing),
+        Pending::Replace(p) => incoming(p.source.hand, p.source.archives),
+        Pending::Destination { hand, archives, .. } => incoming(*hand, *archives),
+        Pending::Draw(site, _)
+        | Pending::Horizon(site, _)
+        | Pending::JackOut(site)
+        | Pending::Recycle(site)
+        | Pending::Trash(site, _)
+        | Pending::Install(site)
+        | Pending::Recover(site)
+        | Pending::Trace(site, trace::Bid::Corp(..) | trace::Bid::Runner(..)) => {
+            Some(Source::Site(*site))
+        }
+        Pending::Printed(
+            printed::Prompt::Psi(psi::Bid::Funding(..)) | printed::Prompt::Mycoweb(_),
+        )
+        | Pending::Zato(_)
+        | Pending::Bypass(_)
+        | Pending::Trace(..)
+        | Pending::InspectTop
+        | Pending::Funding(_)
+        | Pending::Crew(_) => None,
+        _ => Some(Source::Site(e.site)),
+    }
+}
+
 pub fn focus(g: &Game) -> Value {
     if crate::reactions::ordering(g) {
         return Value::Null;

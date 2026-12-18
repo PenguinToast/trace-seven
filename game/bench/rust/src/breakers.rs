@@ -163,6 +163,23 @@ pub fn finish(g: &mut Game) {
     g.rig.sole_breaker = None;
 }
 
+pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
+    use crate::tensor::focus::Source;
+    if let Some(site) = g.rig.shackleton {
+        return Some(Source::Site(site));
+    }
+    match g.rig.pending_break? {
+        PendingBreak::Select { rig: Some(i), .. }
+        | PendingBreak::Umbrella(i, ..)
+        | PendingBreak::Pelangi(i)
+        | PendingBreak::Exchange(i)
+        | PendingBreak::Bypass(i) => Some(Source::Rig(i)),
+        PendingBreak::Select { trashed: None, .. } => encounter::focus_source(g),
+        PendingBreak::Fund(p, _) => crate::rig::credits::focus_source(g, Some(Source::Rig(p.slot))),
+        PendingBreak::Select { .. } => None,
+    }
+}
+
 pub fn focus_id(g: &Game) -> Option<CardId> {
     if let Some(site) = g.rig.shackleton {
         return g.servers.get(site).map(|p| p.id);

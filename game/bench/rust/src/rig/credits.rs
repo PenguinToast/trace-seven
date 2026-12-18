@@ -503,6 +503,21 @@ fn current(g: &Game) -> Source {
     plan.accounts[plan.cursor].source
 }
 
+/// Publicity inherits a caller-specific target. The remaining accounts
+/// point at the paying installation or the card still in the play area.
+pub(crate) fn focus_source(
+    g: &Game,
+    target: Option<crate::tensor::focus::Source>,
+) -> Option<crate::tensor::focus::Source> {
+    use crate::tensor::focus::Source as Focus;
+    g.rig.funding.as_ref()?;
+    match current(g) {
+        Source::Installed(i) => Some(Focus::Rig(i)),
+        Source::Event | Source::Trash => Some(Focus::Playing),
+        Source::Publicity => target,
+    }
+}
+
 pub(crate) fn focus_id(
     g: &Game,
     target: impl Into<Option<super::CardId>>,

@@ -165,6 +165,32 @@ pub(crate) fn run_phase(g: &Game) -> &'static str {
     }
 }
 
+pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
+    use crate::tensor::focus::Source;
+    let p = &g.effect;
+    if p.psi.is_some()
+        || p.sync
+        || p.payment.is_some()
+        || g.rig.funding.is_some()
+        || crate::reactions::current(g, "payment")
+        || crate::reactions::current(g, "breach")
+        || p.recovered.is_some()
+        || g.run.as_ref().is_some_and(|r| r.slot.is_some())
+    {
+        return None;
+    }
+    if let Some(slot) = p.hand {
+        return Some(Source::Hq(slot));
+    }
+    if let Some(slot) = p.archive {
+        return Some(Source::Archive(slot));
+    }
+    if p.expend.is_some() || p.event_toll.is_some() && g.rig.fire_start.is_some() {
+        return None;
+    }
+    Some(Source::Playing)
+}
+
 pub(crate) fn focus(g: &Game) -> serde_json::Value {
     if crate::reactions::ordering(g) {
         return serde_json::Value::Null;

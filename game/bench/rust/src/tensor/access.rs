@@ -7,7 +7,7 @@ use crate::game::{Action, Game, Phase};
 impl Encoder {
     // The access cursor addresses one physical card. Never search by print:
     // an identical agenda can be visible elsewhere, even on an R&D access.
-    fn access_face(&self, g: &Game, board: &[Face]) -> Option<usize> {
+    pub(super) fn access_face(&self, g: &Game, board: &[Face]) -> Option<usize> {
         let run = g.run.as_ref()?;
         let slot = run.slot?;
         if g.effect.aside_access

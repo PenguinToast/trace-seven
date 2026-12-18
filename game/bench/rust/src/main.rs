@@ -280,7 +280,7 @@ fn main() -> Result<std::process::ExitCode, String> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let replay = args.first().is_some_and(|arg| arg == "replay-policy");
     if args.len() != 2 + usize::from(replay) {
-        return Err("Expected verify TRACE.jsonl, bench/vector/policy/shadow-policy WORKLOAD.json or replay-policy WORKLOAD.json SEEDS.json".into());
+        return Err("Expected verify/focus TRACE.jsonl, bench/vector/policy/shadow-policy WORKLOAD.json or replay-policy WORKLOAD.json SEEDS.json".into());
     }
     let source: Box<dyn Read> = if args[1] == "-" {
         Box::new(std::io::stdin())
@@ -290,6 +290,7 @@ fn main() -> Result<std::process::ExitCode, String> {
     let input = BufReader::new(source);
     let report = match args[0].as_str() {
         "verify" => verify(input)?,
+        "focus" => trace7_sim::verify::verify_focus(input)?,
         "bench" => bench(serde_json::from_reader(input).map_err(|e| e.to_string())?)?,
         "policy" | "shadow-policy" | "replay-policy" if args[1] != "-" => {
             let mut spec: Workload = serde_json::from_reader(input).map_err(|e| e.to_string())?;
@@ -324,7 +325,11 @@ fn main() -> Result<std::process::ExitCode, String> {
             )?;
             return Ok(std::process::ExitCode::SUCCESS);
         }
-        _ => return Err("Expected verify, bench, vector or policy with a workload file".into()),
+        _ => {
+            return Err(
+                "Expected verify/focus with a trace or a benchmark or policy workload".into(),
+            );
+        }
     };
     println!("{report}");
     Ok(if report["passed"] == true {

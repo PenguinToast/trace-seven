@@ -423,6 +423,18 @@ impl Servers {
         self.pending.as_ref().map(|p| p.id)
     }
 
+    pub(crate) fn replacement_source(&self) -> Option<crate::tensor::focus::Source> {
+        use crate::tensor::focus::Source;
+        if let Some(payment) = &self.payment {
+            return Some(Source::Site(payment.source()));
+        }
+        match self.pending.as_ref()?.origin {
+            Origin::Hq(i) => Some(Source::Hq(i)),
+            Origin::Archives(i) => Some(Source::Archive(i)),
+            Origin::Rd(_) | Origin::SetAside => None,
+        }
+    }
+
     pub fn agenda_id(&self) -> Option<CardId> {
         self.agenda.map(|(id, _)| id)
     }

@@ -1902,3 +1902,30 @@ at step 507. Rust now matches the recovered 512-step TypeScript prefix
 through all 240 recorded policy choices. The previously accepted
 trajectory took a different branch, so its completed replay is separate
 evidence.
+
+### Check which card a prompt refers to
+
+Use the offline `focus` verifier on compact 8 transcripts. From `game/`,
+pick a contiguous deal range in a control archive. The CLI needs the
+original action indices and both registered lists. Use UTF-8 redirection.
+
+```sh
+cargo build --manifest-path bench/rust/Cargo.toml --locked --release --bin trace7-sim
+bun bench/rust/focus_trace.ts .neural/ts-129-heads-b/control --start 84 --games 12 --oracle > .neural/focus-b84.jsonl
+bench/rust/target/release/trace7-sim focus .neural/focus-b84.jsonl
+```
+
+Without `--oracle` the TS script emits only acting-seat references and
+alignment fields. The verifier requires the expanded privileged trace.
+Keep it local and out of policy inputs. Rust reconstructs each state from
+the beginning of the game and chooses a candidate address before reading
+the label. Compare the one-based position on the projected board. Two
+visible copies of the same design can have different addresses. Count
+unknowns separately, including faces with no board row. The
+`choice_fallback_options` count weights each explicit choice prompt by
+the number of actions that use its focus as their source.
+
+Check `passed`, game and step coverage, `firstWrong` and both seats'
+`wrong` and `unknown` counts. A correct replay with unknown addresses
+still has a gap in coverage. This command cannot change the observations
+used by training.

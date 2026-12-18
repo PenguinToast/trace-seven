@@ -5,6 +5,7 @@ use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
 
 mod access;
+pub(crate) mod focus;
 mod history;
 pub use history::RunHistory;
 

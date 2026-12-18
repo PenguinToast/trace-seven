@@ -261,6 +261,7 @@ struct Checks<'a> {
     seed: &'a str,
     step: usize,
     failed: bool,
+    projected_focus: Option<CardId>,
 }
 
 impl Checks<'_> {
@@ -472,6 +473,10 @@ impl Checks<'_> {
             if crate::reactions::ordering(g) {
                 focus = Value::Null;
             }
+            self.projected_focus = focus
+                .get("id")
+                .and_then(Value::as_str)
+                .and_then(|s| crate::catalog::id(s).ok());
             self.compare("view.focus", &oracle["focus"], focus);
             self.compare("view.accessing", &oracle["accessing"], accessing);
         } else {
@@ -1038,6 +1043,23 @@ impl Replay {
 /// One active game at a time. A truncated trace with a matching final state
 /// contributes prefix coverage but cannot count as a complete game.
 pub fn verify<R: BufRead>(input: R) -> Result<Value, String> {
+    inspect(input, None)
+}
+
+/// Score physical prompt addresses only on a complete, matched compact replay.
+pub fn verify_focus<R: BufRead>(input: R) -> Result<Value, String> {
+    let mut probe = crate::tensor::focus::Probe::default();
+    let replay = inspect(input, Some(&mut probe))?;
+    if replay["passed"] != true {
+        return Ok(json!({"passed":false, "replay":replay}));
+    }
+    Ok(probe.finish(&replay))
+}
+
+fn inspect<R: BufRead>(
+    input: R,
+    mut probe: Option<&mut crate::tensor::focus::Probe>,
+) -> Result<Value, String> {
     let mut report = Report::default();
     let mut active: Option<(String, usize, Option<Replay>)> = None;
     let mut tensors = false;
@@ -1070,6 +1092,9 @@ pub fn verify<R: BufRead>(input: R) -> Result<Value, String> {
             }
             let seed = row["seed"].as_str().ok_or_else(|| error("missing seed"))?;
             let profile = tensor_profile(&row).map_err(error)?;
+            if probe.is_some() && profile != Some(ACCESS_PROFILE) {
+                return Err(error("focus diagnostic requires compact 8 tensors"));
+            }
             tensors = profile.is_some();
             if let Some(name) = profile {
                 *report.tensor_profiles.entry(name).or_default() += 1;
@@ -1107,6 +1132,7 @@ pub fn verify<R: BufRead>(input: R) -> Result<Value, String> {
             seed,
             step: *step,
             failed: false,
+            projected_focus: None,
         };
         match kind {
             "step" => {
@@ -1130,6 +1156,18 @@ pub fn verify<R: BufRead>(input: R) -> Result<Value, String> {
                         if let (Some(t), Some(words)) = (&mut game.tensors, expected) {
                             t.check(&game.game, &game.actions, choice, &words, &mut check)
                                 .map_err(error)?;
+                            if let Some(probe) = probe.as_deref_mut() {
+                                probe
+                                    .observe(
+                                        &game.game,
+                                        &t.encoder,
+                                        check.projected_focus,
+                                        seed,
+                                        *step,
+                                        &row["focusTrace"],
+                                    )
+                                    .map_err(error)?;
+                            }
                         }
                         game.pending_choice = activity;
                         if let Err(reason) = game.apply(choice) {
@@ -1368,6 +1406,7 @@ mod tests {
                 seed: "same",
                 step: i,
                 failed: false,
+                projected_focus: None,
             };
             check.rejected(reason, &action);
         }
@@ -1403,6 +1442,7 @@ mod tests {
             seed: "test",
             step: 0,
             failed: false,
+            projected_focus: None,
         };
         let expected = compact(1);
         let mut native = compact(2);

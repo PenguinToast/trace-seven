@@ -2079,6 +2079,51 @@ fn choice_slot(g: &Game) -> Option<usize> {
     }
 }
 
+/// Only return the actual owner of the active prompt. In particular an
+/// interrupted ability can still hold its old slot below a funding question.
+pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
+    use crate::tensor::focus::Source;
+    let r = &g.rig;
+    if r.window.is_some() {
+        return Some(Source::Playing);
+    }
+    if let Some(q) = &r.untag
+        && r.drawing.is_none()
+    {
+        return q.slot().map(Source::Rig);
+    }
+    if r.tool.is_some() || r.challenge.is_some() || r.buffer.is_some() {
+        return None;
+    }
+    if let Some(q) = r.upkeep_choice {
+        return q.slot().map(Source::Rig);
+    }
+    if let Some(i) = r.resource_choice {
+        return Some(Source::Rig(i));
+    }
+    if let Some((slot, paid)) = r.ability_payment {
+        return credits::focus_source(g, paid.focus(slot).map(Source::Rig));
+    }
+    if r.safecracker.is_some() || r.baker.is_some() {
+        let target = r.safecracker.or(r.run_source).map(Source::Rig);
+        return if r.funding.is_some() {
+            credits::focus_source(g, target)
+        } else {
+            target
+        };
+    }
+    if r.nested.active() {
+        return r.nested.focus().map(Source::Rig);
+    }
+    if (r.offer.is_some() && r.drawing.is_none()) || r.charge.is_some() {
+        return None;
+    }
+    if economy::pending(g).is_some() {
+        return Some(Source::Playing);
+    }
+    choice_slot(g).map(Source::Rig)
+}
+
 pub fn focus_id(g: &Game) -> Option<CardId> {
     if let Some(window) = g.rig.window {
         return window.focus(g);

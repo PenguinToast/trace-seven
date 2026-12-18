@@ -265,6 +265,21 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
     Ok(())
 }
 
+pub(crate) fn rez_focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
+    use crate::tensor::focus::Source;
+    if mitra::current(g).is_some()
+        || brasilia::prompt(g).is_some()
+        || g.servers.barrier_source.is_some()
+        || g.servers.mic.is_some()
+    {
+        return None;
+    }
+    if crate::reactions::current(g, "passIce") {
+        return crate::reactions::running_rig(g).map(Source::Rig);
+    }
+    g.servers.rez_offer.map(Source::Site)
+}
+
 pub(crate) fn rez_focus(g: &Game) -> Value {
     if crate::reactions::ordering(g) {
         return Value::Null;

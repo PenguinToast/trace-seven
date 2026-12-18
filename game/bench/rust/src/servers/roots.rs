@@ -74,6 +74,26 @@ pub(crate) struct Prompt {
 }
 
 impl Prompt {
+    /// Physical owner of the projected prompt, if the continuation retained it.
+    pub(crate) fn focus_source(self) -> Option<crate::tensor::focus::Source> {
+        use crate::tensor::focus::Source;
+        match self.step {
+            Step::Divest(i) | Step::Stegodon(i) => Some(Source::Score(i)),
+            Step::Utility(utility::Choice::Destination(i))
+            | Step::Turn(turn::Question::WarmDest(i))
+            | Step::Humanoid(humanoid::Choice::Server { hand: i, .. }) => Some(Source::Hq(i)),
+            // Spin Doctor / Moon Pool append themselves to removed on payment.
+            Step::Recycle | Step::Trash if self.site.is_none() => Some(Source::Removed),
+            Step::Detached(_)
+            | Step::Cayambe(_)
+            | Step::Humanoid(_)
+            | Step::Turn(turn::Question::Reveal)
+            | Step::MerciaSite(_)
+            | Step::Contest(contests::State::Bid(_) | contests::State::Jack) => None,
+            _ => self.site.map(Source::Site),
+        }
+    }
+
     pub(crate) fn resolving_ice(self) -> bool {
         matches!(self.step, Step::Detached(_)) && self.resume == Phase::EncounterIce
     }

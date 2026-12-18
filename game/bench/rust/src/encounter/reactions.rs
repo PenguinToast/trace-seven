@@ -535,6 +535,16 @@ fn source(g: &Game, heap: Option<usize>) -> CardId {
     heap.map_or(g.identities[1], |i| g.discard[1][i])
 }
 
+pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
+    use crate::tensor::focus::Source;
+    match &g.damage.as_ref()?.prompt {
+        Prompt::FirstDraw { selection, .. } => Some(Source::Rig(selection.slot)),
+        Prompt::Buffer { slot, .. } => Some(Source::Rig(*slot)),
+        Prompt::Offer(Some(slot)) => Some(Source::Heap(*slot)),
+        _ => None,
+    }
+}
+
 pub(crate) fn focus(g: &Game) -> Value {
     match g.damage.as_ref().unwrap().prompt {
         Prompt::Prevent(window) => window.focus(g),

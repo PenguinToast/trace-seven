@@ -5502,3 +5502,27 @@ read counts against the actual allocation, and the model, optimizer and
 probe hashes independently. GPU gathering of repeated addresses can
 change the gradient reduction order. Require direct evidence before
 using it for training.
+
+### E165 · Can Rust locate a prompt's projected card without its referee ID?
+
+The [focus verifier](../rust/README.md#check-which-card-a-prompt-refers-to)
+tests the physical link needed in E158. Development used offsets 72–83
+of the Heads B and C controls. After freezing the resolver, replayed
+offsets 84–179 in each archive, in twelve-game groups. All 192 games
+and 144,334 steps passed the compact 8 checks. Of 10,291 focused
+prompts, 8,217 had an exact link, zero had an incorrect link and 2,074
+were unresolved. Some access prompts have no physical row in the
+projection. Detached faces account for 1,529 of the unresolved prompts.
+
+| Seat | Exact / on board | Detached | Exact / on board in choice phase | Exact / options that use focus in choice phase |
+| --- | ---: | ---: | ---: | ---: |
+| Corp | 2,977 / 3,357 | 68 | 2,977 / 3,357 | 4,778 / 5,545 |
+| Runner | 5,240 / 5,405 | 1,461 | 1,837 / 2,002 | 3,338 / 4,024 |
+
+Of 380 Corp misses with a row, 252 were agenda prompts with the focus
+in a score area. The reaction queue knows which copy fired. Keep that
+address on the selected reaction through suspension, rebasing it when
+cards move. The Runner's 165 misses with a row include 132 in rig
+choices. Test each fix on unused tapes. This measures address coverage
+on two recorded Scratch workloads. It does not establish parity for
+every printed card or measure playing strength.
