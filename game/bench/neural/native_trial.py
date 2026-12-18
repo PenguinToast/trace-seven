@@ -22,7 +22,7 @@ MARGIN = .05
 
 
 def trial_lanes(args):
-    lane = args.study or args.adapt or args.reuse
+    lane = args.study or args.adapt or args.reuse or getattr(args, 'catalogue', None)
     return (lane,) if lane else tuple(RATES)
 
 
@@ -174,7 +174,11 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
             'attention': {'action_attention_lr': 3e-4}}
     panels, stats, changes = {}, {}, []
     budget = {}
-    if args.reuse:
+    catalogue = getattr(args, 'catalogue', None)
+    mirrors = catalogue and getattr(args, 'persistent_audit', False)
+    if catalogue:
+        arms = {'control': {}, 'embedding': {'catalogue_embedding': True}}
+    elif args.reuse:
         from selfplay_cost import check_epochs, cost
         arms = {'control': {}, 'single': {'epochs': 1}}
         panels['initial'] = evaluate_candidate(args, 'initial', initial, arm)
@@ -185,23 +189,49 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
         command[command.index(root / lane)] = folder
         for k, v in treatment.items():
             flag = '--'+k.replace('_', '-')
-            if flag in command:
+            if v is True:
+                command.append(flag)
+            elif flag in command:
                 command[command.index(flag)+1] = v
             else:
                 command.extend([flag, v])
         if digest(initial) != anchor:
             raise ValueError('Study initialization changed')
-        stats[name] = launch(folder, command, rounds)
+        runs = [(name, command)]
+        if mirrors:
+            # Alternate which referee runs first to reduce warm-cache bias.
+            copy = command.copy()
+            copy[copy.index(folder)] = root / (name + '-persistent')
+            runs.append((name + '-persistent', [*copy, '--persistent-audit']))
+            if name != 'control':
+                runs.reverse()
+        for label, cmd in runs:
+            output = root / label
+            stats[label] = launch(output, cmd, rounds)
+            if catalogue:
+                stats[label]['ppo_s'] = sum(sum(r['epochs_s']) for r in records(output) if 'total_s' in r)
         saved = json.loads((folder / 'args.json').read_bytes())
         after = folder / f'{len(rounds)-1:04d}.pt'
         model, state = load(after, dict(base, profile=ARMS[arm]), 'cpu')
         meta = state['metadata']
         if (digest(initial) != anchor or saved['checkpoint_sha256'] != anchor or saved['workload_sha256'] != schedule
                 or meta['teacher_free'] is not (lane == 'scratch') or meta['games'] != stats[name]['games']
+                or saved.get('catalogue_embedding') is not treatment.get('catalogue_embedding')
+                or meta.get('catalogue_embedding') is not treatment.get('catalogue_embedding')
                 or bool(model.config.get('action_attention')) != ('action_attention_lr' in treatment)
                 or not all(torch.isfinite(p).all() for p in model.parameters())
                 or any(meta.get(k) != treatment.get(k) for k in ('mechanics_weight', 'action_attention_lr'))):
             raise ValueError('Changed policy inputs or missing treatment')
+        identical = False
+        if catalogue:
+            # Metadata pins the update rule, so even identical weights may
+            # have different checkpoint hashes. Evaluate each policy once.
+            if name == 'control':
+                control = state['model']
+            else:
+                weights = state['model']
+                identical = (control.keys() == weights.keys()
+                             and all(torch.equal(v, weights[k]) for k, v in control.items()))
         del model, state
         settings = {k: v for k, v in saved.items() if k != 'output'}
         if name == 'control':
@@ -210,7 +240,13 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
             if settings != dict(reference, **treatment):
                 raise ValueError('Unrelated learning or sampling settings changed')
             check_prefix(folder, root / 'control', 1, identical_updates=False)
-        panels[name] = evaluate_candidate(args, name + '-after', after, arm)
+        if mirrors:
+            mirror = root / (name + '-persistent')
+            other = json.loads((mirror / 'args.json').read_bytes())
+            if other != dict(saved, output=str(mirror), persistent_audit=True):
+                raise ValueError('Unrelated settings changed for the persistent referee')
+            check_prefix(mirror, folder, len(rounds), identical_updates=True)
+        panels[name] = panels['control'] if identical else evaluate_candidate(args, name + '-after', after, arm)
         verify()
         if args.reuse:
             epochs = treatment.get('epochs', 2)
@@ -238,7 +274,13 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
                                 **({'before': 'control'} if args.reuse else {})))
             print(json.dumps(changes[-1], allow_nan=False), flush=True)
         print(json.dumps(dict(arm=name, **stats[name])), flush=True)
-    report = dict(lane=lane, initial=anchor, workload=schedule, treatments=arms, performance=stats, comparisons=changes)
+    report = dict(lane=lane, initial=anchor, workload=schedule, treatments=arms.copy(), performance=stats, comparisons=changes)
+    if catalogue:
+        report['identical_weights'] = identical
+        if mirrors:
+            report['matched_referee_rounds'] = len(rounds)
+            for name, treatment in arms.items():
+                report['treatments'][name + '-persistent'] = dict(treatment, persistent_audit=True)
     if args.reuse:
         report['budget'] = budget
     (root / 'study.json').write_text(json.dumps(report, indent=2, allow_nan=False), encoding='utf8')
@@ -294,6 +336,8 @@ def run(args):
                 '--audit-workers', args.workers, '--parallel', args.slots, '--iterations', args.iterations,
                 '--lr', rate, '--kl-penalty', .2, '--entropy', .003, '--length', 16, '--batch', 1024,
                 '--seed', 17, '--epochs', 2, '--resident', '--device', args.device]
+        if getattr(args, 'persistent_audit', False) and not getattr(args, 'catalogue', None):
+            opts.append('--persistent-audit')
         if args.pinned_readback:
             opts.append('--pinned-readback')
         if args.split_cohorts:
@@ -318,9 +362,13 @@ def run(args):
                 subprocess.run(list(map(str, command)), stdout=f, check=True, env=env)
             elapsed = time.monotonic()-start
             verify()
+            if getattr(args, 'persistent_audit', False):
+                saved = json.loads((output / 'args.json').read_bytes())
+                if saved.get('persistent_audit', False) is not ('--persistent-audit' in command):
+                    raise ValueError('Unexpected persistent audit setting')
             return summary(output, workload, lane, elapsed, history, args.corp_text)
 
-        if args.study or args.reuse:
+        if args.study or args.reuse or getattr(args, 'catalogue', None):
             return learning_forks(args, lane, opts, rounds, launch, verify, arm, base)
 
         # Both drivers read the same initial checkpoint. The control
@@ -410,7 +458,11 @@ def arguments(argv=None):
     p.add_argument('--pinned-readback', action='store_true', help='Test packed pinned readback on all rollouts')
     p.add_argument('--split-cohorts', action='store_true', help='split one update across two Rust processes')
     p.add_argument('--pipeline', action='store_true', help='launch both cohorts before waiting on replies')
+    p.add_argument('--persistent-audit', action='store_true', default=argparse.SUPPRESS,
+                   help='Reuse audit workers between rounds. With --catalogue, also keep fresh controls')
     comparison = p.add_mutually_exclusive_group()
+    comparison.add_argument('--catalogue', choices=tuple(RATES), default=argparse.SUPPRESS,
+                            help='Compare dense and embedding catalogue indexing for PPO only, on one lane')
     comparison.add_argument('--study', choices=tuple(RATES),
                             help='Compare ordinary PPO, zero mechanics loss and direct action attention on one lane')
     comparison.add_argument('--reuse', choices=tuple(RATES),

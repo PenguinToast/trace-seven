@@ -2291,3 +2291,51 @@ the same Scratch checkpoint with two workers and two PPO epochs.
 Choices, accepted hashes and outcomes, every model and optimizer
 tensor and all other saved checkpoint fields agreed at every update.
 Keep reuse opt-in until measured with live rollouts and updates.
+
+### E103 · Critic targets and catalogue lookup on the retained 4090
+
+**Terminal A.** Fork the earlier TypeScript Scratch branch at 131,072
+games. Add 4,096 games per arm with 0% or 15% final outcome in the
+ordinary-game critic target. Keep the actor advantages unchanged for
+the first rollout. Compare the same 144 development deals for each
+opponent and cluster paired differences by deal.
+
+| Seat and opponent | Start | 0% | 15% | Change in points, paired 95% interval |
+| --- | ---: | ---: | ---: | ---: |
+| Corp vs Medium, Guarded and Past | 238/432 | 231/432 | 236/432 | +1.2 [−4.2, +6.5] |
+| Runner vs Medium, Guarded and Past | 210/432 | 201/432 | 200/432 | −0.2 [−5.1, +4.7] |
+| Corp vs Hard | 46/144 | 40/144 | 36/144 | −2.8 [−10.7, +5.2] |
+| Runner vs Hard | 36/144 | 38/144 | 42/144 | +2.8 [−5.4, +11.0] |
+
+Keep the default. Corp gained seven wins against Past and lost two
+across the scripted opponents. Both seats ended below their starts
+across the three transfer opponents. The result gives little reason
+to scale this change alone.
+
+**Catalogue B.** Use `catalogue_probe.py` on 128 audited training
+games per lane. Replay the same ordered minibatches for one BF16
+epoch. Average two warm trials in opposite orders. Each method
+reproduced its own update exactly. Their final states differed.
+
+| Lane | Updates | Dense | Embedding | Time saved | Top choice changes on separate histories |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Scratch | 54 | 4.202 s | 2.868 s | 31.7% | Corp 0/3,615, Runner 1/8,090 |
+| Imitation | 60 | 4.279 s | 3.101 s | 27.5% | Corp 0/4,308, Runner 3/7,216 |
+
+Each model used its own recurrent state on 32 new games per lane.
+All four changes were within one percentage point of the reference
+top probability. The largest shift of any action probability was
+1.05 points. These rates cover the update alone. Measure repeated
+live rollouts and development wins before changing any locked recipe.
+
+**Catalogue C wiring check.** Ran the four-way `native_trial.py`
+comparison locally on CPU with the 245,760-game Scratch parent,
+the 49,152-game Imitation evaluation rival, compact 6, two threads
+and two Bun referees. Used the first and last registrations of each
+of two rounds from `reuse-s`. Each arm produced 1,612 voluntary
+decisions across 3,552 steps, with no disputes. Fresh and persistent
+processes agreed byte for byte on both checkpoints within each arm.
+Both indexing methods produced identical final tensors in CPU FP32
+so only one model played the two-deal development smoke panel.
+This checks scheduling and comparison logic only. BF16 on the GPU
+can produce different policies, as seen on Catalogue B.

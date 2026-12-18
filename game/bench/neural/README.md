@@ -392,6 +392,16 @@ python -B bench/neural/catalogue_probe.py .neural/native-c2/scratch --device cud
 
 Repeat on Imitation. Compare dense indexing with embedding lookup on the computed catalogue using the same rollout, initial weights, optimizer and ordered PPO batches. Each method must reproduce its own updates exactly. Score the resulting models and the anchor on a second audited set of fixed histories with a fresh seed and no identical registration in the fit set or repeated within the probe. Each network advances its own recurrent state. The comparison uses FP32 at unit temperature, with KL from reference to candidate, top-action changes inside and outside a one-point probability margin, and value drift by seat. This tests sensitivity on the same positions. Use live development matches to evaluate playing strength.
 
+For the multi-update comparison run the following from a fixed source tree. Use the ordinary release simulator. Replace `EXE`, `PARENT` and `PAST` with the release, a full teacher-free checkpoint and the reserved full development opponent. Repeat in a separate directory with `--catalogue imitation --imitation PARENT` and its own full parent. Keep the same schedules and shared control cache.
+
+```sh
+python -B bench/neural/native_trial.py .neural/catalogue-c-scratch --catalogue scratch --scratch PARENT --past PAST --exe EXE --runtime bun --persistent-audit --packed-rollout --defer-hashes --run-history --seed catalogue-c --deals catalogue-c-dev --control-cache .neural/catalogue-c-controls --workers 12 --threads 6 --iterations 4 --slots 384 --games 144 --parallel 144
+```
+
+`--catalogue` compares dense and embedding updates. Adding `--persistent-audit` also runs a mirror of each using persistent TypeScript processes. The mirror must agree on every rollout, audit and model plus optimizer checkpoint. The learning methods must agree through the first rollout and can diverge after updating. Only distinct final policies play the development panel. Read `study.json` for wall time, update time and paired comparisons. A CPU wiring check can use `--device cpu --smoke --iterations 2 --workers 2 --threads 2 --games 2 --parallel 2` with a separate seed, deal prefix, directory and cache.
+
+For standalone training `native.py --catalogue-embedding` changes catalogue indexing during PPO epochs only. Inference stays dense. Keep that flag fixed on resume because it affects gradient accumulation. Existing runs default to dense. A persistent referee can be restarted from a sealed boundary without changing the update rule.
+
 ### Two live simulators per update
 
 ```sh

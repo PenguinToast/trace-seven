@@ -43,6 +43,7 @@ class NativeResumeTest(unittest.TestCase):
         # Draw from the global Torch stream too. This makes a reseed on
         # recovery observable even though the ordinary actor is stateless
         # between games and takes its own per-seat draws.
+        self.assertEqual(networks['net']._index_mode, 'dense')
         self.seen.append((settings['seed'], torch.rand(3).tolist()))
         paths = []
         results = []
@@ -107,6 +108,48 @@ class NativeResumeTest(unittest.TestCase):
         self.assertEqual(metadata['resume']['workload_sha256'], digest(self.workload))
         self.assertFalse(list(restart.output.glob('*.partial')))
 
+    def test_catalogue_embedding_is_update_only_and_locked_on_resume(self):
+        flag = '--catalogue-embedding'
+        dense = self.args('dense', '--resumable')
+        self.simulate(dense)
+        full = self.args('embedding', '--resumable', flag)
+        real_epoch = native.epoch
+        updates = []
+
+        def update(model, *args, **kwargs):
+            self.assertEqual(model._index_mode, 'embedding')
+            updates.append(model)
+            return real_epoch(model, *args, **kwargs)
+
+        def restart(args, *options):
+            first = args.output / '0000.pt'
+            return self.args('restart', '--resume', first, '--resume-sha256', digest(first), *options)
+
+        with patch.object(native, 'epoch', side_effect=update):
+            self.simulate(full)
+            resumed = restart(full, flag)
+            self.simulate(resumed)
+        self.assertEqual(len(updates), 10)
+        self.assertTrue(all(model._index_mode == 'dense' for model in updates))
+        ordinary, changed, continued = [
+            torch.load(args.output / '0002.pt', map_location='cpu', weights_only=True)
+            for args in (dense, full, resumed)]
+        self.assert_identical(changed, continued)
+        # This tiny CPU fixture is exact. GPU accumulation order may differ.
+        for key in ('config', 'model', 'optimizer'):
+            self.assert_identical(ordinary[key], changed[key])
+        for args, state in ((dense, ordinary), (full, changed)):
+            meta = state['metadata']
+            for config in (json.loads((args.output / 'args.json').read_bytes()), meta, meta['resume']['config']):
+                if args is dense:
+                    self.assertNotIn('catalogue_embedding', config)
+                else:
+                    self.assertIs(config['catalogue_embedding'], True)
+        for mixed in (restart(dense, flag), restart(full)):
+            with self.assertRaisesRegex(ValueError, 'recipe'):
+                self.simulate(mixed)
+        self.assertEqual(len(self.seen), 8)
+
     def test_verification_precedes_deserialization_and_output(self):
         invalid = self.folder / 'wrong.pt'
         invalid.write_bytes(b'not a checkpoint')
@@ -164,7 +207,8 @@ class NativeResumeTest(unittest.TestCase):
         self.assertNotIn('resume', saved['metadata'])
 
     def test_reject_ambiguous_modes_and_missing_pin(self):
-        for options in [('--resumable', '--epochs', '0'), ('--resumable', '--audit-workers', '0'),
+        for options in [('--catalogue-embedding', '--epochs', '0'),
+                        ('--resumable', '--epochs', '0'), ('--resumable', '--audit-workers', '0'),
                         ('--resume', 'bad'), ('--resume-sha256', 'a'*64),
                         ('--resume', 'a', '--resume-sha256', 'b'*64, '--checkpoint', 'c')]:
             with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):

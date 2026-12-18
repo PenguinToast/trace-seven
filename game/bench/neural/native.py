@@ -370,6 +370,9 @@ def _train(args, audit_session):
     opt = native_optimizer(model, args.lr, attention_rate)
     if attention_rate is not None:
         treatment['action_attention_lr'] = attention_rate
+    embedding = getattr(args, 'catalogue_embedding', False)
+    if embedding:
+        treatment['catalogue_embedding'] = True
     if resume:
         boundary.restore(model, state, opt, rng)
         del state
@@ -553,10 +556,18 @@ def _train(args, audit_session):
 
         staged = phase_end()
         epochs = [staged]
-        for _ in range(args.epochs):
-            metrics = epoch(model, opt, sequences, args, rng, rl=True, resident=resident)
-            print(json.dumps(dict(ppo=metrics)), flush=True)
-            epochs.append(phase_end())
+        # Only the differentiable PPO path changes. Rollouts, referee retries
+        # and saved inference models must keep the dense catalogue lookup.
+        if embedding:
+            model.configure_indexing('embedding')
+        try:
+            for _ in range(args.epochs):
+                metrics = epoch(model, opt, sequences, args, rng, rl=True, resident=resident)
+                print(json.dumps(dict(ppo=metrics)), flush=True)
+                epochs.append(phase_end())
+        finally:
+            if embedding:
+                model.configure_indexing('dense')
         del resident
         if args.epochs:
             extra = {}
@@ -641,6 +652,10 @@ def arguments(argv=None):
     p.add_argument('--action-attention-lr', type=float,
                    help='Enable direct action attention and use this learning rate on its parameters')
     p.add_argument('--resident', action='store_true', help='stage the frozen PPO rollout once per update')
+    # Missing means dense in old Boundary recipes. A true value is pinned
+    # because embedding backward can accumulate gradients in another order.
+    p.add_argument('--catalogue-embedding', action='store_true', default=argparse.SUPPRESS,
+                   help='Use F.embedding for the computed card catalogue during PPO updates only')
     p.add_argument('--pack-readout', action='store_true',
                    help='run the final policy feed-forward layers on legal moves only (requires --resident)')
     p.add_argument('--entropy', type=float, default=.005)
@@ -655,6 +670,8 @@ def arguments(argv=None):
         p.error('Resume restores weights. Omit --checkpoint and --transfer')
     if (hasattr(opt, 'resume') or hasattr(opt, 'resumable')) and (not opt.audit_workers or not opt.epochs):
         p.error('Resumable training requires --audit-workers and positive --epochs')
+    if getattr(opt, 'catalogue_embedding', False) and opt.epochs <= 0:
+        p.error('--catalogue-embedding requires positive --epochs')
     if opt.pack_readout and not opt.resident:
         p.error('--pack-readout requires --resident')
     if not math.isfinite(opt.lr) or opt.lr <= 0:
