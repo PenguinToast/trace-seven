@@ -52,6 +52,8 @@ def receipts(attempt, controller):
             for device, name in re.findall(r'device (\d+) (\S+)', line):
                 if name in slots:
                     require(str(slots[name]) == device, 'Wrong Recent device slot')
+                    if name.endswith('-recent'):
+                        require(name.removesuffix('recent') + 'base' in seen, 'Missing prior base launch')
                     seen.add(name)
             name = fields[0]
             if name not in slots:
@@ -65,10 +67,14 @@ def receipts(attempt, controller):
                     and re.fullmatch('[a-f0-9]{64}', sha) and math.isfinite(float(timestamp))
                     and (not prior or (not prior['terminal'] and int(step) > prior['step']
                                        and int(blocks) >= prior['blocks'])), 'Invalid Recent snapshot sequence')
-            if name.endswith('-recent'):
-                require(found.get(name.removesuffix('recent') + 'base', {}).get('terminal'),
-                        'Missing prior terminal base')
             found[name] = dict(terminal=terminal, step=int(step), blocks=int(blocks), sha256=sha)
+    # A lane starts its next job after the base snapshot freezes. Independent
+    # uploads can finish in either order. Require the base terminal receipt
+    # before using its fork, even if the fork uploaded first.
+    for name in found:
+        if name.endswith('-recent'):
+            require(found.get(name.removesuffix('recent') + 'base', {}).get('terminal'),
+                    'Missing terminal base receipt')
     require(found, 'No backed up or completed Recent blocks in this attempt')
     return found
 

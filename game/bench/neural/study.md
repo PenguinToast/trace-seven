@@ -10151,3 +10151,45 @@ Replace the executable in E287's replay commands with
 It matched the same 26 completions, the four earlier Focus branches,
 eight World Tree prefixes and the E283 set of 1,296 archived games.
 Existing jobs keep their locked binaries.
+
+### E292 · First 4,096 games of the longer memory controls
+
+The second verified E253 snapshots cover three 2,048-game blocks
+per seed. The most recent completed development panel in each is
+at 249,856. Use `recent_replicates.py` to verify the first 1,024
+games against the pinned schedule. An independently uploading fork
+can finish its backup ahead of its base. Check launch order and
+require the terminal base receipt in the same trusted attempt
+before interpreting a fork. The upload order alone cannot establish
+training order. Rechecked both completed E222 pairs.
+
+For these interim results run `first_panel_e292.py` stored with
+the E253 attempt from `game/`. It uses the frozen structure protocol
+and verifies the first two blocks through the panel launch, their
+rollout hashes, checkpoint files, controls, all 144 paired openings
+and both panel reports. It ignores the third block for timing and
+strength. Each seed uses fresh development deals. The full v2
+baseline uses the ordinary GRU. The additional history is still
+pending. This is a comparison against each run's parent.
+
+| Seat and field | E parent → 4,096 | F parent → 4,096 | Combined 4,096 | Matched Hard control |
+| --- | ---: | ---: | ---: | ---: |
+| Corp vs Hard | 54 → 57 | 59 → 56 | 113/288 | 164/288 |
+| Runner vs Hard | 46 → 44 | 42 → 57 | 101/288 | 124/288 |
+| Corp vs Medium and Guarded | 205 → 206 | 193 → 200 | 406/576 | 464/576 |
+| Runner vs Medium and Guarded | 139 → 163 | 165 → 166 | 329/576 | 392/576 |
+| Corp vs Past | 95 → 93 | 94 → 82 | 175/288 | 214/288 |
+| Runner vs Past | 92 → 88 | 94 → 98 | 186/288 | 185/288 |
+
+Runner gained 24/288 against Medium and Guarded on E, with paired
+95% interval [+1.71, +14.95] points, and 1/288 on F [−5.80, +6.49].
+Against Hard the same seat lost 2/144 on E [−10.02, +7.25] and
+gained 15/144 on F [+2.29, +18.55]. These are unadjusted intervals
+conditional on one seed at an interim look. The larger gains
+appeared on different opponents. Avoid choosing a model on them.
+
+The two training envelopes took 319.93 s and 316.57 s excluding
+panels. The first panel alone took 120.54 s and 123.43 s up to
+the first training launch. Keep these TypeScript full-profile rates
+separate from the audited native compact throughput series.
+Wait for matched treatments at equal games and compare training cost.

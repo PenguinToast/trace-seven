@@ -39,6 +39,19 @@ class RecentEvidenceTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 recent.receipts(self.attempt, self.log)
 
+    def test_out_of_order_upload_requires_prior_launch_and_verified_base(self):
+        self.log.write_text(self.plan + self.backup + self.fork + self.base)
+        found = recent.receipts(self.attempt, self.log)
+        self.assertTrue(found['recent-a-scratch-base']['terminal'])
+        self.assertFalse(found['recent-a-scratch-recent']['terminal'])
+        self.log.write_text(self.plan + self.backup + self.fork)
+        with self.assertRaisesRegex(ValueError, 'Missing terminal base receipt'):
+            recent.receipts(self.attempt, self.log)
+        earlier = self.plan.split('device 0')[0] + self.fork + 'device 0 recent-a-scratch-base 5\n'
+        self.log.write_text(earlier + self.base)
+        with self.assertRaisesRegex(ValueError, 'Missing prior base launch'):
+            recent.receipts(self.attempt, self.log)
+
     def test_replication_receipts_cannot_be_reused_from_the_original_launch(self):
         attempt = self.attempt.parent.parent / recent.QUEUES[1] / self.attempt.name
         original = recent.study_for(self.attempt)
