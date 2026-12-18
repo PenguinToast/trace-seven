@@ -17,7 +17,7 @@ pub(super) enum Choice {
 }
 
 pub(crate) fn supports(name: &str, row: u8) -> bool {
-    Instruction::printed(name, row).is_some()
+    Instruction::printed(name, row).is_some() || row::Packet::printed(name, row).is_some()
 }
 
 pub(crate) fn start(g: &mut Game, id: CardId, row: u8, resume: Phase) -> Result<(), &'static str> {
@@ -25,6 +25,25 @@ pub(crate) fn start(g: &mut Game, id: CardId, row: u8, resume: Phase) -> Result<
         .as_mut()
         .ok_or("Missing standalone run")?
         .fired_subroutine = true;
+    if let Some(packet) = row::Packet::printed(&card(id).id, row) {
+        // A tag has its own reaction queue. Damage carries the return
+        // window through prevention, heap reactions and lethal packets.
+        let tag = matches!(packet, row::Packet::Tags(_));
+        if packet.fire(g, crate::encounter::Resume::Detached(resume))? {
+            if tag
+                && g.run
+                    .as_mut()
+                    .unwrap()
+                    .detached_tag
+                    .replace(resume)
+                    .is_some()
+            {
+                return Err("Overlapping detached tag windows");
+            }
+            return Ok(());
+        }
+        return finish(g, resume);
+    }
     let choice = match Instruction::printed(&card(id).id, row)
         .ok_or("Unsupported standalone ice subroutine")?
     {
@@ -46,7 +65,7 @@ pub(crate) fn start(g: &mut Game, id: CardId, row: u8, resume: Phase) -> Result<
     Ok(())
 }
 
-fn finish(g: &mut Game, resume: Phase) -> Result<(), &'static str> {
+pub(crate) fn finish(g: &mut Game, resume: Phase) -> Result<(), &'static str> {
     g.side = Side::Runner;
     match resume {
         Phase::EncounterIce => crate::encounter::after_removal(g),

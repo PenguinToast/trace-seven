@@ -259,6 +259,9 @@ pub fn focus(g: &Game) -> Value {
     if crate::reactions::ordering(g) {
         return Value::Null;
     }
+    if let Some((agenda, _)) = g.run.as_ref().and_then(|r| r.trend) {
+        return json!({"id": card(agenda).id, "advancement": crate::servers::requirement(g, agenda)});
+    }
     let e = current(g);
     match &e.pending {
         Pending::Printed(printed::Prompt::Psi(bid @ psi::Bid::Funding(..))) => return bid.focus(g),
@@ -685,6 +688,9 @@ fn subtype(id: CardId, name: &str) -> bool {
 
 pub fn options(g: &Game, out: &mut Vec<Action>) {
     if g.phase == Phase::EncounterChoice {
+        if g.run.as_ref().unwrap().trend.is_some() {
+            return crate::run::yes_no(out);
+        }
         if let Pending::Printed(p) = current(g).pending {
             return p.options(g, out);
         }
@@ -2061,7 +2067,7 @@ fn protected_ice(g: &Game) -> bool {
 
 fn trash_encountered(g: &mut Game, resume: Resume) -> Result<(), &'static str> {
     let site = current(g).site;
-    let hostile = crate::run::installed_trash(g)?;
+    let (hostile, trend) = crate::run::installed_trash(g)?;
     if let Some(Outer::Priority(mut outer)) = current_mut(g).outer.take() {
         // The run's position belongs to Konjin, not to the ice it
         // selected. Only an inner removal on the same route shortens it.
@@ -2090,7 +2096,17 @@ fn trash_encountered(g: &mut Game, resume: Resume) -> Result<(), &'static str> {
     crate::servers::roots::trash_installed(g, site);
     g.rig.trashed = true;
     crate::identity::runner_trash(g)?;
-    if hostile {
+    if let Some(agenda) = trend {
+        use crate::run::AfterTrend;
+        let after = match resume {
+            Resume::EncounterPriority => AfterTrend::EncounterPriority,
+            Resume::Chisel => AfterTrend::AfterRemoval,
+            _ => return Err("Unsupported ice trash continuation"),
+        };
+        g.run.as_mut().unwrap().trend = Some((agenda, after));
+        g.phase = Phase::EncounterChoice;
+        g.side = Side::Runner;
+    } else if hostile {
         reactions::meat(g, 2, resume)?;
     }
     Ok(())
@@ -2185,6 +2201,9 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
 }
 
 fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if g.run.as_ref().unwrap().trend.is_some() {
+        return crate::run::answer_trend(g, a);
+    }
     if matches!(current(g).pending, Pending::Bypass(_)) {
         return bypass::choose(g, a);
     }
@@ -3925,6 +3944,58 @@ mod tests {
     }
 
     #[test]
+    fn trendsetting_waits_for_the_ice_trash_then_returns_to_its_caller() {
+        for crew in [true, false] {
+            let mut g = if crew {
+                equipped("whitespace", &["arruaceiras_crew"])
+            } else {
+                let mut g = before_run("whitespace", &["chisel"]);
+                select(&mut g, |a| a.kind == "play");
+                select(&mut g, |a| a.site == Some(("hq", true, 0)));
+                pass(&mut g);
+                pass(&mut g);
+                g
+            };
+            g.scored[0].push(id("aggressive_trendsetting").unwrap());
+            for answer in [Some(true), Some(false), None] {
+                let mut branch = g.clone();
+                branch.clicks[1] = 1 + u8::from(answer.is_some());
+                let mut branch = begin(branch);
+                if crew {
+                    select(&mut branch, |a| a.ability_mode == Some("trash"));
+                }
+                assert!(branch.run.as_ref().unwrap().encounter.is_none());
+                assert_eq!(branch.discard[0], [id("whitespace").unwrap()]);
+                if answer.is_some() {
+                    assert_eq!(
+                        (branch.phase, branch.side),
+                        (Phase::EncounterChoice, Side::Runner)
+                    );
+                    assert_eq!(
+                        focus(&branch),
+                        json!({"id":"aggressive_trendsetting","advancement":3})
+                    );
+                    assert_eq!(
+                        menu(&branch).iter().map(|a| a.answer).collect::<Vec<_>>(),
+                        [Some(true), Some(false)]
+                    );
+                    assert_eq!(branch.delayed.next_clicks, 0);
+                    select(&mut branch, |a| a.answer == answer);
+                }
+                assert_eq!(branch.delayed.next_clicks, i8::from(answer != Some(true)));
+                assert_eq!(branch.clicks[1], u8::from(answer == Some(false)));
+                if crew {
+                    assert_eq!(branch.phase, Phase::EncounterIce);
+                    pass(&mut branch);
+                    pass(&mut branch);
+                }
+                assert_eq!(branch.phase, Phase::Movement);
+                assert_eq!(branch.run.as_ref().unwrap().passed_ice, 0);
+            }
+        }
+    }
+
+    #[test]
     fn crew_hostile_damage_restores_priority_only_after_all_receipts() {
         let mut g = equipped("whitespace", &["arruaceiras_crew"]);
         let mut asset = g.servers.sites[0].ice[0].clone();
@@ -5285,6 +5356,55 @@ mod tests {
         assert_eq!(g.run.as_ref().unwrap().passed_ice, 0);
         let end = open("kessleroid", 0, &[]);
         assert!(end.run.is_none());
+    }
+
+    #[test]
+    fn detached_packets_resume_the_correct_run_window_after_ob_or_reality() {
+        let mut g = equipped("tithe", &["airbladex_jsrf_ed"]);
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        let mut grid = g.servers.sites[0].ice[0].clone();
+        grid.instance = 2;
+        grid.id = id("zato_city_grid").unwrap();
+        g.servers.sites[0].root.push(grid);
+        g.deal.runner.hand = vec![id("sure_gamble").unwrap()];
+        let mut g = begin(g);
+        select(&mut g, |a| a.contribution == Some(0));
+        // Decline Airblade's encounter ability before paying Zato's cost.
+        select(&mut g, |a| a.answer == Some(false));
+        select(&mut g, |a| a.answer == Some(true));
+        assert!(g.identity.ob.is_some());
+        assert!(g.run.as_ref().unwrap().encounter.is_none());
+        select(&mut g, |a| a.answer == Some(false));
+        assert_eq!(g.phase, Phase::Damage);
+        for prevent in [0, 1] {
+            let mut branch = g.clone();
+            select(&mut branch, |a| a.contribution == Some(prevent));
+            assert_eq!(branch.deal.runner.hand.len(), prevent as usize);
+            assert_eq!((branch.phase, branch.side), (Phase::Movement, Side::Runner));
+            assert!(branch.run.as_ref().unwrap().fired_subroutine);
+        }
+
+        let mut g = equipped("palisade", &[]);
+        g.identities[0] = id("nbn_reality_plus").unwrap();
+        let mut grid = g.servers.sites[0].ice.pop().unwrap();
+        grid.id = id("nanisivik_grid").unwrap();
+        g.servers.sites[0].root.push(grid);
+        g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+        g.archive(id("pharos").unwrap(), false);
+        let mut g = begin(g);
+        for _ in 0..3 {
+            pass(&mut g);
+        }
+        select(&mut g, |a| a.archives == Some(0));
+        select(&mut g, |a| a.contribution == Some(0));
+        assert_eq!((g.phase, g.tags), (Phase::Identity, 1));
+        assert_eq!(
+            crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            "approach-server"
+        );
+        g.apply(menu(&g)[0]).unwrap();
+        let run = g.run.as_ref().unwrap();
+        assert!(run.successful && run.fired_subroutine && run.detached_tag.is_none());
     }
 
     #[test]

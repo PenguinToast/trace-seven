@@ -109,6 +109,9 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
     if run.ended {
         return "run-end";
     }
+    if let Some(phase) = run.detached_tag {
+        return phase.name();
+    }
     if let Some(phase) = crate::reactions::swap_phase(g) {
         return phase.name();
     }

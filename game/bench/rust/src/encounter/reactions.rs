@@ -20,6 +20,7 @@ pub(crate) enum Resume {
     Operation,
     CompleteImage(CardId),
     Fired,
+    Detached(Phase),
     EncounterPriority,
     StickAndPoke {
         detached: bool,
@@ -99,7 +100,7 @@ impl Reaction {
             | Resume::Karuna
             | Resume::Abaasy => "encounter-ice",
             Resume::IceRez(Phase::Agenda) => "breach",
-            Resume::IceRez(phase) => phase.name(),
+            Resume::IceRez(phase) | Resume::Detached(phase) => phase.name(),
             Resume::Methuselah(_) | Resume::RunStart => "initiation",
             Resume::SacrificeZone | Resume::Argus => "success",
             Resume::Access
@@ -166,6 +167,7 @@ impl Reaction {
                 g.phase = Phase::Effect;
             }
             Resume::StickAndPoke { detached } => return super::row::draw_after_damage(g, detached),
+            Resume::Detached(phase) => return crate::servers::roots::detached::finish(g, phase),
             Resume::Fired | Resume::ThenTag(_) => {
                 g.phase = Phase::EncounterIce;
                 if let Resume::ThenTag(n) = self.resume
@@ -465,6 +467,7 @@ pub(super) fn suffer(
                 Resume::EncounterPriority | Resume::Chisel => {
                     r.lost_in_window = Some("encounter-ice");
                 }
+                Resume::Detached(phase) => r.lost_in_window = Some(phase.name()),
                 _ => {}
             }
         }

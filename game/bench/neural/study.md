@@ -2603,3 +2603,29 @@ original worker as control. On the smaller two-round CPU smoke workload
 the four invocations agreed on all 3,552 steps, 1,612 voluntary decisions
 and both saved updates per invocation. The tiny CPU batch ran concurrently
 with replay work. Its elapsed time cannot establish GPU savings.
+
+**Adapt A replay and cost.** We independently refereed all 3,456
+accepted games on the operator with `trial_replay.py` (job `adapt-a`,
+archive SHA-256 `1cbd44fca35cde8265d9de4f53fed7160f773920e6054185db01107123c8342c`).
+This adds 2,702,091 steps and 1,391,963 policy inputs to the E106
+regression set. Of those inputs, 1,226,912 required choosing among
+multiple options. Five of the seven replacements already replayed
+directly on the first E106 build. The [follow-up](../rust/README.md#e106-follow-up--interrupted-ice-and-standalone-subroutines)
+addresses the last two, including a silent strength discrepancy.
+
+The final E106 follow-up matched 50,544 accepted games, 42,676,035
+steps and 22,281,174 policy inputs. Windows replayed 29,376 games
+(`3d8eac9ab3f959c1e90261cd6d20bbb3dc00076818ec6ffd28ac88d39f00de44`).
+Linux under WSL replayed 21,168 including Adapt A
+(`ace1862fb7947d532e5ecc4ea8e212d5bafa6a220a58a65973a3874560f97e5c`).
+These are development regressions. The binaries frozen into existing
+queue packages remain unchanged. A separate 1,024-game random sample
+exposed one explicit stop before the final repair. Repeating those
+seeds after the fix matched all 677,012 menus and observation tensors.
+
+Repeat E105's twelve paired rounds on the same machine, with a warmup
+per binary and alternating order. Across the same 5,184 games, E105
+took 22.070 s (103,036 inputs/s) and the follow-up took 22.112 s
+(102,841 inputs/s). Throughput changed by −0.19% overall and −0.14%
+at the median pair. This measures fixed-action CPU replay. The next
+test for savings is fresh audited games per hour including any recovery.

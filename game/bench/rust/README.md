@@ -1517,3 +1517,40 @@ Three more regressions came from the paired Audit E106 workload.
   Even trashing that source leaves the pending search intact. All four
   first choices matched through step 567, including three alternate
   prefixes cut off intentionally after the search began.
+
+### E106 follow-up · Interrupted ice and standalone subroutines
+
+Recheck Adapt A with the same trial verifier using job `adapt-a` and
+the completed archive digest. Two of its seven recovered games still
+failed on the first E106 release.
+
+* Round 4, deal 255, step 950. An installed-trash trigger had to finish
+  after the ice was gone. Aggressive Trendsetting now retains the
+  continuation for access, paid priority or automatic removal while the
+  Runner chooses whether to spend a click. A second copy or a conflicting
+  simultaneous trash listener still requires recovery.
+* Round 7, deal 384, step 383. Replacing a program during an encounter
+  left Ansel at strength three instead of four. Both the replacement
+  and mandatory memory paths now remove every departing program's
+  contribution once, before changing any slots. The separate ice-removal
+  path continues to use its original server coordinates.
+
+Zato and Nanisivik can now fire the same fixed damage and tag instructions
+as an installed encounter. Preserve the original run window across
+prevention, damage reactions, a flatline or an interrupted tag. Fire the
+subroutine listeners once the instruction finishes. This also applies
+when the source ice left play before the instruction began.
+
+```sh
+bun --preload ./bench/rust/listener_preload.ts bench/rust/oracle.ts --mode random --pool standard --seed e106-extra-fresh-standard --games 1 --start 482 --corp-text --listeners | EXE verify -
+```
+
+This 886-step game fires Tithe through Zato after an Ob search. The
+original stop was at step 765. The companion tests cover prevention,
+both Trendsetting choices and Nanisivik with Reality Plus.
+
+Run 512 games for each of `standard` and `varied`, seed
+`e106-extra-fresh-POOL` with POOL replaced by the selected pool.
+Use the same flags as above without `--start`. After the repair,
+both sets completed with zero mismatches or stops. The combined
+checks covered 678,036 states and 13,666 listener windows.

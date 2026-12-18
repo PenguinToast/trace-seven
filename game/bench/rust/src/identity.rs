@@ -333,6 +333,9 @@ pub(crate) fn ask_reality(g: &mut Game) {
 }
 
 pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
+    if let Some(phase) = g.run.as_mut().and_then(|r| r.detached_tag.take()) {
+        return crate::servers::roots::detached::finish(g, phase);
+    }
     if std::mem::take(&mut g.effect.sync_tag) {
         g.phase = Phase::Initiation;
         g.side = Side::Runner;

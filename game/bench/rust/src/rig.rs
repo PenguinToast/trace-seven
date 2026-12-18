@@ -1210,6 +1210,10 @@ fn trash_programs(g: &mut Game, selected: &mut Vec<usize>) {
         k += 1;
     }
     for &i in selected.iter() {
+        // A replacement during an encounter and mandatory memory cleanup
+        // both remove the entire set, including hosted descendants. Account
+        // for each strength modifier once, before slots are renumbered.
+        remove_modifier(g, i);
         if let Some(id) = g.rig.pieces[i].cupellation.take() {
             g.archive(id, true);
         }
@@ -2621,9 +2625,9 @@ pub(crate) fn trash_source(g: &mut Game, i: usize) {
     remove_source(g, i);
 }
 
-pub(crate) fn remove_modifier(g: &mut Game, i: usize) {
-    // An ice subroutine can trash a program modifying that same
-    // encounter. Its cached strength must reflect the new attachments.
+fn remove_modifier(g: &mut Game, i: usize) {
+    // When ice itself leaves, outer_install handles its old coordinates.
+    // Here the program is leaving and the host is staying put.
     if let Some(e) = g.run.as_mut().and_then(|r| r.encounter.as_mut()) {
         e.bonus -= hosts::contribution(&g.rig.pieces[i], e.site);
     }

@@ -243,10 +243,8 @@ pub(crate) fn return_from_ice(g: &mut Game, i: usize) -> Result<(), &'static str
         if p.host == Some(e.site) && card(p.id).id == "hush" && card(e.ice).id != "f2p" {
             return Err("Unsupported restoring encounter text during F2P return");
         }
-        // Undo only the modifier cached on entry. Botulus counters do not
-        // affect strength, and Monkeywrench can be on a different layer.
-        e.bonus -= contribution(p, e.site);
     }
+    super::remove_modifier(g, i);
     let id = super::remove_source(g, i);
     if card(id).id == "nanuq" {
         g.servers.removed.push(id);
@@ -419,6 +417,28 @@ mod tests {
         assert_eq!(state(&g), (3, 2));
         crate::rig::remove_source(&mut g, 0);
         assert_eq!(state(&g), (5, 2));
+    }
+
+    #[test]
+    fn program_replacement_restores_only_departing_ice_modifiers() {
+        let mut g = crate::menu::test_game(Side::Runner, &[], 4, 20);
+        g.servers.sites[0]
+            .ice
+            .extend([ice("tithe", 1), ice("ansel_1_0", 2)]);
+        pick(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        pass(&mut g, 4);
+        let strength = |g: &Game| {
+            crate::encounter::strength(g.run.as_ref().unwrap().encounter.as_ref().unwrap())
+        };
+        let base = strength(&g);
+        for (name, index) in [("monkeywrench", 0), ("botulus", 0), ("monkeywrench", 1)] {
+            crate::rig::place(&mut g, id(name).unwrap(), 0, Some(("hq", true, index))).unwrap();
+        }
+        assert_eq!(strength(&g), base - 3);
+        crate::rig::trash_programs(&mut g, &mut vec![2, 1]);
+        assert_eq!(strength(&g), base - 1);
+        crate::rig::trash_programs(&mut g, &mut vec![0]);
+        assert_eq!(strength(&g), base);
     }
 
     #[test]

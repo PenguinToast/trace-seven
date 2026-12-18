@@ -244,6 +244,17 @@ benchmarks, including Duet A and Heads A, retry a whole job after a loss.
 Compare elapsed times only within uninterrupted runs on the same hardware.
 Nsight counters from a local Windows installation are outside this queue.
 
+### Submit B timing
+
+Package [the paired submission benchmark](README.md#queuing-audited-ppo-minibatches)
+as two independent short jobs. Include the identical single-round
+`workload.json` below the source directory, the full parent for that
+lane, the simulator and the regular native trial sources. Each job's
+only output directory holds four replicas and their logs. The controller
+archives the completed job. Repeat the entire lane after an interruption
+to preserve the order comparison. These replicas are disposable timing
+trials and never replace either lane's training checkpoint.
+
 ### Catalogue C recovery
 
 The queue selects `queue_catalogue.py` for `native_trial.py --catalogue`.

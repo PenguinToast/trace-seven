@@ -102,7 +102,9 @@ impl Offer {
                             AfterTrash::Fired
                         }
                     }
-                    row::Position::Base(n) if row::Prompt::printed(name, n).is_some() => {
+                    row::Position::Base(n)
+                        if crate::servers::roots::detached::supports(name, n) =>
+                    {
                         AfterTrash::Detached(e.ice, n)
                     }
                     row::Position::Base(n) => AfterTrash::Zato(

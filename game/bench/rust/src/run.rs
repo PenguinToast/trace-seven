@@ -13,6 +13,15 @@ pub(crate) struct RetainedGrid {
     pub archive: Option<usize>,
 }
 
+/// A trashed ice no longer owns an Encounter, so keep its continuation
+/// with the run until the Runner answers the scored agenda.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum AfterTrend {
+    Access { draw: bool },
+    EncounterPriority,
+    AfterRemoval,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Run {
     pub server: &'static str,
@@ -129,8 +138,7 @@ pub struct Run {
     pub(crate) accessed_hq: Vec<(usize, CardId)>,
     stolen: bool,
     pub(crate) stolen_focus: Option<CardId>,
-    /// Scored agenda and deferred Gourmand draw during an access trash.
-    pub(crate) trend: Option<(CardId, bool)>,
+    pub(crate) trend: Option<(CardId, AfterTrend)>,
     // CR 7.4.6a. The Runner chooses without seeing the new root card.
     pub(crate) include_root: bool,
     // A retained Tranquility in that same root waits for the answer.
@@ -158,6 +166,7 @@ pub struct Run {
     pub(crate) adrian: Option<bool>,
     amaze: Option<CardId>,
     pub(crate) ending_tags: bool,
+    pub(crate) detached_tag: Option<Phase>,
 }
 
 impl Run {
@@ -1604,7 +1613,7 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
             if let Some(agenda) = trend {
                 let r = g.run.as_mut().unwrap();
                 r.stolen_focus = Some(id);
-                r.trend = Some((agenda, gourmand));
+                r.trend = Some((agenda, AfterTrend::Access { draw: gourmand }));
                 g.phase = Phase::AccessChoice;
                 g.side = Side::Runner;
                 return Ok(());
@@ -1661,12 +1670,43 @@ fn installed_listeners(
     Ok((listeners, trend))
 }
 
-pub(crate) fn installed_trash(g: &mut Game) -> Result<bool, &'static str> {
+pub(crate) fn installed_trash(g: &mut Game) -> Result<(bool, Option<CardId>), &'static str> {
     let (listeners, trend) = installed_listeners(g, None)?;
-    if trend.is_some() {
-        return Err("Unsupported Aggressive Trendsetting prompt during encounter");
+    Ok((listeners.encounter_damage()?, trend))
+}
+
+pub(crate) fn yes_no(out: &mut Vec<Action>) {
+    out.extend([true, false].map(|answer| Action {
+        kind: "choice",
+        answer: Some(answer),
+        ..Action::default()
+    }));
+}
+
+pub(crate) fn answer_trend(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if g.side != Side::Runner || a.kind != "choice" {
+        return Err("Invalid Aggressive Trendsetting choice");
     }
-    listeners.encounter_damage()
+    let deny = a.answer.ok_or("Missing Aggressive Trendsetting answer")?;
+    let r = g.run.as_mut().ok_or("Missing trash run")?;
+    let (_, after) = r.trend.take().ok_or("Missing trash continuation")?;
+    if deny {
+        g.clicks[1] = g.clicks[1].checked_sub(1).ok_or("Missing Runner click")?;
+    } else {
+        g.delayed.next_clicks += 1;
+    }
+    match after {
+        AfterTrend::Access { draw } => {
+            let id = r.stolen_focus.take().ok_or("Missing trashed access")?;
+            g.phase = Phase::Access;
+            if draw {
+                g.deal.draw(false, 1)?;
+            }
+            after_trash(g, id)
+        }
+        AfterTrend::EncounterPriority => crate::encounter::priority(g),
+        AfterTrend::AfterRemoval => crate::encounter::after_removal(g),
+    }
 }
 
 pub(crate) fn plaza_tag(

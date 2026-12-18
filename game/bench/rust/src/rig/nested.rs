@@ -799,7 +799,6 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     {
                         return Err("Unsupported restoring encounter text during memory trash");
                     }
-                    remove_modifier(g, i);
                 }
             }
             let own = g.rig.trashed_own;

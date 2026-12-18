@@ -245,23 +245,8 @@ pub(crate) fn replace_vaporframe(g: &mut Game, a: Action) -> Result<(), &'static
 
 pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let r = g.run.as_ref().unwrap();
-    if let Some((_, draw)) = r.trend {
-        if g.side != Side::Runner || a.kind != "choice" {
-            return Err("Invalid Aggressive Trendsetting choice");
-        }
-        if a.answer.ok_or("Missing Aggressive Trendsetting answer")? {
-            g.clicks[1] = g.clicks[1].checked_sub(1).ok_or("Missing Runner click")?;
-        } else {
-            g.delayed.next_clicks += 1;
-        }
-        let r = g.run.as_mut().unwrap();
-        r.trend = None;
-        let id = r.stolen_focus.take().ok_or("Missing trashed access")?;
-        g.phase = Phase::Access;
-        if draw {
-            g.deal.draw(false, 1)?;
-        }
-        return super::after_trash(g, id);
+    if r.trend.is_some() {
+        return super::answer_trend(g, a);
     }
     if r.include_root {
         let server = r.access_server();
@@ -448,12 +433,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
 pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
     let r = g.run.as_ref().unwrap();
     if r.include_root || r.trend.is_some() {
-        out.extend([true, false].map(|answer| Action {
-            kind: "choice",
-            answer: Some(answer),
-            ..Action::default()
-        }));
-        return;
+        return super::yes_no(out);
     }
     let name = r.focused(g).map(|id| card(id).id.as_str());
     if name == Some("ganked") {
@@ -1715,7 +1695,7 @@ mod tests {
             assert!(g.run.is_none());
             assert_eq!(g.clicks[1], u8::from(deny == Some(false)));
             assert_eq!(g.delayed.next_clicks, i8::from(deny != Some(true)));
-            assert!(!crate::run::installed_trash(&mut g).unwrap());
+            assert_eq!(crate::run::installed_trash(&mut g).unwrap(), (false, None));
             assert_eq!(g.delayed.next_clicks, i8::from(deny != Some(true)));
         }
     }
