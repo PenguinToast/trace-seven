@@ -35,7 +35,8 @@ def transfer(source, path, base, profile, teacher_free):
     """Make an evaluation copy. Never carry optimizer slots across schemas."""
     model, original = load(source, base, 'cpu')
     if (original['metadata'].get('teacher_free') is not teacher_free
-            or original['config'].get('route_features') or profile not in set(ARMS.values()) - {None}):
+            or original['config'].get('route_features') or original['config'].get('relation_attention')
+            or profile not in set(ARMS.values()) - {None}):
         raise ValueError('Expected ordinary full v2 weights from the requested training lane')
     new = dict(base, profile=profile)
     data = {k: original[k] for k in ('step', 'catalog_hash', 'config', 'model')}

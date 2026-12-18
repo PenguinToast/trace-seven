@@ -309,10 +309,13 @@ class ForkTest(unittest.TestCase):
                 config = dict(control['config'], depth=5)
                 if depth['layout'] == 'two-read':
                     config['depth_layout'] = 'two-read'
+            relation = setting.get('relation_fork')
+            if relation:
+                config = dict(control['config'], relation_attention=relation['mode'])
             memory = setting.get('memory_credit')
             if memory:
                 config = dict(control['config'])
-            metadata = dict(teacher_free=True, **(setting if plan or depth or memory else {}))
+            metadata = dict(teacher_free=True, **(setting if plan or depth or memory or relation else {}))
             fixed = dict(control, **setting)
             steps = [dict(s, **setting) for s in list(schedule(32, 8, lane='scratch', at=16))[2:]]
             write(root / 'experiment.json', dict(fixed=fixed, steps=steps))
@@ -381,6 +384,26 @@ class ForkTest(unittest.TestCase):
         record = cp.with_suffix('.json')
         write(record, dict(read(record), sha256=digest(cp)))
         with self.assertRaisesRegex(ValueError, 'memory credit checkpoint'):
+            compare(*roots)
+
+    def test_relation_pairs_reject_changed_rollout_and_wrong_checkpoint_mode(self):
+        plan = dict(at=16, parent=self.anchor['models']['scratch'], seed=17, mode='server')
+        arms = [dict(relation_fork=plan), dict(relation_fork=dict(plan, mode='breaker'))]
+        for i, pair in enumerate(([{}, arms[0]], [{}, arms[1]], arms)):
+            roots = self.architecture_pair(pair, prefix=f'relation-{i}')
+            data = compare(*roots)['lanes']['scratch']
+            self.assertEqual((data['treatment'], data['same_initial_rollout']), ('relation_fork', True))
+        log = roots[1] / 'scratch-000024.log'
+        raw = log.read_text()
+        log.write_text(raw.replace('a'*64, 'e'*64))
+        with self.assertRaisesRegex(ValueError, 'Initial rollout'):
+            compare(*roots)
+        log.write_text(raw)
+        cp = log.with_suffix('.pt')
+        cp.write_bytes((roots[0] / cp.name).read_bytes())
+        record = cp.with_suffix('.json')
+        write(record, dict(read(record), sha256=digest(cp)))
+        with self.assertRaisesRegex(ValueError, 'relation checkpoint'):
             compare(*roots)
 
     def test_depth_pairs_bind_the_seed_layout_opponent_and_pre_update_rollout(self):

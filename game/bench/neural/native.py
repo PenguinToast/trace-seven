@@ -285,6 +285,8 @@ def initialize(args, spec, device):
     ancestry = state['metadata'].get('teacher_free')
     if type(ancestry) is not bool:
         raise ValueError('Unknown policy ancestry')
+    if state['config'].get('relation_attention'):
+        raise ValueError('Relation attention requires the full v2 observation profile')
     if state['config'].get('route_features'):
         raise ValueError('Visible ICE features currently require the full observation profile')
     model.spec = spec

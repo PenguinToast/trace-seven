@@ -51,11 +51,11 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
              scratch_ice=0., imitation_ice=0., scratch_pump_gae=False, imitation_pump_gae=False,
              scratch_main_credit=None, imitation_main_credit=None, *, at=0, archive_lag=0, runner_barrier=0.,
              past_corp_temperature=1., terminal_mix=None, critic_share=1., separate_value_context=False,
-             latent_fork=None, depth_fork=None, memory_credit=None):
+             latent_fork=None, depth_fork=None, relation_fork=None, memory_credit=None):
     """Freeze the curriculum and opponent before observing any game results."""
     if total % block:
         raise ValueError('Use complete training blocks')
-    forks = dict(latent_fork=latent_fork, depth_fork=depth_fork)
+    forks = dict(latent_fork=latent_fork, depth_fork=depth_fork, relation_fork=relation_fork)
     fork_key, plan = expansion({k: v for k, v in forks.items() if v is not None})
     if memory_credit is not None and (memory_credit not in MEMORY_MODES or plan):
         raise ValueError('Use one memory credit arm on the original architecture')
@@ -501,12 +501,15 @@ def run(args):
                                or not args.deterministic or args.batch % 32):
         raise ValueError('Use deterministic synchronous memory forks with an anchor and a batch divisible by 32')
     fork = {}
-    if args.fork_latents or args.fork_depth:
+    if args.fork_latents or args.fork_depth or args.fork_relation:
         if (not args.from_run or args.lane != 'scratch' or args.progress
                 or args.ready_ms is not None or not args.deterministic):
             raise ValueError('Use a synchronous deterministic Scratch fork from a parent without shaping')
         parent = digest(args.from_run / f'scratch-{args.at:06d}.pt')
-        if args.fork_depth:
+        if args.fork_relation:
+            fork['relation_fork'] = dict(mode=args.fork_relation, seed=args.training_seed,
+                                         at=args.at, parent=parent)
+        elif args.fork_depth:
             fork['depth_fork'] = dict(depth=5, layout=args.fork_depth, seed=args.training_seed,
                                       at=args.at, parent=parent)
         else:
@@ -886,6 +889,8 @@ def arguments(argv=None):
     architecture = parser.add_mutually_exclusive_group()
     architecture.add_argument('--memory-credit', choices=MEMORY_MODES,
                               help='train on 32 seat observations with or without gradients through the midpoint')
+    architecture.add_argument('--fork-relation', choices=('server', 'breaker'),
+                              help='add neutral local attention to the Scratch parent at the anchor')
     architecture.add_argument('--fork-depth', choices=('alternating', 'two-read'),
                               help='add two identity blocks to the Scratch parent using the training seed')
     architecture.add_argument('--fork-latents', type=int, choices=(16, 32),

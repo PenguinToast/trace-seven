@@ -101,6 +101,8 @@ def epoch(net, data, optimizer=None):
 
 def compact_student(teacher, forced_passes, live_ice=False, subroutines=False, captions=False, run_history=False, corp_text=False):
     """Transfer a full policy only. Native replay requires the exact input and history profile."""
+    if teacher.config.get('relation_attention'):
+        raise ValueError('Relation attention requires the full v2 observation profile')
     if teacher.spec['version'] != 2 or 'profile' in teacher.spec or teacher.config.get('route_features'):
         raise ValueError('Compact transfer requires a full v2 policy without a route head')
     base = (CORP_PROFILE if corp_text else HISTORY_PROFILE if run_history else TEXT_PROFILE if captions else SUB_PROFILE if subroutines
@@ -134,7 +136,7 @@ def _check_copy(path, parent, source, profile):
     metadata = dict(teacher_free=parent['metadata']['teacher_free'],
                     transfer_from=source, profile=profile)
     if (set(copy) != {'schema', 'metadata', 'step', 'catalog_hash', 'config', 'model'}
-            or parent['config'].get('route_features')
+            or parent['config'].get('route_features') or parent['config'].get('relation_attention')
             or copy['metadata'] != metadata
             or copy['metadata']['teacher_free'] is not metadata['teacher_free']
             or copy['schema'] != dict(parent['schema'], profile=profile)

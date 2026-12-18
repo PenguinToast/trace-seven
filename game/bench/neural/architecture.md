@@ -356,3 +356,44 @@ equal games and per training hour. Inspect how many decisions and
 gradient updates fit in each wall-time budget. Keep the default at
 16 until there is a reproducible benefit on independent opponents.
 See [the starting checks](study.md#e128--credit-through-recurrent-memory).
+
+## Attention between visible cards
+
+Test whether a learned message between specific board positions helps
+either seat. The model still receives both registrations, one seat's
+observations, its own private history, and all legal actions. Keep
+the existing messages and add one residual attention head of size 32.
+All arms use the same eight latent queries and three backbone blocks.
+This experiment measures the extra read on top of the existing sums.
+
+| Arm | Additional scale.py arguments | Keys visible to each query |
+| --- | --- | --- |
+| Base | none | Original messages |
+| Server | `--fork-relation server` | The server summary, ordered ice, root and hosted rows linked to the same summary |
+| Breaker | `--fork-relation breaker` | Installed icebreakers read ice positions and ice positions read installed icebreakers |
+
+Use only links in the projected observation. Unknown ice stays unknown.
+The breaker test uses a printed subtype on an installed card, including
+an installed hosted breaker. The model must learn costs and compatibility.
+A zero key and value keep empty queries well defined and allow a query
+to modulate the response to a single card. Form messages after restoring
+all copies of the rows and their original one-based links. The mask
+grows quadratically with padded board size. Check peak memory and time
+on actual GPU workloads before adopting it.
+
+Use the [depth schedule](#depth-at-fixed-width-and-token-count) with
+`--deals relations-a --training-seed 151` and then
+`--deals relations-b --training-seed 157`. Share the initial panel and
+control cache within each seed. Set `--initial-panels BASE` on the
+two forks. Each new head starts with zero output, a separately seeded
+query, key and value projection and two fresh optimizer slots. Preserve
+all 104 AdamW histories. Training includes the head in global clipping
+so even the first update can change shared gradients. On resume check
+the exact mode, seed, parent digest, optimizer and starting boundary.
+
+Run `fork_curve.py BASE SERVER --lane scratch --json`, then compare Base
+to Breaker and Server to Breaker. Require equal initial rollout digests.
+Assess both seats on fresh development deals against Medium, Guarded
+and Past, with Hard reported separately. Compare gains over the parent
+per 4,096 games and per training hour. Use only full v2 checkpoints.
+See [E143](study.md#e143--server-and-breaker-attention).

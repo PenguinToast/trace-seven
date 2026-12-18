@@ -40,6 +40,30 @@ class ScaleTest(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, 'value context'):
                 list(schedule(512, 128, separate_value_context=True, **dict(settings, **bad)))
 
+    def test_relation_forks_keep_the_parent_schedule_and_bind_new_checkpoints(self):
+        anchor = dict(games=256, models=dict(scratch='7'*64))
+        cfg = dict(width=192, depth=3, mechanics=True)
+        fixed = dict(training='relationships', games=64, lane='scratch', training_seed=151,
+                     config=cfg, anchor=anchor)
+        base = list(schedule(512, 128, lane='scratch', at=256))
+        for mode in ('server', 'breaker'):
+            plan = dict(at=256, parent='7'*64, seed=151, mode=mode)
+            arm = dict(fixed, relation_fork=plan)
+            expanded = list(schedule(512, 128, lane='scratch', at=256, relation_fork=plan))
+            self.assertEqual(expanded, base[:2] + [dict(s, relation_fork=plan) for s in base[2:]])
+            for i, step in enumerate(expanded):
+                self.assertEqual(assignments(arm, step), assignments(fixed, base[i]))
+                self.assertEqual(checkpoint_config(arm, step),
+                                 dict(cfg, relation_attention=mode) if i >= 2 else cfg)
+            for drift in [dict(training_seed=157), dict(config=dict(cfg, width=256)),
+                          dict(lane='imitation'), dict(critic_share=.25),
+                          dict(relation_fork=dict(plan, parent='8'*64))]:
+                self.assertRaises(ValueError, checkpoint_config, dict(arm, **drift), expanded[2])
+            for extra in [dict(memory_credit='connected'), dict(critic_share=.25), dict(scratch_routes=True),
+                          dict(depth_fork=dict(at=256, parent='7'*64, seed=151, layout='two-read', depth=5))]:
+                with self.assertRaises(ValueError):
+                    list(schedule(512, 128, lane='scratch', at=256, relation_fork=plan, **extra))
+
     def test_training_seeds_change_schedules_without_unpairing_the_critic_forks(self):
         cli = ['out', '--imitation', 'seed', '--rival', 'frozen', '--deals', 'repeat']
         fixed = dict(training='repeat', games=96)

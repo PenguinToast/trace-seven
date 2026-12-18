@@ -4440,3 +4440,34 @@ Corp wins on one seed and lost four on the other. Its Runner changed
 by +2 and -9 games. Every paired interval includes zero. With identical
 initial queries, the copies can continue learning the same role.
 Split tests breaking that symmetry after the first optimizer update.
+
+### E143 · Server and breaker attention
+
+The two optional [relation heads](architecture.md#attention-between-visible-cards)
+test local reasoning from a trained Scratch policy. Neither uses examples
+from another pilot or extra information about the opponent. Keep the
+full v2 reference unchanged. The local queue is `cloud-relations-e143b`,
+with 12 jobs and 597 files. Its dual plan digest is
+`ee1f8af368556d51262a3c022e344057e08af2ebbfdf1fc1c8c2cf647fe65d82`.
+Each arm starts from the same 245,760-game parent
+`783c9547ac8eafcfa077464874a8cbbf86975a57f4d29304b3f552dabb74de29`.
+Dry runs of the six scale commands verified the training seed, four
+assignments per arm, both league opponents and two-pass settings.
+Assignments match within a seed and differ across the two seeds.
+
+| CPU check, seed 151 | Parameters | AdamW tensors with history after training | First four games, choices | Next four after reload |
+| --- | ---: | ---: | ---: | ---: |
+| Base | 2,610,307 | 104 | 681 | Not run |
+| Server | 2,634,883 | 106 | 681 | 741 |
+| Breaker | 2,634,883 | 106 | 681 | 741 |
+
+A small CPU test used the staged trainer and Bun with four concurrent
+games, two workers, two PPO passes and FP32. All three first trajectories
+had digest `6c3795f3177188186fc290f336018787b2393d2ac40e54cdaa9192466840615e`.
+Both heads learned nonzero output weights, reloaded the complete
+optimizer and finished a second update. Both played the same second
+trajectory on this tiny sample. A trajectory hash checks menus, actions
+and results. It cannot establish identical distributions or gradients.
+Separate CPU tests check neutral initial predictions, local addresses,
+padding and resume rejections. These are preflight results. GPU time,
+numerical agreement on the cloud workload and strength remain open.

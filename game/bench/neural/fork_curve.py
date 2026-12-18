@@ -21,7 +21,7 @@ from scorecard import FINAL, SIDES, TRANSFER, digest as is_digest, evaluate, loa
 
 TREATMENTS = {'scratch': dict(archive_lag=0, terminal_mix=None, critic_share=1., runner_barrier=0., past_corp_temperature=1., scratch_style=0.,
                                scratch_hazard='none', scratch_gae=.8, scratch_milestones='none',
-                               scratch_routes=False, latent_fork=None, depth_fork=None, memory_credit=None,
+                               scratch_routes=False, latent_fork=None, depth_fork=None, relation_fork=None, memory_credit=None,
                                separate_value_context=False,
                                scratch_ice=0., scratch_pump_gae=False, scratch_main_credit=None),
               'imitation': dict(archive_lag=0, terminal_mix=None, critic_share=1., runner_barrier=0., past_corp_temperature=1., imitation_lr_scale=1.,
@@ -218,7 +218,7 @@ def memory_budget(records, mode):
                 {k: dict(steps=v['steps']) for k, v in by_seat.items()})
 
 
-EXPANSIONS = ('latent_fork', 'depth_fork')
+EXPANSIONS = ('latent_fork', 'depth_fork', 'relation_fork')
 
 
 def expansion(row):
@@ -227,8 +227,11 @@ def expansion(row):
     if not active:
         return None, None
     if len(active) != 1:
-        raise ValueError('Change latent count or depth separately')
+        raise ValueError('Change one architecture setting at a time')
     key, = active
+    if key == 'relation_fork':
+        from relation_fork import validate_relation_fork
+        return key, validate_relation_fork(row[key])
     if key == 'depth_fork':
         from depth_fork import validate_depth_fork
         return key, validate_depth_fork(row[key])
@@ -251,6 +254,11 @@ def architecture_setting(fixed):
     if key == 'depth_fork':
         from depth_fork import depth_config
         depth_config(cfg, plan)
+    elif key == 'relation_fork':
+        from relation_fork import relation_config
+        relation_config(cfg, plan)
+        if plan['seed'] != fixed.get('training_seed', 17):
+            raise ValueError('Relation fork seed must match the training seed')
     return key, plan
 
 
@@ -265,7 +273,7 @@ def checkpoint_config(fixed, step):
     active = plan and step['start'] >= plan['at']
     if expansion(step) != ((key, plan) if active else (None, None)) or active and (
             step['lane'] != 'scratch' or step.get('route_features') or critic_setting(step) != 1.):
-        raise ValueError('Unexpected latent or depth fork in the training schedule')
+        raise ValueError('Unexpected architecture fork in the training schedule')
     split = context_setting(fixed) and step['start'] >= fixed['anchor']['games']
     if step.get('separate_value_context', False) is not split or (split and (
             step['lane'] != 'scratch' or step.get('route_features') or critic_setting(step) != 1.)):
@@ -274,6 +282,9 @@ def checkpoint_config(fixed, step):
         if key == 'depth_fork':
             from depth_fork import depth_config
             return depth_config(cfg, plan)
+        if key == 'relation_fork':
+            from relation_fork import relation_config
+            return relation_config(cfg, plan)
         return dict(cfg, latent_tokens=plan['tokens'])
     if split:
         return dict(cfg, separate_value_context=True)
@@ -374,7 +385,7 @@ def history(root, plan, lane, *, archive=None, verify_context=False):
         if any(memory_setting(row) != memory for row in (step, record)):
             raise ValueError(f'Unexpected memory credit in {file}')
         if any(expansion(row) != setting for row in (step, record)):
-            raise ValueError(f'Unexpected latent or depth setting in {file}')
+            raise ValueError(f'Unexpected architecture setting in {file}')
         if verify_context:
             state = torch.load(file, map_location='cpu', weights_only=True, mmap=True)
             if (state['config'] != checkpoint_config(fixed, step)
@@ -525,6 +536,8 @@ def compare(base, fork, lane=None):
             changes = {k for k, v in a[key].items() if b[key][k] != v}
             if key == 'latent_fork' and changes not in ({'tokens'}, {'fraction'}):
                 raise ValueError('Vary token count or split fraction with a fixed split seed')
+            if key == 'relation_fork' and changes != {'mode'}:
+                raise ValueError('Vary only the relation mode with the same attention seed')
             if key == 'depth_fork' and changes != {'layout'}:
                 raise ValueError('Vary only the extra board read with a fixed depth seed')
         verify_context = True
@@ -595,6 +608,8 @@ def compare(base, fork, lane=None):
             # With equal counts the split acts only after the first update.
             first_pair = [rollouts(root, p, learner, verify_context=True)[0]
                           for root, p in zip(roots, plans)]
+            if key == 'relation_fork' and first_pair[0] != first_pair[1]:
+                raise ValueError('Initial rollout changed before updating relation attention')
             if key == 'depth_fork' and first_pair[0] != first_pair[1]:
                 raise ValueError('Initial rollout changed before updating the identity blocks')
             if (key == 'latent_fork' and before and after and before['tokens'] == after['tokens']

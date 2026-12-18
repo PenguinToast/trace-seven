@@ -204,7 +204,7 @@ def _row_indices(local, offsets, width):
 class Policy(nn.Module):
     def __init__(self, spec, width=256, depth=4, mechanics=False, server_context=False, kind_balance=0.,
                  route_features=False, route_scale=1., action_attention=False, latent_tokens=8,
-                 depth_layout='alternating', separate_value_context=False):
+                 depth_layout='alternating', separate_value_context=False, relation_attention=None):
         super().__init__()
         if width % 8 or width < 8 or type(depth) is not int or depth < 1:
             raise ValueError('Use a positive depth and width divisible by eight')
@@ -269,6 +269,23 @@ class Policy(nn.Module):
         self.action_attention = None
         if action_attention:
             self.enable_action_attention()
+        self.relation = None
+        if relation_attention is not None:
+            self.enable_relation_attention(relation_attention)
+
+    def enable_relation_attention(self, kind):
+        """Append a neutral local board read without changing the parent's RNG or parameter order."""
+        from relations import RelationAttention
+        if not self.linked:
+            raise ValueError('Relation attention requires version two observations')
+        if self.relation is not None:
+            if self.relation.kind != kind:
+                raise ValueError('Cannot change an existing relation attention mode')
+            return
+        with torch.random.fork_rng(devices=[]):
+            head = RelationAttention(self.width, kind, self.spec['cardIds'], CATALOG)
+        self.relation = head.to(self.queries).train(self.training)
+        self.config['relation_attention'] = kind
 
     def enable_value_context(self):
         """Fork the current state/history projection without drawing random weights."""
@@ -497,6 +514,13 @@ class Policy(nn.Module):
             pieces = pieces.squeeze(0).index_select(0, inverse).view(n, board.size(1), self.width)
         if shared is not None:
             pieces = _prepend(shared, pieces)
+        if self.relation is not None:
+            # Only the restored board has local links and one row per copy.
+            # A reused projection can acquire different neighbours on every
+            # step, so the backbone must read the expanded results too.
+            pieces = pieces + self.relation(pieces, board)
+            live_pieces = pieces[:, registered:]
+            board_kv = None
         address = F.pad(pieces, (0, 0, 1, 0))
         # Each observation has its own zero vector for absent pointers.
         starts = batch * address.size(1) if mode in ('lookup', 'both') else None
@@ -595,7 +619,16 @@ class Policy(nn.Module):
         return (*output, chosen) if return_chosen else output
 
 
+def _check_relation(spec, config, metadata):
+    if 'relation_attention' in config or 'relation_fork' in metadata:
+        from relation_fork import validate_relation_fork
+        plan = validate_relation_fork(metadata.get('relation_fork'))
+        if (spec['version'] != 2 or 'profile' in spec or config.get('relation_attention') != plan['mode']):
+            raise ValueError('Expected matching full v2 relation checkpoint and fork metadata')
+
+
 def save(path, model, optimizer, step, *, hazard=None, milestones=None, before_publish=None, **metadata):
+    _check_relation(model.spec, model.config, metadata)
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix('.partial')
     state = dict(schema=model.spec, catalog_hash=model.catalog_hash, config=model.config,
@@ -622,6 +655,7 @@ def load(path, spec, device):
     checkpoint.setdefault('metadata', {})
     if checkpoint['schema'] != spec:
         raise ValueError('Incompatible card vocabulary or encoder')
+    _check_relation(spec, checkpoint['config'], checkpoint['metadata'])
     model = Policy(spec, **checkpoint['config'])
     if model.catalog_hash != checkpoint['catalog_hash']:
         raise ValueError('Printed card features changed')

@@ -44,7 +44,7 @@ def reference_hash():
                     'bench/neural/*.ts', 'bench/rust/tensor.ts', 'bench/rust/live.ts',
                     'bench/rust/captions.ts', 'bench/rust/corp_text.ts',
                     'bench/rust/preview.json', 'bench/neural/arena.py', 'bench/neural/native_forward.py',
-                    'bench/neural/model.py', 'bench/neural/ensemble.py',
+                    'bench/neural/model.py', 'bench/neural/ensemble.py', 'bench/neural/relations.py',
                     'bench/neural/train.py', 'bench/neural/wire.py', 'bench/neural/controls.py',
                     'bench/neural/collect.py', 'bench/neural/workers.py', 'bench/neural/routes.py',
                     'bench/neural/styles.py', 'bench/worlds2026/swiss.json'):
@@ -372,6 +372,17 @@ def improve(networks, optimizer, step, args, rng, metadata, pool, hazard=None, e
 
 
 def make_optimizer(net, checkpoint, args):
+    # Other trainers also use this helper. Never let an unrelated training
+    # path append heads to a relation policy or reset its restored moments.
+    relation = getattr(args, 'relation_fork', None)
+    if (relation is not None or 'relation_attention' in net.config
+            or checkpoint and ('relation_fork' in checkpoint.get('metadata', {})
+                               or 'relation_attention' in checkpoint.get('config', {}))):
+        if (not relation or not checkpoint or args.reset_optimizer
+                or checkpoint['metadata'].get('relation_fork') != relation
+                or checkpoint['config'] != net.config or net.config.get('relation_attention') != relation['mode']):
+            raise ValueError('Resume with the matching relation fork and optimizer')
+        check_scratch_fork(args, net.spec)
     restore = bool(checkpoint and not args.reset_optimizer)
     split = len(checkpoint['optimizer']['param_groups']) == 2 if restore else args.belief_mode is not None
     params = net.parameters()
@@ -428,7 +439,7 @@ def check_memory_credit(args, net, checkpoint):
         raise ValueError('Resume with the original --memory-credit arm')
     check_scratch_fork(args, net.spec)
     if args.length != 32 or any(hasattr(args, key) for key in
-                                ('latent_fork', 'depth_fork', 'latent_tokens', 'depth_layout')):
+                                ('latent_fork', 'depth_fork', 'relation_fork', 'latent_tokens', 'depth_layout')):
         raise ValueError('Use --memory-credit alone with --length 32')
     _validate(checkpoint)
     history = checkpoint['metadata']
@@ -453,11 +464,16 @@ def expanded_learner(args, spec, device):
     from depth_fork import depth_child, depth_config
     from fork_curve import expansion
     from latent_fork import fork
+    from relation_fork import check_resume, relation_child
 
     key, plan = expansion(vars(args))
     check_scratch_fork(args, spec)
     if not plan or args.start < plan['at'] or hasattr(args, 'memory_credit'):
         raise ValueError('Expected a single architecture fork at or after the pinned boundary')
+    relation = key == 'relation_fork'
+    if relation and (args.seed != plan['seed'] or args.version != 2 or args.length != 16 or args.epochs != 2
+                     or hasattr(args, 'latent_tokens') or hasattr(args, 'depth_layout')):
+        raise ValueError('Relation forks require the planned seed and ordinary two-pass 16-step PPO')
     if args.start == plan['at']:
         # Check the exact bytes being expanded, including the ordered AdamW slots.
         raw = args.checkpoint.read_bytes()
@@ -467,13 +483,16 @@ def expanded_learner(args, spec, device):
         if (state['schema'] != spec or state['metadata'].get('games') != args.start
                 or expansion(state['metadata'])[0]):
             raise ValueError('Architecture fork requires the original parent at the pinned boundary')
-        if key == 'depth_fork':
+        if relation:
+            child, state = relation_child(state, plan, match_parent_rng=True)
+        elif key == 'depth_fork':
             child, state = depth_child(state, plan)
         else:
             child, state = fork(state, latent_tokens=plan['tokens'], seed=plan['seed'])
         return child.to(device), state
 
-    with torch.random.fork_rng(devices=[]):
+    # The relation constructor draws exactly what the ordinary parent draws.
+    with nullcontext() if relation else torch.random.fork_rng(devices=[]):
         net, state = load(args.checkpoint, spec, device)
     meta = state['metadata']
     cfg = state['config']
@@ -483,6 +502,8 @@ def expanded_learner(args, spec, device):
             or (key == 'latent_fork' and cfg.get('latent_tokens') != plan['tokens'])
             or not state.get('optimizer') or meta.get('inference_only') or 'average' in meta):
         raise ValueError('Incompatible resumed architecture fork checkpoint')
+    if relation:
+        check_resume(net, state, plan, args.start)
     return net, state
 
 
@@ -761,6 +782,8 @@ def arguments(argv=None):
                                            help='pinned depth expansion plan supplied by scale.py')
                 architecture.add_argument('--latent-fork', type=json.loads, default=argparse.SUPPRESS,
                                            help='pinned latent expansion plan supplied by scale.py')
+                architecture.add_argument('--relation-fork', type=json.loads, default=argparse.SUPPRESS,
+                                           help='pinned relation attention plan supplied by scale.py')
                 p.add_argument('--pump-gae', action='store_true', default=argparse.SUPPRESS,
                                help='carry full actor credit across Runner pump/Continue menus outside encounters')
                 p.add_argument('--value-lambda', type=fraction, default=1.)
@@ -785,7 +808,7 @@ def arguments(argv=None):
                 p.add_argument('--results', type=Path, help='new file for per-deal results')
                 p.add_argument('--control-cache', type=Path, help='fixed reference store for dev or confirm')
     args = parser.parse_args(argv)
-    for key in ('latent_fork', 'depth_fork'):
+    for key in ('latent_fork', 'depth_fork', 'relation_fork'):
         if hasattr(args, key) and not isinstance(getattr(args, key), dict):
             parser.error(f'{key} requires a scale experiment JSON object')
     if args.mode == 'ppo' and hasattr(args, 'past_corp_temperature'):

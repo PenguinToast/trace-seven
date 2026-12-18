@@ -39,7 +39,7 @@ def _seed(seed):
     return seed
 
 
-def _validate(checkpoint):
+def _validate(checkpoint, *, relation=False):
     if set(checkpoint) != {'schema', 'config', 'model', 'catalog_hash', 'optimizer', 'metadata', 'step'}:
         raise ValueError('Expected a standard policy checkpoint without additional heads')
     meta, spec, cfg = checkpoint['metadata'], checkpoint['schema'], checkpoint['config']
@@ -47,9 +47,14 @@ def _validate(checkpoint):
             or type(meta.get('games')) is not int or meta['games'] <= 0
             or type(checkpoint['step']) is not int or checkpoint['step'] <= 0):
         raise ValueError('Expected a trained, teacher-free Scratch parent')
+    if ('relation_fork' in meta) != relation or ('relation_attention' in cfg) != relation:
+        raise ValueError('Unexpected relation attention checkpoint')
+    allowed = {'width', 'depth', 'mechanics', 'depth_layout', 'latent_tokens'}
+    if relation:
+        allowed.add('relation_attention')
     if (spec.get('version') != 2 or 'profile' in spec
             or spec.get('dimensions') != dict(state=48, board=32, actions=36)
-            or set(cfg) - {'width', 'depth', 'mechanics', 'depth_layout', 'latent_tokens'}
+            or set(cfg) - allowed
             or cfg.get('latent_tokens', 8) != 8):
         raise ValueError('Expected a full v2 parent with eight learned latent tokens')
 
@@ -58,6 +63,16 @@ def _check_tensor(t, p):
     if (not isinstance(t, torch.Tensor) or t.device.type != 'cpu' or t.shape != p.shape
             or t.dtype != torch.float32 or not torch.isfinite(t).all()):
         raise ValueError('Expected matching finite, float32 CPU tensors')
+
+
+def _check_model(parent, checkpoint):
+    if checkpoint['catalog_hash'] != parent.catalog_hash:
+        raise ValueError('Changed card catalog')
+    weights = checkpoint['model']
+    if list(weights) != list(parent.state_dict()):
+        raise ValueError('Unexpected parent parameter order')
+    for name, value in parent.state_dict().items():
+        _check_tensor(weights[name], value)
 
 
 def _optimizer(parent, child, state, copies):
@@ -119,13 +134,8 @@ def fork(checkpoint, *, latent_tokens=8, depth=None, depth_layout=None, seed=17)
         # values of the added blocks or advance the trainer's RNG.
         torch.random.default_generator.manual_seed(_seed(seed))
         parent = Policy(spec, **cfg)
-        if checkpoint['catalog_hash'] != parent.catalog_hash:
-            raise ValueError('Changed card catalog')
+        _check_model(parent, checkpoint)
         weights = checkpoint['model']
-        if list(weights) != list(parent.state_dict()):
-            raise ValueError('Unexpected parent parameter order')
-        for name, value in parent.state_dict().items():
-            _check_tensor(weights[name], value)
         child = Policy(spec, **dict(cfg, depth=depth, depth_layout=depth_layout, latent_tokens=latent_tokens))
         if tuple(i for i in child._board_reads if i < old_depth) != tuple(parent._board_reads):
             raise ValueError('Cannot change which parent blocks read the board')
