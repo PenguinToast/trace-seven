@@ -313,7 +313,7 @@ pub(crate) fn rez_options(g: &Game, out: &mut Vec<Action>) {
     if card(g.servers.get(site).unwrap().id).id == "biawak" {
         let price = approach_price(g, site).unwrap();
         crate::corp::forfeit_choices(g, out);
-        if g.credits[0] >= price {
+        if g.credits[0] + crate::servers::roots::grid_funds(g, site.0) >= price {
             out.push(Action {
                 kind: "choice",
                 mode: Some("decline"),
@@ -456,10 +456,9 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
             crate::corp::forfeit_for_rez(g, i)?;
             cost = (cost - 10).max(0);
         }
-        g.credits[0] -= cost;
         g.servers.rez_offer = None;
         g.phase = Phase::ApproachIce;
-        return finish_rez(g, site, true);
+        return fund_rez(g, site, cost, RezCost::Normal);
     }
     if card(g.servers.get(site).unwrap().id).id == "ablative_barrier" {
         return barrier::choose(g, site, a);
@@ -480,8 +479,12 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         let fee = quote(g, site, g.servers.get(site).unwrap())
             .and_then(|a| a.credit_cost)
             .ok_or("Missing liability rez cost")?;
-        g.credits[0] -= fee;
-        return finish_rez(g, site, a.first_option.unwrap());
+        let extra = if a.first_option.ok_or("Missing liability option")? {
+            RezCost::Normal
+        } else {
+            RezCost::RemoveTag
+        };
+        return fund_rez(g, site, fee, extra);
     }
     if matches!(
         card(g.servers.get(site).unwrap().id).id.as_str(),
@@ -694,11 +697,35 @@ fn liability(g: &Game, site: Site) -> bool {
     ) && !crate::rig::hosts::attached(g, site, "hush")
 }
 
-pub(crate) fn finish_rez(g: &mut Game, site: Site, publicity: bool) -> Result<(), &'static str> {
+// An exchange that changes the quote (Biawak) is already paid by this
+// point. An additional cost is chosen but paid only after funding, while
+// the ice is still unrezzed. Liability defaults to taking bad publicity.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum RezCost {
+    Normal,
+    RemoveTag,
+    Derez(Site),
+}
+
+fn fund_rez(g: &mut Game, site: Site, fee: i16, extra: RezCost) -> Result<(), &'static str> {
+    if fee > 0 && crate::servers::roots::grid_funds(g, site.0) > 0 {
+        return crate::servers::roots::mahkota(g, site, fee, extra);
+    }
+    if g.credits[0] < fee {
+        return Err("Cannot afford ice rez");
+    }
+    g.credits[0] -= fee;
+    finish_rez(g, site, extra)
+}
+
+pub(crate) fn finish_rez(g: &mut Game, site: Site, extra: RezCost) -> Result<(), &'static str> {
+    if let RezCost::Derez(target) = extra {
+        harmonic::pay_bloop(g, target);
+    }
     paid_rez(
         g,
         site,
-        publicity,
+        !matches!(extra, RezCost::RemoveTag),
         crate::servers::roots::rez::AfterRez::Priority,
     )
 }
@@ -739,32 +766,17 @@ pub fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
         }
         crate::servers::check_ice_rez(g, action.id.unwrap())?;
         g.passed = false;
-        if card(action.id.unwrap()).id == "biawak"
+        let discount = card(action.id.unwrap()).id == "biawak"
             && crate::corp::can_forfeit(g)
-            && !crate::rig::hosts::attached(g, site, "hush")
-        {
-            if crate::servers::roots::grid_funds(g, site.0) > 0 {
-                return Err("Unsupported Mahkota payment after forfeit");
-            }
-            g.phase = Phase::IceRez;
-            g.servers.rez_offer = Some(site);
-            return Ok(());
-        }
+            && !crate::rig::hosts::attached(g, site, "hush");
         let extra = liability(g, site) && g.tags > 0
             || card(action.id.unwrap()).id == "bloop" && !crate::rig::hosts::suppressed(g, site);
-        if action.credit_cost.unwrap() > 0 && crate::servers::roots::grid_funds(g, site.0) > 0 {
-            if extra {
-                return Err("Unsupported additional cost during Mahkota rez");
-            }
-            return crate::servers::roots::mahkota(g, site, action.credit_cost.unwrap());
-        }
-        if extra {
+        if discount || extra {
             g.phase = Phase::IceRez;
             g.servers.rez_offer = Some(site);
             return Ok(());
         }
-        g.credits[0] -= action.credit_cost.unwrap();
-        return finish_rez(g, site, true);
+        return fund_rez(g, site, action.credit_cost.unwrap(), RezCost::Normal);
     }
     if !matches!(g.phase, Phase::ApproachIce | Phase::Inward) || g.run.is_none() {
         return Err("Expected a run approach window");
@@ -1039,16 +1051,115 @@ mod tests {
         assert_eq!((g.phase, g.side), (Phase::ApproachIce, Side::Corp));
     }
 
-    #[test]
-    fn mahkota_defers_rez_only_when_the_corp_can_choose_the_allocation() {
+    fn with_mahkota(ice: &str) -> Game {
         let mut g = approach(false);
         let mut grid = installed("mahkota_langit_grid");
         grid.rezzed = true;
         grid.credit = 2;
         g.servers.sites[1].root.push(grid);
-        let site = ("rd", true, 1);
-        *g.servers.get_mut(site).unwrap() = installed("ballista");
+        g.servers.sites[1].ice[1] = installed(ice);
         pass(&mut g);
+        g
+    }
+
+    #[test]
+    fn mahkota_collects_liability_once_after_the_credit_split() {
+        let site = ("rd", true, 1);
+        for ice in ["valentao", "piranhas"] {
+            let mut g = with_mahkota(ice);
+            g.tags = 1;
+            g.credits[0] = 8;
+            let rez = menu(&g)
+                .into_iter()
+                .find(|a| a.kind == "rez" && a.site == Some(site))
+                .unwrap();
+            g.apply(rez).unwrap();
+            assert_eq!(g.phase, Phase::IceRez);
+            let options = menu(&g);
+            assert_eq!(options.len(), 2);
+            for option in options {
+                let mut pending = g.clone();
+                pending.apply(option).unwrap();
+                assert_eq!(
+                    (pending.credits[0], pending.bad_pub, pending.tags),
+                    (8, 0, 1)
+                );
+                assert!(!pending.servers.get(site).unwrap().rezzed);
+                let splits = menu(&pending);
+                assert_eq!(splits.len(), 3);
+                for split in splits {
+                    let mut paid = pending.clone();
+                    let n = split.contribution.unwrap();
+                    paid.apply(split).unwrap();
+                    let publicity = u8::from(option.first_option.unwrap());
+                    assert_eq!((paid.bad_pub, paid.tags), (publicity, publicity));
+                    assert_eq!(paid.credits[0], 8 - rez.credit_cost.unwrap() + n);
+                    assert_eq!(paid.servers.sites[1].root[0].credit, 2 - n as u8);
+                    assert!(paid.servers.get(site).unwrap().rezzed);
+                    assert_eq!((paid.phase, paid.side), (Phase::ApproachIce, Side::Corp));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn mahkota_keeps_bloops_harmonic_active_until_the_split_is_locked_in() {
+        let mut g = with_mahkota("bloop");
+        let mut echo = installed("echo");
+        echo.rezzed = true;
+        echo.power = 1;
+        g.servers.sites[2].ice[0] = echo;
+        let site = ("rd", true, 1);
+        let rez = menu(&g)
+            .into_iter()
+            .find(|a| a.kind == "rez" && a.site == Some(site))
+            .unwrap();
+        g.apply(rez).unwrap();
+        g.apply(menu(&g)[0]).unwrap();
+        assert!(!g.servers.get(site).unwrap().rezzed);
+        assert!(g.servers.sites[2].ice[0].rezzed);
+        let split = menu(&g)
+            .into_iter()
+            .find(|a| a.contribution == Some(1))
+            .unwrap();
+        g.apply(split).unwrap();
+        assert!(g.servers.get(site).unwrap().rezzed);
+        assert!(!g.servers.sites[2].ice[0].rezzed);
+        assert_eq!(g.servers.sites[2].ice[0].power, 1);
+        assert_eq!(g.credits[0], 7 - rez.credit_cost.unwrap());
+    }
+
+    #[test]
+    fn mahkota_funds_full_biawak_or_discounts_after_forfeiture() {
+        let mut g = with_mahkota("biawak");
+        let site = ("rd", true, 1);
+        g.credits[0] = 12;
+        g.scored[0] = vec![id("greenmail").unwrap()];
+        g.points[0] = 1;
+        let rez = menu(&g)
+            .into_iter()
+            .find(|a| a.kind == "rez" && a.site == Some(site))
+            .unwrap();
+        g.apply(rez).unwrap();
+        let choices = menu(&g);
+        assert_eq!(choices.len(), 2);
+        let mut full = g.clone();
+        full.apply(choices[1]).unwrap();
+        assert_eq!((full.credits[0], full.points[0]), (0, 1));
+        assert_eq!(full.servers.sites[1].root[0].credit, 0);
+        assert!(full.servers.get(site).unwrap().rezzed);
+        g.apply(choices[0]).unwrap();
+        assert_eq!((g.credits[0], g.points[0]), (16, 0));
+        assert!(!g.servers.get(site).unwrap().rezzed);
+        g.apply(menu(&g)[0]).unwrap();
+        assert_eq!(g.credits[0], 14);
+        assert!(g.servers.get(site).unwrap().rezzed);
+    }
+
+    #[test]
+    fn mahkota_defers_rez_only_when_the_corp_can_choose_the_allocation() {
+        let mut g = with_mahkota("ballista");
+        let site = ("rd", true, 1);
         let rez = menu(&g)
             .into_iter()
             .find(|a| a.kind == "rez" && a.site == Some(site))

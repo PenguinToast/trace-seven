@@ -34,6 +34,7 @@ if (import.meta.main) {
   const orders = orderCoverage(true)
   let windows = 0, checked = 0
   const byEvent: Record<string, { matched: number; fired: number }> = {}
+  const byPrint: typeof byEvent = {}
   const options = {
     verify: values.verify, quiet: true, listeners: values.listeners,
     onMatch(rows: Parameters<typeof orders.onMatch>[0]) {
@@ -47,6 +48,8 @@ if (import.meta.main) {
           const name = key.split(':')[0]
           const totals = byEvent[name] ??= { matched: 0, fired: 0 }
           totals[what] += n
+          const print = byPrint[key] ??= { matched: 0, fired: 0 }
+          print[what] += n
         }
       }
     },
@@ -71,6 +74,6 @@ if (import.meta.main) {
     failures += result.total - result.matched
   }
   console.log(JSON.stringify({ orderCoverage: orders.summary() }))
-  if (values.listeners) console.log(JSON.stringify({ listenerCoverage: { checked, windows, byEvent } }))
+  if (values.listeners) console.log(JSON.stringify({ listenerCoverage: { checked, windows, byEvent, byPrint } }))
   console.log(JSON.stringify({ cases, steps, failures, runStartOrderPairs: orders.pairs('runStart') }))
 }

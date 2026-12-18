@@ -76,9 +76,7 @@ pub(super) fn resolve(g: &mut Game, site: Site, a: Action) -> Result<(), &'stati
         let fee = quote(g, site, g.servers.get(site).unwrap())
             .and_then(|a| a.credit_cost)
             .ok_or("Missing Bloop rez cost")?;
-        g.credits[0] -= fee;
-        pay_bloop(g, target);
-        return finish_rez(g, site, true);
+        return fund_rez(g, site, fee, RezCost::Derez(target));
     }
     if a.answer == Some(true) {
         g.servers.wave_search = true;

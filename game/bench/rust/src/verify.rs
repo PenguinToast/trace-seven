@@ -111,7 +111,7 @@ impl ListenerCoverage {
                 (name, &mut self.matched)
             };
             if !matches!(name.split_once(':'), Some((event, print))
-                if matches!(event, "runStart" | "install" | "rez" | "score" | "steal")
+                if crate::reactions::listener_event(event)
                     && !print.is_empty() && !print.contains(':'))
             {
                 return Err("invalid listener key");
