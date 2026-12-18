@@ -8397,3 +8397,50 @@ for launch gaps at these boundaries. If substantial, try the fixed
 modules first, then the eight common readout widths. Time graph setup,
 copies, misses and replay across multiple updates. Compare all model,
 optimizer and metric digests before changing the training path.
+
+### E235 · Bounded advantages across both training orders
+
+E209 finished both 13,824-game jobs on the replacement. Ran
+`bounded_replicates.py ATTEMPT --controller ATTEMPT/campaign.log`
+using the attempt for the frozen Bounded plan in the E232 operator
+manifest. Both verified step-five archives pass. Initial raw credit,
+rollout and action digests match within each seed. Training order was
+reversed. No capped development games. Both PPO passes, all 64
+ready records and the independent audits were checked.
+
+Keep ordinary PPO. With the bounded advantage transformation, Corp
+transfer declined in both runs. The largest consistent change was
+against Medium. Runner wins against Past also declined in both runs.
+Effects on Hard changed sign between seeds in each seat. There is
+little evidence here that clipping the largest voluntary advantages
+then restoring absolute mass improves playing strength.
+
+| Seed | Seat | Hard wins, control → bounded | Change in pp [paired 95%] | Transfer wins, control → bounded | Change in pp [paired 95%] |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 283 | Corp | 48 → 53 | +3.47 [-6.45, 13.40] | 286 → 285 | -0.23 [-5.56, 5.10] |
+| 293 | Corp | 55 → 49 | -4.17 [-12.10, 3.77] | 299 → 278 | -4.86 [-9.50, -0.22] |
+| 283 | Runner | 54 → 47 | -4.86 [-12.67, 2.94] | 227 → 235 | +1.85 [-3.45, 7.15] |
+| 293 | Runner | 40 → 43 | +2.08 [-6.66, 10.82] | 245 → 234 | -2.55 [-7.32, 2.23] |
+
+Each seat and seed used 144 games against Hard plus 144 each against
+Medium, Guarded and frozen Past. The last three comprise 432 transfer
+games. Equal-seed changes for those three were -7.29, -1.04 and +0.69
+pp for Corp, +2.43, +1.39 and -4.86 pp for Runner. The intervals above
+condition on the training seed. Keep confirmation closed.
+
+| Job | Training s | Games/h | Voluntary choices/s | Recovered | Disputed | Start to final seal s | Games/h to seal |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 1,084.00 | 45,910 | 4,544 | 14 | 6 | 1,813.21 | 27,447 |
+| B | 1,092.03 | 45,572 | 4,604 | 8 | 2 | 1,824.41 | 27,278 |
+
+Training uses both arms' full worker intervals. The wider clock starts at
+the operator's launch acknowledgement, includes development panels,
+polling and packing, and ends at the terminal freeze. Both GPUs ran in
+parallel. The sampler observed both activity markers for 886 of 918
+samples with no errors. Activity markers alone cannot measure GPU load.
+Horizon E and F started 5.4 and 6.9 s after their respective Bounded
+freezes. Both starts preceded the terminal R2 receipts by more than
+five minutes. A 32-round recovery point and the terminal archive had
+nearly identical sizes in each job. Further transfer work should
+explore reusing verified ranges while retaining the last recovery
+point throughout evaluation.
