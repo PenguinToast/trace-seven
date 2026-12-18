@@ -273,6 +273,18 @@ writes a single-use `lease.repair` beside the original receipt. The same
 receipt blocks any second rental. Keep the watchdog running during repairs.
 The worker continues to incur charges until released or the deadline.
 
+If a previously pinned project worker is unreachable after its SSH
+retries, including the final GPU probe, the operator checks the
+provider contract, deadline, watchdog and rolling budget again.
+A valid interrupted handoff writes only `lease.interrupted`. The
+command still fails. Inspect the original attempt and detached
+processes under the same plan and host key before continuing. If
+the connection failed before any job started, there may be no
+detached job to follow. Reconcile that state before issuing a
+new launch. An interrupted handoff grants no renewal, fresh rental
+or automatic retry. Already running operators keep their loaded
+code until the next controller invocation.
+
 The watchdog holds an OS lock on `lease.watch` for its lifetime.
 Retention and resume check that lock because the startup marker can
 survive a process crash. If supervision has stopped, run the `watch`

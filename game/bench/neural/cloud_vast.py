@@ -520,6 +520,10 @@ def proxy_endpoint(item):
     return None
 
 
+class SSHUnavailable(RuntimeError):
+    """The shared SSH setup window elapsed before an authorized worker could be reached."""
+
+
 class PinnedHost:
     def __init__(self, expected):
         self.expected = expected
@@ -643,6 +647,7 @@ def connect(vast, lease, receipt=None, *, reconnect=False, fingerprint=None):
     report_at = start + REPORT_SECONDS
     changed_at, message = start, None
     last = None
+    auth_failed = False
     prefer_proxy = bool(fingerprint) and (os.getenv('TRACE7_VAST_PROXY') == '1'
                                           or vars(vast).get('relay_id') == lease['id'])
     while True:
@@ -709,7 +714,8 @@ def connect(vast, lease, receipt=None, *, reconnect=False, fingerprint=None):
                     client.close()
                     # A freshly attached key may take one poll to reach a
                     # responsive server. Switching routes cannot accelerate that.
-                    if relay and not isinstance(exc, paramiko.AuthenticationException):
+                    auth_failed = isinstance(exc, paramiko.AuthenticationException)
+                    if relay and not auth_failed:
                         prefer_proxy = not via_proxy
                         print('retrying pinned SSH', 'via Vast' if prefer_proxy else 'direct', flush=True)
                 except ValueError:
@@ -722,6 +728,7 @@ def connect(vast, lease, receipt=None, *, reconnect=False, fingerprint=None):
     if (receipt is not None and setup_deadline < lease['deadline'] and not reconnect
             and type(machine) is int and machine > 0):
         receipt.with_suffix('.stalled').write_text(str(machine))
-    reason = ('lease expired' if lease['deadline'] <= setup_deadline else 'SSH' if ssh_deadline
+    reason = ('lease expired' if project_deadline(receipt, lease) <= setup_deadline else 'SSH' if ssh_deadline
               else 'offline' if offline_deadline == setup_deadline else 'image load')
-    raise RuntimeError('No direct SSH within setup window: ' + reason)
+    error = SSHUnavailable if reason == 'SSH' and not auth_failed else RuntimeError
+    raise error('No direct SSH within setup window: ' + reason)

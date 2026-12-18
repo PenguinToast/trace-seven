@@ -1,5 +1,6 @@
 """A job exit is a recovery boundary. A transport error is not an exit."""
 from contextlib import ExitStack, contextmanager
+import errno
 import json
 from pathlib import Path
 import re
@@ -21,6 +22,14 @@ def transport_error(error):
     # Support offline tooling without importing the optional SSH package.
     ssh_error = getattr(sys.modules.get('paramiko'), 'SSHException', None)
     return isinstance(ssh_error, type) and isinstance(error, ssh_error)
+
+
+def _disconnected(error):
+    """Narrower than the retry policy. Exclude local I/O, authentication and key errors."""
+    return (isinstance(error, (EOFError, ConnectionError, TimeoutError))
+            or isinstance(error, OSError) and error.errno in (
+                errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ENETDOWN, errno.ENOTCONN)
+            or type(error) is getattr(sys.modules.get('paramiko'), 'SSHException', None))
 
 
 def available(receipt, lease):
@@ -110,15 +119,21 @@ def manage(vast, folder, lease, receipt, scope, host, workers, *, until_done=Fal
     """Supervise one queue on an acquired contract, including a detached job."""
     from cloud_train import execute
     retained = False
+    lost = None
     try:
         with ExitStack() as stack:
             latest = attached
 
             def connection(*, reconnect=False):
-                nonlocal host, latest
-                ssh = stack.enter_context(v.connect(vast, lease, receipt, reconnect=reconnect or host is not None,
-                                                    fingerprint=host))
-                actual = ssh.get_transport().get_remote_server_key().fingerprint
+                nonlocal host, latest, lost
+                try:
+                    ssh = stack.enter_context(v.connect(vast, lease, receipt, reconnect=reconnect or host is not None,
+                                                        fingerprint=host))
+                    actual = ssh.get_transport().get_remote_server_key().fingerprint
+                except Exception as err:
+                    if _disconnected(err) or isinstance(err, v.SSHUnavailable):
+                        lost = err
+                    raise
                 if host is not None and actual != host:
                     raise RuntimeError('Worker host key changed')
                 host, latest = actual, ssh
@@ -128,7 +143,7 @@ def manage(vast, folder, lease, receipt, scope, host, workers, *, until_done=Fal
                 return ssh
 
             def park(*, failed, uncertain=False):
-                nonlocal retained
+                nonlocal lost
                 if latest is None or not available(receipt, lease):
                     return
                 stored = check(vast, receipt, lease)
@@ -145,11 +160,21 @@ def manage(vast, folder, lease, receipt, scope, host, workers, *, until_done=Fal
                     # channel has failed. The probe has no side effects.
                     if not transport_error(err):
                         raise
-                    devices = execute(connection(reconnect=True), probe)
+                    client = connection(reconnect=True)
+                    try:
+                        devices = execute(client, probe)
+                    except Exception as retry:
+                        if _disconnected(retry):
+                            lost = retry
+                        raise
                 if not devices.strip():
                     raise RuntimeError('No GPU at job boundary')
                 if not available(receipt, lease):
                     return
+                publish(stored, failed, uncertain)
+
+            def publish(stored, failed, uncertain):
+                nonlocal retained
                 suffix = '.interrupted' if uncertain else '.repair' if failed else '.idle'
                 marker = receipt.with_suffix(suffix)
                 handoff = ticket(stored, scope if failed else None, host, workers)
@@ -186,6 +211,24 @@ def manage(vast, folder, lease, receipt, scope, host, workers, *, until_done=Fal
                     if latest is None:
                         connection()
                     park(failed=False)
+    except Exception as err:
+        # Wait for the controller (including both lanes) to unwind first.
+        # Only an error from the SSH boundary above can take this path.
+        # The dual setup wrapper chains its original exception to JobFailed.
+        project = receipt.with_suffix('.project')
+        if (not retained and lost is not None
+                and (err is lost or isinstance(err, JobFailed) and err.__cause__ is lost)
+                and host and scope and project.is_file() and available(receipt, lease)
+                and not any(receipt.with_suffix(s).exists() for s in ('.idle', '.repair', '.interrupted'))):
+            stored = check(vast, receipt, lease)
+            now = time.time()
+            until = v.project_deadline(receipt, stored)
+            v.day_reservation(receipt.parent.parent.parent, now, (until-now)/60,
+                              stored.get('hourly_limit', stored['rate'] + .0001), gpus=stored.get('gpus', 1))
+            if (project.is_file() and available(receipt, stored)
+                    and v.project_deadline(receipt, stored) == until):
+                publish(stored, True, True)
+        raise
     finally:
         if not retained:
             v.release(vast, receipt)

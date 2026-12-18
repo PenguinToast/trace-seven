@@ -163,6 +163,132 @@ class Recovery(unittest.TestCase):
         self.assertEqual(self.connect.call_args.kwargs['fingerprint'], 'pinned')
         self.assertTrue(self.connect.call_args.kwargs['reconnect'])
 
+    def project(self):
+        v.keep_worker(self.receipt, self.record)
+        v._write(self.receipt.with_suffix('.idle'), lease.ticket(self.record, None, 'pinned', 8))
+        return self.receipt.with_suffix('.interrupted')
+
+    def test_lost_first_connection_after_claim_only_allows_inspection_of_same_scope(self):
+        interrupted = self.project()
+        grant = self.receipt.with_suffix('.project').read_bytes()
+        scope = dict(dual='expected')
+        self.connect.side_effect = v.SSHUnavailable('setup timed out')
+        folder = self.root / 'review'
+        folder.mkdir()
+        with self.assertRaises(lease.JobFailed), lease.session(
+                self.vast, folder, [], 32, 'image', 120, 0., 'on-demand', scope, reuse=self.receipt) as (connect, _):
+            try:
+                connect()
+            except Exception as err:
+                raise lease.JobFailed('setup') from err
+        self.assertTrue((folder / 'claimed.json').exists())
+        self.assertEqual(json.loads(interrupted.read_bytes()), dict(
+            lease=self.record, scope=scope, host='pinned', workers=8, experiment=self.root.name))
+        self.assertEqual(self.receipt.with_suffix('.project').read_bytes(), grant)
+        self.assertFalse(self.marker.exists() or self.receipt.with_suffix('.idle').exists())
+        with self.assertRaisesRegex(RuntimeError, 'Inspect the detached'):
+            self.run_job(reuse=self.receipt, scope=scope)
+        with self.assertRaisesRegex(ValueError, 'does not match'):
+            lease.claim(self.vast, self.root, self.receipt, 'wrong', folder, follow=True)
+        self.connect.side_effect = None
+        follow = self.root / 'inspection'
+        follow.mkdir()
+        with lease.session(self.vast, follow, [], 32, 'image', 120, 0., 'on-demand',
+                           scope, reuse=self.receipt, follow=True) as (connect, _):
+            connect()
+        self.assertFalse(interrupted.exists())
+        self.assertTrue(self.receipt.with_suffix('.idle').exists())
+        self.assertEqual(self.connect.call_args.kwargs['fingerprint'], 'pinned')
+        self.launch.assert_not_called()
+        self.release.assert_not_called()
+
+    def test_lost_connection_during_valid_renewal_uses_authorized_deadline(self):
+        interrupted = self.project()
+        original = self.record['deadline']
+        grant = self.receipt.with_suffix('.project')
+        v._write(grant, dict(lease=self.record, until=original + 3600))
+        self.connect.side_effect = v.SSHUnavailable('setup timed out')
+        with patch.object(lease.time, 'time', return_value=original+10), self.assertRaises(v.SSHUnavailable):
+            self.run_job(reuse=self.receipt)
+        self.assertTrue(interrupted.exists())
+        self.release.assert_not_called()
+
+    def test_lost_health_probe_never_grants_clean_handoff_or_repair(self):
+        interrupted = self.project()
+        self.execute.side_effect = [EOFError(), ConnectionResetError()]
+        with self.assertRaises(ConnectionResetError):
+            self.run_job(reuse=self.receipt)
+        self.assertEqual(self.connect.call_count, 2)
+        self.assertTrue(interrupted.exists())
+        self.assertFalse(self.marker.exists() or self.receipt.with_suffix('.idle').exists())
+        self.release.assert_not_called()
+
+    def test_lost_retry_after_known_exit_still_requires_inspection(self):
+        interrupted = self.project()
+        self.execute.side_effect = EOFError()
+        self.connect.side_effect = [self.ssh, TimeoutError('reconnect')]
+        with self.assertRaisesRegex(TimeoutError, 'reconnect'):
+            self.run_job(lease.JobFailed('exit 1'), reuse=self.receipt)
+        self.assertTrue(interrupted.exists())
+        self.assertFalse(self.marker.exists())
+        self.release.assert_not_called()
+
+    def test_missing_watchdog_during_connect_prevents_retention(self):
+        interrupted = self.project()
+        def lose_guard(*args, **kwargs):
+            self.guard.close()
+            raise EOFError()
+        self.connect.side_effect = lose_guard
+        with self.assertRaises(EOFError):
+            self.run_job(reuse=self.receipt)
+        self.assertFalse(interrupted.exists())
+        self.release.assert_called_once()
+
+    def test_outage_on_dual_worker_rechecks_gpu_contract_before_the_budget(self):
+        self.item.update(num_gpus=2, cpu_cores_effective=32, cpu_ram=48000)
+        self.record.update(gpus=2, hourly_limit=.451)
+        v._write(self.receipt, self.record)
+        interrupted = self.project()
+
+        def lose_terms(*args, **kwargs):
+            self.item['num_gpus'] = 1
+            raise ConnectionResetError()
+
+        self.connect.side_effect = lose_terms
+        folder = self.root / 'review'
+        folder.mkdir()
+        with self.assertRaisesRegex(RuntimeError, 'rental terms'), lease.session(
+                self.vast, folder, [], 32, 'image', 120, 0., 'on-demand', dict(dual='key'),
+                reuse=self.receipt, gpus=2) as (connect, _):
+            connect()
+        self.assertFalse(interrupted.exists())
+        self.release.assert_called_once()
+
+    def test_transport_exception_rechecks_spending(self):
+        interrupted = self.project()
+        previous = self.root / ('attempt-' + 'b'*32) / 'lease.json'
+        previous.parent.mkdir()
+        v._write(previous, dict(self.record, id=100, submitted=time.time()-23*3600, rate=1.25))
+        self.connect.side_effect = EOFError()
+        with self.assertRaisesRegex(RuntimeError, 'daily budget'):
+            self.run_job(reuse=self.receipt)
+        self.assertFalse(interrupted.exists())
+        self.release.assert_called_once()
+
+    def test_unpinned_setup_and_nontransport_errors_do_not_retain(self):
+        v.keep_worker(self.receipt, self.record)
+        interrupted = self.receipt.with_suffix('.interrupted')
+        for error in (EOFError(), PermissionError('auth'), ValueError('host key changed'),
+                      OSError('disk error'), RuntimeError('Instance unavailable')):
+            self.connect.side_effect = error
+            with self.subTest(error=str(error)), self.assertRaises(type(error)):
+                with lease.manage(self.vast, self.folder, self.record, self.receipt, 'plan',
+                                  None if isinstance(error, EOFError) else 'pinned', 8) as (connect, _):
+                    connect()
+            self.assertFalse(interrupted.exists())
+            self.release.assert_called_once()
+            self.release.reset_mock()
+
     def test_disconnect_reattaches_to_same_detached_command_before_reporting_crash(self):
         original, new = MagicMock(), MagicMock()
         for client in (original, new):

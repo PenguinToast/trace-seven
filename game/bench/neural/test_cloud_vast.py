@@ -130,9 +130,18 @@ class ReconnectTests(unittest.TestCase):
                 self.connect(TimeoutError(), self.pin)
                 self.assertEqual(self.attempts, [self.direct, self.direct])
 
+    def test_retry_window_during_renewal_distinguishes_authentication_from_disconnect(self):
+        self.lease['deadline'] = self.clock.time() - 1
+        with patch.object(v, 'project_deadline', return_value=2000):
+            with self.assertRaises(v.SSHUnavailable):
+                self.connect(*(TimeoutError() for _ in range(21)))
+            with self.assertRaises(RuntimeError) as caught:
+                self.connect(*(self.AuthenticationException() for _ in range(21)))
+            self.assertNotIsInstance(caught.exception, v.SSHUnavailable)
+
     def test_switching_endpoints_shares_one_reconnect_deadline(self):
         start = self.clock.time()
-        with self.assertRaisesRegex(RuntimeError, 'setup window: SSH'):
+        with self.assertRaisesRegex(v.SSHUnavailable, 'setup window: SSH'):
             self.connect(*(self.SSHException() for _ in range(21)))
         self.assertEqual(self.clock.time() - start, 300)
         self.assertEqual(self.attempts, [self.direct, self.relay] * 10)
