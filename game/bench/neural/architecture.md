@@ -537,8 +537,9 @@ The monitor log sits outside the terminal archive digests.
 
 [Horizon B](study.md#e188--does-more-full-profile-scratch-training-transfer)
 had more wins against Hard in both seats with little overall change
-against the three transfer opponents. Check C and D independently
-before extending the same recipe. Use the final +16,384 comparison
+against the three transfer opponents. [C and D](study.md#e193--replicate-the-longer-scratch-baseline)
+both improved Runner transfer. Corp results against Hard varied
+across seeds. Use the final +16,384 comparison
 against that seed's shared parent panel. The three intermediate
 checkpoints are correlated measurements of the learning curve.
 Check both axes of the family report and the time per block.
@@ -548,9 +549,9 @@ Never pick the best intermediate Hard result as the endpoint.
 python -B bench/neural/horizon_replicates.py .neural/cloud-horizon-e181/attempt-8d04571d3df540ad96b52da847519eee --controller .neural/cloud-horizon-e181/after20.log --json
 ```
 
-If the other seeds also fail to improve transfer, use the matched
-new architecture and learning-rate comparisons before allocating
-a longer training run. Keep the two decisions separate. A faster
+Use the matched architecture and learning-rate comparisons before
+allocating a longer training run. All individual endpoint intervals
+in E193 include zero. Keep the two decisions separate. A faster
 PPO implementation still needs independent rules checks, and an
 architecture needs evidence of better learning per game or per
 GPU-hour.
