@@ -33,7 +33,7 @@ from selfplay_cost import check_epochs, cost
 
 
 def study(attempt):
-    for protocol in (critic.FOCUS, critic.PAIRED, critic.PAIRED_FIXED):
+    for protocol in critic.CREDIT_STUDIES:
         if attempt.parent.name == protocol.root:
             return protocol
     protocol = heads.STUDIES.get(attempt.parent.name)
@@ -178,6 +178,8 @@ def prefix(files, hashes, queue, arm, seed, rounds, *, protocol=RATE):
         totals['typescript_primary'] = critic.focus_recovery(files, 'focused/0011')
         rows[11]['typescript_primary_s'] = rows[11]['native_s']
         totals['rust_primary_s'] = totals['native_s'] - rows[11]['native_s']
+        if len(rows) >= 14:
+            totals['restart'] = critic.focus_finish(files)
     if protocol.key == 'paired':
         totals['by_seat'] = critic.paired_summary([r['paired_actor'] for r in rows])
     return dict(stats, **totals, lr=settings['lr'], segments=len(segments), opening=opening, rounds=rows)
@@ -191,7 +193,7 @@ def trial(path, job, pins, receipt, *, protocol=RATE, transcripts=None):
         require(argv[-1] == '--rate-halves' and hashes['workload.json'] == heads.LONG_WORKLOADS[name],
                 name + ' changed extended workload or scoring schedule')
         argv = argv[:-1]  # The launcher consumes this flag before the training process.
-    if protocol in (critic.FOCUS, critic.PAIRED, critic.PAIRED_FIXED):
+    if protocol in critic.CREDIT_STUDIES:
         queue, args, order = critic.training_inputs(job, pins, files, hashes, protocol)
         seed = args['training_seed']
         counts = committed(hashes, receipt['count'], protocol=protocol, order=order)

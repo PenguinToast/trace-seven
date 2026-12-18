@@ -196,12 +196,16 @@ impl Choice {
         match self {
             Self::Spend(server) => {
                 if a.answer == Some(true) {
+                    // Multiple Laboratories can offer their counters in either order.
+                    let slot = crate::reactions::running_corp_score_slot(g)
+                        .filter(|&i| g.scored[0].get(i) == Some(&p.id))
+                        .ok_or("Missing Lightning Laboratory run-start source")?;
                     let lab = g
                         .identity
                         .agendas
                         .lab
                         .iter_mut()
-                        .find(|(_, s)| s.is_none())
+                        .find(|(i, s)| *i == slot && s.is_none())
                         .ok_or("Missing Laboratory counter")?;
                     lab.1 = Some(server);
                     if targets(g, server, false, None).next().is_some() {
@@ -299,6 +303,34 @@ mod tests {
         g.actions(&mut menu);
         let pick = menu.iter().find(|a| matches(a)).unwrap();
         g.apply(*pick).unwrap();
+    }
+
+    #[test]
+    fn laboratory_spends_the_selected_copy_and_leaves_the_other_offer_live() {
+        for first in [0, 1] {
+            for server in ["rd", "hq"] {
+                let mut g = ready("lightning_laboratory", "palisade", false);
+                g.scored[0].push(id("lightning_laboratory").unwrap());
+                g.identity.agendas.lab.extend([(0, None), (1, None)]);
+                play(&mut g, |a| a.kind == "run" && a.server == Some(server));
+                play(&mut g, |a| {
+                    a.trigger == Some("runStart") && a.corp_score == Some(first)
+                });
+                play(&mut g, |a| a.answer == Some(true));
+                if server == "hq" {
+                    play(&mut g, |a| a.kind == "select");
+                    assert!(g.servers.sites[0].ice[0].rezzed);
+                }
+                assert_eq!(
+                    crate::reactions::running_corp_score_slot(&g),
+                    Some(1 - first)
+                );
+                play(&mut g, |a| a.answer == Some(false));
+                assert_eq!(g.identity.agendas.lab[first], (first, Some(server)));
+                assert_eq!(g.identity.agendas.lab[1 - first], (1 - first, None));
+                assert_eq!((g.side, g.phase), (Side::Runner, Phase::Initiation));
+            }
+        }
     }
 
     #[test]

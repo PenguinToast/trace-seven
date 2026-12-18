@@ -31,6 +31,30 @@ def update(arm):
 
 
 class EvidenceTests(unittest.TestCase):
+    def test_focus_restart_pins_previous_panels_and_schedule(self):
+        import queue_focus_finish as finish
+        schedule = b'matched'
+        files = {'focused/0013.json': schedule}
+        panels = {}
+        for name in ('full', 'direct', 'control-after'):
+            panels[name] = {}
+            for f in ['plan.json', *(o+'.jsonl' for o in bounded.FINAL)]:
+                path = name+'/'+f
+                files[path] = path.encode()
+                panels[name][f] = bounded.digest(files[path])
+        with patch.object(finish, 'SCHEDULE', bounded.digest(schedule)):
+            evidence = dict(replay_rejections=True, arm='focused', start=13, failed=finish.FAILED,
+                            schedule=finish.SCHEDULE, wrapper=bounded.digest(Path(finish.__file__).read_bytes()
+                                                                            .replace(b'\r\n', b'\n')),
+                            panels=panels)
+            files['rejections.json'] = json.dumps(evidence).encode()
+            self.assertEqual(bounded.focus_finish(files), evidence)
+            for key in ('focused/0013.json', 'full/plan.json', 'control-after/hard.jsonl', 'direct/past.jsonl'):
+                with self.subTest(key=key), self.assertRaisesRegex(ValueError, 'Changed Focus A'):
+                    bounded.focus_finish({**files, key: b'changed'})
+            with self.assertRaisesRegex(ValueError, 'Changed Focus A'):
+                bounded.focus_finish({**files, 'rejections.json': json.dumps(dict(evidence, start=12)).encode()})
+
     def test_two_receipts_from_one_pinned_attempt_and_correct_device_order(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)

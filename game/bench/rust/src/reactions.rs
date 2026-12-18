@@ -1458,14 +1458,18 @@ pub(crate) fn running_rig(g: &Game) -> Option<usize> {
 
 /// Only the listener currently requesting a choice can supply a scored
 /// source. A suspended agenda in a parent frame must not claim that prompt.
-pub(crate) fn running_corp_score(g: &Game) -> Option<CardId> {
+pub(crate) fn running_corp_score_slot(g: &Game) -> Option<usize> {
     let FrameState::Resolving(s) = g.reactions.0.last()?.state else {
         return None;
     };
     let Origin::CorpScore(i) = s.origin else {
         return None;
     };
-    g.scored[0].get(i).copied()
+    Some(i)
+}
+
+pub(crate) fn running_corp_score(g: &Game) -> Option<CardId> {
+    g.scored[0].get(running_corp_score_slot(g)?).copied()
 }
 
 /// Physical origin of the selected listener, for prompts that focus that

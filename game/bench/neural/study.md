@@ -9862,3 +9862,51 @@ retain E280's original seeds, deals, losses, audits and evaluations.
 The original unclaimed local waiter was replaced after verifying
 its predecessor had yet to start. E284 occupies its slot after E276.
 There is no second run of the same training comparison.
+
+### E285 · Select the scored copy that owns a run-start trigger
+
+In Focus A, focused update 0013 deal 268, Rust offered the Corp two
+Lightning Laboratory triggers. Choosing the second and spending its
+counter updated the first available scored copy. The next trigger
+then had no source. Both E205 and E270 reproduced the error. The
+active listener now supplies the exact scored slot, including after
+a target selection suspends the reaction. The regression covers
+both orderings and a run with and without a legal ice target.
+
+The new simulator matched the 487 recorded choices up to the failed
+step, including 1,368 menus, tensors and 1,369 states and listener
+sets. Four TS continuations covering either trigger first and both
+responses to the other trigger finished in 6,698 steps combined.
+The original trace ends at the failure. Only the continuations test
+what happens later.
+
+Retained all 29 committed updates. `queue_focus_finish.py` binds the
+restart to the failed trace and registration schedule. It rechecks
+the completed full, direct and control panels against the same
+checkpoint identities, options and deals. The original E205 binary
+ran the remaining three updates with its rule-rejection fallback
+enabled. The rejected game enters ordinary TS recovery and the
+separate verifier before credit. The terminal reader checks the
+wrapper identity, schedule and hashes of all 15 retained panel
+files against `rejections.json`. The controller reattached to the
+existing six-study claim. Count both interruptions in operational
+elapsed time. Exclude this arm from clean simulator timing comparisons.
+
+### E286 · Roll the scored-copy correction into the next paired study
+
+Built static Linux x86_64 musl and Windows releases. The Linux file
+is 4,661,576 bytes, SHA-256
+`85ad85b49e1c2f67210d2f636e4aa63c0b26486f2feef5ffc66748aae00f4cde`.
+Both releases matched the E283 check on the same 1,296 games,
+1,018,799 steps and 512,824 policy rows. Also checked E282 and E285
+continuations and the eight World Tree prefixes on both platforms.
+Build instructions, source manifest and replay evidence live in
+`.neural/linux-e286/`.
+
+From `game/`, run `python -B bench/neural/paired_plan.py --release 286 --check`.
+Versions 205 and 283 still verify their own frozen packages.
+The new package replaces only the simulator among 617 inputs and
+its path in each command. It uses the same two seeds, reversed
+orders, learning objectives and audits. Replaced the dormant E284
+waiter after checking the preceding Slots plan had no claim.
+Only E286 is queued for this comparison.

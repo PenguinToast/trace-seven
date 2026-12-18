@@ -58,6 +58,12 @@ PAIRED_FIXED = heads.Study(
     '8a4c1d08bacf8f20400265b245690f68496e7e2c4f708ec39e43c616507c06b2',
     'e7817b4142402f1a3847af7121dfea56e2f9275ad7034953aa6f39aec7991069',
     PAIRED.reference)
+PAIRED_286 = heads.Study(
+    'cloud-paired-e286', 'paired', PAIRED.seeds, PAIRED.rounds, '.neural/progress-e286', PAIRED.arms,
+    'fec94dbb650906892dd5c62811292062f41e7d3ab8434c69b4aba2029ff0e1ee',
+    '12ed3aaa89e84a6f0395747545f985da82951337e3476adf7e3d255736b4928b',
+    PAIRED.reference)
+CREDIT_STUDIES = (FOCUS, PAIRED, PAIRED_FIXED, PAIRED_286)
 PAIRED_WORKLOADS = {'paired-a': 'e56042e5c4de3846840bd393eaef203301609332421f0e896c0b30676937d710',
                     'paired-b': 'ae3ec959d5731f7e2fc3563ee2d5348b678096d0951c25222d8434ef415a2bef'}
 PROFILE = profile('current')
@@ -268,6 +274,19 @@ def paired_summary(tallies):
                    for k in ('rows', 'decisions', 'prior', 'changed', 'flips')} for seat in SIDES}
 
 
+def focus_finish(files):
+    """Bind the second restart to its failed rollout and the three original panels."""
+    from queue_focus_finish import FAILED, SCHEDULE
+    panels = {name: {f: digest(files[name+'/'+f]) for f in ('plan.json', *(o+'.jsonl' for o in FINAL))}
+              for name in ('full', 'direct', 'control-after')}
+    evidence = dict(replay_rejections=True, arm='focused', start=13, failed=FAILED, schedule=SCHEDULE,
+                    wrapper='eedd0e9c0084d0f6373d0b2f9e652ba07f85830b9b178b9a7e1dac27231e4353',
+                    panels=panels)
+    require(digest(files['focused/0013.json']) == SCHEDULE and json.loads(files['rejections.json']) == evidence,
+            'Changed Focus A rule-rejection handling or earlier panel')
+    return evidence
+
+
 def focus_recovery(files, key):
     """E282 used the TS simulator for one full primary rollout after a Rust abort."""
     from queue_focus_recovery import FAILED, SCHEDULE
@@ -333,6 +352,7 @@ def training(files, hashes, queue, arm, perf, rounds, seed, *, protocol=None):
         stats['actor'] = [r['robust_actor'] for r in updates]
     if protocol == FOCUS and arm == 'focused' and queue['args'][0] == '.neural/focus-a':
         stats['typescript_primary'] = focus_recovery(files, 'focused/0011')
+        stats['restart'] = focus_finish(files)
     if arm == 'focused':
         stats['critic'] = [r['decision_critic'] for r in updates]
         stats['by_seat'] = {seat: critic_summary([d[seat] for d in stats['critic']]) for seat in SIDES}
@@ -414,7 +434,7 @@ def trial(attempt, job, pins, sha, *, protocol=None):
 
 
 def report(attempt, controller):
-    protocol = next((s for s in (BOUNDED, FOCUS, PAIRED, PAIRED_FIXED) if attempt.parent.name == s.root), None)
+    protocol = next((s for s in (BOUNDED, *CREDIT_STUDIES) if attempt.parent.name == s.root), None)
     require(protocol is not None, 'Expected a registered actor or critic study')
     jobs, pins = heads.plan(attempt.parent, study=protocol)
     hashes = heads.receipts(controller, attempt, study=protocol)
