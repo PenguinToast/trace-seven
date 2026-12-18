@@ -31,14 +31,26 @@ const suites = {
 if (import.meta.main) {
   const { values } = parseArgs({ options: { verify: { type: 'string' } } })
   if (!values.verify) throw Error('Expected --verify EXE')
-  const runStart = orderCoverage('runStart')
+  const orders = orderCoverage(true)
   let cases = 0, steps = 0, failures = 0
   for (const [suite, run] of Object.entries(suites)) {
-    const result = run({ verify: values.verify, quiet: true, onMatch: runStart.onMatch })
+    const result = run({ verify: values.verify, quiet: true, onMatch: orders.onMatch })
     console.log(JSON.stringify({ suite, ...result }))
     cases += result.total
     steps += result.decisions
     failures += result.total - result.matched
   }
-  console.log(JSON.stringify({ cases, steps, failures, runStartOrderPairs: runStart.pairs() }))
+  // One extra legal branch per missing first choice among distinct prints
+  // in the authored scenarios. Keep the frontier bounded for reproducibility.
+  const alternatives = orders.alternatives()
+  if (alternatives.length) {
+    const check = reactionCases(alternatives, plan => plan.replay(), true)
+    const result = check({ verify: values.verify, quiet: true, onMatch: orders.onMatch })
+    console.log(JSON.stringify({ suite: 'alternate_orders', ...result }))
+    cases += result.total
+    steps += result.decisions
+    failures += result.total - result.matched
+  }
+  console.log(JSON.stringify({ orderCoverage: orders.summary() }))
+  console.log(JSON.stringify({ cases, steps, failures, runStartOrderPairs: orders.pairs('runStart') }))
 }

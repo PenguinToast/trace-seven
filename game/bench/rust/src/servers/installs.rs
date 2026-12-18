@@ -2,7 +2,7 @@
 //! sources once, before either side answers. A Teia's target list, however,
 //! belongs to the moment its ability fires, after any earlier Grid draw.
 use super::*;
-use crate::reactions::triggers;
+use crate::reactions::{Install, InstallZone, on_install, triggers};
 
 type Result = std::result::Result<(), &'static str>;
 
@@ -56,6 +56,11 @@ impl AfterInstall {
     }
 }
 
+pub(super) fn identity(g: &Game) -> Option<Install> {
+    on_install(g.identities[0], InstallZone::Identity, Side::Corp)
+        .filter(|_| !crate::identity::corp(g).is_empty())
+}
+
 pub(super) fn placed(
     g: &mut Game,
     site: Site,
@@ -80,11 +85,11 @@ pub(super) fn placed(
         }
         window.push(Source::entering(g, site)?, "install", stoke_from_hq);
     }
-    match crate::identity::corp(g) {
-        crate::identity::BANGUN if card(id).kind == Kind::Agenda => {
+    match identity(g) {
+        Some(Install::Bangun) if card(id).kind == Kind::Agenda => {
             window.push_installed(g, Source::identity(g, Side::Corp), "install", site, bangun)?;
         }
-        "a_teia_ip_recovery" if server >= 3 => {
+        Some(Install::Teia) if server >= 3 => {
             if !bonus && g.servers.teia.is_none_or(|(turn, _)| turn != g.serial) {
                 // Consume the first occurrence even if HQ is empty. A bonus
                 // installation inside the window cannot retrigger this.
@@ -94,7 +99,8 @@ pub(super) fn placed(
                 note_remote_install(g, site.0, id, bonus);
             }
         }
-        _ => {}
+        None | Some(Install::Bangun | Install::Teia) => {}
+        Some(_) => return Err("Unsupported Corp install identity"),
     }
     if !site.1 {
         if let Some(grid) = note_root(g, server, id) {

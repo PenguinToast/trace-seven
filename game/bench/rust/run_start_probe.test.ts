@@ -16,8 +16,29 @@ function sample(name: Plan['name'], pick: (p: Plan) => boolean) {
 const tier = 'tiered_subscription', front = 'front_company', sync = 'sync_rerouting'
 const loop = 'prognostic_q_loop', hustle = 'side_hustle'
 
+test('An untested order replays the original menu and changes only its first selection', () => {
+  const coverage = orderCoverage(true)
+  const original = probe(cases.find(p => p.name === 'cash' && p.runner![0] === 0)!)
+  coverage.onMatch(original)
+  const pair = loop + '+' + hustle
+  const alternatives = coverage.alternatives().filter(p => p.event === 'runStart')
+  assert.deepEqual(alternatives.map(p => [p.pair, p.first]), [[pair, loop]])
+  const { step, replay } = alternatives[0]
+  const branch = replay()
+  assert.deepEqual(branch.slice(0, step + 1), original.slice(0, step + 1))
+  const before = original[step + 1], after = branch[step + 1]
+  assert.ok(before.type === 'step' && after.type === 'step')
+  assert.equal(before.actions[before.choice].id, hustle)
+  assert.equal(after.actions[after.choice].id, loop)
+  assert.deepEqual({ ...before, choice: after.choice }, after)
+  assert.ok(branch.length > step + 3)
+  coverage.onMatch(branch)
+  assert.ok(coverage.summary().runStart.both.includes(pair))
+  assert.ok(!coverage.alternatives().some(p => p.event === 'runStart' && p.pair === pair))
+})
+
 test('Side Hustle first draw interrupts the chosen run-start order before either Corp payout', () => {
-  const coverage = orderCoverage('runStart')
+  const coverage = orderCoverage()
   for (const first of [0, 1]) {
     const { choices, orders, last } = sample('cash', p => p.runner![0] === first)
     coverage.onMatch(choices)
@@ -33,7 +54,10 @@ test('Side Hustle first draw interrupts the chosen run-start order before either
     assert.ok(Array.isArray(stack))
     assert.deepEqual(stack.slice(0, 2), first ? ['red_team', 'masterwork_v37'] : ['marjanah', 'carmen'])
   }
-  assert.deepEqual(coverage.pairs(), [loop + '+' + hustle, tier + '+' + tier])
+  assert.deepEqual(coverage.pairs('runStart'), [loop + '+' + hustle, tier + '+' + tier])
+  assert.deepEqual(coverage.summary().runStart, {
+    pairs: 2, both: [loop + '+' + hustle], missing: [], duplicates: [tier + '+' + tier],
+  })
 })
 
 test('Runner trash resolves before the Corp and makes the SYNC payment affordable', () => {

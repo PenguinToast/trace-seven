@@ -1,20 +1,23 @@
 //! Runner reactions that interrupt another side's turn or a basic action.
 use super::{Action, Game, Phase, RUNNER, Rig, Side, card};
+use crate::reactions::{Install, InstallZone, on_install};
 
-const SHELTER: &str = "lago_paranoa_shelter";
 pub(crate) const BANKHAR: &str = "tsakhia_bankhar_gantulga";
+
+fn is_shelter(id: crate::deal::CardId) -> bool {
+    on_install(id, InstallZone::Rig, Side::Corp) == Some(Install::Shelter)
+}
+
+fn shelter_slot(rig: &Rig, serial: u32) -> Option<usize> {
+    rig.active(serial)
+        .find_map(|(i, p)| is_shelter(p.id).then_some(i))
+}
 
 /// Count the first root placement even without an active copy. Called only
 /// after all replacement choices have resolved, before any Corp listeners.
 pub(crate) fn root_install(rig: &mut Rig, serial: u32) {
     if rig.first_root.replace(serial) != Some(serial) {
-        rig.shelter_pending = rig.pieces.iter().enumerate().any(|(i, p)| {
-            card(p.id).id == SHELTER
-                && !rig
-                    .muted
-                    .iter()
-                    .any(|&(slot, end)| slot == i && end >= serial)
-        });
+        rig.shelter_pending = shelter_slot(rig, serial).is_some();
     }
 }
 
@@ -29,12 +32,7 @@ pub(crate) fn match_shelter(
     window: &mut crate::reactions::Window,
 ) -> Result<(), &'static str> {
     if std::mem::take(&mut g.rig.shelter_pending) {
-        let slot = g
-            .rig
-            .pieces
-            .iter()
-            .position(|p| card(p.id).id == SHELTER)
-            .ok_or("Missing Shelter listener")?;
+        let slot = shelter_slot(&g.rig, g.serial).ok_or("Missing Shelter listener")?;
         window.push(crate::reactions::Source::rig(g, slot)?, "install", shelter);
     }
     Ok(())
@@ -118,13 +116,7 @@ fn offer(g: &mut Game) -> Result<(), &'static str> {
     if g.winner.is_some() || g.deal.runner.deck.is_empty() {
         return Ok(());
     }
-    let Some(slot) = g
-        .rig
-        .pieces
-        .iter()
-        .enumerate()
-        .position(|(i, p)| card(p.id).id == SHELTER && !super::muted(g, i))
-    else {
+    let Some(slot) = shelter_slot(&g.rig, g.serial) else {
         return Ok(());
     };
     g.rig.resource_choice = Some(slot);
@@ -165,7 +157,7 @@ pub(super) fn choices(g: &Game, slot: usize, out: &mut Vec<Action>) {
         });
         return;
     }
-    let shelter = card(g.rig.pieces[slot].id).id == SHELTER;
+    let shelter = is_shelter(g.rig.pieces[slot].id);
     for answer in [true, false] {
         out.push(Action {
             kind: "choice",
@@ -213,7 +205,7 @@ pub(super) fn resolve(g: &mut Game, slot: usize, a: Action) -> Result<(), &'stat
             g.phase = Phase::Initiation;
             Ok(())
         }
-        SHELTER => {
+        _ if is_shelter(g.rig.pieces[slot].id) => {
             if accepted {
                 let id = g.deal.runner.deck.remove(0);
                 let heap = g.discard[RUNNER].len();

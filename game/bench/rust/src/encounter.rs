@@ -4553,6 +4553,7 @@ mod tests {
                 equipped: None,
                 credit: 0,
                 advancement: 0,
+                spent_advancement: false,
                 virus: None,
                 power: None,
                 used: None,

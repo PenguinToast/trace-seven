@@ -4,6 +4,22 @@ This is an offline workbench. Use the [TypeScript arena](../neural/README.md) fo
 
 ## How to add a reaction
 
+When migrating an event family, bind the entire printed listener list with
+[`register`](src/reactions/registry.rs). Check the owner's side, card type and
+presence of a match-time condition. Keep a card's intrinsic effects separate
+from listeners for the same event. Use the [install example](#e95a--install-routing-and-alternate-order-checks)
+when the listener can observe the other side. A missing or duplicate binding
+must be detected before a deal can depend on it. The registry test checks
+the generated snapshot against TypeScript, including currently banned prints.
+
+For ordering regressions, add a legal opening to an existing probe family
+or register a new family in [the differential suite](reaction_suite.ts).
+Read its `orderCoverage` summary alongside failures. A pair appears in
+`both` when each print was chosen first in a verified menu containing
+both. Inspect `missing` for one-sided examples and `duplicates` for
+same-print cases that require tests of physical copy identity. A family
+absent from this summary has no observed same-event pair in the suite.
+
 Use the [shared dispatcher](src/reactions.rs) for effects that can overlap, including effects that are usually singletons. The [matching and ordering rules](#e78--shared-manual-reaction-windows) follow the TypeScript referee in [engine/reactions.ts](../../engine/reactions.ts). Regenerate the [listener index](reactions_registry.ts) after a declaration changes. The index identifies potential matches. The event collector checks the zone, visibility, active text and conditions. Record both owners before calling `start`. Give the handler the original physical source and check its targets when it resolves.
 
 | How control returns | Example |
@@ -979,3 +995,67 @@ checks passed. Repeating the fresh oracle above with `e94-fresh-$pool` matched
 `e94-fresh-varied/89` on a Hearts and Minds transfer from the Runner rig.
 Every menu and tensor checked up to that boundary matched. Keep that game
 out of native training until the whole trajectory passes.
+
+### E95a · install routing and alternate order checks
+
+The same registration function now checks `runStart` and `on.install`.
+All 17 install listeners have match conditions. Their route includes the
+source zone and the side installing a card. A Runner resource can respond
+to a Corp install, including one made during a run. The 47 intrinsic install
+effects stay separate. The original install frame consumes first-install
+facts once. A reaction that installs another card opens a child window and
+returns to the captured parent order. The Ob regression exercises Shelter,
+The Class Act, free rez and run cleanup. The legal `corp_install_probe.ts`
+case 7 exercises two Tranquility payouts and the delayed draw under A Teia.
+
+Use the normal `reaction_suite.ts --verify EXE` command. Only verified
+TypeScript menus contribute to `orderCoverage`. For every same-event pair
+of different prints in an authored menu, count which print was actually
+chosen with the other still present. A third choice proves neither order.
+For each missing first choice, replay the registered lists, seed and legal
+choices from the start. Require a matching SHA-256 of the entire prefix,
+including the original menu and tensor with only the chosen index changed.
+Then follow seeded legal choices through up to 24 further decisions. A
+branch counts only after the native verifier agrees on the entire trace.
+Generate this list once from the authored cases to bound the workload.
+
+On release `9b106009746a5bf742126206e203ba5c7ae1286940806e5b269547d03a81000b`
+the 567 authored scenarios matched over 43,507 steps. The added 15 branches
+matched over another 1,485 steps. All 125 observed different-print pairs
+across 16 events now have both first choices, up from 110. Nine duplicate
+print pairs are reported separately. This measures observed menus only.
+It does not cover all possible listener pairs or prove every order of a
+menu with more than two options. Only the 30 listeners in these first two
+families use the new checked dispatch tables so far.
+
+E94a and E95a each matched the complete 28,512-game archive over 24,108,340
+steps with 268 previous recoveries. E95a represents Hearts and Minds donors
+on both sides and retains a visible zero after the last counter moves.
+The `e94-fresh` deals all matched over 120,310 decisions, including varied
+game 89. The next `e95-fresh` sample matched 96/96 Standard and 95/96 varied,
+with a focus disagreement at step 518 of varied game 85. Keep checking
+visible state even where compact observations omit a prompt field.
+
+**E95c verification.** The Artist and Masterwork V37 now carry the installed
+source slot to the equipment selection prompt. Their focused card includes
+the counters on that copy. On varied game 85, the earlier offer lost an
+advancement counter in the view despite a matching compact tensor.
+
+Release SHA-256 `00a28f1c4f9d6da5e10aef536f17094cdb899e25853a7b7ec62058df7e8ccaaf`
+passed all 582 scenarios over 44,992 steps. On both `e94-fresh` and
+`e95-fresh` it matched 384/384 complete games and all 242,746 decisions.
+These two samples include the two regressions used to make the fixes.
+The same six historical oracle suites retained their expected lengths.
+The 28,512-game archive replay matched every transcript again, including
+268 previous recoveries, with no stops, disagreements or regressions across
+24,108,340 steps and 12,840,530 policy inputs. Local checks passed for
+885 Rust tests, 196 TypeScript tests, 4 Python tests, strict checking of
+the suite, formatting and Clippy with warnings denied.
+
+To replay either full regression from `game/`, stream the private trace
+directly to the release verifier with the same manual timing and profile.
+
+```sh
+bun bench/rust/oracle.ts --mode random --pool varied --seed e94-fresh-varied --start 89 --games 1 --corp-text | "$sim" verify -
+bun bench/rust/oracle.ts --mode random --pool varied --seed e95-fresh-varied --start 85 --games 1 --corp-text | "$sim" verify -
+```

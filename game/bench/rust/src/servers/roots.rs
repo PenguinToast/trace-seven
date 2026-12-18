@@ -2985,6 +2985,41 @@ mod tests {
     }
 
     #[test]
+    fn hearts_can_move_the_last_advancement_from_a_runner_installation() {
+        let mut g = remote(&["hearts_and_minds", "offworld_office", "urtica_cipher"]);
+        for _ in 0..2 {
+            g.phase = Phase::Action;
+            answer(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+        }
+        for name in ["simulchip", "carnivore"] {
+            crate::rig::place(&mut g, id(name).unwrap(), 0, None).unwrap();
+        }
+        g.servers.sites[4].root[0].advancement = 1;
+        g.rig.pieces[1].advancement = 1;
+        g.phase = Phase::Start;
+        g.turn_start_reactions().unwrap();
+        let donors = options(&g);
+        assert_eq!(donors.len(), 3);
+        assert_eq!(donors[0].id, id("offworld_office").ok());
+        assert_eq!(donors[1].rig, Some(1));
+        assert_eq!(donors[2].mode, Some("decline"));
+        g.apply(donors[1]).unwrap();
+        assert_eq!(g.rig.pieces[1].advancement, 1);
+        let targets = options(&g);
+        assert_eq!(targets.len(), 2);
+        assert_eq!(targets[0].id, id("offworld_office").ok());
+        assert_eq!(targets[1].id, id("urtica_cipher").ok());
+        g.apply(targets[0]).unwrap();
+        assert_eq!(g.servers.sites[4].root[0].advancement, 2);
+        let rig = g.rig.projection();
+        assert!(rig[0].get("counters").is_none());
+        assert_eq!(rig[1]["counters"]["advancement"], 0);
+        // The bonus placement is optional and independent of the transfer.
+        answer(&mut g, |a| a.mode == Some("decline"));
+        assert_eq!(g.phase, Phase::Response);
+    }
+
+    #[test]
     fn magistrate_taxes_other_servers_and_loses_credits_only_on_nonwinning_scores() {
         let mut g = remote(&["magistrate_revontulet", "sacrifice_zone_expansion"]);
         let mut run = g.clone();
