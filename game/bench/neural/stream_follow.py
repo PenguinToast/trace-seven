@@ -1,0 +1,202 @@
+"""Run a fresh dual plan after an existing project worker hands back both GPUs.
+
+No rental, renewal or release operations. Reuse the original project
+watchdog and traffic ledger. On failure leave the claim, immutable uploads
+and detached jobs intact for inspection and reattachment on the same host.
+"""
+import argparse
+from contextlib import contextmanager, ExitStack
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+import shlex
+import sys
+import threading
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from async_snapshot import _claim
+import dual_queue as d
+from stream_queue import Schedule, jobs_for
+
+
+def check(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def pinned(root, key):
+    groups, signature, payload = d.plan(root)
+    check(key == signature and all(len(group) == 1 for group in groups), 'Expected one pinned job per device')
+    return [group[0][1] for group in groups], payload
+
+
+def selection(folder, receipt, key, instance):
+    root = folder.parent
+    check(re.fullmatch(r'attempt-[0-9a-f]{32}', folder.name)
+          and receipt.name == 'lease.json' and receipt.parent.parent.parent == root.parent
+          and root.parent == Path('.neural').resolve() and root.name.startswith('cloud-'),
+          'Expected a project receipt and attempt under this checkout')
+    lease = json.loads(receipt.read_bytes())
+    check(lease['id'] == instance and lease['gpus'] == 2 and lease['observed']
+          and receipt.with_suffix('.project').is_file() and d.lease.available(receipt, lease),
+          'Wrong or unavailable project lease')
+    check(not (root / 'jobs.json').is_symlink(), 'Unexpected queue symlink')
+    pinned(root, key)
+    return dict(lease=d.digest(receipt), plan=key, attempt=folder.name, project=root.name)
+
+
+def acquire(folder, receipt, key, instance, tools):
+    identity = selection(folder, receipt, key, instance)
+    pin = folder / 'selection.json'
+    if pin.exists():
+        check(json.loads(pin.read_bytes()) == identity, 'Changed schedule or lease')
+    else:
+        check(not any(p.name != 'uploads.lock' for p in folder.iterdir()), 'Unknown working directory')
+        d.lease._save_marker(pin, identity)
+    claimed = folder / 'claimed.json'
+    if not claimed.exists():
+        d.queue.wait_for_idle(receipt, folder.parent)
+    check(selection(folder, receipt, key, instance) == identity, 'Lease changed while waiting')
+    api, secret = d.credentials(tools, ['vast-api-key', 'r2-checkpoints'])
+    vast = d.v.Vast(api)
+    store = d.archives(folder.parent.name, secret)['scratch']
+    d.check_archive_usage(store)
+    if not claimed.exists():
+        check(not any(d.QueueArchive(store, job['name'], key)._records()
+                      for job in pinned(folder.parent, key)[0]),
+              'Plan has prior recovery data')
+        d.lease.claim(vast, folder.parent, receipt, key, folder, gpus=2)
+    check(not receipt.with_suffix('.idle').exists(), 'This handoff has already finished')
+    data = json.loads(claimed.read_bytes())
+    check(data['scope'] is None and data['lease']['id'] == instance, 'Expected the original clean handoff')
+    d.lease.check(vast, receipt, data['lease'])
+    token = d.lease.hold_stream(receipt, sha256(pin.read_bytes()).hexdigest(), data['host'], claimed)
+    return vast, store, data, token
+
+
+def run(folder, receipt, key, instance, tools):
+    root = folder.parent
+    vast, store, original, token = acquire(folder, receipt, key, instance, tools)
+    lease, host = original['lease'], original['host']
+    mutex = threading.Lock()
+
+    def guard():
+        d.lease.check_stream(receipt, token)
+        check(not any(receipt.with_suffix(s).exists() for s in ('.repair', '.interrupted', '.idle'))
+              and time.time() + 30 < d.v.project_deadline(receipt, lease), 'Worker handoff or deadline')
+
+    @contextmanager
+    def session():
+        with mutex:
+            guard()
+            ssh = d.v.connect(vast, lease, receipt, reconnect=True, fingerprint=host)
+        with ssh:
+            check(ssh.get_transport().get_remote_server_key().fingerprint == host, 'Host identity changed')
+            yield ssh
+
+    budget = d.TransferBudget(receipt)
+    pair = jobs_for(root, key, folder, store)
+    with session() as ssh:
+        devices = d.devices(ssh, lease['gpu'])
+    monitor = d.directory_for(key, folder.name)
+    log = folder / 'campaign.log'
+    if not log.exists():
+        with log.open('x') as out:
+            print('dual plan', root.name, key, file=out)
+            print('attempt', folder, file=out)
+
+    def prepare(plan):
+        jobs, payload = pinned(root, key)
+        deployed = folder / 'deployed.json'
+        target = dict(key=key, devices=devices, attempt=folder.name)
+        with ExitStack() as stack:
+            def connect(*, reconnect=True):
+                return stack.enter_context(session())
+
+            ssh = connect()
+            check(d.devices(ssh, lease['gpu']) == devices, 'Device assignment changed')
+            if deployed.exists():
+                check(json.loads(deployed.read_bytes()) == target, 'Deployment identity changed')
+                checks = shlex.quote(''.join(f'{d.digest(p)}  {p.name}\n' for p in payload))
+                for (job,) in plan:
+                    d.execute(ssh, f'cd {job.directory} && printf %s {checks} | sha256sum -c --quiet -')
+                return True
+            check(int(d.execute(ssh, 'df -B1 --output=avail /tmp | tail -1')) >= 12 * 10**9,
+                  'Insufficient space for outputs and pending snapshots')
+            staging = folder / 'staging.json'
+            retry = staging.is_file()
+            if retry:
+                check(json.loads(staging.read_bytes()) == target, 'Changed staging identity')
+            for (job,) in plan:
+                check(not job.archive._records(), 'Unexpected earlier generation')
+                directory = job.directory
+                if retry:
+                    # Both lanes wait on this entire preparation. Preserve
+                    # any failed staging directory and refuse signs of use.
+                    d.execute(ssh, f'test ! -L {directory} && (test ! -e {directory} || '
+                              f'(cd {directory} && test ! -e active{job.slot} && '
+                              f'test ! -e .once-{job.name} && test ! -e reports/{job.name}.log && '
+                              f'test ! -e reports/{job.name}.exit))')
+                else:
+                    d.execute(ssh, f'test ! -e {directory} && test ! -L {directory}')
+            if not retry:
+                d.lease._save_marker(staging, target)
+            ssh, seed = d.stage_inputs(connect, ssh, root, key, True, budget)
+            flags = []
+            for (job,) in plan:
+                guard()
+                directory = job.directory
+                flags.append(directory + '/active' + str(job.slot))
+                pending = [(job.index, job.spec, job.archive, None)]
+                ssh = d.queue.deploy(connect, ssh, d.environment(directory, devices[job.slot]), directory,
+                                     folder, jobs, pending, payload, {}, retry, {}, budget=budget,
+                                     manifest=f'uploaded-{job.slot}.sha256', seed=seed)
+            if retry and d.execute(ssh, f'if test -d {monitor}; then echo existing; fi') == 'existing':
+                d.execute(ssh, f'test ! -L {monitor} && cd {monitor} && test -f ready && '
+                          'test ! -e stop && test ! -e reports/sample.exit')
+            else:
+                d.sample_start(connect, ssh, monitor, devices, budget, flags)
+            pinned(root, key)
+            d.lease._save_marker(deployed, target)
+        return True
+
+    def finish(plan):
+        for attempt in range(4):
+            try:
+                with session() as ssh:
+                    d.sample_read(ssh, monitor, folder, budget, finish=True)
+                return
+            except Exception as exc:
+                if attempt == 3 or not d.lease.transport_error(exc):
+                    raise
+
+    records = Schedule([pair], devices, folder / 'outbox', session, guard, budget, prepare, finish,
+                       poll=10, period=420).run()
+    guard()
+    d.lease.check(vast, receipt, lease)
+    with session() as ssh:
+        check(d.devices(ssh, lease['gpu']) == devices, 'Expected original pair at handoff')
+    guard()
+    d.lease.unhold_stream(receipt, token, drained=True, return_idle=True)
+    print('Verified transfers and returned retained worker', len(records), flush=True)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('folder', type=Path)
+    parser.add_argument('--receipt', required=True, type=Path)
+    parser.add_argument('--plan', required=True)
+    parser.add_argument('--instance', required=True, type=int)
+    parser.add_argument('--ssm-tools', required=True, type=Path)
+    parser.add_argument('--run', action='store_true', help='Wait for a clean handoff and run. Default validates only.')
+    args = parser.parse_args()
+    target = args.folder.resolve()
+    path = args.receipt.resolve(strict=True)
+    selection(target, path, args.plan, args.instance)
+    print('Validated retained dual plan', args.plan, flush=True)
+    if args.run:
+        target.mkdir(exist_ok=True)
+        with _claim(target):
+            run(target, path, args.plan, args.instance, args.ssm_tools)

@@ -441,7 +441,7 @@ def wait_for_idle(receipt, root):
             raise RuntimeError('Cannot wait on an expired, unsupervised or changed worker')
         if any(receipt.with_suffix(s).exists() for s in ('.repair', '.interrupted')):
             raise RuntimeError('Resolve the previous queue before starting new work')
-        if receipt.with_suffix('.idle').is_file():
+        if receipt.with_suffix('.idle').is_file() and not os.path.lexists(receipt.with_suffix('.stream')):
             return
         time.sleep(10)
 

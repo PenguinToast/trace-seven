@@ -159,14 +159,24 @@ def check_stream(receipt, token, *, handoff=False):
         raise RuntimeError('Missing or changed stream hold')
 
 
-def unhold_stream(receipt, token, *, drained):
-    """After the caller verifies drain, expose the original handoff unchanged."""
+def unhold_stream(receipt, token, *, drained, return_idle=False):
+    """Expose a prior handoff or return a consumed idle ticket after a drain."""
     if drained is not True:
         raise RuntimeError('Campaign must finish all uploads before handoff')
     receipt = Path(receipt).resolve(strict=True)
     with _claim_lock(receipt):
-        check_stream(receipt, token, handoff=True)
+        check_stream(receipt, token, handoff=not return_idle)
+        if return_idle:
+            original = json.loads(Path(token['claimed']).read_bytes())
+            if (original.get('scope') is not None or any(os.path.lexists(receipt.with_suffix(s))
+                                                         for s in ('.repair', '.idle', '.interrupted'))):
+                raise RuntimeError('Expected sole ownership of a clean handoff')
+        # If publication fails, the owner fence and original claim still
+        # identify the only controller allowed to resume. No waiter can
+        # consume an idle ticket while the old hold is still present.
         receipt.with_suffix('.stream').unlink()
+        if return_idle:
+            _save_marker(receipt.with_suffix('.idle'), original)
 
 
 def claim(vast, root, receipt, scope, folder, *, follow=False, gpus=1):

@@ -1028,3 +1028,47 @@ records = schedule.run()  # checks every terminal receipt and local archive
   remain pending. Keep prior receipts and inspect the failed item before
   resuming. Never delete a journal, manufacture a job exit or infer a
   completed backup from a HEAD response.
+
+## Follow an existing project queue with a fresh pair
+
+`stream_follow.py` waits on one supervised on-demand dual worker.
+Use an attempt directory named `attempt-` plus 32 lowercase hex digits
+under the plan root in `.neural/`. Supply the original receipt, the
+approved numeric instance ID, the pinned dual signature and the local
+SSM tools path. Run from `game/` with the operator's interpreter.
+
+```sh
+python -B bench/neural/stream_follow.py ATTEMPT --receipt LEASE --instance ID --plan SHA --ssm-tools TOOLS
+```
+
+Without `--run` this verifies the local pins and supervision. Append
+`--run` to wait for a clean handoff. The plan must have one independent
+job per GPU. First use checks there are no prior job receipts. The
+controller has no rental, renewal or release path. The original
+watchdog and rolling traffic ledger remain in force. A new lease or
+a changed plan requires separate review.
+
+Use the same command and attempt to reattach after inspection. The
+controller holds an exclusive local lock. It records the lease digest,
+attempt and plan before waiting. Both GPU lanes wait for verified
+deployment before launch. If interrupted during staging, it checks
+both workspaces for launch evidence, preserves unused partial uploads
+in separate directories and verifies any existing sampler is ready.
+An ambiguous sampler start requires inspection. After deployment the
+controller checks both device assignments and payload hashes before
+following the original jobs. Snapshot journals live under
+`ATTEMPT/outbox`. Never delete a launch marker or discard a journal.
+
+The operator drains uploads and checks local terminal bytes before
+returning the original idle ticket with `unhold_stream(return_idle=True)`.
+The ticket is published under the project claim lock after removing
+the stream hold. An interrupted publication can repeat the verified
+drain under the original owner fence. An idle ticket from a previous
+controller is unavailable while its stream hold is present.
+
+For E236 run `rate_extension.py` first. The historical launch signatures
+include literal worker file bytes. The E236 bundle uses CRLF for
+`queue_catalogue.py` and `queue_rate.py`, LF for `queue_pack.py`,
+`queue_native.py`, `queue_rate_halves.py` and `gpu_load.py`. Check
+the exact signature before reuse, including after a checkout that
+rewrites line endings.
