@@ -7,6 +7,7 @@ import sys
 import tarfile
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -128,6 +129,19 @@ class DualPairTest(unittest.TestCase):
         self.assertEqual(first['arms'][1]['process']['seconds'], 71)
         self.assertEqual(second['dense_over_padding']['warm'], 39 / 33)
         self.assertIn('Launch overlap is unknown', reader.render(report))
+
+    def test_consistent_drift_in_all_arms_still_fails_the_frozen_workload(self):
+        from index_replicates import fingerprint
+        self.pack()
+        report = reader.report(self.attempt, self.log)
+        reference = fingerprint([report[k] for k in ('pins', 'seed', 'games', 'rounds')])
+        with patch.object(reader, 'LEARNER_REFERENCE', reference):
+            reader.check_learner_reference(report)
+            for field in ('seed', 'actions', 'storage'):
+                changed = deepcopy(report)
+                changed['rounds'][-1][field] = 'changed'
+                with self.subTest(field=field), self.assertRaisesRegex(ValueError, 'Changed E269'):
+                    reader.check_learner_reference(changed)
 
     def test_credit_charges_speculative_work_once_and_discards_it_on_repair(self):
         partial = dict(rollout_s=6., credit_s=2., staging_s=1., epochs_s=[3., 3.], save_s=1.,

@@ -10027,3 +10027,38 @@ alone cannot reach the target under the same serial schedule.
 Measure the pending actor, staging and graph changes independently
 before testing overlap. Preserve the rollout policy version, every
 audit and both PPO passes.
+
+### E289 · Compare the two PPO changes together against the faster one
+
+E288's larger single speedup sets the control. Compare skipping
+deterministic sentinel writes inside PPO with the same change plus
+E269's segmented catalogue gradient. Run the control first on GPU 0
+and the combination first on GPU 1. Keep the same 1,728 games,
+starting parameters, order of moves, graph shapes, credit, two
+passes and independent audits. The segmented arm stages selectors
+once per rollout. Count that cost. Collection, repair and saving
+retain ordinary fill. This test measures timing and equality on the
+existing workload. A fresh workload is needed before wider use.
+
+From `game/` use `python -B bench/neural/prefill_plan.py --combined --check`
+for the frozen package. Omit `--check` to build it once from E199b.
+Of its 614 files, 610 match E248. The E245 catalogue implementation
+and worker are unchanged. The remaining two files are the combined
+worker and the generated comparison harness.
+
+Both execution orders passed the packaged CPU check. Each arm had
+two updates of two games, 2,447 steps and 1,293 voluntary decisions.
+Both checkpoints were byte-identical within each pair. Accepted
+actions, audit evidence excluding clocks, and all checkpoint tensor
+bytes matched E248. A different parent path affected serialized
+metadata. Repeating with E248's original parent path matched the
+entire checkpoint files. Neither order needed a recovery.
+
+After both receipts run `dual_pair_report.py ATTEMPT --controller
+ATTEMPT/campaign.log --json --load`. Report both devices' process,
+warm, staging plus PPO and PPO-only ratios from
+`no_prefill_over_combined`. The reader also checks the pinned workload,
+actions and checkpoint tensor storage from E269 and E288. This
+catches common drift even if all four new runs match each other.
+Both prior reports including device load reproduced in full.
+The preflight and queue entry do not establish a GPU speedup.

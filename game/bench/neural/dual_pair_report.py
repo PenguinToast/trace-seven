@@ -171,10 +171,30 @@ PREFILL_LAUNCH = '4bdcee98bd1e52c900e353879a528975735156e09fd9fa536cf776b8f2bcf7
 PREFILL_ORDERS = {'padding-first': ('padding', 'no-prefill'), 'no-prefill-first': ('no-prefill', 'padding')}
 
 
+COMBINED_PLAN = '2abd310cd72c3c83041b7d03fa856f8303749d806e13713e63a7738c9e8d0fed'
+COMBINED_LAUNCH = 'd3b51cd5407b6d54d88af08bb0093bd242d855f4a180c29c3cd32959fa4c2f60'
+COMBINED_ORDERS = {'no-prefill-first': ('no-prefill', 'combined'), 'combined-first': ('combined', 'no-prefill')}
+# E269 and E288 independently reproduced these four action streams and tensor stores.
+LEARNER_REFERENCE = '1234a88e4b7dc9fdff657231d899ec6d801b6d551c8a2a616dd6058f6b754d7d'
+LEARNER_LABELS = {'padding_over_segment': 'Padding/segment',
+                  'padding_over_no_prefill': 'Padding/no-prefill',
+                  'no_prefill_over_combined': 'No-prefill/combined'}
+
+
+def check_learner_reference(output):
+    from index_replicates import fingerprint
+    ref = [output[k] for k in ('pins', 'seed', 'games', 'rounds')]
+    require(fingerprint(ref) == LEARNER_REFERENCE, 'Changed E269/E288 workload, action tape or checkpoint storage')
+
+
 def learner_bench(args):
+    require(sum(args.count(flag) for flag in ('--combined-order', '--prefill-order', '--segment-order')) <= 1,
+            'Mixed learner treatments')
+    if '--combined-order' in args:
+        import combined_bench
+        return combined_bench
     if '--prefill-order' in args:
         import prefill_bench
-        require('--segment-order' not in args, 'Mixed learner treatments')
         return prefill_bench
     if '--segment-order' in args:
         import segment_bench
@@ -300,8 +320,12 @@ def report(attempt, controller, *, load=False):
     segment = any('--segment-order' in j['args'] for j in plan['jobs'])
     credit = any('--credit-order' in j['args'] for j in plan['jobs'])
     prefill = any('--prefill-order' in j['args'] for j in plan['jobs'])
-    learner = segment or prefill
-    if prefill:
+    combined = any('--combined-order' in j['args'] for j in plan['jobs'])
+    learner = segment or prefill or combined
+    if combined:
+        prefix, flag, orders = 'combined', '--combined-order', COMBINED_ORDERS
+        expected, launch = ('cloud-combined-e289', COMBINED_PLAN), COMBINED_LAUNCH
+    elif prefill:
         prefix, flag, orders = 'prefill', '--prefill-order', PREFILL_ORDERS
         expected, launch = ('cloud-prefill-e248', PREFILL_PLAN), PREFILL_LAUNCH
     elif segment:
@@ -369,15 +393,19 @@ def report(attempt, controller, *, load=False):
                 from native_load import capture
                 clocks.append(capture(files, stamps, slot, i, result))
             arms.append(result)
-        first = pair == 'padding-first' if learner else pair in ('dense-first', 'serial-first', 'stock-first')
+        if learner:
+            control_mode = 'no-prefill' if combined else 'padding'
+            first = arms[0]['mode'] == control_mode
+        else:
+            first = pair in ('dense-first', 'serial-first', 'stock-first')
         control, treatment = arms if first else reversed(arms)
         if learner:
             bench = learner_bench(args)
             bench.compare(control, treatment)
             if slot:
                 bench.compare(devices[0]['arms'][0], arms[0])
-                if segment:
-                    previous, = [a for a in devices[0]['arms'] if a['mode'] == 'segment']
+                if segment or combined:
+                    previous, = [a for a in devices[0]['arms'] if a['mode'] == treatment['mode']]
                     require(previous['catalogue_reads'] == treatment['catalogue_reads'], 'Changed catalogue plan')
         elif actor:
             from actor_meter import compare
@@ -388,7 +416,8 @@ def report(attempt, controller, *, load=False):
         ratios['ppo'] = control['iterations']['ppo_s'] / treatment['iterations']['ppo_s']
         expected = dict(wall_s=ratios['process'], iterations_s=ratios['iterations'], ppo_s=ratios['ppo'])
         if learner:
-            metric = 'padding_over_no_prefill' if prefill else 'padding_over_segment'
+            metric = ('no_prefill_over_combined' if combined else
+                      'padding_over_no_prefill' if prefill else 'padding_over_segment')
             for window in ('warm', 'iterations'):
                 a, b = control[window], treatment[window]
                 ratios[window + '_staging_ppo'] = (a['staging_s'] + a['ppo_s']) / (b['staging_s'] + b['ppo_s'])
@@ -409,6 +438,8 @@ def report(attempt, controller, *, load=False):
                   pins=pins, seed=SEED, games=ROUNDS * GAMES, devices=devices,
                   rounds=[dict(seed=r['seed'], actions=p['actions'], storage=p['storage'])
                           for r, p in zip(rounds, reference)])
+    if learner:
+        check_learner_reference(output)
     if load:
         from native_load import measure
         output['load'] = measure(attempt / 'load.jsonl', clocks)
@@ -433,9 +464,9 @@ def render(data):
                 for band, r in result['batch_cost'].items():
                     lines.append(f"  {band:16s} {r['batches']:,} calls, {r['neural_steps']:,} rows, "
                                  f"{r['timed_s']:.3f}s timed, {r['inference_s']:.3f}s inference incl. sync")
-        if 'padding_over_segment' in device or 'padding_over_no_prefill' in device:
-            label, key = (('Padding/segment', 'padding_over_segment') if 'padding_over_segment' in device
-                          else ('Padding/no-prefill', 'padding_over_no_prefill'))
+        if LEARNER_LABELS.keys() & device.keys():
+            key, = LEARNER_LABELS.keys() & device.keys()
+            label = LEARNER_LABELS[key]
             lines.append('  staging and PPO ratios   full {iterations_staging_ppo:.3f}   warm {warm_staging_ppo:.3f}'
                          .format(**device[key]))
         elif 'stock_over_actor' in device:
