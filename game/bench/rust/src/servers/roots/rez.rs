@@ -1,7 +1,7 @@
 //! Match the entire published group in occurrence order, then in board
 //! order. Only the reaction stack may resume a suspended caller.
 use super::*;
-use crate::reactions::{self, Source, Window, triggers};
+use crate::reactions::{self, Handler, Rez, RezSource, Source, Window, on_rez, triggers};
 
 type Result<T = ()> = std::result::Result<T, &'static str>;
 
@@ -40,13 +40,44 @@ pub(super) fn replaces(g: &Game, site: Site, id: CardId) -> bool {
         })
 }
 
-fn ability(g: &mut Game, a: Action) -> Result {
+fn intrinsic(g: &mut Game, a: Action) -> Result {
     let site = a.site.ok_or("Missing rez source")?;
-    resolve_rez(g, site)
+    resolve_printed_rez(g, site)
 }
 
-fn charge(g: &mut Game, a: Action) -> Result {
-    crate::approach::harmonic::charge(g, a.site.ok_or("Missing Echo")?)
+fn listener(rule: Rez, harmonic: bool) -> Handler {
+    match rule {
+        Rez::Barry => crate::rig::offers::barry_reaction,
+        Rez::Thunderbolt => grant,
+        Rez::Saci => |g, _| {
+            g.credits[1] += 3;
+            Ok(())
+        },
+        Rez::Brasilia => crate::approach::brasilia::boost,
+        Rez::Harvester => |g, a| {
+            let p = a
+                .site
+                .and_then(|s| g.servers.get_mut(s))
+                .ok_or("Missing Cybersand")?;
+            p.credit = p
+                .credit
+                .checked_add(2)
+                .ok_or("Too many Cybersand credits")?;
+            Ok(())
+        },
+        Rez::Prototype => |g, a| {
+            let p = a
+                .site
+                .and_then(|s| g.servers.get_mut(s))
+                .ok_or("Missing Working Prototype")?;
+            p.power = p.power.checked_add(1).ok_or("Too many power counters")?;
+            Ok(())
+        },
+        Rez::Echo if harmonic => {
+            |g, a| crate::approach::harmonic::charge(g, a.site.ok_or("Missing Echo")?)
+        }
+        Rez::Echo => |_, _| Ok(()),
+    }
 }
 
 fn grant(g: &mut Game, _: Action) -> Result {
@@ -57,38 +88,40 @@ fn grant(g: &mut Game, _: Action) -> Result {
     crate::approach::grant(g, instance)
 }
 
-fn listeners(g: &Game, ice: bool) -> Vec<Site> {
+fn listeners(g: &Game, ice: bool) -> Vec<(Site, Rez)> {
     // Active Corp cards in referee order. A root observes rez of ice on
     // the attacked server or elsewhere, depending on its own condition.
     let mut sites = vec![];
     for s in g.servers.iter() {
         for (i, p) in s.ice.iter().enumerate() {
             let site = (s.id, true, i);
-            if p.rezzed && triggers(p.id).on_rez && !crate::rig::hosts::suppressed(g, site) {
-                sites.push(site);
+            if p.rezzed
+                && let Some(rule) = on_rez(p.id, RezSource::Ice, ice)
+                && !crate::rig::hosts::suppressed(g, site)
+            {
+                sites.push((site, rule));
             }
         }
         if crate::rig::fire::blank(g, s.id) {
             continue;
         }
         for (i, p) in s.root.iter().enumerate() {
-            if !p.rezzed || !triggers(p.id).on_rez {
+            if !p.rezzed {
                 continue;
             }
-            let eligible = match card(p.id).id.as_str() {
-                "working_prototype" => true,
-                "cybersand_harvester" => ice,
-                "brasilia_government_grid" => {
-                    ice && p.extra.brasilia != Some(g.serial)
-                        && g.run
-                            .as_ref()
-                            .is_some_and(|r| !r.ended && !r.standalone && r.server == s.id)
-                }
-                _ => false,
+            let Some(rule) = on_rez(p.id, RezSource::Root, ice) else {
+                continue;
             };
-            if eligible {
-                sites.push((s.id, false, i));
+            if rule == Rez::Brasilia
+                && (p.extra.brasilia == Some(g.serial)
+                    || !g
+                        .run
+                        .as_ref()
+                        .is_some_and(|r| !r.ended && !r.standalone && r.server == s.id))
+            {
+                continue;
             }
+            sites.push(((s.id, false, i), rule));
         }
     }
     sites
@@ -96,9 +129,12 @@ fn listeners(g: &Game, ice: bool) -> Vec<Site> {
 
 pub(super) fn root(g: &mut Game, printed: Option<Site>, after: AfterRez) -> Result {
     let mut w = after.window(g);
+    if let Some(site) = printed {
+        w.push(Source::installed(g, site)?, "rez", intrinsic);
+    }
     // An inert Echo participates in manual ordering even on a root rez.
-    for site in printed.into_iter().chain(listeners(g, false)) {
-        w.push(Source::installed(g, site)?, "rez", ability);
+    for (site, rule) in listeners(g, false) {
+        w.push(Source::installed(g, site)?, "rez", listener(rule, false));
     }
     w.start(g)
 }
@@ -139,45 +175,57 @@ fn ice(g: &mut Game, targets: &[Site], after: AfterRez) -> Result {
             return Err("Unsupported nested rez publicity prevention");
         }
         if triggers(id).rez && !suppressed {
-            w.push(Source::installed(g, target)?, "rez", ability);
+            w.push(Source::installed(g, target)?, "rez", intrinsic);
         } else {
             crate::approach::on_rez(g, target)?;
         }
-        if crate::identity::text(g, Side::Runner) == crate::rig::offers::BARRY {
+        let harmonic = card(id).subtypes.iter().any(|s| s == "harmonic");
+        for side in [Side::Runner, Side::Corp] {
+            let Some(rule) = on_rez(g.identities[side as usize], RezSource::Identity(side), true)
+            else {
+                continue;
+            };
+            if crate::identity::text(g, side).is_empty() {
+                continue;
+            }
+            if rule == Rez::Thunderbolt
+                && !(g.run.as_ref().is_some_and(|r| !r.ended && !r.standalone)
+                    && card(id)
+                        .subtypes
+                        .iter()
+                        .any(|s| matches!(s.as_str(), "ap" | "destroyer")))
+            {
+                continue;
+            }
             w.push_installed(
                 g,
-                Source::identity(g, Side::Runner),
+                Source::identity(g, side),
                 "rez",
                 target,
-                crate::rig::offers::barry_reaction,
+                listener(rule, harmonic),
             )?;
         }
-        if crate::identity::corp(g) == "thunderbolt_armaments_peace_through_power"
-            && g.run.as_ref().is_some_and(|r| !r.ended && !r.standalone)
-            && card(id)
-                .subtypes
-                .iter()
-                .any(|s| matches!(s.as_str(), "ap" | "destroyer"))
-        {
-            w.push_installed(g, Source::identity(g, Side::Corp), "rez", target, grant)?;
-        }
         for (i, p) in g.rig.active(g.serial) {
-            if p.host == Some(target) && triggers(p.id).on_rez && card(p.id).id == "saci" {
-                w.push_installed(g, Source::rig(g, i)?, "rez", target, |g, _| {
-                    g.credits[1] += 3;
-                    Ok(())
-                })?;
+            if p.host == Some(target)
+                && let Some(rule) = on_rez(p.id, RezSource::Hosted, true)
+            {
+                w.push_installed(
+                    g,
+                    Source::rig(g, i)?,
+                    "rez",
+                    target,
+                    listener(rule, harmonic),
+                )?;
             }
         }
-        let harmonic = card(id).subtypes.iter().any(|s| s == "harmonic");
-        for &source in &sites {
-            let name = &card(g.servers.get(source).unwrap().id).id;
-            let handler = match name.as_str() {
-                "echo" if harmonic => charge,
-                "brasilia_government_grid" => crate::approach::brasilia::boost,
-                _ => ability,
-            };
-            w.push_installed(g, Source::installed(g, source)?, "rez", target, handler)?;
+        for &(source, rule) in &sites {
+            w.push_installed(
+                g,
+                Source::installed(g, source)?,
+                "rez",
+                target,
+                listener(rule, harmonic),
+            )?;
         }
     }
     w.start(g)

@@ -994,6 +994,52 @@ mod tests {
     }
 
     #[test]
+    fn hosted_saci_can_fund_barry_only_if_the_runner_resolves_it_first() {
+        let mut g = crate::menu::test_game(Side::Runner, &["saci", "daily_casts"], 4, 10);
+        g.identities[1] = id(crate::rig::offers::BARRY).unwrap();
+        let site = ("hq", true, 0);
+        g.servers.sites[0].ice.push(installed("palisade"));
+        let choose = |g: &mut Game, test: fn(&Action) -> bool| {
+            g.apply(menu(g).into_iter().find(test).unwrap()).unwrap();
+        };
+        choose(&mut g, |a| a.kind == "play" && a.hand == Some(0));
+        choose(&mut g, |a| a.site == Some(("hq", true, 0)));
+        pass(&mut g);
+        pass(&mut g);
+        choose(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        pass(&mut g);
+        pass(&mut g);
+        pass(&mut g);
+        g.credits[1] = 0;
+        let rez = menu(&g)
+            .into_iter()
+            .find(|a| a.kind == "rez" && a.site == Some(site))
+            .unwrap();
+        g.apply(rez).unwrap();
+        let order = menu(&g);
+        assert_eq!(order.len(), 2);
+        assert_eq!(order[0].id, Some(g.identities[1]));
+        assert_eq!(order[1].rig, Some(0));
+        assert!(order.iter().all(|a| a.trigger == Some("rez")));
+
+        let mut too_early = g.clone();
+        too_early.apply(order[0]).unwrap();
+        assert_eq!(too_early.credits[1], 3);
+        assert_eq!(too_early.phase, Phase::ApproachIce);
+        assert_eq!(too_early.rig.pieces.len(), 1);
+
+        g.apply(order[1]).unwrap();
+        assert_eq!(g.credits[1], 3);
+        assert_eq!(g.phase, Phase::RigChoice);
+        choose(&mut g, |a| {
+            a.kind == "select" && a.id == id("daily_casts").ok()
+        });
+        assert_eq!(g.rig.pieces.len(), 2);
+        assert_eq!(g.credits[1], 0);
+        assert_eq!((g.phase, g.side), (Phase::ApproachIce, Side::Corp));
+    }
+
+    #[test]
     fn mahkota_defers_rez_only_when_the_corp_can_choose_the_allocation() {
         let mut g = approach(false);
         let mut grid = installed("mahkota_langit_grid");

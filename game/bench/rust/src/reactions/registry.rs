@@ -208,13 +208,80 @@ pub(crate) fn on_install(id: CardId, zone: InstallZone, installed: Side) -> Opti
         .filter(|listener| listener.route() == (zone, installed))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RezSource {
+    Identity(Side),
+    Hosted,
+    Ice,
+    Root,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Rez {
+    Barry,
+    Brasilia,
+    Harvester,
+    Echo,
+    Saci,
+    Thunderbolt,
+    Prototype,
+}
+
+impl Rez {
+    /// Narrow by the listener's location and the type of the rezzed card.
+    /// Only Echo and Working Prototype also match a root rez. Echo's
+    /// harmonic check is part of its effect, not a matching predicate.
+    fn matches(self, source: RezSource, ice: bool) -> bool {
+        use Rez::*;
+        use RezSource::*;
+        match self {
+            Barry => ice && source == Identity(Side::Runner),
+            Thunderbolt => ice && source == Identity(Side::Corp),
+            Saci => ice && source == Hosted,
+            Brasilia | Harvester => ice && source == Root,
+            Prototype => source == Root,
+            Echo => source == Ice,
+        }
+    }
+}
+
+fn register_rez(rules: &Rules, index: &mut [Triggers]) -> Result<(), String> {
+    use Kind::{Asset, Ice, Identity, Program, Upgrade};
+    use Rez::*;
+    use Side::{Corp, Runner};
+    let sources = [
+        (crate::rig::offers::BARRY, Runner, Identity, true, Barry),
+        ("brasilia_government_grid", Corp, Upgrade, true, Brasilia),
+        ("cybersand_harvester", Corp, Asset, true, Harvester),
+        ("echo", Corp, Ice, false, Echo),
+        ("saci", Runner, Program, true, Saci),
+        (
+            "thunderbolt_armaments_peace_through_power",
+            Corp,
+            Identity,
+            true,
+            Thunderbolt,
+        ),
+        ("working_prototype", Corp, Asset, false, Prototype),
+    ];
+    register(rules, index, "rez", &sources, |t, listener| {
+        t.on_rez = Some(listener);
+    })
+}
+
+pub(crate) fn on_rez(id: CardId, source: RezSource, ice: bool) -> Option<Rez> {
+    triggers(id)
+        .on_rez
+        .filter(|listener| listener.matches(source, ice))
+}
+
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Triggers {
     pub run_start: Option<RunStart>,
     pub install: bool,
     pub encounter: bool,
     pub rez: bool,
-    pub on_rez: bool,
+    on_rez: Option<Rez>,
     pub on_encounter: bool,
     pub on_before_encounter: bool,
     pub on_before_damage: bool,
@@ -258,7 +325,6 @@ static INDEX: LazyLock<Index> = LazyLock::new(|| {
     mark(&rules.install, |t| t.install = true);
     mark(&rules.encounter, |t| t.encounter = true);
     mark(&rules.rez, |t| t.rez = true);
-    mark(&rules.on["rez"], |t| t.on_rez = true);
     mark(&rules.on["encounter"], |t| t.on_encounter = true);
     mark(&rules.on["beforeEncounter"], |t| {
         t.on_before_encounter = true
@@ -283,8 +349,9 @@ static INDEX: LazyLock<Index> = LazyLock::new(|| {
     mark(&rules.on["breach"], |t| t.on_breach = true);
     mark(&rules.on["passIce"], |t| t.on_pass_ice = true);
     mark(&rules.when["steal"], |t| t.when_steal = true);
-    let registration =
-        register_run_start(&rules, &mut index).and_then(|()| register_install(&rules, &mut index));
+    let registration = register_run_start(&rules, &mut index)
+        .and_then(|()| register_install(&rules, &mut index))
+        .and_then(|()| register_rez(&rules, &mut index));
     Index {
         cards: index,
         registration,
@@ -307,6 +374,45 @@ mod tests {
 
     fn snapshot() -> Rules {
         serde_json::from_str(include_str!("../../reactions_registry.json")).unwrap()
+    }
+
+    #[test]
+    fn rez_listener_route_is_independent_of_the_cards_own_rez_effect() {
+        use RezSource::*;
+        let id = |name| catalog::id(name).unwrap();
+        let echo = id("echo");
+        assert_eq!(on_rez(echo, Ice, false), Some(Rez::Echo));
+        assert_eq!(on_rez(echo, Ice, true), Some(Rez::Echo));
+        assert_eq!(on_rez(echo, Root, true), None);
+        assert!(!triggers(echo).rez);
+        let harvester = id("cybersand_harvester");
+        assert_eq!(on_rez(harvester, Root, true), Some(Rez::Harvester));
+        assert_eq!(on_rez(harvester, Root, false), None);
+        let campaign = id("nico_campaign");
+        assert!(triggers(campaign).rez);
+        assert_eq!(on_rez(campaign, Root, false), None);
+    }
+
+    #[test]
+    fn rez_refuses_unregistered_listeners_and_changed_conditions() {
+        let check = |r: &Rules| register_rez(r, &mut vec![Triggers::default(); r.count + 1]);
+        let mut added = snapshot();
+        added
+            .on
+            .get_mut("rez")
+            .unwrap()
+            .push("nico_campaign".into());
+        assert!(check(&added).unwrap_err().contains("nico_campaign"));
+        let mut dropped = snapshot();
+        dropped
+            .when
+            .get_mut("rez")
+            .unwrap()
+            .retain(|id| id != "saci");
+        assert!(check(&dropped).unwrap_err().contains("saci"));
+        let mut changed = snapshot();
+        changed.when.get_mut("rez").unwrap().push("echo".into());
+        assert!(check(&changed).unwrap_err().contains("echo"));
     }
 
     #[test]
