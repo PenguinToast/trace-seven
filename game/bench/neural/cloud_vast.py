@@ -1,4 +1,4 @@
-"""One bounded interruptible rental. Only the local controller handles API keys."""
+"""One bounded rental. Only the local controller handles API keys."""
 import errno
 import ipaddress
 import json
@@ -12,6 +12,8 @@ from uuid import uuid4
 
 
 GPUS = ('RTX 4090', 'RTX 5090')
+DUAL_CORES = 32
+DUAL_RAM_MB = 48000
 SUBMISSION_GRACE = 90
 RATE_EPS = 1e-9
 IMAGE_SECONDS = 60 * 60
@@ -52,22 +54,37 @@ def _rate_limit(offer, ceiling, cushion, market):
     return limit
 
 
+def _request(market, gpus):
+    if market not in ('bid', 'on-demand'):
+        raise ValueError('Unsupported rental market')
+    if type(gpus) is not int or gpus not in (1, 2) or gpus == 2 and market != 'on-demand':
+        raise ValueError('Expected one GPU or exactly two on-demand GPUs')
+
+
+def _resources(item, gpus):
+    cores, ram = item.get('cpu_cores_effective'), item.get('cpu_ram')
+    return (type(cores) in (int, float) and math.isfinite(cores) and cores >= (DUAL_CORES if gpus == 2 else 8)
+            and type(ram) in (int, float) and math.isfinite(ram) and ram >= (DUAL_RAM_MB if gpus == 2 else 24000))
+
+
 def _check_terms(item, lease):
+    gpus = lease.get('gpus', 1)
+    _request(lease.get('market', 'bid'), gpus)
     limit = lease.get('hourly_limit', lease['rate'] + .0001)
     bid = lease.get('market', 'bid') == 'bid'
-    if (item.get('gpu_name') != lease['gpu'] or item.get('num_gpus') != 1
+    if (item.get('gpu_name') != lease['gpu'] or item.get('num_gpus') != gpus
+            or gpus == 2 and (lease['gpu'] not in GPUS or not _resources(item, gpus))
             or item.get('is_bid') != bid
             or not 0 < item.get('dph_total', 0) <= limit + RATE_EPS
             or any(not 0 <= item.get(k, 0) <= .02 for k in ('inet_up_cost', 'inet_down_cost'))):
         raise RuntimeError('Unexpected rental terms')
 
 
-def eligible(offers, hours, *, market='bid'):
-    if market not in ('bid', 'on-demand'):
-        raise ValueError('Unsupported rental market')
+def eligible(offers, hours, *, market='bid', gpus=1):
+    _request(market, gpus)
     for o in offers:
-        if (o['gpu_name'] not in GPUS or o['num_gpus'] != 1 or o['direct_port_count'] < 1
-                or o['cpu_cores_effective'] < 8 or o['cpu_ram'] < 24000 or o['cuda_max_good'] < 12.8
+        if (o['gpu_name'] not in GPUS or o['num_gpus'] != gpus or o['direct_port_count'] < 1
+                or not _resources(o, gpus) or o['cuda_max_good'] < 12.8
                 or hours > 1 and o.get('reliability2', 0) < .98
                 or o['duration'] < hours * 3600 or o['cpu_arch'] not in ('amd64', 'x86_64')
                 or o['verification'] != 'verified' or not 0 <= o['storage_total_cost'] <= o['dph_total']
@@ -117,14 +134,15 @@ class Vast:
             raise RuntimeError(f'Vast rejected {method} {path}')
         return data
 
-    def offers(self, disk, hours, *, market='bid'):
-        if market not in ('bid', 'on-demand'):
-            raise ValueError('Unsupported rental market')
+    def offers(self, disk, hours, *, market='bid', gpus=1):
+        _request(market, gpus)
         body = dict(type=market, verified={'eq': True}, rentable={'eq': True},
-                    rented={'eq': False}, gpu_name={'in': list(GPUS)}, num_gpus={'eq': 1},
+                    rented={'eq': False}, gpu_name={'in': list(GPUS)}, num_gpus={'eq': gpus},
                     disk_space={'gte': disk}, allocated_storage=disk, order=[['dph_total', 'asc']], limit=1000)
+        if gpus == 2:
+            body.update(cpu_cores_effective={'gte': DUAL_CORES}, cpu_ram={'gte': DUAL_RAM_MB})
         rows = self.call('POST', 'bundles', body)['offers']
-        result = sorted(eligible(rows, hours, market=market),
+        result = sorted(eligible(rows, hours, market=market, gpus=gpus),
                         key=lambda o: (o['dph_total'], o['inet_down_cost'], o['inet_up_cost'], -o['cpu_cores_effective']))
         for gpu in GPUS:
             best = next((o for o in result if o['gpu_name'] == gpu), None)
@@ -149,6 +167,7 @@ class Vast:
         return item
 
     def rent(self, offer, disk, image, label, *, cushion=.0001, market='bid'):
+        _request(market, offer.get('num_gpus', 1))
         body = dict(client_id='me', image=image, disk=disk, runtype='ssh_direct',
                     label=label, cancel_unavail=True, env={})
         if market == 'bid':
@@ -287,7 +306,8 @@ def renew(receipt, lease, now):
         if next_stop <= until:
             break
         try:
-            charge = day_reservation(receipt.parent.parent.parent, now, minutes, lease['hourly_limit'])
+            charge = day_reservation(receipt.parent.parent.parent, now, minutes, lease['hourly_limit'],
+                                     gpus=lease.get('gpus', 1))
         except RuntimeError:
             continue
         _write(receipt.with_suffix('.project'), dict(lease=lease, until=next_stop, reserved_24h=charge))
@@ -364,9 +384,13 @@ def _reserve(folder, lease):
 
 
 def _recent_rejections(folder, market):
+    return _rejected_offers(folder.parent.parent, market)
+
+
+def _rejected_offers(root, market):
     cutoff = time.time() - 15 * 60
     rejected = set()
-    for path in folder.parent.parent.glob('cloud-*/attempt-*/lease.json'):
+    for path in root.glob('*/attempt-*/lease.json'):
         closed = path.with_suffix('.closed')
         if not closed.is_file() or closed.stat().st_mtime < cutoff:
             continue
@@ -400,15 +424,19 @@ def _watch(vast, folder, cmd, receipt, lease):
         raise RuntimeError('Insufficient remaining watchdog coverage')
 
 
-DAILY_LIMIT = 20.0
-# At the maximum accepted tariff this covers 62.5 GB including image ingress.
+DAILY_LIMIT = 30.0
+# One project-wide storage/request allowance per rolling day. At the maximum
+# accepted network tariff reserve 62.5 GB per GPU, including image ingress.
+R2_RESERVE = 1.0
 TRAFFIC_RESERVE = 1.25
 
 
-def day_reservation(root, now, minutes, rate):
+def day_reservation(root, now, minutes, rate, *, gpus=1):
+    """Charge the whole contract's disk-inclusive hourly rate once, even for two GPUs."""
+    _request('on-demand', gpus)
     if not 0 < minutes <= 1440 or not math.isfinite(rate) or rate <= 0:
         raise ValueError('Invalid reservation')
-    total = minutes / 60 * rate + TRAFFIC_RESERVE
+    total = minutes / 60 * rate + TRAFFIC_RESERVE * gpus + R2_RESERVE
     for path in root.glob('*/attempt-*/lease.json'):
         prior = json.loads(path.read_bytes())
         if not prior.get('id') or not prior.get('label', '').startswith('trace7-neural-'):
@@ -419,30 +447,42 @@ def day_reservation(root, now, minutes, rate):
             continue
         begin = max(now - 86400, prior.get('submitted', prior['deadline'] - 3600))
         total += max(0, end - begin) / 3600 * prior.get('hourly_limit', prior['rate'] + .0001)
-        total += TRAFFIC_RESERVE
+        count = prior.get('gpus', 1)
+        _request(prior.get('market', 'bid'), count)
+        total += TRAFFIC_RESERVE * count
     if not 0 < total <= DAILY_LIMIT:
         raise RuntimeError('Project daily budget would be exceeded')
     return total
 
 
-def launch(vast, folder, cmd, disk, image, minutes, ceiling, *, cushion=.0001, market='bid'):
-    if any(str(row.get('label')).startswith('trace7-neural-') for row in vast.instances()):
-        raise RuntimeError('Found an existing neural rental')
-    excluded = _recent_rejections(folder, market)
-    stalled = {int(p.read_text()) for p in folder.parent.parent.glob('*/attempt-*/lease.stalled')
+def select_offer(vast, root, disk, minutes, ceiling, *, cushion=.0001, market='bid', gpus=1):
+    """Read-only selection against the project ledger, usable while the prior rental is active."""
+    _request(market, gpus)
+    excluded = _rejected_offers(root, market)
+    stalled = {int(p.read_text()) for p in root.glob('*/attempt-*/lease.stalled')
                if time.time() - p.stat().st_mtime < 86400}
-    offer = next((o for o in vast.offers(disk, minutes / 60, market=market)
+    # Vast.offers sorts by disk-inclusive hourly price, then transfer rates and cores.
+    offer = next((o for o in vast.offers(disk, minutes / 60, market=market, gpus=gpus)
                   if o['id'] not in excluded and o.get('machine_id') not in stalled
-                  and max(o['inet_down_cost'], o['inet_up_cost']) <= .02), None)
+                  and o.get('num_gpus', 1) == gpus
+                  and 0 <= o['inet_down_cost'] <= .02 and 0 <= o['inet_up_cost'] <= .02), None)
     if offer is None:
         raise RuntimeError('No suitable offers outside the recent rejection window')
-    limit = _rate_limit(offer, ceiling, cushion, market)
+    return offer, _rate_limit(offer, ceiling, cushion, market)
+
+
+def launch(vast, folder, cmd, disk, image, minutes, ceiling, *, cushion=.0001, market='bid', gpus=1):
+    _request(market, gpus)
+    if any(str(row.get('label')).startswith('trace7-neural-') for row in vast.instances()):
+        raise RuntimeError('Found an existing neural rental')
+    offer, limit = select_offer(vast, folder.parent.parent, disk, minutes, ceiling,
+                                cushion=cushion, market=market, gpus=gpus)
     lease = dict(label='trace7-neural-' + uuid4().hex, deadline=time.time() + minutes * 60,
                  offer=offer['id'], gpu=offer['gpu_name'], rate=offer['dph_total'], hourly_limit=limit,
-                 market=market, machine=offer.get('machine_id'))
+                 market=market, gpus=gpus, machine=offer.get('machine_id'))
     receipt = _reserve(folder, lease)
     try:
-        lease['reserved_24h'] = day_reservation(folder.parent.parent, time.time(), minutes, limit)
+        lease['reserved_24h'] = day_reservation(folder.parent.parent, time.time(), minutes, limit, gpus=gpus)
         _watch(vast, folder, cmd, receipt, lease)
         lease['submitted'] = time.time()
         _write(receipt, lease)

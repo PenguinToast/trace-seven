@@ -1,0 +1,317 @@
+"""Supervise two independent queues on one leased host, one GPU per queue."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor, wait
+import hashlib
+import json
+from pathlib import Path
+import re
+import tempfile
+import threading
+import time
+from uuid import uuid4
+
+import cloud_lease as lease
+import check_handoff
+import cloud_queue as queue
+from cloud_train import IMAGE, archives, credentials, digest, execute, receive, stage, start, workspace
+from cloud_traffic import TransferBudget, check_archive_usage
+import cloud_vast as v
+import gpu_load
+from queue_archive import QueueArchive
+
+
+DISK = 48
+MINUTES = 360
+HERE = Path(__file__).resolve().parent
+
+
+def partition(jobs, lanes):
+    """Each job has one owner. Never split a cache or a producer from its consumers."""
+    if (not isinstance(lanes, list) or len(lanes) != 2
+            or any(not isinstance(lane, list) or not lane for lane in lanes)):
+        raise ValueError('Expected two nonempty ordered job lists')
+    owner = {name: i for i, lane in enumerate(lanes) for name in lane}
+    if (sum(map(len, lanes)) != len(owner) or len(owner) != len(jobs)
+            or set(owner) != {j['name'] for j in jobs}):
+        raise ValueError('Expected every job exactly once')
+    outputs = {}
+    for job in jobs:
+        i = owner[job['name']]
+        paths = list(job['outputs'])
+        args = job['args']
+        if '--control-cache' in args:
+            paths.append(args[args.index('--control-cache') + 1])
+        for path in paths:
+            if not re.fullmatch(r'\.neural/[a-z][a-z0-9-]+', path) or outputs.setdefault(path, i) != i:
+                raise ValueError('Shared output or control cache across GPUs')
+    groups = [[], []]
+    for idx, job in enumerate(jobs):
+        i = owner[job['name']]
+        if any('.neural/' in arg and not queue.safe(arg) for arg in job['args']):
+            raise ValueError('Expected canonical workspace paths')
+        if any(outputs.get('/'.join(arg.split('/')[:2]), i) != i for arg in job['args']):
+            raise ValueError('Job needs another GPU lane output')
+        groups[i].append((idx, job))
+    if [[j['name'] for _, j in g] for g in groups] != lanes:
+        raise ValueError('Lane must preserve the frozen plan order')
+    return groups
+
+
+def plan(root):
+    jobs, original, payload = queue.plan_inputs(root)
+    lanes = root / 'lanes.json'
+    groups = partition(jobs, json.loads(lanes.read_bytes()))
+    sampler = HERE / 'gpu_load.py'
+    key = hashlib.sha256(('dual-v1:' + original + digest(lanes) + digest(sampler)).encode()).hexdigest()
+    return groups, key, [*payload, lanes, sampler]
+
+
+def verify_finished(root, store):
+    """Read back every terminal result against the pinned previous queue before migration."""
+    jobs, key, _ = queue.plan_inputs(root)
+    with tempfile.TemporaryDirectory(dir=root) as tmp:
+        for job in jobs:
+            target = Path(tmp) / (job['name'] + '.tar.gz')
+            record = QueueArchive(store, job['name'], key).restore(target)
+            if not record or not record['complete'] or digest(target) != record['sha256']:
+                raise RuntimeError('Previous queue missing a verified terminal archive')
+            marks = queue.contents(target, job)
+            if marks != check_handoff.validate(target, job):
+                raise RuntimeError('Previous archive lacks committed rounds')
+            print('restored', job['name'], marks, record['sha256'], flush=True)
+            target.unlink()
+
+
+def preflight(vast, root, ceiling):
+    best, rate = v.select_offer(vast, root.parent, DISK, MINUTES, ceiling, market='on-demand', gpus=2)
+    reserved = v.day_reservation(root.parent, time.time(), MINUTES, rate, gpus=2)
+    print('dual preflight', best['gpu_name'], 'effective CPUs', best['cpu_cores_effective'],
+          'disk-inclusive hourly', rate, '24h compute and disk', 24 * rate,
+          'with network and storage reserves', 24 * rate + 2 * v.TRAFFIC_RESERVE + v.R2_RESERVE,
+          'rolling admission', reserved, flush=True)
+
+
+def migrate(vast, receipt, root, folder, previous, store, ceiling):
+    if (receipt.parent.parent != previous or previous.parent != root.parent or root == previous
+            or json.loads(receipt.read_bytes()).get('gpus', 1) != 1):
+        raise ValueError('Migration requires the prior single worker and its original queue')
+    queue.wait_for_idle(receipt, root)
+    verify_finished(previous, store)
+    preflight(vast, root, ceiling)
+    # claim() rechecks terms, lifetime, hardware identity and ownership. Only
+    # the winner of the atomic idle-ticket rename may release the old worker.
+    if not receipt.with_suffix('.idle').is_file():
+        raise RuntimeError('Missing clean handoff')
+    record, _, _, _ = lease.claim(vast, root, receipt, dict(migration=root.name), folder)
+    v.release(vast, receipt)
+    if not receipt.with_suffix('.closed').is_file() or v.owned(vast, record):
+        raise RuntimeError('Cannot confirm the previous worker is gone')
+    print('verified previous release', record['id'], flush=True)
+
+
+def restore(groups, key, store, folder):
+    pending, stored = [[], []], {}
+    for slot, group in enumerate(groups):
+        for i, job in group:
+            name = job['name']
+            archive = QueueArchive(store, name, key)
+            output = folder / (name + '.tar.gz')
+            previous = archive.restore(output)
+            if previous:
+                queue.contents(output, job)
+                stored[name] = output
+                if previous['complete']:
+                    if pending[slot]:
+                        raise RuntimeError('Noncontiguous completed jobs')
+                    print(name, 'completed', previous['step'], 0, previous['sha256'], time.time(), flush=True)
+                    continue
+                if pending[slot]:
+                    raise RuntimeError('More than one partial job per GPU')
+            pending[slot].append((i, job, archive, previous))
+    return pending, stored
+
+
+def devices(ssh, expected):
+    listing = execute(ssh, 'nvidia-smi --query-gpu=uuid,name --format=csv,noheader')
+    ids = []
+    for line in listing.splitlines():
+        uid, name = map(str.strip, line.split(','))
+        if not re.fullmatch('GPU-[0-9a-fA-F-]{36}', uid) or name.removeprefix('NVIDIA GeForce ') != expected:
+            raise RuntimeError('Unexpected GPU identity')
+        ids.append(uid)
+    if len(ids) != 2 or len(set(ids)) != 2:
+        raise RuntimeError('Expected two distinct GPUs')
+    return sorted(ids)
+
+
+def directory_for(key, name):
+    return '/tmp/trace7-' + hashlib.sha256((key + '/' + name).encode()).hexdigest()[:24]
+
+
+def environment(directory, uid=None):
+    mask = f'CUDA_VISIBLE_DEVICES={uid} ' if uid else ''
+    return (f'cd {directory} && export {mask}PATH="$PWD:/opt/conda/bin:$PATH" '
+            'CUBLAS_WORKSPACE_CONFIG=:4096:8 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 '
+            'PYTHONNOUSERSITE=1 && ')
+
+
+def sample_start(connect, ssh, directory, ids, budget, flags):
+    workspace(ssh, directory, ['reports'], [])
+    ssh, checks = stage(connect, ssh, directory, [(HERE / 'gpu_load.py', 'gpu_load.py')], budget=budget)
+    prefix = environment(directory)
+    execute(ssh, prefix + f"echo '{checks[0]}' | sha256sum -c --quiet -")
+    start(ssh, prefix, 'python -B -u gpu_load.py sample load.jsonl --devices ' + ','.join(ids)
+          + ' --interval 2 --max-seconds 43200 --ready ready --stop stop --busy-flags ' + ' '.join(flags),
+          'reports/sample')
+    for _ in range(15):
+        if execute(ssh, prefix + 'if test -f ready; then echo ready; fi') == 'ready':
+            return ssh
+        time.sleep(2)
+    raise RuntimeError('Could not sample both GPUs')
+
+
+def sample_read(ssh, directory, folder, budget, *, finish=False):
+    prefix = environment(directory)
+    if finish:
+        execute(ssh, prefix + 'touch stop')
+        for _ in range(20):
+            if execute(ssh, prefix + 'if test -f reports/sample.exit; then cat reports/sample.exit; fi') == '0':
+                break
+            time.sleep(1)
+    # Copy a fixed snapshot. Never read an actively growing file through SFTP.
+    execute(ssh, prefix + 'cp load.jsonl view.jsonl')
+    with ssh.open_sftp() as sftp, tempfile.TemporaryDirectory(dir=folder) as tmp:
+        sftp.get_channel().settimeout(45)
+        sftp.chdir(directory)
+        path = Path(tmp) / 'view.jsonl'
+        receive(sftp, 'view.jsonl', path, 64 * 1024**2, budget=budget)
+        stats = gpu_load.summary(path)
+        path.replace(folder / 'load.jsonl')
+    (folder / 'load-summary.json').write_text(json.dumps(stats, indent=2, allow_nan=False))
+    print('dual samples', stats['samples'], 'common', stats['overlap']['samples'],
+          'errors', stats['errors'], flush=True)
+
+def parallel(connection, receipt, root, folder, groups, key, payload, pending, stored, reuse, follow):
+    """One supervisor and two independent SSH transports. Reconnect serially."""
+    lock = threading.Lock()
+    def connect(*, reconnect=False):
+        with lock:
+            return connection(reconnect=reconnect)
+
+    # A detached job continues to write its original marker across a reconnect.
+    flags = [directory_for(key, str(i)) + f'/active{i}' for i in range(2)]
+    try:
+        ssh = connect()
+        record = json.loads(receipt.read_bytes())
+        ids = devices(ssh, record['gpu'])
+        budget = TransferBudget(receipt)
+        telemetry = directory_for(key, folder.name)
+        ssh = sample_start(connect, ssh, telemetry, ids, budget, flags)
+    except Exception as err:
+        if follow:
+            raise
+        raise lease.JobFailed('Worker setup failed before starting any training') from err
+    jobs = sorted([p for group in groups for p in group])
+    jobs = [j for _, j in jobs]
+    ready = threading.Barrier(2, timeout=900) if all(pending) and not follow else None
+    launched = threading.Event()
+
+    def worker(slot):
+        directory = directory_for(key, str(slot))
+        prefix = environment(directory, ids[slot])
+        # Keep each lane's control cache, report paths and in-flight
+        # snapshot independent. The two copies use identical input bytes.
+        client = connect()
+        queue_part = pending[slot]
+        if follow:
+            queue.check_detached(client, prefix, directory, payload, queue_part)
+        else:
+            client = queue.deploy(connect, client, prefix, directory, folder, jobs, queue_part,
+                                  payload, stored, reuse, {}, budget=budget,
+                                  manifest=f'uploaded-{slot}.sha256')
+        execute(client, prefix + "python -c 'import torch; assert torch.cuda.device_count()==1; "
+                "torch.zeros(1,device=\"cuda:0\"); torch.cuda.synchronize()'")
+        if ready:
+            ready.wait()
+        for n, (index, job, archive, previous) in enumerate(queue_part):
+            print(f"device {slot} {job['name']} {time.time()}", flush=True)
+            launched.set()
+            client = queue.snapshot_job(connect, client, prefix, directory, folder, index, job,
+                                        archive, previous, attached=follow and n == 0, budget=budget,
+                                        busy_flag=flags[slot])
+
+    failures = []
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        running = {pool.submit(worker, i) for i in range(2) if pending[i]}
+        while running:
+            done, running = wait(running, timeout=120, return_when='FIRST_COMPLETED')
+            for task in done:
+                if task.exception():
+                    failures.append(task.exception())
+                    print('lane failure', type(task.exception()).__name__, flush=True)
+                    if ready:
+                        ready.abort()
+            try:
+                if not ssh.get_transport() or not ssh.get_transport().is_active():
+                    ssh = connect(reconnect=True)
+                sample_read(ssh, telemetry, folder, budget, finish=not running)
+            except Exception as err:
+                # A failed telemetry read cannot invalidate live training.
+                print('telemetry unavailable', type(err).__name__, flush=True)
+    print('SSH files reserved', budget.reserve(0), flush=True)
+    if failures:
+        if not follow and not launched.is_set():
+            raise lease.JobFailed('Deployment failed before starting either job') from failures[0]
+        # An uncertain status overrides a confirmed failure on the other GPU.
+        raise next((e for e in failures if not isinstance(e, lease.JobFailed)), failures[0])
+
+
+def run(root, tools, *, ceiling, migrate_from=None, reuse=None, follow=False, restore_only=False):
+    if root.parent != HERE.parents[1] / '.neural':
+        raise ValueError('Expected a local queue inside game/.neural')
+    if (migrate_from and reuse or follow and not reuse or restore_only and (reuse or migrate_from)
+            or not (reuse or restore_only) and not 0 < ceiling <= 1.):
+        raise ValueError('Invalid dual launch or recovery settings')
+    groups, key, payload = plan(root)
+    print('dual plan', root.name, key, flush=True)
+    if migrate_from:
+        # Wait without acquiring a second contract or interrupting a job.
+        queue.wait_for_idle(migrate_from, root)
+    store_secret, = credentials(tools, ['r2-checkpoints'])
+    store = archives(root.name, store_secret)['scratch']
+    print('R2 bytes', check_archive_usage(store), flush=True)
+    folder = root / ('attempt-' + uuid4().hex)
+    folder.mkdir()
+    print('attempt', folder, flush=True)
+    pending, stored = restore(groups, key, store, folder)
+    if restore_only or not any(pending):
+        return
+    vast = v.Vast(*credentials(tools, ['vast-api-key']))
+    if plan(root)[1] != key:
+        raise ValueError('Changed dual plan')
+    if migrate_from:
+        previous = migrate_from.parent.parent
+        migrate(vast, migrate_from, root, folder, previous, archives(previous.name, store_secret)['scratch'], ceiling)
+    cmd = [str(HERE / 'cloud_train.py'), '--ssm-tools', str(tools), str(root)]
+    with lease.session(vast, folder, cmd, DISK, IMAGE, MINUTES, ceiling, 'on-demand',
+                       dict(dual=key), gpus=2, until_done=True, reuse=reuse, follow=follow) as (connection, _):
+        parallel(connection, reuse or folder / 'lease.json', root, folder, groups, key, payload,
+                 pending, stored, bool(reuse), follow)
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('root', type=Path)
+    p.add_argument('--ssm-tools', type=Path, required=True)
+    mode = p.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--migrate-from', type=Path, help='Wait for and replace a completed single GPU lease')
+    mode.add_argument('--reuse-lease', type=Path, help='Resume on the existing dual worker')
+    mode.add_argument('--new', action='store_true', help='Start only if no project rental exists')
+    mode.add_argument('--restore', action='store_true', help='Read recovery points without acquiring a worker')
+    p.add_argument('--follow', action='store_true', help='Inspect first, then follow interrupted detached jobs')
+    p.add_argument('--max-hourly', type=float, default=0.)
+    a = p.parse_args()
+    run(a.root.resolve(strict=True), a.ssm_tools.resolve(strict=True), ceiling=a.max_hourly,
+        migrate_from=a.migrate_from.resolve(strict=True) if a.migrate_from else None,
+        reuse=a.reuse_lease.resolve(strict=True) if a.reuse_lease else None, follow=a.follow,
+        restore_only=a.restore)

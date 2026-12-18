@@ -174,10 +174,12 @@ def upload(ssh, sftp, directory, local, name):
         return f'{h.hexdigest()}  {name}'
 
 
-def stage(connect, ssh, directory, inputs):
+def stage(connect, ssh, directory, inputs, *, budget=None):
     """Only file transfers are retried here. No remote job has started."""
     import paramiko
     for attempt in range(4):
+        if budget is not None:
+            budget.reserve(sum(src.stat().st_size for src, _ in inputs))
         try:
             with ssh.open_sftp() as files:
                 files.get_channel().settimeout(100)
@@ -191,7 +193,7 @@ def stage(connect, ssh, directory, inputs):
 
 
 
-def receive(sftp, name, path, limit, *, resume_from=None):
+def receive(sftp, name, path, limit, *, resume_from=None, budget=None):
     size = sftp.stat(name).st_size
     if not 0 < size <= limit:
         raise ValueError('Unexpected download size')
@@ -210,6 +212,8 @@ def receive(sftp, name, path, limit, *, resume_from=None):
         print('resuming verified download', offset, '/', size, flush=True)
         if offset == size:
             return
+    if budget is not None:
+        budget.reserve(size - offset)
     with sftp.open(name, 'rb') as src, path.open('ab' if resume_from is not None else 'xb') as dst:
         if offset:
             src.seek(offset)

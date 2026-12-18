@@ -1,7 +1,7 @@
 # Restartable GPU development
 
-Run from `game/`. The trusted local controller rents **one** verified
-RTX 4090 or 5090, deploys an audited native PPO experiment,
+Run from `game/`. The trusted local controller rents **one worker**
+with one or two verified RTX 4090s or 5090s, deploys audited experiments,
 copies each finished update back through SSH, and writes private R2 recovery
 points. A subsequent invocation can continue on a different worker.
 Each new rental has a time allocation and hourly ceiling. For ongoing
@@ -80,9 +80,10 @@ python @controller restore
 python @controller prune
 ```
 
-Only `run` rents. It reads back both latest bundles, skips finished
-schedules, searches both GPU models and chooses the lowest hourly price
-with 24 GB disk, at least eight effective CPU threads, 24 GB host RAM,
+Only `run` rents. The single-GPU trainer reads back both latest bundles,
+skips finished schedules and selects the cheapest eligible offer across
+both GPU models. It requires 24 GB disk, at least eight effective CPU
+threads, 24 GB host RAM,
 direct SSH, CUDA 12.8 and sufficient advertised remaining duration.
 For runs over an hour it also requires reported reliability of 98% or
 higher. Allow up to 60 minutes for a [cold image load](https://docs.vast.ai/guides/instances/choosing/templates).
@@ -119,7 +120,8 @@ For this research program, start the **first** queue with
 Keep the original attempt's `lease.json` and its watchdog. Pass
 `--reuse-lease` to subsequent queues under the same checkout. Each queue
 keeps its own frozen inputs, remote directory and R2 archive. Only a
-completed queue grants an unrestricted handoff to another research queue.
+completed queue grants a clean handoff to another queue using the same
+number of GPUs.
 
 The watchdog keeps the worker rented **including idle time and repairs**
 until explicit release, a failed health or contract check, or budget
@@ -132,7 +134,7 @@ hour or 15 minutes if necessary. Without room to extend, it retains the
 existing stop time. An expired lease cannot renew. This is a rolling
 local estimate subject to the [budget limits](#budget-and-the-migrated-comparison-queue).
 
-* `lease.idle` means a healthy GPU is ready for the next queue. The new
+* `lease.idle` means a healthy worker is ready for the next queue. The new
   controller consumes that handoff once and checks the pinned SSH host.
 * `lease.repair` binds a confirmed failure to the same experiment and
   plan. Restore that queue with the original receipt after repairing it.
@@ -147,10 +149,20 @@ Run the release command only when the project is finished or cancelled.
 
 ```powershell
 $ssm = 'F:\workspace\home_assistant\infrastructure\ssm'
-python -B -u bench/neural/cloud_queue.py --ssm-tools $ssm $nextQueue run --reuse-lease $receipt
+python -B -u bench/neural/cloud_queue.py --ssm-tools $ssm $nextQueue run --reuse-lease $receipt --wait-idle
 python -B -u bench/neural/cloud_queue.py --ssm-tools $ssm $currentQueue run --reuse-lease $receipt --follow-job $job
 python -B -u bench/neural/cloud_train.py --ssm-tools $ssm $owner release $receipt
 ```
+
+Use `cloud_queue.py --wait-idle` to stage a successor while the current
+single-GPU queue finishes. It requires `run --reuse-lease` with the original
+project receipt. Omit new spending limits, `--native-first`, `--follow-job`
+and repair options. The controller polls every ten seconds for `lease.idle`,
+rechecks the plan digest and claims the ticket once. It exits on a repair
+or interruption, a changed receipt, loss of supervision or lease expiry.
+It cannot rent a replacement or upgrade a one-GPU contract. To move to
+two GPUs, finish the current queue, release the single worker and verify
+`lease.closed` and provider absence before renting again.
 
 After each transfer interruption, the controller reconnects to the
 pinned host. Within a snapshot it checks the SHA-256 of the downloaded
@@ -268,15 +280,114 @@ or prior attempt folders.
 
 ## Budget and the migrated comparison queue
 
-The operator reserves at most $20 over a rolling 24 hours for these
-training contracts. This check counts only project receipts. It adds
-the full new lease at its price ceiling, prior elapsed rentals within
-the window, and a conservative $1.25 transfer allowance per rental.
-The allowance covers 62.5 GB at the highest accepted transfer rate.
-This is a local admission check. It cannot enforce a provider spending
-cap if the PC goes offline, the host generates unexpected traffic or
-the provider fails to release a rental. Other Vast projects and
-account funding settings are left alone.
+The single-GPU worker launched under the original **$20** rolling-day
+check keeps its original watchdog. The updated controller admits new
+work under **$30 total per rolling 24 hours** across the project. Earlier
+rentals still count. Moving to two GPUs does not reset the clock.
+
+* Count elapsed rental time in the preceding 24 hours from project
+  receipts, including setup, idle time and repairs. Add the entire
+  prospective term, including on renewal. Use each contract's hourly
+  limit once. On demand, `dph_total` already covers both GPUs and allocated
+  disk. For single-GPU bids include the bid cushion and disk.
+* Reserve $1.25 per GPU for every prior contract in the window and
+  again for the prospective term. At $0.02/GB this allows 62.5 GB per
+  GPU, including image traffic. Reserve another $1 total per day for
+  R2 storage and requests.
+* The dual controller requires one verified on-demand offer for two
+  RTX 4090s or two RTX 5090s with at least 32 effective CPU cores,
+  48 GB of host RAM and 48 GB of allocated disk. The hourly ceiling
+  applies to that whole offer.
+
+The dual transfer guard reserves up to 100 GB of staged SSH uploads
+and downloads combined per lease per rolling 24 hours. Both lanes
+share `lease.traffic.json` across handoffs. Charge each planned transfer
+in advance, including retries, with no refund on failure. The separate
+R2 survey counts all listed objects in the dedicated bucket, including
+orphan payloads. It refuses a total at or above 1 TB or an incomplete
+listing. These are decimal units.
+
+These local checks cannot enforce a provider spending cap. The ledger
+excludes image pulls, protocol overhead and unrelated traffic. Storage
+can grow between surveys. Operator outages and delayed release can
+extend billing. Other Vast projects and account funding stay unchanged.
+
+### Moving the project to a dual worker
+
+Prepare a new frozen queue and a `lanes.json` containing two arrays of
+job names in plan order. Each job belongs to one GPU. Keep each producer,
+its dependent jobs and their isolated control cache on the same GPU.
+Use separate deal namespaces for independent replications. Members of
+one experimental pair must share controls and openings. Both devices
+receive the same verified input archive and use distinct workspaces.
+The lane map and telemetry source also enter the recovery key.
+
+From `game/` on the trusted operator, set the SSM module path and the
+original receipt path. These examples assume the configured operator
+Python environment. The hourly ceiling is for the entire contract.
+
+```powershell
+$dual = @('bench/neural/dual_queue.py', '.neural/cloud-scratch-e115', '--ssm-tools', $ssmTools)
+python -B -u @dual --migrate-from $singleReceipt --max-hourly 0.95
+```
+
+The controller waits for the prior supervised queue's clean idle ticket.
+The migration validator currently covers the Submit B, Clock A and Rate A
+archives. It restores terminal R2 records, checks the bytes, expected
+arm and round sets, model hashes and continuation records, and requires
+a suitable live offer within budget. It then claims the ticket and
+releases only the original single worker. Local closure and provider
+absence must both be confirmed before a new purchase. Offer availability
+can change between those requests. A new attempt after a confirmed
+release uses `--new --max-hourly 0.95`. An unresolved lease blocks purchase.
+
+After launch, one supervisor maps physical GPU UUIDs to isolated
+trainers and automatically starts the sampler below. Sampling files
+are stored in the local attempt directory. A failed lane stops queuing
+work on that device. Let the other lane finish. The controller retains
+a healthy, supervised worker across the next queue and repairs. Use
+`--reuse-lease $dualReceipt` to consume a clean idle or repair ticket.
+For an uncertain exit, first inspect each unfinished lane. Only when the
+first pending job on each already has its detached report, use
+`--reuse-lease $dualReceipt --follow`. This checks the deployed plan
+and follows the existing reports. It cannot start duplicate jobs on
+an ambiguous exit. Use `--restore` alone to verify R2 results without
+acquiring or claiming any worker.
+
+The earlier single-worker driver also supports `--wait-idle` with
+`--reuse-lease` for a new queue on the same project host. It never
+consumes an interrupted or repair ticket in this mode.
+
+### Dual-GPU telemetry
+
+For a standalone measurement, run `gpu_load.py` in the same Linux container as both jobs. Supply the
+physical `nvidia-smi` indices or full GPU UUIDs in job order. Each trainer
+can see its own assigned GPU as CUDA device 0. Use fresh file paths.
+
+```sh
+python -u bench/neural/gpu_load.py sample telemetry.jsonl --devices 0,1 \
+  --interval 2 --max-seconds 43200 --ready ready.flag --stop stop.flag \
+  --busy-flags active0 active1
+```
+
+Start the sampler separately. Wait for `ready.flag` after the first valid
+paired read. Create each active file when its job starts and remove it
+when the job exits, including failures. Create `stop.flag` after both
+finish. The 12-hour sampling limit is independent of lease expiry.
+Run `python bench/neural/gpu_load.py summary telemetry.jsonl` offline.
+
+Use `overlap` for samples with both files present before and after one
+shared query. Compare against `all` to see startup and tail effects.
+Report sample counts, errors, mean and p95 GPU utilization, GPU memory
+and power, and the fraction of paired readings with both GPUs at least
+80% or 90% busy. Container CPU cores used, throttling and RAM cover
+both jobs together. CPU deltas use adjacent valid samples and exclude
+gaps over two polling intervals. Missing counters appear as null.
+Utilization samples cannot establish learning throughput. Count accepted
+games and voluntary choices from both audited logs over the same elapsed
+wall time, including recovery, PPO and saves.
+
+### Migrated comparison queue
 
 Cloud Q is the pinned Linux transfer of the waiting Windows comparisons.
 Use a local `jobs.json` plan and `inputs.tar.gz` generated together by

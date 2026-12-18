@@ -67,7 +67,7 @@ class ProjectLease(unittest.TestCase):
         self.assertTrue(v._lock_watch(self.guard))
         receipt.with_suffix('.ready').touch()
 
-    def run_queue(self, name='first', *, reuse=False, signature=None, follow=None):
+    def run_queue(self, name='first', *, reuse=False, signature=None, follow=None, wait=False):
         root = self.home / name
         root.mkdir(parents=True, exist_ok=True)
         job = dict(name='example', args=['script.py'], outputs=[])
@@ -75,7 +75,40 @@ class ProjectLease(unittest.TestCase):
         with patch.dict(sys.modules, paramiko=Mock()), patch.object(queue, 'plan_inputs', return_value=plan):
             queue.run_queue(root, self.home, None if reuse else 45, None if reuse else 1,
                             'on-demand', False, reuse=self.receipt if reuse else None,
-                            until_done=not reuse, follow_job=follow)
+                            until_done=not reuse, follow_job=follow, wait_idle=wait)
+
+    def test_waiter_requires_a_clean_handoff_and_never_rents(self):
+        with self.assertRaisesRegex(ValueError, 'existing project worker'):
+            self.run_queue(wait=True)
+        self.vast.rent.assert_not_called()
+        self.run_queue()
+        pending = self.idle.with_suffix('.held')
+        self.idle.rename(pending)
+
+        def finish(_):
+            self.assertEqual(self.job.call_count, 1)
+            self.release.assert_not_called()
+            pending.rename(self.idle)
+
+        with patch.object(queue.time, 'sleep', side_effect=finish) as poll:
+            self.run_queue('next', reuse=True, wait=True)
+        poll.assert_called_once()
+        self.assertEqual(self.job.call_count, 2)
+        self.vast.rent.assert_called_once()
+        self.release.assert_not_called()
+
+    def test_waiter_leaves_failed_or_expired_project_alone(self):
+        self.run_queue()
+        self.idle.rename(self.repair)
+        with self.assertRaisesRegex(RuntimeError, 'previous queue'):
+            self.run_queue('next', reuse=True, wait=True)
+        self.assertTrue(self.repair.exists())
+        self.now += 48 * 3600
+        with self.assertRaisesRegex(RuntimeError, 'expired'):
+            self.run_queue('next', reuse=True, wait=True)
+        self.assertEqual(self.job.call_count, 1)
+        self.vast.rent.assert_called_once()
+        self.release.assert_not_called()
 
     def test_completed_project_changes_queues_after_original_deadline_without_rerenting(self):
         self.run_queue()
@@ -150,19 +183,19 @@ class ProjectLease(unittest.TestCase):
         record = json.loads(self.receipt.read_bytes())
         prior = self.home / 'previous' / ('attempt-' + 'f' * 32) / 'lease.json'
         prior.parent.mkdir(parents=True)
-        v._write(prior, dict(record, id=22, submitted=self.now - 13 * 3600))
+        v._write(prior, dict(record, id=22, submitted=self.now - 22 * 3600))
         closed = prior.with_suffix('.closed')
         closed.touch()
         os.utime(closed, (self.now, self.now))
         self.now += 30 * 60
-        # 13 h previous + 0.5 h current + three transfer allowances.
+        # 22 h previous + 0.5 h current + three transfer allowances + R2.
         # Only the one-hour extension fits, even at the originally pinned rate.
         end = v.renew(self.receipt, record, self.now)
         self.assertEqual(end, self.now + 3600)
-        self.assertAlmostEqual(json.loads(self.project.read_bytes())['reserved_24h'], 18.25)
+        self.assertAlmostEqual(json.loads(self.project.read_bytes())['reserved_24h'], 28.25)
         self.now = end - 10
         original = self.project.read_bytes()
-        with patch.object(v, 'DAILY_LIMIT', 18.25):
+        with patch.object(v, 'DAILY_LIMIT', 28.25):
             self.assertEqual(v.renew(self.receipt, record, self.now), end)
         self.assertEqual(self.project.read_bytes(), original)
 

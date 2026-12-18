@@ -41,7 +41,7 @@ def ticket(lease, scope, fingerprint, workers):
     return dict(lease=lease, scope=scope, host=fingerprint, workers=workers)
 
 
-def claim(vast, root, receipt, scope, folder, *, follow=False):
+def claim(vast, root, receipt, scope, folder, *, follow=False, gpus=1):
     receipt = receipt.resolve(strict=True)
     project = receipt.with_suffix('.project').is_file()
     if (receipt.name != 'lease.json' or receipt.parent.parent.parent != root.parent
@@ -49,6 +49,8 @@ def claim(vast, root, receipt, scope, folder, *, follow=False):
             or not re.fullmatch('attempt-[0-9a-f]{32}', receipt.parent.name)):
         raise ValueError('Expected the original receipt for this experiment')
     lease = json.loads(receipt.read_bytes())
+    if lease.get('gpus', 1) != gpus:
+        raise ValueError('Wrong GPU count for this controller')
     interrupted = receipt.with_suffix('.interrupted').is_file()
     if interrupted and not follow:
         raise RuntimeError('Inspect the detached job before another launch')
@@ -74,18 +76,19 @@ def claim(vast, root, receipt, scope, folder, *, follow=False):
 
 @contextmanager
 def session(vast, folder, cmd, disk, image, minutes, ceiling, market, scope, *,
-            reuse=None, cushion=.0001, until_done=False, follow=False):
+            reuse=None, cushion=.0001, until_done=False, follow=False, gpus=1):
     if until_done and market != 'on-demand':
         raise ValueError('Ongoing work requires on-demand service')
     if follow and reuse is None:
         raise ValueError('Cannot follow a job on a new rental')
     if reuse is None:
         lease, receipt, offer = v.launch(vast, folder, cmd, disk, image, minutes, ceiling,
-                                         market=market, cushion=cushion)
+                                         market=market, cushion=cushion, gpus=gpus)
         workers = min(12, int(offer['cpu_cores_effective']) - 2)
         host = None
     else:
-        lease, receipt, host, workers = claim(vast, folder.parent, Path(reuse), scope, folder, follow=follow)
+        lease, receipt, host, workers = claim(vast, folder.parent, Path(reuse), scope, folder,
+                                              follow=follow, gpus=gpus)
         print('reusing', lease['id'], 'protected until', v.project_deadline(receipt, lease), flush=True)
     with manage(vast, folder, lease, receipt, scope, host, workers, until_done=until_done) as job:
         yield job

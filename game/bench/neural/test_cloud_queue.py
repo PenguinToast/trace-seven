@@ -29,6 +29,17 @@ class QueueTests(unittest.TestCase):
         self.job = dict(name='example', args=['.neural/example-source/bench/neural/scale.py'],
                         outputs=['.neural/example'])
 
+    def test_restore_nested_checkpoint_input_without_unrelated_archives(self):
+        consumer = dict(name='panel', args=['.neural/example-source/bench/neural/panel.py',
+                                             '.neural/example/control/model.pt'], outputs=['.neural/panel'])
+        other = dict(name='other', outputs=['.neural/other'])
+        restored = {j['name']: self.root / (j['name'] + '.tar.gz') for j in (self.job, other)}
+        with patch.object(q, 'workspace'), patch.object(q, 'execute', return_value=''), \
+                patch.object(q, 'stage', return_value=(None, [])) as send:
+            q.deploy(None, None, '', 'worker', self.root, [self.job, other, consumer],
+                     [(2, consumer, None, None)], [], restored, True, {})
+        self.assertEqual(send.call_args.args[3], [(restored['example'], 'example.tar.gz')])
+
     def test_controller_handoff_monitors_original_command_and_collects_result_once(self):
         ssh, files, archive = MagicMock(), MagicMock(), MagicMock()
         archive.publish.return_value = dict(step=1, sha256='digest')
@@ -83,7 +94,8 @@ class QueueTests(unittest.TestCase):
             callback(ssh, files, 0)
             self.assertEqual(progress(), (1, 0))
 
-        def interrupted(_, name, path, limit, *, resume_from):
+        def interrupted(_, name, path, limit, *, resume_from, budget):
+            self.assertIsNone(budget)
             data = Path(name).read_bytes()
             if not path.exists():
                 path.write_bytes(data[:17])
@@ -221,7 +233,7 @@ class QueueTests(unittest.TestCase):
             lease.write_text(json.dumps(dict(label=label, id=12, deadline=now, submitted=now-3600, rate=.5)))
             if label.startswith('trace7'):
                 with self.assertRaises(RuntimeError):
-                    v.day_reservation(self.root.parent, now, 1440, .75)
-                self.assertAlmostEqual(v.day_reservation(self.root.parent, now, 60, .4), 3.4001)
+                    v.day_reservation(self.root.parent, now, 1440, 1.15)
+                self.assertAlmostEqual(v.day_reservation(self.root.parent, now, 60, .4), 4.4001)
             else:
-                self.assertEqual(v.day_reservation(self.root.parent, now, 1440, .75), 19.25)
+                self.assertAlmostEqual(v.day_reservation(self.root.parent, now, 1440, 1.15), 29.85)

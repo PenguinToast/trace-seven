@@ -14,7 +14,7 @@ import time
 from uuid import uuid4
 
 from cloud_train import IMAGE, archives, credentials, digest, execute, monitor, receive, stage, start, workspace
-from cloud_lease import session
+from cloud_lease import available, session
 from cloud_vast import Vast
 from queue_archive import QueueArchive
 
@@ -122,7 +122,8 @@ def harness_for(job):
     return None
 
 
-def snapshot_job(connect_worker, ssh, prefix, directory, folder, i, job, archive, previous, *, attached=False):
+def snapshot_job(connect_worker, ssh, prefix, directory, folder, i, job, archive, previous, *,
+                 attached=False, budget=None, busy_flag=None):
     args, name = job['args'], job['name']
     base = 'reports/' + name
     scale = args[0].endswith('/scale.py')
@@ -133,7 +134,12 @@ def snapshot_job(connect_worker, ssh, prefix, directory, folder, i, job, archive
     step = previous['step'] if previous else 0
     print('following' if attached else 'starting', name, 'restored markers', count, time.time(), flush=True)
     if not attached:
-        start(ssh, prefix, shlex.join(command), base)
+        body = shlex.join(command)
+        if busy_flag:
+            if not re.fullmatch('/tmp/trace7-[a-f0-9]{24}/active[01]', busy_flag):
+                raise ValueError('Invalid telemetry marker')
+            body = f"touch {busy_flag} && trap 'unlink {busy_flag}' EXIT && " + body
+        start(ssh, prefix, body, base)
     check_at = time.monotonic() + 120
     last_sync = time.monotonic()
     pending = None
@@ -151,7 +157,7 @@ def snapshot_job(connect_worker, ssh, prefix, directory, folder, i, job, archive
             log = folder / (name + '.log')
             if not log.exists() and files.stat(base + '.log').st_size:
                 temp = Path(tmp) / (uuid4().hex + '.log')
-                receive(files, base + '.log', temp, 128 * 1024**2)
+                receive(files, base + '.log', temp, 128 * 1024**2, budget=budget)
                 temp.replace(log)
         if code and not (scale or harness):
             return
@@ -171,14 +177,17 @@ def snapshot_job(connect_worker, ssh, prefix, directory, folder, i, job, archive
                 return
             pending = (code, Path(tmp) / (uuid4().hex + '.partial'), stamp)
         _, path, stamp = pending
-        receive(files, 'snapshot.tar.gz', path, 4 * 1024**3, resume_from=(client, directory))
+        receive(files, 'snapshot.tar.gz', path, 4 * 1024**3, resume_from=(client, directory), budget=budget)
         if digest(path) != stamp['sha256'] or contents(path, job) < stamp['count']:
             raise ValueError('Inconsistent results archive')
         path.replace(restored)
         record = archive.publish(step + 1, restored, final)
         pending = None
         step, count, last_sync = record['step'], stamp['count'], time.monotonic()
-        print(name, 'completed' if final else 'backed up', step, count, record['sha256'], time.time(), flush=True)
+        state = 'completed' if final else 'backed up'
+        # Write the receipt as one line even when two GPUs finish together.
+        sys.stdout.write(f"{name} {state} {step} {count} {record['sha256']} {time.time()}\n")
+        sys.stdout.flush()
 
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         return monitor(connect_worker, ssh, directory, base, save, poll=12, progress=progress)
@@ -278,10 +287,36 @@ def check_detached(ssh, prefix, directory, payload, pending):
     execute(ssh, prefix + f"echo '{checks}' | sha256sum -c --quiet -")
 
 
+def wait_for_idle(receipt, root):
+    """Wait for a clean handoff. Only session.claim can consume the idle ticket."""
+    receipt = receipt.resolve(strict=True)
+    if (receipt.name != 'lease.json' or receipt.parent.parent.parent != root.parent
+            or not re.fullmatch('attempt-[0-9a-f]{32}', receipt.parent.name)):
+        raise ValueError('Expected a project lease under this checkout')
+    lease = json.loads(receipt.read_bytes())
+    print('waiting for supervised worker', lease['id'], flush=True)
+    while True:
+        if (not receipt.with_suffix('.project').is_file() or not available(receipt, lease)
+                or json.loads(receipt.read_bytes()) != lease):
+            raise RuntimeError('Cannot wait on an expired, unsupervised or changed worker')
+        if any(receipt.with_suffix(s).exists() for s in ('.repair', '.interrupted')):
+            raise RuntimeError('Resolve the previous queue before starting new work')
+        if receipt.with_suffix('.idle').is_file():
+            return
+        time.sleep(10)
+
+
 def run_queue(root, ssm_tools, minutes, ceiling, market, restore_only, native_root=None, reuse=None,
-              repair_simulator=None, *, until_done=False, follow_job=None):
+              repair_simulator=None, *, until_done=False, follow_job=None, wait_idle=False):
     import cloud_train
     jobs, signature, payload = plan_inputs(root)
+    if wait_idle:
+        if not reuse or restore_only or follow_job or repair_simulator or native_root:
+            raise ValueError('Waiting requires a new queue on an existing project worker')
+        print('pending queue', root.name, signature, flush=True)
+        wait_for_idle(reuse, root)
+        if plan_inputs(root)[1] != signature:
+            raise ValueError('Queue changed while waiting for the worker')
     folder = root / ('attempt-' + uuid4().hex)
     folder.mkdir()
     print(folder, signature, flush=True)
@@ -349,9 +384,10 @@ def run_queue(root, ssm_tools, minutes, ceiling, market, restore_only, native_ro
                                attached=job['name'] == follow_job)
 
 
-def deploy(connection, ssh, prefix, directory, folder, jobs, pending, payload, restored, reuse, repairs):
+def deploy(connection, ssh, prefix, directory, folder, jobs, pending, payload, restored, reuse, repairs,
+           *, budget=None, manifest='uploaded.sha256'):
     workspace(ssh, directory, ['reports'], ['inputs.tar.gz'] if reuse else [])
-    needed = {a for _, j, _, _ in pending for a in j['args'] if a.startswith('.neural/')}
+    needed = {'/'.join(a.split('/')[:2]) for _, j, _, _ in pending for a in j['args'] if a.startswith('.neural/')}
     inputs = [(src, src.name) for src in payload]
     unpack = ['inputs.tar.gz']
     for job in jobs:
@@ -361,9 +397,9 @@ def deploy(connection, ssh, prefix, directory, folder, jobs, pending, payload, r
             src = restored[name]
             inputs.append((src, src.name))
             unpack.append(src.name)
-    ssh, hashes = stage(connection, ssh, directory, inputs)
+    ssh, hashes = stage(connection, ssh, directory, inputs, budget=budget)
     checks = '\n'.join(hashes)
-    (folder / 'uploaded.sha256').write_text(checks + '\n')
+    (folder / manifest).write_text(checks + '\n')
     unpack_cmd = ' && '.join('tar xzf ' + name for name in unpack)
     if repairs:
         unpack_cmd += ' && install -m 700 repaired-sim .neural/repaired-sim'
@@ -381,6 +417,8 @@ if __name__ == '__main__':
     p.add_argument('action', choices=('run', 'restore'))
     p.add_argument('--native-first', type=Path)
     p.add_argument('--reuse-lease', type=Path)
+    p.add_argument('--wait-idle', action='store_true',
+                   help='Wait for the previous queue to finish on --reuse-lease without renting')
     p.add_argument('--follow-job', help='Reattach to this detached job after a controller interruption')
     p.add_argument('--repair-reuse-simulator', type=Path)
     p.add_argument('--minutes', type=int)
@@ -407,4 +445,4 @@ if __name__ == '__main__':
         p.error('Expected a separate native experiment under game/.neural')
     run_queue(root, args.ssm_tools, args.minutes, args.max_hourly, args.market, args.action == 'restore',
               native, args.reuse_lease, args.repair_reuse_simulator, until_done=args.until_done,
-              follow_job=args.follow_job)
+              follow_job=args.follow_job, wait_idle=args.wait_idle)
