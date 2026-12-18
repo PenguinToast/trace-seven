@@ -6,6 +6,7 @@ use crate::reactions::{self, Source, Window};
 use serde_json::{Value, json};
 use std::sync::LazyLock;
 
+pub(crate) mod funding;
 mod installs;
 pub(crate) use installs::AfterInstall;
 pub(crate) mod roots;
@@ -28,6 +29,7 @@ pub(crate) struct ExtraCounters {
     pub(crate) hosted_bad_pub: u8,
     pub(crate) virus: Option<u8>,
     pub(crate) spent_power: bool,
+    spent_credit: bool,
     pub(crate) spent_advancement: bool,
     pub(crate) last_advance: Option<u32>,
     pub(crate) sacrifice: Option<u32>,
@@ -93,7 +95,10 @@ impl Installed {
         if let Some(n) = self.extra.virus {
             face["counters"]["virus"] = json!(n);
         }
-        if self.credit > 0 || self.rezzed && card(self.id).id == "mahkota_langit_grid" {
+        if self.credit > 0
+            || self.extra.spent_credit
+            || self.rezzed && card(self.id).id == "mahkota_langit_grid"
+        {
             face["counters"]["credit"] = json!(self.credit);
         }
         if self.power > 0 || self.extra.spent_power {
@@ -253,8 +258,12 @@ impl Pending {
     fn affordable(&self, g: &Game) -> bool {
         self.free
             || !self.ice
-            || (self.row(&g.servers).len() - self.trash.len()) as i16
-                <= g.credits[0] + self.split_discount + self.install_discount(g)
+            || funding::affordable(
+                g,
+                (self.row(&g.servers).len() - self.trash.len()) as i16
+                    - self.split_discount
+                    - self.install_discount(g),
+            )
     }
 
     fn install_discount(&self, g: &Game) -> i16 {
@@ -282,6 +291,7 @@ pub struct Servers {
     pub(crate) installed_count: u32,
     last_remote: usize,
     pending: Option<Pending>,
+    payment: Option<Box<funding::Payment>>,
     pub(crate) warm: Option<(u32, CardId, &'static str)>,
     teia: Option<(u32, Teia)>,
     pub(crate) after_swap: Option<AfterSwap>,
@@ -333,6 +343,7 @@ impl Default for Servers {
             installed_count: 0,
             last_remote: 0,
             pending: None,
+            payment: None,
             warm: None,
             teia: None,
             after_swap: None,
@@ -391,6 +402,9 @@ impl Servers {
     }
 
     pub fn replacement_id(&self) -> Option<CardId> {
+        if let Some(payment) = &self.payment {
+            return self.get(payment.source()).map(|p| p.id);
+        }
         self.pending.as_ref().map(|p| p.id)
     }
 
@@ -399,6 +413,9 @@ impl Servers {
     }
 
     pub fn replacement_focus(&self, g: &Game) -> Value {
+        if let Some(face) = funding::focus(g) {
+            return face;
+        }
         let mut face = Self::focus(self.replacement_id());
         if let Some(Origin::Archives(i)) = self.pending.as_ref().map(|p| p.origin)
             && !g.archives_public[i]
@@ -971,12 +988,6 @@ fn install_from_pile(g: &mut Game, a: Action, caller: Caller) -> Result<(), &'st
         i16::from(mercia)
     };
     let quote = (fee - discount).max(0);
-    if !free
-        && quote > 0
-        && roots::sources(g).any(|(_, p)| p.credit > 0 && card(p.id).id == "cybersand_harvester")
-    {
-        return Err("Unsupported Cybersand install funding");
-    }
     if !teia
         && !reanimation
         && !eminent
@@ -1067,6 +1078,9 @@ fn decline() -> Action {
 }
 
 pub fn replacements(g: &Game, out: &mut Vec<Action>) {
+    if let Some(payment) = &g.servers.payment {
+        return payment.options(out);
+    }
     let Some(p) = &g.servers.pending else { return };
     let server = g.servers.sites[p.site].id;
     for (i, q) in p.row(&g.servers).iter().enumerate() {
@@ -1086,6 +1100,14 @@ pub fn replacements(g: &Game, out: &mut Vec<Action>) {
 }
 
 pub fn replace(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if g.servers.payment.is_some() {
+        if !funding::resume(g, a.contribution.ok_or("Missing install contribution")?)? {
+            return Ok(());
+        }
+        let pending = g.servers.pending.take().ok_or("Missing funded install")?;
+        g.phase = Phase::Response;
+        return place(g, pending);
+    }
     let p = g.servers.pending.as_ref().ok_or("Missing installation")?;
     let row = p.row(&g.servers);
     let n = row.len();
@@ -1150,9 +1172,13 @@ fn finish(g: &mut Game, mut pending: Pending) -> Result<(), &'static str> {
     pending.trash.sort_unstable();
     let discount = pending.install_discount(g);
     let s = &mut g.servers.sites[pending.site];
-    let faceup = card(pending.id).id == "sacrifice_zone_expansion";
     let row = if pending.ice { &mut s.ice } else { &mut s.root };
     for &i in pending.trash.iter().rev() {
+        if !pending.ice
+            && let Some(r) = &mut g.run
+        {
+            r.leave_root(s.id, i);
+        }
         row.remove(i);
     }
     // Reanimation divides the discount only after replacements are trashed.
@@ -1167,9 +1193,21 @@ fn finish(g: &mut Game, mut pending: Pending) -> Result<(), &'static str> {
         g.phase = Phase::Effect;
         return Ok(());
     }
-    if pending.ice && !pending.free {
-        g.credits[0] -= (row.len() as i16 - discount).max(0);
+    let fee = (row.len() as i16 - discount).max(0);
+    if pending.ice && !pending.free && !funding::start(g, fee, None)? {
+        g.servers.pending = Some(pending);
+        g.phase = Phase::Replace;
+        return Ok(());
     }
+    place(g, pending)
+}
+
+// Replacement trashes have already committed before allocating credits.
+// Resume only placement, without replaying trashes or charging another click.
+fn place(g: &mut Game, pending: Pending) -> Result<(), &'static str> {
+    let s = &mut g.servers.sites[pending.site];
+    let faceup = card(pending.id).id == "sacrifice_zone_expansion";
+    let row = if pending.ice { &mut s.ice } else { &mut s.root };
     let mut seen_hq = false;
     match pending.origin {
         Origin::Rd(slot) => {
@@ -1374,16 +1412,12 @@ pub(crate) fn eminent_fee(g: &Game) -> Option<i16> {
     })
 }
 
-pub(crate) fn eminent_install(g: &mut Game, discount: i16) -> Result<Site, &'static str> {
-    let fee = (eminent_fee(g).ok_or("Missing Eminent Domain install")? - discount).max(0);
-    if fee > g.credits[0] || !(0..=5).contains(&discount) {
-        return Err("Invalid Eminent Domain funding");
-    }
+pub(crate) fn eminent_install(g: &mut Game) -> Result<Site, &'static str> {
+    eminent_fee(g).ok_or("Missing Eminent Domain install")?;
     let mut p = g.servers.pending.take().unwrap();
     let site = (g.servers.sites[p.site].id, p.ice, p.row(&g.servers).len());
     p.split_discount = 0;
     p.free = true;
-    g.credits[0] -= fee;
     finish(g, p)?;
     Ok(site)
 }
@@ -1997,6 +2031,93 @@ mod tests {
             g.servers.sites[0].root[0].id,
             id("amaze_amusements").unwrap()
         );
+    }
+
+    #[test]
+    fn cybersand_uses_remaining_depth_and_debits_all_contributions_atomically() {
+        let mut g = position(&[
+            "cybersand_harvester",
+            "cybersand_harvester",
+            "tithe",
+            "karuna",
+            "diviner",
+            "pharos",
+        ]);
+        g.clicks[0] = 6;
+        for dest in ["new", "new", "hq", "hq", "hq"] {
+            let action = installs(&g, 0)
+                .into_iter()
+                .find(|a| a.server == Some(dest))
+                .unwrap();
+            g.apply(action).unwrap();
+            if g.phase == Phase::Replace {
+                g.apply(decline()).unwrap();
+            }
+            g.phase = Phase::Action;
+        }
+        for site in &mut g.servers.sites[3..] {
+            site.root[0].rezzed = true;
+            site.root[0].credit = 2;
+        }
+        g.credits[0] = 1;
+        let play = installs(&g, 0)[0];
+        g.apply(play).unwrap();
+        let mut forced = g.clone();
+        let mut menu = vec![];
+        g.actions(&mut menu);
+        g.apply(menu[0]).unwrap();
+        g.apply(decline()).unwrap();
+        assert_eq!(g.discard[0], [id("tithe").unwrap()]);
+        assert_eq!(g.servers.ice_count(), 2);
+        assert_eq!(g.hand(Side::Corp), [id("pharos").unwrap()]);
+        g.actions(&mut menu);
+        assert_eq!(
+            menu.iter()
+                .filter_map(|a| a.contribution)
+                .collect::<Vec<_>>(),
+            [2, 1, 0]
+        );
+        g.apply(menu[1]).unwrap();
+        assert_eq!(g.servers.sites[3].root[0].credit, 2);
+        assert_eq!(
+            g.servers.payment.as_ref().unwrap().source(),
+            ("remote2", false, 0)
+        );
+        g.actions(&mut menu);
+        assert_eq!(
+            menu.iter()
+                .filter_map(|a| a.contribution)
+                .collect::<Vec<_>>(),
+            [1, 0]
+        );
+        g.apply(menu[1]).unwrap();
+        assert_eq!(
+            (g.phase, g.credits[0], g.clicks[0]),
+            (Phase::Response, 0, 0)
+        );
+        assert_eq!(g.servers.sites[3].root[0].credit, 1);
+        assert_eq!(g.servers.sites[4].root[0].credit, 2);
+        assert_eq!(g.servers.ice_count(), 3);
+        assert!(g.hand(Side::Corp).is_empty());
+        assert_eq!(g.discard[0], [id("tithe").unwrap()]);
+
+        // A derezzed bank cannot fund the remaining ice. At exact cost the
+        // only legal split is automatic, including the visible zero counter.
+        forced.credits[0] = 0;
+        forced.servers.sites[4].root[0].derez();
+        forced.actions(&mut menu);
+        assert!(!menu.contains(&decline()));
+        forced.apply(menu[0]).unwrap();
+        forced.actions(&mut menu);
+        assert!(menu.contains(&decline()));
+        forced.apply(decline()).unwrap();
+        assert_eq!(forced.phase, Phase::Response);
+        let bank = &forced.servers.sites[3].root[0];
+        assert_eq!(
+            bank.projection(true, Some(Side::Runner))["counters"]["credit"],
+            0
+        );
+        assert_eq!(forced.servers.sites[4].root[0].credit, 2);
     }
 
     #[test]

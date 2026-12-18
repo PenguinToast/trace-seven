@@ -126,6 +126,9 @@ impl Search {
     }
 
     pub(super) fn focus(self, g: &Game) -> Value {
+        if let Some(face) = servers::funding::focus(g) {
+            return face;
+        }
         match self.step {
             Step::Confirm | Step::Find if self.source.is_none() => g.servers.agenda_focus(),
             Step::Confirm => self
@@ -200,17 +203,8 @@ impl Search {
                     a.credit_cost = self.source.is_none().then_some(0);
                 }
             }
-            Step::Discount(_, s) => {
-                let fee = split_fee(g, s);
-                let first = 3.min(fee);
-                out.extend(
-                    std::iter::once(first)
-                        .chain((0..=3).filter(|&n| n != first && fee - n <= g.credits[0]))
-                        .map(|n| Action {
-                            contribution: Some(n),
-                            ..choice
-                        }),
-                );
+            Step::Discount(id, s) => {
+                servers::funding::discounts(g, id, split_fee(g, s), 3, out);
             }
         }
     }
@@ -270,7 +264,7 @@ impl Search {
                 return after_install(g);
             }
             Step::Discount(id, dest) => {
-                let discount = a.contribution.unwrap();
+                let answer = a.contribution.unwrap();
                 if matches!(
                     card(id).id.as_str(),
                     "piranhas" | "valentao" | "biawak" | "bloop"
@@ -278,10 +272,9 @@ impl Search {
                     return Err("Unsupported additional Tucana rez cost");
                 }
                 let depth = split_fee(g, dest);
-                if depth > g.credits[0] + discount {
-                    return Err("Invalid Tucana discount");
-                }
-                g.credits[0] -= (depth - discount).max(0);
+                let Some(discount) = servers::funding::split(g, depth, 3, answer)? else {
+                    return Ok(());
+                };
                 g.effect.recovered = None;
                 let s = g.servers.sites.iter_mut().find(|s| s.id == dest).unwrap();
                 g.servers.installed_count += 1;
@@ -393,7 +386,7 @@ mod tests {
         g
     }
 
-    fn tucana_search(g: &mut Game, dest: &str) -> CardId {
+    fn tucana_destination(g: &mut Game, dest: &str) -> CardId {
         g.servers.sites[3].root[0].rezzed = true;
         g.active = Side::Runner;
         g.side = Side::Runner;
@@ -407,6 +400,11 @@ mod tests {
         choose(g, |a| a.answer == Some(true));
         choose(g, |a| a.stack_slot == Some(0));
         choose(g, |a| a.server == Some(dest));
+        stolen
+    }
+
+    fn tucana_search(g: &mut Game, dest: &str) -> CardId {
+        let stolen = tucana_destination(g, dest);
         choose(g, |a| a.contribution == Some(0));
         stolen
     }
@@ -432,6 +430,30 @@ mod tests {
             assert!(!b.servers.wave_search && b.servers.rez_resume.is_none());
             assert_eq!(super::super::focus(&b)["id"], "the_basalt_spire");
         }
+    }
+
+    #[test]
+    fn cybersand_preserves_tucana_discount_for_rez_and_resumes_the_same_steal() {
+        let mut g = board(&["tucana", "cybersand_harvester", "tithe"], "pharos");
+        let bank = ("remote2", false, 0);
+        let p = g.servers.get_mut(bank).unwrap();
+        p.rezzed = true;
+        p.credit = 2;
+        let stolen = tucana_destination(&mut g, "remote3");
+        assert_eq!(g.phase, Phase::Replace);
+        choose(&mut g, |a| a.mode == Some("decline"));
+        let mut menu = vec![];
+        g.actions(&mut menu);
+        assert_eq!(menu[0].contribution, Some(0));
+        g.apply(menu[0]).unwrap();
+        assert_eq!(super::super::focus(&g)["id"], "cybersand_harvester");
+        assert_eq!(g.servers.sites[5].ice.len(), 1);
+        assert_eq!(g.effect.recovered, id("pharos").ok());
+        choose(&mut g, |a| a.contribution == Some(1));
+        assert_eq!(g.credits[0], 5);
+        assert_eq!(g.servers.get(bank).unwrap().credit, 1);
+        assert!(g.servers.sites[5].ice[1].rezzed);
+        assert_eq!(g.run.as_ref().unwrap().stolen_focus, Some(stolen));
     }
 
     #[test]

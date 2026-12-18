@@ -167,6 +167,9 @@ pub(crate) fn focus(g: &Game) -> serde_json::Value {
     if crate::reactions::ordering(g) {
         return serde_json::Value::Null;
     }
+    if let Some(face) = crate::servers::funding::focus(g) {
+        return face;
+    }
     if crate::reactions::current(g, "payment") {
         return crate::breakers::focus(g);
     }

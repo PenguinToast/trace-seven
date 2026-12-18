@@ -270,13 +270,6 @@ impl Pick {
             Pick::Powers(_, None) => unreachable!(),
             Pick::Poetri(slot) => {
                 let run = g.run.as_ref().unwrap();
-                if (run.access_server() == "hq" && (run.central > 0 || !run.roots.is_empty()))
-                    || (a.server == Some(run.access_server())
-                        && card(target).kind != Kind::Ice
-                        && !run.roots.is_empty())
-                {
-                    return Err("Unsupported Poetri replacement during multiaccess");
-                }
                 let include = a.server == Some(run.access_server())
                     && card(target).kind != Kind::Ice
                     && run.other_root.is_none()
@@ -736,20 +729,8 @@ fn hermes(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         p
     } else {
-        if let Some(r) = g.run.as_mut()
-            && server == r.access_server()
-        {
-            // The visible access snapshot stays fixed during the current
-            // steal. Recount the remaining cards in run::next.
-            r.roots.retain_mut(|k| {
-                if *k == i {
-                    return false;
-                }
-                if *k > i {
-                    *k -= 1;
-                }
-                true
-            });
+        if let Some(r) = g.run.as_mut() {
+            r.leave_root(server, i);
         }
         g.servers.remove_root((server, false, i), true)
     };
