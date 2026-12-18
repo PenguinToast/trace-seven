@@ -110,3 +110,59 @@ def extend(vast, old_receipt, new_receipt, until, *, commit=False):
             lease._save_marker(old_project, dict(original, until=until, handoff_extension=extension,
                                                  reserved_24h=quote['reserved_24h']))
         return dict(committed=commit, **extension)
+
+
+def reallocate(vast, old_receipt, new_receipt, until, *, commit=False):
+    """Bridge a renewal gap with unused compute from the *same* handoff.
+
+    Both original contracts, full history and their traffic allowances stay
+    charged. No new contract, reset of the transfer ledger, or extra funds.
+    Require a normal one-hour renewal quote before the proposed stop.
+    """
+    if type(commit) is not bool or type(until) not in (int, float) or not math.isfinite(until):
+        raise ValueError('Expected an absolute deadline and explicit boolean commit')
+    before, after = (Path(p).resolve(strict=True) for p in (old_receipt, new_receipt))
+    root = before.parent.parent.parent
+    closed = before.with_suffix('.closed')
+    previous, project = (p.with_suffix('.project') for p in (before, after))
+    if (before.name != 'lease.json' or before == after
+            or any(p.is_symlink() or not p.is_file() for p in (previous, project, closed))):
+        raise ValueError('Missing original grants or closed receipt')
+    old = json.loads(before.read_bytes())
+    grant, current = json.loads(previous.read_bytes()), json.loads(project.read_bytes())
+    original = grant['handoff_extension']
+    new, stop = v._predecessor(root, after, time.time())
+    ended = closed.stat().st_mtime
+    if (old != grant['lease'] or new.get('overlap') != old['id']
+            or old['gpus'] != 2 or old['market'] != 'on-demand' or not old['observed']
+            or any(old[k] == new[k] for k in ('machine', 'id', 'label'))
+            or original['replacement'] != new['id'] or original['replacement_until'] != stop
+            or not old['submitted'] < new['submitted'] <= original['checked'] <= ended <= time.time()
+            or not ended < original['until'] == grant['until'] < stop
+            or 'reallocated' in current or not stop < until <= stop + 2*3600):
+        raise RuntimeError('Wrong contract pair or already adjusted')
+    rows = [r for r in vast.instances() if r.get('id') in (old['id'], new['id'])
+            or str(r.get('label', '')).startswith('trace7-neural-')]
+    if (len(rows) != 1 or rows[0].get('id') != new['id'] or rows[0].get('label') != new['label']
+            or rows[0].get('actual_status') != 'running'):
+        raise RuntimeError('Expected only the healthy replacement')
+    v._check_terms(rows[0], new)
+    with lease._claim_lock(after):
+        now = time.time()
+        if (v._predecessor(root, after, now) != (new, stop) or now + 3600 >= stop
+                or json.loads(project.read_bytes()) != current or closed.stat().st_mtime != ended
+                or json.loads(previous.read_bytes()) != grant or json.loads(before.read_bytes()) != old):
+            raise RuntimeError('Changed lease or inside watchdog renewal window')
+        unused = (original['until'] - ended) * old['hourly_limit'] / 3600
+        extra = (until - stop) * new['hourly_limit'] / 3600
+        quote = _quote(root, now, {after: (new, until)})
+        if (not 0 < extra <= unused
+                or not quote['reserved_24h'] <= original['reserved_24h'] == grant['reserved_24h'] <= v.HANDOFF_LIMIT):
+            raise RuntimeError('Cannot increase the handoff reservation')
+        normal = v.day_reservation(root, until - 900, 60, new['hourly_limit'], gpus=2)
+        result = dict(original=old['id'], previous=stop, until=until, checked=now,
+                      unused=unused, extra=extra, projected_renewal=normal, **quote)
+        if commit:
+            lease._save_marker(project, dict(current, until=until, reallocated=result,
+                                             reserved_24h=quote['reserved_24h']))
+        return dict(committed=commit, **result)

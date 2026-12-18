@@ -492,6 +492,19 @@ it must stay before the replacement deadline. Release the old host as
 soon as its jobs, terminal readbacks and handoff checks finish. Recheck
 provider absence and retain its closed receipt for future accounting.
 
+If old traffic allowances would force the replacement offline before
+the first ordinary renewal, `handoff_budget.reallocate(vast, old_receipt,
+new_receipt, until)` quotes a one-time move of unused rental time. Only
+use it for this supervised handoff after confirming the predecessor is
+closed and the provider shows only the replacement for this project.
+The additional term is bounded by the predecessor's unused hourly
+cost, the original approved reservation, and two hours. All traffic
+charges and closed receipts stay in the ledger. Require the ordinary
+$30 renewal quote to fit 15 minutes before the proposed stop. Recheck
+and apply with `commit=True` outside the watchdog renewal window.
+The independent watchdog continues to enforce the actual renewal
+limit. Quotes include reserves and are not provider invoices.
+
 For Rate C or Links A/B only, `endpoint_rescue.py pack JOB` in the
 finished job directory produces a separate compact fallback. Transfer
 its digest over the pinned channel, then check the downloaded file with

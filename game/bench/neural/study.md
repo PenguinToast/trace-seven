@@ -8237,13 +8237,15 @@ Runner added 17, 12 and 14 respectively. Each opponent had 288 games
 per seat per arm. Against Hard, higher won 119/288 Corp and 85/288 Runner.
 E116 had a different Hard result. Avoid choosing by the best seed.
 
-The B terminal archive and receipt passed the full verification.
-For C, the worker's 25-file score export arrived directly via R2.
-Rechecked the metadata, matching parents, all raw outcomes and panel
-reports, control equivalence, all 60 paired contrasts, both training
-logs and timing totals. No caps in either seed. Treat C as provisional
-until the full recovery archive, checkpoint bodies and audits also pass
-`heads_replicates.py`. The abbreviated evidence alone cannot resume a run.
+Both full archives and receipts passed `heads_replicates.py`. For C,
+the worker's 25-file score export and final weights arrived first.
+After verifying all 77 wire ranges and the raw tar digest, rebuilt
+the full archive, checked all 32 markers and every checkpoint, and
+published step three with complete R2 readback. Reran both seeds
+against the combined launch and recovery receipts in the E232
+`closure/rate-recovery.log`. Matched parents, raw outcomes, controls,
+all 60 paired contrasts and training logs. The full audit confirmed
+the early estimates, with no caps in either seed.
 
 | Trial | Games | Training s | Games/h | Voluntary decisions/s | Replayed |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -8329,15 +8331,32 @@ PPO took 252.90 and 255.80 s. Even zero rollout cost leaves PPO alone
 above the 217.73 s budget for 6,048 games at 100k/h. Keep both passes
 and benchmark the learner itself alongside simulator changes.
 
+The old contract closed after 75.2 minutes of overlap. The operator
+verified all four complete archives locally and through fresh R2 GETs,
+then checked idle GPUs, provider absence and the replacement. A second
+inventory confirmed just one project machine. Receipt histories retained
+three generations for each Rate and Bounded job and both generations
+for each Links job. Deleted 2.16 GB of verified redundant local transfer
+files. Retained the full archives and their evidence.
+
+Reallocated $1.33 of the $2.87 unused handoff reservation to the
+replacement. That covered a projected gap while older project
+contracts' traffic allowances aged out of the rolling window. The
+combined reservation decreased from $36.38 to $34.84, with ordinary
+renewal projected at $28.92. No further rental. Figures include
+conservative traffic allowances. The scoped project key lacked access
+to itemized Vast charges.
+
 ### E233 · Do current card links improve transfer?
 
-Provisional E208 results from authenticated compact rescues. Run
-`python -B bench/neural/links_progress.py .neural/cloud-handoff-e232/salvage`.
-The reader checks both endpoint bodies, raw panels, matching controls,
-registration rotation, action tapes, verification and training logs.
-For the 30 omitted intermediate checkpoints in each archive it has
-only the declared hashes. Require the complete archives and
-`link_replicates.py` for final verification.
+Verified both complete E208 step-two archives with
+`link_replicates.py ATTEMPT --controller ATTEMPT/campaign.log`.
+The earlier `links_progress.py` checks used compact rescues with only
+the declared hashes for 30 intermediate checkpoints in each job.
+The full archives supplied all omitted bodies. All 20 paired rows,
+control hashes, endpoint hashes, capped counts and training reports
+matched exactly. The compact reader remains useful while a transfer
+is in progress.
 
 Both seeds trained 6,912 games per arm from Scratch 245,760. The v9
 projection exposes current visible action and prompt information in

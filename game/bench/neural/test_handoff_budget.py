@@ -10,7 +10,7 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cloud_lease as lease
 import cloud_vast as v
-from handoff_budget import extend
+from handoff_budget import extend, reallocate
 
 
 class TransferExtension(unittest.TestCase):
@@ -72,6 +72,48 @@ class TransferExtension(unittest.TestCase):
             self.attempt(until=self.until + 300, commit=True)
         before[project] = project.read_bytes()
         self.assertEqual(before, self.files())
+
+    def close_original(self, when):
+        self.attempt(commit=True)
+        closed = self.old.with_suffix('.closed')
+        closed.write_text(str(when))
+        os.utime(closed, (when, when))
+        self.api.instances.return_value = self.rows[1:]
+        self.clock.return_value = when + 1
+
+    def test_only_unused_compute_can_bridge_back_to_normal_renewal(self):
+        self.close_original(self.now + 1200)
+        before = self.new.with_suffix('.project').read_bytes()
+        proposal = self.now + 6*3600
+        quote = reallocate(self.api, self.old, self.new, proposal)
+        self.assertEqual(before, self.new.with_suffix('.project').read_bytes())
+        self.assertAlmostEqual(quote['extra'], .76)
+        self.assertEqual(quote['traffic'], 5)
+        self.assertLess(quote['projected_renewal'], 30)
+        self.assertLess(quote['reserved_24h'], .77*28 + .76*6 + 6)
+        saved = reallocate(self.api, self.old, self.new, proposal, commit=True)
+        self.assertEqual(saved, dict(quote, committed=True))
+        self.assertEqual(v.project_deadline(self.new, json.loads(self.new.read_bytes())), proposal)
+        with self.assertRaises(RuntimeError):
+            reallocate(self.api, self.old, self.new, proposal + 60, commit=True)
+
+    def test_no_credit_before_release_or_after_late_release(self):
+        self.close_original(self.until - 600)
+        before = self.new.with_suffix('.project').read_bytes()
+        self.api.instances.return_value = self.rows
+        with self.assertRaisesRegex(RuntimeError, 'only the healthy replacement'):
+            reallocate(self.api, self.old, self.new, self.now + 6*3600, commit=True)
+        self.api.instances.return_value = self.rows[1:]
+        with self.assertRaisesRegex(RuntimeError, 'Cannot increase'):
+            reallocate(self.api, self.old, self.new, self.now + 6*3600, commit=True)
+        self.assertEqual(before, self.new.with_suffix('.project').read_bytes())
+
+    def test_keeps_ordinary_renewal_limit(self):
+        self.close_original(self.now + 1200)
+        before = self.new.with_suffix('.project').read_bytes()
+        with patch.object(v, 'DAILY_LIMIT', 25), self.assertRaisesRegex(RuntimeError, 'daily budget'):
+            reallocate(self.api, self.old, self.new, self.now + 6*3600, commit=True)
+        self.assertEqual(before, self.new.with_suffix('.project').read_bytes())
 
     def test_no_unauthorized_expiry_or_renewal_race(self):
         before = self.files()
