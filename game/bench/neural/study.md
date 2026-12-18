@@ -7549,6 +7549,11 @@ another 16,330,004 bytes for the other seven plans. The total
 reservation was 32,773,367 bytes (2.96% of full staging), counting
 the failed attempt in full. Retain the complete upload fallback.
 The separate full E164 recovery above is outside those eight plans.
+The controller independently checked and reused all 180,609,222
+bytes of Recent on its next handoff. Its ordinary staging guard
+reserves the full fallback size before checking the prefix, even
+on a complete hit. This additional reservation is separate from
+the cache preparation figure.
 
 ### E214 · Estimate the limits of overlapping two independent learners
 
@@ -7628,3 +7633,37 @@ within each seed, retaining Hard, Medium, Guarded and Past
 individually, the three-rival field and the two-rival subset.
 Use different development openings for each seed. Keep all of
 these controls separate from manual Rust timing studies.
+
+### E216 · Exact action reads on both RTX 4090s
+
+Reproduce E164 using the recovered queue's receipts from E213.
+
+```sh
+python -B bench/neural/index_replicates.py .neural/cloud-pointers-e164/attempt-31c8f38f9c774fe28f05623d0f77c5af --controller .neural/cloud-pointers-e164/after25.log --json
+```
+
+Both 432-game captures passed their worker audits and matched the
+earlier Moves inputs and dense digests. Each GPU ran all five arms
+cold, then twice warm in opposite orders. All 30 trials reproduced
+the dense metrics, model, AdamW state and FP32 probe. The largest
+reported difference was zero. The worker monitor recorded 184 of
+229 polls with both jobs active and zero sampling errors.
+
+The control uses catalogue padding. Links gather the source and
+target. Prior gathers the previous action. Values are median seconds
+for staging and both PPO passes. Ratios compare the control time to
+each treatment in the same warm repeat. Values above one are faster.
+
+| Slot | Dense | Control | Links | Prior | Both | Links ratios | Prior ratios | Both ratios |
+| --- | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |
+| 0 | 26.877 | 21.852 | 20.784 | 20.934 | 21.522 | 1.098 / 1.009 | 1.110 / 0.985 | 1.037 / 0.995 |
+| 1 | 27.477 | 22.620 | 22.546 | 22.928 | 22.978 | 1.005 / 1.001 | 0.990 / 0.983 | 0.983 / 0.985 |
+
+Links saved 4.89% and 0.33% including preparation. The second
+capture spent 21.186 s on optimization alone, up from 21.144 s.
+Keep Links as a replication candidate. Do not combine it with Prior
+or change the reference learner. Even the fastest warm median PPO
+phase (19.485 s) exceeded the full 15.552 s budget for 432 games at
+100,000 games/h per GPU. These timings exclude collection, verification,
+credit and saving. Repeated passes over a frozen capture do not add
+accepted training games or establish playing strength.
