@@ -166,8 +166,9 @@ export const agendaCards: Record<string, Definition> = {
     abilities: paid(
       { effect: msg('Prevent successful run') },
       msg('Prevent'),
-      function* (g) {
+      function* (g, _p, payment) {
         g.run!.flags.noSuccess = 1
+        g.run!.noSuccessEntry = payment
       },
       (g, p) => needRun(g) ?? needUnused(g, p),
     ),

@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import * as L from '../../engine/logMessages.ts'
 import { boardEvents, eventCaption, newEvents } from '../../logEvents.ts'
 import { add, exercise, fixture, live, pass, start, step, use } from '../rulings/corpRulingsHelpers.ts'
+import { reopen } from './restore.ts'
 
 test('Petty Cash goes to Archives from HQ and leaves the game when replayed from Archives', () => {
   for (const zone of ['hand', 'discard'] as const) {
@@ -24,6 +26,7 @@ test('Petty Cash goes to Archives from HQ and leaves the game when replayed from
       assert.equal(play.uid, played.uid)
       assert.equal(end.uid, play.uid)
       assert.equal(end.destination, zone === 'hand' ? 'discard' : 'removed')
+      assert.deepEqual(end.cause, { kind: 'card', id: played.id, uid: played.uid, playAt: play.at })
       assert.equal(eventCaption(v, end), undefined)
       const playLog = ['corp plays Petty Cash', 'corp gains 5 credits · Petty Cash']
       assert.deepEqual(newEvents(before[seat], v), zone === 'hand' ? playLog : [
@@ -32,6 +35,37 @@ test('Petty Cash goes to Archives from HQ and leaves the game when replayed from
       if (zone === 'discard') assert.equal(v.corp.other.at(-1)?.otherZone, 'removed')
       else assert.equal(v.corp.discard.at(-1)?.uid, played.uid)
       if (seat === 'runner') assert.ok(!JSON.stringify(v).includes(held.uid))
+    }
+  }
+})
+
+test('Delayed effects keep distinct plays of one copy after a private move and a restore', () => {
+  const game = fixture(true)
+  start(game)
+  const event = add(game, 'in_the_groove')
+  const { id, uid } = event
+  // Resolve the same copy twice to exercise two surviving snapshots.
+  exercise(game.operation(event, 0))
+  game.log(L.event(L.card(game.runner.deck[0])), 'runner')
+  exercise(game.operation(event, 0))
+  game.move(event, 'hand')
+  assert.notEqual(event.uid, uid)
+  assert.equal(event.playEntry, undefined)
+  for (const g of [game, reopen(game)]) {
+    const modes = ['draw-1-card', 'gain-1-credit']
+    exercise(g.install(add(g, 'cleaver')), d => {
+      if (!d.effectChoices) return 0
+      const mode = modes.shift()
+      return d.options.findIndex(o => o.mode === mode)
+    })
+    assert.deepEqual(modes, [])
+    for (const seat of ['corp', 'runner', 'omni', 'spectator'] as const) {
+      const view = g.project(seat)
+      const plays = view.events!.filter(e => e.kind === 'play' && e.uid === uid)
+      assert.equal(plays.length, 2)
+      assert.deepEqual(view.logMessages!.slice(-2).map(e => e.cause),
+        plays.map(e => ({ kind: 'card', id, uid, playAt: e.at })))
+      if (seat === 'corp' || seat === 'spectator') assert.ok(!JSON.stringify(view).includes(event.uid))
     }
   }
 })

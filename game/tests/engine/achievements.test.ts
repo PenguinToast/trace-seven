@@ -129,6 +129,10 @@ test('Hat trick needs the third Jeitinho finish, even when the acting view belon
     if (n === 3) assert.throws(score, () => g.winner === 'runner')
     else score()
     const frame = g.frame()
+    if (n === 3) {
+      const award = frame.corp.events!.findLast(e => e.kind === 'score')!
+      assert.deepEqual(frame.corp.logMessages!.findLast(l => l.kind === 'result')?.cause, { kind: 'entry', at: award.at })
+    }
     assert.deepEqual(earnedAchievements({ seats, revision: n }, before, frame), n === 3 ? { runner: ['hat_trick'] } : undefined)
     assert.equal(earnedAchievements({ seats, revision: n }, frame.corp, frame), undefined)
   }
@@ -183,6 +187,7 @@ test('Only a fresh Chastushka sabotage taking a card from R&D qualifies for Burn
   for (const hq of [3, 4]) {
     const g = fixture()
     for (let i = 0; i < hq; i++) add(g, 'hedge_fund')
+    g.corp.deck.length = 1
     const event = add(g, 'chastushka')
     const before = g.project('runner')
     play(g.play(event))
@@ -190,5 +195,11 @@ test('Only a fresh Chastushka sabotage taking a card from R&D qualifies for Burn
     const match = { seats, revision: 7 }
     assert.deepEqual(earnedAchievements(match, before, after), hq === 3 ? { runner: ['burn_after_reading'] } : undefined)
     assert.equal(earnedAchievements(match, after.runner, after), undefined)
+    if (hq === 3) {
+      assert.equal(g.corp.deck.length, 0)
+      assert.throws(() => play(g.draw('corp', 1)), () => g.winCondition === 'exhaustion')
+      assert.deepEqual(g.project('runner').logMessages!.findLast(l => l.kind === 'result')?.cause,
+        { kind: 'rule', rule: 'draw' })
+    }
   }
 })

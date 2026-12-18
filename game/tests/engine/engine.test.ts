@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { cards } from '../../catalog.ts'
+import { captionCause } from '../../engine/recordedLinks.ts'
 import { registry } from '../../registry.ts'
 import type { Side } from '../../types.ts'
-import { activate, add, exercise, fixture, identity, install, run } from '../rulings/corpRulingsHelpers.ts'
+import { activate, add, agenda, exercise, fixture, identity, install, run, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { reopen } from './restore.ts'
 
 test('An exhausted draw reports the needed and remaining counts without exposing R&D', () => {
   const g = fixture()
@@ -59,7 +61,7 @@ test('An accessed trap reports damage after prevention and stays the source acro
 })
 
 test('A private damage source stays private in the final view and shared log', () => {
-  const g = fixture()
+  const g = fixture(true)
   const hidden = add(g, 'neurospike')
   assert.throws(() => exercise(g.damage(6, 'net', hidden)))
   const f = g.frame()
@@ -67,6 +69,32 @@ test('A private damage source stays private in the final view and shared log', (
   assert.deepEqual(f.omni?.flatline, f.corp.flatline)
   assert.ok(f.runner.flatline && !('source' in f.runner.flatline))
   assert.ok(f.runner.log.every((line) => !line.includes(hidden.card.title)))
+  for (const v of [f.corp, f.runner, f.omni!, f.spectator!]) {
+    const hit = v.events!.findLast(e => e.kind === 'damage')!
+    assert.deepEqual(v.logMessages!.at(-1)!.cause, { kind: 'entry', at: hit.at })
+    assert.deepEqual(captionCause(v, hit.at), v === f.corp || v === f.omni
+      ? { kind: 'card', id: hidden.id } : { kind: 'hidden' })
+  }
+})
+
+test('After reloading a prevention decision the remaining damage belongs to the exact operation played', () => {
+  const g = fixture(true)
+  const office = agenda(g, 'offworld_office')
+  activate(g, install(g, 'prana_condenser', 'new'))
+  const op = add(g, 'neurospike')
+  start(g)
+  step(g, 'score', office)
+  step(g, 'play', op)
+  const resumed = reopen(g)
+  resumed.apply('corp', resumed.project('corp').actions.find(a => a.answer)!.key)
+  for (const viewer of ['corp', 'runner', 'spectator', 'omni'] as const) {
+    const v = resumed.project(viewer)
+    const play = v.events!.find(e => e.kind === 'play' && e.uid === op.uid)!
+    const hit = v.events!.findLast(e => e.kind === 'damage')!
+    assert.equal(hit.amount, 1)
+    assert.equal(hit.sourceUid, undefined)
+    assert.deepEqual(captionCause(v, hit.at), { kind: 'card', id: op.id, uid: op.uid, playAt: play.at })
+  }
 })
 
 test('private R&D prompt restores exactly, hidden hand and seed excluded; stale and wrong-seat moves fail', () => {

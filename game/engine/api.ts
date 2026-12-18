@@ -76,7 +76,9 @@ export class Piece {
   // An effect can outlive a physical card's move. Snapshots retain the
   // old installation's marks and counters by reference.
   snapshot(changes?: Partial<Pick<Piece, 'marks' | 'host'>>): Piece {
-    return new Piece(changes ? { ...this, ...changes } : this, this.#orientation)
+    const copy = new Piece(changes ? { ...this, ...changes } : this, this.#orientation)
+    if (copy.marks.resolving && this.playEntry) copy.playEntry = this.playEntry
+    return copy
   }
 }
 export type CardContext = { g: Game; p: Piece }
@@ -168,6 +170,7 @@ export type Run = {
   publicSource?: View['runSource']
   startEntry?: LogRef
   playEntry?: LogRef
+  noSuccessEntry?: LogRef
   replacement?: BreachReplacement
 }
 export type PriorityIntent =
@@ -880,7 +883,7 @@ export interface Game {
   removeTags(n: number, source?: Piece, purpose?: 'basic' | 'rez' | 'endRun'): Flow
   badPublicity(n: number): Flow
   removeBadPublicity(n: number, host?: Piece): void
-  finish(side: Side, condition: WinCondition, detail?: L.Message): never
+  finish(side: Side, condition: WinCondition, detail?: L.Message, origin?: { entry: LogRef }): never
   memory(): number
   maxMemory(contribute?: ModifierObserver): number
   handSize(side: Side, contribute?: ModifierObserver): number
@@ -930,6 +933,7 @@ export interface Game {
   log(text: L.StructuredLog, audience?: Side): void
   logPlayNote(p: Piece, note: Message): void
   claimPayment(entry: LogRef): void
+  trackPointCounters(card: Piece): ((entry: LogRef) => void) | undefined
   logBoard(detail: BoardDetail | BoardDetail[], text: L.StructuredLog, source?: Piece | Piece[]): LogRef
   logSelection(side: Side, text: L.StructuredLog): void
   report(event: PlayEvent, text: L.StructuredLog, audience?: undefined, detail?: BoardDetail): LogRef

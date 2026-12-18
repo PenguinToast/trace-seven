@@ -3,7 +3,7 @@ import { cards } from '../catalog.ts'
 import { cardName, english, joinMessages, labeled, msg, serverName, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
 import { promptFields, hintFields, choiceValue, sourcePiece, registry, type Decision, type Flow, type Site, type Piece, type Option } from './api.ts'
-import type { ActionOrigin } from './logOrigin.ts'
+import { ruleOrigin, type ActionOrigin } from './logOrigin.ts'
 import type { Access, Match } from './match.ts'
 import type { View } from '../types.ts'
 import { poolAfter } from './payments.ts'
@@ -77,7 +77,7 @@ export function* breachCards(g: Match, server: string, followUp = false, origin?
   const r = g.run!,
     site = g.servers.find((s) => s.id === server)
   if (!site) return
-  if (followUp) g.log(L.run(L.text('Breach {servers}', { servers: L.server(site) }), ...g.attribution()))
+  if (followUp) g.transcript.from(L.run(L.text('Breach {servers}', { servers: L.server(site) }), ...g.attribution()), origin ?? ruleOrigin('access'))
   r.phase = 'breach'
   r.flags['breach:' + server] = 1
   g.flags['breach:' + server] = (g.flags['breach:' + server] || 0) + 1
@@ -109,7 +109,8 @@ const breachTiming = mechanic('breach', function* (data: BreachProgress): Flow {
   // when the central access count is determined, never in previews.
   const n = 1 + r.extra + g.mod('access', undefined, 'runner', (source, amount, label) => {
     if (!r.ended && amount > 0 && (server === 'hq' || server === 'rd'))
-      g.log(L.run(L.extraAccess(amount), ...(label ? [label] : g.resources.attribution(source))))
+      g.transcript.from(L.run(L.extraAccess(amount), ...(label ? [label] : g.resources.attribution(source))),
+        label ? ruleOrigin('access') : g.resources.originOf(source))
   })
   const start = r.accessed
   const breach: Breach = { g, site, origin, remaining: n, start, visited: new Set() }
@@ -210,6 +211,7 @@ function* remainingArchives(batch: ArchivesBatch): Flow {
     { kind: 'run', side: 'runner' },
     L.run(L.text(count === 1 ? 'Access {n} remaining card in {server}' : 'Access {n} remaining cards in {server}',
       { n: count, server: L.msg('Archives') })),
+    undefined, undefined, batch.origin ?? ruleOrigin('access'),
   )
 }
 

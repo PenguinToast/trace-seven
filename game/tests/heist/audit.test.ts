@@ -137,6 +137,9 @@ test('Losing the Audit agenda after committing forfeits both loot and payout', (
   }
   assert.equal(g.winner, 'corp')
   assert.equal(g.reason, 'Audit agenda scored')
+  const end = g.project('runner')
+  const award = end.events!.findLast(e => e.kind === 'score' && e.uid === project.uid)!
+  assert.deepEqual(end.logMessages!.findLast(l => l.kind === 'result')?.cause, { kind: 'entry', at: award.at })
   assert.equal(winCondition('Project scored'), g.winCondition)
   assert.equal(view(g).bonus, false)
   assert.equal(view(g).payload, undefined)

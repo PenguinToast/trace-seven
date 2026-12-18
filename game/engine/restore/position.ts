@@ -166,7 +166,7 @@ function run(links: PositionLinks) {
     movementChoice: either(v => v?.state === 'open', shape({ state: literal('open') }),
       shape({ state: literal('queued', 'interrupted'), choice: literal('continue', 'jack-out') }, { id: string })),
     lastEncountered: marks,
-    preventEnd: string, source: piece, publicSource: handle, startEntry: logRef, playEntry: logRef,
+    preventEnd: string, source: piece, publicSource: handle, startEntry: logRef, playEntry: logRef, noSuccessEntry: logRef,
     replacement: shape({ server: string, source: handle }, { target: string, total: count }),
   })
   return { core, related }

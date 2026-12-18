@@ -99,6 +99,23 @@ A multiplayer **Respond** takes a revision and closes free Undo. A direct respon
 
 A preparation can survive a plain handoff or a pending cost or target prompt. The position hash covers the pending instruction. Once it takes effect, the delta records its consequences. A fulfilled play or pass closes free Undo. A prepared pause protects the same hidden information as **Pause next**. Rewinding cancels any plan on the restored branch, including one originally prepared at the target position. Spectators and exported replay views omit both the menu and the selection.
 
+### Tracing an outcome
+
+Start with the event’s own cause if it is silent. Otherwise read its [caption cause](engine/recordedLinks.ts) at the event’s ordinal. For a finished game, look for the caption with `kind: 'result'`. A payment or cleanup can follow it. An `entry` cause points back to a specific caption. A card cause with `playAt` identifies the particular play of that copy, including a repeated play. If a referenced entry is outside the visible log, read an earlier frame on the same branch and from the same perspective.
+
+| Outcome | Link to follow |
+| --- | --- |
+| Points from a score or steal | The result and `agendaWin.at` point to the award. Its target is the agenda. Its cause identifies the granting play, ability or basic action. |
+| Score-area addition, delayed points or a lower goal | If the addition or counter change crosses the goal, the result links to that receipt at the normal checkpoint. Project Vacheron’s last counter can win turns after the steal. These finishes have no `agendaWin`. |
+| Damage and flatline | The hit retains the source captured before prevention, including a play or firing ice instruction. A fatal result points to that hit. A negative hand limit points to the discard ruling. Check the separate limit modifiers for contributors. |
+| Exhaustion and sabotage | The result is caused by the attempted draw. A sabotage receipt identifies the effect and the number lost from each pile. An earlier loss from R&D does not own a later mandatory draw. |
+| Runs and accesses | Success links to the specific run start. A stopped run can point to a firing instruction, another ability or the jack-out rule. A paid effect that prevents success keeps its payment link. An extra breach and its steals belong to the ability that granted it. Additional accesses from modifiers have their own count receipts. |
+| Bids, prevention and delayed effects | A matching public source retains its firing entry or play number. Prevention by another card has its own cause. A delayed ability keeps the original play even if that copy moves and is played again. |
+| Alternative wins and objectives | Jeitinho links to the final score. Superdeep Borehole identifies the winning installed copy. A single puzzle trash, a winning Audit score and a chosen Audit payout link to their own entries. Concession belongs to the conceding player. |
+| Other board effects | Draws, tags, credits, installs, rezzes, movement and trashes already use the active effect, a cost or result entry, or a rule. A bank identifies the funding account. It may differ from the card that granted the action. |
+
+Some installed abilities identify only the copy, so two activations may have no distinct parent entry. A self-trashed source can have only a print. Continuous modifiers and cumulative objectives may have several contributors. Keep hidden sources anonymous and leave missing historical links absent. Never use the newest matching card or a nearby payment to fill a gap. Achievement conditions and progress across decisions belong in the [server’s reward evaluator](achievements.ts).
+
 ### Access after a game
 
 The [result screen](ui/table/MatchResult.tsx) shows the recorded win condition immediately. A points victory uses the winning seat’s target and decisive agenda when available. Lessons and campaign missions keep their own objectives. Each Heist result covers the current raid, including its rewards or the Headquarters outcome.

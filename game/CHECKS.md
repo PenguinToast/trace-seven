@@ -1,5 +1,12 @@
 # Trace Seven · Beta test results
 
+## Outcome attribution · December 18, 2026
+
+- All 3,289 tests passed with gameplay auditing. Rechecked the updated Heist, puzzle, achievement, run and result assertions under the same audit. The production build, types, generated save contracts, translations and release history passed. Port 4310 served the matching manifest, JavaScript and CSS.
+- The [full-match audit](tests/audit/logGames.ts) checked 176 games, 174 decks and 43,945 decisions across four perspectives. It verified each play reference against that viewer’s earlier plays, even after the source scrolled out of the live log. All 75 local save and rewind positions passed read-only preflight. Of these, 55 would refresh their pending choices.
+- Restored an operation during damage prevention, three Winchester bids, a paid effect blocking run success and two delayed plays of one copy. Checked hidden sources, a score-area addition, changes to points and the goal, and a failed draw after sabotage. An interrupted hit from an older save retained its original print-only cause.
+- On the live table, both seats passed a winning second steal and Skip across all [68 emulations](#responsive-ui-checks), with English and the 12 translations distributed across sizes. Checked an Orbital Superiority hit and flatline at 390×844 and 669×867 in Chromium and 568×320 and 1440×900 in WebKit. No clipping in the sampled frames. This internal change had no layout edits. The browser pass omitted replay, reduced motion, rotation, physical devices and screen readers.
+
 ## Action links on agenda steals · December 18, 2026
 
 - All 3,282 tests passed with gameplay auditing and three workers. The production build, language and release history checks passed. The restarted local server returned the built JavaScript and CSS byte for byte.

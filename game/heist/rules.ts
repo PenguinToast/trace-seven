@@ -11,6 +11,7 @@ import type { Flow, Game, ModifierObserver, Piece } from '../engine/api.ts'
 import { central, centralIds } from '../engine/state.ts'
 import { installsFaceup } from '../engine/pieces.ts'
 import type { Match } from '../engine/match.ts'
+import type { LogRef } from '../engine/transcript.ts'
 import { corpPlans, type CorpPlan, type IceClass, type IntelSetup } from './plans.ts'
 import { breakerSlot, breakersFor, gearFor, kitCards, kitFor, runnerFor, sideboardFor, type Loadout } from './kits.ts'
 import { serverName, theftTarget, type Contact } from './contacts.ts'
@@ -242,8 +243,9 @@ export class HeistRules {
     this.projectStatus = score ? 'scored' : 'stolen'
     g.log(L.line(score ? 'corp' : 'runner', 'score', L.msg(score ? 'Corp scores the Audit agenda' : 'Runner steals the Audit agenda')))
   }
-  checkAudit(g: Game) {
-    if (this.projectStatus === 'scored' && this.pushing) g.finish('corp', 'projectScored')
+  checkAudit(g: Game, scored: Piece, entry: LogRef) {
+    if (this.projectStatus === 'scored' && this.pushing)
+      g.finish('corp', 'projectScored', undefined, this.project === scored ? { entry } : undefined)
   }
   observe(p: Piece) {
     if (p.card.type === 'ice') this.intel.add(p.id)
@@ -428,8 +430,8 @@ export class HeistRules {
   }
   private static readonly onPayout = reply(function* ({ g, raid }: RaidChoice, publish: number): Flow {
     raid.payload = publish ? 'publish' : 'sell'
-    g.log(L.event(raidChoices[raid.payload]))
-    g.finish('runner', 'bonusSecured')
+    const entry = g.log(L.event(raidChoices[raid.payload]))
+    g.finish('runner', 'bonusSecured', undefined, { entry })
   })
   private static readonly onTheft = reply(function* ({ g, raid }: RaidChoice, take: number): Flow {
     raid.bonus = !!take
