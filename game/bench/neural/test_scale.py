@@ -9,11 +9,37 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from diagnose import withhold
-from scale import arguments, assignments, schedule
+from scale import arguments, assignments, checkpoint_config, schedule
 from train import rollout_jobs
 
 
 class ScaleTest(unittest.TestCase):
+    def test_value_context_only_splits_new_scratch_checkpoints_at_an_existing_league_boundary(self):
+        cli = ['out', '--imitation', 'seed', '--rival', 'frozen', '--deals', 'repeat',
+               '--lane', 'scratch', '--from-run', 'parent', '--at', '256']
+        self.assertFalse(arguments(cli).separate_value_context)
+        args = arguments(cli + ['--separate-value-context'])
+        settings = dict(lane=args.lane, at=args.at)
+        control = list(schedule(512, 128, **settings))
+        trial = list(schedule(512, 128, **settings, separate_value_context=args.separate_value_context))
+        self.assertEqual(trial, control[:2] + [dict(s, separate_value_context=True) for s in control[2:]])
+        fixed = dict(training='repeat', games=64, lane='scratch', config=dict(width=192, mechanics=True),
+                     anchor=dict(games=args.at))
+        split = dict(fixed, separate_value_context=True)
+        for i, (before, after) in enumerate(zip(control, trial, strict=True)):
+            self.assertEqual(assignments(fixed, before), assignments(split, after))
+            self.assertEqual(checkpoint_config(fixed, before), fixed['config'])
+            self.assertEqual(checkpoint_config(split, after),
+                             dict(fixed['config'], separate_value_context=True) if i >= 2 else fixed['config'])
+        self.assertNotIn('separate_value_context', fixed['config'])
+        for config, step in [(split, control[2]), (fixed, trial[2]), (dict(split, config=dict(route_features=True)), trial[2])]:
+            with self.assertRaisesRegex(ValueError, 'value context'):
+                checkpoint_config(config, step)
+        for bad in [dict(lane=None), dict(lane='imitation'), dict(at=0), dict(at=128), dict(at=257),
+                    dict(scratch_routes=True), dict(imitation_routes=True), dict(critic_share=.5)]:
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, 'value context'):
+                list(schedule(512, 128, separate_value_context=True, **dict(settings, **bad)))
+
     def test_training_seeds_change_schedules_without_unpairing_the_critic_forks(self):
         cli = ['out', '--imitation', 'seed', '--rival', 'frozen', '--deals', 'repeat']
         fixed = dict(training='repeat', games=96)

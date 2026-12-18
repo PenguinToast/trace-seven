@@ -195,7 +195,7 @@ def _row_indices(local, offsets, width):
 class Policy(nn.Module):
     def __init__(self, spec, width=256, depth=4, mechanics=False, server_context=False, kind_balance=0.,
                  route_features=False, route_scale=1., action_attention=False, latent_tokens=8,
-                 depth_layout='alternating'):
+                 depth_layout='alternating', separate_value_context=False):
         super().__init__()
         if width % 8 or width < 8 or type(depth) is not int or depth < 1:
             raise ValueError('Use a positive depth and width divisible by eight')
@@ -248,6 +248,9 @@ class Policy(nn.Module):
         self.belief = nn.Sequential(nn.Linear(w, w // 2), nn.GELU(), nn.Linear(w // 2, 1))
         self.effects = nn.Sequential(nn.LayerNorm(w), nn.Linear(w, len(CHANGES))) if mechanics else None
 
+        self.value_context = None
+        if separate_value_context:
+            self.enable_value_context()
         self.routes = None
         if route_features:
             self.enable_routes(route_scale)
@@ -256,6 +259,13 @@ class Policy(nn.Module):
         self.action_attention = None
         if action_attention:
             self.enable_action_attention()
+
+    def enable_value_context(self):
+        """Fork the current state/history projection without drawing random weights."""
+        from copy import deepcopy
+        if self.value_context is None:
+            self.value_context = deepcopy(self.context)
+            self.config['separate_value_context'] = True
 
     def enable_action_attention(self):
         """Append a neutral residual without shifting the existing optimizer or sampling stream."""
@@ -452,7 +462,8 @@ class Policy(nn.Module):
         # A batch is one step per seat in the arena, or a batch of contiguous
         # seat histories flattened in sequence-major order during training.
         past, final = self.history(current.reshape(len(hidden), -1, self.width), hidden.unsqueeze(0))
-        context = self.context(torch.cat([current, past.reshape(n, self.width)], 1))
+        joint = torch.cat([current, past.reshape(n, self.width)], 1)
+        context = self.context(joint)
         if not self.linked:
             moves = moves + self.source(source) + self.target(target)
         index = readout_layout[0] if readout_layout is not None else None
@@ -479,9 +490,12 @@ class Policy(nn.Module):
         # Only the critic's gradient into shared features changes. Preserve
         # the forward value, the value head's own learning rate and every
         # other use of context (including the actor and both auxiliaries).
-        critic_input = context
+        critic_input = context if self.value_context is None else joint
         if critic_share != 1.:
-            critic_input = context.detach() + critic_share * (context - context.detach())
+            detached = critic_input.detach()
+            critic_input = detached + critic_share * (critic_input - detached)
+        if self.value_context is not None:
+            critic_input = self.value_context(critic_input)
         value = self.value(critic_input).gather(1, side).squeeze(1).float()
         belief = None
         if compute_belief:

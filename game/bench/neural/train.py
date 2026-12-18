@@ -369,6 +369,17 @@ def make_optimizer(net, checkpoint, args):
         optimizer.load_state_dict(checkpoint['optimizer'])
         for group in optimizer.param_groups:
             group['lr'] = args.lr
+    if getattr(args, 'separate_value_context', False) and net.value_context is None:
+        # Restore by parameter position before adding the new projection.
+        # Its slots must also follow the trunk in constructor order on resume.
+        from copy import deepcopy
+        if net.routes is not None or net.action_attention is not None:
+            raise ValueError('Fork the value projection before adding other optional heads')
+        net.enable_value_context()
+        for old, new in zip(net.context.parameters(), net.value_context.parameters(), strict=True):
+            optimizer.param_groups[0]['params'].append(new)
+            if old in optimizer.state:
+                optimizer.state[new] = deepcopy(optimizer.state[old])
     if args.route_features and net.routes is None:
         # Attach only after restoring all moments by index. The head is
         # registered last and belongs to the trunk on subsequent resumes.
@@ -408,14 +419,20 @@ def main(args, eval_pool=None):
         net = Policy(spec, args.width, args.depth, mechanics=args.version == 2, **layout_options(args)).to(device)
     if args.mode != 'eval':
         net.configure_actions(args.server_context, args.kind_balance)
+    if getattr(args, 'separate_value_context', False) and not net.linked:
+        raise ValueError('Separate value context requires version two PPO')
     step = checkpoint['step'] if checkpoint else 0
     if args.mode == 'eval' and getattr(args, 'ensemble', None):
         from ensemble import Ensemble
         method, partner = args.ensemble
         other, _ = load(Path(partner), spec, device)
         net = Ensemble(net, other, method, args.temperature)
+    parameters = sum(p.numel() for p in net.parameters())
+    if getattr(args, 'separate_value_context', False) and net.value_context is None:
+        # The fork is attached after restoring the parent's optimizer below.
+        parameters += sum(p.numel() for p in net.context.parameters())
     report(device=torch.cuda.get_device_name(device) if device.type == 'cuda' else 'cpu',
-           parameters=sum(p.numel() for p in net.parameters()), prints=len(spec['cardIds']), prior_choices=step)
+           parameters=parameters, prints=len(spec['cardIds']), prior_choices=step)
     networks = {'net': net}
     past = None
     if args.mode != 'fit':
@@ -617,6 +634,8 @@ def arguments(argv=None):
                                help='regularize Runner main actions toward equal mass per legal kind')
                 p.add_argument('--critic-share', type=fraction, default=argparse.SUPPRESS,
                                help='scale the critic gradient entering the shared network, keeping value targets fixed')
+                p.add_argument('--separate-value-context', action='store_true', default=argparse.SUPPRESS,
+                               help='give the value head a private copy of the context projection and AdamW history')
                 p.add_argument('--pump-gae', action='store_true', default=argparse.SUPPRESS,
                                help='carry full actor credit across Runner pump/Continue menus outside encounters')
                 p.add_argument('--value-lambda', type=fraction, default=1.)

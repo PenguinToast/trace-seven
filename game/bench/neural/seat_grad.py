@@ -154,7 +154,7 @@ def trunk(net):
     # Include recurrent state, card representations and the choice readout.
     # Exclude entire task heads, including the disjoint final seat projections.
     return [p for k, p in net.named_parameters()
-            if not k.startswith(('policy.', 'value.', 'belief.', 'effects.'))]
+            if not k.startswith(('policy.', 'value.', 'value_context.', 'belief.', 'effects.'))]
 
 
 def gradients(net, games, halves, args, micro_blocks, *, beliefs=False, observe=None):

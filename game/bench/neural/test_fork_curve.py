@@ -294,6 +294,52 @@ class ForkTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Unverified or incomplete training block'):
             compare(self.base, other)
 
+    def test_value_context_requires_the_same_initial_games_and_distinct_checkpoint_configs(self):
+        import torch
+        control = read(self.base / 'experiment.json')['fixed']
+        control.update(lane='scratch', config=dict(width=32, depth=1, mechanics=True))
+        roots = self.base.parent / 'shared', self.base.parent / 'split'
+        for split, root in enumerate(roots):
+            root.mkdir()
+            setting = dict(separate_value_context=True) if split else {}
+            fixed = dict(control, **setting)
+            steps = list(schedule(32, 8, lane='scratch', at=16, **setting))[2:]
+            write(root / 'experiment.json', dict(fixed=fixed, steps=steps))
+            self.panel(root, fixed, 'scratch', 16, self.anchor['models']['scratch'], False)
+            for step in steps:
+                end = step['end']
+                checkpoint = root / f'scratch-{end:06d}.pt'
+                torch.save(dict(schema=dict(version=2), config=dict(control['config'], **setting),
+                                metadata=dict(teacher_free=True, games=end), optimizer=dict(step=end)), checkpoint)
+                log = checkpoint.with_suffix('.log')
+                jobs = ['7'*64, '8'*64]
+                log.write_text('\n'.join(json.dumps(dict(ordinary_finishes={}, schedule=job, rollout_sha256=h*64))
+                                         for job, h in zip(jobs, ('a', 'b' if split else 'c'), strict=True)))
+                pin = self.anchor['past' if end == 24 else 'models']['scratch']
+                write(checkpoint.with_suffix('.json'), dict(step, scheduled=8, incomplete=0, log=log.name,
+                                                            assignments=jobs, sha256=digest(checkpoint), past_sha256=pin))
+                if step['evaluate']:
+                    self.panel(root, fixed, 'scratch', end, digest(checkpoint), False)
+        comparison = compare(*roots)['lanes']['scratch']
+        self.assertEqual((comparison['treatment'], comparison['initial_rollout']), ('separate_value_context', 'a'*64))
+        log = roots[1] / 'scratch-000024.log'
+        original = log.read_text()
+        log.write_text(original.replace('a'*64, 'c'*64))
+        with self.assertRaisesRegex(ValueError, 'Initial rollout'):
+            compare(*roots)
+        log.write_text(original)
+        path = log.with_suffix('.json')
+        metrics = read(path)
+        write(path, dict(metrics, past_sha256='9'*64))
+        with self.assertRaisesRegex(ValueError, 'past opponent'):
+            compare(*roots)
+        # A donor checkpoint with a valid digest but no new projection must also fail.
+        checkpoint = path.with_suffix('.pt')
+        checkpoint.write_bytes((roots[0] / checkpoint.name).read_bytes())
+        write(path, dict(metrics, sha256=digest(checkpoint)))
+        with self.assertRaisesRegex(ValueError, 'value context checkpoint'):
+            compare(*roots)
+
     def test_critic_share_changes_only_learning_after_first_rollout(self):
         steps = list(schedule(32, 8))
         self.assertEqual(steps, list(schedule(32, 8, critic_share=1.)))

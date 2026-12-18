@@ -14,7 +14,7 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from collect import positive
 from controls import runtime_identity
-from fork_curve import (barrier_log, barrier_setting, check_temperature, critic_log, critic_setting,
+from fork_curve import (barrier_log, barrier_setting, check_temperature, checkpoint_config, critic_log, critic_setting,
                         initial_panel, past_temperature,
                         terminal_log, terminal_setting)
 from hazard import MODES
@@ -50,7 +50,7 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
              scratch_milestones='none', imitation_milestones='none', scratch_routes=False, imitation_routes=False,
              scratch_ice=0., imitation_ice=0., scratch_pump_gae=False, imitation_pump_gae=False,
              scratch_main_credit=None, imitation_main_credit=None, *, at=0, archive_lag=0, runner_barrier=0.,
-             past_corp_temperature=1., terminal_mix=None, critic_share=1.):
+             past_corp_temperature=1., terminal_mix=None, critic_share=1., separate_value_context=False):
     """Freeze the curriculum and opponent before observing any game results."""
     if total % block:
         raise ValueError('Use complete training blocks')
@@ -62,6 +62,10 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
         raise ValueError('Use a finite nonnegative scratch style')
     barrier_setting(dict(runner_barrier=runner_barrier))
     critic_setting(dict(critic_share=critic_share))
+    if type(separate_value_context) is not bool or (separate_value_context and (
+            lane != 'scratch' or not 2 * block <= at < total or at % block
+            or scratch_routes or imitation_routes or critic_share != 1.)):
+        raise ValueError('Separate value context requires a Scratch fork with a prior snapshot, no routes and critic share 1')
     terminal_setting(dict(terminal_mix=terminal_mix))
     if (past_temperature(dict(past_corp_temperature=past_corp_temperature)) != 1.
             and (scratch_style or scratch_ice or imitation_ice)):
@@ -108,6 +112,8 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
                 step['past_corp_temperature'] = past_corp_temperature
             if scratch_style and lane == 'scratch' and step['past']:
                 step['past_style'] = scratch_style
+            if separate_value_context and start >= at:
+                step['separate_value_context'] = True
             if routes[lane]:
                 step['route_features'] = True
             if ice[lane] and step['past']:
@@ -139,6 +145,11 @@ def anchor(parent, at, block, fixed, spec, *, new_rival=False):
     origin = json.loads(manifest.read_text(encoding='utf8'))['fixed']
     if any(origin[k] != fixed[k] for k in ('imitation', 'config')):
         raise ValueError('Mismatched starting weights or architecture')
+    if fixed.get('separate_value_context') and (
+            spec['version'] != 2 or 'profile' in spec or fixed.get('lane') != 'scratch'
+            or origin.get('separate_value_context') or origin.get('scratch_routes') or critic_setting(origin) != 1.
+            or any(origin['config'].get(k) for k in ('route_features', 'action_attention', 'separate_value_context'))):
+        raise ValueError('Separate value context requires a full v2 parent with shared context and no routes')
     if new_rival != (origin['rival'] != fixed['rival']):
         raise ValueError('Use --new-rival exactly when changing the parent evaluation rival')
     if origin.get('lane') and origin['lane'] != fixed.get('lane'):
@@ -281,6 +292,8 @@ def verified_block(path, fixed, step, previous):
     lines = log.decode().splitlines()
     barrier = barrier_setting(fixed)
     share = critic_setting(fixed)
+    if metrics.get('separate_value_context', False) is not step.get('separate_value_context', False):
+        raise ValueError(f'Unexpected value context for {path}')
     if any(critic_setting(r) != share for r in (step, metrics)):
         raise ValueError(f'Unexpected critic gradient share for {path}')
     if any(barrier_setting(r) != barrier for r in (step, metrics)):
@@ -316,7 +329,8 @@ def verified_block(path, fixed, step, previous):
     metadata = state['metadata']
     start = fixed.get('anchor', {}).get('games', 0)
     progress = dict(initial=fixed['progress'], fade=start + fixed['fade'], start=start)
-    if (metadata.get('teacher_free') is not (step['lane'] == 'scratch')
+    if (state['config'] != checkpoint_config(fixed, step)
+            or metadata.get('teacher_free') is not (step['lane'] == 'scratch')
             or metadata.get('games') != step['end'] or not state.get('optimizer')
             or past_temperature(metadata) != expected_temp
             or 'average' in metadata or metadata.get('inference_only')
@@ -471,7 +485,7 @@ def run(args):
                     args.scratch_main_credit, args.imitation_main_credit,
                     at=args.at, archive_lag=args.archive_lag, runner_barrier=args.runner_barrier,
                     past_corp_temperature=args.past_corp_temperature, terminal_mix=args.terminal_mix,
-                    critic_share=args.critic_share)
+                    critic_share=args.critic_share, separate_value_context=args.separate_value_context)
     steps = [s for s in plan if s['start'] >= args.at]
     if args.past_corp_temperature != 1. and not any('past_corp_temperature' in step for step in steps):
         raise ValueError('Temperature requires scheduled games with a frozen Corp opponent')
@@ -515,6 +529,8 @@ def run(args):
         fixed['past_corp_temperature'] = args.past_corp_temperature
     if args.runner_barrier:
         fixed['runner_barrier'] = args.runner_barrier
+    if args.separate_value_context:
+        fixed['separate_value_context'] = True
     if args.critic_share != 1.:
         fixed['critic_share'] = args.critic_share
     if args.terminal_mix is not None:
@@ -647,7 +663,8 @@ def run(args):
             break
         output = checkpoint(lane, end)
         metrics = output.with_suffix('.json')
-        if not metrics.exists():
+        resumed = metrics.exists()
+        if not resumed:
             # Leave interrupted runs intact. A retry replays a whole block from
             # the last verified checkpoint, never from an uncertain partial one.
             attempt = str(time.time_ns())
@@ -678,6 +695,8 @@ def run(args):
             for treatment in ('hazard', 'milestones'):
                 if treatment in step:
                     train += ['--' + treatment, step[treatment]]
+            if step.get('separate_value_context'):
+                train.append('--separate-value-context')
             if step.get('route_features'):
                 train.append('--route-features')
             if 'main_credit' in step:
@@ -729,7 +748,7 @@ def run(args):
                         or state['metadata'].get(treatment + '_mode', 'none') != mode
                         or result['last'].get(treatment, {}).get('mode', 'none') != mode):
                     raise RuntimeError(f'Unexpected {treatment} supervision mode')
-            expected = dict(cfg, route_features=True) if step.get('route_features') else cfg
+            expected = checkpoint_config(fixed, step)
             if (state['metadata']['teacher_free'] != (lane == 'scratch') or
                     state['metadata']['games'] != end or state['config'] != expected or
                     state['metadata'].get('main_credit') != step.get('main_credit') or
@@ -758,9 +777,20 @@ def run(args):
                 json.dump(result, f, indent=2, allow_nan=False)
             print(json.dumps(result), flush=True)
         verified(lane, end)
+        if resumed and args.separate_value_context:
+            # A resumed block must already contain the trainable copy. Never
+            # accept a baseline checkpoint and silently split it one block late.
+            record = json.loads(metrics.read_bytes())
+            state = torch.load(output, map_location='cpu', weights_only=True, mmap=True)
+            if (record.get('separate_value_context') is not True or state['schema'] != spec
+                    or state['config'] != checkpoint_config(fixed, step)
+                    or state['metadata'].get('teacher_free') is not True or state['metadata'].get('games') != end
+                    or not state.get('optimizer') or any(record.get(k) != v for k, v in step.items())):
+                raise ValueError(f'Incompatible value context checkpoint {output}')
+            del state
         if args.archive_lag:
             state, info = verified_block(output, fixed, step, previous[lane])
-            expected = dict(cfg, route_features=True) if step.get('route_features') else cfg
+            expected = checkpoint_config(fixed, step)
             if state['schema'] != spec or state['config'] != expected or state['catalog_hash'] != catalogs[lane]:
                 raise ValueError(f'Incompatible learner checkpoint {output}')
             previous[lane] = info['step']
@@ -798,6 +828,8 @@ def arguments(argv=None):
     parser.add_argument('--terminal-mix', type=fraction, help='ordinary critic outcome weight, zero logs control')
     parser.add_argument('--critic-share', type=fraction, default=1.,
                         help='scale the critic gradient entering the shared network in each trained lane')
+    parser.add_argument('--separate-value-context', action='store_true',
+                        help='split the critic projection after branching from full v2 Scratch weights')
     parser.add_argument('--runner-barrier', type=float, default=0.,
                         help='legal-move log-barrier loss on Runner main actions in each trained lane')
     for lane in LANES:

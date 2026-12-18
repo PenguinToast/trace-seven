@@ -85,6 +85,40 @@ staging, both passes and saves. Report evaluation and backup time too.
 Keep the [independent confirmation](study.md#independent-opponents-and-lists)
 sealed until a frozen candidate is ready for the 70% target in each seat.
 
+## Separating the value projection
+
+For a full v2 Scratch fork, add `--separate-value-context` to the
+treatment in a matched `scale.py` pair. Use the same teacher-free parent,
+past opponents, deals, training seed, two epochs and update schedule.
+Keep critic share at 1 and omit route features. Compare both pairs on
+the four development opponents before trying a combination with reduced
+critic gradients.
+
+The default network uses one projection of the current board summary
+and recurrent history. The treatment copies that projection and its
+layer normalization for the critic. The policy and auxiliary tasks
+continue using the original. The card encoder, latent blocks and GRU
+still receive both gradients. This adds 74,304 parameters at width 192,
+taking the reference from 2,610,307 to 2,684,611. Each of the four new
+parameter tensors gets an independent copy of the corresponding AdamW
+moments and step counter. No other optimizer slots move.
+
+On CPU, the shared and split models produced identical initial outputs.
+From the 245,760-game parent, the two four-game development smoke runs
+reproduced the same opening rollout digest. The split model resumed
+through game 245,768 with 108 optimizer slots. A separate restart test
+reproduced the next weights and optimizer exactly. The smoke deals are
+excluded from model selection.
+
+The initial Context A and B plans use training seeds 97 and 101 and
+independent deal prefixes `context-a` and `context-b`. Train 4,096 games
+per arm from 245,760 in two blocks of 2,048. This keeps the opposing
+checkpoints identical across arms, first 243,712 then 245,760. The
+control runs first. Reuse its initial panels in the treatment and
+compare the resulting directories with `fork_curve.py --lane scratch`.
+Local preflight verified the parent, opponent sequence, all four
+schedules and the expected model configuration before evaluation.
+
 ## Replicating direct action attention
 
 Heads B and C test the two relevant arms of

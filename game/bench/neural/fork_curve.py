@@ -21,7 +21,7 @@ from scorecard import FINAL, SIDES, TRANSFER, digest as is_digest, evaluate, loa
 
 TREATMENTS = {'scratch': dict(archive_lag=0, terminal_mix=None, critic_share=1., runner_barrier=0., past_corp_temperature=1., scratch_style=0.,
                                scratch_hazard='none', scratch_gae=.8, scratch_milestones='none',
-                               scratch_routes=False, scratch_ice=0., scratch_pump_gae=False, scratch_main_credit=None),
+                               scratch_routes=False, separate_value_context=False, scratch_ice=0., scratch_pump_gae=False, scratch_main_credit=None),
               'imitation': dict(archive_lag=0, terminal_mix=None, critic_share=1., runner_barrier=0., past_corp_temperature=1., imitation_lr_scale=1.,
                                  imitation_hazard='none', imitation_gae=.8, imitation_milestones='none',
                                  imitation_routes=False, imitation_ice=0., imitation_pump_gae=False, imitation_main_credit=None)}
@@ -119,7 +119,31 @@ def barrier_log(records, coefficient):
     return summaries
 
 
+def context_setting(fixed):
+    split = fixed.get('separate_value_context', False)
+    cfg = fixed.get('config', {})
+    if type(split) is not bool or (split and (
+            fixed.get('lane') != 'scratch' or not fixed.get('anchor', {}).get('games')
+            or fixed.get('scratch_routes') or fixed.get('imitation_routes') or critic_setting(fixed) != 1.
+            or not cfg or any(cfg.get(k) for k in ('route_features', 'action_attention', 'separate_value_context')))):
+        raise ValueError('Expected a Scratch value context fork from a shared parent without routes or critic scaling')
+    return split
+
+
+def checkpoint_config(fixed, step):
+    """The parent stays shared. Only new learner checkpoints acquire the split."""
+    cfg = fixed['config']
+    split = context_setting(fixed) and step['start'] >= fixed['anchor']['games']
+    if step.get('separate_value_context', False) is not split or (split and (
+            step['lane'] != 'scratch' or step.get('route_features') or critic_setting(step) != 1.)):
+        raise ValueError('Unexpected value context in the training schedule')
+    if split:
+        return dict(cfg, separate_value_context=True)
+    return dict(cfg, route_features=True) if step.get('route_features') else cfg
+
+
 def common(fixed):
+    context_setting(fixed)
     critic_setting(fixed)
     barrier_setting(fixed)
     past_temperature(fixed)
@@ -168,7 +192,7 @@ def initial_panel(source, destination, fixed, lane, checkpoint):
     return report
 
 
-def history(root, plan, lane, *, archive=None):
+def history(root, plan, lane, *, archive=None, verify_context=False):
     """Verify every block, including intermediate checkpoints without panels."""
     fixed = plan['fixed']
     start = first = fixed['anchor']['games']
@@ -183,12 +207,14 @@ def history(root, plan, lane, *, archive=None):
         raise ValueError('Unverified anchor')
     if archive:
         from scale import Policy, expected_past, sha, verified_block
-        config = dict(fixed['config'])
-        if fixed.get(lane + '_routes'):
-            config['route_features'] = True
+        config = checkpoint_config(fixed, steps[0])
         catalog_hash = None if config.get('route_features') else archive['catalog_hash']
         previous = archive['inputs'][f'{lane}-{first:06d}.pt']['step']
         hashes = {}
+    split = context_setting(fixed)
+    if verify_context:
+        import torch
+        opponents = {first: panels[first], first - block: fixed['anchor']['past'][lane]}
     protocol = []
     for step in steps:
         end = step['end']
@@ -201,6 +227,18 @@ def history(root, plan, lane, *, archive=None):
                 or record['scheduled'] != block or record['incomplete'] != 0
                 or record['sha256'] != digest(file)):
             raise ValueError(f'Unverified or incomplete training block {file}')
+        if any(row.get('separate_value_context', False) is not split for row in (step, record)):
+            raise ValueError(f'Unexpected value context setting in {file}')
+        if verify_context:
+            state = torch.load(file, map_location='cpu', weights_only=True, mmap=True)
+            if (state['config'] != checkpoint_config(fixed, step)
+                    or state['schema']['version'] != 2 or 'profile' in state['schema']
+                    or state['metadata'].get('teacher_free') is not True or state['metadata'].get('games') != end
+                    or critic_setting(state['metadata']) != 1. or not state.get('optimizer')
+                    or record.get('past_sha256') != opponents[past]):
+                raise ValueError(f'Unverified Scratch value context checkpoint or past opponent in {file}')
+            del state
+            opponents[end] = record['sha256']
         if archive:
             # Authenticate the actual opponent before masking this one planned
             # schedule difference. Both arms have the same verified start.
@@ -255,7 +293,8 @@ def history(root, plan, lane, *, archive=None):
                 or (step.get('hazard', 'none') != 'none' and step.get('milestones', 'none') != 'none')
                 or step['lr'] != rate or step.get('past_style', 0.) != style):
             raise ValueError(f'Incorrect treatment in {file}')
-        protocol.append((dict(step, past=start - block, lr=0., past_style=0., hazard='none', milestones='none', gae=.8,
+        schedule = {k: v for k, v in step.items() if k != 'separate_value_context'}
+        protocol.append((dict(schedule, past=start - block, lr=0., past_style=0., hazard='none', milestones='none', gae=.8,
                               pump_gae=False, main_credit=None, route_features=False, past_ice_style=0.,
                               terminal_mix=None, critic_share=1., runner_barrier=0., past_corp_temperature=1.), assignments))
         if step['evaluate']:
@@ -276,7 +315,7 @@ def flatlines(rows, deals):
     return [replace(d, winners={**d.winners, **e}) for d, e in zip(deals, events, strict=True)]
 
 
-def rollouts(root, plan, learner):
+def rollouts(root, plan, learner, *, verify_context=False):
     hashes = []
     for step in plan['steps']:
         if step['lane'] != learner:
@@ -291,7 +330,8 @@ def rollouts(root, plan, learner):
             raise ValueError('Terminal diagnostics or assignments differ from training log')
         share = critic_setting(plan['fixed'])
         critic_log(records, share)
-        if share != 1. and [r.get('schedule') for r in records if 'ordinary_finishes' in r] != record['assignments']:
+        if ((verify_context or share != 1.)
+                and [r.get('schedule') for r in records if 'ordinary_finishes' in r] != record['assignments']):
             raise ValueError('Critic training log differs from scheduled assignments')
         diagnostics = barrier_log(records, barrier_setting(plan['fixed']))
         if diagnostics and [r.get('schedule') for r in records if 'ordinary_finishes' in r] != record['assignments']:
@@ -312,6 +352,11 @@ def compare(base, fork, lane=None):
     a, b = [p['fixed'] for p in plans]
     if not a.get('anchor') or common(a) != common(b) or not a['deterministic']:
         raise ValueError('Require matching deterministic forks with the same anchor and settings')
+    verify_context = context_setting(a) != context_setting(b)
+    if verify_context:
+        controls = [{k: v for k, v in fixed.items() if k != 'separate_value_context'} for fixed in (a, b)]
+        if controls[0] != controls[1] or 'archive' in a or 'archive' in b:
+            raise ValueError('Vary only the Scratch value context on the normal league schedule')
     if terminal_setting(a) != terminal_setting(b):
         controls = [{k: v for k, v in fixed.items() if k != 'terminal_mix'} for fixed in (a, b)]
         if None in (terminal_setting(a), terminal_setting(b)) or controls[0] != controls[1]:
@@ -349,7 +394,8 @@ def compare(base, fork, lane=None):
         if len(changes) > 1:
             raise ValueError(f'Vary one intervention at a time for {learner}')
         key, before, after = changes[0]
-        left, right = [history(root, p, learner, archive=archive) for root, p in zip(roots, plans)]
+        left, right = [history(root, p, learner, archive=archive, verify_context=verify_context)
+                       for root, p in zip(roots, plans)]
         if left[0] != right[0]:
             raise ValueError('Mismatched schedules or training assignments')
         comparisons = []
@@ -396,10 +442,12 @@ def compare(base, fork, lane=None):
             if initial[0] != initial[1]:
                 raise ValueError('Actor advantages or pre-action diagnostics changed before the first update')
             report['lanes'][learner]['initial_actor'] = initial[0]['actor_sha256']
-        if key in ('runner_barrier', 'terminal_mix', 'critic_share') or key.endswith(('_gae', '_milestones', '_routes', '_main_credit')):
+        if (key in ('runner_barrier', 'terminal_mix', 'critic_share', 'separate_value_context')
+                or key.endswith(('_gae', '_milestones', '_routes', '_main_credit'))):
             # These are first applied after a complete rollout. Only later games
             # may change when this is the sole training intervention.
-            initial_hashes = [rollouts(root, p, learner)[0] for root, p in zip(roots, plans)]
+            initial_hashes = [rollouts(root, p, learner, verify_context=verify_context)[0]
+                              for root, p in zip(roots, plans)]
             if initial_hashes[0] != initial_hashes[1]:
                 raise ValueError(f'Initial rollout changed before {key} was applied')
             report['lanes'][learner]['initial_rollout'] = initial_hashes[0]
