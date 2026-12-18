@@ -561,6 +561,28 @@ the first rollout and paired evaluations. Read each interval conditional
 on its training seed and inspect the range across seeds. The default
 mode expects both lineages for historical studies.
 
+Measure simultaneous B/C training on the dual worker with
+`python -B bench/neural/critic_throughput.py ATTEMPT_BC --log dual4.log --load`.
+Only use the controller log that identifies the attempt. A published
+partial backup does not qualify as a completed job. The report checks
+the archive digest, saved weights, ordered assignments, launch commands
+and both PPO passes. It counts each voluntary learner choice once.
+Training wall time spans each launch through the next launch on the
+worker clock. The last panel ends at the worker report's modification
+time. Inspect the union of training windows and elapsed time through
+evaluation separately. These TypeScript league rates include curriculum
+games and differ from the two-seat, audited compact Rust workload.
+
+For `--load`, keep `load.jsonl` from this attempt beside the archives.
+Use the controller's sorted device UUIDs for lane order. Compare samples
+only while both trainers are scheduled, with a one-poll guard inside
+each job's training interval. Exclude failed or inactive samples, keep
+gaps out of CPU deltas and report actual coverage. GPU busy measures
+time running kernels. It gives no direct estimate of FLOP utilization.
+Only whole blocks inside another trainer's launch window contribute
+to the concurrent rate estimates. Blocks from the two lanes can span
+different periods, so avoid adding their rates.
+
 ### Measuring repeated board processing
 
 Use a verified compact 6-pass replay directory to measure repeated

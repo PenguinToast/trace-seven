@@ -3493,3 +3493,92 @@ parameter histories. A dry run of all eight jobs checked the two
 post-anchor block schedules, the first training command and matching
 assignments within each seed. These checks measure initialization and
 recovery. Playing strength and GPU cost require the full comparisons.
+
+### E123 · Scratch critic replications
+
+**Keep the original gradient as the reference.** Quarter share helped
+Runner against Hard in all three repeats. Corp transfer declined in
+all three and Corp against Hard was mixed. Every within-seed 95%
+paired interval included zero. There is no clear two-seat improvement.
+Continue with the separate context experiment. Keep confirmation sealed.
+
+The two new seeds repeated [E107](#e107--reaction-coverage-and-credit-assignment)
+from the same 245,760-game Scratch parent, using 8,192 games per arm.
+Only the value gradient entering the shared network was multiplied by
+0.25. No change to the value head's own gradient. All three pairs
+verified the same initial rollout within a seed, independent opening
+namespaces across seeds, full assignments and fixed evaluation controls.
+Each cell below gives control and quarter wins, followed by the change
+in percentage points and its paired interval. Each seat has 144 games
+against Hard and 432 against the other three opponents on the same
+144 openings. The unit for uncertainty is an opening within one seed.
+
+| Seed | Corp vs Hard | Runner vs Hard | Corp transfer | Runner transfer |
+| --- | --- | --- | --- | --- |
+| 17 | 60 to 62, +1.4 [-7.9, +10.6] | 53 to 63, +6.9 [-2.6, +16.5] | 301 to 286, -3.5 [-8.4, +1.5] | 267 to 280, +3.0 [-2.4, +8.4] |
+| 29 | 58 to 63, +3.5 [-5.9, +12.8] | 49 to 53, +2.8 [-6.3, +11.8] | 281 to 280, -0.2 [-5.6, +5.1] | 277 to 268, -2.1 [-7.2, +3.1] |
+| 43 | 63 to 57, -4.2 [-13.8, +5.5] | 55 to 60, +3.5 [-7.4, +14.3] | 286 to 284, -0.5 [-5.6, +4.6] | 265 to 267, +0.5 [-4.7, +5.6] |
+
+| Opponent | Mean Corp change, pp | Mean Runner change, pp |
+| --- | ---: | ---: |
+| Hard | +0.23 | +4.40 |
+| Medium | -0.46 | +1.39 |
+| Guarded | -3.01 | -1.39 |
+| Past | -0.69 | +1.39 |
+| Transfer | -1.39 | +0.46 |
+
+The reduced critic won 182/432 as Corp and 176/432 as Runner against
+Hard. Both are far below the target. Equal-seed averages summarize
+three policy pairs only. Do not pool all games as independent trials.
+Against Hard the two new Runner differences were smaller than the
+original. Against Guarded the Corp results consistently favored control.
+
+For efficiency, sum each arm's changes from the shared starting policy
+in percentage points over the three seeds and divide by the sum of
+trainer hours. The following are short-run measurements over 8,192
+games per seed. A and the replications ran under different host loads.
+Neither the sign nor the magnitude can be extrapolated to another hour.
+
+| Seat and field | Control pp per 8,192 | Quarter pp per 8,192 | Control pp per training GPU-hour | Quarter pp per training GPU-hour |
+| --- | ---: | ---: | ---: | ---: |
+| Corp Hard | -1.39 | -1.16 | -8.69 | -7.32 |
+| Runner Hard | -0.46 | +3.94 | -2.90 | +24.89 |
+| Corp transfer | +1.70 | +0.31 | +10.62 | +1.95 |
+| Runner transfer | +1.31 | +1.77 | +8.20 | +11.23 |
+
+#### Two-GPU utilization
+
+Both new pairs used the same two 4090s, TypeScript full v2 league
+play, selective breaking and two PPO passes. Across 32,768 games
+there were 3,344 curriculum exercises, zero incomplete games and
+4,516,024 fresh voluntary learner decisions. [Recompute the timings](README.md#testing-the-critics-influence-on-shared-features)
+with the controller's terminal receipts. Include launch, validation
+and saving in the training clock, then report panels separately.
+
+| Slot, seed and arm | Training s | Rollout s | PPO s | Games/h | Choices/s | Panels s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0, 29 control | 603.95 | 346.79 | 233.54 | 48,831 | 1,870 | 194.50 |
+| 0, 29 quarter | 597.36 | 348.06 | 226.64 | 49,369 | 1,909 | 75.50 |
+| 1, 43 control | 580.23 | 335.56 | 222.71 | 50,827 | 1,922 | 188.43 |
+| 1, 43 quarter | 587.69 | 339.22 | 225.70 | 50,181 | 1,924 | 80.45 |
+
+Control paid for both the parent and end panels. Quarter reused the
+parent results. Elapsed time from first panel launch through the last
+panel was 1,806.36 seconds, or 65,305 games/h combined, including
+panels and intervening gaps. The union of training windows was
+1,623.12 seconds, or 72,678 games/h combined. Both slots were in
+training windows for 746.10 seconds, with at least 690.26 seconds
+of trainer overlap. For whole blocks inside the other slot's training
+window, slot 0 reached 49,276 games/h (3 blocks) and slot 1 reached
+50,621 (5 blocks). The two rates cover different windows.
+
+Among 368 joint training polls spanning 729.93 seconds, GPU busy
+averaged 36.9% and 35.2%, with both at least 80% busy in 5.4% of
+samples. Peak allocations reported by the device sampler were 16,316
+and 16,606 MiB. The container averaged 12.31 CPU cores of its 30.72
+quota with throttling in 1.84% of periods. These observations cover
+interpreter startup and gaps within training blocks. They show room
+to improve overlap but cannot locate a bottleneck by themselves.
+These games use a different schedule and observation format from
+audited Rust self-play. Keep [E119](#e119--paired-catalogue-timing-on-two-rtx-4090s)
+as the separate native comparison.
