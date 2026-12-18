@@ -132,7 +132,7 @@ def probe(net, cache, sequences):
         return torch.cat((logits.softmax(1).flatten(), value)).cpu()
 
 
-def trial(net, initial_opt, sequences, args, arm):
+def trial(net, initial_opt, sequences, args, arm, *, share_registration=False):
     model, opt = deepcopy((net, initial_opt))
     # deepcopy separates cuDNN's recurrent parameter buffers. Rebuild the
     # normal training layout before the clock starts for every arm.
@@ -154,7 +154,8 @@ def trial(net, initial_opt, sequences, args, arm):
         torch.cuda.reset_peak_memory_stats()
     start = clock()
     cache = Resident(sequences, model.spec, args.length, model.device,
-                     beliefs=arm == 'baseline', pack_readout=arm == 'packed')
+                     beliefs=arm == 'baseline', pack_readout=arm == 'packed',
+                     share_registration=share_registration)
     prep = clock()-start
     times, metrics = [], []
     for _ in range(args.epochs):
@@ -167,6 +168,12 @@ def trial(net, initial_opt, sequences, args, arm):
                   choices_s=sum(m['choices'] for m in metrics)/seconds,
                   peak_mib=torch.cuda.max_memory_allocated()//2**20 if cuda else None,
                   state_sha256=state_digest(model, opt))
+    if share_registration:
+        report['shared_registration'] = cache.shared_registration
+        # Count per allocated PPO board, including padded tail steps.
+        if all('padding' in m for m in metrics):
+            report['board_rows_saved'] = sum(m['padding']['steps']['allocated'] // args.length
+                                             for m in metrics) * (args.length-1) * cache.shared_registration
     outputs = probe(model, cache, sequences)
     def vector(values):
         return torch.cat([v.detach().flatten() for v in values]).cpu()

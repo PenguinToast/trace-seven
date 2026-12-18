@@ -27,6 +27,8 @@ from pack_bench import capture, emit, trial
 from ppo_bench import profile_steps, state_digest
 from resident import Resident
 
+SHARED = {'shared': 'dense', 'shared-embedding': 'embedding', 'shared-padding': 'padding'}
+
 
 @contextmanager
 def update_range(cache, optimizer, device):
@@ -82,12 +84,13 @@ def update_range(cache, optimizer, device):
     report['total_updates'] = completed
 
 
-def replay(data, *, batches=None, nvtx=False):
+def replay(data, *, batches=None, nvtx=False, share_registration=False):
     """Restore the same initial weights, moments and block order on each pass."""
     net, opt, sequences, args = data
     net, opt = deepcopy((net, opt))
     net.history.flatten_parameters()
-    cache = Resident(sequences, net.spec, args.length, net.device, beliefs=False)
+    cache = Resident(sequences, net.spec, args.length, net.device, beliefs=False,
+                     share_registration=share_registration)
     rng = np.random.default_rng(args.seed)
     if nvtx and batches:
         raise ValueError('Cannot combine NVTX and torch.profiler')
@@ -99,9 +102,9 @@ def replay(data, *, batches=None, nvtx=False):
     return (state_digest(net, opt), metrics), report
 
 
-def profile(data, batches, expected):
+def profile(data, batches, expected, share_registration=False):
     """Separate from timing. Reject any trace changing the trained result."""
-    actual, reports = replay(data, batches=batches)
+    actual, reports = replay(data, batches=batches, share_registration=share_registration)
     if actual != expected:
         raise RuntimeError('Profiling changed the training result')
     return reports[0]
@@ -127,10 +130,10 @@ def benchmark(opts):
         expected, times = {}, {}
         for i in range(opts.repeat + 1):
             for arm in (arms if i % 2 == 0 else reversed(arms)):
-                net.configure_indexing(arm)
+                net.configure_indexing(SHARED.get(arm, arm))
                 # pack_bench's skip arm uses Resident with beliefs=False,
                 # pack_readout=False and a fixed dense FP32 probe at the end.
-                report, vectors = trial(*data, 'skip')
+                report, vectors = trial(*data, 'skip', share_registration=arm in SHARED)
                 report['arm'] = arm
                 key = report['state_sha256'], report['metrics']
                 if key != expected.setdefault(arm, key):
@@ -150,9 +153,9 @@ def benchmark(opts):
              exact=exact)
         if opts.profile_batches:
             for arm in arms:
-                net.configure_indexing(arm)
+                net.configure_indexing(SHARED.get(arm, arm))
                 emit(arm=arm, profiled=opts.profile_batches,
-                     **profile(data, opts.profile_batches, expected[arm]))
+                     **profile(data, opts.profile_batches, expected[arm], arm in SHARED))
         if opts.require_exact and not all(exact.values()):
             raise RuntimeError('Indexing changed model, optimizer or training metrics')
     finally:
@@ -170,7 +173,7 @@ def arguments(argv=None):
     parser.add_argument('--audit-workers', type=positive)
     parser.add_argument('--epochs', type=positive)
     parser.add_argument('--repeat', type=int, help='Warm repeats after one cold pass (default 2)')
-    parser.add_argument('--arms', nargs='+', choices=INDEX_MODES[1:],
+    parser.add_argument('--arms', nargs='+', choices=(*INDEX_MODES[1:], *SHARED),
                         help='Alternatives to compare against the automatic dense baseline')
     parser.add_argument('--require-exact', action='store_true')
     parser.add_argument('--profile-batches', type=positive, help='Trace extra updates outside timing')

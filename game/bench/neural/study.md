@@ -2073,3 +2073,22 @@ top choices changed (0.034%). Replay always sends recorded choices.
 Preserve audit hashes, weight freshness and update frequency when testing
 overlap. A live 1,728-game update would consume four times the games per
 policy version and needs its own learning experiment.
+
+### E98 · Shared registered-list rows during PPO
+
+`index_bench.py --arms padding shared shared-padding embedding shared-embedding`
+tests one projection per unchanged, unlinked registration row per recurrent
+block, including the prefix keys and values. The time axis still has distinct
+positions, masks and dynamic board rows. Padding-only trials divert inactive
+slots into detached dummy rows and preserve live zeros. Both experiments
+remain opt-in. On six audited Native C2 Scratch games (2,588 steps, 2,288
+voluntary choices), sharing saved 80,640 of 386,432 board projections.
+After a CPU epoch, padding and embedding alone matched dense exactly. Maximum
+differences for sharing were 1.19e-7 in parameters and 4.47e-7 on the probe.
+These are arithmetic checks. GPU time and learning still need measurement.
+
+Paired Overlap A runs at 432 games per round measured Scratch rollout time
+of 38.33 s packed and 37.55 s overlapped, with total times of 96.69 s and
+97.52 s. Imitation measured 42.12 s and 39.57 s in rollout and 106.24 s
+and 98.89 s overall. With only two matched rounds per lane and variable
+PPO time, leave the default unchanged.

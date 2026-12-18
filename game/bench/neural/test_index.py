@@ -95,6 +95,35 @@ class IndexTest(unittest.TestCase):
             with self.subTest(tensor=tensor, field=field), self.assertRaises((IndexError, RuntimeError)):
                 net(*inputs, torch.zeros(2, 16))
 
+    def test_padding_spreads_across_rows_without_masking_live_zero_ids(self):
+        net, _ = learner()
+        inputs, selected = examples()
+        # Cross the bucket boundary. Include actual hidden cards, legal
+        # cash actions without a print, and real board and action padding.
+        state, board, actions = (x.repeat_interleave(33, dim=0) for x in inputs)
+        board[:, 1, 0] = 0
+        actions[:, 0, 1] = 1
+        selected = selected.repeat_interleave(33)
+        hidden = torch.zeros(len(state), net.width)
+        for mode in ('dense', 'padding'):
+            net.configure_indexing(mode)
+            net.zero_grad(set_to_none=True)
+            logits, values, _, _ = net(state, board, actions, hidden, compute_belief=False)
+            logp = logits.log_softmax(-1).gather(1, selected[:, None])
+            (values.sum() + logp.sum()).backward()
+            grads = {k: p.grad.clone() for k, p in net.named_parameters() if p.grad is not None}
+            self.assertGreater(grads['design.weight'][0].abs().sum().item(), 0)
+            result = logits.detach(), values.detach(), grads
+            if mode == 'dense':
+                expected = result
+            else:
+                torch.testing.assert_close(result, expected, rtol=0, atol=0)
+        for tensor in (board, actions):
+            tensor[0, 0, 0] = len(net.design.weight)
+            with self.assertRaises(IndexError):
+                net(state, board, actions, hidden, compute_belief=False)
+            tensor[0, 0, 0] = 0
+
     def test_eval_and_no_grad_keep_the_dense_path_and_model_config(self):
         inputs, _ = examples()
         net, _ = learner()
