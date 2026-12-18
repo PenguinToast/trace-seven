@@ -137,15 +137,15 @@ dialog[open]:has(> div > :is(.rewardDetail,.printDetail)) { width: min(770px, 96
 .rewardDetail p { font: 1rem/1.36 bar, sans-serif; color: #c7dbe7; margin: 0; }
 .rewardChallenge { padding-block-start: 8px; border-top: 1px solid var(--line); }
 .rewardChallenge span { color: #ffdc9e; }
-.rewardInfo button { min-width: min(150px,100%); }
-.rewardInfo button.bare { border: 1px solid var(--line); }
+.rewardInfo > button { min-width: min(150px,100%); }
+.rewardInfo > button.bare { border: 1px solid var(--line); }
 .rewardDetail :is(h2, button), .printDetail :is(h2, button) { font-family: cond, sans-serif; }
 .printDetail > p { margin: 12px 0 0; color: #c7dbe7; font: 1rem/1.32 bar, sans-serif; }
 .printDetail .cardGallery { grid-template-columns: minmax(0,40%) minmax(0,1fr); }
 .printDetail .printSwitch { grid-template-columns: auto auto; }
 .printDetail .printForms { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .printDetail .printStatus { align-items: start; flex-wrap: wrap; font-family: bar, sans-serif; }
-.printDetail .printStatus button:is(.bare,.primary), .rewardInfo button:is(.bare,.primary) {
+.printDetail .printStatus button:is(.bare,.primary), .rewardInfo > button:is(.bare,.primary) {
   font-family: cond, sans-serif; white-space: normal;
 }
 @container (min-width: 481px) {
@@ -209,7 +209,13 @@ dialog[open]:has(> div > :is(.rewardDetail,.printDetail)) { width: min(770px, 96
   .rewardDetail .animationPreview { padding: 10px 0; }
   .rewardInfo { gap: 8px; }
   .rewardInfo h3 { font-size: 1.35rem; }
-  .rewardInfo button { width: 100%; }
+  .rewardInfo > button { width: 100%; }
+}
+@media (max-width: 350px) and (max-height: 600px) {
+  .rewardDetail { gap: 5px; }
+  .rewardInfo { gap: 6px; }
+  .rewardDetail .animationPreview { padding-block: 4px; }
+  .rewardDetail .animationStage { padding-block: 2px; }
 }
 @media (max-height: 520px), (vertical-viewport-segments: 2) {
   .achievementBanner { padding-block: 8px; }

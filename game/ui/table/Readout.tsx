@@ -27,7 +27,7 @@ function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
   const reader = anchor.closest('.choiceReader')?.getBoundingClientRect()
   const notice = anchor.closest('.logNotice')
   const standaloneTerm = anchor.matches('.lessonTerm') && !anchor.closest('dialog[open], .desk')
-  const pane = reader || notice || standaloneTerm || anchor.closest('.adminDesk, .safehouse, .heistSheet, .heistSpot, .cardQuickMenu, .siteEdge')
+  const pane = reader || notice || standaloneTerm || anchor.closest('.adminDesk, .safehouse, .heistSheet, .heistSpot, .cardQuickMenu, .siteEdge, .pcToolbar')
     ? paneBounds(rect) : undefined
   // A modal already avoids hinges and safe areas. Its popovers enter
   // the top layer independently, so position them within the same pane.
@@ -206,7 +206,7 @@ export function Readout({ icon, label, localizedLabel, heading, help, onTipChang
         const { signal } = tracking.current = new AbortController()
         // WebKit can dismiss the parent dialog along with the popover.
         // A single Escape should leave the player on the same row.
-        const panel = anchor.closest<HTMLElement>('dialog[open], .chatPanel, .playerCard:has(.achievements)')
+        const panel = anchor.closest<HTMLElement>('dialog[open], .chatPanel, .playerCard:has(.achievements, .pcArtEditor)')
         panel?.addEventListener('keydown', event => {
           if (event.key !== 'Escape' || event.isComposing) return
           event.preventDefault()

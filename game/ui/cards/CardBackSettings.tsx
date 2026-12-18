@@ -6,10 +6,12 @@ import { Glyph } from '../icons.tsx'
 import { Sleeve } from './Sleeve.tsx'
 import './cardBackSettings.css'
 
+export const cardBackHelp = 'Opponents and spectators see this on your cards. Each match keeps the back you start with.'
+
 export type BackChoice = {
   current: CardBack
   select: (name: CardBack) => void
-  status: string
+  status?: string
 }
 
 export function BackGallery({ current, select, status, side }: BackChoice & { side?: Side }) {
@@ -17,7 +19,6 @@ export function BackGallery({ current, select, status, side }: BackChoice & { si
   const group = useId()
   return (
     <fieldset className="backPicker" aria-label={t('Your card back')}>
-      <p>{t('Opponents and spectators see this on your cards. Each match keeps the back you start with.')}</p>
       <div className="backGallery">
         {cardBacks.map(back => (
           <label key={back}>
