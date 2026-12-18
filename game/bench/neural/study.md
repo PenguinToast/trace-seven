@@ -7928,3 +7928,44 @@ The complete 180,609,222-byte frozen input archive is identical to
 E168. New plan `81da9a9d29e8f91aaedbbba14ad4a553eeafefb741ea8544ec984fc218a3a3c1`.
 Wait for the original lease to complete E219. Verify the previous
 receipts and clean handoff before launching either replication.
+
+### E223 · Carry Recent through audited compact self-play
+
+Can the E221 memory intervention start from the same compact policy
+as a native control? Test its initialization and recovery separately
+from the E222 playing-strength replication. The active cloud jobs
+still use their frozen sources.
+
+Use `native.py` with the same already converted compact Scratch parent,
+`--checkpoint`, `--resumable`, audit workers and two PPO passes in both
+arms. Add only `--recent-seed 319` to the treatment. This is a seed for
+the new 14,592 parameters, independent of the training seed. Each arm
+starts with fresh AdamW as in other native transfers. The additional
+output projection starts at zero. This path rejects direct conversion
+from the full learner, Imitation parents and an existing relation head.
+To restart, replace the initial checkpoint with `--resume` and its
+trusted `--resume-sha256`, retaining the seed and total schedule.
+The restored optimizer includes the trained residual.
+
+E208's compact 9 Pass fixture paired two rounds of two games from
+the same 245,760-game parent. Use seed 277, packed rollout, resident
+PPO, catalogue padding, 16-step sequences, batch 1,024, 3e−6, three
+streaming Bun referees and overlapped credit. Save every audited
+boundary. Each arm played 2,997 steps with 1,332 voluntary decisions,
+no repair and no dispute. Round zero matched all 698 voluntary choices,
+all ordered actions and both independent transcripts. Verify with
+`native_trial.check_prefix(recent, control, 1, identical_updates=False, standard_credit=True)`.
+The comparison digest binds the selected log probabilities, values,
+192 GRU features, returns and advantages. Only the extra 256 features
+of observed history are omitted there. The actual PPO digest still
+includes them, so the full input digests differ as expected.
+
+The residual output norm reached 0.000466 and then 0.000759. Starting
+from the first checkpoint reproduced the second round, including
+all model tensors, AdamW, generator state and metadata, exactly.
+The shared PPO inputs already differed after the first update even
+though the policies sampled the same second-round actions. CPU protocol check only.
+The 2,624,899-parameter model also completed a manual timing panel
+in both seats against all four opponents. No strength conclusion
+from four openings. Test CUDA graphs, PPO throughput and matched
+multi-seed transfer before selecting an architecture.

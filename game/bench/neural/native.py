@@ -295,10 +295,18 @@ def initialize(args, spec, device):
     if type(ancestry) is not bool:
         raise ValueError('Unknown policy ancestry')
     if state['config'].get('relation_attention'):
-        raise ValueError('Relation attention requires the full v2 observation profile')
+        raise ValueError('Use an ordinary compact parent or --resume for a native Recent checkpoint')
     if state['config'].get('route_features'):
         raise ValueError('Visible ICE features currently require the full observation profile')
     model.spec = spec
+    if hasattr(args, 'recent_seed'):
+        if not ancestry or version != spec or state['metadata'].get('profile') != spec['profile']:
+            raise ValueError('Recent requires a teacher-free parent already on the requested compact profile')
+        # Keep the ordinary parent load and every following sampling draw
+        # identical to the control. Both arms start with fresh native AdamW.
+        with torch.random.fork_rng(devices=[]):
+            torch.random.default_generator.manual_seed(args.recent_seed)
+            model.enable_relation_attention('recent')
     return model, ancestry
 
 
@@ -352,7 +360,7 @@ def check_queued_state(model, opt):
         raise RuntimeError('Nonfinite queued PPO model or optimizer state')
 
 
-def _prepare_credit(results, trajectories, games, uncertainty, pump_spec, *, robust=False):
+def _prepare_credit(results, trajectories, games, uncertainty, pump_spec, *, robust=False, gru_width=None):
     """Pure CPU work. Do not modify rollout data, stage tensors or publish evidence here."""
     if robust and (uncertainty or pump_spec is not None):
         raise ValueError('Robust actor requires standard GAE')
@@ -387,7 +395,7 @@ def _prepare_credit(results, trajectories, games, uncertainty, pump_spec, *, rob
     # Preserve the original PPO input digest and separately hash the actual
     # transformed inputs, after any rollout-wide treatment has run.
     behavior = hashlib.sha256()
-    baseline = hashlib.sha256() if robust or uncertainty else None
+    baseline = hashlib.sha256() if robust or uncertainty or gru_width is not None else None
     for i, seq in enumerate(sequences):
         logp, values, history = zip(*seq.behavior, strict=True)
         header = len(seq.rows).to_bytes(4, 'little')
@@ -398,9 +406,16 @@ def _prepare_credit(results, trajectories, games, uncertainty, pump_spec, *, rob
             payload = np.asarray(array, dtype='<f4', order='C')
             behavior.update(payload)
             if baseline is not None:
+                if array is history and gru_width is not None:
+                    # Compare shared inputs to the ordinary parent, excluding
+                    # only the appended raw observations from the comparison.
+                    # The real PPO digest above still binds every byte.
+                    if payload.ndim != 2 or not 0 < gru_width < payload.shape[1]:
+                        raise ValueError('Expected a GRU state followed by a Recent window')
+                    payload = np.ascontiguousarray(payload[:, :gru_width])
                 baseline.update(payload)
         if baseline is not None:
-            baseline.update(np.asarray(standard[i], dtype='<f4'))
+            baseline.update(np.asarray(standard[i] if standard else seq.advantages, dtype='<f4'))
         behavior.update(np.asarray(seq.advantages, dtype='<f4'))
     if baseline is not None:
         clock_info['baseline_behavior_sha256'] = baseline.hexdigest()
@@ -414,8 +429,19 @@ def _check_robust_actor(args):
         raise ValueError('--robust-actor requires audited positive epochs and standard GAE')
 
 
+def _check_recent(args):
+    if not hasattr(args, 'recent_seed'):
+        return
+    if (type(args.recent_seed) is not int or not 0 <= args.recent_seed < 2**63 or args.transfer
+            or not (getattr(args, 'resume', None) or (args.checkpoint and getattr(args, 'resumable', False)))
+            or args.audit_workers <= 0 or args.reference or args.epochs <= 0):
+        raise ValueError('--recent-seed requires a nonnegative 63-bit seed, audited updates and '
+                         '--checkpoint with --resumable or an existing --resume')
+
+
 def run(args):
     _check_robust_actor(args)
+    _check_recent(args)
     if getattr(args, 'current_links', False) and args.epochs and not (args.reference or args.audit_workers):
         raise ValueError('Compact 9 native updates require independent TypeScript verification')
     if getattr(args, 'overlap_credit', False) and not (args.stream_audit and args.audit_workers):
@@ -478,6 +504,10 @@ def _train(args, audit_session):
     mechanics_weight = getattr(args, 'mechanics_weight', DEFAULT_MECHANICS_WEIGHT)
     check_mechanics_weight(mechanics_weight, model)
     treatment = {} if mechanics_weight == DEFAULT_MECHANICS_WEIGHT else dict(mechanics_weight=mechanics_weight)
+    if hasattr(args, 'recent_seed'):
+        if model.config.get('relation_attention') != 'recent' or not teacher_free:
+            raise ValueError('Missing teacher-free Recent architecture')
+        treatment['recent_seed'] = args.recent_seed
     attention_rate = getattr(args, 'action_attention_lr', None)
     opt = native_optimizer(model, args.lr, attention_rate)
     if attention_rate is not None:
@@ -552,6 +582,7 @@ def _train(args, audit_session):
         else:
             verifier = nullcontext()
         prepared = None
+        gru_width = model.width if hasattr(args, 'recent_seed') else None
         early_credit_s = 0.
         overlap = getattr(args, 'overlap_credit', False)
         pump_spec = spec if args.pump_gae else None
@@ -641,7 +672,7 @@ def _train(args, audit_session):
                     # Locally invalid trajectories may still be replaced.
                     try:
                         prepared = _prepare_credit(results, trajectories, len(jobs), uncertainty, pump_spec,
-                                                   robust=robust)
+                                                   robust=robust, gru_width=gru_width)
                     except (IndexError, ValueError, RuntimeError):
                         # Always run the independent audit. A surviving error
                         # fails the normal path before any optimizer step.
@@ -670,7 +701,8 @@ def _train(args, audit_session):
             print(json.dumps(dict(graphs=len(graph.entries), oom=len(graph.oom), replays=graph.replays,
                                   dynamic=graph.fallback, peak_MiB=torch.cuda.max_memory_allocated() // 2**20)), flush=True)
         if prepared is None:
-            prepared = _prepare_credit(results, trajectories, len(jobs), uncertainty, pump_spec, robust=robust)
+            prepared = _prepare_credit(results, trajectories, len(jobs), uncertainty, pump_spec,
+                                       robust=robust, gru_width=gru_width)
         sequences, masks, digest, behavior, decisions, clock_info = prepared
         del prepared, trajectories
         if masks:
@@ -802,6 +834,8 @@ def arguments(argv=None):
     p.add_argument('--lr', type=float, default=1e-4)
     p.add_argument('--action-attention-lr', type=float,
                    help='Enable direct action attention and use this learning rate on its parameters')
+    p.add_argument('--recent-seed', type=int, default=argparse.SUPPRESS,
+                   help='Add causal attention over eight prior observations to a resumable compact Scratch run')
     p.add_argument('--resident', action='store_true', help='stage the frozen PPO rollout once per update')
     p.add_argument('--queued-ppo', action='store_true', default=argparse.SUPPRESS,
                    help='Preload PPO batches and check gradient norms in groups on audited resident updates')
@@ -822,6 +856,7 @@ def arguments(argv=None):
     opt = p.parse_args(argv)
     try:
         _check_robust_actor(opt)
+        _check_recent(opt)
     except ValueError as error:
         p.error(str(error))
     if getattr(opt, 'current_links', False):

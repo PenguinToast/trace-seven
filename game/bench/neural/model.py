@@ -662,6 +662,13 @@ class Policy(nn.Module):
 
 
 def _check_relation(spec, config, metadata):
+    if 'recent_seed' in metadata:
+        # Native forks start *after* conversion to compact features. They
+        # have a separate optimizer and an audited restart boundary, never
+        # the selective-timing learner's full v2 fork or optimizer ancestry.
+        from recent import check_native
+        check_native(spec, config, metadata)
+        return
     if 'relation_attention' in config or 'relation_fork' in metadata:
         from relation_fork import validate_relation_fork
         plan = validate_relation_fork(metadata.get('relation_fork'))

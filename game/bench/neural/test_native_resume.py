@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
+import numpy as np
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -51,6 +52,10 @@ class NativeResumeTest(unittest.TestCase):
             results.append(dict(i=j, winner='corp', steps=10))
             for side in (0, 1):
                 seq = seat(side, labels=False)
+                extra = networks['net'].state_width - networks['net'].width
+                if extra:
+                    seq.behavior = [(logp, value, np.pad(hidden, (0, extra)))
+                                    for logp, value, hidden in seq.behavior]
                 row = seq.rows[0]
                 row[9] += 2*j
                 seq.rows[-1][3] = seq.result
@@ -107,6 +112,55 @@ class NativeResumeTest(unittest.TestCase):
         self.assertEqual(metadata['resume']['next_iteration'], 3)
         self.assertEqual(metadata['resume']['workload_sha256'], digest(self.workload))
         self.assertFalse(list(restart.output.glob('*.partial')))
+
+    def test_recent_scratch_only_fork_is_neutral_and_resumes_learned_memory(self):
+        parent = self.folder / 'parent.pt'
+        model = native.Policy(self.spec, width=16, depth=2, mechanics=True)
+        base = ('--resumable', '--checkpoint', parent)
+        full = self.args('recent', *base, '--recent-seed', 19)
+        for teacher_free in (False, True):
+            native.save(parent, model, native.native_optimizer(model, .001), 1,
+                        teacher_free=teacher_free, profile=self.spec['profile'])
+            if not teacher_free:
+                with self.assertRaisesRegex(ValueError, 'teacher-free'):
+                    self.simulate(full)
+        torch.manual_seed(17)
+        plain, _ = native.initialize(self.args('ordinary', *base), self.spec, 'cpu')
+        after = torch.get_rng_state()
+        torch.manual_seed(17)
+        child, _ = native.initialize(full, self.spec, 'cpu')
+        self.assertTrue(torch.equal(after, torch.get_rng_state()))
+        self.assertEqual(child.state_width, plain.width + 256)
+        self.assertEqual(child.relation.out.weight.count_nonzero(), 0)
+        for name, value in plain.state_dict().items():
+            self.assertTrue(torch.equal(value, child.state_dict()[name]))
+        from native_trial import check_prefix
+        control = self.args('ordinary', *base)
+        for arm in (control, full):
+            self.seen.clear()
+            with arm.output.with_suffix('.log').open('w') as stream, \
+                    patch.object(native, 'print', create=True, side_effect=lambda s, **kw: print(s, file=stream)):
+                self.simulate(arm)
+        check_prefix(full.output, control.output, 1, identical_updates=False, standard_credit=True)
+        with self.assertRaisesRegex(ValueError, 'PPO input'):
+            check_prefix(full.output, control.output, 1, identical_updates=False)
+        initial = full.output / '0000.pt'
+        learner, state = native.load(initial, self.spec, 'cpu')
+        self.assertGreater(learner.relation.out.weight.norm(), 0.)
+        self.assertEqual(state['metadata']['resume']['initial_sha256'], digest(parent))
+        resume = ('--resume', initial, '--resume-sha256', digest(initial))
+        with self.assertRaisesRegex(ValueError, 'recipe'):
+            self.simulate(self.args('wrong', *resume, '--recent-seed', 20))
+        restart = self.args('restart', *resume, '--recent-seed', 19)
+        self.simulate(restart)
+        self.assertEqual(self.seen[3:], self.seen[1:3])
+        self.assert_identical(*(native.load(a.output / '0002.pt', self.spec, 'cpu')[1]
+                                for a in (full, restart)))
+        for changes in (dict(teacher_free=False), dict(recent_seed=True), dict(resume={}),
+                        dict(relation_fork={}), dict(profile='wrong')):
+            with self.assertRaisesRegex(ValueError, 'compact Scratch'):
+                native.save(self.folder / 'bad.pt', learner, native.native_optimizer(learner, .001),
+                            2, **dict(state['metadata'], **changes))
 
     def test_catalogue_embedding_is_update_only_and_locked_on_resume(self):
         self.check_catalogue('embedding')
@@ -215,6 +269,10 @@ class NativeResumeTest(unittest.TestCase):
 
     def test_reject_ambiguous_modes_and_missing_pin(self):
         for options in [('--catalogue-embedding', '--epochs', '0'),
+                        ('--recent-seed', 0), ('--recent-seed', 1, '--checkpoint', 'a'),
+                        ('--recent-seed', -1, '--resumable', '--checkpoint', 'a'),
+                        ('--recent-seed', 2**63, '--resumable', '--checkpoint', 'a'),
+                        ('--recent-seed', 3, '--resumable', '--checkpoint', 'a', '--transfer'),
                         ('--catalogue-padding', '--epochs', '0'),
                         ('--catalogue-padding', '--catalogue-embedding'),
                         ('--resumable', '--epochs', '0'), ('--resumable', '--audit-workers', '0'),

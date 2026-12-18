@@ -4,9 +4,28 @@ History holds raw FP32 observations in oldest-first order. No learned keys
 survive an optimizer step. A token records the previous action kind visible
 at that decision, never its eventual answer or a pointer into another view.
 """
+import re
+
 import torch
 from torch import nn
 from torch.nn import functional as F
+
+
+def check_native(spec, config, metadata):
+    from model import COMPACT_PROFILES
+
+    seed = metadata['recent_seed']
+    boundary = metadata.get('resume')
+    if (spec['version'] != 2 or spec.get('profile') not in COMPACT_PROFILES
+            or metadata.get('profile') != spec['profile'] or 'relation_fork' in metadata
+            or config.get('relation_attention') != 'recent' or metadata.get('teacher_free') is not True
+            or type(seed) is not int or not 0 <= seed < 2**63
+            or not isinstance(boundary, dict) or boundary.get('teacher_free') is not True
+            or not isinstance(boundary.get('config'), dict)
+            or type(boundary['config'].get('recent_seed')) is not int or boundary['config']['recent_seed'] != seed
+            or not isinstance(boundary.get('initial_sha256'), str)
+            or not re.fullmatch('[0-9a-f]{64}', boundary['initial_sha256'])):
+        raise ValueError('Expected a matching compact Scratch Recent restart boundary')
 
 
 class Recent(nn.Module):
