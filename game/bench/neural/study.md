@@ -9020,3 +9020,186 @@ Across 32 spans the audit build matched 34,234 menus and tensors
 and 34,266 state comparisons. Six full E236 tapes accounted for
 6,368 steps. The earlier regression set includes the same eight
 generated continuations and one partial prefix described in E247.
+
+### E252 · Test the Linux simulator on fresh deals
+
+At `77c8bd8c`, the ordinary musl build matched the archived E202
+streams. Both builds matched the recent recovery checks described
+in [the Rust notes](../rust/README.md#e252--linux-parity-on-a-fresh-registration-round).
+Fresh TypeScript play exposed three missed cases in 432 games.
+Standard 130 differed in Archives. Varied 81 stopped during a copied
+install and Varied 261 lacked a prompt source. The decks registered
+613 designs including all 32 Standard bans. This measures registration
+coverage. It does not count how often each ability fired.
+
+### E253 · Does the Runner memory gain survive longer training?
+
+E240 found 53 additional Runner wins in 1,152 Medium and Guarded
+games versus the trained control. Results against the original parent
+and as Corp were mixed. Compare the ordinary GRU with the additional
+eight-decision history from the same teacher-free Scratch 245,760.
+Use fresh seeds 367 and 373. Each of the four arms trains for 16,384
+games in eight blocks. Fork-specific lagged Scratch opponents enter
+from block three. The frozen Imitation 49,152 rival remains reserved
+for evaluation. Use 144 paired development openings per seed at
+the parent and every 4,096 games as both Corp and Runner. Compare
+Medium and Guarded first, and report Hard and Past separately.
+Keep confirmation sealed.
+
+From `game/`, check the original E222 learner and new schedule with
+`python -B bench/neural/recent_plan.py --check`. Each GPU owns one
+control, its memory variant and the comparison, in that order.
+Check the initial rollout match with `recent_replicates.py`.
+At completion use `structure_replicates.py ATTEMPT --controller
+ATTEMPT/campaign.log --sensitivity --json`. Re-reading E222 through
+both readers reproduced its previous outputs byte for byte.
+
+### E254 · Route only occupied board links in PPO
+
+`edge_scatter.py` builds selectors during staging and routes real
+host and server links in the original order. Leave padding, bias,
+optimizer and both passes in place. Include selector construction
+in total time. Four-game CPU checks on the two starting positions
+reduced routed elements from 52.39M to 3.77M and 34.81M to 3.49M.
+Warm times moved from 7.987 to 7.803 s and 6.819 to 6.805 s.
+Metrics, model, AdamW and the FP32 probe matched. These small
+checks exercise correctness and cannot establish a GPU speedup.
+
+Verify the package with `python -B bench/neural/replay_plan.py --edges
+--check`. Compare cold and two alternating warm replays on each E217
+432-game capture. Use `edge_results.py ATTEMPT --controller
+ATTEMPT/campaign.log --json` on the receipts. This comparison keeps
+ordinary padding fill.
+
+### E255 · Separate fixed-width graph replay from cast reuse
+
+Check the second package with `python -B bench/neural/replay_plan.py
+--check`. On the same E217 captures compare ordinary padding, E231
+shared BF16 cast, the middle block graph, the readout graph and
+both graphs together. Use a cold pass, then reverse and forward
+warm orders. Count setup separately. These times cover the learner
+only. Check results with `graph_results.py ATTEMPT`.
+
+Choose widths 16, 24, 8, 32, 15, 78, 31 and 23 by historical
+frequency on E234's archived C2 round zero, breaking ties by smaller
+width. The historical coverage was 336/356 and 341/370 full batches.
+Use eager execution on tails and unselected widths. Keep the actual
+shapes. Reject any metric, model, optimizer or FP32 probe difference
+before comparing times.
+
+On CPU, four games in slot zero tested dispatch at widths fitted
+to the sample. A four-game slot one sample had no matching frozen
+width and the coverage guard rejected it. Eight games gave four
+hits at 16, two misses and two tails in 6,816 steps. All eight
+ordinary and graph dispatch trials per successful sample matched.
+These CPU checks omit CUDA capture and the BF16 cast treatment.
+
+### E256 · Confirm the toll on an Alarm Clock run
+
+At Rate D control round 18 deal 10, accepting Alarm Clock's HQ run
+skipped Earth Station's payment prompt in Rust. Resume the ordinary
+run request inside the suspended turn-start reaction. Accepting and
+declining payment both preserve the remaining turn income exactly
+once. E251 diverged at step 478. The first 128 original picks match
+after the change. TypeScript has no legal pick 129 from the recorded
+list, so the evidence stops at 485 steps. The accepted replacement
+matched through all 989 steps and 374 picks.
+
+Replayed both third-generation Rate controls with the E256 and
+E258 changes. All 23,328 accepted games matched the stored TypeScript
+checks through 18,785,600 steps and 9,832,588 policy rows, including
+six recovered games. This uses archived hashes and choices. The
+simulator in the active comparison stays pinned.
+
+### E257 · Keep the same physical card eligible in Archives
+
+The access restriction from Adrian Seis follows the selected card.
+After trashing the Archives root, its new discard slot is eligible.
+An older copy and unrelated arrivals remain excluded. Standard 130,
+the other seven games in its shard and E141 deal 344 matched both
+Linux builds after the change. The ordinary build also matched the
+original E141 and E202 policy streams. See the [reproduction
+instructions](../rust/README.md#e257--accessing-a-trashed-root-in-archives).
+
+### E258 · Restore both identities after Direct Access
+
+Allow Thule through the existing blanking path. During Direct Access
+record the steal and suppress identity reactions, then restore both
+identities for the next steal. Rate E control 24/36 matched the
+accepted 1,529-step trace. Its 909-step original includes a generated
+tail after 275 picks, at step 432. Two paired checks on Standard 24
+confirmed that Thule and Tāo react when active, remain silent during
+Direct Access and return after the run. Across the four tapes all
+3,224 menus and tensors and 3,228 states and listener rows matched.
+
+### E259 · Resume a copied Mycoweb install
+
+Varied 81 stopped at step 382. Keep the borrowed source with the
+pending choice and reuse the existing encounter continuation for
+the free install from Archives, including optional replacement.
+Checked the original 980 steps and four legal variations through
+terminal. These include installing elsewhere, removing either copy
+and keeping both. All 4,247 menus and tensors and 4,252 states and
+listener rows agreed. The five paths share their opening.
+
+### E260 · Rate D and E, first matched higher-rate updates
+
+Use the E249 reader on the fourth receipts. The previously measured
+27 control rounds per device remained identical. Each arm starts
+with matching weights and first rollout within a seed. Different
+seeds have distinct openings. The table includes each round once.
+
+| Seed | Rate | Updates | Accepted games | Worker s | Games/h | Voluntary/s | Replayed | Disputed |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| D | 3e-6 | 32 | 13,824 | 1,110.14 | 44,829 | 4,595 | 3 | 3 |
+| E | 3e-6 | 32 | 13,824 | 1,089.40 | 45,682 | 4,689 | 4 | 2 |
+| D | 1e-5 | 4 | 1,728 | 123.74 | 50,274 | 4,777 | 0 | 0 |
+| E | 1e-5 | 5 | 2,160 | 158.74 | 48,987 | 4,736 | 2 | 1 |
+
+Includes independent verification, recovery, credit, staging, both
+epochs and saves. Evaluation and asynchronous transfers are outside
+the worker clock. The two control learners spent 570.05 and 554.97 s
+on PPO. The higher-rate rows are short prefixes with fewer decisions
+per game. Defer strength comparisons to the complete panels.
+
+The 1,050,566,033 and 1,079,743,006 byte snapshots took 201.09
+and 193.29 s from freeze to verified publication. Matched both
+local digests against the journal and checked R2 size and ETag for
+all six retained objects. The active worker remained on the ordinary
+project budget.
+
+### E261 · Verify all five fixes together
+
+Maglectric Rapid (748 Mod) lost its compact 9 prompt address when
+it trashed itself. Use the heap location from the running success
+reaction. The test includes a duplicate and checks that access
+resumes. Varied 261 now matches through 710 steps.
+
+Rebuilt Linux from the same 130 inputs for the ordinary and
+listener-audit executables. Regenerated every TypeScript batch and
+required the E252 SHA-256 before comparing it. Both builds matched
+all 432 games to terminal, up from 429. Each checked 285,268 menus
+and seat tensors, 285,700 states and 84,076 chance samples. Audit
+also checked all 285,700 listener rows. There were 7,191 firings
+across 233 listener keys. Of 613 registered designs, 475 appeared
+in card actions. This includes 17 of the 32 registered bans.
+
+| Sample | Games | Steps | States | Chance samples |
+| --- | ---: | ---: | ---: | ---: |
+| Standard | 161 | 113,897 | 114,058 | 32,171 |
+| Varied | 271 | 171,371 | 171,642 | 51,905 |
+
+The ordinary Linux build also reproduced E205's raw wire hashes
+for 1,296 accepted games (1,018,799 steps and 512,824 policy rows)
+and the original disputed block separately.
+
+For an independent regression workload use the verified E260
+archives. Group each plan and arm separately and check the hashes
+of each round's workload, accepted choices and audit before using
+`native_replay.replay`. The Windows release build without LTO
+matched all 31,536 accepted games from 73 rounds, including nine
+recoveries. Zero disagreements or unsupported stops in 25,381,368
+steps and 13,284,712 policy rows. This includes E256's prefix.
+The 66.36 s four-process replay against stored evidence excludes
+inference, fresh auditing and learning. Continue checking every live
+game against TypeScript before PPO.
