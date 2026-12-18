@@ -6039,3 +6039,86 @@ removed 33 of the 36 net Runner disagreements removed by projecting
 all current links. Corp has no target edits and still shows mixed
 evidence for sources. Actions were never resampled. Test playing
 strength on new openings before changing any training observation.
+
+### E179 · Server and breaker attention on fresh development deals
+
+**Keep the baseline.** Both new heads gained Runner wins against the
+three transfer opponents on each seed. The Server gain is worth a
+longer replication if it persists during the Horizon baseline. Both
+heads lost aggregate Corp transfer wins. Neither established gains
+against Hard across seeds. Do not combine them yet.
+
+```sh
+python -B bench/neural/structure_replicates.py .neural/cloud-relations-e143b/attempt-f45a89e48eea4fb087bc4c6d057764d4 --controller .neural/cloud-credit-e129/after14.log --load --json
+```
+
+All 12 [E143](#e143--server-and-breaker-attention) archives verified.
+Use 4,096 starts per seed and arm, each from the same full v2
+teacher-free 245,760-game Scratch parent. Each seed shared its
+first rollout, assignments, initial panel and controls across arms.
+The two training schedules were disjoint. There were no incomplete
+training starts or capped evaluation games. The common parent limits
+what this can say about different initializations.
+
+Sum wins across the two 144-opening grids for description. Each
+rival appears 288 times per seat. Transfer combines Medium, Guarded
+and the frozen Past. The last line in each seat replaces the learner
+with frozen Hard on the same deals. Count each control only once.
+
+| Seat | Policy | Hard | Medium | Guarded | Past | Transfer / 864 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | Start | 104 | 186 | 205 | 196 | 587 |
+| Corp | Base | 131 | 190 | 203 | 193 | 586 |
+| Corp | Server | 132 | 183 | 206 | 193 | 582 |
+| Corp | Breaker | 133 | 179 | 209 | 188 | 576 |
+| Corp | Hard control | 180 | 227 | 248 | 211 | 686 |
+| Runner | Start | 100 | 147 | 168 | 199 | 514 |
+| Runner | Base | 98 | 156 | 167 | 188 | 511 |
+| Runner | Server | 108 | 153 | 175 | 201 | 529 |
+| Runner | Breaker | 100 | 151 | 183 | 189 | 523 |
+| Runner | Hard control | 108 | 184 | 205 | 196 | 585 |
+
+Server's 18 additional Runner wins over Base came from Guarded (+8)
+and Past (+13), with three fewer against Medium. Breaker gained 15
+against Guarded and one against Past, losing four against Medium.
+Against Hard both had a worse Runner result than Base on seed 151 and
+a better result on 157. Even the Base Corp gained 27 wins against
+Hard relative to the starting model while losing one on transfer.
+
+Compare each arm to Base in percentage points with paired 95%
+intervals clustered by opening within seed. Each family field counts
+wins for that seat's own registration across 36 transfer games.
+Every interval below includes zero.
+
+| Arm | Seed | Seat | Hard, pp [95%] | Transfer, pp [95%] | Families up / down / tied |
+| --- | ---: | --- | --- | --- | --- |
+| Server | 151 | Corp | +0.69 [−8.87, +10.25] | −1.62 [−6.10, +2.86] | 5 / 6 / 1 |
+| Server | 151 | Runner | −2.08 [−11.03, +6.87] | +0.93 [−3.85, +5.70] | 6 / 3 / 3 |
+| Server | 157 | Corp | 0.00 [−8.85, +8.85] | +0.69 [−4.71, +6.10] | 5 / 3 / 4 |
+| Server | 157 | Runner | +9.03 [−0.01, +18.07] | +3.24 [−1.96, +8.44] | 8 / 3 / 1 |
+| Breaker | 151 | Corp | −0.69 [−9.86, +8.47] | −0.93 [−5.83, +3.98] | 5 / 6 / 1 |
+| Breaker | 151 | Runner | −5.56 [−14.77, +3.66] | +2.31 [−2.08, +6.71] | 8 / 4 / 0 |
+| Breaker | 157 | Corp | +2.08 [−7.07, +11.24] | −1.39 [−7.21, +4.44] | 4 / 8 / 0 |
+| Breaker | 157 | Runner | +6.94 [−2.45, +16.34] | +0.46 [−4.73, +5.65] | 4 / 6 / 2 |
+
+Use process clocks including both training launches, two optimizer
+passes and checkpoint writes. Exclude panels and external transfers.
+The last two columns divide the observed change from the starting
+policy by training hours. These noisy short-run ratios cannot
+predict an hour of training.
+
+| Seed | Arm | Seconds | Starts/h | Ordinary games/h | Voluntary choices/s | Corp transfer pp/h | Runner transfer pp/h |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 151 | Base | 294.50 | 50,070 | 45,204 | 1,939 | +8.5 | −11.3 |
+| 151 | Server | 302.39 | 48,764 | 44,026 | 1,903 | −11.0 | 0.0 |
+| 151 | Breaker | 301.73 | 48,870 | 44,121 | 1,895 | −2.8 | +16.6 |
+| 157 | Base | 286.14 | 51,532 | 46,638 | 1,978 | −11.6 | +2.9 |
+| 157 | Server | 305.82 | 48,217 | 43,638 | 1,860 | −2.7 | +40.9 |
+| 157 | Breaker | 304.20 | 48,474 | 43,870 | 1,867 | −27.4 | +8.2 |
+
+Of 24,576 starts, 2,361 were exercises (398 and 389 per arm).
+These TypeScript runs used selective timing. Keep them separate from
+the native throughput target. The 428 simultaneous training polls
+showed 35.8% and 36.0% GPU activity and mean use of 12.37 of 30.72
+CPU cores, with throttling in 1.69% of measured periods. They cover
+different phases on the two devices. Confirmation remains sealed.
