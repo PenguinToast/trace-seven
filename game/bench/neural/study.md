@@ -8514,3 +8514,33 @@ extended limits, binds both workload hashes and retains the older
 bounds for historical trials. Rechecked both E230 archives against
 their original verified digests, including all four cached controls
 per seed. The earlier and pending experiment signatures are unchanged.
+
+### E237 · Check exact-shape PPO replay one module at a time
+
+E234 suggests the middle latent block and the action readout can
+reuse shapes across many updates. Test their forward and backward
+passes separately and together, keeping AdamW, the surrounding
+network, the original two passes and all padding intact. A menu
+outside the selected widths or a short batch takes the ordinary
+path. Every timed trial starts from a clone. Check every epoch's
+metrics, model parameters, optimizer state and a separate FP32
+policy probe against the padded reference.
+
+Use `partial_graph.py` only on a disposable capture. First measure
+the E217 timeline on the cloud worker. If CPU launch gaps are
+material, run the following on a compatible deployment, then
+repeat on iteration 1 with `--widths` set to the widths chosen on
+iteration 0. Report setup, warm replay, peak allocation and misses.
+The four-round estimate assumes one setup and four repeats with
+unchanged shapes. It does not include collection or staging.
+
+```sh
+python -B bench/neural/partial_graph.py .neural/native-c2/scratch --iteration 0 --device cuda --exe .neural/progress-e116b --runtime bun --audit-workers 12 --slots 8 --repeat 2 --arms middle readout both
+```
+
+CPU routing passed on two audited four-game captures (1,589 and
+1,394 voluntary choices), including a restored optimizer. The first
+also passed with a single fixed width of 32, two short batches and
+one unselected menu width. CPU uses eager modules throughout.
+Actual BF16 CUDA capture, replay equivalence and speed are untested.
+The live trainer is unchanged.
