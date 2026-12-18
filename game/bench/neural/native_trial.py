@@ -22,7 +22,7 @@ MARGIN = .05
 
 
 def trial_lanes(args):
-    if getattr(args, 'link_order', None):
+    if getattr(args, 'link_order', None) or getattr(args, 'bounded_order', None):
         return ('scratch',)
     lane = (args.study or args.adapt or args.reuse
             or getattr(args, 'catalogue', None) or getattr(args, 'rate', None)
@@ -32,6 +32,9 @@ def trial_lanes(args):
 
 def learning_arms(args):
     """Training treatments in comparison order, excluding equivalent scheduling mirrors."""
+    if getattr(args, 'bounded_order', None):
+        arms = {'control': {}, 'bounded': {'robust_actor': True}}
+        return dict(reversed(arms.items())) if args.bounded_order == 'bounded-first' else arms
     if getattr(args, 'heads', None):
         return {'control': {}, 'attention': {'action_attention_lr': 3e-4}}
     if getattr(args, 'uncertainty_gae', None):
@@ -222,7 +225,9 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
     budget = {}
     catalogue = getattr(args, 'catalogue', None)
     mirrors = catalogue and getattr(args, 'persistent_audit', False)
-    tracked = getattr(args, 'rate', None) or getattr(args, 'heads', None)
+    bounded = getattr(args, 'bounded_order', None)
+    tracked = bounded or getattr(args, 'rate', None) or getattr(args, 'heads', None)
+    settings_by_arm = {}
     if tracked:
         hashes = dict(full=digest(args.scratch), direct=anchor)
         panels['full'] = evaluate_candidate(args, 'full', args.scratch, 'full')
@@ -267,6 +272,8 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
         meta = state['metadata']
         if (digest(initial) != anchor or saved['checkpoint_sha256'] != anchor or saved['workload_sha256'] != schedule
                 or meta['teacher_free'] is not (lane == 'scratch') or meta['games'] != stats[name]['games']
+                or saved.get('robust_actor') is not treatment.get('robust_actor')
+                or meta.get('robust_actor') is not treatment.get('robust_actor')
                 or saved.get('uncertainty_gae') is not treatment.get('uncertainty_gae')
                 or meta.get('uncertainty_gae') is not treatment.get('uncertainty_gae')
                 or saved.get('catalogue_embedding') is not treatment.get('catalogue_embedding')
@@ -294,7 +301,13 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
                              and all(torch.equal(v, weights[k]) for k, v in control.items()))
         del model, state
         settings = {k: v for k, v in saved.items() if k != 'output'}
-        if name == 'control':
+        if bounded:
+            settings_by_arm[name] = settings
+            if len(settings_by_arm) == 2:
+                if settings_by_arm['bounded'] != dict(settings_by_arm['control'], robust_actor=True):
+                    raise ValueError('Unrelated bounded actor settings changed')
+                check_prefix(root / 'bounded', root / 'control', 1, identical_updates=False, standard_credit=True)
+        elif name == 'control':
             reference = settings
         else:
             if settings != dict(reference, **treatment):
@@ -333,11 +346,15 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
             else:
                 changes.append(dict(before='early', treatment=name,
                                     rows=list(contrast(panels['early'], panels[name]))))
-        if name != 'control':
+        if not bounded and name != 'control':
             changes.append(dict(treatment=name, rows=list(contrast(panels['control'], panels[name])),
                                 **({'before': 'control'} if args.reuse or tracked else {})))
             print(json.dumps(changes[-1], allow_nan=False), flush=True)
         print(json.dumps(dict(arm=name, **stats[name])), flush=True)
+    if bounded:
+        changes.append(dict(before='control', treatment='bounded',
+                            rows=list(contrast(panels['control'], panels['bounded']))))
+        print(json.dumps(changes[-1], allow_nan=False), flush=True)
     report = dict(lane=lane, initial=anchor, workload=schedule, treatments=arms.copy(), performance=stats, comparisons=changes)
     if tracked:
         report['checkpoints'] = hashes
@@ -431,7 +448,7 @@ def run(args):
     paired_links = getattr(args, 'link_order', None)
     if paired_links:
         arm = 'paired-links'
-    if paired_links or args.adapt or any(getattr(args, mode, None) for mode in ('rate', 'heads', 'uncertainty_gae')):
+    if paired_links or args.adapt or any(getattr(args, mode, None) for mode in ('rate', 'heads', 'uncertainty_gae', 'bounded_order')):
         load(args.past, base, 'cpu')  # Reject compact or incompatible controls before training.
     command = [*sim_command(args.runtime)[:-1], SCRIPT.with_name('policy_probe.ts'), '--seed', args.seed,
                '--rounds', str(args.iterations), '--shards', '1', '--shard', '0']
@@ -613,6 +630,8 @@ def arguments(argv=None):
     p.add_argument('--catalogue-padding', action='store_true', default=argparse.SUPPRESS,
                    help='Skip padding gradients in both PPO passes of every training arm')
     comparison = p.add_mutually_exclusive_group()
+    comparison.add_argument('--bounded-order', choices=('control-first', 'bounded-first'), default=argparse.SUPPRESS,
+                            help='Compare standard and seat-rescaled bounded actor credit on compact 9 Scratch')
     comparison.add_argument('--link-order', choices=('access-first', 'current-first'), default=argparse.SUPPRESS,
                             help='Pair compact 8 and 9 Scratch transfers with equal audited PPO budgets')
     comparison.add_argument('--heads', choices=('scratch',), default=argparse.SUPPRESS,
@@ -665,6 +684,9 @@ def arguments(argv=None):
         if (args.imitation or args.corp_text or args.run_history or not getattr(args, 'training_seed', None)
                 or getattr(args, 'current_links', False) or getattr(args, 'access_links', False)):
             p.error('Link pairs require a training seed and select both Scratch profiles automatically')
+    if getattr(args, 'bounded_order', None):
+        if (args.imitation or not getattr(args, 'current_links', False) or not getattr(args, 'training_seed', None)):
+            p.error('Bounded actor pairs require --current-links and --training-seed on Scratch')
     if getattr(args, 'current_links', False):
         args.access_links = True
     if getattr(args, 'access_links', False) and (args.corp_text or getattr(args, 'heads', None)):

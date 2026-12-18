@@ -16,6 +16,7 @@ import queue_pack
 import queue_rate
 import queue_heads
 import queue_links
+import queue_robust
 import queue_native
 import test_queue_catalogue
 from test_belief_loss import SPEC
@@ -58,6 +59,24 @@ class RateTest(unittest.TestCase):
         self.args[self.args.index('--rate')] = '--heads'
         self.args.extend(['--training-seed', '71'])
         self.recover('attention', {'control': {}, 'attention': {'action_attention_lr': 3e-4}}, 71)
+
+    def test_bounded_actor_pair_survives_recovery_and_order_reversal(self):
+        self.shim = queue_robust
+        self.args.remove('--run-history')
+        i = self.args.index('--rate')
+        self.args[i:i+2] = ['--bounded-order', 'control-first']
+        self.args.extend(['--training-seed', '283', '--current-links', '--overlap-credit', '--catalogue-padding'])
+        self.recover('bounded', {'control': {}, 'bounded': {'robust_actor': True}}, 283)
+        report = queue_native.read(self.out / 'study.json')
+        self.assertEqual(report['comparisons'][-1]['before'], 'control')
+        self.assertTrue(queue_native.read(self.out / 'bounded' / 'args.json')['robust_actor'])
+        self.out.rename('plain')
+        self.args[i+1] = 'bounded-first'
+        self.shim.main([str(self.script), *self.args])
+        other = queue_native.read(self.out / 'study.json')
+        self.assertEqual(list(other['treatments']), ['bounded', 'control'])
+        self.assertEqual(other['checkpoints'], report['checkpoints'])
+        self.assertEqual(other['comparisons'][-1], report['comparisons'][-1])
 
     def test_link_pair_survives_partial_recovery_and_reversed_order(self):
         self.shim = queue_links
@@ -186,5 +205,6 @@ class PayloadTest(unittest.TestCase):
             self.assertEqual(payload('--reuse'), old)
             self.assertEqual(payload('--catalogue'), [*old, 'queue_catalogue.py'])
             self.assertEqual(payload('--rate'), [*old, 'queue_catalogue.py', 'queue_rate.py'])
+            self.assertEqual(payload('--bounded-order'), [*old, 'queue_catalogue.py', 'queue_robust.py'])
             self.assertEqual(payload('--link-order'), [*old, 'queue_catalogue.py', 'queue_links.py'])
             self.assertEqual(payload('--heads'), [*old, 'queue_catalogue.py', 'queue_heads.py'])

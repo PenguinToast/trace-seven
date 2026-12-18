@@ -33,7 +33,7 @@ ASSETS = {'data/' + name + '.json' for name in (
         'bench/worlds2026/swiss.json', 'bench/rust/preview.json', 'bench/rust/reactions_registry.json'}
 TRAINER = set(('arena board_layout collect hazard inference learning milestones model native native_audit '
                'native_cohorts native_forward native_resume latent_fork relation_fork relations recent '
-               'resident routes styles wire workers').split())
+               'resident robust_actor routes styles wire workers').split())
 CARGO = ('bench/rust/Cargo.lock', 'bench/rust/Cargo.toml')
 
 # Read one source at a time through stdin. The scanner never imports or

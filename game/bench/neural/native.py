@@ -352,13 +352,13 @@ def check_queued_state(model, opt):
         raise RuntimeError('Nonfinite queued PPO model or optimizer state')
 
 
-def _prepare_credit(results, trajectories, games, uncertainty, pump_spec):
+def _prepare_credit(results, trajectories, games, uncertainty, pump_spec, *, robust=False):
     """Pure CPU work. Do not modify rollout data, stage tensors or publish evidence here."""
+    if robust and (uncertainty or pump_spec is not None):
+        raise ValueError('Robust actor requires standard GAE')
     sequences, masks = [], []
     digest = hashlib.sha256(json.dumps(results, sort_keys=True).encode())
-    behavior = hashlib.sha256()
-    baseline = hashlib.sha256() if uncertainty else None
-    clocks = []
+    clocks, standard = [], []
     decisions = 0
     for t in trajectories:
         saved = [item[1:4] if uncertainty else item[1:] for item in t]
@@ -367,38 +367,55 @@ def _prepare_credit(results, trajectories, games, uncertainty, pump_spec):
             digest.update(row)
             decisions += int(row[1] > 1)
         windows = credit(seq, .8, .95, pump_spec=pump_spec)
-        # The rules audit covers the transcript. Also check what PPO
-        # saw, so equal action draws cannot mask a staging regression.
-        logp, values, history = zip(*seq.behavior, strict=True)
-        # The matched control must agree even on standard actor credit.
-        header = len(t).to_bytes(4, 'little')
-        behavior.update(header)
         if uncertainty:
-            baseline.update(header)
-        for array in (logp, values, history, seq.returns):
-            payload = np.asarray(array, dtype='<f4', order='C')
-            behavior.update(payload)
-            if uncertainty:
-                baseline.update(payload)
-        if uncertainty:
-            reference = seq.advantages
-            baseline.update(np.asarray(reference, dtype='<f4'))
+            standard.append(seq.advantages)
             ticks = credit(seq, .8, .95, log_menus=[item[4] for item in t])
-            clocks.append((seq, ticks, reference))
-        behavior.update(np.asarray(seq.advantages, dtype='<f4'))
+            clocks.append((seq, ticks, standard[-1]))
         if windows is not None:
             masks.append((seq, windows))
         sequences.append(seq)
     if len(sequences) != 2 * games:
         raise RuntimeError('Missing one or more seat trajectories')
     clock_info = {}
-    if uncertainty:
-        clock_info = dict(baseline_behavior_sha256=baseline.hexdigest(),
-                          uncertainty_gae=uncertainty_summary(clocks))
+    if robust:
+        from robust_actor import bound_actor
+        standard = [seq.advantages.copy() for seq in sequences]
+        clock_info['robust_actor'] = bound_actor(sequences)
+    elif uncertainty:
+        clock_info['uncertainty_gae'] = uncertainty_summary(clocks)
+
+    # Preserve the original PPO input digest and separately hash the actual
+    # transformed inputs, after any rollout-wide treatment has run.
+    behavior = hashlib.sha256()
+    baseline = hashlib.sha256() if robust or uncertainty else None
+    for i, seq in enumerate(sequences):
+        logp, values, history = zip(*seq.behavior, strict=True)
+        header = len(seq.rows).to_bytes(4, 'little')
+        behavior.update(header)
+        if baseline is not None:
+            baseline.update(header)
+        for array in (logp, values, history, seq.returns):
+            payload = np.asarray(array, dtype='<f4', order='C')
+            behavior.update(payload)
+            if baseline is not None:
+                baseline.update(payload)
+        if baseline is not None:
+            baseline.update(np.asarray(standard[i], dtype='<f4'))
+        behavior.update(np.asarray(seq.advantages, dtype='<f4'))
+    if baseline is not None:
+        clock_info['baseline_behavior_sha256'] = baseline.hexdigest()
     return sequences, masks, digest, behavior, decisions, clock_info
 
 
+def _check_robust_actor(args):
+    if getattr(args, 'robust_actor', False) and (
+            args.epochs <= 0 or args.audit_workers <= 0 or args.reference
+            or args.pump_gae or getattr(args, 'uncertainty_gae', False)):
+        raise ValueError('--robust-actor requires audited positive epochs and standard GAE')
+
+
 def run(args):
+    _check_robust_actor(args)
     if getattr(args, 'current_links', False) and args.epochs and not (args.reference or args.audit_workers):
         raise ValueError('Compact 9 native updates require independent TypeScript verification')
     if getattr(args, 'overlap_credit', False) and not (args.stream_audit and args.audit_workers):
@@ -468,6 +485,9 @@ def _train(args, audit_session):
     uncertainty = getattr(args, 'uncertainty_gae', False)
     if uncertainty:
         treatment['uncertainty_gae'] = True
+    robust = getattr(args, 'robust_actor', False)
+    if robust:
+        treatment['robust_actor'] = True
     queued = getattr(args, 'queued_ppo', False)
     if queued:
         treatment['queued_ppo'] = True
@@ -620,7 +640,8 @@ def _train(args, audit_session):
                     # Complete transcripts are already with the TS workers.
                     # Locally invalid trajectories may still be replaced.
                     try:
-                        prepared = _prepare_credit(results, trajectories, len(jobs), uncertainty, pump_spec)
+                        prepared = _prepare_credit(results, trajectories, len(jobs), uncertainty, pump_spec,
+                                                   robust=robust)
                     except (IndexError, ValueError, RuntimeError):
                         # Always run the independent audit. A surviving error
                         # fails the normal path before any optimizer step.
@@ -649,7 +670,7 @@ def _train(args, audit_session):
             print(json.dumps(dict(graphs=len(graph.entries), oom=len(graph.oom), replays=graph.replays,
                                   dynamic=graph.fallback, peak_MiB=torch.cuda.max_memory_allocated() // 2**20)), flush=True)
         if prepared is None:
-            prepared = _prepare_credit(results, trajectories, len(jobs), uncertainty, pump_spec)
+            prepared = _prepare_credit(results, trajectories, len(jobs), uncertainty, pump_spec, robust=robust)
         sequences, masks, digest, behavior, decisions, clock_info = prepared
         del prepared, trajectories
         if masks:
@@ -729,6 +750,8 @@ def arguments(argv=None):
                    help='Replay retired and disputed deals together after streaming audit, then check all replacements')
     p.add_argument('--uncertainty-gae', action='store_true', default=argparse.SUPPRESS,
                    help='Apply fractional actor credit decay using frozen policy probabilities')
+    p.add_argument('--robust-actor', action='store_true', default=argparse.SUPPRESS,
+                   help='Clip voluntary actor advantages at +/-0.25, then restore L1 per seat')
     p.add_argument('--pump-gae', action='store_true',
                    help='Keep full actor credit across Runner pump-only menus outside encounters')
     p.add_argument('--live-ice', action='store_true',
@@ -797,6 +820,10 @@ def arguments(argv=None):
                    help='Weight for predicting next-observation changes during PPO (default 0.2, zero disables)')
     p.set_defaults(profile=True, bucket=True, belief_mode='none')
     opt = p.parse_args(argv)
+    try:
+        _check_robust_actor(opt)
+    except ValueError as error:
+        p.error(str(error))
     if getattr(opt, 'current_links', False):
         opt.access_links = True
     if getattr(opt, 'access_links', False) and opt.corp_text:

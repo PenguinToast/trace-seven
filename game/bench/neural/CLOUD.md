@@ -762,3 +762,23 @@ Read `devices[].arms[].actor.bands` for warm costs by batch size.
 The second compares changes within each capture. Its timings exclude
 collection and verification. See [E199 and E200](study.md#e199--time-collection-by-actual-dispatch-size)
 for the CPU preflight and interpretation.
+
+### Resume observation and actor comparisons
+
+Run E208 and E209 on the retained dual worker, each with one
+seed per device. Use the frozen package, including the matching
+Linux simulator, Bun, registered lists and shared Scratch parent.
+The `--link-order` and `--bounded-order` argument names select
+`queue_links.py` and `queue_robust.py`, respectively. Do not use
+a newer trainer to resume an earlier package. Bind each archive to
+its own plan hash and worker. Each wrapper shares the committed
+update format and resumes the unfinished arm, even when execution
+order reverses on the second device.
+
+Before the next handoff, verify the terminal archives for both jobs
+against the corresponding launch and original plan. Retain the same
+supervised worker and recheck contract, deadline, transfer allowance
+and project reservation. Keep private storage credentials on the
+operator. The comparison readers in [architecture.md](architecture.md#paired-tests-on-the-projected-observations)
+operate on the operator's downloaded archives without loading model
+objects or executing code from the remote worker.
