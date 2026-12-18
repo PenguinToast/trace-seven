@@ -2038,3 +2038,38 @@ A separate CPU smoke run used four rounds of two games per arm and two
 development openings. It verified the shared first rollout, separate
 training, four evaluation panels and the six-game early checkpoint.
 It carries no strength evidence.
+
+### Queue-b · comparison on the second policy
+
+Repeat the [Scratch sweep](#queue-b--how-much-does-a-deeper-replay-queue-help-scratch)
+with `.neural/native-b/imitation` and otherwise identical arguments. Each
+trial replayed 3,456 verified games, 1,572,062 policy rows and 1,373,351
+voluntary decisions. The first and warm scores within each shape agreed.
+Every packed replay also agreed with its simulation-only control on the
+dispatch hash. The table uses the second trial at each shape.
+
+| Queued / slots | Median batch | Calls | First / warm seconds | Decisions/s | Games/s | Top choice changes |
+|---|---:|---:|---:|---:|---:|---:|
+| 432 / 384 | 45 | 12,667 | 71.72 / 74.87 | 18,343 | 46.16 | 0 |
+| 864 / 384 | 112 | 8,899 | 64.39 / 66.43 | 20,673 | 52.02 | 477 |
+| 1,728 / 384 | 384 | 6,170 | 62.95 / 61.20 | 22,440 | 56.47 | 463 |
+| 1,728 / 512 | 412 | 5,274 | 67.71 / 68.51 | 20,045 | 50.44 | 1,526 |
+| 3,456 / 512 | 512 | 4,145 | 69.30 / 66.88 | 20,534 | 51.67 | 1,568 |
+| 3,456 / 1,024 | 677.5 | 2,788 | 66.86 / 67.90 | 20,226 | 50.90 | 1,555 |
+
+At 1,728 / 384 the simulation-only rate was 74,898 rows/s. The sampled
+GPU estimate was 51,149 rows/s and integrated replay reached 25,687.
+Receiving took 18.93 s, packing 5.47 s and forward including waits
+33.74 s. The median batch rose from 45 to 384 and warm voluntary
+decisions/s rose 22.3%. The same change slightly reduced Scratch throughput.
+Pooling both timing passes, 1,728 / 384 reached 22,124 decisions/s against
+18,738 for the reference on Imitation. The best two-pass Scratch result
+was 20,100 at 1,728 / 512 compared with 19,068 for its reference.
+
+The timing spread, background CPU activity and different preferred widths
+argue for coordinated comparisons before changing the learner. A deeper
+replay queue changes BF16 scores. At the fastest Imitation setting, 463
+top choices changed (0.034%). Replay always sends recorded choices.
+Preserve audit hashes, weight freshness and update frequency when testing
+overlap. A live 1,728-game update would consume four times the games per
+policy version and needs its own learning experiment.
