@@ -15,8 +15,18 @@ WORKER = 'a88a0929b936235d9299e959addbd0957024215bcf9d534f7b70e82c88179536'
 TRIAL = '83cc64ec56bf8bdee5d134596117786c6f23cd072b90af6dde541e920e4dffc7'
 
 
+# Matched Rate B/C replications reuse the E160 worker. Never mix the
+# historical and replication harnesses, including on a resumed arm.
+REPLICATION_WORKER = '99434a3f464f2dbcc58440dfa8bde5b370d2af5c55e4382dda4b17d948ed547f'
+REPLICATION_TRIAL = '31514915c3622c49a32df210d7b22cc6982658c64d93a2d59f0f3dcfa0f12cbf'
+
+
 def main(argv):
     launch = driver.run
+    script = Path(argv[2] if argv[0] == '--arm' else argv[0])
+    worker, trial_pin = WORKER, TRIAL
+    if driver.queue.digest(script.with_name('native.py')) == REPLICATION_WORKER:
+        worker, trial_pin = REPLICATION_WORKER, REPLICATION_TRIAL
 
     def rate(script, options):
         import native_trial as trial
@@ -32,7 +42,7 @@ def main(argv):
             launch(script, options)
 
     # Re-enter this shim in each arm so both processes check the rate pins.
-    with patch.multiple(driver, TRIAL=TRIAL, WORKER=WORKER, ARMS=('control', 'higher'),
+    with patch.multiple(driver, TRIAL=trial_pin, WORKER=worker, ARMS=('control', 'higher'),
                         run=rate, __file__=__file__):
         driver.main(argv)
 

@@ -45,6 +45,13 @@ class RateTest(unittest.TestCase):
     def test_interrupted_higher_arm_resumes_exactly_with_rate_diagnostics(self):
         self.recover('higher', {'control': {'lr': 3e-6}, 'higher': {'lr': 1e-5}}, 17)
 
+    def test_padded_overlapping_replication_resumes_exactly(self):
+        self.args.extend(['--training-seed', '211', '--overlap-credit', '--catalogue-padding'])
+        self.recover('higher', {'control': {'lr': 3e-6}, 'higher': {'lr': 1e-5}}, 211)
+        for name in ('control', 'higher'):
+            saved = queue_native.read(self.out / name / 'args.json')
+            self.assertTrue(saved['overlap_credit'] and saved['catalogue_padding'])
+
     def test_attention_arm_restores_both_optimizer_groups_and_paired_seed(self):
         self.shim = queue_heads
         self.args[self.args.index('--rate')] = '--heads'

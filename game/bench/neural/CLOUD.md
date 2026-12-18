@@ -651,6 +651,14 @@ attention checkpoint. Partial backups contain completed training rounds.
 On restore, all four development panels rerun with matched controls.
 Keep both replicas in separate GPU workspaces with independent caches.
 
+[Rate B and C](study.md#e173--replicate-the-native-scratch-learning-rate)
+use `queue_rate.py` with two exact driver and worker pairings. Keep
+the historical Rate A pair together. The new pair uses E160's worker
+with overlap and padded catalogue gradients on both forks. Re-entry
+checks the same pairing before each arm. Run the CPU preflight with
+a fixed copy of the simulator since the trial rechecks its hash after
+each development panel.
+
 Compare elapsed times only within uninterrupted runs on the same hardware.
 Nsight counters from a local Windows installation are outside this queue.
 

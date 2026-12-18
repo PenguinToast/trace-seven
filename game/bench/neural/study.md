@@ -5771,3 +5771,44 @@ so use bounded scatter with padding as the direct control. The
 matrix updates alone exceeded the entire 15.552 s budget per 432
 games for 100,000 accepted games per GPU-hour by 29% and 35%.
 Even with free simulation a larger PPO improvement would be necessary.
+
+### E173 · Replicate the native Scratch learning rate
+
+Use the E116 full teacher-free Scratch parent at 245,760 games
+and its compact 6 Pass transfer. The independent Past benchmark
+is the 49,152-game Imitation snapshot. Keep it separate from the
+learner. Compare 3e−6 and 1e−5 for 16 × 432 accepted self-play
+games each. Use training seeds 211 and 223 with deal prefixes
+`rate-b` and `rate-c`. Both arms within a replication use the same
+registration schedule, initial weights, training seed and deal
+prefix. Initial trajectories must agree. Later play may diverge.
+
+Use `native_trial.py --rate scratch --run-history --persistent-audit
+--packed-rollout --defer-hashes --overlap-credit --catalogue-padding`
+with Bun, 384 slots, six Rust threads and 12 independent TS workers
+per GPU. E160's overlap and padded catalogue reads apply to both arms
+and both optimizer passes. Require the saved run settings to match
+the request. Credit is provisional until the audit finishes. Discard
+and recompute it on recovery. The evaluation uses the four original
+full, direct, control and higher panels with 144 openings for each
+opponent and seat. Keep each seed's complete set of controls fixed
+at `rate-b-dev` or `rate-c-dev`. Compare paired Hard and other
+opponent changes separately, stability and strength per training
+hour. Do not select by combined wins or pool the older pilot as an
+independent confirmation.
+
+The two 6,912-game schedules passed complete-pool validation. A
+two-game CPU run with 607 voluntary choices per fork ran through all
+four six-opening panels and six paired comparisons using a fixed
+Windows build. A separate interruption test restored mid-treatment
+and matched uninterrupted checkpoint bytes. The first package lacked
+the evaluation driver's architecture helper. The replacement uses
+the matching E128 helper and E160 worker. An earlier smoke attempt
+detected a local executable rebuild and declined to score. Repeating
+with the immutable copy passed. The Linux package uses the E174
+simulator, with the same policy protocol. Both jobs are queued under
+`cloud-rate-e173c` on the original dual worker after Recent.
+They have separate caches, round checkpoints and R2 namespaces.
+The launch fingerprint is
+`857395124926b7c76d2f0638149562fc14249b60471be36aa2f438d8e22fc5a2`.
+No new Imitation training or confirmation games are part of this study.

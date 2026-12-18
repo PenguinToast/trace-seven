@@ -267,6 +267,7 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
                 or meta.get('uncertainty_gae') is not treatment.get('uncertainty_gae')
                 or saved.get('catalogue_embedding') is not treatment.get('catalogue_embedding')
                 or meta.get('catalogue_embedding') is not treatment.get('catalogue_embedding')
+                or meta.get('catalogue_padding') is not getattr(args, 'catalogue_padding', None)
                 or bool(model.config.get('action_attention')) != ('action_attention_lr' in treatment)
                 or not all(torch.isfinite(p).all() for p in model.parameters())
                 or any(meta.get(k) != treatment.get(k) for k in ('mechanics_weight', 'action_attention_lr'))):
@@ -400,6 +401,9 @@ def run(args):
                 '--seed', getattr(args, 'training_seed', 17), '--epochs', 2, '--resident', '--device', args.device]
         if getattr(args, 'persistent_audit', False) and not getattr(args, 'catalogue', None):
             opts.append('--persistent-audit')
+        for field in ('overlap_credit', 'catalogue_padding'):
+            if getattr(args, field, False):
+                opts.append('--' + field.replace('_', '-'))
         if args.pinned_readback:
             opts.append('--pinned-readback')
         if args.split_cohorts:
@@ -426,10 +430,10 @@ def run(args):
                 subprocess.run(list(map(str, command)), stdout=f, check=True, env=env)
             elapsed = time.monotonic()-start
             verify()
-            if getattr(args, 'persistent_audit', False):
-                saved = json.loads((output / 'args.json').read_bytes())
-                if saved.get('persistent_audit', False) is not ('--persistent-audit' in command):
-                    raise ValueError('Unexpected persistent audit setting')
+            saved = json.loads((output / 'args.json').read_bytes())
+            for field in ('persistent_audit', 'overlap_credit', 'catalogue_padding'):
+                if saved.get(field, False) is not ('--' + field.replace('_', '-') in command):
+                    raise ValueError(f'Unexpected {field.replace("_", " ")} setting')
             return summary(output, workload, lane, elapsed, history, args.corp_text, links)
 
         if learning_arms(args):
@@ -524,6 +528,10 @@ def arguments(argv=None):
     p.add_argument('--pipeline', action='store_true', help='launch both cohorts before waiting on replies')
     p.add_argument('--persistent-audit', action='store_true', default=argparse.SUPPRESS,
                    help='Reuse audit workers between rounds. With --catalogue, also keep fresh controls')
+    p.add_argument('--overlap-credit', action='store_true', default=argparse.SUPPRESS,
+                   help='Prepare credit during verification, still requiring acceptance before PPO')
+    p.add_argument('--catalogue-padding', action='store_true', default=argparse.SUPPRESS,
+                   help='Skip padding gradients in both PPO passes of every training arm')
     comparison = p.add_mutually_exclusive_group()
     comparison.add_argument('--heads', choices=('scratch',), default=argparse.SUPPRESS,
                             help='Replicate direct action attention against ordinary Scratch PPO')
@@ -567,6 +575,8 @@ def arguments(argv=None):
     p.add_argument('--device', choices=('cuda', 'cpu'), default='cuda')
     p.add_argument('--validate', action='store_true', help='Only prepare and verify the initial policies')
     args = p.parse_args(argv)
+    if getattr(args, 'catalogue_padding', False) and getattr(args, 'catalogue', None):
+        p.error('Keep the dense versus embedding catalogue comparison unchanged')
     if getattr(args, 'access_links', False) and (args.corp_text or getattr(args, 'heads', None)):
         p.error('Access links are separate from Corp text and the locked Heads studies')
     if getattr(args, 'heads', None) and (not args.run_history or args.corp_text):
