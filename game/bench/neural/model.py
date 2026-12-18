@@ -294,9 +294,15 @@ class Policy(nn.Module):
                 raise ValueError('Cannot change an existing relation attention mode')
             return
         with torch.random.fork_rng(devices=[]):
-            if kind == 'recent':
-                from recent import Recent
-                head = Recent(self.width)
+            if kind in ('recent', 'turn_memory'):
+                if kind == 'turn_memory':
+                    if 'profile' in self.spec:
+                        raise ValueError('Turn memory requires full v2 observations')
+                    from turn_memory import TurnMemory
+                    head = TurnMemory(self.width)
+                else:
+                    from recent import Recent
+                    head = Recent(self.width)
                 self.state_width = self.width + head.extra
             elif kind in ('designs', 'copies'):
                 head = RegisteredDeckContext(self.width, kind)
@@ -533,7 +539,7 @@ class Policy(nn.Module):
         if shared is not None:
             pieces = _prepend(shared, pieces)
         deck = recent = None
-        if self.relation is not None and self.relation.kind == 'recent':
+        if self.relation is not None and self.relation.kind in ('recent', 'turn_memory'):
             if hidden.ndim != 2 or hidden.size(1) != self.state_width or memory_credit is not None:
                 raise ValueError('Recent attention needs a complete seat history and ordinary GRU training')
             hidden, recent = hidden.split([self.width, self.relation.extra], dim=1)
@@ -674,9 +680,18 @@ def _check_relation(spec, config, metadata):
         plan = validate_relation_fork(metadata.get('relation_fork'))
         if (spec['version'] != 2 or 'profile' in spec or config.get('relation_attention') != plan['mode']):
             raise ValueError('Expected matching full v2 relation checkpoint and fork metadata')
+        if plan['mode'] == 'turn_memory':
+            from relation_fork import relation_config
+            if (metadata.get('teacher_free') is not True or type(metadata.get('games')) is not int
+                    or metadata['games'] < plan['at']
+                    or config != relation_config(dict(width=192, depth=3, mechanics=True), plan)):
+                raise ValueError('Expected a teacher-free full v2 Scratch turn memory checkpoint')
 
 
 def save(path, model, optimizer, step, *, hazard=None, milestones=None, before_publish=None, **metadata):
+    # Both memory rules have identical tensor shapes and parameter names.
+    if getattr(getattr(model, 'relation', None), 'kind', None) != model.config.get('relation_attention'):
+        raise ValueError('Relation implementation does not match its configuration')
     _check_relation(model.spec, model.config, metadata)
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix('.partial')

@@ -109,6 +109,14 @@ STUDIES[LONG_RECENT] = replace(
     STUDIES['cloud-recent-e222'], seeds={'recent-e': 367, 'recent-f': 373}, blocks=8,
     manifest='0862173303fe33d12487283555bc7014737e115fc47962023a25baec258916d9',
     launch='3d2dc5bff428bd43e583e29255790dc9b8a82493429d807329f21b5da911bcbf')
+TURN_MEMORY = 'cloud-turn-e298'
+STUDIES[TURN_MEMORY] = replace(
+    STUDIES[LONG_RECENT], seeds={'recent-g': 607, 'recent-h': 617},
+    variants=dict(recent=dict(mode='recent'), turn=dict(mode='turn_memory')),
+    reference='310e8f45b051d5754811f215f4a51dd970f86a04270114c65d10aca4d3d76944',
+    source='a9c0ad5c162fe8acb2eb9b3433e90a04f36e77eb1961bf06c7f066ea31e2ae39',
+    manifest='3857ef88bc0605fe54afd69babbcefbe6250223d5243cbcd14c280e9f59d215f',
+    launch='4bf3b3f7b7512a7b8c06f75213be83c4e6106653d2904fb3a4ab2d70d4b9c82c')
 PARENT = '.neural/long-f/scratch-245760.pt'
 RIVAL = '.neural/long-d/imitation-049152.pt'
 
@@ -193,15 +201,35 @@ def check_log(records, step, parameters, fork):
             'Wrong parameter count, starting choice counter or learner metadata')
 
 
-def arm_data(attempt, pins, hashes, seed, arm):
+def through_panel(study, arm, root, experiment, checkpoints, log, *, blocks, available):
+    """Restrict a verified snapshot to the launches and weights through one development panel."""
+    steps = experiment['steps']
+    require(0 < blocks <= available <= len(steps) and steps[blocks-1]['end'] in study.panels[1:],
+            'Expected a committed panel boundary')
+    paths = [str(root.name / f"scratch-{s['end']}.pt") for s in steps[:available]]
+    require(set(paths) == set(checkpoints), 'Unexpected snapshot checkpoint population')
+    points = tuple(n for n in study.panels if n <= steps[blocks-1]['end'])
+    count = blocks + len(points) - 1 + int(arm == 'base')
+    commands = [json.loads(s) for s in log.splitlines() if s.startswith('{')]
+    launches = [r for r in commands if 'command' in r]
+    require(len(launches) >= count, 'Missing committed panel launch')
+    active = '\n'.join(json.dumps(r) for r in launches[:count])
+    return (dict(experiment, steps=steps[:blocks]), {k: checkpoints[k] for k in paths[:blocks]}, active, points)
+
+
+def arm_data(attempt, pins, hashes, seed, arm, *, prefix=None):
     study = STUDIES[attempt.parent.name]
     name = f'{seed}-scratch-{arm}'
     root, checkpoints, log = snapshot(attempt, name, hashes[name], **study.snapshot_limits)
     experiment = read(root / 'experiment.json')
     fork = protocol(study, pins, seed, arm, experiment)
+    points = study.panels
+    if prefix is not None:
+        experiment, checkpoints, log, points = through_panel(
+            study, arm, root, experiment, checkpoints, log, **prefix)
     flags = ('--' + study.key.replace('_', '-'), json.dumps(fork[study.key], sort_keys=True)) if fork else ()
     t = training(root, checkpoints, log, experiment, arm, baseline='base', extra=flags,
-                 source=seed.split('-')[0] + '-source', points=study.panels)
+                 source=seed.split('-')[0] + '-source', points=points)
     for step in experiment['steps']:
         file = read(root / f"scratch-{step['end']}.json")['log']
         lines = (root / file).read_text('utf8').splitlines()
@@ -210,7 +238,7 @@ def arm_data(attempt, pins, hashes, seed, arm):
     initial = PurePosixPath(info.get('initial_from', ''))
     require(initial.parts[-2:] == (('.neural', seed + '-scratch-base') if fork else ()),
             'Unexpected initial panel source')
-    return t, verified_panels(root, experiment['fixed'], checkpoints, study.reference, points=study.panels)
+    return t, verified_panels(root, experiment['fixed'], checkpoints, study.reference, points=points)
 
 
 def family_counts(baseline, candidate):

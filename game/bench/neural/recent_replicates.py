@@ -6,7 +6,8 @@ verification; retry on a digest mismatch. Never opens a live training log.
 Exit 0 requires both pairs to match. Pending pairs have a null result and
 exit 2. Equality covers the recorded learner rows and game results. Logits,
 hidden states and model updates are outside the rollout digest.
-For final panels, paired scores and wall time use structure_replicates.py.
+Use --through GAMES for paired interim development panels. For terminal
+job comparisons, use structure_replicates.py.
 """
 import argparse
 import json
@@ -16,7 +17,8 @@ import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from context_replicates import BLOCK, check_launch, snapshot
+from context_replicates import BLOCK, START, check_launch, snapshot
+from scorecard import paired, SIDES
 from controller_log import launches
 from dual_report import require
 from fork_curve import read, rollouts
@@ -24,8 +26,7 @@ from scale import assignments, stats
 import structure_replicates as structure
 
 
-QUEUES = ('cloud-recent-e168b', 'cloud-recent-e222', structure.LONG_RECENT)
-ARMS = ('base', 'recent')
+QUEUES = ('cloud-recent-e168b', 'cloud-recent-e222', structure.LONG_RECENT, structure.TURN_MEMORY)
 
 
 def study_for(attempt):
@@ -37,7 +38,7 @@ def study_for(attempt):
 def receipts(attempt, controller):
     """A later receipt replaces an earlier backup, never a terminal."""
     study = study_for(attempt)
-    slots = {f'{seed}-scratch-{arm}': i for i, seed in enumerate(study.seeds) for arm in ARMS}
+    slots = {f'{seed}-scratch-{arm}': i for i, seed in enumerate(study.seeds) for arm in ('base', *study.variants)}
     active = pinned = False
     seen, found = set(), {}
     for line in launches(controller):
@@ -52,8 +53,11 @@ def receipts(attempt, controller):
             for device, name in re.findall(r'device (\d+) (\S+)', line):
                 if name in slots:
                     require(str(slots[name]) == device, 'Wrong Recent device slot')
-                    if name.endswith('-recent'):
-                        require(name.removesuffix('recent') + 'base' in seen, 'Missing prior base launch')
+                    parent, arm = name.rsplit('-', 1)
+                    if arm != 'base':
+                        require(parent + '-base' in seen, 'Missing prior base launch')
+                    if arm == 'turn':
+                        require(parent + '-recent' in seen, 'Missing prior Recent launch')
                     seen.add(name)
             name = fields[0]
             if name not in slots:
@@ -72,9 +76,12 @@ def receipts(attempt, controller):
     # uploads can finish in either order. Require the base terminal receipt
     # before using its fork, even if the fork uploaded first.
     for name in found:
-        if name.endswith('-recent'):
-            require(found.get(name.removesuffix('recent') + 'base', {}).get('terminal'),
+        parent, arm = name.rsplit('-', 1)
+        if arm != 'base':
+            require(found.get(parent + '-base', {}).get('terminal'),
                     'Missing terminal base receipt')
+        if arm == 'turn':
+            require(found.get(parent + '-recent', {}).get('terminal'), 'Missing terminal Recent receipt')
     require(found, 'No backed up or completed Recent blocks in this attempt')
     return found
 
@@ -131,7 +138,7 @@ def report(attempt, controller):
     pairs, seen = {}, set()
     for seed, training_seed in study.seeds.items():
         arms = {}
-        for arm in ARMS:
+        for arm in ('base', *study.variants):
             receipt = hashes.get(f'{seed}-scratch-{arm}')
             if receipt:
                 arms[arm] = first(attempt, pins, seed, arm, receipt)
@@ -140,21 +147,81 @@ def report(attempt, controller):
             base = arms['base']
             require(base['rollout_sha256'] not in seen, 'Reused rollout across seeds')
             seen.add(base['rollout_sha256'])
-            if 'recent' in arms:
-                other = arms['recent']
+            for arm in study.variants:
+                if arm not in arms:
+                    continue
+                other = arms[arm]
                 require(all(base[k] == other[k] for k in ('gpu', 'assignment', 'games')),
                         'Mismatched device, first assignment or game count')
-                match = base['rollout_sha256'] == other['rollout_sha256']
-                require(not match or base['learner'] == other['learner'], 'Inconsistent seat counts')
+                same = base['rollout_sha256'] == other['rollout_sha256']
+                require(not same or base['learner'] == other['learner'], 'Inconsistent seat counts')
+                if not same:
+                    match = False
+            if match is None and len(arms) == 1 + len(study.variants):
+                match = True
         pairs[seed] = dict(training_seed=training_seed, arms=arms, first_rollout_equal=match)
     return dict(attempt=attempt.name, parent=pins[structure.PARENT], pairs=pairs)
+
+
+def interim(attempt, controller, games):
+    """Require matching prefixes across seeds. A pending panel cannot count as complete."""
+    study = study_for(attempt)
+    require(START + games in study.panels[1:], 'Expected a scheduled evaluation')
+    pins = structure.plan(attempt.parent, pin=study.manifest)
+    receipts_by_name = receipts(attempt, controller)
+    hashes = {name: r['sha256'] for name, r in receipts_by_name.items()}
+    blocks = games // BLOCK
+    arms = ('base', *study.variants)
+    fields = dict(structure.GROUPS, medium_guarded=('medium', 'guarded'))
+    trials, previous = {}, set()
+    for seed in study.seeds:
+        timing, results = {}, {}
+        for arm in arms:
+            name = f'{seed}-scratch-{arm}'
+            receipt = receipts_by_name.get(name)
+            require(receipt and (receipt['blocks'] > blocks or receipt['terminal']),
+                    'Need a later block or terminal receipt for ' + name)
+            t, panels = structure.arm_data(attempt, pins, hashes, seed, arm, prefix=dict(
+                blocks=blocks, available=receipt['blocks']))
+            require(t['games'] == games and len(set(t['rollout_hashes'])) == blocks*2,
+                    'Incomplete or repeated rollout')
+            if arm == 'base':
+                require(previous.isdisjoint(t['assignments']), 'Repeated training deal across seeds')
+                previous.update(t['assignments'])
+                initial = panels[0]
+            else:
+                require(panels[0][:2] == initial[:2] and t['assignments'] == timing['base']['assignments']
+                        and t['rollout_hashes'][0] == timing['base']['rollout_hashes'][0],
+                        'Mismatch in parent, controls, openings, assignments or first rollout')
+            timing[arm] = t
+            results[arm] = panels[-1][2]
+        rows = []
+        for seat in SIDES:
+            for field, rivals in fields.items():
+                original = paired(initial[2], seat, rivals)
+                require(original['family_pairs'] == len(initial[2]) == 144, 'Incomplete development grid')
+                counts = {arm: paired(pop, seat, rivals)['wins'] for arm, pop in results.items()}
+                changes = {}
+                for i, right in enumerate(arms[1:], 1):
+                    for left in arms[:i]:
+                        changes[right + '_vs_' + left] = structure.difference(results[right], results[left], seat, rivals)
+                rows.append(dict(seat=seat, group=field, games=original['games'], parent=original['wins'],
+                                 hard_control=original['hard_wins'], wins=counts, changes=changes))
+        trials[seed] = dict(wall_s={a: t['wall_s'] for a, t in timing.items()}, rows=rows)
+    return dict(games=games, attempt=attempt.name, parent=pins[structure.PARENT],
+                receipts=receipts_by_name, trials=trials)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('attempt', type=Path)
     parser.add_argument('--controller', required=True, type=Path)
+    parser.add_argument('--through', type=int, metavar='GAMES',
+                        help='Compare equal verified training budgets across all arms and seeds')
     args = parser.parse_args()
+    if args.through is not None:
+        print(json.dumps(interim(args.attempt, args.controller, args.through), indent=2, allow_nan=False))
+        sys.exit(0)
     data = report(args.attempt, args.controller)
     print(json.dumps(data, indent=2))
     if any(r['first_rollout_equal'] is False for r in data['pairs'].values()):

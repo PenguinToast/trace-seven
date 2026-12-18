@@ -10401,3 +10401,78 @@ recorded in `first-treatment-e297.json`. The two independent
 teacher-free seeds each matched their reference arm on the first
 1,024 games' rollout digest, seat counts, rounded Brier errors and
 advantage RMS. Wait for treatment panels to assess strength.
+
+### E298 · Compare two memory spans at fixed capacity
+
+#### Recheck the early signal across six seeds
+
+Use `recent_replicates.py ATTEMPT --controller LOG --through 4096`
+on E168b, E222 and E253. The reader checks receipts and the full
+experiment configuration before selecting a prefix. Require a
+subsequent committed block or a terminal receipt in every arm
+to avoid racing a panel. Check exact checkpoint population, training
+commands, metadata and rollout evidence. At each equal budget
+require matching assignments, the same initial rollout and the
+same parent, rival, controls and 144 openings. The six seeds use
+the same parent, learner and evaluation implementation. E253 is
+scheduled to run longer. Use `.neural/turn-e298/six_seeds.py` to
+repeat the calculation. The original readout is in `six-seeds.json`.
+
+| Through 4,096 games | Hard control | Parent | GRU | Recent | Recent minus GRU, pp | Across-seed 95% |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp vs Medium and Guarded /1,728 | 1,382 | 1,157 | 1,181 | 1,157 | −1.39 | −5.57 to +2.79 |
+| Runner vs Medium and Guarded /1,728 | 1,161 | 954 | 946 | 996 | +2.89 | −1.14 to +6.92 |
+| Corp vs Hard /864 | 496 | 359 | 351 | 360 | +1.04 | −3.07 to +5.16 |
+| Runner vs Hard /864 | 368 | 294 | 298 | 314 | +1.85 | −1.77 to +5.47 |
+| Corp vs Past /864 | 636 | 555 | 556 | 571 | +1.74 | −7.10 to +10.58 |
+| Runner vs Past /864 | 571 | 581 | 563 | 566 | +0.35 | −5.50 to +6.19 |
+
+These are exploratory Student t intervals across six paired seed
+differences, with five degrees of freedom. Each seed also changes
+the development deals. Do not count individual games as independent
+training replicates. Runner's six changes against Medium and Guarded
+were +27, +14, +7, +5, −5 and +2 wins per 288. Both new Corp arms
+lost ground on that field while beating the controls against Past.
+The gain against Past alone would give a misleading selection signal.
+
+#### Next comparison
+
+Prepare with `python -B bench/neural/turn_plan.py` from `game/`.
+Use `--check` to verify the immutable package. Start from E253,
+retaining its TypeScript rules and all registered input weights.
+Of 600 files the only changes are the policy, the two memory
+modules, the fork validator and the reference fingerprint in the
+original training worker. Include both implementations and the
+validator in the reference key. Check all three treatments against
+the same controls within each development suite. Use seed 607 on
+one GPU and 617 on the other. Both lanes run the ordinary GRU,
+eight most recent observations and the four recent plus four
+turn-based observations in that order, with all three pairwise
+comparisons. Each starts independently from teacher-free Scratch
+245,760 with its optimizer and trains for 16,384 games. The
+comparisons fix the deal streams and opponent lag. Lagged weights
+evolve within each treatment. Keep the Imitation rival reserved.
+
+The two memory variants each have 2,624,899 parameters and 448
+state words. Use the same projection initialization. A distinct
+`turn_memory` fork is required in both checkpoint metadata and
+model configuration. Test the full v2 profile only. The parent and
+the existing compact experiment keep their original schemas.
+
+The archived CPU smoke in `.neural/turn-smoke-e298/smoke.py`
+verified the package, used the local Windows Bun and checked two
+games per arm with two PPO passes. All three initial rollouts
+matched with 388 voluntary choices and rows from both seats. After
+reload each arm trained two more games with 253 choices and
+completed a paired development deal against Hard in both seats.
+This checks integration and optimizer continuity only.
+
+For the retained queue require the previous E289 claim. The plan
+cannot acquire another rental. Verify the first rollouts with
+`recent_replicates.py`, then the three pairwise worker reports
+with `structure_replicates.py --json --sensitivity` on the same
+attempt and campaign log. Assess Medium and Guarded together as
+the primary transfer field at equal games and per training hour.
+Report Hard, Past, each seat and both seeds separately. Compare
+the same endpoints against the parent and account for execution
+order when interpreting timings. Keep confirmation sealed.

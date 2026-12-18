@@ -25,10 +25,10 @@ class StructureTest(unittest.TestCase):
         configs = dict(base=base, extra=dict(base, depth=5, depth_layout='two-read'), read=dict(base, depth=5),
                        server=dict(base, relation_attention='server'), breaker=dict(base, relation_attention='breaker'),
                        designs=dict(base, relation_attention='designs'), copies=dict(base, relation_attention='copies'),
-                       recent=dict(base, relation_attention='recent'))
+                       recent=dict(base, relation_attention='recent'), turn=dict(base, relation_attention='turn_memory'))
         schedules = {}
         for queue, study in report.STUDIES.items():
-            blocks = 8 if queue == report.LONG_RECENT else 2
+            blocks = 8 if queue in (report.LONG_RECENT, report.TURN_MEMORY) else 2
             for seed in study.seeds:
                 for arm in ('base', *study.variants):
                     experiment = report.recipe(study, PINS, seed, arm)
@@ -54,7 +54,7 @@ class StructureTest(unittest.TestCase):
                             report.protocol(study, dict(PINS, **{report.PARENT: 'a'*64}), seed, arm, experiment)
         seeds = sum(len(t.seeds) for t in report.STUDIES.values())
         self.assertEqual(len(schedules), seeds)
-        self.assertEqual(len({h for v in schedules.values() for h in v}), 4 * (seeds-2) + 32)
+        self.assertEqual(len({h for v in schedules.values() for h in v}), 4 * (seeds-4) + 64)
         original, repeat = (report.STUDIES[k] for k in ('cloud-recent-e168b', 'cloud-recent-e222'))
         self.assertEqual(original.jobs, ('scratch-base', 'scratch-recent', 'pair-base-recent'))
         for field in ('jobs', 'parameters', 'source', 'reference', 'variants'):

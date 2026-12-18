@@ -1,4 +1,5 @@
 """Real CPU gradients, AdamW and trainer checkpoints on a small linked board."""
+from collections import Counter
 from contextlib import redirect_stderr
 from copy import deepcopy
 import hashlib
@@ -6,6 +7,7 @@ from io import StringIO
 import json
 import os
 from pathlib import Path
+import random
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -142,6 +144,77 @@ class RelationForkTest(unittest.TestCase):
             torch.testing.assert_close(rng, draws[0][0], atol=0, rtol=0)
             if i in (1, 3):
                 self.assertEqual(jobs, draws[0][1])
+
+    def test_turn_memory_rollout_is_neutral_then_two_pass_ppo_resumes_exactly(self):
+        from arena import _decide
+        from resident import Resident
+        from test_belief_loss import seat
+
+        @torch.no_grad()
+        def rollout(net):
+            net.eval()
+            memory, pending = {}, {}
+            fixtures = [seat(i).rows for i in range(2)]
+            streams = {(0, side): random.Random(i) for i, side in enumerate(('corp', 'runner'))}
+            for t in range(19):  # One full PPO block and a short tail per seat
+                requests = []
+                for i, (_, side) in enumerate(streams):
+                    row = fixtures[i][t % 5].copy()
+                    row[52+32] = 2  # map the second design into the two-card schema
+                    row[2], row[6], row[9] = -1, t // 5, t
+                    requests.append(dict(i=0, pilot='net', side=side, row=row.tobytes()))
+                _decide(requests, dict(net=net), memory, pending, streams, True, Counter(), False, 1.)
+            net.train()
+            return list(pending.values())
+
+        plan = dict(self.plan, mode='turn_memory')
+        args = self.options(plan)
+        recent, _ = relation_child(self.state, dict(plan, mode='recent'))
+        net, state = train.expanded_learner(args, self.spec, 'cpu')
+        torch.testing.assert_close(net.state_dict(), recent.state_dict(), rtol=0, atol=0)
+        sequences = []
+        for i, (base, arm) in enumerate(zip(rollout(recent), rollout(net), strict=True)):
+            self.assertEqual([(r[2], p, v) for r, p, v, _ in base], [(r[2], p, v) for r, p, v, _ in arm])
+            self.assertEqual(arm[16][3].shape, (448,))
+            self.assertFalse((arm[16][3][192:] == base[16][3][192:]).all())
+            seq = train.Sequence([r[0] for r in arm], 1 - 2*i, [r[1:] for r in arm])
+            train.credit(seq, args.gae, args.value_lambda)
+            sequences.append(seq)
+        opt = train.make_optimizer(net, state, args)
+        cache = Resident(sequences, self.spec, args.length, net.device)
+        step = state['step']
+        rng = random.Random(args.seed)
+        for _ in range(2):
+            metrics = train.epoch(net, opt, sequences, args, rng, rl=True, resident=cache)
+            self.assertEqual(metrics['choices'], 30)
+            step += metrics['choices']
+        self.assertGreater(net.relation.out.weight.norm(), 0)
+        self.assertGreater(opt.state[net.relation.query.weight]['exp_avg'].norm(), 0)
+        save(args.output, net, opt, step, **dict(state['metadata'], games=49))
+        again = self.options(plan, args.output, 49)
+        restored, checkpoint = train.expanded_learner(again, self.spec, 'cpu')
+        resumed = train.make_optimizer(restored, checkpoint, again)
+        self.assertEqual((restored.relation.kind, checkpoint['step']), ('turn_memory', step))
+        torch.testing.assert_close(restored.state_dict(), net.state_dict(), rtol=0, atol=0)
+        torch.testing.assert_close(resumed.state_dict(), opt.state_dict(), rtol=0, atol=0)
+        for altered in (dict(plan, mode='recent'), dict(plan, parent='e'*64)):
+            with self.assertRaises(ValueError):
+                train.expanded_learner(self.options(altered, args.output, 49), self.spec, 'cpu')
+
+    def test_turn_memory_rejects_incompatible_identity_or_ancestry(self):
+        plan = dict(self.plan, mode='turn_memory')
+        net, state = relation_child(self.state, plan)
+        path = self.root / 'invalid-turn.pt'
+        for bad in (dict(teacher_free=False), dict(games=47), dict(relation_fork=dict(plan, mode='recent'))):
+            torch.save(dict(state, metadata=dict(state['metadata'], **bad)), path)
+            with self.assertRaises(ValueError):
+                load(path, self.spec, 'cpu')
+        with self.assertRaisesRegex(ValueError, 'full v2'):
+            Policy(dict(self.spec, profile='manual-compact-6'), **net.config)
+        # The parameters alone cannot distinguish the two selection routines.
+        net.config['relation_attention'] = 'recent'
+        with self.assertRaisesRegex(ValueError, 'implementation'):
+            save(path, net, None, 0, relation_fork=dict(plan, mode='recent'))
 
     def test_reject_mixed_modes_bad_parent_or_changed_schedule(self):
         self.assertIs(validate_relation_fork(self.plan), self.plan)

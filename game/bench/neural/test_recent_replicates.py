@@ -52,6 +52,22 @@ class RecentEvidenceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Missing prior base launch'):
             recent.receipts(self.attempt, self.log)
 
+    def test_three_arm_upload_must_match_prior_launch_and_terminal(self):
+        queue = recent.structure.TURN_MEMORY
+        attempt = self.attempt.parent.parent / queue / self.attempt.name
+        header = f'dual plan {queue} {recent.study_for(attempt).launch}\nattempt {attempt}\n'
+        base = 'device 0 recent-g-scratch-base 0\nrecent-g-scratch-base completed 5 8 ' + 'a'*64 + ' 1\n'
+        second = 'device 0 recent-g-scratch-recent 2\n'
+        third = 'device 0 recent-g-scratch-turn 3\nrecent-g-scratch-turn backed up 1 1 ' + 'b'*64 + ' 4\n'
+        end = 'recent-g-scratch-recent completed 4 8 ' + 'c'*64 + ' 5\n'
+        self.log.write_text(header + base + second + third + end)
+        self.assertEqual(recent.receipts(attempt, self.log)['recent-g-scratch-turn']['blocks'], 1)
+        for invalid in (base + third + second + end, base + second + third, base + second + third.replace(
+                'device 0', 'device 1') + end):
+            self.log.write_text(header + invalid)
+            with self.assertRaises(ValueError):
+                recent.receipts(attempt, self.log)
+
     def test_replication_receipts_cannot_be_reused_from_the_original_launch(self):
         attempt = self.attempt.parent.parent / recent.QUEUES[1] / self.attempt.name
         original = recent.study_for(self.attempt)

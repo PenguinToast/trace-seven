@@ -11,7 +11,7 @@ from copy import deepcopy
 import re
 
 
-RELATION_MODES = ('server', 'breaker', 'designs', 'copies', 'recent')
+RELATION_MODES = ('server', 'breaker', 'designs', 'copies', 'recent', 'turn_memory')
 
 
 def validate_relation_fork(plan):
@@ -86,7 +86,8 @@ def check_resume(net, state, plan, games):
     _history(state, games, resumed=True)
     expected = relation_config(dict(width=192, depth=3, mechanics=True), plan)
     if (games <= plan['at'] or state['metadata']['relation_fork'] != plan
-            or state['config'] != expected or net.config != expected):
+            or state['config'] != expected or net.config != expected
+            or getattr(net.relation, 'kind', None) != plan['mode']):
         raise ValueError('Incompatible resumed relation fork')
     _check_model(net, state)
     state['optimizer'] = _optimizer(net, net, state['optimizer'], copies=1)

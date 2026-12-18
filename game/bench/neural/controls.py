@@ -26,7 +26,7 @@ def reference_hash():
                     'bench/rust/captions.ts', 'bench/rust/corp_text.ts', 'bench/rust/link_probe.ts', 'bench/rust/audit.ts',
                     'bench/rust/preview.json', 'bench/neural/arena.py', 'bench/neural/native_forward.py',
                     'bench/neural/model.py', 'bench/neural/ensemble.py', 'bench/neural/relations.py',
-                    'bench/neural/recent.py',
+                    'bench/neural/recent.py', 'bench/neural/turn_memory.py', 'bench/neural/relation_fork.py',
                     'bench/neural/train.py', 'bench/neural/wire.py', 'bench/neural/controls.py',
                     'bench/neural/collect.py', 'bench/neural/workers.py', 'bench/neural/routes.py',
                     'bench/neural/styles.py', 'bench/worlds2026/swiss.json'):

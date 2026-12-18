@@ -10,6 +10,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from critic_replicates import Member
 import recent_plan as plan
+import turn_plan
 import recent_replicates as recent
 import test_horizon_replicates as fixture
 from test_structure_replicates import PINS
@@ -35,6 +36,22 @@ class LongRecent(unittest.TestCase):
                 '--lane', 'scratch', '--json']))
         new, lanes = plan.jobs(dict(jobs=jobs))
         plan.verify_jobs(new, lanes)
+        triple, groups = turn_plan.jobs(dict(jobs=new))
+        turn_plan.verify_jobs(triple, groups)
+        self.assertEqual([len(group) for group in groups], [6, 6])
+        self.assertEqual(triple[5]['args'][1:3], ['.neural/recent-g-scratch-recent', '.neural/recent-g-scratch-turn'])
+        for key, value in [('--fork-relation', 'recent'), ('--eval-games', '72'),
+                           ('--initial-panels', '.neural/recent-h-scratch-base'),
+                           ('--control-cache', '.neural/recent-h-controls')]:
+            wrong = deepcopy(triple)
+            args = wrong[3]['args']
+            args[args.index(key) + 1] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                turn_plan.verify_jobs(wrong, groups)
+        wrong = deepcopy(triple)
+        wrong[5]['args'][1] = '.neural/recent-g-scratch-base'
+        with self.assertRaisesRegex(ValueError, 'comparison'):
+            turn_plan.verify_jobs(wrong, groups)
         self.assertEqual(jobs[0]['name'], 'recent-c-scratch-base')
         self.assertTrue(set(plan.PREVIOUS.seeds.values()).isdisjoint(plan.LONG.seeds.values()))
         for k in ('--training-seed', '--control-cache', '--deals', '--initial-panels'):
@@ -87,6 +104,18 @@ class LongRecent(unittest.TestCase):
         measured = measure()
         self.assertEqual((measured['games'], measured['wall_s'], len(measured['rollout_hashes'])), (16384, 400, 16))
         self.assertEqual(len(plan.LONG.panels), 5)
+        # A later snapshot includes jobs and checkpoints beyond the requested panel.
+        root = Member({}, PurePosixPath(prefix))
+        experiment, subset, active, points = plan.structure.through_panel(
+            plan.LONG, 'recent', root, exp, weights, fixture.lines(commands).decode(), blocks=4, available=8)
+        self.assertEqual(points, plan.LONG.panels[:3])
+        self.assertEqual(experiment['steps'], exp['steps'][:4])
+        self.assertEqual(len(subset), 4)
+        self.assertEqual([json.loads(line) for line in active.splitlines()], commands[:6])
+        for end, available in [(3, 8), (4, 3), (4, 7)]:
+            with self.assertRaises(ValueError):
+                plan.structure.through_panel(plan.LONG, 'recent', root, exp, weights, fixture.lines(commands).decode(),
+                                             blocks=end, available=available)
         prior = commands[3]['command'][-1]
         self.assertEqual(prior, env.where + '/scratch-247808.pt')
         commands[3]['command'][-1] = prior.replace('-recent/', '-base/')
