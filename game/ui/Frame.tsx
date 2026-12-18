@@ -188,6 +188,7 @@ export function Frame({
     ? 'table' : route.page
   const { animateArt } = useMotionPreferences()
   const mat = page === 'table' ? profile.playmat : undefined
+  const destination = page === 'profile' ? title : page
   const locationMat = mat && isLocationMat(mat)
   const rain = mat !== 'Plain' && (!locationMat || mat === 'Mumbad')
   return (
@@ -204,13 +205,13 @@ export function Frame({
         {page === 'home' && conn.release
           ? <BuildBadge info={conn.release} online={conn.online} />
           : room ? <RoomTitle title={title} snap={room} offline={!conn.online} />
-          : <small key={page} className="context" title={page === 'table' ? title : undefined}>{page === 'table' ? title : t(title)}</small>}
+          : <small key={destination} className="context" title={page === 'table' ? title : undefined}>{page === 'table' ? title : t(title)}</small>}
         {shown && <BoardJumps side={shown.side} />}
         <span className="grow" />
         <Signal warning={connectionWarning(conn.online, opponentOffline)} />
         <AppTools {...{ account, conn, profile, nav, audio }} />
         {page !== 'table' && <span className="navLight" aria-hidden="true"
-          key={'light-' + page + ('room' in route && route.room ? '-room' : '')} />}
+          key={'light-' + destination + ('room' in route && route.room ? '-room' : '')} />}
       </nav>
       {children}
       {popup === 'learn' && <Learn games={games} close={() => open(undefined)} play={startLesson} />}

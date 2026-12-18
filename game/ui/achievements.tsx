@@ -68,7 +68,7 @@ function Reward({ goal, profile, notice, state, open, select }: {
     </button> : <Tile title={title} design={design} state={state} card={name} art={print.art}
       challenge={challenge} condition={win} side={print.side}
       open={() => select(goal.id)}><Badge id={goal.id} /></Tile>}
-    {open && createPortal(<Modal label={title} close={() => select()}>
+    {open && createPortal(<Modal menu={!notice} label={title} close={() => select()}>
       <section className={'rewardDetail ' + print.side}>
         <h2><Badge id={goal.id} />{title}</h2>
         <Preview id={goal.card} name={goal.design} />
@@ -162,7 +162,7 @@ function PrintReward({ profile, system, state, open, select }: {
       condition={t('Or skip {system} and win with no hardware.', { system: title })}>
       <span className="printCrop"><img loading="lazy" alt="" src={art} /></span>
     </Tile>
-    {open && createPortal(<Modal label={title} close={() => select()}>
+    {open && createPortal(<Modal menu label={title} close={() => select()}>
       <section className="printDetail">
         <h2>{title}</h2>
         <CardGallery choice={profile} fixed={system} />
@@ -203,7 +203,7 @@ export function AchievementLink({ frame: { profile, nav } }: { frame: SessionFra
   const { t } = useLanguage()
   const { earned, total } = progress(profile)
   return <button data-pc="achievements" className="achievementOpen" aria-label={t('Achievements')}
-    onClick={() => nav.browseAchievements('animations')}>
+    onClick={() => nav.browseProfile('achievements')}>
     <Glyph name="trophy" />{t('Achievements')} <span>{earned}/{total}</span>
   </button>
 }
@@ -235,7 +235,7 @@ export function Achievements({ frame: { profile, conn }, heist }: { frame: Sessi
       <div><span translate="no">@{conn.user}</span><h1>{t('Achievements')}</h1></div>
       <div className="achievementTotal" role="meter" aria-label={t('Unlocked')} aria-valuemin={0} aria-valuemax={total} aria-valuenow={earned}>
         <Glyph name="trophy" /><b>{earned}</b><span>/{total}</span>
-        <div aria-hidden="true"><i style={{ width: 100 * earned / total + '%' }} /></div>
+        <div className="pcMeter" aria-hidden="true"><i style={{ transform: `scaleX(${earned / total})` }} /></div>
       </div>
     </header>
     <ChoiceGroup className="rewardFilters pcModes" value={filter} role="group" aria-label={t('Filter achievements')}>

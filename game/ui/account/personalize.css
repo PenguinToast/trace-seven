@@ -34,7 +34,7 @@
 }
 /* A single strip of previews. Only the current category advertises help. */
 .pcToolbar {
-  grid-area: tabs; display: flex; border-bottom: 1px solid var(--line);
+  grid-area: tabs; display: flex; overflow: clip; border-bottom: 1px solid var(--line);
   background: #102533; --thumb: 38px;
 }
 .pcToolbar .statTip { font-family: bar, sans-serif; overflow-wrap: anywhere; }
@@ -79,6 +79,7 @@
   padding: 8px 10px; color: white;
 }
 .pcSwitch > .glyph { transform: rotate(90deg); color: var(--mint); flex: none; margin-left: auto; }
+.pcSwitch[aria-expanded=true] > .glyph { transform: rotate(-90deg); }
 .pcToolbar .pcCategoryHelp { position: relative; flex: none; width: 48px; padding: 0; color: var(--mint); cursor: help; }
 .pcCategoryHelp::before { content: ''; position: absolute; left: 0; height: 60%; border-left: 1px solid #567484; }
 .pcCategoryHelp > .glyph { width: 21px; height: 21px; }
@@ -188,6 +189,13 @@ dialog[open]:has(.pcFullMat) { width: min(1440px, 96vw); }
   @keyframes pcDeal {
     from { translate: 0 -6%; rotate: -3deg; scale: .92; }
   }
+  @keyframes pcPick {
+    from { translate: 0 5px; scale: .92; opacity: .6; }
+  }
+  .pcCategory[aria-pressed=true] > .pcThumb, .pcSwitch > .pcThumb { animation: pcPick 240ms var(--pc-ease); }
+  .pcSwitch > .glyph { transition: transform 180ms var(--pc-ease); }
+  .pcCategory > .glyph { animation: pcConfirm 210ms var(--pc-ease); }
+  .pcToolbar :is(.pcCategory, .pcCategories button) { transition: color 160ms ease-out, background-color 160ms ease-out; }
   .pcGalleries > :not(:has(.pcPortraits)), .pcArtEditor .pcPortraits { animation: pcReveal 180ms ease-out; }
   .pcArtEditor :is(.pcPortraits, .pcLandscapes, .backGallery) .glyph { animation: pcConfirm 220ms ease-out; }
   .pcPile .cardback, .pcSample { animation: pcDeal 250ms var(--pc-ease) backwards; }

@@ -159,10 +159,24 @@
 @media (prefers-reduced-motion: no-preference) {
   @keyframes pcReveal { from { opacity: .46; } }
   @keyframes pcNameIn { from { opacity: .55; translate: -5px; } }
+  @keyframes pcForward { from { opacity: .55; translate: 10px; } }
   @keyframes pcFocusArt { from { scale: 1.08; opacity: .68; } }
   @keyframes pcFill { from { transform: scaleX(0); } }
   .pcInner {
     --pc-ease: cubic-bezier(.2,.72,.24,1);
+  }
+  /* Titles lead into a section from the right and back to the profile
+     from the left. Keep focus and pointer targets at their final positions. */
+  .screen.profilePage:has(:is(.achievements,.pcArtEditor)) > nav .context,
+  .playerCard :is(.achievementBanner,.pcArtEditor) h1 {
+    animation: pcForward 230ms cubic-bezier(.2,.72,.24,1);
+  }
+  .profilePage:has(.playerCard[data-panel=""]) .navLight { transform: scaleX(-1); }
+  .pcInner > header, .achievementBanner, .pcToolbar, .pcArtButtons {
+    animation: pageIn 200ms var(--pc-ease);
+  }
+  :is(.playerCard,.appearanceHeading,.rewardInfo) .statTip:popover-open {
+    animation: pcReveal 110ms ease-out;
   }
   .pcBody, .pcDetail, .pcIdentities, .pcIdentities > .pcRow:last-child, .pcPermissions, .pcPreview, .pcEmpty {
     animation: pcReveal 180ms ease-out;

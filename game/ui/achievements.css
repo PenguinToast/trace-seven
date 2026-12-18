@@ -12,8 +12,8 @@
 }
 .achievementTotal b { color: inherit; font: 1.6rem cond, sans-serif; margin-left: 8px; }
 .achievementTotal span { color: var(--dim); }
-.achievementTotal div { margin-top: 4px; width: clamp(60px,15cqw,150px); background: #405461; }
-.achievementTotal i { display: block; height: 4px; background: #ffda8e; }
+.achievementTotal .pcMeter { margin-top: 4px; width: clamp(60px,15cqw,150px); height: 4px; background: #405461; }
+.achievementTotal .pcMeter > i { background: #ffda8e; }
 .pcInner .rewardFilters { gap: clamp(8px,3cqw,30px); }
 .pcInner .rewardFilters button { min-width: 44px; gap: 5px; font: 1.05rem cond, sans-serif; letter-spacing: 0; }
 .rewardFilters .glyph { width: .9em; flex: none; }
@@ -78,6 +78,16 @@ button.achievement:is(:hover,:focus-visible) { border-color: var(--state); backg
 .printCrop img { position: absolute; width: 255%; max-width: none; top: -27%; left: -77.5%; }
 [data-state=Locked] .printCrop { filter: saturate(.68); }
 .printList button:is(:hover,:focus-visible) .printCrop { filter: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .rewardGroup h2 .glyph { transition: transform 190ms var(--pc-ease); }
+  /* Reveal only newly included tiles. Keep surviving tiles and their focus in place. */
+  .rewardGroup button.achievement {
+    transition: background-color .16s, border-color .16s, opacity .16s ease-out;
+    @starting-style { opacity: .6; }
+  }
+  .rewardIcon > .glyph, .rewardInfo .rewardMark { transition: color .18s ease-out; }
+}
 
 .achievement + .statTip {
   width: 328px; padding: 0; border-color: #7095ac; overflow: auto; overscroll-behavior: contain;

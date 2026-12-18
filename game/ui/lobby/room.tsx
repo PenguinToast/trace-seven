@@ -96,7 +96,7 @@ function Seat({ side, seat, identity, mine }: { side: Side; seat?: SeatInfo; ide
       )}
     </div>
     {identity && <RoomIdentity key={identity} id={identity} />}
-    {choosing && mine && !seat?.ready && <Modal label={t('Your card back')} close={() => choose(false)}>
+    {choosing && mine && !seat?.ready && <Modal menu label={t('Your card back')} close={() => choose(false)}>
       <h2 className="appearanceHeading" aria-label={t('Your card back')}>{t('Your card back')}
         <SettingsHelp id="room-back" label={t('Your card back')} help={t(cardBackHelp)} />
       </h2>
