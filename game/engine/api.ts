@@ -97,6 +97,7 @@ export type PlayerState = {
 export type Site = { id: string; label: string; ice: Piece[]; root: Piece[] }
 export type ReturnContext = 'privateSwap' | 'hqSwap' | 'hostedShuffle'
 export type MoveContext = ReturnContext | 'draw' | 'trash' | 'shuffle'
+export type AccessScope = { protectAgenda: Piece } | { deepDive: Piece }
 export type ShuffleBatch = { from: 'hand' | 'discard'; count: number }
 export type RevealOptions = { by?: Piece; capitalized?: boolean; hideOrigin?: boolean }
 export type CostReason = 'trash' | 'expend' | 'avoidTag' | 'avoidCore' | 'giveTags' | 'removeClick' | 'gainClick' | 'shuffle'
@@ -963,7 +964,7 @@ export interface Game {
   score(p: Piece): Flow
   addToScore(p: Piece, side?: Side, bonusPoints?: number): void
   canScore(p: Piece): boolean
-  access(p: Piece, restriction?: { protectAgenda: Piece }): Flow
+  access(p: Piece, scope?: AccessScope): Flow
   breach(server: string, scope?: 'off-run'): Flow
   encounterIce(p: Piece): Flow
   fireSub(ice: Piece, sub: Subroutine): Flow

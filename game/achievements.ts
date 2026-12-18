@@ -93,6 +93,19 @@ export const animationGoals = {
     qualifies: ({ flatline, active, turn }, match) => flatline?.kind === 'damage' && flatline.source === 'measured_response' &&
       active === 'corp' && match.responseTurns?.at(-1)?.turn === turn,
   },
+  Undertow: {
+    id: 'double_dip', title: 'Double dip',
+    description: 'In Skirmish or multiplayer, steal 2 agendas with one play of {card} and win on the second steal.',
+    win: 'points',
+    qualifies: ({ agendaWin }) => agendaWin?.deepDive === 2,
+  },
+  'Kinetic strike': {
+    id: 'ground_control', title: 'Ground control',
+    description: 'In Skirmish or multiplayer, flatline the Runner by scoring {card} when they need just 1 more agenda point to win.',
+    win: 'flatline',
+    qualifies: ({ flatline, runner }) => flatline?.kind === 'damage' && flatline.source === 'orbital_superiority' &&
+      runner.goal - runner.points === 1,
+  },
 } as const satisfies Record<CardAnimation, Goal>
 
 export const animationAchievements = animatedCards.flatMap(card =>

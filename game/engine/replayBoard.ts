@@ -317,7 +317,7 @@ const viewShape = shape({
   } satisfies Fields<ResourceChange> & { via: Rule }))),
   clickChanges: opt(list(shape({ side, before: pips, amount: pips, source: opt(shape({ uid: token, id: card })) }))),
   advancements: opt(list(shape({ uid: token, amount: count, source: opt((v, budget) => v === 'pool' || placement(v, budget)) }))),
-  cascades: opt(list(cascade)), agendaWin: opt(shape({ source: card, from: opt(token), previous: integer })),
+  cascades: opt(list(cascade)), agendaWin: opt(shape({ source: card, from: opt(token), previous: integer, deepDive: opt(v => v === 1 || v === 2) })),
   failedDraw: opt(count), winner: opt(side), winCondition: opt(oneOf(...Object.keys(winLabels))), reason: opt(text),
   flatline: opt(byKind({
     damage: shape({ kind: token, ...damage, grip: count, tags: count }),

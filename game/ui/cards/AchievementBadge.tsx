@@ -12,6 +12,8 @@ const marks: Record<AnimationAchievement['id'], string> = {
   hat_trick: 'M25 34L46 17l-3 11-12 12z M25 34l-9 8 6 6 9-8 M28 37l11-10 M16 24l5 5m0-10 5 5m0-10 5 5',
   cold_calculation: 'M16 29v-7h7m18 0h7v7m0 6v7h-7m-18 0h-7v-7 M14 32h11l3-8 5 15 4-7h13',
   burn_after_reading: 'M20 17h24v13l-9 3 2-7-17 8z M20 41l11-6-2 6 15-6v12H20z M25 23h10 M13 31l4 3m30-4 5 3',
+  double_dip: 'M17 27l7-4 7 4v12l-7 4-7-4z M33 27l7-4 7 4v12l-7 4-7-4z M18 27l6 4 6-4m-6 4v11 M34 27l6 4 6-4m-6 4v11 M32 13v9m-5-5 5 5 5-5',
+  ground_control: 'M13 27l10-7 5 8-10 7z M31 15l9-6 5 8-9 6z M26 19l3-2 5 8-3 2z M32 29l9 11 M20 49q11-11 30-10 M40 34v11m-6-5h12',
   no_refunds: 'M32 12l5 9 10-4-4 10 9 5-9 5 4 10-10-4-5 9-5-9-10 4 4-10-9-5 9-5-4-10 10 4z M32 31a4 4 0 1 1 0-8 4 4 0 1 1 0 8 5 5 0 1 1 0 10 5 5 0 1 1 0-10z',
 }
 

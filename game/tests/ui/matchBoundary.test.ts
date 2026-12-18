@@ -17,6 +17,20 @@ test('A public finale requires the actual outcome and the side entitled to that 
     assert.equal(finaleFor({ ...recording, winCondition }), undefined)
 })
 
+test('An equipped winning dive can end on either access, but a normal steal keeps the points result', () => {
+  const runner = { deep_dive: 'Undertow' } as const
+  const win = { winner: 'runner', winCondition: 'points' } as const
+  const agenda = { source: 'send_a_message', from: 'rd', previous: 6 }
+  assert.equal(finaleFor({ ...win, agendaWin: agenda }, { runner }), undefined)
+  for (const deepDive of [1, 2] as const) {
+    const result = { ...win, agendaWin: { ...agenda, deepDive } }
+    assert.equal(finaleFor(result, { runner }), 'deep_dive')
+    assert.equal(finaleFor(result), undefined)
+    assert.equal(finaleFor(result, { corp: runner }), undefined)
+    assert.equal(finaleFor({ ...result, winCondition: 'wrongGoal' }, { runner }), undefined)
+  }
+})
+
 test('A mission uses the point totals when they count toward the objective or decide the game', () => {
   for (const mission of ['receipt', 'terms', 'line', 'vault', 'clinic', 'photo', 'fraud', 'envelopes', 'ballots'] as const) {
     assert.equal(resultUsesPoints({ mission }, 'missionComplete'), false)

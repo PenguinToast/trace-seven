@@ -8,6 +8,7 @@ import { picketLine } from './picketLine.ts'
 import { switchblade } from './switchblade.ts'
 import { polarNight } from './polarNight.ts'
 import { shatteredGlass } from './shatteredGlass.ts'
+import { undertow } from './undertow.ts'
 import { blastRadius } from './blastRadius.ts'
 
 const gold = '#ffc568', ivory = '#fff2be', mint = '#87ffe0', ice = '#a5deff', navy = '#091627'
@@ -121,7 +122,7 @@ function bolt(sign: number): Layer {
   }
 }
 
-const designs: Record<CardAnimation, () => PlayAccent> = {
+const designs: Record<CardAnimation, (() => PlayAccent) | undefined> = {
   'Molten core': moltenCore,
   'Carrion wings': carrionWings,
   'Spray paint': sprayPaint,
@@ -130,6 +131,9 @@ const designs: Record<CardAnimation, () => PlayAccent> = {
   'Polar night': polarNight,
   'Shattered glass': shatteredGlass,
   'Blast radius': blastRadius,
+  Undertow: undertow,
+  // Score effects need an attributed tag or hit. Even a faceup install is silent.
+  'Kinetic strike': undefined,
   'High cards': design(1.84, () => [...pair(s => playingCard(s, true)), ...pair(s => playingCard(s, false))]),
   'Chip toss': design(1.84, () => [...pair(chip), ...pair(glint)]),
   'Bull market': design(1.84, () => [...pair(s => market(s, false)), ...pair(s => market(s, true))]),
@@ -139,5 +143,5 @@ const designs: Record<CardAnimation, () => PlayAccent> = {
 export function playDesign(id: string, name: string | undefined) {
   if (!name || !isAnimatedCard(id)) return
   const choice = cardAnimations[id].find(option => option === name)
-  if (choice) return designs[choice]()
+  if (choice) return designs[choice]?.()
 }

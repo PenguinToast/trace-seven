@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useState } from 'react'
-import type { Brief } from '../../protocol.ts'
+import type { View } from '../../types.ts'
+import type { Brief, TableAnimations } from '../../protocol.ts'
 import { duration } from '../animationSpeed.ts'
 import { playMatchSound } from '../audio.ts'
 import { finaleFor, finaleMs, type Finale, boundaryStyle, type BoundaryStyle, type Moment } from './boundaryPolicy.ts'
@@ -23,7 +24,7 @@ type Transition = { branch: number; finished: boolean; live?: Moment }
 // Mounting an existing match is silent, even on the mulligan or result screen.
 // A rewind can lead to a second genuine finish on a new branch. Neither a
 // notification about the same result nor leaving Final board is a new finish.
-export function useMatchBoundary(b: Brief, fresh: boolean, reviewing: boolean): Boundary | undefined {
+export function useMatchBoundary(b: Brief, fresh: boolean, reviewing: boolean, view: View, choices?: TableAnimations): Boundary | undefined {
   const finished = !!b.winner
   const moment = finished ? 'result' : 'opening'
   const style = boundaryStyle(b, moment)
@@ -39,7 +40,7 @@ export function useMatchBoundary(b: Brief, fresh: boolean, reviewing: boolean): 
   const skip = useCallback(() => update(old => old.live ? { ...old, live: undefined } : old), [])
   const live = !!style && !reviewing && edge.live === moment && edge.branch === b.branch
   const still = document.documentElement.classList.contains('still')
-  const finale = live ? finaleFor(b) : undefined
+  const finale = live ? finaleFor(view, choices) : undefined
   const ms = style && !still ? duration(finale ? finaleMs(finale) : lengths[moment][style]) : 0
   const sound = !finished ? 'opening' : b.winner === b.side ? 'win' : 'loss'
 

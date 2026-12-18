@@ -1293,5 +1293,12 @@
     "changes": [
       "Earn Blast radius, a new Measured Response animation for both the play and the flatline. Preview it and see the challenge in My profile → Achievements."
     ]
+  },
+  {
+    "id": "deep-dive-orbital-superiority",
+    "title": "New animation challenges",
+    "changes": [
+      "In My profile → Achievements, preview new animations for Deep Dive and Orbital Superiority. Earn them with a winning double steal or a last-minute flatline."
+    ]
   }
 ]

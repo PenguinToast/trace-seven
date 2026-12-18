@@ -155,6 +155,30 @@ test('Cold calculation uses the source and grip on the fatal damage receipt', ()
   }
 })
 
+test('Ground control needs the Orbital flatline one point from the Runner goal, even with competing score effects', () => {
+  for (const end of ['orbital', 'grid', 'two-short', 'corp-points']) {
+    const g = fixture()
+    g.active = 'corp'
+    // The starter goal is six, so the Runner needs five points here.
+    g.addToScore(add(g, 'offworld_office'), 'runner')
+    g.addToScore(add(g, end === 'two-short' ? 'offworld_office' : 'send_a_message'), 'runner')
+    if (end === 'corp-points') {
+      g.addToScore(add(g, 'offworld_office'))
+      g.addToScore(add(g, 'offworld_office'))
+    }
+    const agenda = put(g, 'orbital_superiority', 'new')
+    agenda.counters.advancement = g.advancement(agenda)
+    if (end === 'grid') rez(g, 'djupstad_grid', agenda.server)
+    else g.runner.tags = 1
+    const before = g.project('corp')
+    assert.throws(() => play(g.score(agenda)), () => g.winner === 'corp')
+    const after = g.frame()
+    assert.equal(after.corp.winCondition, end === 'corp-points' ? 'points' : 'flatline')
+    assert.deepEqual(earnedAchievements({ seats, revision: 9 }, before, after),
+      end === 'orbital' ? { corp: ['ground_control'] } : undefined)
+  }
+})
+
 test('Only a fresh Chastushka sabotage taking a card from R&D qualifies for Burn after reading', () => {
   for (const hq of [3, 4]) {
     const g = fixture()

@@ -20,6 +20,8 @@ import { departingHQ, isAward } from './agendaFeedback.ts'
 import { holdHand } from './handPickup.ts'
 import { animateAgendas, animatePointChange } from './agendaArc.ts'
 import { CounterMotion } from './counterCircuit.ts'
+import { kineticTiming, orbitalTag } from './kineticStrike.ts'
+import { spotlight } from './receiptAccent.ts'
 import { animateDamage } from './damageMotion.ts'
 import { animateDraw, markHandArrivals } from './drawMotion.ts'
 import { drawBatches } from './drawFeedback.ts'
@@ -141,10 +143,13 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const rewound = branch.current !== timeline
     // The victory scene owns the last move. Don't start a second score
     // flight or damage readout over it or measure destinations beneath it.
-    const finale = !reduce && finaleFor(v)
+    const finale = !reduce && finaleFor(v, snap.cardAnimations)
     const events = rewound || p === v || p.winner || finale ? [] : boardEvents(p, v)
     const awards = events.filter(isAward)
     const hits = events.filter(e => e.kind === 'damage')
+    const kinetic = snap.cardAnimations?.corp?.orbital_superiority === 'Kinetic strike'
+    const lock = !reduce && kinetic && step > previousStep && v.resources?.some(r =>
+      r.kind === 'tags' && r.amount > 0 && r.sourceId === 'orbital_superiority')
     const showPile = !v.winner && !awards.length && !hits.length
     // An empty hand has no row. Keep an outgoing slot for the final
     // departure, or let the first incoming card find its slot after fit.
@@ -195,7 +200,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       else pileFlights.add(stop)
     }
     function showDamage() {
-      const stop = animateDamage(hits, p, v, positions.current, cardArt, grip)
+      const stop = animateDamage(hits, p, v, positions.current, cardArt, grip, kinetic)
       if (grip) receiptFlight.current = stop
       else pileFlights.add(stop)
     }
@@ -233,7 +238,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
         if (hold) table.current!.append(hold)
         const id = requestAnimationFrame(() => {
           hold?.remove()
-          stopArc.current = animateAgendas(awards, p, events, origins, cardArt, advance)
+          stopArc.current = animateAgendas(awards, p, events, origins, cardArt, advance, lock)
         })
         stopArc.current = () => { cancelAnimationFrame(id); hold?.remove() }
       }
@@ -339,6 +344,9 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
         frame.matPool?.batches.length === 1 ? frame.matPool.batches[0] : undefined, snap.cardAnimations)
       if (play) flight.current = undefined
     }
+    // Tag prevention can resolve in a later decision, after the score arc.
+    if (lock && p !== v && !v.winner && !awards.length && !hits.length)
+      track(spotlight(table.current!, cardArt, 'orbital_superiority', orbitalTag(), kineticTiming.tag, 'orbitalLock'))
     const arriving = new Map(installs.map(e => [e.uid, e]))
     const landings: (() => void)[] = []
     function installOrigin(uid: string, old?: DOMRect) {

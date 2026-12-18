@@ -2,6 +2,7 @@ import { useEffect, type ComponentType, type CSSProperties } from 'react'
 import type { View } from '../../types.ts'
 import type { TableAnimations } from '../../protocol.ts'
 import type { Finale } from './boundaryPolicy.ts'
+import { DiveWin } from './FinalePrint.tsx'
 import { BoreholeWin } from './BoreholeWin.tsx'
 import { JeitinhoWin } from './JeitinhoWin.tsx'
 import { FlatlineWin } from './FlatlineWin.tsx'
@@ -13,6 +14,7 @@ const scenes: Record<Finale, ComponentType<VictoryView>> = {
   superdeep_borehole: BoreholeWin,
   jeitinho: JeitinhoWin,
   flatline: FlatlineWin,
+  deep_dive: DiveWin,
   exhaustion: ExhaustionWin,
 }
 

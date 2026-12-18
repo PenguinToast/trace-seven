@@ -725,7 +725,8 @@ export type View = {
   manualWindows?: boolean
   stops?: import('./engine/timing.ts').Policies
   window?: import('./engine/timing.ts').Stop
-  agendaWin?: { source: string; from?: string; previous: number }
+  // deepDive counts steals by the single event that earned the winning points.
+  agendaWin?: { source: string; from?: string; previous: number; deepDive?: 1 | 2 }
   failedDraw?: number
   winner?: Side
   winCondition?: import('./outcomes.ts').WinCondition

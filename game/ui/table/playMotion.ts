@@ -19,6 +19,8 @@ import { relayArrival, relayBox } from './runUplink.ts'
 import { dockLockdown } from './lockdownMotion.ts'
 import { drawAccent, type PlayAccent } from './playAccent.ts'
 import { playDesign } from './playDesigns.ts'
+import { diveTiming } from './undertow.ts'
+import { spotlight } from './receiptAccent.ts'
 import { polarSky } from './polarNight.ts'
 import { blastRadius, flyby } from './blastRadius.ts'
 import './playMotion.css'
@@ -329,7 +331,9 @@ export class PlayMotion {
       // A matching public group already names this play. Carry to its
       // header instead of mounting a second caption over the mat.
       const header = busy && table.querySelector('.publicPool:not([data-play]) :is(.poolSource, .poolName)')
-      if (header) {
+      if (play.id === 'deep_dive' && accent) {
+        this.stops.add(spotlight(table, cardArt, play.id, accent, diveTiming.play, 'undertow'))
+      } else if (header) {
         if (slot) this.stops.add(carry(table, slot, header.getBoundingClientRect(), play, cardArt))
       } else {
         const from = slot?.box ?? hand ?? departureBox(table, before.side, play, positions, arena) ?? identityBox(table, play.side)

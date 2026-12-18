@@ -89,7 +89,7 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
   const start = nav.route.page === 'table' ? nav.route.replay : undefined
   const review = useReview(b, markReviewed, start, nav.review, conn.report)
   useReplayAddress(nav.route, review.playback)
-  const boundary = useMatchBoundary(b, nav.route.page === 'table' && !!nav.route.fresh, review.active)
+  const boundary = useMatchBoundary(b, nav.route.page === 'table' && !!nav.route.fresh, review.active, view, snap.cardAnimations)
   useTableAudio(snap, review.active ? review : undefined, !!boundary)
   const { playback } = review
   const shown = review.shown ?? view

@@ -31,6 +31,7 @@ import type {
   ModifierObserver,
   PickDetails,
   Question,
+  AccessScope,
   MoveContext,
   RevealOptions,
   ShuffleBatch,
@@ -176,7 +177,7 @@ type Operation = CardEffect & { removeAfter: boolean }
 type VariableCost = Operation & { origin: string; adjustment: number; parts?: PricePart[] }
 export type Access = CardEffect & { step?: BreachStep; source?: string; previous?: AccessContext; protectedRun?: Run }
 type RevealAccess = Access & { access: CardAccess; run?: Run; zone: string }
-type AccessContext = { piece: Piece; access: CardAccess; audience?: 'runner' }
+type AccessContext = { piece: Piece; access: CardAccess; audience?: 'runner'; deepDive?: Piece }
 type MenuAnswer = { decision: Decision; index: number }
 type Mulligan = Table & { side: Side; fixed?: number }
 type PriorityWindow = Table & {
@@ -782,15 +783,14 @@ export class Match implements Game {
     }
     throw Halt
   }
-  check(scored?: { side: Side; id: string; from?: string; previous: number }) {
+  check(scored?: { side: Side; receipt: NonNullable<View['agendaWin']> }) {
     for (const side of sides) {
       const pl = this[side]
       pl.points = pointTotal(this, pl)
-      if (scored?.side === side && this.objective?.collected(side, scored.id, scored.from))
+      if (scored?.side === side && this.objective?.collected(side, scored.receipt.source, scored.receipt.from))
         this.finish(side, 'puzzleSolved')
       if (pl.points >= winGoal(this, side)) {
-        if (scored?.side === side)
-          this.agendaWin = { source: scored.id, from: scored.from, previous: scored.previous }
+        if (scored?.side === side) this.agendaWin = scored.receipt
         if (side === 'runner') this.heist?.winningBreach(this)
         this.finish(side, 'points')
       }
@@ -1631,7 +1631,16 @@ export class Match implements Game {
         L.amount('points', L.points(points)), ...(score ? this.attribution(p) : [])),
     )
     this.scoredCounters(p, entry)
-    this.check({ side, id: p.id, from: source, previous })
+    // Nested accesses have their own context. Only a steal of this exact
+    // set-aside card counts towards the current play of the event.
+    const receipt: NonNullable<View['agendaWin']> = { source: p.id, from: source, previous }
+    const dive = this.accessing?.deepDive
+    if (!score && this.reveal === p && dive) {
+      const key = 'diveSteals:' + dive.uid
+      receipt.deepDive = this.flags[key] ? 2 : 1
+      this.flags[key] = receipt.deepDive
+    }
+    this.check({ side, receipt })
     if (score) this.heist?.checkAudit(this)
     if (!score && this.heist?.effects)
       return yield* Match.agendaResolution.resolve({ g: this, p, claiming: 'heist' }, this.heist.effects.collected(this, true))
@@ -2817,7 +2826,7 @@ export class Match implements Game {
       if (standalone) g.run = standalone.previousRun
       if (attacked) return yield* finishRun({ g, previousRun: attacked.previousRun })
     }, child => child.breach);
-  *access(p: Piece, scope?: BreachStep | { protectAgenda: Piece }): Flow {
+  *access(p: Piece, scope?: BreachStep | AccessScope): Flow {
     const step = scope && 'breach' in scope ? scope : undefined
     let protectedRun: Run | undefined
     if (scope && 'protectAgenda' in scope && p.card.type === 'agenda' && this.run) {
@@ -2833,7 +2842,7 @@ export class Match implements Game {
     const data = { g: this, p, access, source, step, run: this.run, zone: p.zone, previous: this.accessing, protectedRun }
     if (p.zone === 'discard' && this.run?.flags['breaching:archives'])
       return yield* Match.accessCardResolution.resolve({ ...data, event: 'beforeArchivesAccess' }, this.emit('beforeArchivesAccess', p))
-    return yield* this.revealAccess(data)
+    return yield* this.revealAccess(data, scope && 'deepDive' in scope ? scope.deepDive : undefined)
   }
   // Keep access history for both individually resolved and batched cards.
   // An access replaced by hosting the candidate never reaches this point.
@@ -2868,11 +2877,12 @@ export class Match implements Game {
     }
   }, (child, state) =>
     state.event === 'free-steal' ? child.agenda : child.event === state.event)
-  private *revealAccess({ run, zone, access, ...data }: RevealAccess): Flow {
+  private *revealAccess({ run, zone, access, ...data }: RevealAccess, deepDive?: Piece): Flow {
     const { p, step } = data
     this.noteAccess(p, step?.breach.site.id)
     const audience = accessAudience(p)
     this.accessing = { piece: p, access, audience }
+    if (deepDive) this.accessing.deepDive = deepDive
     // A breach owns its ordinary accesses, even inside a run event.
     const via = step ? [] : this.attribution(p)
     this.transcript.append(L.run(L.text('Access {card}', { card: L.card(p) }), ...via), audience,

@@ -46,6 +46,8 @@ function animationHelp(goal: AnimationAchievement) {
   if (goal.design === 'Blast radius')
     return 'In new matches, players and spectators see the flyby when the Runner can pay. The blast only appears if {card} does damage.'
   const { type } = cards[goal.card]
+  if (goal.card === 'deep_dive') return 'Players and spectators see this when you play {card} or win with it in new matches.'
+  if (type === 'agenda') return 'Players and spectators see this when you score {card} in new matches.'
   if (type === 'asset') return 'Players and spectators see this when you rez {card} in new matches.'
   if (type === 'hardware') return 'Players and spectators see this when you install {card} faceup in new matches.'
   return 'Players and spectators see this when you play {card} in new matches.'

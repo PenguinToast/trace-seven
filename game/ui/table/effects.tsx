@@ -4,7 +4,7 @@ import { finaleFor, finaleMs } from './boundaryPolicy.ts'
 import { VictoryStage, type VictoryView } from './VictoryStage.tsx'
 
 export function VictoryPulse({ view, choices, timeline }: VictoryView & { timeline: string }) {
-  const finale = finaleFor(view)
+  const finale = finaleFor(view, choices)
   const pulse = useRef<HTMLDivElement>(null)
   const previous = useRef(view.winner)
   const [burst, setBurst] = useState(0)

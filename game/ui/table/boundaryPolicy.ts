@@ -1,6 +1,7 @@
 import { ended } from '../../heist/model.ts'
 import type { WinCondition } from '../../outcomes.ts'
-import { retiredChapter, type Brief } from '../../protocol.ts'
+import type { View } from '../../types.ts'
+import { retiredChapter, type Brief, type TableAnimations } from '../../protocol.ts'
 
 export type BoundaryStyle = 'handshake' | 'crosscut'
 export type Moment = 'opening' | 'result'
@@ -8,13 +9,15 @@ export type Moment = 'opening' | 'result'
 const finales = {
   superdeep_borehole: 'corp', jeitinho: 'runner', flatline: 'corp', exhaustion: 'runner',
 } as const satisfies Partial<Record<WinCondition, NonNullable<Brief['winner']>>>
-export type Finale = keyof typeof finales
+export type Finale = keyof typeof finales | 'deep_dive'
 export const finaleMs = (id: Finale) => id === 'jeitinho' ? 2100 : 1760
 
 // Titles and the cards on the board aren't evidence of how a game ended.
-export function finaleFor({ winner, winCondition }: Pick<Brief, 'winner' | 'winCondition'>): Finale | undefined {
+export function finaleFor({ winner, winCondition, agendaWin }: Pick<View, 'winner' | 'winCondition' | 'agendaWin'>, choices?: TableAnimations): Finale | undefined {
+  if (winner === 'runner' && winCondition === 'points' && agendaWin?.deepDive && choices?.runner?.deep_dive === 'Undertow')
+    return 'deep_dive'
   if (!winner || !winCondition || !Object.hasOwn(finales, winCondition)) return
-  const id = winCondition as Finale
+  const id = winCondition as keyof typeof finales
   if (finales[id] === winner) return id
 }
 
