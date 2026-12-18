@@ -15,7 +15,7 @@ import { accountSchema, adminSchema, attemptSchema, emailSchema, joinPushSchema,
 import { authClusterSchema } from './authClusterSchema.ts'
 import { clusterChannel } from './clusterEvents.ts'
 import { accountOrigin, clientNetwork, publicOrigin } from './network.ts'
-import { budget, expireSocket, extendSocket, send, socketActive } from './transport.ts'
+import { budget, expireSocket, extendSocket, send, sessionUnexpired, socketActive } from './transport.ts'
 import { takeAttempt } from './limits.ts'
 import { authorizedReaders, type SocketIdentity } from './session.ts'
 import { authorizeReceipt } from './receipts.ts'
@@ -234,13 +234,15 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
     const readers = await checkSockets(candidates, client)
     return readers.active()
   }
-  async function authorizeWrite(ws: WebSocket, client: pg.Client, id: string) {
+  async function authorizeWrite(ws: WebSocket, client: pg.Client, id: string, finishStart = false) {
     const p = sockets.get(ws)
     if (!p || !socketActive(ws)) return
     const [, authorized] = await pipeline(client, lockOwner(client, p.owner, true),
       () => traceStep('db.receipt', () => authorizeReceipt(client, p, id)))
     if (!authorized) ws.close(4001, 'Session changed')
-    else if (socketActive(ws)) return authorized
+    // The frame arrived on an active socket. A close while waiting for
+    // the account lock need not cancel a deduplicated start.
+    else if (finishStart ? sessionUnexpired(ws) : socketActive(ws)) return authorized
   }
   async function active(session?: string, full = true) {
     if (!session) return

@@ -30,6 +30,86 @@ async function startTable(corp: Peer, runner: Peer) {
   return corp.send('inspect', { room })
 }
 
+const deal = { side: 'corp', level: 1, deck: decks['starter-corp'], enemy: decks['starter-runner'] }
+
+test('disconnect during start authorization still commits once ahead of a retry on another replica', { timeout: 30000 }, async t => {
+  const { db, left, right } = await accountNodes(t, { AI_DELAY: '60000' })
+  const pilot = await left.peer('pilot')
+  const { connectionId } = JSON.parse(String((await once(pilot.ws, 'message'))[0]))
+  const retry = await right.signed('pilot', pilot.cookie)
+  const body = { ...deal, connectionId }
+  const id = 'start-in-flight'
+  // Reproduce a socket closing after authorization has begun but before
+  // the writer gets back the session and receipt lookup.
+  await db.query('BEGIN')
+  let replay: Promise<string>
+  try {
+    await db.query('LOCK TABLE receipts IN ACCESS EXCLUSIVE MODE')
+    pilot.ws.send(JSON.stringify({ op: 'solo', ...body, id }))
+    const first = await blockedWriter(db, 'relation')
+    const closed = once(pilot.ws, 'close')
+    pilot.ws.close()
+    await closed
+    replay = retry.send('solo', body, id)
+    await blockedWriter(db, 'advisory', first)
+  } finally {
+    await db.query('ROLLBACK')
+  }
+  const match = await replay
+  assert.deepEqual((await db.query('SELECT id FROM matches')).rows, [{ id: match }])
+  assert.equal((await db.query('SELECT 1 FROM game_start_guards')).rowCount, 1)
+  assert.equal((await session(match).watch(retry)).brief.id, match)
+})
+
+test('only the original login can recover an undelivered start, and eviction cannot deal a second board', async t => {
+  const { db, left, right } = await accountNodes(t, { AI_DELAY: '60000' })
+  const pilot = await left.peer('pilot')
+  const { connectionId } = JSON.parse(String((await once(pilot.ws, 'message'))[0]))
+  const body = { ...deal, connectionId }
+  const id = 'new-deal'
+  pilot.ws.close()
+  const other = await right.peer('other')
+  await assert.rejects(other.send('solo', body, id), /confirm the previous request/)
+  const newLogin = await right.peer('pilot')
+  await assert.rejects(newLogin.send('solo', body, id), /confirm the previous request/)
+  const a = await left.signed('pilot', pilot.cookie)
+  const b = await right.signed('pilot', pilot.cookie)
+  await assert.rejects(a.send('solo', { ...body, connectionId: randomUUID() }, id), /confirm the previous request/)
+  const [one, two] = await Promise.all([a.send('solo', body, id), b.send('solo', body, id)])
+  assert.equal(one, two)
+  await assert.rejects(b.send('solo', { ...body, side: 'runner' }, id), /Request ID already used/)
+  assert.equal((await db.query('DELETE FROM receipts WHERE id=$1', [id])).rowCount, 1)
+  await assert.rejects(a.send('solo', body, id), /confirm the previous request/)
+  assert.deepEqual((await db.query('SELECT id FROM matches')).rows, [{ id: one }])
+  // A failed validation must also roll back the guard.
+  await assert.rejects(a.send('solo', { ...body, side: 'invalid' }, 'bad'))
+  assert.equal((await db.query('SELECT 1 FROM game_start_guards')).rowCount, 1)
+})
+
+test('a lost guest puzzle start reuses its attempt and quota, but reconnect cannot cast a multiplayer vote', async t => {
+  const { db, a, left, right } = await accountNodes(t)
+  const cookie = (await a('account')).guestCookie
+  const guest = await left.browserGuest(cookie)
+  const { connectionId } = JSON.parse(String((await once(guest.ws, 'message'))[0]))
+  const request = { connectionId, puzzle: 'third-from-the-top' }
+  const retry = await right.browserGuest(cookie)
+  const puzzle = await retry.send('solo', request, 'puzzle')
+  assert.equal(await guest.send('solo', request, 'puzzle'), puzzle)
+  assert.equal(await retry.send('solo', request, 'reopen'), puzzle)
+  assert.deepEqual((await db.query("SELECT attempts FROM account_attempts WHERE pool='guest'")).rows, [{ attempts: 1 }])
+
+  const host = await left.peer('host')
+  const hello = JSON.parse(String((await once(host.ws, 'message'))[0]))
+  const rival = await right.peer('rival')
+  const { match } = await startTable(host, rival)
+  const game = session(match)
+  await game.move(host, 'concede')
+  const vote = { ...game.stamp(await game.watch(host)), connectionId: hello.connectionId }
+  const rejoined = await right.signed('host', host.cookie)
+  await assert.rejects(rejoined.send('rematch', vote, 'vote'), /confirm the previous request/)
+  assert.deepEqual(JSON.parse((await db.query('SELECT data FROM matches WHERE id=$1', [match])).rows[0].data).votes, [])
+})
+
 test('an accepted move survives disconnect and an early retry on another pod advances the board once', { timeout: 30000 }, async t => {
   const { db, left, right } = await accountNodes(t)
   const pilot = await left.peer('pilot')

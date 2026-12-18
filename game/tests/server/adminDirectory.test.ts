@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 import { adminPageSize, type AdminPage, type AdminRequest } from '../../admin.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { localServer, session } from './testServer.ts'
@@ -16,6 +17,32 @@ async function directory(t: TestContext) {
     admin.send('adminDirectory', { section, query: '', page: 0, ...fields })
   return { admin, corp, db, match, browse }
 }
+
+test('a stalled admin directory leaves other players free to move', { timeout: 15000 }, async t => {
+  const { corp, db, match, browse } = await directory(t)
+  // Block only the report view. A lock on matches would block the move
+  // itself, even when the directory uses a separate queue and connection.
+  await db.query('BEGIN; LOCK TABLE bug_reports IN ACCESS EXCLUSIVE MODE')
+  const reports = browse('reports')
+  try {
+    const deadline = Date.now() + 4000
+    while (!(await db.query(`SELECT 1 FROM pg_locks WHERE relation='bug_reports'::regclass
+      AND NOT granted AND pg_backend_pid() = ANY(pg_blocking_pids(pid))`)).rowCount) {
+      assert.ok(Date.now() < deadline, 'Directory did not reach the reports')
+      await delay(10)
+    }
+    const revision = await Promise.race([
+      session(match).move(corp, 'keep'),
+      delay(3000, undefined, { ref: false }),
+    ])
+    assert.equal(revision, 1, 'Directory blocked the gameplay queue')
+  } finally {
+    await db.query('ROLLBACK')
+  }
+  assert.deepEqual((await reports).reports, [])
+  await db.query('DELETE FROM admin_accounts')
+  await assert.rejects(browse('live'), /Admin access required/)
+})
 
 test('admin history uses stable account links and keeps expired results separate from retained recordings', async t => {
   const { db, match, browse } = await directory(t)

@@ -1202,5 +1202,12 @@
       "On your phone, turn on Settings → Opponent alerts to get a notification when someone joins your multiplayer room. Tap it to return, even if Trace Seven is closed.",
       "In the multiplayer lobby, Mobile marks an offline host with phone alerts on. Their open seat stays listed for up to 12 hours after their last activity."
     ]
+  },
+  {
+    "id": "interrupted-game-starts",
+    "title": "Interrupted game starts",
+    "changes": [
+      "If you disconnect while starting a solo game or creating a multiplayer room, the game now retries when you reconnect without creating a duplicate."
+    ]
   }
 ]

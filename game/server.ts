@@ -1,5 +1,4 @@
 import type { IncomingMessage } from 'node:http'
-import { randomUUID } from 'node:crypto'
 import { DatabaseError } from 'pg'
 import { lostSession } from './server/primary.ts'
 import { annotateCommand, annotateStep, traceException, traceMatch, traceOwner, traceRequest, traceStep, traceSync } from './server/tracing.ts'
@@ -40,7 +39,7 @@ import { chatLines, postLobbyChat, readLobbyChat } from './server/chat.ts'
 import { matchStore } from './server/matchStore.ts'
 import { compressReplay } from './server/history.ts'
 import { linkChanged } from './server/replayLinks.ts'
-import { writeReceipt, sweepTransient } from './server/receipts.ts'
+import { claimStart, newConnectionId, retryConnectionId, writeReceipt, sweepTransient } from './server/receipts.ts'
 import { pipeline } from './server/pipeline.ts'
 import { sweepReplays } from './server/replayRetention.ts'
 import { sweepWaitingRooms } from './server/rooms.ts'
@@ -50,7 +49,7 @@ import { commandPolicy, handleCommand, type PlayerConnection } from './server/co
 import type { ChatEvent, SpectatorRoom } from './protocol.ts'
 import { opponentDelay } from './server/opponentDelay.ts'
 import { allowsRoomViewing, isSolo, isViewer, publicFullViewing, seat, seatOwners, roomInfo, roomViewing, type RoomPresence, type RoomProfile, type Match, type Head } from './server/model.ts'
-import { check, identifier, Invalid, isRecord, report, type Rejection } from './server/validation.ts'
+import { check, identifier, Invalid, isRecord, missingReceipt, report, type Rejection } from './server/validation.ts'
 
 if (!process.versions.bun) throw Error('The game server requires Bun. Start it with ./play or npm start.')
 const port = Number(process.env.PORT || 4310)
@@ -311,7 +310,6 @@ const commands = {
   postLobbyChat: postLobbyChat.bind(null, db),
   pushPublicKey: webPush.publicKey,
   roomPresence,
-  present: (owners: string[]) => cluster.present(owners),
   spectatorNames: (id: string) => cluster.audience.names(id),
 }
 
@@ -356,8 +354,6 @@ async function archiveMessage(ws: WebSocket, op: ArchiveOperation, id: string, w
   }
 }
 
-const missingReceipt = 'Could not confirm the previous request. Check the table before trying again.'
-
 async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unknown) {
   const started = performance.now()
   let operation: MeasuredCommand = 'invalid'
@@ -394,7 +390,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
         await cluster.leave(ws)
         return
       }
-      const connectionId = randomUUID()
+      const connectionId = newConnectionId(player)
       connections.set(ws, { connectionId, owner: player.owner, user: player.user, speed: playSpeed(p.playSpeed), speedSetAt: performance.now() })
       const role = player.user && await isAdmin(db, player.owner) ? 'admin' : 'player'
       traceSync('ws.reply', () => send(ws, { hello: version, release, heistEdition, connectionId, role, livePointers: true }))
@@ -446,6 +442,11 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
     // A reconnect can repeat the same wire request on a different worker
     // before the first transaction commits. Wait for its receipt under lock.
     const hash = digest(raw)
+    const start = command.op === 'solo' || command.op === 'room' || command.op === 'rematch'
+    const identity = auth.socket(ws)
+    // A rematch might be a multiplayer vote. Keep the live socket
+    // requirement for votes until dispatch identifies a solo deal.
+    let finishStart = start && command.op !== 'rematch'
     const result = await store.write(async previous => {
       if (command.admin) check(await adminAccess(ws, connection), 'Admin access required.')
       if (previous) {
@@ -474,22 +475,24 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
         return { response }
       }
       // A missing receipt can mean the original never arrived, rolled back,
-      // or committed long enough ago to be pruned. Only retry operations
-      // whose locked board checks prevent repeating a committed effect.
+      // or committed long enough ago to be pruned. Only retry writes with
+      // an independent start guard or a locked board transition.
       const recovering = p.connectionId !== undefined && p.connectionId !== connection.connectionId
       if (recovering) {
-        check(typeof p.connectionId === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(p.connectionId) &&
-          (command.op === 'move' || command.op === 'rewind' || command.op === 'answer' || command.op === 'abandonHeist'),
+        check(identity && retryConnectionId(p.connectionId, identity, start) &&
+          (start || command.op === 'move' || command.op === 'rewind' || command.op === 'answer' || command.op === 'abandonHeist'),
           missingReceipt, 'missing_receipt')
         annotateCommand({ reconnect: 'retry' })
       }
-      check(socketActive(ws), 'Seat disconnected', 'session')
+      check(start ? sessionUnexpired(ws) : socketActive(ws), 'Seat disconnected', 'session')
       check(!publicOrigin || !command.lobby || refreshes(o), 'Too many table changes. Please wait.', 'rate_limit')
-      const reply = await traceStep('ws.dispatch', () => handleCommand(commands, command.op, p, connection, auth.socket(ws)?.session))
+      if (start) check(await claimStart(db, o, id), missingReceipt, 'missing_receipt')
+      const reply = await traceStep('ws.dispatch', () => handleCommand(commands, command.op, p, connection, identity?.session))
+      if (command.op === 'rematch') finishStart = !!reply.match && isSolo(reply.match)
       // Some moves (e.g. off-turn toggles) leave the same revision eligible
       // for a second application. Roll those back before recording a receipt.
       // Abandonment between raids is guarded by a permanent flag instead.
-      if (recovering) check(reply.match && (command.op === 'abandonHeist' ? reply.match.heistAbandoned :
+      if (recovering && !start) check(reply.match && (command.op === 'abandonHeist' ? reply.match.heistAbandoned :
         typeof p.revision === 'number' && reply.match.revision > p.revision), missingReceipt, 'missing_receipt')
       // Only new solo boards consume a guest slot. Retries have already
       // returned their receipt and reopening a puzzle returns only its ID.
@@ -510,10 +513,10 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
         () => cluster.changed(db, reply))
       return { reply, response }
     }, {
-      authorize: () => traceStep('ws.authorize', () => auth.authorizeWrite(ws, db, id)),
+      authorize: () => traceStep('ws.authorize', () => auth.authorizeWrite(ws, db, id, start)),
       // The account lock orders revocations. After dispatch a disconnect
       // can lose the reply, but the player can retry using the receipt.
-      canCommit: () => command.op === 'move' || command.op === 'abandonHeist' ? sessionUnexpired(ws) : socketActive(ws),
+      canCommit: () => finishStart || command.op === 'move' || command.op === 'abandonHeist' ? sessionUnexpired(ws) : socketActive(ws),
     })
     const { reply, response } = result
     if (reply && command.op === 'reportBug') reportMail?.wake()

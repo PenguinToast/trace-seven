@@ -2,6 +2,7 @@ import type { Client } from 'pg'
 import { adminKinds, adminPageSize, adminSorts, type AdminGame, type AdminPage, type AdminReport, type AdminRequest, type AdminUser } from '../admin.ts'
 import { guestExpired, matchQueryLimit, openExpired, recentActivityWindow, replayExpired } from '../protocol.ts'
 import { digest } from './accounts/credentials.ts'
+import { clusterChannel, presentOwners } from './clusterEvents.ts'
 import { isSolo, type Match } from './model.ts'
 import { check, identifier, plain, type Fields } from './validation.ts'
 
@@ -18,7 +19,6 @@ const orderBy = {
 } as const
 type Order = typeof orderBy[keyof typeof orderBy]
 type Filter = { page: number; query: string; asOf: number; now: number; order: Order; kind: string }
-type Present = (owners: string[]) => Promise<Set<string>>
 type Range = { page: number; total: number }
 
 // Count and page the same narrow set of keys. The requested page can be
@@ -107,9 +107,9 @@ async function reports(db: Client, { query, page, asOf, now, order, kind }: Filt
   return { ...range(rows), reports }
 }
 
-type GameRow = Range & Account & { data: string | null; corp: string | null; runner: string | null }
+type GameRow = Range & Account & { schema: string; data: string | null; corp: string | null; runner: string | null }
 
-async function games(db: Client, present: Present, { query, page, asOf, now, order, kind, outcome, recent, user }:
+async function games(db: Client, { query, page, asOf, now, order, kind, outcome, recent, user }:
   Filter & Pick<AdminRequest, 'outcome' | 'recent' | 'user'>) {
   // Parse each candidate's metadata once in PostgreSQL. Browse retained
   // recordings globally, keeping expired results in individual histories.
@@ -138,7 +138,7 @@ async function games(db: Client, present: Present, { query, page, asOf, now, ord
         AND ($2 IS NOT NULL OR g.winner IS NULL OR
           (g."replayExpired" IS NOT TRUE AND (g."replayExpiresAt" IS NULL OR g."replayExpiresAt">$6)))
     ) ${pagination(order)}
-    SELECT b.page, b.total, b.available AS games, player.*, m.data, c.owner AS corp, r.owner AS runner
+    SELECT current_schema() AS schema, b.page, b.total, b.available AS games, player.*, m.data, c.owner AS corp, r.owner AS runner
     FROM bounds b LEFT JOIN player ON true LEFT JOIN chosen p ON true LEFT JOIN matches m ON m.id=p.id
     LEFT JOIN accounts c ON c.owner=m.c LEFT JOIN accounts r ON r.owner=m.r
     ORDER BY ${order}`, [page, user, outcome, query, asOf, now, kind, recent ? now - recentActivityWindow : null])
@@ -162,14 +162,14 @@ async function games(db: Client, present: Present, { query, page, asOf, now, ord
     if (!winner && owners.length) seats.set(game, owners)
   }
   if (seats.size) {
-    const online = await present([...new Set([...seats.values()].flat())])
+    const online = await presentOwners(db, clusterChannel(rows[0].schema, 'game'), [...seats.values()].flat())
     for (const [game, owners] of seats) game.online = owners.filter(owner => online.has(owner)).length
   }
   return { ...range(rows), account: user ? account(rows[0]) : undefined, games }
 }
 
 // Commands check current membership inside the same transaction.
-export async function adminDirectory(db: Client, fields: Fields, present: Present): Promise<AdminPage> {
+export async function adminDirectory(db: Client, fields: Fields): Promise<AdminPage> {
   const { section, query, page, closed, user, asOf, sort, kind = '', outcome, recent } = fields
   check(section === 'reports' || section === 'users' || section === 'replays' || section === 'live')
   const sorts = adminSorts[section]
@@ -189,7 +189,7 @@ export async function adminDirectory(db: Client, fields: Fields, present: Presen
   const empty = { asOf: filter.asOf, users: [], games: [], reports: [] }
   if (section === 'reports') return { ...empty, ...await reports(db, filter, !!closed) }
   if (section === 'users') return { ...empty, ...await users(db, filter) }
-  return { ...empty, ...await games(db, present, { ...filter, user, recent, outcome: section === 'live' ? 'live' : outcome }) }
+  return { ...empty, ...await games(db, { ...filter, user, recent, outcome: section === 'live' ? 'live' : outcome }) }
 }
 
 export async function closeReport(db: Client, fields: Fields) {

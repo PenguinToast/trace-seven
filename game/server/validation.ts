@@ -21,6 +21,7 @@ export class Invalid extends Error {
   }
 }
 export const roomUnavailable = 'Table unavailable. The room may have closed or the match may have started.'
+export const missingReceipt = 'Could not confirm the previous request. Check the table before trying again.'
 export function report(error: unknown) {
   // PostgreSQL error details can contain complete rows, including private hands.
   if (error instanceof DatabaseError) console.error('PostgreSQL error', error.code, error.constraint || '')

@@ -3,7 +3,7 @@ import type pg from 'pg'
 import { checkRuntimeRole } from './runtimeRole.ts'
 import {
   accountSchema, adminSchema, attemptSchema, bugReportMailSchema, bugReportSchema, emailSchema, joinPushSchema, legacyBundleSchema, lobbyChatSchema, originalGameSchema,
-  playerCardSchema, puzzleAuthorSchema, puzzleCatalogSchema, puzzleSocialSchema, puzzleStatsSchema, releaseChangesSchema, releaseHistorySchema, releaseSchema, replaySharingSchema, reportPathSchema, roomDefaultsSchema, sessionSignInSchema, storageUpgradeSchema, timingDefaultsSchema,
+  playerCardSchema, puzzleAuthorSchema, puzzleCatalogSchema, puzzleSocialSchema, puzzleStatsSchema, releaseChangesSchema, releaseHistorySchema, releaseSchema, replaySharingSchema, reportPathSchema, roomDefaultsSchema, sessionSignInSchema, startGuardSchema, storageUpgradeSchema, timingDefaultsSchema,
 } from './schema.ts'
 import { authClusterSchema } from './authClusterSchema.ts'
 
@@ -42,6 +42,7 @@ const migrations: Migration[] = [
   { sql: playerCardSchema, minimumRuntime: 1, online: true },
   { sql: roomDefaultsSchema, minimumRuntime: 1, online: true },
   { sql: joinPushSchema, minimumRuntime: 1, online: true },
+  { sql: startGuardSchema, minimumRuntime: 1, online: true },
 ]
 const checksums = migrations.map(migration => createHash('sha256').update(migration.sql).digest('hex'))
 const tables = ['puzzle_drafts', 'rooms', 'matches', 'steps', 'decisions', 'receipts', 'accounts', 'sessions', 'account_attempts', 'email_verifications', 'join_push_devices', 'join_push_deliveries']
@@ -111,6 +112,9 @@ async function runtimeGrants(db: pg.Client, role: string) {
        AND has_table_privilege($1::name, 'lobby_messages', 'SELECT')
        AND has_table_privilege($1::name, 'lobby_messages', 'INSERT')
        AND has_table_privilege($1::name, 'lobby_messages', 'DELETE')
+       AND has_table_privilege($1::name, 'game_start_guards', 'SELECT')
+       AND has_table_privilege($1::name, 'game_start_guards', 'INSERT')
+       AND has_table_privilege($1::name, 'game_start_guards', 'DELETE')
        AND NOT EXISTS (
          SELECT 1 FROM unnest($2::text[]) t CROSS JOIN unnest($3::text[]) p
           WHERE NOT coalesce(has_table_privilege($1::name, to_regclass(t), p), false)
@@ -176,7 +180,7 @@ export async function initializeDatabase(db: pg.Client, runtimeRole: string, { d
       await db.query(`GRANT SELECT, INSERT, UPDATE(privacy,revision,link_key) ON player_cards TO ${role}`)
       await db.query(`GRANT SELECT, INSERT, UPDATE(solved,rewinds,restarts) ON puzzle_stats TO ${role}`)
       await db.query(`GRANT EXECUTE ON FUNCTION puzzle_contribution(matches), record_puzzle_stats() TO ${role}`)
-      await db.query(`GRANT SELECT, INSERT, DELETE ON lobby_messages, puzzle_snapshots, puzzle_comments TO ${role}`)
+      await db.query(`GRANT SELECT, INSERT, DELETE ON lobby_messages, puzzle_snapshots, puzzle_comments, game_start_guards TO ${role}`)
       await db.query(`GRANT ${permissions.join(', ')} ON ${tables.join(', ')} TO ${role}`)
       if (!await runtimeGrants(db, runtimeRole)) throw Error('Could not prepare Netrunner runtime grants.')
     }

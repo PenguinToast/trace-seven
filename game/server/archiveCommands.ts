@@ -2,6 +2,7 @@ import type { Client } from 'pg'
 import { compactTape } from '../engine/recordedMessages.ts'
 import { compactReplayVersion, playbackVersion, replayExpired, type CompactTape, type PlaybackTape, type Tape } from '../protocol.ts'
 import type { Side } from '../types.ts'
+import { adminDirectory } from './adminDirectory.ts'
 import { adminReplay } from './adminPlayback.ts'
 import type { Operation, PlayerConnection } from './commands.ts'
 import type { LegacyBookmark } from './history.ts'
@@ -22,7 +23,8 @@ export const archiveOperations = {
   playerCard: { cost: 5, permission: 'account' }, previewPlayerCard: { cost: 5, permission: 'account' },
   visitPlayerCard: { cost: 10, permission: 'guest' },
   log: { ...recording, cost: 1 }, history: recording, matchTotals: recording, replay: recording, linkedReplay: recording,
-  spectatorLog: { cost: 20, permission: 'account' }, adminLog: admin, adminReplay: admin,
+  spectatorLog: { cost: 20, permission: 'account' },
+  adminDirectory: { ...admin, cost: 5 }, adminLog: admin, adminReplay: admin,
 } as const
 export type ArchiveOperation = keyof typeof archiveOperations
 export function isArchiveOperation(op: unknown): op is ArchiveOperation {
@@ -93,6 +95,7 @@ export async function handleArchiveCommand(
     check(connection.user || op === 'visitPlayerCard', 'Sign in to use this feature.')
     return { value: await playerCard(db, store.archive, op, connection.owner, p) }
   }
+  if (op === 'adminDirectory') return { value: await adminDirectory(db, p) }
   if (op === 'adminReplay') {
     const bookmark = legacyBookmark(p)
     const tape = p.formatVersion === playbackVersion ? await adminReplay(db, p, true, bookmark) : await adminReplay(db, p)

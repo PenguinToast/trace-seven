@@ -90,6 +90,7 @@ test('rejected write counts keep a fixed label set without a trace exporter', as
   await new Promise<void>(done => setImmediate(done))
   telemetry.command(commandPolicy('move', true), 'rejected', 1, 'stale_board')
   telemetry.command(commandPolicy('solo', true), 'rejected', 1, 'open_limit')
+  telemetry.command(commandPolicy('solo', true), 'rejected', 1, 'session')
   telemetry.command(commandPolicy('abandonHeist', true), 'rejected', 1, 'heist_changed')
   telemetry.command(commandPolicy('postPuzzleComment', false), 'rejected', 1)
   telemetry.command(commandPolicy('move', true), 'ok', 1)
@@ -104,7 +105,7 @@ test('rejected write counts keep a fixed label set without a trace exporter', as
   const final = counts(metrics.at(-1)!)
   assert.deepEqual(counts(metrics[0]), final.map(row => row.replace(/\d+$/, '0')))
   assert.deepEqual(final.filter(row => !row.endsWith('/0')), [
-    'abandonHeist/heist_changed/1', 'move/stale_board/1', 'other/other/1', 'solo/open_limit/1',
+    'abandonHeist/heist_changed/1', 'move/stale_board/1', 'other/other/1', 'solo/open_limit/1', 'solo/session/1',
   ])
 })
 

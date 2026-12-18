@@ -37,7 +37,7 @@ Compare **Operation p95 · 5m · 20+ samples** with **Samples by operation · 5m
 
 The chart shows p95 only for operations with at least 20 observations in five minutes. **Operations over the selected range** applies the same minimum to the whole selection. For quieter operations, use **Samples**, **Mean** and the counts strictly above **250 ms** and **500 ms**. The slower calls appear in both counts. Widen the range to compare more observations. A missing percentile for a row with traffic is expected.
 
-The per-operation histogram has extra boundaries at 25, 75, 150, 200, 350 and 400 ms. A 379 ms request falls in the 350–400 ms bucket. Prometheus interpolates within that bucket, so even a well-sampled percentile is an estimate. Windows spanning releases use only boundaries shared by the contributing series. The highest finite boundary is 5 seconds per operation and 15 seconds for the service histogram.
+The per-operation histogram has extra boundaries at 25, 75, 150, 200 and 350 ms. A 379 ms request falls in the 350–500 ms bucket. Prometheus interpolates within that bucket, so even a well-sampled percentile is an estimate. Windows spanning releases use only boundaries shared by the contributing series. The highest finite boundary is 5 seconds per operation and 15 seconds for the service histogram.
 
 ### History and log reconstruction
 
@@ -81,9 +81,9 @@ On a seat's `replay` command, `scorecard=1` means the browser requested stats wi
 
 To investigate stalls on the main thread, inspect `game.recover` inside `game.restore`, then `game.encode`, `game.apply` and `ws.reply`. Synchronous spans report `thread_cpu_us` when the runtime supports it. Compare it with elapsed time and the separate database spans. The archive's `ws.encode` runs on the selected executor. Its CPU time is already included in the worker total.
 
-The `matchTotals` operation adds 18 histogram samples per replica. Splitting the wait histogram and adding archive backlog, busy time and errors adds 18 Prometheus samples per replica. These reuse the collector's existing `work` label.
+Each operation, including `matchTotals`, adds 17 histogram samples per replica. Splitting the wait histogram and adding archive backlog, busy time and errors adds 18 Prometheus samples per replica. These reuse the collector's existing `work` label.
 
-- Each replica serializes gameplay, bots, cluster updates, presence and maintenance on one connection. It uses one additional read-only PostgreSQL connection for logs, rewind pickers and replays, including linked, spectator and admin views. Both queues use the same permission checks. The inline reader yields between slices of reconstruction. A later frame from the same socket waits for its predecessor before entering either queue. At most 64 of the 128 outstanding frames can be archive reads or frames queued behind them.
+- Each replica serializes gameplay, bots, cluster updates, presence and maintenance on one connection. It uses one additional read-only PostgreSQL connection for logs, rewind pickers, replays and the admin directory. Directory reads check admin membership and presence on the read connection. They can delay other archive reads. The inline reader yields between slices of reconstruction. A later frame from the same socket waits for its predecessor before entering either queue. At most 64 of the 128 outstanding frames can be archive reads or frames queued behind them.
 - The rate of `trace7_queue_busy_seconds_total` includes in-flight work and database waits. Exclude `work="archive"` when totaling game occupancy. The archive queue can independently reach 100%. A bot's pacing timer runs outside the queue. `trace7_queue_waiting` and `trace7_websocket_queue_wait_seconds` split by `work="game"` or `"archive"` and include waiting for socket order. Service health pools both. Commands shows them separately and labels older data as shared. Sampled waiting counts can miss short bursts.
 - `trace7_queue_errors_total` counts exceptions reaching the shared error handler. Commands and bot moves that handle their own failures appear in command outcomes and AI pauses instead.
 
@@ -137,7 +137,7 @@ sum(increase(trace7_postgres_commit_duration_seconds_count{job="trace7-game",clu
   - ignoring (le) increase(trace7_postgres_commit_duration_seconds_bucket{job="trace7-game",cluster="trace7-production",le="0.1"}[1h] anchored))
 ```
 
-With tracing enabled, a game commit taking at least 100 ms selects its enclosing request or background job for export. Search Tempo for `{ resource.service.name = "trace7" && span.slow_commit = 1 }` and inspect the `db.commit` child. Its duration includes the network round trip and time waiting for the game runtime to resume. The game starts one independent, time-limited read of the writer's `pg_stat_activity` entry after 100 ms and never waits for monitoring to finish. Only one probe can run at a time per writer.
+With tracing enabled, a game commit taking at least 100 ms selects its enclosing request or background job for export. Search Tempo for `{ resource.service.name = "trace7" && span.slow_commit = 1 }` and inspect the `db.commit` child. Its duration includes the network round trip and time waiting for the game runtime to resume. Each traced writer keeps one independent read-only connection for the observer. At startup it prepares a query on `pg_stat_get_activity` for that writer alone. This avoids opening a backend and reading system catalogs during a storage stall. After 100 ms the game requests one time-limited sample without waiting for it to finish. The pool replaces a lost observer on demand. A slow commit with an unavailable observer cannot establish a specific database wait.
 
 | `commit_probe` | Interpretation |
 | --- | --- |
@@ -147,7 +147,11 @@ With tracing enabled, a game commit taking at least 100 ms selects its enclosing
 | `late`, `pending` | The write returned before the timer ran or before the observer finished, respectively. |
 | `busy`, `unavailable` | Another probe was in flight or the observation failed, respectively. |
 
-`probe_lag_us` measures how late the game ran the timer. `probe_elapsed_us` includes connecting to PostgreSQL and reading the sample. The trace excludes SQL, backend IDs and observer errors. Check `write_result` separately for the transaction outcome.
+`probe_lag_us` measures how late the game ran the timer. `probe_elapsed_us` covers the sample query and any observer reconnection. The trace excludes SQL, backend IDs and observer errors. Check `write_result` separately for the transaction outcome.
+
+When the probe times out, match the timestamp and statement in the PostgreSQL log to the writer or observer before counting a failed write. Compare the interval with checkpoint start and end times, storage latency and other requests on the same replica. A game thread that accepts new requests while a commit waits was still scheduling work.
+
+In an isolated PostgreSQL 16 test, delaying the WAL flush alone left both observers responsive. Delaying a catalog read on the same volume as well reproduced the old observer timeout. The prepared observer sampled `IO/WALSync` in 2 ms. This explains how a shared storage stall can hide its own wait event. It cannot identify a past wait that was never sampled.
 
 ### Reproducing a failure
 
@@ -232,7 +236,7 @@ The game starts a best-effort OTLP export before opening the listener, then expo
 
 Histogram queries use [anchored range selectors](https://prometheus.io/docs/prometheus/latest/querying/basics/#anchored) on each series before combining replicas. They use observed endpoint differences with counter reset handling, so the bucket, sum and count changes share the same sampling convention. The endpoints are scrape observations, not exact request timestamps. Other counters using ordinary [increase](https://prometheus.io/docs/prometheus/latest/querying/functions/#increase) can still have fractional estimates because Prometheus extrapolates to the window edges. Displayed counts are rounded. Medians and p95 use bucket interpolation.
 
-HTTP latency groups by route and status class. Use `trace7_http_requests_total` for counts by method, route and status class. Keeping method off the buckets bounds the cost of exporting idle histograms. The commit histogram adds 12 samples per replica and the rejection counter adds 26. With all seeded metrics and storage series, the SDK projects 2,961 samples per game replica. Two replicas plus 38 worker and disk samples come to 5,960. Recheck both the 6,000-sample and 2 MiB limits before adding labels, buckets or replicas. A third process identity during the collector’s 90-second expiry interval can exceed the current budget.
+HTTP latency groups by route and status class. Use `trace7_http_requests_total` for counts by method, route and status class. Keeping method off the buckets bounds the cost of exporting idle histograms. The commit histogram adds 12 samples per replica and the rejection counter adds 27, including session failures on solo starts. With all seeded metrics and storage series, the SDK projects 2,930 samples per game replica. Two replicas plus 38 worker and disk samples come to 5,898. Recheck both the 6,000-sample and 2 MiB limits before adding labels, buckets or replicas. A third process identity during the collector’s 90-second expiry interval can exceed the current budget.
 
 ## Verify after rollout
 

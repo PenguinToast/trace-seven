@@ -28,7 +28,7 @@ export type CommandOutcome = (typeof outcomes)[number]
 // counts. Tempo keeps the exact operation and validation details.
 const rejectionReasons = {
   move: ['stale_board', 'match_over', 'unavailable_action', 'session', 'missing_receipt', 'rate_limit', 'receipt_conflict'],
-  solo: ['open_limit', 'missing_receipt', 'rate_limit'],
+  solo: ['open_limit', 'missing_receipt', 'rate_limit', 'session'],
   rewind: ['stale_board', 'open_limit', 'missing_receipt'],
   abandonHeist: ['stale_board', 'heist_changed', 'heist_ended', 'missing_receipt'],
   other: ['open_limit', 'session', 'missing_receipt', 'rate_limit'],
@@ -184,7 +184,7 @@ function createMetrics(env: NodeJS.ProcessEnv): GameTelemetry {
   // operation with outcomes would exceed the production scrape budget.
   const operation = meter.createHistogram('trace7_websocket_operation_duration_seconds', {
     unit: 's', description: 'Time spent handling a dequeued command by validated operation.',
-    advice: { explicitBucketBoundaries: [0.01, 0.025, 0.05, 0.075, 0.1, 0.15, 0.2, 0.25, 0.35, 0.4, 0.5, 1, 1.5, 2.5, 5] },
+    advice: { explicitBucketBoundaries: [0.01, 0.025, 0.05, 0.075, 0.1, 0.15, 0.2, 0.25, 0.35, 0.5, 1, 1.5, 2.5, 5] },
   })
   for (const route of routes) for (const status_class of ['1xx', '2xx', '3xx', '4xx', '5xx', 'aborted', 'other']) {
     seedHistogram(http, { route, status_class })
