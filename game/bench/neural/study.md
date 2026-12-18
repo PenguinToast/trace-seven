@@ -8190,3 +8190,16 @@ does not establish file throughput. New controllers can opt in with
 `TRACE7_SNAPSHOT_FAILOVER=1`. Tests cover the progress window, short
 tails, reservations, single-switch limit, fresh host pin and reconnect
 scope. The in-flight controller still uses its original retry logic.
+
+The same worker held a copy of the input bundle and unpacked Bun
+binary for each past lane. Compared the 94 terminal local archives
+of 15 completed dual plans to the published digests, checked the
+local bundles against the plan and hashed Bun inside each bundle.
+For each corresponding worker directory, checked the jobs manifest,
+every job's successful exit, absence of a live marker and the two
+regular files' SHA-256 hashes. Only after all checks passed, removed
+the 60 duplicate files from those exact directories. Verified their
+absence and measured free space rising from 16,567,930,880 to
+24,053,174,272 bytes. The shared input cache, all results, checkpoints,
+the interrupted Rate transfer and the pending queue's bases remained
+in place. No local training bundles or R2 backups were removed.
