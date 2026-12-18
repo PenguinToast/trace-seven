@@ -20,6 +20,7 @@ import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from controller_log import launches
 from critic_replicates import Member, spread
 from critic_throughput import _block
 from curve import difference
@@ -64,28 +65,27 @@ def terminal_receipts(controller, attempt, queue, launch, slots, *, training_mar
     """Check the frozen device map and scope each completion to its launch and attempt."""
     result = {}
     active = pinned = False
-    with controller.open(encoding='utf-8-sig') as stream:
-        for line in stream:
-            fields = line.split()
-            if line.startswith('dual plan '):
-                active = False
-                pinned = fields == ['dual', 'plan', queue, launch]
-            elif line.startswith('attempt '):
-                active = re.split(r'[/\\]', line.strip())[-1] == attempt.name
-                if active:
-                    require(pinned, 'Wrong launch signature')
-            elif active and len(fields) >= 3:
-                # Simultaneous launches can concatenate the two device lines.
-                for device, job in re.findall(r'device (\d+) (\S+)', line):
-                    if job in slots:
-                        require(device == str(slots[job]), 'Incorrect device assignment')
-                name = fields[0]
-                if name in slots and fields[1] == 'completed':
-                    marks = (0,) if name.endswith('-paired') or '-pair-' in name else training_marks
-                    require(len(fields) == 6 and name not in result and int(fields[2]) > 0
-                            and int(fields[3]) in marks and re.fullmatch('[0-9a-f]{64}', fields[4]),
-                            'Duplicate or invalid completion for ' + name)
-                    result[name] = fields[4]
+    for line in launches(controller):
+        fields = line.split()
+        if line.startswith('dual plan '):
+            active = False
+            pinned = fields == ['dual', 'plan', queue, launch]
+        elif line.startswith('attempt '):
+            active = re.split(r'[/\\]', line.strip())[-1] == attempt.name
+            if active:
+                require(pinned, 'Wrong launch signature')
+        elif active and len(fields) >= 3:
+            # Simultaneous launches can concatenate the two device lines.
+            for device, job in re.findall(r'device (\d+) (\S+)', line):
+                if job in slots:
+                    require(device == str(slots[job]), 'Incorrect device assignment')
+            name = fields[0]
+            if name in slots and fields[1] == 'completed':
+                marks = (0,) if name.endswith('-paired') or '-pair-' in name else training_marks
+                require(len(fields) == 6 and name not in result and int(fields[2]) > 0
+                        and int(fields[3]) in marks and re.fullmatch('[0-9a-f]{64}', fields[4]),
+                        'Duplicate or invalid completion for ' + name)
+                result[name] = fields[4]
     return result
 
 

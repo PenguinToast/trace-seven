@@ -15,6 +15,7 @@ from statistics import median
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from controller_log import launches
 from dual_report import digest, require
 from selfplay_cost import positive
 import snapshot_delta as archive
@@ -63,7 +64,7 @@ def receipts(controller, attempt, launch, names):
     # ASCII launch. Never relax checks on the actual receipt fields.
     result, devices = {}, {}
     active = pinned = False
-    for line in controller.read_text(encoding='utf-8-sig', errors='replace').splitlines():
+    for line in launches(controller):
         fields = line.split()
         if line.startswith('dual plan '):
             active = False

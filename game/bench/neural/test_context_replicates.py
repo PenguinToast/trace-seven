@@ -35,6 +35,16 @@ class ArchiveTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 context.receipts(self.log, self.attempt)
 
+    def test_mixed_console_preamble_never_changes_receipt_bytes(self):
+        body = (f'dual plan cloud-context-e118 {context.LAUNCH}\nattempt {self.attempt}\n'
+                f'device 0 {self.name} 1\n{self.name} completed 2 2 {"a"*64} 4\n').encode()
+        for header in (b'\xef\xbb\xbf', b'Warm iterations 1\x963\r\n'):
+            self.log.write_bytes(header + body)
+            self.assertEqual(context.receipts(self.log, self.attempt), {self.name: 'a'*64})
+            self.log.write_bytes(header + body.replace(b'completed', b'complete\x96'))
+            with self.assertRaises(UnicodeDecodeError):
+                context.receipts(self.log, self.attempt)
+
     def test_untrusted_models_are_only_hashed_and_unsafe_members_rejected(self):
         path = self.attempt / (self.name + '.tar.gz')
         prefix = '.neural/' + self.name + '/'

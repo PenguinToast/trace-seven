@@ -5099,3 +5099,38 @@ a clear transfer gain in either seat. The Guarded Corp loss and the
 Runner result against Hard warrant caution, particularly with multiple
 opponents and only 48 openings. This is one frozen transfer without
 training. Leave the Rust profile and active comparisons unchanged.
+
+### E156 · Two more Scratch controls before changing depth
+
+The Windows controller log contains a localized dash before the
+first launch record. The offline readers now start at the first
+`dual plan` line and decode the protocol strictly as UTF-8.
+The original bytes remain in place. Corruption within the protocol
+still fails. Use this partial report until both seeds finish.
+
+```sh
+python -B bench/neural/structure_replicates.py .neural/cloud-depth-e125/attempt-afe17a06040746fd9d628d5c1c2c4fcf --controller .neural/cloud-links-e127/after9.log --partial --json
+```
+
+The first two terminal archives matched the controller digests.
+Both controls trained from full v2 Scratch at 245,760 with the
+original three blocks. Each used 4,096 games. The assignments were
+disjoint between seeds. Each row compares wins before and after
+the continuation on that seed's development openings. The Hard
+opponent uses 144 games per seat. Transfer includes Medium, Guarded
+and Past for 432 games per seat. Brackets give paired 95% intervals
+on the change in percentage points.
+
+| Seed | Seat | Transfer | Transfer interval | Hard | Hard interval |
+| --- | --- | --- | --- | --- | --- |
+| 109 | Corp | 285 → 303 | [−1.18, +9.51] | 65 → 62 | [−10.61, +6.44] |
+| 109 | Runner | 249 → 251 | [−5.00, +5.93] | 51 → 57 | [−5.07, +13.41] |
+| 113 | Corp | 283 → 297 | [−1.84, +8.32] | 58 → 66 | [−3.25, +14.36] |
+| 113 | Runner | 240 → 229 | [−7.74, +2.65] | 52 → 59 | [−4.47, +14.19] |
+
+The seed 113 Corp game against Guarded on opening 24 reached the
+3,000-step development cap at turn 118. It counts as a nonwin.
+The two training windows were 302.68 and 297.39 seconds, equivalent
+to 48,716 and 49,584 games/hour. Both are full-v2 selective timing
+runs with the TypeScript engine. They do not measure audited native
+throughput. Wait for the matched forks before judging depth.
