@@ -534,6 +534,11 @@ def run(args):
                     critic_share=args.critic_share, separate_value_context=args.separate_value_context,
                     memory_credit=args.memory_credit, eval_every=args.eval_every, **fork)
     steps = [s for s in plan if s['start'] >= args.at]
+    if args.scratch_width and (
+            args.lane != 'scratch' or args.from_run or args.progress or not args.ordinary_beliefs
+            or not args.deterministic or args.ready_ms is not None or args.groups != 1 or args.batch % 16
+            or steps != list(schedule(args.total, args.block, lane='scratch', eval_every=args.eval_every))):
+        raise ValueError('Use a fresh, deterministic Scratch width with ordinary beliefs and no other treatment')
     if args.past_corp_temperature != 1. and not any('past_corp_temperature' in step for step in steps):
         raise ValueError('Temperature requires scheduled games with a frozen Corp opponent')
     if args.scratch_style and not any('past_style' in step for step in steps):
@@ -543,13 +548,20 @@ def run(args):
     seed = args.imitation.resolve()
     rival = args.rival.resolve()
     import torch
-    init = torch.load(seed, map_location='cpu', weights_only=True, mmap=True)
-    if (init['schema']['version'] != 2 or init['metadata'].get('teacher_free') is not False
-            or init['metadata'].get('games') or not init['config'].get('mechanics')):
-        raise ValueError('Start imitation from supervised v2 weights with the effect head')
-    cfg = init['config']
     spec = schema(2, args.runtime)
-    load(seed, spec, 'cpu')
+    width = None
+    if args.scratch_width:
+        from width_start import WidthStart
+        # Retain the imitation file fingerprint only. It contributes no tensors or config.
+        width = WidthStart(spec, args.scratch_width, args.training_seed)
+        cfg = width.net.config
+    else:
+        init = torch.load(seed, map_location='cpu', weights_only=True, mmap=True)
+        if (init['schema']['version'] != 2 or init['metadata'].get('teacher_free') is not False
+                or init['metadata'].get('games') or not init['config'].get('mechanics')):
+            raise ValueError('Start imitation from supervised v2 weights with the effect head')
+        cfg = init['config']
+        load(seed, spec, 'cpu')
     load(rival, spec, 'cpu')
     fixed = dict(source=sources(), imitation=digest(seed), rival=digest(rival), config=cfg,
                  training=args.deals, games=args.games, workers=args.workers, parallel=args.parallel,
@@ -560,6 +572,8 @@ def run(args):
                  temperature=args.temperature)
     if args.training_seed != 17:
         fixed['training_seed'] = args.training_seed
+    if width:
+        fixed['width_start'] = width.pin
     if args.eval_every != DEFAULT_EVAL_EVERY:
         fixed['eval_every'] = args.eval_every
     if args.lane:
@@ -626,11 +640,18 @@ def run(args):
         raise ValueError('Reserve a separate evaluation opponent')
     root.mkdir(parents=True, exist_ok=True)
     path = root / 'experiment.json'
+    initial = root / 'scratch-000000.pt'
     if path.exists():
         old = json.loads(path.read_text(encoding='utf8'))
         if old['fixed'] != fixed or old['steps'] != steps:
             raise RuntimeError('Experiment configuration changed. Use a fresh directory.')
+        if width:
+            width.install(initial, old['fixed']['width_start'])
     else:
+        if width:
+            if any(root.glob('scratch-*.json')):
+                raise ValueError('Missing original width study manifest')
+            width.install(initial, fixed['width_start'])
         with path.open('x', encoding='utf8') as f:
             json.dump(dict(fixed=fixed, steps=steps), f, indent=2)
 
@@ -697,8 +718,7 @@ def run(args):
             json.dump(overview, f, indent=2, allow_nan=False)
         print(json.dumps(overview), flush=True)
 
-    initial = checkpoint('scratch', 0)
-    if not args.at and 'scratch' in lanes:
+    if not args.at and 'scratch' in lanes and not width:
         # Save the actual random initialization, before even one gradient.
         if not initial.exists():
             torch.manual_seed(args.training_seed)
@@ -794,10 +814,14 @@ def run(args):
                     train += ['--past-style', step['past_style']]
                 if 'past_ice_style' in step:
                     train += ['--past-ice-style', step['past_ice_style']]
+            if width:
+                width.inputs(root, step)
             invoke('train.py', train, log)
             result = stats(log.read_text(encoding='utf8').splitlines(), step.get('gae', .8),
                            step.get('pump_gae', False), step.get('main_credit'), args.runner_barrier,
                            past_temperature(step), args.terminal_mix, args.critic_share, args.memory_credit)
+            if width:
+                result.update(width.inputs(root, step))
             if args.from_run:
                 if digest(past_file) != past_hash:
                     raise RuntimeError(f'Frozen opponent changed during training: {past_file}')
@@ -842,6 +866,10 @@ def run(args):
                 json.dump(result, f, indent=2, allow_nan=False)
             print(json.dumps(result), flush=True)
         verified(lane, end)
+        if width:
+            state, _ = verified_block(output, fixed, step, width.choices)
+            width.verify(output, state, fixed, step)
+            del state
         if resumed and (args.separate_value_context or fork or args.memory_credit):
             # A resumed block must already include the switched architecture.
             # Never accept a baseline and silently split it one block late.
@@ -886,6 +914,8 @@ def arguments(argv=None):
     parser.add_argument('--training-seed', type=int, default=17,
                         help='seed initialization, training assignments, policy draws and PPO shuffling independently of evaluation')
     parser.add_argument('--lane', choices=LANES, help='run one learner only (default both)')
+    parser.add_argument('--scratch-width', type=int, choices=(192, 256),
+                        help='fresh full-v2 Scratch, depth three, initially uniform actions and zero value')
     parser.add_argument('--imitation-lr-scale', type=float, default=1.,
                         help='multiply only the imitation PPO learning rate')
     parser.add_argument('--scratch-style', type=float, default=0.,

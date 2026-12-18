@@ -89,7 +89,7 @@ def terminal_receipts(controller, attempt, queue, launch, slots, *, training_mar
     return result
 
 
-def snapshot(attempt, name, sha, *, max_checkpoints=2, max_mib=160, metrics_mib=48):
+def snapshot(attempt, name, sha, *, max_checkpoints=2, max_mib=160, metrics_mib=48, checkpoint_mib=48):
     """Bounded PAX/regular members, retaining only small JSON and log bytes."""
     prefix, log = '.neural/' + name, 'reports/' + name + '.log'
     source, data, checkpoints = {}, {}, {}
@@ -112,7 +112,7 @@ def snapshot(attempt, name, sha, *, max_checkpoints=2, max_mib=160, metrics_mib=
                      re.fullmatch(r'\.neural/(?:[\w-][.\w-]*/)*[\w-][.\w-]*\.(pt|jsonl?|log)', key))),
                     'Unexpected or duplicate output')
             if key.endswith('.pt'):
-                require(0 < m.size <= 48 << 20 and len(checkpoints) < max_checkpoints, 'Unexpected checkpoint')
+                require(0 < m.size <= checkpoint_mib << 20 and len(checkpoints) < max_checkpoints, 'Unexpected checkpoint')
                 h = hashlib.sha256()
                 archive._copy(stream, m.size, h.update)
                 checkpoints[key] = h.hexdigest()

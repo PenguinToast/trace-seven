@@ -5134,3 +5134,71 @@ The two training windows were 302.68 and 297.39 seconds, equivalent
 to 48,716 and 49,584 games/hour. Both are full-v2 selective timing
 runs with the TypeScript engine. They do not measure audited native
 throughput. Wait for the matched forks before judging depth.
+
+### E157 · Width at a fresh Scratch start
+
+**Question.** Does increasing width at fixed depth improve transfer
+early enough to justify its cost? A 256-wide network cannot inherit
+the full 192-wide tensors without choosing a conversion. Start both
+from scratch. This is a learning speed test over 32,768 games per
+arm. It cannot settle eventual strength after long training.
+
+| Development deals | Training seed | Device | First | Second |
+| --- | ---: | ---: | --- | --- |
+| width-a | 173 | 0 | 192 | 256 |
+| width-b | 179 | 1 | 256 | 192 |
+
+Use full v2 with eight latents, eight heads, three backbone blocks,
+ordinary shared belief and mechanics losses, two PPO passes and the
+original lag schedule. These widths have 2,610,307 and 4,496,211
+parameters. Changing width also changes head dimension and recurrent
+capacity. The new `--scratch-width` arms initialize from their own
+training seed. Zero only the last actor and value projections for
+uniform legal choices and zero value on the first rollout. Start each
+optimizer empty. Hash the supervised file for provenance only.
+Reserve the separate frozen Imitation network for evaluation.
+The initial rollout must match across widths within seed. Expect
+their later policies and their own past opponents to diverge.
+
+Use `width_replicates.design()` for the exact jobs and lane order.
+The frozen package retains E149's TypeScript rules and evaluation
+code, changes only `scale.py` and adds `width_start.py`. The GPU
+uses Bun 1.4.4, selective timing and 16 simulation workers per job.
+This comparison uses the TypeScript reference throughout. Its rate
+does not count toward the native audited throughput goal.
+
+```sh
+python -B bench/neural/width_replicates.py .neural/cloud-width-e157 --preflight
+python -B bench/neural/width_replicates.py .neural/cloud-width-e157/attempt-... --controller .neural/cloud-width-e157/after13.log
+```
+
+The preflight matched all 32 assignment digests within each pair,
+64 distinct across seeds. Each block contains two 1,024-game
+rollouts. Evaluate only at zero and 32,768 on the same 144 fresh
+openings per seed. Report Medium, Guarded, Past, their combined
+transfer result and Hard by seat. Use paired opening intervals,
+compare gains per training hour and report completed games alongside
+scheduled games. Keep both seeds separate and confirmation sealed.
+The process clock covers the first trainer launch through the final
+panel launch. It includes saves and restart overhead between blocks.
+A missing earlier launch record invalidates that timing comparison.
+
+At resume verify the initial bytes, the chain of parent and opponent
+digests, teacher-free ancestry, parameter layout, update counts and
+AdamW state. A partial backup can omit the untrained model. Rebuild
+it only when its SHA-256 matches the original experiment. The
+operator reads checkpoint bytes as hashes and requires all 17
+snapshots for terminal scoring. Use `--partial` only for completed
+jobs at the front of each device's queue. Compare after both widths
+on that seed have terminal receipts.
+
+A CPU smoke run at seed 173 completed two games, restarted, then
+completed two more at each width. The first rollouts had identical
+hashes and 181 voluntary decisions. Both optimizer clocks advanced
+from two to four. These checks carry no strength evidence.
+
+A second CPU check used the frozen package at seed 179. Both widths
+finished all six scheduled games in three blocks of two. The assignment
+digests matched between arms in every block. Each third block used its
+own verified game-two model as the lag opponent and its own game-four
+model as the parent. These tests do not measure GPU learning speed.
