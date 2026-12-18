@@ -1,6 +1,7 @@
 import { useLanguage } from '../i18n/language.tsx'
 import { cue, type useAudioSettings } from '../audio.ts'
 import { Icon } from '../icons.tsx'
+import { Select } from '../Select.tsx'
 import { SettingsHelp } from '../SettingsHelp.tsx'
 
 function Volume({ name, level, set, preview }: {
@@ -36,7 +37,18 @@ export function AudioSettings({ audio }: { audio: ReturnType<typeof useAudioSett
           <Icon name={muted ? 'mute' : 'sound'} />{t(muted ? 'Unmute all' : 'Mute all')}
         </button>
       </div>
+      <label>
+        {t('Soundtrack')}
+        <Select value={audio.soundtrack} onChange={e => audio.setSoundtrack(e.currentTarget.value)}
+          aria-describedby={!audio.music ? 'music-off-note' : muted ? 'audio-note' : undefined}>
+          <option value="cycle">{t('Cycle all')}</option>
+          <option value="theme">Trace Seven</option>
+          <option value="transit">{t('Night Transit')}</option>
+          <option value="daybreak">{t('Daybreak')}</option>
+        </Select>
+      </label>
       <Volume name={t('Music')} level={audio.music} set={audio.setMusic} />
+      {!audio.music && <p id="music-off-note">{t('Turn up Music to hear the soundtrack.')}</p>}
       <Volume name={t('Effects')} level={audio.effects} set={audio.setEffects} preview={() => cue('credit')} />
       <Volume name={t('Campaign voices')} level={audio.voices} set={audio.setVoices} />
       <label>
