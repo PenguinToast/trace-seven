@@ -53,7 +53,7 @@ class FollowTest(unittest.TestCase):
         mock(d.v, 'connect', ssh)
         mock(d, 'devices', ['gpu-a', 'gpu-b'])
         mock(d, 'execute', '18000000000')
-        mock(d, 'stage_inputs', (ssh, object()))
+        self.stage = mock(d, 'stage_inputs', (ssh, object()))
         self.deploy = mock(d.queue, 'deploy', ssh)
         mock(d, 'sample_start')
         mock(d, 'sample_read')
@@ -121,6 +121,43 @@ class FollowTest(unittest.TestCase):
         with patch.object(d.queue.time, 'sleep', side_effect=lambda _: self.hold.unlink()) as wait:
             d.queue.wait_for_idle(self.receipt, self.root)
         wait.assert_called_once()
+
+    def earlier(self):
+        attempt = self.root.parent / 'cloud-prior' / ('attempt-' + 'c'*32)
+        attempt.mkdir(parents=True)
+        prior = follow.selection(attempt, self.receipt, self.key, 77)
+        d.lease._save_marker(attempt / 'selection.json', dict(prior, after={'older': True}))
+        return attempt
+
+    def test_ordered_queue_skips_first_ticket_and_waits_for_predecessor_to_finish(self):
+        prior = self.earlier()
+        def progress(delay):
+            if delay == 5:
+                self.assertTrue(self.idle.exists())
+                d.lease.claim(None, prior.parent, self.receipt, self.key, prior, gpus=2)
+            else:
+                self.assertEqual(delay, 10)
+                self.assertFalse(self.idle.exists())
+                d.lease._save_marker(self.idle, self.ticket)
+        with patch.object(follow.time, 'sleep', side_effect=progress) as wait:
+            follow.run(*self.call, after=prior)
+        self.assertEqual(wait.call_count, 2)
+        self.assertTrue((prior / 'claimed.json').exists())
+        self.assertEqual(self.stage.call_args.kwargs['bases'], [(prior.parent, self.key)])
+        self.assertTrue((self.folder / 'claimed.json').exists())
+        self.assertEqual(self.deploy.call_count, 2)
+        self.rent.assert_not_called()
+        self.release.assert_not_called()
+
+    def test_wrong_owner_cannot_issue_an_ordered_handoff_even_with_same_ticket(self):
+        prior = self.earlier()
+        d.lease._save_marker(prior / 'claimed.json', self.ticket)
+        d.lease._save_marker(self.receipt.with_suffix('.owner'), {'claimed': 'another'})
+        with self.assertRaisesRegex(RuntimeError, 'Different predecessor'):
+            follow.run(*self.call, after=prior)
+        self.assertTrue(self.idle.exists())
+        self.assertFalse((self.folder / 'claimed.json').exists())
+        self.deploy.assert_not_called()
 
     def test_reject_wrong_host_prior_data_or_plan_change_before_claim(self):
         with self.assertRaisesRegex(RuntimeError, 'lease'):

@@ -47,8 +47,39 @@ def selection(folder, receipt, key, instance):
     return dict(lease=d.digest(receipt), plan=key, attempt=folder.name, project=root.name)
 
 
-def acquire(folder, receipt, key, instance, tools):
+def predecessor(folder, receipt, instance, earlier):
+    """Ignore idle tickets until the requested earlier attempt has actually claimed one."""
+    pin = earlier / 'selection.json'
+    check(earlier.parent != folder.parent and not pin.is_symlink(), 'Expected another queued experiment')
+    raw = pin.read_bytes()
+    prior = json.loads(raw)
+    # A predecessor can itself have a predecessor. Pin its entire
+    # selection, but only this adjacent claim needs to be consumed.
+    prior.pop('after', None)
+    expected = selection(earlier, receipt, prior['plan'], instance)
+    check(expected == prior, 'Different predecessor selection or lease')
+    return dict(expected, sha256=sha256(raw).hexdigest())
+
+
+def wait_turn(folder, receipt, instance, earlier):
+    prior = predecessor(folder, receipt, instance, earlier)
+    claimed = earlier / 'claimed.json'
+    print('Waiting for prior claim', earlier.name, flush=True)
+    while not claimed.exists():
+        check(d.lease.available(receipt, json.loads(receipt.read_bytes()))
+              and d.digest(receipt) == prior['lease'] and receipt.with_suffix('.project').is_file()
+              and not any(receipt.with_suffix(s).exists() for s in ('.repair', '.interrupted')),
+              'Prior claim unavailable')
+        time.sleep(5)
+    check(not claimed.is_symlink() and predecessor(folder, receipt, instance, earlier) == prior,
+          'Predecessor changed while queued')
+    return d.lease._owner(claimed, claimed.read_bytes())
+
+
+def acquire(folder, receipt, key, instance, tools, *, after=None):
     identity = selection(folder, receipt, key, instance)
+    if after:
+        identity['after'] = predecessor(folder, receipt, instance, after)
     pin = folder / 'selection.json'
     if pin.exists():
         check(json.loads(pin.read_bytes()) == identity, 'Changed schedule or lease')
@@ -56,9 +87,14 @@ def acquire(folder, receipt, key, instance, tools):
         check(not any(p.name != 'uploads.lock' for p in folder.iterdir()), 'Unknown working directory')
         d.lease._save_marker(pin, identity)
     claimed = folder / 'claimed.json'
+    expected = None
     if not claimed.exists():
+        expected = wait_turn(folder, receipt, instance, after) if after else None
         d.queue.wait_for_idle(receipt, folder.parent)
-    check(selection(folder, receipt, key, instance) == identity, 'Lease changed while waiting')
+    current = selection(folder, receipt, key, instance)
+    if after:
+        current['after'] = predecessor(folder, receipt, instance, after)
+    check(current == identity, 'Lease changed while waiting')
     api, secret = d.credentials(tools, ['vast-api-key', 'r2-checkpoints'])
     vast = d.v.Vast(api)
     store = d.archives(folder.parent.name, secret)['scratch']
@@ -67,7 +103,7 @@ def acquire(folder, receipt, key, instance, tools):
         check(not any(d.QueueArchive(store, job['name'], key)._records()
                       for job in pinned(folder.parent, key)[0]),
               'Plan has prior recovery data')
-        d.lease.claim(vast, folder.parent, receipt, key, folder, gpus=2)
+        d.lease.claim(vast, folder.parent, receipt, key, folder, gpus=2, predecessor=expected)
     check(not receipt.with_suffix('.idle').exists(), 'This handoff has already finished')
     data = json.loads(claimed.read_bytes())
     check(data['scope'] is None and data['lease']['id'] == instance, 'Expected the original clean handoff')
@@ -76,9 +112,9 @@ def acquire(folder, receipt, key, instance, tools):
     return vast, store, data, token
 
 
-def run(folder, receipt, key, instance, tools):
+def run(folder, receipt, key, instance, tools, *, after=None):
     root = folder.parent
-    vast, store, original, token = acquire(folder, receipt, key, instance, tools)
+    vast, store, original, token = acquire(folder, receipt, key, instance, tools, after=after)
     lease, host = original['lease'], original['host']
     mutex = threading.Lock()
 
@@ -143,7 +179,12 @@ def run(folder, receipt, key, instance, tools):
                     d.execute(ssh, f'test ! -e {directory} && test ! -L {directory}')
             if not retry:
                 d.lease._save_marker(staging, target)
-            ssh, seed = d.stage_inputs(connect, ssh, root, key, True, budget)
+            bases = []
+            if after:
+                prior = json.loads((folder / 'selection.json').read_bytes())['after']
+                check(prior == predecessor(folder, receipt, instance, after), 'Prior inputs changed')
+                bases.append((after.parent, prior['plan']))
+            ssh, seed = d.stage_inputs(connect, ssh, root, key, True, budget, bases=bases)
             flags = []
             for (job,) in plan:
                 guard()
@@ -190,13 +231,17 @@ if __name__ == '__main__':
     parser.add_argument('--plan', required=True)
     parser.add_argument('--instance', required=True, type=int)
     parser.add_argument('--ssm-tools', required=True, type=Path)
+    parser.add_argument('--after', type=Path, help='Consume only the handoff from this queued attempt directory')
     parser.add_argument('--run', action='store_true', help='Wait for a clean handoff and run. Default validates only.')
     args = parser.parse_args()
     target = args.folder.resolve()
     path = args.receipt.resolve(strict=True)
     selection(target, path, args.plan, args.instance)
+    after = args.after.resolve(strict=True) if args.after else None
+    if after:
+        predecessor(target, path, args.instance, after)
     print('Validated retained dual plan', args.plan, flush=True)
     if args.run:
         target.mkdir(exist_ok=True)
         with _claim(target):
-            run(target, path, args.plan, args.instance, args.ssm_tools)
+            run(target, path, args.plan, args.instance, args.ssm_tools, after=after)

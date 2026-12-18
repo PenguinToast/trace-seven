@@ -179,7 +179,7 @@ def unhold_stream(receipt, token, *, drained, return_idle=False):
             _save_marker(receipt.with_suffix('.idle'), original)
 
 
-def claim(vast, root, receipt, scope, folder, *, follow=False, gpus=1):
+def claim(vast, root, receipt, scope, folder, *, follow=False, gpus=1, predecessor=None):
     receipt = receipt.resolve(strict=True)
     project = receipt.with_suffix('.project').is_file()
     if (receipt.name != 'lease.json' or receipt.parent.parent.parent != root.parent
@@ -197,6 +197,8 @@ def claim(vast, root, receipt, scope, folder, *, follow=False, gpus=1):
     if follow and not (project and interrupted):
         raise RuntimeError('Following requires an interrupted project queue')
     idle = project and receipt.with_suffix('.idle').is_file()
+    if predecessor is not None and (not idle or follow):
+        raise ValueError('An ordered claim requires a clean project handoff')
     marker = receipt.with_suffix('.interrupted' if follow else '.idle' if idle else '.repair')
     if sum((interrupted, idle, receipt.with_suffix('.repair').exists())) > 1:
         raise RuntimeError('Conflicting handoff markers')
@@ -218,6 +220,12 @@ def claim(vast, root, receipt, scope, folder, *, follow=False, gpus=1):
                 raise RuntimeError('A stream campaign holds this worker')
             if marker.read_bytes() != raw or not available(receipt, lease):
                 raise RuntimeError('Project handoff changed during inspection')
+            if predecessor is not None:
+                last = json.loads(receipt.with_suffix('.owner').read_bytes())
+                # A restart can find its own fence if the operator stopped
+                # between publishing the new owner and renaming the ticket.
+                if last != predecessor and (last != _owner(target, raw) or os.path.lexists(target)):
+                    raise RuntimeError('Different predecessor returned the worker')
             # Fence the old claim before consuming the ticket. A crash between
             # these writes leaves the ticket available for an ordinary retry.
             _save_marker(receipt.with_suffix('.owner'), _owner(target, raw))

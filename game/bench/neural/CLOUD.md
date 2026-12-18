@@ -1048,6 +1048,29 @@ controller has no rental, renewal or release path. The original
 watchdog and rolling traffic ledger remain in force. A new lease or
 a changed plan requires separate review.
 
+For another pair behind a waiting controller, pass
+`--after PREVIOUS_ATTEMPT` on both validation and execution. Point
+to that controller's attempt directory after its `selection.json`
+appears. Keep that selection and its pinned inputs in place. The
+successor ignores any earlier idle tickets until its predecessor has
+claimed the lease. The final claim checks the owner's path and digest
+under the lease lock, even if the idle ticket bytes repeat. Use the
+same arguments on restart. Only one successor should name each attempt.
+On an ordered handoff, the successor can reuse files from the prior
+verified input bundle. An already staged exact archive skips the
+transfer and its duplicate reservation. Partial uploads still go
+through prefix verification.
+
+Stage large inputs ahead of the handoff where possible. A measured
+Windows SFTP upload moved 13.99 MB in about nine minutes even while
+direct worker uploads to R2 were healthy. Reconstructing an exact
+125.25 MB package from the deployed actor and catalogue archives took
+20.3 s including 58,213 bytes of traffic and SHA-256 verification.
+Use `dual_queue.stage_inputs` with pinned bases and reserve transfer
+bytes through the single lease controller. Preserve full hashes,
+the original schedule and the isolated inputs directory. Do not
+interrupt a running trainer to replace its inputs.
+
 Use the same command and attempt to reattach after inspection. The
 controller holds an exclusive local lock. It records the lease digest,
 attempt and plan before waiting. Both GPU lanes wait for verified

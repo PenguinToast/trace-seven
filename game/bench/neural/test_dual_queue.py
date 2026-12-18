@@ -139,6 +139,18 @@ class DualQueueTest(unittest.TestCase):
         (self.root / 'lanes.json').write_text(json.dumps(self.lanes))
         return q.plan(self.root)
 
+    def test_verified_prestage_does_not_spend_another_transfer_allowance(self):
+        _, key, _ = self.fixture()
+        ssh, budget = MagicMock(), MagicMock()
+        with patch.object(q, 'execute', side_effect=['', 'verified']) as check, \
+                patch.object(q, 'workspace'), patch.object(q, 'stage') as upload:
+            link, seed = q.stage_inputs(None, ssh, self.root, key, True, budget)
+        self.assertIs(link, ssh)
+        self.assertEqual(seed.sha256, q.digest(self.root / 'inputs.tar.gz'))
+        self.assertIn(seed.sha256 + '  inputs.tar.gz', check.call_args.args[1])
+        upload.assert_not_called()
+        budget.reserve.assert_not_called()
+
     def run_lanes(self, failures=None, follow=False, setup_failure=False, single=False, restored=None,
                   inspections=None):
         # Both first jobs must enter snapshot_job together. A serial dispatcher

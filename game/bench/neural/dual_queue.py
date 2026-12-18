@@ -226,6 +226,14 @@ def stage_inputs(connect, ssh, root, key, reuse, budget, bases=()):
     seed = queue.InputSeed(directory, json.loads(data)['inputs'], hashlib.sha256(data).hexdigest())
     execute(ssh, f'! test -L {directory}')
     workspace(ssh, directory, ['reports'], [archive.name] if reuse else [])
+    if reuse:
+        # A verified seed can already be staged while an earlier pair is running.
+        # No data transfer, including no second reservation for the full bundle.
+        cached = execute(ssh, f"cd {directory} && test -f inputs.tar.gz && ! test -L inputs.tar.gz && "
+                         f"echo '{seed.sha256}  inputs.tar.gz' | sha256sum -c --quiet - 2>/dev/null "
+                         "&& echo verified || true")
+        if cached == 'verified':
+            return ssh, seed
     checks = None
     if reuse and bases:
         ssh, checks = stage_delta(connect, ssh, directory, archive, seed.sha256, bases, budget)
