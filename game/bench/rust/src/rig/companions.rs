@@ -34,6 +34,7 @@ pub(crate) fn before_score(g: &mut Game) {
         .active(g.serial)
         .find_map(|(i, p)| (card(p.id).id == WORD).then_some(i));
     if let Some(i) = source {
+        crate::reactions::immediate(g, "beforeScore", g.rig.pieces[i].id);
         let id = super::remove_source(g, i);
         g.scored[0].push(id);
         g.points[0] -= 1;

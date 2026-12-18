@@ -142,6 +142,9 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             .as_mut()
             .ok_or("Missing breach power")? -= n;
         g.run.as_mut().unwrap().central += usize::from(n);
+        if n > 0 && card(g.rig.pieces[i].id).kind == Kind::Hardware {
+            credits::hardware_used(g)?;
+        }
         return reactions::resume(g);
     }
     if g.rig.funding.is_none() && !a.answer.ok_or("Missing breach decision")? {
@@ -274,6 +277,27 @@ mod tests {
         assert_eq!(g.rig.pieces[0].power, Some(2));
         assert_eq!(g.rig.pieces[1].power, Some(1));
         assert_eq!(g.run.as_ref().unwrap().total, 2);
+    }
+
+    #[test]
+    fn only_positive_wake_spending_counts_as_using_hardware() {
+        let mut g = installed(&["the_back"]);
+        g.deal.runner.hand = vec![
+            id("wake_implant_v2a_jrj").unwrap(),
+            id("sure_gamble").unwrap(),
+        ];
+        take(&mut g, |a| a.kind == "play" && a.hand == Some(0));
+        for _ in 0..2 {
+            take(&mut g, |a| a.kind == "continue");
+        }
+        g.rig.pieces[1].power = Some(2);
+        rd(&mut g);
+        for n in 0..=2 {
+            let mut branch = g.clone();
+            take(&mut branch, |a| a.contribution == Some(n));
+            assert_eq!(branch.rig.pieces[0].power, (n > 0).then_some(1));
+            assert_eq!(branch.run.unwrap().total, 1 + n as usize);
+        }
     }
 
     #[test]

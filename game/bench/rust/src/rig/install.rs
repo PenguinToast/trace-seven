@@ -323,14 +323,7 @@ fn listener(g: &mut Game, a: Action) -> Result {
                 nested::bling(g, i);
             }
         }
-        Some(Install::Testing) => {
-            let counter = p.power.get_or_insert(0);
-            *counter += 1;
-            if *counter >= 4 {
-                trash_source(g, i);
-                g.credits[RUNNER] += 9;
-            }
-        }
+        Some(Install::Testing) => add_power(g, i)?,
         Some(Install::Cookbook) => {
             if target(g)?.is_some() {
                 challenge::cookbook(g, i);

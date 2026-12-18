@@ -131,7 +131,6 @@ pub struct Rig {
     pub pieces: Vec<Installed>,
     muted: Vec<(usize, u32)>,
     pub(crate) funding: Option<credits::Allocation>,
-    pub(crate) spend_order: Vec<usize>,
     safecracker: Option<usize>,
     spree: Option<spree::Pending>,
     baker: Option<&'static str>,
@@ -183,6 +182,7 @@ pub struct Rig {
     pub(crate) first_encounter: Option<u32>,
     first_rd_run: Option<u32>,
     challenge: Option<challenge::Choice>,
+    pending_stop: Option<Stop>,
     upkeep_choice: Option<upkeep::Choice>,
     pub(crate) ice_rez: Option<u32>,
     pub(crate) stolen_at: Option<u32>,
@@ -371,9 +371,6 @@ impl Rig {
     }
 
     pub fn program_focus(&self) -> Value {
-        if !self.spend_order.is_empty() {
-            return Value::Null;
-        }
         self.program_id()
             .map_or(Value::Null, |id| json!({"id":card(id).id}))
     }
@@ -945,20 +942,25 @@ fn event_install(g: &Game) -> bool {
 }
 
 fn fund_install(g: &mut Game, pending: PendingProgram, n: Option<i16>) -> Result<(), &'static str> {
-    if !credits::pay(g, credits::Purpose::Install(pending.id), pending.cost, n)?
-        || !g.rig.spend_order.is_empty()
-    {
-        // Returning via Phase::Program bypasses the regular end-of-action
-        // transition, so resume in the response window after payment.
-        let mut pending = pending;
-        if pending.resume == Phase::Action {
-            pending.resume = Phase::Response;
-        }
-        g.rig.pending = Some(pending);
-        g.phase = Phase::Program;
-        return Ok(());
+    let receipts = credits::allocate(g, credits::Purpose::Install(pending.id), pending.cost, n)?;
+    if receipts.as_ref().is_some_and(credits::Receipts::is_empty) {
+        return finish_paid_install(g, pending);
     }
-    finish_paid_install(g, pending)
+    // An allocation or an order prompt bypasses the regular end-of-action
+    // transition. The card enters play only after the payment resolves.
+    let mut pending = pending;
+    if pending.resume == Phase::Action {
+        pending.resume = Phase::Response;
+    }
+    g.rig.pending = Some(pending);
+    g.phase = Phase::Program;
+    if let Some(receipts) = receipts {
+        return receipts.then(g, Phase::Program, |g| {
+            let pending = g.rig.pending.take().ok_or("Missing paid install")?;
+            finish_paid_install(g, pending)
+        });
+    }
+    Ok(())
 }
 
 fn finish_paid_install(g: &mut Game, pending: PendingProgram) -> Result<(), &'static str> {
@@ -1112,10 +1114,6 @@ fn select(i: usize, p: &Installed) -> Action {
 }
 
 pub fn replacements(g: &Game, out: &mut Vec<Action>) {
-    if !g.rig.spend_order.is_empty() {
-        out.extend(credits::triggers(g));
-        return;
-    }
     if g.rig.funding.is_some() {
         out.extend(credits::choices(g).map(|n| Action {
             kind: "choice",
@@ -1156,17 +1154,6 @@ pub fn replacements(g: &Game, out: &mut Vec<Action>) {
 }
 
 pub fn replace(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    if !g.rig.spend_order.is_empty() {
-        if !credits::triggers(g).any(|t| t == a) {
-            return Err("Invalid install spend trigger");
-        }
-        if !credits::ordered(g, a.rig.ok_or("Missing install spend source")?)? {
-            return Ok(());
-        }
-        // Contributions were already debited before these triggers fired.
-        let pending = g.rig.pending.take().ok_or("Missing paid install")?;
-        return finish_paid_install(g, pending);
-    }
     if g.rig.funding.is_some() {
         let mut menu = Vec::new();
         replacements(g, &mut menu);
@@ -2511,13 +2498,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             return Err("Invalid Runner charge choice");
         }
         if let Some(i) = a.rig {
-            let p = &mut g.rig.pieces[i];
-            let power = p.power.as_mut().unwrap();
-            *power += 1;
-            if *power >= 4 && card(p.id).id == "environmental_testing" && !muted(g, i) {
-                trash_source(g, i);
-                g.credits[RUNNER] += 9;
-            }
+            add_power(g, i)?;
         }
         g.rig.charge = None;
         g.phase = resume;
@@ -2706,6 +2687,21 @@ fn trash_destination(g: &mut Game, i: usize) {
     }
 }
 
+/// Like placePower, test the target after incrementing. Environmental
+/// Testing only listens to itself, including charges outside installation.
+pub(crate) fn add_power(g: &mut Game, i: usize) -> Result<(), &'static str> {
+    let p = &mut g.rig.pieces[i];
+    let power = p.power.get_or_insert(0);
+    *power = power.checked_add(1).ok_or("Power overflow")?;
+    let id = p.id;
+    if *power >= 4 && card(id).id == "environmental_testing" && !muted(g, i) {
+        crate::reactions::immediate(g, "powerAdded", id);
+        trash_source(g, i);
+        g.credits[RUNNER] += 9;
+    }
+    Ok(())
+}
+
 pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
     while let Some(child) = g.rig.nested.child(i) {
         forced_trash(g, child);
@@ -2809,6 +2805,9 @@ pub fn basic_draw(g: &mut Game) -> usize {
 }
 
 pub fn choice_phase(g: &Game) -> &'static str {
+    if let Some(stop) = g.rig.pending_stop {
+        return stop.phase();
+    }
     if let Some(frame) = g.rig.installs.last() {
         return frame.phase;
     }
@@ -4086,6 +4085,26 @@ mod tests {
         hosts::edit_ice(&mut g, "hq", &[1], None);
         assert_eq!(g.discard[1], [id("botulus").unwrap()]);
         assert_eq!(g.rig.memory(), 1);
+    }
+
+    #[test]
+    fn charging_only_pays_out_the_active_testing_copy_that_received_the_counter() {
+        let mut g = game(&["environmental_testing", "environmental_testing"]);
+        play(&mut g, "play");
+        play(&mut g, "play");
+        for p in &mut g.rig.pieces {
+            p.power = Some(3);
+        }
+        mute(&mut g, 0).unwrap();
+        let pool = g.credits[RUNNER];
+        add_power(&mut g, 0).unwrap();
+        assert_eq!(g.credits[RUNNER], pool);
+        assert_eq!(g.rig.pieces[0].power, Some(4));
+        let first = g.rig.pieces[0].instance;
+        add_power(&mut g, 1).unwrap();
+        assert_eq!(g.credits[RUNNER], pool + 9);
+        assert_eq!(g.rig.pieces.len(), 1);
+        assert_eq!(g.rig.pieces[0].instance, first);
     }
 
     #[test]
@@ -5678,7 +5697,7 @@ mod tests {
         assert_eq!(g.rig.pieces[1].credit, 1);
         assert_eq!(g.credits[RUNNER], 1);
         assert_eq!(g.rig.program_id(), id("simulchip").ok());
-        assert_eq!(g.rig.program_focus(), Value::Null);
+        assert!(crate::reactions::ordering(&g));
         assert_eq!(g.rig.pieces.len(), 3);
         menu.clear();
         g.actions(&mut menu);
@@ -5695,7 +5714,7 @@ mod tests {
             assert_eq!(branch.rig.pieces[1].credit, 1);
             assert_eq!(branch.credits[RUNNER], 2);
             assert_eq!(branch.rig.pieces[3].id, id("simulchip").unwrap());
-            assert!(branch.rig.spend_order.is_empty());
+            assert!(!crate::reactions::current(&branch, "payment"));
             assert_eq!(branch.rig.program_id(), None);
         }
     }
@@ -7244,6 +7263,10 @@ mod tests {
     fn klevetnik_preserves_the_first_hardware_use_even_with_a_blank_listener() {
         let mut g = game(&["the_back"]);
         play(&mut g, "play");
+        credits::hardware_used(&mut g).unwrap();
+        assert_eq!(g.rig.hardware_in_run, None);
+        assert_eq!(g.rig.pieces[0].power, None);
+        g.apply(action(&g, "run")).unwrap();
         mute(&mut g, 0).unwrap();
         credits::hardware_used(&mut g).unwrap();
         assert_eq!(g.rig.hardware_in_run, Some(g.serial));

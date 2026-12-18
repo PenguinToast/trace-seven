@@ -220,6 +220,7 @@ impl Choice {
                     let id = g.servers.get(site).ok_or("Missing Laboratory ice")?.id;
                     if derez {
                         turn::derez_lycian(g, site);
+                        crate::rig::hosts::saci(g, site)?;
                     } else {
                         // Free means no discount or additional payment. Only an
                         // existing active namesake needs uniqueness cleanup.

@@ -88,7 +88,7 @@ pub(super) fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 let old = g.servers.get_mut(site).ok_or("Missing bypassed ice")?;
                 old.derez();
                 old.seen = true;
-                rig::hosts::saci(g, site);
+                return rig::hosts::after_derez(g, site, windows::resume);
             }
             Prompt::Jeitinho(i) => return rig::offers::jeitinho(g, i),
         }

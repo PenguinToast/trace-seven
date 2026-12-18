@@ -19,9 +19,7 @@ pub(crate) enum Outcome {
 
 fn switches(g: &Game) -> impl Iterator<Item = usize> + '_ {
     g.rig
-        .pieces
-        .iter()
-        .enumerate()
+        .active(g.serial)
         .filter_map(|(i, p)| (card(p.id).id == "flip_switch").then_some(i))
 }
 
@@ -33,8 +31,14 @@ pub(super) fn start(g: &mut Game, site: Site, row: u8) -> Result<(), &'static st
 }
 
 impl Bid {
-    pub(crate) fn new(g: &Game, row: u8) -> Self {
-        if g.active == Side::Runner && switches(g).next().is_some() {
+    pub(crate) fn new(g: &mut Game, row: u8) -> Self {
+        // Only the first active copy matches. Its single prompt can still
+        // select another copy to trash.
+        let first = switches(g).next();
+        if g.active == Side::Runner
+            && let Some(slot) = first
+        {
+            crate::reactions::immediate(g, "beforeTrace", g.rig.pieces[slot].id);
             Self::Switch(row)
         } else {
             Self::Corp(row, false)

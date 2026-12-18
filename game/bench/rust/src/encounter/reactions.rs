@@ -14,8 +14,6 @@ pub(crate) enum Resume {
     Install,
     InstallQueue(&'static str),
     Reaction(&'static str),
-    PaidAccess,
-    PaidBreaker(&'static str),
     Event,
     Operation,
     CompleteImage(CardId),
@@ -106,7 +104,6 @@ impl Reaction {
             Resume::SacrificeZone | Resume::Argus => "success",
             Resume::Access
             | Resume::Thule
-            | Resume::PaidAccess
             | Resume::Stolen(_)
             | Resume::Ambush
             | Resume::Bangun
@@ -114,9 +111,7 @@ impl Reaction {
             | Resume::Carnivore(_)
             | Resume::Eye => "breach",
             Resume::Audrey(phase) | Resume::Shelter(phase) => phase.name(),
-            Resume::InstallQueue(phase) | Resume::Reaction(phase) | Resume::PaidBreaker(phase) => {
-                phase
-            }
+            Resume::InstallQueue(phase) | Resume::Reaction(phase) => phase,
             _ => unreachable!(),
         }
     }
@@ -155,8 +150,6 @@ impl Reaction {
                 return crate::rig::resume_triggers(g);
             }
             Resume::Reaction(_) => return crate::reactions::resume(g),
-            Resume::PaidAccess => return crate::run::paid_access(g),
-            Resume::PaidBreaker(_) => return crate::breakers::paid_breaker(g),
             Resume::LightTheFire => crate::rig::fire::after_damage(g),
             Resume::Event => {
                 let name = card(g.resolving.ok_or("Missing damage event")?).id.as_str();
@@ -504,9 +497,7 @@ pub(super) fn suffer(
             // A removed ice already has no encounter record. A lethal hit
             // ends play before priority can update the run to movement.
             match resume {
-                Resume::Reaction(phase) | Resume::PaidBreaker(phase) => {
-                    r.lost_in_window = Some(phase)
-                }
+                Resume::Reaction(phase) => r.lost_in_window = Some(phase),
                 Resume::EncounterPriority => {
                     r.lost_in_window = Some("encounter-ice");
                 }

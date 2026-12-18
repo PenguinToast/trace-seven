@@ -165,6 +165,7 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
                     | "leo_construction_labor_solutions"
                     | crate::identity::BANGUN
                     | crate::identity::EARTH
+                    | "a_teia_ip_recovery"
                     | crate::identity::ISSUAQ
                     | "the_zwicky_group_invisible_hands"
                     | "editorial_division_ad_nihilum"
@@ -731,7 +732,11 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                 let ice = g.servers.get_mut(site).unwrap();
                 ice.derez();
                 ice.seen = true;
-                rig::hosts::saci(g, site);
+                return rig::hosts::after_derez(g, site, |g| {
+                    g.side = Side::Runner;
+                    crate::run::finish(g);
+                    Ok(())
+                });
             } else if a == choice("decline", None) {
                 if crate::identity::editorial::gain(
                     g,

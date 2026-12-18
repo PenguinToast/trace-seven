@@ -56,9 +56,6 @@ fn reward(g: &mut Game, i: usize) {
         "keiko" => g.credits[1] += 1,
         "penumbral_toolkit" | "open_market" => {
             super::trash_source(g, i);
-            for slot in &mut g.rig.spend_order {
-                *slot -= usize::from(*slot > i);
-            }
         }
         name => {
             *g.rig.pieces[i].power.get_or_insert(0) += 1;
@@ -86,16 +83,10 @@ pub(crate) fn pay_then(
     amount: Option<i16>,
     finish: fn(&mut Game) -> Result<(), &'static str>,
 ) -> Result<(), &'static str> {
-    if !allocate(g, purpose, cost, amount, true)? {
+    let Some(receipts) = allocate(g, purpose, cost, amount)? else {
         return Ok(());
-    }
-    if g.rig.spend_order.is_empty() && g.rig.shackleton.is_none() {
-        return finish(g);
-    }
-    after_payment(
-        g,
-        Window::nested(g, "payment", super::Phase::Effect, finish),
-    )
+    };
+    receipts.then(g, super::Phase::Effect, finish)
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -136,17 +127,17 @@ impl Activation {
             Ability::Power | Ability::Search => 2,
             Ability::Reveal | Ability::Brew(_) => 1,
         };
-        if !allocate(g, purpose, cost, n, true)? {
+        let Some(receipts) = allocate(g, purpose, cost, n)? else {
             g.rig.ability_payment = Some((slot, self));
             g.phase = super::Phase::RigChoice;
             return Ok(());
-        }
+        };
         g.rig.ability_payment = None;
         g.phase = self.phase;
-        if g.rig.spend_order.is_empty() && g.rig.shackleton.is_none() {
+        if receipts.is_empty() {
             return self.resume(g);
         }
-        after_payment(g, Window::activation(self))
+        receipts.settle(g, Window::activation(self))
     }
 
     pub(crate) fn resume(self, g: &mut Game) -> Result<(), &'static str> {
@@ -170,22 +161,55 @@ impl Activation {
     }
 }
 
-fn after_payment(g: &mut Game, mut w: Window) -> Result<(), &'static str> {
-    use crate::reactions::{self, Source};
-    if let Some(site) = g.rig.shackleton.take() {
-        w.push(Source::installed(g, site)?, "spendOutside", |g, a| {
-            g.rig.shackleton = Some(a.site.ok_or("Missing spendOutside source")?);
-            Ok(())
-        });
+/// Local only until the cost is committed. A shared reaction frame then
+/// owns every source by physical instance, including emptied accounts.
+#[derive(Default)]
+pub(crate) struct Receipts {
+    outside: Option<crate::servers::Site>,
+    rewards: Vec<usize>,
+}
+
+impl Receipts {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.outside.is_none() && self.rewards.is_empty()
     }
-    for i in std::mem::take(&mut g.rig.spend_order) {
-        let trigger = event(&card(g.rig.pieces[i].id).id);
-        w.push(Source::rig(g, i)?, trigger, |g, a| {
-            reward(g, a.rig.ok_or("Missing spend reaction")?);
-            reactions::resume(g)
-        });
+
+    pub(crate) fn then(
+        self,
+        g: &mut Game,
+        phase: super::Phase,
+        finish: fn(&mut Game) -> Result<(), &'static str>,
+    ) -> Result<(), &'static str> {
+        if self.is_empty() {
+            return finish(g);
+        }
+        // Funding and Program handlers restore their own interrupted
+        // action. Only an effect needs the parent's priority restored.
+        let window = if phase == super::Phase::Effect {
+            Window::nested(g, "payment", phase, finish)
+        } else {
+            Window::new("payment", phase, finish)
+        };
+        self.settle(g, window)
     }
-    w.start(g)
+
+    fn settle(self, g: &mut Game, mut w: Window) -> Result<(), &'static str> {
+        use crate::reactions::{self, Source};
+        if let Some(site) = self.outside {
+            w.push(Source::installed(g, site)?, "spendOutside", |g, a| {
+                g.rig.shackleton = Some(a.site.ok_or("Missing spendOutside source")?);
+                Ok(())
+            });
+        }
+        for i in self.rewards {
+            let trigger = event(&card(g.rig.pieces[i].id).id);
+            w.push(Source::rig(g, i)?, trigger, |g, a| {
+                reward(g, a.rig.ok_or("Missing spend reaction")?);
+                reactions::resume(g)
+            });
+        }
+        w.start(g)
+    }
 }
 
 pub(crate) fn resolve_outside(g: &mut Game, a: super::Action) -> Result<(), &'static str> {
@@ -201,7 +225,13 @@ pub(crate) fn resolve_outside(g: &mut Game, a: super::Action) -> Result<(), &'st
             .ok_or("Missing Shackleton Grid")?
             .extra
             .shackleton = Some(g.serial);
-        let phase = crate::effects::run_phase(g);
+        let phase = match g.phase {
+            super::Phase::Funding => "breach",
+            super::Phase::BreakerFunding => {
+                crate::breakers::funding_window(g, g.run.as_ref().ok_or("Missing Shackleton run")?)
+            }
+            _ => crate::effects::run_phase(g),
+        };
         crate::encounter::reactions::meat(g, 4, crate::encounter::Resume::Reaction(phase))?;
         if g.damage.is_some() || g.winner.is_some() {
             return Ok(());
@@ -210,24 +240,14 @@ pub(crate) fn resolve_outside(g: &mut Game, a: super::Action) -> Result<(), &'st
     crate::reactions::resume(g)
 }
 
-pub(crate) fn triggers(g: &Game) -> impl Iterator<Item = super::Action> + '_ {
-    g.rig.spend_order.iter().map(|&i| {
-        let id = g.rig.pieces[i].id;
-        let trigger = event(&card(id).id);
-        super::Action {
-            kind: "choice",
-            purpose: Some("order"),
-            id: Some(id),
-            rig: Some(i),
-            trigger: Some(trigger),
-            ..Default::default()
-        }
-    })
-}
-
 /// A hardware use counts even if The Back is currently blank. Its
 /// activation may already have trashed its source and moved the listener.
 pub(crate) fn hardware_used(g: &mut Game) -> Result<(), &'static str> {
+    // Airblade can also prevent damage outside a run. That does not
+    // consume the first hardware use during a run this turn.
+    if !g.run.as_ref().is_some_and(|r| !r.ended) {
+        return Ok(());
+    }
     if g.rig.hardware_in_run.replace(g.serial) != Some(g.serial) {
         let slot = {
             let mut listeners = g
@@ -242,6 +262,7 @@ pub(crate) fn hardware_used(g: &mut Game) -> Result<(), &'static str> {
             }
             slot
         };
+        crate::reactions::immediate(g, "usedHardware", g.rig.pieces[slot].id);
         reward(g, slot);
     }
     Ok(())
@@ -249,14 +270,15 @@ pub(crate) fn hardware_used(g: &mut Game) -> Result<(), &'static str> {
 
 // Occurrences are queued in event order, then in rig order within each
 // event. The player may select any of them before the payment resumes.
-fn rewards(g: &mut Game, companion: bool, hardware: bool, empties: Vec<usize>) {
+fn rewards(g: &mut Game, companion: bool, hardware: bool, empties: Vec<usize>) -> Vec<usize> {
+    let mut pending = Vec::new();
     if hardware
         && g.run.as_ref().is_some_and(|r| !r.ended)
         && g.rig.hardware_in_run.replace(g.serial) != Some(g.serial)
     {
         for (i, p) in g.rig.pieces.iter().enumerate() {
             if card(p.id).id == "the_back" && !super::muted(g, i) {
-                g.rig.spend_order.push(i);
+                pending.push(i);
             }
         }
     }
@@ -267,42 +289,22 @@ fn rewards(g: &mut Game, companion: bool, hardware: bool, empties: Vec<usize>) {
             if (first && card(p.id).id == "the_twinning" && !super::muted(g, i))
                 || (keiko && card(p.id).id == "keiko")
             {
-                g.rig.spend_order.push(i);
+                pending.push(i);
             }
         }
     }
-    g.rig.spend_order.extend(empties);
-}
-
-fn single_reward(g: &mut Game) {
-    if g.rig.spend_order.len() == 1 {
-        let i = g.rig.spend_order.pop().unwrap();
-        reward(g, i);
-    }
-}
-
-pub(crate) fn ordered(g: &mut Game, slot: usize) -> Result<bool, &'static str> {
-    let index = g
-        .rig
-        .spend_order
-        .iter()
-        .position(|&i| i == slot)
-        .ok_or("Invalid spend trigger")?;
-    g.rig.spend_order.remove(index);
-    reward(g, slot);
-    if g.rig.spend_order.len() == 1 {
-        let i = g.rig.spend_order.pop().unwrap();
-        reward(g, i);
-    }
-    Ok(g.rig.spend_order.is_empty())
+    pending.extend(empties);
+    pending
 }
 
 #[cfg(test)]
 pub(crate) fn spend(g: &mut Game, slot: usize, n: i16) {
     if n > 0 {
         let companion = debit(g, slot, n);
-        rewards(g, companion, false, vec![]);
-        single_reward(g);
+        let pending = rewards(g, companion, false, vec![]);
+        for i in pending {
+            reward(g, i);
+        }
     }
 }
 
@@ -535,40 +537,32 @@ pub(crate) fn focus(g: &Game, target: impl FnOnce() -> serde_json::Value) -> ser
     }
 }
 
-// These install rewards leave the pending host and replacement slots intact.
-// Depleting an account that trashes itself would need additional rebasing.
-fn install_rewards(g: &Game, purpose: Purpose) -> bool {
-    matches!(purpose, Purpose::Install(_))
-        && g.run.is_none()
-        && g.resolving.is_none()
-        && g.rig.offer.is_none()
-        && g.rig.nested.resume().is_none()
-        && g.rig.spend_order.iter().all(|&i| {
-            matches!(
-                card(g.rig.pieces[i].id).id.as_str(),
-                "keiko" | "the_twinning"
-            )
-        })
-}
-
+/// A synchronous cost cannot suspend for a choice. Callers that can
+/// resume an interrupted action use allocate and supply a continuation.
 pub(crate) fn pay(
     g: &mut Game,
     purpose: Purpose,
     cost: i16,
     amount: Option<i16>,
 ) -> Result<bool, &'static str> {
-    allocate(g, purpose, cost, amount, false)
+    match allocate(g, purpose, cost, amount)? {
+        None => Ok(false),
+        Some(receipts) if receipts.is_empty() => Ok(true),
+        Some(_) => Err("Unsupported interrupted synchronous payment"),
+    }
 }
 
-fn allocate(
+/// None means only an allocation prompt. Never record a spend or a
+/// listener before all contributions (including zeroes) are final.
+pub(crate) fn allocate(
     g: &mut Game,
     purpose: Purpose,
     cost: i16,
     mut amount: Option<i16>,
-    window: bool,
-) -> Result<bool, &'static str> {
+) -> Result<Option<Receipts>, &'static str> {
+    let mut receipts = Receipts::default();
     if cost == 0 && amount.is_none() {
-        return Ok(true);
+        return Ok(Some(receipts));
     }
     let mut plan = if let Some(plan) = g.rig.funding.take() {
         if !amount.is_some_and(|n| plan.range().contains(&n)) {
@@ -589,7 +583,7 @@ fn allocate(
         let range = plan.range();
         if amount.is_none() && range.start() != range.end() {
             g.rig.funding = Some(plan);
-            return Ok(false);
+            return Ok(None);
         }
         let account = &mut plan.accounts[plan.cursor];
         account.used = amount.take().unwrap_or(*range.start());
@@ -608,20 +602,17 @@ fn allocate(
                     && p.extra.shackleton != Some(g.serial)
             })
             .map(|(site, _)| site);
-        if let Some(site) = grid {
-            if !window
-                && !purpose.breaker()
-                && !matches!(g.phase, super::Phase::Access | super::Phase::Funding)
-            {
-                return Err("Unsupported Shackleton interruption outside breaker activation");
-            }
-            g.rig.shackleton = Some(site);
+        if grid.is_some() && matches!(purpose, Purpose::Install(_)) {
+            return Err("Unsupported Shackleton during an install");
         }
+        receipts.outside = grid;
     }
     g.credits[1] -= plan.owed;
     let mut installed = false;
     let mut companion = false;
-    let mut hardware = false;
+    // Accepting Safecracker counts as using hardware even if all
+    // stealth credits came from a program or resource (Match.yes).
+    let mut hardware = purpose == Purpose::StealthHardware;
     let mut empty = Vec::new();
     for a in plan.accounts {
         if a.used == 0 {
@@ -649,24 +640,20 @@ fn allocate(
         }
     }
     if installed {
-        rewards(g, companion, hardware, empty);
-        if window {
-            // The common window collects both seats, even on a single reward.
-            return Ok(true);
-        }
-        single_reward(g);
-        if g.rig.shackleton.is_some() && !g.rig.spend_order.is_empty() {
-            return Err("Unsupported Shackleton and multiple simultaneous spend reactions");
-        }
-        if !g.rig.spend_order.is_empty()
-            && !purpose.breaker()
-            && !matches!(g.phase, super::Phase::Access | super::Phase::Funding)
-            && !install_rewards(g, purpose)
-        {
-            return Err("Unsupported simultaneous non-breaker spend triggers");
+        receipts.rewards = rewards(g, companion, hardware, empty);
+        // A single mandatory Runner effect has no prompt. Keep ordinary
+        // debits cheap, but never split a match across the two owners.
+        if receipts.outside.is_none() && receipts.rewards.len() == 1 {
+            let i = receipts.rewards.pop().unwrap();
+            let id = g.rig.pieces[i].id;
+            let trigger = event(&card(id).id);
+            if trigger != "empty" {
+                crate::reactions::immediate(g, trigger, id);
+            }
+            reward(g, i);
         }
     }
-    Ok(true)
+    Ok(Some(receipts))
 }
 
 #[cfg(test)]

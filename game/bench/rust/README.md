@@ -1744,3 +1744,27 @@ The policy simulator tracks zero through 128 subroutines per encounter.
 Masks include granted rows and preserve each row independently through
 movement. Larger counts stop for TypeScript recovery. The legacy batch
 protocol still rejects encounters exceeding its signed mask width.
+
+### E112 · Listener coverage and interrupted payments
+
+The private audit now checks the remaining 19 registrations across 15
+events. A single immediate effect records its match and firing together.
+When effects compete, the shared window matches both players' sources
+before resolving any of them. An interrupt can cancel a pending ability
+or pause an instruction. Forfeiting Greenmail can now open a draw choice
+before the Corp finishes paying the quoted rez price.
+
+Run the suite from `game/` on Windows to regenerate and verify the tapes.
+
+```powershell
+cargo build --locked --release --features listener-audit --manifest-path bench/rust/Cargo.toml
+bun --preload ./bench/rust/listener_preload.ts bench/rust/reaction_suite.ts --listeners --verify ./bench/rust/target/release/trace7-sim.exe
+```
+
+All 974 scenarios matched across 70,682 decisions. Each of the 369
+registered listeners matched and fired at least once. The suite includes
+deliberately truncated games, so this establishes coverage only through
+the decisions checked. Keep the TypeScript referee for complete games.
+In particular, derezzing ice hosting multiple copies of Saci during
+Bloop, Hákarl 1.0 or Lightning Laboratory still stops for recovery when
+the Runner must choose their order.

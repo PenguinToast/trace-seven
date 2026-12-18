@@ -47,11 +47,21 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return Err("Invalid Safecracker choice");
     }
     if a.answer != Some(false) {
-        if !credits::pay(g, StealthHardware, cost(g)?, a.contribution)? {
+        let Some(receipts) = credits::allocate(g, StealthHardware, cost(g)?, a.contribution)?
+        else {
             return Ok(());
-        }
-        g.run.as_mut().unwrap().central += 1;
+        };
+        g.rig.safecracker = None;
+        g.phase = Phase::Effect;
+        return receipts.then(g, Phase::Effect, |g| {
+            g.run.as_mut().unwrap().central += 1;
+            finish(g)
+        });
     }
+    finish(g)
+}
+
+fn finish(g: &mut Game) -> Result<(), &'static str> {
     g.rig.safecracker = None;
     g.phase = Phase::Trigger;
     resume_triggers(g)

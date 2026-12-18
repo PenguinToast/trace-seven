@@ -66,7 +66,7 @@ pub(super) fn commandment(g: &mut Game, a: Action) -> Result<(), &'static str> {
 }
 
 pub(super) fn trace(g: &mut Game) -> Result<(), &'static str> {
-    if g.rig.pieces.iter().any(|p| card(p.id).id == "flip_switch") {
+    if g.active == Side::Runner && g.rig.active_count(g.serial, "flip_switch") > 0 {
         return Err("Unsupported Flip Switch on Scapenet");
     }
     if g.credits[0] == 0 {

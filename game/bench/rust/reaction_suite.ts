@@ -3,6 +3,9 @@ import { parseArgs } from 'node:util'
 import { readFileSync } from 'node:fs'
 import { registrationCoverage, type PreventionCounts } from './listener_trace.ts'
 import { check as action } from './action_probe107.ts'
+import { check as corp } from './corp_probe112.ts'
+import { check as credits } from './credits_probe112.ts'
+import { check as interrupt } from './interrupt_probe112.ts'
 import { check as trash } from './trash_probe107.ts'
 import { check as flagship } from './flagship_probe.ts'
 import { check as run_start } from './run_start_probe.ts'
@@ -42,7 +45,7 @@ import { listenerCounts, orderCoverage, reactionCases } from './reaction_check.t
 import { barrierPlans, labBarrier } from './rez_order_probe.ts'
 
 const suites = {
-  action, trash, flagship,
+  action, corp, credits, interrupt, trash, flagship,
   run_start, run_end, turn, turn_start, turn_end, install_listener, success, nested, breach, forced,
   score_order, score_listener, steal_order, steal_listener, entry, encounter, breaks, exit, approach_server, pass, rez_window, shared_rez,
   ob_window, access_encounter, damage_window, core_damage, corp_install, install_return, prevention,
@@ -113,6 +116,10 @@ if (import.meta.main) {
     const registry = JSON.parse(readFileSync(new URL('./reactions_registry.json', import.meta.url), 'utf8'))
     const registrations = registrationCoverage(registry.on, byPrint, prevention)
     console.log(JSON.stringify({ listenerCoverage: { checked, windows, byEvent, byPrint, prevention, registrations } }))
+    if (registrations.audited !== registrations.total) {
+      console.error('Untracked listener registrations', registrations.untracked)
+      process.exitCode = 1
+    }
     // Catch lost scenarios even if the remaining transcripts still agree.
     if (registrations.unfired.length) {
       console.error('Missing listener firings', registrations.unfired)

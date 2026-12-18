@@ -78,6 +78,7 @@ pub(super) fn placed(g: &mut Game, id: CardId) {
 pub(crate) fn discarded(g: &mut Game, start: usize) {
     let source = g.identities[RUNNER];
     if card(source).id == "magdalene_keino_chemutai_cryptarchitect" {
+        crate::reactions::immediate(g, "discard", source);
         Offer {
             source,
             resume: Phase::End,

@@ -102,7 +102,7 @@ fn installed(g: &mut Game, a: Action) -> Result {
                 if ice.rezzed {
                     ice.derez();
                     ice.seen = true;
-                    hosts::saci(g, host);
+                    return hosts::after_derez(g, host, reactions::resume);
                 }
             }
         }

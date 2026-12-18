@@ -442,7 +442,7 @@ impl Checks<'_> {
                         .get(site)
                         .unwrap()
                         .projection(site.0.starts_with("remote"), None)
-                } else if g.rig.spend_order.is_empty() {
+                } else if !crate::reactions::ordering(g) {
                     access_payment_focus(g, focus)
                 } else {
                     Value::Null

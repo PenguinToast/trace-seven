@@ -37,7 +37,7 @@ pub(crate) enum Stop {
     Nested,
 }
 impl Stop {
-    fn phase(self) -> &'static str {
+    pub(super) fn phase(self) -> &'static str {
         match self {
             Self::Fire | Self::Borrowed | Self::Displaced => "encounter-ice",
             Self::Toll => "approach-server",
@@ -74,49 +74,70 @@ impl Stop {
         {
             return self.prevent(g);
         }
-        let mut charms = g
-            .rig
-            .pieces
-            .iter()
-            .enumerate()
-            .filter(|(_, p)| card(p.id).id == "lucky_charm");
-        let charm = if g.rig.hq_success() {
-            charms.next().map(|(i, _)| i)
-        } else {
-            None
-        };
+        use crate::reactions::{Source, Window};
+        let mut window = Window::new("wouldEndRun", Phase::RigChoice, finish_stop);
+        if g.rig.hq_success() {
+            for (i, p) in g.rig.active(g.serial) {
+                if card(p.id).id == "lucky_charm" {
+                    window.push(Source::rig(g, i)?, "wouldEndRun", lucky);
+                }
+            }
+        }
         let r = g.run.as_mut().ok_or("Missing run on Corp stop")?;
-        let shred = g
-            .resolving
-            .filter(|&id| card(id).id == "shred" && !r.shred_used);
-        if charm.is_none() && shred.is_none() {
+        if !r.shred_used && g.resolving.is_some_and(|id| card(id).id == "shred") {
+            // Count the attempt even if an earlier interrupt cancels Shred.
+            r.shred_used = true;
+            window.push(Source::event(g)?, "wouldEndRun", shred);
+        }
+        if window.is_empty() {
             crate::run::finish(g);
             return Ok(());
         }
-        if matches!(self, Self::Nested) {
+        if matches!(self, Self::Nested) || g.rig.pending_stop.is_some() {
             return Err("Unsupported nested run interruption");
         }
-        if let Some(i) = charm {
-            if shred.is_some() || charms.next().is_some() {
-                return Err("Unsupported ordering of end-run interrupts");
-            }
-            prompt(g, Choice::Lucky(i, self));
-        } else if let Some(id) = shred {
-            r.shred_used = true;
-            let count = g
-                .servers
-                .iter()
-                .find(|s| s.id == r.server)
-                .ok_or("Missing Shred target")?
-                .root
-                .len();
-            if count > g.deal.corp.hand.len() {
-                return self.prevent(g);
-            }
-            prompt(g, Choice::Shred(id, count, self));
-        }
-        Ok(())
+        g.rig.pending_stop = Some(self);
+        window.start(g)
     }
+}
+
+fn lucky(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let stop = g.rig.pending_stop.ok_or("Missing Corp stop")?;
+    prompt(g, Choice::Lucky(a.rig.ok_or("Missing Lucky Charm")?, stop));
+    Ok(())
+}
+
+fn shred(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let stop = g.rig.pending_stop.ok_or("Missing Corp stop")?;
+    let server = g.run.as_ref().ok_or("Missing Shred run")?.server;
+    let count = g
+        .servers
+        .iter()
+        .find(|s| s.id == server)
+        .ok_or("Missing Shred target")?
+        .root
+        .len();
+    if count > g.deal.corp.hand.len() {
+        return prevent_stop(g);
+    }
+    prompt(g, Choice::Shred(a.id.ok_or("Missing Shred")?, count, stop));
+    Ok(())
+}
+
+fn prevent_stop(g: &mut Game) -> Result<(), &'static str> {
+    crate::reactions::replace(g, "wouldEndRun")?;
+    g.rig
+        .pending_stop
+        .take()
+        .ok_or("Missing Corp stop")?
+        .prevent(g)
+}
+
+fn finish_stop(g: &mut Game) -> Result<(), &'static str> {
+    g.rig.pending_stop.take().ok_or("Missing Corp stop")?;
+    g.side = Side::Runner;
+    crate::run::finish(g);
+    Ok(())
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -450,34 +471,32 @@ impl Choice {
                 }
                 return src.finish(g);
             }
-            Self::Lucky(i, stop) => {
+            Self::Lucky(i, _) => {
                 if a.answer == Some(true) {
                     let id = remove_source(g, i);
                     g.servers.removed.push(id);
-                    return stop.prevent(g);
+                    return prevent_stop(g);
                 }
-                crate::run::finish(g);
-                return Ok(());
+                return crate::reactions::resume(g);
             }
-            Self::Shred(_, count, stop) => {
+            Self::Shred(_, count, _) => {
                 if a.answer == Some(false) {
-                    return stop.prevent(g);
+                    return prevent_stop(g);
                 }
-                if count > 0 && crate::identity::corp(g) == "au_co_the_gold_standard_in_clones" {
-                    return Err("Unsupported Au Co during Shred payment");
+                if count == 0 {
+                    return crate::reactions::resume(g);
                 }
+                // Reveal the whole sample before resolving any HQ trash.
+                let mut pool: Vec<_> = (0..g.deal.corp.hand.len()).collect();
+                let mut slots = Vec::with_capacity(count);
                 for _ in 0..count {
-                    let n = g.deal.corp.hand.len();
+                    let n = pool.len();
                     if let Some(tape) = &mut g.samples {
                         tape.push(n);
                     }
-                    let hand = g.deal.chance.random(n);
-                    let id = g.deal.corp.hand.remove(hand);
-                    g.archive(id, true);
+                    slots.push(pool.remove(g.deal.chance.random(n)));
                 }
-                g.side = Side::Runner;
-                crate::run::finish(g);
-                return Ok(());
+                return crate::reactions::hq::trash(g, &slots, true, crate::reactions::resume);
             }
             Self::Challenge(id) => {
                 prompt(g, Self::Sacrifice(id, a.mode.unwrap()));
@@ -556,7 +575,9 @@ impl Choice {
                 target.derez();
                 target.seen = true;
                 if site.1 {
-                    super::hosts::saci(g, site);
+                    g.phase = Phase::Trigger;
+                    g.side = Side::Runner;
+                    return super::hosts::after_derez(g, site, resume_triggers);
                 }
             }
             Self::Baklan(i) => return crate::encounter::baklan(g, i, a.contribution.unwrap()),

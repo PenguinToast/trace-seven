@@ -481,13 +481,16 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     let site = g.servers.rez_offer.unwrap();
     if card(g.servers.get(site).unwrap().id).id == "biawak" {
-        let mut cost = approach_price(g, site).ok_or("Missing Biawak quote")?;
-        if let Some(i) = a.corp_score {
-            crate::corp::forfeit_for_rez(g, i)?;
-            cost = (cost - 10).max(0);
-        }
+        let cost = approach_price(g, site).ok_or("Missing Biawak quote")?;
         g.servers.rez_offer = None;
         g.phase = Phase::ApproachIce;
+        if let Some(i) = a.corp_score {
+            return crate::corp::forfeit_for_rez(
+                g,
+                i,
+                crate::corp::AfterForfeit::Biawak(site, (cost - 10).max(0)),
+            );
+        }
         return fund_rez(g, site, cost, RezCost::Normal);
     }
     if card(g.servers.get(site).unwrap().id).id == "ablative_barrier" {
@@ -727,7 +730,12 @@ pub(crate) enum RezCost {
     Derez(Site),
 }
 
-fn fund_rez(g: &mut Game, site: Site, fee: i16, extra: RezCost) -> Result<(), &'static str> {
+pub(crate) fn fund_rez(
+    g: &mut Game,
+    site: Site,
+    fee: i16,
+    extra: RezCost,
+) -> Result<(), &'static str> {
     if fee > 0 && crate::servers::roots::grid_funds(g, site.0) > 0 {
         return crate::servers::roots::mahkota(g, site, fee, extra);
     }
@@ -740,7 +748,7 @@ fn fund_rez(g: &mut Game, site: Site, fee: i16, extra: RezCost) -> Result<(), &'
 
 pub(crate) fn finish_rez(g: &mut Game, site: Site, extra: RezCost) -> Result<(), &'static str> {
     if let RezCost::Derez(target) = extra {
-        harmonic::pay_bloop(g, target);
+        harmonic::pay_bloop(g, target)?;
     }
     paid_rez(
         g,

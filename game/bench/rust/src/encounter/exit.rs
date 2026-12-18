@@ -98,7 +98,7 @@ fn seeker(g: &mut Game, _: Action) -> Result<(), &'static str> {
         if let Some(ice) = g.servers.get_mut(site).filter(|p| p.instance == instance) {
             ice.derez();
             ice.seen = true;
-            crate::rig::hosts::saci(g, site);
+            return crate::rig::hosts::after_derez(g, site, windows::resume);
         }
         windows::resume(g)
     })

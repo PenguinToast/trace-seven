@@ -349,6 +349,20 @@ fn reset(g: &mut Game, a: Action) -> Result<bool, &'static str> {
     Ok(!draw_corp(g, g.modes_left))
 }
 
+// Realloc gains and derezzes each selected ice in turn. The second
+// payment waits until Saci reactions to the previous ice have resolved.
+fn realloc(g: &mut Game) -> Result<(), &'static str> {
+    let Some(site) = g.effect.sites.pop() else {
+        finish(g);
+        return Ok(());
+    };
+    let ice = g.servers.get_mut(site).ok_or("Derez target disappeared")?;
+    g.credits[0] += card(ice.id).cost.unwrap_or(0);
+    ice.derez();
+    ice.seen = true;
+    crate::rig::hosts::after_derez(g, site, realloc)
+}
+
 fn targets(g: &mut Game, name: &str, a: Action) -> Result<bool, &'static str> {
     if let Some(site) = a.site {
         g.effect.sites.push(site);
@@ -364,13 +378,10 @@ fn targets(g: &mut Game, name: &str, a: Action) -> Result<bool, &'static str> {
         return Ok(false);
     }
     if name == "realloc" {
-        for site in chosen {
-            let ice = g.servers.get_mut(site).ok_or("Derez target disappeared")?;
-            ice.derez();
-            ice.seen = true;
-            g.credits[0] += card(ice.id).cost.unwrap_or(0);
-        }
-        return Ok(false);
+        chosen.reverse();
+        g.effect.sites = chosen;
+        realloc(g)?;
+        return Ok(true);
     }
     if roots::active(g, None, "storgotic_resonator") {
         return Err("Unsupported simultaneous Corp trash effects");

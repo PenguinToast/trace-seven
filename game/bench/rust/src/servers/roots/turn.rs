@@ -283,7 +283,11 @@ fn resolve_end(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
         }
         Restoring => g.credits[0] += 1,
-        Lycian => derez_lycian(g, site()?),
+        Lycian => {
+            let site = site()?;
+            derez_lycian(g, site);
+            return crate::rig::hosts::after_derez(g, site, reactions::resume);
+        }
         Nihilo => {
             if crate::identity::take_tag(g)? {
                 g.servers.nihilo = Some(site()?);
@@ -323,7 +327,6 @@ pub(super) fn derez_lycian(g: &mut Game, site: Site) {
     p.derez();
     p.seen = true;
     p.extra.lycian_types = 0;
-    crate::rig::hosts::saci(g, site);
 }
 
 fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
@@ -935,7 +938,13 @@ pub(super) fn move_upgrade(g: &mut Game, p: Prompt, dest: &str, follow: Step) {
     let target = g.servers.sites.iter_mut().find(|s| s.id == dest).unwrap();
     let site = (target.id, false, target.root.len());
     target.root.push(old);
-    if card(p.id).id == "isaac_liberdade" && target.ice.iter().any(|p| p.advancement == 0) {
+    // Only a moved active copy listens, even if there is no eligible ice.
+    let eligible = target.ice.iter().any(|p| p.advancement == 0);
+    if card(p.id).id != "isaac_liberdade" || !super::sources(g).any(|(at, _)| at == site) {
+        return;
+    }
+    crate::reactions::immediate(g, "moveGrid", p.id);
+    if eligible {
         Prompt {
             site: Some(site),
             step: follow,

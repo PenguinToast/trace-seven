@@ -80,8 +80,13 @@ impl State {
             let other = g.servers.get_mut(site).unwrap();
             other.derez();
             other.seen = true;
-            crate::rig::hosts::saci(g, site);
-            g.run.as_mut().unwrap().boosted_ice.extend([self.ice; 3]);
+            return crate::rig::hosts::after_derez(g, site, |g| {
+                let run = g.run.as_mut().unwrap();
+                let state = run.brasilia.take().ok_or("Missing Brasilia payment")?;
+                run.boosted_ice.extend([state.ice; 3]);
+                reactions::restore_interrupt(g, "rez")?;
+                Ok(())
+            });
         }
         g.run.as_mut().unwrap().brasilia = None;
         reactions::restore_interrupt(g, "rez")?;

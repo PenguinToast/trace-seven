@@ -64,7 +64,7 @@ pub(crate) enum PendingBreak {
         remaining: u16,
         prior: SubMask,
     },
-    Fund(Payment),
+    Fund(Payment, crate::reactions::Source),
     Exchange(usize),
 }
 
@@ -105,7 +105,7 @@ impl Payment {
 
 pub fn funding_phase(g: &Game) -> Phase {
     match g.rig.pending_break {
-        Some(PendingBreak::Fund(p)) => p.phase,
+        Some(PendingBreak::Fund(p, _)) => p.phase,
         _ => g.phase,
     }
 }
@@ -167,7 +167,7 @@ pub fn focus_id(g: &Game) -> Option<CardId> {
     if let Some(site) = g.rig.shackleton {
         return g.servers.get(site).map(|p| p.id);
     }
-    if !g.rig.spend_order.is_empty() {
+    if crate::reactions::ordering(g) {
         return None;
     }
     match g.rig.pending_break? {
@@ -179,7 +179,7 @@ pub fn focus_id(g: &Game) -> Option<CardId> {
         PendingBreak::Select {
             rig: None, trashed, ..
         } => Some(trashed.unwrap_or(current(g).ice)),
-        PendingBreak::Fund(p) => crate::rig::credits::focus_id(g, g.rig.pieces[p.slot].id),
+        PendingBreak::Fund(p, _) => crate::rig::credits::focus_id(g, g.rig.pieces[p.slot].id),
     }
 }
 
@@ -191,7 +191,7 @@ pub fn focus(g: &Game) -> Value {
             .unwrap()
             .projection(site.0.starts_with("remote"), None);
     }
-    if !g.rig.spend_order.is_empty() {
+    if crate::reactions::ordering(g) {
         return Value::Null;
     }
     match g.rig.pending_break {
@@ -208,7 +208,7 @@ pub fn focus(g: &Game) -> Value {
             serde_json::json!({"id":card(id).id})
         }
         Some(PendingBreak::Select { rig: None, .. }) => encounter::focus(g),
-        Some(PendingBreak::Fund(p)) => {
+        Some(PendingBreak::Fund(p, _)) => {
             crate::rig::credits::focus(g, || crate::rig::credits::installed_focus(g, p.slot))
         }
         None => Value::Null,
@@ -375,11 +375,7 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
             }
             return;
         }
-        Some(PendingBreak::Fund(_)) => {
-            if !g.rig.spend_order.is_empty() {
-                crate::rig::credits::triggers(g).for_each(emit);
-                return;
-            }
+        Some(PendingBreak::Fund(..)) => {
             for n in crate::rig::credits::choices(g) {
                 emit(Action {
                     contribution: Some(n),
@@ -781,13 +777,9 @@ fn pay(
     let stealth = programs::stealth_change(id);
     loop {
         if !paid {
-            // An empty Penumbral Toolkit leaves play before the next
-            // activation. Follow the same physical breaker through removal.
-            let before = g.rig.pieces.len();
-            let ordinal = g.rig.pieces[..p.slot]
-                .iter()
-                .filter(|piece| piece.id == id)
-                .count();
+            // A depleted account may vacate an earlier slot while this
+            // payment waits on a different card's ability.
+            let source = crate::reactions::Source::rig(g, p.slot)?;
             let (purpose, price) = if p.bypass && card(id).id == "physarum_entangler" {
                 (credits::Purpose::Ability, i16::from(current(g).count))
             } else if p.bypass {
@@ -797,26 +789,19 @@ fn pay(
             } else {
                 (credits::Purpose::Ability, p.price(g))
             };
-            let done = credits::pay(g, purpose, price, contribution.take())?;
-            if g.rig.pieces.len() != before {
-                p.slot = g
-                    .rig
-                    .pieces
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, piece)| piece.id == id)
-                    .nth(ordinal)
-                    .ok_or("Lost paid breaker")?
-                    .0;
-            }
-            if g.rig.shackleton.is_some() {
-                g.side = Side::Corp;
-            }
-            if !done || g.rig.shackleton.is_some() || !g.rig.spend_order.is_empty() {
-                g.rig.pending_break = Some(PendingBreak::Fund(p));
+            let receipts = credits::allocate(g, purpose, price, contribution.take())?;
+            if !receipts.as_ref().is_some_and(credits::Receipts::is_empty) {
+                g.rig.pending_break = Some(PendingBreak::Fund(p, source));
                 g.phase = Phase::BreakerFunding;
+                if let Some(receipts) = receipts {
+                    return receipts.then(g, Phase::BreakerFunding, paid_breaker);
+                }
                 return Ok(());
             }
+            p.slot = source
+                .resolve(g)
+                .and_then(|a| a.rig)
+                .ok_or("Missing paid breaker")?;
         }
         paid = false;
         g.phase = p.phase;
@@ -965,10 +950,14 @@ fn tool_break(g: &mut Game, slot: usize, id: CardId, batch: u16) -> Result<(), &
     after_break(g, id)
 }
 
-pub(crate) fn paid_breaker(g: &mut Game) -> Result<(), &'static str> {
-    let Some(PendingBreak::Fund(p)) = g.rig.pending_break.take() else {
+fn paid_breaker(g: &mut Game) -> Result<(), &'static str> {
+    let Some(PendingBreak::Fund(mut p, source)) = g.rig.pending_break.take() else {
         return Err("Missing paid breaker");
     };
+    p.slot = source
+        .resolve(g)
+        .and_then(|a| a.rig)
+        .ok_or("Missing paid breaker")?;
     g.side = Side::Runner;
     pay(g, p, None, true)
 }
@@ -1052,40 +1041,12 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 }
                 return crate::reactions::resume(g);
             }
-            PendingBreak::Fund(mut p) => {
-                let paid = !g.rig.spend_order.is_empty();
-                if let Some(site) = g.rig.shackleton.take() {
-                    if a.answer == Some(true) {
-                        let phase =
-                            funding_window(g, g.run.as_ref().ok_or("Missing Shackleton run")?);
-                        g.servers.get_mut(site).unwrap().extra.shackleton = Some(g.serial);
-                        encounter::reactions::meat(g, 4, encounter::Resume::PaidBreaker(phase))?;
-                        if g.winner.is_some() || g.damage.is_some() {
-                            return Ok(());
-                        }
-                    }
-                    return paid_breaker(g);
-                } else if paid {
-                    let id = g.rig.pieces[p.slot].id;
-                    let ordinal = g.rig.pieces[..p.slot].iter().filter(|q| q.id == id).count();
-                    let done =
-                        crate::rig::credits::ordered(g, a.rig.ok_or("Missing spend trigger")?)?;
-                    p.slot = g
-                        .rig
-                        .pieces
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, q)| q.id == id)
-                        .nth(ordinal)
-                        .ok_or("Missing paid breaker")?
-                        .0;
-                    if !done {
-                        g.rig.pending_break = Some(PendingBreak::Fund(p));
-                        return Ok(());
-                    }
+            PendingBreak::Fund(p, _) => {
+                if g.rig.shackleton.is_some() {
+                    return crate::rig::credits::resolve_outside(g, a);
                 }
                 g.rig.pending_break = None;
-                pay(g, p, a.contribution, paid)?
+                pay(g, p, a.contribution, false)?
             }
             PendingBreak::Select {
                 rig,

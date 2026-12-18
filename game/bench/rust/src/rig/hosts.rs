@@ -127,20 +127,45 @@ pub(super) fn leaving(g: &mut Game, slot: usize) {
     }
 }
 
-pub(crate) fn saci(g: &mut Game, site: Site) {
-    // All rez and derez events on ice pass here, with or without Saci.
-    // Stegodon checks whether any ice was derezzed during this run.
+/// Derez is a separate occurrence per ice. Saci's fixed payout still
+/// admits manual order when multiple copies are hosted on that ice.
+pub(crate) fn after_derez(
+    g: &mut Game,
+    site: Site,
+    finish: fn(&mut Game) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    use crate::reactions::{self, Source, Window};
     if site.1
-        && g.servers.get(site).is_some_and(|ice| !ice.rezzed)
         && let Some(run) = &mut g.run
     {
         run.derezzed_ice = true;
     }
-    for p in &g.rig.pieces {
+    let mut window = Window::nested(g, "derez", super::Phase::Trigger, finish);
+    for (i, p) in g.rig.active(g.serial) {
         if p.host == Some(site) && card(p.id).id == "saci" {
-            g.credits[RUNNER] += 3;
+            window.push(Source::rig(g, i)?, "derez", |g, _| {
+                g.credits[RUNNER] += 3;
+                reactions::resume(g)
+            });
         }
     }
+    if window.is_empty() {
+        finish(g)
+    } else {
+        window.start(g)
+    }
+}
+
+/// Synchronous rez-cost callers cannot yet suspend between the cost and
+/// its benefit. Fail only for an actual unhandled manual order.
+pub(crate) fn saci(g: &mut Game, site: Site) -> Result<(), &'static str> {
+    if g.servers.get(site).is_some_and(|ice| !ice.rezzed) {
+        after_derez(g, site, |_| Ok(()))?;
+        if crate::reactions::ordering(g) && crate::reactions::current(g, "derez") {
+            return Err("Unsupported simultaneous derez listeners during a Corp payment");
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn purge(g: &mut Game) -> Result<(), &'static str> {

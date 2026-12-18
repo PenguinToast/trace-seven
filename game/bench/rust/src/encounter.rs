@@ -1798,13 +1798,19 @@ pub(crate) fn baklan(g: &mut Game, slot: usize, spent: i16) -> Result<(), &'stat
         let ice = g.servers.get_mut(site).ok_or("Missing Baklan target")?;
         ice.derez();
         ice.seen = true;
-        crate::rig::hosts::saci(g, site);
         // Tag reactions still see the encounter window, with the ice
         // already facedown. Close the encounter only when they finish.
         current_mut(g).pending = Pending::BaklanDerez;
+        g.phase = Phase::EncounterIce;
+        return crate::rig::hosts::after_derez(g, site, after_baklan_derez);
     }
     g.phase = Phase::EncounterIce;
-    if crate::identity::take_tag(g)? || !derez {
+    crate::identity::take_tag(g)?;
+    Ok(())
+}
+
+fn after_baklan_derez(g: &mut Game) -> Result<(), &'static str> {
+    if crate::identity::take_tag(g)? {
         return Ok(());
     }
     finish_baklan(g)
@@ -5140,6 +5146,24 @@ mod tests {
         twice.apply(menu(&twice)[0]).unwrap();
         assert!(twice.run.is_none());
         assert!(twice.rig.pieces.is_empty());
+    }
+
+    #[test]
+    fn the_first_stop_counts_for_shred_even_when_charm_prevents_before_it_fires() {
+        let mut g = begin(equipped("pharos", &["lucky_charm"]));
+        g.rig.successful_centrals = 1;
+        g.resolving = Some(id("shred").unwrap());
+        fire(&mut g);
+        let order = menu(&g);
+        assert_eq!(order.len(), 2);
+        assert!(order.iter().all(|a| a.trigger == Some("wouldEndRun")));
+        assert_eq!(order[0].rig, Some(0));
+        g.apply(order[0]).unwrap();
+        assert_eq!(g.side, Side::Runner);
+        g.apply(menu(&g)[0]).unwrap();
+        // Pharos's second stop ends this run without another Shred prompt.
+        assert!(g.run.is_none());
+        assert!(!crate::reactions::resolving(&g, "wouldEndRun"));
     }
 
     #[test]

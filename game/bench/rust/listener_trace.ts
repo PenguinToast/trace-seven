@@ -5,6 +5,9 @@ export const listenerTape = Symbol('private listener tape')
 
 type Entry = { card: Piece; trigger: string; intrinsic?: true }
 const events = new Set([
+  'advance', 'agendaOpCredit', 'badPub', 'beforeScore', 'beforeTrace', 'derez',
+  'discard', 'forfeit', 'moveGrid', 'powerAdded', 'spendInstalled', 'spendOutside',
+  'unblanked', 'usedHardware', 'wouldEndRun',
   'replaceBreach',
   'action', 'play', 'played', 'trash',
   'break', 'fullBreak', 'iceBreakClick', 'fire',

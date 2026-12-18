@@ -24,6 +24,7 @@ pub(crate) use utility::{corp_trash, reduced_service, vovo_discount};
 
 #[derive(Clone, Copy, Debug)]
 enum Step {
+    Zwicky,
     AgendaRun(agendas::Choice),
     Mahkota(Site, i16, RezCost),
     Contest(contests::State),
@@ -301,6 +302,23 @@ fn resolve_printed_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
         name if campaign_credits(name) > 0 => p.credit += campaign_credits(name),
         _ => return Err("Invalid rez trigger"),
     }
+    Ok(())
+}
+
+/// A gain inside a reaction suspends that same frame until the optional
+/// draw resolves. Preserve the original window, e.g. approaching Biawak.
+pub(crate) fn reaction_income(g: &mut Game, n: i16) -> Result<(), &'static str> {
+    if !crate::corp::credited(g, n) {
+        return crate::reactions::resume(g);
+    }
+    Prompt {
+        id: g.identities[0],
+        site: None,
+        resume: g.phase,
+        step: Step::Zwicky,
+        first: None,
+    }
+    .open(g);
     Ok(())
 }
 
@@ -1528,8 +1546,9 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
             }));
             return;
         }
-        Step::Tributary | Step::Sacrifice => {
+        Step::Tributary | Step::Sacrifice | Step::Zwicky => {
             out.extend([true, false].map(|b| Action {
+                purpose: matches!(p.step, Step::Zwicky).then_some("draw"),
                 kind: "choice",
                 answer: Some(b),
                 ..Default::default()
@@ -1951,6 +1970,13 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return Err("Invalid root choice");
     }
     match p.step {
+        Step::Zwicky => {
+            p.restore(g);
+            if a.answer == Some(true) {
+                draw(g, 1);
+            }
+            return crate::reactions::resume(g);
+        }
         Step::Contest(s) => return s.answer(g, p, a),
         Step::Yagi(left, choice) => {
             p.restore(g);
@@ -2146,9 +2172,9 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         Step::AgendaRun(q) => return q.answer(g, p, a),
         Step::Stegodon(slot) => {
-            score_ice::resolve(g, slot, a)?;
             p.restore(g);
             g.side = Side::Runner;
+            return score_ice::resolve(g, slot, a);
         }
         Step::Phat => return phat_damage(g, p, a.contribution.unwrap() as u8),
         Step::Cayambe(toll) => {
@@ -2518,6 +2544,35 @@ mod tests {
         assert!(g.servers.get(("remote1", false, 0)).unwrap().rezzed);
         assert_eq!(g.servers.removed, [agenda]);
         assert_eq!(g.deal.corp.hand.len(), 3);
+    }
+
+    #[test]
+    fn greenmail_forfeit_stops_before_plutus_rez_until_zwicky_resolves() {
+        let mut g = test_game(Side::Corp, &["plutus"], 3, 7);
+        g.identities[0] = id("the_zwicky_group_invisible_hands").unwrap();
+        g.scored[0] = vec![id("greenmail").unwrap()];
+        g.points[0] = 1;
+        g.deal.corp.deck = vec![id("hedge_fund").unwrap()];
+        answer(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+        pick(&mut g, "rez");
+        answer(&mut g, |a| a.corp_score == Some(0));
+        let site = ("remote1", false, 0);
+        assert!(!g.servers.get(site).unwrap().rezzed);
+        assert_eq!((g.credits[0], g.points[0]), (11, 0));
+        for take in [false, true] {
+            let mut branch = g.clone();
+            answer(&mut branch, |a| {
+                a.purpose == Some("draw") && a.answer == Some(take)
+            });
+            assert_eq!(branch.phase, Phase::Response);
+            assert_eq!(branch.credits[0], 11);
+            assert_eq!(branch.deal.corp.hand.len(), usize::from(take));
+            assert!(branch.servers.get(site).unwrap().rezzed);
+        }
+        g.deal.corp.deck.clear();
+        answer(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.winner, Some(Side::Runner));
+        assert!(!g.servers.get(site).unwrap().rezzed);
     }
 
     #[test]

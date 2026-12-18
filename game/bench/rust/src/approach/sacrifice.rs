@@ -201,7 +201,7 @@ pub(crate) fn choose(g: &mut Game, source: Site, a: Action) -> Result<(), &'stat
             target.derez();
             target.seen = true;
             g.servers.bioroid_lock = Some(g.serial);
-            crate::rig::hosts::saci(g, site);
+            crate::rig::hosts::saci(g, site)?;
             return Ok(());
         }
         _ => return Err("Invalid ice cost source"),

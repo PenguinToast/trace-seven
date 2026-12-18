@@ -29,7 +29,11 @@ pub(crate) fn available(g: &Game) -> bool {
 
 pub(crate) fn bad_pub(g: &mut Game) -> bool {
     g.bad_pub += 1;
-    super::first_corp(g, "editorial_division_ad_nihilum")
+    let matched = super::first_corp(g, "editorial_division_ad_nihilum");
+    if matched {
+        crate::reactions::immediate(g, "badPub", g.identities[0]);
+    }
+    matched
 }
 
 pub(crate) fn gain(g: &mut Game, resume: Resume) -> bool {

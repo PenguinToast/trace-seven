@@ -31,6 +31,21 @@ pub(crate) fn listener_event(event: &str) -> bool {
     matches!(
         event,
         "beforeApproach"
+            | "advance"
+            | "agendaOpCredit"
+            | "badPub"
+            | "beforeScore"
+            | "beforeTrace"
+            | "derez"
+            | "discard"
+            | "forfeit"
+            | "moveGrid"
+            | "powerAdded"
+            | "spendInstalled"
+            | "spendOutside"
+            | "unblanked"
+            | "usedHardware"
+            | "wouldEndRun"
             | "beforeDraw"
             | "beforeEncounter"
             | "bypass"
@@ -69,6 +84,25 @@ pub(crate) fn listener_event(event: &str) -> bool {
             | "turnStart"
             | "turnEnd"
     )
+}
+
+/// A single listener that starts immediately after it matches, with no
+/// intervening effect or priority decision. Multiple matches must go
+/// through Window so their order and any invalidation stay observable.
+#[inline]
+pub(crate) fn immediate(g: &mut Game, event: &'static str, id: CardId) {
+    #[cfg(feature = "listener-audit")]
+    if let Some(tape) = &mut g.listener_tape {
+        assert!(
+            listener_event(event) && registry::ability(id, event).is_some_and(|a| !a.intrinsic)
+        );
+        let name = &card(id).id;
+        tape.push("match".into());
+        tape.push(format!("{event}:{name}"));
+        tape.push(format!("fire:{event}:{name}"));
+    }
+    #[cfg(not(feature = "listener-audit"))]
+    let _ = (g, event, id);
 }
 
 type Result<T = ()> = std::result::Result<T, &'static str>;
@@ -449,6 +483,7 @@ enum Continuation {
         finish: Finish,
     },
     Return(Finish),
+    Forfeit(crate::corp::AfterForfeit),
     Activation(crate::rig::credits::Activation),
     EffectRez(crate::effects::rez::Pending),
     Install(crate::servers::AfterInstall),
@@ -557,6 +592,16 @@ impl Window {
         Self {
             after: Continuation::Score { award, finish },
             ..Self::new("score", Phase::Trigger, finish)
+        }
+    }
+
+    pub(crate) fn forfeit(phase: Phase, after: crate::corp::AfterForfeit) -> Self {
+        Self {
+            event: "forfeit",
+            phase,
+            after: Continuation::Forfeit(after),
+            interrupted: None,
+            pending: Vec::new(),
         }
     }
 
@@ -1270,6 +1315,7 @@ fn dispatch(g: &mut Game, mut frame: Frame) -> Result {
     }
     match w.after {
         Continuation::Return(finish) | Continuation::Steal { finish, .. } => finish(g),
+        Continuation::Forfeit(after) => after.resume(g),
         Continuation::Activation(paid) => paid.resume(g),
         Continuation::Restore {
             parent,

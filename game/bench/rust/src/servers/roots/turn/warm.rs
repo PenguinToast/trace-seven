@@ -129,7 +129,7 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Question, a: Action) -> Result<
                     c.seen = true;
                     c.extra.lycian_types = 0;
                     if site.1 {
-                        crate::rig::hosts::saci(g, site);
+                        return crate::rig::hosts::after_derez(g, site, resume);
                     }
                 }
             }

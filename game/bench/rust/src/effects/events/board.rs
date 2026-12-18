@@ -94,6 +94,15 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                 g.deal.runner.deck.insert(0, id);
                 shuffle_stack(g);
             }
+            // Both identity texts return after the shuffle decision, even
+            // when the restoration does not exceed the remote limit.
+            let id = g.identities[0];
+            if matches!(
+                card(id).id.as_str(),
+                crate::identity::EARTH | "a_teia_ip_recovery"
+            ) {
+                crate::reactions::immediate(g, "unblanked", id);
+            }
         }
         "charm_offensive" => {
             if let Some(site) = a.site {

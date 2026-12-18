@@ -165,7 +165,30 @@ pub(crate) fn forfeit_choices(g: &Game, out: &mut Vec<Action>) {
     }
 }
 
-pub(crate) fn forfeit_for_rez(g: &mut Game, slot: usize) -> Result<(), &'static str> {
+/// The price is quoted before forfeiting. Greenmail can pay out and
+/// offer a draw before either card is rezzed or any credits are spent.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum AfterForfeit {
+    Biawak(Site, i16),
+    Plutus(Site),
+}
+
+impl AfterForfeit {
+    pub(crate) fn resume(self, g: &mut Game) -> Result<(), &'static str> {
+        match self {
+            Self::Biawak(site, cost) => {
+                crate::approach::fund_rez(g, site, cost, crate::approach::RezCost::Normal)
+            }
+            Self::Plutus(site) => roots::utility::paid_plutus(g, site),
+        }
+    }
+}
+
+pub(crate) fn forfeit_for_rez(
+    g: &mut Game,
+    slot: usize,
+    after: AfterForfeit,
+) -> Result<(), &'static str> {
     let id = *g.scored[0].get(slot).ok_or("Missing agenda to forfeit")?;
     let name = card(id).id.as_str();
     if name == crate::rig::companions::WORD {
@@ -186,17 +209,19 @@ pub(crate) fn forfeit_for_rez(g: &mut Game, slot: usize) -> Result<(), &'static 
                 .ok_or("Unsupported forfeiture of a converted agenda")?,
         ),
     };
-    if name == "greenmail" && zwicky(g) {
-        return Err("Unsupported Zwicky payout during forfeit");
-    }
     g.scored[0].remove(slot);
     g.points[0] -= points;
     agendas::removed(g, Side::Corp, slot);
     g.servers.removed.push(id);
-    if name == "greenmail" {
-        g.credits[0] += 4;
+    if name != "greenmail" {
+        return after.resume(g);
     }
-    Ok(())
+    // The forfeited copy itself remains a source for this occurrence.
+    let mut window = crate::reactions::Window::forfeit(g.phase, after);
+    window.push(crate::reactions::Source::retained(id), "forfeit", |g, _| {
+        roots::reaction_income(g, 4)
+    });
+    window.start(g)
 }
 
 pub(crate) fn score(g: &mut Game, site: Site) -> Result<(), &'static str> {
@@ -253,10 +278,17 @@ pub(crate) fn zwicky(g: &Game) -> bool {
         && g.identity.corp_used != Some(g.serial)
 }
 
-pub(crate) fn income(g: &mut Game, n: i16) {
+pub(crate) fn credited(g: &mut Game, n: i16) -> bool {
     g.credits[0] += n;
-    if n > 0 && zwicky(g) {
-        g.identity.corp_used = Some(g.serial);
+    if n > 0 && crate::identity::first_corp(g, "the_zwicky_group_invisible_hands") {
+        crate::reactions::immediate(g, "agendaOpCredit", g.identities[0]);
+        return true;
+    }
+    false
+}
+
+pub(crate) fn income(g: &mut Game, n: i16) {
+    if credited(g, n) {
         offer_agenda(g, g.identities[0]);
     }
 }

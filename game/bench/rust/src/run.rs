@@ -1205,10 +1205,6 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                 }));
                 return;
             }
-            if !g.rig.spend_order.is_empty() {
-                out.extend(crate::rig::credits::triggers(g));
-                return;
-            }
             for n in crate::rig::credits::choices(g) {
                 out.push(Action {
                     contribution: Some(n),
@@ -1360,29 +1356,21 @@ fn payment(g: &mut Game, cost: i16, action: Action) -> Result<bool, &'static str
     } else {
         Purpose::Trash
     };
-    if !g.rig.spend_order.is_empty() {
-        if !credits::triggers(g).any(|a| a.rig == action.rig && a.trigger == action.trigger) {
-            return Err("Invalid ordered access payment");
-        }
-        return credits::ordered(g, action.rig.ok_or("Missing spend source")?);
-    }
-    let paid = credits::pay(g, purpose, cost, action.contribution)?;
-    if g.rig.shackleton.is_some() {
-        g.side = Side::Corp;
-        g.phase = Phase::Funding;
-        return Ok(false);
-    }
-    if paid && g.rig.spend_order.is_empty() {
+    let receipts = credits::allocate(g, purpose, cost, action.contribution)?;
+    if receipts.as_ref().is_some_and(credits::Receipts::is_empty) {
         return Ok(true);
     }
     g.phase = Phase::Funding;
+    if let Some(receipts) = receipts {
+        receipts.then(g, Phase::Funding, paid_access)?;
+    }
     Ok(false)
 }
 
-pub(crate) fn paid_access(g: &mut Game) -> Result<(), &'static str> {
+fn paid_access(g: &mut Game) -> Result<(), &'static str> {
     g.run
         .as_mut()
-        .ok_or("Missing access after Shackleton")?
+        .ok_or("Missing access after payment")?
         .paid_access = true;
     g.side = Side::Runner;
     g.phase = Phase::Funding;
@@ -1733,15 +1721,8 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
             return crate::approach::apply(g, a);
         }
         (Phase::Funding, "choice") => {
-            if let Some(site) = g.rig.shackleton.take() {
-                if a.answer.ok_or("Missing Shackleton damage choice")? {
-                    g.servers.get_mut(site).unwrap().extra.shackleton = Some(g.serial);
-                    crate::encounter::reactions::meat(g, 4, crate::encounter::Resume::PaidAccess)?;
-                    if g.phase == Phase::Damage || g.winner.is_some() {
-                        return Ok(());
-                    }
-                }
-                return paid_access(g);
+            if g.rig.shackleton.is_some() {
+                return crate::rig::credits::resolve_outside(g, a);
             }
             if let Some(k) = g.rig.hosting_access {
                 return access(

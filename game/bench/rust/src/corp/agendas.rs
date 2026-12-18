@@ -967,7 +967,9 @@ pub(super) fn resolve(
             let p = g.servers.get_mut(site).unwrap();
             p.derez();
             p.seen = true;
-            crate::rig::hosts::saci(g, site);
+            g.servers.agenda = None;
+            g.phase = resume;
+            return crate::rig::hosts::after_derez(g, site, crate::identity::after_score);
         }
     } else {
         let archives = name == "longevity_serum" && g.identity.agendas.recycling;

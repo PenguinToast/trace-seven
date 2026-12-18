@@ -3041,3 +3041,33 @@ two repetitions per arm, with no playing-strength comparison.
 | --- | --- |
 | submit-b-scratch | `a7e0ffa2de0dca16487d5e78cc0649e95cc30ed31f07eec1ceb1bba6e5e1008f` |
 | submit-b-imitation | `23ed57a85c13766c6f574106257918122a879972851d6cc9d7f97d14eb160319` |
+
+### E112 · Full listener coverage
+
+The [Rust suite](../rust/README.md#e112--listener-coverage-and-interrupted-payments)
+now covers the remaining 19 printed listeners across 15 events. E112a
+(`375784e486a5a98d12b9f68c4aa74750530bcf69ca3aa1b94d46c116c9bee899`)
+passed all 974 TypeScript scenarios with 70,682 decisions, 71,656
+states and 2,509 reaction windows. All 369 registered listeners
+matched and fired. The ordering checks cover 243 distinct pairs in
+both orders and 13 same-card pairs. The suite fails on an uncovered
+registration. This covers each registration individually. Multiple
+Saci effects during a derez payment can still require recovery.
+
+Regenerating 81 archived tapes preserved the original rows after
+accounting for the private audit fields and format version. E112a
+matched every transition, ordered menu and policy input in 1,024
+complete random games (671,394 steps, 15,358 windows), 432 complete
+cloud Scratch games (325,974 steps, 8,348 windows) and the available
+steps in 31 diagnostic inputs, including prefixes and continuations.
+
+The ordinary E112b build replayed the E111 accepted corpus with zero
+unsupported or mismatched games across 66,960 games, 55,544,128 steps
+and 29,009,284 policy inputs. This retrospective test excludes the
+new Submit B rollout. Keep the independent TypeScript referee before
+each PPO update.
+
+| E112b partition | Games | Executable SHA-256 |
+| --- | ---: | --- |
+| Windows | 29,376 | `620153a9d95b46214bd2d683fdce66177b6b670ff007c98a1edcf9d01098dd77` |
+| Linux under WSL | 37,584 | `f06181b6119f2eb193cd7a5ca9e771c8c79146f6921bf0b3b15f0083c1cf2b15` |

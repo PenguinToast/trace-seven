@@ -85,9 +85,8 @@ impl Choice {
                 ice.derez();
                 ice.seen = true;
                 r.window_target = Some(ice.instance);
-                hosts::saci(g, site);
                 g.phase = Phase::Initiation;
-                Ok(())
+                hosts::after_derez(g, site, |_| Ok(()))
             }
             Self::Rez(site) => {
                 g.phase = Phase::Trigger;

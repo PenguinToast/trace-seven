@@ -127,9 +127,10 @@ pub(crate) fn resolve(g: &mut Game, slot: usize, a: Action) -> Result<(), &'stat
     p.derez();
     p.seen = true;
     p.extra.lycian_types = 0;
-    crate::rig::hosts::saci(g, site);
-    g.credits[0] += 1;
-    Ok(())
+    crate::rig::hosts::after_derez(g, site, |g| {
+        g.credits[0] += 1;
+        Ok(())
+    })
 }
 
 pub(crate) fn penalty(g: &Game) -> i16 {
@@ -270,11 +271,11 @@ mod tests {
         assert_eq!((g.phase, g.side), (Phase::Initiation, Side::Runner));
         assert_eq!(crate::breakers::strength(&g, 0), base);
         g.servers.get_mut(hq).unwrap().rezzed = false;
-        crate::rig::hosts::saci(&mut g, hq);
+        crate::rig::hosts::saci(&mut g, hq).unwrap();
         assert_eq!(crate::breakers::strength(&g, 0), base - 2);
         assert!(g.identity.agendas.stegodon.is_empty());
         g.servers.get_mut(hq).unwrap().rezzed = true;
-        crate::rig::hosts::saci(&mut g, hq);
+        crate::rig::hosts::saci(&mut g, hq).unwrap();
         assert_eq!(crate::breakers::strength(&g, 0), base - 2);
         crate::run::finish(&mut g);
         assert_eq!(crate::breakers::strength(&g, 0), base);

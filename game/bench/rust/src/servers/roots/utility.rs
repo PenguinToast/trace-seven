@@ -135,7 +135,7 @@ fn paid_ice(g: &mut Game, site: Site, publicity: bool) -> Result<(), &'static st
     crate::approach::paid_rez(g, site, publicity, AfterRez::Ob(offer))
 }
 
-fn paid_plutus(g: &mut Game, site: Site) -> Result<(), &'static str> {
+pub(crate) fn paid_plutus(g: &mut Game, site: Site) -> Result<(), &'static str> {
     if let Some(offer) = g.identity.ob_rez.take() {
         super::rez_with(g, site, 0, AfterRez::Ob(offer))
     } else {
@@ -333,7 +333,7 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Choice, a: Action) -> Result<()
     match q {
         Choice::ObCost => return pay_ob(g, site, a.answer == Some(true)),
         Choice::ObBloop => {
-            crate::approach::harmonic::pay_bloop(g, a.site.unwrap());
+            crate::approach::harmonic::pay_bloop(g, a.site.unwrap())?;
             return paid_ice(g, site, true);
         }
         Choice::ObLiability => {
@@ -363,8 +363,11 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Choice, a: Action) -> Result<()
             ask(g, site, method, p.resume);
         }
         Choice::PlutusForfeit => {
-            crate::corp::forfeit_for_rez(g, a.corp_score.ok_or("Missing Plutus agenda")?)?;
-            return paid_plutus(g, site);
+            return crate::corp::forfeit_for_rez(
+                g,
+                a.corp_score.ok_or("Missing Plutus agenda")?,
+                crate::corp::AfterForfeit::Plutus(site),
+            );
         }
         Choice::Plutus(second) => {
             let i = a.hand.unwrap();

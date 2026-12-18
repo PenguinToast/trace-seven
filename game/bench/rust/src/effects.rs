@@ -347,10 +347,10 @@ pub fn play(g: &mut Game, slot: usize, id: CardId) -> Result<(), &'static str> {
 fn pay_event(g: &mut Game, id: CardId, contribution: Option<i16>) -> Result<(), &'static str> {
     use crate::rig::credits::{self, Purpose};
     let cost = crate::rig::event_price(g, id).ok_or("Unknown event price")?;
-    if !credits::pay(g, Purpose::Play, cost, contribution)? {
-        return Ok(());
-    }
-    crate::rig::played(g, id)
+    credits::pay_then(g, Purpose::Play, cost, contribution, |g| {
+        let id = g.resolving.ok_or("Missing paid event")?;
+        crate::rig::played(g, id)
+    })
 }
 
 pub(crate) fn after_played(g: &mut Game) -> Result<(), &'static str> {

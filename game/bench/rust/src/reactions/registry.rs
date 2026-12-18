@@ -900,6 +900,82 @@ listeners! { ScoreListener, register_score, on_score, "score";
     Word => (crate::rig::companions::WORD, Runner, Resource, true),
 }
 
+/// These instructions already know the source at the point of dispatch.
+/// Validate their complete candidate sets without enlarging Triggers on
+/// every print. A new source or zone needs a corresponding collector.
+fn validate_local_sources(rules: &Rules, index: &mut [Triggers]) -> Result<(), String> {
+    for event in rules.on.keys() {
+        if !super::listener_event(event) && event != "beforeDamage" {
+            return Err(format!("Untracked listener event {event}"));
+        }
+    }
+    macro_rules! check {
+        ($event:literal, $(($id:literal, $side:ident, $kind:ident, $when:literal)),+ $(,)?) => {{
+            let sources = [$(($id, Side::$side, Kind::$kind, $when, ())),+];
+            register(rules, index, $event, &sources, |_, ()| {})?;
+            for (name, ..) in sources {
+                if [&rules.persistent, &rules.discard].iter().any(|map| {
+                    map.get(name).is_some_and(|events| events.iter().any(|e| e == $event))
+                }) {
+                    return Err(format!("Unexpected {} listener zone for {name}", $event));
+                }
+            }
+        }};
+    }
+    check!(
+        "advance",
+        ("sacrifice_zone_expansion", Corp, Agenda, true),
+        ("weyland_consortium_built_to_last", Corp, Identity, true)
+    );
+    check!(
+        "agendaOpCredit",
+        ("the_zwicky_group_invisible_hands", Corp, Identity, true)
+    );
+    check!(
+        "badPub",
+        ("editorial_division_ad_nihilum", Corp, Identity, true)
+    );
+    check!(
+        "beforeScore",
+        ("word_on_the_street", Runner, Resource, true)
+    );
+    check!("beforeTrace", ("flip_switch", Runner, Hardware, true));
+    check!("derez", ("saci", Runner, Program, true));
+    check!(
+        "discard",
+        (
+            "magdalene_keino_chemutai_cryptarchitect",
+            Runner,
+            Identity,
+            true
+        )
+    );
+    check!("forfeit", ("greenmail", Corp, Agenda, true));
+    check!("moveGrid", ("isaac_liberdade", Corp, Upgrade, true));
+    check!(
+        "powerAdded",
+        ("environmental_testing", Runner, Resource, true)
+    );
+    check!(
+        "spendInstalled",
+        ("keiko", Runner, Hardware, true),
+        ("the_twinning", Runner, Resource, true)
+    );
+    check!("spendOutside", ("shackleton_grid", Corp, Upgrade, true));
+    check!(
+        "unblanked",
+        ("a_teia_ip_recovery", Corp, Identity, false),
+        ("earth_station_sea_headquarters", Corp, Identity, false)
+    );
+    check!("usedHardware", ("the_back", Runner, Resource, true));
+    check!(
+        "wouldEndRun",
+        ("lucky_charm", Runner, Hardware, true),
+        ("shred", Runner, Event, true)
+    );
+    Ok(())
+}
+
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Triggers {
     pub run_start: Option<RunStart>,
@@ -1009,6 +1085,7 @@ static INDEX: LazyLock<Index> = LazyLock::new(|| {
         .and_then(|()| register_played(&rules, &mut index))
         .and_then(|()| register_turn_end_and_purge(&rules, &mut index))
         .and_then(|()| register_prevention(&rules, &mut index))
+        .and_then(|()| validate_local_sources(&rules, &mut index))
         .and_then(|()| rules.abilities());
     Index {
         cards: index,
@@ -1042,6 +1119,27 @@ mod tests {
 
     fn snapshot() -> Rules {
         serde_json::from_str(include_str!("../../reactions_registry.json")).unwrap()
+    }
+
+    #[test]
+    fn local_dispatch_rejects_unknown_windows_or_changed_matching_rules() {
+        let check =
+            |r: &Rules| validate_local_sources(r, &mut vec![Triggers::default(); r.count + 1]);
+        check(&snapshot()).unwrap();
+        let mut rules = snapshot();
+        rules.on.insert("newWindow".into(), vec!["saci".into()]);
+        assert!(check(&rules).unwrap_err().contains("newWindow"));
+        let mut rules = snapshot();
+        rules.when.get_mut("wouldEndRun").unwrap().clear();
+        assert!(check(&rules).unwrap_err().contains("wouldEndRun"));
+        let mut rules = snapshot();
+        rules.on.get_mut("advance").unwrap().push("keiko".into());
+        assert!(check(&rules).unwrap_err().contains("keiko"));
+        let mut rules = snapshot();
+        rules
+            .discard
+            .insert("shred".into(), vec!["wouldEndRun".into()]);
+        assert!(check(&rules).unwrap_err().contains("shred"));
     }
 
     #[test]

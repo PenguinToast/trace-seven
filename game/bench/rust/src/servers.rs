@@ -1766,9 +1766,6 @@ pub fn advance(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let weyland = p.advancement == 0 && identity == "weyland_consortium_built_to_last";
     let sacrifice =
         card(p.id).id == "sacrifice_zone_expansion" && p.extra.last_advance != Some(g.serial);
-    if sacrifice && identity == "the_zwicky_group_invisible_hands" {
-        return Err("Unsupported agenda advancement triggers");
-    }
     let p = g.servers.get_mut(site).unwrap();
     p.advancement = p.advancement.checked_add(1).ok_or("Too many counters")?;
     p.extra.last_advance = Some(g.serial);
@@ -1789,8 +1786,7 @@ pub fn advance(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     if sacrifice {
         window.push(Source::installed(g, site)?, "advance", |g, _| {
-            g.credits[0] += 3;
-            reactions::resume(g)
+            roots::reaction_income(g, 3)
         });
     }
     window.start(g)

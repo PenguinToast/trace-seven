@@ -415,6 +415,8 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
                 Some("action") => 18,
                 Some("played") => 19,
                 Some("replaceBreach") => 20,
+                Some("wouldEndRun") => 21,
+                Some("derez") => 22,
                 _ => unreachable!(),
             },
         ]);
@@ -594,6 +596,23 @@ mod tests {
             },
         ]]
     }
+    #[test]
+    fn order_trigger_codes_append_to_the_legacy_wire() {
+        let g = crate::menu::test_game(Side::Runner, &[], 4, 5);
+        let menu = ["replaceBreach", "wouldEndRun", "derez"].map(|key| Action {
+            kind: "choice",
+            trigger: Some(key),
+            ..Default::default()
+        });
+        let mut actions = vec![];
+        pack(&g, &mut vec![], &menu, &mut actions);
+        let codes = actions
+            .chunks_exact(STRIDE)
+            .map(|row| row[STRIDE - 1])
+            .collect::<Vec<_>>();
+        assert_eq!(codes, [20, 21, 22]);
+    }
+
     #[test]
     fn operation_modes_and_heap_order_preserve_source_and_wire_stride() {
         let mut g = crate::menu::test_game(Side::Corp, &["key_performance_indicators"], 3, 8);
