@@ -5979,3 +5979,63 @@ E126 capture and dense fingerprints, coverage, metrics, peak
 memory and separate parameter, optimizer and probe hashes. Report
 timing against padding and keep the numerical comparison separate.
 Use `--require-exact` when testing an exact replacement.
+
+### E178 · What does the Runner target?
+
+Use the same Windows release for all checks, SHA-256
+`54b5302be7fc6d1004e9545c4ec42ed6f84a074dd1290adeb9eaae50b6057014`.
+Reconstruct all of round 2 from Heads B and C with the
+[independent target resolver](../rust/README.md#runner-destinations).
+Earlier rounds informed the resolver. B and C have matching registered
+lists and separate trajectories. From `game/`, repeat both commands
+with `ts-129-heads-c`.
+
+```sh
+python -B bench/neural/focus_suite.py .neural/ts-129-heads-b/control --exe EXE --round 2 --workers 2
+python -B bench/neural/focus_probe.py .neural/ts-129-heads-b/control --exe EXE --checkpoint .neural/long-f/scratch-245760.pt --round 2 --games 12 --targets
+```
+
+The TypeScript oracle streamed directly to Rust. All 864 games,
+655,674 steps and 2,081,712 legal options passed the underlying
+compact 8 replay. Neither experiment changed any correct tuple or
+introduced a wrong field. Count each experiment against the original
+five-field action tuple. A changed tuple must match the projection
+in every edited field.
+
+| Seat | Options | Field | Differences in that field before | Repaired | Remaining |
+| --- | ---: | --- | ---: | ---: | ---: |
+| Corp | 994,216 | Source | 27,672 | 25,234 | 2,438 |
+| Corp | 994,216 | Target | 0 | 0 | 0 |
+| Runner | 1,087,496 | Source | 18,434 | 16,784 | 1,650 |
+| Runner | 1,087,496 | Target | 8,416 | 8,376 | 40 |
+
+Of 54,522 divergent tuples, 42,018 were fully repaired by a source
+edit and 8,376 by a target edit. The two sets of repairs cannot
+overlap here because the latter leaves the source unchanged.
+The 40 Runner target abstentions split 19 and 21. These results cover the tested
+positions only. Keep recording gaps, including any interactions
+between source and target on new games.
+
+For the second command, follow the archived decisions of the first
+12 games per seed. Score all 17,203 prompts using separate recurrent
+states per seat and treatment. No bypass. Compare the highest
+probability action and mean KL at temperature .6 against the same
+frozen full Scratch policy. Exclude single-option prompts from both
+denominators. The projected current links row also restores focus.
+
+| Seat | Input | Disagreements B | C | Combined | Mean KL |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Corp | Compact 8 | 57 | 62 | 119 / 2,259 | .06684 |
+| Corp | Rust sources | 61 | 64 | 125 / 2,259 | .06442 |
+| Corp | Projected current links | 60 | 65 | 125 / 2,259 | .06319 |
+| Runner | Compact 8 | 68 | 91 | 159 / 5,799 | .05014 |
+| Runner | Rust sources | 61 | 86 | 147 / 5,799 | .04201 |
+| Runner | Rust targets | 56 | 82 | 138 / 5,799 | .03233 |
+| Runner | Both | 49 | 77 | 126 / 5,799 | .02420 |
+| Runner | Projected current links | 49 | 74 | 123 / 5,799 | .02198 |
+
+The new targets affected 237 voluntary Runner menus. Joint repair
+removed 33 of the 36 net Runner disagreements removed by projecting
+all current links. Corp has no target edits and still shows mixed
+evidence for sources. Actions were never resampled. Test playing
+strength on new openings before changing any training observation.

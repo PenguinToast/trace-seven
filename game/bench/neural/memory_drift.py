@@ -99,9 +99,9 @@ def compare(net, pairs, bypass, size=96):
     return dict(totals)
 
 
-def fingerprint(trace, checkpoint):
+def fingerprint(trace, checkpoint, *, iteration=0):
     return dict(checkpoint=digest(checkpoint), inputs={n: digest(trace / n)
-                for n in ('0000.json', '0000.choices.json')}, source=reference_hash(),
+                for n in (f'{iteration:04d}.json', f'{iteration:04d}.choices.json')}, source=reference_hash(),
                 scripts={n: digest(Path(__file__).parent / n) for n in
                          ('memory_drift.py', 'restore.py', 'input_probe.py', 'input_probe.ts',
                           'distill.py', 'model.py', 'encode2.ts', '../rust/tensor.ts')})

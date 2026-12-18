@@ -1962,3 +1962,23 @@ games from Heads B and C, matching 5,522,950 policy observations and
 ordered choices over 10,790,701 steps, skipped passes and winners.
 The latter check does not cover every detail of an omniscient
 state or a seat's verbose projection.
+
+### Runner destinations
+
+`trace7-sim focus -` reads an expanded `--oracle --links` stream on
+standard input. For a complete archived round use the chunked
+[offline verifier](../neural/study.md#e178--what-does-the-runner-target).
+The new `targets` report has the same shape as `links`. Both propose
+edits independently on copies of the original compact 8 menu.
+The destination supplies the server and position when combining
+two edits. Only Runner options with no explicit destination qualify.
+
+For a run quote, require a visible event or installed ability and
+exactly one eligible server after public costs, modifiers and
+restrictions. For an encounter, require a unique visible current
+rezzed ice row in the packed observation. Never follow a vacated
+position to a replacement. Ambiguous or unrecognized actions retain
+their original values. A proposed target must match the TypeScript
+projection in all three destination fields. Existing print and source
+differences are scored separately. The offline diagnostic leaves the
+network input format and the live simulator untouched.

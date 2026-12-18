@@ -2262,7 +2262,7 @@ pub fn focus(g: &Game) -> Value {
     choice_slot(g).map_or(Value::Null, |i| credits::installed_focus(g, i))
 }
 
-fn available_central(g: &Game, server: &str) -> bool {
+pub(crate) fn available_central(g: &Game, server: &str) -> bool {
     let bit = central(server);
     bit != 0 && g.rig.attempted_centrals & bit == 0
 }

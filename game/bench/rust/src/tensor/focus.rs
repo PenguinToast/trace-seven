@@ -214,6 +214,8 @@ struct Seat {
     unresolved: BTreeMap<String, usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     links: Option<shadow::Report>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    targets: Option<shadow::Report>,
 }
 
 #[derive(Default)]
@@ -228,9 +230,9 @@ impl Probe {
         &mut self,
         g: &Game,
         encoder: &Encoder,
+        (menu, words): (&[crate::game::Action], &[i16]),
         seen: Option<CardId>,
-        seed: &str,
-        step: usize,
+        (seed, step): (&str, usize),
         label: &Value,
     ) -> Result<(), &'static str> {
         let predicted = encoder.resolve(g, seen);
@@ -240,9 +242,14 @@ impl Probe {
         if *self.with_links.get_or_insert(enabled) != enabled {
             return Err("Mixed linked and unlinked focus traces");
         }
-        let shadow = enabled
-            .then(|| encoder.shadow_choices(predicted))
-            .transpose()?;
+        let shadow = if enabled {
+            Some((
+                encoder.shadow_choices(predicted)?,
+                encoder.shadow_targets(g, menu, words)?,
+            ))
+        } else {
+            None
+        };
         let target = Label::deserialize(label).map_err(|_| "Missing or invalid focusTrace")?;
         if target.seed != seed
             || target.step != step
@@ -263,10 +270,17 @@ impl Probe {
         let seat = &mut self.seats[g.side as usize];
         seat.steps += 1;
         let prefix = encoder.board.iter().take_while(|f| f[1] <= 17).count();
-        if let Some(rows) = shadow {
-            let report = seat.links.get_or_insert_default();
-            if let Some(wrong) = report.check(encoder, &rows, prefix, &target)? {
-                self.first_wrong.get_or_insert(wrong);
+        if let Some((sources, targets)) = shadow {
+            for (patch, report, rows) in [
+                (shadow::Patch::Source, &mut seat.links, sources),
+                (shadow::Patch::Target, &mut seat.targets, targets),
+            ] {
+                if let Some(wrong) = report
+                    .get_or_insert_default()
+                    .check(encoder, &rows, prefix, &target, patch)?
+                {
+                    self.first_wrong.get_or_insert(wrong);
+                }
             }
         }
         if target.row == 0 {
@@ -369,6 +383,8 @@ mod tests {
         g.apply(*menu.iter().find(|a| a.kind == "play").unwrap())
             .unwrap();
         let encoder = encode(&g);
+        menu.clear();
+        g.actions(&mut menu);
         let rows: Vec<_> = encoder
             .board
             .iter()
@@ -384,13 +400,27 @@ mod tests {
         let label = json!({"seed":"fixture/72","deal":72,"step":0,"seat":"corp",
             "zone":11,"site":0,"position":0,"row":rows[0],"path":"corp.other.0","id":"predictive_planogram","fallback":[0]});
         probe
-            .observe(&g, &encoder, Some(operation), "fixture/72", 0, &label)
+            .observe(
+                &g,
+                &encoder,
+                (&menu, &[]),
+                Some(operation),
+                ("fixture/72", 0),
+                &label,
+            )
             .unwrap();
         assert_eq!(probe.seats[0].focused.wrong, 1);
         assert_eq!(probe.seats[0].choice_fallback_options.wrong, 1);
         assert!(
             probe
-                .observe(&g, &encoder, Some(operation), "fixture/72", 1, &label)
+                .observe(
+                    &g,
+                    &encoder,
+                    (&menu, &[]),
+                    Some(operation),
+                    ("fixture/72", 1),
+                    &label
+                )
                 .is_err()
         );
         assert_eq!(probe.finish(&json!({}))["passed"], false);
@@ -406,6 +436,8 @@ mod tests {
         g.apply(*menu.iter().find(|a| a.kind == "play").unwrap())
             .unwrap();
         let e = encode(&g);
+        menu.clear();
+        g.actions(&mut menu);
         let slot = e.board.iter().rposition(|b| b[1] == 11).unwrap() + 1;
         let n = e.choices.len();
         assert!(n >= 2 && e.choices.iter().all(|a| a[2] == 0));
@@ -414,7 +446,14 @@ mod tests {
             "fallback":(0..n).collect::<Vec<_>>(), "links":vec![[operation as usize,slot,0,0,0];n]});
         let mut probe = Probe::default();
         let score = |probe: &mut Probe, label: &Value| {
-            probe.observe(&g, &e, Some(operation), "linked/72", 0, label)
+            probe.observe(
+                &g,
+                &e,
+                (&menu, &[]),
+                Some(operation),
+                ("linked/72", 0),
+                label,
+            )
         };
         score(&mut probe, &label).unwrap();
         let report = probe.finish(&json!({}));

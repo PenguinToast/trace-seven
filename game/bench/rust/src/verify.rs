@@ -1161,9 +1161,9 @@ fn inspect<R: BufRead>(
                                     .observe(
                                         &game.game,
                                         &t.encoder,
+                                        (&game.actions, &t.native),
                                         check.projected_focus,
-                                        seed,
-                                        *step,
+                                        (seed, *step),
                                         &row["focusTrace"],
                                     )
                                     .map_err(error)?;

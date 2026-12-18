@@ -8,14 +8,13 @@ import argparse
 from collections import Counter, defaultdict
 import json
 from pathlib import Path
-import subprocess
 import sys
-import tempfile
 
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from collect import positive, sim_command
+from collect import positive
+from focus_suite import predictions, SEATS, TRACE
 from distill import epoch
 from input_probe import paired_rows, parts
 from memory_drift import fingerprint
@@ -25,23 +24,6 @@ from restore import prepare, restored
 from structure_probe import variant
 
 COLUMNS = [0, 2, 3, 24, 25]
-SEATS = ('corp', 'runner')
-TRACE = Path(__file__).resolve().parents[1] / 'rust' / 'focus_trace.ts'
-
-
-def predictions(args):
-    # Only read the successful verifier report. Neither the full state nor
-    # the oracle's per-step labels are part of the offline model inputs.
-    command = [*sim_command(args.runtime)[:-1], TRACE, args.trace, '--oracle', '--links',
-               '--games', str(args.games)]
-    with tempfile.TemporaryDirectory() as tmp:
-        tape = Path(tmp) / 'trace.jsonl'
-        with tape.open('wb') as out:
-            subprocess.run(command, check=True, stdout=out)
-        result = json.loads(subprocess.check_output([args.exe, 'focus', tape]))
-    if result['passed'] is not True or result['games'] != args.games:
-        raise ValueError('Incomplete verified trajectories')
-    return result
 
 
 def apply_edits(small, edits):
@@ -70,32 +52,69 @@ def apply_edits(small, edits):
     return dest
 
 
-def align(rows, result):
+def apply_targets(small, edits, combined=None):
+    # Targets and sources are independently proposed on the *original*
+    # compact row. Destination coordinates win when both are supplied.
+    dest = small.copy() if combined is None else combined.copy()
+    _, board, menu = parts(dest)
+    original = parts(small)[2]
+    seen = set()
+    for count, option, old, new in edits:
+        if (count != len(menu) or not 0 <= option < count or option in seen
+                or original[option, COLUMNS].tolist() != old or old[2] != 0):
+            raise ValueError('Changed target, explicit destination or duplicate edit')
+        seen.add(option)
+        slot = new[2]
+        if not 1 <= slot <= len(board):
+            raise ValueError('Invalid target')
+        face, zone, site, position = map(int, board[slot - 1, :4])
+        if (zone != 14 and (zone not in (7, 15) or face <= 0)
+                or new != [*old[:2], slot, site, position]):
+            raise ValueError('Invalid visible destination or coordinates')
+        menu[option, [3, 24, 25]] = [slot, site, position]
+    return dest
+
+
+def align(rows, result, *, targets=False):
     edits = defaultdict(list)
+    fields = ['links', 'targets'] if targets else ['links']
     for side, seat in enumerate(SEATS):
-        report = result[seat]['links']
-        if report['wrong_patch'] or report['regressed'] or report['patched'] != len(report['edits']):
-            raise ValueError('Invalid prediction report')
-        for deal, step, *edit in report['edits']:
-            edits[deal, step, side].append(edit)
+        for field in fields:
+            report = result[seat][field]
+            if report['wrong_patch'] or report['regressed'] or report['patched'] != len(report['edits']):
+                raise ValueError('Invalid prediction report')
+            for deal, step, *edit in report['edits']:
+                edits[deal, step, side, field].append(edit)
     seats, changes = defaultdict(list), {}
     steps, prompts, options, affected = Counter(), Counter(), Counter(), Counter()
     for key, full, small in rows:
         deal, side = key
         seat = SEATS[side]
-        group = edits.pop((deal, steps[deal], side), [])
+        group = edits.pop((deal, steps[deal], side, 'links'), [])
+        target = edits.pop((deal, steps[deal], side, 'targets'), [])
         steps[deal] += 1
         prompts[seat] += 1
         options[seat] += int(small[1])
-        if group:
-            changes[id(small)] = apply_edits(small, group)
-            affected[seat] += int(small[1] > 1)
+        if group or target:
+            views = changes[id(small)] = {}
+            if group:
+                views['rust'] = apply_edits(small, group)
+            if target:
+                if side != 1:
+                    raise ValueError('Unexpected Corp target edit')
+                views['targets'] = apply_targets(small, target)
+            if targets:
+                views['both'] = (apply_targets(small, target, views['rust'])
+                                 if group and target else views['rust' if group else 'targets'])
+            for name in views:
+                affected[name, seat] += int(small[1] > 1)
         seats[key].append((full, small))
     if (edits or len(steps) != result['games'] or sum(steps.values()) != result['steps']
-            or any(prompts[s] != result[s]['steps'] or options[s] != result[s]['links']['options']
-                   for s in SEATS)):
+            or any(prompts[s] != result[s]['steps'] or options[s] != result[s][field]['options']
+                   for s in SEATS for field in fields)):
         raise ValueError('Unaligned verdict and seat replay')
-    return seats, changes, affected
+    return seats, changes, {name: {s: affected[name, s] for s in SEATS}
+                            for name in ('rust', 'targets', 'both') if targets or name == 'rust'}
 
 
 @torch.inference_mode()
@@ -104,31 +123,32 @@ def run(args):
     torch.use_deterministic_algorithms(True)
 
     def inputs():
-        return dict(**fingerprint(args.trace, args.checkpoint), exe=digest(args.exe),
+        return dict(**fingerprint(args.trace, args.checkpoint, iteration=args.iteration), exe=digest(args.exe),
                     experiment=digest(Path(__file__)), trace=digest(TRACE),
-                    structural=digest(Path(__file__).with_name('structure_probe.py')))
+                    structural=digest(Path(__file__).with_name('structure_probe.py')),
+                    verifier=digest(Path(__file__).with_name('focus_suite.py')))
 
     files = inputs()
     verdict = predictions(args)
-    seats, changes, affected = align(paired_rows(args), verdict)
+    seats, changes, affected = align(paired_rows(args, iteration=args.iteration), verdict, targets=args.targets)
     net, _ = load(args.checkpoint, schema(2, args.runtime), 'cpu')
     net.eval().requires_grad_(False)
     data, counts = prepare(net, seats, False)
 
     def transform(frame, group):
-        if group == 'rust':
-            return changes.get(id(frame.small), frame.small)
+        if group in affected:
+            return changes.get(id(frame.small), {}).get(group, frame.small)
         return variant(frame, group)
 
     scores = {}
-    for group in ('compact', 'rust', 'links_now'):
+    for group in ('compact', *affected, 'links_now'):
         scores[group] = epoch(net, (restored(h, group, transform) for h in data))
         if any(scores[group][s]['decisions'] != counts[s]['voluntary'] for s in SEATS):
             raise ValueError('Incomplete decision count')
     if files != inputs():
         raise ValueError('Frozen inputs changed')
     print(json.dumps(dict(**files, games=args.games, prompts=verdict['steps'], edited_menus=len(changes),
-                          edited_voluntary=affected, counts=counts, groups=scores,
+                          edited_voluntary=affected if args.targets else affected['rust'], counts=counts, groups=scores,
                           torch=str(torch.__version__)), allow_nan=False))
 
 
@@ -139,5 +159,7 @@ if __name__ == '__main__':
     parser.add_argument('--exe', type=Path, required=True)
     parser.add_argument('--games', type=positive, default=12)
     parser.add_argument('--runtime', default='bun')
+    parser.add_argument('--round', dest='iteration', type=int, default=0)
+    parser.add_argument('--targets', action='store_true', help='Compare source, target and joint repairs')
     parser.set_defaults(access_links=True, forced_passes=False)
     run(parser.parse_args())

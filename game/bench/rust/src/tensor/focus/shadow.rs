@@ -1,7 +1,10 @@
 //! Offline focus links, on copies of the already verified compact 8 rows.
 //! Compare every option with the acting seat's linked TypeScript projection.
 //! The baseline and shadow share history. Neither is a new policy profile.
-use super::{Encoder, Label};
+use super::{Encoder, Game, Label, Phase, Side, card};
+use crate::game::Action;
+use crate::rig::{self, credits};
+use crate::servers::roots;
 use crate::tensor::Choice;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -36,6 +39,186 @@ impl Encoder {
         }
         Ok(rows)
     }
+
+    /// Independent of the source experiment. Both edit streams are relative
+    /// to the unmodified compact 8 frame, so they can be tested separately.
+    pub(super) fn shadow_targets(
+        &self,
+        g: &Game,
+        menu: &[Action],
+        words: &[i16],
+    ) -> Result<Vec<Choice>, &'static str> {
+        if self.choices.len() != menu.len() {
+            return Err("Misaligned legal target menu");
+        }
+        let mut rows = self.choices.clone();
+        if g.side != Side::Runner {
+            return Ok(rows);
+        }
+        let ice = self.visible_ice(words);
+        for (row, a) in rows.iter_mut().zip(menu) {
+            if row[3] != 0
+                || a.trigger_subject.is_some()
+                || a.server.is_some()
+                || a.fixed_server.is_some()
+            {
+                continue;
+            }
+            let target = if a.sub_index.is_some()
+                || a.break_count.is_some_and(|n| n > 0)
+                || matches!(a.dynamic, Some("pump" | "auto-pump-and-break"))
+            {
+                ice
+            } else if g.phase == Phase::Action && g.run.is_none() {
+                self.only_run_target(g, a, row)
+            } else {
+                None
+            };
+            if let Some(slot) = target {
+                row[3] = slot;
+                row[24..26].copy_from_slice(&self.board[slot as usize - 1][2..4]);
+            }
+        }
+        Ok(rows)
+    }
+
+    // live::fill normally supplies this already. Only a current, visible
+    // installation can supply a fallback. Never follow its old position to
+    // a replacement, nor infer which copy in Archives was approached.
+    fn visible_ice(&self, words: &[i16]) -> Option<i16> {
+        // Column 16 is filled during enrichment of the packed faces only.
+        let count = usize::try_from(*words.first()?).ok()?;
+        let mut current = words
+            .get(52..52 + count * 32)?
+            .chunks_exact(32)
+            .enumerate()
+            .filter(|(_, b)| b[1] == 15 && b[16] == 1);
+        let (i, face) = current.next()?;
+        if current.next().is_some()
+            || face[5] != 1
+            || face[0] <= 0
+            || self.board.get(i)?[..4] != face[..4]
+        {
+            return None;
+        }
+        i16::try_from(i + 1).ok()
+    }
+
+    fn only_run_target(&self, g: &Game, a: &Action, row: &Choice) -> Option<i16> {
+        let source = self
+            .board
+            .get(usize::try_from(row[2]).ok()?.checked_sub(1)?)?;
+        let id = a.id?;
+        if source[0] <= 0 || source[0] != id as i16 || row[0] != source[0] {
+            return None;
+        }
+        // These correspond to runAt/runOn quotes on the public *action*,
+        // not all cards which can eventually make a run. Deliberate costs,
+        // choices after reveals, and alternate non-run abilities abstain.
+        let name = card(id).id.as_str();
+        let route = match (a.kind, source[1], name) {
+            (
+                "play",
+                6,
+                "chastushka" | "burner" | "transfer_of_wealth" | "eye_for_an_eye" | "tailgate",
+            )
+            | ("ability", 13 | 17, "beatriz_friere_gonzalez") => Route::One("hq"),
+            ("play", 6, "joy_ride" | "khusyuk" | "illumination" | "trick_shot")
+            | ("ability", 13 | 17, "stargate" | "conduit") => Route::One("rd"),
+            ("play", 6, "maintenance_access" | "privileged_access" | "charm_offensive")
+            | ("ability", 13 | 17, "baker") => Route::One("archives"),
+            ("play", 6, "bravado" | "kompromat") => Route::Iced,
+            ("play", 6, "aircheck" | "jailbreak" | "take_a_dive") => Route::Main,
+            ("play", 6, "s_dobrado") => Route::Central,
+            ("ability", 13 | 17, "red_team") => Route::Fresh,
+            ("ability", 13 | 17, "hannah_wheels_pilintra") if a.ability_mode == Some("run") => {
+                Route::Remote
+            }
+            (
+                "play",
+                6,
+                "always_have_a_backup_plan"
+                | "direct_access"
+                | "pinhole_threading"
+                | "into_the_depths"
+                | "katorga_breakout"
+                | "raindrops_cut_stone"
+                | "shred"
+                | "clean_getaway"
+                | "bahia_bands"
+                | "spree"
+                | "tread_lightly"
+                | "overclock",
+            )
+            | ("ability", 13 | 17, "debbie_downtown_moreira") => Route::Any,
+            _ => return None,
+        };
+        // Match the public pre-play run quote, never simulate a payment.
+        // Swift can refund a click. Maemi's play-only credits leave the pool
+        // available for the toll and can trigger Keiko's first reward.
+        let mut clicks = i16::from(g.clicks[1]) - row[6].max(1);
+        let mut funds = g.credits[1];
+        if a.kind == "play" {
+            let play_only = credits::installed(g, credits::Purpose::Play);
+            funds -= (row[5] - play_only).max(0);
+            for (_, p) in g.rig.active(g.serial) {
+                if g.rig.limit_used(p, g.serial) {
+                    continue;
+                }
+                match card(p.id).id.as_str() {
+                    "swift" if card(id).subtypes.iter().any(|s| s == "run") => clicks += 1,
+                    "keiko" if row[5] > 0 && play_only > 0 && p.used != Some(g.serial) => {
+                        funds += 1
+                    }
+                    _ => {}
+                }
+            }
+            if name == "aircheck" {
+                funds = 4;
+            }
+        } else if name == "hannah_wheels_pilintra" {
+            clicks += 1;
+        }
+        let mut candidates = self.servers.iter().filter(|&&(server, slot)| {
+            let eligible = match route {
+                Route::One(key) => server == key,
+                Route::Iced => self.board[slot as usize - 1][5] > 0,
+                Route::Main => matches!(server, "hq" | "rd"),
+                Route::Central => matches!(server, "hq" | "rd" | "archives"),
+                Route::Fresh => rig::available_central(g, server),
+                Route::Remote => server.starts_with("remote"),
+                Route::Any => true,
+            };
+            if !eligible || !roots::can_run(g, server) {
+                return false;
+            }
+            let tax = i16::from(roots::run_clicks(g, server));
+            let price = if name == "direct_access" {
+                tax + roots::reduced_service(g, server)
+            } else {
+                crate::identity::run_cost(g, server)
+            };
+            clicks >= tax && funds >= price
+        });
+        let &(_, target) = candidates.next()?;
+        candidates.next().is_none().then_some(target)
+    }
+}
+
+enum Route {
+    One(&'static str),
+    Iced,
+    Main,
+    Central,
+    Fresh,
+    Remote,
+    Any,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Patch {
+    Source,
+    Target,
 }
 
 pub(super) type Link = [i16; 5];
@@ -86,6 +269,7 @@ impl Report {
         rows: &[Choice],
         prefix: usize,
         label: &Label<'_>,
+        patch: Patch,
     ) -> Result<Option<Value>, &'static str> {
         let links = label.links.as_deref().ok_or("Missing focus links")?;
         if links.len() != rows.len() || rows.len() != e.choices.len() {
@@ -129,10 +313,19 @@ impl Report {
                 // A preexisting target difference is a separate gap. Our
                 // patch must always supply the exact source and print, plus
                 // coordinates whenever the target already agrees.
-                if !fallback
-                    || new[..2] != expected[..2]
-                    || new[2] == target && new[3..] != expected[3..]
-                {
+                let wrong = match patch {
+                    Patch::Source => {
+                        !fallback
+                            || new[..2] != expected[..2]
+                            || new[2] == target && new[3..] != expected[3..]
+                    }
+                    // Existing source differences stay in the totals. An
+                    // edited target must also give exact TS coordinates.
+                    Patch::Target => {
+                        old[2] != 0 || new[..2] != old[..2] || new[2..] != expected[2..]
+                    }
+                };
+                if wrong {
                     self.wrong_patch += 1;
                     first_wrong.get_or_insert_with(|| {
                         json!({
@@ -143,7 +336,13 @@ impl Report {
                 }
             }
             if new != expected {
-                let cause = if new[..2] == expected[..2] {
+                let cause = if matches!(patch, Patch::Target) {
+                    if new[2] == target {
+                        "unchanged_source"
+                    } else {
+                        "unresolved_target"
+                    }
+                } else if new[..2] == expected[..2] {
                     "target_or_coordinates"
                 } else if !fallback {
                     "explicit_source_or_print"
@@ -169,7 +368,74 @@ impl Report {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tensor::ACTION;
+    use crate::{catalog::id, menu::test_game, tensor::ACTION};
+
+    #[test]
+    fn quote_a_sole_destination_after_event_cost_and_never_offer_a_deliberate_cost() {
+        let mut g = test_game(Side::Runner, &["jailbreak", "finality"], 4, 20);
+        g.identities[0] = id("earth_station_sea_headquarters").unwrap();
+        let jail = id("jailbreak").unwrap();
+        let cost = rig::event_price(&g, jail).unwrap();
+        for (credits, sole) in [(20, false), (cost, true)] {
+            g.credits[1] = credits;
+            let mut e = Encoder::default();
+            let mut menu = vec![];
+            g.actions(&mut menu);
+            let mut words = vec![];
+            e.encode(&g, &[], &menu, None, &mut words);
+            let rows = e.shadow_targets(&g, &menu, &words).unwrap();
+            let index = |id| {
+                menu.iter()
+                    .position(|a| a.kind == "play" && a.id == Some(id))
+                    .unwrap()
+            };
+            let i = index(jail);
+            assert_eq!(e.choices[i][3], 0);
+            if sole {
+                let (server, slot) = e.site("rd");
+                assert_eq!(rows[i][3], slot);
+                assert_eq!(rows[i][24..26], [server, 0]);
+                assert_eq!(rows[i][4], 0);
+            } else {
+                assert_eq!(rows, e.choices);
+                assert_eq!(rows[index(id("finality").unwrap())][3], 0);
+            }
+        }
+    }
+
+    #[test]
+    fn target_only_unique_visible_live_ice_and_keep_explicit_targets() {
+        let g = test_game(Side::Runner, &[], 4, 20);
+        let mut e = Encoder::default();
+        let mut words = vec![0; 52];
+        for address in [[7, 15, 2, 1], [7, 15, 2, 2]] {
+            let mut face = [0; 32];
+            face[..4].copy_from_slice(&address);
+            face[5] = 1;
+            words[0] += 1;
+            words.extend(face);
+            e.board.push(face);
+        }
+        let mut menu = [Action::default(); 5];
+        menu[0].dynamic = Some("pump");
+        menu[1].dynamic = Some("auto-pump-and-break");
+        menu[2].sub_index = Some(0);
+        menu[3].break_count = Some(1);
+        menu[4].dynamic = Some("pump");
+        e.choices.resize(menu.len(), [0; ACTION]);
+        e.choices[4][3] = 1;
+        let targets = |words: &[i16]| e.shadow_targets(&g, &menu, words).unwrap();
+        assert_eq!(targets(&words), e.choices);
+        words[52 + 32 + 16] = 1;
+        let rows = targets(&words);
+        assert!(rows[..4].iter().all(|a| a[3] == 2 && a[24..26] == [2, 2]));
+        assert_eq!(rows[4], e.choices[4]);
+        words[52 + 16] = 1;
+        assert_eq!(targets(&words), e.choices);
+        words[52 + 16] = 0;
+        words[52 + 32 + 5] = 0;
+        assert_eq!(targets(&words), e.choices);
+    }
 
     #[test]
     fn only_fill_empty_sources_and_preserve_print_target_and_explicit_access() {

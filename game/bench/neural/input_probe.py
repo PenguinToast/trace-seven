@@ -62,9 +62,10 @@ def restore(full, reduced, group):
     return dest
 
 
-def paired_rows(args):
+def paired_rows(args, *, iteration=0):
+    number = f'{iteration:04d}'
     command = [*sim_command(args.runtime)[:-1], Path(__file__).with_suffix('.ts'),
-               args.trace / '0000.json', args.trace / '0000.choices.json', str(args.games)]
+               args.trace / (number + '.json'), args.trace / (number + '.choices.json'), str(args.games)]
     if getattr(args, 'forced_passes', False):
         command.append('--forced-passes')
     if getattr(args, 'live_ice', False):
