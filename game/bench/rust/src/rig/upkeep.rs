@@ -307,11 +307,9 @@ impl Choice {
                 }
             }
             Self::Prevent(_) if yes => {
-                let id = g.deal.corp.deck.remove(0);
-                g.archive(id, false);
                 // The Corp chooses, but the trash instruction is still
                 // resolving from the Runner's copy of The Nihilist.
-                crate::identity::runner_trash(g)?;
+                return crate::run::trash::from_rd(g, 0, false, resume_triggers);
             }
             Self::Prevent(_) => {
                 draw::success(g, 2, 0)?;

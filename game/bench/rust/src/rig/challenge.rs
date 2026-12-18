@@ -511,23 +511,11 @@ impl Choice {
             }
             Self::Sacrifice(..) => {
                 if let Some(site) = a.site {
-                    let p = g.servers.get(site).unwrap();
-                    if p.rezzed
-                        && card(g.identities[0]).id
-                            == "ob_superheavy_logistics_extract_export_excel"
-                    {
-                        return Err("Unsupported Ob after Climactic Showdown");
-                    }
-                    if !p.rezzed
-                        || card(p.id).id != "kessleroid"
-                        || hosts::attached(g, site, "hush")
-                    {
-                        crate::servers::roots::trash_installed(g, site);
-                        crate::identity::runner_trash(g)?;
-                    }
-                } else {
-                    g.rig.next_main += 2;
+                    // The Corp picks the ice, but the Runner's instruction
+                    // trashes it. This cannot start a Corp trash cost (Ob).
+                    return crate::run::trash::ice(g, site, resume_triggers);
                 }
+                g.rig.next_main += 2;
             }
             Self::Return(i, first) => {
                 let j = a.rig_hosted.unwrap();

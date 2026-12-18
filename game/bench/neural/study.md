@@ -10476,3 +10476,37 @@ the primary transfer field at equal games and per training hour.
 Report Hard, Past, each seat and both seeds separately. Compare
 the same endpoints against the parent and account for execution
 order when interpreting timings. Keep confirmation sealed.
+
+### E299 · Resume interrupted Runner trash through the shared reaction window
+
+Three archived pairs exposed the same missing operation. Stargate and
+The Nihilist can trash cards from R&D. Climactic Showdown can trash
+a physical installation. Route each action through the window used
+for non-access trash. Move the card to Archives, match and order the
+intrinsic and player reactions with the correct sources and first-use
+history, then resume the specific interrupted effect after the window
+drains. A lethal event ends the game. Installed and deck trash differ
+in listener eligibility. In particular, the presence of Ob alone
+cannot demand an install prompt. A rezzed Hostile Architecture can
+deal damage even when no Runner listener is present.
+
+The E294 build stopped on six original prefixes (482 choices).
+In the separate nine-case TypeScript regression suite it stopped
+six times on ordering and twice on the Ob guard. The remaining case
+silently skipped damage. The new native releases and listener audits
+agree with TypeScript on all nine, including two lethal terminals,
+727 choices, 736 states and 22 windows. Both orders are exercised.
+The full Windows listener suite passes 1,039 cases with 74,802
+decisions and 2,667 window matches. All 369 registrations fire
+and all 263 measured order pairs have a reverse branch. This is
+coverage of those scenarios, not proof over all printed interactions.
+
+The Linux release reproduces E294's 1,296 accepted archive games
+(1,018,799 steps, 512,824 policy rows). Both Windows and Linux
+reproduce the 15 earlier Rate gaps under each of v6 and v9, with
+18,327 steps and 7,607 policy rows per encoding. Default and audit
+Rust tests, formatting, Clippy and focused TypeScript checks pass.
+Keep existing comparisons on their frozen binaries. Evidence stays
+under `.neural/reaction-e298` and `.neural/linux-e299`. Linux
+release SHA-256 is
+`3570ded587d4991d4e5e474040a57bb02af7ae2456a1b3a575eb666d9706f6e9`.

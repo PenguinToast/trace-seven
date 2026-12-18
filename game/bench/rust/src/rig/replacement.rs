@@ -110,10 +110,9 @@ pub(super) fn trash(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let slot = prints(g)
         .position(|p| p == a)
         .ok_or("Invalid Stargate position")?;
-    let id = g.deal.corp.deck.remove(slot);
     g.rig.stargate = None;
-    crate::identity::runner_trash(g)?;
-    g.archive(id, true);
-    crate::run::finish(g);
-    Ok(())
+    crate::run::trash::from_rd(g, slot, true, |g| {
+        crate::run::finish(g);
+        Ok(())
+    })
 }

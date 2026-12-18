@@ -64,11 +64,53 @@ impl Listeners {
         id: CardId,
         finish: fn(&mut Game) -> Result<(), &'static str>,
     ) -> Result<(), &'static str> {
-        let mut w = Window::nested(g, "trash", Phase::EncounterChoice, finish);
+        let w = Window::nested(g, "trash", Phase::EncounterChoice, finish);
+        self.removed(g, id, w)
+    }
+
+    /// Non-access trash interrupts either an encounter, a breach replacement
+    /// or a turn-start effect. The card must already be in Archives when
+    /// either player gets to order reactions to its removal.
+    fn removed(self, g: &mut Game, id: CardId, mut w: Window) -> Result<(), &'static str> {
+        // Printed Corp trash payouts require a rezzed source. A card from
+        // R&D still matches its intrinsic, before the ordinary listeners.
+        if triggers(id).trash {
+            w.push(Source::archive(g, g.discard[0].len() - 1)?, "trash", inert);
+        }
         runner_listeners(g, &mut w)?;
         self.append(g, id, &mut w)?;
         w.start(g)
     }
+}
+
+pub(crate) fn from_rd(
+    g: &mut Game,
+    slot: usize,
+    faceup: bool,
+    finish: fn(&mut Game) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    if slot >= g.deal.corp.deck.len() {
+        return Err("Missing card to trash from R&D");
+    }
+    let id = g.deal.corp.deck.remove(slot);
+    g.archive(id, faceup);
+    Listeners::default().removed(g, id, Window::new("trash", Phase::Trigger, finish))
+}
+
+pub(crate) fn ice(
+    g: &mut Game,
+    site: Site,
+    finish: fn(&mut Game) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    if !site.1 || g.servers.get(site).is_none() {
+        return Err("Missing ice to trash");
+    }
+    if !allowed(g, site) {
+        return finish(g);
+    }
+    let listeners = Listeners::collect(g, site)?;
+    let old = roots::archive_installed(g, site);
+    listeners.removed(g, old.id, Window::new("trash", Phase::Trigger, finish))
 }
 
 fn matches_root(id: CardId, server: &str, target: &str, first: bool) -> Result<bool, &'static str> {
@@ -334,6 +376,9 @@ mod tests {
         let mut g = test_game(Side::Corp, cards, 3, 20);
         for server in ["rd", "new"] {
             for kind in ["play", "rez", "continue", "continue"] {
+                if kind == "rez" && g.servers.get((server, true, 0)).is_some() {
+                    continue;
+                }
                 let a = menu(&g)
                     .into_iter()
                     .find(|a| a.kind == kind && (kind != "play" || a.server == Some(server)))
@@ -357,6 +402,31 @@ mod tests {
         });
         super::super::begin_access(&mut g).unwrap();
         g
+    }
+
+    #[test]
+    fn trashing_ice_without_a_run_waits_for_damage_and_spends_the_first_trash() {
+        let mut g = installed_cards(&["whitespace", "hostile_architecture"]);
+        let site = ("rd", true, 0);
+        g.phase = Phase::Trigger;
+        g.clicks[1] = 4;
+        ice(&mut g, site, |g| {
+            g.phase = Phase::Action;
+            Ok(())
+        })
+        .unwrap();
+        assert!(g.servers.get(site).is_none());
+        assert_eq!(g.discard[0], [id("whitespace").unwrap()]);
+        assert_eq!(g.phase, Phase::Damage);
+        assert!(g.deal.runner.hand.is_empty());
+        let decline = menu(&g)
+            .into_iter()
+            .find(|a| a.answer == Some(false))
+            .unwrap();
+        g.apply(decline).unwrap();
+        assert_eq!(g.phase, Phase::Action);
+        assert_eq!(g.servers.installed_trash, Some(g.serial));
+        assert!(!reactions::current(&g, "trash"));
     }
 
     #[test]

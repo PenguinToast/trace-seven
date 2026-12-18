@@ -4088,6 +4088,48 @@ mod tests {
     }
 
     #[test]
+    fn stargate_waits_for_both_trash_orders_before_ending_the_run() {
+        let mut g = game(&["solidarity_badge", "cacophony", "stargate"]);
+        g.identities[0] = id("epiphany_analytica_nations_undivided").unwrap();
+        for _ in 0..3 {
+            play(&mut g, "play");
+        }
+        let matrix = id("nanoetching_matrix").unwrap();
+        let balance = g.credits[0];
+        g.deal.corp.deck = vec![matrix, id("hedge_fund").unwrap(), matrix];
+        g.apply(action(&g, "ability")).unwrap();
+        for _ in 0..7 {
+            g.apply(action(&g, "continue")).unwrap();
+        }
+        g.apply(action(&g, "choice")).unwrap();
+        assert_eq!(g.discard[0], [matrix]);
+        assert_eq!(g.archives_public, [true]);
+        assert_eq!(g.rig.pieces[0].power, None);
+        let mut runner = vec![];
+        g.actions(&mut runner);
+        assert_eq!(g.side, Side::Runner);
+        assert_eq!(runner.len(), 2);
+        for (i, a) in runner.into_iter().enumerate() {
+            assert_eq!(a.rig, Some(i));
+            let mut branch = g.clone();
+            branch.apply(a).unwrap();
+            assert_eq!(branch.side, Side::Corp);
+            assert!(branch.run.is_some());
+            assert_eq!(branch.rig.pieces[0].power, Some(1));
+            assert_eq!(branch.rig.pieces[1].power, Some(1));
+            let mut corp = vec![];
+            branch.actions(&mut corp);
+            assert_eq!(corp.len(), 2);
+            assert_eq!(corp[0].archives, Some(0));
+            assert_eq!(corp[1].id, Some(g.identities[0]));
+            branch.apply(corp[i]).unwrap();
+            assert!(branch.run.is_none());
+            assert_eq!(branch.identity.power, 1);
+            assert_eq!(branch.credits[0], balance);
+        }
+    }
+
+    #[test]
     fn class_act_policy_gets_revealed_candidates_only_at_runner_decision() {
         fn features(g: &Game) -> (Vec<i16>, Vec<i16>) {
             let mut menu = Vec::new();

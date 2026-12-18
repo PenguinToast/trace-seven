@@ -561,19 +561,12 @@ pub fn ask_zahya(g: &mut Game) {
     g.side = Side::Runner;
 }
 
-/// Callers without an interruptible continuation can still resolve a
-/// singleton synchronously. Never carry on past an outstanding order.
+/// Match just the Runner-caused receipt in tests without a parent action.
+#[cfg(test)]
 pub(crate) fn runner_trash(g: &mut Game) -> Result<(), &'static str> {
-    use crate::reactions::{self, Window};
-    let mut w = Window::nested(g, "trash", g.phase, |_| Ok(()));
+    let mut w = crate::reactions::Window::nested(g, "trash", g.phase, |_| Ok(()));
     crate::run::trash::runner_listeners(g, &mut w)?;
-    if !w.is_empty() {
-        w.start(g)?;
-        if reactions::ordering(g) {
-            return Err("Unsupported interrupted Runner trash order");
-        }
-    }
-    Ok(())
+    w.start(g)
 }
 
 /// This is a distinct receipt, after ordinary trash and any tool reward.
