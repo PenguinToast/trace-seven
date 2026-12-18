@@ -21,6 +21,126 @@ class Clock:
         self.now += seconds
 
 
+class ReconnectTests(unittest.TestCase):
+    direct = ('8.8.8.8', 10222)
+    relay = ('ssh12.vast.ai', 31234)
+    pin = 'SHA256:known'
+
+    class SSHException(Exception):
+        pass
+
+    class AuthenticationException(SSHException):
+        pass
+
+    def setUp(self):
+        self.clock = self.enterContext(patch.object(v, 'time', Clock()))
+        self.enterContext(patch.dict(v.os.environ, TRACE7_VAST_PROXY='0'))
+        self.lease = dict(id=73, gpu='RTX 4090', rate=.21, deadline=2000)
+        self.item = dict(gpu_name='RTX 4090', num_gpus=1, is_bid=True, dph_total=.21,
+                         actual_status='running', public_ipaddr=self.direct[0],
+                         ports={'22/tcp': [{'HostPort': str(self.direct[1])}]},
+                         ssh_host=self.relay[0], ssh_port=str(self.relay[1]))
+        self.api = Mock(ssh_keys={})
+        self.api.instance.return_value = self.item
+        self.ssh = Mock(SSHException=self.SSHException, AuthenticationException=self.AuthenticationException)
+        self.ssh.RSAKey.generate.return_value = Mock(get_name=lambda: 'ssh-rsa', get_base64=lambda: 'test')
+        self.enterContext(patch.dict(sys.modules, {'paramiko': self.ssh}))
+        self.attempts, self.authenticated, self.clients = [], [], []
+        self.ssh.SSHClient.side_effect = self.client
+
+    def client(self):
+        client = Mock()
+        self.clients.append(client)
+
+        def handshake(host, port, **options):
+            self.attempts.append((host, port))
+            response = next(self.responses)
+            if isinstance(response, Exception):
+                raise response
+            # Paramiko calls the host policy before attempting user authentication.
+            key = Mock(fingerprint=response)
+            policy = client.set_missing_host_key_policy.call_args.args[0]
+            policy.missing_host_key(client, host, key)
+            self.authenticated.append((host, port))
+            client.get_transport.return_value.get_remote_server_key.return_value = key
+
+        client.connect.side_effect = handshake
+        return client
+
+    def connect(self, *responses, fingerprint=pin, reconnect=True):
+        self.responses = iter(responses)
+        return v.connect(self.api, self.lease, reconnect=reconnect, fingerprint=fingerprint)
+
+    def test_no_proxy_without_prior_host_key_even_when_preferred(self):
+        v.os.environ['TRACE7_VAST_PROXY'] = '1'
+        self.api.relay_id = self.lease['id']
+        for reconnect in (False, True):
+            with self.subTest(reconnect=reconnect):
+                self.attempts.clear()
+                self.authenticated.clear()
+                self.connect(TimeoutError(), self.pin, fingerprint=None, reconnect=reconnect)
+                self.assertEqual(self.attempts, [self.direct, self.direct])
+                self.assertEqual(self.authenticated, [self.direct])
+
+    def test_key_attachment_delay_retries_the_same_route(self):
+        self.connect(self.AuthenticationException(), self.pin)
+        self.assertEqual(self.attempts, [self.direct, self.direct])
+        self.assertEqual(self.authenticated, [self.direct])
+
+    def test_direct_failure_switches_to_pinned_relay_and_remembers_it_for_this_lease(self):
+        self.connect(TimeoutError(), self.pin)
+        self.assertEqual(self.attempts, [self.direct, self.relay])
+        self.clients[0].close.assert_called_once()
+        self.connect(self.pin)
+        self.assertEqual(self.authenticated, [self.relay, self.relay])
+        self.api.call.assert_called_once()
+        self.ssh.AutoAddPolicy.assert_not_called()
+        self.lease['id'] += 1
+        self.connect(self.pin)
+        self.assertEqual(self.attempts[-1], self.direct)
+
+    def test_changed_host_key_aborts_before_authentication_or_retry(self):
+        for prefer, expected in [('0', [self.direct]), ('1', [self.relay]), ('0', [self.direct, self.relay])]:
+            with self.subTest(expected=expected):
+                v.os.environ['TRACE7_VAST_PROXY'] = prefer
+                self.attempts.clear()
+                failures = [TimeoutError()] if len(expected) == 2 else []
+                with self.assertRaisesRegex(ValueError, 'host key changed'):
+                    self.connect(*failures, 'SHA256:changed', self.pin)
+                self.assertEqual(self.attempts, expected)
+                self.clients[-1].close.assert_called_once()
+                self.assertFalse(self.authenticated)
+
+    def test_invalid_direct_endpoint_aborts_even_with_a_pinned_relay(self):
+        v.os.environ['TRACE7_VAST_PROXY'] = '1'
+        for host, port in [('127.0.0.1', 22), ('10.0.0.1', 22), (self.direct[0], 65536)]:
+            with self.subTest(host=host, port=port):
+                self.item.update(public_ipaddr=host, ports={'22/tcp': [{'HostPort': str(port)}]})
+                with self.assertRaisesRegex(ValueError, 'public direct SSH'):
+                    self.connect(self.pin)
+                self.assertFalse(self.attempts)
+
+    def test_invalid_relay_never_receives_a_connection(self):
+        v.os.environ['TRACE7_VAST_PROXY'] = '1'
+        for host, port in [('ssh12.vast.ai.example', 22), ('localhost', 22), ('10.0.0.1', 22),
+                           ('ssh.vast.ai', 0), ('ssh1.vast.ai', 65536), ('ssh.vast.ai', '22\n')]:
+            with self.subTest(host=host, port=port):
+                self.item.update(ssh_host=host, ssh_port=port)
+                self.attempts.clear()
+                self.connect(TimeoutError(), self.pin)
+                self.assertEqual(self.attempts, [self.direct, self.direct])
+
+    def test_switching_endpoints_shares_one_reconnect_deadline(self):
+        start = self.clock.time()
+        with self.assertRaisesRegex(RuntimeError, 'setup window: SSH'):
+            self.connect(*(self.SSHException() for _ in range(21)))
+        self.assertEqual(self.clock.time() - start, 300)
+        self.assertEqual(self.attempts, [self.direct, self.relay] * 10)
+        self.assertFalse(self.authenticated)
+        for client in self.clients:
+            client.close.assert_called_once()
+
+
 class RentalTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

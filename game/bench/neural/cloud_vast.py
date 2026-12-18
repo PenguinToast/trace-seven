@@ -4,6 +4,7 @@ import ipaddress
 import json
 from decimal import Decimal
 import math
+import os
 import re
 import subprocess
 import sys
@@ -506,7 +507,26 @@ def launch(vast, folder, cmd, disk, image, minutes, ceiling, *, cushion=.0001, m
         raise
 
 
-def connect(vast, lease, receipt=None, *, reconnect=False):
+def proxy_endpoint(item):
+    """Only the Vast-assigned relay, on a connection with an existing host pin."""
+    host = item.get('ssh_host')
+    port = str(item.get('ssh_port', ''))
+    if (isinstance(host, str) and re.fullmatch(r'ssh[0-9]*\.vast\.ai', host)
+            and re.fullmatch('[0-9]{1,5}', port) and 0 < int(port) < 65536):
+        return host, int(port)
+    return None
+
+
+class PinnedHost:
+    def __init__(self, expected):
+        self.expected = expected
+
+    def missing_host_key(self, client, hostname, key):
+        if not self.expected or key.fingerprint != self.expected:
+            raise ValueError('Worker host key changed before authentication')
+
+
+def connect(vast, lease, receipt=None, *, reconnect=False, fingerprint=None):
     # Fresh keypair exists only in RAM. Attach to this instance, never the account.
     import paramiko
 
@@ -534,6 +554,8 @@ def connect(vast, lease, receipt=None, *, reconnect=False):
     report_at = start + REPORT_SECONDS
     changed_at, message = start, None
     last = None
+    prefer_proxy = bool(fingerprint) and (os.getenv('TRACE7_VAST_PROXY') == '1'
+                                          or vars(vast).get('relay_id') == lease['id'])
     while True:
         # A cold image can spend many minutes on one layer without
         # updating status_msg. Only start the SSH timer once running.
@@ -574,9 +596,14 @@ def connect(vast, lease, receipt=None, *, reconnect=False):
                 port = int(ports[0]['HostPort'])
                 if not ip.is_global or not 0 < port < 65536:
                     raise ValueError('Expected public direct SSH address')
+                relay = proxy_endpoint(item) if fingerprint else None
+                via_proxy = prefer_proxy and relay is not None
+                if via_proxy:
+                    ip, port = relay
                 client = paramiko.SSHClient()
-                # First use on this ephemeral host, single transport, no agent.
-                client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+                # First use is always direct. Check the known server key before
+                # authenticating on every subsequent transport, including a relay.
+                client.set_missing_host_key_policy(PinnedHost(fingerprint) if fingerprint else paramiko.AutoAddPolicy())
                 try:
                     client.connect(str(ip), port, username='root', pkey=key, allow_agent=False,
                                    transport_factory=transport,
@@ -584,11 +611,21 @@ def connect(vast, lease, receipt=None, *, reconnect=False):
                     channel = client.get_transport()
                     channel.set_keepalive(15)
                     keys[lease['id']] = key
+                    if fingerprint:
+                        vast.relay_id = lease['id'] if via_proxy else None
                     print('host', channel.get_remote_server_key().fingerprint, flush=True)
                     return client
                 except (OSError, paramiko.SSHException) as exc:
                     print('SSH pending', type(exc).__name__, flush=True)
                     client.close()
+                    # A freshly attached key may take one poll to reach a
+                    # responsive server. Switching routes cannot accelerate that.
+                    if relay and not isinstance(exc, paramiko.AuthenticationException):
+                        prefer_proxy = not via_proxy
+                        print('retrying pinned SSH', 'via Vast' if prefer_proxy else 'direct', flush=True)
+                except ValueError:
+                    client.close()
+                    raise
         time.sleep(max(0, min(15, until - time.time())))
     # Repeatedly selecting one unreachable host consumes time and transfer
     # allowances. A lease ending during setup is not evidence against a host.

@@ -105,7 +105,8 @@ def manage(vast, folder, lease, receipt, scope, host, workers, *, until_done=Fal
 
             def connection(*, reconnect=False):
                 nonlocal host, latest
-                ssh = stack.enter_context(v.connect(vast, lease, receipt, reconnect=reconnect or host is not None))
+                ssh = stack.enter_context(v.connect(vast, lease, receipt, reconnect=reconnect or host is not None,
+                                                    fingerprint=host))
                 actual = ssh.get_transport().get_remote_server_key().fingerprint
                 if host is not None and actual != host:
                     raise RuntimeError('Worker host key changed')

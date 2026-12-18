@@ -91,7 +91,27 @@ Every ten minutes the controller reports elapsed time and how long the
 last build message has been unchanged. A single layer can take a long
 time without a new message. Continuous offline status gets ten minutes.
 Once running, direct SSH gets five minutes. Reconnects also get five
-minutes. The lease deadline always takes precedence. If the host times
+minutes. The lease deadline always takes precedence.
+
+The first connection uses the direct public endpoint. After recording
+the SSH host key, the controller can retry through the instance's
+[Vast SSH proxy](https://docs.vast.ai/guides/instances/connect/ssh).
+It compares the server fingerprint before authentication on every
+reconnect. A different key aborts the connection. Only the assigned
+Vast relay and port are eligible. Set `TRACE7_VAST_PROXY=1` on the
+operator to prefer that path for an already pinned worker if direct
+transfers stall. Both routes share one five-minute reconnect deadline.
+When a new instance-only public key is propagating, the controller
+retries authentication on the responsive route.
+
+The first dual worker took 1,944 seconds to reach running. Direct
+SSH worked initially and then stopped returning a banner on new
+connections. The relay reached both GPUs using the original fingerprint.
+The controller resumed deployment on the same rental after checking
+that neither lane had launched training. Preserve the original watchdog,
+spending ledger and immutable experiment plan during such a handoff.
+
+If the host times
 out during the initial setup, the controller records the machine ID in
 `lease.stalled` and skips that machine for 24 hours across experiments.
 Lease expiry and reconnect failures do not start this cooldown.
