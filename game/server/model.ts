@@ -60,6 +60,11 @@ export type Scorecards = { branch: number } & Record<Side, MatchTotals>
 type RecordedPoint = HistoryPoint & { labelMessage: Message }
 export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 'share' | 'shared' | 'totals' | 'totalsPending'> & {
   seats: Record<Side, Seat>
+  // Private award notifications survive rewinds. Ownership outlives the match.
+  rewards?: Partial<Record<Side, string[]>>
+  // A goal qualifies only on the same branch as the win.
+  rewardCandidates?: { side: Side; id: string; rev: number }[]
+  hedgeTurns?: { turn: number; rev: number }[]
   // Game activity is independent of the current branch and its recording.
   lastActiveAt?: number
   scorecards?: Scorecards
@@ -572,12 +577,15 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string, viewe
   }
   const r = m.rewind
   const result = brief(m, s)
+  const pending = m.winner ? undefined : m.rewardCandidates?.filter(goal => goal.side === s)
   if (m.winner) {
     result.totals = savedScorecards(m)?.[s]
     if (!result.totals) result.totalsPending = true
   }
   return {
     brief: result,
+    rewards: m.rewards?.[s],
+    pendingAchievements: pending?.length ? pending.map(goal => goal.id) : undefined,
     ...matchCosmetics(m),
     botTier: m.adaptive?.tier,
     ...matchViewing(m),

@@ -1,5 +1,12 @@
 # Trace Seven · Beta test results
 
+## Achievements · December 18, 2026
+
+- Walked through guest Settings, My profile, Personalize, the waiting room, the Safehouse and the match result across all [68 emulated layouts](#responsive-ui-checks) in headless Chromium and WebKit. Checked locked previews, all four goals, Save, Cancel, Reset, Escape, focus return, rotation, reduced motion, account sync, guest reload and blocked storage. Verified that visitor views omit achievements. Checked counts, old prints, all four forms of a Heist card, individual equip and restore, and bulk changes.
+- On each layout the Runner stole two agendas. The Corp played two Hedge Funds while trailing 0–4. Checked the reminder, made another move while it was visible, won by concession and equipped Bull market from the result. Used sample unlocks for the other gallery controls. Fixed an overflowing result button. Chromium timed out at 382×580, 382×618 and 820×1180 and passed all three on retry.
+- All 144 translated walkthroughs passed in guest Settings and account Personalize at 320×568, 568×320 and 390×844. Four Chromium timeouts passed on retry. The live notices were tested in English. Physical devices and screen readers remain untested.
+- Compared 50 untargeted Medium AI games, 25 each with the starter lists and Built against Docklands. Evaluating both seats as players, none qualified for any final animation goal. A separate policy aiming for each goal won by points against Medium with ordinary starter decks, without rewinds or concessions. The Runner earned Full house and All in together in a 6–5 win. The Corp trailed 0–4 for Bull run and won 7–4. These checks establish feasibility and do not measure human success rates.
+
 ## Choosing card animations · December 18, 2026
 
 - Opened guest Settings, all five Personalize sections and the waiting room on all [68 emulated layouts](#responsive-ui-checks). Tried all four designs and the standard reveal. Checked Preview, switching cards, reduced motion during playback, Reset, Save, Cancel, Escape, restored focus, rotation, keyboard and mixed input. Checked guest reload and blocked storage, account persistence, changing sides and the absence of the room editor for ready and unseated players.

@@ -34,6 +34,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE
      public.receipts, public.accounts, public.sessions, public.account_attempts,
      public.email_verifications, public.puzzle_drafts TO netrunner;
 GRANT SELECT, INSERT, UPDATE (privacy, revision, link_key) ON public.player_cards TO netrunner;
+GRANT SELECT, INSERT ON public.player_rewards TO netrunner;
 GRANT SELECT ON public.netrunner_migrations, public.puzzle_catalog TO netrunner;
 GRANT SELECT, INSERT ON public.game_releases, public.game_release_changes TO netrunner;
 GRANT SELECT, INSERT, DELETE ON public.lobby_messages, public.puzzle_snapshots, public.game_start_guards TO netrunner;
@@ -110,6 +111,10 @@ Online migration 22 adds `game_start_guards`. A solo start, room creation or rem
 Without a receipt, a solo start, solo rematch or new room can retry with an unused request ID and a signed connection ID issued to the same login or guest in the last 12 hours. The shorter window ensures the guard outlives every eligible retry. An older server’s UUID alone cannot authorize a fresh deal. A solo rematch also checks the original result and branch. Clients without a connection ID can submit ordinary requests as before.
 
 ## Player profiles
+
+Online migration 23 adds `player_rewards`. Each permanent unlock stores only an opaque owner and a reward ID. A guest keeps that owner on signup. Expiring a match or rewinding a win leaves earned rewards intact. The [game writer](server/rewards.ts) grants animation rewards in the winning transaction and discards pending goals on abandoned branches. Only the owner receives pending goals and awarded IDs. The table and replay show each seat's selected designs independently of either deck.
+
+New deals and guest signup drop locked animations. Account saves can keep an unchanged selection from before achievements, but changing it requires ownership. Existing games and recordings keep their original designs. The initializer also credits retained Security IV Headquarters wins. Legacy Overdrive printings in a saved account or imported from a guest at signup remain usable. A guest's old browser data cannot prove a win, so those imports never add rows to `player_rewards` or unlock animations.
 
 Online migration 19 adds `player_cards`. A missing row means private, with every optional section off. Only a signed-in owner can change visibility, preview a draft or read the full card. [Privacy settings](server/playerPrivacy.ts) use a separate revision so an old tab or account save cannot silently restore a grant.
 

@@ -84,7 +84,7 @@ export function CardGallery({ choice }: { choice: ArtChoice }) {
             <button key={f} onClick={() => change(f)} aria-pressed={form === f}>{t(forms[f])}</button>)}
         </div>
         <div className="printStatus" aria-live="polite">
-          {!unlocked ? <><Glyph name="lock" /><span>{t('Win Security IV with')} <b>{t(name)}</b> {t('hardware. No hardware? Earn art for the final site you skipped.')}</span></>
+          {!unlocked ? <><Glyph name="lock" /><span>{t('Win the Security IV finale with {system} hardware. If you have no hardware, you earn art for the site you skipped.', { system: t(name) })}</span></>
             : <><span>{t('All four forms.')}<br />{t('Same card effects.')}</span>
               <button className={active ? 'bare' : 'primary'} disabled={active}
                 onClick={() => setCardStyles(equipStyles(cardStyles, [id], alternate))}>

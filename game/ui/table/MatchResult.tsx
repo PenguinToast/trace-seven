@@ -1,7 +1,7 @@
 import { LessonText } from './LessonText.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { winCondition } from '../../outcomes.ts'
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react'
 import { canViewReplay, rival, type Brief, type RoomInfo, type Snapshot } from '../../protocol.ts'
 import { SiteScene } from '../art/SiteScene.tsx'
 import { StoryPainting } from '../campaign/scene.tsx'
@@ -52,8 +52,9 @@ function ResultScene({ b, chapter }: { b: Brief; chapter?: Chapter }) {
 }
 
 export function MatchResult({
-  snap, chapter, puzzle, continueStory, fromBriefing, nav, voiceLevel, reviewed, review, online, room, heistCollection, boundary,
+  snap, chapter, puzzle, continueStory, fromBriefing, nav, voiceLevel, reviewed, review, online, room, heistCollection, boundary, awards,
 }: {
+  awards?: ReactNode
   snap: Snapshot
   chapter?: Chapter
   puzzle?: PuzzleListing
@@ -151,6 +152,7 @@ export function MatchResult({
           <ScoreHeader view={view} points={points}
             heading={<h1 className={chapter || b.heist || lesson || puzzle ? 'milestone' : undefined}>{t(heading)}</h1>}
             context={context} />
+          {awards}
           {b.heist && <HeistResult m={b} />}
           {b.opponent && <div className="resultOpponent">
             {t('vs')} <bdi>{playerName(b.opponent)}</bdi>

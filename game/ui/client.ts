@@ -43,6 +43,13 @@ export function pointAt(pointer: Omit<BoardPointer, 'side'>) {
 const spectatorSessions = new WeakMap<Brief, string>()
 export const spectatorSession = (brief: Brief) => spectatorSessions.get(brief)
 
+// Private lobby reads can race a newer board. Unlocks only accumulate.
+function includeRewards(prior: string[] | undefined, next: string[] | undefined) {
+  if (!prior) return next
+  if (!next?.some(id => !prior.includes(id))) return prior
+  return [...new Set([...prior, ...next])]
+}
+
 function needsMatchNotice(op: string, message: string) {
   if (message === matchErrors.full || message === matchErrors.opponentFull ||
       message === 'A player has 16 open matches. Finish or concede one first.') return true
@@ -146,7 +153,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
     }
     const table = watched.current
     set(boards => receiveBoard(boards, table, snapshot))
-    setLobby((l) => ({ ...l, games: [g, ...l.games.filter((m) => m.id !== g.id)] }))
+    setLobby((l) => ({ ...l, rewards: includeRewards(l.rewards, snapshot.rewards), games: [g, ...l.games.filter((m) => m.id !== g.id)] }))
   }
   useEffect(() => {
     let stopped = false
@@ -244,7 +251,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
           close(msg.viewingClosed)
         }
         if (msg.lobby) {
-          setLobby(msg.lobby)
+          setLobby(l => ({ ...msg.lobby, rewards: includeRewards(l.rewards, msg.lobby.rewards) }))
           startLobby(n => n + 1)
         }
         if (msg.lobbyChat && followingLobby.current) setLobby(l => ({ ...l, chat: msg.lobbyChat }))

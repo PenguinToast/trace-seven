@@ -1254,5 +1254,12 @@
     "changes": [
       "In Personalize (Settings for guests), preview and choose the animation both players see when you play Sure Gamble or Hedge Fund."
     ]
+  },
+  {
+    "id": "card-animation-achievements",
+    "title": "Achievements",
+    "changes": [
+      "In new matches, custom card animations now require achievements. Open Settings → Achievements to see how to earn each one in Skirmish or multiplayer and track your Overdrive art from Heist."
+    ]
   }
 ]

@@ -21,10 +21,19 @@
 .animationOptions {
   grid-area: choices; display: grid; gap: 6px; border: 0; padding: 0; margin: 0; min-inline-size: 0;
 }
-.animationOptions label {
+.animationOptions :is(label,button) {
   display: flex; align-items: center; gap: 10px; padding: 10px 14px; margin: 0;
   min-height: 44px; cursor: pointer; font: 1.1rem/1.15 cond; text-transform: none; letter-spacing: normal;
   border: 1px solid var(--line); border-radius: 5px; background: #102532;
+}
+.animationOptions button { justify-content: start; text-align: left; min-width: 0; color: var(--dim); }
+.animationPicker .animationOptions button[aria-pressed=true] { border-color: #ffda8e; color: #ffda8e; }
+.animationOptions button > svg { flex: none; width: 16px; height: 16px; }
+.animationGoal { grid-area: goal; color: #ffda8e; font: 1rem cond; }
+.animationGoal strong { display: block; margin-bottom: 4px; }
+.animationPicker:has(.animationGoal) {
+  grid-template-areas: "cards preview" "choices preview" "goal preview" "note preview";
+  grid-template-rows: auto auto auto 1fr;
 }
 .animationOptions input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--c); }
 .animationOptions label:has(:checked) { border-color: var(--c); color: var(--c); }
@@ -51,8 +60,11 @@ dialog[open]:has(> div > .animationPanel) { width: min(830px, 96vw); }
     grid-template: "cards cards" auto "choices preview" auto "note note" auto / minmax(0,1fr) minmax(0,1.18fr);
     gap: 10px;
   }
+  .animationPicker:has(.animationGoal) {
+    grid-template-areas: "cards cards" "choices preview" "goal goal" "note note";
+  }
   .animationCards button { font-size: 1rem; gap: 6px; padding: 6px; }
-  .animationOptions label { font-size: 1rem; gap: 7px; padding: 6px; }
+  .animationOptions :is(label,button) { font-size: 1rem; gap: 7px; padding: 6px; }
   .animationPreview { padding: 6px 0; gap: 4px; }
   .animationPreview button { font-size: 1rem; padding: 4px 8px; }
 }
@@ -68,8 +80,12 @@ dialog[open]:has(> div > .animationPanel) { width: min(830px, 96vw); }
   .animationPicker {
     grid-template: "cards" auto "choices" auto "preview" auto "note" auto / minmax(0,1fr);
   }
+  .animationPicker:has(.animationGoal) {
+    grid-template-areas: "cards" "choices" "goal" "preview" "note";
+    grid-template-rows: repeat(5,auto);
+  }
   .animationOptions { grid-template-columns: repeat(3,minmax(0,1fr)); }
-  .animationOptions label { gap: 5px; }
+  .animationOptions :is(label,button) { gap: 5px; }
   .animationStage { padding-block: 10px; }
   .animationStage .playFace { width: min(48%, 19dvh); }
   .animationPreview button .glyph { display: inline-block; }

@@ -11,6 +11,7 @@ import { levels as securityLevels } from '../heistSymbols.ts'
 import { Glyph } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
 import { levels } from '../puzzleLibrary.ts'
+import { Achievements } from '../achievements.tsx'
 import { Personalize, ProfileBanner } from './Personalize.tsx'
 import { Audience, PlayerLink, PrivacyEditor, type PrivacyDraft } from './PlayerPrivacy.tsx'
 import { PlayerRecords } from './PlayerRecords.tsx'
@@ -170,6 +171,7 @@ export function PlayerCardScreen({ frame, playerKey }: { frame: SessionFrame; pl
   }
 
   const tools = card && <>
+    <Achievements profile={profile} />
     <button data-pc="personalize" onClick={() => setEditing(true)}><Glyph name="edit" />{t('Personalize')}</button>
     <button data-pc="privacy" onClick={() => setDraft({ privacy: card.privacy, revision: card.revision, rotate: false })}>
       <Glyph name="lock" />{t('Privacy')}</button>

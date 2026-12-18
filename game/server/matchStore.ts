@@ -4,6 +4,7 @@ import { winLabels } from '../outcomes.ts'
 import type { Client } from 'pg'
 import type { Match as Game } from '../engine.ts'
 import { parseStop, pauseForKey, pauseSettings, stops, timingMode, toggleFunding, type InitialTiming } from '../engine/timing.ts'
+import { recordRewards, selectCardAnimations } from './rewards.ts'
 import { readTiming, saveTiming } from './accounts/timing.ts'
 import { forgetTurn } from '../engine/turnPass.ts'
 import { boardMoves, checkTargetCard, runnerShortcut } from '../boardMoves.ts'
@@ -159,7 +160,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     m.score = { turn: game.turn, corp: game.corp.points, runner: game.runner.points }
   }
   type Decision = Pick<View, 'turn' | 'phase'> & { caption?: Message }
-  async function add(m: Match, game: Game, fact: PlaybackMove, decision?: Decision) {
+  async function add(m: Match, game: Game, fact: PlaybackMove, decision?: Decision, before?: View) {
     const f = game.frame(!!m.room)
     // Private timing preferences do not advance the game or its deadline.
     if (fact.kind !== 'preference') summarize(m, game)
@@ -186,6 +187,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       m.solved = true
       m.puzzleSolvedAt = Date.now()
     }
+    if (before && fact.kind !== 'preference') await recordRewards(db, m, before, f)
     await append(m, f, fact, game, decision)
     return f
   }
@@ -471,6 +473,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     release(m.id)
     const game = await restore(target)
     Object.assign(m, target, { version })
+    if (m.rewardCandidates) m.rewardCandidates = m.rewardCandidates.filter(goal => goal.rev <= to)
+    if (m.hedgeTurns) m.hedgeTurns = m.hedgeTurns.filter(play => play.rev <= to)
     if (m.puzzle) {
       if (to < (m.puzzleOpeningThrough ?? 0)) m.puzzleOpeningThrough = to
       if (restart && to === 0) {
@@ -690,7 +694,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       const frame = await add(m, game, playbackMove, {
         turn: before.turn, phase: before.phase,
         caption: result === 'deferred' ? undefined : extraCaption(playbackMove, before, key, plan),
-      })
+      }, before)
       if (owner) await saveTiming(db, owner, s, stop ?? { manualWindows: game.manualWindows[s] })
       observations?.push(metrics => metrics.moved(m, before, frame[s], before.actions.some(a => a.key === key)))
       if (queued && next && next !== 'waiting') {
@@ -739,6 +743,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   }
   return {
     get, save, saveRoom, deleteRoom, archive, latestHeist, listRooms, spectatorRoom, portraits: livePortraits(db),
+    selectCardAnimations: (owner: string, value: unknown) => selectCardAnimations(db, owner, value),
     readEdition: (owner: string, id: string, key: unknown) => readEdition(db, owner, id, key, true),
     recordEdition: (match: string, edition: Edition) => recordEdition(db, match, edition),
     getPuzzle: (id: string) => getPuzzle(db, id), puzzleAttempt,

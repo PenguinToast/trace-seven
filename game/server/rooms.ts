@@ -8,7 +8,7 @@ import type { Limits } from './limits.ts'
 import type { MatchStore } from './matchStore.ts'
 import { id, newWatchInvite, roomActivityMinute, roomViewing, seat, seatOwners, type Match, type Room, type Seat } from './model.ts'
 import { appendChat } from './chat.ts'
-import { check, cleanDeck, plain, selectCardAnimations, selectCardBack, selectSide, type Fields } from './validation.ts'
+import { check, cleanDeck, plain, selectCardBack, selectSide, type Fields } from './validation.ts'
 
 function newSeat(player: Seat, side: Side, format: string): Seat {
   const deck = fixedList(format) ? cleanDeck(decks[format + '-' + side], side, format) : undefined
@@ -117,7 +117,7 @@ async function setReady(store: MatchStore, quota: Limits, room: Room, side: Side
   // A waiting table (or a rematch) can outlive a ban-list update.
   if (ready) cleanDeck(us.deck, side, room.format)
   const cardBack = ready ? selectCardBack(p.cardBack) : undefined
-  const cardAnimations = ready ? selectCardAnimations(p.cardAnimations) : undefined
+  const cardAnimations = ready ? await store.selectCardAnimations(us.owner, p.cardAnimations) : undefined
   check(!ready || !us.ready || us.cardBack !== cardBack || us.viewingConsent !== consent ||
     !isDeepStrictEqual(us.cardAnimations, cardAnimations), 'You are already ready.')
   us.cardAnimations = cardAnimations
@@ -128,6 +128,8 @@ async function setReady(store: MatchStore, quota: Limits, room: Room, side: Side
   if (!us.ready || !opponent?.ready) return
   // A seat can ready up on an older replica during a rolling deployment.
   check(!consent || opponent.viewingConsent === consent, 'Your opponent must review the viewing policy and ready up again.')
+  if (opponent.cardAnimations)
+    opponent.cardAnimations = await store.selectCardAnimations(opponent.owner, opponent.cardAnimations)
   // Do not expose the opposing deck or banned card in the reply.
   check(
     opponent.deck?.format === room.format && !validate(opponent.deck).length,

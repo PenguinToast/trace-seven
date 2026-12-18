@@ -244,7 +244,7 @@ export function Personalize({ name, profile, close }: { name: string; profile: P
           ? <PortraitPicker current={design.portrait} select={portrait => patch({ portrait })} />
           : <Landscapes options={banners} label={t('Banner')} current={design.banner} select={banner => patch({ banner })} />}
       </div>
-    </div> : tab === 'cardAnimations' ? <AnimationPicker current={design.cardAnimations} side={side}
+    </div> : tab === 'cardAnimations' ? <AnimationPicker rewards={profile.rewards} current={design.cardAnimations} side={side}
       select={change => patch({ cardAnimations: { ...edits.cardAnimations, ...change } })} /> : <div className="pcTableLayout">
       <TablePreview side={side} pick={setSide} design={design} />
       <div className="pcGalleries" key={tab}>

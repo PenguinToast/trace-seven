@@ -9,6 +9,7 @@ import { digest, hashNewPassword, secret, storageId, verifyPassword, verifyRecov
 import { AccountError as Invalid, readBody, tokenOK, username } from './accounts/input.ts'
 import { createEmailProof, emailAddress, emailVerification, readEmailProof, sendVerification } from './accounts/email.ts'
 import { googleProviders, type GoogleIdentity } from './accounts/google.ts'
+import { playerRewards } from './rewards.ts'
 import { claimProfileTip, replayPreference, serializeProfile } from './accounts/profile.ts'
 import { identifier, isRecord } from './validation.ts'
 import { accountSchema, adminSchema, attemptSchema, emailSchema, joinPushSchema, replaySharingSchema, roomDefaultsSchema, sessionSignInSchema, timingDefaultsSchema } from './schema.ts'
@@ -474,7 +475,11 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
                 AND data::json->>'lesson' IS NULL AND (data::json->>'runId') IS DISTINCT FROM 'lessons'`,
               [match, signed.owner])).rowCount) return { claimed: false }
             data = traceSync('auth.profile', () => claimProfileTip(p.claimTip, signed.profile))
-          } else data = traceSync('auth.profile', () => serializeProfile(p.data, signed.profile))
+          } else {
+            const rewards = isRecord(p.data) && (p.data.cardAnimations || p.data.cardStyles)
+              ? await playerRewards(db, signed.owner) : []
+            data = traceSync('auth.profile', () => serializeProfile(p.data, signed.profile, rewards))
+          }
           const autoShareReplay = claim ? signed.auto_share_replay : replayPreference(p.data, signed.auto_share_replay)
           const preferences = { autoShareReplay, ...(p.confirmArtwork === true && { artworkSaved: true }),
             ...(isRecord(p.data) && p.data.cardAnimations !== undefined && { cardAnimationsSaved: true }) }
@@ -578,7 +583,6 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
     } else if (!((change || renew) && !old.password)) {
       if (!(await traceStep('auth.verify_password', () => verifyPassword(p.password, old?.password)))) throw denied
     }
-    const data = register ? traceSync('auth.profile', () => serializeProfile(p.data ?? {})) : undefined
     const password = passwordSignup || reset || change
       ? await traceStep('auth.hash_password', () => hashNewPassword(register ? p.password : p.newPassword, name)) : null
     const code = register || reset || change || renew ? secret() : undefined
@@ -609,6 +613,8 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
             throw new Invalid(409, 'This email belongs to a different Google identity.')
         }
         if (register) {
+          const rewards = guestOwner ? await playerRewards(db, guestOwner) : []
+          const data = traceSync('auth.profile', () => serializeProfile(p.data ?? {}, undefined, rewards, !!guestOwner))
           const created = await db.query<Account>(`
             INSERT INTO accounts(owner,username,password,recovery,profile,email,google_subject,auto_share_replay)
             VALUES($1,$2,$3,$4,$5,$6,$7,$8)
