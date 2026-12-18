@@ -8,7 +8,7 @@ import type { SabotageEvent, TrashEvent, View } from '../../types.ts'
 import { cardFlight, type CardFlight } from './cardFlight.ts'
 import { departingArt, launchHandFlight, part } from './handPickup.ts'
 import { departingHQ } from './agendaFeedback.ts'
-import { sever, shred } from './trashCut.ts'
+import { sever, shred, trashImpact, trashStagger as stagger } from './trashCut.ts'
 import { boardFlash, midX, midY, previousFace } from './motionElements.ts'
 import { finishDeparture, measureFlightMat } from './motionLifecycle.ts'
 import { settledCenter } from './glide.ts'
@@ -17,8 +17,6 @@ import { departingSleeves, previousHandSlot, takeHandSlot, type HandSlot } from 
 import { departureBox, pileDestination } from './pileAnchor.ts'
 import { sabotagedHQ } from './zoneMoves.ts'
 import './trashFlight.css'
-
-const stagger = 28
 
 type Pile = ReturnType<typeof pileDestination>
 
@@ -246,9 +244,7 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], named: Card
       } else if (archives.length) {
         recap = recapLosses(overlay, { side, mat, end, art: cardArt }, table, archives, arrival + 85)
       }
-      if (arrival) fx(part(layer, 'trashImpact', end.x, end.y), [
-        { opacity: 0, scale: '.32' }, { opacity: .95, scale: '.49', offset: .18 }, { opacity: 0, scale: '1.28' },
-      ], 233, arrival - 48)
+      if (arrival) trashImpact(overlay, end, arrival)
       if (end.el) moves.push(boardFlash(end.el, { color: '#c6adff', style: 'halo', ms: 315, delay: arrival, peak: .26 }))
       const badge = document.createElement('span')
       badge.className = 'trashArrival'

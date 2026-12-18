@@ -10,6 +10,7 @@ type Spot = { x: number; y: number }
 // edges stay aligned on sideways ice as well as portrait cards.
 const slope = -.59
 const cutDelay = 72, splitTime = 94, flight = 330
+export const trashStagger = 28
 type Lift = { slot?: HandSlot; ms: number; reveal?: HTMLElement }
 type Fan = Lift & { offset: number; roll: number; arc: number; origin?: Spot }
 
@@ -56,7 +57,7 @@ export function sever(
   const open = motion ? approach + cutDelay : 0
   const start = delay + approach + cutDelay - open
   const roll = fan?.roll ?? 0, offset = fan?.offset ?? 0
-  if (box.width > box.height && !image.classList.contains('choiceTile')) {
+  if (box.width > box.height && !image.matches('.choiceTile, .poolItem')) {
     image.classList.add('sideways')
     Object.assign(image.style, { width: box.height + 'px', height: box.width + 'px', rotate: '90deg' })
   }
@@ -131,6 +132,12 @@ export function sever(
   if (!fan) cut(batch, box, angle, length, delay + approach, multiple)
   // Start the landing pulse between the two halves.
   return start + open + splitTime + flight
+}
+
+export function trashImpact({ layer, fx }: CardFlight, end: Spot, arrival: number) {
+  return fx(part(layer, 'trashImpact', end.x, end.y), [
+    { opacity: 0, scale: '.32' }, { opacity: .95, scale: '.49', offset: .18 }, { opacity: 0, scale: '1.28' },
+  ], 233, arrival - 48)
 }
 
 // One blade crosses the entire fan. Never turn a private HQ choice or a
