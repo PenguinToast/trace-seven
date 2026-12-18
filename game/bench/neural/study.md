@@ -5741,3 +5741,33 @@ Including those, 1,085 of 6,501 prompts still lack an address.
 The rate is specific to these two Scratch controls. The next replay
 sample needs a different archive. Keep the model observation unchanged
 until the linked action input itself agrees with the TS projection.
+
+### E172 · Matrix aggregation on the paired 4090s
+
+Keep the original aggregation with catalogue padding. E140's
+incidence matrices saved 0.240 s on one capture and cost 0.027 s on
+the other. Across two repetitions on each device, changing how we
+aggregate card messages saved too little to warrant a new training
+path. The earlier CPU mismatch also remains unexplained.
+
+The retained worker ran both captures concurrently with 126 of
+150 polls overlapping and zero telemetry errors. The signed archives
+and both E126 input and dense fingerprints passed `index_replicates.py`.
+Each device used its own 432-game capture, a cold run and two warm
+runs in opposite order. Peak MiB is the maximum across the three
+runs of that arm. Times include staging and both updates. Exclude
+rollout, verification, checkpointing and probes from these times.
+
+| Slot | Dense s | Bounded scatter + padding s | Matrix + padding s | Matrix prep + PPO s | Paired speed ratios | Peak MiB dense / bounds / matrix |
+| --- | ---: | ---: | ---: | --- | --- | --- |
+| 0 | 27.488 | 23.256 | 23.016 | 2.891 + 20.124 | 1.005 / 1.016 | 4,339 / 4,361 / 4,372 |
+| 1 | 28.364 | 24.220 | 24.247 | 3.204 + 21.042 | 1.008 / 0.990 | 7,072 / 7,074 / 7,089 |
+
+All 18 trials matched their own dense parameters, AdamW state,
+metrics and FP32 probes. Maximum reported drift was zero. Padding
+alone previously took 21.734 and 22.597 s on the same inputs in a
+different run. It was absent from this order-balanced comparison,
+so use bounded scatter with padding as the direct control. The
+matrix updates alone exceeded the entire 15.552 s budget per 432
+games for 100,000 accepted games per GPU-hour by 29% and 35%.
+Even with free simulation a larger PPO improvement would be necessary.
