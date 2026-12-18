@@ -659,6 +659,20 @@ checks the same pairing before each arm. Run the CPU preflight with
 a fixed copy of the simulator since the trial rechecks its hash after
 each development panel.
 
+For completed Rate B/C jobs, replace ATTEMPT with the attempt
+directory name. The reader chooses the exact study from its parent
+directory. It verifies both terminal archives before reporting gains.
+
+```sh
+python -B bench/neural/heads_replicates.py .neural/cloud-rate-e173c/ATTEMPT --controller .neural/cloud-rate-e173c/after18.log --json
+```
+
+Check the paired first rollout, both learning rates, 16 round receipts
+per arm, both PPO passes, credit reuse, and development controls
+against the original games. The reader verifies opaque model hashes.
+It relies on the worker for the internal optimizer and model checks.
+The E117 Heads B/C command and output schema are unchanged.
+
 Compare elapsed times only within uninterrupted runs on the same hardware.
 Nsight counters from a local Windows installation are outside this queue.
 

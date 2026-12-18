@@ -1,7 +1,8 @@
-"""Read two completed Heads B/C development jobs from the local E117 queue.
+"""Read a completed Heads B/C or Rate B/C development pair locally.
 
 From game/: python -B bench/neural/heads_replicates.py .neural/cloud-heads-e117/attempt-...
     --controller PATH/TO/dual.log [--json]
+For Rate use .neural/cloud-rate-e173c/attempt-... and its after18.log.
 
 The operator's receipts and frozen input package are the trust boundary.
 Model and optimizer bytes are hashed, never deserialized. The worker checks
@@ -11,6 +12,7 @@ pooled interval. Timing covers accepted training segments, including startup
 and repair, excluding evaluation, lost work, downtime and remote backups.
 """
 import argparse
+from dataclasses import dataclass
 import hashlib
 import json
 import math
@@ -21,6 +23,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_handoff
+from controller_log import launches
 from curve import difference, family_effects
 from dual_pair_report import checked_round, same_time
 from dual_report import digest, require
@@ -29,23 +32,47 @@ from selfplay_cost import check_epochs, cost
 import snapshot_delta as archive
 
 
-# Canonical [jobs, lanes, files] from cloud-heads-e117, the launcher's dual
-# signature (includes the recovery shims), and frozen train.reference_hash().
-PLAN = '52ed1e80789ab12db3fada86f4d13bac97f08b67604f1d17250c2619047f58cd'
-LAUNCH = 'f60530461043db9a518bc638ee90451241df00033e618a0d94dae2641ce8ff8b'
-REFERENCE = '7c2839c476ac6c008d658b656fb2b4c80e27f23116daf37afc5a700db4d65b5d'
-SEEDS = {'heads-b': 71, 'heads-c': 89}
-ARMS = {'control': {}, 'attention': {'action_attention_lr': .0003}}
+@dataclass(frozen=True)
+class Study:
+    root: str
+    key: str
+    seeds: dict
+    rounds: int
+    exe: str
+    arms: dict
+    manifest: str  # Canonical [jobs, lanes, files].
+    launch: str    # Dual signature including the recovery shims.
+    reference: str  # Frozen train.reference_hash() in Linux path order.
+
+    @property
+    def treatment(self):
+        _, treatment = self.arms
+        return treatment
+
+
+HEADS = Study(
+    'cloud-heads-e117', 'heads', {'heads-b': 71, 'heads-c': 89}, 8, '.neural/progress-e116b',
+    {'control': {}, 'attention': {'action_attention_lr': .0003}},
+    '52ed1e80789ab12db3fada86f4d13bac97f08b67604f1d17250c2619047f58cd',
+    'f60530461043db9a518bc638ee90451241df00033e618a0d94dae2641ce8ff8b',
+    '7c2839c476ac6c008d658b656fb2b4c80e27f23116daf37afc5a700db4d65b5d')
+RATE = Study(
+    'cloud-rate-e173c', 'rate', {'rate-b': 211, 'rate-c': 223}, 16, '.neural/progress-e174',
+    {'control': {'lr': 3e-6}, 'higher': {'lr': 1e-5}},
+    '13d254477a75899dffea522d99faa7c707afe70c667491288c13ec6db3b9235d',
+    '857395124926b7c76d2f0638149562fc14249b60471be36aa2f438d8e22fc5a2',
+    'd342a7b0cce4ae616d62062117a40f4e652e84e9d9ef39bafe51124c6a18d0a5')
+STUDIES = {s.root: s for s in (HEADS, RATE)}
 PROFILE = 'manual-compact-6-pass'
-ROUNDS = 8
 GAMES = 144
 
 
 def plan(root):
+    study = STUDIES[root.name]
     inputs = [json.loads((root / (k + '.json')).read_bytes()) for k in ('jobs', 'lanes', 'files')]
     jobs, _, files = inputs
     canonical = json.dumps(inputs, sort_keys=True, separators=(',', ':')).encode()
-    require(digest(canonical) == PLAN, 'Changed Heads B/C plan, assignments or inputs')
+    require(digest(canonical) == study.manifest, 'Changed plan, assignments or inputs')
     with (root / 'inputs.tar.gz').open('rb') as source:
         require(hashlib.file_digest(source, 'sha256').hexdigest() == jobs['inputs'], 'Changed frozen archive')
     return jobs['jobs'], files
@@ -54,28 +81,30 @@ def plan(root):
 def receipts(controller, attempt):
     # Unlike an ABBA benchmark, both native arms have committed rounds.
     # A restored terminal object is announced with zero *new* markers.
+    study = STUDIES[attempt.parent.name]
     active = pinned = False
     result = {}
-    with controller.open(encoding='utf-8-sig') as lines:
-        for line in lines:
-            if line.startswith('dual plan '):
-                active = False
-                pinned = line.split() == ['dual', 'plan', 'cloud-heads-e117', LAUNCH]
-            elif line.startswith('attempt '):
-                active = re.split(r'[/\\]', line.strip())[-1] == attempt.name
-                if active:
-                    require(pinned, 'Unexpected dual plan signature')
-            elif active:
-                fields = line.split()
-                if len(fields) >= 3 and fields[0] == 'device' and fields[2] in SEEDS:
-                    require(fields[1] == str(list(SEEDS).index(fields[2])), 'Wrong Heads slot')
-                if len(fields) >= 2 and fields[0] in SEEDS and fields[1] == 'completed':
-                    name = fields[0]
-                    require(len(fields) == 6 and name not in result and int(fields[2]) > 0
-                            and int(fields[3]) in (0, 2 * ROUNDS) and re.fullmatch('[0-9a-f]{64}', fields[4]),
-                            'Duplicate or incomplete terminal receipt for ' + name)
-                    result[name] = fields[4]
-    require(result.keys() == SEEDS.keys(), 'Missing terminal receipts for the requested attempt')
+    for line in launches(controller):
+        if line.startswith('dual plan '):
+            active = False
+            pinned = line.split() == ['dual', 'plan', study.root, study.launch]
+        elif line.startswith('attempt '):
+            active = re.split(r'[/\\]', line[8:].strip())[-1] == attempt.name
+            if active:
+                require(pinned, 'Unexpected dual plan signature')
+        elif active:
+            # Device lines from the parallel launch may share one line.
+            for slot, job in re.findall(r'device (\d+) (\S+)', line):
+                if job in study.seeds:
+                    require(int(slot) == list(study.seeds).index(job), 'Wrong device slot')
+            fields = line.split()
+            if len(fields) >= 2 and fields[0] in study.seeds and fields[1] == 'completed':
+                name = fields[0]
+                require(len(fields) == 6 and name not in result and int(fields[2]) > 0
+                        and int(fields[3]) in (0, 2 * study.rounds) and re.fullmatch('[0-9a-f]{64}', fields[4]),
+                        'Duplicate or incomplete terminal receipt for ' + name)
+                result[name] = fields[4]
+    require(result.keys() == study.seeds.keys(), 'Missing terminal receipts for the requested attempt')
     return result
 
 
@@ -83,7 +112,8 @@ def read_archive(path, job, expected):
     """Bounded regular GNU/PAX members. Retain only small local evidence."""
     prefix = job['outputs'][0] + '/'
     hashes, files, seen = {}, {}, set()
-    remaining = 96 << 20
+    # Rate has 32 optimizer checkpoints plus the anchor and all transcripts.
+    remaining = 128 << 20
     source = {}
     with archive._input(path, source=source) as stream:
         require(source['source_sha256'] == expected, 'Wrong terminal archive digest')
@@ -97,7 +127,7 @@ def read_archive(path, job, expected):
             entry, _ = archive._header(stream, block)
             path = entry.name
             require(path not in seen and len(seen) < 2048 and entry.size <= 64 << 20
-                    and stream.tell() + entry.size <= 1024 << 20 and (
+                    and stream.tell() + entry.size <= 1280 << 20 and (
                         path == f"reports/{job['name']}.log" or (
                             path.startswith((prefix, job['outputs'][1] + '/'))
                             and re.fullmatch(r'\.neural/(?:[\w-][.\w-]*/)*[\w-][.\w-]*\.(pt|jsonl?|log)', path))),
@@ -120,9 +150,9 @@ def read_archive(path, job, expected):
     return files, hashes
 
 
-def workload(raw, name):
+def workload(raw, name, study=HEADS):
     rounds = json.loads(raw)['rounds']
-    require(len(rounds) == ROUNDS, 'Unexpected number of updates')
+    require(len(rounds) == study.rounds, 'Unexpected number of updates')
     for i, r in enumerate(rounds):
         require(set(r) == {'seed', 'games', 'pairs', 'parallel'} and r['seed'] == f'{name}/{i}/0'
                 and r['parallel'] == 128 and r['games'] == len(r['pairs']) == 432
@@ -134,28 +164,44 @@ def workload(raw, name):
     return rounds
 
 
-def training(files, hashes, queue, arm, performance, rounds, seed):
+def training(files, hashes, queue, arm, performance, rounds, seed, study=HEADS):
     root = queue['args'][0]
+    treatment = study.arms[arm]
+    rate = treatment.get('lr', 3e-6)
+    overlap = study.key == 'rate'
     cmd = [root + '/workload.json', root + '/' + arm, '--checkpoint', root + '/scratch.pt',
-           '--runtime', 'bun', '--exe', '.neural/progress-e116b', '--captions', '--forced-passes',
+           '--runtime', 'bun', '--exe', study.exe, '--captions', '--forced-passes',
            '--stream-audit', '--repair-mismatches', '--audit-workers', '12', '--parallel', '384',
-           '--iterations', str(ROUNDS), '--lr', '3e-06', '--kl-penalty', '0.2', '--entropy', '0.003',
+           '--iterations', str(study.rounds), '--lr', str(rate), '--kl-penalty', '0.2', '--entropy', '0.003',
            '--length', '16', '--batch', '1024', '--seed', str(seed), '--epochs', '2', '--resident',
-           '--device', 'cuda', '--persistent-audit', '--defer-hashes', '--packed-rollout', '--run-history',
+           '--device', 'cuda', '--persistent-audit',
+           *(['--overlap-credit', '--catalogue-padding'] if overlap else []),
+           '--defer-hashes', '--packed-rollout', '--run-history',
            '--bf16', '--cuda-graphs', '--compact-graphs']
-    if arm == 'attention':
-        cmd.extend(['--action-attention-lr', '0.0003'])
+    if 'action_attention_lr' in treatment:
+        cmd.extend(['--action-attention-lr', str(treatment['action_attention_lr'])])
     identity = dict(args=cmd, worker=queue['worker'], torch=queue['torch'], experiment=hashes['experiment.json'],
                     workload=hashes['workload.json'], initial=hashes['scratch.pt'])
     config = json.loads(files[arm + '/args.json'])
     require(config.pop('output') == cmd[1] and config['workload'] == cmd[0] and config['checkpoint'] == cmd[3]
             and config['checkpoint_sha256'] == identity['initial'] and config['workload_sha256'] == identity['workload']
-            and config['lr'] == 3e-6 and config['epochs'] == 2 and config['seed'] == seed
-            and config['iterations'] == ROUNDS and config['parallel'] == 384 and config['profile'] == PROFILE
+            and config.pop('lr') == rate and config['epochs'] == 2 and config['seed'] == seed
+            and config['iterations'] == len(rounds) == study.rounds and config['parallel'] == 384
+            and config['profile'] == PROFILE
             and all(config[k] is True for k in ('stream_audit', 'persistent_audit', 'repair_mismatches', 'resident'))
-            and config.pop('action_attention_lr', None) == ARMS[arm].get('action_attention_lr'), 'Changed ' + arm)
+            and all(config.get(k, False) is overlap for k in ('overlap_credit', 'catalogue_padding'))
+            and config.pop('action_attention_lr', None) == treatment.get('action_attention_lr'), 'Changed ' + arm)
+    if overlap:
+        expected = dict(exe=study.exe, runtime='bun', device='cuda', audit_workers=12, entropy=.003,
+                        kl_penalty=.2, length=16, batch=1024, belief_mode='none')
+        require(all(config.get(k) == v for k, v in expected.items()) and all(config.get(k) is True for k in (
+                'captions', 'forced_passes', 'run_history', 'packed_rollout', 'defer_hashes', 'bucket',
+                'cuda_graphs', 'compact_graphs', 'bf16')) and not any(config.get(k) for k in (
+                'reference', 'transfer', 'access_links', 'corp_text', 'pack_readout', 'joint_recovery',
+                'pinned_readback', 'split_cohorts', 'pipeline', 'pump_gae')), 'Changed Rate settings')
     logs, segments, counts, second = [], set(), [], []
     opening = None
+    wall = 0.
     for i, spec in enumerate(rounds):
         key = f'{arm}/{i:04d}'
         row = json.loads(files[key + '.ready.json'])
@@ -171,6 +217,15 @@ def training(files, hashes, queue, arm, performance, rounds, seed):
         verified, = [r for r in row['log'] if 'verified' in r]
         epochs = [r['ppo'] for r in row['log'] if 'ppo' in r]
         stats, proof = checked_round(files, key, spec, update, verified, epochs)
+        if overlap:
+            timer = row['log'][-1]
+            # Credit is charged once, including discarded provisional work.
+            require(wall < row['wall_s'] <= performance['wall_s']
+                    and 0 <= timer['early_credit_s'] <= timer['credit_s']
+                    and type(timer['reused_credit']) is bool
+                    and (not timer['reused_credit'] or (timer['early_credit_s'] > 0 and not stats['replayed'])),
+                    key + ' inconsistent credit or timing')
+            wall = row['wall_s']
         counts.append(stats)
         second.append(dict(iteration=i, **{k: epochs[1][k] for k in (
             'choices', 'behavior_kl', 'clip_fraction', 'entropy')}))
@@ -187,12 +242,20 @@ def training(files, hashes, queue, arm, performance, rounds, seed):
             and all(performance[k] == sum(r[k] for r in counts) for k in counts[0])
             and all(same_time(performance[k], sum(r[k] for r in logs if 'verified' in r))
                     for k in ('native_s', 'audit_s', 'recovery_s')), arm + ' inconsistent metrics')
-    stats = cost(performance, *check_epochs(logs, 2), 2)
+    updates, timings = check_epochs(logs, 2)
+    stats = cost(performance, updates, timings, 2)
+    if overlap:
+        require(same_time(performance['games_s'], stats['games'] / stats['wall_s'])
+                and same_time(performance['decisions_s'], stats['decisions_per_second'])
+                and all(math.isfinite(r[k]) for r in second for k in ('behavior_kl', 'clip_fraction', 'entropy')),
+                arm + ' inconsistent rates or nonfinite diagnostics')
+        stats.update(lr=rate, epoch2=second, early_credit_s=sum(r['early_credit_s'] for r in timings),
+                     reused_credit_rounds=sum(r['reused_credit'] for r in timings))
     return dict(stats, segments=len(segments), replayed=performance['replayed'],
                 disputed=performance['disputed']), config, opening
 
 
-def panel(files, name, checkpoint, past, deals):
+def panel(files, name, checkpoint, past, deals, study=HEADS):
     rows = []
     for opponent in ('guarded', 'past', 'medium', 'hard'):
         for line in files[f'{name}/{opponent}.jsonl'].splitlines():
@@ -203,7 +266,7 @@ def panel(files, name, checkpoint, past, deals):
     settings, games, opponents = load(rows, 0, GAMES, False)
     profiles = None if name == 'full' else {'net': PROFILE}
     require(set(opponents) == set(FINAL) and settings['checkpoint'] == checkpoint
-            and settings.get('profiles') == profiles and settings['reference'] == REFERENCE
+            and settings.get('profiles') == profiles and settings['reference'] == study.reference
             and settings['pool'] == 'dev' and settings['deals'] == deals and settings['past'] == past
             and settings['seed'] == 17 and settings['version'] == 2 and settings['temperature'] == .6
             and settings['max_steps'] == 6000 and settings['workers'] == 12 and settings['parallel'] == 144
@@ -230,7 +293,7 @@ def compare(before, after):
                        **difference(new, old, seat, rivals))
 
 
-def efficiency(panels, training, seat, group):
+def efficiency(panels, training, seat, group, study=HEADS):
     """Measure learning since compact transfer on a matched development grid.
 
     No extrapolation to a longer run. The training clock includes both PPO
@@ -242,53 +305,67 @@ def efficiency(panels, training, seat, group):
             all(len({d.families[j] for d in panels['direct']}) == 12 for j in (0, 1)),
             'Expected one opening for each of 12 by 12 families')
     rates = {}
-    for arm in ARMS:
+    for arm in study.arms:
         change = difference(panels[arm], panels['direct'], seat, rivals)
         stats = training[arm]
         pp = 100 * change['delta']
         rates[arm] = dict(pp=pp, pp_per_1000_games=pp * 1000 / stats['games'],
                           pp_per_training_hour=pp * 3600 / stats['wall_s'])
-    sensitivity = family_effects(panels['attention'], panels['control'], seat, rivals)
+    sensitivity = family_effects(panels[study.treatment], panels['control'], seat, rivals)
     return dict(hard_control=before['hard_wins'], since_direct=rates, families=sensitivity)
 
 
 def trial(attempt, job, pins, sha):
     name, args = job['name'], job['args']
-    seed = SEEDS[name]
+    protocol = STUDIES[attempt.parent.name]
+    seed = protocol.seeds[name]
+    arms, n, treatment = protocol.arms, protocol.rounds, protocol.treatment
     files, hashes = read_archive(attempt / (name + '.tar.gz'), job, sha)
     queue, exp, study = (json.loads(files[k + '.json']) for k in ('queue', 'experiment', 'study'))
     initial, schedule = hashes['scratch.pt'], hashes['workload.json']
     frozen = {k: pins[args[args.index('--' + k) + 1]] for k in ('scratch', 'past', 'exe')}
     checkpoints = dict(full=frozen['scratch'], direct=initial,
-                       **{arm: hashes[f'{arm}/{ROUNDS-1:04d}.pt'] for arm in ARMS})
+                       **{arm: hashes[f'{arm}/{n-1:04d}.pt'] for arm in arms})
+    arguments = exp['arguments']
+    if protocol.key == 'rate':
+        expected = dict(directory=args[1], exe=protocol.exe, runtime='bun', iterations=n, slots=384,
+                        games=GAMES, parallel=144, workers=12, device='cuda', control_cache=job['outputs'][1],
+                        scratch=args[args.index('--scratch') + 1], past=args[args.index('--past') + 1])
+        require(all(arguments.get(k) == v for k, v in expected.items())
+                and all(arguments.get(k) is True for k in ('overlap_credit', 'catalogue_padding', 'run_history',
+                                                           'packed_rollout', 'defer_hashes', 'persistent_audit'))
+                and not any(arguments.get(k) for k in ('smoke', 'validate', 'heads', 'corp_text', 'access_links')),
+                name + ' unexpected Rate protocol')
     require(queue['args'] == args[1:] and queue['trial'] == pins[args[0]]
             and queue['worker'] == pins[args[0].replace('native_trial.py', 'native.py')]
             and (queue['parent'], queue['past'], queue['simulator']) == tuple(frozen.values())
             and exp['frozen'] == frozen and exp['arm'] == 'v6-pass' and exp['rates'] == {'scratch': 3e-6}
-            and exp['arguments']['heads'] == study['lane'] == 'scratch'
-            and exp['arguments']['training_seed'] == seed and exp['arguments']['seed'] == name
-            and exp['arguments']['deals'] == name + '-dev' and exp['arguments']['threads'] == 6
-            and exp['transferred']['scratch'] == study['initial'] == initial
-            and exp['workload'] == study['workload'] == schedule and study['treatments'] == ARMS
+            and arguments[protocol.key] == study['lane'] == 'scratch'
+            and arguments['training_seed'] == seed and arguments['seed'] == name
+            and arguments['deals'] == name + '-dev' and arguments['threads'] == 6
+            and exp['transferred'] == {'scratch': initial} and study['initial'] == initial
+            and exp['workload'] == study['workload'] == schedule and study['treatments'] == arms
+            and study['performance'].keys() == arms.keys()
             and study['checkpoints'] == checkpoints and len(set(checkpoints.values()) | {queue['past']}) == 5
             and {k for k in hashes if k.endswith('.ready.json')} ==
-            {f'{arm}/{i:04d}.ready.json' for arm in ARMS for i in range(ROUNDS)}, name + ' provenance')
-    rounds = workload(files['workload.json'], name)
-    runs = {arm: training(files, hashes, queue, arm, study['performance'][arm], rounds, seed) for arm in ARMS}
-    require(runs['control'][1:] == runs['attention'][1:], name + ' unmatched opening rollout or settings')
-    panels = {k: panel(files, k if k not in ARMS else k + '-after', h, queue['past'], name + '-dev')
+            {f'{arm}/{i:04d}.ready.json' for arm in arms for i in range(n)}, name + ' provenance')
+    rounds = workload(files['workload.json'], name, protocol)
+    runs = {arm: training(files, hashes, queue, arm, study['performance'][arm], rounds, seed, protocol)
+            for arm in arms}
+    require(runs['control'][1:] == runs[treatment][1:], name + ' unmatched opening rollout or settings')
+    panels = {k: panel(files, k if k not in arms else k + '-after', h, queue['past'], name + '-dev', protocol)
               for k, h in checkpoints.items()}
     changes = [dict(before=a, treatment=b, rows=list(compare(panels[a], panels[b])))
                for i, b in enumerate(panels) for a in list(panels)[:i]]
     require(study['comparisons'] == changes, name + ' contrasts differ from raw paired outcomes')
     rows = [dict(seat=r['seat'], opponent=r['opponent'], games=r['games'],
-                 full=initial['before'], direct=initial['after'], control=r['before'], attention=r['after'],
+                 full=initial['before'], direct=initial['after'], control=r['before'], **{treatment: r['after']},
                  pp=100*r['delta'], paired95_pp=[100*x for x in r['paired95']] if r['paired95'] else None)
             for initial, r in zip(changes[0]['rows'], changes[-1]['rows'], strict=True)]
     trained = {k: v[0] for k, v in runs.items()}
     games = {k: v[1] for k, v in panels.items()}
     for row in rows:
-        row.update(efficiency(games, trained, row['seat'], row['opponent']))
+        row.update(efficiency(games, trained, row['seat'], row['opponent'], protocol))
     # fullSchedule changes chance streams between seeds, not the opponent
     # rotation. Preserve the order of physical cards inside every deck.
     registrations = digest(json.dumps([r['pairs'] for r in rounds], separators=(',', ':')).encode())
@@ -318,18 +395,20 @@ def report(attempt, controller):
 
 
 def display(result):
-    print('Attention minus control in percentage points. Intervals pair deals within each training seed.')
+    treatment = next(k for k in result['repeats'][0]['training'] if k != 'control')
+    label = '1e-5 minus 3e-6' if treatment == 'higher' else 'Attention minus control'
+    print(label + ' in percentage points. Intervals pair deals within each training seed.')
     for run in result['repeats']:
         print(run['name'], 'training seed', run['seed'], run['device'], 'capped nonwins', run['capped_nonwins'])
         for arm, row in run['training'].items():
             print(f"  {arm:10} {row['games']} games  {row['games_per_hour']:,.0f} training games/h"
                   f"  {row['segments']} segments  {row['replayed']} recovered")
-        print('  Seat    Opponent   Games  Full Direct Control Attention  Hard    Change [95%]')
+        print(f'  Seat    Opponent   Games  Full Direct Control {treatment.title():>9}  Hard    Change [95%]')
         for r in run['rows']:
             ci = r['paired95_pp']
             interval = f'[{ci[0]:+.2f}, {ci[1]:+.2f}]' if ci else 'inconclusive'
             print(f"  {r['seat']:7} {r['opponent']:9} {r['games']:6} {r['full']:5} {r['direct']:6}"
-                  f" {r['control']:7} {r['attention']:9}"
+                  f" {r['control']:7} {r[treatment]:9}"
                   f" {r['hard_control']:5}   {r['pp']:+.2f} {interval}")
         print('  Learning since direct transfer in pp per 1,000 games and per training GPU-hour')
         for r in run['rows']:

@@ -1,5 +1,6 @@
 """Exercise the paired development report with synthetic, in-memory deals."""
 from copy import deepcopy
+from dataclasses import replace
 import json
 from pathlib import Path
 import sys
@@ -17,22 +18,36 @@ class EvidenceTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.attempt = Path(tmp.name) / 'attempt-test'
-        self.attempt.mkdir()
+        self.attempt = Path(tmp.name) / heads.HEADS.root / 'attempt-test'
+        self.attempt.mkdir(parents=True)
 
     def test_terminal_receipts_belong_to_this_attempt_and_plan(self):
         controller = self.attempt.parent / 'controller.log'
-        log = (f'dual plan cloud-heads-e117 {heads.LAUNCH}\nattempt ignored\n'
+        log = (f'dual plan cloud-heads-e117 {heads.HEADS.launch}\nattempt ignored\n'
                f'heads-b completed 4 16 stale 10\nattempt {self.attempt}\n'
                f'device 0 heads-b 546\nheads-b completed 2 16 {"a"*64} 9\n'
                f'heads-c completed 3 0 {"b"*64} 12\nattempt next\nheads-b completed 5 16 stale 10\n')
         controller.write_text(log)
         self.assertEqual(heads.receipts(controller, self.attempt), {'heads-b': 'a'*64, 'heads-c': 'b'*64})
-        for old, new in [(heads.LAUNCH, 'wrong'), ('2 16', '2 15'), ('device 0', 'device 1'),
+        for old, new in [(heads.HEADS.launch, 'wrong'), ('2 16', '2 15'), ('device 0', 'device 1'),
                          ('heads-c completed', 'heads-c backed up'), ('attempt-test', 'attempt-stale')]:
             controller.write_text(log.replace(old, new))
             with self.subTest(old=old), self.assertRaises(ValueError):
                 heads.receipts(controller, self.attempt)
+
+    def test_rate_needs_the_final_queue_launch_and_all_32_rounds_or_a_restored_terminal(self):
+        controller = self.attempt.parent / 'controller.log'
+        attempt = self.attempt.parent.parent / 'cloud-rate-e173c' / self.attempt.name
+        log = (f'dual plan cloud-rate-e173c {heads.RATE.launch}\nattempt {attempt}\n'
+               f'device 0 rate-b 1.2device 1 rate-c 1.2\nrate-b completed 5 32 {"c"*64} 9\n'
+               f'rate-c completed 5 0 {"d"*64} 10\n')
+        controller.write_text(log)
+        self.assertEqual(heads.receipts(controller, attempt), {'rate-b': 'c'*64, 'rate-c': 'd'*64})
+        for old, new in [(heads.RATE.launch, heads.HEADS.launch), ('e173c', 'e173b'), ('5 32', '5 16'),
+                         ('device 1', 'device 0'), ('rate-c completed', 'heads-c completed')]:
+            controller.write_text(log.replace(old, new))
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                heads.receipts(controller, attempt)
 
     def test_archive_keeps_only_model_hashes_and_refuses_tampering(self):
         path = self.attempt / 'heads-b.tar.gz'
@@ -52,39 +67,50 @@ class EvidenceTest(unittest.TestCase):
     def test_frozen_plan_rejects_changes_to_seed_or_job_inputs(self):
         jobs = dict(jobs=[dict(name='heads-b', args=['--seed', '71'])], inputs=heads.digest(b'inputs'))
         data = [jobs, [['heads-b']], {'path': 'pinned'}]
-        files = [self.attempt / (k + '.json') for k in ('jobs', 'lanes', 'files')]
+        root = self.attempt.parent
+        files = [root / (k + '.json') for k in ('jobs', 'lanes', 'files')]
         for f, value in zip(files, data):
             f.write_bytes(encode(value))
-        target = self.attempt / 'inputs.tar.gz'
+        target = root / 'inputs.tar.gz'
         target.write_bytes(b'inputs')
         pin = heads.digest(json.dumps(data, sort_keys=True, separators=(',', ':')).encode())
-        with patch.object(heads, 'PLAN', pin):
-            self.assertEqual(heads.plan(self.attempt), (jobs['jobs'], data[2]))
+        with patch.dict(heads.STUDIES, {root.name: replace(heads.HEADS, manifest=pin)}):
+            self.assertEqual(heads.plan(root), (jobs['jobs'], data[2]))
             target.write_bytes(b'other')
             with self.assertRaisesRegex(ValueError, 'frozen archive'):
-                heads.plan(self.attempt)
+                heads.plan(root)
             files[0].write_bytes(encode(jobs).replace(b'71', b'89'))
             with self.assertRaisesRegex(ValueError, 'plan'):
-                heads.plan(self.attempt)
+                heads.plan(root)
 
 
 class ComparisonTest(unittest.TestCase):
-    def panel(self, key, improved=False):
+    def panel(self, key, improved=False, *, study=heads.HEADS, name='after', full=False, reference=None):
+        deals = next(iter(study.seeds)) + '-dev'
         rows = list(fixtures(12, heads.FINAL, cached=True))
         for row in rows:
-            row.update(reference=heads.REFERENCE, seed=17, deals='heads-b-dev', manual=True,
+            row.update(reference=reference or study.reference, seed=17, deals=deals, manual=True,
                        binary=True, headless=True, runtime='bun', temperature=.6, max_steps=6000,
-                       workers=12, parallel=144, deterministic=True, profiles={'net': heads.PROFILE},
-                       checkpoint=key*64)
+                       workers=12, parallel=144, deterministic=True, checkpoint=key*64)
+            if not full:
+                row['profiles'] = {'net': heads.PROFILE}
             if improved and row['index'] == 0 and row['runner'] == 'net' and row['corp'] in heads.TRANSFER:
                 row['outcome']['winner'] = 'runner'
-        data = {'after/report.json': encode(heads.evaluate(rows, games=12, details=True))}
+        data = {name + '/report.json': encode(heads.evaluate(rows, games=12, details=True))}
         for opponent in heads.FINAL:
-            data[f'after/{opponent}.jsonl'] = b'\n'.join(
+            data[f'{name}/{opponent}.jsonl'] = b'\n'.join(
                 encode(r) for r in rows
                 if next((r[k] for k in heads.SIDES if r[k] not in ('net', 'hard')), 'hard') == opponent)
         with patch.object(heads, 'GAMES', 12):
-            return heads.panel(data, 'after', key*64, '3'*64, 'heads-b-dev')
+            return heads.panel(data, name, key*64, '3'*64, deals, study)
+
+    def test_rate_direct_is_the_compact_transfer_not_a_second_full_evaluation(self):
+        full = self.panel('a', study=heads.RATE, name='full', full=True)
+        direct = self.panel('b', study=heads.RATE, name='direct')
+        self.assertTrue(all(row['delta'] == 0 for row in heads.compare(full, direct)))
+        for overrides in [dict(full=True), dict(reference=heads.HEADS.reference)]:
+            with self.assertRaisesRegex(ValueError, 'development protocol'):
+                self.panel('b', study=heads.RATE, name='direct', **overrides)
 
     def test_transfer_collapses_three_correlated_wins_to_one_deal(self):
         old, new = self.panel('a'), self.panel('b', improved=True)
@@ -126,6 +152,10 @@ class ComparisonTest(unittest.TestCase):
         self.assertEqual(result['families']['opposing']['improved'], 1)
         self.assertEqual(result['families']['own']['improved'], 12)
         self.assertEqual(result['families']['opposing']['leave_one_out'][0], 0)
+        higher = dict(control=training['control'], higher=training['attention'])
+        rate = heads.efficiency(dict(panels, higher=panels['attention']), higher, 'runner', 'transfer', heads.RATE)
+        self.assertEqual(rate['since_direct'], dict(control=rates['control'], higher=rates['attention']))
+        self.assertEqual(rate['families'], result['families'])
         panels['direct'][-1] = panels['direct'][0]
         with self.assertRaisesRegex(ValueError, 'opening'):
             heads.efficiency(panels, training, 'runner', 'transfer')
@@ -136,8 +166,8 @@ class ComparisonTest(unittest.TestCase):
                  rows=[dict(seat='runner', opponent='hard', pp=4.)])
         b = dict(a, workload='b', opening='two', controls=dict.fromkeys(heads.FINAL, 'c'),
                  rows=[dict(seat='runner', opponent='hard', pp=-2.)])
-        with (patch.object(heads, 'plan', return_value=([dict(name=n) for n in heads.SEEDS], {})),
-              patch.object(heads, 'receipts', return_value=heads.SEEDS), patch.object(heads, 'trial') as trial):
+        with (patch.object(heads, 'plan', return_value=([dict(name=n) for n in heads.HEADS.seeds], {})),
+              patch.object(heads, 'receipts', return_value=heads.HEADS.seeds), patch.object(heads, 'trial') as trial):
             trial.side_effect = [a, b, a, dict(b, opening='one'), a, dict(b, registrations='other')]
             result = heads.report(Path('attempt'), None)
             self.assertEqual(result['repeats'], [a, b])
@@ -149,20 +179,35 @@ class ComparisonTest(unittest.TestCase):
 
 
 class TrainingTest(unittest.TestCase):
-    def test_validated_epochs_and_repairs_count_accepted_deals_once(self):
-        root = '.neural/heads-b'
+    def evidence(self, arm='control', job='heads-b', seed=71):
+        is_rate = job.startswith('rate-')
+        study = replace(heads.RATE if is_rate else heads.HEADS, rounds=1)
+        root = '.neural/' + job
         queue = dict(args=[root], torch='test', worker='worker')
         args = ('--runtime bun --exe .neural/progress-e116b --captions --forced-passes --stream-audit '
                 '--repair-mismatches --audit-workers 12 --parallel 384 --iterations 1 --lr 3e-06 '
                 '--kl-penalty 0.2 --entropy 0.003 --length 16 --batch 1024 --seed 71 --epochs 2 '
                 '--resident --device cuda --persistent-audit --defer-hashes --packed-rollout '
                 '--run-history --bf16 --cuda-graphs --compact-graphs').split()
-        argv = [root + '/workload.json', root + '/control', '--checkpoint', root + '/scratch.pt', *args]
+        if is_rate:
+            args[args.index('--exe') + 1] = '.neural/progress-e174'
+            args[args.index('--seed') + 1] = str(seed)
+            args[args.index('--lr') + 1] = '1e-05' if arm == 'higher' else '3e-06'
+            i = args.index('--defer-hashes')
+            args[i:i] = ['--overlap-credit', '--catalogue-padding']
+        argv = [root + '/workload.json', root + '/' + arm, '--checkpoint', root + '/scratch.pt', *args]
         config = dict(output=argv[1], workload=argv[0], checkpoint=argv[3], checkpoint_sha256='a',
-                      workload_sha256='b', lr=3e-6, epochs=2, seed=71, iterations=1, parallel=384,
+                      workload_sha256='b', lr=1e-5 if arm == 'higher' else 3e-6, epochs=2,
+                      seed=seed, iterations=1, parallel=384,
                       profile=heads.PROFILE, stream_audit=True, persistent_audit=True, repair_mismatches=True,
                       resident=True)
-        spec = dict(seed='heads-b/0/0', games=432)
+        if is_rate:
+            config.update(overlap_credit=True, catalogue_padding=True, run_history=True, packed_rollout=True,
+                          exe='.neural/progress-e174', runtime='bun', device='cuda', audit_workers=12,
+                          entropy=.003, kl_penalty=.2, length=16, batch=1024, belief_mode='none',
+                          captions=True, forced_passes=True, defer_hashes=True, bucket=True,
+                          cuda_graphs=True, compact_graphs=True, bf16=True)
+        spec = dict(seed=job + '/0/0', games=432)
         verification = dict(streamed=True, replayed=[1], disputed=[], native_s=1., recovery_s=1., audit_s=1.)
         audit = dict(verification, checked=[dict(deal=i, digest='a'*64, steps=3, passes=1, winner='runner')
                                             for i in range(432)])
@@ -173,23 +218,31 @@ class TrainingTest(unittest.TestCase):
                dict(total_s=10., rollout_s=4., staging_s=1., credit_s=1., save_s=1., epochs_s=[1., 2.])]
         perf = dict(verification, replayed=1, disputed=0, games=432, decisions=800, timing_segments=1,
                     epoch2=[dict(epoch, iteration=0)], steps=1296, iterations_s=10., wall_s=12.)
-        key = 'control/0000'
-        files = {'control/args.json': encode(config), key + '.json': encode(spec),
+        if is_rate:
+            log[-1].update(early_credit_s=0., reused_credit=False)
+            perf.update(games_s=432/12, decisions_s=800/12)
+        key = arm + '/0000'
+        files = {arm + '/args.json': encode(config), key + '.json': encode(spec),
                  key + '.choices.json': encode([[1, 2]] * 432), key + '.audit.json': encode(audit)}
         hashes = {k: heads.digest(v) for k, v in files.items()}
         hashes.update({'scratch.pt': 'a', 'workload.json': 'b', 'experiment.json': 'c', key + '.pt': 'd'})
         identity = dict(args=argv, worker='worker', torch='test', initial='a', workload='b', experiment='c')
-        receipt = dict(identity=identity, log=log, segment=1., cpu=[1], cuda=[2],
+        receipt = dict(identity=identity, log=log, segment=1., cpu=[1], cuda=[2], wall_s=11.,
                        shuffle=dict(bit_generator='PCG64', state=dict(inc=1, state=1), has_uint32=0, uinteger=0),
-                       files=dict(heads.check_handoff._files(hashes, key), **{'args.json': hashes['control/args.json']}))
+                       files=dict(heads.check_handoff._files(hashes, key), **{'args.json': hashes[arm + '/args.json']}))
 
-        def check(marker):
+        def check(marker, **settings):
+            files[arm + '/args.json'] = encode(dict(config, **settings))
+            marker['files']['args.json'] = hashes[arm + '/args.json'] = heads.digest(files[arm + '/args.json'])
             files[key + '.ready.json'] = encode(marker)
-            files['control.log'] = b'\n'.join(map(encode, [dict(arena={}), *marker['log']]))
-            with patch.object(heads, 'ROUNDS', 1):
-                return heads.training(files, hashes, queue, 'control', perf, [spec], 71)[0]
+            files[arm + '.log'] = b'\n'.join(map(encode, [dict(arena={}), *marker['log']]))
+            return heads.training(files, hashes, queue, arm, perf, [spec], seed, study)
 
-        stats = check(receipt)
+        return receipt, hashes, check
+
+    def test_validated_epochs_and_repairs_count_accepted_deals_once(self):
+        receipt, hashes, check = self.evidence()
+        stats = check(receipt)[0]
         self.assertEqual(stats['games_per_hour'], 432 * 3600 / 12)
         self.assertEqual(stats['decisions'], 800)
         self.assertEqual(stats['replayed'], 1)
@@ -197,6 +250,32 @@ class TrainingTest(unittest.TestCase):
         changed['log'][2]['ppo']['choices'] -= 1
         with self.assertRaisesRegex(ValueError, 'training evidence'):
             check(changed)
-        hashes[key + '.pt'] = 'tampered'
+        hashes['control/0000.pt'] = 'tampered'
         with self.assertRaisesRegex(ValueError, 'commit mismatch'):
             check(receipt)
+
+    def test_rate_compares_the_same_opening_after_validating_both_treatments(self):
+        for name, seed in [('rate-b', 211), ('rate-c', 223)]:
+            control, _, low = self.evidence('control', name, seed)
+            high, _, elevated = self.evidence('higher', name, seed)
+            before = low(control)
+            after = elevated(high)
+            self.assertEqual(before[1:], after[1:])
+            self.assertEqual((before[0]['lr'], after[0]['lr']), (3e-6, 1e-5))
+            self.assertEqual(after[0]['epoch2'][0]['choices'], 800)
+            for settings in [dict(lr=3e-6), dict(overlap_credit=False), dict(catalogue_padding=False),
+                             dict(seed=89), dict(profile='manual-compact-8-pass'), dict(epochs=1)]:
+                with self.subTest(settings=settings), self.assertRaisesRegex(ValueError, 'Changed'):
+                    elevated(high, **settings)
+            wrong = deepcopy(high)
+            wrong['identity']['args'].remove('--catalogue-padding')
+            with self.assertRaisesRegex(ValueError, 'commit mismatch'):
+                elevated(wrong)
+            # A recovered deal must invalidate all provisional credit.
+            high['log'][-1].update(early_credit_s=.5, reused_credit=True)
+            with self.assertRaisesRegex(ValueError, 'credit or timing'):
+                elevated(high)
+            high['log'][-1]['reused_credit'] = False
+            repaired = elevated(high)[0]
+            self.assertEqual(repaired['early_credit_s'], .5)
+            self.assertEqual(repaired['seconds']['credit_s'], 1.)
