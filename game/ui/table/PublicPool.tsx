@@ -1,9 +1,10 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Face } from '../../types.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Glyph } from '../icons.tsx'
 import { cardReveal } from './cardFlight.ts'
 import { pileName } from './piles.ts'
+import { cutPool } from './poolTrash.ts'
 import { useFaceArt } from './presentation.ts'
 import type { PublicPileBatch } from './publicPileBatches.ts'
 import './publicPool.css'
@@ -62,18 +63,23 @@ export function PickPublic({ batches, inspect, named }: Named & { batches: Publi
   </div>
 }
 
-// The grid cell follows the board on resize. No viewport measurements,
-// scroll handlers or per-frame React updates. Mount only the current page.
+// Mount only the current page. It follows the mat until a trash flight
+// takes over at the end. Cancelling the page also cancels that flight.
 const pageSize = 6
 export function PublicPool({ batches, play, inPicker }: { batches: PublicPileBatch[]; play: boolean; inPicker: boolean }) {
   // "View board" should not start another reveal behind the chooser.
   const [index, setIndex] = useState(inPicker ? batches.length : 0)
   const [offset, setOffset] = useState(0)
+  const cut = useRef<(() => void) | undefined>(undefined)
+  useLayoutEffect(() => () => {
+    cut.current?.()
+    cut.current = undefined
+  }, [index, offset])
   const batch = batches[index]
   useEffect(() => {
     if (!batch) return
     const abort = new AbortController()
-    const dismiss = () => { setOffset(0); setIndex(batches.length) }
+    const dismiss = () => { cut.current?.(); setOffset(0); setIndex(batches.length) }
     for (const event of ['pointerdown', 'keydown', 'wheel']) {
       window.addEventListener(event, dismiss, { capture: true, passive: true, signal: abort.signal })
     }
@@ -85,13 +91,25 @@ export function PublicPool({ batches, play, inPicker }: { batches: PublicPileBat
   const page = batch.ids.length > pageSize ? (offset + 1) + '–' + end : undefined
   // Match the play spotlight for a lone card, including its 250 ms exit.
   const span = ids.length === 1 ? cardReveal.release + 250 : 930 + 190 * ids.length
-  return <div className="publicPool" data-play={play || undefined} role="status">
+  const next = () => {
+    if (end < batch.ids.length) setOffset(end)
+    else { setOffset(0); setIndex(index + 1) }
+  }
+  // A quick Gachapon resolution can queue a removal behind the offer.
+  // Autoplay needs time for both pages before advancing the recording.
+  let remaining = 0, exitPages: number | undefined
+  for (let i = index; i < batches.length; i++) {
+    const { ids, destination } = batches[i]
+    remaining += Math.ceil((ids.length - (i === index ? offset : 0)) / pageSize)
+    if (destination === 'discard' || destination === 'removed') exitPages = remaining
+  }
+  return <div className="publicPool" data-exit-pages={exitPages} data-play={play || undefined} role="status">
     <section key={index + '/' + offset} data-destination={batch.destination} data-count={ids.length}
       style={{ '--count': ids.length, '--pool-span': span + 'ms' } as CSSProperties}
       onAnimationEnd={e => {
-        if (e.target !== e.currentTarget) return
-        if (end < batch.ids.length) setOffset(end)
-        else { setOffset(0); setIndex(index + 1) }
+        if (e.target !== e.currentTarget || cut.current) return
+        if (e.animationName === 'poolRead') cut.current = cutPool(e.currentTarget, batch.side, next)
+        else next()
       }}>
       <PoolTitle batch={batch} page={page} />
       <PoolItems ids={ids} />

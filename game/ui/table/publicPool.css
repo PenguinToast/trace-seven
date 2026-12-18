@@ -19,7 +19,7 @@
 :is(.publicPool, .pickPublic) section, .poolTitle {
   --pool: #73f5d7;
 }
-:is(.publicPool, .pickPublic) [data-destination=discard], .poolTitle[data-destination=discard] { --pool: #ff917f; }
+:is(.publicPool, .pickPublic) [data-destination=discard], .poolTitle[data-destination=discard], .poolTrash { --pool: #ff917f; }
 :is(.publicPool, .pickPublic) [data-destination=removed], .poolTitle[data-destination=removed] { --pool: #c7acff; }
 :is(.publicPool, .pickPublic) [data-destination=reveal], .poolTitle[data-destination=reveal] { --pool: #87d6ff; }
 .poolTitle {
@@ -68,6 +68,12 @@
   animation: poolHold calc(var(--pool-span) * var(--play-duration,1)) linear both;
 }
 .publicPool [data-count="1"] { min-width: min(275px, 98cqw); animation-name:poolSingle; }
+.publicPool section[data-destination=discard] {
+  --exit:310ms;
+  animation-name:poolRead;
+  animation-duration:calc((var(--pool-span) - var(--exit)) * var(--play-duration,1));
+}
+.publicPool section[data-destination=discard][data-count="1"] { --exit:250ms; }
 .publicPool [data-count="4"] { --cols: 2; }
 @container (min-width:580px) {
   .publicPool [data-count="4"] { --cols: 4; }
@@ -87,31 +93,37 @@
   animation: poolDeal calc(165ms * var(--play-duration,1)) cubic-bezier(.14,.76,.3,1)
     calc(var(--index) * 24ms * var(--play-duration,1)) backwards;
 }
-.publicPool .poolItem {
+:is(.publicPool, .poolTrash) .poolItem {
   display:grid;
   place-items:end center;
   background:#112838;
   min-height:0;
   max-height:100%;
+}
+.publicPool .poolItem {
   height:min(219px, (98cqw - 38px) / var(--cols) * 1.38);
 }
-.publicPool .poolItem > * { grid-area: 1 / 1; }
-.publicPool .poolItem img {
+:is(.publicPool, .poolTrash) .poolItem > * { grid-area: 1 / 1; }
+:is(.publicPool, .poolTrash) .poolItem img {
   width:100%;
   height:100%;
   min-height:0;
   object-fit:cover;
   object-position:center 27%;
 }
-.publicPool .poolItem span {
+:is(.publicPool, .poolTrash) .poolItem span {
   position:relative;
   width:100%;
   background:#0d1e2ff2;
   border-top:1px solid var(--pool);
   text-wrap:balance;
-  padding:6px 3px;
+  padding:var(--caption-padding, 6px 3px);
 }
-[data-destination=discard] .poolItem::after, [data-pool-cut] .choiceFace::after {
+/* The outgoing halves keep the exact crop and caption outside the mat's
+   size container. Choices stay intact and clickable in the open prompt. */
+.trashFlight.poolTrash { z-index:10; }
+.poolTrash .poolItem { position:absolute; inset:0; font-size:inherit; line-height:inherit; animation:none; }
+.pickPublic [data-destination=discard] .poolItem::after, [data-pool-cut] .choiceFace::after {
   content:'';
   position:absolute;
   top:36%;
@@ -127,8 +139,8 @@
   animation: poolCut calc(300ms * var(--play-duration,1)) ease-out
     calc((130ms + var(--index,0) * 24ms) * var(--play-duration,1));
 }
-/* Close only after the reading beat. Like the single-card removal,
-   violet edges meet without a slash or a trip to the discard pile. */
+/* Stage both violet edges just outside the clipped tile during the
+   reading beat. Only their position changes as the shutters close. */
 .publicPool [data-destination=removed] .poolItem::before,
 .publicPool [data-destination=removed] .poolItem::after {
   content:'';
@@ -139,14 +151,14 @@
   border-bottom:2px solid #dfd1ff;
   opacity:0;
   animation:poolClose calc(230ms * var(--play-duration,1)) cubic-bezier(.54,0,.26,1)
-    calc((var(--pool-span) - 310ms) * var(--play-duration,1)) forwards;
+    calc((var(--pool-span) - 310ms) * var(--play-duration,1)) both;
 }
 .publicPool [data-destination=removed] .poolItem::after {
   inset:50% 0 0;
   rotate:180deg;
 }
 @keyframes poolClose {
-  from { opacity:1; transform:translateY(-100%); }
+  from { opacity:1; transform:translateY(calc(-100% - 1px)); }
   to { opacity:1; transform:none; }
 }
 @keyframes poolDeal { from { opacity:0; transform:translateY(11px) scale(.96); } }
@@ -157,6 +169,7 @@
   100% { opacity:0; transform:translateX(100%) scaleX(0); }
 }
 @keyframes poolHold { 0%,100% { opacity:0; } 5%,93% { opacity:1; } }
+@keyframes poolRead { 0% { opacity:0; } 6%,100% { opacity:1; } }
 @keyframes poolSingle { 0%,100% { opacity:0; } 5%,77% { opacity:1; } }
 @keyframes poolStill { from, to { opacity:1; } }
 /* .still disables CSS animations globally. Retain only the motionless

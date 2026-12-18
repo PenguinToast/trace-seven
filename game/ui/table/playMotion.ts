@@ -10,7 +10,7 @@ import { afterBoardScroll, groupFlights, trackFlight } from './motionLifecycle.t
 import { departureBox } from './pileAnchor.ts'
 import { smallCard } from './cardPose.ts'
 import { takeHandSlot, type HandSlot } from './handOrigins.ts'
-import { departingArt, liftHand } from './handPickup.ts'
+import { departingArt, liftCarry, liftHand } from './handPickup.ts'
 import { landCards, pulseDiscard } from './playLanding.ts'
 import type { PublicPileBatch } from './publicPileBatches.ts'
 import { isAward } from './agendaFeedback.ts'
@@ -74,7 +74,7 @@ function carry(table: Element, slot: HandSlot, end: DOMRect, play: Play, cardArt
   const image = slot.back ? previousFace(play.side, { uid: '', id: play.id }, cardArt) : departingArt(slot)
   card.append(image)
   if (slot.back) turnOver(batch, image, departingArt(slot), .65)
-  liftHand(batch, slot, 0).append(card)
+  liftCarry(batch, slot).append(card)
   const pose = (box: DOMRect, angle: number, scale: number) =>
     `translate(${midX(box)}px,${midY(box)}px) translate(-50%,-50%) rotate(${angle}deg) scale(${scale})`
   batch.fx(card, [
