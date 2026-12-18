@@ -73,6 +73,30 @@ class SubmissionTest(unittest.TestCase):
                     self.assertEqual(row['iterations_s'], sum(
                         r['total_s'] for r in bench.records(arm) if 'total_s' in r))
 
+    def test_credit_order_keeps_padding_and_matches_every_checkpoint_byte(self):
+        for order in ('serial-first', 'overlap-first'):
+            with self.subTest(order=order):
+                report = self.compare(order, '--credit-order', order)
+                self.assertEqual(report['checkpoints'][0], report['checkpoints'][1])
+                runs = report['runs']
+                self.assertEqual([r['overlap_credit'] for r in runs],
+                                 [order == 'overlap-first', order == 'serial-first'])
+                self.assertTrue(all(r['catalogue_padding'] and not r['queued'] for r in runs))
+                serial, overlap = sorted(runs, key=lambda r: r['overlap_credit'])
+                self.assertEqual((serial['early_credit_s'], serial['reused_rounds']), (0, 0))
+                self.assertGreater(overlap['early_credit_s'], 0.)
+                self.assertEqual(overlap['reused_rounds'], 3)
+                for k, ratio in report['serial_over_overlap'].items():
+                    self.assertEqual(ratio, serial[k] / overlap[k])
+
+    def test_credit_comparison_fails_on_changed_middle_checkpoint(self):
+        def corrupt(folder):
+            with (folder / '0001.pt').open('ab') as f:
+                f.write(b'changed')
+        with self.assertRaisesRegex(ValueError, 'Different checkpoint'):
+            self.compare('credit', '--credit-order', 'overlap-first', corrupt=corrupt)
+        self.assertFalse((self.folder / 'credit' / 'comparison.json').exists())
+
     def test_middle_round_continuation_mismatch_prevents_publication(self):
         def change_rng(folder):
             path = folder / '0001.pt'

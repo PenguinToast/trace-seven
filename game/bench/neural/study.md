@@ -3726,3 +3726,42 @@ The later halves held 251 of 525 voluntary choices (47.8%). Restarting
 Detached from the saved checkpoint completed another four games with
 698 voluntary choices. This checks the training path, counting and
 restart. There is no strength estimate from these games.
+
+### E129 · Compute credit while the referees finish
+
+On [Rate A](#e116--rate-a-scratch), mean credit took 1.04 seconds and
+the residual audit 1.42 seconds per 432 games. Hiding all credit behind
+the referee would save at most 1.04 seconds of the 32.91-second average
+if everything else stayed fixed. CPU contention and late disputes can
+erase the gain. Measure both devices using the
+[paired benchmark](README.md#preparing-credit-during-verification)
+with opposite run orders and both PPO passes.
+
+The CPU integration check used the E112b Windows simulator, Bun, the
+245,760-game Scratch parent, compact 6, seed 53 and two rounds of two
+games. The serial and overlapping runs matched on all 2,447 steps,
+1,293 voluntary decisions, referee records, PPO inputs and epoch
+metrics. Both resumable checkpoints matched byte for byte. The trial
+reused credit in both rounds. A separate simulated late dispute changed
+the winner, choices and forced passes. Recomputing on the corrected
+histories reproduced the ordinary training state. An audit refusal
+prevented staging and publication. These are correctness checks only.
+
+The two initial control arms of Heads B and C used the serial
+implementation and the dense catalogue. The following bounds use
+the first eight committed rounds per device, as of the second backup.
+For each round with no replay, take the smaller of the observed credit
+and residual verifier times. Count zero savings on a recovered round.
+The verifier also has to close its round, so the entire wait may not
+be available for overlap.
+
+| Control | Iteration total s | Credit s | Exposed audit s | Optimistic saving s | Optimistic rate gain |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| B | 322.119 | 14.781 | 14.480 | 13.115 | 4.24% |
+| C | 330.180 | 12.610 | 12.342 | 10.330 | 3.23% |
+
+These estimates exclude startup, panels and archiving. Each control
+trained on 3,456 games. The timing ceiling motivates testing overlap
+alongside further work on PPO, which took 61.3% and 57.5% of iteration
+time respectively. No concurrent GPU gain has yet been measured for
+this change.

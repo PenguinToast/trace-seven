@@ -19,7 +19,7 @@ from native_audit import POLICY_LIMIT
 VERSION = 1
 PORTABLE = {'workload', 'output', 'exe', 'runtime', 'checkpoint', 'transfer',
             'resumable', 'resume', 'resume_sha256', 'audit_workers',
-            'device', 'bf16', 'cuda_graphs', 'compact_graphs', 'persistent_audit'}
+            'device', 'bf16', 'cuda_graphs', 'compact_graphs', 'persistent_audit', 'overlap_credit'}
 
 
 def _digest(value):

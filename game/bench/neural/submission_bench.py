@@ -1,4 +1,4 @@
-"""Time audited PPO in ABBA order or as one ordered dense/padding pair.
+"""Time audited PPO in ABBA order or as one ordered padding or CPU credit pair.
 
 Each process trains through the entire workload. The numeric seed controls
 sampling and optimizer shuffles independently of the workload's deal seeds.
@@ -68,10 +68,15 @@ def phase_totals(stats, times):
 def benchmark(args):
     torch.set_num_threads(2)
     pair = getattr(args, 'pair', None)
+    credit_order = getattr(args, 'credit_order', None)
     padding = getattr(args, 'catalogue_padding', False)
     seed = getattr(args, 'seed', 17)
     order = (False, True, True, False)
-    if pair:
+    if credit_order:
+        if pair or credit_order not in ('serial-first', 'overlap-first'):
+            raise ValueError('Choose one CPU credit comparison order')
+        order = (credit_order == 'overlap-first', credit_order == 'serial-first')
+    elif pair:
         if not padding:
             raise ValueError('--pair requires --catalogue-padding')
         order = (False, True) if pair == 'dense-first' else (True, False)
@@ -91,6 +96,8 @@ def benchmark(args):
              '--length', 16, '--batch', 1024, '--epochs', 2, '--device', args.device]
     if args.device == 'cuda':
         flags.extend(['--bf16', '--cuda-graphs', '--compact-graphs'])
+    if credit_order and padding:
+        flags.append('--catalogue-padding')
     if args.transfer:
         flags.append('--transfer')
     env = dict(os.environ, TRACE7_POLICY_THREADS=str(args.threads))
@@ -99,7 +106,8 @@ def benchmark(args):
         folder = root / str(i)
         cmd = [*command, folder, *flags]
         if treated:
-            cmd.append('--catalogue-padding' if padding else '--queued-ppo')
+            cmd.append('--overlap-credit' if credit_order else
+                       '--catalogue-padding' if padding else '--queued-ppo')
         with folder.with_suffix('.log').open('xb') as log:
             start = time.perf_counter()
             subprocess.run(list(map(str, cmd)), check=True, env=env, stdout=log)
@@ -112,7 +120,7 @@ def benchmark(args):
         times = [r for r in rows if 'total_s' in r]
         if len(metrics) != 2 * len(rounds) or any(len(r['epochs_s']) != 2 for r in times):
             raise ValueError('Incomplete epochs')
-        if pair:
+        if pair or credit_order:
             from selfplay_cost import check_epochs, cost
             cost(stats, *check_epochs(rows, 2), 2)
         if any(not (folder / f'{j:04d}.choices.json').is_file() for j in range(len(rounds))):
@@ -122,26 +130,39 @@ def benchmark(args):
         else:
             # The comparison strips treatment flags only from the candidate.
             base, candidate = (folder, root / '0') if order[0] else (root / '0', folder)
-            check_prefix(base, candidate, len(rounds), identical_updates=False)
+            check_prefix(base, candidate, len(rounds), identical_updates=bool(credit_order))
             if reference != metrics:
                 raise ValueError('Changed PPO metrics')
-            for j in range(len(rounds)):
-                name = f'{j:04d}.pt'
-                check_update(base / name, candidate / name, treated and not padding,
-                             catalogue_padding=padding and (treated or order[0]))
-        stats.update(queued=treated and not padding, **phase_totals(stats, times))
-        if padding:
+            if not credit_order:
+                for j in range(len(rounds)):
+                    name = f'{j:04d}.pt'
+                    check_update(base / name, candidate / name, treated and not padding,
+                                 catalogue_padding=padding and (treated or order[0]))
+        stats.update(queued=treated and not padding and not credit_order, **phase_totals(stats, times))
+        if credit_order:
+            settings = json.loads((folder / 'args.json').read_bytes())
+            if (settings.get('overlap_credit', False) is not treated
+                    or settings.get('catalogue_padding', False) is not padding
+                    or any(not 0 <= r.get('early_credit_s', 0.) <= r['credit_s']
+                           or ('early_credit_s' in r) != treated or ('reused_credit' in r) != treated
+                           for r in times)):
+                raise ValueError('Inconsistent credit timing or comparison arms')
+            stats.update(overlap_credit=treated, catalogue_padding=padding,
+                         early_credit_s=sum(r.get('early_credit_s', 0.) for r in times),
+                         reused_rounds=sum(r.get('reused_credit', False) for r in times))
+        elif padding:
             stats['catalogue_padding'] = treated
         results.append(stats)
         print(json.dumps(stats, allow_nan=False), flush=True)
     ratios = {key: sum(r[key] for r, active in zip(results, order) if not active)
               / sum(r[key] for r, active in zip(results, order) if active)
               for key in ('wall_s', 'iterations_s', 'ppo_s')}
-    comparison = {'baseline_over_padding' if padding else 'baseline_over_queued': ratios}
+    ratio_key = 'serial_over_overlap' if credit_order else 'baseline_over_padding' if padding else 'baseline_over_queued'
+    comparison = {ratio_key: ratios}
     report = dict(lane=args.lane, device=args.device, workload=pinned[0], parent=pinned[1],
                   simulator=pinned[2], games_per_run=results[0]['games'], runs=results, **comparison)
-    if pair:
-        report.update(pair=pair, seed=seed, iterations=len(rounds),
+    if pair or credit_order:
+        report.update(pair=pair or credit_order, seed=seed, iterations=len(rounds),
                       checkpoints=[[digest(root / str(i) / f'{j:04d}.pt') for j in range(len(rounds))]
                                    for i in range(len(order))])
     (root / 'comparison.json').write_text(json.dumps(report, allow_nan=False, indent=2))
@@ -158,8 +179,11 @@ def arguments(argv=None):
     parser.add_argument('--transfer', action='store_true')
     parser.add_argument('--catalogue-padding', action='store_true',
                         help='Compare dense against padded catalogue lookup instead of queued PPO')
-    parser.add_argument('--pair', choices=('dense-first', 'padding-first'),
-                        help='Run one ordered pair with --catalogue-padding instead of ABBA')
+    order = parser.add_mutually_exclusive_group()
+    order.add_argument('--pair', choices=('dense-first', 'padding-first'),
+                       help='Run one ordered pair with --catalogue-padding instead of ABBA')
+    order.add_argument('--credit-order', choices=('serial-first', 'overlap-first'),
+                       help='Compare CPU credit timing alone. With --catalogue-padding both arms use padding.')
     parser.add_argument('--seed', type=positive, default=17, help='Positive training seed for both modes')
     parser.add_argument('--runtime', default='bun')
     parser.add_argument('--device', choices=('cpu', 'cuda'), default='cpu')

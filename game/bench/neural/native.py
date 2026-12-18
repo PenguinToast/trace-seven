@@ -323,7 +323,55 @@ def check_queued_state(model, opt):
         raise RuntimeError('Nonfinite queued PPO model or optimizer state')
 
 
+def _prepare_credit(results, trajectories, games, uncertainty, pump_spec):
+    """Pure CPU work. Do not modify rollout data, stage tensors or publish evidence here."""
+    sequences, masks = [], []
+    digest = hashlib.sha256(json.dumps(results, sort_keys=True).encode())
+    behavior = hashlib.sha256()
+    baseline = hashlib.sha256() if uncertainty else None
+    clocks = []
+    decisions = 0
+    for t in trajectories:
+        saved = [item[1:4] if uncertainty else item[1:] for item in t]
+        seq = Sequence([item[0] for item in t], int(t[-1][0][3]), saved)
+        for row in seq.rows:
+            digest.update(row)
+            decisions += int(row[1] > 1)
+        windows = credit(seq, .8, .95, pump_spec=pump_spec)
+        # The rules audit covers the transcript. Also check what PPO
+        # saw, so equal action draws cannot mask a staging regression.
+        logp, values, history = zip(*seq.behavior, strict=True)
+        # The matched control must agree even on standard actor credit.
+        header = len(t).to_bytes(4, 'little')
+        behavior.update(header)
+        if uncertainty:
+            baseline.update(header)
+        for array in (logp, values, history, seq.returns):
+            payload = np.asarray(array, dtype='<f4', order='C')
+            behavior.update(payload)
+            if uncertainty:
+                baseline.update(payload)
+        if uncertainty:
+            reference = seq.advantages
+            baseline.update(np.asarray(reference, dtype='<f4'))
+            ticks = credit(seq, .8, .95, log_menus=[item[4] for item in t])
+            clocks.append((seq, ticks, reference))
+        behavior.update(np.asarray(seq.advantages, dtype='<f4'))
+        if windows is not None:
+            masks.append((seq, windows))
+        sequences.append(seq)
+    if len(sequences) != 2 * games:
+        raise RuntimeError('Missing one or more seat trajectories')
+    clock_info = {}
+    if uncertainty:
+        clock_info = dict(baseline_behavior_sha256=baseline.hexdigest(),
+                          uncertainty_gae=uncertainty_summary(clocks))
+    return sequences, masks, digest, behavior, decisions, clock_info
+
+
 def run(args):
+    if getattr(args, 'overlap_credit', False) and not (args.stream_audit and args.audit_workers):
+        raise ValueError('Overlapping credit requires a streaming audit')
     if getattr(args, 'persistent_audit', False):
         if not (args.stream_audit and args.audit_workers):
             raise ValueError('Persistent workers require a streaming audit')
@@ -441,6 +489,10 @@ def _train(args, audit_session):
                                    report_mismatch=args.repair_mismatches, session=audit_session)
         else:
             verifier = nullcontext()
+        prepared = None
+        early_credit_s = 0.
+        overlap = getattr(args, 'overlap_credit', False)
+        pump_spec = spec if args.pump_gae else None
         with verifier as audit:
             if split:
                 from native_cohorts import Cohorts
@@ -490,7 +542,9 @@ def _train(args, audit_session):
                 repair_seconds = 0.
 
                 def repair(disputed):
-                    nonlocal trajectories, repair_seconds
+                    nonlocal trajectories, repair_seconds, prepared
+                    # A replaced deal can change seat order and every digest.
+                    prepared = None
                     if set(disputed).intersection(retired):
                         raise ValueError('Reference recovery failed independent audit')
                     begin = perf_counter()
@@ -520,6 +574,16 @@ def _train(args, audit_session):
                     repair_seconds = perf_counter()-begin
 
                 before_check = perf_counter()
+                if overlap and not retired:
+                    # Complete transcripts are already with the TS workers.
+                    # Locally invalid trajectories may still be replaced.
+                    try:
+                        prepared = _prepare_credit(results, trajectories, len(jobs), uncertainty, pump_spec)
+                    except (IndexError, ValueError, RuntimeError):
+                        # Always run the independent audit. A surviving error
+                        # fails the normal path before any optimizer step.
+                        prepared = None
+                    early_credit_s = perf_counter() - before_check
                 report = (audit.finish(results, sim.trace, sim.digests, retired=pending,
                                        repair=repair if args.repair_mismatches else None) if audit else
                           audit_games(file, args.runtime, args.audit_workers, results, sim.trace, sim.digests))
@@ -528,58 +592,24 @@ def _train(args, audit_session):
                 checked = dict(native_s=native_seconds, replayed=sorted(retired+list(differences)),
                                disputed=list(differences), checked=report, streamed=bool(audit),
                                recovery_s=before_check-start-native_seconds+repair_seconds,
-                               audit_s=perf_counter()-before_check-repair_seconds)
+                               audit_s=perf_counter()-before_check-repair_seconds-early_credit_s)
                 file.with_suffix('.audit.json').write_text(json.dumps(checked), encoding='utf8')
                 print(json.dumps(dict(native_s=native_seconds, replayed=checked['replayed'], verified=len(report),
                                       disputed=checked['disputed'], streamed=bool(audit),
                                       recovery_s=checked['recovery_s'], audit_s=checked['audit_s'])), flush=True)
-        elapsed = perf_counter() - start
+        # Charge all speculative work to credit, even if discarded. The
+        # audit timer covers only the remaining wait and verification.
+        elapsed = perf_counter() - start - early_credit_s
+        overlap_info = (dict(early_credit_s=early_credit_s, reused_credit=prepared is not None)
+                        if overlap else {})
         if graphs:
             graph = graphs['net']
             print(json.dumps(dict(graphs=len(graph.entries), oom=len(graph.oom), replays=graph.replays,
                                   dynamic=graph.fallback, peak_MiB=torch.cuda.max_memory_allocated() // 2**20)), flush=True)
-        sequences, masks = [], []
-        digest = hashlib.sha256(json.dumps(results, sort_keys=True).encode())
-        behavior = hashlib.sha256()
-        baseline = hashlib.sha256() if uncertainty else None
-        clocks = []
-        decisions = 0
-        for t in trajectories:
-            saved = [item[1:4] if uncertainty else item[1:] for item in t]
-            seq = Sequence([item[0] for item in t], int(t[-1][0][3]), saved)
-            for row in seq.rows:
-                digest.update(row)
-                decisions += int(row[1] > 1)
-            windows = credit(seq, .8, .95, pump_spec=spec if args.pump_gae else None)
-            # The rules audit covers the transcript. Also check what PPO
-            # saw, so equal action draws cannot mask a staging regression.
-            logp, values, history = zip(*seq.behavior, strict=True)
-            # The matched control must agree even on standard actor credit.
-            header = len(t).to_bytes(4, 'little')
-            behavior.update(header)
-            if uncertainty:
-                baseline.update(header)
-            for array in (logp, values, history, seq.returns):
-                payload = np.asarray(array, dtype='<f4', order='C')
-                behavior.update(payload)
-                if uncertainty:
-                    baseline.update(payload)
-            if uncertainty:
-                reference = seq.advantages
-                baseline.update(np.asarray(reference, dtype='<f4'))
-                ticks = credit(seq, .8, .95, log_menus=[item[4] for item in t])
-                clocks.append((seq, ticks, reference))
-            behavior.update(np.asarray(seq.advantages, dtype='<f4'))
-            if windows is not None:
-                masks.append((seq, windows))
-            sequences.append(seq)
-        if len(sequences) != 2 * len(jobs):
-            raise RuntimeError('Missing one or more seat trajectories')
-        clock_info = {}
-        if uncertainty:
-            clock_info = dict(baseline_behavior_sha256=baseline.hexdigest(),
-                              uncertainty_gae=uncertainty_summary(clocks))
-            del trajectories, clocks, t
+        if prepared is None:
+            prepared = _prepare_credit(results, trajectories, len(jobs), uncertainty, pump_spec)
+        sequences, masks, digest, behavior, decisions, clock_info = prepared
+        del prepared, trajectories
         if masks:
             print(json.dumps(dict(pump_advantage=pump_advantage(masks))), flush=True)
         print(json.dumps(dict(iteration=i, teacher_free=teacher_free, rollout_sha256=digest.hexdigest(),
@@ -630,7 +660,7 @@ def _train(args, audit_session):
         print(json.dumps(dict(total_s=total, decisions_s=decisions/total, games_s=len(results)/total,
                               rollout_s=elapsed, credit_s=credited-start-elapsed, staging_s=staged-credited,
                               epochs_s=[b-a for a,b in zip(epochs, epochs[1:])], save_s=end-epochs[-1],
-                              driver_cpu_s=process_time()-cpu_start,
+                              driver_cpu_s=process_time()-cpu_start, **overlap_info,
                               peak_MiB=torch.cuda.max_memory_allocated(device)//2**20 if device.type=='cuda' else 0)),
               flush=True)
 
@@ -647,6 +677,8 @@ def arguments(argv=None):
                       help='Use the provisional mixed-deck simulator and require TS verification of every game')
     p.add_argument('--stream-audit', action='store_true',
                    help='Start verifying each complete deal during rollout. Requires --audit-workers')
+    p.add_argument('--overlap-credit', action='store_true', default=argparse.SUPPRESS,
+                   help='Prepare CPU credit while the streaming audit drains. Discard it on repair.')
     p.add_argument('--persistent-audit', action='store_true', default=argparse.SUPPRESS,
                    help='Reuse referee processes across separately verified updates. Requires --stream-audit')
     p.add_argument('--repair-mismatches', action='store_true',
@@ -747,6 +779,7 @@ def arguments(argv=None):
     if (min(opt.batch, opt.length, opt.iterations) < 1 or opt.audit_workers < 0 or opt.epochs < 0 or
             (opt.stream_audit and not opt.audit_workers) or (opt.repair_mismatches and not opt.stream_audit) or
             (getattr(opt, 'persistent_audit', False) and not opt.stream_audit) or
+            (getattr(opt, 'overlap_credit', False) and not opt.stream_audit) or
             (opt.joint_recovery and not opt.repair_mismatches) or
             (opt.compact_graphs and not opt.cuda_graphs) or
             (opt.cuda_graphs and opt.device != 'cuda') or (opt.transfer and not opt.checkpoint)):

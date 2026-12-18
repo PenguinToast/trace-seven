@@ -729,6 +729,35 @@ For a concurrent host test run the same Scratch workload once on each
 GPU. Match parent, deals and both epochs. Keep the two timing reports
 separate and count the shared deals once for any learning claim.
 
+### Preparing credit during verification
+
+Add `--overlap-credit` to `native.py --stream-audit` to compute
+returns, advantages and trajectory hashes while the TypeScript workers
+finish. The option is off by default. It changes scheduling only, so
+an audited checkpoint remains portable between modes. An original
+retirement skips early credit. Any repair invalidates the entire
+calculation, including both seats and all digests. Failed provisional
+credit can be retried on the final data. No tensor staging, training or
+publication starts before the independent check succeeds.
+
+For a paired benchmark, run this from `game/` on the first device.
+Use the same input file, seed and flags in a fresh directory on the
+second device with `--credit-order overlap-first`. In this comparison
+`--catalogue-padding` applies to both runs. Omit it for two dense runs.
+
+```sh
+bun bench/rust/policy_probe.ts --seed padding-d --rounds 4 --shards 1 --shard 0 > .neural/credit-workload.json
+python -B bench/neural/submission_bench.py .neural/credit-workload.json .neural/credit-a-scratch --lane scratch --checkpoint .neural/long-f/scratch-245760.pt --transfer --exe "$EXE" --device cuda --seed 53 --catalogue-padding --credit-order serial-first
+```
+
+Check the full process wall time and iteration rate. The worker
+requires byte-identical checkpoints at **every** boundary in addition
+to matching decisions, audits, credit and PPO metrics. Read
+`early_credit_s` as a component of `credit_s`. It includes discarded
+attempts. The exposed audit wait and rollout time exclude that work.
+`reused_rounds` counts how many rounds used the early result. A smaller
+audit wait alone does not establish an improvement.
+
 ### Rechecking completed cloud trials
 
 Use the operator's local queue plan, a completed result archive and
