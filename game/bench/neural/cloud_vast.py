@@ -325,7 +325,7 @@ def launch(vast, folder, cmd, disk, image, minutes, ceiling, *, cushion=.0001, m
     if any(str(row.get('label')).startswith('trace7-neural-') for row in vast.instances()):
         raise RuntimeError('Found an existing neural rental')
     excluded = _recent_rejections(folder, market)
-    stalled = {int(p.read_text()) for p in folder.parent.parent.glob('cloud-*/attempt-*/lease.stalled')
+    stalled = {int(p.read_text()) for p in folder.parent.parent.glob('*/attempt-*/lease.stalled')
                if time.time() - p.stat().st_mtime < 86400}
     offer = next((o for o in vast.offers(disk, minutes / 60, market=market)
                   if o['id'] not in excluded and o.get('machine_id') not in stalled
@@ -362,13 +362,14 @@ def launch(vast, folder, cmd, disk, image, minutes, ceiling, *, cushion=.0001, m
         raise
 
 
-def connect(vast, lease):
+def connect(vast, lease, receipt=None):
     # Fresh keypair exists only in RAM. Attach to this instance, never the account.
     import paramiko
     key = paramiko.RSAKey.generate(3072)
     path = f"instances/{lease['id']}/ssh"
     attached = False
-    until = min(lease['deadline'], time.time() + 600)
+    setup_deadline = time.time() + 600
+    until = min(lease['deadline'], setup_deadline)
     last = None
     while time.time() < until:
         item = vast.instance(lease)
@@ -405,4 +406,10 @@ def connect(vast, lease):
                     print('SSH pending', type(exc).__name__, flush=True)
                     client.close()
         time.sleep(15)
+    # Repeatedly selecting one unreachable host consumes time and transfer
+    # allowances. A lease ending during setup is not evidence against a host.
+    machine = lease.get('machine')
+    if (receipt is not None and until == setup_deadline
+            and type(machine) is int and machine > 0):
+        receipt.with_suffix('.stalled').write_text(str(machine))
     raise RuntimeError('No direct SSH within setup window')

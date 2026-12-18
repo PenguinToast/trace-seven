@@ -129,6 +129,33 @@ class RentalTests(unittest.TestCase):
         self.api.rent.assert_not_called()
         self.assertTrue(self.receipt.with_suffix('.closed').exists())
 
+    def test_ssh_timeout_excludes_machine_across_offers_for_one_day(self):
+        prior = self.attempt('first') / 'lease.json'
+        marker = prior.with_suffix('.stalled')
+        lease = dict(id=73, machine=202, gpu='RTX 4090', rate=.21, deadline=120)
+        self.api.instance.return_value = dict(gpu_name=lease['gpu'], num_gpus=1,
+                                               is_bid=True, dph_total=.21, actual_status='loading')
+        ssh = Mock()
+        key = ssh.RSAKey.generate.return_value
+        key.get_name.return_value = 'ssh-rsa'
+        key.get_base64.return_value = 'test'
+        with patch.dict(sys.modules, {'paramiko': ssh}):
+            with self.assertRaisesRegex(RuntimeError, 'No direct SSH'):
+                v.connect(self.api, lease, prior)
+            self.assertFalse(marker.exists())
+            with self.assertRaisesRegex(RuntimeError, 'No direct SSH'):
+                v.connect(self.api, dict(lease, deadline=2000), prior)
+        self.assertEqual(marker.read_text(), '202')
+        self.clock.now = marker.stat().st_mtime
+        self.api.offers.return_value = [dict(self.offer, id=8, machine_id=202),
+                                        dict(self.offer, id=9, machine_id=203)]
+        self.assertEqual(self.launch()['offer'], 9)
+        self.receipt.with_suffix('.closed').touch()
+        self.clock.sleep(86401)
+        self.folder = self.attempt('third')
+        self.receipt = self.folder / 'lease.json'
+        self.assertEqual(self.launch()['offer'], 8)
+
     def test_higher_cushion_includes_storage_in_ceiling_and_rechecks_contract(self):
         with self.assertRaisesRegex(RuntimeError, 'ceiling'):
             self.launch(cushion=.0901)

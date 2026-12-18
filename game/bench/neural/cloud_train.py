@@ -329,7 +329,7 @@ def main():
     try:
         with ExitStack() as stack:
             def connection():
-                return stack.enter_context(connect(vast, lease))
+                return stack.enter_context(connect(vast, lease, receipt))
             worker(connection, root, folder, pending, stores, min(12, int(offer['cpu_cores_effective']) - 2))
     finally:
         release(vast, receipt)
