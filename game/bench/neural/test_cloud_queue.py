@@ -104,6 +104,60 @@ class QueueTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 q.contents(file, self.job)
 
+    def repair(self, store, *, first=True, depends=False):
+        script = '.neural/reuse-a-source/bench/neural/native_trial.py'
+        jobs = [dict(name=lane, outputs=['.neural/' + lane],
+                     args=[script, '.neural/' + lane, '--reuse', lane, '--exe', '.neural/progress-e97a'])
+                for lane in ('scratch', 'imitation')]
+        jobs.append(self.job)
+        if depends:
+            self.job['args'].append('.neural/scratch/control.pt')
+        root = self.root.resolve()
+        plan = root / 'jobs.json'
+        if not plan.exists():
+            plan.write_text(json.dumps(dict(jobs=jobs)))
+        folder = root / ('first' if first else 'second')
+        folder.mkdir()
+        exe = root.parent / 'trace7-sim'
+        if first:
+            exe.write_bytes(b'\x7fELFbuild')
+        keys = q.repair_pair(root, folder, jobs, 'a' * 64, store, exe if first else None)
+        derived = json.loads((folder / 'jobs.json').read_bytes())
+        self.assertEqual(derived['jobs'], jobs)
+        self.assertEqual(derived['repair']['sha256'], q.digest(folder / 'repaired-sim'))
+        self.assertEqual(jobs[-1], json.loads(plan.read_bytes())['jobs'][-1])
+        for j in jobs[:-1]:
+            self.assertEqual(j['args'][-1], '.neural/repaired-sim')
+        return keys
+
+    @patch.object(q, 'QueueArchive')
+    def test_repair_binds_both_lanes_and_is_recovered_automatically(self, archive):
+        archive.return_value.restore.return_value = None
+        keys = self.repair(None)
+        self.assertEqual(set(keys), {'scratch', 'imitation'})
+        self.assertEqual(keys['scratch'], keys['imitation'])
+        self.assertNotEqual(keys['scratch'], 'a' * 64)
+        self.assertEqual(keys, self.repair(None, first=False))
+
+    @patch.object(q, 'QueueArchive')
+    def test_repair_forbids_mixed_simulator_checkpoints(self, archive):
+        archive.return_value.restore.side_effect = [None, dict(step=1, complete=False)]
+        with self.assertRaisesRegex(ValueError, 'after a Reuse checkpoint'):
+            self.repair(None)
+        self.assertFalse((self.root / 'reuse-repair.json').exists())
+
+    @patch.object(q, 'QueueArchive')
+    def test_repair_detects_replaced_binary_on_resume(self, archive):
+        archive.return_value.restore.return_value = None
+        self.repair(None)
+        (self.root.parent / 'trace7-sim').write_bytes(b'\x7fELFnew')
+        with self.assertRaisesRegex(ValueError, 'repair changed'):
+            self.repair(None, first=False)
+
+    def test_repair_rejects_dependents_in_original_scope(self):
+        with self.assertRaisesRegex(ValueError, 'dependent job'):
+            self.repair(None, depends=True)
+
     def test_daily_guard_counts_only_training_contracts(self):
         folder = self.root / 'attempt-x'
         folder.mkdir()

@@ -194,7 +194,63 @@ def plan_inputs(root):
     return plan['jobs'], signature.hexdigest(), payload
 
 
-def run_queue(root, ssm_tools, minutes, ceiling, market, restore_only, native_root=None, reuse=None):
+def repair_pair(root, folder, jobs, signature, store, simulator=None):
+    """Bind both unstarted Reuse jobs to one Linux build without changing prior jobs."""
+    marker = root / 'reuse-repair.json'
+    if not marker.exists() and simulator is None:
+        return {}
+    saved = json.loads(marker.read_bytes()) if marker.exists() else None
+    if simulator is None:
+        simulator = root.parent / saved['file']
+    path = simulator.resolve(strict=True)
+    if (not path.is_relative_to(root.parent) or path.name != 'trace7-sim'
+            or not path.is_file() or simulator.is_symlink()):
+        raise ValueError('Expected a local Linux simulator under .neural')
+    binary = path.read_bytes()
+    if not binary.startswith(b'\x7fELF'):
+        raise ValueError('Expected a Linux simulator')
+    pair = [j for j in jobs if '--reuse' in j['args']]
+    if len(pair) != 2:
+        raise ValueError('Expected one paired Reuse experiment')
+    outputs = {out for j in pair for out in j['outputs']}
+    if any(arg == out or arg.startswith(out + '/') for j in jobs if j not in pair
+           for arg in j['args'] for out in outputs):
+        raise ValueError('Repair would change a dependent job')
+    lanes, originals = set(), set()
+    for job in pair:
+        args = job['args']
+        if (not args[0].endswith('/native_trial.py') or args.count('--exe') != 1
+                or args.count('--reuse') != 1 or harness_for(job) != 'queue_native.py'):
+            raise ValueError('Expected the audited Reuse driver')
+        lanes.add(args[args.index('--reuse') + 1])
+        originals.add((args[0], args[args.index('--exe') + 1]))
+    if lanes != {'scratch', 'imitation'} or len(originals) != 1:
+        raise ValueError('Expected matched Reuse lanes')
+    config = dict(version=1, base=signature, sha256=hashlib.sha256(binary).hexdigest(),
+                  replay_rejections=True, jobs=[j['name'] for j in pair])
+    key = hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest()
+    record = dict(config, key=key, file=path.relative_to(root.parent).as_posix())
+    if saved is not None and record != saved:
+        raise ValueError('Pinned simulator repair changed')
+    for job in pair:
+        name = job['name']
+        if QueueArchive(store, name, signature).restore(folder / (name + '.original.tar.gz')):
+            raise ValueError('Cannot switch simulator after a Reuse checkpoint')
+    if saved is None:
+        with marker.open('x') as out:
+            json.dump(record, out, sort_keys=True)
+    (folder / 'repaired-sim').write_bytes(binary)
+    for job in pair:
+        args = job['args']
+        args[args.index('--exe') + 1] = '.neural/repaired-sim'
+    plan = json.loads((root / 'jobs.json').read_bytes())
+    (folder / 'jobs.json').write_text(json.dumps(dict(plan, jobs=jobs, repair=record), indent=2))
+    print('Reuse pair simulator', config['sha256'], 'archive', key, flush=True)
+    return dict.fromkeys(config['jobs'], key)
+
+
+def run_queue(root, ssm_tools, minutes, ceiling, market, restore_only, native_root=None, reuse=None,
+              repair_simulator=None):
     import cloud_train
     jobs, signature, payload = plan_inputs(root)
     folder = root / ('attempt-' + uuid4().hex)
@@ -202,6 +258,10 @@ def run_queue(root, ssm_tools, minutes, ceiling, market, restore_only, native_ro
     print(folder, signature, flush=True)
     r2, = credentials(ssm_tools, ['r2-checkpoints'])
     store = archives(root.name, r2)['scratch']
+    repairs = repair_pair(root, folder, jobs, signature, store, repair_simulator)
+    if repairs:
+        payload[1] = folder / 'jobs.json'
+        payload.append(folder / 'repaired-sim')
     native_pending = {}
     if native_root:
         native_stores = archives(native_root.name, r2)
@@ -215,7 +275,7 @@ def run_queue(root, ssm_tools, minutes, ceiling, market, restore_only, native_ro
     pending = []
     for i, job in enumerate(jobs):
         name = job['name']
-        archive = QueueArchive(store, name, signature)
+        archive = QueueArchive(store, name, repairs.get(name, signature))
         path = folder / (name + '.tar.gz')
         previous = archive.restore(path)
         if previous:
@@ -261,12 +321,15 @@ def run_queue(root, ssm_tools, minutes, ceiling, market, restore_only, native_ro
         checks = '\n'.join(hashes)
         (folder / 'uploaded.sha256').write_text(checks + '\n')
         unpack_cmd = ' && '.join('tar xzf ' + name for name in unpack)
+        if repairs:
+            unpack_cmd += ' && install -m 700 repaired-sim .neural/repaired-sim'
         info = execute(ssh, prefix + f"echo '{checks}' | sha256sum -c --quiet - && {unpack_cmd} && "
                        "bun --version && python -c 'import torch,numpy; print(torch.__version__, "
                        "torch.cuda.get_device_name(0))' && (command -v ncu || true)")
         print('worker', repr(info[-200:]), flush=True)
         for i, job, archive, previous in pending:
-            ssh = snapshot_job(connection, ssh, prefix, directory, folder, i, job, archive, previous)
+            env = 'export TRACE7_REPLAY_REJECTIONS=1 && ' if job['name'] in repairs else ''
+            ssh = snapshot_job(connection, ssh, prefix + env, directory, folder, i, job, archive, previous)
 
 
 if __name__ == '__main__':
@@ -276,6 +339,7 @@ if __name__ == '__main__':
     p.add_argument('action', choices=('run', 'restore'))
     p.add_argument('--native-first', type=Path)
     p.add_argument('--reuse-lease', type=Path)
+    p.add_argument('--repair-reuse-simulator', type=Path)
     p.add_argument('--minutes', type=int)
     p.add_argument('--max-hourly', type=float)
     p.add_argument('--market', choices=('on-demand', 'bid'), default='on-demand')
@@ -283,6 +347,8 @@ if __name__ == '__main__':
     root = args.root.resolve(strict=True)
     if root.parent != Path(__file__).resolve().parents[2] / '.neural':
         p.error('Expected experiment directory directly below game/.neural')
+    if args.repair_reuse_simulator and not args.reuse_lease:
+        p.error('Pin an unstarted Reuse pair only while repairing a retained lease')
     if args.reuse_lease:
         if args.action != 'run' or args.minutes is not None or args.max_hourly is not None:
             p.error('Use run without new spending limits to resume an existing lease')
@@ -293,4 +359,4 @@ if __name__ == '__main__':
     if native and (native.parent != root.parent or native == root):
         p.error('Expected a separate native experiment under game/.neural')
     run_queue(root, args.ssm_tools, args.minutes, args.max_hourly, args.market, args.action == 'restore',
-              native, args.reuse_lease)
+              native, args.reuse_lease, args.repair_reuse_simulator)

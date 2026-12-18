@@ -2722,3 +2722,19 @@ rounds 0 through 5. E106j took 22.08 s and E107d took 22.28 s for
 235 vs 233 games/s). Median paired speed ratio 0.992. A repeat during
 the CPU audit gave 0.998. Treat speed as essentially unchanged. This
 times fixed-action replay only and excludes inference, audit and PPO.
+
+**Reuse A recovery.** The previous E97a build stopped before the first
+Scratch update. Replaying the downloaded choices reproduced the failure
+on step 1,065 of deal 272 (Beatriz with no credits against Earth Station)
+and the earlier unsupported step 123 of deal 176 (Ob replacing Azef
+while paying the scoring cost). The original and current TypeScript
+oracles produced byte-identical prefixes. E107d matched all 1,188
+recorded steps. The frozen Reuse trainer also completed two CPU PPO
+epochs on the first four deals with 3,103 audited steps and no repairs.
+These are compatibility checks. Discard the incomplete round entirely.
+
+Both lanes were still unstarted in R2. Use E107d and audited rejection
+recovery for all four Reuse arms, archive scope
+`d3b89f7de5a707d6f0de49ddfcbb73ed45cff2ba56561395563059d1103cd687`.
+Keep Index B on its original build and keep the original 21 completed
+jobs. See [same-worker repair](CLOUD.md#repair-on-the-same-on-demand-instance).

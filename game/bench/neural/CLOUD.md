@@ -151,6 +151,24 @@ The queue example uses the arguments defined below. To abandon repair
 early, use `cloud_train.py` with the root that owns the receipt and
 the `release` command. Verify `lease.closed` before a new rental.
 
+If the frozen Reuse pair failed **before either lane saved an update**,
+first replay the failed prefixes against the pinned oracle. Verify the
+new Linux build on archived games. Then the following repair pins the
+same replacement for both lineages and both arms.
+
+```powershell
+python @queue run --native-first .neural/cloud-a --reuse-lease $receipt --repair-reuse-simulator .neural/linux-e107d/trace7-sim
+```
+
+The operator checks both original R2 histories and rejects downstream
+consumers. Keep `reuse-repair.json` with the queue and retain the binary
+at its recorded location. Later runs and restores load that record and
+check the digest. The derived manifest, worker upload and two repaired
+archive keys include the simulator change. The lease, earlier jobs and
+unrelated benchmarks keep their original identities. A rejected Rust
+move in this pair requests whole-game recovery through the audited
+TypeScript path. Other jobs keep their pinned settings.
+
 ## Recovery boundary
 
 `native.py --resumable` publishes a checkpoint by atomic rename after
