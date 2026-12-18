@@ -1,4 +1,5 @@
 """One bounded interruptible rental. Only the local controller handles API keys."""
+import errno
 import ipaddress
 import json
 from decimal import Decimal
@@ -216,7 +217,44 @@ def release(vast, receipt):
     raise RuntimeError('Check Vast for ' + lease['label'] + ' immediately')
 
 
+def _lock_watch(file):
+    """The OS drops the watchdog's exclusive lock on process exit."""
+    if sys.platform == 'win32':
+        import msvcrt
+        file.seek(0)
+        try:
+            msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError as exc:
+            if exc.errno != errno.EACCES:
+                raise
+            return False
+    else:
+        import fcntl
+        try:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False
+    return True
+
+
+def watching(receipt):
+    if not receipt.with_suffix('.ready').is_file():
+        return False
+    try:
+        with receipt.with_suffix('.watch').open('r+b') as guard:
+            return not _lock_watch(guard)
+    except FileNotFoundError:
+        return False
+
+
 def watchdog(vast, receipt):
+    with receipt.with_suffix('.watch').open('a+b') as guard:
+        if not _lock_watch(guard):
+            raise RuntimeError('A watchdog already owns this lease')
+        _supervise(vast, receipt)
+
+
+def _supervise(vast, receipt):
     deadline = json.loads(receipt.read_bytes())['deadline']
     receipt.with_suffix('.ready').touch()
     next_check = 0

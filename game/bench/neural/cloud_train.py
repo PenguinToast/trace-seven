@@ -229,14 +229,18 @@ def monitor(connect, ssh, directory, base, callback, poll=5):
     """Reattach to a detached job without rerunning a command on ambiguous failure."""
     import paramiko
     fingerprint = ssh.get_transport().get_remote_server_key().fingerprint
+    failed = None
     for attempt in range(4):
         try:
             with ssh.open_sftp() as files:
                 files.get_channel().settimeout(90)
                 files.chdir(directory)
                 while True:
-                    code = status(files, base + '.exit')
+                    # A published nonzero exit is final even if a later
+                    # attempt to collect diagnostics loses the channel.
+                    code = failed or status(files, base + '.exit')
                     if code:
+                        failed = code
                         try:
                             callback(ssh, files, code)
                         except (FileNotFoundError, FileExistsError, PermissionError) as err:
@@ -252,6 +256,8 @@ def monitor(connect, ssh, directory, base, callback, poll=5):
                     time.sleep(poll)
         except (EOFError, OSError, paramiko.SSHException) as exc:
             if attempt == 3 or isinstance(exc, (FileNotFoundError, FileExistsError, PermissionError)):
+                if failed:
+                    raise JobFailed(f'{base} exited {failed} with incomplete diagnostics') from exc
                 raise
             print('reconnecting', base, type(exc).__name__, flush=True)
             ssh = connect(reconnect=True)

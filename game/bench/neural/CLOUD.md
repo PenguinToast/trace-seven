@@ -125,6 +125,14 @@ writes a single-use `lease.repair` beside the original receipt. The same
 receipt blocks any second rental. Keep the watchdog running during repairs.
 The worker continues to incur charges until released or the deadline.
 
+The watchdog holds an OS lock on `lease.watch` for its lifetime.
+Retention and resume check that lock because the startup marker can
+survive a process crash. If supervision has stopped, run the `watch`
+command with the same root and original receipt in a separate process
+before resuming. This preserves the original deadline. A confirmed job
+exit survives retries to fetch its diagnostics. A connection failure
+without an exit status still requires checking the detached command.
+
 After correcting the simulator, resume the same experiment with its
 original receipt. Use the applicable command below. Supply the same
 `--native-first` setting as the original queue. Omit new time and price

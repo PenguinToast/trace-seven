@@ -14,7 +14,7 @@ class JobFailed(RuntimeError):
 
 def available(receipt, lease):
     return (lease['market'] == 'on-demand' and lease['deadline'] > time.time()
-            and receipt.with_suffix('.ready').is_file()
+            and v.watching(receipt)
             and not any(receipt.with_suffix(s).exists() for s in ('.closed', '.closing')))
 
 
@@ -92,7 +92,14 @@ def session(vast, folder, cmd, disk, image, minutes, ceiling, market, scope, *,
                 if latest is None or not available(receipt, lease):
                     raise
                 stored = check(vast, receipt, lease)
-                execute(latest, 'nvidia-smi --query-gpu=uuid --format=csv,noheader')
+                probe = 'nvidia-smi --query-gpu=uuid --format=csv,noheader'
+                # A failed diagnostics transfer can leave the last session
+                # disconnected even though the exit status was conclusive.
+                transport = latest.get_transport()
+                if not transport or not transport.is_active():
+                    connection(reconnect=True)
+                if not execute(latest, probe).strip():
+                    raise RuntimeError('No GPU after job failure')
                 if not available(receipt, lease):
                     raise
                 v._write(receipt.with_suffix('.repair'), ticket(stored, scope, host, workers))

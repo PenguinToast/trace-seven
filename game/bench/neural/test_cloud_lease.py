@@ -23,6 +23,9 @@ class Recovery(unittest.TestCase):
         self.folder = self.root / ('attempt-' + 'a'*32)
         self.folder.mkdir(parents=True)
         self.receipt = self.folder / 'lease.json'
+        self.guard = self.receipt.with_suffix('.watch').open('a+b')
+        self.addCleanup(self.guard.close)
+        self.assertTrue(v._lock_watch(self.guard))
         self.receipt.with_suffix('.ready').touch()
         self.marker = self.receipt.with_suffix('.repair')
         self.record = dict(id=77, label='trace7-neural-' + 'f'*32, observed=True, deadline=time.time()+7200,
@@ -109,6 +112,45 @@ class Recovery(unittest.TestCase):
         self.item['actual_status'] = 'offline'
         with self.assertRaisesRegex(RuntimeError, 'no longer running'):
             self.run_job(lease.JobFailed('exit 1'))
+        self.assertFalse(self.marker.exists())
+        self.release.assert_called_once()
+
+    def test_stale_watchdog_marker_cannot_retain_a_billed_worker(self):
+        self.guard.close()
+        self.assertFalse(v.watching(self.receipt))
+        with self.assertRaises(lease.JobFailed):
+            self.run_job(lease.JobFailed('exit 1'))
+        self.assertFalse(self.marker.exists())
+        self.release.assert_called_once()
+
+    def test_abandoned_watchdog_cannot_authorize_resume(self):
+        self.crash()
+        self.guard.close()
+        with self.assertRaisesRegex(RuntimeError, 'unavailable'):
+            self.run_job(reuse=self.receipt)
+        self.assertTrue(self.marker.exists())
+        self.launch.assert_called_once()
+
+    def test_failed_diagnostics_keep_a_confirmed_exit_but_never_infer_one(self):
+        client = MagicMock()
+        callback = Mock(side_effect=OSError('diagnostics unavailable'))
+        with patch.dict(sys.modules, paramiko=Mock(SSHException=ConnectionError)), \
+                patch.object(trainer, 'status', return_value=101) as status:
+            with self.assertRaisesRegex(lease.JobFailed, '101'):
+                trainer.monitor(Mock(return_value=client), client, '/tmp/run', 'reports/one', callback)
+            self.assertEqual(callback.call_count, 4)
+            status.assert_called_once()
+            status.side_effect = EOFError
+            with self.assertRaises(EOFError):
+                trainer.monitor(Mock(return_value=client), client, '/tmp/run', 'reports/one', callback)
+
+    def test_health_probe_reconnects_after_diagnostics_and_requires_a_gpu(self):
+        self.ssh.get_transport.return_value.is_active.return_value = False
+        self.execute.return_value = ''
+        with self.assertRaisesRegex(RuntimeError, 'No GPU'):
+            self.run_job(lease.JobFailed('exit 1'))
+        self.assertEqual(self.connect.call_count, 2)
+        self.assertTrue(self.connect.call_args.kwargs['reconnect'])
         self.assertFalse(self.marker.exists())
         self.release.assert_called_once()
 
