@@ -4,7 +4,7 @@ import test from 'node:test'
 import type { View } from '../../types.ts'
 import { boardEvents } from '../../logEvents.ts'
 import { boardChanges } from '../../ui/table/boardChanges.ts'
-import { gripLosses } from '../../ui/table/cardLoss.ts'
+import { gripLosses, sharedDamageCut } from '../../ui/table/cardLoss.ts'
 import { add, exercise, fixture, install, live } from '../rulings/corpRulingsHelpers.ts'
 
 const hits = (a: View, b: View) => boardEvents(a, b).filter(e => e.kind === 'damage')
@@ -54,6 +54,7 @@ test('Damage singles out the installed copy without disclosing hidden sources or
     assert.equal(second.sourceUid, privateView ? trap.uid : undefined)
     assert.equal(third.source, privateView ? inHQ.id : undefined)
     assert.equal(third.sourceUid, undefined)
+    assert.equal(sharedDamageCut([first, second, third]), 'net')
   }
 })
 
@@ -80,6 +81,9 @@ test('Keep duplicate losses in order even after a separate trash, a return to ha
       ['core', 1, ['conduit']],
     ])
     assert.deepEqual(damage[0].lost.map(c => c.uid), side === 'runner' ? handles : [undefined, undefined])
+    assert.equal(sharedDamageCut([damage[0]]), 'meat')
+    assert.equal(sharedDamageCut([damage[1]]), undefined)
+    assert.equal(sharedDamageCut(damage), undefined)
     // The public recap keeps both copies, including the one now back in
     // hand. It excludes the separate trash and carries no hand handles.
     assert.deepEqual(gripLosses(damage), [

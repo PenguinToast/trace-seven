@@ -60,6 +60,14 @@
   border-radius: 50%;
 }
 .trashCut { z-index: 1; }
+.cutSprite, .cutEdge { translate: -50% -50%; }
+.cutEdge, .cutSprite > svg, .cutEdge > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.cutSprite > svg { overflow: visible; }
+.cutEdge > svg { overflow: hidden; }
 .trashOrigin, .trashArrival, .trashLoss {
   translate: -50% -50%;
   white-space: nowrap;
