@@ -11,6 +11,8 @@ import { useMotionPreferences } from '../motionPreferences.tsx'
 import { Modal } from '../shared.tsx'
 import { accentPlay } from '../table/playAccent.ts'
 import { cardFlight, cardReveal } from '../table/cardFlight.ts'
+import { Badge } from './AchievementBadge.tsx'
+import { AnimationCards } from './AnimationCards.tsx'
 import { useCardArt } from './artwork.ts'
 import './animationPicker.css'
 
@@ -67,7 +69,6 @@ export function AnimationPicker({ current, select, rewards, side = 'runner' }: {
   current: CardAnimations; select: (edits: CardAnimations) => void; side?: Side
 }) {
   const { t, card } = useLanguage()
-  const art = useCardArt()
   const group = useId()
   const [id, pick] = useState(() => animatedCards.find(k => cards[k].side === side) ?? animatedCards[0])
   const [inspect, inspectLocked] = useState<CardAnimation>()
@@ -76,33 +77,40 @@ export function AnimationPicker({ current, select, rewards, side = 'runner' }: {
   const name = preview ?? current[id]
   return <div className="animationPanel">
     <section className={'animationPicker ' + cards[id].side} aria-label={t('Card animations')}>
-      <div className="animationCards" role="group" aria-label={t('Card')}>
-        {animatedCards.map(k => <button key={k} className={cards[k].side} aria-pressed={id === k}
-          aria-label={card(cards[k]).title} aria-describedby={group + k} onClick={() => { pick(k); inspectLocked(undefined) }}>
-          <img src={art(cards[k].art)} alt="" />
-          <span>{card(cards[k]).title}<small id={group + k}>{t(current[k] ?? 'Standard reveal')}</small></span>
-        </button>)}
-      </div>
+      <AnimationCards id={id} current={current} rewards={rewards}
+        pick={k => { pick(k); inspectLocked(undefined) }} />
       <fieldset className="animationOptions" aria-label={card(cards[id]).title}>
-        {[undefined, ...cardAnimations[id]].map(option => option && locked(option)
-          ? <button key={option} aria-pressed={option === preview} aria-description={t('Locked') + ' · ' + t('Preview only')}
-              onClick={() => inspectLocked(option)}><Glyph name="lock" />{t(option)}</button>
-          : <label key={option ?? 'standard'}>
-              <input type="radio" name={group} checked={option === current[id]}
-                onClick={() => inspectLocked(undefined)}
-                onChange={() => { inspectLocked(undefined); select({ [id]: option }) }} />
-              {t(option ?? 'Standard reveal')}
-            </label>)}
+        {[undefined, ...cardAnimations[id]].map(option => {
+          const title = t(option ?? 'Standard reveal')
+          const goal = option && animationGoals[option]
+          const label = <>
+            {goal ? <Badge id={goal.id} /> : <span className="pcPlayThumb"><Glyph name="play" /></span>}
+            <span>{title}{goal && <small>{t(goal.title)}</small>}</span>
+          </>
+          return option && locked(option)
+            ? <button key={option} aria-pressed={option === preview} aria-label={title}
+                aria-description={t('Locked') + ' · ' + t('Preview only')} onClick={() => inspectLocked(option)}>
+                {label}<Glyph name="lock" />
+              </button>
+            : <label key={option ?? 'standard'}>
+                {label}
+                <input type="radio" name={group} checked={option === current[id]} aria-label={title}
+                  onClick={() => inspectLocked(undefined)}
+                  onChange={() => { inspectLocked(undefined); select({ [id]: option }) }} />
+              </label>
+        })}
       </fieldset>
       {preview && <div className="animationGoal" role="status">
         <strong><Glyph name="lock" /> {t(animationGoals[preview].title)} · {t('Preview only')}</strong>
-        <p>{t(animationGoals[preview].description, { card: card(cards[id]).title })} {t('Win the same match to unlock.')}</p>
+        <p>{t(animationGoals[preview].description, { card: card(cards[id]).title })} {t('Win the same match in Skirmish or multiplayer.')}</p>
       </div>}
       <Preview key={id + name} id={id} name={name} />
       <div className="animationNote">
-        <p>{preview ? t('Earn these in Skirmish or multiplayer. Unlocks last across games.') : t('Players and spectators see these animations when you play these cards. Each match keeps the choices you start with.')}</p>
+        {!preview && <p>{t('Players and spectators see this when you play {card} in new matches.', { card: card(cards[id]).title })}</p>}
         <button className="bare" disabled={!animatedCards.some(k => current[k])}
-          onClick={() => { inspectLocked(undefined); select(Object.fromEntries(animatedCards.map(k => [k, undefined]))) }}>{t('Reset')}</button>
+          onClick={() => { inspectLocked(undefined); select(Object.fromEntries(animatedCards.map(k => [k, undefined]))) }}>
+          <Glyph name="undo" />{t('Reset all animations')}
+        </button>
       </div>
     </section>
   </div>

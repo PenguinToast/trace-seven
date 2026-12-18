@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Animation picker and reward tooltips · December 18, 2026
+
+- All [68 emulated layouts](#responsive-ui-checks) passed in headless Chromium and WebKit. Checked the Personalize toolbar, drafts across sections, the waiting room, locked previews, reduced motion, Save, Cancel, Reset all animations and account sync. Repeated the picker checks with a browser-only catalog of 128 event and operation cards using the existing designs. Checked name search, side and unlock filters, empty results, alphabetical order, stepping across the ends, selection after reopening, nested dialogs, focus and rotation. Only the two supported cards were saved to test accounts.
+- Checked the 18 illustrated achievement tips across the same layouts. Verified that only one opened, stayed in the active pane and kept its tile clear. Tested moving between rewards by keyboard and mouse, holding to read, Escape, the detail dialog and focus return. On very short screens the tip can scroll. Checked scrolling with arrow keys while focus remained on the tile. WebKit holds used simulated pointer events.
+- All 96 two-card translation checks passed in Chromium and WebKit at 320×568, 390×844, 568×320 and 1440×900, including the 1040-pixel profile toolbar. Tried a three-card catalog in German, Japanese and Russian at 320×568 and 1440×900 in both browsers. All 12 passed after fixing label wrapping and waiting for the profile to load before substituting the test catalog. Other tabs can shorten long secondary labels such as a banner name. Physical devices and screen readers remain untested.
+
 ## Compact profile achievements · December 18, 2026
 
 - All [68 emulated layouts](#responsive-ui-checks) passed in headless Chromium and WebKit. Checked both sections, all four filters, empty filters, keyboard focus, Escape, hover and hold, rotation, reduced motion and the four animation previews. Tried individual and bulk art changes, form inspection, unequipping under the Equipped filter, reload, browser Back and the existing Heist link. WebKit at 385×571 passed on retry after a rebuild put the refresh notice over Home. Rechecked filter expansion and tooltip status across all 68 layouts. WebKit at 594×406 timed out loading the profile and passed on retry. Also earned Bull run and equipped its animation from a match result at 375×667.

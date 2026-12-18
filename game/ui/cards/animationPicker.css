@@ -11,32 +11,87 @@
   gap: 18px; align-items: start;
   overflow-wrap: anywhere;
 }
-.animationCards { grid-area: cards; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
-.animationCards button {
-  min-width: 0; padding: 9px; gap: 10px; text-align: left; justify-content: start; font: 1.16rem/1.12 cond;
+.animationCards, .animationSwitch {
+  grid-area: cards; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px;
+}
+.animationCards button, .animationCurrent {
+  min-width: 0; padding: 8px; gap: 10px; text-align: start; justify-content: start; font: 1.18rem/1.12 cond;
+  white-space: normal; overflow-wrap: anywhere; letter-spacing: 0;
 }
 .animationCards button[aria-pressed=true] { box-shadow: inset 0 -2px var(--c); }
-.animationCards img { width: 34px; aspect-ratio: 5/7; border-radius: 6%; }
-.animationCards button small { text-transform: none; letter-spacing: normal; display: block; font: .88rem/1.18 bar; margin-top: 3px; color: var(--dim); }
+.animationThumb { width: 44px; aspect-ratio: 1; overflow: hidden; flex: none; position: relative; }
+.animationThumb img { position: absolute; width: 196%; max-width: none; top: -37%; left: -48%; }
+.animationTitle { min-width: 0; }
+.animationTitle small, .animationOptions small {
+  text-transform: none; letter-spacing: normal; display: block; font: .95rem/1.18 bar;
+  margin-top: 3px; color: var(--dim);
+}
+.animationSwitch { grid-template-columns: 44px minmax(0,1fr) 44px; gap: 4px; }
+.animationSwitch button { padding: 4px; gap: 5px; min-height: 44px; }
+.animationSwitch [aria-haspopup] { border-color: var(--c); }
+.animationCurrent { flex: 1; display: flex; align-items: center; padding: 0; }
+.animationSwitch [aria-haspopup] > svg { transform: rotate(90deg); color: var(--c); }
+.animationCurrent > small, .animationCount, .animationLibrary h2 small {
+  margin-inline-start: auto; color: var(--dim); font: .92rem bar; letter-spacing: 0; white-space: nowrap;
+}
+dialog[open]:has(> div > .animationLibrary) {
+  --library-pad: 16px;
+  width: min(590px, 96vw); padding: var(--library-pad); container: library / inline-size;
+}
+.animationLibrary {
+  /* Size to the catalog, so narrowing the search never moves its controls. */
+  height: calc(10rem + var(--cards) * 4rem);
+  max-height: calc(min(670px, 94dvh, var(--dialog-height)) - 2 * var(--library-pad) - 2px);
+  display: grid; grid-template-rows: auto auto auto minmax(64px,1fr); gap: 8px;
+}
+.animationLibrary h2 { padding-right: 38px; margin: 0; font-size: 1.42rem; }
+.animationLibrary input { width: 100%; min-width: 0; font-size: 1rem; }
+.animationFilters { display: grid; grid-template-columns: 1fr 1fr 1fr 1.5fr; gap: 4px; }
+.animationFilters button { padding: 4px; min-width: 0; font: 1rem cond; min-height: 44px; overflow-wrap: anywhere; }
+.animationLibrary .animationCards {
+  grid-area: auto; grid-template-columns: minmax(0,1fr); overflow: auto; align-content: start; gap: 4px;
+  overscroll-behavior: contain; scrollbar-color: var(--line) transparent;
+}
+.animationLibrary .animationCards > button { padding: 5px 9px; min-height: 52px; border-left: 2px solid var(--c); }
+.animationLibrary .animationCards > div { text-align: center; }
+.animationLibrary .animationCards > div button { margin-top: 10px; }
+.animationCount { display: flex; align-items: center; gap: 4px; }
+.animationCount[data-earned=true] { color: #ffda8e; }
+.animationCount .glyph { width: 1em; }
+@container library (max-width: 400px) {
+  .animationLibrary .animationCards button { font-size: 1.06rem; }
+  .animationFilters button { font-size: .96rem; }
+  .animationLibrary h2 { font-size: 1.22rem; }
+}
+@container library (max-width: 320px) {
+  .animationFilters { display: flex; }
+  .animationFilters button { flex: auto; }
+}
 .animationOptions {
   grid-area: choices; display: grid; gap: 6px; border: 0; padding: 0; margin: 0; min-inline-size: 0;
 }
 .animationOptions :is(label,button) {
-  display: flex; align-items: center; gap: 10px; padding: 10px 14px; margin: 0;
-  min-height: 44px; cursor: pointer; font: 1.1rem/1.15 cond; text-transform: none; letter-spacing: normal;
-  border: 1px solid var(--line); border-radius: 5px; background: #102532;
+  display: flex; align-items: center; gap: 12px; padding: 8px 14px; margin: 0;
+  min-height: 44px; cursor: pointer; font: 1.2rem/1.15 cond; text-transform: none; letter-spacing: normal;
+  border: 1px solid var(--line); background: #102532;
 }
 .animationOptions button { justify-content: start; text-align: left; min-width: 0; color: var(--dim); }
 .animationPicker .animationOptions button[aria-pressed=true] { border-color: #ffda8e; color: #ffda8e; }
-.animationOptions button > svg { flex: none; width: 16px; height: 16px; }
-.animationGoal { grid-area: goal; color: #ffda8e; font: 1rem cond; }
+.animationOptions button > .glyph { flex: none; width: 18px; height: 18px; margin-left: auto; }
+.animationOptions :is(.achievementBadge,.pcPlayThumb) { color: inherit; }
+.animationOptions .achievementBadge { width: 42px; }
+.animationOptions label { color: #ecf5fa; }
+.animationOptions label .achievementBadge { color: #ffda8e; }
+.animationOptions label:has(:checked) .achievementBadge { color: var(--c); }
+.animationOptions :is(label,button):hover { background: #173743; }
+.animationGoal { grid-area: goal; padding-left: 10px; border-left: 2px solid; color: #ffda8e; font: 1rem cond; }
 .animationGoal strong { display: block; margin-bottom: 4px; }
 .animationPicker:has(.animationGoal) {
   grid-template-areas: "cards preview" "choices preview" "goal preview" "note preview";
   grid-template-rows: auto auto auto 1fr;
 }
-.animationOptions input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--c); }
-.animationOptions label:has(:checked) { border-color: var(--c); color: var(--c); }
+.animationOptions input { flex: none; width: 16px; height: 16px; margin: 0 0 0 auto; accent-color: var(--c); }
+.animationOptions label:has(:checked) { border-color: var(--c); color: var(--c); background: color-mix(in srgb,var(--c) 10%,#091b26); }
 .animationOptions label:has(:focus-visible) { outline: 2px solid #ffdf84; outline-offset: -3px; }
 .animationPreview {
   grid-area: preview; display: grid; justify-items: center; min-width: 0;
@@ -48,8 +103,8 @@
 .animationStage .playFace > img { display: block; }
 .animationPreview button { max-width: 96%; }
 .animationPicker p { color: var(--dim); font: .93rem/1.36 bar; margin: 0; }
-.animationNote { grid-area: note; display: flex; align-items: start; gap: 8px; }
-.animationNote button { flex: none; max-width: 40%; }
+.animationNote { grid-area: note; display: grid; gap: 5px; }
+.animationNote button.bare { justify-self: start; padding: 4px 0; font: 1rem cond; color: var(--dim); min-height: 44px; }
 .animationSettings { gap: 10px; }
 dialog[open]:has(> div > .animationPanel) { width: min(830px, 96vw); }
 .animationActions { display: flex; justify-content: end; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
@@ -62,15 +117,25 @@ dialog[open]:has(> div > .animationPanel) { width: min(830px, 96vw); }
   .animationPicker:has(.animationGoal) {
     grid-template-areas: "cards cards" "choices preview" "goal goal" "note note";
   }
-  .animationCards button { font-size: 1rem; gap: 6px; padding: 6px; }
+  .animationCards button, .animationCurrent { font-size: 1rem; gap: 7px; padding: 5px; }
+  .animationThumb { width: 36px; }
+  .animationTitle small { font-size: .89rem; }
+  .animationOptions :is(.achievementBadge, .pcPlayThumb, small) { display: none; }
   .animationOptions :is(label,button) { font-size: 1rem; gap: 7px; padding: 6px; }
   .animationPreview { padding: 6px 0; gap: 4px; }
   .animationPreview button { font-size: 1rem; padding: 4px 8px; }
 }
 @container animations (max-width: 350px) {
-  .animationCards img { display: none; }
-  .animationNote button { max-width: 48%; padding-inline: 6px; }
+  .animationSwitch .animationThumb { display: none; }
+  .animationCurrent { padding: 0; }
   .animationPreview button .glyph { display: none; }
+}
+@container animations (max-width: 320px) {
+  .animationPicker > .animationCards .animationThumb, .animationCurrent > small { display: none; }
+}
+@container animations (max-width: 390px) {
+  .animationPicker:lang(ru) > .animationCards { grid-template-columns: 1.28fr 1fr; }
+  .animationPicker:lang(ru) > .animationCards .animationThumb { display: none; }
 }
 @media (max-width: 480px) {
   .animationActions small { flex-basis: 100%; }
@@ -95,5 +160,9 @@ dialog[open]:has(> div > .animationPanel) { width: min(830px, 96vw); }
   .animationPreview { padding: 4px 0; }
   .animationStage { padding-block: 4px; }
   .animationStage .playFace { width: min(48%, 22dvh); }
-  .animationCards img { width: 24px; }
+  dialog[open]:has(> div > .animationLibrary) { --library-pad: 10px; }
+  .animationLibrary { gap: 4px; }
+  .animationLibrary h2 { font-size: 1.15rem; }
+  .animationOptions :is(.achievementBadge, .pcPlayThumb, small) { display: none; }
+  .animationOptions :is(label,button) { padding-block: 4px; }
 }

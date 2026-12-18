@@ -8,28 +8,15 @@ import type { PlayerProfile } from './account/player.tsx'
 import type { SessionFrame } from './Frame.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { Portrait, playmatStyle } from './account/Personalize.tsx'
+import { Badge } from './cards/AchievementBadge.tsx'
 import { Preview } from './cards/AnimationPicker.tsx'
 import { CardGallery, collectedArt, EquipPrints, printChallenge, variant } from './heistArt.tsx'
 import { Glyph } from './icons.tsx'
 import { useLanguage } from './i18n/language.tsx'
+import { paneBounds } from './paneBounds.ts'
 import { Modal } from './shared.tsx'
 import { Readout } from './table/Readout.tsx'
 import './achievements.css'
-
-const marks: Record<AnimationAchievement['id'], string> = {
-  full_house: 'M21 18h22v28H21z M17 23l-6 2 6 18m30-20 6 2-6 18 M32 25l5 7-5 7-5-7z',
-  all_in: 'M32 15a17 17 0 1 1-.01 0z M32 20a12 12 0 1 1-.01 0z M32 16v4m0 24v4M16 32h4m24 0h4 M36 26h-8v6h5a3 3 0 0 1 0 6h-5',
-  bull_run: 'M16 36l10-11 9 7 13-13m-9 0h9v9M21 40v4m7-10v10m7-6v6m7-12v12',
-  triple_lock: 'M32 17l15 8v14l-15 8-15-8V25z M32 25a7 7 0 1 1-.01 0z M32 17v8m6 10 9 4m-21-4-9 4 M32 30v4',
-}
-
-function Badge({ id }: { id: AnimationAchievement['id'] }) {
-  return <svg className="achievementBadge" aria-hidden="true" viewBox="0 0 64 64" fill="none" stroke="currentColor">
-    <path d="M32 2 59 17v30L32 62 5 47V17z" fill="currentColor" fillOpacity=".09" />
-    <path d="M9 28v-9L32 6l23 13v9M9 36v9l23 13 23-13v-9" opacity=".55" />
-    <path d={marks[id]} strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
-  </svg>
-}
 
 type Status = 'Locked' | 'Unlocked' | 'Equipped'
 function status(owned: boolean, equipped: boolean): Status {
@@ -62,7 +49,9 @@ function Reward({ goal, profile, notice, state, open, select }: {
   const info = useId()
   const equipped = state === 'Equipped'
   const print = cards[goal.card]
-  const rule = t(goal.description, { card: card(print).title }) + ' ' + t('Win the same match in Skirmish or multiplayer.')
+  const name = card(print).title
+  const challenge = t(goal.description, { card: name })
+  const win = t('Win the same match in Skirmish or multiplayer.')
   const title = t(goal.title), design = t(goal.design)
   return <>
     {notice ? <button className={'achievement ' + print.side} data-state={state}
@@ -74,7 +63,8 @@ function Reward({ goal, profile, notice, state, open, select }: {
           <span>{design}</span><Mark state={state} /><Glyph name="chevron" />
         </span>
       </span>
-    </button> : <Tile title={title} design={design} state={state} rule={rule} side={print.side}
+    </button> : <Tile title={title} design={design} state={state} card={name} art={print.art}
+      challenge={challenge} condition={win} side={print.side}
       open={() => select(goal.id)}><Badge id={goal.id} /></Tile>}
     {open && createPortal(<Modal label={title} close={() => select()}>
       <section className={'rewardDetail ' + print.side}>
@@ -83,7 +73,7 @@ function Reward({ goal, profile, notice, state, open, select }: {
         <div className="rewardInfo">
           <div role="status"><Mark state={state} /></div>
           <h3>{design}</h3>
-          {(!notice || state === 'Locked') && <p>{rule}</p>}
+          {(!notice || state === 'Locked') && <p>{challenge} {win}</p>}
           {state !== 'Locked' && (profile.canPersonalize ? <>
             <p>{t('Players and spectators see this when you play {card} in new matches.', { card: card(print).title })}</p>
             <button className={equipped ? 'bare' : 'primary'} onClick={() =>
@@ -97,13 +87,58 @@ function Reward({ goal, profile, notice, state, open, select }: {
   </>
 }
 
-function Tile({ title, design, side, state, rule, open, children }: {
-  title: string; design?: string; side?: string; state: Status; rule: string; open: () => void; children: ReactNode
+// Keep the source tappable and the tip adjacent for hover. Favor the
+// banner, blank margins and empty cells over covering neighboring rewards.
+function placeReward(tip: HTMLElement, anchor: HTMLElement) {
+  const rect = anchor.getBoundingClientRect()
+  const pane = paneBounds(rect)
+  // Chromium makes overflowing popovers a Tab stop. Keep focus on the
+  // tile, where Readout handles arrow scrolling, Escape and activation.
+  tip.tabIndex = -1
+  tip.style.maxWidth = pane.right - pane.left + 'px'
+  const width = tip.getBoundingClientRect().width
+  const left = rect.left - width >= pane.left, right = rect.right + width <= pane.right
+  const above = rect.top - pane.top, below = pane.bottom - rect.bottom
+  tip.style.maxHeight = (left || right ? pane.bottom - pane.top : Math.max(above, below)) + 'px'
+  const height = tip.getBoundingClientRect().height
+  const centerOn = (x: number) => Math.max(pane.left, Math.min(pane.right - width, x - width / 2))
+  const center = centerOn((rect.left + rect.right) / 2)
+  const y = Math.max(pane.top, Math.min(pane.bottom - height, (rect.top + rect.bottom - height) / 2))
+  const spots = []
+  for (const x of [center, centerOn(rect.left), centerOn(rect.right)]) {
+    if (above >= height - 1) spots.push({ x, y: rect.top - height })
+    if (below >= height - 1) spots.push({ x, y: rect.bottom })
+  }
+  if (left) spots.push({ x: rect.left - width, y })
+  if (right) spots.push({ x: rect.right, y })
+  const tiles = Array.from(anchor.closest('.achievements')!.querySelectorAll('.achievement'), el => el.getBoundingClientRect())
+  function overlap({ x, y }: { x: number; y: number }) {
+    return tiles.reduce((area, tile) => area +
+      Math.max(0, Math.min(x + width, tile.right) - Math.max(x, tile.left)) *
+      Math.max(0, Math.min(y + height, tile.bottom) - Math.max(y, tile.top)), 0)
+  }
+  const ranked = spots.map(spot => ({ ...spot, area: overlap(spot) }))
+  const best = ranked.sort((a, b) => a.area - b.area)[0] ?? { x: center, y }
+  tip.style.left = best.x + 'px'
+  tip.style.top = best.y + 'px'
+}
+
+function Tile({ title, design, side, state, card, art, challenge, condition, open, children }: {
+  title: string; design?: string; side?: string; state: Status; card: string; art: string
+  challenge: string; condition: string; open: () => void; children: ReactNode
 }) {
   const { t } = useLanguage()
   return <Readout className={'achievement ' + (side ?? '')} data-state={state}
     label={design ? title : title + ' · ' + t(state)} localizedLabel
-    open={open} help={<>{design && <>{design} · {t(state)}<br /></>}{rule}</>}>
+    open={open} placeTip={placeReward} heading={false} help={<span className={'rewardTip ' + (side ?? '')}>
+      <span className="rewardTipHeading">
+        <span className="printCrop"><img alt="" loading="lazy" src={art} /></span>
+        <span>{design ? card : t('Overdrive')}<b>{design ?? card}</b></span>
+        <Mark state={state} />
+      </span>
+      <span className="rewardTipRule">{challenge}</span>
+      <span className="rewardTipCondition"><Glyph name={design ? 'trophy' : 'branch'} />{condition}</span>
+    </span>}>
     <span className="rewardIcon">{children}<Glyph name={symbols[state]} /></span>
     <span className="rewardName"><strong>{title}</strong>{design && <span>{design}</span>}</span>
   </Readout>
@@ -114,16 +149,18 @@ function PrintReward({ profile, system, state, open, select }: {
 }) {
   const { t } = useLanguage()
   const title = t(systems[system].name)
-  const rule = t(printChallenge, { system: title })
+  const art = variant(system, 'agenda')
   return <>
-    <Tile title={title} state={state} rule={rule} open={() => select(overdriveId(system))}>
-      <span className="printCrop"><img loading="lazy" alt="" src={variant(system, 'agenda')} /></span>
+    <Tile title={title} card={title} art={art} state={state} open={() => select(overdriveId(system))}
+      challenge={t('Win the Security IV finale with {system} hardware.', { system: title })}
+      condition={t('Or skip {system} and win with no hardware.', { system: title })}>
+      <span className="printCrop"><img loading="lazy" alt="" src={art} /></span>
     </Tile>
     {open && createPortal(<Modal label={title} close={() => select()}>
       <section className="printDetail">
         <h2>{title}</h2>
         <CardGallery choice={profile} fixed={system} />
-        {state !== 'Locked' && <p>{rule}</p>}
+        {state !== 'Locked' && <p>{t(printChallenge, { system: title })}</p>}
       </section>
     </Modal>, document.body)}
   </>
