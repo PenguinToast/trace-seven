@@ -2,7 +2,7 @@
 //! trash cost. Nanisivik is firing a card in Archives. In both cases retain
 //! the public face and the original window, never a stale server slot.
 use super::*;
-use crate::encounter::row::{self, Draw, HORIZON_COST, Prompt as Instruction};
+use crate::encounter::row::{self, Draw, HORIZON_COST, Prompt as Instruction, Trash};
 use crate::encounter::trace::{Bid, Outcome};
 use crate::rig::credits::{self, Purpose};
 
@@ -11,7 +11,7 @@ pub(super) enum Choice {
     Draw(Draw),
     Recycle,
     Trace(Bid),
-    Trash(Kind),
+    Trash(Trash),
     Horizon(u8),
     Funding,
 }
@@ -28,6 +28,8 @@ pub(crate) fn start(g: &mut Game, id: CardId, row: u8, resume: Phase) -> Result<
     let choice = match Instruction::printed(&card(id).id, row)
         .ok_or("Unsupported standalone ice subroutine")?
     {
+        Instruction::Trash(target) if target.targets(g).next().is_some() => Choice::Trash(target),
+        Instruction::Trash(_) => return finish(g, resume),
         Instruction::Trace(i) => Choice::Trace(Bid::new(g, i)),
         Instruction::Recycle if row::can_recycle(g) => Choice::Recycle,
         Instruction::Recycle => return finish(g, resume),
@@ -67,7 +69,7 @@ fn resolve_horizon(g: &mut Game, id: CardId, resume: Phase, row: u8) -> Result<(
         return stop(g, resume);
     }
     if g.rig.has_kind(Kind::Program) {
-        Choice::Trash(Kind::Program).open(g, id, resume);
+        Choice::Trash(Trash::Program).open(g, id, resume);
         return Ok(());
     }
     finish(g, resume)
@@ -105,19 +107,7 @@ impl Choice {
         };
         match self {
             Self::Trace(bid) => bid.options(g, out),
-            Self::Trash(kind) => {
-                for (i, p) in g.rig.pieces.iter().enumerate() {
-                    if card(p.id).kind == kind {
-                        out.push(Action {
-                            kind: "select",
-                            rig: Some(i),
-                            id: Some(p.id),
-                            purpose: Some("trash"),
-                            ..a
-                        });
-                    }
-                }
-            }
+            Self::Trash(target) => out.extend(target.targets(g)),
             Self::Draw(draw) => draw.options(out),
             Self::Recycle => row::recycle_options(g, out),
             Self::Horizon(_) => row::horizon_options(out),
@@ -147,13 +137,13 @@ impl Choice {
                 }
                 Outcome::Won(2) => return stop(g, p.resume),
                 Outcome::Won(row) => {
-                    let kind = match row {
-                        0 => Kind::Program,
-                        1 => Kind::Hardware,
+                    let target = match row {
+                        0 => Trash::Program,
+                        1 => Trash::Hardware,
                         _ => return Err("Unsupported standalone trace"),
                     };
-                    if g.rig.has_kind(kind) {
-                        Self::Trash(kind).open(g, p.id, p.resume);
+                    if target.targets(g).next().is_some() {
+                        Self::Trash(target).open(g, p.id, p.resume);
                         return Ok(());
                     }
                 }
@@ -168,7 +158,12 @@ impl Choice {
                     return Ok(());
                 }
             }
-            Self::Trash(_) => corp_trash(g, a.rig.unwrap())?,
+            Self::Trash(_) => {
+                corp_trash(g, a.rig.unwrap())?;
+                if g.rig.memory() > g.rig.max_memory() {
+                    return Err("Unsupported memory review after standalone ice trash");
+                }
+            }
         }
         finish(g, p.resume)
     }

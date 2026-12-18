@@ -17,6 +17,7 @@ pub(super) enum Choice {
     Nga(usize),
     Sipa(usize),
     Cookbook(usize),
+    Groove(CardId),
     Shred(CardId, usize, Stop),
 }
 
@@ -160,6 +161,16 @@ pub(super) fn cookbook(g: &mut Game, i: usize) {
     prompt(g, Choice::Cookbook(i));
 }
 
+// The delayed listener owns this prompt. The event or paid ability that
+// installed the card stays suspended until the whole window is resolved.
+pub(super) fn groove(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    prompt(
+        g,
+        Choice::Groove(a.id.ok_or("Missing delayed install source")?),
+    );
+    Ok(())
+}
+
 pub(super) fn nga(g: &mut Game, i: usize) {
     prompt(g, Choice::Nga(i));
 }
@@ -230,9 +241,9 @@ impl Choice {
             | Self::Derez(_) => "success",
             Self::Return(..) | Self::Access(_) | Self::Sabotage(Sabotage::Cacophony) => "action",
             Self::Sabotage(Sabotage::TimeBomb(_)) => "start-window",
-            Self::Sabotage(Sabotage::Avgustina | Sabotage::Marrow) | Self::Cookbook(_) => {
-                "response"
-            }
+            Self::Sabotage(Sabotage::Avgustina | Sabotage::Marrow)
+            | Self::Cookbook(_)
+            | Self::Groove(_) => "response",
             Self::Sipa(_) => "movement",
             Self::Baklan(_) => "encounter-ice",
             Self::Lucky(_, stop) | Self::Shred(_, _, stop) => stop.phase(),
@@ -251,7 +262,9 @@ impl Choice {
             | Self::Nga(i)
             | Self::Sipa(i)
             | Self::Cookbook(i) => Some(g.rig.pieces[i].id),
-            Self::Derez(id) | Self::Sacrifice(id, _) | Self::Shred(id, ..) => Some(id),
+            Self::Derez(id) | Self::Sacrifice(id, _) | Self::Shred(id, ..) | Self::Groove(id) => {
+                Some(id)
+            }
             Self::Challenge(_) | Self::Sabotage(_) => None,
         }
     }
@@ -341,6 +354,12 @@ impl Choice {
                     }
                 }
             }
+            Self::Groove(_) => out.extend(["gain-1-credit", "draw-1-card"].map(|mode| Action {
+                kind: "choice",
+                mode: Some(mode),
+                purpose: Some("mode"),
+                ..Default::default()
+            })),
             Self::Access(_)
             | Self::Nga(_)
             | Self::Cookbook(_)
@@ -390,9 +409,15 @@ impl Choice {
                 if let Some(site) = a.site {
                     let current = g.run.as_ref().unwrap().encounter.as_ref().unwrap().site;
                     crate::approach::swap_ice(g, current, site);
-                    g.run.as_mut().unwrap().encounter.as_mut().unwrap().site = site;
                 }
                 return crate::reactions::resume(g);
+            }
+            Self::Groove(_) => {
+                if a.mode == Some("draw-1-card") {
+                    g.deal.draw(false, 1)?;
+                } else {
+                    g.credits[RUNNER] += 1;
+                }
             }
             Self::Cookbook(_) => {
                 if a.answer == Some(true)

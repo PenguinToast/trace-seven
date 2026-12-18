@@ -5,6 +5,7 @@ use super::*;
 #[derive(Clone, Copy, Debug)]
 enum AfterMemory {
     Knickknack(i16),
+    Install,
     CorpAction,
     Operation,
     Encounter,
@@ -441,6 +442,10 @@ pub(crate) fn operation_memory(g: &mut Game) -> Result<(), &'static str> {
     free_memory(g, AfterMemory::Operation)
 }
 
+pub(super) fn install_memory(g: &mut Game) -> Result<(), &'static str> {
+    free_memory(g, AfterMemory::Install)
+}
+
 pub(super) fn corp_memory(g: &mut Game) -> Result<(), &'static str> {
     free_memory(g, AfterMemory::CorpAction)
 }
@@ -783,7 +788,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 offer(g, choice);
                 return Ok(());
             }
-            if matches!(after, AfterMemory::Encounter) {
+            if matches!(after, AfterMemory::Encounter | AfterMemory::Install) {
                 for &i in &selected {
                     let p = &g.rig.pieces[i];
                     if card(p.id).id == "hush"
@@ -803,6 +808,9 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             if matches!(after, AfterMemory::Encounter) {
                 g.rig.nested.resume = None;
                 return crate::encounter::finish_printed(g);
+            }
+            if matches!(after, AfterMemory::Install) {
+                return crate::reactions::memory_freed(g);
             }
             if matches!(after, AfterMemory::Upkeep) {
                 return super::companions::resume(g);

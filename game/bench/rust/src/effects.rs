@@ -211,7 +211,7 @@ pub(crate) fn focus(g: &Game) -> serde_json::Value {
     {
         return json!({"id":card(id).id});
     }
-    let name = card(g.resolving.or(g.delayed.groove).unwrap()).id.as_str();
+    let name = card(g.resolving.unwrap()).id.as_str();
     // Even a mandatory skip names the event. The event-specific prompt
     // (for instance sabotage after a successful run) has not opened yet.
     if g.effect.event_toll.is_some() {
@@ -608,7 +608,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
     if crate::reactions::current(g, "breach") {
         return breach::options(g, out);
     }
-    let name = card(g.resolving.or(g.delayed.groove).unwrap()).id.as_str();
+    let name = card(g.resolving.unwrap()).id.as_str();
     match name {
         _ if operations::supported(name) => operations::options(g, name, out),
         _ if events::choice_event(g, name) => events::options(g, name, out),
@@ -876,9 +876,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if crate::reactions::current(g, "breach") {
         return breach::resolve(g, a);
     }
-    let name = card(g.resolving.or(g.delayed.groove).ok_or("Missing event")?)
-        .id
-        .as_str();
+    let name = card(g.resolving.ok_or("Missing event")?).id.as_str();
     match name {
         _ if operations::supported(name) => return operations::resolve(g, name, a),
         _ if events::choice_event(g, name) => return events::resolve(g, name, a),

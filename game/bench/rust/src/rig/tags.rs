@@ -204,9 +204,9 @@ pub(crate) fn pay_trash(g: &mut Game, i: usize) -> Result<(), &'static str> {
 }
 
 pub(crate) fn access(g: &mut Game) -> bool {
-    let r = g.run.as_mut().unwrap();
+    let r = g.run.as_ref().unwrap();
     if r.access_server() == "rd"
-        && r.central > 1
+        && r.central_count(g) > 1
         && let Some(i) = g
             .rig
             .pieces

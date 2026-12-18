@@ -78,9 +78,8 @@ impl Offer {
                 if a.answer == Some(false) {
                     return priority(g);
                 }
-                if name == "kessleroid" && !crate::rig::hosts::attached(g, site, "hush") {
-                    return Err("Unsupported protected Zato ice");
-                }
+                // The Corp pays this cost. Kessleroid's trash prohibition
+                // applies only when the Runner would trash the Corp's ice.
                 if g.resolving
                     .is_some_and(|id| card(id).id == "raindrops_cut_stone")
                 {

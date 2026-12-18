@@ -114,10 +114,10 @@ impl Bid {
             }
             Outcome::Won(_) if trebuchet => g.run.as_mut().unwrap().access_lock = true,
             Outcome::Won(0) if g.rig.has_kind(Kind::Program) => {
-                return ask(g, Pending::Trash(site, Kind::Program));
+                return ask(g, Pending::Trash(site, row::Trash::Program));
             }
             Outcome::Won(1) if g.rig.has_kind(Kind::Hardware) => {
-                return ask(g, Pending::Trash(site, Kind::Hardware));
+                return ask(g, Pending::Trash(site, row::Trash::Hardware));
             }
             Outcome::Won(2) => return super::row::stop(g, site).attempt(g),
             _ => {}

@@ -40,18 +40,45 @@ pub(crate) fn outermost(g: &mut Game, site: Site) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// Tao and ezaM exchange whole pieces with their hosted programs attached.
+/// Exchange whole pieces with their hosted programs attached. A pass
+/// reaction can still show the encounter, including settled rows and
+/// temporary effects. Rebase only the bonuses supplied by its location.
 pub(crate) fn swap_ice(g: &mut Game, first: Site, second: Site) {
+    let bonus = |g: &Game, site: Site| {
+        let server = g.servers.iter().find(|s| s.id == site.0).unwrap();
+        server.ice_bonus(g, site.2) + server.rime_bonus(g) + crate::rig::hosts::modifier(g, site)
+    };
+    let exchanged = |site| {
+        if site == first {
+            second
+        } else if site == second {
+            first
+        } else {
+            site
+        }
+    };
+    let live = g
+        .run
+        .as_ref()
+        .and_then(|r| r.encounter.as_ref())
+        .filter(|e| {
+            g.servers
+                .get(e.site)
+                .is_some_and(|p| p.instance == e.instance)
+        })
+        .map(|e| (exchanged(e.site), bonus(g, e.site)));
     let a = g.servers.get(first).unwrap().clone();
     let b = g.servers.get(second).unwrap().clone();
     *g.servers.get_mut(first).unwrap() = b;
     *g.servers.get_mut(second).unwrap() = a;
     for p in &mut g.rig.pieces {
-        if p.host == Some(first) {
-            p.host = Some(second);
-        } else if p.host == Some(second) {
-            p.host = Some(first);
-        }
+        p.host = p.host.map(exchanged);
+    }
+    if let Some((site, before)) = live {
+        let delta = bonus(g, site) - before;
+        let e = g.run.as_mut().unwrap().encounter.as_mut().unwrap();
+        e.site = site;
+        e.bonus += delta;
     }
 }
 
@@ -881,6 +908,49 @@ mod tests {
         pass(&mut g);
         pass(&mut g);
         g
+    }
+
+    #[test]
+    fn sipa_rebases_passed_ice_strength_but_preserves_its_boost_and_settled_rows() {
+        let mut g = crate::menu::test_game(Side::Runner, &["sipa", "gauss"], 4, 20);
+        let mut ice = installed("palisade");
+        ice.rezzed = true;
+        let mut other = installed("whitespace");
+        other.instance = 2;
+        g.servers.sites[0].ice.push(other);
+        g.servers.sites.push(crate::servers::Server {
+            id: "remote1",
+            ice: vec![ice],
+            root: vec![],
+        });
+        let take = |g: &mut Game, f: fn(&Action) -> bool| {
+            g.apply(menu(g).into_iter().find(f).unwrap()).unwrap();
+        };
+        for _ in 0..2 {
+            take(&mut g, |a| a.kind == "play" && a.hand == Some(0));
+            if g.phase == Phase::Program {
+                take(&mut g, |a| a.mode == Some("decline"));
+            }
+            pass(&mut g);
+            pass(&mut g);
+        }
+        take(&mut g, |a| a.kind == "run" && a.server == Some("remote1"));
+        g.run.as_mut().unwrap().boosted_ice.push(1);
+        for _ in 0..4 {
+            pass(&mut g);
+        }
+        let live = |g: &Game| {
+            let e = g.run.as_ref().unwrap().encounter.as_ref().unwrap();
+            (e.site, crate::encounter::strength(e), e.broken)
+        };
+        assert_eq!(live(&g), (("remote1", true, 0), 5, 0));
+        take(&mut g, |a| a.dynamic == Some("auto-pump-and-break"));
+        pass(&mut g);
+        pass(&mut g);
+        take(&mut g, |a| a.site == Some(("hq", true, 0)));
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(live(&g), (("hq", true, 0), 3, 1));
+        assert_eq!(g.run.as_ref().unwrap().server, "remote1");
     }
 
     #[test]

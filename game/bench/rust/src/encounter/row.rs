@@ -146,10 +146,49 @@ impl Arrow {
     }
 }
 
+/// The instruction selects the printed restriction. Targets are looked up
+/// when it actually fires, after any reactions to losing its source.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Trash {
+    Any,
+    Program,
+    Hardware,
+    NonSpecialist,
+    ResourceOrHardware,
+}
+
+impl Trash {
+    pub(crate) fn targets(self, g: &Game) -> impl Iterator<Item = Action> + '_ {
+        g.rig.pieces.iter().enumerate().filter_map(move |(i, p)| {
+            let kind = card(p.id).kind;
+            let legal = match self {
+                Self::Any => true,
+                Self::Program => kind == Kind::Program,
+                Self::Hardware => kind == Kind::Hardware,
+                Self::NonSpecialist => {
+                    kind == Kind::Program
+                        && !["fracter", "killer", "decoder"]
+                            .iter()
+                            .any(|s| subtype(p.id, s))
+                }
+                Self::ResourceOrHardware => matches!(kind, Kind::Resource | Kind::Hardware),
+            };
+            legal.then_some(Action {
+                kind: "select",
+                id: Some(p.id),
+                rig: Some(i),
+                purpose: Some("trash"),
+                ..Default::default()
+            })
+        })
+    }
+}
+
 /// These prompts can use either an installed ice or a detached public face.
 /// Losing the physical card while paying Zato cannot erase the chosen row.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Prompt {
+    Trash(Trash),
     Draw(Draw),
     Trace(u8),
     Horizon(u8),
@@ -159,6 +198,10 @@ pub(crate) enum Prompt {
 impl Prompt {
     pub(crate) fn printed(name: &str, i: u8) -> Option<Self> {
         Some(match (name, i) {
+            ("bumi_1_0", 0) | ("stavka", 0 | 1) | ("bloop", 1 | 2) => Self::Trash(Trash::Program),
+            ("hagen", 0) | ("hammer", 2) => Self::Trash(Trash::NonSpecialist),
+            ("hammer", 1) => Self::Trash(Trash::ResourceOrHardware),
+            ("ansel_1_0" | "ansel_2_0" | "trebuchet" | "cloud_eater", 0) => Self::Trash(Trash::Any),
             ("flywheel", 0 | 1) => Self::Draw(Draw::WithCredit),
             ("sleipnir" | "piranhas", 0) => Self::Draw(Draw::Optional(1)),
             ("sleipnir", 1) => Self::Recycle,
@@ -294,7 +337,7 @@ pub(super) fn resolve_horizon(g: &mut Game, site: Site, index: u8) -> Result<boo
     if index == 1 {
         stop(g, site).attempt(g)?;
     } else if g.rig.has_kind(Kind::Program) {
-        ask(g, Pending::Trash(site, Kind::Program))?;
+        ask(g, Pending::Trash(site, Trash::Program))?;
     } else {
         return Ok(false);
     }
@@ -316,6 +359,10 @@ pub(super) fn fire(g: &mut Game, site: Site, index: u8) -> Result<bool> {
     }
     if let Some(prompt) = Prompt::printed(name, index) {
         match prompt {
+            Prompt::Trash(target) if target.targets(g).next().is_some() => {
+                ask(g, Pending::Trash(site, target))?;
+            }
+            Prompt::Trash(_) => return Ok(false),
             Prompt::Draw(kind) => {
                 kind.begin(g);
                 ask(g, Pending::Draw(site, kind))?;
@@ -335,12 +382,6 @@ pub(super) fn fire(g: &mut Game, site: Site, index: u8) -> Result<bool> {
     }
     let pending = match (name, index) {
         ("mycoweb", _) => return mycoweb::begin(g, site, index),
-        ("hagen" | "bumi_1_0", 0) | ("stavka", 0 | 1) | ("hammer", 2) | ("bloop", 1 | 2) => {
-            if !g.rig.pieces.iter().any(|p| program_target(ice, p.id)) {
-                return Ok(false);
-            }
-            Pending::Trash(site, Kind::Program)
-        }
         ("drafter", 0) => {
             if g.discard[0].is_empty() {
                 return Ok(false);

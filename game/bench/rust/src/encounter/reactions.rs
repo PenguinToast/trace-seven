@@ -19,7 +19,7 @@ pub(crate) enum Resume {
     Operation,
     CompleteImage(CardId),
     Fired,
-    Seraph,
+    EncounterPriority,
     StickAndPoke {
         detached: bool,
     },
@@ -89,7 +89,7 @@ impl Reaction {
     pub(crate) fn run_phase(&self) -> &'static str {
         match self.resume {
             Resume::Fired
-            | Resume::Seraph
+            | Resume::EncounterPriority
             | Resume::StickAndPoke { .. }
             | Resume::Chisel
             | Resume::ThenTag(_)
@@ -171,7 +171,7 @@ impl Reaction {
                 }
                 return super::resolve(g);
             }
-            Resume::Seraph => return super::priority(g),
+            Resume::EncounterPriority => return super::priority(g),
             Resume::Karuna => g.phase = Phase::EncounterChoice,
             Resume::Saisentan(matched) => {
                 g.phase = Phase::EncounterIce;
@@ -441,10 +441,16 @@ pub(super) fn suffer(
     }
     // Match.sufferDamage never samples or trashes cards for a lethal hit.
     if n > g.deal.runner.hand.len() {
-        if let Resume::Reaction(phase) = resume
-            && let Some(r) = &mut g.run
-        {
-            r.lost_in_window = Some(phase);
+        if let Some(r) = &mut g.run {
+            // A removed ice already has no encounter record. A lethal hit
+            // ends play before priority can update the run to movement.
+            match resume {
+                Resume::Reaction(phase) => r.lost_in_window = Some(phase),
+                Resume::EncounterPriority | Resume::Chisel => {
+                    r.lost_in_window = Some("encounter-ice");
+                }
+                _ => {}
+            }
         }
         g.phase = Phase::Finished;
         g.winner = Some(Side::Corp);

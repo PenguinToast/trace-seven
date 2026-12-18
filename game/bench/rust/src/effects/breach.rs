@@ -107,7 +107,10 @@ pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
         } else {
             g.deal.corp.deck.len()
         };
-        if count <= r.central + g.rig.next_main || r.flagship.is_some() || r.adrian == Some(true) {
+        if count <= r.central_count(g) + g.rig.next_main
+            || r.flagship.is_some()
+            || r.adrian == Some(true)
+        {
             "accessLimit"
         } else {
             "optional"
@@ -203,6 +206,49 @@ mod tests {
         take(g, |a| a.kind == "run" && a.server == Some("rd"));
         for _ in 0..7 {
             take(g, |a| a.kind == "continue");
+        }
+    }
+
+    #[test]
+    fn world_tree_may_remove_conduit_before_its_access_bonus_is_counted() {
+        let mut g = installed(&["world_tree", "conduit"]);
+        g.rig.pieces[1].virus = Some(4);
+        g.deal.runner.deck = vec![id("rising_tide").unwrap()];
+        take(&mut g, |a| a.kind == "ability" && a.rig == Some(1));
+        for _ in 0..7 {
+            take(&mut g, |a| a.kind == "continue");
+        }
+        let mut keep = g.clone();
+        take(&mut keep, |a| a.mode == Some("decline"));
+        assert_eq!(keep.run.as_ref().unwrap().total, 5);
+
+        take(&mut g, |a| a.purpose == Some("trash") && a.rig == Some(1));
+        take(&mut g, |a| a.id == id("rising_tide").ok());
+        take(&mut g, |a| a.mode == Some("decline"));
+        assert_eq!(g.rig.pieces[1].id, id("rising_tide").unwrap());
+        assert!(g.rig.run_source.is_none());
+        assert_eq!(g.run.as_ref().unwrap().total, 1);
+        take(&mut g, |a| a.access == Some("leave"));
+        assert!(g.run.is_none());
+    }
+
+    #[test]
+    fn conduit_previews_inform_rotary_and_mary_without_granting_extra_copies() {
+        let mut g = installed(&["rotary", "pretty_mary_da_silva", "conduit"]);
+        g.rig.pieces[2].virus = Some(1);
+        take(&mut g, |a| a.kind == "ability" && a.rig == Some(2));
+        for (size, purpose, total) in [(2, "accessLimit", 2), (6, "optional", 3)] {
+            let mut branch = g.clone();
+            branch.deal.corp.deck.truncate(size);
+            for _ in 0..7 {
+                take(&mut branch, |a| a.kind == "continue");
+            }
+            take(&mut branch, |a| {
+                a.purpose == Some(purpose) && a.answer == Some(false)
+            });
+            assert_eq!(branch.phase, Phase::RigChoice);
+            take(&mut branch, |a| a.answer == Some(true));
+            assert_eq!(branch.run.as_ref().unwrap().total, total);
         }
     }
 
