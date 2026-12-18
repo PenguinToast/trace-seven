@@ -808,3 +808,15 @@ Wait for the clean idle handoff before starting the next queue. Input
 staging is independent of verified checkpoint deltas. Keep incremental
 checkpoint backups enabled. After a recovery, use the controller log
 containing the actual terminal receipts for offline analysis.
+
+When a full upload would delay a handoff, the trusted operator may
+prepare unopened plans in a separate staging directory on the same
+leased machine. Reserve bytes for each attempt before sending. Check
+that the destination is absent and no attempt has started. Reconstruct
+from verified inputs, compare both the length and the complete SHA-256
+against the immutable plan, then publish without overwriting anything.
+E213 reproduced the duplicate final Bun member for Pooled and Prefill
+only, outside the incremental decoder. Keep the controller on its
+regular full staging path. It verifies the existing remote prefix and
+can send the full archive if the cache is absent. Never write into an
+active attempt or reuse a partial result as a verified base.

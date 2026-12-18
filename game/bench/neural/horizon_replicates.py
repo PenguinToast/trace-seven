@@ -34,7 +34,7 @@ import snapshot_delta as archive
 from context_replicates import (BLOCK, START, check_launch, plan, snapshot, terminal_receipts,
                                 verify_inputs)
 from critic_throughput import _block
-from curve import family_effects
+from curve import difference, family_effects
 from dual_report import require
 from fork_curve import panel, read, rollouts
 from latent_replicates import GROUPS, check_log, results
@@ -190,7 +190,26 @@ def measurement(root, directory, launch, fixed, n, checkpoint):
     return field, games
 
 
-def trial(attempt, seed, sha, pins):
+def halves_report(panels, clocks):
+    """Re-pair the raw outcomes at the midpoint, keeping rivals on one opening together."""
+    mid = (START + END) // 2
+    for start, end in ((START, mid), (mid, END), (START, END)):
+        previous, current = panels[start], panels[end]
+        seconds = clocks[end] - clocks[start]
+        require(seconds > 0 and len(current) == len(previous) == 144, 'Incomplete Horizon interval')
+        for seat in SIDES:
+            for group, rivals in (('without_past', ('medium', 'guarded')), ('hard', ('hard',))):
+                delta = difference(current, previous, seat, rivals)
+                families = family_effects(current, previous, seat, rivals)
+                bounds = [x*100 for axis in families.values() for x in axis['leave_one_out']]
+                yield dict(start=start, end=end, seat=seat, group=group, games=len(current)*len(rivals),
+                           initial=paired(previous, seat, rivals)['wins'], wins=paired(current, seat, rivals)['wins'],
+                           pp=100*delta['delta'], paired95_pp=[100*x for x in delta['paired95']]
+                           if delta['paired95'] else None, omit_family_pp=[min(bounds), max(bounds)],
+                           training_s=seconds, pp_per_training_hour=delta['delta']*360000/seconds)
+
+
+def trial(attempt, seed, sha, pins, *, halves=False):
     name = seed + '-scratch-base'
     root, checkpoints, log = snapshot(attempt, name, sha, max_checkpoints=8, max_mib=384, metrics_mib=96)
     experiment = recipe(pins, seed)
@@ -206,10 +225,13 @@ def trial(attempt, seed, sha, pins):
     require(directory.is_absolute() and directory.parts[-2:] == ('.neural', name), 'Wrong trial path')
     timing = training(root, checkpoints, experiment, runs, directory)
     curve = []
+    openings = {}
     previous = None
     for i, (n, launch) in enumerate(zip(PANELS, panels, strict=True)):
         checkpoint = checkpoints[str(root.name / f'scratch-{n}.pt')] if i else fixed['anchor']['models']['scratch']
         field, games = measurement(root, directory, launch, fixed, n, checkpoint)
+        if halves and n in (START, (START + END) // 2, END):
+            openings[n] = games
         if not i:
             reference, initial = field, games
         require(field == reference, 'Changed development field, controls or lineup')
@@ -242,15 +264,18 @@ def trial(attempt, seed, sha, pins):
     timing['inclusive_s'] = curve[-1]['inclusive_s']
     timing['inclusive_games_per_hour'] = (timing['games'] * 3600 / timing['inclusive_s']
                                           if timing['inclusive_s'] is not None else None)
-    return dict(seed=seed, training_seed=fixed['training_seed'], training=timing, curve=curve)
+    result = dict(seed=seed, training_seed=fixed['training_seed'], training=timing, curve=curve)
+    if halves:
+        result['halves'] = list(halves_report(openings, {p['end']: p['training_s'] for p in curve}))
+    return result
 
 
-def report(attempt, controller, *, partial=False):
+def report(attempt, controller, *, partial=False, halves=False):
     launch, seeds, pins = frozen(attempt.parent)
     slots = {s + '-scratch-base': i for i, s in enumerate(seeds)}
     hashes = terminal_receipts(controller, attempt, attempt.parent.name, launch, slots, training_marks=(8,))
     require(hashes and (partial or hashes.keys() == slots.keys()), 'Missing terminal Horizon receipts')
-    trials = [trial(attempt, seed, hashes[seed + '-scratch-base'], pins)
+    trials = [trial(attempt, seed, hashes[seed + '-scratch-base'], pins, halves=halves)
               for seed in seeds if seed + '-scratch-base' in hashes]
     if len(trials) == 2:
         require(trials[0]['training']['rollout_hashes'][0] != trials[1]['training']['rollout_hashes'][0],
@@ -267,11 +292,15 @@ def main():
     mode.add_argument('--preflight', action='store_true')
     parser.add_argument('--partial', action='store_true')
     parser.add_argument('--json', action='store_true')
+    parser.add_argument('--halves', action='store_true',
+                        help='Recompute paired early, late and overall gains without Past, and against Hard')
     args = parser.parse_args()
+    if args.halves and (not args.json or args.preflight):
+        parser.error('Use --halves with --json and terminal receipts')
     if args.preflight:
         print(json.dumps(preflight(args.path), allow_nan=False))
         return
-    data = report(args.path, args.controller, partial=args.partial)
+    data = report(args.path, args.controller, partial=args.partial, halves=args.halves)
     if args.json:
         print(json.dumps(data, allow_nan=False))
         return

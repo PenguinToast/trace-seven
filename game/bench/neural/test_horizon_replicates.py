@@ -237,6 +237,16 @@ class HorizonTest(unittest.TestCase):
     def test_real_panel_pairing_excludes_each_interleaved_panel_and_detects_wrong_opponent(self):
         sha, launches, hashes = self.complete_trial()
         trial = h.trial(self.attempt, self.seed, sha, PINS)
+        self.assertNotIn('halves', trial)
+        extended = h.trial(self.attempt, self.seed, sha, PINS, halves=True)
+        rows = extended.pop('halves')
+        self.assertEqual(extended, trial)
+        self.assertEqual(len(rows), 12)
+        independent = [r for r in rows if r['seat'] == 'corp' and r['group'] == 'without_past']
+        self.assertEqual([(r['games'], r['initial'], r['wins'], r['training_s']) for r in independent],
+                         [(288, 72, 144, 200), (288, 144, 216, 200), (288, 72, 216, 400)])
+        self.assertEqual([r['pp_per_training_hour'] for r in independent], [450.] * 3)
+        self.assertTrue(all(r['pp'] == 0 for r in rows if r['seat'] == 'runner' or r['group'] == 'hard'))
         self.assertEqual(trial['training']['wall_s'], 400)
         self.assertEqual([p['training_s'] for p in trial['curve']], [0, 100, 200, 300, 400])
         self.assertEqual([p['inclusive_s'] for p in trial['curve']], [200, 500, 800, 1100, 1400.25])

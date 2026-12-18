@@ -7280,13 +7280,16 @@ on every rollout. Local build manifest and parity driver in
 ### E206 · Group catalogue gradients by destination
 
 CPU feasibility check in `.neural/derivative206`. For a 432-game
-Clock A rollout the board padded to 6,901,738 slots per pass, 47.2%
-live. Build a reverse list of all source positions per embedding ID
-and sum upstream derivatives with embedding bags. This avoids an
-estimated 23.78 GB of cumulative FP32 temporary writes and reads
-over both passes relative to E200. The reverse lists cost 126 MB
-and about 0.36 s to build after gathering IDs. These are traffic
-estimates, not savings in peak VRAM or measurements of GPU bandwidth.
+Clock A rollout, 14,614,760 of 19,096,720 board slots per pass
+were live. Registered lists accounted for 6,901,738 of those live
+slots (47.2%). Build a reverse list of source positions per embedding
+ID and sum upstream derivatives with embedding bags. Across both
+passes E200 would gather 29,229,520 live board rows and 1,737,714
+action rows of width 192. Omitting those FP32 intermediates avoids
+23.78 GB of cumulative tensor payload, or 47.57 GB assuming one write
+and one read. The reverse lists cost 126 MB and about 0.36 s to build
+after gathering IDs. Peak VRAM and actual GPU memory traffic remain
+unmeasured for this change.
 
 Replayed native-c2 with `bench.py 0 4 2 padding actions reverse`
 and `bench.py 1 2 2 padding segment reverse`. All 18 CPU trials matched
@@ -7508,3 +7511,120 @@ from first trainer dispatch to the last verified comparison backup,
 about 30,061 starts/h per device including panels and transfers.
 These are full-v2 curriculum starts. Preserve the separate audited
 manual-timing benchmark.
+
+### E213 · Preserve the original queue after a duplicate runtime member
+
+E162 handed back the original worker. Before E164 launched a
+learner, the incremental input builder rejected an unexpected path.
+E164, E177 and E186 had each inherited `bun` as a manifest entry
+and the old builder wrote it again after the final source. The two
+regular members within each file had identical canonical headers
+and SHA-256. Verified every expected member and compressed archive
+for all nine remaining plans. The writer now emits Bun once.
+Regression coverage builds both a base and a target containing
+a redundant incoming runtime and recovers identical compressed
+bytes. The normal incremental decoder still rejects duplicates.
+
+The operator verified all 12 E162 receipts, the matching E164
+repair scope, the budget and watcher, then reused the original
+two-GPU lease with the exact full E164 archive. The SSH connection
+dropped once. Reconnected through Vast, rechecked the 655,360-byte
+prefix and resumed. No second rental. Use `cloud-pointers-e164/after25.log`
+under `.neural/` for receipts of the resumed sequence. The earlier
+log ends at setup failure and cannot establish training completion.
+
+For upcoming inputs the operator tested reconstruction from verified
+Incidence and Decks caches. First build a single-runtime archive.
+For the two affected future plans only, reproduce the final copy
+of the canonical first member in an isolated staging file. Compare
+the entire compressed SHA to the original plan before publishing.
+Use no replacement of existing paths and keep the live deployment
+separate. The frozen plans, backup format and recovery points do
+not change. All eight local reconstructions matched byte for byte.
+All eight remote reconstructions passed the original archive hashes.
+Their full archives total 1,109,079,433 bytes. Reserved 16,443,363
+bytes including helpers for the first transfer. That session dropped
+after Recent. The next session verified Recent again and reserved
+another 16,330,004 bytes for the other seven plans. The total
+reservation was 32,773,367 bytes (2.96% of full staging), counting
+the failed attempt in full. Retain the complete upload fallback.
+The separate full E164 recovery above is outside those eight plans.
+
+### E214 · Estimate the limits of overlapping two independent learners
+
+Use `python -B .neural/overlap214/schedule.py` from `game/` to recheck
+the E160 launch, archives and phase observations. Pair two four-update
+timing traces, each for 1,728 games. Alternate primary collection from
+one trace with PPO from the other. Charge both startups, staging, saves,
+remaining credit and drain separately. Apply the assumed saving to
+the shorter phase in seven windows. Reverse the lead. These are the
+same games repeated in a scheduling calculation. There was no new
+training or simultaneous single-GPU measurement.
+
+| Fraction of shorter phase hidden | Seconds for 3,456 games | Projected games/h per GPU |
+| --- | ---: | ---: |
+| 0% | 317.41 | 39,197 |
+| 50% | 276.67–277.48 | 44,838–44,969 |
+| 75% | 256.30–257.51 | 48,315–48,542 |
+| 100% | 235.93–237.55 | 52,375–52,733 |
+
+Even a schedule that hid the entire shorter trace for free would
+still take at least 159.91 s if neither learner accelerated. The
+100,000 target allows 124.416 s. With opposite leads on two devices,
+the last scenario projects 84.59 s of concurrent primary collection.
+A 12 s delay cuts that to 13.54 s but adds 12 s wall time. The
+estimate omits the effect of contention on phase lengths.
+
+The device monitor sampled 14,350 MiB during later native phases on
+each 24,564 MiB GPU, despite at most 1,115 MiB in the pre-stage
+allocator statistic. Test whether the first learner can release memory
+after saving before admitting the second learner. Require memory
+headroom, bound the number of active referees, retain independent
+on-policy updates, and compare every trajectory, audit, optimizer
+state and continuation against each seed's serial reference. The
+current evidence does not justify doubling processes per device.
+
+### E215 · Does longer Scratch training generalize beyond Past?
+
+E211 and E212 motivated an exploratory reanalysis of the E188
+and E193 terminal archives. Use the same controller and attempt
+paths as E193. The first command admits the verified Horizon B
+trial after A stopped. Require both C and D in the second command.
+
+```sh
+python -B bench/neural/horizon_replicates.py .neural/cloud-horizon-e149/attempt-401d58b4e2384e3eac33f85c30a92a43 --controller .neural/cloud-credit-e129/after14.log --partial --halves --json
+python -B bench/neural/horizon_replicates.py .neural/cloud-horizon-e181/attempt-8d04571d3df540ad96b52da847519eee --controller .neural/cloud-horizon-e181/after20.log --halves --json
+```
+
+Use the 245,760, 253,952 and 262,144 checkpoints. Pair the raw
+outcomes again at each boundary. Keep Medium and Guarded together
+within each opening. The table shows the change in wins out of 288
+for each 8,192-game half and the full 16,384 games. Last column
+gives the total net wins out of 144 against Hard separately.
+
+| Trial and seat | First half | Second half | Both | Both pp [95%] | Omit one family pp | Hard |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| B Corp | −5 | +10 | +5 | +1.74 [−4.25, 7.72] | 0.00 to 3.79 | +7 |
+| B Runner | +2 | +1 | +3 | +1.04 [−5.54, 7.63] | −1.89 to 2.65 | +10 |
+| C Corp | −12 | +18 | +6 | +2.08 [−4.24, 8.41] | −0.38 to 3.41 | −7 |
+| C Runner | 0 | +8 | +8 | +2.78 [−4.44, 9.99] | 1.52 to 4.92 | +2 |
+| D Corp | −4 | +17 | +13 | +4.51 [−2.17, 11.20] | 2.65 to 6.06 | +4 |
+| D Runner | +20 | −14 | +6 | +2.08 [−4.24, 8.41] | 0.00 to 4.17 | +11 |
+
+Every final change against these two opponents was positive, yet
+every Corp run was down halfway through. D Runner gave back most
+of its early gain. The longer-run signal justifies another check
+of the unmodified learner before selecting architectures on short
+pilots. No individual interval excludes zero. The three trials
+share a parent and the two-opponent subset was selected after
+seeing the deck results. Keep all original panels and the reserved
+confirmation protocol unchanged.
+
+Proposed next control after the locked comparisons, subject to
+their outcomes, uses two independent 32,768-game Scratch runs
+with the E193 full-v2 curriculum. Preselect the start, midpoint
+and end. Measure the second 16,384 games against the midpoint
+within each seed, retaining Hard, Medium, Guarded and Past
+individually, the three-rival field and the two-rival subset.
+Use different development openings for each seed. Keep all of
+these controls separate from manual Rust timing studies.
