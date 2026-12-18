@@ -379,6 +379,7 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
     (state, board, actions), hidden, targets, answer, after, valid_effects, labels = batch
     layout = resident.readout_layout(blocks, actions.size(1)) if resident is not None else None
     following = net.effects is not None
+    prefix = getattr(resident, 'shared_registration', 0)
     if slots is not None:
         slots['steps'] += n
         slots['board'] += n * board.size(1)
@@ -396,6 +397,7 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
             output = net(state, board, actions, hidden=hidden, selected=answer if following else None,
                          detach_belief=detached, return_chosen=outcomes is not None,
                          compute_belief=labels is not None, readout_layout=layout,
+                         **(dict(registered=prefix) if prefix else {}),
                          **(dict(critic_share=critic_share) if critic_share != 1. else {}))
             logits, value, belief, _ = output[:4]
         if following:

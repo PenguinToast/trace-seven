@@ -9,8 +9,40 @@ import torch
 from model import STATE
 
 
+def registration_width(board, info, sequences):
+    """Prove a common length of static, unlinked starting-list rows.
+
+    Check the CPU table actually uploaded to the learner. Only zones 1 and 2
+    qualify. Every other piece and every move stays in its original position.
+    """
+    starts = np.cumsum([0] + [len(s.rows) for s in sequences])
+    first, count = info[:, :2].T
+    lengths = []
+    for i in starts[:-1]:
+        zone = board[first[i]:first[i]+count[i], 1]
+        live, = np.nonzero((zone != 1) & (zone != 2))
+        if not len(live) or not live[0]:
+            raise ValueError('Missing registration or live board')
+        lengths.append(live[0])
+    width = int(min(lengths))
+    if count.min() <= width:
+        raise ValueError('Truncated registration')
+    links = board[:, 20:22]
+    if np.any((links > 0) & (links <= width)):
+        raise ValueError('Registration receives a board message')
+    # Sliding views keep scratch space bounded by one seat history. The
+    # first observation itself is also checked for outbound links.
+    prefixes = np.lib.stride_tricks.sliding_window_view(board, width, axis=0)
+    for start, end in zip(starts[:-1], starts[1:]):
+        expected = prefixes[first[start]]
+        if expected[20:22].any() or np.any(prefixes[first[start:end]] != expected):
+            raise ValueError('Linked or changing registration')
+    return width
+
+
 class Resident:
-    def __init__(self, sequences, spec, length, device, *, beliefs=True, pack_readout=False):
+    def __init__(self, sequences, spec, length, device, *, beliefs=True, pack_readout=False,
+                 share_registration=False):
         if not sequences or length < 1 or len({id(s) for s in sequences}) != len(sequences):
             raise ValueError('Expected distinct seat trajectories and a positive block length')
         self.device, self.length = torch.device(device), length
@@ -69,7 +101,13 @@ class Resident:
         def table(parts, width, pad=0):
             data = np.concatenate([np.full(width, pad, dtype=np.int16), *parts])
             return transfer(data.reshape(-1, width))
-        self.board = table(boards, width_b)
+        board = np.concatenate([np.zeros(width_b, dtype=np.int16), *boards]).reshape(-1, width_b)
+        if share_registration:
+            if spec['version'] != 2 or width_b != 32:
+                raise ValueError('Registration sharing needs version two boards')
+            self.shared_registration = registration_width(board, info, sequences)
+        self.board = transfer(board)
+        del board
         self.actions = table(actions, width_a)
         self.labels = table(labels, 1, -1).flatten() if beliefs else None
         # Keep counts on the host so the gather never synchronizes CUDA to

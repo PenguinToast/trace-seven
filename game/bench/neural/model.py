@@ -13,7 +13,7 @@ from torch.nn import functional as F
 from collect import sim_command
 
 STATE, BOARD, ACTION = 48, 20, 24
-INDEX_MODES = ('dense', 'members', 'lookup', 'both', 'embedding', 'select')
+INDEX_MODES = ('dense', 'members', 'lookup', 'both', 'embedding', 'select', 'padding')
 PROFILE = 'manual-compact-2'
 LIVE_PROFILE = 'manual-compact-3'
 SUB_PROFILE = 'manual-compact-4'
@@ -91,6 +91,13 @@ def batch_rows(rows, device, spec=None):
     return (x[:, :STATE], x[:, STATE:split - 4].view(n, b, board), x[:, split - 4:].view(n, a, actions))
 
 
+def _prepend(registered, live):
+    """Expand in sequence-major order. Backward sums over these same steps."""
+    grouped = live.unflatten(0, (len(registered), -1))
+    repeated = registered[:, None].expand(-1, grouped.size(1), -1, -1)
+    return torch.cat((repeated, grouped), 2).flatten(0, 1)
+
+
 class Block(nn.Module):
     """Cross-attend a small bank of queries to all pieces or to one another."""
     def __init__(self, w):
@@ -101,11 +108,14 @@ class Block(nn.Module):
         self.norm = nn.LayerNorm(w)
         self.ff = nn.Sequential(nn.LayerNorm(w), nn.Linear(w, 4 * w), nn.GELU(), nn.Linear(4 * w, w))
 
-    def forward(self, x, source=None, valid=None, readout_index=None):
+    def forward(self, x, source=None, valid=None, readout_index=None, registered=None):
         def heads(t):
             return t.unflatten(-1, (8, -1)).transpose(1, 2)
         q = self.norm(x)
-        k, v = self.kv(q if source is None else source).chunk(2, dim=-1)
+        kv = self.kv(q if source is None else source)
+        if registered is not None:
+            kv = _prepend(self.kv(registered), kv)
+        k, v = kv.chunk(2, dim=-1)
         mask = None if valid is None else valid[:, None, None, :]
         result = F.scaled_dot_product_attention(heads(self.query(q)), heads(k), heads(v), mask)
         x = x + self.out(result.transpose(1, 2).flatten(2))
@@ -272,7 +282,7 @@ class Policy(nn.Module):
             raise ValueError('Member indexing requires version two links')
         self._index_mode = mode
 
-    def _members(self, pieces, board, offsets=None):
+    def _members(self, pieces, board, offsets=None, prefix=0):
         # Pool every attachment into its host, every server's members into
         # that server. The message includes both identity and ordered position.
         # Null links send zero to their own slot to avoid a shared write hotspot.
@@ -280,7 +290,7 @@ class Policy(nn.Module):
         inbox = torch.zeros_like(messages if offsets is None else messages.flatten(0, 1))
         origin = torch.arange(board.size(1), device=board.device)
         for destination in (board[:, :, 20], board[:, :, 21]):
-            index = torch.where(destination > 0, destination - 1, origin)
+            index = torch.where(destination > 0, destination - (1 + prefix), origin)
             sent = messages * (destination > 0).unsqueeze(-1)
             if offsets is None:
                 inbox.scatter_add_(1, index.unsqueeze(-1).expand_as(messages), sent)
@@ -292,7 +302,7 @@ class Policy(nn.Module):
         return self.local_norm(pieces + self.receive(inbox))
 
     def forward(self, state, board, actions, hidden, selected=None, detach_belief=False, return_chosen=False,
-                *, compute_belief=True, readout_layout=None, critic_share=1.):
+                *, compute_belief=True, readout_layout=None, critic_share=1., registered=0):
         # No positional embeddings on sets. Preserve actual ice and deck
         # positions explicitly. A zero pointer is a missing source or target.
         side = state[:, :1].long()
@@ -307,19 +317,52 @@ class Policy(nn.Module):
                 self._catalog = cards
         # Test repeated reads of the *computed* catalogue during PPO. Zero
         # can denote a hidden design in a real slot. It has a gradient too.
-        def designs(rows):
+        # Differentiating every belief output can include padded pieces.
+        # Keep that path dense, including its gradient accumulation order.
+        spread = mode == 'padding' and not compute_belief
+        if spread:
+            # Distribute the zero-gradient pad slots across 128 destinations
+            # instead of accumulating them all on the hidden-card embedding.
+            padded = torch.cat((cards, cards[:1].detach().expand(128, -1)))
+            dummy = torch.arange(n, device=board.device)[:, None] % 128 + len(cards)
+
+        def designs(table):
+            rows = table[:, :, 0]
+            if spread:
+                # Only a zero zone or action kind denotes padding. Refuse
+                # malformed print indices before they can alias a dummy row.
+                invalid = (rows < 0) | (rows >= len(cards))
+                index = torch.where(table[:, :, 1] == 0, dummy[:len(rows)], rows)
+                return padded[index.masked_fill_(invalid, len(padded))]
             if mode == 'embedding':
                 return F.embedding(rows.contiguous(), cards)
             if mode == 'select':
                 return cards.index_select(0, rows.reshape(-1)).view(*rows.shape, self.width)
             return cards[rows]
 
-        fields = torch.cat([board[:, :, 2:20], board[:, :, 22:]], -1) if self.linked else board[:, :, 2:]
-        pieces = designs(board[:, :, 0]) + self.zone(board[:, :, 1]) + self.piece(fields.float().asinh())
-        pieces = self.input_norm(pieces)
+        def project(rows):
+            fields = torch.cat([rows[:, :, 2:20], rows[:, :, 22:]], -1) if self.linked else rows[:, :, 2:]
+            return self.input_norm(designs(rows) + self.zone(rows[:, :, 1]) + self.piece(fields.float().asinh()))
+
+        # Resident has checked every static row and both directions of the
+        # links. Registration entries receive no messages and receive has
+        # no bias. Compute their transforms once per block, always with the
+        # current parameters. Keep the original addresses for all lookups.
+        shared = None
+        live = board
+        if registered:
+            if (not self.linked or not self.training or not torch.is_grad_enabled()
+                    or not 0 < registered < board.size(1) or n % len(hidden)):
+                raise ValueError('Expected registered sequence blocks during version two training')
+            shared = self.local_norm(project(board[::n//len(hidden), :registered]))
+            live = board[:, registered:]
+        pieces = project(live)
         if self.linked:
-            offsets = batch * board.size(1) if mode in ('members', 'both') else None
-            pieces = self._members(pieces, board, offsets)
+            offsets = batch * live.size(1) if mode in ('members', 'both') else None
+            pieces = self._members(pieces, live, offsets, registered)
+        live_pieces = pieces
+        if shared is not None:
+            pieces = _prepend(shared, pieces)
         address = F.pad(pieces, (0, 0, 1, 0))
         # Each observation has its own zero vector for absent pointers.
         starts = batch * address.size(1) if mode in ('lookup', 'both') else None
@@ -331,7 +374,7 @@ class Policy(nn.Module):
             return address.gather(1, index.unsqueeze(-1).expand(-1, -1, self.width))
 
         legal = actions[:, :, 1] != 0
-        moves = designs(actions[:, :, 0]) + self.kind(actions[:, :, 1]) + self.option(actions[:, :, 4:].float().asinh())
+        moves = designs(actions) + self.kind(actions[:, :, 1]) + self.option(actions[:, :, 4:].float().asinh())
         source = lookup(actions[:, :, 2].long())
         target = lookup(self.destinations(board, actions))
         z = self.queries + self.state(state.float().asinh())[:, None]
@@ -345,10 +388,10 @@ class Policy(nn.Module):
             last = prior[:, None].float() @ pieces
             timing = self.phase(state[:, 3]) + self.phase(state[:, 4] + 32) + self.phase(state[:, 24] + 64)
             z = z + .4 * timing[:, None] + self.prior(last + self.kind(chosen)[:, None])
-        options = torch.cat([pieces, self.input_norm(moves)], 1)
+        options = torch.cat([live_pieces, self.input_norm(moves)], 1)
         valid = torch.cat([board[:, :, 1] != 0, legal], 1)
         for i, block in enumerate(self.blocks):
-            z = block(z, options, valid) if i % 2 == 0 else block(z)
+            z = block(z, options, valid, registered=shared) if i % 2 == 0 else block(z)
         current = z.mean(1)
         # A batch is one step per seat in the arena, or a batch of contiguous
         # seat histories flattened in sequence-major order during training.
