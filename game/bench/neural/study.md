@@ -5852,3 +5852,35 @@ unresolved and 174 explicit source or print differences.
 The proposed changes affect copies of the actions only. No policy,
 memory or existing profile changed. The source recovery rate cannot
 establish how often the policy would change its move.
+
+### E175 · Time the handoff from credited trajectories to PPO
+
+```sh
+python -B bench/neural/stage_bench.py .neural/native-c2/scratch --games 96 --exe EXE --repeat 4
+python -B bench/neural/stage_bench.py .neural/native-c2/scratch --games 8 --iteration 0 --exe EXE --fresh --runtime bun --audit-workers 2 --check-ppo
+```
+
+Repeat the second command for iteration 1. Compare the existing
+Resident cache with seat-wise assembly using the earlier PackedHost
+implementation. Both start with credited rows. Omit the redundant
+second rollout hash and time four alternating warm repeats after
+one cold run, then one extra instrumented run. Check the sequence
+index, shape, stride and content of every staged tensor. Separate
+host construction from optional upload. Do not time verification,
+cache hashing or the two subsequent disposable PPO passes.
+
+| CPU replay | Rows | Staged bytes | Ordinary median ms | Seat-wise median ms | Ratio |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Archived 96, synthetic behavior | 38,166 | 255,594,712 | 229.5 | 152.2 | 1.51× |
+| Fresh 8, round 0 | 3,235 | 20,198,200 | 16.21 | 13.04 | 1.24× |
+| Fresh 8, round 1 | 3,302 | 20,711,376 | 13.88 | 9.33 | 1.49× |
+
+All cache fingerprints matched. The two fresh runs also matched
+model and AdamW state, metrics and dense FP32 probes across both
+passes with 2,874 and 2,927 voluntary choices per pass. In the
+larger extra trial array joins took 91.9 versus 111.4 ms while
+other host work fell from 179.0 to 80.4 ms. Most of the benefit
+came from processing fewer individual rows in Python. Scaling the
+observed median difference linearly to 174,000 rows gives roughly
+0.35 seconds per update. That estimate excludes upload and host
+contention. There is no measured GPU or end-to-end gain yet.
