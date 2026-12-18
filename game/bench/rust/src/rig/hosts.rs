@@ -270,14 +270,23 @@ pub(crate) fn return_from_ice(g: &mut Game, i: usize) -> Result<(), &'static str
             return Err("Unsupported restoring encounter text during F2P return");
         }
     }
+    if let Some(id) = uninstall(g, i) {
+        g.deal.runner.hand.push(id);
+    }
+    Ok(())
+}
+
+/// A return to grip or stack detaches the installed copy without trashing
+/// it. Nanuq replaces either destination with removal from the game.
+pub(super) fn uninstall(g: &mut Game, i: usize) -> Option<CardId> {
     super::remove_modifier(g, i);
     let id = super::remove_source(g, i);
     if card(id).id == "nanuq" {
         g.servers.removed.push(id);
+        None
     } else {
-        g.deal.runner.hand.push(id);
+        Some(id)
     }
-    Ok(())
 }
 
 /// Apply all changes to a server in its old coordinates. Deleting a slot in

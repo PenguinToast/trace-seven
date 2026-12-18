@@ -163,8 +163,11 @@ fn resolve(g: &mut Game, a: Action) -> Result {
             }
         }
         BetaBuild => {
-            if let Some(i) = g.effect.installed.take() {
-                let id = remove_source(g, i);
+            // The event still fires if the program left play. remove_source
+            // rebases (or clears) the marked slot through earlier reactions.
+            if let Some(i) = g.effect.installed.take()
+                && let Some(id) = hosts::uninstall(g, i)
+            {
                 g.deal.runner.deck.insert(0, id);
             }
         }
@@ -201,6 +204,58 @@ fn resolve(g: &mut Game, a: Action) -> Result {
 mod tests {
     use super::*;
     use crate::catalog::id;
+
+    #[test]
+    fn beta_build_detaches_only_its_own_program_and_honors_removal() {
+        fn choose(g: &mut Game, wanted: impl Fn(&Action) -> bool) {
+            let mut menu = vec![];
+            g.actions(&mut menu);
+            let a = menu.into_iter().find(wanted).unwrap();
+            g.apply(a).unwrap();
+        }
+        let event = id("beta_build").unwrap();
+        let site = ("rd", true, 0);
+        for name in ["hush", "nanuq"] {
+            let target = id(name).unwrap();
+            let mut g = crate::menu::test_game(Side::Corp, &["sleipnir"], 3, 10);
+            choose(&mut g, |a| a.kind == "play" && a.server == Some("rd"));
+            g.servers.get_mut(site).unwrap().rezzed = true;
+            g.side = Side::Runner;
+            g.active = Side::Runner;
+            g.phase = Phase::Action;
+            g.clicks[RUNNER] = 4;
+            g.deal.runner.hand = vec![event];
+            g.deal.runner.deck = vec![target];
+            choose(&mut g, |a| a.kind == "play");
+            choose(&mut g, |a| a.stack_slot == Some(0));
+            if name == "hush" {
+                choose(&mut g, |a| a.site == Some(site));
+                assert!(hosts::suppressed(&g, site));
+            }
+            choose(&mut g, |a| a.mode == Some("rd"));
+            let mut gone = g.clone();
+            trash_source(&mut gone, 0);
+            // A fresh copy in the vacated slot has no Beta Build mark.
+            place(&mut gone, target, 0, (name == "hush").then_some(site)).unwrap();
+            crate::run::finish(&mut gone);
+            assert!(gone.run.is_none());
+            assert_eq!(gone.rig.pieces.len(), 1);
+            assert!(gone.deal.runner.deck.is_empty());
+
+            crate::run::finish(&mut g);
+            assert!(g.run.is_none());
+            assert!(g.rig.pieces.is_empty());
+            assert!(!hosts::suppressed(&g, site));
+            assert_eq!(g.discard[RUNNER], [event]);
+            assert!(g.rig.trashed_program.is_none());
+            if name == "hush" {
+                assert_eq!(g.deal.runner.deck, [target]);
+            } else {
+                assert!(g.deal.runner.deck.is_empty());
+                assert_eq!(g.servers.removed, [target]);
+            }
+        }
+    }
 
     #[test]
     fn deferred_arissana_outlives_mayfly_but_the_reverse_order_cancels_its_trigger() {

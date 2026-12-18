@@ -117,9 +117,6 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
         shuffle_stack(g);
     }
     if let Some(id) = chosen {
-        if name == "beta_build" && (rig::hosts::required(id) || card(id).id == "nanuq") {
-            return Err("Unsupported hosted or removed Beta Build return");
-        }
         return rig::install_from_effect(g, id, discount(g, name, id));
     }
     completed(g, name);

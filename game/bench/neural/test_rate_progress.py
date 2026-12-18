@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
@@ -9,6 +10,42 @@ import rate_progress as progress
 
 
 class RateProgress(unittest.TestCase):
+    def test_replay_only_stages_the_accepted_prefix(self):
+        files = {f'higher/{i:04d}{suffix}': f'{i}{suffix}'.encode()
+                 for i in range(3) for suffix in ('.json', '.audit.json', '.choices.json',
+                                                 '.provisional.json', '.disputed.json', '.pt')}
+        files['control/0000.choices.json'] = b'other arm'
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / 'rate-d' / 'higher'
+            progress.write_rounds(root, 'higher', 2, files)
+            self.assertEqual({p.name: p.read_bytes() for p in root.iterdir()},
+                             {f'{i:04d}{suffix}': f'{i}{suffix}'.encode()
+                              for i in range(2) for suffix in ('.json', '.audit.json', '.choices.json')})
+
+    def test_replay_checks_policy_rows_and_refuses_changed_simulator(self):
+        arm = dict(updates=1, games=2, steps=5, policy_rows=4, replayed=1)
+        data = dict(trials={name: dict(arms={'control': arm}) for name in ['rate-d', 'rate-e']}, awaiting=[])
+        result = dict(games=2, complete=2, steps=5, rows=4, recovered=1,
+                      mismatched=[], unsupported=[], regressions=[])
+        with TemporaryDirectory() as tmp, patch.object(progress, 'report', return_value=data), \
+                patch('concurrent.futures.ProcessPoolExecutor') as executor:
+            exe = Path(tmp) / 'sim'
+            exe.write_bytes(b'v1')
+            pool = executor.return_value.__enter__.return_value
+            pool.map.return_value = [result, result]
+            replay = progress.with_replay(None, None, exe, 2)['replay']
+            self.assertEqual((replay['games'], replay['rows'], replay['recovered']), (4, 8, 2))
+            pool.map.return_value = [result, dict(result, rows=3)]
+            with self.assertRaisesRegex(ValueError, 'rows'):
+                progress.with_replay(None, None, exe, 2)
+            def replace_during_replay(*_):
+                exe.write_bytes(b'v2')
+                return [result, result]
+
+            pool.map.side_effect = replace_during_replay
+            with self.assertRaisesRegex(ValueError, 'simulator changed'):
+                progress.with_replay(None, None, exe, 2)
+
     def test_long_study_requires_its_own_launch_and_all_32_control_rounds(self):
         study = progress.heads.RATE_LONG
         attempt = Path(study.root) / ('attempt-' + 'a'*32)

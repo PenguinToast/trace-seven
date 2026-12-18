@@ -9203,3 +9203,87 @@ steps and 13,284,712 policy rows. This includes E256's prefix.
 The 66.36 s four-process replay against stored evidence excludes
 inference, fresh auditing and learning. Continue checking every live
 game against TypeScript before PPO.
+
+### E262 · Distinguish checkpoint transfer from GPU training time
+
+The fifth published snapshots contain both full E260 controls and
+19 higher-rate updates per device. The E260 prefixes match exactly.
+D added a total of 8,208 higher-rate games in 579.29 worker seconds
+(51,008 games/h, 5,014 voluntary decisions/s). E has 8,208 in
+594.82 s (49,677 games/h, 5,010 voluntary decisions/s). These higher
+rate counts include the earlier four and five updates respectively.
+
+Across 44,064 accepted games in 3,373.65 summed worker seconds the
+weighted rate was 47,020 games per GPU-hour and 4,770 voluntary
+decisions/s. The differing arm lengths make this a workload summary.
+No training default changes on this evidence.
+
+| Stage | Summed seconds | Share |
+| --- | ---: | ---: |
+| Two PPO passes | 1,783.94 | 52.88% |
+| Rollout including audit and recovery | 1,248.71 | 37.01% |
+| Credit | 184.96 | 5.48% |
+| Staging | 136.59 | 4.05% |
+| Saving and outside iterations | 19.45 | 0.58% |
+
+At 100,000 games/h these games have a budget of 1,586.30 s.
+Even a zero-cost learner leaves 1,589.71 s in this serial profile.
+Preserving both passes requires improvements on both sides or
+measured overlap. Keep verification and update boundaries fixed
+while comparing the queued work.
+
+On the replacement dual 4090 lease, the two snapshots totaled
+2,967,084,251 bytes. From the earlier freeze to the later verified
+R2 receipt took 391.02 s, or 7.59 MB/s combined. Each typically
+finished four 8 MiB ranges in about 4.5 s. The longest observed
+gaps were 94.4 and 98.0 s. Both jobs kept training and both transfers
+recovered. Size and ETag matched for all six retained payloads,
+and the two local archive digests matched their receipts. This
+measurement includes operator verification.
+
+Operator uploads have a different path. During training, staged
+E248, E253, E254 and E255 in separate input directories from older
+verified archives. Reconstructing 517,533,537 exact bytes required
+40,690,025 upload bytes including helpers. Kept the entire 45 MB
+reservation on the traffic ledger. E254 took 269.69 s, so doing
+this at a GPU handoff would have been expensive. The other three
+took 27.0, 29.7 and 14.28 s respectively. No new rental or change
+to an active package was required.
+
+### E263 · Recheck accepted trajectories from the Rate receipts
+
+From `game/` in the native training Python environment, run
+
+```sh
+python -B bench/neural/rate_progress.py ATTEMPT --controller ATTEMPT/campaign.log --replay EXE --workers 4
+```
+
+Use a trusted local simulator. The ordinary progress report still
+reads only the published evidence. The optional replay requires both
+receipts. It takes each round's workload, choices and audit from the
+same verified archive read. Staging is temporary and excludes the
+models, executable files and provisional or disputed moves. The
+report retains the simulator digest, one result per job, arm and
+round, and aggregate counts. Incomplete replay exits unsuccessfully
+after printing the diagnostic. This compares against the archived
+TypeScript digests. Continue running the live independent verifier.
+
+The E261 simulator completed 44,063 of 44,064 accepted games in
+the E262 sample. The one stop was a previously recovered game in
+D, higher-rate update 13, deal 290. Beta Build installed Hush on
+Sleipnir and an earlier program left play to make room. The mark
+follows the installed copy through slot changes. Use the same
+non-trash uninstall as a return to grip to detach the hosted card,
+clear its modifiers and respect Nanuq's removal. Do not substitute
+a new copy if the original has already left play.
+
+The expanded compact 6 replay matched TypeScript through all 774
+steps, 775 states and listener checks and 410 chance samples.
+Two compact 9 Nanuq scenarios checked the different orders of the
+run-end reactions. These are short shared prefixes.
+
+Using the updated Windows build, the same command matched all
+44,064 games, 35,347,892 steps and 18,480,990 policy rows including
+all 12 recoveries. No unsupported cases, mismatches or regressions.
+The report excluding replay was identical to E262 for both builds.
+Neither local executable replaced the pinned cloud simulator.

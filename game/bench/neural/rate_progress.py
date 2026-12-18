@@ -8,7 +8,9 @@ stored audit and PPO counts, without re-simulating, reading model internals, or
 using uncommitted log tails. The last marker's worker clock includes startup
 and accepted segments, excluding downtime, lost work, teardown and panels.
 For D/E supply the attempt and its campaign.log. Use heads_replicates.py for
-terminal comparisons and strength.
+terminal comparisons and strength. Add --replay EXE --workers 4 to compare
+a trusted local simulator against every accepted transcript in the receipts.
+This requires the native training Python environment. No new TS audit is run.
 """
 import argparse
 import json
@@ -16,6 +18,8 @@ import math
 from pathlib import Path
 import re
 import sys
+from tempfile import TemporaryDirectory
+from time import perf_counter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_handoff
@@ -158,7 +162,7 @@ def prefix(files, hashes, queue, arm, seed, rounds, *, protocol=RATE):
     return dict(stats, **totals, lr=settings['lr'], segments=len(segments), opening=opening, rounds=rows)
 
 
-def trial(path, job, pins, receipt, *, protocol=RATE):
+def trial(path, job, pins, receipt, *, protocol=RATE, transcripts=None):
     name, argv = job['name'], job['args']
     longer = protocol == heads.RATE_LONG
     files, hashes = heads.read_archive(path, job, receipt['sha256'], extended=longer)
@@ -182,15 +186,21 @@ def trial(path, job, pins, receipt, *, protocol=RATE):
     rounds = heads.workload(files['workload.json'], name, protocol)
     arms = {k: prefix(files, hashes, queue, k, seed, rounds[:n], protocol=protocol) for k, n in counts.items()}
     require(len({v['opening'] for v in arms.values()}) == 1, name + ' unmatched first rollout')
+    if transcripts is not None:
+        # Only the validated in-memory bytes belong to this receipt. A new
+        # snapshot can replace the local tar while other lanes are checked.
+        for arm, count in counts.items():
+            write_rounds(transcripts / name / arm, arm, count, files)
     return dict(receipt=receipt, initial=hashes['scratch.pt'], arms=arms,
                 registrations=digest(json.dumps([r['pairs'] for r in rounds]).encode()))
 
 
-def report(attempt, controller):
+def report(attempt, controller, *, transcripts=None):
     protocol = study(attempt)
     jobs, pins = heads.plan(attempt.parent, study=protocol)
     marks = receipts(controller, attempt)
-    trials = {j['name']: trial(attempt/(j['name']+'.tar.gz'), j, pins, marks[j['name']], protocol=protocol)
+    trials = {j['name']: trial(attempt/(j['name']+'.tar.gz'), j, pins, marks[j['name']], protocol=protocol,
+                               transcripts=transcripts)
               for j in jobs if j['name'] in marks}
     require(len({(t['initial'], t['registrations']) for t in trials.values()}) <= 1,
             'Different parents or registrations')
@@ -199,9 +209,62 @@ def report(attempt, controller):
     return dict(attempt=attempt.name, trials=trials, awaiting=sorted(protocol.seeds.keys()-marks.keys()))
 
 
+def write_rounds(folder, arm, count, files):
+    folder.mkdir(parents=True)
+    for i in range(count):
+        for suffix in ('.json', '.choices.json', '.audit.json'):
+            leaf = f'{i:04d}{suffix}'
+            (folder / leaf).write_bytes(files[arm + '/' + leaf])
+
+
+def simulate(item):
+    from native_replay import replay
+    path, exe = item
+    result = replay(path, exe)
+    result['workload'] = '/'.join(path.parts[-3:])
+    return result
+
+
+def with_replay(attempt, controller, exe, workers):
+    from concurrent.futures import ProcessPoolExecutor
+    exe = exe.resolve(strict=True)
+    before = digest(exe.read_bytes())
+    with TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        data = report(attempt, controller, transcripts=root)
+        trials = data['trials']
+        require(trials and not data['awaiting'], 'Wait for both receipts before replay')
+        arms = [a for t in trials.values() for a in t['arms'].values()]
+        jobs = [(root / name / arm / f'{i:04d}.json', exe)
+                for name, t in trials.items() for arm, a in t['arms'].items() for i in range(a['updates'])]
+        start = perf_counter()
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            results = list(pool.map(simulate, jobs))
+        elapsed = perf_counter() - start
+    require(before == digest(exe.read_bytes()), 'Local simulator changed during replay')
+    totals = dict(games=0, complete=0, steps=0, rows=0, recovered=0, unsupported=0, mismatched=0, regressions=0)
+    for row in results:
+        for k in totals:
+            totals[k] += len(row[k]) if isinstance(row[k], list) else row[k]
+    require(totals['games'] == sum(a['games'] for a in arms), 'Missing games')
+    if totals['games'] == totals['complete']:
+        for field, expected in [('steps', 'steps'), ('rows', 'policy_rows'), ('recovered', 'replayed')]:
+            require(totals[field] == sum(a[expected] for a in arms), 'Replay count mismatch for ' + field)
+    data['replay'] = dict(exe_sha256=before, wall_s=elapsed, workers=workers, rounds=results, **totals)
+    return data
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('attempt', type=Path)
     parser.add_argument('--controller', type=Path, required=True)
+    parser.add_argument('--replay', type=Path, metavar='EXE')
+    parser.add_argument('--workers', type=int, default=1)
     opts = parser.parse_args()
-    print(json.dumps(report(opts.attempt, opts.controller), allow_nan=False, indent=2))
+    if opts.workers < 1 or (not opts.replay and opts.workers != 1):
+        parser.error('Expected a positive worker count with --replay')
+    result = (with_replay(opts.attempt, opts.controller, opts.replay, opts.workers)
+              if opts.replay else report(opts.attempt, opts.controller))
+    print(json.dumps(result, allow_nan=False, indent=2))
+    if opts.replay and result['replay']['games'] != result['replay']['complete']:
+        sys.exit(1)
