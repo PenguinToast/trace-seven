@@ -5,12 +5,27 @@ This is an offline workbench. Use the [TypeScript arena](../neural/README.md) fo
 ## How to add a reaction
 
 When migrating an event family, bind the entire printed listener list with
-[`register`](src/reactions/registry.rs). Check the owner's side, card type and
+[`listeners!`](src/reactions/registry.rs). Check the owner's side, card type and
 presence of a match-time condition. Keep a card's intrinsic effects separate
 from listeners for the same event. Use the [install example](#e95a--install-routing-and-alternate-order-checks)
 when the listener can observe the other side. A missing or duplicate binding
 must be detected before a deal can depend on it. The registry test checks
 the generated snapshot against TypeScript, including currently banned prints.
+
+Use [steal](src/reactions/steal.rs) as a worked example. In one exhaustive
+match, associate each listener with its allowed source, match-time facts
+and handler. Keep the access server distinct from the attacked server.
+Collect the live cards before persistent copies. If an effect is delayed,
+retain its identity even when its public path changes. A root that sees
+its own trash uses `Source::removed_root`. A later trigger from the discard
+pile needs an explicit `discardTriggers` entry.
+
+`Window::prepare` checks every queued source against its own event, which
+can differ from the window's name. It keeps the first trash subject for
+each physical source with `oncePerTrash`. This applies before either seat
+chooses, even when only one effect matches. This check cannot detect an
+omitted match or an incorrect condition on an otherwise valid card.
+Keep the independent TypeScript replay before training.
 
 For ordering regressions, add a legal opening to an existing probe family
 or register a new family in [the differential suite](reaction_suite.ts).
@@ -1079,3 +1094,69 @@ matched the TypeScript referee on 96/96 Standard and 96/96 varied deals
 (`e96-fresh-standard` and `e96-fresh-varied`, 122,365 steps combined).
 The archive matched 28,512/28,512 games over 24,108,340 steps and 12,840,530
 policy inputs, including 268 earlier recoveries.
+
+### E97a · Check printed abilities before a window resolves
+
+The generator now includes access and empty alongside the other six
+intrinsic event families. It records persistent and discard listeners by
+event, plus the six prints with a once-per-trash instruction. The index
+covers 161 intrinsic effects, 369 listeners and 322 match-time conditions.
+Twelve conditions belong only to intrinsic text, including the two
+`selfTrash` conditions. A future print with both an intrinsic effect and
+a listener of the same name needs a new key that distinguishes the two.
+The current build rejects that ambiguity before a deal starts.
+
+The shared dispatcher checks queued source and event pairs against that
+index. This includes singletons, mixed instructions and both owners' queues.
+A later sibling can still become invalid during resolution. Deduplication
+keeps the first subject for each physical once-per-trash source. The
+Archives path on a root that just saw its own removal follows the same
+copy as neighboring cards move. An already discarded card needs separate
+permission to observe another event. Delayed install listeners retain the
+effect even when their heap slot moves.
+
+The `listeners!` declaration emits the Rust enum and its checked bindings
+from the same entries. All 20 steal listeners now use a single exhaustive
+match. The choice of handler, eligibility and source zone stay together.
+This covers 57 listeners across four event families with typed routing.
+The remaining 312 still use family-specific logic. The general check
+guards what the stack receives. It cannot see a valid reaction the caller
+failed to submit, or prove a Rust handler has the right effect.
+
+The release binary has SHA-256
+`e560323fbcd0045e91514522abeee1aff323f5e6b34a97475d8e531433417170`.
+All 894 Rust tests, formatting, Clippy with warnings denied, strict
+TypeScript checking and 197 workbench tests passed. All 582 manual
+scenarios matched over 44,992 steps, including both orders of 125 distinct
+pairs. Six historical suites retained their expected lengths.
+`e97-fresh-standard` and `e97-fresh-varied` matched 96/96 full games each,
+including every ordered menu and compact observation over 62,151 and
+58,833 steps respectively.
+
+**Fixed-action replay cost.** Use the first 432 games of each native-b lane
+with `native_queue.archive`, `plan_queues` and `execute` in CPU simulation
+mode. Prepare once, use 384 slots and four threads, then alternate E96a and
+E97a in reversed order on successive pairs. Exclude one warmup per build.
+All six measured pairs per lane agreed on transcripts, dispatch, endings,
+observation hashes and payload sizes. Wall times overlapped on a busy
+machine. Median time rose 2.0% on Scratch and 1.1% on Imitation.
+
+| Recorded choices | E96a seconds, median (range) | E97a seconds, median (range) |
+|---|---:|---:|
+| Scratch, 156,578 | 2.478 (2.359–2.641) | 2.526 (2.479–2.598) |
+| Imitation, 162,255 | 2.484 (2.448–2.592) | 2.512 (2.445–2.576) |
+
+This measures CPU simulation and transport on fixed choices. Inference,
+action sampling, verification by a live referee and PPO are excluded.
+
+**Independent checks.** The release matched 28,512/28,512 archived games
+over 24,108,340 steps and 12,840,530 policy inputs, including 268 previous
+recoveries. Audit L then ran fresh CPU self-play with both frozen compact
+6 policies. TypeScript verified all 432 Scratch and 432 Imitation games on
+the first pass, without a stop or dispute. Across 727,572 total steps
+there were 350,482 voluntary decisions. Each lane's registrations covered
+all 613 designs. A registration does not imply that every ability fired.
+
+```sh
+python -B bench/neural/native_coverage.py .neural/audit-l --exe .neural/progress-e97a.exe --runtime BUN --scratch .neural/native-c2/scratch/0007.pt --imitation .neural/native-c2/imitation/0007.pt --deals audit-l --rotations 56 --seed 1229
+```

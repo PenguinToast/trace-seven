@@ -193,7 +193,7 @@ fn collect(
             .iter()
             .rposition(|&id| id == event)
             .ok_or("Unsupported In the Groove after heap removal")?;
-        w.push(Source::heap(g, slot)?, "install", groove);
+        w.push(Source::delayed_heap(event, Some(slot)), "install", groove);
     }
     g.rig.installs.push(frame);
     w.start(g)

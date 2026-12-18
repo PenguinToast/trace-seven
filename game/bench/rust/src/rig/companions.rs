@@ -10,53 +10,11 @@ pub(super) fn loads(id: CardId) -> bool {
     )
 }
 
-/// Freeze occurrences, including no-target listeners. Check available targets
-/// when the ability resolves, after earlier swaps, charges and installations.
-pub(crate) fn steal(g: &mut Game, window: &mut Window) -> Result<(), &'static str> {
-    let first =
-        g.rig.stolen_at.replace(g.serial) != Some(g.serial) && g.rig.first_trash != Some(g.serial);
-    if crate::reactions::triggers(g.identities[1]).on_steal {
-        window.push(Source::identity(g, Side::Runner), "steal", |g, _| {
-            let id = g
-                .run
-                .as_ref()
-                .and_then(|r| r.stolen_focus)
-                .ok_or("Missing Tao steal")?;
-            if crate::identity::tao::offer(g, Some(id)) {
-                return Ok(());
-            }
-            crate::reactions::resume(g)
-        });
-    }
-    for (slot, p) in g.rig.active(g.serial) {
-        let rules = crate::reactions::triggers(p.id);
-        if rules.on_steal && (!rules.when_steal || first) {
-            window.push(Source::rig(g, slot)?, "steal", steal_trigger);
-        }
-    }
-    Ok(())
+pub(crate) fn note_steal(g: &mut Game) -> bool {
+    g.rig.stolen_at.replace(g.serial) != Some(g.serial) && g.rig.first_trash != Some(g.serial)
 }
 
-fn steal_trigger(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    let slot = a.rig.ok_or("Missing Runner steal installation")?;
-    let source = g.rig.pieces[slot].id;
-    if card(source).id == "cacophony" {
-        *g.rig.pieces[slot].power.get_or_insert(0) += 1;
-    } else if loads(source) {
-        g.rig.pieces[slot].credit += 1;
-    } else if matches!(card(source).id.as_str(), "nanuq" | "daeg_first_net_cat") {
-        score_or_steal(g, slot, Phase::Access);
-    } else {
-        crate::corp::agendas::runner_offer(g, slot)?;
-    }
-    match g.phase {
-        Phase::Agenda | Phase::RigChoice => Ok(()),
-        Phase::Trigger => crate::reactions::resume(g),
-        _ => Err("Unexpected Runner steal phase"),
-    }
-}
-
-fn score_or_steal(g: &mut Game, slot: usize, resume: Phase) {
+pub(crate) fn score_or_steal(g: &mut Game, slot: usize, resume: Phase) {
     let source = g.rig.pieces[slot].id;
     if card(source).id == "nanuq" {
         let id = super::remove_source(g, slot);
@@ -306,6 +264,38 @@ mod tests {
             assert_eq!(g.phase, Phase::Response);
             assert!(!crate::reactions::resolving(&g, "steal"));
             assert!(g.run.is_none());
+        }
+    }
+
+    #[test]
+    fn first_trash_and_steal_share_cacophony_and_epiphany_but_not_companion_credits() {
+        for trash_first in [false, true] {
+            let mut g = installed(&["cacophony", "fencer_fueno", "paladin_poemu"]);
+            g.identities[0] = id("epiphany_analytica_nations_undivided").unwrap();
+            if trash_first {
+                crate::identity::runner_trash(&mut g).unwrap();
+            }
+            steal_from_rd(&mut g);
+            let mut menu = vec![];
+            g.actions(&mut menu);
+            let slots: Vec<_> = menu.iter().map(|a| a.rig.unwrap()).collect();
+            assert_eq!(
+                slots,
+                if trash_first {
+                    vec![1, 2]
+                } else {
+                    vec![0, 1, 2]
+                }
+            );
+            pick(&mut g, |a| a.rig == Some(1));
+            if !trash_first {
+                pick(&mut g, |a| a.rig == Some(2));
+                crate::identity::runner_trash(&mut g).unwrap();
+            }
+            assert_eq!(g.rig.pieces[0].power, Some(1));
+            assert_eq!(g.identity.power, 1);
+            assert_eq!(g.rig.pieces[1].credit, 1);
+            assert_eq!(g.rig.pieces[2].credit, 1);
         }
     }
 

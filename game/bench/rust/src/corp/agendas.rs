@@ -69,50 +69,7 @@ enum Pick {
     Powers(Site, Option<(bool, usize)>),
 }
 
-/// Capture intrinsic and Corp identity occurrences at award. Even an
-/// optional installation with no legal targets is a manual timing match.
-pub(crate) fn steal(
-    g: &mut Game,
-    window: &mut crate::reactions::Window,
-    id: CardId,
-) -> Result<(), &'static str> {
-    use crate::reactions::Source;
-    let rules = crate::reactions::triggers(id);
-    if rules.steal {
-        let active = rules.stolen_active;
-        let slot = g.scored[1].len() - 1;
-        window.push(Source::runner_score(g, slot, active)?, "steal", stolen_text);
-    }
-    // Record the first occurrence even while Direct Access blanks the ID.
-    let identity = crate::reactions::triggers(g.identities[0]);
-    if identity.on_steal && (!identity.when_steal || crate::identity::top::power(g)) {
-        window.push(Source::identity(g, Side::Corp), "steal", stolen_identity);
-    }
-    Ok(())
-}
-
-fn stolen_identity(g: &mut Game, _: Action) -> Result<(), &'static str> {
-    let id = g
-        .run
-        .as_ref()
-        .and_then(|r| r.stolen_focus)
-        .ok_or("Missing steal identity target")?;
-    g.phase = Phase::Access;
-    g.side = Side::Runner;
-    match crate::identity::corp(g) {
-        "epiphany_analytica_nations_undivided" => g.identity.power += 1,
-        "thule_subsea_safety_below" => return crate::run::breach_cards::thule(g),
-        "poetri_luxury_brands_all_the_rage" => {
-            if poetri(g, id) {
-                return Ok(());
-            }
-        }
-        _ => return Err("Unknown steal identity"),
-    }
-    crate::reactions::resume(g)
-}
-
-fn stolen_text(g: &mut Game, a: Action) -> Result<(), &'static str> {
+pub(crate) fn stolen_text(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let id = a.id.ok_or("Missing intrinsic steal source")?;
     g.phase = Phase::Access;
     g.side = Side::Runner;
@@ -152,7 +109,7 @@ fn stolen_text(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
 }
 
-fn poetri(g: &mut Game, id: CardId) -> bool {
+pub(crate) fn poetri(g: &mut Game, id: CardId) -> bool {
     if !g
         .deal
         .corp

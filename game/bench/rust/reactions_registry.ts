@@ -24,8 +24,21 @@ export function reactionRegistry() {
     }
     return Object.fromEntries([...groups.keys()].sort().map(event => [event, groups.get(event)!]))
   }
+  // Match engine/reactions.ts eventSources. A card may persist for one
+  // occurrence but not another. A modifier alone creates no listener.
+  function exceptions(events: (id: string) => readonly string[] | undefined) {
+    return Object.fromEntries(ids.flatMap(id => {
+      const names = events(id)
+      if (!names?.length) return []
+      if (new Set(names).size !== names.length || names.some(e => !registry[id].on?.[e]))
+        throw Error('Unknown or repeated listener for ' + id)
+      return [[id, [...names].sort()]]
+    }))
+  }
   return {
     count: ids.length,
+    access: ids.filter(id => registry[id].access),
+    empty: ids.filter(id => registry[id].empty),
     install: ids.filter(id => registry[id].install),
     encounter: ids.filter(id => registry[id].encounter),
     rez: ids.filter(id => registry[id].rez),
@@ -33,6 +46,9 @@ export function reactionRegistry() {
     score: ids.filter(id => registry[id].score),
     trash: ids.filter(id => registry[id].trash),
     stolenActive: ids.filter(id => registry[id].stolenActive),
+    persistent: exceptions(id => registry[id].persistent?.on),
+    discard: exceptions(id => registry[id].discardTriggers),
+    oncePerTrash: ids.filter(id => registry[id].oncePerTrash),
     on: byEvent('on'),
     when: byEvent('when'),
   }

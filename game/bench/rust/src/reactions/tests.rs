@@ -21,6 +21,61 @@ fn menu(g: &Game) -> Vec<Action> {
 }
 
 #[test]
+fn check_every_print_before_a_valid_singleton_can_resolve() {
+    let mut g = test_game(Side::Corp, &[], 3, 7);
+    let before = g.credits;
+    let mut w = Window::new("break", Phase::Break, finish);
+    w.push(Source::retained(id("gold_farmer").unwrap()), "break", pay);
+    // Bukhgalter sees only a full break. An opposing match would be
+    // invisible until after the Corp had resolved their own singleton.
+    w.push(Source::retained(id("bukhgalter").unwrap()), "break", pay);
+    assert_eq!(
+        w.start(&mut g),
+        Err("Missing printed reaction for queued event")
+    );
+    assert_eq!(g.credits, before);
+    assert!(g.reactions.0.is_empty());
+}
+
+#[test]
+fn a_removed_root_is_not_a_listener_on_a_later_trash_from_archives() {
+    let mut g = test_game(Side::Corp, &[], 3, 7);
+    let yakov = id("yakov_erikovich_avdakov").unwrap();
+    g.archive(yakov, true);
+    let mut w = Window::new("trash", Phase::Trigger, finish);
+    w.push(Source::archive(&g, 0).unwrap(), "trash", pay);
+    assert!(w.prepare().is_err());
+    assert!(Source::removed_root(&g, id("hostile_architecture").unwrap()).is_err());
+    let mut retained = Window::new("trash", Phase::Trigger, finish);
+    retained.push(Source::removed_root(&g, yakov).unwrap(), "trash", pay);
+    retained.prepare().unwrap();
+}
+
+#[test]
+fn one_or_more_trashes_match_the_first_receipt_per_physical_copy() {
+    let mut w = Window::new("damage", Phase::Damage, finish);
+    let source = |instance| Source {
+        id: id("buffer_drive").unwrap(),
+        origin: Origin::Rig(instance),
+    };
+    for i in 0..3 {
+        for copy in 1..=2 {
+            w.push_for(source(copy), "trash", Some(TriggerSubject::Heap(i)), pay);
+        }
+    }
+    w.prepare().unwrap();
+    assert_eq!(w.pending.len(), 2);
+    assert_eq!(w.pending[0].source, source(1));
+    assert_eq!(w.pending[1].source, source(2));
+    for p in &w.pending {
+        assert!(matches!(
+            p.subject,
+            Some(Subject::Label(TriggerSubject::Heap(0)))
+        ));
+    }
+}
+
+#[test]
 fn matching_priority_cannot_skip_a_registered_effect_return() {
     fn suspend(g: &mut Game, _: Action) -> Result {
         after_effect(g, |g| {
@@ -30,6 +85,7 @@ fn matching_priority_cannot_skip_a_registered_effect_return() {
     }
 
     let mut g = test_game(Side::Runner, &[], 4, 5);
+    g.identities[1] = id("barry_baz_wong_tri_maf_veteran").unwrap();
     g.phase = Phase::Response;
     let before = g.credits;
     let mut parent = Window::interrupt(&g, "rez", Phase::RootChoice, finish);
@@ -69,9 +125,13 @@ fn child_order_suspends_both_seats_without_replaying_the_selected_parent() {
     g.archive(id("vaporframe_fabricator").unwrap(), true);
     let before = g.credits;
     let mut parent = Window::new("break", Phase::Break, finish);
-    parent.push(Source::identity(&g, Side::Corp), "break", pay);
-    parent.push(Source::identity(&g, Side::Runner), "break", interrupt);
-    parent.push(Source::identity(&g, Side::Runner), "fullBreak", pay);
+    parent.push(Source::retained(id("gold_farmer").unwrap()), "break", pay);
+    parent.push(
+        Source::retained(id("flux_capacitor").unwrap()),
+        "break",
+        interrupt,
+    );
+    parent.push(Source::retained(id("makler").unwrap()), "fullBreak", pay);
     parent.start(&mut g).unwrap();
     assert_eq!(g.side, Side::Runner);
     let options = menu(&g);
@@ -130,6 +190,7 @@ fn a_moved_archive_copy_is_cancelled_while_its_identical_neighbor_rebases() {
         pay(g, a)
     }
     let mut g = test_game(Side::Corp, &[], 3, 7);
+    g.identities[0] = id("au_co_the_gold_standard_in_clones").unwrap();
     let mut w = Window::new("trash", Phase::AccessChoice, finish);
     w.push(Source::identity(&g, Side::Corp), "trash", remove);
     for i in 0..2 {

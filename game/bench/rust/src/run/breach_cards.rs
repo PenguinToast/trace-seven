@@ -177,9 +177,7 @@ pub(crate) fn steal_window(g: &mut Game, id: CardId) -> Result<(), &'static str>
     // ice or create a legal Corp target before the Corp chooses an order.
     g.run.as_mut().unwrap().stolen_focus = Some(id);
     let mut window = crate::reactions::Window::steal(finish_steal);
-    crate::rig::companions::steal(g, &mut window)?;
-    crate::corp::agendas::steal(g, &mut window, id)?;
-    crate::servers::roots::steal(g, &mut window)?;
+    crate::reactions::steal::collect(g, &mut window, id)?;
     g.servers.agenda_turn = Some(g.serial);
     window.start(g)
 }

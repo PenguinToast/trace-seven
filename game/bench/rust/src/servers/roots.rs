@@ -1111,72 +1111,7 @@ pub(crate) fn tranquility(g: &mut Game, site: Site) {
     .open(g);
 }
 
-/// Match these sources before *either* seat resolves the steal. Snapshot
-/// the origin server (which need not be the attacked server) and the first
-/// agenda condition, but check targets and costs only when the ability fires.
-pub(crate) fn steal(g: &mut Game, w: &mut crate::reactions::Window) -> Result<(), &'static str> {
-    let run = g.run.as_ref().ok_or("Missing steal run")?;
-    let server = run.access_server();
-    let first = g.servers.agenda_turn != Some(g.serial);
-    for (site, piece) in rewards::listeners(g) {
-        let rules = crate::reactions::triggers(piece.id);
-        if !rules.on_steal {
-            continue;
-        }
-        let name = card(piece.id).id.as_str();
-        if rules.when_steal
-            && !match name {
-                "lamplighter" | "perfect_recall" | "tucana" => site.0 == server,
-                "the_red_room" | "phat_gioan_baotixita" => first,
-                _ => return Err("Unknown installed steal condition"),
-            }
-        {
-            continue;
-        }
-        let resolve = if name == "tucana" {
-            crate::corp::agendas::research::tucana
-        } else {
-            installed_steal
-        };
-        w.push(Source::installed(g, site)?, "steal", resolve);
-    }
-    for (i, &id) in g.scored[0].iter().enumerate() {
-        if crate::reactions::triggers(id).on_steal {
-            w.push(Source::corp_score(g, i)?, "steal", divest);
-        }
-    }
-    // Persistent abilities follow the active sources even if the grid was
-    // trashed before the agenda during this breach.
-    for (i, grid) in run.removed_tucana.iter().enumerate() {
-        if grid.server == server {
-            w.push(
-                Source::persistent(i, grid.copy.id),
-                "steal",
-                crate::corp::agendas::research::tucana,
-            );
-        }
-    }
-    Ok(())
-}
-
-fn installed_steal(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    let site = a.site.ok_or("Missing installed steal source")?;
-    match card(a.id.unwrap()).id.as_str() {
-        "phat_gioan_baotixita" => return phat(g, site, Phase::Access),
-        "vera_ivanovna_shuyskaya" => {
-            if !g.deal.runner.hand.is_empty() {
-                vera(g, site, Phase::Access);
-                return Ok(());
-            }
-        }
-        "lamplighter" => return rewards::lamplighter(g, site),
-        "perfect_recall" | "the_red_room" => rewards::charge(g, site)?,
-        _ => return Err("Unknown installed steal source"),
-    }
-    crate::reactions::resume(g)
-}
-
-fn divest(g: &mut Game, a: Action) -> Result<(), &'static str> {
+pub(crate) fn divest(g: &mut Game, a: Action) -> Result<(), &'static str> {
     // Another copy may already have returned the physical stolen card to
     // HQ, even when there is an identical print left in Runner score.
     if crate::reactions::recovered_agenda(g) {
@@ -1232,7 +1167,7 @@ pub(crate) fn vera_score(g: &mut Game, site: Site) {
     vera(g, site, g.phase);
 }
 
-fn vera(g: &mut Game, site: Site, resume: Phase) {
+pub(crate) fn vera(g: &mut Game, site: Site, resume: Phase) {
     Prompt {
         id: g.servers.get(site).unwrap().id,
         site: Some(site),
@@ -2393,6 +2328,53 @@ mod tests {
             .find(|a| test(a))
             .unwrap_or_else(|| panic!("{menu:?}"));
         g.apply(*action).unwrap();
+    }
+
+    #[test]
+    fn divested_trust_and_trashed_tucana_keep_distinct_sources_in_either_order() {
+        let mut g = remote(&["tucana", "offworld_office"]);
+        g.phase = Phase::Action;
+        answer(&mut g, |a| a.kind == "play" && a.server == Some("remote1"));
+        answer(&mut g, |a| a.mode == Some("decline"));
+        g.scored[0].push(id("divested_trust").unwrap());
+        g.points[0] = 1;
+        g.side = Side::Runner;
+        g.active = Side::Runner;
+        g.phase = Phase::Access;
+        let r = g.run.insert(Default::default());
+        r.server = "remote1";
+        r.successful = true;
+        r.roots.push(1);
+        r.root = true;
+        r.slot = Some(0);
+        r.index = 1;
+        r.total = 2;
+        answer(&mut g, |a| a.access == Some("trash"));
+        answer(&mut g, |a| a.access == Some("steal"));
+        let order = options(&g);
+        assert_eq!(order.len(), 2);
+        assert_eq!(order[0].corp_score, Some(0));
+        assert_eq!(order[1].archives, Some(0));
+        for first in order {
+            let mut branch = g.clone();
+            branch.apply(first).unwrap();
+            for forfeit in [first.corp_score.is_some(), first.corp_score.is_none()] {
+                if forfeit {
+                    answer(&mut branch, |a| {
+                        a.purpose == Some("forfeit") && a.answer == Some(true)
+                    });
+                } else {
+                    assert_eq!(crate::corp::agendas::focus(&branch)["id"], "tucana");
+                    answer(&mut branch, |a| a.answer == Some(false));
+                }
+            }
+            assert_eq!(branch.points, [0, 0]);
+            assert_eq!(
+                branch.deal.corp.hand.last(),
+                id("offworld_office").ok().as_ref()
+            );
+            assert!(branch.run.is_none());
+        }
     }
 
     #[test]
