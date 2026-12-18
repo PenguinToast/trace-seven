@@ -372,6 +372,19 @@ equal games and per training hour. Inspect how many decisions and
 gradient updates fit in each wall-time budget. Keep the default at
 16 until there is a reproducible benefit on independent opponents.
 See [the starting checks](study.md#e128--credit-through-recurrent-memory).
+Use the research Python environment for the pinned two-seed check.
+
+```sh
+python -B bench/neural/memory_replicates.py .neural/cloud-memory-e128 --preflight
+python -B bench/neural/memory_replicates.py .neural/cloud-memory-e128/attempt-a5eba85868664f9d85c9595a125ba849 --controller .neural/cloud-credit-e129/after14.log --partial --json
+```
+
+A partial report requires at least one terminal receipt. A checkpoint
+backup alone cannot count as a completed job. Replace `--partial`
+with `--load` after all twelve receipts arrive. The reader checks
+the local archive and checkpoint hashes. Tensor and optimizer checks
+run on the pinned worker. Only compare Connected and Detached after
+the corresponding paired job has completed.
 
 ## Attention between visible cards
 

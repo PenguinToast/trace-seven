@@ -5526,3 +5526,34 @@ cards move. The Runner's 165 misses with a row include 132 in rig
 choices. Test each fix on unused tapes. This measures address coverage
 on two recorded Scratch workloads. It does not establish parity for
 every printed card or measure playing strength.
+
+### E166 · Baselines for the longer memory trial
+
+Both 16-step controls in [the memory trial](architecture.md#how-far-can-a-later-loss-train-earlier-memory)
+finished. The reader verified the frozen manifests, original Scratch
+parent, terminal archives, four training assignments per seed, two
+PPO passes per rollout, both panels and zero capped evaluations.
+The two seeds had no training assignments in common.
+
+| Seed | Seat | Hard / 144 | Paired change, pp 95% | Medium / 144 | Guarded / 144 | Past / 144 | Transfer change, pp 95% |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 127 | Corp | 63 → 77 | [−0.91, +20.36] | 102 → 95 | 104 → 107 | 97 → 92 | [−6.82, +2.66] |
+| 127 | Runner | 57 → 56 | [−9.65, +8.26] | 73 → 78 | 91 → 83 | 100 → 93 | [−7.45, +2.82] |
+| 131 | Corp | 56 → 60 | [−6.47, +12.03] | 87 → 89 | 96 → 104 | 94 → 91 | [−3.38, +6.62] |
+| 131 | Runner | 42 → 55 | [−0.01, +18.07] | 76 → 83 | 72 → 84 | 93 → 95 | [−0.33, +10.05] |
+
+The endpoints against Hard sum to 137/288 Corp and 111/288 Runner.
+Hard playing the same seat won 170/288 and 118/288. Transfer sums
+to 578/864 Corp and 516/864 Runner, against 673 and 560 for the
+matched Hard control. Each interval clusters games by opening
+within its seed. The two seeds give different answers about transfer.
+Keep both for the paired comparisons with the 32-step arms.
+
+Each continuation used 4,096 full v2 games. With both GPUs working,
+training including startup and saves took 298.32 and 294.37 seconds,
+49,430 and 50,092 games per hour. The corresponding 561,684 and
+571,761 voluntary decisions give 1,883 and 1,942 decisions per second.
+Evaluation and remote checkpoint transfers are outside that clock.
+Full v2 uses the TypeScript engine and has a different prompt distribution
+from the audited manual compact runs. These rates measure the cost of
+the controls. They do not change the E160 throughputs.
