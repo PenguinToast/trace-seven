@@ -264,19 +264,44 @@ fn ganked(g: &mut Game, a: Action) -> Result<(), &'static str> {
     {
         return Err("Unsupported Ganked encounter outside an ordinary breach");
     }
-    if r.root {
-        if crate::identity::text(g, Side::Corp) == "ob_superheavy_logistics_extract_export_excel"
-            && g.identity.corp_used != Some(g.serial)
-            && g.servers
-                .get((r.access_server(), false, r.slot.ok_or("Missing access")?))
-                .is_some_and(|p| p.rezzed)
-        {
-            return Err("Unsupported Ob trigger during Ganked");
-        }
-        crate::servers::roots::yakov(g, site.0);
+    if !r.root {
+        let id = super::remove_accessed(g, false)?;
+        g.archive(id, true);
+        return crate::encounter::from_access(g, site, id);
     }
-    let id = super::remove_accessed(g, false)?;
-    g.archive(id, true);
+
+    // The accessed upgrade moves before the trash window opens. Hold its
+    // public face through Ob's prompt without following the shifted root.
+    use crate::identity::ob;
+    let target = g
+        .servers
+        .get(site)
+        .and_then(|ice| std::num::NonZeroU32::new(ice.instance))
+        .ok_or("Missing Ganked target")?;
+    let id = r.focused(g).ok_or("Missing Ganked source")?;
+    let r = g.run.as_mut().unwrap();
+    let server = r.access_server();
+    let slot = r.slot.take().ok_or("Missing access")?;
+    r.leave_root(server, slot);
+    r.access_encounter = Some(id);
+    if ob::trash(g, (server, false, slot), ob::After::AccessEncounter(target))?.is_some() {
+        return resume_ganked(g, target);
+    }
+    Ok(())
+}
+
+pub(crate) fn resume_ganked(
+    g: &mut Game,
+    target: std::num::NonZeroU32,
+) -> Result<(), &'static str> {
+    let site = crate::reactions::installed_site(g, target)
+        .filter(|&s| s.1 && g.servers.get(s).is_some_and(|p| p.rezzed))
+        .ok_or("Missing forced encounter target")?;
+    let id = g
+        .run
+        .as_mut()
+        .and_then(|r| r.access_encounter.take())
+        .ok_or("Missing Ganked access")?;
     crate::encounter::from_access(g, site, id)
 }
 
@@ -702,6 +727,64 @@ mod tests {
     }
 
     #[test]
+    fn ganked_waits_for_ob_and_yakov_then_returns_to_the_shifted_access() {
+        let mut g = test_game(Side::Runner, &[], 3, 5);
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        let mut ice = unrezzed_ice("virtual_service_agent");
+        ice.rezzed = true;
+        g.servers.sites[1].ice.push(ice);
+        for (i, name) in ["ganked", "yakov_erikovich_avdakov"]
+            .into_iter()
+            .enumerate()
+        {
+            let mut p = unrezzed_ice(name);
+            p.instance += 1 + i as u32;
+            p.rezzed = true;
+            g.servers.sites[1].root.push(p);
+        }
+        g.run = Some(Run {
+            server: "rd",
+            roots: vec![0, 1],
+            ..Run::default()
+        });
+        begin_access(&mut g).unwrap();
+        choose(&mut g, 0);
+        choose(&mut g, 0);
+        let order = menu(&g);
+        assert_eq!(order.len(), 2);
+        assert_eq!(order[0].id, Some(g.identities[0]));
+        assert_eq!(order[1].site, Some(("rd", false, 0)));
+        let before = g.credits[0];
+        for (i, a) in order.into_iter().enumerate() {
+            let mut branch = g.clone();
+            branch.apply(a).unwrap();
+            assert_eq!(branch.credits[0], before + i as i16 * 2);
+            let r = branch.run.as_ref().unwrap();
+            assert!(r.encounter.is_none() && r.slot.is_none());
+            assert_eq!(r.visible_access(&branch), id("ganked").ok());
+            assert_eq!(crate::identity::run_phase(&branch), "breach");
+            assert_eq!(r.roots, [0]);
+            // Ganked costs zero. Accepting Ob still shuffles R&D.
+            choose(&mut branch, i);
+            assert_eq!(branch.identity.corp_used, (i == 0).then_some(g.serial));
+            assert_eq!(branch.credits[0], before + 2);
+            assert_eq!(branch.phase, Phase::EncounterIce);
+            for _ in 0..2 {
+                let pass = menu(&branch)
+                    .into_iter()
+                    .find(|a| a.kind == "continue")
+                    .unwrap();
+                branch.apply(pass).unwrap();
+            }
+            let r = branch.run.as_ref().unwrap();
+            assert!(r.access_encounter.is_none() && r.encounter.is_none());
+            assert_eq!((r.index, r.total, r.passed_ice), (2, 2, 0));
+            assert_eq!(r.focused(&branch), id("yakov_erikovich_avdakov").ok());
+            assert_eq!(branch.discard[0], [id("ganked").unwrap()]);
+        }
+    }
+
+    #[test]
     fn unrezzed_ganked_skips_ob_and_holds_access_through_event_horizons_choices() {
         let mut g = test_game(Side::Runner, &["cleaver"], 4, 10);
         let play = menu(&g).into_iter().find(|a| a.kind == "play").unwrap();
@@ -722,6 +805,7 @@ mod tests {
         choose(&mut g, 0);
         assert_eq!(g.phase, Phase::EncounterIce);
         assert_eq!(g.identity.corp_used, None);
+        assert_eq!(g.archives_public, [true]);
         for _ in 0..2 {
             let pass = menu(&g).into_iter().find(|a| a.kind == "continue").unwrap();
             g.apply(pass).unwrap();

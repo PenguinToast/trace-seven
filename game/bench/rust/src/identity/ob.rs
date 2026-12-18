@@ -15,6 +15,7 @@ const ID: &str = "ob_superheavy_logistics_extract_export_excel";
 pub(crate) enum After {
     Ability,
     Harvester(u8),
+    AccessEncounter(std::num::NonZeroU32),
     Turn(AfterTrash),
     Ice(crate::approach::AfterTrash),
     InterruptedRez,
@@ -43,6 +44,7 @@ impl Offer {
     pub(crate) fn run_phase(self) -> &'static str {
         match self.after {
             After::Lamplighter => "breach",
+            _ if self.resume == Phase::AccessChoice => "breach",
             _ => self.resume.name(),
         }
     }
@@ -101,6 +103,12 @@ pub(crate) fn trash(
 ) -> Result<Option<servers::Installed>, &'static str> {
     use crate::reactions::{self, Source, Window};
     let (old, yakov) = servers::roots::trash_for_ob(g, site);
+    // An accessed card that trashes itself is revealed even if unrezzed.
+    if matches!(after, After::AccessEncounter(_)) {
+        *g.archives_public
+            .last_mut()
+            .ok_or("Missing access receipt")? = true;
+    }
     let trigger = old.id;
     let ob = old.rezzed && available(g);
     let printed = reactions::triggers(trigger).trash;
@@ -246,6 +254,9 @@ pub(crate) fn resume(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
         }
         After::Hype(target) => return servers::roots::hype_advance(g, target),
         After::Lamplighter | After::TrashWindow => return crate::reactions::resume(g),
+        After::AccessEncounter(target) => {
+            return crate::run::breach_cards::resume_ganked(g, target);
+        }
         After::Harvester(stored) => {
             g.credits[0] += i16::from(stored);
             return Ok(());

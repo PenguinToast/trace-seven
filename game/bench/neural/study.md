@@ -2908,3 +2908,52 @@ E107d and 204.1 on E110e (90.7k and 89.5k policy inputs/s). Each
 replayed the same 5,184 games and 4,382,497 steps. Block timings varied
 under concurrent CPU work, so this small difference is inconclusive.
 These rates exclude neural inference, independent verification and PPO.
+
+### E111 · Reproduce the original Imitation stops
+
+The first four Reuse A Imitation control rounds on E107d contained
+1,728 games and 1,282,001 steps. Three games needed full TypeScript
+replacement before PPO, all during the first two rounds. There were
+no disputes on completed games. Recovery took 4.19 s out of 170.56 s
+of training iterations. The matched experiment keeps E107d throughout.
+
+The first published bundle, SHA-256
+`4fbceb65180b3e0ff58e64206594fbdb1b9db66c20e94a3b25350811b223ef83`,
+contains all three rejected paths. Follow the E109 procedure on their
+original choices. E111a matched the recorded states, ordered actions
+and policy inputs through all 1,460 available decisions.
+
+| Round | Deal | Prefix | What interrupted play |
+| ---: | ---: | ---: | --- |
+| 0 | 46 | 704 | Starlit Knight had 2 printed rows and 63 granted by tags. |
+| 0 | 208 | 623 | Trashing the accessed Ganked! prompted Ob before the forced encounter. |
+| 1 | 214 | 133 | World Tree trashed its host Muse during the successful-run window. |
+
+The original tapes stop mid-game. Extend each using the TypeScript
+oracle, asserting the complete prefix before comparing the new moves.
+Use `randomChoice(seed, step, actions)` after the prefix except for
+the explicit choices below. The first matched to the end at 1,146
+steps. Accepting and declining Ob in the second gave two complete
+matches of 1,039 and 845 steps. For the third, a decline and an
+install matched 175 steps each. A sampled continuation agreed through
+its terminal state at 593 steps. The extra branches test the simulator
+only. They do not enter PPO or the game count.
+
+**Coverage.** E111a passed all 944 reaction scenarios (69,031
+decisions). All 350 instrumented registrations matched and fired.
+The 19 other registrations in 15 event types still lack that direct
+check. The expanded random and cloud tapes also matched all states,
+menus and policy inputs (1,024 games with 671,394 decisions and 432
+games with 325,974 decisions respectively).
+
+**Release replay.** Add the first two Imitation control rounds to the
+E110 archive. E111b reproduced all 66,960 accepted games, 29,009,284
+policy inputs and 55,544,128 steps without a stop or mismatch. This
+compares the fixed actions, input digests, step and pass counts and
+winners. The expanded checks above also exercise internal state and
+listeners. Neither test estimates the recovery rate on unseen deals.
+
+| E111b partition | Games | Executable SHA-256 |
+| --- | ---: | --- |
+| Windows | 29,376 | `2733b91d4790decf1b54a9d47d404b2ae584d986564ca59dfbd83e0acdb46a82` |
+| Linux under WSL | 37,584 | `2bbaf0494317d89ca07edb0356fc91a91c49dedec0b0070e84b3dff652749e35` |

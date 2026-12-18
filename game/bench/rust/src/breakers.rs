@@ -1,7 +1,7 @@
 //! Native breaker interfaces during manual-priority encounters.
 use crate::catalog::{Kind, Side, card};
 use crate::deal::CardId;
-use crate::encounter::{self, Encounter, SubMask};
+use crate::encounter::{self, Encounter, SubMask, first_rows};
 use crate::game::{Action, Game, Phase};
 use serde_json::{Value, json};
 
@@ -25,7 +25,7 @@ fn current_mut(g: &mut Game) -> &mut Encounter {
 }
 
 fn live(e: &Encounter) -> SubMask {
-    ((1 << e.count) - 1) & !(e.broken | e.fired)
+    first_rows(e.count) & !(e.broken | e.fired)
 }
 
 fn dragon(g: &Game, i: usize) -> bool {
@@ -252,7 +252,7 @@ pub(crate) fn may_break(g: &Game, slot: usize) -> bool {
 }
 
 fn granted_mask(e: &Encounter) -> SubMask {
-    ((1 << e.before) - 1) | (((1 << e.after) - 1) << (e.count - e.after))
+    first_rows(e.before) | (first_rows(e.count) ^ first_rows(e.count - e.after))
 }
 
 fn printed_left(e: &Encounter, id: CardId) -> u8 {

@@ -22,9 +22,16 @@ pub(crate) mod row;
 pub(crate) mod zato;
 pub(crate) use reactions::{Reaction, Resume, take};
 
-// The live-row mask uses (1 << count) - 1, so keep one spare bit.
-pub(crate) type SubMask = u64;
-const MAX_ROWS: u8 = (SubMask::BITS - 1) as u8;
+// All public row indices in an encounter share this representation. Keep
+// both endpoints valid: Echo may have zero rows, and grants can fill a word.
+pub(crate) type SubMask = u128;
+const MAX_ROWS: u8 = SubMask::BITS as u8;
+
+pub(crate) fn first_rows(count: u8) -> SubMask {
+    SubMask::MAX
+        .checked_shr(u32::from(MAX_ROWS - count))
+        .unwrap_or(0)
+}
 
 #[derive(Clone, Debug)]
 pub struct Encounter {
@@ -457,7 +464,7 @@ pub(crate) fn suppression_changed(
         .filter(|&n| n <= MAX_ROWS)
         .ok_or("Too many restored subroutines")?;
     let printed = card(p.id).printed.rows.min(rows).min(e.count - e.before);
-    let keep = (1u64 << printed) - 1;
+    let keep = first_rows(printed);
     let e = current_mut(g);
     e.bonus += if suppressed { -bonus } else { bonus };
     for mask in [
@@ -466,7 +473,11 @@ pub(crate) fn suppression_changed(
         &mut e.settled_no_end,
         &mut e.settled_bankhar,
     ] {
-        *mask = ((*mask >> e.before) & keep) << before;
+        *mask = if printed == 0 {
+            0
+        } else {
+            ((*mask >> e.before) & keep) << before
+        };
     }
     e.hidden_before = e.before;
     e.before = before;

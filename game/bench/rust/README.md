@@ -1726,3 +1726,21 @@ install and rez. Release the original prompt slots before collecting
 the trash window. After the last receipt, restore the original rez
 frame. Its saved parent owns the rest of the agenda or operation.
 Off-run sacrifices have no run strength bonus.
+
+### E111 · Return from trash during access and successful runs
+
+When a root trashes itself to start an encounter, remove it from the
+remaining accesses first. Keep its visible identity while the shared
+trash window resolves. Ob and Yákov can resolve in either order.
+Reacquire the chosen ice by its installation number before the
+encounter. The shifted root slot belongs to a different card.
+
+World Tree can trash the card hosting it. Resolve that payment through
+the same recursive removal path as any other host. The saved search
+can finish after both cards leave play. Other successful-run listeners
+still check their sources before access.
+
+The policy simulator tracks zero through 128 subroutines per encounter.
+Masks include granted rows and preserve each row independently through
+movement. Larger counts stop for TypeScript recovery. The legacy batch
+protocol still rejects encounters exceeding its signed mask width.

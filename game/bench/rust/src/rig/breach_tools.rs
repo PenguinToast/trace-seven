@@ -241,9 +241,10 @@ impl Prompt {
                 let Some(i) = a.rig else {
                     return resume(g);
                 };
-                if g.rig.nested.child(i).is_some() || g.rig.nested.child(slot).is_some() {
-                    return Err("Unsupported World Tree simultaneous hosted trash");
-                }
+                // Snapshot both before removing the host. Its installed children
+                // are trashed by the game, possibly including the World Tree
+                // whose ability is already resolving. Remaining listeners
+                // still check their physical sources when the window resumes.
                 let source = &g.rig.pieces[slot];
                 let search = TreeSearch {
                     instance: source.instance,
@@ -806,6 +807,47 @@ mod tests {
             b.apply(menu[0]).unwrap();
             assert_eq!(b.rig.max_memory(), 5);
             assert!(b.success && b.run.is_none() && !b.rig.tree_install);
+        }
+    }
+
+    #[test]
+    fn world_tree_can_trash_its_own_host_before_the_next_success_listener() {
+        let mut g = test_game(Side::Runner, &["leech", "muse", "world_tree"], 4, 20);
+        let [muse, tree, replacement] = ["muse", "world_tree", "propeller"].map(|n| id(n).unwrap());
+        play(&mut g);
+        pick(&mut g, |a| a.kind == "play" && a.id == Some(muse));
+        pick(&mut g, |a| a.mode == Some("decline"));
+        pick(&mut g, |a| a.first_option.is_none());
+        pick(&mut g, |a| a.id == Some(tree));
+        pick(&mut g, |a| a.mode == Some("decline"));
+        pass(&mut g);
+        pass(&mut g);
+        assert_eq!(g.rig.nested.child(1), Some(2));
+        g.deal.runner.deck = vec![replacement, id("daily_casts").unwrap()];
+        g.deal.corp.deck = vec![id("hedge_fund").unwrap()];
+        run(&mut g, "rd");
+        pick(&mut g, |a| {
+            a.trigger == Some("success") && a.id == Some(tree)
+        });
+        pick(&mut g, |a| a.purpose == Some("trash") && a.id == Some(muse));
+        assert_eq!(g.discard[1], [muse, tree]);
+        assert_eq!(g.rig.pieces.len(), 1);
+        assert_eq!(g.rig.pieces[0].virus, None);
+        assert_eq!(focus_id(&g), Some(tree));
+        assert_eq!(g.rig.tool.as_ref().unwrap().slot(), None);
+        for accept in [false, true] {
+            let mut branch = g.clone();
+            let mut menu = Vec::new();
+            branch.actions(&mut menu);
+            assert_eq!(menu.len(), 2);
+            pick(&mut branch, |a| a.id == accept.then_some(replacement));
+            if accept {
+                pick(&mut branch, |a| a.mode == Some("decline"));
+                assert_eq!(branch.rig.pieces[1].id, replacement);
+                assert_eq!(branch.rig.nested.parent(1), None);
+            }
+            assert_eq!(branch.rig.pieces[0].virus, Some(1));
+            assert_eq!(branch.phase, Phase::Access);
         }
     }
 

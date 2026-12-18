@@ -593,6 +593,7 @@ mod tests {
         for (name, power, live, ends) in [
             ("diviner", 0, 1, 1),
             ("winchester", 0, 3, 1),
+            ("echo", 0, 0, 0),
             ("echo", 5, 5, 5),
             ("envelopment", 2, 3, 2),
             ("envelopment", 0, 1, 0),
@@ -613,36 +614,79 @@ mod tests {
 
     #[test]
     fn starlit_knight_tracks_settled_rows_across_the_word_boundary() {
-        let mut g = game("starlit_knight", &[]);
-        g.points[0] = 4;
-        g.tags = 61;
-        play(&mut g, "run");
-        for _ in 0..4 {
+        for tags in [61, 62, 63, 126] {
+            let mut g = game("starlit_knight", &[]);
+            g.points[0] = 4;
+            g.tags = tags;
+            let count = tags + 2;
+            let last = usize::from(count - 1);
+            play(&mut g, "run");
+            for _ in 0..4 {
+                play(&mut g, "continue");
+            }
+            assert_eq!(
+                &ice(&frame(&g, None).0)[13..15],
+                &[i16::from(count), i16::from(tags)]
+            );
+            let e = g.run.as_mut().unwrap().encounter.as_mut().unwrap();
+            // All but the last granted row are broken. Prevent its end so we
+            // can still inspect the settled effects during movement.
+            e.broken = encounter::first_rows(count - 1);
+            e.no_end = true;
+            assert_eq!(&ice(&frame(&g, None).0)[13..15], &[1, 0]);
             play(&mut g, "continue");
-        }
-        assert_eq!(&ice(&frame(&g, None).0)[13..15], &[63, 61]);
-        let e = g.run.as_mut().unwrap().encounter.as_mut().unwrap();
-        // All but the last granted row are broken. Prevent its end so we
-        // can still inspect the settled effects during movement.
-        e.broken = (1 << 62) - 1;
-        e.no_end = true;
-        assert_eq!(&ice(&frame(&g, None).0)[13..15], &[1, 0]);
-        play(&mut g, "continue");
-        play(&mut g, "continue");
-        assert_eq!(g.phase, crate::game::Phase::Movement);
-        let rows = subroutines(&g, None);
-        assert_eq!(rows.len(), 63);
-        assert_eq!(&rows[32][3..8], &[33, 1, 0, 1, 1]);
-        assert_eq!(&rows[62][3..8], &[63, 0, 1, 1, 0]);
-        assert_eq!(&ice(&frame(&g, None).0)[13..15], &[0, 0]);
-        for _ in 0..3 {
             play(&mut g, "continue");
+            assert_eq!(g.phase, crate::game::Phase::Movement);
+            let rows = subroutines(&g, None);
+            assert_eq!(rows.len(), usize::from(count));
+            assert_eq!(&rows[32][3..8], &[33, 1, 0, 1, 1]);
+            assert_eq!(&rows[last][3..8], &[i16::from(count), 0, 1, 1, 0]);
+            assert_eq!(&ice(&frame(&g, None).0)[13..15], &[0, 0]);
+            for _ in 0..3 {
+                play(&mut g, "continue");
+            }
+            assert!(g.run.as_ref().unwrap().encounter.is_none());
+            assert_eq!(
+                &ice(&frame(&g, None).0)[13..15],
+                &[i16::from(count), i16::from(tags)]
+            );
+            assert_eq!(
+                &subroutines(&g, None)[last][3..8],
+                &[i16::from(count), 0, 0, 1, 1]
+            );
+            g.servers.sites[0].ice[0].instance += 1;
+            assert_eq!(subroutines(&g, None).len(), 2);
         }
-        assert!(g.run.as_ref().unwrap().encounter.is_none());
-        assert_eq!(&ice(&frame(&g, None).0)[13..15], &[63, 61]);
-        assert_eq!(&subroutines(&g, None)[62][3..8], &[63, 0, 0, 1, 1]);
-        g.servers.sites[0].ice[0].instance += 1;
-        assert_eq!(subroutines(&g, None).len(), 2);
+    }
+
+    #[test]
+    fn last_grant_is_individually_breakable_and_overflow_is_rejected() {
+        for tags in [126, 127] {
+            let mut g = game("starlit_knight", &[]);
+            g.points[0] = 4;
+            g.tags = tags;
+            play(&mut g, "run");
+            for _ in 0..3 {
+                play(&mut g, "continue");
+            }
+            if tags == 127 {
+                let pass = menu(&g).into_iter().find(|a| a.kind == "continue").unwrap();
+                assert_eq!(g.apply(pass), Err("Unsupported number of ice subroutines"));
+                assert!(g.run.as_ref().unwrap().starlit.is_empty());
+                continue;
+            }
+            play(&mut g, "continue");
+            crate::breakers::manual(&mut g, None, 1).unwrap();
+            let choices = menu(&g);
+            assert_eq!(choices.len(), 128);
+            assert_eq!(choices[127].sub_index, Some(127));
+            assert_eq!(frame(&g, None).1[127][12], 128);
+            g.apply(choices[127]).unwrap();
+            let rows = subroutines(&g, None);
+            for (i, row) in rows.iter().enumerate() {
+                assert_eq!(&row[3..6], &[i as i16 + 1, i16::from(i == 127), 0]);
+            }
+        }
     }
 
     #[test]
