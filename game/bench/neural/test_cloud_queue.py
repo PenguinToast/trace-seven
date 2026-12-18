@@ -1,4 +1,5 @@
 """Boundary tests for transferring trusted plans and untrusted worker data."""
+import errno
 import json
 import os
 import shlex
@@ -133,6 +134,61 @@ class QueueTests(unittest.TestCase):
         with tarfile.open(last) as tar:
             for f in (first, second):
                 self.assertEqual(tar.extractfile(f.as_posix()).read(), f.read_bytes())
+
+    def test_local_reconstruction_keeps_wire_and_retries_without_reconnecting(self):
+        wire = self.root / 'wire'
+        wire.write_bytes(b'unchanged')
+        output = self.root / 'reconstructed.tar.gz'
+        with patch.object(q.shutil, 'disk_usage') as usage, patch.object(q.time, 'sleep') as sleep, \
+                patch('snapshot_delta.restore') as build:
+            usage.return_value.free = 70 << 20
+            sleep.side_effect = lambda _: setattr(usage.return_value, 'free', 300 << 20)
+            build.side_effect = [OSError(errno.ENOSPC, 'disk filled while writing'), 'verified']
+            result = q.rebuild_delta(wire, output, {}, self.job, dict(tar_size=60 << 20))
+            self.assertEqual(result, 'verified')
+            self.assertEqual((sleep.call_count, build.call_count), (2, 2))
+            self.assertEqual(wire.read_bytes(), b'unchanged')
+            self.assertFalse(q._rebuilding)
+            sleep.side_effect = None
+            usage.return_value.free = 0
+            with self.assertRaisesRegex(RuntimeError, 'local space'):
+                q.rebuild_delta(wire, output, {}, self.job, dict(tar_size=60 << 20))
+            self.assertEqual(build.call_count, 2)
+            self.assertFalse(q._rebuilding)
+
+    def test_peer_reconstruction_waits_for_the_expanded_tar_to_close(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+        started, checked, release = Event(), Event(), Event()
+        jobs = []
+
+        def build(path, output, lookup, job, stamp):
+            jobs.append(path)
+            if path == 'first':
+                started.set()
+                self.assertTrue(release.wait(5))
+            return path
+
+        def space(_):
+            if started.is_set():
+                checked.set()
+            return MagicMock(free=250 << 20)
+
+        with patch.object(q.shutil, 'disk_usage', side_effect=space), \
+                patch('snapshot_delta.restore', side_effect=build), ThreadPoolExecutor(2) as pool:
+            def launch(name):
+                return pool.submit(q.rebuild_delta, name, self.root / name, {}, self.job, dict(tar_size=80 << 20))
+            a = launch('first')
+            try:
+                self.assertTrue(started.wait(5))
+                b = launch('second')
+                self.assertTrue(checked.wait(5))
+                with q._disk:
+                    self.assertEqual(jobs, ['first'])
+            finally:
+                release.set()
+            self.assertEqual([a.result(), b.result()], ['first', 'second'])
+        self.assertFalse(q._rebuilding)
 
     def test_cold_credit_pair_reuses_only_identical_updates_within_the_snapshot(self):
         import snapshot_delta

@@ -8120,3 +8120,46 @@ matched over 6,744,152 steps and 3,444,456 policy rows. Zero unsupported
 games or mismatches in that replay. Elapsed local time was 44.23 s
 without neural inference or training. Use that time only for fixed-action replay. The active cloud trials retain their
 original simulator binary and independent verification.
+
+### E228 · Coordinate operator storage during two simultaneous backups
+
+The Rate C operator reported an OSError after receiving its
+176,613,992-byte delta. B retried the same stage and later published
+its complete control arm. The Windows volume had only 646 MB free
+when inspected. Temporary space for two expanded archives and their
+compressed replacements exceeded that. The old monitor logged the
+exception class alone. Disk exhaustion fits the evidence but the
+original errno is unavailable. A successful worker telemetry poll
+continued to report both jobs active.
+
+Freed space from generated debug builds and older incremental Rust
+compiler caches. Kept checkpoints, transcripts, pinned input bundles
+and the running dual-worker lease. The existing controllers had loaded
+their modules before this change. A separate standby follows only
+the original interrupted jobs after the old owners exit. Use the
+actual log for each attempt. The initial launch was under Pointers
+`after25.log`. The recovery controller is Rate `after28.log`.
+
+Future operators [account for local space](CLOUD.md#sending-only-new-weights)
+between download and reconstruction. The estimator covers the raw
+tar, a conservative compressed bound and space for small supervisor
+records. Keep retries local through a space error. The publication
+gate and all archive fingerprints are unchanged.
+
+Used the verified 299,423,643-byte Rate C backup as both the source
+and its own checkpoint cache to exercise the exact restore path
+offline. Its transfer was 3,558,923 bytes and it expanded to
+342,087,680 bytes. Simulated 1,093,371,904 bytes available for two
+concurrent requests without filling the physical drive. Only one
+rebuild ran at once. Both returned the original compressed digest
+and all ten markers in 26.98 s combined. The cache in this test
+already contained every weight. Do not use this as an estimate of
+savings on an advancing run.
+
+The third B receipt also completed the 6,912-game baseline. It
+took 580.73 s including startup, checks, two PPO passes and saving.
+That is 42,848 accepted games/h and 4,243 voluntary choices/s.
+Replayed the six additional rounds with the E227 release binary.
+All 2,592 matched, bringing the distinct control transcripts
+checked to 11,232 games, 8,825,868 steps and 4,541,311 policy rows.
+This combines all sixteen B rounds with the first ten from C.

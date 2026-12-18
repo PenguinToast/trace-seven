@@ -1,6 +1,7 @@
 """Move a pinned sequence of existing GPU experiments between single Linux workers."""
 import argparse
 import base64
+import errno
 import gzip
 import hashlib
 import io
@@ -9,9 +10,11 @@ import os
 from pathlib import Path
 import re
 import shlex
+import shutil
 import sys
 import tarfile
 import tempfile
+import threading
 import time
 from typing import NamedTuple
 from uuid import uuid4
@@ -172,6 +175,55 @@ with tempfile.TemporaryDirectory(dir='.') as folder:
     return (lookup, result) if result['reused'] else None
 
 
+_disk = threading.Condition()
+_rebuilding = {}
+
+
+def rebuild_delta(path, output, lookup, job, wire):
+    """Coordinate local tar reconstruction across the two operator threads.
+
+    The download is already on disk. The old verified checkpoint must
+    coexist with both the expanded tar and its compressed replacement.
+    Never spend SSH reconnect attempts on a full local volume.
+    """
+    import snapshot_delta
+    raw = wire.get('tar_size')
+    if type(raw) is not int or not 0 < raw <= snapshot_delta._TAR_LIMIT:
+        raise ValueError('Invalid checkpoint size')
+    # Allow gzip expansion on incompressible inputs. Keep a small margin
+    # for the lease ticket, budget ledger and job logs.
+    need = raw + min(snapshot_delta._LIMIT, raw + raw // 100 + 4096)
+    volume = output.parent.stat().st_dev
+    for delay in (30, 60, 120, None):
+        with _disk:
+            while True:
+                free = shutil.disk_usage(output.parent).free
+                claimed = _rebuilding.get(volume, 0)
+                available = free - (64 << 20)
+                if not claimed or available >= need + claimed:
+                    break
+                _disk.wait()
+            if available >= need:
+                _rebuilding[volume] = claimed + need
+        if available >= need:
+            try:
+                return snapshot_delta.restore(path, output, lookup, job, wire)
+            except OSError as exc:
+                if exc.errno != errno.ENOSPC and getattr(exc, 'winerror', None) not in (39, 112):
+                    raise
+            finally:
+                with _disk:
+                    _rebuilding[volume] -= need
+                    if not _rebuilding[volume]:
+                        del _rebuilding[volume]
+                    _disk.notify_all()
+        print('local checkpoint space pressure', job['name'], 'free before attempt', free, 'scratch estimate', need,
+              'retry seconds', delay, flush=True)
+        if delay is None:
+            raise RuntimeError('Insufficient local space for checkpoint reconstruction')
+        time.sleep(delay)
+
+
 def snapshot_job(connect_worker, ssh, prefix, directory, folder, i, job, archive, previous, *,
                  attached=False, budget=None, busy_flag=None):
     args, name = job['args'], job['name']
@@ -235,10 +287,9 @@ def snapshot_job(connect_worker, ssh, prefix, directory, folder, i, job, archive
         receive(files, 'snapshot.tar.gz', path, 4 * 1024**3, resume_from=(client, directory), budget=budget)
         expected = stamp['sha256']
         if delta:
-            import snapshot_delta
             lookup, wire = delta
             restored_path = Path(tmp) / (uuid4().hex + '.tar.gz')
-            expected = snapshot_delta.restore(path, restored_path, lookup, job, wire)
+            expected = rebuild_delta(path, restored_path, lookup, job, wire)
             path = restored_path
             print('checkpoint reuse', name, wire['reused'], 'files', wire['size'], 'transferred bytes',
                   path.stat().st_size, 'reconstructed bytes', wire['tar_sha256'], flush=True)

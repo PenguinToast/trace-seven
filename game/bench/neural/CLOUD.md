@@ -250,6 +250,23 @@ reconstructed archive alongside the previous snapshot. Extra hashing
 and recompression can cost more than a full transfer on a fast link.
 Leave the option unset for an ordinary full download.
 
+After a delta arrives, two threads in one operator process account
+for temporary space on the destination volume. Each estimates the
+expanded tar plus the gzip output, allowing 1% plus 4 KiB for gzip
+overhead up to the output cap. Leave another 64 MiB for small
+operator records. If only one reconstruction fits, the second waits
+for it to finish. This coordinates local builds within a process.
+It cannot reserve filesystem blocks against other applications or
+protect full downloads and prior wire transfers.
+
+If there is too little room even without the peer, or the disk fills
+during a rebuild, the operator logs local space pressure. It retries
+from the same downloaded file after 30, 60 and 120 seconds. Persistent
+failure keeps the last published generation and uses the interrupted
+handoff. Check the local volume and remove expendable build caches
+before following an interrupted job. Never delete a recovery archive
+in order to rebuild its replacement.
+
 A local test on the two-round CPU Credit comparison sent 55,094,150
 bytes for a 110,177,056-byte first snapshot. Two matching checkpoints
 were referenced. The full raw tar SHA-256 matched after independent
