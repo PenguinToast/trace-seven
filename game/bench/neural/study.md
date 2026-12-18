@@ -7789,3 +7789,32 @@ bundle reconstructed the complete 180,602,598-byte input from E181.
 The supervised queue waits for E217 after the original nine job
 groups finish and their terminal archives are checked. Neither new
 plan can acquire a second rental.
+
+### E220 · Settle hardware uses at the end of an ability
+
+The Rust verifier previously stopped on seven complete legal
+TypeScript traces when The Back was active. The hardware receipt
+now uses the shared per-turn rule from credit and breaker effects.
+Carnivore pays both cards first. Award power before any nested
+grip-trash recovery. Buffer Drive records the use on selection,
+including its paid ability. Declining the optional recovery is
+not a use. Flip Switch resumes after remove-tag triggers or
+settles before ending the run. A standalone breach never consumes
+the first in-run use.
+
+All seven cases completed with identical ordered menus and compact
+9 tensors on 3,048 decisions. The debug listener audit agreed at
+all 3,055 states, including the combined Carnivore and Buffer Drive
+case and the interrupted tag removal. Evidence is in the local
+`.neural/parity217/results.json` and its seven full action tapes.
+
+| Independent control seed | Games | Decisions | States | Disputes |
+| --- | ---: | ---: | ---: | ---: |
+| timing-e217-standard | 128 | 90,525 | 90,653 | 0 |
+| timing-e217-varied | 128 | 85,526 | 85,654 | 0 |
+
+Before and after reports matched byte for byte on both controls.
+Run the four new regressions with the Rust library tests. No change
+to any executable in a locked plan. Simultaneous unsupported charge
+windows still stop for independent recovery. This check does not
+establish parity for every card combination.

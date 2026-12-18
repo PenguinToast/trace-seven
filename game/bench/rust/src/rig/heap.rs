@@ -1,16 +1,5 @@
 //! Grip trash payments and Buffer Drive's two independent abilities.
-use super::{Action, Game, Phase, RUNNER, Side, card};
-
-// On a run the first hardware use is recorded even before The Back enters play.
-pub(super) fn use_hardware(g: &mut Game) -> Result<(), &'static str> {
-    if g.run.as_ref().is_some_and(|r| !r.ended)
-        && g.rig.hardware_in_run.replace(g.serial) != Some(g.serial)
-        && g.rig.active_count(g.serial, "the_back") > 0
-    {
-        return Err("Unsupported simultaneous heap hardware and The Back");
-    }
-    Ok(())
-}
+use super::{Action, Game, Phase, RUNNER, Side, card, credits};
 
 /// The initial trash event consumes the limit even if no copy is installed.
 pub(crate) fn first_trash(g: &mut Game) -> Option<usize> {
@@ -24,7 +13,6 @@ pub(crate) fn first_trash(g: &mut Game) -> Option<usize> {
 }
 
 pub(crate) fn start_payment(g: &mut Game, slot: usize) -> Result<(), &'static str> {
-    use_hardware(g)?;
     g.rig.pieces[slot].used = Some(g.serial);
     g.rig.carnivore = Some((slot, None));
     g.phase = Phase::AccessChoice;
@@ -66,6 +54,9 @@ pub(crate) fn payment(g: &mut Game, a: Action) -> Result<(), &'static str> {
     g.deal.runner.hand.remove(i.min(j));
     g.discard[RUNNER].extend(paid);
     g.rig.carnivore = None;
+    // Access queues the hardware receipt until the grip cost is paid.
+    // Settle it before any reaction to the simultaneous trash.
+    credits::hardware_used(g)?;
     if crate::encounter::reactions::grip_trash(g, start, crate::encounter::Resume::Carnivore(slot))?
     {
         return Ok(());
@@ -74,7 +65,6 @@ pub(crate) fn payment(g: &mut Game, a: Action) -> Result<(), &'static str> {
 }
 
 pub(super) fn activate(g: &mut Game, slot: usize) -> Result<(), &'static str> {
-    use_hardware(g)?;
     let id = super::remove_source(g, slot);
     g.servers.removed.push(id);
     g.rig.buffer = Some((id, g.phase));
@@ -113,15 +103,15 @@ pub(crate) fn recover(g: &mut Game, start: Option<usize>, a: Action) -> Result<(
         return Err("Invalid Buffer Drive selection");
     }
     if let Some(i) = a.heap {
-        if start.is_some() {
-            use_hardware(g)?;
-        }
         let id = super::remove_heap(g, i);
         if start.is_some() {
             g.deal.runner.deck.push(id);
         } else {
             g.deal.runner.deck.insert(0, id);
         }
+        // Both uses of Buffer Drive finish on the selection. Declining
+        // the optional bottom-of-stack effect spends no hardware use.
+        credits::hardware_used(g)?;
     }
     if let Some((_, resume)) = g.rig.buffer.take() {
         g.phase = resume;
@@ -151,6 +141,89 @@ mod tests {
         let mut g = test_game(Side::Runner, hand, 4, 10);
         play(&mut g, |a| a.kind == "play" && a.hand == Some(0));
         g
+    }
+
+    fn with_back(hand: &[&str]) -> Game {
+        let mut g = installed(hand);
+        crate::rig::place(&mut g, id("the_back").unwrap(), 0, None).unwrap();
+        g.deal.corp.deck = vec![id("hedge_fund").unwrap()];
+        for _ in 0..2 {
+            play(&mut g, |a| a.kind == "continue");
+        }
+        g
+    }
+
+    #[test]
+    fn hardware_use_settles_between_carnivore_payment_and_buffer_offer() {
+        let mut g = with_back(&["carnivore", "sure_gamble", "buzzsaw"]);
+        crate::rig::place(&mut g, id("buffer_drive").unwrap(), 0, None).unwrap();
+        play(&mut g, |a| a.kind == "run" && a.server == Some("rd"));
+        for _ in 0..7 {
+            play(&mut g, |a| a.kind == "continue");
+        }
+        play(&mut g, |a| a.access_rig == Some(0));
+        play(&mut g, |a| a.hand == Some(1));
+        assert_eq!(g.rig.hardware_in_run, None);
+        assert_eq!(g.rig.pieces[1].power, None);
+        play(&mut g, |a| a.hand == Some(0));
+        assert_eq!(g.phase, Phase::Damage);
+        assert!(g.discard[0].is_empty());
+        assert_eq!(g.rig.pieces[1].power, Some(1));
+        play(&mut g, |a| a.heap == Some(0));
+        assert_eq!(g.discard[0], [id("hedge_fund").unwrap()]);
+        assert_eq!(g.rig.pieces[1].power, Some(1));
+    }
+
+    #[test]
+    fn carnivore_during_a_standalone_breach_does_not_consume_the_first_use() {
+        let mut g = with_back(&["carnivore", "sure_gamble", "buzzsaw"]);
+        crate::run::standalone_rd(&mut g).unwrap();
+        play(&mut g, |a| a.access_rig == Some(0));
+        play(&mut g, |a| a.hand == Some(1));
+        play(&mut g, |a| a.hand == Some(0));
+        assert_eq!(g.discard[0], [id("hedge_fund").unwrap()]);
+        assert_eq!(g.rig.hardware_in_run, None);
+        assert_eq!(g.rig.pieces[1].power, None);
+    }
+
+    #[test]
+    fn only_a_completed_buffer_recovery_during_a_run_uses_hardware() {
+        let mut g = with_back(&["buffer_drive", "sure_gamble"]);
+        play(&mut g, |a| a.kind == "run" && a.server == Some("rd"));
+        assert!(reactions::take(&mut g, 1, false, Side::Runner, Resume::RunStart).unwrap());
+        let mut accepted = g.clone();
+        play(&mut accepted, |a| a.heap == Some(0));
+        assert_eq!(accepted.rig.pieces[1].power, Some(1));
+        play(&mut g, |a| a.mode == Some("decline"));
+        assert_eq!(g.rig.hardware_in_run, None);
+        let phase = g.phase;
+        play(&mut g, |a| a.kind == "ability" && a.rig == Some(0));
+        assert_eq!(g.rig.pieces[0].id, id("the_back").unwrap());
+        assert_eq!(g.rig.pieces[0].power, None);
+        play(&mut g, |a| a.heap == Some(0));
+        assert_eq!(g.rig.pieces[0].power, Some(1));
+        assert_eq!(g.phase, phase);
+    }
+
+    #[test]
+    fn flip_switch_counts_after_tag_reactions_or_just_before_run_end() {
+        let mut g = with_back(&["flip_switch"]);
+        crate::rig::place(&mut g, id("amanuensis").unwrap(), 0, None).unwrap();
+        g.rig.pieces[2].power = Some(1);
+        g.tags = 1;
+        play(&mut g, |a| a.kind == "run" && a.server == Some("rd"));
+        let mut jack = g.clone();
+        play(&mut jack, |a| a.ability_mode == Some("jack-out"));
+        assert!(jack.run.is_none());
+        assert_eq!(jack.rig.pieces[0].power, Some(1));
+
+        let phase = g.phase;
+        play(&mut g, |a| a.ability_mode == Some("remove-tag"));
+        assert_eq!(g.tags, 0);
+        assert_eq!(g.rig.pieces[0].power, None);
+        play(&mut g, |a| a.answer == Some(false));
+        assert_eq!(g.rig.pieces[0].power, Some(1));
+        assert_eq!(g.phase, phase);
     }
 
     #[test]

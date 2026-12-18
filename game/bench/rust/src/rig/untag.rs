@@ -6,6 +6,7 @@ use crate::reactions::{self, RemoveTag, Source, Window, triggers};
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Resume {
     Window(Phase),
+    Hardware(Phase),
     Trigger,
     Event,
     Bahia,
@@ -16,6 +17,10 @@ impl Resume {
     pub(crate) fn finish(self, g: &mut Game) -> Result<(), &'static str> {
         match self {
             Self::Window(window) => g.phase = window,
+            Self::Hardware(window) => {
+                g.phase = window;
+                return credits::hardware_used(g);
+            }
             Self::Trigger => {
                 g.phase = Phase::Trigger;
                 return resume_triggers(g);
@@ -95,7 +100,7 @@ fn fire(g: &mut Game, a: Action) -> Result<(), &'static str> {
 impl Removal {
     pub(super) fn phase(&self) -> &'static str {
         match self.resume {
-            Resume::Window(window) => window.name(),
+            Resume::Window(window) | Resume::Hardware(window) => window.name(),
             Resume::Valentina(phase) => phase,
             Resume::Bahia => "success",
             _ => "response",

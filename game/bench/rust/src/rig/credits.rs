@@ -240,15 +240,17 @@ pub(crate) fn resolve_outside(g: &mut Game, a: super::Action) -> Result<(), &'st
     crate::reactions::resume(g)
 }
 
+// Airblade can prevent damage outside a run, and a standalone breach
+// shares Run's access queue. Neither consumes this turn's first use.
+fn first_hardware_use(g: &mut Game) -> bool {
+    g.run.as_ref().is_some_and(|r| !r.ended && !r.standalone)
+        && g.rig.hardware_in_run.replace(g.serial) != Some(g.serial)
+}
+
 /// A hardware use counts even if The Back is currently blank. Its
 /// activation may already have trashed its source and moved the listener.
 pub(crate) fn hardware_used(g: &mut Game) -> Result<(), &'static str> {
-    // Airblade can also prevent damage outside a run. That does not
-    // consume the first hardware use during a run this turn.
-    if !g.run.as_ref().is_some_and(|r| !r.ended) {
-        return Ok(());
-    }
-    if g.rig.hardware_in_run.replace(g.serial) != Some(g.serial) {
+    if first_hardware_use(g) {
         let slot = {
             let mut listeners = g
                 .rig
@@ -272,10 +274,7 @@ pub(crate) fn hardware_used(g: &mut Game) -> Result<(), &'static str> {
 // event. The player may select any of them before the payment resumes.
 fn rewards(g: &mut Game, companion: bool, hardware: bool, empties: Vec<usize>) -> Vec<usize> {
     let mut pending = Vec::new();
-    if hardware
-        && g.run.as_ref().is_some_and(|r| !r.ended)
-        && g.rig.hardware_in_run.replace(g.serial) != Some(g.serial)
-    {
+    if hardware && first_hardware_use(g) {
         for (i, p) in g.rig.pieces.iter().enumerate() {
             if card(p.id).id == "the_back" && !super::muted(g, i) {
                 pending.push(i);

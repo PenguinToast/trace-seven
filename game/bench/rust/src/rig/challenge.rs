@@ -244,13 +244,14 @@ pub(super) fn pay(g: &mut Game, slot: usize, a: Action) -> Result<(), &'static s
         prompt(g, Choice::Baklan(slot));
         return Ok(());
     }
-    heap::use_hardware(g)?;
     trash_source(g, slot);
     if a.ability_mode == Some("remove-tag") {
         g.tags -= 1;
-        return untag::resolve(g, untag::Resume::Window(g.phase));
+        return untag::resolve(g, untag::Resume::Hardware(g.phase));
     } else {
         g.run.as_mut().unwrap().withdrawal = true;
+        // The paid ability completes before the run-end window opens.
+        credits::hardware_used(g)?;
         crate::run::finish(g);
     }
     Ok(())
