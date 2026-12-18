@@ -4084,3 +4084,74 @@ less KL. Remembered root substitutions did nothing on these traces.
 Test linking basic access actions to an existing visible card first.
 The new actor must compute the link using only seat-visible information
 and carry the chosen action into memory as usual.
+
+### E136 · Does the critic need its own context projection?
+
+Context A and B ran together on two RTX 4090s. Each started from
+the same 245,760-game full Scratch parent. Train 4,096 games with
+the shared projection, then repeat from the parent with an independent
+copy for the value head. Keep both passes, critic share 1, league
+opponents and their checkpoints, curriculum, deal schedule and
+optimizer state fixed within each pair. The first rollouts matched
+within seeds. A and B had different first rollouts, disjoint schedules
+and fresh development grids of 144 openings covering 12 by 12 families.
+No training or evaluation games reached the step cap.
+
+Counts are wins per 144 games except Transfer, which combines Medium,
+Guarded and frozen Past over the same openings (432 games). The final
+column compares separate minus shared in percentage points. Intervals
+pair the same openings within each seed. They do not capture training
+seed uncertainty or correct for searching across opponents.
+
+| Seed | Seat | Rival | Parent | Shared | Separate | Difference, paired 95% |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| 97 | Corp | Medium | 94 | 99 | 98 | -0.7 [-9.7, +8.3] |
+| 97 | Corp | Guarded | 103 | 94 | 94 | 0.0 [-8.9, +8.9] |
+| 97 | Corp | Past | 94 | 96 | 92 | -2.8 [-12.6, +7.1] |
+| 97 | Corp | Transfer | 291 | 289 | 284 | -1.2 [-6.3, +4.0] |
+| 97 | Corp | Hard | 63 | 67 | 77 | +6.9 [-2.2, +16.1] |
+| 97 | Runner | Medium | 78 | 74 | 66 | -5.6 [-15.0, +3.9] |
+| 97 | Runner | Guarded | 87 | 94 | 94 | 0.0 [-7.7, +7.7] |
+| 97 | Runner | Past | 97 | 104 | 92 | -8.3 [-17.1, +0.4] |
+| 97 | Runner | Transfer | 262 | 272 | 252 | -4.6 [-9.8, +0.5] |
+| 97 | Runner | Hard | 50 | 44 | 43 | -0.7 [-10.3, +8.9] |
+| 101 | Corp | Medium | 97 | 92 | 94 | +1.4 [-7.5, +10.2] |
+| 101 | Corp | Guarded | 100 | 103 | 103 | 0.0 [-8.6, +8.6] |
+| 101 | Corp | Past | 95 | 97 | 97 | 0.0 [-7.5, +7.5] |
+| 101 | Corp | Transfer | 292 | 292 | 294 | +0.5 [-4.0, +5.0] |
+| 101 | Corp | Hard | 67 | 61 | 55 | -4.2 [-13.4, +5.1] |
+| 101 | Runner | Medium | 80 | 69 | 73 | +2.8 [-7.6, +13.2] |
+| 101 | Runner | Guarded | 88 | 89 | 81 | -5.6 [-13.5, +2.4] |
+| 101 | Runner | Past | 92 | 90 | 104 | +9.7 [+0.8, +18.6] |
+| 101 | Runner | Transfer | 260 | 248 | 258 | +2.3 [-3.0, +7.6] |
+| 101 | Runner | Hard | 54 | 59 | 47 | -8.3 [-17.7, +1.0] |
+
+Keep the shared projection. The Corp gain against Hard reversed, the
+Runner lost ground there twice, and both seats changed direction on
+transfer. The isolated Runner gain against Past reversed across seeds
+as well. Across the two seeds, shared won 128/288 Corp and 103/288
+Runner against Hard. Separate won 132 and 90. For context, Hard playing
+its own mirror won 177 Corp and 111 Runner on these deals.
+
+| Seed | Projection | Training seconds | Games/h | Choices/s | Transfer change per training hour, Corp / Runner (pp) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 97 | Shared | 291.76 | 50,540 | 1,926 | -5.7 / +28.6 |
+| 97 | Separate | 297.67 | 49,536 | 1,892 | -19.6 / -28.0 |
+| 101 | Shared | 296.34 | 49,760 | 1,927 | 0.0 / -33.7 |
+| 101 | Separate | 295.46 | 49,907 | 1,931 | +5.6 / -5.6 |
+
+These rates include trainer startup and saves, excluding evaluation.
+They use full TypeScript curriculum games. Measure the independently
+audited native speed target separately. Per-hour changes normalize
+short experiments and should not be extrapolated. The controller recorded 509
+overlapping job samples with zero sampling errors. GPU activity averaged
+32.6% and 32.5% across that overlap including evaluation. Neither GPU
+was saturated.
+
+Recompute with `python -B bench/neural/context_replicates.py ATTEMPT
+--controller CONTROLLER_LOG` using the E118 plan directory containing
+attempt `f92899d206e446388d533c1ecaf2c696` and the E116 operator's
+`after7.log`. The worker checked the model and optimizer. The local
+reader verifies all six archived receipts, checkpoint hashes, schedule,
+settings, rollout digests and controls, then scores the underlying
+games without loading remote weights. Confirmation stays sealed.

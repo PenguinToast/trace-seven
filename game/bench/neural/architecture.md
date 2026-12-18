@@ -119,6 +119,12 @@ compare the resulting directories with `fork_curve.py --lane scratch`.
 Local preflight verified the parent, opponent sequence, all four
 schedules and the expected model configuration before evaluation.
 
+[E136](study.md#e136--does-the-critic-need-its-own-context-projection)
+completed both seeds. Keep the shared projection. The split changed
+Corp wins against Hard by +10 and -6 per 144 and Runner wins by -1
+and -12. The transfer differences also reversed between seeds.
+Defer combining this change with a reduced critic gradient.
+
 ## Replicating direct action attention
 
 Heads B and C test the two relevant arms of
