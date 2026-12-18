@@ -1225,5 +1225,13 @@
       "In Settings → Audio, choose Night Transit, Daybreak or the original Trace Seven theme. Cycle all plays them in turn. Each track changes rhythm during a run.",
       "In matches, new sounds make it easier to tell when you gain or spend credits, access a card or take damage."
     ]
+  },
+  {
+    "id": "low-orbit",
+    "title": "Low Orbit",
+    "changes": [
+      "In Settings → Audio, try Low Orbit, a new piece in 6/8. Piano now leads Daybreak, and Night Transit and Trace Seven have new beats.",
+      "In matches, hear cards slide and click into place. The chimes for successful runs and for scoring or stealing agendas now follow the music."
+    ]
   }
 ]

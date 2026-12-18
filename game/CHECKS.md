@@ -1,5 +1,15 @@
 # Trace Seven · Beta test results
 
+## Low Orbit and adaptive match audio · December 18, 2026
+
+Compared the three revised pieces with the previous build and Low Orbit with its first draft. Rendered the score and effects in stereo at 48 kHz. Listened to mono excerpts with and without a 350 Hz–5.5 kHz bandpass. Compared the four encounter arrangements, the same agenda chime over four chords and the lead into both endings. At desktop defaults the full home pieces measured −30.8, −31.5, −31.2 and −30.5 LUFS in playlist order. With both sliders at maximum, a scripted run through victory peaked at or below −2.9 dBTP on every track. Story music stayed 9.4 dB quieter across a half-second gap in speech and recovered afterward.
+
+Chromium and WebKit played all 1,920 eighths of the 10-minute, 26-second cycle, the return to the theme and two manual changes at 24, 44.1 and 48 kHz. Repeated the cycle with the rezzed ice arrangement active. A 24 kHz render caught a spike at a hi-hat attack. Starting each voice at zero gain removed it. The final renders had no clipping or silent 100 ms interval after startup.
+
+Settings and a two-player match each passed all 68 [responsive configurations](#responsive-ui-checks) in muted Chromium and WebKit. Checked What’s new, guest and signed-in settings, all five choices, keyboard and touch, volume at zero, mute, reload, rotation, safe areas, short landscape phones and every iPhone Duo layout. At 320×568 checked all 12 translations, recovery from an invalid choice and rotation of the opening track. At 669×867 the last choice initially crossed the fold. After adjusting the picker, all five were reachable at three scroll positions in the upper pane.
+
+Switched from Night Transit to Daybreak to Low Orbit at rezzed ice. Checked the boosted crack against the animation, an immediate break with Reduce motion, Skip at Relaxed, Quick with Music off and a Story defeat. With Effects off, the music still resolved to major for the winner and minor for the loser. Selected native options directly where the OS owned the menu. Physical devices, OS menus and speaker or Bluetooth latency remain untested. The build, release history, language checks and all 3,258 tests passed. The restarted server served the rebuilt JavaScript and CSS.
+
 ## Daybreak and Night Transit arrangements · December 18, 2026
 
 Compared the revised pieces with the previous home, Story and match arrangements. Listened to the openings in mono with frequencies below 320 Hz and above 5.5 kHz reduced. At desktop defaults, the full home pieces measured −31.3 LUFS for Daybreak and −31.6 LUFS for Night Transit. Each changed by 0.3 LU. The original theme and its match excerpt matched the earlier renders to within 0.00000012 of full scale.

@@ -8,7 +8,8 @@ import { alertLimiter, incomingChat, type MultiplayerAlert } from './audio/alert
 import { createEffects, type BreakSound, type Cue } from './audio/effects.ts'
 import type { MatchSound } from './audio/match.ts'
 import { createMix } from './audio/mix.ts'
-import { createScore, nextTrack, type Scene, type Soundtrack } from './audio/score.ts'
+import { nextTrack, soundtrackChoice, type Soundtrack } from './audio/music.ts'
+import { createScore, type Scene } from './audio/score.ts'
 import { tableSounds } from './audio/table.ts'
 import { touchDevice } from './device.ts'
 import { local, useStored } from './storage.ts'
@@ -46,7 +47,7 @@ function createEngine(ctx: AudioContext) {
     local.set('lastOpening', opening)
     return opening
   })
-  const fx = createEffects(ctx, mix.effects, rest)
+  const fx = createEffects(ctx, mix.effects, rest, score.harmony)
   let timer: number | undefined, silence: number | undefined
   let sleeping = false
   let waking: Promise<void> | undefined
@@ -70,12 +71,12 @@ function createEngine(ctx: AudioContext) {
       void ctx.suspend().catch(() => { sleeping = false })
     }, 250)
   }
-  function play(sound: Cue | MatchSound | BreakSound, count?: number, delay?: number) {
+  function play(sound: Cue | MatchSound | BreakSound, count?: number, delay?: number, decisive = false) {
     if (!unlocked()) return
     void wake()?.catch(() => {})
     // The Web Audio clock stands still until resume, so a whole group of
     // cues can be scheduled together and cancelled immediately if skipped.
-    return fx.play(sound, count, delay)
+    return fx.play(sound, count, delay, decisive)
   }
   function stopEffects(keepAlerts = false) {
     pendingBreak = undefined
@@ -195,8 +196,9 @@ export function duckForSpeech(active: boolean) {
   engine?.mix.speaking(active)
 }
 
-function tableScene(view?: View): Scene {
-  if (view?.winner) return 'result'
+function tableScene(view?: View, brief?: Snapshot['brief']): Scene {
+  const seat = brief?.winner ? brief : view
+  if (seat?.winner) return seat.winner === seat.side ? 'win' : 'loss'
   const run = view?.run
   if (!run || run.traversal === null || run.phase === 'run-end') return 'table'
   // A forced encounter can point at ice on another server. Use only
@@ -209,11 +211,7 @@ function tableScene(view?: View): Scene {
 function arrangement(page: string, snap?: Snapshot): Scene {
   if (page === 'camp') return 'story'
   if (page !== 'table') return 'home'
-  return snap?.brief.winner ? 'result' : tableScene(snap?.view)
-}
-
-function soundtrackChoice(value: unknown): Soundtrack {
-  return value === 'theme' || value === 'transit' || value === 'daybreak' ? value : 'cycle'
+  return tableScene(snap?.view, snap?.brief)
 }
 
 export function useAudioSettings(page: string, snap?: Snapshot) {
@@ -335,7 +333,9 @@ export function useTableAudio(snap: Snapshot, review?: Review, cinematicResults 
         if (!document.hidden && engine?.unlocked()) pendingBreak = { view, count: sound.count }
         continue
       }
-      cue(sound.cue, sound.count, sound.delay)
+      // This move can arrive before the score's next tick. Tune it to
+      // the reveal even if the last bar is still ringing out.
+      if (!document.hidden) engine?.play(sound.cue, sound.count, sound.delay, !!view.winner)
     }
   }, [snap, reviewing, playback, view, cinematicResults])
 }

@@ -45,6 +45,7 @@ export function AudioSettings({ audio }: { audio: ReturnType<typeof useAudioSett
           <option value="theme">Trace Seven</option>
           <option value="transit">{t('Night Transit')}</option>
           <option value="daybreak">{t('Daybreak')}</option>
+          <option value="orbit">{t('Low Orbit')}</option>
         </Select>
       </label>
       <Volume name={t('Music')} level={audio.music} set={audio.setMusic} />
