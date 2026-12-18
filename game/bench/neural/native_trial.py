@@ -23,12 +23,15 @@ MARGIN = .05
 
 def trial_lanes(args):
     lane = (args.study or args.adapt or args.reuse
-            or getattr(args, 'catalogue', None) or getattr(args, 'rate', None))
+            or getattr(args, 'catalogue', None) or getattr(args, 'rate', None)
+            or getattr(args, 'uncertainty_gae', None))
     return (lane,) if lane else tuple(RATES)
 
 
 def learning_arms(args):
     """Training treatments in comparison order, excluding equivalent scheduling mirrors."""
+    if getattr(args, 'uncertainty_gae', None):
+        return {'control': {}, 'uncertainty': {'uncertainty_gae': True}}
     if getattr(args, 'rate', None):
         return {'control': {'lr': 3e-6}, 'higher': {'lr': 1e-5}}
     if getattr(args, 'catalogue', None):
@@ -131,14 +134,18 @@ def records(folder):
     return [json.loads(line) for line in folder.with_suffix('.log').read_bytes().splitlines()]
 
 
-def signature(rows):
-    return [(r['rollout_sha256'], r['behavior_sha256'], r['teacher_free'], r['decisions'])
+def signature(rows, *, standard_credit=False):
+    behavior = 'baseline_behavior_sha256' if standard_credit else 'behavior_sha256'
+    return [(r['rollout_sha256'], r[behavior], r['teacher_free'], r['decisions'])
             for r in rows if 'iteration' in r]
 
 
-def check_prefix(left, right, n, *, identical_updates):
+def check_prefix(left, right, n, *, identical_updates, standard_credit=False):
     """Learning forks share only round zero's data. Scheduling changes must also reproduce all updates."""
-    a, b = (signature(records(f))[:n] for f in (left, right))
+    if standard_credit and identical_updates:
+        raise ValueError('Update parity requires actual actor credit')
+    a = signature(records(left), standard_credit=standard_credit)[:n]
+    b = signature(records(right))[:n]
     if len(a) != n or a != b:
         raise ValueError('Rollout or PPO input mismatch')
     for i in range(n):
@@ -252,6 +259,8 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
         meta = state['metadata']
         if (digest(initial) != anchor or saved['checkpoint_sha256'] != anchor or saved['workload_sha256'] != schedule
                 or meta['teacher_free'] is not (lane == 'scratch') or meta['games'] != stats[name]['games']
+                or saved.get('uncertainty_gae') is not treatment.get('uncertainty_gae')
+                or meta.get('uncertainty_gae') is not treatment.get('uncertainty_gae')
                 or saved.get('catalogue_embedding') is not treatment.get('catalogue_embedding')
                 or meta.get('catalogue_embedding') is not treatment.get('catalogue_embedding')
                 or bool(model.config.get('action_attention')) != ('action_attention_lr' in treatment)
@@ -278,7 +287,8 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
         else:
             if settings != dict(reference, **treatment):
                 raise ValueError('Unrelated learning or sampling settings changed')
-            check_prefix(folder, root / 'control', 1, identical_updates=False)
+            check_prefix(folder, root / 'control', 1, identical_updates=False,
+                         standard_credit=bool(treatment.get('uncertainty_gae')))
         if mirrors:
             mirror = root / (name + '-persistent')
             other = json.loads((mirror / 'args.json').read_bytes())
@@ -340,7 +350,7 @@ def run(args):
     history = args.run_history or args.corp_text
     arm = 'v7-pass' if args.corp_text else 'v6-pass' if history else 'v5-pass'
     base = schema(2, args.runtime)
-    if args.adapt or getattr(args, 'rate', None):
+    if args.adapt or getattr(args, 'rate', None) or getattr(args, 'uncertainty_gae', None):
         load(args.past, base, 'cpu')  # Reject compact or incompatible controls before training.
     command = [*sim_command(args.runtime)[:-1], SCRIPT.with_name('policy_probe.ts'), '--seed', args.seed,
                '--rounds', str(args.iterations), '--shards', '1', '--shard', '0']
@@ -505,6 +515,8 @@ def arguments(argv=None):
     p.add_argument('--persistent-audit', action='store_true', default=argparse.SUPPRESS,
                    help='Reuse audit workers between rounds. With --catalogue, also keep fresh controls')
     comparison = p.add_mutually_exclusive_group()
+    comparison.add_argument('--uncertainty-gae', choices=tuple(RATES), default=argparse.SUPPRESS,
+                            help='Compare ordinary and policy-uncertainty actor clocks on one lane')
     comparison.add_argument('--rate', choices=('scratch',), default=argparse.SUPPRESS,
                             help='Compare Scratch PPO rates 3e-6 and 1e-5 with full and direct manual controls')
     comparison.add_argument('--catalogue', choices=tuple(RATES), default=argparse.SUPPRESS,

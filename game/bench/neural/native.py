@@ -22,7 +22,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arena import play
 from native_audit import POLICY_LIMIT, audit_games, replace_games, retire_disputes
 from inference import RolloutGraphs
-from learning import DEFAULT_MECHANICS_WEIGHT, Sequence, check_mechanics_weight, credit, epoch, pump_advantage
+from learning import (DEFAULT_MECHANICS_WEIGHT, Sequence, check_mechanics_weight, credit, epoch,
+                      pump_advantage, uncertainty_summary)
 from model import CORP_PROFILE, HISTORY_PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, PROFILE, Policy, schema, save, load
 
 
@@ -379,6 +380,9 @@ def _train(args, audit_session):
     opt = native_optimizer(model, args.lr, attention_rate)
     if attention_rate is not None:
         treatment['action_attention_lr'] = attention_rate
+    uncertainty = getattr(args, 'uncertainty_gae', False)
+    if uncertainty:
+        treatment['uncertainty_gae'] = True
     queued = getattr(args, 'queued_ppo', False)
     if queued:
         treatment['queued_ppo'] = True
@@ -444,7 +448,7 @@ def _train(args, audit_session):
             # the primary provisional rollout may use independent Rust shards.
             primary = dict(settings, workers=2, groups=2) if split else settings
             results, trajectories = play(primary, jobs, {'net': model}, sample=True, record=True,
-                                         simulator=sim, graphs=graphs, packed_rollout=packed_rollout,
+                                         simulator=sim, graphs=graphs, packed_rollout=packed_rollout, record_menu=uncertainty,
                                          pinned_readback=pinned_readback, pipeline=pipeline)
             choices = file.with_suffix('.choices.json')
             choices.write_text(json.dumps(sim.trace), encoding='utf8')
@@ -466,7 +470,8 @@ def _train(args, audit_session):
                     retry = Manual(subset, args.exe, True, retry=ids, audit=stream, defer_hashes=defer_hashes)
                     recovered, fresh = play(dict(settings, parallel=width), [jobs[j] for j in ids],
                                             {'net': model}, sample=True, record=True, simulator=retry, graphs=graphs,
-                                            packed_rollout=packed_rollout, pinned_readback=pinned_readback)
+                                            packed_rollout=packed_rollout, pinned_readback=pinned_readback,
+                                            record_menu=uncertainty)
                     return recovered, fresh, retry
 
                 pending = retired if getattr(args, 'joint_recovery', False) else []
@@ -529,9 +534,12 @@ def _train(args, audit_session):
         sequences, masks = [], []
         digest = hashlib.sha256(json.dumps(results, sort_keys=True).encode())
         behavior = hashlib.sha256()
+        baseline = hashlib.sha256() if uncertainty else None
+        clocks = []
         decisions = 0
         for t in trajectories:
-            seq = Sequence([item[0] for item in t], int(t[-1][0][3]), [item[1:] for item in t])
+            saved = [item[1:4] if uncertainty else item[1:] for item in t]
+            seq = Sequence([item[0] for item in t], int(t[-1][0][3]), saved)
             for row in seq.rows:
                 digest.update(row)
                 decisions += int(row[1] > 1)
@@ -539,18 +547,36 @@ def _train(args, audit_session):
             # The rules audit covers the transcript. Also check what PPO
             # saw, so equal action draws cannot mask a staging regression.
             logp, values, history = zip(*seq.behavior, strict=True)
-            behavior.update(len(t).to_bytes(4, 'little'))
-            for array in (logp, values, history, seq.returns, seq.advantages):
-                behavior.update(np.asarray(array, dtype='<f4', order='C'))
+            # The matched control must agree even on standard actor credit.
+            header = len(t).to_bytes(4, 'little')
+            behavior.update(header)
+            if uncertainty:
+                baseline.update(header)
+            for array in (logp, values, history, seq.returns):
+                payload = np.asarray(array, dtype='<f4', order='C')
+                behavior.update(payload)
+                if uncertainty:
+                    baseline.update(payload)
+            if uncertainty:
+                reference = seq.advantages
+                baseline.update(np.asarray(reference, dtype='<f4'))
+                ticks = credit(seq, .8, .95, log_menus=[item[4] for item in t])
+                clocks.append((seq, ticks, reference))
+            behavior.update(np.asarray(seq.advantages, dtype='<f4'))
             if windows is not None:
                 masks.append((seq, windows))
             sequences.append(seq)
-        if masks:
-            print(json.dumps(dict(pump_advantage=pump_advantage(masks))), flush=True)
         if len(sequences) != 2 * len(jobs):
             raise RuntimeError('Missing one or more seat trajectories')
+        clock_info = {}
+        if uncertainty:
+            clock_info = dict(baseline_behavior_sha256=baseline.hexdigest(),
+                              uncertainty_gae=uncertainty_summary(clocks))
+            del trajectories, clocks, t
+        if masks:
+            print(json.dumps(dict(pump_advantage=pump_advantage(masks))), flush=True)
         print(json.dumps(dict(iteration=i, teacher_free=teacher_free, rollout_sha256=digest.hexdigest(),
-                              behavior_sha256=behavior.hexdigest(),
+                              behavior_sha256=behavior.hexdigest(), **clock_info,
                               forced_passes=sum(r.get('forced_passes', 0) for r in results),
                               games=len(results), corp_wins=sum(r['winner']=='corp' for r in results),
                               decisions=decisions, decisions_per_second=decisions/elapsed)), flush=True)
@@ -620,6 +646,8 @@ def arguments(argv=None):
                    help='Replace disputed native games from turn zero and verify again before PPO')
     p.add_argument('--joint-recovery', action='store_true',
                    help='Replay retired and disputed deals together after streaming audit, then check all replacements')
+    p.add_argument('--uncertainty-gae', action='store_true', default=argparse.SUPPRESS,
+                   help='Apply fractional actor credit decay using frozen policy probabilities')
     p.add_argument('--pump-gae', action='store_true',
                    help='Keep full actor credit across Runner pump-only menus outside encounters')
     p.add_argument('--live-ice', action='store_true',
@@ -686,6 +714,8 @@ def arguments(argv=None):
         p.error('Resume restores weights. Omit --checkpoint and --transfer')
     if (hasattr(opt, 'resume') or hasattr(opt, 'resumable')) and (not opt.audit_workers or not opt.epochs):
         p.error('Resumable training requires --audit-workers and positive --epochs')
+    if getattr(opt, 'uncertainty_gae', False) and (opt.pump_gae or not opt.audit_workers or opt.epochs <= 0):
+        p.error('--uncertainty-gae requires audited positive epochs and excludes --pump-gae')
     if getattr(opt, 'catalogue_embedding', False) and opt.epochs <= 0:
         p.error('--catalogue-embedding requires positive --epochs')
     if getattr(opt, 'queued_ppo', False) and (

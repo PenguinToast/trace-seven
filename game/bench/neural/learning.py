@@ -132,7 +132,32 @@ def pump_window(row, dims):
     return found
 
 
-def credit(seq, actor_lambda, value_lambda, *, pump_spec=None):
+def uncertainty_ticks(seq, menus):
+    """Fractional decisions from the frozen behavior distribution, before sampling.
+
+    Twice the probability of two independent policy draws disagreeing, capped
+    at one. A balanced binary choice costs one decision, a forced move zero.
+    Neither the realized choice nor the result determines this clock.
+    """
+    n = len(seq.rows)
+    counts = np.fromiter((r[1] for r in seq.rows), dtype=np.int64)
+    if (not n or len(menus) != n or (counts < 1).any()
+            or any(m.shape != (k,) for m, k in zip(menus, counts))):
+        raise ValueError('Expected one aligned legal log probability vector per prompt')
+    offsets = counts.cumsum() - counts
+    moves = np.fromiter((r[2] for r in seq.rows), dtype=np.int64)
+    flat = np.concatenate(menus, dtype=np.float64)
+    if (not np.isfinite(flat).all() or (flat > 0).any() or (moves < 0).any() or (moves >= counts).any()
+            or not np.array_equal(flat[offsets + moves], [b[0] for b in seq.behavior])):
+        raise ValueError('Invalid or inconsistent behavior log probabilities')
+    p = np.exp(flat)
+    norm = np.add.reduceat(p, offsets)
+    if not np.allclose(norm, 1., rtol=0., atol=1e-5):
+        raise ValueError('Unnormalized behavior policy')
+    return np.clip(2 * (1 - np.add.reduceat(p*p, offsets) / norm**2), 0., 1.)
+
+
+def credit(seq, actor_lambda, value_lambda, *, pump_spec=None, log_menus=None):
     """Undiscounted GAE on one seat's decision clock, before shuffling blocks.
 
     For zero intermediate rewards the lambda return is the convex combination
@@ -140,11 +165,15 @@ def credit(seq, actor_lambda, value_lambda, *, pump_spec=None):
     consume no decisions. They still receive a value target. With pump_spec,
     return a diagnostic mask of windows using actor lambda one. The window's
     own PPO term is unchanged by its lambda, which only affects earlier steps.
+    With log_menus, return fractional ticks for the actor clock instead.
     """
     if seq.result not in (-1, 1) or len(seq.rows) != len(seq.behavior):
         raise ValueError('Expected one complete seat trajectory')
     if pump_spec is not None and pump_spec['version'] not in (1, 2):
         raise ValueError('Check pump and encounter codes for the new encoder')
+    if log_menus is not None and pump_spec is not None:
+        raise ValueError('Choose a single actor credit experiment')
+    ticks = uncertainty_ticks(seq, log_menus) if log_menus is not None else None
     windows = np.zeros(len(seq.rows), dtype=bool) if pump_spec is not None else None
     seq.returns = np.empty(len(seq.rows), dtype=np.float32)
     seq.advantages = np.empty_like(seq.returns)
@@ -154,13 +183,30 @@ def credit(seq, actor_lambda, value_lambda, *, pump_spec=None):
         seq.returns[i] = critic
         seq.advantages[i] = actor - old
         if seq.rows[i][1] > 1:
-            decay = actor_lambda
+            decay = actor_lambda if ticks is None else actor_lambda ** float(ticks[i])
             if windows is not None and pump_window(seq.rows[i], pump_spec['dimensions']):
                 windows[i] = True
                 decay = 1.
             actor = old + decay * (actor - old)
             critic = old + value_lambda * (critic - old)
-    return windows
+    return ticks if ticks is not None else windows
+
+
+def uncertainty_summary(records):
+    """Report both actor RMS values over the same voluntary decisions."""
+    out = {}
+    for seat, name in enumerate(('corp', 'runner')):
+        parts = []
+        for seq, ticks, reference in records:
+            if seq.rows[0][4] == seat:
+                active = np.fromiter((row[1] > 1 for row in seq.rows), dtype=bool)
+                parts.append(np.stack((ticks, reference, seq.advantages))[:, active])
+        t, old, new = np.concatenate(parts, axis=1)
+        out[name] = dict(decisions=len(t), mean_tick=float(t.mean()) if t.size else None,
+                         sign_changes=int(np.count_nonzero(np.sign(old) != np.sign(new))),
+                         standard_rms=float(np.mean(old**2)**.5) if t.size else None,
+                         actor_rms=float(np.mean(new**2)**.5) if t.size else None)
+    return out
 
 
 def pump_advantage(masked):

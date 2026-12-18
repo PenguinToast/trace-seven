@@ -611,3 +611,45 @@ outputs. The controller selects `queue_rate.py` for the pinned trial.
 On restart, it checks the source and parent hashes and resumes from
 the last verified round of each arm. The panels run again. Compare
 timing segments before drawing conclusions about speed.
+
+### Credit across nearly forced decisions
+
+Clock A asks whether dense timing prompts prevent an earlier decision
+from receiving enough credit for its eventual outcome. Use the same
+deals, starting weights and optimizer settings for ordinary PPO and
+`--uncertainty-gae`. Both arms use the same per-seat value targets.
+No input or reward identifies a card, tactic or opponent.
+
+For each legal menu, let `p` be the frozen policy's actual sampling
+distribution. Assign `t = min(1, 2 * (1 - sum(p²)))`. Two independent
+samples disagree with probability `1 - sum(p²)`. A balanced binary
+decision therefore counts as one step, a forced decision as zero.
+For the actor, multiply the residual carried back through the decision
+by `0.8 ** t`. A 99/1 choice retains about 99.1% of that residual.
+The decision itself still receives its own ordinary policy loss.
+The critic keeps its usual λ of 0.95.
+
+```sh
+python -B bench/neural/native_trial.py .neural/clock-a-scratch \
+  --uncertainty-gae scratch --scratch .neural/long-f/scratch-245760.pt \
+  --past .neural/long-d/imitation-049152.pt --runtime bun --exe EXE \
+  --run-history --packed-rollout --defer-hashes --persistent-audit \
+  --seed clock-a --deals clock-a-dev --control-cache .neural/clock-a-controls \
+  --iterations 8 --slots 384 --workers 12 --threads 6 --games 144 --parallel 144
+```
+
+For the independent imitation comparison, change the output to
+`.neural/clock-a-imitation` and the two lane arguments to
+`--uncertainty-gae imitation --imitation .neural/long-e/imitation-131072.pt`.
+Use a separate output folder and `--validate` to check inputs only.
+The first rollout must reproduce the control trajectory and behavior
+hash with ordinary credit. The treatment separately records actual
+advantage hashes, RMS values and sign changes on voluntary decisions.
+Inspect both seats for unstable updates or excess clipping before
+comparing paired wins and wall time. Keep confirmation separate.
+
+For the pinned Linux queue, list the training directory first in each
+job's outputs. The operator selects `queue_uncertainty.py`, which checks
+both script hashes and resumes at audited round boundaries. Preserve
+source bytes when copying the frozen scripts. On recovery each arm
+reruns its development panel using the same control cache.
