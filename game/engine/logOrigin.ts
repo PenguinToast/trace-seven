@@ -4,8 +4,9 @@ import type { LogRef } from './transcript.ts'
 
 // Private to the engine. A reference never crosses seats and a concealed
 // cause has no stable handle that could be correlated with a later reveal.
-type PrivateCard = { visible: CardCause; audience?: Side | 'omni' }
-export type LogOrigin = PrivateCard | { rule: string } | { entry: LogRef } | PrivateCard[]
+type PrivateCard = { visible: Extract<CardCause, { kind: 'card' }>; audience?: Side | 'omni'; play?: LogRef }
+export type ActionOrigin = PrivateCard | { entry: LogRef }
+export type LogOrigin = ActionOrigin | { rule: string } | PrivateCard[]
 export const ruleOrigin = (rule: string): LogOrigin => ({ rule })
 export function cardOrigin({ id, face }: { id: string; face?: number }, audience?: Side | 'omni', slot?: string): PrivateCard {
   return { visible: { kind: 'card', id, ...(slot && { uid: slot }), ...(face && { face }) }, audience }
@@ -33,6 +34,7 @@ export function projectOrigin(origin: LogOrigin, viewer: Viewer): EffectCause {
 }
 
 function projectCard(origin: PrivateCard, viewer: Viewer): CardCause {
-  return !origin.audience || viewer === origin.audience || viewer === 'omni'
-    ? origin.visible : { kind: 'hidden' }
+  if (origin.audience && viewer !== origin.audience && viewer !== 'omni') return { kind: 'hidden' }
+  const playAt = origin.play?.[viewer]
+  return playAt ? { ...origin.visible, playAt } : origin.visible
 }

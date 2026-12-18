@@ -83,6 +83,8 @@ test('recorded causes can precede the log window but cannot disclose hidden prin
   const resource = board.resources![0]
   for (const patch of [
     { logMessages: [{ ...compactLog(caption), cause: entry(40) }] },
+    { logMessages: [{ ...compactLog(caption), cause: { kind: 'card', id: 'jailbreak', uid: 'event1', playAt: 40 } }] },
+    { agendaWin: { source: 'offworld_office', previous: 5, at: 40 } }, // Transfer, not an award.
     { logMessages: [{ ...compactLog(caption), cause: { kind: 'hidden', id: 'karuna' } }] },
     { events: [{ ...movement, offset: undefined }] },
     { events: [{ ...movement, at: 39 }] },

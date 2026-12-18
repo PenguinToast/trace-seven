@@ -562,7 +562,8 @@ test('clearing virus counters on unrezzed ice identifies the operation without d
       assert.deepEqual(view.boardReceipts, [
         { kind: 'counter', uid: ice.uid, counter: 'virus', amount: -2, at: view.logCount! },
       ])
-      assert.deepEqual(view.logMessages!.at(-1)!.cause, { kind: 'card', id: op.id, uid: op.uid })
+      const playAt = view.events!.find(e => e.kind === 'play' && e.uid === op.uid)!.at
+      assert.deepEqual(view.logMessages!.at(-1)!.cause, { kind: 'card', id: op.id, uid: op.uid, playAt })
       assert.doesNotMatch(JSON.stringify(view.logMessages), /sandstone/i)
     }
   }

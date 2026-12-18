@@ -1,4 +1,4 @@
-import { cardOrigin, projectOrigin, ruleOrigin, type LogOrigin } from './logOrigin.ts'
+import { cardOrigin, projectOrigin, ruleOrigin, type ActionOrigin, type LogOrigin } from './logOrigin.ts'
 import { basicSources as basic } from './actionTerms.ts'
 import type { LogRef } from './transcript.ts'
 import { currentActivity, settlingActivity, type Activity } from './effects.ts'
@@ -179,7 +179,10 @@ export class Resources {
   private namedOrigin({ card, slot, audience, print }: Exclude<Name, string>) {
     const known = !audience && (card.zone === 'identity' || card.zone === 'scored' ||
       card.marks.resolving && card.zone === 'other')
-    return cardOrigin(print ?? activePrint(card), audience, slot ?? (known ? card.uid : undefined))
+    const origin = cardOrigin(print ?? activePrint(card), audience, slot ?? (known ? card.uid : undefined))
+    if (known && card.playEntry && origin.visible.id === card.id && origin.visible.uid === card.uid)
+      origin.play = card.playEntry
+    return origin
   }
 
   cardOrigin(source: Piece) {
@@ -195,9 +198,7 @@ export class Resources {
       const parts = name.flatMap(part => typeof part === 'object' ? [this.namedOrigin(part)] : [])
       if (parts.length) return parts
     } else if (typeof name === 'object') {
-      const entry = this.board.firingEntry(name.card)
-      if (entry) return { entry }
-      return this.namedOrigin(name)
+      return this.abilityOrigin(name)
     }
     return ruleOrigin(this.board.ruleOrigin)
   }
@@ -205,8 +206,19 @@ export class Resources {
   // A basic action targets the incoming card. An effect that granted
   // the same action belongs to the granting ability, even if concealed.
   actionOrigin(kind: string, target?: string): LogOrigin {
-    return typeof this.current === 'object' && this.current.card.uid !== target
-      ? this.logOrigin() : ruleOrigin(kind)
+    return this.grantingAction(target) ?? ruleOrigin(kind)
+  }
+
+  // Freeze the granting ability before a nested cost or reaction can
+  // move its source. An installed ability has no play ordinal.
+  grantingAction(target?: string): ActionOrigin | undefined {
+    const name = this.current
+    if (typeof name === 'object' && name.card.uid !== target) return this.abilityOrigin(name)
+  }
+
+  private abilityOrigin(name: Exclude<Name, string>): ActionOrigin {
+    const entry = this.board.firingEntry(name.card)
+    return entry ? { entry } : this.namedOrigin(name)
   }
 
   begin(source?: ResourceSource) {

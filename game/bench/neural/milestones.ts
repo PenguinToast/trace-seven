@@ -2,6 +2,7 @@
 import { Match } from '../../engine.ts'
 import type { Piece, Run } from '../../engine/api.ts'
 import type { StructuredLog } from '../../engine/logMessages.ts'
+import type { ActionOrigin } from '../../engine/logOrigin.ts'
 import type { LogRef } from '../../engine/transcript.ts'
 import type { Action, BoardDetail, PlayEvent, Side } from '../../types.ts'
 
@@ -31,9 +32,9 @@ export class MilestoneMatch extends Match {
       this.agendas.push({ piece, turn: this.turn, row: [index, 0, 0] })
   }
 
-  override report(event: PlayEvent, text: StructuredLog, audience?: undefined, detail?: BoardDetail): LogRef
-  override report(event: PlayEvent, text: StructuredLog, audience?: Side, detail?: BoardDetail): LogRef | undefined
-  override report(event: PlayEvent, text: StructuredLog, audience?: Side, detail?: BoardDetail) {
+  override report(event: PlayEvent, text: StructuredLog, audience?: undefined, detail?: BoardDetail, origin?: ActionOrigin): LogRef
+  override report(event: PlayEvent, text: StructuredLog, audience?: Side, detail?: BoardDetail, origin?: ActionOrigin): LogRef | undefined
+  override report(event: PlayEvent, text: StructuredLog, audience?: Side, detail?: BoardDetail, origin?: ActionOrigin) {
     // Capture even a run that begins and finishes in one engine step.
     if (event.kind === 'run' && event.start && this.starting) {
       const { index, server, turn } = this.starting
@@ -49,7 +50,7 @@ export class MilestoneMatch extends Match {
         if (piece.uid === event.uid) row[event.kind === 'score' ? 1 : 2] = 1
       }
     }
-    return super.report(event, text, audience, detail)
+    return super.report(event, text, audience, detail, origin)
   }
 
   outcomes(): Record<Side, Outcome[]> | undefined {

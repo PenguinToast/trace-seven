@@ -4,7 +4,7 @@ import { winLabels } from '../outcomes.ts'
 import type { Client } from 'pg'
 import type { Match as Game } from '../engine.ts'
 import { parseStop, pauseForKey, pauseSettings, stops, timingMode, toggleFunding, type InitialTiming } from '../engine/timing.ts'
-import { recordRewards, selectCardAnimations } from './rewards.ts'
+import { recordRewards, resumeDive, selectCardAnimations } from './rewards.ts'
 import { readTiming, saveTiming } from './accounts/timing.ts'
 import { forgetTurn } from '../engine/turnPass.ts'
 import { boardMoves, checkTargetCard, runnerShortcut } from '../boardMoves.ts'
@@ -187,17 +187,18 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       m.solved = true
       m.puzzleSolvedAt = Date.now()
     }
-    if (before && fact.kind !== 'preference') await recordRewards(db, m, before, f)
-    await append(m, f, fact, game, decision)
+    await append(m, f, fact, game, decision, before)
     return f
   }
-  async function append(m: Match, f: Frame, fact: PlaybackMove, game?: Game, decision?: Decision) {
+  async function append(m: Match, f: Frame, fact: PlaybackMove, game?: Game, decision?: Decision, before?: View) {
     const side = fact.kind === 'opening' ? undefined : fact.actor
     const parent = m.head
     const current = live.get(m.id)
     const cached = current?.base.rev === parent && current.game === game ? current : undefined
     if (game && !game.winner) checkPlayable(game)
     const previous = parent < 0 ? undefined : cached?.base ?? await readArchiveBase(db, m.id, parent)
+    if (before && fact.kind !== 'preference')
+      await recordRewards(db, m, before, f, previous?.boards.runner.logCount)
     const recordedAt = fact.kind === 'preference' ? undefined : Math.floor(Date.now() / 1000) * 1000
     const { bytes, base } = traceSync('game.encode', () =>
       archiveStep({ frame: f, recordedAt, menu: game?.menu(), build: version, caption: decision?.caption }, fact, m.revision, previous, game))
@@ -476,6 +477,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     if (m.rewardCandidates) m.rewardCandidates = m.rewardCandidates.filter(goal => goal.rev <= to)
     if (m.hedgeTurns) m.hedgeTurns = m.hedgeTurns.filter(play => play.rev <= to)
     if (m.responseTurns) m.responseTurns = m.responseTurns.filter(payment => payment.rev <= to)
+    if (m.diveSteals) m.diveSteals = m.diveSteals.filter(steal => steal.rev <= to)
     if (m.puzzle) {
       if (to < (m.puzzleOpeningThrough ?? 0)) m.puzzleOpeningThrough = to
       if (restart && to === 0) {
@@ -669,6 +671,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       )
       if (m.pendingTiming) game.applyTiming(m.pendingTiming)
       const mode = game.playbackMode(s, key)
+      resumeDive(m, game)
       const result = traceSync('game.apply', () => game.apply(s, key, plan))
       if (key === 'concede') delete m.rewind
       const playbackMove = resolvedMove(playedMove(privateBoard(before, s), key, plan, s, mode), result)

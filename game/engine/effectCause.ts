@@ -8,8 +8,9 @@ function validCardCause(cause: CardCause) {
   if (!cause || typeof cause !== 'object' || Array.isArray(cause)) return false
   const fields = Object.keys(cause)
   if (cause.kind === 'hidden') return fields.length === 1
-  return cause.kind === 'card' && fields.every(k => k === 'kind' || k === 'id' || k === 'uid' || k === 'face') &&
+  return cause.kind === 'card' && fields.every(k => k === 'kind' || k === 'id' || k === 'uid' || k === 'face' || k === 'playAt') &&
     typeof cause.id === 'string' && Object.hasOwn(cards, cause.id) &&
+    (cause.playAt === undefined || (cause.uid !== undefined && Number.isSafeInteger(cause.playAt) && cause.playAt > 0)) &&
     (cause.uid === undefined || recordedToken(cause.uid)) &&
     (cause.face === undefined || (Number.isInteger(cause.face) && cause.face >= 0 && cause.face <= cards[cause.id].faces.length))
 }

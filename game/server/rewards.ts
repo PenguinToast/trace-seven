@@ -1,6 +1,7 @@
 import type { Client } from 'pg'
 import { earnedAchievements, eligibleAnimations, qualifiesAtFinish } from '../achievements.ts'
 import { isCardAnimations } from '../cardAnimations.ts'
+import type { Match as Game } from '../engine.ts'
 import { overdriveRewards } from '../heist/overdrive.ts'
 import { seatAnimations, sides } from '../protocol.ts'
 import type { Frame, View } from '../types.ts'
@@ -26,10 +27,25 @@ async function grant(db: Client, owner: string, ids: string[]) {
   return rows.map(row => row.id)
 }
 
+// Older in-flight games stored a first steal on the resolving copy.
+// Consume that flag before the next move so replaying the copy cannot
+// inherit it. Without a verified play ordinal, leave the goal unearned.
+export function resumeDive(m: Match, game: Game) {
+  for (const p of game.runner.other) {
+    if (p.id !== 'deep_dive' || !p.marks.resolving) continue
+    const key = 'diveSteals:' + p.uid
+    if (game.flags[key] !== 1) continue
+    delete game.flags[key]
+    const playAt = p.playEntry?.runner
+    if (playAt && !m.diveSteals?.some(s => s.playAt === playAt))
+      (m.diveSteals ??= []).push({ playAt, rev: m.head })
+  }
+}
+
 // Called inside the move transaction only. No evaluator runs on restore,
 // playback or rewind. Publish awards with the committed board on every pod.
-export async function recordRewards(db: Client, m: Match, before: View, after: Frame) {
-  const goals = earnedAchievements(m, before, after)
+export async function recordRewards(db: Client, m: Match, before: View, after: Frame, runnerSince?: number) {
+  const goals = earnedAchievements(m, before, after, runnerSince)
   if (goals) {
     const candidates = m.rewardCandidates ??= []
     for (const side of sides) for (const id of goals[side] ?? []) {

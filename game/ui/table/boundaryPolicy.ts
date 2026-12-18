@@ -1,3 +1,4 @@
+import { playOwner } from '../../engine/recordedLinks.ts'
 import { ended } from '../../heist/model.ts'
 import type { WinCondition } from '../../outcomes.ts'
 import type { View } from '../../types.ts'
@@ -13,9 +14,14 @@ export type Finale = keyof typeof finales | 'deep_dive'
 export const finaleMs = (id: Finale) => id === 'jeitinho' ? 2100 : 1760
 
 // Titles and the cards on the board aren't evidence of how a game ended.
-export function finaleFor({ winner, winCondition, agendaWin }: Pick<View, 'winner' | 'winCondition' | 'agendaWin'>, choices?: TableAnimations): Finale | undefined {
-  if (winner === 'runner' && winCondition === 'points' && agendaWin?.deepDive && choices?.runner?.deep_dive === 'Undertow')
-    return 'deep_dive'
+export function finaleFor(
+  view: Pick<View, 'winner' | 'winCondition' | 'agendaWin' | 'logCount' | 'logMessages'>, choices?: TableAnimations,
+): Finale | undefined {
+  const { winner, winCondition, agendaWin } = view
+  if (winner === 'runner' && winCondition === 'points' && agendaWin && choices?.runner?.deep_dive === 'Undertow') {
+    if (agendaWin.at === undefined) return agendaWin.deepDive ? 'deep_dive' : undefined
+    if (playOwner(view, agendaWin.at, 'deep_dive') !== undefined) return 'deep_dive'
+  }
   if (!winner || !winCondition || !Object.hasOwn(finales, winCondition)) return
   const id = winCondition as keyof typeof finales
   if (finales[id] === winner) return id

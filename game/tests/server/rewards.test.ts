@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decks } from '../../catalog.ts'
 import { restorePlayback } from '../../engine/playback.ts'
+import { captionCause } from '../../engine/recordedLinks.ts'
 import { nextHeist, planHeist, raid } from '../../heist/model.ts'
 import { heistDeal } from '../../heist/setup.ts'
 import { overdriveRewards } from '../../heist/overdrive.ts'
@@ -264,28 +265,44 @@ test('Double dip counts steals by one Deep Dive across rewinds and a cold reload
     await act('keep', 'keep', 'credit', 'credit', 'credit', 'end-turn', 'select', 'running_hot',
       'hq', 'continue', 'leave', 'rd', 'continue', 'leave', 'archives', 'continue', 'choice', 'steal', 'steal', dive)
     const target = m.head
-    for (const [moves, steals] of [
-      [[office, 'steal', 'decline', 'rd', 'continue'], undefined], // later breach
-      [[office, 'steal', 'decline', dive, message], 1], // separate events
-      [['palisade', 'leave', message], 1], // two accesses, one steal
-    ] as const) {
+    for (const moves of [
+      [office, 'steal', 'decline', 'rd', 'continue'], // later breach
+      ['palisade', 'leave', message], // two accesses, one steal
+    ]) {
       await act(...moves, 'steal')
       assert.equal(m.winCondition, 'points')
-      assert.equal((await store.head(m)).frame.runner.agendaWin?.deepDive, steals)
       assert.equal(await unlocked(), undefined)
       await store.requestRewind(m, 'runner', target)
+      assert(!m.diveSteals?.length)
     }
-    await act(office, 'steal', message)
+    await act(office, 'steal')
+    const second = m.head
+    await act('decline', dive, message, 'steal') // one steal per play
+    assert.equal(m.winCondition, 'points')
+    assert.equal(await unlocked(), undefined)
+    // Returning to the same play must retain its first steal.
+    await store.requestRewind(m, 'runner', second)
+    await act(message)
     assert.equal(await unlocked(), undefined)
   })
   store = matchStore(db)
   m = await store.get('matches', m.id)
+  assert.equal(m.diveSteals?.length, 1)
   await store.write(() => act('steal'))
   assert.deepEqual(m.rewards, { runner: ['double_dip'] })
   assert.deepEqual(await unlocked(), choice)
   assert.equal(await selectCardAnimations(db, seats.corp.owner, choice), undefined)
-  const tape = restorePlayback(await store.playback(m, 'corp', 'corp'))
-  assert.deepEqual(tape.views.at(-1)!.agendaWin, { source: message, from: 'rd', previous: 6, deepDive: 2 })
+  for (const side of ['corp', 'runner'] as const) {
+    const tape = restorePlayback(await store.playback(m, side, side))
+    const last = tape.views.at(-1)!
+    const at = last.agendaWin?.at
+    assert(at)
+    assert.deepEqual(last.agendaWin, { source: message, from: 'rd', previous: 6, at })
+    const cause = captionCause(last, at)
+    assert(cause?.kind === 'card' && cause.id === dive)
+    assert(last.events?.some(e => e.kind === 'play' && e.id === dive && e.at === cause.playAt))
+    if (side === 'runner') assert.equal(cause.playAt, m.diveSteals![0].playAt)
+  }
 })
 
 test('A guest keeps rewards after expiry but can personalize new deals only after signup', async t => {

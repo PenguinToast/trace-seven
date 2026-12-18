@@ -249,8 +249,11 @@ test('Normal Netrunner victory takes priority over a mission that would complete
   breach(g, 'archives')
   assert.equal(g.reason, 'Agenda points')
   const decisiveSteal = { source: 'offworld_office', from: 'archives', previous: 5 }
-  assert.deepEqual(g.project('runner').agendaWin, decisiveSteal)
-  assert.deepEqual(g.project('corp').agendaWin, decisiveSteal)
+  for (const side of ['runner', 'corp'] as const) {
+    const view = g.project(side)
+    const at = view.events!.findLast(e => e.kind === 'steal')!.at
+    assert.deepEqual(view.agendaWin, { ...decisiveSteal, at })
+  }
   const ordinary = new Match('outside', decks['starter-corp'], decks['starter-runner'])
   assert.equal('mission' in ordinary.project('runner'), false)
 })

@@ -33,8 +33,6 @@ test('An operation played by Sudden Commandment owns its install and advancement
   start(game)
   step(game, 'play', grant)
   step(game, 'select', op)
-  const outer = { kind: 'card', id: grant.id, uid: grant.uid }
-  const inner = { kind: 'card', id: op.id, uid: op.uid }
   for (const g of [game, reopen(game)]) {
     step(g, 'select', g.corp.hand.find(p => p.uid === handUid)!)
     g.apply('corp', g.project('corp').actions.find(a => a.mode === 'decline')!.key)
@@ -43,7 +41,10 @@ test('An operation played by Sudden Commandment owns its install and advancement
       const installed = view.events!.findLast(e => e.kind === 'install')!
       assert.equal(installed.source, op.id)
       assert.equal(installed.id, seat === 'corp' || seat === 'omni' ? 'urtica_cipher' : undefined)
-      assert.deepEqual(view.logMessages!.slice(-3).map(line => line.cause), [outer, inner, inner])
+      const cause = ({ id, uid }: typeof op) => ({
+        kind: 'card', id, uid, playAt: view.events!.find(e => e.kind === 'play' && e.uid === uid)!.at,
+      })
+      assert.deepEqual(view.logMessages!.slice(-3).map(line => line.cause), [cause(grant), cause(op), cause(op)])
       assert.deepEqual(view.log.slice(-3), [
         'corp plays Mitosis · Sudden Commandment',
         'Corp installs a card in Server 1 · Mitosis',

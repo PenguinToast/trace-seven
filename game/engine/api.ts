@@ -25,6 +25,8 @@ type Orientation = 'facedown' | 'faceup' | 'rezzed'
 // Rez reveals a card until derez. An independent faceup state (e.g.
 // Bangun's agendas) and a rez can never coexist on the same piece.
 export class Piece {
+  // Public action that put this copy into resolution. Moving it ends the link.
+  declare playEntry?: LogRef
   #orientation: Orientation
   uid: string
   id: string
@@ -97,7 +99,6 @@ export type PlayerState = {
 export type Site = { id: string; label: string; ice: Piece[]; root: Piece[] }
 export type ReturnContext = 'privateSwap' | 'hqSwap' | 'hostedShuffle'
 export type MoveContext = ReturnContext | 'draw' | 'trash' | 'shuffle'
-export type AccessScope = { protectAgenda: Piece } | { deepDive: Piece }
 export type ShuffleBatch = { from: 'hand' | 'discard'; count: number }
 export type RevealOptions = { by?: Piece; capitalized?: boolean; hideOrigin?: boolean }
 export type CostReason = 'trash' | 'expend' | 'avoidTag' | 'avoidCore' | 'giveTags' | 'removeClick' | 'gainClick' | 'shuffle'
@@ -165,6 +166,8 @@ export type Run = {
   flags: Record<string, number>
   source?: Piece
   publicSource?: View['runSource']
+  startEntry?: LogRef
+  playEntry?: LogRef
   replacement?: BreachReplacement
 }
 export type PriorityIntent =
@@ -964,7 +967,7 @@ export interface Game {
   score(p: Piece): Flow
   addToScore(p: Piece, side?: Side, bonusPoints?: number): void
   canScore(p: Piece): boolean
-  access(p: Piece, scope?: AccessScope): Flow
+  access(p: Piece, scope?: { protectAgenda: Piece }): Flow
   breach(server: string, scope?: 'off-run'): Flow
   encounterIce(p: Piece): Flow
   fireSub(ice: Piece, sub: Subroutine): Flow

@@ -1,5 +1,12 @@
 # Trace Seven · Beta test results
 
+## Action links on agenda steals · December 18, 2026
+
+- All 3,282 tests passed with gameplay auditing and three workers. The production build, language and release history checks passed. The restarted local server returned the built JavaScript and CSS byte for byte.
+- Verified the granting card and play in each viewer's log for Jailbreak multiaccess, separate plays of the same Khusyuk copy, a Virtuoso follow-up breach and a basic run. Checked that private accesses leave no gaps in the other seats' play numbers. Resumed a nested Sudden Commandment and Mitosis install and validated the links without revealing the facedown card.
+- Resumed four positions from `d2367a5a`, before each choice of card and each steal on one Deep Dive. All four earned Double dip. A missing earlier play or first-steal record withheld the award. Tested rewinds before and between steals with PostgreSQL.
+- Checked a winning second steal and Skip from both seats on all [68 emulated layouts](#responsive-ui-checks), rotating languages. At 390×844 in Chromium, also tested a resumed older match, the completed older recording, forward playback and silent direct entry. The visual design and timings are unchanged. Physical devices and screen readers were outside this check.
+
 ## Damage and sabotage · December 18, 2026
 
 - Used both seats’ engine views on the production table. Across all [68 emulations](#responsive-ui-checks), checked one and three net, meat, HQ and R&D losses live, in forward replay and with reduced motion. Checked mixed damage, core damage, ordinary trash, split sabotage and seeking in portrait, short landscape and desktop. All 3,552 updates passed. A hidden HQ fan had one strike. The Runner never saw private R&D faces. The Corp saw the public Grip recap. All 573 sampled anonymous damage fans fit inside the mat and below the damage label at the cut. Measured the nominal spread, excluding decorative overflow. In four 568×320 cases with an ordinary installed card outside the mat, the Heap badge appeared without a flight.

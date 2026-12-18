@@ -221,6 +221,8 @@ function* beginRun({ g, site, source, props }: RunAttempt): Flow {
   })
   const via = publicSource && L.card(source)
   const entry = g.report({ kind: 'run', side: 'runner', start }, L.run(L.text('Runner runs {server}', { server: L.server(site) }), via))
+  r.startEntry = entry
+  if (publicSource && source.marks.resolving) r.playEntry = source.playEntry
   g.resources.started(r, entry)
   if (g.corp.badPub) g.resources.record(entry, 'runner', 'runCredits', g.corp.badPub, 'Bad publicity')
   g.flags.runs = (g.flags.runs || 0) + 1
