@@ -56,7 +56,8 @@ def launch(ssh, job, uid):
 
 
 class Schedule:
-    def __init__(self, plans, ids, journal, connection, guard, budget, prepare, finish, *, poll=10, period=240):
+    def __init__(self, plans, ids, journal, connection, guard, budget, prepare, finish, *, poll=10, period=240,
+                 paired=False):
         self.plans, self.ids = plans, ids
         self.journal, self.connection, self.guard = journal, connection, guard
         self.budget, self.prepare, self.finish = budget, prepare, finish
@@ -70,6 +71,9 @@ class Schedule:
             raise ValueError('Expected distinct dual plans with isolated slots')
         self.lock = threading.Lock()
         self.stop = threading.Event()
+        # Timing comparisons need the two lanes on the same workload.
+        # Rendezvous on durable freezes only. Uploads continue independently.
+        self.boundary = threading.Barrier(2) if paired else None
         self.finished = {}
         self.setup = {}
         self.background = []
@@ -213,7 +217,7 @@ class Schedule:
                 allow_new = self.setup_for(i).result()
                 # One-plan lookahead for input upload. Workspaces are
                 # independent and never consume the previous plan's outputs.
-                if i + 1 < len(self.plans):
+                if self.boundary is None and i + 1 < len(self.plans):
                     self.setup_for(i+1)
                 for j in plan[slot]:
                     self.run_job(j, allow_new)
@@ -221,8 +225,17 @@ class Schedule:
                     self.finished[i] = self.finished.get(i, 0) + 1
                     if self.finished[i] == 2:
                         self.background.append(self.pool.submit(self.finish, plan))
+                if self.boundary is not None and i + 1 < len(self.plans):
+                    try:
+                        self.boundary.wait()
+                    except threading.BrokenBarrierError:
+                        if self.stop.is_set():
+                            return
+                        raise
         except Exception:
             self.stop.set()
+            if self.boundary is not None:
+                self.boundary.abort()
             raise
 
     def run(self):

@@ -115,45 +115,85 @@ def staging_bases(folder, receipt, instance, after):
     return bases
 
 
-def acquire(folder, receipt, key, instance, tools, *, after=None):
-    identity = selection(folder, receipt, key, instance)
-    if after:
-        identity['after'] = predecessor(folder, receipt, instance, after)
-    pin = folder / 'selection.json'
-    if pin.exists():
-        check(json.loads(pin.read_bytes()) == identity, 'Changed schedule or lease')
-    else:
-        check(not any(p.name != 'uploads.lock' for p in folder.iterdir()), 'Unknown working directory')
-        d.lease._save_marker(pin, identity)
+def sequence(folder, key, after, then):
+    plans = [(folder, key), *then]
+    check(len({p.parent for p, _ in plans}) == len(plans) == len({k for _, k in plans})
+          and (not after or after.parent not in {p.parent for p, _ in plans}),
+          'Expected distinct experiments in a linear sequence')
+    return [(p, k, plans[i-1][0] if i else after) for i, (p, k) in enumerate(plans)]
+
+
+def pin_sequence(plans, receipt, instance, *, write):
+    """Keep each original attempt and bind the entire list to a single lease claim."""
+    head = plans[0][0]
+    resuming = (head / 'claimed.json').exists()
+    entries = []
+    for target, signature, previous in plans:
+        identity = selection(target, receipt, signature, instance)
+        if previous:
+            identity['after'] = predecessor(target, receipt, instance, previous)
+        pin = target / 'selection.json'
+        check(not pin.is_symlink(), 'Unexpected selection symlink')
+        if pin.exists():
+            check(json.loads(pin.read_bytes()) == identity, 'Changed schedule or lease')
+        else:
+            check(write and not resuming and not any(p.name != 'uploads.lock' for p in target.iterdir()),
+                  'Unknown working directory')
+            d.lease._save_marker(pin, identity)
+        entries.append(dict(identity=identity, sha256=d.digest(pin)))
+
+    for target, _, _ in plans:
+        path = target / 'sequence.json'
+        check(not path.is_symlink(), 'Unexpected sequence symlink')
+        if path.exists():
+            check(len(plans) > 1 and json.loads(path.read_bytes()) == entries,
+                  'Changed sequence or owner')
+        elif len(plans) > 1:
+            check(write and not resuming and all(p.name in ('selection.json', 'uploads.lock')
+                                                for p in target.iterdir()),
+                  'Cannot regroup a claimed or active plan')
+        if target != head:
+            check(not (target / 'claimed.json').exists() and not (target / 'outbox').exists(),
+                  'Another controller has used this attempt')
+    if len(plans) == 1:
+        return entries[0]['sha256']
+    if write:
+        for target, _, _ in plans:
+            path = target / 'sequence.json'
+            if not path.exists():
+                d.lease._save_marker(path, entries)
+    return sha256(json.dumps(entries, sort_keys=True).encode()).hexdigest()
+
+
+def acquire(folder, receipt, key, instance, tools, *, after=None, then=()):
+    plans = sequence(folder, key, after, then)
+    campaign = pin_sequence(plans, receipt, instance, write=True)
     claimed = folder / 'claimed.json'
     expected = None
     if not claimed.exists():
         expected = wait_turn(folder, receipt, instance, after) if after else None
         d.queue.wait_for_idle(receipt, folder.parent)
-    current = selection(folder, receipt, key, instance)
-    if after:
-        current['after'] = predecessor(folder, receipt, instance, after)
-    check(current == identity, 'Lease changed while waiting')
+    check(pin_sequence(plans, receipt, instance, write=False) == campaign, 'Lease changed while waiting')
     api, secret = d.credentials(tools, ['vast-api-key', 'r2-checkpoints'])
     vast = d.v.Vast(api)
-    store = d.archives(folder.parent.name, secret)['scratch']
-    d.check_archive_usage(store)
+    stores = {k: d.archives(p.parent.name, secret)['scratch'] for p, k, _ in plans}
+    d.check_archive_usage(stores[key])
     if not claimed.exists():
-        check(not any(d.QueueArchive(store, job['name'], key)._records()
-                      for job in pinned(folder.parent, key)[0]),
+        check(not any(d.QueueArchive(stores[k], job['name'], k)._records()
+                      for p, k, _ in plans for job in pinned(p.parent, k)[0]),
               'Plan has prior recovery data')
         d.lease.claim(vast, folder.parent, receipt, key, folder, gpus=2, predecessor=expected)
     check(not receipt.with_suffix('.idle').exists(), 'This handoff has already finished')
     data = json.loads(claimed.read_bytes())
     check(data['scope'] is None and data['lease']['id'] == instance, 'Expected the original clean handoff')
     d.lease.check(vast, receipt, data['lease'])
-    token = d.lease.hold_stream(receipt, sha256(pin.read_bytes()).hexdigest(), data['host'], claimed)
-    return vast, store, data, token
+    token = d.lease.hold_stream(receipt, campaign, data['host'], claimed)
+    return vast, stores, data, token
 
 
-def run(folder, receipt, key, instance, tools, *, after=None):
-    root = folder.parent
-    vast, store, original, token = acquire(folder, receipt, key, instance, tools, after=after)
+def run(folder, receipt, key, instance, tools, *, after=None, then=()):
+    order = sequence(folder, key, after, then)
+    vast, stores, original, token = acquire(folder, receipt, key, instance, tools, after=after, then=then)
     lease, host = original['lease'], original['host']
     mutex = threading.Lock()
 
@@ -172,17 +212,21 @@ def run(folder, receipt, key, instance, tools, *, after=None):
             yield ssh
 
     budget = d.TransferBudget(receipt)
-    pair = jobs_for(root, key, folder, store)
+    plans = [jobs_for(p.parent, k, p, stores[k]) for p, k, _ in order]
+    prior = {k: previous for _, k, previous in order}
     with session() as ssh:
         devices = d.devices(ssh, lease['gpu'])
-    monitor = d.directory_for(key, folder.name)
-    log = folder / 'campaign.log'
-    if not log.exists():
-        with log.open('x') as out:
-            print('dual plan', root.name, key, file=out)
-            print('attempt', folder, file=out)
+    for target, signature, _ in order:
+        log = target / 'campaign.log'
+        if not log.exists():
+            with log.open('x') as out:
+                print('dual plan', target.parent.name, signature, file=out)
+                print('attempt', target, file=out)
 
     def prepare(plan):
+        folder, key = plan[0][0].folder, plan[0][0].key
+        root, after = folder.parent, prior[key]
+        monitor = d.directory_for(key, folder.name)
         groups, jobs, payload = _layout(root, key)
         check([[(j.index, j.spec) for j in lane] for lane in plan] == groups, 'Changed job order or lane')
         for slot, lane in enumerate(plan):
@@ -245,6 +289,8 @@ def run(folder, receipt, key, instance, tools, *, after=None):
         return True
 
     def finish(plan):
+        folder = plan[0][0].folder
+        monitor = d.directory_for(plan[0][0].key, folder.name)
         for attempt in range(4):
             try:
                 with session() as ssh:
@@ -254,8 +300,8 @@ def run(folder, receipt, key, instance, tools, *, after=None):
                 if attempt == 3 or not d.lease.transport_error(exc):
                     raise
 
-    records = Schedule([pair], devices, folder / 'outbox', session, guard, budget, prepare, finish,
-                       poll=10, period=420).run()
+    records = Schedule(plans, devices, folder / 'outbox', session, guard, budget, prepare, finish,
+                       poll=10, period=420, paired=bool(then)).run()
     guard()
     d.lease.check(vast, receipt, lease)
     with session() as ssh:
@@ -273,6 +319,8 @@ if __name__ == '__main__':
     parser.add_argument('--instance', required=True, type=int)
     parser.add_argument('--ssm-tools', required=True, type=Path)
     parser.add_argument('--after', type=Path, help='Consume only the handoff from this queued attempt directory')
+    parser.add_argument('--then', nargs=2, action='append', default=[], metavar=('ATTEMPT', 'SHA'),
+                        help='Run another independent dual plan after both prior lanes freeze, sharing the outbox')
     parser.add_argument('--run', action='store_true', help='Wait for a clean handoff and run. Default validates only.')
     args = parser.parse_args()
     target = args.folder.resolve()
@@ -281,8 +329,14 @@ if __name__ == '__main__':
     after = args.after.resolve(strict=True) if args.after else None
     if after:
         predecessor(target, path, args.instance, after)
-    print('Validated retained dual plan', args.plan, flush=True)
+    then = [(Path(p).resolve(), k) for p, k in args.then]
+    order = sequence(target, args.plan, after, then)
+    for extra, signature in then:
+        selection(extra, path, signature, args.instance)
+    print('Validated retained dual plan', args.plan, *(k for _, k in then), flush=True)
     if args.run:
-        target.mkdir(exist_ok=True)
-        with _claim(target):
-            run(target, path, args.plan, args.instance, args.ssm_tools, after=after)
+        with ExitStack() as locks:
+            for attempt, _, _ in order:
+                attempt.mkdir(exist_ok=True)
+                locks.enter_context(_claim(attempt))
+            run(target, path, args.plan, args.instance, args.ssm_tools, after=after, then=then)

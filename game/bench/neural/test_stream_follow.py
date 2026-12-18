@@ -73,6 +73,67 @@ class FollowTest(unittest.TestCase):
             return {'a': {}, 'b': {}}
         return SimpleNamespace(run=run)
 
+    def chained(self):
+        second = self.root.parent / 'cloud-next' / ('attempt-' + 'e'*32)
+        second.mkdir(parents=True)
+        other = 'd' * 64
+        self.plan_mock.side_effect = lambda root: (self.plan, self.key if root == self.root else other, [self.receipt])
+        self.enterContext(patch.object(d, 'archives', side_effect=lambda run, secret: {
+            'scratch': SimpleNamespace(run=run, root='test/scratch/v1/', client=None, bucket='bucket')}))
+        return [(second, other)]
+
+    def test_multiple_plans_keep_separate_workspaces_and_one_claim_across_resume(self):
+        then = self.chained()
+        second, key = then[0]
+
+        def schedule(plans, devices, journal, session, guard, budget, prepare, finish, **opts):
+            def execute():
+                self.assertTrue(opts['paired'])
+                self.assertEqual(journal, self.folder / 'outbox')
+                self.assertEqual([p[0][0].folder for p in plans], [self.folder, second])
+                for plan in plans:
+                    guard()
+                    prepare(plan)
+                    finish(plan)
+                if self.error:
+                    raise self.error
+                return {}
+            return SimpleNamespace(run=execute)
+
+        self.schedule.side_effect = schedule
+        self.error = OSError('transport')
+        with self.assertRaisesRegex(OSError, 'transport'):
+            follow.run(*self.call, then=then)
+        self.assertTrue(self.hold.is_file())
+        self.assertFalse(self.idle.exists())
+        self.assertFalse((second / 'claimed.json').exists())
+        self.assertEqual([c.args[3] for c in self.deploy.call_args_list],
+                         [d.directory_for(k, str(s)) for k in (self.key, key) for s in (0, 1)])
+        self.assertEqual(self.sample.call_count, 2)
+        for path in (self.folder, second):
+            self.assertIn(path.parent.name, (path / 'campaign.log').read_text())
+        with self.assertRaisesRegex(RuntimeError, 'Changed sequence'):
+            follow.run(*self.call)
+        with self.assertRaisesRegex(RuntimeError, 'Changed sequence'):
+            follow.run(second, self.receipt, key, 77, Path('unused'), after=self.folder)
+        self.error = None
+        follow.run(*self.call, then=then)
+        self.assertEqual(self.deploy.call_count, 4)
+        self.assertTrue(self.idle.exists())
+        self.assertFalse(self.hold.exists())
+        self.rent.assert_not_called()
+        self.release.assert_not_called()
+
+    def test_refuse_regrouping_prior_activity_or_duplicating_an_attempt(self):
+        then = self.chained()
+        with self.assertRaisesRegex(RuntimeError, 'distinct'):
+            follow.run(*self.call, then=then * 2)
+        (then[0][0] / 'claimed.json').touch()
+        with self.assertRaisesRegex(RuntimeError, 'Unknown working directory'):
+            follow.run(*self.call, then=then)
+        self.assertTrue(self.idle.exists())
+        self.deploy.assert_not_called()
+
     def test_reattach_only_on_original_lease_after_upload_failure(self):
         self.error = OSError('upload')
         with self.assertRaisesRegex(OSError, 'upload'):

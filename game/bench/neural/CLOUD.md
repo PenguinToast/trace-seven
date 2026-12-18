@@ -1069,6 +1069,39 @@ earlier verified input bundles. An already staged exact archive skips the
 transfer and its duplicate reservation. Partial uploads still go
 through prefix verification.
 
+### Keep uploads running across independent comparisons
+
+For matched GPU pairs with independent inputs, append one
+`--then ATTEMPT SHA` per additional plan, in execution order.
+Pass the same list on restart. From `game/` with a supervised
+worker, validate the plans first.
+
+```sh
+python -B bench/neural/stream_follow.py FIRST --plan SHA1 --receipt LEASE --instance ID --ssm-tools TOOLS --after PRIOR --then SECOND SHA2 --then THIRD SHA3
+```
+
+Add `--run` to lock every attempt and check each saved selection.
+All attempts must be unused on first admission. They may already
+have their original selection files, each pointing to the preceding
+one. Keep one live operator. The first attempt owns the claim and
+`outbox/` for the sequence. Each attempt has a matching `sequence.json`,
+its own `campaign.log`, GPU telemetry, archives and separate R2 keys.
+Point a later independent controller's `--after` to **FIRST**, the
+owner. It waits through the final drain. If the machine is lost,
+reconcile the first outbox with the mapping of jobs for every plan.
+
+Both lanes must finish and journal their terminal snapshots before
+the next paired deployment starts. The uploader continues in the
+background under the shared eight-item and 6 GB limits. This keeps
+the two GPUs on the same experiment during measurement. Individual
+jobs within each lane advance independently. A failed lane breaks
+the wait on the other side. Preserve the lease hold and all attempts
+for reattachment. The final handoff requires every terminal receipt
+and a matching local archive. Use a separate handoff after verification
+when a new plan needs a previous plan's outputs.
+
+### Stage and verify retained inputs
+
 Stage large inputs ahead of the handoff where possible. A measured
 Windows SFTP upload moved 13.99 MB in about nine minutes even while
 direct worker uploads to R2 were healthy. Reconstructing an exact

@@ -45,9 +45,46 @@ class StreamTests(unittest.TestCase):
             jobs.append([async_cloud.Job(label*64, slot, slot, spec, folder, SimpleNamespace(scope=scope))])
         return jobs
 
-    def schedule(self):
+    def schedule(self, *, paired=False):
         return stream.Schedule(self.plans, self.ids, self.journal, self.connection, self.guard,
-                               None, self.prepare, self.finish, poll=0)
+                               None, self.prepare, self.finish, poll=0, paired=paired)
+
+    def test_timed_pair_waits_for_both_freezes_but_neither_publication(self):
+        uploading, next_plan = threading.Event(), threading.Event()
+        launched = set()
+
+        def publish(item):
+            if item.job == 'a-0':
+                uploading.set()
+                self.assertTrue(next_plan.wait(5))
+            return self.publish(item)
+
+        def status(ssh, job):
+            if job.name not in launched:
+                return 'absent'
+            if job.name == 'a-1':
+                self.assertTrue(uploading.wait(5))
+            return '0'
+
+        def launch(ssh, job, uid):
+            launched.add(job.name)
+            if job.name.startswith('b-'):
+                prior = {x.job for x in schedule.queue.items() if x.terminal}
+                self.assertTrue({'a-0', 'a-1'} <= prior)
+                next_plan.set()
+
+        self.dispatch.return_value = publish
+        schedule = self.schedule(paired=True)
+        with patch.object(stream, 'state', status), patch.object(stream, 'launch', launch):
+            self.assertEqual(len(schedule.run()), 4)
+        self.assertEqual(launched, {'a-0', 'a-1', 'b-0', 'b-1'})
+
+    def test_pair_failure_releases_peer_without_starting_next_plan(self):
+        schedule = self.schedule(paired=True)
+        with patch.object(stream, 'state', side_effect=lambda ssh, j: '3' if j.slot else '0'):
+            with self.assertRaisesRegex(RuntimeError, 'a-1 exited 3'):
+                schedule.run()
+        self.prepare.assert_called_once_with(self.plans[0])
 
     @staticmethod
     def item(ssh, job, step, previous, terminal):
