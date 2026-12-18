@@ -201,6 +201,11 @@ def _row_indices(local, offsets, width):
     return (local + offsets).masked_fill_(invalid, offsets.numel() * width).flatten()
 
 
+def state_width(net):
+    """Seat state may include extra raw history alongside the GRU."""
+    return getattr(net, 'state_width', net.width)
+
+
 class Policy(nn.Module):
     def __init__(self, spec, width=256, depth=4, mechanics=False, server_context=False, kind_balance=0.,
                  route_features=False, route_scale=1., action_attention=False, latent_tokens=8,
@@ -214,7 +219,7 @@ class Policy(nn.Module):
             raise ValueError(f'Unknown depth layout {depth_layout!r}')
         if depth_layout == 'two-read' and depth < 3:
             raise ValueError('The two-read layout requires a depth of at least three')
-        w = self.width = width
+        w = self.state_width = self.width = width
         self.config = dict(width=w, depth=depth, mechanics=mechanics)
         # Retain the original checkpoint config and parameter order by default.
         if latent_tokens != 8:
@@ -274,7 +279,7 @@ class Policy(nn.Module):
             self.enable_relation_attention(relation_attention)
 
     def enable_relation_attention(self, kind):
-        """Append a neutral local board read without changing the parent's RNG or parameter order."""
+        """Append a neutral attention head without changing the parent's RNG or parameter order."""
         from relations import RegisteredDeckContext, RelationAttention
         if not self.linked:
             raise ValueError('Relation attention requires version two observations')
@@ -283,7 +288,11 @@ class Policy(nn.Module):
                 raise ValueError('Cannot change an existing relation attention mode')
             return
         with torch.random.fork_rng(devices=[]):
-            if kind in ('designs', 'copies'):
+            if kind == 'recent':
+                from recent import Recent
+                head = Recent(self.width)
+                self.state_width = self.width + head.extra
+            elif kind in ('designs', 'copies'):
                 head = RegisteredDeckContext(self.width, kind)
             else:
                 head = RelationAttention(self.width, kind, self.spec['cardIds'], CATALOG)
@@ -517,8 +526,13 @@ class Policy(nn.Module):
             pieces = pieces.squeeze(0).index_select(0, inverse).view(n, board.size(1), self.width)
         if shared is not None:
             pieces = _prepend(shared, pieces)
-        deck = None
-        if self.relation is not None and self.relation.kind in ('designs', 'copies'):
+        deck = recent = None
+        if self.relation is not None and self.relation.kind == 'recent':
+            if hidden.ndim != 2 or hidden.size(1) != self.state_width or memory_credit is not None:
+                raise ValueError('Recent attention needs a complete seat history and ordinary GRU training')
+            hidden, recent = hidden.split([self.width, self.relation.extra], dim=1)
+            hidden = hidden.contiguous()
+        elif self.relation is not None and self.relation.kind in ('designs', 'copies'):
             deck = self.relation(pieces, board)
         elif self.relation is not None:
             # Only the restored board has local links and one row per copy.
@@ -589,6 +603,10 @@ class Policy(nn.Module):
             past = torch.cat((first, second), dim=1)
         joint = torch.cat([current, past.reshape(n, self.width)], 1)
         context = self.context(joint)
+        if recent is not None:
+            delta, saved = self.relation(context, state, chosen, legal, recent)
+            context = context + delta.to(context.dtype)
+            final = torch.cat((final.float(), saved.unsqueeze(0)), dim=2)
         if not self.linked:
             moves = moves + self.source(source) + self.target(target)
         index = readout_layout[0] if readout_layout is not None else None

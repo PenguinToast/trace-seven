@@ -5583,3 +5583,36 @@ There were also six more Runner links. Corp still missed 72 agenda
 prompts in score areas. Leave them unknown. The stored origin increases
 the data per active reaction. There is no speed or strength estimate
 from the audit and policy observations remain unchanged.
+
+### E168 · Attend to the preceding eight decisions
+
+The [recent-history model](architecture.md#attention-over-a-seats-recent-decisions)
+adds 14,592 parameters, for 2,624,899 total. It preserves both
+registered lists and the original 16-step training length.
+Only the new residual reads the eight stored records.
+
+Two CPU recovery checks used the ordinary 245,760-game Scratch parent
+and the 243,712-game league opponent. Each compared Base to Recent
+on four games and then four more after restarting. The rollout digests
+matched in each block. The first seed had 706 and 203 voluntary
+decisions per PPO pass, the second 772 and 439. The new projection
+received updates. After restart the new model had 108 populated AdamW
+slots compared with 104 for Base.
+
+A local CUDA check of the mixed ensemble initially found up to 0.00116
+difference in GRU state. Without deterministic algorithms, repeated
+calls on the same baseline also differed. With the experiment's
+deterministic algorithms and cuBLAS workspace setting, repeated
+baseline and neutral fork matched exactly. The final package also makes
+the ensemble's per-member states contiguous for FP32 GRU calls. Both
+member orders passed ten BF16 steps. CUDA graph replay matched eager
+inference on changed game slots. A synthetic two-update CUDA check
+gave nonzero gradients for all four added tensors on the second update.
+
+The paired jobs use 4,096 games per arm and the same 144 development
+openings per seed. Both start at 245,760 games. Preflight verified all
+eight assignments and the six jobs. Compare the first GPU rollout
+before accepting a strength result. CPU neutrality cannot guarantee
+the same GPU action sequence. The final launch digest is
+`cf58bfd71327cb6436ca65785024f86c20c0bac0d63e469fba2baaac731d16a1`.
+No change to the default model.

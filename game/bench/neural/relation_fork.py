@@ -11,7 +11,7 @@ from copy import deepcopy
 import re
 
 
-RELATION_MODES = ('server', 'breaker', 'designs', 'copies')
+RELATION_MODES = ('server', 'breaker', 'designs', 'copies', 'recent')
 
 
 def validate_relation_fork(plan):

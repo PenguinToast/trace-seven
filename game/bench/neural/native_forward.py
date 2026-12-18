@@ -6,7 +6,7 @@ from time import perf_counter
 import numpy as np
 import torch
 
-from model import STATE, batch_rows
+from model import state_width, STATE, batch_rows
 
 
 _NO_TRACE = nullcontext()
@@ -32,10 +32,10 @@ class Forward:
         self.pack_s = self.forward_s = 0.
         self.upload_bytes = 0
         if optimized:
-            self._history = torch.zeros(2 * games, model.width, device=model.device)
+            self._history = torch.zeros(2 * games, state_width(model), device=model.device)
             self._host = None
         else:
-            self._zero = torch.zeros(model.width, device=model.device)
+            self._zero = torch.zeros(state_width(model), device=model.device)
             self._memory = {}
 
     def _pack(self, batch, slots):

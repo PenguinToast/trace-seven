@@ -1,4 +1,4 @@
-"""Local receipt verification for the three-arm E125 Depth and E143 Relations studies.
+"""Local receipt verification for matched Scratch architecture studies.
 
 From game/ run (or substitute cloud-relations-e143b):
   python -B bench/neural/structure_replicates.py .neural/cloud-depth-e125 --preflight
@@ -41,6 +41,9 @@ class Study:
 
     @property
     def jobs(self):
+        if len(self.variants) == 1:
+            arm, = self.variants
+            return ('scratch-base', f'scratch-{arm}', f'pair-base-{arm}')
         a, b = self.variants
         return ('scratch-base', f'scratch-{a}', f'pair-base-{a}', f'scratch-{b}',
                 f'pair-base-{b}', f'pair-{a}-{b}')
@@ -68,6 +71,13 @@ STUDIES = {
         'ee1f8af368556d51262a3c022e344057e08af2ebbfdf1fc1c8c2cf647fe65d82',
         '1cafec5f943f433d6c4a35e613bca7f97868f9083e94f3ef54825b90a2fc1b67',
         '429b4961c0a48eda84f9fd269f93f30f053e5cac089b70afb36af5017fcb77a5'),
+    'cloud-recent-e168b': Study(
+        'relation_fork', {'recent-a': 197, 'recent-b': 199},
+        dict(recent=dict(mode='recent')), 2624899,
+        '6c9aab34aff2c73eea36d7985d92ef14e62472a0d9e6b5a9c4eb2576b35edff4',
+        'cf58bfd71327cb6436ca65785024f86c20c0bac0d63e469fba2baaac731d16a1',
+        '07401b2c9ad5ce615dc0fa2f8c9b0ddbdb2acc10d36e24dbb7b1f5fd615686a0',
+        'b5bda820ec4a9d06bf55c2f11a78f84a8255623e7cb48c2dcff603bc888cdca2'),
     'cloud-decks-e162': Study(
         'relation_fork', {'decks-a': 181, 'decks-b': 191},
         dict(designs=dict(mode='designs'), copies=dict(mode='copies')), 2628739,

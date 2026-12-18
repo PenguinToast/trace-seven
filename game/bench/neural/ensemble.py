@@ -4,6 +4,8 @@ import math
 import torch
 from torch import nn
 
+from model import state_width
+
 
 class Ensemble(nn.Module):
     def __init__(self, left, right, method, temperature):
@@ -15,6 +17,7 @@ class Ensemble(nn.Module):
         self.left, self.right = left, right
         self.method, self.temperature = method, temperature
         self.width = left.width + right.width
+        self.state_width = state_width(left) + state_width(right)
         self.device, self.spec = left.device, left.spec
         # Aggregate only voluntary decisions. Columns cover both seats
         # separately, split by whether the acting seat has a main action.
@@ -26,9 +29,9 @@ class Ensemble(nn.Module):
             raise ValueError('Frozen ensembles are for evaluation only')
         # Each model owns its own recurrent state, including on forced
         # decisions. The arena stores the concatenation by game and seat.
-        x, y = hidden.split([self.left.width, self.right.width], dim=-1)
-        a, va, _, ha = self.left(state, board, actions, x, compute_belief=False)
-        b, vb, _, hb = self.right(state, board, actions, y, compute_belief=False)
+        x, y = hidden.split([state_width(self.left), state_width(self.right)], dim=-1)
+        a, va, _, ha = self.left(state, board, actions, x.contiguous(), compute_belief=False)
+        b, vb, _, hb = self.right(state, board, actions, y.contiguous(), compute_belief=False)
         la = (a / self.temperature).log_softmax(-1)
         lb = (b / self.temperature).log_softmax(-1)
         if self.method == 'logits':

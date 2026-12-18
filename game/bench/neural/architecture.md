@@ -456,6 +456,34 @@ all three pairs at equal games and per hour on the same fresh 144
 development openings per seed. Keep the four-opponent evaluation and
 the 70% per-seat confirmation gate unchanged.
 
+## Attention over a seat's recent decisions
+
+Use `--fork-relation recent` with the ordinary full v2 Scratch parent.
+Keep the GRU at 192 units and each PPO sequence at 16 steps. After the
+GRU, query the preceding eight observations of the acting seat. The
+new output projection starts at zero. Its residual affects the shared
+policy and value context. The GRU state itself remains the first 192
+words. At rollout and training boundaries keep eight additional records
+in the same per-game, per-seat state. Every record has 32 FP32 words.
+
+The columns are state indices 0 through 24, 26, 27, 38 and 39, the
+prior action kind visible in zone 22, the legal option count and a
+validity bit. A record describes what the player saw at that prompt.
+It contains no answer to that prompt, card identity, hidden label or
+server address. At step t the model reads t-8 through t-1. During
+training it projects the raw records with the current parameters,
+including when the history crosses a truncated sequence boundary.
+The model excludes padding in the initial history and has an empty
+attention option. The input wire format and board stay fixed.
+
+Compare `recent-a` and `recent-b` to their own controls with seeds
+197 and 199 respectively. Allow the extra 1,024 bytes per saved
+observation when sizing batches. Keep the wider state out of older
+GRU-only probes. Run `structure_replicates.py` using
+`.neural/cloud-recent-e168b` for preflight. Repeat on the attempt
+directory with the controller log to check first-rollout neutrality,
+controls and paired gains.
+
 ## Checking the depth and relation trials
 
 From `game/` with the research Python environment, run the preflight

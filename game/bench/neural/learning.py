@@ -11,7 +11,7 @@ from torch.nn import functional as F
 
 import hazard as flatline
 import milestones
-from model import BOARD, CHANGES, COMPACT_PROFILES, STATE, batch_rows
+from model import state_width, BOARD, CHANGES, COMPACT_PROFILES, STATE, batch_rows
 
 
 DEFAULT_MECHANICS_WEIGHT = .2
@@ -366,7 +366,7 @@ def _host_batch(net, blocks, length, rl, beliefs):
             dst[:, 2] = [item[0] for item in behavior]
             dst[:, 3] = seq.advantages[start:start+length]
     hidden = (torch.as_tensor(np.stack(memories), device=device) if rl
-              else torch.zeros(len(blocks), net.width, device=device))
+              else torch.zeros(len(blocks), state_width(net), device=device))
     state, board, actions = batch_rows(rows, device, net.spec)
     target = torch.from_numpy(targets).to(device)
     answer = torch.as_tensor(np.array([row[2] for row in rows], dtype=np.int64), device=device)

@@ -932,7 +932,7 @@ def arguments(argv=None):
     architecture.add_argument('--memory-credit', choices=MEMORY_MODES,
                               help='train on 32 seat observations with or without gradients through the midpoint')
     architecture.add_argument('--fork-relation', choices=RELATION_MODES,
-                              help='add neutral local attention or deck context to the Scratch parent')
+                              help='add neutral board, deck or recent decision context to the Scratch parent')
     architecture.add_argument('--fork-depth', choices=('alternating', 'two-read'),
                               help='add two identity blocks to the Scratch parent using the training seed')
     architecture.add_argument('--fork-latents', type=int, choices=(16, 32),

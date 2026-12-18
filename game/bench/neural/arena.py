@@ -9,7 +9,7 @@ import numpy as np
 import torch
 
 from collect import sim_command
-from model import COMPACT_PROFILES, TEXT_PROFILE, Policy, batch_rows, history_profile
+from model import state_width, COMPACT_PROFILES, TEXT_PROFILE, Policy, batch_rows, history_profile
 from wire import words
 from workers import WorkerPool, rollout
 
@@ -81,7 +81,7 @@ def _search(batch, net, answers, memory):
     estimates = []
     for i in range(0, len(rows), 256):
         chunk = rows[i:i + 256]
-        hidden = torch.zeros(len(chunk), net.width, device=net.device)
+        hidden = torch.zeros(len(chunk), state_width(net), device=net.device)
         _, value, _, _ = net(*batch_rows(chunk, net.device, net.spec), hidden=hidden)
         estimates.extend(value.tolist())
     values = iter(estimates)
@@ -94,7 +94,7 @@ def _refine(batch, requests, net, answers, memory):
     leaves = [(i, leaf) for i, request in requests for pair in request['pairs']
               for leaf in pair if isinstance(leaf, dict)]
     estimates = []
-    zero = torch.zeros(net.width, device=net.device)
+    zero = torch.zeros(state_width(net), device=net.device)
     for start in range(0, len(leaves), 256):
         chunk = leaves[start:start + 256]
         hidden = torch.stack([memory[batch[i]['i'], batch[i]['side']] if leaf['same'] else zero
@@ -202,7 +202,7 @@ def _decide(batch, networks, memory, pending, generators, record, stats, bf16, t
             logits, values, hidden, ready = memory.step(batch, bf16=bf16)
         else:
             inputs = batch_rows(rows, net.device, net.spec)
-            zero = torch.zeros(net.width, device=net.device)
+            zero = torch.zeros(state_width(net), device=net.device)
             hidden = torch.stack([memory.get(seat, zero) for seat in seats])
             ready = perf_counter()
             with torch.autocast(net.device.type, dtype=torch.bfloat16, enabled=bf16):
