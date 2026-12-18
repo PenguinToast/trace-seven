@@ -63,6 +63,8 @@ pub struct Installed {
     pub(crate) equipped: Option<u32>,
     pub credit: i16,
     pub advancement: u8,
+    // A depleted advancement counter is visible even when its value is zero.
+    pub(crate) spent_advancement: bool,
     pub virus: Option<u16>,
     pub power: Option<u16>,
     pub used: Option<u32>,
@@ -404,7 +406,7 @@ impl Rig {
                 if let Some(power) = p.power {
                     row["counters"]["power"] = json!(power);
                 }
-                if p.advancement > 0 {
+                if p.advancement > 0 || p.spent_advancement {
                     row["counters"]["advancement"] = json!(p.advancement);
                 }
                 if p.copies > 0 {
@@ -551,10 +553,7 @@ fn run_start_ability(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 g.phase = Phase::RigChoice;
             }
         }
-        Some(Masterwork) => {
-            let source = p.id;
-            offers::masterwork(g, source);
-        }
+        Some(Masterwork) => offers::masterwork(g, i),
         Some(SideHustle) => {
             p.credit += 1;
             if p.credit >= 6 {
@@ -1043,6 +1042,7 @@ fn place_paid(
         equipped: None,
         credit,
         advancement: 0,
+        spent_advancement: false,
         virus: match c.id.as_str() {
             "fermenter" | "botulus" | "tranquilizer" => Some(1),
             "hantu" | "cordyceps" | "pelangi" => Some(2),
@@ -1920,9 +1920,8 @@ fn activate_source(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         "the_artist" if a.ability_mode == Some("install") && p.equipped != Some(g.serial) => {
             p.equipped = Some(g.serial);
-            let source = p.id;
             g.clicks[RUNNER] -= 1;
-            return offers::artist(g, source);
+            return offers::artist(g, slot);
         }
         "hush" if g.servers.ice_count() > 1 => {
             g.clicks[RUNNER] -= 1;
@@ -3148,7 +3147,12 @@ mod tests {
         assert!(g.rig.limit_used(&g.rig.pieces[0], g.serial));
         let fee = price(&g, id("t400_memory_diamond").unwrap()) + 1;
         g.credits[1] = fee;
+        g.rig.pieces[0].advancement = 2;
         g.apply(action(&g, "run")).unwrap();
+        assert_eq!(
+            focus(&g),
+            json!({"id":"masterwork_v37","counters":{"advancement":2}})
+        );
         let mut menu = Vec::new();
         g.actions(&mut menu);
         assert_eq!(menu.len(), 2);
@@ -3654,6 +3658,8 @@ mod tests {
     fn artist_equipment_and_income_are_independent_once_per_turn_abilities() {
         let mut g = game(&["the_artist", "t400_memory_diamond", "cleaver"]);
         play(&mut g, "play");
+        // Cohort Guidance Program can place an advancement on a Runner resource.
+        g.rig.pieces[0].advancement = 1;
         let mut menu = vec![];
         g.actions(&mut menu);
         let start = g.credits[RUNNER];
@@ -3674,6 +3680,10 @@ mod tests {
             .find(|a| a.ability_mode == Some("install"))
             .unwrap();
         g.apply(install).unwrap();
+        assert_eq!(
+            focus(&g),
+            json!({"id":"the_artist","counters":{"advancement":1}})
+        );
         let target = action(&g, "select");
         let fee = (price(&g, target.id.unwrap()) - 1).max(0);
         assert_eq!(target.credit_cost, Some(fee));

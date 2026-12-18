@@ -14,9 +14,9 @@ enum Source {
     Connection,
     Pantograph,
     Jeitinho,
-    Masterwork,
+    Masterwork(usize),
     Barry,
-    Artist,
+    Artist(usize),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -128,24 +128,24 @@ pub(super) fn via_topan(g: &Game) -> bool {
     g.rig.offer.is_some_and(|o| matches!(o.zone, Source::Topan))
 }
 
-pub(super) fn artist(g: &mut Game, source: CardId) -> Result<(), &'static str> {
+pub(super) fn artist(g: &mut Game, slot: usize) -> Result<(), &'static str> {
     if !g.deal.runner.hand.iter().any(|&id| artist_equipment(g, id)) {
         return Err("No equipment for The Artist");
     }
     Offer {
-        source,
+        source: g.rig.pieces[slot].id,
         resume: Phase::Response,
-        zone: Source::Artist,
+        zone: Source::Artist(slot),
     }
     .begin(g);
     Ok(())
 }
 
-pub(super) fn masterwork(g: &mut Game, source: CardId) {
+pub(super) fn masterwork(g: &mut Game, slot: usize) {
     Offer {
-        source,
+        source: g.rig.pieces[slot].id,
         resume: Phase::Initiation,
-        zone: Source::Masterwork,
+        zone: Source::Masterwork(slot),
     }
     .begin(g);
 }
@@ -219,12 +219,13 @@ impl Offer {
     }
 
     pub(super) fn focus(self, g: &Game) -> serde_json::Value {
-        if let Source::TrashProgram(slot) = self.zone {
-            // Before paying, this is the specific installed Simulchip,
-            // including any advancement counters. Once trashed it is a print.
-            super::credits::installed_focus(g, slot)
-        } else {
-            serde_json::json!({"id":card(self.source).id})
+        match self.zone {
+            // A live source still shows the counters on this installation.
+            // Simulchip transitions to Heap after paying its trash cost.
+            Source::TrashProgram(slot) | Source::Artist(slot) | Source::Masterwork(slot) => {
+                super::credits::installed_focus(g, slot)
+            }
+            _ => serde_json::json!({"id":card(self.source).id}),
         }
     }
     fn begin(self, g: &mut Game) {
@@ -266,7 +267,7 @@ impl Offer {
         }
         let connection = matches!(self.zone, Source::Connection);
         let pantograph = matches!(self.zone, Source::Pantograph);
-        let masterwork = matches!(self.zone, Source::Masterwork);
+        let masterwork = matches!(self.zone, Source::Masterwork(_));
         let barry = matches!(self.zone, Source::Barry);
         let grip = matches!(
             self.zone,
@@ -274,17 +275,17 @@ impl Offer {
                 | Source::Topan
                 | Source::Connection
                 | Source::Pantograph
-                | Source::Masterwork
+                | Source::Masterwork(_)
                 | Source::Barry
-                | Source::Artist
+                | Source::Artist(_)
         );
         let stack = matches!(self.zone, Source::Stack);
         let (start, discount) = match self.zone {
             Source::Discarded(i) => (i, 0),
             Source::Heap => (0, 3),
             Source::Connection | Source::Topan => (0, 2),
-            Source::Masterwork => (0, -1),
-            Source::Artist => (0, 1),
+            Source::Masterwork(_) => (0, -1),
+            Source::Artist(_) => (0, 1),
             _ => (0, 0),
         };
         let cards = if grip {
@@ -295,7 +296,7 @@ impl Offer {
             &g.discard[RUNNER]
         };
         for (i, &id) in cards.iter().enumerate().skip(start) {
-            let eligible = if matches!(self.zone, Source::Artist) {
+            let eligible = if matches!(self.zone, Source::Artist(_)) {
                 artist_equipment(g, id)
             } else if matches!(self.zone, Source::Topan) {
                 equipment(g, id)
@@ -378,7 +379,7 @@ impl Offer {
         if a.mode == Some("decline") {
             if matches!(
                 self.zone,
-                Source::Connection | Source::Pantograph | Source::Masterwork | Source::Barry
+                Source::Connection | Source::Pantograph | Source::Masterwork(_) | Source::Barry
             ) {
                 return self.complete(g);
             }
@@ -401,8 +402,8 @@ impl Offer {
         let discount = match self.zone {
             Source::Heap => 3,
             Source::Connection | Source::Topan => 2,
-            Source::Masterwork => -1,
-            Source::Artist => 1,
+            Source::Masterwork(_) => -1,
+            Source::Artist(_) => 1,
             _ => 0,
         };
         super::begin_install(g, id, None, discount)

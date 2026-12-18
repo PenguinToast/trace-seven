@@ -2202,13 +2202,15 @@ mod tests {
         }
     }
 
-    #[test]
-    fn ob_waits_for_runner_install_reactions_before_rez_and_ending_the_run() {
+    fn ob_install_with_shelter(class_act: bool) -> Game {
         let mut g = approach(false);
         g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
         let target = id("anthill_excavation_contract").unwrap();
         g.deal.corp.deck = vec![target, id("hedge_fund").unwrap()];
         crate::rig::place(&mut g, id("lago_paranoa_shelter").unwrap(), 0, None).unwrap();
+        if class_act {
+            crate::rig::place(&mut g, id("the_class_act").unwrap(), 0, None).unwrap();
+        }
         g.deal.runner.deck = vec![id("sure_gamble").unwrap(); 2];
         let mut ice = installed("event_horizon");
         ice.rezzed = true;
@@ -2236,8 +2238,52 @@ mod tests {
         assert_eq!((g.side, g.phase), (Side::Runner, Phase::RigChoice));
         assert_eq!(crate::rig::choice_phase(&g), "approach-ice");
         assert!(g.run.is_some() && crate::reactions::current(&g, "install"));
+        assert!(!g.servers.get(("remote1", false, 0)).unwrap().rezzed);
+        g
+    }
+
+    #[test]
+    fn ob_install_waits_for_shelters_class_act_selection_before_the_free_rez() {
+        let mut g = ob_install_with_shelter(true);
         let site = ("remote1", false, 0);
+        let mill = id("sure_gamble").unwrap();
+        let draw = id("mayfly").unwrap();
+        let bottom = id("cleaver").unwrap();
+        g.deal.runner.deck = vec![mill, draw, bottom];
+        let hand = g.deal.runner.hand.len();
+        g.apply(
+            menu(&g)
+                .into_iter()
+                .find(|a| a.answer == Some(true))
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(g.discard[1].last(), Some(&mill));
+        assert_eq!(g.deal.runner.hand.len(), hand);
+        assert_eq!((g.side, g.phase), (Side::Runner, Phase::RigChoice));
+        assert_eq!(crate::rig::choice_phase(&g), "approach-ice");
+        assert!(crate::reactions::current(&g, "install"));
         assert!(!g.servers.get(site).unwrap().rezzed);
+        g.apply(
+            menu(&g)
+                .into_iter()
+                .find(|a| a.deck_position == Some(2))
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(g.deal.runner.deck, [bottom]);
+        assert_eq!(g.deal.runner.hand.len(), hand + 1);
+        assert_eq!(g.deal.runner.hand.last(), Some(&draw));
+        let installed = g.servers.get(site).unwrap();
+        assert!(installed.rezzed && installed.credit == 8);
+        assert!(g.run.is_none() && !crate::reactions::resolving(&g, "install"));
+    }
+
+    #[test]
+    fn ob_waits_for_runner_install_reactions_before_rez_and_ending_the_run() {
+        let g = ob_install_with_shelter(false);
+        let site = ("remote1", false, 0);
+        let target = id("anthill_excavation_contract").unwrap();
         let options = menu(&g);
         assert_eq!(options.len(), 2);
         for a in options {

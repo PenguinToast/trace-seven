@@ -42,6 +42,42 @@ pub(crate) enum RunStart {
     WindowOfOpportunity,
 }
 
+/// Each native rule binds the printed side and kind, the presence of a
+/// matching predicate, and the dispatch used by the collector. Consume both
+/// TS lists exactly once so duplicates and unhandled entries fail closed.
+fn register<T: Copy>(
+    rules: &Rules,
+    index: &mut [Triggers],
+    event: &str,
+    sources: &[(&str, Side, Kind, bool, T)],
+    assign: fn(&mut Triggers, T),
+) -> Result<(), String> {
+    let mut on = rules.on.get(event).cloned().unwrap_or_default();
+    let mut when = rules.when.get(event).cloned().unwrap_or_default();
+    for &(name, side, kind, conditional, listener) in sources {
+        let id = catalog::id(name)?;
+        let card = catalog::card(id);
+        if (card.side, card.kind) != (side, kind) {
+            return Err(format!("Unexpected {event} source type for {name}"));
+        }
+        let Some(i) = on.iter().position(|s| s == name) else {
+            return Err(format!("Missing {event} listener for {name}"));
+        };
+        on.swap_remove(i);
+        if conditional {
+            let Some(i) = when.iter().position(|s| s == name) else {
+                return Err(format!("Missing {event} condition for {name}"));
+            };
+            when.swap_remove(i);
+        }
+        assign(&mut index[id as usize], listener);
+    }
+    if let Some(id) = on.first().or(when.first()) {
+        return Err(format!("Unhandled {event} listener or condition for {id}"));
+    }
+    Ok(())
+}
+
 fn register_run_start(rules: &Rules, index: &mut [Triggers]) -> Result<(), String> {
     use Kind::{Agenda, Asset, Event, Hardware, Ice, Identity, Operation, Resource};
     use RunStart::*;
@@ -73,30 +109,103 @@ fn register_run_start(rules: &Rules, index: &mut [Triggers]) -> Result<(), Strin
             WindowOfOpportunity,
         ),
     ];
-    let mut on = rules.on.get("runStart").cloned().unwrap_or_default();
-    let mut when = rules.when.get("runStart").cloned().unwrap_or_default();
-    for (name, side, kind, conditional, listener) in sources {
-        let id = catalog::id(name)?;
-        let card = catalog::card(id);
-        if (card.side, card.kind) != (side, kind) {
-            return Err(format!("Unexpected runStart source type for {name}"));
+    register(rules, index, "runStart", &sources, |t, listener| {
+        t.run_start = Some(listener);
+    })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum InstallZone {
+    Identity,
+    Rig,
+    Root,
+    DelayedHeap,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Install {
+    Teia,
+    Avgustina,
+    Az,
+    Bangun,
+    Bling,
+    Cookbook,
+    Talut,
+    Testing,
+    Hiram,
+    Groove,
+    Keiko,
+    Shelter,
+    LilyPad,
+    Masterwork,
+    Nihilist,
+    Topan,
+    Tranquility,
+}
+
+impl Install {
+    /// The side of the entering card is independent of the turn and the
+    /// listener's owner. In particular, Shelter sees Corp root installs.
+    fn route(self) -> (InstallZone, Side) {
+        use Install::*;
+        use InstallZone::*;
+        use Side::*;
+        match self {
+            Teia | Bangun => (Identity, Corp),
+            Az | Hiram | Topan => (Identity, Runner),
+            Tranquility => (Root, Corp),
+            Groove => (DelayedHeap, Runner),
+            Shelter => (Rig, Corp),
+            Avgustina | Bling | Cookbook | Talut | Testing | Keiko | LilyPad | Masterwork
+            | Nihilist => (Rig, Runner),
         }
-        let Some(i) = on.iter().position(|s| s == name) else {
-            return Err(format!("Missing runStart listener for {name}"));
-        };
-        on.swap_remove(i);
-        if conditional {
-            let Some(i) = when.iter().position(|s| s == name) else {
-                return Err(format!("Missing runStart condition for {name}"));
-            };
-            when.swap_remove(i);
-        }
-        index[id as usize].run_start = Some(listener);
     }
-    if let Some(id) = on.first().or(when.first()) {
-        return Err(format!("Unhandled runStart listener or condition for {id}"));
-    }
-    Ok(())
+}
+
+fn register_install(rules: &Rules, index: &mut [Triggers]) -> Result<(), String> {
+    use Install::*;
+    use Kind::{Event, Hardware, Identity, Resource, Upgrade};
+    use Side::{Corp, Runner};
+    let sources = [
+        ("a_teia_ip_recovery", Corp, Identity, true, Teia),
+        ("avgustina_ivanovskaya", Runner, Resource, true, Avgustina),
+        (
+            "az_mccaffrey_mechanical_prodigy",
+            Runner,
+            Identity,
+            true,
+            Az,
+        ),
+        ("bangun_when_disaster_strikes", Corp, Identity, true, Bangun),
+        ("bling", Runner, Hardware, true, Bling),
+        ("cookbook", Runner, Resource, true, Cookbook),
+        ("cybertrooper_talut", Runner, Resource, true, Talut),
+        ("environmental_testing", Runner, Resource, true, Testing),
+        (
+            "hiram_0mission_svensson_shadow_of_the_past",
+            Runner,
+            Identity,
+            true,
+            Hiram,
+        ),
+        ("in_the_groove", Runner, Event, true, Groove),
+        ("keiko", Runner, Hardware, true, Keiko),
+        ("lago_paranoa_shelter", Runner, Resource, true, Shelter),
+        ("lilypad", Runner, Hardware, true, LilyPad),
+        ("masterwork_v37", Runner, Hardware, true, Masterwork),
+        ("the_nihilist", Runner, Resource, true, Nihilist),
+        ("topan_ormas_leader", Runner, Identity, true, Topan),
+        ("tranquility_home_grid", Corp, Upgrade, true, Tranquility),
+    ];
+    register(rules, index, "install", &sources, |t, listener| {
+        t.on_install = Some(listener);
+    })
+}
+
+pub(crate) fn on_install(id: CardId, zone: InstallZone, installed: Side) -> Option<Install> {
+    triggers(id)
+        .on_install
+        .filter(|listener| listener.route() == (zone, installed))
 }
 
 #[derive(Clone, Copy, Default)]
@@ -111,7 +220,7 @@ pub(crate) struct Triggers {
     pub on_before_damage: bool,
     pub on_before_approach: bool,
     pub on_bypass: bool,
-    pub on_install: bool,
+    on_install: Option<Install>,
     pub steal: bool,
     pub score: bool,
     pub on_score: bool,
@@ -157,7 +266,6 @@ static INDEX: LazyLock<Index> = LazyLock::new(|| {
     mark(&rules.on["beforeApproach"], |t| t.on_before_approach = true);
     mark(&rules.on["beforeDamage"], |t| t.on_before_damage = true);
     mark(&rules.on["bypass"], |t| t.on_bypass = true);
-    mark(&rules.on["install"], |t| t.on_install = true);
     mark(&rules.steal, |t| t.steal = true);
     mark(&rules.score, |t| t.score = true);
     mark(&rules.on["score"], |t| t.on_score = true);
@@ -175,7 +283,8 @@ static INDEX: LazyLock<Index> = LazyLock::new(|| {
     mark(&rules.on["breach"], |t| t.on_breach = true);
     mark(&rules.on["passIce"], |t| t.on_pass_ice = true);
     mark(&rules.when["steal"], |t| t.when_steal = true);
-    let registration = register_run_start(&rules, &mut index);
+    let registration =
+        register_run_start(&rules, &mut index).and_then(|()| register_install(&rules, &mut index));
     Index {
         cards: index,
         registration,
@@ -196,11 +305,57 @@ pub(crate) fn triggers(id: CardId) -> Triggers {
 mod tests {
     use super::*;
 
+    fn snapshot() -> Rules {
+        serde_json::from_str(include_str!("../../reactions_registry.json")).unwrap()
+    }
+
+    #[test]
+    fn install_listener_requires_its_zone_and_installing_side() {
+        use InstallZone::*;
+        use Side::*;
+        let id = |name| catalog::id(name).unwrap();
+        let shelter = id("lago_paranoa_shelter");
+        assert_eq!(on_install(shelter, Rig, Corp), Some(Install::Shelter));
+        assert_eq!(on_install(shelter, Rig, Runner), None);
+        assert_eq!(on_install(shelter, Root, Corp), None);
+        let groove = id("in_the_groove");
+        assert_eq!(
+            on_install(groove, DelayedHeap, Runner),
+            Some(Install::Groove)
+        );
+        assert_eq!(on_install(groove, Rig, Runner), None);
+        let console = id("masterwork_v37");
+        assert_eq!(on_install(console, Rig, Runner), Some(Install::Masterwork));
+        assert_eq!(triggers(console).run_start, Some(RunStart::Masterwork));
+        assert!(!triggers(console).install);
+        let stoke = id("stoke_the_embers");
+        assert!(triggers(stoke).install);
+        assert_eq!(on_install(stoke, Root, Corp), None);
+    }
+
+    #[test]
+    fn install_refuses_duplicate_listeners_and_missing_conditions() {
+        let check = |rules: &Rules| {
+            register_install(rules, &mut vec![Triggers::default(); rules.count + 1])
+        };
+        let mut duplicate = snapshot();
+        duplicate
+            .on
+            .get_mut("install")
+            .unwrap()
+            .push("lilypad".into());
+        assert!(check(&duplicate).unwrap_err().contains("lilypad"));
+        let mut missing = snapshot();
+        missing
+            .when
+            .get_mut("install")
+            .unwrap()
+            .retain(|id| id != "keiko");
+        assert!(check(&missing).unwrap_err().contains("keiko"));
+    }
+
     #[test]
     fn run_start_fails_closed_for_new_listeners_or_changed_matching_conditions() {
-        let snapshot = || -> Rules {
-            serde_json::from_str(include_str!("../../reactions_registry.json")).unwrap()
-        };
         let check = |rules: &Rules| {
             let mut index = vec![Triggers::default(); rules.count + 1];
             register_run_start(rules, &mut index)

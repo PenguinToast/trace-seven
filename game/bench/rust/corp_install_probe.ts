@@ -10,13 +10,14 @@ import { reactionCases, runCases } from './reaction_check.ts'
 
 const grid = 'tranquility_home_grid', stoke = 'stoke_the_embers', shelter = 'lago_paranoa_shelter'
 const teia = 'a_teia_ip_recovery', bangun = 'bangun_when_disaster_strikes'
-const epiphany = 'epiphany_analytica_nations_undivided'
-type Plan = { identity: string; gridFirst: boolean; drawn?: boolean }
+const epiphany = 'epiphany_analytica_nations_undivided', act = 'the_class_act'
+type Plan = { identity: string; gridFirst: boolean; drawn?: boolean; classAct?: boolean }
 export const plans: Plan[] = [epiphany, bangun, teia].flatMap(identity =>
   [false, true].map(gridFirst => ({ identity, gridFirst })))
 plans.push({ identity: teia, gridFirst: true, drawn: true })
+plans.push({ identity: teia, gridFirst: true, classAct: true })
 
-function registrations(identity: string): [Deck, Deck] {
+function registrations(identity: string, classAct: boolean): [Deck, Deck] {
   const corp: Deck = {
     name: 'Grid', format: 'open', side: 'corp', identity,
     cards: {
@@ -30,7 +31,8 @@ function registrations(identity: string): [Deck, Deck] {
     name: 'Shelter', format: 'open', side: 'runner', identity: 'tao_salonga_telepresence_magician',
     cards: {
       aircheck: 3, azimat: 3, beta_build: 3, propeller: 3, lago_paranoa_shelter: 3, nanuq: 3,
-      coalescence: 3, conduit: 3, cordyceps: 3, creative_commission: 3, word_on_the_street: 3,
+      coalescence: 3, conduit: 3, cordyceps: 3, creative_commission: 3,
+      ...(classAct ? { word_on_the_street: 2, the_class_act: 1 } : { word_on_the_street: 3 }),
       sure_gamble: 3, mantle: 3, simulchip: 3, mayfly: 3,
     },
   }
@@ -39,12 +41,12 @@ function registrations(identity: string): [Deck, Deck] {
   return [corp, runner]
 }
 
-export function probe({ identity, gridFirst, drawn }: Plan) {
-  const pair = registrations(identity), picks: number[] = []
+export function probe({ identity, gridFirst, drawn, classAct = false }: Plan) {
+  const pair = registrations(identity, classAct), picks: number[] = []
   const spec = { seed: 'grid', index: 21, mode: 'policy' as const, limit: 90 }
   const corp = [grid, 'draw', grid, identity === epiphany ? stoke : 'superconducting_hub']
-  const runner = [shelter]
-  let ordered = false, offered = false, payouts = 0
+  const runner = classAct ? [shelter, 'credit', act] : [shelter]
+  let ordered = false, offered = false, interrupted = false, payouts = 0
   const game = trace(pair, spec, ({ side, turn, phase, actions, focus }) => {
     const find = (kind: string, id?: string, server?: string) =>
       actions.findIndex(a => a.kind === kind && (!id || a.id === id) && (!server || a.server === server))
@@ -53,7 +55,7 @@ export function probe({ identity, gridFirst, drawn }: Plan) {
     else if (phase === 'mulligan') i = find('keep')
     else if (phase === 'action') {
       const next = (side === 'corp' ? corp : runner).shift()
-      i = !next ? find('credit') : next === 'draw' ? find('draw')
+      i = !next || next === 'credit' ? find('credit') : next === 'draw' ? find('draw')
         : find('play', next, side === 'runner' ? undefined : next === grid ? 'new' : 'remote1')
     } else if (phase === 'choice') {
       if (actions[0].trigger === 'install') {
@@ -61,6 +63,14 @@ export function probe({ identity, gridFirst, drawn }: Plan) {
             || actions[1].id !== grid) throw Error('Unexpected install order')
         ordered = true
         i = Number(gridFirst)
+      } else if (classAct && focus?.id === act && actions[0].pickPurpose === 'discard') {
+        // Once for the discard-phase draw and once inside Shelter. Both
+        // Grid payouts must have settled before Shelter mills and draws.
+        if (turn === 2) {
+          if (!offered || interrupted || actions.length !== 2) throw Error('Unexpected Shelter draw')
+          interrupted = true
+        }
+        i = 0
       } else if (actions[0].pickPurpose === 'replace' || turn === 1) {
         i = actions.findIndex(a => a.mode === 'decline')
       } else if (focus?.id === teia) {
@@ -84,6 +94,7 @@ export function probe({ identity, gridFirst, drawn }: Plan) {
   })
   for (const row of game) {
     if (!offered || row.type !== 'step' || row.phase !== 'response') continue
+    if (classAct !== interrupted) throw Error('Missing Class Act interruption during Shelter')
     let i = 0
     return Array.from(trace(pair, { ...spec, limit: picks.length, tensors: true, liveIce: true,
       subroutines: true, captions: true, runHistory: true, corpText: true }, () => picks[i++]))

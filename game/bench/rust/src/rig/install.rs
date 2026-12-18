@@ -2,7 +2,7 @@
 //! card or action paying for the install. Replacement and payment precede
 //! placement. Each entering copy owns its counters and exact continuation.
 use super::*;
-use crate::reactions::{self, Source, Window, triggers};
+use crate::reactions::{self, Install, InstallZone, Source, Window, on_install, triggers};
 
 type Result<T = ()> = std::result::Result<T, &'static str>;
 
@@ -152,11 +152,14 @@ fn collect(
     if identity_name.is_empty() && az {
         // First opportunity passes while blank, even though the discount did not apply.
         g.rig.az_discount = Some(g.serial);
-    } else if triggers(g.identities[RUNNER]).on_install && !identity_name.is_empty() {
-        let matches = match identity_name {
-            "az_mccaffrey_mechanical_prodigy" => az,
-            "hiram_0mission_svensson_shadow_of_the_past" => hardware,
-            "topan_ormas_leader" => topan,
+    } else if !identity_name.is_empty()
+        && let Some(listener) =
+            on_install(g.identities[RUNNER], InstallZone::Identity, Side::Runner)
+    {
+        let matches = match listener {
+            Install::Az => az,
+            Install::Hiram => hardware,
+            Install::Topan => topan,
             _ => return Err("Unsupported Runner install identity"),
         };
         if matches {
@@ -164,21 +167,18 @@ fn collect(
         }
     }
     for (i, source) in g.rig.active(g.serial) {
-        if !triggers(source.id).on_install {
+        let Some(rule) = on_install(source.id, InstallZone::Rig, Side::Runner) else {
             continue;
-        }
-        let matches = match card(source.id).id.as_str() {
-            "keiko" => first_companion,
-            "cybertrooper_talut" => {
-                programs::matches(id, "icebreaker") && !programs::matches(id, "ai")
-            }
-            "lilypad" => first_program,
-            "masterwork_v37" => first_hardware,
-            "bling" => paid == 0 && !g.deal.runner.deck.is_empty(),
-            "environmental_testing" => program || hardware,
-            "cookbook" => virus,
-            "avgustina_ivanovskaya" | "the_nihilist" => first_virus,
-            "lago_paranoa_shelter" => false, // Corp install only
+        };
+        let matches = match rule {
+            Install::Keiko => first_companion,
+            Install::Talut => programs::matches(id, "icebreaker") && !programs::matches(id, "ai"),
+            Install::LilyPad => first_program,
+            Install::Masterwork => first_hardware,
+            Install::Bling => paid == 0 && !g.deal.runner.deck.is_empty(),
+            Install::Testing => program || hardware,
+            Install::Cookbook => virus,
+            Install::Avgustina | Install::Nihilist => first_virus,
             _ => return Err("Unsupported Runner install listener"),
         };
         if matches {
@@ -186,6 +186,9 @@ fn collect(
         }
     }
     if let Some(event) = g.delayed.groove.filter(|_| c.cost.unwrap_or(0) > 0) {
+        if on_install(event, InstallZone::DelayedHeap, Side::Runner) != Some(Install::Groove) {
+            return Err("Unsupported delayed Runner install listener");
+        }
         let slot = g.discard[RUNNER]
             .iter()
             .rposition(|&id| id == event)
@@ -202,11 +205,12 @@ fn groove(g: &mut Game, _: Action) -> Result {
 }
 
 fn identity(g: &mut Game, a: Action) -> Result {
-    match card(a.id.ok_or("Missing installing identity")?).id.as_str() {
-        "az_mccaffrey_mechanical_prodigy" => g.rig.az_discount = Some(g.serial),
-        "topan_ormas_leader" => crate::encounter::reactions::topan(g)?,
+    let id = a.id.ok_or("Missing installing identity")?;
+    match on_install(id, InstallZone::Identity, Side::Runner) {
+        Some(Install::Az) => g.rig.az_discount = Some(g.serial),
+        Some(Install::Topan) => crate::encounter::reactions::topan(g)?,
         // A private look adds no public observation.
-        "hiram_0mission_svensson_shadow_of_the_past" => {}
+        Some(Install::Hiram) => {}
         _ => return Err("Unknown installing identity"),
     }
     if g.phase == Phase::Trigger {
@@ -289,23 +293,23 @@ pub(super) fn draw(g: &mut Game) -> Result<bool> {
 fn listener(g: &mut Game, a: Action) -> Result {
     let i = a.rig.ok_or("Missing install listener")?;
     let p = &mut g.rig.pieces[i];
-    match card(p.id).id.as_str() {
-        "keiko" => g.credits[RUNNER] += 1,
-        "cybertrooper_talut" => {
+    match on_install(p.id, InstallZone::Rig, Side::Runner) {
+        Some(Install::Keiko) => g.credits[RUNNER] += 1,
+        Some(Install::Talut) => {
             if let Some(slot) = target(g)? {
                 g.rig.pieces[slot].install_strength += 2;
             }
         }
-        "lilypad" => nested::lilypad(g, i),
-        "masterwork_v37" => {
+        Some(Install::LilyPad) => nested::lilypad(g, i),
+        Some(Install::Masterwork) => {
             draw(g)?;
         }
-        "bling" => {
+        Some(Install::Bling) => {
             if !g.deal.runner.deck.is_empty() {
                 nested::bling(g, i);
             }
         }
-        "environmental_testing" => {
+        Some(Install::Testing) => {
             let counter = p.power.get_or_insert(0);
             *counter += 1;
             if *counter >= 4 {
@@ -313,13 +317,13 @@ fn listener(g: &mut Game, a: Action) -> Result {
                 g.credits[RUNNER] += 9;
             }
         }
-        "cookbook" => {
+        Some(Install::Cookbook) => {
             if target(g)?.is_some() {
                 challenge::cookbook(g, i);
             }
         }
-        "avgustina_ivanovskaya" => return challenge::Sabotage::Avgustina.begin(g),
-        "the_nihilist" => *p.virus.get_or_insert(0) += 2,
+        Some(Install::Avgustina) => return challenge::Sabotage::Avgustina.begin(g),
+        Some(Install::Nihilist) => *p.virus.get_or_insert(0) += 2,
         _ => return Err("Unknown install listener"),
     }
     if g.phase == Phase::Trigger {

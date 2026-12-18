@@ -899,7 +899,7 @@ fn install_from_pile(
     ) {
         return Err("Not a Corp install");
     }
-    if crate::identity::text(g, Side::Corp) == crate::identity::BANGUN
+    if installs::identity(g) == Some(reactions::Install::Bangun)
         && c.kind == Kind::Agenda
         && (g.resolving.is_some() || subroutine)
         && !archives_operation
@@ -985,8 +985,7 @@ fn install_from_pile(
             || (!use_click && !subroutine && g.phase != Phase::Effect && held.is_none())
             || card(g.identities[0]).id == "a_teia_ip_recovery"
             || c.id == "stoke_the_embers"
-            || crate::identity::text(g, Side::Corp) == crate::identity::BANGUN
-                && c.kind == Kind::Agenda)
+            || installs::identity(g) == Some(reactions::Install::Bangun) && c.kind == Kind::Agenda)
     {
         return Err("Unsupported simultaneous Tranquility Home Grid installation");
     }
@@ -1143,7 +1142,7 @@ fn finish(g: &mut Game, mut pending: Pending) -> Result<(), &'static str> {
     }
     pending.trash.sort_unstable();
     let discount = pending.install_discount(g);
-    let bangun = crate::identity::text(g, Side::Corp) == crate::identity::BANGUN;
+    let bangun = installs::identity(g) == Some(reactions::Install::Bangun);
     let s = &mut g.servers.sites[pending.site];
     let faceup = card(pending.id).id == "sacrifice_zone_expansion";
     let row = if pending.ice { &mut s.ice } else { &mut s.root };
@@ -1336,7 +1335,11 @@ pub(crate) fn note_root(g: &mut Game, index: usize, id: CardId) -> Option<Site> 
     g.servers.root_installs.push((s.id, g.serial));
     s.root
         .iter()
-        .position(|p| p.rezzed && card(p.id).id == "tranquility_home_grid")
+        .position(|p| {
+            p.rezzed
+                && reactions::on_install(p.id, reactions::InstallZone::Root, Side::Corp)
+                    == Some(reactions::Install::Tranquility)
+        })
         .map(|i| (s.id, false, i))
 }
 

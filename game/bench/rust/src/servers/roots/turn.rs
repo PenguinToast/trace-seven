@@ -7,6 +7,14 @@ use crate::reactions::{self, Window, triggers};
 
 pub(crate) mod warm;
 
+// Selecting a donor does not spend the counter. These positions stay
+// stable through the immediately following mandatory destination pick.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Donor {
+    Server(Site),
+    Rig(usize),
+}
+
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Question {
     Plutus,
@@ -26,7 +34,7 @@ pub(super) enum Question {
     Predict,
     Reveal,
     Donor,
-    Transfer(Site),
+    Transfer(Donor),
     Extra,
     Search,
     Operation,
@@ -696,7 +704,7 @@ pub(super) fn choices(g: &Game, p: Prompt, q: Question, out: &mut Vec<Action>) {
         Question::Transfer(_) | Question::Extra => {
             pick.purpose = Some("advance");
             for (site, id) in targets(g) {
-                if !matches!(q, Question::Transfer(from) if site == from) {
+                if !matches!(q, Question::Transfer(Donor::Server(from)) if site == from) {
                     out.push(Action {
                         id: Some(id),
                         site: Some(site),
@@ -974,9 +982,9 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Question, a: Action) -> Result<
         }
         Question::Donor => {
             if let Some(from) = a.site {
-                ask(g, p, Question::Transfer(from));
-            } else if a.rig.is_some() {
-                return Err("Unsupported Hearts and Minds transfer from the rig");
+                ask(g, p, Question::Transfer(Donor::Server(from)));
+            } else if let Some(slot) = a.rig {
+                ask(g, p, Question::Transfer(Donor::Rig(slot)));
             } else {
                 extra(g, p);
             }
@@ -987,11 +995,24 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Question, a: Action) -> Result<
                 *target = target
                     .checked_add(1)
                     .ok_or("Too many advancement counters")?;
+            } else if matches!(q, Question::Transfer(_)) {
+                return Err("Missing advancement destination");
             }
             if let Question::Transfer(from) = q {
-                let donor = g.servers.get_mut(from).unwrap();
-                donor.advancement -= 1;
-                donor.extra.spent_advancement = true;
+                let (counter, spent) = match from {
+                    Donor::Server(site) => {
+                        let donor = g.servers.get_mut(site).unwrap();
+                        (&mut donor.advancement, &mut donor.extra.spent_advancement)
+                    }
+                    Donor::Rig(slot) => {
+                        let donor = &mut g.rig.pieces[slot];
+                        (&mut donor.advancement, &mut donor.spent_advancement)
+                    }
+                };
+                *counter = counter
+                    .checked_sub(1)
+                    .ok_or("Missing advancement counter")?;
+                *spent = true;
                 extra(g, p);
             }
         }

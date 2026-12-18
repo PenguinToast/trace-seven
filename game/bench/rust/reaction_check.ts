@@ -1,25 +1,93 @@
 /** Run a single manual-order case or verify a whole family against the same native binary. */
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { parseArgs } from 'node:util'
-import type { trace } from './oracle.ts'
+import { randomChoice, trace } from './oracle.ts'
 
 type Row = ReturnType<typeof trace> extends Generator<infer T> ? T : never
 type Options = { verify?: string; index?: number; quiet?: boolean; onMatch?: (rows: Row[]) => void }
 
-// Count only sources offered together to the same player in a real menu.
-// Two physical copies are a distinct pair even when their print IDs agree.
-export function orderCoverage(event: string) {
-  const pairs = new Set<string>()
+type Alternative = {
+  event: string; pair: string; first: string; seed: string; step: number; replay: () => Row[]
+}
+
+// Keep the registered lists and earlier choices, never a clone of referee
+// state. Replay the deal with TS and check the original prefix byte for byte
+// through the decision menu. The new choice is the only allowed difference.
+function alternative(rows: Row[], at: number, pick: number, event: string, pair: string, first: string): Alternative {
+  const game = rows[0], menu = rows[at + 1]
+  if (game.type !== 'game' || menu.type !== 'step' || menu.step !== at ||
+      !game.seed.endsWith('/' + game.index)) throw Error('Expected a complete reaction prefix')
+  const { seed, index, corp, runner } = game
+  const choices = rows.slice(1, at + 1).map(r => {
+    if (r.type !== 'step') throw Error('Missing prefix decision')
+    return r.choice
+  })
+  const digest = (path: Row[]) => createHash('sha256').update(JSON.stringify(path.slice(0, at + 2))).digest('hex')
+  const expected = digest([...rows.slice(0, at + 1), { ...menu, choice: pick }])
+  return {
+    event, pair, first, seed, step: at,
+    replay() {
+      let cursor = 0
+      const spec = { index, seed: seed.slice(0, seed.lastIndexOf('/')), mode: 'policy' as const,
+        limit: at + 1 + 24, tensors: true, liveIce: true, subroutines: true, captions: true, runHistory: true, corpText: true }
+      const branch = Array.from(trace([corp, runner], spec, v => {
+        const step = cursor++
+        return step < at ? choices[step] : step === at ? pick : randomChoice(seed, step, v.actions)
+      }))
+      if (digest(branch) !== expected) throw Error('Changed reaction prefix at ' + seed + ' step ' + at)
+      return branch
+    },
+  }
+}
+
+// Count only sources offered together to the same player in a verified
+// order menu. A third source being chosen gives no evidence about which
+// member of this pair resolves first. Identical prints remain one pair.
+export function orderCoverage(branches = false) {
+  const events = new Map<string, Map<string, Set<string>>>()
+  const candidates = new Map<string, Alternative>()
   return {
     onMatch(rows: Row[]) {
       for (const r of rows) {
         if (r.type !== 'step' || r.actions[0]?.pickPurpose !== 'order') continue
-        const ids = r.actions.flatMap(a => a.trigger === event && a.id ? [a.id] : []).sort()
-        for (let i = 0; i < ids.length; i++)
-          for (let j = i + 1; j < ids.length; j++) pairs.add(ids[i] + '+' + ids[j])
+        for (const [i, a] of r.actions.entries()) {
+          if (!a.id || !a.trigger) continue
+          for (let j = i + 1; j < r.actions.length; j++) {
+            const b = r.actions[j]
+            if (!b.id || b.trigger !== a.trigger) continue
+            const key = [a.id, b.id].sort().join('+')
+            let pairs = events.get(a.trigger)
+            if (!pairs) events.set(a.trigger, pairs = new Map())
+            let first = pairs.get(key)
+            if (!first) pairs.set(key, first = new Set())
+            if (r.choice === i) first.add(a.id)
+            if (r.choice === j) first.add(b.id)
+            if (branches && a.id !== b.id) {
+              for (const [id, pick] of [[a.id, i], [b.id, j]] as const) {
+                const which = [a.trigger, key, id].join('/')
+                if (first.has(id)) candidates.delete(which)
+                else if (!candidates.has(which))
+                  candidates.set(which, alternative(rows, r.step, pick, a.trigger, key, id))
+              }
+            }
+          }
+        }
       }
     },
-    pairs: () => [...pairs].sort(),
+    pairs: (event: string) => [...(events.get(event)?.keys() ?? [])].sort(),
+    alternatives: () => [...candidates.values()],
+    summary: () => Object.fromEntries([...events.keys()].sort().map(event => {
+      const pairs = events.get(event)!
+      const both: string[] = [], missing: string[] = [], duplicates: string[] = []
+      for (const pair of [...pairs.keys()].sort()) {
+        const [a, b] = pair.split('+')
+        if (a === b) duplicates.push(pair)
+        else if (pairs.get(pair)!.size === 2) both.push(pair)
+        else missing.push(pair)
+      }
+      return [event, { pairs: pairs.size, both, missing, duplicates }]
+    })),
   }
 }
 
