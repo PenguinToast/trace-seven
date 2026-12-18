@@ -81,6 +81,8 @@ check('Media export', media, programPaths(media.command))
 check('Log audit', at('checked', 'npm run audit:log'), programPaths(scripts['audit:log']))
 check('Source checks', at('checked', 'npm run check'), [
   ...programPaths(scripts.check), recipe, ignore, 'tsconfig.json', 'tests/recovery/installation.mjs',
+  // TypeScript checks these even when no browser or server entry imports them.
+  ...files.filter(f => /^bench\/neural\/[^/]+\.ts$/.test(f)),
 ])
 check('Browser build', at('build', 'npm run build'), [
   ...programPaths(scripts.build), 'main.tsx', rulesAudit, ...rulesSuite(files),
