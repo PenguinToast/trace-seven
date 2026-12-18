@@ -114,13 +114,14 @@ impl ListenerCoverage {
                 }
                 continue;
             }
-            let (kind, key) = if let Some(key) = name.strip_prefix("fire:") {
-                ("fire", key)
-            } else if let Some(key) = name.strip_prefix("interrupt:") {
-                ("interrupt", key)
-            } else {
-                (group.ok_or("missing listener group")?, name)
-            };
+            let (kind, key) =
+                if let Some(key) = name.strip_prefix("fire:").filter(|s| s.contains(':')) {
+                    ("fire", key)
+                } else if let Some(key) = name.strip_prefix("interrupt:") {
+                    ("interrupt", key)
+                } else {
+                    (group.ok_or("missing listener group")?, name)
+                };
             if matches!(kind, "fire" | "interrupt") {
                 if empty {
                     return Err("empty listener group");
@@ -1207,6 +1208,20 @@ mod tests {
         ] {
             assert!(ListenerCoverage::default().record(&invalid).is_err());
         }
+    }
+
+    #[test]
+    fn fire_receipt_is_distinct_from_its_listener_invocation() {
+        let mut counts = ListenerCoverage::default();
+        counts
+            .record(&json!([
+                "match",
+                "fire:raindrops_cut_stone",
+                "fire:fire:raindrops_cut_stone"
+            ]))
+            .unwrap();
+        assert_eq!(counts.matched["fire:raindrops_cut_stone"], 1);
+        assert_eq!(counts.fired["fire:raindrops_cut_stone"], 1);
     }
 
     #[test]

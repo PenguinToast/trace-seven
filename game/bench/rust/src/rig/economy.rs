@@ -16,22 +16,16 @@ pub fn event(g: &mut Game, id: CardId) -> Result<(), &'static str> {
         "spec_work" if g.rig.has_kind(Kind::Program) => None,
         "sell_out" | "isolation" if g.rig.has_kind(Kind::Resource) => None,
         "moshing" if g.deal.runner.hand.len() >= 3 => None,
-        "bravado" | "carpe_diem" | "tailgate" | "into_the_depths" | "pinhole_threading" => None,
+        "bravado" | "kompromat" | "carpe_diem" | "tailgate" | "into_the_depths"
+        | "pinhole_threading" => None,
         _ => return Err("Unsupported card effect"),
     };
     match c.id.as_str() {
-        "bravado" if g.servers.ice_count() == 0 => {
-            // No run means no run-end payout.
+        "bravado" | "kompromat" if g.servers.ice_count() == 0 => {
+            // runOn only opens the selector when its filter found a server,
+            // before applying prohibitions such as Front Company.
             crate::effects::finish(g);
             return Ok(());
-        }
-        "bravado"
-            if !g
-                .servers
-                .iter()
-                .any(|s| !s.ice.is_empty() && crate::servers::roots::can_run(g, s.id)) =>
-        {
-            return Err("Unsupported Bravado without an allowed iced server");
         }
         "carpe_diem" => {
             if g.identity.mark.is_none() {
@@ -93,7 +87,8 @@ pub(super) fn options(g: &Game, id: CardId, out: &mut Vec<Action>) {
         purpose: Some("trash"),
         ..Action::default()
     };
-    let target = match card(id).id.as_str() {
+    let name = card(id).id.as_str();
+    let target = match name {
         "carpe_diem" => {
             out.extend([true, false].map(|answer| Action {
                 kind: "choice",
@@ -103,13 +98,13 @@ pub(super) fn options(g: &Game, id: CardId, out: &mut Vec<Action>) {
             }));
             return;
         }
-        "bravado" | "into_the_depths" | "pinhole_threading" => {
+        "bravado" | "kompromat" | "into_the_depths" | "pinhole_threading" => {
+            let iced = matches!(name, "bravado" | "kompromat");
+            let start = out.len();
             for s in g.servers.iter() {
                 // A prohibition removes the destination. Tolls can still be
                 // declined after choosing a legal server.
-                if crate::servers::roots::can_run(g, s.id)
-                    && (card(id).id != "bravado" || !s.ice.is_empty())
-                {
+                if crate::servers::roots::can_run(g, s.id) && (!iced || !s.ice.is_empty()) {
                     out.push(Action {
                         kind: "choice",
                         purpose: Some("run"),
@@ -117,6 +112,14 @@ pub(super) fn options(g: &Game, id: CardId, out: &mut Vec<Action>) {
                         ..Action::default()
                     });
                 }
+            }
+            // With only prohibited destinations, chooseRunServer offers
+            // a single acknowledgement without a mode or pick purpose.
+            if out.len() == start {
+                out.push(Action {
+                    kind: "choice",
+                    ..Action::default()
+                });
             }
             return;
         }
@@ -153,8 +156,8 @@ pub(super) fn resolve(g: &mut Game, id: CardId, a: Action) -> Result<(), &'stati
     if g.side != Side::Runner || !menu.contains(&a) {
         return Err("Invalid Runner event choice");
     }
-    if a.purpose == Some("run") {
-        if a.answer == Some(false) {
+    if a.kind == "choice" {
+        if a.purpose.is_none() || a.answer == Some(false) {
             crate::effects::finish(g);
             return Ok(());
         }
@@ -236,6 +239,68 @@ mod tests {
         assert_eq!(g.winner, Some(Side::Corp));
         let phase = crate::tensor::run_phase(&g, g.run.as_ref().unwrap());
         assert_eq!(phase, "initiation");
+    }
+
+    #[test]
+    fn front_company_blocks_the_only_iced_server_after_the_event_is_paid() {
+        let mut corp = crate::menu::test_game(Side::Corp, &["front_company", "ping"], 3, 12);
+        let mut rows = vec![];
+        for server in ["new", "remote1"] {
+            corp.actions(&mut rows);
+            let install = rows
+                .iter()
+                .find(|a| a.hand == Some(0) && a.server == Some(server))
+                .unwrap();
+            corp.apply(*install).unwrap();
+            if server == "new" {
+                play(&mut corp, "rez");
+                play(&mut corp, "continue");
+                play(&mut corp, "continue");
+            }
+        }
+        for event in ["bravado", "kompromat"] {
+            let mut g = crate::menu::test_game(Side::Runner, &[event], 4, 9);
+            g.servers = corp.servers.clone();
+            let source = id(event).unwrap();
+            let paid = 9 - card(source).cost.unwrap();
+            let mut no_ice = g.clone();
+            no_ice.servers.sites[3].ice.clear();
+            play(&mut no_ice, "play");
+            assert_eq!(no_ice.phase, Phase::Response);
+
+            let mut later = g.clone();
+            later.servers.first_run = Some(later.serial);
+            play(&mut later, "play");
+            later.actions(&mut rows);
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].mode, Some("remote1"));
+            assert_eq!(rows[0].purpose, Some("run"));
+
+            play(&mut g, "play");
+            assert_eq!(g.resolving, Some(source));
+            assert_eq!((g.clicks[RUNNER], g.credits[RUNNER]), (3, paid));
+            g.actions(&mut rows);
+            assert_eq!(
+                rows,
+                [Action {
+                    kind: "choice",
+                    ..Default::default()
+                }]
+            );
+            g.apply(rows[0]).unwrap();
+            for branch in [g, no_ice] {
+                assert_eq!((branch.phase, branch.side), (Phase::Response, Side::Runner));
+                assert!(branch.run.is_none() && branch.resolving.is_none());
+                assert_ne!(branch.servers.first_run, Some(branch.serial));
+                assert_eq!((branch.clicks[RUNNER], branch.credits[RUNNER]), (3, paid));
+                assert_eq!(branch.bad_pub, 0);
+                if event == "bravado" {
+                    assert_eq!(branch.discard[RUNNER], [source]);
+                } else {
+                    assert_eq!(branch.servers.removed, [source]);
+                }
+            }
+        }
     }
 
     #[test]

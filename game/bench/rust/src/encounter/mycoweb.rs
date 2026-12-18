@@ -152,9 +152,6 @@ impl State {
                 return Ok(true);
             }
             Self::Row(site) => {
-                if g.effect.pending_fire {
-                    return Err("Unsupported Raindrops copied subroutine");
-                }
                 let index = a.contribution.unwrap() as u8;
                 let p = g
                     .servers
@@ -165,6 +162,7 @@ impl State {
                 if index >= count - after {
                     return Err("Unsupported borrowed gained subroutine");
                 }
+                begin_fire(g)?;
                 return row::fire(g, site, index);
             }
         }

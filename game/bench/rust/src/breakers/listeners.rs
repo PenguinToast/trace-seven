@@ -2,7 +2,7 @@
 //! same window if every arrow is now broken. The next activation belongs
 //! to the caller, not to the charge or other ability that interrupted it.
 use super::*;
-use crate::reactions::{self, Source, Window};
+use crate::reactions::{self, BreakListener, FullBreak, IceBreakClick, Source, Window, triggers};
 use crate::rig::credits;
 
 #[derive(Clone, Debug)]
@@ -42,30 +42,79 @@ fn defer(g: &mut Game, next: Next) -> Result<(), &'static str> {
     Ok(())
 }
 
+pub(super) fn clicks(ice: CardId) -> u8 {
+    if card(ice).id == "ansel_2_0" { 2 } else { 1 }
+}
+
+// The payment is one occurrence per activation (including Ansel's two
+// clicks). Tyr has no matching predicate. A copy on another server fires
+// but checks the actual target only when resolving, before arrow selection.
+pub(super) fn click_spent(g: &mut Game) -> Result<(), &'static str> {
+    let mut w = Window::nested(g, "iceBreakClick", Phase::Break, after_click);
+    for s in g.servers.iter() {
+        for (k, p) in s.ice.iter().enumerate() {
+            let site = (s.id, true, k);
+            if p.rezzed
+                && let Some(rule) = triggers(p.id).on_ice_break_click
+                && !crate::rig::hosts::suppressed(g, site)
+            {
+                match rule {
+                    IceBreakClick::Tyr => w.push(Source::installed(g, site)?, "iceBreakClick", tyr),
+                }
+            }
+        }
+    }
+    if w.is_empty() {
+        after_click(g)
+    } else {
+        w.start(g)
+    }
+}
+
+fn tyr(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if a.site == Some(current(g).site) {
+        g.delayed.next_clicks += 1;
+    }
+    reactions::resume(g)
+}
+
+fn after_click(g: &mut Game) -> Result<(), &'static str> {
+    manual(g, None, u16::from(clicks(current(g).ice)))
+}
+
 // The first weak break is an occurrence even when no Tailor is installed.
 // Match by event, then rig order. Only test charge targets at resolution:
 // another source in this same window can put the first power on a card.
-pub(super) fn emit(g: &mut Game, slot: Option<usize>, prior: SubMask) -> Result<(), &'static str> {
+pub(super) fn emit(g: &mut Game, slot: Option<usize>) -> Result<(), &'static str> {
     let weak = encounter::strength(current(g)) <= 0
         && g.rig.weak_broken.replace(g.serial) != Some(g.serial);
+    let e = current_mut(g);
+    let first = !std::mem::replace(&mut e.broke_once, true);
+    let full = e.broken.count_ones() == u32::from(e.count)
+        && !std::mem::replace(&mut e.fully_broken, true);
     let e = current(g);
-    let full = e.broken.count_ones() == u32::from(e.count);
     let mut w = Window::new("break", Phase::Break, finish);
-    if prior == 0 || weak {
+    if first || weak {
         for (i, p) in g.rig.active(g.serial) {
-            match card(p.id).id.as_str() {
-                "flux_capacitor" if prior == 0 && p.host == Some(e.site) => {
+            match triggers(p.id).on_break {
+                Some(BreakListener::Flux) if first && p.host == Some(e.site) => {
                     w.push(Source::rig(g, i)?, "break", charge);
                 }
-                "the_tungsten_tailor" if weak => {
+                Some(BreakListener::Tailor) if weak => {
                     w.push(Source::rig(g, i)?, "break", tailor);
                 }
                 _ => {}
             }
         }
     }
-    let ice = card(e.ice).id.as_str();
-    if ice == "gold_farmer" && !crate::rig::hosts::attached(g, e.site, "hush") {
+    let ice = triggers(e.ice);
+    let active = || {
+        g.servers
+            .get(e.site)
+            .is_some_and(|p| p.rezzed && p.instance == e.instance)
+            && !crate::rig::hosts::suppressed(g, e.site)
+    };
+    if ice.on_break == Some(BreakListener::Farmer) && active() {
         w.push(Source::installed(g, e.site)?, "break", farmer);
     }
     if full {
@@ -74,17 +123,20 @@ pub(super) fn emit(g: &mut Game, slot: Option<usize>, prior: SubMask) -> Result<
             && !crate::rig::muted(g, i)
         {
             let p = &g.rig.pieces[i];
-            let eligible = match card(p.id).id.as_str() {
-                "curupira" => true,
-                "lobisomem" => programs::ice_type(g, e.ice, "code gate"),
-                "orca" | "abaasy" | "bukhgalter" | "makler" => p.used != Some(g.serial),
-                _ => false,
-            };
-            if eligible {
-                w.push(Source::rig(g, i)?, "fullBreak", reward);
+            if let Some(rule) = triggers(p.id).on_full_break {
+                use FullBreak::*;
+                let eligible = match rule {
+                    Curupira => true,
+                    Lobisomem => programs::ice_type(g, e.ice, "code gate"),
+                    Orca | Abaasy | Bukhgalter | Makler => p.used != Some(g.serial),
+                    Lethe => return Err("Invalid full-break program"),
+                };
+                if eligible {
+                    w.push(Source::rig(g, i)?, "fullBreak", reward);
+                }
             }
         }
-        if ice == "lethe" && !crate::rig::hosts::attached(g, e.site, "hush") {
+        if ice.on_full_break == Some(FullBreak::Lethe) && active() {
             w.push(Source::installed(g, e.site)?, "fullBreak", lethe);
         }
     }
@@ -130,23 +182,26 @@ fn farmer(g: &mut Game, _: Action) -> Result<(), &'static str> {
 fn reward(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let slot = a.rig.ok_or("Missing full-break source")?;
     let p = &mut g.rig.pieces[slot];
-    let name = card(p.id).id.as_str();
-    if matches!(name, "curupira" | "lobisomem") {
-        *p.power.get_or_insert(0) += 1;
-    } else {
+    use FullBreak::*;
+    let rule = triggers(p.id)
+        .on_full_break
+        .ok_or("Missing full-break registration")?;
+    if matches!(rule, Orca | Bukhgalter | Makler | Abaasy) {
+        // Consume the first full break even when there is no target.
         p.used = Some(g.serial);
-        match name {
-            "orca" => return charge(g, a),
-            "bukhgalter" => g.credits[1] += 2,
-            "makler" => g.credits[1] += 1,
-            "abaasy" => {
-                if !g.deal.runner.hand.is_empty() {
-                    g.rig.pending_break = Some(PendingBreak::Exchange(slot));
-                    g.phase = Phase::Break;
-                    return Ok(());
-                }
+    }
+    match rule {
+        Curupira | Lobisomem => *p.power.get_or_insert(0) += 1,
+        Lethe => return Err("Invalid full-break program"),
+        Orca => return charge(g, a),
+        Bukhgalter => g.credits[1] += 2,
+        Makler => g.credits[1] += 1,
+        Abaasy => {
+            if !g.deal.runner.hand.is_empty() {
+                g.rig.pending_break = Some(PendingBreak::Exchange(slot));
+                g.phase = Phase::Break;
+                return Ok(());
             }
-            _ => return Err("Unknown full-break reward"),
         }
     }
     reactions::resume(g)

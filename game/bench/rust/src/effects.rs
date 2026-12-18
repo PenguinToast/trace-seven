@@ -83,7 +83,7 @@ pub(crate) struct Pending {
     heap_start: usize,
     pub(crate) credits: i16,
     pub(crate) power: u8,
-    pub(crate) pending_fire: bool,
+    pub(crate) pending_fire: u8,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -748,7 +748,6 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                     continue;
                 }
                 if match name {
-                    "kompromat" => !server.ice.is_empty(),
                     "jailbreak" | "aircheck" | "take_a_dive" => matches!(server.id, "hq" | "rd"),
                     "s_dobrado" => matches!(server.id, "hq" | "rd" | "archives"),
                     _ => true,

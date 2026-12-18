@@ -11,7 +11,7 @@ pub(crate) fn begin(g: &mut Game, site: Site) -> Result<(), &'static str> {
         .as_ref()
         .and_then(|r| r.encounter.as_ref())
         .filter(|e| e.instance == p.instance);
-    let outer = e.is_some_and(|e| e.count != 0 && e.broken.count_ones() == u32::from(e.count))
+    let outer = e.is_some_and(|e| e.fully_broken)
         && g.servers
             .iter()
             .any(|s| s.id == site.0 && s.ice.len() == site.2 + 1)

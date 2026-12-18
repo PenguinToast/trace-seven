@@ -60,7 +60,6 @@ impl AfterTrash {
                 // Any Ob installation has returned and priority has already
                 // closed. Retire boosts before restoring the parent window.
                 run.fired_subroutine = true;
-                crate::encounter::complete_fire(g);
                 return crate::encounter::after_removal(g);
             }
             Self::Mic(resume) if g.clicks[1] > 0 => {

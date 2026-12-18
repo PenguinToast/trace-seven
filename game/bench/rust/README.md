@@ -1451,3 +1451,69 @@ fired, leaving 71 of the 369 printed registrations outside the private
 trace. Both orders matched for 221 distinguishable pairs. Nine pairs
 shared a name. These counts measure event coverage, independently of
 the [frozen policy samples](../neural/study.md#e105--measure-fresh-recoveries-separately-from-replay).
+
+### E106 · Installed text, paid abilities and Unleash
+
+The generated reaction registry records which Corp cards are active
+faceup by definition. Bangun can make another agenda visible without
+activating its score-area listeners. Check activation when collecting
+the queue and again when the ability would resolve. Keep the public
+card visible in the observations.
+
+Runner paid activations use the same debit and reaction window for
+Hyperbaric, Self-modifying Code, Prognostic Q-Loop and Paule's Café.
+Funding prompts address the original slots. On debit the window retains
+the physical source, the interrupted phase and any fixed discount.
+Emptying a credit account can shift that source before the remaining
+effects finish. The Runner returns to the original window after both
+sides finish. The Café selects equipment after payment. Q-Loop marks
+its use before payment and reveals the stack afterward.
+
+Unleash shares the encounter decoder for fixed tag, net damage and
+core damage subroutines. The caller determines where to resume after
+a prevention or reaction prompt. Keep explicit recovery for unsupported
+dynamic subroutines and encounter-only prompts.
+
+Reproduce the following cases with the [local trial verifier](../neural/README.md#rechecking-completed-cloud-trials)
+and `policy_probe.ts`. The deal and step indices are zero-based.
+
+| Heads A arm | Round | Deal | Step | Earlier failure |
+| --- | ---: | ---: | ---: | --- |
+| Control | 5 | 200 | 535 | Faceup Divested Trust in another remote entered the steal queue |
+| No mechanics | 5 | 200 | 356 | Same registration and bug on a different sequence of moves |
+| No mechanics | 7 | 379 | 474 | Unleash rejected Pharos before offering its three subroutines |
+
+The first two failures occurred on direct games in the archived trial.
+A check limited to replacement games would have missed them.
+
+The listener audit now covers `break`, `fullBreak`, `iceBreakClick` and
+`fire`. Keep the first break and the completion of the last unbroken
+subroutine separate within each encounter. Each active copy of Tyr
+sees the spent clicks, including copies protecting another server.
+Resolve the fired instruction before its Raindrops follow-up. This
+includes copied instructions through Mycoweb, Zato and Nanisivik.
+Run `break_probe.ts` with the same preload and flags as the suite.
+
+The 867 scenarios matched 65,484 steps and 2,070 reaction windows,
+including 222 distinct pairs in both orders and nine duplicate pairs.
+Twelve additional printed registrations fired. The suite now checks
+310 of 369 registrations plus 14 prevention windows. The remaining
+59 registrations lack this coverage. The two 512-game random checks
+with `--corp-text --listeners`, seeds `e106-fresh-standard` and
+`e106-fresh-varied`, matched all 664,820 steps.
+
+Three more regressions came from the paired Audit E106 workload.
+
+* Scratch 48 paid an additional scoring cost. Recheck the physical
+  agenda and its advancement requirement after the trash window,
+  keeping paid costs even if Ob replaced the agenda. The parent
+  operation resumes whether or not the Corp receives points.
+* Scratch 348 had ice only on a prohibited server. Bravado and
+  Kompromat share the server prompt and explicit no-run choice.
+  Each event still goes to its own destination.
+* Imitation 179 lost memory during World Tree's trash. Run the full
+  minimum-set memory selection before searching. Keep the type of the
+  initial target and track the ability source by physical instance.
+  Even trashing that source leaves the pending search intact. All four
+  first choices matched through step 567, including three alternate
+  prefixes cut off intentionally after the search began.

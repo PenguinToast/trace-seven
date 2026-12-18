@@ -41,6 +41,9 @@ pub struct Encounter {
     pub(crate) after: u8,
     pub(crate) first_by_decoder: bool,
     bankhar: bool,
+    // Activation history survives changes to granted or suppressed rows.
+    pub(crate) broke_once: bool,
+    pub(crate) fully_broken: bool,
     pub broken: SubMask,
     pub fired: SubMask,
     // Project a settled row as it was when broken or fired, even after
@@ -494,6 +497,8 @@ fn enter(g: &mut Game, site: Site, outer: Option<Outer>) -> Result<(), &'static 
         after,
         first_by_decoder: false,
         bankhar,
+        broke_once: false,
+        fully_broken: false,
         broken: 0,
         fired: 0,
         settled_no_end: 0,
@@ -1290,7 +1295,6 @@ pub(crate) fn outer_install(g: &mut Game, server: &str, trash: &[usize]) {
 pub(crate) fn resume_install(g: &mut Game) -> Result<(), &'static str> {
     g.side = Side::Runner;
     if g.run.as_ref().unwrap().encounter.is_none() {
-        complete_fire(g);
         // The install displaced the current ice. Settle the Runner's
         // encounter effects and expire temporary boosts before movement,
         // without firing more subroutines or passing a replacement copy.
@@ -1299,12 +1303,43 @@ pub(crate) fn resume_install(g: &mut Game) -> Result<(), &'static str> {
     finish_printed(g)
 }
 
-// A fired subroutine may still be waiting for a trace, install or other
-// choice. The fire event grants its counter only once the effect returns.
-pub(crate) fn complete_fire(g: &mut Game) {
-    if std::mem::take(&mut g.effect.pending_fire) {
-        g.effect.power += 1;
+// The only printed fire listener is the resolving run event. A copied
+// instruction returns immediately to its caller after its receipts. Count
+// each suspended instruction, but match only at successful resolution:
+// a prompt or a pending end-run interrupt is not yet a resolved arrow.
+pub(crate) fn begin_fire(g: &mut Game) -> Result<(), &'static str> {
+    if g.resolving
+        .is_some_and(|id| crate::reactions::triggers(id).on_fire.is_some())
+    {
+        g.effect.pending_fire = g
+            .effect
+            .pending_fire
+            .checked_add(1)
+            .ok_or("Too many nested subroutines")?;
     }
+    Ok(())
+}
+
+pub(crate) fn complete_fire(g: &mut Game) -> Result<(), &'static str> {
+    use crate::reactions::{Fire, Source, Window, triggers};
+    for _ in 0..std::mem::take(&mut g.effect.pending_fire) {
+        let Some(rule) = g.resolving.and_then(|id| triggers(id).on_fire) else {
+            break;
+        };
+        let mut w = Window::nested(g, "fire", Phase::EncounterChoice, |_| Ok(()));
+        match rule {
+            Fire::Raindrops => w.push(Source::event(g)?, "fire", |g, _| {
+                g.effect.power = g
+                    .effect
+                    .power
+                    .checked_add(1)
+                    .ok_or("Raindrops counter overflow")?;
+                crate::reactions::resume(g)
+            }),
+        }
+        w.start(g)?;
+    }
+    Ok(())
 }
 
 fn diviner_ends(g: &Game) -> bool {
@@ -1357,7 +1392,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
     if crate::reactions::current(g, "encounterEnd") {
         return crate::reactions::resume(g);
     }
-    complete_fire(g);
+    complete_fire(g)?;
     let name = card(current(g).ice).id.as_str();
     for i in 0..current(g).count {
         let e = current(g);
@@ -1370,19 +1405,12 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
         if g.resolving.is_some_and(|id| card(id).id == "take_a_dive") {
             g.effect.power = 1;
         }
-        if g.resolving
-            .is_some_and(|id| card(id).id == "raindrops_cut_stone")
-        {
-            if g.effect.power == u8::MAX {
-                return Err("Raindrops counter overflow");
-            }
-            g.effect.pending_fire = true;
-        }
+        begin_fire(g)?;
         if replaced {
             if take(g, 1, false, Side::Corp, Resume::Fired)? {
                 return Ok(());
             }
-            complete_fire(g);
+            complete_fire(g)?;
             continue;
         }
         let i = match row::position(current(g), i)? {
@@ -1730,7 +1758,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
         if end {
             return crate::rig::Stop::Fire.attempt(g);
         }
-        complete_fire(g);
+        complete_fire(g)?;
     }
     pass_effects(g)
 }
@@ -1942,7 +1970,6 @@ fn bran(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     g.side = Side::Runner;
     if removed {
-        complete_fire(g);
         crate::breakers::pass_ice(g);
         g.run.as_mut().unwrap().encounter = None;
         return after_removal(g);
@@ -2080,6 +2107,7 @@ fn after_chisel(g: &mut Game) -> Result<(), &'static str> {
 // to the enclosing window. A paid Runner trash arrives after both passes.
 // No path passes a removed piece or starts movement during an access.
 pub(crate) fn after_removal(g: &mut Game) -> Result<(), &'static str> {
+    complete_fire(g)?;
     encounter_end(g, after_displaced)
 }
 
@@ -2465,6 +2493,7 @@ mod tests {
         g.servers.sites[1].ice.push(target);
         let mut g = begin(g);
         current_mut(&mut g).broken = 1;
+        current_mut(&mut g).fully_broken = true;
         let mut simultaneous = g.clone();
         simultaneous.deal.corp.hand.push(id("whitespace").unwrap());
         pass_effects(&mut simultaneous).unwrap();
@@ -4725,6 +4754,21 @@ mod tests {
         assert_eq!(g.credits[1], balance + 2);
         assert_eq!(g.servers.clone_power, 1);
         assert!(g.damage.is_none());
+    }
+
+    #[test]
+    fn raindrops_counts_completed_arrows_only_after_damage_receipts_return() {
+        let event = id("raindrops_cut_stone").unwrap();
+        let mut g = encounter("tithe", &["steelskin_scarring"]);
+        g.resolving = Some(event);
+        fire(&mut g);
+        assert_eq!((g.phase, g.effect.power), (Phase::Damage, 0));
+        g.apply(menu(&g)[0]).unwrap();
+        assert_eq!((g.phase, g.effect.power), (Phase::Movement, 2));
+        let mut lethal = encounter("tithe", &[]);
+        lethal.resolving = Some(event);
+        fire(&mut lethal);
+        assert_eq!((lethal.winner, lethal.effect.power), (Some(Side::Corp), 0));
     }
 
     #[test]

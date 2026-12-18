@@ -8,12 +8,13 @@ pub(crate) fn listeners(g: &Game) -> impl Iterator<Item = (Site, &Installed)> {
     g.servers.iter().flat_map(move |s| {
         let ice = s.ice.iter().enumerate().filter_map(move |(i, p)| {
             let site = (s.id, true, i);
-            (p.rezzed && !crate::rig::hosts::attached(g, site, "hush")).then_some((site, p))
+            (p.active_text() && !crate::rig::hosts::attached(g, site, "hush")).then_some((site, p))
         });
         let blank = crate::rig::fire::blank(g, s.id);
-        let root = s.root.iter().enumerate().filter_map(move |(i, p)| {
-            (!blank && (p.rezzed || p.faceup())).then_some(((s.id, false, i), p))
-        });
+        let root =
+            s.root.iter().enumerate().filter_map(move |(i, p)| {
+                (!blank && p.active_text()).then_some(((s.id, false, i), p))
+            });
         ice.chain(root)
     })
 }
@@ -78,6 +79,43 @@ mod tests {
             .find(|a| condition(a))
             .unwrap_or_else(|| panic!("{:?} {actions:?}", g.phase));
         g.apply(*action).unwrap();
+    }
+
+    #[test]
+    fn public_agendas_only_listen_from_their_printed_zones() {
+        let mut g = test_game(Side::Runner, &["sure_gamble"], 4, 9);
+        g.identities[0] = id(crate::identity::BANGUN).unwrap();
+        for (i, name) in [
+            "divested_trust",
+            "salvo_testing",
+            "sacrifice_zone_expansion",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut agenda = root(i as u32 + 1, name, false);
+            agenda.faceup_agenda = true;
+            agenda.seen = true;
+            g.servers.sites.push(Server {
+                id: ["remote1", "remote2", "remote3"][i],
+                root: vec![agenda],
+                ice: vec![],
+            });
+        }
+        assert_eq!(
+            listeners(&g).map(|(_, p)| p.id).collect::<Vec<_>>(),
+            [id("sacrifice_zone_expansion").unwrap()]
+        );
+        let stolen = id("superconducting_hub").unwrap();
+        g.archive(stolen, true);
+        let mut run = Run::default();
+        run.server = "archives";
+        g.run = Some(run);
+        crate::run::begin_access(&mut g).unwrap();
+        choose(&mut g, |a| a.access == Some("steal"));
+        assert_eq!(g.scored[1], [stolen]);
+        assert!(g.run.is_none());
+        assert!(g.servers.sites[3].root[0].faceup());
     }
 
     #[test]

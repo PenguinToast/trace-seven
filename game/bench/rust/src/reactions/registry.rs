@@ -19,6 +19,7 @@ struct Rules {
     steal: Vec<String>,
     score: Vec<String>,
     trash: Vec<String>,
+    faceup: Vec<String>,
     stolen_active: Vec<String>,
     persistent: BTreeMap<String, Vec<String>>,
     discard: BTreeMap<String, Vec<String>>,
@@ -185,6 +186,30 @@ macro_rules! listeners {
             register(rules, index, $event, &sources, |t, rule| t.$field = Some(rule))
         }
     };
+}
+
+listeners! { BreakListener, register_break, on_break, "break";
+    Flux => ("flux_capacitor", Runner, Program, true),
+    Farmer => ("gold_farmer", Corp, Ice, true),
+    Tailor => ("the_tungsten_tailor", Runner, Hardware, true),
+}
+
+listeners! { FullBreak, register_full_break, on_full_break, "fullBreak";
+    Abaasy => ("abaasy", Runner, Program, true),
+    Bukhgalter => ("bukhgalter", Runner, Program, true),
+    Curupira => ("curupira", Runner, Program, true),
+    Lethe => ("lethe", Corp, Ice, true),
+    Lobisomem => ("lobisomem", Runner, Program, true),
+    Makler => ("makler", Runner, Program, true),
+    Orca => ("orca", Runner, Program, true),
+}
+
+listeners! { IceBreakClick, register_ice_break_click, on_ice_break_click, "iceBreakClick";
+    Tyr => ("tyr", Corp, Ice, false),
+}
+
+listeners! { Fire, register_fire, on_fire, "fire";
+    Raindrops => ("raindrops_cut_stone", Runner, Event, false),
 }
 
 listeners! { ApproachIce, register_approach_ice, on_approach_ice, "approachIce";
@@ -788,6 +813,10 @@ pub(crate) struct Triggers {
     pub rez: bool,
     on_rez: Option<Rez>,
     pub on_encounter: Option<EncounterListener>,
+    pub on_break: Option<BreakListener>,
+    pub on_full_break: Option<FullBreak>,
+    pub on_ice_break_click: Option<IceBreakClick>,
+    pub on_fire: Option<Fire>,
     pub on_approach_ice: Option<ApproachIce>,
     pub on_approach_server: Option<ApproachServer>,
     pub on_encounter_end: Option<EncounterEnd>,
@@ -802,6 +831,7 @@ pub(crate) struct Triggers {
     pub on_score: Option<ScoreListener>,
     pub trash: bool,
     pub on_trash: bool,
+    pub printed_faceup: bool,
     pub stolen_active: bool,
     pub on_steal: Option<Steal>,
     on_turn_start: Option<TurnStart>,
@@ -839,6 +869,7 @@ static INDEX: LazyLock<Index> = LazyLock::new(|| {
     mark(&rules.score, |t| t.score = true);
     mark(&rules.trash, |t| t.trash = true);
     mark(&rules.on["trash"], |t| t.on_trash = true);
+    mark(&rules.faceup, |t| t.printed_faceup = true);
     mark(&rules.stolen_active, |t| t.stolen_active = true);
     let abilities = register_entry(&rules, &mut index)
         .and_then(|()| register_run_start(&rules, &mut index))
@@ -855,6 +886,10 @@ static INDEX: LazyLock<Index> = LazyLock::new(|| {
         .and_then(|()| register_score(&rules, &mut index))
         .and_then(|()| register_success(&rules, &mut index))
         .and_then(|()| register_encounter(&rules, &mut index))
+        .and_then(|()| register_break(&rules, &mut index))
+        .and_then(|()| register_full_break(&rules, &mut index))
+        .and_then(|()| register_ice_break_click(&rules, &mut index))
+        .and_then(|()| register_fire(&rules, &mut index))
         .and_then(|()| register_approach_ice(&rules, &mut index))
         .and_then(|()| register_approach_server(&rules, &mut index))
         .and_then(|()| register_encounter_end(&rules, &mut index))
@@ -958,6 +993,34 @@ mod tests {
         let campaign = id("nico_campaign");
         assert!(triggers(campaign).rez);
         assert_eq!(on_rez(campaign, Root, false), None);
+    }
+
+    #[test]
+    fn break_receipts_distinguish_source_checks_from_matching_predicates() {
+        let mut rules = snapshot();
+        let mut index = vec![Triggers::default(); rules.count + 1];
+        register_break(&rules, &mut index).unwrap();
+        register_full_break(&rules, &mut index).unwrap();
+        register_ice_break_click(&rules, &mut index).unwrap();
+        register_fire(&rules, &mut index).unwrap();
+        assert_eq!(
+            index[catalog::id("tyr").unwrap() as usize].on_ice_break_click,
+            Some(IceBreakClick::Tyr)
+        );
+        assert_eq!(
+            index[catalog::id("lobisomem").unwrap() as usize].on_full_break,
+            Some(FullBreak::Lobisomem)
+        );
+        rules.when.get_mut("break").unwrap().clear();
+        rules.on.get_mut("fullBreak").unwrap().push("makler".into());
+        rules
+            .when
+            .insert("iceBreakClick".into(), vec!["tyr".into()]);
+        rules.on.get_mut("fire").unwrap().clear();
+        assert!(register_break(&rules, &mut index).is_err());
+        assert!(register_full_break(&rules, &mut index).is_err());
+        assert!(register_ice_break_click(&rules, &mut index).is_err());
+        assert!(register_fire(&rules, &mut index).is_err());
     }
 
     #[test]

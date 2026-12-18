@@ -18,6 +18,7 @@ import { check as steal_order } from './steal_order_probe.ts'
 import { check as steal_listener } from './steal_listener_probe.ts'
 import { check as shared_rez } from './shared_rez_probe.ts'
 import { check as encounter } from './encounter_probe.ts'
+import { check as breaks } from './break_probe.ts'
 import { check as exit } from './exit_probe.ts'
 import { check as approach_server } from './approach_server_probe.ts'
 import { check as entry } from './entry_probe.ts'
@@ -36,7 +37,7 @@ import { barrierPlans, labBarrier } from './rez_order_probe.ts'
 
 const suites = {
   run_start, run_end, turn, turn_start, turn_end, install_listener, success, nested, breach, forced,
-  score_order, score_listener, steal_order, steal_listener, entry, encounter, exit, approach_server, pass, rez_window, shared_rez,
+  score_order, score_listener, steal_order, steal_listener, entry, encounter, breaks, exit, approach_server, pass, rez_window, shared_rez,
   ob_window, access_encounter, damage_window, core_damage, corp_install, prevention,
   operation_rez, tags,
   lab_barrier: reactionCases(barrierPlans, ({ before, branch }) => labBarrier(before, branch, true).rows),

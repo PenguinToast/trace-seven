@@ -146,6 +146,51 @@ impl Arrow {
     }
 }
 
+/// Fixed packets use the same prevention and reaction windows whether
+/// fired by an encounter or a standalone effect. The caller supplies the
+/// damage continuation. Tag windows resume through identity::after_tag.
+pub(crate) enum Packet {
+    Tags(u8),
+    Net(usize),
+    Core(usize),
+}
+
+impl Packet {
+    pub(crate) fn printed(name: &str, row: u8) -> Option<Self> {
+        Some(match (name, row) {
+            (
+                "unsmiling_tsarevna" | "jaguarundi" | "hammer" | "pharos" | "doomscroll"
+                | "vasilisa",
+                0,
+            )
+            | ("starlit_knight", 0 | 1)
+            | ("f2p", 1)
+            | ("seraph", 2) => Self::Tags(1),
+            ("cloud_eater", 1) => Self::Tags(2),
+            ("bathynomus", 0) | ("cloud_eater", 2) => Self::Net(3),
+            ("doomscroll" | "piranhas", 1)
+            | ("anemone" | "tithe", 0)
+            | ("syailendra", 2)
+            | ("phoneutria", _) => Self::Net(1),
+            ("unsmiling_tsarevna" | "seraph" | "karuna", 1)
+            | ("boto" | "ivik" | "lionsmane", 0)
+            | ("empiricist" | "vampyronassa", 2) => Self::Net(2),
+            ("bloop" | "hakarl_1_0", 0) | ("bumi_1_0", 1) => Self::Core(1),
+            ("tyr", 0) => Self::Core(2),
+            _ => return None,
+        })
+    }
+
+    /// True when the caller must stop for a prompt or a flatline.
+    pub(crate) fn fire(self, g: &mut Game, resume: Resume) -> Result<bool> {
+        match self {
+            Self::Tags(n) => crate::identity::take_tags(g, n),
+            Self::Net(n) => take(g, n, false, Side::Corp, resume),
+            Self::Core(n) => take(g, n, true, Side::Corp, resume),
+        }
+    }
+}
+
 /// The instruction selects the printed restriction. Targets are looked up
 /// when it actually fires, after any reactions to losing its source.
 #[derive(Clone, Copy, Debug)]
@@ -380,6 +425,9 @@ pub(super) fn fire(g: &mut Game, site: Site, index: u8) -> Result<bool> {
         }
         return Ok(true);
     }
+    if let Some(packet) = Packet::printed(name, index) {
+        return packet.fire(g, Resume::Fired);
+    }
     let pending = match (name, index) {
         ("mycoweb", _) => return mycoweb::begin(g, site, index),
         ("drafter", 0) => {
@@ -401,30 +449,6 @@ pub(super) fn fire(g: &mut Game, site: Site, index: u8) -> Result<bool> {
             }
             Pending::Install(site)
         }
-        (
-            "unsmiling_tsarevna" | "jaguarundi" | "hammer" | "pharos" | "doomscroll" | "vasilisa",
-            0,
-        )
-        | ("starlit_knight", 0 | 1)
-        | ("f2p", 1)
-        | ("seraph", 2) => return crate::identity::take_tag(g),
-        ("cloud_eater", 1) => return crate::identity::take_tags(g, 2),
-        ("bathynomus", 0) | ("cloud_eater", 2) => {
-            return take(g, 3, false, Side::Corp, Resume::Fired);
-        }
-        ("doomscroll" | "piranhas", 1)
-        | ("anemone" | "tithe", 0)
-        | ("syailendra", 2)
-        | ("phoneutria", _) => return take(g, 1, false, Side::Corp, Resume::Fired),
-        ("unsmiling_tsarevna" | "seraph" | "karuna", 1)
-        | ("boto" | "ivik" | "lionsmane", 0)
-        | ("empiricist" | "vampyronassa", 2) => {
-            return take(g, 2, false, Side::Corp, Resume::Fired);
-        }
-        ("bloop" | "hakarl_1_0", 0) | ("bumi_1_0", 1) => {
-            return take(g, 1, true, Side::Corp, Resume::Fired);
-        }
-        ("tyr", 0) => return take(g, 2, true, Side::Corp, Resume::Fired),
         ("karuna", 0) => {
             // The same target owns the jack-out choice across damage
             // prevention and all reactions to cards trashed from grip.

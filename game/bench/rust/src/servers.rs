@@ -70,6 +70,12 @@ impl Installed {
         self.faceup_agenda
     }
 
+    /// Match.activeCorpInstall checks the printed definition. Revealing an
+    /// agenda with Bangun changes its visibility only. Callers check blanking.
+    pub(crate) fn active_text(&self) -> bool {
+        self.rezzed || reactions::triggers(self.id).printed_faceup
+    }
+
     fn printed_bonus(&self, remote: bool) -> i16 {
         match card(self.id).id.as_str() {
             "palisade" if remote => 2,
@@ -1245,7 +1251,7 @@ fn finish(g: &mut Game, mut pending: Pending) -> Result<(), &'static str> {
 // Resume only placement, without replaying trashes or charging another click.
 fn place(g: &mut Game, pending: Pending) -> Result<(), &'static str> {
     let s = &mut g.servers.sites[pending.site];
-    let faceup = card(pending.id).id == "sacrifice_zone_expansion";
+    let faceup = reactions::triggers(pending.id).printed_faceup;
     let row = if pending.ice { &mut s.ice } else { &mut s.root };
     let mut seen_hq = false;
     match pending.origin {

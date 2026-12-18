@@ -29,7 +29,6 @@ pub(super) fn supported(name: &str) -> bool {
             | "rejig"
             | "spree"
             | "take_a_dive"
-            | "kompromat"
             | "burner"
             | "harmony_ar_therapy"
             | "meeting_of_minds"
@@ -142,14 +141,6 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
         }
         "joy_ride" | "khusyuk" | "illumination" => return auto_run(g, "rd"),
         "chastushka" | "burner" => return auto_run(g, "hq"),
-        "kompromat"
-            if !g
-                .servers
-                .iter()
-                .any(|s| !s.ice.is_empty() && crate::servers::roots::can_run(g, s.id)) =>
-        {
-            finish(g)
-        }
         "blueberry_diesel" if g.deal.runner.deck.is_empty() => finish(g),
         "reprise"
             if g.servers

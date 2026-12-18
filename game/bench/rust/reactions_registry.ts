@@ -45,6 +45,7 @@ export function reactionRegistry() {
     steal: ids.filter(id => registry[id].steal),
     score: ids.filter(id => registry[id].score),
     trash: ids.filter(id => registry[id].trash),
+    faceup: ids.filter(id => registry[id].faceup),
     stolenActive: ids.filter(id => registry[id].stolenActive),
     persistent: exceptions(id => registry[id].persistent?.on),
     discard: exceptions(id => registry[id].discardTriggers),

@@ -2534,3 +2534,30 @@ comparisons completed. A separate interruption test using synthetic
 inputs produced byte-identical resumed checkpoints and matching
 second-epoch diagnostics. The smoke sample is too small for strength
 inference.
+
+**Audit E106.** Follow the E105 compact 6 protocol with the same
+parents, `--deals audit-e106 --rotations 106 --seed 2628` and Windows
+build `0057d139c1f184fd91bbbfbe3f577082fbbc77126e82f0dc902fb8c3336bec61`.
+The 432 registrations per lane covered all 613 prints. Scratch finished
+430 games directly and Imitation finished 431. Three explicit stops
+required fresh TypeScript play. No finished games were disputed.
+The [three fixes and listener coverage](../rust/README.md#e106--installed-text-paid-abilities-and-unleash)
+were tested against these accepted games.
+
+The local TypeScript referee independently checked the 10,368 accepted
+Heads A games, 9,375,895 steps and 4,527,603 policy inputs. These include
+46 replacements, five after disagreements. Pairing the arms produced
+9,372 distinct combinations of round, deal, digest and length. On E105
+one of the replacement games still stopped. Checking all games also
+exposed two previously direct trajectories affected by the same bug.
+
+| E106 release | Accepted games replayed | SHA-256 |
+| --- | ---: | --- |
+| Windows, 21 E100 lane directories | 29,376 | `fe3481d67b166bf0b29f6d2dce1ed623afd4bb148237d4778cded34081085fd0` |
+| Linux under WSL, E105 Linux set plus Heads A and Audit E106 | 17,712 | `f3b8e79168742271b50e830f6092ba9e5c071b4cfa8159428cebc919057c64b9` |
+
+All 47,088 matched, across 39,973,944 steps and 20,889,211 policy
+inputs. Replay uses accepted actions and cannot estimate the cost of
+recovering new games. Rate A passed local validation of 6,912 games
+per arm with this Linux executable. The prepared package is separate
+from the running queue.

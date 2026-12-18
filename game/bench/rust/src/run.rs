@@ -602,7 +602,10 @@ pub(crate) fn finish(g: &mut Game) {
             _ => {}
         }
     }
-    crate::encounter::complete_fire(g);
+    if let Err(reason) = crate::encounter::complete_fire(g) {
+        g.run.as_mut().unwrap().interrupt = Some(reason);
+        return;
+    }
     let finish = if crate::reactions::current(g, "passIce") {
         g.run.as_mut().unwrap().stop_requested = true;
         crate::encounter::return_to_pass

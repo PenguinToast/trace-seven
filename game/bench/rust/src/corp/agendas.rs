@@ -53,10 +53,17 @@ pub(super) fn azef(g: &mut Game, site: Site) -> Result<(), &'static str> {
 }
 
 pub(crate) fn after_azef(g: &mut Game, instance: u32) -> Result<(), &'static str> {
-    let site = roots::installed(g)
-        .map(|(s, _)| s)
-        .find(|&s| g.servers.get(s).unwrap().instance == instance)
-        .ok_or("Unsupported Azef replacement during scoring")?;
+    // As in collectAgenda, the paid cost stands even if its trash reactions
+    // removed the original card or left it short of the live requirement.
+    let Some((site, id)) =
+        roots::installed(g).find(|&(s, _)| g.servers.get(s).unwrap().instance == instance)
+    else {
+        return finish_score(g);
+    };
+    let required = servers::requirement(g, id).ok_or("Missing advancement requirement")?;
+    if g.servers.get(site).unwrap().advancement < required {
+        return finish_score(g);
+    }
     paid_score(g, site)
 }
 
@@ -1101,6 +1108,37 @@ mod tests {
             assert_eq!(done.servers.get(original).unwrap().id, regenesis);
             assert!(!done.servers.teia_no_score(original, done.serial));
         }
+    }
+
+    #[test]
+    fn ob_can_replace_the_agenda_while_paying_its_winning_score_cost() {
+        let asset = "regolith_mining_license";
+        let mut g = crate::menu::test_game(Side::Corp, &[asset, "azef_protocol"], 3, 14);
+        choose(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+        for _ in 0..2 {
+            choose(&mut g, |a| a.kind == "continue");
+        }
+        choose(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        g.servers.sites[3].root[0].rezzed = true;
+        g.servers.sites[4].root[0].advancement = 3;
+        g.points[0] = 5;
+        let replacement = id("phat_gioan_baotixita").unwrap();
+        g.deal.corp.deck = vec![replacement];
+        choose(&mut g, |a| a.kind == "score");
+        choose(&mut g, |a| a.kind == "select");
+        choose(&mut g, |a| a.answer == Some(true));
+        choose(&mut g, |a| a.id == Some(replacement));
+        choose(&mut g, |a| a.server == Some("remote2"));
+        let target = g.servers.get(("remote2", false, 0)).unwrap();
+        assert_eq!((target.id, target.rezzed), (replacement, true));
+        assert_eq!(
+            g.discard[0],
+            [id(asset).unwrap(), id("azef_protocol").unwrap()]
+        );
+        assert_eq!((g.phase, g.points[0], g.winner), (Phase::Response, 5, None));
+        assert!(g.scored[0].is_empty());
+        assert_eq!(g.servers.agenda_turn, None);
     }
 
     #[test]

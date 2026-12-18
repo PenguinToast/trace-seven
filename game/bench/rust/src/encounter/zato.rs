@@ -80,11 +80,6 @@ impl Offer {
                 }
                 // The Corp pays this cost. Kessleroid's trash prohibition
                 // applies only when the Runner would trash the Corp's ice.
-                if g.resolving
-                    .is_some_and(|id| card(id).id == "raindrops_cut_stone")
-                {
-                    return Err("Unsupported Raindrops with Zato");
-                }
                 use crate::approach::AfterTrash;
                 let e = current(g);
                 let after = match row::position(e, n)? {
@@ -115,6 +110,7 @@ impl Offer {
                     ),
                 };
                 g.reactions.close_encounter(current(g).instance)?;
+                begin_fire(g)?;
                 crate::approach::sacrifice::trash(g, site, after)
             }
         }

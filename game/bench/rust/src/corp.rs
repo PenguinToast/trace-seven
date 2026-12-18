@@ -236,14 +236,16 @@ fn paid_score(g: &mut Game, site: Site) -> Result<(), &'static str> {
         parent: g.phase,
         advanced: agenda.advancement,
     };
-    let mut w = crate::reactions::Window::score(award, |g| {
-        if g.phase == Phase::Effect && g.resolving.is_some_and(|op| card(op).id == "big_deal") {
-            crate::effects::finish(g);
-        }
-        Ok(())
-    });
+    let mut w = crate::reactions::Window::score(award, finish_score);
     crate::reactions::score::collect(g, &mut w, site.0, &agenda, first)?;
     w.start(g)
+}
+
+fn finish_score(g: &mut Game) -> Result<(), &'static str> {
+    if g.phase == Phase::Effect && g.resolving.is_some_and(|op| card(op).id == "big_deal") {
+        crate::effects::finish(g);
+    }
+    Ok(())
 }
 
 pub(crate) fn zwicky(g: &Game) -> bool {

@@ -55,7 +55,7 @@ pub(crate) fn strength(g: &Game, i: usize) -> i16 {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum PendingBreak {
-    Umbrella(usize, Option<bool>, SubMask),
+    Umbrella(usize, Option<bool>),
     Pelangi(usize),
     Bypass(usize),
     Select {
@@ -574,7 +574,7 @@ fn choices(g: &Game, mut emit: impl FnMut(Action)) {
         "f2p" if g.tags == 0 => Some(2),
         _ => None,
     };
-    let clicks = if card(e.ice).id == "ansel_2_0" { 2 } else { 1 };
+    let clicks = listeners::clicks(e.ice);
     if left > 0
         && (g.clicks[1] >= clicks
             && g.servers.bioroid_lock != Some(g.serial)
@@ -706,7 +706,7 @@ fn mark_break(g: &mut Game, slot: Option<usize>, i: u8) {
 
 // A manual target is visibly broken immediately. The break and full-break
 // reactions wait for the whole activation, including an optional Done.
-fn finish_break(g: &mut Game, slot: Option<usize>, prior: SubMask) -> Result<(), &'static str> {
+fn finish_break(g: &mut Game, slot: Option<usize>) -> Result<(), &'static str> {
     if g.rig.break_window.is_some() {
         return Err("Nested break activation");
     }
@@ -718,14 +718,14 @@ fn finish_break(g: &mut Game, slot: Option<usize>, prior: SubMask) -> Result<(),
             "umbrella" => {
                 g.side = g.active;
                 g.phase = Phase::Break;
-                g.rig.pending_break = Some(PendingBreak::Umbrella(i, None, prior));
+                g.rig.pending_break = Some(PendingBreak::Umbrella(i, None));
                 g.rig.break_window = Some(BreakWindow::default());
                 return Ok(());
             }
             _ => {}
         }
     }
-    listeners::emit(g, slot, prior)
+    listeners::emit(g, slot)
 }
 
 pub(crate) fn manual(g: &mut Game, rig: Option<usize>, batch: u16) -> Result<(), &'static str> {
@@ -737,7 +737,7 @@ pub(crate) fn manual(g: &mut Game, rig: Option<usize>, batch: u16) -> Result<(),
     });
     if available.count_ones() == 1 {
         mark_break(g, rig, available.trailing_zeros() as u8);
-        finish_break(g, rig, prior)?;
+        finish_break(g, rig)?;
     } else {
         g.rig.pending_break = Some(PendingBreak::Select {
             rig,
@@ -751,7 +751,6 @@ pub(crate) fn manual(g: &mut Game, rig: Option<usize>, batch: u16) -> Result<(),
 }
 
 fn automatic_break(g: &mut Game, slot: usize, batch: u16) -> Result<(), &'static str> {
-    let prior = current(g).broken;
     for _ in 0..batch {
         let i = live(current(g)).trailing_zeros() as u8;
         mark_break(g, Some(slot), i);
@@ -759,7 +758,7 @@ fn automatic_break(g: &mut Game, slot: usize, batch: u16) -> Result<(), &'static
             break;
         }
     }
-    finish_break(g, Some(slot), prior)
+    finish_break(g, Some(slot))
 }
 
 pub(crate) fn boost(g: &mut Game, slot: usize, amount: i16) {
@@ -986,10 +985,10 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     if let Some(pending) = g.rig.pending_break {
         match pending {
-            PendingBreak::Umbrella(slot, first, prior) => {
+            PendingBreak::Umbrella(slot, first) => {
                 let draw = a.answer.ok_or("Missing draw choice")?;
                 let Some(first) = first else {
-                    g.rig.pending_break = Some(PendingBreak::Umbrella(slot, Some(draw), prior));
+                    g.rig.pending_break = Some(PendingBreak::Umbrella(slot, Some(draw)));
                     g.side = g.active.other();
                     return Ok(());
                 };
@@ -1010,7 +1009,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 if runner {
                     g.deal.draw(false, 1)?;
                 }
-                return listeners::emit(g, Some(slot), prior);
+                return listeners::emit(g, Some(slot));
             }
             PendingBreak::Pelangi(_) => {
                 current_mut(g).gained_types |= 1 << a.ice_type.unwrap();
@@ -1116,7 +1115,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                         return Ok(());
                     }
                 }
-                finish_break(g, rig, prior)?;
+                finish_break(g, rig)?;
                 if let Some(id) = trashed.or_else(|| rig.map(|slot| g.rig.pieces[slot].id)) {
                     after_break(g, id)?;
                 }
@@ -1224,10 +1223,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     } else {
         let clicks = a.break_count.unwrap_or(1);
         g.clicks[1] -= clicks as u8;
-        if card(current(g).ice).id == "tyr" {
-            g.delayed.next_clicks += 1;
-        }
-        manual(g, None, clicks)?;
+        listeners::click_spent(g)?;
     }
     g.passed = false;
     Ok(())
@@ -1286,6 +1282,50 @@ mod tests {
         }
         assert_eq!(g.phase, Phase::EncounterIce);
         g
+    }
+
+    #[test]
+    fn tyr_awards_the_target_once_before_selecting_an_arrow() {
+        let mut g = encounter("tyr", &[]);
+        let clicks = g.clicks[1];
+        take(&mut g, "runner-ability");
+        assert_eq!((g.phase, current(&g).broken), (Phase::Break, 0));
+        assert_eq!((g.clicks[1], g.delayed.next_clicks), (clicks - 1, 1));
+        take(&mut g, "choice");
+        assert_eq!(g.delayed.next_clicks, 1);
+
+        let mut other = encounter("ansel_2_0", &[]);
+        let mut tyr = g.servers.sites[0].ice[0].clone();
+        tyr.instance += 1;
+        other.servers.sites[1].ice.push(tyr);
+        #[cfg(feature = "listener-audit")]
+        {
+            other.listener_tape = Some(Vec::new());
+        }
+        take(&mut other, "runner-ability");
+        assert_eq!(
+            (other.clicks[1], other.delayed.next_clicks),
+            (clicks - 2, 0)
+        );
+        #[cfg(feature = "listener-audit")]
+        assert_eq!(
+            other.listener_tape.unwrap(),
+            ["match", "iceBreakClick:tyr", "fire:iceBreakClick:tyr"]
+        );
+    }
+
+    #[test]
+    fn restoring_a_granted_arrow_does_not_repeat_full_break() {
+        let mut g = encounter("palisade", &["curupira"]);
+        take(&mut g, "dynamic-ability");
+        assert_eq!(g.rig.pieces[0].power, Some(1));
+        // A restored row changes the live mask but not the encounter.
+        let e = current_mut(&mut g);
+        e.count += 1;
+        e.after += 1;
+        take(&mut g, "dynamic-ability");
+        assert_eq!(current(&g).broken, 3);
+        assert_eq!(g.rig.pieces[0].power, Some(1));
     }
 
     #[test]
@@ -2244,7 +2284,7 @@ mod tests {
             }
             let before = g.credits[1];
             mark_break(&mut g, None, 0);
-            finish_break(&mut g, None, 0).unwrap();
+            finish_break(&mut g, None).unwrap();
             assert_eq!(g.credits[1], before - i16::from(!suppressed_first));
             if suppressed_first {
                 crate::rig::runner_trash(&mut g, 0);
@@ -2252,7 +2292,7 @@ mod tests {
             let prior = current(&g).broken;
             assert_eq!(prior, 1);
             mark_break(&mut g, None, 1);
-            finish_break(&mut g, None, prior).unwrap();
+            finish_break(&mut g, None).unwrap();
             assert_eq!(g.credits[1], before - 2);
             assert_eq!(current(&g).gold_counted, 2);
         }

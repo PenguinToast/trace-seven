@@ -16,10 +16,11 @@ pub(crate) mod score;
 pub(crate) mod steal;
 pub(crate) use registry::{
     ActionEnd, ApproachIce, ApproachServer, BeforeApproach, BeforeDamage, BeforeDraw,
-    BeforeEncounter, Breach, Bypass, DamageListener, EncounterEnd, EncounterListener, Install,
-    InstallZone, PassIce, Purge, RemoveTag, Rez, RezSource, RunEnd, RunStart, ScoreListener,
-    StartSource, Steal, Success, SuccessSource, Tag, TurnEnd, TurnStart, on_install, on_rez,
-    success_at, triggers, turn_start_at, validate_sources,
+    BeforeEncounter, Breach, BreakListener, Bypass, DamageListener, EncounterEnd,
+    EncounterListener, Fire, FullBreak, IceBreakClick, Install, InstallZone, PassIce, Purge,
+    RemoveTag, Rez, RezSource, RunEnd, RunStart, ScoreListener, StartSource, Steal, Success,
+    SuccessSource, Tag, TurnEnd, TurnStart, on_install, on_rez, success_at, triggers,
+    turn_start_at, validate_sources,
 };
 #[cfg(test)]
 mod tests;
@@ -47,6 +48,10 @@ pub(crate) fn listener_event(event: &str) -> bool {
             | "removeTag"
             | "purge"
             | "encounter"
+            | "break"
+            | "fullBreak"
+            | "iceBreakClick"
+            | "fire"
             | "approachIce"
             | "approachServer"
             | "encounterEnd"
@@ -263,7 +268,7 @@ impl Source {
                 };
                 let p = g.servers.get(site)?;
                 if let Some(epoch) = epoch
-                    && (!(p.rezzed || p.faceup())
+                    && (!p.active_text()
                         || p.derez_epoch() != epoch
                         || site.1 && crate::rig::hosts::suppressed(g, site)
                         || !site.1 && crate::rig::fire::blank(g, site.0))
@@ -433,6 +438,7 @@ enum Continuation {
         finish: Finish,
     },
     Return(Finish),
+    Activation(crate::rig::credits::Activation),
     EffectRez(crate::effects::rez::Pending),
     Install(crate::servers::AfterInstall),
     Ob(crate::identity::ob::Offer),
@@ -540,6 +546,16 @@ impl Window {
         Self {
             after: Continuation::Score { award, finish },
             ..Self::new("score", Phase::Trigger, finish)
+        }
+    }
+
+    pub(crate) fn activation(paid: crate::rig::credits::Activation) -> Self {
+        Self {
+            event: "payment",
+            phase: Phase::Effect,
+            after: Continuation::Activation(paid),
+            interrupted: None,
+            pending: Vec::new(),
         }
     }
 
@@ -996,6 +1012,7 @@ pub(crate) fn interrupted_phase(g: &Game) -> Option<Phase> {
     }
     match f.window.after {
         Continuation::Restore { parent, .. } => Some(parent),
+        Continuation::Activation(paid) => Some(paid.phase),
         _ => f.window.interrupted.map(|(phase, _)| phase),
     }
 }
@@ -1227,6 +1244,7 @@ fn dispatch(g: &mut Game, mut frame: Frame) -> Result {
     }
     match w.after {
         Continuation::Return(finish) | Continuation::Steal { finish, .. } => finish(g),
+        Continuation::Activation(paid) => paid.resume(g),
         Continuation::Restore {
             parent,
             side,

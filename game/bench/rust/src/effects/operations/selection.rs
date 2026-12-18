@@ -1,11 +1,37 @@
 //! Multi-card choices retain the original zone order until the player has
 //! committed the selection. Action rows never carry private deck offsets.
 use super::*;
+use crate::encounter::row;
 use crate::servers::{Site, roots};
 
 const TYPES: [&str; 4] = ["event", "hardware", "program", "resource"];
 const KINDS: [Kind; 4] = [Kind::Event, Kind::Hardware, Kind::Program, Kind::Resource];
 const CLEARANCE: [&str; 4] = [GAIN, "draw-2-cards", "gain-1-click", "install-a-non-agenda"];
+
+/// Validate and resolve from the same instruction map. An encounter-only
+/// prompt cannot be silently dropped or use a nonexistent run as its parent.
+enum UnleashRow {
+    Immediate(row::Arrow),
+    Packet(row::Packet),
+    DrawTwo,
+    Semak,
+}
+
+impl UnleashRow {
+    fn printed(name: &str, index: u8) -> Option<Self> {
+        if let Some(arrow) = row::Arrow::printed(name, index) {
+            return Some(Self::Immediate(arrow));
+        }
+        if let Some(packet) = row::Packet::printed(name, index) {
+            return Some(Self::Packet(packet));
+        }
+        match row::Prompt::printed(name, index) {
+            Some(row::Prompt::Draw(row::Draw::Optional(2))) => Some(Self::DrawTwo),
+            None if (name, index) == ("semak_samun", 0) => Some(Self::Semak),
+            _ => None,
+        }
+    }
+}
 
 pub(super) fn supported(name: &str) -> bool {
     matches!(
@@ -587,7 +613,6 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             }
         }
         "unleash" => {
-            use crate::encounter::zato::Arrow;
             if g.effect.mode == Some("semak") {
                 // Choosing to end a nonexistent run is legal and does nothing.
                 if a.mode == Some("damage")
@@ -607,8 +632,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                 if g.run.is_some()
                     || c.unique
                     || c.printed.rows == 0
-                    || (!matches!(c.id.as_str(), "unsmiling_tsarevna" | "semak_samun")
-                        && (0..c.printed.rows).any(|i| Arrow::printed(&c.id, i).is_none()))
+                    || (0..c.printed.rows).any(|i| UnleashRow::printed(&c.id, i).is_none())
                 {
                     return Err("Unsupported Unleash rez or subroutine");
                 }
@@ -617,31 +641,29 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             if let Some(row) = a.contribution {
                 let site = g.effect.site.ok_or("Missing Unleash target")?;
                 let p = g.servers.get(site).ok_or("Missing Unleash ice")?;
-                if card(p.id).id == "semak_samun" {
-                    g.side = Side::Runner;
-                    g.effect.mode = Some("semak");
-                    return Ok(());
-                }
-                if card(p.id).id == "unsmiling_tsarevna" {
-                    match row {
-                        0 => {
-                            if !crate::identity::take_tag(g)? {
-                                finish(g);
-                            }
+                let index = u8::try_from(row).map_err(|_| "Invalid Unleash subroutine")?;
+                match UnleashRow::printed(&card(p.id).id, index)
+                    .ok_or("Unsupported Unleash subroutine")?
+                {
+                    UnleashRow::Immediate(arrow) => {
+                        // Only the end-run request is inert outside a run.
+                        arrow.fire(g);
+                    }
+                    UnleashRow::Packet(packet) => {
+                        if packet.fire(g, crate::encounter::Resume::Operation)? {
                             return Ok(());
                         }
-                        1 => return damage(g, 2, false),
-                        2 => {
-                            g.effect.mode = Some("draw");
-                            return Ok(());
-                        }
-                        _ => return Err("Invalid Unleash subroutine"),
+                    }
+                    UnleashRow::Semak => {
+                        g.side = Side::Runner;
+                        g.effect.mode = Some("semak");
+                        return Ok(());
+                    }
+                    UnleashRow::DrawTwo => {
+                        g.effect.mode = Some("draw");
+                        return Ok(());
                     }
                 }
-                // An end-the-run instruction has no effect outside a run.
-                Arrow::printed(&card(p.id).id, row as u8)
-                    .ok_or("Unsupported Unleash subroutine")?
-                    .fire(g);
             }
         }
         _ => return Err("Unsupported operation selection"),
@@ -737,6 +759,63 @@ mod tests {
             assert_eq!(g.phase, Phase::Response);
             assert_eq!(g.discard[0], [id("unleash").unwrap()]);
         }
+    }
+
+    fn unleashed(ice: &str) -> Game {
+        let mut g = test_game(Side::Corp, &[ice, "unleash"], 3, 0);
+        g.identities[0] = id("nbn_reality_plus").unwrap();
+        g.tags = 1;
+        g.deal.runner.hand = vec![id("strike_fund").unwrap()];
+        choose(&mut g, |a| a.kind == "play" && a.server == Some("rd"));
+        for _ in 0..2 {
+            choose(&mut g, |a| a.kind == "continue");
+        }
+        choose(&mut g, |a| a.kind == "play");
+        choose(&mut g, |a| a.kind == "select");
+        assert_eq!(crate::effects::focus(&g)["id"], ice);
+        g
+    }
+
+    #[test]
+    fn unleash_pharos_preserves_both_ends_and_waits_only_for_the_tag_reaction() {
+        let g = unleashed("pharos");
+        let mut rows = Vec::new();
+        g.actions(&mut rows);
+        assert!(rows.iter().all(|a| a.purpose == Some("fireSub")));
+        assert_eq!(
+            rows.iter().map(|a| a.contribution).collect::<Vec<_>>(),
+            [Some(0), Some(1), Some(2), None]
+        );
+        for a in rows {
+            let mut branch = g.clone();
+            branch.apply(a).unwrap();
+            if a.contribution == Some(0) {
+                assert_eq!((branch.phase, branch.tags), (Phase::Identity, 1));
+                assert_eq!(branch.resolving, id("unleash").ok());
+                choose(&mut branch, |a| a.mode == Some("gain"));
+                assert_eq!(branch.credits[0], 2);
+            } else {
+                assert_eq!((branch.tags, branch.credits[0]), (0, 0));
+            }
+            assert_eq!((branch.phase, branch.side), (Phase::Response, Side::Corp));
+            assert!(branch.run.is_none());
+            assert_eq!(branch.discard[0], [id("unleash").unwrap()]);
+        }
+    }
+
+    #[test]
+    fn unleash_tithe_damage_resumes_the_operation_after_strike_fund() {
+        let mut g = unleashed("tithe");
+        let before = g.credits[1];
+        choose(&mut g, |a| a.contribution == Some(0));
+        assert_eq!((g.phase, g.side), (Phase::Damage, Side::Runner));
+        assert_eq!(g.resolving, id("unleash").ok());
+        choose(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.credits[1], before + 2);
+        assert_eq!(g.discard[1], [id("strike_fund").unwrap()]);
+        assert_eq!(g.discard[0], [id("unleash").unwrap()]);
+        assert_eq!((g.phase, g.side), (Phase::Response, Side::Corp));
+        assert!(g.run.is_none());
     }
 
     #[test]

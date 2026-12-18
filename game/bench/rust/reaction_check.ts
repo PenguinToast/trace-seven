@@ -112,7 +112,7 @@ export function listenerCounts(rows: Row[]) {
         const key = invoked ? name.slice('interrupt:'.length) : name
         if (!prevention.windows) throw Error('Missing prevention snapshot')
         counter[key] = (counter[key] ?? 0) + 1
-      } else if (name.startsWith('fire:')) {
+      } else if (name.startsWith('fire:') && name.includes(':', 5)) {
         const key = name.slice(5)
         fired[key] = (fired[key] ?? 0) + 1
       } else matched[name] = (matched[name] ?? 0) + 1

@@ -68,11 +68,7 @@ pub(super) fn answer(g: &mut Game, p: Prompt, a: Action) -> Result<(), &'static 
         }
     } else if let Some(row) = a.contribution {
         let name = card(p.id).id.as_str();
-        if g.resolving
-            .is_some_and(|id| card(id).id == "raindrops_cut_stone")
-        {
-            return Err("Unsupported Raindrops during Nanisivik Grid");
-        }
+        crate::encounter::begin_fire(g)?;
         if g.resolving.is_some_and(|id| card(id).id == "take_a_dive") {
             g.effect.power = 1;
         }
@@ -90,6 +86,7 @@ pub(super) fn answer(g: &mut Game, p: Prompt, a: Action) -> Result<(), &'static 
         if end {
             return crate::rig::Stop::Toll.attempt(g);
         }
+        crate::encounter::complete_fire(g)?;
     }
     crate::reactions::resume(g)
 }

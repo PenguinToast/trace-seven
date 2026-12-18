@@ -56,7 +56,11 @@ impl Stop {
                 g.side = side;
                 Ok(())
             }
-            Self::Toll => crate::reactions::resume(g),
+            Self::Toll => {
+                // Nanisivik can fire an Archives arrow at approach-server.
+                crate::encounter::complete_fire(g)?;
+                crate::reactions::resume(g)
+            }
             Self::Nested => Err("Unsupported nested run resumption"),
         }
     }

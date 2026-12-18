@@ -35,6 +35,26 @@ function readCases(file: string) {
   return cases
 }
 
+test('Break batches and completed arrows preserve trigger order and count physical activations', () => {
+  const cases = readCases('break_probe.ts')
+  const tape = (i: number) => cases[i].flatMap(r => r.type === 'game' ? [] : r.listeners ?? [])
+  assert.deepEqual(tape(0), [
+    'match', 'break:gold_farmer', 'break:flux_capacitor', 'break:the_tungsten_tailor', 'fullBreak:makler',
+    'fire:break:flux_capacitor', 'fire:break:the_tungsten_tailor', 'fire:fullBreak:makler', 'fire:break:gold_farmer',
+  ])
+  // All six clicks match, including three on different ice with no effect.
+  assert.equal(listenerCounts(cases[5]).fired['iceBreakClick:tyr'], 6)
+  // Mycoweb contributes four completions plus its copy. A match for the
+  // event named fire is distinct from a fire: prefix on its invocation.
+  for (const [i, n] of [2, 5, 1, 1].entries()) {
+    const counts = listenerCounts(cases[6 + i])
+    assert.equal(counts.matched['fire:raindrops_cut_stone'], n)
+    assert.equal(counts.fired['fire:raindrops_cut_stone'], n)
+    assert.ok(tape(6 + i).indexOf('runEnd:raindrops_cut_stone') >
+      tape(6 + i).lastIndexOf('fire:fire:raindrops_cut_stone'))
+  }
+})
+
 test('Tag order matches both owners before either private zone is inspected', () => {
   const [first, second, , , corp] = readCases('tag_probe.ts')
   const reality = 'tag:nbn_reality_plus', event = 'tag:privileged_access'

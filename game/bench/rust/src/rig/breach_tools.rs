@@ -29,7 +29,8 @@ pub(super) enum Prompt {
     },
     Trade(usize),
     Search {
-        slot: usize,
+        id: CardId,
+        slot: Option<usize>,
         kind: Kind,
     },
 }
@@ -53,17 +54,14 @@ impl Prompt {
         match self {
             Self::Archives { host, .. } => Some(*host),
             Self::Order(_) | Self::ArchivesOrder { .. } => None,
-            Self::Reorder { slot, .. }
-            | Self::Trade(slot)
-            | Self::Search { slot, .. }
-            | Self::Swap { slot, .. } => Some(*slot),
-            Self::Arrange { slot, .. } => *slot,
+            Self::Reorder { slot, .. } | Self::Trade(slot) | Self::Swap { slot, .. } => Some(*slot),
+            Self::Arrange { slot, .. } | Self::Search { slot, .. } => *slot,
         }
     }
 
     pub(super) fn id(&self, g: &Game) -> Option<CardId> {
         match self {
-            Self::Arrange { id, .. } => Some(*id),
+            Self::Arrange { id, .. } | Self::Search { id, .. } => Some(*id),
             _ => self.slot().map(|i| g.rig.pieces[i].id),
         }
     }
@@ -296,26 +294,21 @@ impl Prompt {
                 let Some(i) = a.rig else {
                     return resume(g);
                 };
-                let kind = card(g.rig.pieces[i].id).kind;
                 if g.rig.nested.child(i).is_some() || g.rig.nested.child(slot).is_some() {
                     return Err("Unsupported World Tree simultaneous hosted trash");
                 }
+                let source = &g.rig.pieces[slot];
+                let search = TreeSearch {
+                    instance: source.instance,
+                    id: source.id,
+                    kind: card(g.rig.pieces[i].id).kind,
+                };
                 trash_source(g, i);
                 if g.rig.memory() > g.rig.max_memory() {
-                    return Err("Unsupported World Tree memory overflow");
+                    g.rig.tree_install = true;
+                    return nested::tree_memory(g, search);
                 }
-                let prompt = Self::Search {
-                    slot: slot - usize::from(slot > i),
-                    kind,
-                };
-                let mut options = vec![];
-                prompt.choices(g, &mut options);
-                if options.is_empty() {
-                    crate::effects::shuffle_stack(g);
-                    return resume(g);
-                }
-                prompt.open(g);
-                Ok(())
+                search.resume(g)
             }
             Self::Search { .. } => {
                 let picked = a.stack_slot.map(|i| g.deal.runner.deck.remove(i));
@@ -337,6 +330,37 @@ impl Prompt {
                 begin_install(g, id, None, 3)
             }
         }
+    }
+}
+
+// Memory enforcement can move the source or trash World Tree itself.
+// The matched ability still searches for the original target's type.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct TreeSearch {
+    instance: u32,
+    id: CardId,
+    kind: Kind,
+}
+
+impl TreeSearch {
+    pub(super) fn resume(self, g: &mut Game) -> Result<(), &'static str> {
+        let prompt = Prompt::Search {
+            id: self.id,
+            slot: g
+                .rig
+                .pieces
+                .iter()
+                .position(|p| p.instance == self.instance),
+            kind: self.kind,
+        };
+        let mut options = vec![];
+        prompt.choices(g, &mut options);
+        if options.is_empty() {
+            crate::effects::shuffle_stack(g);
+            return resume(g);
+        }
+        prompt.open(g);
+        Ok(())
     }
 }
 
@@ -776,6 +800,41 @@ mod tests {
         assert_eq!(g.deal.runner.deck.len(), 2);
         assert_eq!(g.rig.pieces[1].id, daily);
         assert_eq!(g.rig.pieces[1].credit, 8);
+    }
+
+    #[test]
+    fn world_tree_waits_for_memory_even_when_its_source_is_trashed() {
+        let tree = id("world_tree").unwrap();
+        let diamond = id("t400_memory_diamond").unwrap();
+        let mut g = test_game(Side::Runner, &["t400_memory_diamond", "world_tree"], 4, 20);
+        play(&mut g);
+        play(&mut g);
+        for _ in 0..3 {
+            crate::rig::place(&mut g, id("revolver").unwrap(), 0, None).unwrap();
+        }
+        g.deal.runner.deck = vec![diamond, tree];
+        run(&mut g, "archives");
+        pick(&mut g, |a| a.rig == Some(0) && a.purpose == Some("trash"));
+        assert_eq!((g.rig.memory(), g.rig.max_memory()), (5, 4));
+        assert_eq!(choice_phase(&g), "success");
+        for slot in [0, 2] {
+            let mut b = g.clone();
+            pick(&mut b, |a| {
+                a.rig == Some(slot) && a.purpose == Some("trash")
+            });
+            assert_eq!(focus_id(&b), Some(tree));
+            assert_eq!(
+                b.rig.tool.as_ref().unwrap().slot(),
+                (slot != 0).then_some(0)
+            );
+            let mut menu = vec![];
+            b.actions(&mut menu);
+            assert_eq!(menu.len(), 2);
+            assert_eq!(menu[0].id, Some(diamond));
+            b.apply(menu[0]).unwrap();
+            assert_eq!(b.rig.max_memory(), 5);
+            assert!(b.success && b.run.is_none() && !b.rig.tree_install);
+        }
     }
 
     #[test]

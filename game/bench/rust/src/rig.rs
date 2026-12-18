@@ -130,7 +130,7 @@ pub struct Rig {
     safecracker: Option<usize>,
     spree: Option<spree::Pending>,
     baker: Option<&'static str>,
-    ability_payment: Option<(usize, Phase)>,
+    ability_payment: Option<(usize, credits::Activation)>,
     pub(crate) first_event: Option<u32>,
     pub(crate) first_event_trash: Option<u32>,
     pub(crate) fire_start: Option<(CardId, Option<usize>)>,
@@ -1723,38 +1723,8 @@ pub(crate) fn paid_abilities(g: &Game, slot: usize, p: &Installed) -> impl Itera
         .chain(extra)
 }
 
-/// Commit both credits before trashing Self-modifying Code. A spent
-/// account can disappear and shift the paid ability's rig position.
-fn pay_two(g: &mut Game, slot: usize, resume: Phase, n: Option<i16>) -> Result<(), &'static str> {
-    let id = g.rig.pieces[slot].id;
-    let copy = g.rig.pieces[..slot].iter().filter(|p| p.id == id).count();
-    if !credits::pay(g, credits::Purpose::Ability, 2, n)? {
-        g.rig.ability_payment = Some((slot, resume));
-        g.phase = Phase::RigChoice;
-        return Ok(());
-    }
-    if g.rig.shackleton.is_some() || !g.rig.spend_order.is_empty() {
-        return Err("Unsupported simultaneous spend triggers on program activation");
-    }
-    let slot = g
-        .rig
-        .pieces
-        .iter()
-        .enumerate()
-        .filter(|(_, p)| p.id == id)
-        .nth(copy)
-        .ok_or("Missing paid program")?
-        .0;
-    g.rig.ability_payment = None;
-    g.phase = resume;
-    if card(id).id == "self_modifying_code" {
-        return offers::search(g, slot);
-    }
-    *g.rig.pieces[slot].power.get_or_insert(0) += 1;
-    Ok(())
-}
-
 pub fn pay(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    use credits::{Ability, Activation};
     let slot = a.rig.ok_or("Missing paid ability slot")?;
     let p = g.rig.pieces.get(slot).ok_or("Invalid paid ability slot")?;
     if g.side != Side::Runner || g.phase.window().is_none() {
@@ -1768,7 +1738,8 @@ pub fn pay(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 g.phase = Phase::RigChoice;
                 return Ok(());
             }
-            "hyperbaric" | "self_modifying_code" => return pay_two(g, slot, g.phase, None),
+            "hyperbaric" => return Activation::begin(g, slot, Ability::Power),
+            "self_modifying_code" => return Activation::begin(g, slot, Ability::Search),
             "madani" | "gachapon" | "the_wizards_chest" | "paules_cafe" => {
                 return nested::paid(g, slot);
             }
@@ -1786,7 +1757,10 @@ pub fn pay(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 g.phase = Phase::Break;
                 return Ok(());
             }
-            "prognostic_q_loop" => return nested::reveal(g, slot),
+            "prognostic_q_loop" => {
+                g.rig.pieces[slot].used = Some(g.serial);
+                return Activation::begin(g, slot, Ability::Reveal);
+            }
             "stoneship_chart_room" if a.ability_mode == Some("charge") => {
                 g.rig.charge = Some((p.id, g.phase, false));
                 trash_source(g, slot);
@@ -2106,8 +2080,8 @@ pub fn focus_id(g: &Game) -> Option<CardId> {
     if let Some(i) = g.rig.resource_choice {
         return Some(g.rig.pieces[i].id);
     }
-    if let Some((slot, _)) = g.rig.ability_payment {
-        return credits::focus_id(g, g.rig.pieces[slot].id);
+    if let Some((slot, paid)) = g.rig.ability_payment {
+        return credits::focus_id(g, paid.focus(slot).map(|i| g.rig.pieces[i].id));
     }
     if let Some(id) = g
         .rig
@@ -2169,8 +2143,11 @@ pub fn focus(g: &Game) -> Value {
     if let Some(i) = g.rig.resource_choice {
         return credits::installed_focus(g, i);
     }
-    if let Some((slot, _)) = g.rig.ability_payment {
-        return credits::focus(g, || credits::installed_focus(g, slot));
+    if let Some((slot, paid)) = g.rig.ability_payment {
+        return credits::focus(g, || {
+            paid.focus(slot)
+                .map_or(Value::Null, |i| credits::installed_focus(g, i))
+        });
     }
     if g.rig.safecracker.is_some() || g.rig.baker.is_some() {
         let target = || {
@@ -2461,11 +2438,11 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if let Some(i) = g.rig.resource_choice {
         return resources::resolve(g, i, a);
     }
-    if let Some((slot, resume)) = g.rig.ability_payment {
+    if let Some((slot, paid)) = g.rig.ability_payment {
         if a.kind != "choice" || a.contribution.is_none() {
-            return Err("Invalid program payment");
+            return Err("Invalid ability payment");
         }
-        return pay_two(g, slot, resume, a.contribution);
+        return paid.pay(g, slot, a.contribution);
     }
     if g.rig.baker.is_some() {
         return baker::resolve(g, a);
@@ -2822,8 +2799,8 @@ pub fn choice_phase(g: &Game) -> &'static str {
     if let Some((_, resume)) = g.rig.audrey {
         return resume.name();
     }
-    if let Some((_, resume)) = g.rig.ability_payment {
-        return resume.name();
+    if let Some((_, paid)) = g.rig.ability_payment {
+        return paid.phase.name();
     }
     if g.rig.baker.is_some() {
         return "approach-server";
@@ -4518,6 +4495,63 @@ mod tests {
         assert!(g.rig.pieces.is_empty());
         assert_eq!(g.phase, Phase::Response);
         assert!(!g.passed);
+    }
+
+    #[test]
+    fn payment_waits_for_both_orders_before_charging_the_same_program() {
+        let mut g = game(&["penumbral_toolkit", "the_twinning", "hyperbaric"]);
+        for _ in 0..3 {
+            play(&mut g, "play");
+        }
+        g.rig.pieces[0].credit = 2;
+        g.credits[1] = 0;
+        g.apply(action(&g, "run")).unwrap();
+        let instance = g.rig.pieces[2].instance;
+        g.apply(action(&g, "ability")).unwrap();
+        assert_eq!(g.rig.pieces[0].credit, 0);
+        assert_eq!(g.rig.pieces[2].power, Some(1));
+        let mut order = Vec::new();
+        g.actions(&mut order);
+        assert_eq!(order.len(), 2);
+        for a in order {
+            let mut b = g.clone();
+            b.apply(a).unwrap();
+            assert_eq!((b.phase, b.side), (Phase::Initiation, Side::Runner));
+            assert_eq!(b.discard[1], [id("penumbral_toolkit").unwrap()]);
+            assert_eq!(b.rig.pieces[0].power, Some(1));
+            assert_eq!(b.rig.pieces[1].instance, instance);
+            assert_eq!(b.rig.pieces[1].power, Some(2));
+            assert!(!crate::reactions::resolving(&b, "payment"));
+        }
+    }
+
+    #[test]
+    fn q_loop_marks_use_before_funding_but_waits_to_reveal_the_stack() {
+        let mut g = game(&["mantle", "prognostic_q_loop"]);
+        play(&mut g, "play");
+        g.apply(action(&g, "play")).unwrap();
+        let top = id("sure_gamble").unwrap();
+        g.deal.runner.deck = vec![top];
+        let pool = g.credits[1];
+        g.apply(action(&g, "ability")).unwrap();
+        assert_eq!(g.rig.pieces[1].used, Some(g.serial));
+        assert_eq!(g.identity.last_reveal, None);
+        assert_eq!(focus_id(&g), id("mantle").ok());
+        let mut choices = vec![];
+        g.actions(&mut choices);
+        assert_eq!(choices.len(), 2);
+        for a in choices {
+            let mut b = g.clone();
+            b.apply(a).unwrap();
+            let n = a.contribution.unwrap();
+            assert_eq!(
+                (b.credits[1], b.rig.pieces[0].credit),
+                (pool - 1 + n, 1 - n)
+            );
+            assert_eq!(b.identity.last_reveal, Some((false, top)));
+            assert_eq!(b.phase, Phase::Response);
+            assert!(b.rig.ability_payment.is_none());
+        }
     }
 
     #[test]

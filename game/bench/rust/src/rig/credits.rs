@@ -1,6 +1,7 @@
 //! Eligibility differs between accessing a card and using a breaker. Hosted
 //! credits stay on the physical card through each individual payment.
 use super::{Game, card};
+use crate::reactions::Window;
 
 /// A Corp effect that makes the Runner lose or pay credits grants GameNET
 /// one credit per positive demand, independent of its size or funding sources.
@@ -88,18 +89,89 @@ pub(crate) fn pay_then(
     if !allocate(g, purpose, cost, amount, true)? {
         return Ok(());
     }
-    after_payment(g, finish)
-}
-
-fn after_payment(
-    g: &mut Game,
-    finish: fn(&mut Game) -> Result<(), &'static str>,
-) -> Result<(), &'static str> {
-    use crate::reactions::{self, Source, Window};
     if g.rig.spend_order.is_empty() && g.rig.shackleton.is_none() {
         return finish(g);
     }
-    let mut w = Window::nested(g, "payment", super::Phase::Effect, finish);
+    after_payment(
+        g,
+        Window::nested(g, "payment", super::Phase::Effect, finish),
+    )
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Ability {
+    Power,
+    Search,
+    Reveal,
+    Brew(i16),
+}
+
+/// Only funding prompts can use a slot. Once the cost commits, a payment
+/// trigger can remove a neighboring account or interrupt for Corp choices.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Activation {
+    pub(crate) phase: super::Phase,
+    instance: u32,
+    ability: Ability,
+}
+
+impl Activation {
+    pub(super) fn begin(g: &mut Game, slot: usize, ability: Ability) -> Result<(), &'static str> {
+        let pending = Self {
+            phase: g.phase,
+            instance: g.rig.pieces[slot].instance,
+            ability,
+        };
+        pending.pay(g, slot, None)
+    }
+
+    pub(super) fn focus(self, slot: usize) -> Option<usize> {
+        // The Café pays before selecting any hosted equipment.
+        (!matches!(self.ability, Ability::Brew(_))).then_some(slot)
+    }
+
+    pub(super) fn pay(self, g: &mut Game, slot: usize, n: Option<i16>) -> Result<(), &'static str> {
+        let purpose = Purpose::activation(g.rig.pieces[slot].id);
+        let cost = match self.ability {
+            Ability::Power | Ability::Search => 2,
+            Ability::Reveal | Ability::Brew(_) => 1,
+        };
+        if !allocate(g, purpose, cost, n, true)? {
+            g.rig.ability_payment = Some((slot, self));
+            g.phase = super::Phase::RigChoice;
+            return Ok(());
+        }
+        g.rig.ability_payment = None;
+        g.phase = self.phase;
+        if g.rig.spend_order.is_empty() && g.rig.shackleton.is_none() {
+            return self.resume(g);
+        }
+        after_payment(g, Window::activation(self))
+    }
+
+    pub(crate) fn resume(self, g: &mut Game) -> Result<(), &'static str> {
+        g.phase = self.phase;
+        g.side = super::Side::Runner;
+        let slot = g
+            .rig
+            .pieces
+            .iter()
+            .position(|p| p.instance == self.instance)
+            .ok_or("Missing paid ability source")?;
+        match self.ability {
+            Ability::Search => super::offers::search(g, slot),
+            Ability::Power => {
+                *g.rig.pieces[slot].power.get_or_insert(0) += 1;
+                Ok(())
+            }
+            Ability::Reveal => super::nested::reveal(g),
+            Ability::Brew(discount) => super::nested::brew(g, slot, discount),
+        }
+    }
+}
+
+fn after_payment(g: &mut Game, mut w: Window) -> Result<(), &'static str> {
+    use crate::reactions::{self, Source};
     if let Some(site) = g.rig.shackleton.take() {
         w.push(Source::installed(g, site)?, "spendOutside", |g, a| {
             g.rig.shackleton = Some(a.site.ok_or("Missing spendOutside source")?);

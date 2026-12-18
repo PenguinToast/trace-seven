@@ -5,6 +5,7 @@ use super::*;
 #[derive(Clone, Copy, Debug)]
 enum AfterMemory {
     Knickknack(i16),
+    Tree(breach_tools::TreeSearch),
     Install,
     CorpAction,
     Operation,
@@ -22,7 +23,6 @@ enum Choice {
     ReturnCopy(CardId),
     Madani(usize),
     Cafe(usize),
-    CafePayment(usize, i16),
     Brew(usize, i16),
     ChestType,
     Revealed(CardId),
@@ -289,16 +289,10 @@ fn no_targets(g: &Game) -> bool {
     !menu.iter().any(|a| a.kind == "select")
 }
 
-pub(super) fn reveal(g: &mut Game, slot: usize) -> Result<(), &'static str> {
-    let purpose = credits::Purpose::activation(g.rig.pieces[slot].id);
-    g.rig.pieces[slot].used = Some(g.serial);
-    if !credits::pay(g, purpose, 1, None)?
-        || g.rig.shackleton.is_some()
-        || !g.rig.spend_order.is_empty()
-    {
-        return Err("Unsupported Q-Loop mixed payment");
-    }
-    let id = g.deal.runner.deck[0];
+pub(super) fn reveal(g: &mut Game) -> Result<(), &'static str> {
+    let Some(&id) = g.deal.runner.deck.first() else {
+        return Ok(());
+    };
     g.identity.last_reveal = Some((false, id));
     if equipment(id) && can_install(g, id) {
         g.rig.nested.resume = Some(g.phase);
@@ -309,27 +303,8 @@ pub(super) fn reveal(g: &mut Game, slot: usize) -> Result<(), &'static str> {
 
 // The discount is fixed before choosing funding. Resolve the hosted menu
 // only after payment, since emptying an account can shift the Cafe's slot.
-fn pay_cafe(
-    g: &mut Game,
-    slot: usize,
-    discount: i16,
-    amount: Option<i16>,
-) -> Result<(), &'static str> {
-    let source = &g.rig.pieces[slot];
-    let instance = source.instance;
-    if !credits::pay(g, credits::Purpose::activation(source.id), 1, amount)? {
-        offer(g, Choice::CafePayment(slot, discount));
-        return Ok(());
-    }
-    if g.rig.shackleton.is_some() || !g.rig.spend_order.is_empty() {
-        return Err("Unsupported simultaneous spend triggers on Cafe activation");
-    }
-    let slot = g
-        .rig
-        .pieces
-        .iter()
-        .position(|p| p.instance == instance)
-        .ok_or("Missing paid Cafe")?;
+pub(super) fn brew(g: &mut Game, slot: usize, discount: i16) -> Result<(), &'static str> {
+    g.rig.nested.resume = Some(g.phase);
     offer(g, Choice::Brew(slot, discount));
     if no_targets(g) {
         end_paid(g);
@@ -341,7 +316,6 @@ pub(super) fn paid(g: &mut Game, slot: usize) -> Result<(), &'static str> {
     if g.rig.nested.resume.is_some() || g.rig.offer.is_some() {
         return Err("Unsupported recursive Runner paid install");
     }
-    g.rig.nested.resume = Some(g.phase);
     let source = g.rig.pieces[slot].id;
     if card(source).id == "paules_cafe" {
         let discount = if g.active == Side::Runner && g.rig.pieces[slot].used != Some(g.serial) {
@@ -353,8 +327,9 @@ pub(super) fn paid(g: &mut Game, slot: usize) -> Result<(), &'static str> {
         } else {
             0
         };
-        return pay_cafe(g, slot, discount, None);
+        return credits::Activation::begin(g, slot, credits::Ability::Brew(discount));
     }
+    g.rig.nested.resume = Some(g.phase);
     if card(source).id == "the_wizards_chest" {
         if g.resolving.is_some() {
             return Err("Unsupported Wizard's Chest during an event");
@@ -388,10 +363,6 @@ pub(super) fn paid(g: &mut Game, slot: usize) -> Result<(), &'static str> {
 
 pub(super) fn focus_id(g: &Game) -> Option<CardId> {
     let n = &g.rig.nested;
-    if let Some(Choice::CafePayment(..)) = n.choice {
-        // Activation has no hosted target until funding completes.
-        return credits::focus_id(g, None);
-    }
     if let Some(Choice::ReturnCopy(id) | Choice::Revealed(id)) = n.choice {
         return Some(id);
     }
@@ -400,9 +371,6 @@ pub(super) fn focus_id(g: &Game) -> Option<CardId> {
 
 pub(super) fn focus(g: &Game) -> Value {
     let n = &g.rig.nested;
-    if let Some(Choice::CafePayment(..)) = n.choice {
-        return credits::focus(g, || Value::Null);
-    }
     if let Some(i) = n.focus() {
         let mut faces = g.rig.projection();
         n.project_held(&mut faces, false);
@@ -469,6 +437,13 @@ pub(crate) fn operation_memory(g: &mut Game) -> Result<(), &'static str> {
 
 pub(super) fn install_memory(g: &mut Game) -> Result<(), &'static str> {
     free_memory(g, AfterMemory::Install)
+}
+
+pub(super) fn tree_memory(
+    g: &mut Game,
+    search: breach_tools::TreeSearch,
+) -> Result<(), &'static str> {
+    free_memory(g, AfterMemory::Tree(search))
 }
 
 pub(super) fn corp_memory(g: &mut Game) -> Result<(), &'static str> {
@@ -675,11 +650,6 @@ pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
                 }
             }
         }
-        Choice::CafePayment(..) => out.extend(credits::choices(g).map(|n| Action {
-            kind: "choice",
-            contribution: Some(n),
-            ..Default::default()
-        })),
         Choice::Brew(slot, discount) => {
             for (j, &id) in g.rig.pieces[slot].extra_hosts.iter().enumerate() {
                 if let Some(a) = install(g, id, discount) {
@@ -835,6 +805,9 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             let own = g.rig.trashed_own;
             trash_programs(g, &mut selected);
             g.rig.trashed_own = own;
+            if let AfterMemory::Tree(search) = after {
+                return search.resume(g);
+            }
             if matches!(after, AfterMemory::Encounter) {
                 g.rig.nested.resume = None;
                 return crate::encounter::finish_printed(g);
@@ -1003,7 +976,6 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             g.phase = Phase::Response;
             return Ok(());
         }
-        Choice::CafePayment(slot, d) => return pay_cafe(g, slot, d, a.contribution),
         Choice::Brew(slot, d) => {
             let p = &mut g.rig.pieces[slot];
             p.used = Some(g.serial);

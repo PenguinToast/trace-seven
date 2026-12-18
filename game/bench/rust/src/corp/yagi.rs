@@ -174,7 +174,7 @@ fn swap(g: &mut Game, site: Site, hand: usize) -> Result<(), &'static str> {
     }
     g.servers.installed_count += 1;
     g.servers.hq_install_turn = Some(g.serial);
-    let faceup_agenda = card(id).id == "sacrifice_zone_expansion";
+    let faceup_agenda = crate::reactions::triggers(id).printed_faceup;
     let incoming = Installed {
         instance: g.servers.installed_count,
         faceup_agenda,
