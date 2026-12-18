@@ -85,9 +85,12 @@ pub(crate) fn collect(g: &mut Game, window: &mut Window) {
 }
 
 fn prepare(g: &mut Game, resume: Resume) -> Result<(), &'static str> {
-    if (g.run.is_some() && !matches!(resume, Resume::B1001(_) | Resume::Liability(_)))
-        || g.identity.synapse.is_some()
-    {
+    let run_caller = match resume {
+        Resume::B1001(_) | Resume::Liability(_) => true,
+        Resume::Runner => crate::rig::untag::run_phase(g).is_some(),
+        _ => false,
+    };
+    if (g.run.is_some() && !run_caller) || g.identity.synapse.is_some() {
         return Err("Unsupported Synapse nested or mid-run install");
     }
     g.identity.synapse = Some(Offer { resume, slot: None });
@@ -172,6 +175,8 @@ impl Resume {
                 g.phase = Phase::Response;
                 Ok(())
             }
+            // The removal window restores the paid ability (and any
+            // resulting hardware use) once both sides have resolved.
             Resume::Runner => Ok(()),
             Resume::B1001(phase) => {
                 g.phase = phase;
@@ -316,6 +321,105 @@ mod tests {
             assert_eq!(branch.deal.corp.deck.len(), 4);
             assert!(branch.deal.corp.deck.contains(&oracle));
         }
+    }
+
+    #[test]
+    fn runner_removal_orders_then_suspends_for_the_corp_install_and_shelter() {
+        let mut g = test_game(Side::Runner, &[], 4, 10);
+        g.identities[0] = id(SYNAPSE).unwrap();
+        g.deal.corp.hand = vec![id("spin_doctor").unwrap()];
+        g.deal.runner.deck = ["buzzsaw", "cleaver", "sure_gamble", "overclock"]
+            .map(|name| id(name).unwrap())
+            .into();
+        for name in [
+            "the_back",
+            "amanuensis",
+            "valentina_ferreira_carvalho",
+            "lago_paranoa_shelter",
+            "flip_switch",
+        ] {
+            crate::rig::place(&mut g, id(name).unwrap(), 0, None).unwrap();
+        }
+        g.rig.pieces[1].power = Some(1);
+        g.tags = 1;
+        pick(&mut g, |a| a.kind == "run" && a.server == Some("rd"));
+        pick(&mut g, |a| a.ability_mode == Some("remove-tag"));
+        let credits = g.credits[1];
+        for accept in [true, false] {
+            let mut branch = g.clone();
+            pick(&mut branch, |a| {
+                a.purpose == Some("order") && a.rig == Some(1)
+            });
+            assert_eq!(crate::rig::focus_id(&branch), id("amanuensis").ok());
+            assert_eq!(branch.credits[1], credits);
+            pick(&mut branch, |a| a.answer == Some(accept));
+            assert_eq!(branch.credits[1], credits + 1);
+            assert_eq!((branch.phase, branch.side), (Phase::Identity, Side::Corp));
+            assert_eq!(
+                crate::tensor::run_phase(&branch, branch.run.as_ref().unwrap()),
+                "initiation"
+            );
+            // An accepted Amanuensis counts immediately. Flip Switch itself
+            // counts only after all removal listeners have finished.
+            assert_eq!(branch.rig.pieces[0].power, accept.then_some(1));
+            pick(&mut branch, |a| a.hand == Some(0));
+            pick(&mut branch, |a| a.server == Some("new"));
+            assert_eq!(
+                (branch.phase, branch.side),
+                (Phase::RigChoice, Side::Runner)
+            );
+            assert_eq!(
+                crate::rig::focus_id(&branch),
+                id("lago_paranoa_shelter").ok()
+            );
+            assert_eq!(
+                crate::rig::focus_source(&branch),
+                Some(crate::tensor::focus::Source::Rig(3))
+            );
+            assert_eq!(branch.rig.pieces[0].power, accept.then_some(1));
+            pick(&mut branch, |a| a.answer == Some(true));
+            assert_eq!(branch.deal.runner.hand.len(), if accept { 3 } else { 1 });
+            assert_eq!(branch.rig.pieces[0].power, Some(1));
+            assert_eq!(
+                (branch.phase, branch.side),
+                (Phase::Initiation, Side::Runner)
+            );
+            assert!(!reactions::resolving(&branch, "removeTag"));
+            assert!(branch.servers.get(("remote1", false, 0)).unwrap().seen);
+        }
+    }
+
+    #[test]
+    fn runner_removal_can_replace_an_encountered_ice_without_encountering_its_replacement() {
+        let mut g = test_game(Side::Corp, &["tithe", "palisade"], 3, 10);
+        pick(&mut g, |a| a.hand == Some(0) && a.server == Some("hq"));
+        crate::rig::place(&mut g, id("no_free_lunch").unwrap(), 0, None).unwrap();
+        run(&mut g);
+        for _ in 0..2 {
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        pick(&mut g, |a| a.kind == "rez");
+        for _ in 0..2 {
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        assert_eq!((g.phase, g.side), (Phase::EncounterIce, Side::Runner));
+        pick(&mut g, |a| a.ability_mode == Some("remove-tag"));
+        pick(&mut g, |a| a.hand == Some(0));
+        pick(&mut g, |a| a.server == Some("hq"));
+        assert_eq!(g.phase, Phase::Replace);
+        assert_eq!(
+            crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            "encounter-ice"
+        );
+        let site = ("hq", true, 0);
+        pick(&mut g, |a| a.site == Some(site));
+        assert_eq!(g.servers.get(site).unwrap().id, id("palisade").unwrap());
+        assert_eq!(
+            crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            "movement"
+        );
+        assert!(g.run.as_ref().unwrap().encounter.is_none());
+        assert_eq!(g.discard[0], [id("tithe").unwrap()]);
     }
 
     #[test]

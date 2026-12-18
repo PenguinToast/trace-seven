@@ -2094,10 +2094,8 @@ pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
     if r.window.is_some() {
         return Some(Source::Playing);
     }
-    if let Some(q) = &r.untag
-        && r.drawing.is_none()
-    {
-        return q.slot().map(Source::Rig);
+    if let Some(i) = untag::prompt(g) {
+        return Some(Source::Rig(i));
     }
     if let Some(tool) = &r.tool {
         if matches!(tool, breach_tools::Prompt::Search { slot: None, .. }) {
@@ -2166,10 +2164,8 @@ pub fn focus_id(g: &Game) -> Option<CardId> {
     if g.run.as_ref().is_some_and(|r| r.ryo_trash) {
         return Some(g.identities[RUNNER]);
     }
-    if let Some(q) = &g.rig.untag
-        && g.rig.drawing.is_none()
-    {
-        return q.slot().map(|i| g.rig.pieces[i].id);
+    if let Some(i) = untag::prompt(g) {
+        return Some(g.rig.pieces[i].id);
     }
     if let Some(tool) = &g.rig.tool {
         return tool.id(g);
@@ -2225,12 +2221,8 @@ pub fn focus(g: &Game) -> Value {
     if g.run.as_ref().is_some_and(|r| r.ryo_trash) {
         return json!({"id":card(g.identities[RUNNER]).id});
     }
-    if let Some(q) = &g.rig.untag
-        && g.rig.drawing.is_none()
-    {
-        return q
-            .slot()
-            .map_or(Value::Null, |i| credits::installed_focus(g, i));
+    if let Some(i) = untag::prompt(g) {
+        return credits::installed_focus(g, i);
     }
     if let Some(tool) = &g.rig.tool {
         return tool.focus(g);
@@ -2308,10 +2300,8 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
         }));
         return;
     }
-    if let Some(q) = &g.rig.untag
-        && g.rig.drawing.is_none()
-    {
-        return q.choices(g, out);
+    if untag::prompt(g).is_some() {
+        return untag::choices(out);
     }
     if g.rig.fire_start.is_some() {
         return fire::choices(g, out);
@@ -2518,7 +2508,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             resume_triggers(g)
         });
     }
-    if g.rig.drawing.is_none()
+    if untag::prompt(g).is_some()
         && let Some(q) = g.rig.untag.take()
     {
         return q.apply(g, a);

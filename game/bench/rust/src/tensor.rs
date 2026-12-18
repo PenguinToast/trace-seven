@@ -123,6 +123,9 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
     if run.redirected {
         return "movement";
     }
+    if let Some(phase) = crate::rig::untag::run_phase(g) {
+        return phase;
+    }
     // A Corp installation inside a subroutine keeps the encounter open
     // through ordering and intrinsic prompts, including a facedown reveal.
     if (matches!(g.phase, Phase::Identity | Phase::RootChoice) || crate::reactions::ordering(g))

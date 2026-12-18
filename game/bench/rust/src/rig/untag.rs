@@ -39,6 +39,31 @@ pub(super) struct Removal {
     asking: Option<usize>,
 }
 
+/// A Corp listener can fire after the Runner has answered an intervening
+/// question. The removal frame owns run timing until both sides finish,
+/// including any nested replacement, installation and draw decisions.
+pub(crate) fn run_phase(g: &Game) -> Option<&'static str> {
+    let removal = g.rig.untag.as_ref()?;
+    match removal.resume {
+        Resume::Window(_) | Resume::Hardware(_) | Resume::Bahia => Some(removal.phase()),
+        _ => None,
+    }
+}
+
+// A suspended removal remains on the stack during draws and Corp installs.
+// It owns the Runner prompt only while its listener is asking a question.
+pub(super) fn prompt(g: &Game) -> Option<usize> {
+    g.rig.untag.as_ref()?.asking
+}
+
+pub(super) fn choices(out: &mut Vec<Action>) {
+    out.extend([true, false].map(|yes| Action {
+        kind: "choice",
+        answer: Some(yes),
+        ..Default::default()
+    }));
+}
+
 pub(crate) fn resolve(g: &mut Game, resume: Resume) -> Result<(), &'static str> {
     if g.rig.untag.is_some() {
         return Err("Nested tag removal");
@@ -107,20 +132,6 @@ impl Removal {
         }
     }
 
-    pub(super) fn slot(&self) -> Option<usize> {
-        self.asking
-    }
-
-    pub(super) fn choices(&self, _g: &Game, out: &mut Vec<Action>) {
-        if self.asking.is_some() {
-            out.extend([true, false].map(|yes| Action {
-                kind: "choice",
-                answer: Some(yes),
-                ..Default::default()
-            }));
-        }
-    }
-
     pub(super) fn apply(mut self, g: &mut Game, a: Action) -> Result<(), &'static str> {
         let slot = self.asking.take().ok_or("Missing tag removal offer")?;
         let yes = a.answer.ok_or("Missing tag removal answer")?;
@@ -138,6 +149,9 @@ impl Removal {
                 .as_mut()
                 .ok_or("Missing Amanuensis counters")?;
             *power = power.checked_sub(1).ok_or("Empty Amanuensis")?;
+            // Accepting an optional hardware ability is itself a use. Settle
+            // before the draw can pause or another removal listener can act.
+            credits::hardware_used(g)?;
             if draw::interrupt(g, 2, draw::Resume::Untag)? {
                 g.rig.untag = Some(self);
                 return Ok(());

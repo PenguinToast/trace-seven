@@ -8038,3 +8038,34 @@ These are early training rates. A budget of 31.104 seconds for
 39 seconds. Even making rollout free would miss the target.
 The next systems experiments must address learning and rollout
 together. Keep both passes and every referee check.
+
+### E226 · Suspend tag removal across both players' reactions
+
+Removing a tag during a run can interrupt the paid ability for
+several listeners on both sides. The Runner may first order hardware
+and resource reactions. The Corp can then install from HQ, including
+ICE on the attacked server. That install can itself require a
+replacement choice and a Runner reaction. A suspended removal used
+to hide the nested Runner menu even outside a run.
+
+Keep the original run phase with the removal frame through the
+reaction window. Only the listener actively asking a question owns
+the prompt. Use that same predicate for the legal menu, resolution,
+focus and current references. Consume an accepted Amanuensis hardware
+use before a possible draw interruption and the next listener.
+Finish the initiating ability through its existing continuation
+once both players are done. Unrelated nesting still stops for the
+referee. There is no change to the production rules engine.
+
+Checked 59 legal branches from `timing-e223-synapse`, indices 5395,
+2586 and 2066. Varied Flip Switch and No Free Lunch, listener order,
+root and ICE installs, replacement and declines, draw interruptions
+and Lago Paranoá Shelter from initiation to success and outside a
+run. The old executable stopped on 56 and disagreed on three
+off-run menus. All now finished with 28,468 matching ordered menus
+and compact tensors plus 28,527 state comparisons. These branches
+share openings and cannot estimate a population error rate.
+Another 32 games each from `timing-e223-standard` and
+`timing-e223-varied` finished with 46,164 matching menus and
+tensors. Run the Rust tests with `--features listener-audit` for
+the private checks. No active experiment changed binaries.
