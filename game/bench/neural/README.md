@@ -428,6 +428,12 @@ This benchmark reconstructs a single independently audited rollout, stages it on
 
 Compare total times including index setup. Rotate the order of the three modes across the warm repeats. Real recurrent lengths, partial tails, board and menu widths all remain fixed. Reject changes to any per-batch metric, parameter, optimizer state or the FP32 output probe. The timing excludes the shared rollout and trajectory staging. This measurement alone cannot establish an end-to-end training speedup.
 
+### Reusing the TypeScript referees
+
+Add `--persistent-audit` to `native.py --audit-workers N --stream-audit` to reuse the same processes across updates within one invocation. Keep worker count and runtime fixed. Each process starts the next round with a freshly validated workload and reports its SHA-256. It must seal the same round with the exact number of submitted games before PPO. Both seats start each deal with fresh history. Recovery still runs in fresh strict processes. Without the flag the trainer launches a fresh group every round.
+
+To measure verification alone, run `python -B bench/neural/audit_speed.py --runtime bun --workers 6 ROUND1.json ROUND2.json ...` on archived workload files with adjacent `.choices.json` and `.audit.json` records. Each round runs both ways in alternating order. The first pair includes both launches. Any difference from the accepted evidence ends the comparison.
+
 ### Replaying retired and disputed games together
 
 Add `--joint-recovery` to `native.py` with `--audit-workers N --stream-audit --repair-mismatches`. The default immediately replaces explicit stops and later replaces any completed games that failed independent verification. The experimental mode waits for every submitted replay to finish, joins both groups in global deal order and plays both seats again from the beginning with the same frozen model. Accepted games keep their original seat trajectories. A fresh strict TypeScript replay must verify every replacement before any credit or optimizer step. A missing submission, a changed schedule, a second disagreement or any change to an unrelated game aborts the batch.

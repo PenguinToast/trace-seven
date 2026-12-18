@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, suppress
 import errno
+import hashlib
 import json
 from pathlib import Path
 from queue import Empty, SimpleQueue
@@ -129,14 +130,89 @@ def _can_replace(deal, row):
             and all(c in '0123456789abcdef' for c in row['digest']))
 
 
+def _stop(processes):
+    # Kill before joining. A worker can be blocked on either pipe.
+    for proc in processes:
+        if proc.poll() is None:
+            with suppress(ProcessLookupError):
+                proc.kill()
+
+
+def _finish(processes):
+    for proc in processes:
+        proc.stdin.close()
+    for proc in processes:
+        if proc.wait(timeout=10):
+            raise subprocess.CalledProcessError(proc.returncode, proc.args)
+        if proc.stdout.read(1):
+            raise ValueError('Extra replay evidence')
+
+
+def _exchange(proc, item):
+    proc.stdin.write(json.dumps(item).encode() + b'\n')
+    proc.stdin.flush()
+    line = proc.stdout.readline(4096)
+    if not line.endswith(b'\n'):
+        raise ValueError('Incomplete replay evidence')
+    return json.loads(line)
+
+
+class AuditWorkers:
+    """One process group for a series of independently sealed updates."""
+
+    def __init__(self):
+        self._stack = ExitStack()
+        self._processes = []
+        self._generation = 0
+        self._active = False
+        self._busy = False
+
+    def __enter__(self):
+        if self._active or self._generation:
+            raise RuntimeError('Expected fresh audit workers')
+        self._active = True
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self._active = False
+        try:
+            if exc_type is None:
+                if self._busy:
+                    raise RuntimeError('Unverified audit round')
+                _finish(self._processes)
+        finally:
+            _stop(self._processes)
+            self._stack.close()
+
+    def acquire(self, command, width):
+        if not self._active or self._busy:
+            raise RuntimeError('No idle audit workers')
+        if self._processes and (len(self._processes) != width or command != self._command):
+            raise ValueError('Audit worker settings changed')
+        self._busy = True
+        self._generation += 1
+        if not self._processes:
+            self._command = command
+            for _ in range(width):
+                self._processes.append(self._stack.enter_context(subprocess.Popen(
+                    command, stdin=subprocess.PIPE, stdout=subprocess.PIPE)))
+        return self._processes, self._generation
+
+    def release(self):
+        self._busy = False
+
+
 class StreamAudit:
     """Replay completed deals during rollout. Only finish() can accept the batch."""
 
-    def __init__(self, file, runtime, workers, *, report_mismatch=False):
+    def __init__(self, file, runtime, workers, *, report_mismatch=False, session=None):
         self.runtime = runtime
         self.report_mismatch = report_mismatch
         self.file = file
         self.raw, self.n, self.width, self.command = _schedule(file, runtime, workers)
+        self._session = session
+        if session is not None:
+            self.command[-1] = '--persistent'
         if report_mismatch:
             self.command.append('--report-mismatch')
         self._resources = ExitStack()
@@ -150,26 +226,38 @@ class StreamAudit:
         if self._pool is not None or self._sealed:
             raise RuntimeError('Expected a fresh streaming audit')
         try:
-            for _ in range(self.width):
-                proc = self._resources.enter_context(subprocess.Popen(
-                    self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE))
-                self._processes.append(proc)
-                self._available.put(proc)
+            if self._session is None:
+                for _ in range(self.width):
+                    self._processes.append(self._resources.enter_context(subprocess.Popen(
+                        self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE)))
+            else:
+                self._processes, self._generation = self._session.acquire(self.command, self.width)
             self._pool = ThreadPoolExecutor(max_workers=self.width)
             self._resources.callback(self._pool.shutdown, cancel_futures=True)
+            if self._session is not None:
+                self._counts = dict.fromkeys(self._processes, 0)
+                opening = dict(open=self._generation, workload=str(self.file.resolve(strict=True)))
+                expected = dict(opened=self._generation, schedule=hashlib.sha256(self.raw).hexdigest())
+                self._barrier(opening, lambda _: expected)
+            for proc in self._processes:
+                self._available.put(proc)
             return self
         except BaseException:
             self._close()
             raise
 
+    def _barrier(self, request, expected):
+        futures = [(p, self._pool.submit(_exchange, p, request)) for p in self._processes]
+        for proc, reply in futures:
+            result, wanted = reply.result(timeout=120), expected(proc)
+            # A JSON boolean compares equal to 0/1 in Python.
+            if result != wanted or any(type(result[k]) is not type(v) for k, v in wanted.items()):
+                raise ValueError('Wrong audit round, schedule or replay count')
+
     def _close(self):
         self._sealed = True
-        # Kill before joining. A worker can be blocked on either pipe if a
-        # different replay fails, the driver aborts, or the input is incomplete.
-        for proc in self._processes:
-            if proc.poll() is None:
-                with suppress(ProcessLookupError):
-                    proc.kill()
+        if not self._finished:
+            _stop(self._processes)
         try:
             self._resources.close()
         except OSError as error:
@@ -180,6 +268,8 @@ class StreamAudit:
 
     def __exit__(self, exc_type, exc, tb):
         self._close()
+        if self._finished and self._session is not None:
+            self._session.release()
         if exc_type is None and not self._finished:
             raise RuntimeError('Streaming audit ended without verification')
 
@@ -188,13 +278,10 @@ class StreamAudit:
         # the next complete deal regardless of its original simulator slot.
         proc = self._available.get_nowait()
         try:
-            request = json.dumps(dict(deal=deal, choices=choices, complete=True))
-            proc.stdin.write(request.encode() + b'\n')
-            proc.stdin.flush()
-            line = proc.stdout.readline(4096)
-            if not line.endswith(b'\n'):
-                raise ValueError(f'Incomplete replay evidence for deal {deal}')
-            return deal, json.loads(line)
+            row = _exchange(proc, dict(deal=deal, choices=choices, complete=True))
+            if self._session is not None:
+                self._counts[proc] += 1
+            return deal, row
         finally:
             self._available.put(proc)
 
@@ -240,13 +327,11 @@ class StreamAudit:
                     raise
                 disputed[deal] = row
             rows[deal] = row
-        for proc in self._processes:
-            proc.stdin.close()
-        for proc in self._processes:
-            if proc.wait(timeout=10):
-                raise subprocess.CalledProcessError(proc.returncode, proc.args)
-            if proc.stdout.read(1):
-                raise ValueError('Extra replay evidence')
+        if self._session is None:
+            _finish(self._processes)
+        else:
+            self._barrier(dict(seal=self._generation),
+                          lambda p: dict(sealed=self._generation, checked=self._counts[p]))
         if any(tuple(choices[i]) != original for i, original in self._sent.items()):
             raise ValueError('Replay choices changed after submission')
         if self.file.read_bytes() != self.raw:

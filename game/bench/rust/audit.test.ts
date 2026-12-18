@@ -117,6 +117,39 @@ test('JSONL requests use the global deal, wrap the registration pair and reset b
   }, expected])
 })
 
+test('a persistent referee reloads the deal and seals each independent replay count', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'trace7-rounds-'))
+  const files: string[] = [], lines: unknown[] = [], expected: unknown[] = []
+  try {
+    for (const generation of [1, 2]) {
+      const spec = { ...work, seed: 'round' + generation, pairs: [work.pairs[generation - 1]] }
+      const workload = join(dir, generation + '.json')
+      const raw = JSON.stringify(spec)
+      writeFileSync(workload, raw)
+      files.push(workload)
+      lines.push({ open: generation, workload })
+      expected.push({ opened: generation, schedule: createHash('sha256').update(raw).digest('hex') })
+      const choices: number[] = []
+      for (const row of trace(spec.pairs[0], { seed: spec.seed, index: 0, mode: 'runs', limit: 6000 })) {
+        if (row.type === 'step') choices.push(row.choice)
+      }
+      const request = { deal: 0, choices, complete: true }
+      lines.push(request, { seal: generation })
+      expected.push(auditor(spec)(request), { sealed: generation, checked: 1 })
+    }
+    const flags = 'bun' in process.versions ? [] : ['--experimental-strip-types']
+    const cmd = fileURLToPath(new URL('audit.ts', import.meta.url))
+    const result = spawnSync(process.execPath, [...flags, cmd, '--persistent'], {
+      input: lines.map(r => JSON.stringify(r)).join('\n') + '\n', windowsHide: true,
+    })
+    assert.equal(result.status, 0, result.stderr.toString())
+    assert.deepEqual(result.stdout.toString().trimEnd().split('\n').map(line => JSON.parse(line)), expected)
+  } finally {
+    for (const file of files) unlinkSync(file)
+    rmdirSync(dir)
+  }
+})
+
 test('report disputed legal prefixes without accepting them as whole games', () => {
   const input = [[0], [2]].map(choices => JSON.stringify({ deal: 1, choices, complete: true })).join('\n')
   const replies = run('audit.ts', work, input, ['--report-mismatch']).toString().trimEnd().split('\n')

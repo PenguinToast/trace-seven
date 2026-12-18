@@ -104,16 +104,39 @@ export function auditor(spec: Workload) {
 
 if (import.meta.main) {
   const report = process.argv.length === 4 && process.argv[3] === '--report-mismatch'
-  if (!report && process.argv.length !== 3) throw Error('Expected audit.ts WORKLOAD.json [--report-mismatch]')
-  const check = auditor(JSON.parse(readFileSync(process.argv[2], 'utf8').replace(/^\uFEFF/, '')))
+  if (!report && process.argv.length !== 3) throw Error('Expected audit.ts WORKLOAD.json|--persistent [--report-mismatch]')
+  const persistent = process.argv[2] === '--persistent'
+  const load = (raw: Buffer) => auditor(JSON.parse(raw.toString('utf8').replace(/^\uFEFF/, '')))
+  const reply = (value: unknown) => writeFileSync(1, JSON.stringify(value) + '\n')
+  let check = persistent ? undefined : load(readFileSync(process.argv[2]))
+  let generation = 0, checked = 0
   const answer = (line: string) => {
     const request = JSON.parse(line)
+    // Keep JIT-compiled code across rounds. No Match, history or schedule
+    // may cross the boundary. Revalidate all lists on every load.
+    if (persistent && 'workload' in request) {
+      if (check || typeof request.workload !== 'string' || request.open !== generation + 1 ||
+          Object.keys(request).length !== 2) throw Error('Invalid audit opening')
+      const raw = readFileSync(request.workload)
+      check = load(raw)
+      checked = 0
+      generation++
+      return reply({ opened: generation, schedule: createHash('sha256').update(raw).digest('hex') })
+    }
+    if (!check) throw Error('Missing audit workload')
+    if (persistent && 'seal' in request) {
+      if (request.seal !== generation || Object.keys(request).length !== 1) throw Error('Invalid audit closing')
+      check = undefined
+      return reply({ sealed: generation, checked })
+    }
+    if (persistent && request.complete !== true) throw Error('Expected complete game')
     try {
-      writeFileSync(1, JSON.stringify(check(request)) + '\n')
+      reply(check(request))
     } catch (error) {
       if (!(report && error instanceof TranscriptMismatch && request.complete === true)) throw error
-      writeFileSync(1, JSON.stringify({ deal: request.deal, mismatch: error.step }) + '\n')
+      reply({ deal: request.deal, mismatch: error.step })
     }
+    checked++
   }
   const decoder = new StringDecoder('utf8')
   const chunk = Buffer.allocUnsafe(65536)
@@ -127,4 +150,5 @@ if (import.meta.main) {
   }
   rest += decoder.end()
   if (rest) answer(rest)
+  if (persistent && check) throw Error('Unsealed audit')
 }

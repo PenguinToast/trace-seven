@@ -2265,3 +2265,29 @@ GPU upload volume was identical between packing methods. Prioritize
 fuller batches and less transfer over additional packing work. These
 rates include replay and inference on fixed actions. They exclude live
 sampling, TypeScript verification, optimization and checkpointing.
+
+### E102 · Reuse the TypeScript referees
+
+Replay Native B rounds 0000 through 0003, alternating Scratch and
+Imitation within each round. Run six local Bun processes with
+`audit_speed.py`, reversing the order of the two treatments every
+pair. Require the complete archived evidence in both modes. All
+3,456 games matched, including 2,926,700 steps and 1,508,600
+voluntary choices.
+
+| Pairs | Fresh processes | Reused processes | Choices/s fresh → reused | Throughput gain |
+| --- | ---: | ---: | ---: | ---: |
+| All eight | 143.80 s | 121.35 s | 10,491 → 12,432 | 18.5% |
+| Seven after launch | 127.31 s | 104.28 s | 10,439 → 12,744 | 22.1% |
+
+The first persistent round took 0.57 s longer. All seven later
+pairs were faster, with a median gain of 21.0%. Other CPU work ran
+concurrently. These are isolated replay rates on Windows, with all
+choices available immediately. Only the portion on the critical path
+can save time with streaming and GPU training.
+
+A separate deterministic CPU check ran four two-game updates from
+the same Scratch checkpoint with two workers and two PPO epochs.
+Choices, accepted hashes and outcomes, every model and optimizer
+tensor and all other saved checkpoint fields agreed at every update.
+Keep reuse opt-in until measured with live rollouts and updates.

@@ -8,15 +8,29 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from native_audit import StreamAudit, audit_games, replace_games, retire_disputes
+from native_audit import AuditWorkers, StreamAudit, audit_games, replace_games, retire_disputes
 
 
 # The subprocess knows only the order of the buttons it was told to press.
 # Use the same command substitution for both reference and streaming drivers.
 WORKER = """
-import json, sys
+import hashlib, json, sys
+generation = checked = 0
 for line in sys.stdin:
     item = json.loads(line)
+    if 'open' in item:
+        assert '--persistent' in sys.argv and item['open'] == generation + 1
+        generation, checked = item['open'], 0
+        raw = open(item['workload'], 'rb').read()
+        digest = hashlib.sha256(raw).hexdigest()
+        print(json.dumps(dict(opened=generation, schedule='bad' if MODE == 'wrong' else digest)), flush=True)
+        continue
+    if 'seal' in item:
+        assert item['seal'] == generation
+        sealed = True if MODE == 'bool' else generation-int(MODE=='stale')
+        print(json.dumps(dict(sealed=sealed, checked=checked+int(MODE=='over'))), flush=True)
+        continue
+    checked += 1
     assert set(item) == {"deal", "choices", "complete"} and item["complete"] is True
     deal, choices = item["deal"], item["choices"]
     if MODE == "missing":
@@ -65,6 +79,29 @@ class StreamingTests(unittest.TestCase):
                 self.submit(audit)
                 self.assertEqual(audit.finish(*self.inputs), expected)
                 self.assertRaises(RuntimeError, audit.submit, 0, [1])
+
+    def test_persistent_workers_reload_schedule_between_independent_rounds(self):
+        with self.worker(), AuditWorkers() as workers:
+            for n in range(2):
+                self.path.write_text(json.dumps(dict(games=3, seed=str(n))))
+                with StreamAudit(self.path, 'node', 2, session=workers) as audit:
+                    if not n:
+                        processes = tuple(audit._processes)
+                    self.assertEqual(tuple(audit._processes), processes)
+                    self.submit(audit)
+                    self.assertEqual([r['digest'] for r in audit.finish(*self.inputs)], self.digests)
+                self.assertTrue(all(p.poll() is None for p in processes))
+                self.choices[0], self.digests[0] = [1, 2], '1,2'
+        self.assertTrue(all(p.returncode == 0 for p in processes))
+
+    def test_schedule_hash_round_and_count_each_gate_the_update(self):
+        for mode in ('wrong', 'stale', 'over', 'bool'):
+            with self.subTest(mode=mode), self.worker(mode), self.assertRaisesRegex(ValueError, 'Wrong audit'):
+                with AuditWorkers() as workers:
+                    with StreamAudit(self.path, 'node', 2, session=workers) as audit:
+                        self.submit(audit)
+                        audit.finish(*self.inputs)
+            self.assertTrue(all(p.poll() is not None for p in workers._processes))
 
     def test_missing_unknown_and_duplicate_deals_cannot_fill_slots(self):
         with self.worker(), self.assertRaisesRegex(ValueError, 'Missing submitted'):

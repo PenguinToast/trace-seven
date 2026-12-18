@@ -312,6 +312,16 @@ def native_optimizer(model, rate, attention_rate=None):
 
 
 def run(args):
+    if getattr(args, 'persistent_audit', False):
+        if not (args.stream_audit and args.audit_workers):
+            raise ValueError('Persistent workers require a streaming audit')
+        from native_audit import AuditWorkers
+        with AuditWorkers() as workers:
+            return _train(args, workers)
+    return _train(args, None)
+
+
+def _train(args, audit_session):
     torch.set_num_threads(2)
     torch.manual_seed(args.seed)
     torch.use_deterministic_algorithms(True)
@@ -401,7 +411,8 @@ def run(args):
         start = perf_counter()
         if args.stream_audit:
             from native_audit import StreamAudit
-            verifier = StreamAudit(file, args.runtime, args.audit_workers, report_mismatch=args.repair_mismatches)
+            verifier = StreamAudit(file, args.runtime, args.audit_workers,
+                                   report_mismatch=args.repair_mismatches, session=audit_session)
         else:
             verifier = nullcontext()
         with verifier as audit:
@@ -578,6 +589,8 @@ def arguments(argv=None):
                       help='Use the provisional mixed-deck simulator and require TS verification of every game')
     p.add_argument('--stream-audit', action='store_true',
                    help='Start verifying each complete deal during rollout. Requires --audit-workers')
+    p.add_argument('--persistent-audit', action='store_true', default=argparse.SUPPRESS,
+                   help='Reuse referee processes across separately verified updates. Requires --stream-audit')
     p.add_argument('--repair-mismatches', action='store_true',
                    help='Replace disputed native games from turn zero and verify again before PPO')
     p.add_argument('--joint-recovery', action='store_true',
@@ -654,6 +667,7 @@ def arguments(argv=None):
         p.error('--mechanics-weight must be finite and nonnegative')
     if (min(opt.batch, opt.length, opt.iterations) < 1 or opt.audit_workers < 0 or opt.epochs < 0 or
             (opt.stream_audit and not opt.audit_workers) or (opt.repair_mismatches and not opt.stream_audit) or
+            (getattr(opt, 'persistent_audit', False) and not opt.stream_audit) or
             (opt.joint_recovery and not opt.repair_mismatches) or
             (opt.compact_graphs and not opt.cuda_graphs) or
             (opt.cuda_graphs and opt.device != 'cuda') or (opt.transfer and not opt.checkpoint)):
