@@ -311,6 +311,15 @@ def native_optimizer(model, rate, attention_rate=None):
     return torch.optim.AdamW(groups, lr=rate, fused=model.device.type == 'cuda')
 
 
+def check_queued_state(model, opt):
+    # A finite gradient norm cannot rule out overflow in the final AdamW
+    # step. Abort the worker before emitting a result or publishing weights.
+    tensors = [p.detach() for p in model.parameters()]
+    tensors.extend(t for slot in opt.state.values() for t in slot.values() if torch.is_tensor(t))
+    if not torch.stack([torch.isfinite(t).all() for t in tensors]).all():
+        raise RuntimeError('Nonfinite queued PPO model or optimizer state')
+
+
 def run(args):
     if getattr(args, 'persistent_audit', False):
         if not (args.stream_audit and args.audit_workers):
@@ -370,6 +379,9 @@ def _train(args, audit_session):
     opt = native_optimizer(model, args.lr, attention_rate)
     if attention_rate is not None:
         treatment['action_attention_lr'] = attention_rate
+    queued = getattr(args, 'queued_ppo', False)
+    if queued:
+        treatment['queued_ppo'] = True
     embedding = getattr(args, 'catalogue_embedding', False)
     if embedding:
         treatment['catalogue_embedding'] = True
@@ -563,6 +575,8 @@ def _train(args, audit_session):
         try:
             for _ in range(args.epochs):
                 metrics = epoch(model, opt, sequences, args, rng, rl=True, resident=resident)
+                if queued:
+                    check_queued_state(model, opt)
                 print(json.dumps(dict(ppo=metrics)), flush=True)
                 epochs.append(phase_end())
         finally:
@@ -652,6 +666,8 @@ def arguments(argv=None):
     p.add_argument('--action-attention-lr', type=float,
                    help='Enable direct action attention and use this learning rate on its parameters')
     p.add_argument('--resident', action='store_true', help='stage the frozen PPO rollout once per update')
+    p.add_argument('--queued-ppo', action='store_true', default=argparse.SUPPRESS,
+                   help='Preload PPO batches and check gradient norms in groups on audited resident updates')
     # Missing means dense in old Boundary recipes. A true value is pinned
     # because embedding backward can accumulate gradients in another order.
     p.add_argument('--catalogue-embedding', action='store_true', default=argparse.SUPPRESS,
@@ -672,6 +688,9 @@ def arguments(argv=None):
         p.error('Resumable training requires --audit-workers and positive --epochs')
     if getattr(opt, 'catalogue_embedding', False) and opt.epochs <= 0:
         p.error('--catalogue-embedding requires positive --epochs')
+    if getattr(opt, 'queued_ppo', False) and (
+            not opt.resident or opt.pack_readout or opt.epochs <= 0 or opt.audit_workers <= 0):
+        p.error('--queued-ppo requires --resident, audited positive epochs and unpacked readout')
     if opt.pack_readout and not opt.resident:
         p.error('--pack-readout requires --resident')
     if not math.isfinite(opt.lr) or opt.lr <= 0:

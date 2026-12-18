@@ -2561,3 +2561,45 @@ inputs. Replay uses accepted actions and cannot estimate the cost of
 recovering new games. Rate A passed local validation of 6,912 games
 per arm with this Linux executable. The prepared package is separate
 from the running queue.
+
+**Queued PPO integration.** The optional [native implementation](README.md#queuing-audited-ppo-minibatches)
+also checks the model and optimizer state after each epoch. On the CPU
+Rate A smoke workload, compare the control with `--queued-ppo` using
+`--resumable` on both. Both rounds matched on the individual choices,
+audit records excluding elapsed times, epoch reports, model tensors,
+AdamW state and random number generators. The only checkpoint difference
+in these fields was the explicit treatment flag. Restarting the queued
+arm at the first checkpoint reproduced its second round. Tests also
+inject a nonfinite gradient and a bad final optimizer moment. Neither
+can publish a checkpoint or start another rollout. Measure the cost of
+these checks in a live GPU trial before enabling this by default.
+
+**Adapt A.** Convert the frozen Long F Scratch parent at 245,760 games
+to compact 6, then train it for eight full-timing rounds (3,456 games).
+The retained 4090 took 335.66 seconds for training, including seven
+replacement games, two after disagreements. The three development
+panels added 596.07 seconds. Compare the original, directly converted
+and adapted policies on the same 144 openings in each seat.
+
+| Opponents | Seat | Full | Direct | Adapted | Adapted minus full, paired 95% interval in points |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Medium, Guarded and frozen Past | Corp | 278/432 | 233/432 | 266/432 | −2.78 [−8.97, +3.41] |
+| Medium, Guarded and frozen Past | Runner | 239/432 | 215/432 | 226/432 | −3.01 [−8.80, +2.78] |
+| Hard | Corp | 56/144 | 36/144 | 55/144 | −0.69 [−10.64, +9.25] |
+| Hard | Runner | 45/144 | 39/144 | 40/144 | −3.47 [−12.62, +5.67] |
+
+The direct conversion cost 10.42 points as Corp and 5.56 as Runner
+across the three transfer opponents. Adaptation recovered 7.64 and
+2.55 points respectively. Neither seat cleared the prespecified
+−5 point lower bound. A single seed leaves uncertainty about both
+optimization and representation. Keep the full parent as the benchmark.
+Use Rate A to measure recovery speed, with confirmation deals reserved.
+
+**Submit B design.** The [paired whole-job test](README.md#queuing-audited-ppo-minibatches)
+is staged separately with the later Linux build that also passed the
+Adapt A transcripts. Each lane uses one new 432-game round with all
+613 prints, repeated four times from its own full parent. Keep the
+original worker as control. On the smaller two-round CPU smoke workload
+the four invocations agreed on all 3,552 steps, 1,612 voluntary decisions
+and both saved updates per invocation. The tiny CPU batch ran concurrently
+with replay work. Its elapsed time cannot establish GPU savings.

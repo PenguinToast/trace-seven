@@ -40,6 +40,37 @@ def registration_width(board, info, sequences):
     return width
 
 
+class Schedule:
+    """One index transfer per frozen sequence of PPO batches, no change to shapes."""
+    def __init__(self, cache, chunks):
+        if cache._counts is not None or getattr(cache, 'shared_registration', 0):
+            raise ValueError('Preloaded batches require ordinary Resident layout')
+        self.cache = cache
+        self.chunks = tuple(tuple(c) for c in chunks)
+        ids, sizes, self.shapes = [], [], []
+        for chunk in self.chunks:
+            batch = [cache.index[id(s), i] for s, i in chunk]
+            if not batch:
+                raise ValueError('Empty recurrent batch')
+            b, a, _, _ = map(max, zip(*(cache.shapes[i] for i in batch)))
+            self.shapes.append((b, a))
+            sizes.append(len(batch))
+            ids.extend(batch)
+        self.ids = torch.as_tensor(ids, dtype=torch.long, device=cache.device).split(sizes)
+        self.next = 0
+
+    def gather(self, blocks, length, beliefs):
+        i = self.next
+        if (i >= len(self.chunks) or self.chunks[i] is not blocks
+                or length != self.cache.length or beliefs):
+            raise ValueError('Changed preloaded update order or supervision')
+        self.next += 1
+        return self.cache._gather(self.ids[i], *self.shapes[i], False)
+
+    def readout_layout(self, blocks, width):
+        return None
+
+
 class Resident:
     def __init__(self, sequences, spec, length, device, *, beliefs=True, pack_readout=False,
                  share_registration=False):

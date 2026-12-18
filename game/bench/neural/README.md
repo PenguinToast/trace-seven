@@ -524,6 +524,42 @@ to check the time match. The report also compares both endpoints to the
 same initialization. `--control-cache DIR` shares isolated controls across
 comparable panels and lanes. Play all candidate games.
 
+### Queuing audited PPO minibatches
+
+Use `native.py --queued-ppo` with `--resident`, positive `--audit-workers`
+and `--epochs`, and the ordinary readout. Both `--stream-audit` and
+`--persistent-audit` remain available. The default worker is unchanged.
+The flag becomes part of the resume recipe and must match the checkpoint.
+
+The learner preloads the shuffled block indices once per epoch. It keeps
+each original batch, gradient clip and AdamW step in order. It checks the
+gradient norms in groups of at most 128, including the last partial group.
+An invalid norm, epoch metric, parameter or optimizer tensor aborts the
+worker before the next rollout or any checkpoint publication. Discard
+that process and restart from a previously verified checkpoint.
+
+The [Submit A measurements](study.md#e106--action-attention-and-ppo-submission)
+time isolated updates on a fixed batch. To measure whole jobs, start
+four fresh processes in baseline, queued, queued, baseline order. Run
+this from `game/` with the Linux release in `EXE`.
+
+```sh
+bun bench/rust/policy_probe.ts --seed submit-b --rounds 1 --shards 1 --shard 0 > .neural/submit-b.json
+python -B bench/neural/submission_bench.py .neural/submit-b.json .neural/submit-b-scratch --lane scratch --checkpoint .neural/long-f/scratch-245760.pt --transfer --exe "$EXE" --device cuda
+python -B bench/neural/submission_bench.py .neural/submit-b.json .neural/submit-b-imitation --lane imitation --checkpoint .neural/long-e/imitation-131072.pt --transfer --exe "$EXE" --device cuda
+```
+
+Each invocation starts from its own full parent and uses compact 6
+observations, two epochs, 384 slots, six simulator threads and twelve
+audit workers. Keep GPU access exclusive across the two commands. For
+an already compact parent omit `--transfer`. The timing replicas share
+all openings. Count each deal once when describing the sample.
+`comparison.json` requires identical trajectory hashes, actions,
+referee decisions, epoch metrics, saved parameters, optimizer state and
+continuation data apart from the treatment flag. Its ratios divide total
+baseline time by queued time for PPO, whole training iterations and
+process wall time. Comparisons between files happen outside these times.
+
 ### Rechecking completed cloud trials
 
 Use the operator's local queue plan, a completed result archive and

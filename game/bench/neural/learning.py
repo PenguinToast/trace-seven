@@ -492,14 +492,37 @@ def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=
     metrics = torch.zeros(13, device=net.device, dtype=torch.float64)
     allocation = dict(steps=0, board=0, actions=0) if rl and getattr(args, 'profile', False) else None
     chunks = batches(sequences, args.length, args.batch, rng, bucket=getattr(args, 'bucket', False))
+    queued = getattr(args, 'queued_ppo', False)
+    indices = CHANGES
+    if queued:
+        from resident import Schedule
+        if (not rl or optimizer is None or mode != 'none' or hazard is not None or coefficient
+                or not getattr(args, 'bucket', False) or resident is None or not getattr(args, 'audit_workers', 0)):
+            raise ValueError('Queued PPO requires audited bucketed resident updates')
+        resident = Schedule(resident, chunks)
+        chunks = resident.chunks
+        indices = torch.as_tensor(CHANGES, device=net.device)
+        norms = []
     for i, chunk in enumerate(chunks, 1):
         metrics += update(net, optimizer, chunk, args.length, rl, amp,
                           args.entropy if rl else 0., args.kl_penalty if rl else 0., beliefs=mode != 'none',
                           slots=allocation, detached=mode == 'detached', hazard=hazard, resident=resident,
                           runner_barrier=coefficient, exploration=exploration, mechanics_weight=mechanics_weight,
-                          critic_share=getattr(args, 'critic_share', 1.) if rl else 1.)
-        if i % 250 == 0:
+                          critic_share=getattr(args, 'critic_share', 1.) if rl else 1.,
+                          backward_only=queued, change_indices=indices)
+        if queued:
+            # Keep clipping and AdamW in order on the same stream. Only the
+            # host check is delayed. On failure the worker must exit.
+            norms.append(torch.nn.utils.clip_grad_norm_(net.parameters(), 1., error_if_nonfinite=False))
+            optimizer.step()
+            if len(norms) == 128 or i == len(chunks):
+                if not torch.isfinite(torch.stack(norms)).all():
+                    raise RuntimeError('Nonfinite queued PPO gradient norm')
+                norms.clear()
+        elif i % 250 == 0:
             print(f'  batch {i}, choices {int(metrics[0]):,}, loss {float(metrics[2]/metrics[0]):.4f}', flush=True)
+    if queued and (norms or resident.next != len(chunks) or not torch.isfinite(metrics).all()):
+        raise RuntimeError('Incomplete or nonfinite queued PPO epoch')
     count, correct, policy, steps, critic, entropy, drift, clipped, effect_loss, brier, labels, roots, slots = metrics.tolist()
     if not count:
         raise ValueError('No multi-option decisions')
