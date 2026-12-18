@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Visual category picker in Personalize · December 18, 2026
+
+- Checked all five categories and their help in English and 12 translations at each of the [68 emulated layouts](#responsive-ui-checks). Of the 884 combinations, 572 used the compact picker and 312 showed the full strip. All 4,420 selections and help popovers passed. Checked the artwork, current choices, accessible names and descriptions, visible actions, touch targets and placement within the active pane.
+- Tried long translated choices in the picker and tooltips. Checked the final tablet spacing in both engines and all languages at pane widths of 704, 710 and 744 pixels using CSS in the browser. Thumbnails stayed aligned. The Russian playmat label can wrap at a word boundary near 704 pixels. Long Japanese choices can use multiple lines in the list.
+- Walked through the editor in English on all 68 layouts. Checked the category menu and info control with tap, hold, hover, keyboard and mixed input, including closing with Escape and returning focus after rotating with the menu open. Checked previews, locked designs, Reset, full artwork, canceling a draft and saving all five preferences across reload. One Chromium tap at 667×375 passed on retry. WebKit used Option-Tab and synthetic holds. The updated player artwork walkthrough also passed in both engines at 320×568. Physical devices and screen readers remain untested.
+
 ## Help in the appearance editors · December 18, 2026
 
 - Checked the five Personalize categories and four animation reward dialogs in English and all 12 translations on the [68 emulated layouts](#responsive-ui-checks). All 4,420 category tips and their accessible descriptions matched the selected language. All 3,536 reward dialogs and 1,768 reward help popovers fit horizontally. The popovers fit without scrolling. Longer dialog text can scroll vertically in 71 of the 884 combinations. The full English **Full house** challenge now fits at 320×568.

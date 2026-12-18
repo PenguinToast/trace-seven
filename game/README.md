@@ -228,7 +228,9 @@ Hover, focus or press and hold a reward to read the challenge. Open it to previe
 
 **Solo progress** covers lessons, official puzzles, today’s Daily three, Second Shift and Heist. **Creations** lists the current public editions of your puzzles with anonymous play and solve counts. **Personalize** opens five choices. Under **Portrait**, choose **Illustrations** for character and scene art. **Runner** and **Corp** each show six character portraits followed by the printed identities for that side. The twelve portraits are AI-generated illustrations based on the original cards. You can use any portrait on either side. **Banner** changes the background behind your name. **Card back** and **Playmat** preview the table from either side. **Card animations** previews your choices for individual cards. **Save** or **Cancel** all your edits together. **Account** opens sign-in, sync and replay preferences.
 
-To see who can view a choice in **Personalize**, hover over a category or focus it with the keyboard. On touchscreens, hold a category or tap the selected one again. In a waiting room or an unlocked animation’s details, use the **ⓘ** button. Room editors show sync problems as they occur. Open **Account** for sync status and recovery options.
+In **Personalize**, select a category by its picture and name. On narrow or short screens, tap the down arrow to see all five categories and your current choices. Switching categories keeps your unsaved edits. Tap **ⓘ** to see who can view the current choice. When all five categories are visible, you can also hover, focus or hold any of them for details.
+
+Waiting rooms and unlocked animations also have an **ⓘ** button. Room editors show sync problems as they occur. Open **Account** for sync status and recovery options.
 
 Everyone in your multiplayer waiting room or watching your live match sees your portrait, even if your profile is private. In the waiting room, select a public player’s portrait or name to visit their profile. During play, select a player portrait to enlarge it and see their name and deck identity. Replays omit player portraits.
 

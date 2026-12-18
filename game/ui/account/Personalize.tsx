@@ -191,6 +191,58 @@ const visibility: Record<keyof Appearance, string> = {
   cardAnimations: animationHelp,
 }
 
+type Category = readonly [keyof Appearance, string, string, ReactNode]
+
+function Categories({ options, tab, pick }: {
+  options: readonly Category[]; tab: keyof Appearance; pick: (tab: keyof Appearance) => void
+}) {
+  const { t } = useLanguage()
+  const [choosing, choose] = useState(false)
+  const opener = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    if (choosing || !opener.current) return
+    // After a rotation the compact picker may have given way to the full row.
+    if (!opener.current.getClientRects().length) opener.current.closest('.pcToolbar')
+      ?.querySelector<HTMLButtonElement>('.pcCategory[aria-pressed=true]')?.focus()
+    opener.current = null
+  }, [choosing])
+  const [, label, value, thumb] = options.find(([key]) => tab === key)!
+  const title = t('Choose a category')
+  return <ChoiceGroup className="pcToolbar" value={tab} role="group" aria-label={t('Personalize')}>
+    {options.map(([key, label, value, thumb]) =>
+      <Readout key={key} className="pcCategory" label={label} localizedLabel aria-pressed={key === tab}
+        aria-describedby={'pc-' + key} heading={label + ' · ' + value}
+        help={visibility[key]} open={key === tab ? undefined : () => pick(key)}>
+        <span className="pcThumb">{thumb}</span>
+        <span>{label}<span hidden id={'pc-' + key}>{value}</span></span>
+        {key === tab && <Glyph name="info" />}
+      </Readout>)}
+    <div className="pcCompact">
+      <button className="pcSwitch" aria-label={label + ' · ' + title} aria-description={value}
+        aria-haspopup="dialog" aria-expanded={choosing}
+        onClick={e => { opener.current = e.currentTarget; e.currentTarget.focus({ preventScroll: true }); choose(true) }}>
+        <span className="pcThumb">{thumb}</span>{label}<Glyph name="chevron" />
+      </button>
+      <Readout className="pcCategoryHelp" label={label} localizedLabel aria-label={t('{0} details', { 0: label })}
+        aria-describedby={'pc-' + tab} heading={label + ' · ' + value} help={visibility[tab]}>
+        <Glyph name="info" />
+      </Readout>
+    </div>
+    {choosing && <Modal label={title} close={() => choose(false)}>
+      <h2>{title}</h2>
+      <div className="pcCategories">
+        {options.map(([key, label, value, thumb]) =>
+          <button key={key} aria-pressed={key === tab} aria-label={label} aria-description={value}
+            onClick={() => { pick(key); choose(false) }}>
+            <span className="pcThumb">{thumb}</span>
+            <span>{label}<small>{value}</small></span>
+            {key === tab && <Glyph name="check" />}
+          </button>)}
+      </div>
+    </Modal>}
+  </ChoiceGroup>
+}
+
 export function Personalize({ name, profile, close }: { name: string; profile: PlayerProfile; close: () => void }) {
   const { t } = useLanguage()
   const portraitLabel = usePortraitLabel()
@@ -212,14 +264,7 @@ export function Personalize({ name, profile, close }: { name: string; profile: P
     ['cardAnimations', t('Card animations'), t(animationSummary(design.cardAnimations)), <span className="pcPlayThumb"><Glyph name="play" /></span>],
   ] as const
   return <section className="pcArtEditor" aria-label={t('Personalize')}>
-    <ChoiceGroup className="pcToolbar" value={tab} role="group" aria-label={t('Personalize')}>
-      {options.map(([key, label, value, thumb]) =>
-        <Readout key={key} label={label} localizedLabel aria-pressed={key === tab} aria-describedby={'pc-' + key}
-          heading={label + ' · ' + value} help={visibility[key]} open={key === tab ? undefined : () => setTab(key)}>
-          {thumb}
-          <span>{label}<span id={'pc-' + key} className="pcEquipped">{value}</span></span>
-        </Readout>)}
-    </ChoiceGroup>
+    <Categories options={options} tab={tab} pick={setTab} />
     {tab === 'portrait' || tab === 'banner' ? <div className="pcProfileLayout">
       <div className="pcProfilePreview">
         <ProfileBanner name={name} art={design} editing />
