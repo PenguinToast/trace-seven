@@ -78,6 +78,13 @@ STUDIES = {
         'cf58bfd71327cb6436ca65785024f86c20c0bac0d63e469fba2baaac731d16a1',
         '07401b2c9ad5ce615dc0fa2f8c9b0ddbdb2acc10d36e24dbb7b1f5fd615686a0',
         'b5bda820ec4a9d06bf55c2f11a78f84a8255623e7cb48c2dcff603bc888cdca2'),
+    'cloud-recent-e222': Study(
+        'relation_fork', {'recent-c': 313, 'recent-d': 317},
+        dict(recent=dict(mode='recent')), 2624899,
+        '4cf53667c5fa85daa950cf33eaf7b5a7ebff4ecffa63a27a6b936632573ad88e',
+        '81da9a9d29e8f91aaedbbba14ad4a553eeafefb741ea8544ec984fc218a3a3c1',
+        '07401b2c9ad5ce615dc0fa2f8c9b0ddbdb2acc10d36e24dbb7b1f5fd615686a0',
+        'b5bda820ec4a9d06bf55c2f11a78f84a8255623e7cb48c2dcff603bc888cdca2'),
     'cloud-decks-e162': Study(
         'relation_fork', {'decks-a': 181, 'decks-b': 191},
         dict(designs=dict(mode='designs'), copies=dict(mode='copies')), 2628739,

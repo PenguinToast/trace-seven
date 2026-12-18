@@ -7826,3 +7826,105 @@ Run the four new regressions with the Rust library tests. No change
 to any executable in a locked plan. Simultaneous unsupported charge
 windows still stop for independent recovery. This check does not
 establish parity for every card combination.
+
+### E221 · Eight-decision memory and Runner transfer
+
+Both E168 arms carried the same 192-wide GRU. Recent also attends
+to the last eight decisions for this seat in this game. No opponent
+state or future actions enter the memory. Check the initial rollout
+using the first acknowledged archive of each job and again with
+the terminal receipts. The first command exits 2 while a pair is
+pending, 1 on mismatch and 0 when both pairs agree. The second
+command requires completed comparisons and recomputes outcomes.
+
+```sh
+python -B bench/neural/recent_replicates.py .neural/cloud-recent-e168b/attempt-731136f9b21a4004897f85a31f52e874 --controller .neural/cloud-pointers-e164/after25.log
+python -B bench/neural/structure_replicates.py .neural/cloud-recent-e168b/attempt-731136f9b21a4004897f85a31f52e874 --controller .neural/cloud-pointers-e164/after25.log --load --json --sensitivity
+```
+
+The first 1,024 games matched within each pair. Initial trajectory
+digests began `309196cd62f0` for seed 197 and `8e2539938299` for
+199. Both arms had identical per-seat counts, rounded advantage
+RMS and ordinary-game Brier scores. This checks sampled trajectories.
+Equality of every prediction was not measured.
+
+The comparisons used 4,096 games per arm from Scratch 245,760.
+Across the two seeds all four training archives and both comparison
+archives verified. No evaluation game hit its cap. Each cell shows
+base → Recent wins on 144 development openings. Parentheses give the
+matched Hard control. The rightmost column combines the three
+opponents other than Hard.
+
+| Seed and seat | Hard | Medium | Guarded | Past | Transfer /432 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 197 Corp | 61 → 60 (86) | 96 → 99 (115) | 99 → 96 (117) | 93 → 94 (107) | 288 → 289 |
+| 197 Runner | 56 → 60 (58) | 68 → 80 (90) | 83 → 98 (102) | 92 → 88 (97) | 243 → 266 |
+| 199 Corp | 51 → 62 (76) | 87 → 87 (115) | 102 → 95 (120) | 89 → 92 (112) | 278 → 274 |
+| 199 Runner | 49 → 55 (68) | 67 → 73 (86) | 81 → 89 (103) | 102 → 96 (95) | 250 → 258 |
+
+Use paired outcomes within each seed. Differences in percentage
+points and 95% intervals are clustered by opening. No adjustment
+for the many development experiments. Per-hour gains condition on
+the observed training times and start at the common parent.
+
+| Seed and seat | Hard | Transfer | Medium and Guarded | Medium and Guarded extra pp/h |
+| --- | ---: | ---: | ---: | ---: |
+| 197 Corp | −0.69 [−9.44, 8.05] | +0.23 [−4.78, 5.24] | 0.00 [−5.79, 5.79] | −0.5 [−69.7, 68.7] |
+| 197 Runner | +2.78 [−6.87, 12.42] | +5.32 [0.19, 10.46] | +9.38 [3.50, 15.25] | +111.5 [41.4, 181.7] |
+| 199 Corp | +7.64 [−2.03, 17.31] | −0.93 [−6.54, 4.69] | −2.43 [−9.14, 4.28] | −30.1 [−113.2, 53.0] |
+| 199 Runner | +4.17 [−4.87, 13.20] | +1.85 [−3.49, 7.19] | +4.86 [−1.27, 10.99] | +60.1 [−15.7, 136.0] |
+
+Against Medium and Guarded, Runner won 315 games at initialization,
+299 after baseline training and 340 with Recent out of 576. The
+41-win gap includes both avoiding an early decline and gaining 25
+over the parent. Corp went 381 → 384 or 377. Across seeds Runner
+improved with ten of twelve Runner families, tied one and lost one.
+It gained against ten opposing families and tied two. To reproduce
+the family totals from each `without_past` row subtract 264 times
+the omitted-family difference from 288 times the complete difference
+and divide by 100. These totals are descriptive. Removing any one
+family kept both Runner effects positive.
+
+Recent Runner lost ten against Past while gaining ten against Hard.
+The two new models combined won 122/288 as Corp and 115/288 as Runner
+against Hard. The matched Hard controls won 162 and 126 respectively.
+Both Hard intervals include zero in each seed. Keep confirmation sealed.
+
+All four runs totaled 16,384 full-v2 curriculum starts and 2,233,818
+voluntary choices. Base took 298.00 and 291.31 training seconds.
+Recent took 304.90 and 290.63, 1.06% more in aggregate. Both lanes
+ran base first, so small timing differences can include order effects.
+The 282 simultaneous training polls averaged 33.4% and 37.3% GPU
+activity. Keep the separate full-timing audited performance target.
+
+### E222 · Independent replication of Recent
+
+Repeat E168 with training seeds 313 and 317 under separate deal
+namespaces recent-c and recent-d. Keep the 245,760-game starting
+weights, both open registrations, training opponents, learning rate,
+4,096-game budgets, eight-decision memory, 16-step training length
+and all panels unchanged. Check the first trajectories before
+interpreting wins. Each seed uses a fresh set of 144 openings and
+its own control cache. No confirmation data enter this experiment.
+
+The primary replication question is whether Runner again improves
+against Medium and Guarded combined. Retain both individually, the
+three-opponent aggregate, Past and Hard separately. Report the full
+Corp comparison and include elapsed costs even if the Runner result
+replicates. A cost to Corp or a persistent regression against Past
+would motivate testing a seat-specific readout or longer matched
+training before adoption. Do not tune on the original grid.
+
+```sh
+python -B bench/neural/structure_replicates.py .neural/cloud-recent-e222 --preflight
+python -B bench/neural/recent_replicates.py .neural/cloud-recent-e222/attempt-... --controller .neural/cloud-recent-e222/after27.log
+python -B bench/neural/structure_replicates.py .neural/cloud-recent-e222/attempt-... --controller .neural/cloud-recent-e222/after27.log --load --json --sensitivity
+```
+
+The two preflights agree on the model configurations, reference,
+parent, evaluation rival and source hash. The sixteen assignments
+across all four seeds are distinct and shared within each seed.
+The complete 180,609,222-byte frozen input archive is identical to
+E168. New plan `81da9a9d29e8f91aaedbbba14ad4a553eeafefb741ea8544ec984fc218a3a3c1`.
+Wait for the original lease to complete E219. Verify the previous
+receipts and clean handoff before launching either replication.

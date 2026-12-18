@@ -51,9 +51,16 @@ class StructureTest(unittest.TestCase):
                             report.protocol(study, PINS, seed, arm, bad)
                         with self.assertRaises(ValueError):
                             report.protocol(study, dict(PINS, **{report.PARENT: 'a'*64}), seed, arm, experiment)
-        self.assertEqual(len({h for v in schedules.values() for h in v}), 32)
-        self.assertEqual(report.STUDIES['cloud-recent-e168b'].jobs,
-                         ('scratch-base', 'scratch-recent', 'pair-base-recent'))
+        seeds = sum(len(t.seeds) for t in report.STUDIES.values())
+        self.assertEqual(len(schedules), seeds)
+        self.assertEqual(len({h for v in schedules.values() for h in v}), 4 * seeds)
+        original, repeat = (report.STUDIES[k] for k in ('cloud-recent-e168b', 'cloud-recent-e222'))
+        self.assertEqual(original.jobs, ('scratch-base', 'scratch-recent', 'pair-base-recent'))
+        for field in ('jobs', 'parameters', 'source', 'reference', 'variants'):
+            self.assertEqual(getattr(original, field), getattr(repeat, field))
+        self.assertTrue(set(original.seeds.values()).isdisjoint(repeat.seeds.values()))
+        self.assertNotEqual(original.launch, repeat.launch)
+        self.assertNotEqual(original.manifest, repeat.manifest)
 
     def test_expanded_log_rejects_unmodified_counts_and_missing_resume_metadata(self):
         for study in report.STUDIES.values():
