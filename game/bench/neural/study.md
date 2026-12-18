@@ -1722,3 +1722,38 @@ Run `index_bench.py .neural/native-b/scratch --exe .neural/progress-e48.exe --it
 Only the action lookup alternative reproduced every dense parameter, moment, fixed probe and metric in both lanes. Its throughput was 1.033× and 0.949× dense respectively. Combining both changes reached 1.137× and 1.029×, with maximum probe differences .00384 and .01425. Changing how the model sums messages from card attachments and servers accounted for the drift in this replay. Keep the existing implementation for locked training.
 
 The separate eight-update traces had no usable dense GPU events in either lane. Do not infer zero work or a per-kernel speedup from those samples. The other traces included substantial time indexing tensors. CPU evaluations and local checks overlapped parts of the experiment and warm samples varied. The queue-depth comparison starts after both learners finish this study.
+
+### Should the Runner take one credit before attacking?
+
+Run each lane separately on CPU with the local Bun runtime. The two frozen
+Corp opponents are the previous league snapshots of their respective lanes.
+
+```sh
+python -B bench/neural/plans.py .neural/long-f/scratch-245760.pt .neural/long-f/scratch-243712.pt .neural/credit-plan-a/scratch.json --runtime BUN --credit-first --deals credit-plan-a --parallel 48 --workers 2 --triples 432
+python -B bench/neural/plans.py .neural/long-e/imitation-131072.pt .neural/long-e/imitation-129024.pt .neural/credit-plan-a/imitation.json --runtime BUN --credit-first --deals credit-plan-a --parallel 48 --workers 2 --triples 432
+```
+
+At the first eligible main action with enough clicks, choose a legal direct run
+on an iced remote with visible advancement on an unknown root. Use a separate
+seeded draw to pick among eligible servers before inspecting the sampled move.
+Keep ordinary play, force the attack now, or take a credit and attempt that
+same run at the next main action. Require a net credit gain, the same turn,
+matching public server information and a unique legal run. Retain fallbacks
+and all unchanged deals. Each triplet shares lists, seat streams and the
+verified prefix. No breakpoint cost or breaker in grip is required.
+
+All 2,592 games finished. The last two columns give paired changes in Runner
+win percentage points across all 432 deals per lane, with 95% deal bootstrap
+intervals. The two comparison fields differ, so compare within each row.
+
+| Runner | Eligible | Ordinary wins | Run now | Credit then run | vs run now | vs ordinary |
+|---|---:|---:|---:|---:|---:|---:|
+| Scratch | 374 | 246 | 241 | 235 | −1.39 [−5.79, +2.78] | −2.55 [−7.18, +1.85] |
+| Imitation | 334 | 216 | 220 | 232 | +2.78 [−0.93, +6.48] | +3.70 [−0.69, +8.10] |
+
+Every eligible funded branch made the run. The policy itself would have
+followed through in 62 Scratch and 109 Imitation games. Only 15 and 57
+eligible openings respectively had two credits or fewer, and just 33 and 96
+had any rezzed ice at the chosen site. The result gives little reason for
+a general rule. An exact one-credit shortfall against known ice is a separate
+question. These interventions stay outside the learner and the player.
