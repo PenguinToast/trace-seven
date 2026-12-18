@@ -14,6 +14,7 @@ import './heistArt.css'
 
 export type ArtChoice = { canPersonalize: boolean; cardStyles: CardStyles; setCardStyles: (styles: CardStyles) => void }
 export const collectedArt = (styles: CardStyles) => systemIds.filter(s => styles.unlocked.includes(overdriveId(s)))
+export const printChallenge = 'Win the Security IV finale with {system} hardware. If you have no hardware, you earn art for the site you skipped.'
 const forms = { agenda: 'Agenda', contract: 'Contract', hardware: 'Hardware', upgrade: 'Upgrade' }
 export const variant = (system: System, form: Form, motion = false) => mediaUrl(overdriveArt(systemId(system, form), motion))
 
@@ -94,7 +95,7 @@ export function CardGallery({ choice, fixed }: { choice: ArtChoice; fixed?: Syst
             <button key={f} onClick={() => change(f)} aria-pressed={form === f}>{t(forms[f])}</button>)}
         </div>
         <div className="printStatus" aria-live="polite">
-          {!unlocked ? <><Glyph name="lock" /><span>{t('Win the Security IV finale with {system} hardware. If you have no hardware, you earn art for the site you skipped.', { system: t(name) })}</span></>
+          {!unlocked ? <><Glyph name="lock" /><span>{t(printChallenge, { system: t(name) })}</span></>
             : !choice.canPersonalize ? <span>{t('Create an account to equip your rewards.')}</span>
             : <><span>{t('All four forms.')}<br />{t('Same card effects.')}</span>
               <button className={active ? 'bare' : 'primary'} disabled={active}

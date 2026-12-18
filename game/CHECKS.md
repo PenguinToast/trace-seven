@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Compact profile achievements · December 18, 2026
+
+- All [68 emulated layouts](#responsive-ui-checks) passed in headless Chromium and WebKit. Checked both sections, all four filters, empty filters, keyboard focus, Escape, hover and hold, rotation, reduced motion and the four animation previews. Tried individual and bulk art changes, form inspection, unequipping under the Equipped filter, reload, browser Back and the existing Heist link. WebKit at 385×571 passed on retry after a rebuild put the refresh notice over Home. Rechecked filter expansion and tooltip status across all 68 layouts. WebKit at 594×406 timed out loading the profile and passed on retry. Also earned Bull run and equipped its animation from a match result at 375×667.
+- In English at 390×844, with three rewards unlocked, all 18 fit on screen together. The animation grid shrank from 632 to 106 pixels tall and the Heist grid from 1,261 to 386. In an isolated 114-reward sample with 96 numbered copies, 22 animations fit before scrolling on that phone and 36 at 1440×900. Reached the last item, filtered the list and collapsed it to reach Heist.
+- Checked all 12 translations across eight Chromium layouts, including both hinge orientations and short landscape. Rechecked the smallest phones in Chromium and WebKit after adjusting long labels. WebKit long presses used simulated pointer events. Physical devices and screen readers remain untested.
+
 ## Achievements in My profile · December 18, 2026
 
 - All [68 emulated layouts](#responsive-ui-checks) passed in headless Chromium and WebKit. Opened Achievements alongside Personalize, visited both profile tabs, returned with Back, reloaded and checked visitor privacy. Exercised the four previews, reduced motion, equip and restore, card forms, bulk art changes and the waiting room. Removed cosmetic controls from guest and account Settings. Guest profile links required sign-in. Preexisting guest selections stayed inactive.

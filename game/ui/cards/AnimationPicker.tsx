@@ -19,7 +19,7 @@ export function animationSummary(choices: CardAnimations) {
 }
 
 type PreviewProps = { id: AnimatedCard; name?: string }
-export function RevealSample({ id, name, take = 0 }: PreviewProps & { take?: number }) {
+function RevealSample({ id, name, take }: PreviewProps & { take: number }) {
   const { reduce } = useMotionPreferences()
   const art = useCardArt()
   const face = useRef<HTMLSpanElement>(null)

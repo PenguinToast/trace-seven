@@ -1,10 +1,10 @@
 .pcNav .pcActions .achievementOpen .glyph, .achievementOpen span { color: #ffda8e; }
 .achievementBanner {
-  display: flex; align-items: center; gap: 16px; padding: 24px var(--pc-pad) 18px;
+  display: flex; align-items: center; gap: 16px; padding: 12px var(--pc-pad);
   text-shadow: 0 2px 5px #04121f, 0 0 16px #04121f;
 }
-.achievementBanner .pcPortrait { width: clamp(48px, 7cqw, 70px); }
-.achievementBanner h1 { margin: 3px 0 0; font: clamp(1.5rem, 4.6cqw, 2.6rem)/1.05 cond; }
+.achievementBanner .pcPortrait { width: clamp(40px, 6cqw, 56px); }
+.achievementBanner h1 { margin: 3px 0 0; font: clamp(1.4rem, 4cqw, 2rem)/1.05 cond; }
 .achievementBanner [translate=no] { font: 1rem cond; }
 .achievementTotal {
   flex: none; margin-inline-start: auto; text-align: right; color: #ffda8e; font: 1.28rem cond;
@@ -12,47 +12,52 @@
 }
 .achievementTotal b { color: inherit; font: 1.6rem cond; margin-left: 8px; }
 .achievementTotal span { color: var(--dim); }
-.achievementTotal div { display: flex; gap: 3px; margin-top: 5px; }
-.achievementTotal i { width: 6px; height: 5px; background: #405461; }
-.achievementTotal i[data-earned] { background: #ffda8e; }
-.pcInner .achievementTabs { gap: clamp(12px, 4cqw, 42px); flex-wrap: nowrap; }
-.achievementTabs b { font: .94rem bar; color: #ffda8e; }
-.rewardGuide { display: flex; gap: 4px 24px; align-items: center; margin-bottom: 14px; }
-.pcInner .rewardGuide p { max-width: 42em; color: #ccdfe8; font: 1.08rem/1.32 bar; }
-.rewardGuide button { flex: none; margin-inline-start: auto; }
-.pcInner .rewardGuide button { color: var(--mint); font: 1.05rem cond; padding: 2px; gap: 4px; }
-.achievementList { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+.achievementTotal div { margin-top: 4px; width: clamp(60px,15cqw,150px); background: #405461; }
+.achievementTotal i { display: block; height: 4px; background: #ffda8e; }
+.pcInner .rewardFilters { gap: clamp(8px,3cqw,30px); }
+.rewardFilters button { min-width: 44px; gap: 5px; font: 1.05rem cond; letter-spacing: 0; }
+.rewardFilters .glyph { width: .9em; flex: none; }
+.achievements .pcBody { padding-top: 4px; }
+.rewardGroup + .rewardGroup { margin-top: 8px; }
+.rewardGroup header { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+.rewardGroup h2 button {
+  justify-content: start; padding: 3px 0; gap: 8px; border: 0; background: transparent;
+  text-align: start; font: 1.18rem/1.12 cond; letter-spacing: .03em;
+}
+.rewardGroup h2 .glyph { width: 14px; flex: none; color: var(--dim); }
+.rewardGroup [aria-expanded=true] .glyph { transform: rotate(90deg); }
+.rewardGroup h2 b { color: #ffda8e; font: .95rem bar; white-space: nowrap; }
+.rewardGroup header .bare { padding: 4px 0; font: 1rem/1.1 cond; color: var(--mint); white-space: normal; letter-spacing: 0; }
+.achievementList, .printList { display: grid; grid-template-columns: repeat(auto-fill,minmax(200px,1fr)); gap: 8px; }
 
-button.achievement, .printList button {
+button.achievement {
   --state: #adc4d2;
   min-width: 0; display: flex; text-align: start; justify-content: start; align-items: stretch;
   overflow-wrap: anywhere; text-transform: none; letter-spacing: normal; gap: 0; padding: 0;
   background: #0a1b29; border: 1px solid #385463;
 }
-:is(button.achievement,.printList button,.rewardMark)[data-state=Unlocked] { --state: #ffda8e; }
-:is(button.achievement,.printList button,.rewardMark)[data-state=Equipped] { --state: var(--mint); }
-:is(button.achievement,.printList button):not([data-state=Locked]) { border-color: color-mix(in srgb, var(--state) 52%, #123); }
-:is(button.achievement,.printList button):is(:hover,:focus-visible) { border-color: var(--state); background: #132c3c; }
-.rewardArt {
-  flex: 0 0 39%; display: grid; place-items: center; min-height: 190px;
-  background:
-    radial-gradient(ellipse at center, color-mix(in srgb,var(--c) 12%,transparent),transparent 72%),
-    repeating-linear-gradient(135deg, #caebff08 0 1px, transparent 1px 10px), #07141f;
+:is(button.achievement,.rewardMark)[data-state=Unlocked] { --state: #ffda8e; }
+:is(button.achievement,.rewardMark)[data-state=Equipped] { --state: var(--mint); }
+button.achievement:not([data-state=Locked]) { border-color: color-mix(in srgb, var(--state) 52%, #123); }
+button.achievement:is(:hover,:focus-visible) { border-color: var(--state); background: #132c3c; }
+.rewardGroup button.achievement {
+  gap: 12px; padding: 6px 10px; align-items: center; white-space: normal;
+  background-image: linear-gradient(108deg,color-mix(in srgb,var(--state) 9%,transparent),transparent 80%);
 }
-.rewardArt .animationStage { height: 100%; padding: 0; }
-.rewardArt .animationStage .playFace { width: min(51%, 105px); }
-.rewardArt .playFace img { box-shadow: 0 4px 13px #000c, 0 0 38px color-mix(in srgb, var(--c) 42%, transparent); }
-.rewardCopy {
-  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px;
-  padding: 16px; font: 1rem/1.35 bar; color: #c7dbe7;
+.rewardIcon { position: relative; display: grid; flex: none; width: 48px; }
+.rewardIcon .achievementBadge { width: 100%; }
+.rewardIcon > .glyph {
+  position: absolute; right: -5px; bottom: -3px; width: 20px; height: 20px;
+  padding: 3px; border-radius: 50%; background: #091824; color: var(--state);
 }
-.rewardHeading, .rewardDetail h2 { display: flex; gap: 8px; align-items: center; }
+.rewardName { display: grid; min-width: 0; gap: 2px; color: #b6cdd9; font: .96rem/1.1 bar; }
+.rewardName strong { font: 1.22rem/1.1 cond; color: white; }
+.rewardDetail h2 { display: flex; gap: 8px; align-items: center; }
 .achievementBadge { flex: none; width: 38px; height: auto; color: var(--c); }
 [data-state=Unlocked] .achievementBadge, [data-state=Equipped] .achievementBadge { color: #ffda8e; }
-.rewardHeading strong { font: 1.55rem/1.1 cond; color: white; }
+.rewardHeading strong { font: 1.2rem/1.1 cond; color: white; }
 .achievementReward {
   display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 6px;
-  margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line);
   font: 1.09rem/1.15 cond; color: white;
 }
 .rewardMark {
@@ -62,21 +67,14 @@ button.achievement, .printList button {
 .achievementNotice { display: grid; gap: 6px; margin-block: 10px; color: #ffda8e; }
 .matchStats .achievementNotice button.achievement { margin: 0; }
 .achievementNotice .rewardCopy {
-  display: grid; grid-template-columns: auto minmax(0,1fr); gap: 3px 10px; padding: 10px;
+  flex: 1; min-width: 0; display: grid; grid-template-columns: auto minmax(0,1fr); gap: 3px 10px; padding: 10px;
 }
 .achievementNotice .rewardHeading { display: contents; }
-.achievementNotice .rewardHeading strong { font-size: 1.2rem; }
 .achievementNotice .rewardHeading .achievementBadge {
   grid-row: span 2; align-self: center; width: 40px; margin: 0; color: #ffda8e;
 }
-.achievementNotice .achievementReward { border: 0; padding-top: 0; }
-.printList { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%,130px),1fr)); }
-.printList button { flex-direction: column; gap: 5px; padding-bottom: 12px; }
-.printList strong, .printList .rewardMark { padding-inline: 10px; }
-.printList strong { font: 1.2rem/1.1 cond; color: white; }
-.printList .rewardMark { margin-top: auto; }
-.printCrop { position: relative; display: block; width: 100%; aspect-ratio: 1.54; overflow: hidden; margin-bottom: 4px; }
-.printCrop img { position: absolute; width: 165%; max-width: none; top: -27%; left: -32.5%; }
+.printCrop { position: relative; display: block; aspect-ratio: 1; overflow: hidden; }
+.printCrop img { position: absolute; width: 255%; max-width: none; top: -27%; left: -77.5%; }
 [data-state=Locked] .printCrop { filter: saturate(.68); }
 .printList button:is(:hover,:focus-visible) .printCrop { filter: none; }
 
@@ -93,44 +91,42 @@ dialog[open]:has(> div > :is(.rewardDetail,.printDetail)) { width: min(770px, 96
 .rewardDetail p { font: 1rem/1.36 bar; color: #c7dbe7; margin: 0; }
 .rewardInfo button { min-width: min(150px,100%); }
 .rewardInfo button.bare { border: 1px solid var(--line); }
+.printDetail > p { margin: 12px 0 0; color: #c7dbe7; font: 1rem/1.32 bar; }
 .printDetail .cardGallery { grid-template-columns: minmax(0,40%) minmax(0,1fr); }
 .printDetail .printForms { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .printDetail .printStatus { align-items: start; flex-wrap: wrap; }
 .printDetail .printStatus button { white-space: normal; }
-@container playercard (max-width: 830px) {
-  .achievementList { grid-template-columns: 1fr; gap: 10px; }
-  .rewardArt { min-height: 150px; flex-basis: 34%; }
-  .rewardArt .animationStage .playFace { width: min(50%, 84px); }
-  .rewardGuide { flex-wrap: wrap; margin-bottom: 8px; }
-  .rewardGuide button { margin: 0; flex: 0 1 auto; }
+@container playercard (max-width: 610px) {
+  .achievementList, .printList { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+  .rewardGroup button.achievement { gap: 9px; padding: 5px; }
+  .rewardIcon { width: 38px; }
+  .rewardIcon > .glyph { width: 18px; height: 18px; }
+  .rewardName { font: .9rem/1.1 bar; }
+  .rewardName strong { font-size: 1.08rem; }
+  .rewardGroup h2 button { gap: 5px; letter-spacing: 0; font-size: 1rem; }
+  .rewardGroup header .bare { max-width: 42%; font-size: .96rem; }
 }
 @container playercard (max-width: 490px) {
   .pcNav .pcActions:has(button:nth-child(5)) button:nth-child(5) { grid-column: 1/-1; }
-  .achievementBanner { gap: 8px; padding-block: 14px; }
-  .achievementBanner h1 { font-size: 1.4rem; }
+  .achievementBanner { gap: 9px; padding-block: 10px; }
   .achievementTotal { font-size: 1rem; padding: 6px; }
   .achievementTotal b { font-size: 1.1rem; margin-left: 3px; }
-  .achievementTotal div { gap: 1px; }
-  .achievementTotal i { width: 3px; height: 4px; }
-  .pcInner .achievementTabs button { flex: 1; gap: 4px; font-size: 1rem; }
-  .achievements .pcBody { padding-top: 12px; }
-  .pcInner .rewardGuide p { font-size: .97rem; }
-  .pcInner .rewardGuide button { font-size: 1rem; min-height: 36px; }
-  .rewardArt { min-height: 126px; }
-  .rewardCopy { padding: 10px; gap: 6px; font: .94rem/1.25 bar; }
-  .rewardHeading strong { font-size: 1.18rem; }
-  .rewardHeading .achievementBadge { width: 26px; }
-  .achievementReward { grid-template-columns: 1fr 1fr; padding-top: 6px; font-size: .97rem; }
-  .rewardMark { font-size: .91rem; }
-  .achievementReward .rewardMark { justify-self: end; }
-  .achievementReward > .glyph { display: none; }
+  .pcInner .rewardFilters { justify-content: space-between; gap: 0 4px; }
+  .rewardFilters button { flex: auto; font: .95rem cond; gap: 3px; }
+  .rewardGroup + .rewardGroup { margin-top: 2px; }
+  .printList:lang(ru) strong { font-size: clamp(.875rem, 4.2cqw, 1.08rem); letter-spacing: -.02em; }
+}
+@container playercard (max-width: 390px) {
+  .pcInner .rewardFilters:lang(ru) { display: grid; grid-template-columns: 1fr 1fr; }
 }
 @container playercard (max-width: 350px) {
   .achievementBanner .pcFrame { display: none; }
-  .achievementTabs button { flex-direction: column; }
-  .achievementReward { grid-template-columns: 1fr; }
-  .achievementReward .rewardMark { justify-self: start; }
-  .printList { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+  .achievements { --pc-pad: 6px; }
+  .pcInner .rewardFilters:is(:lang(de),:lang(pl)) { display: grid; grid-template-columns: 1fr 1fr; }
+  .rewardGroup button.achievement { padding-inline: 3px; gap: 6px; }
+  .rewardIcon { width: 32px; }
+  .rewardName strong { font-size: 1rem; }
+  .rewardName { font: .93rem/1.08 cond; }
 }
 @container (max-width: 480px) {
   .rewardDetail { grid-template: 'heading' auto 'preview' auto 'info' auto / minmax(0,1fr); gap: 12px; }
