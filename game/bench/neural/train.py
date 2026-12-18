@@ -3,6 +3,7 @@ import argparse
 from collections import Counter
 from contextlib import nullcontext
 import hashlib
+import io
 import json
 import math
 import os
@@ -388,6 +389,45 @@ def make_optimizer(net, checkpoint, args):
     return optimizer
 
 
+def latent_learner(args, spec, device):
+    """Expand the pinned CPU parent once. A resumed child must already match."""
+    from fork_curve import validate_latent_fork
+    from latent_fork import fork
+
+    plan = validate_latent_fork(args.latent_fork)
+    if (args.mode != 'ppo' or not args.checkpoint or args.reset_optimizer or not args.teacher_free
+            or not args.matched or args.opponent != 'league' or not args.past or args.start < plan['at']
+            or spec['version'] != 2 or 'profile' in spec or args.pool != 'varied' or args.decks
+            or not args.selective or args.manual or not args.beliefs or args.belief_mode
+            or args.ready_ms is not None or args.replay_dispatch is not None or not args.deterministic
+            or args.hazard != 'none' or args.milestones != 'none' or args.handicap or args.progress
+            or args.past_style or args.past_ice_style or args.route_features or args.server_context
+            or args.kind_balance or args.gae != .8 or args.value_lambda != .95
+            or any(hasattr(args, k) for k in ('pump_gae', 'main_credit', 'critic_share', 'terminal_mix',
+                                              'runner_barrier', 'separate_value_context', 'past_corp_temperature'))):
+        raise ValueError('Latent forks require ordinary matched teacher-free full v2 Scratch PPO')
+    if args.start == plan['at']:
+        # Check the exact bytes being expanded, including the ordered AdamW slots.
+        raw = args.checkpoint.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != plan['parent']:
+            raise ValueError('Latent fork parent digest changed')
+        state = torch.load(io.BytesIO(raw), map_location='cpu', weights_only=True)
+        if (state['schema'] != spec or state['metadata'].get('games') != args.start
+                or 'latent_fork' in state['metadata']):
+            raise ValueError('Latent fork requires the original parent at the pinned boundary')
+        child, state = fork(state, latent_tokens=plan['tokens'], seed=plan['seed'])
+        return child.to(device), state
+
+    with torch.random.fork_rng(devices=[]):
+        net, state = load(args.checkpoint, spec, device)
+    meta = state['metadata']
+    if (meta.get('games') != args.start or meta.get('teacher_free') is not True
+            or validate_latent_fork(meta.get('latent_fork')) != plan or state['config'].get('latent_tokens') != plan['tokens']
+            or not state.get('optimizer') or meta.get('inference_only') or 'average' in meta):
+        raise ValueError('Incompatible resumed latent fork checkpoint')
+    return net, state
+
+
 def main(args, eval_pool=None):
     start = time.monotonic()
     if args.deterministic:
@@ -402,7 +442,10 @@ def main(args, eval_pool=None):
     frozen = fingerprints(args) if args.mode == 'eval' else None
     if frozen and frozen['past'] == frozen['checkpoint']:
         raise ValueError('Pick a separate frozen neural opponent')
-    if args.checkpoint:
+    latent = getattr(args, 'latent_fork', None)
+    if latent is not None:
+        args.version = 2
+    elif args.checkpoint:
         args.version = checkpoint_version(args.checkpoint)
     elif args.mode == 'fit':
         args.version = json.loads((args.data / 'collection.json').read_text(encoding='utf8')).get('version', 1)
@@ -412,8 +455,13 @@ def main(args, eval_pool=None):
         raise ValueError('Mixed precision PPO requires CUDA with bfloat16')
     spec = schema(args.version, args.runtime)
     checkpoint = None
-    if args.checkpoint:
-        net, checkpoint = load(args.checkpoint, evaluation_schema(args, spec), device)
+    if latent is not None or args.checkpoint:
+        if latent is not None:
+            net, checkpoint = latent_learner(args, spec, device)
+        else:
+            net, checkpoint = load(args.checkpoint, evaluation_schema(args, spec), device)
+            if args.mode == 'ppo' and 'latent_fork' in checkpoint['metadata']:
+                raise ValueError('Resume with the original --latent-fork schedule')
         layout_options(args, net.config)
     else:
         net = Policy(spec, args.width, args.depth, mechanics=args.version == 2, **layout_options(args)).to(device)
@@ -503,6 +551,13 @@ def main(args, eval_pool=None):
                 metadata.update(critic_share=share, used_critic_share=share != 1. or bool(history.get('used_critic_share')))
             if getattr(args, 'pump_gae', False) or history.get('used_pump_gae'):
                 metadata.update(pump_gae=getattr(args, 'pump_gae', False), used_pump_gae=True)
+            if latent is not None:
+                metadata['latent_fork'] = latent
+                if args.start == latent['at'] and latent['fraction']:
+                    # The first full rollout still sees identical replicas.
+                    # The hook removes itself before the first checkpoint save.
+                    from latent_fork import split_after_step
+                    split_after_step(net, optimizer, fraction=latent['fraction'], seed=latent['seed'])
             report(**metadata)
             with (WorkerPool() if args.persistent else nullcontext()) as pool:
                 improve(networks, optimizer, step, args, rng, metadata, pool, hazard, events)
@@ -636,6 +691,8 @@ def arguments(argv=None):
                                help='scale the critic gradient entering the shared network, keeping value targets fixed')
                 p.add_argument('--separate-value-context', action='store_true', default=argparse.SUPPRESS,
                                help='give the value head a private copy of the context projection and AdamW history')
+                p.add_argument('--latent-fork', type=json.loads, default=argparse.SUPPRESS,
+                               help='pinned latent expansion plan supplied by scale.py')
                 p.add_argument('--pump-gae', action='store_true', default=argparse.SUPPRESS,
                                help='carry full actor credit across Runner pump/Continue menus outside encounters')
                 p.add_argument('--value-lambda', type=fraction, default=1.)
@@ -660,6 +717,8 @@ def arguments(argv=None):
                 p.add_argument('--results', type=Path, help='new file for per-deal results')
                 p.add_argument('--control-cache', type=Path, help='fixed reference store for dev or confirm')
     args = parser.parse_args(argv)
+    if hasattr(args, 'latent_fork') and not isinstance(args.latent_fork, dict):
+        parser.error('--latent-fork requires a scale experiment JSON object')
     if args.mode == 'ppo' and hasattr(args, 'past_corp_temperature'):
         temp = args.past_corp_temperature
         if not math.isfinite(temp) or temp <= 0:

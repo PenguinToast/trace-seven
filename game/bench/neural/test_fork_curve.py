@@ -294,23 +294,26 @@ class ForkTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Unverified or incomplete training block'):
             compare(self.base, other)
 
-    def test_value_context_requires_the_same_initial_games_and_distinct_checkpoint_configs(self):
+    def architecture_pair(self, settings, *, prefix='ctx'):
         import torch
         control = read(self.base / 'experiment.json')['fixed']
         control.update(lane='scratch', config=dict(width=32, depth=1, mechanics=True))
-        roots = self.base.parent / 'shared', self.base.parent / 'split'
+        roots = [self.base.parent / (prefix + str(i)) for i in range(2)]
         for split, root in enumerate(roots):
             root.mkdir()
-            setting = dict(separate_value_context=True) if split else {}
+            setting = settings[split]
+            plan = setting.get('latent_fork')
+            config = dict(control['config'], **(dict(latent_tokens=plan['tokens']) if plan else setting))
+            metadata = dict(teacher_free=True, **(setting if plan else {}))
             fixed = dict(control, **setting)
-            steps = list(schedule(32, 8, lane='scratch', at=16, **setting))[2:]
+            steps = [dict(s, **setting) for s in list(schedule(32, 8, lane='scratch', at=16))[2:]]
             write(root / 'experiment.json', dict(fixed=fixed, steps=steps))
             self.panel(root, fixed, 'scratch', 16, self.anchor['models']['scratch'], False)
             for step in steps:
                 end = step['end']
                 checkpoint = root / f'scratch-{end:06d}.pt'
-                torch.save(dict(schema=dict(version=2), config=dict(control['config'], **setting),
-                                metadata=dict(teacher_free=True, games=end), optimizer=dict(step=end)), checkpoint)
+                torch.save(dict(schema=dict(version=2), config=config,
+                                metadata=dict(metadata, games=end), optimizer=dict(step=end)), checkpoint)
                 log = checkpoint.with_suffix('.log')
                 jobs = ['7'*64, '8'*64]
                 log.write_text('\n'.join(json.dumps(dict(ordinary_finishes={}, schedule=job, rollout_sha256=h*64))
@@ -320,6 +323,48 @@ class ForkTest(unittest.TestCase):
                                                             assignments=jobs, sha256=digest(checkpoint), past_sha256=pin))
                 if step['evaluate']:
                     self.panel(root, fixed, 'scratch', end, digest(checkpoint), False)
+        return roots
+
+    def test_latent_split_requires_identical_pre_update_rollouts_and_pinned_metadata(self):
+        plan = dict(at=16, parent=self.anchor['models']['scratch'], tokens=16, seed=29, fraction=0.)
+        settings = [dict(latent_fork=dict(plan, fraction=f)) for f in (0., .01)]
+        roots = self.architecture_pair(settings, prefix='fraction')
+        self.assertTrue(compare(*roots)['lanes']['scratch']['same_initial_rollout'])
+        log = roots[1] / 'scratch-000024.log'
+        old = log.read_text()
+        log.write_text(old.replace('a'*64, 'f'*64))
+        with self.assertRaisesRegex(ValueError, 'Initial rollout'):
+            compare(*roots)
+        log.write_text(old)
+        checkpoint = log.with_suffix('.pt')
+        checkpoint.write_bytes((roots[0] / checkpoint.name).read_bytes())
+        record = checkpoint.with_suffix('.json')
+        write(record, dict(read(record), sha256=digest(checkpoint)))
+        with self.assertRaisesRegex(ValueError, 'latent checkpoint'):
+            compare(*roots)
+
+    def test_latent_count_records_numerical_rollout_drift_and_rejects_unmatched_settings(self):
+        plan = dict(at=16, parent=self.anchor['models']['scratch'], tokens=16, seed=29, fraction=0.)
+        roots = self.architecture_pair([{}, dict(latent_fork=plan)], prefix='size')
+        log = roots[1] / 'scratch-000024.log'
+        log.write_text(log.read_text().replace('a'*64, 'f'*64))
+        comparison = compare(*roots)['lanes']['scratch']
+        self.assertEqual(comparison['initial_rollouts'], ['a'*64, 'f'*64])
+        self.assertFalse(comparison['same_initial_rollout'])
+        manifest = roots[1] / 'experiment.json'
+        study = read(manifest)
+        for change in (dict(at=8), dict(parent='9'*64), dict(tokens=15), dict(seed=True), dict(fraction=2.)):
+            study['fixed']['latent_fork'] = dict(plan, **change)
+            write(manifest, study)
+            with self.assertRaisesRegex(ValueError, 'latent'):
+                compare(*roots)
+        mixed = self.architecture_pair([dict(latent_fork=plan), dict(latent_fork=dict(plan, tokens=32, fraction=.01))],
+                                       prefix='mixed')
+        with self.assertRaisesRegex(ValueError, 'split fraction'):
+            compare(*mixed)
+
+    def test_value_context_requires_the_same_initial_games_and_distinct_checkpoint_configs(self):
+        roots = self.architecture_pair([{}, dict(separate_value_context=True)])
         comparison = compare(*roots)['lanes']['scratch']
         self.assertEqual((comparison['treatment'], comparison['initial_rollout']), ('separate_value_context', 'a'*64))
         log = roots[1] / 'scratch-000024.log'

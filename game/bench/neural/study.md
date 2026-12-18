@@ -3470,3 +3470,26 @@ samples check the implementation. They cannot establish a GPU speedup,
 end-to-end throughput or strength. The [GPU protocol](README.md#legal-move-packing-during-ppo)
 uses the full 432 games in each round. Keep normal inference and
 training defaults unchanged.
+
+### E122 · Expanding a trained Scratch policy
+
+The [protocol](architecture.md#expanding-a-trained-scratch-policy)
+starts from Long F at 245,760 games and the lagged 243,712-game
+opponent. Use full v2, two PPO passes, 1,024 games per rollout,
+2,048 per block and 4,096 per arm. Freeze separate development and
+training namespaces latents-a and latents-b, respectively using seeds
+103 and 107. Compare 8 learned tokens, 16 identical copies, 16 split
+copies and 32 split copies at fixed width 192 and depth three. Each
+seed uses 144 development openings per opponent per seat. Keep Hard
+separate from Medium, Guarded and Past and leave confirmation sealed.
+
+On CPU the real parent with a 16-token bank has 2,611,843 parameters.
+An independent four-game check per arm reproduced the same first
+rollout digest for the 16-token Copy and Split models. After two PPO
+passes over 449 voluntary choices, sibling queries were identical in
+Copy and differed by up to 0.01339 in Split. Another four games
+resumed from Split without rearming and retained all 104 AdamW
+parameter histories. A dry run of all eight jobs checked the two
+post-anchor block schedules, the first training command and matching
+assignments within each seed. These checks measure initialization and
+recovery. Playing strength and GPU cost require the full comparisons.

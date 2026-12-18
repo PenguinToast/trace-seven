@@ -184,3 +184,53 @@ model trained from scratch on four games in each engine. The audited
 native restart reproduced the second round's sampled actions, weights
 and AdamW state. This small combined configuration checks compatibility
 only. No strength comparison has been made for it.
+
+## Expanding a trained Scratch policy
+
+A warm start asks whether additional latent capacity helps an existing
+policy. Retain the separate random-initialization comparison for the
+question of what representations emerge in the first place.
+
+Use the full v2 eight-query Scratch policy with one complete AdamW
+parameter group. `latent_fork.fork` copies each learned query two or
+four times. In exact arithmetic this leaves attention and the mean
+unchanged. Divide each replicated first moment by the repetition count
+and each second moment by its square. Match the remaining parameters
+by name, retaining their moments and step counts. The recurrent state,
+number of board reads and legal choices stay fixed. Adaptive optimizer
+epsilon, clipping and BF16 reductions can still change updates.
+
+With `scale.py`, run a matched Scratch fork from the same league
+boundary for each row. Use `--deterministic` and synchronous worker
+dispatch. Specify a common training seed and a common split seed within
+each set. Use the control panel at the anchor for all arms.
+
+| Arm | Extra scale options for seed 103 | Question |
+| --- | --- | --- |
+| Base | none | Reference with 8 tokens |
+| Copy | `--fork-latents 16 --split-fraction 0 --split-seed 103` | Does a larger bank drift without an explicit perturbation? |
+| Split | `--fork-latents 16 --split-fraction .01 --split-seed 103` | Do distinct query directions improve on identical copies? |
+| Wide bank | `--fork-latents 32 --split-fraction .01 --split-seed 103` | Does doubling the split bank again help? |
+
+The perturbation is centered within each pair and has 1% of the
+original query's norm. It runs once after the first AdamW update.
+The immutable plan and checkpoint metadata pin the parent digest,
+start, latent count, fraction and split seed. A full block restart
+from the parent repeats the experiment. Loading a committed child
+restores its optimizer without repeating the split.
+
+Use `fork_curve.py BASE FORK --lane scratch --json`. It verifies
+the parent, each logged block, past opponent, interventions and
+development deals. For Copy vs Split it requires identical initial
+rollout digests. For a change of shape it reports both digests and
+whether they match. Even functionally equivalent networks can sample
+different trajectories when a matrix size changes. Compare the
+three larger arms to Base, Copy to Split and Split to Wide bank.
+Keep the relative effect of copying separate from the effect of
+splitting. See [E122](study.md#e122--expanding-a-trained-scratch-policy).
+
+For subsequent depth trials, the in-memory helper can also append
+residual blocks with zero output projections, remapping the old
+optimizer history and leaving new block histories empty. Check
+`latent_fork.drift` on identical seat-visible inputs first. The league
+CLI in this experiment changes latent count only.

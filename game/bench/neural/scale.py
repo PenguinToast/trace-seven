@@ -16,7 +16,7 @@ from collect import positive
 from controls import runtime_identity
 from fork_curve import (barrier_log, barrier_setting, check_temperature, checkpoint_config, critic_log, critic_setting,
                         initial_panel, past_temperature,
-                        terminal_log, terminal_setting)
+                        terminal_log, terminal_setting, validate_latent_fork)
 from hazard import MODES
 from panel import digest
 from model import Policy, load, save, schema
@@ -50,10 +50,19 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
              scratch_milestones='none', imitation_milestones='none', scratch_routes=False, imitation_routes=False,
              scratch_ice=0., imitation_ice=0., scratch_pump_gae=False, imitation_pump_gae=False,
              scratch_main_credit=None, imitation_main_credit=None, *, at=0, archive_lag=0, runner_barrier=0.,
-             past_corp_temperature=1., terminal_mix=None, critic_share=1., separate_value_context=False):
+             past_corp_temperature=1., terminal_mix=None, critic_share=1., separate_value_context=False,
+             latent_fork=None):
     """Freeze the curriculum and opponent before observing any game results."""
     if total % block:
         raise ValueError('Use complete training blocks')
+    if latent_fork is not None:
+        validate_latent_fork(latent_fork)
+        if (lane != 'scratch' or latent_fork['at'] != at or not 2 * block <= at < total or at % block
+                or archive_lag or separate_value_context or critic_share != 1. or terminal_mix is not None
+                or runner_barrier or past_corp_temperature != 1. or scratch_style or scratch_ice or scratch_routes
+                or scratch_hazard != 'none' or scratch_milestones != 'none' or scratch_gae != .8
+                or scratch_main_credit is not None or scratch_pump_gae):
+            raise ValueError('Use a latent fork alone at a complete Scratch league boundary')
     if archive_lag and total < at + 2 * block:
         raise ValueError('Schedule at least one recent and one archived block')
     if not math.isfinite(imitation_lr_scale) or imitation_lr_scale <= 0:
@@ -114,6 +123,8 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
                 step['past_style'] = scratch_style
             if separate_value_context and start >= at:
                 step['separate_value_context'] = True
+            if latent_fork is not None and start >= at:
+                step['latent_fork'] = latent_fork
             if routes[lane]:
                 step['route_features'] = True
             if ice[lane] and step['past']:
@@ -330,6 +341,7 @@ def verified_block(path, fixed, step, previous):
     start = fixed.get('anchor', {}).get('games', 0)
     progress = dict(initial=fixed['progress'], fade=start + fixed['fade'], start=start)
     if (state['config'] != checkpoint_config(fixed, step)
+            or metadata.get('latent_fork') != step.get('latent_fork')
             or metadata.get('teacher_free') is not (step['lane'] == 'scratch')
             or metadata.get('games') != step['end'] or not state.get('optimizer')
             or past_temperature(metadata) != expected_temp
@@ -478,6 +490,14 @@ def run(args):
     if args.until and (args.until > args.total or args.until % args.block):
         raise ValueError('Stop only on a block boundary within the planned schedule')
     lanes = (args.lane,) if args.lane else LANES
+    latent = None
+    if args.fork_latents:
+        if (not args.from_run or args.lane != 'scratch' or args.progress
+                or args.ready_ms is not None or not args.deterministic):
+            raise ValueError('Use a synchronous deterministic Scratch latent fork from a parent without shaping')
+        latent = validate_latent_fork(dict(tokens=args.fork_latents, fraction=args.split_fraction,
+                                           seed=args.split_seed, at=args.at,
+                                           parent=digest(args.from_run / f'scratch-{args.at:06d}.pt')))
     plan = schedule(args.total, args.block, args.imitation_lr_scale, args.scratch_style, args.lane,
                     args.scratch_hazard, args.imitation_hazard, args.scratch_gae, args.imitation_gae,
                     args.scratch_milestones, args.imitation_milestones, args.scratch_routes, args.imitation_routes,
@@ -485,7 +505,8 @@ def run(args):
                     args.scratch_main_credit, args.imitation_main_credit,
                     at=args.at, archive_lag=args.archive_lag, runner_barrier=args.runner_barrier,
                     past_corp_temperature=args.past_corp_temperature, terminal_mix=args.terminal_mix,
-                    critic_share=args.critic_share, separate_value_context=args.separate_value_context)
+                    critic_share=args.critic_share, separate_value_context=args.separate_value_context,
+                    latent_fork=latent)
     steps = [s for s in plan if s['start'] >= args.at]
     if args.past_corp_temperature != 1. and not any('past_corp_temperature' in step for step in steps):
         raise ValueError('Temperature requires scheduled games with a frozen Corp opponent')
@@ -554,6 +575,11 @@ def run(args):
             fixed[key] = getattr(args, key)
     if args.from_run:
         fixed['anchor'] = anchor(args.from_run, args.at, args.block, fixed, spec, new_rival=args.new_rival)
+    if latent is not None:
+        fixed['latent_fork'] = latent
+        if latent['parent'] != fixed['anchor']['models']['scratch']:
+            raise RuntimeError('Scratch parent changed during latent fork setup')
+        checkpoint_config(fixed, steps[0])
     if args.archive_lag:
         fixed['archive_lag'] = args.archive_lag
         fixed['archive'] = archive_inputs(args.from_run, fixed, steps, spec)
@@ -697,6 +723,8 @@ def run(args):
                     train += ['--' + treatment, step[treatment]]
             if step.get('separate_value_context'):
                 train.append('--separate-value-context')
+            if 'latent_fork' in step:
+                train += ['--latent-fork', json.dumps(step['latent_fork'], sort_keys=True)]
             if step.get('route_features'):
                 train.append('--route-features')
             if 'main_credit' in step:
@@ -751,6 +779,7 @@ def run(args):
             expected = checkpoint_config(fixed, step)
             if (state['metadata']['teacher_free'] != (lane == 'scratch') or
                     state['metadata']['games'] != end or state['config'] != expected or
+                    state['metadata'].get('latent_fork') != step.get('latent_fork') or
                     state['metadata'].get('main_credit') != step.get('main_credit') or
                     terminal_setting(state['metadata']) != args.terminal_mix or
                     (args.terminal_mix and state['metadata'].get('used_terminal_mix') is not True) or
@@ -777,16 +806,17 @@ def run(args):
                 json.dump(result, f, indent=2, allow_nan=False)
             print(json.dumps(result), flush=True)
         verified(lane, end)
-        if resumed and args.separate_value_context:
-            # A resumed block must already contain the trainable copy. Never
-            # accept a baseline checkpoint and silently split it one block late.
+        if resumed and (args.separate_value_context or latent is not None):
+            # A resumed block must already include the switched architecture.
+            # Never accept a baseline and silently split it one block late.
             record = json.loads(metrics.read_bytes())
             state = torch.load(output, map_location='cpu', weights_only=True, mmap=True)
-            if (record.get('separate_value_context') is not True or state['schema'] != spec
+            if (record.get('separate_value_context', False) is not args.separate_value_context or state['schema'] != spec
+                    or record.get('latent_fork') != latent or state['metadata'].get('latent_fork') != latent
                     or state['config'] != checkpoint_config(fixed, step)
                     or state['metadata'].get('teacher_free') is not True or state['metadata'].get('games') != end
                     or not state.get('optimizer') or any(record.get(k) != v for k, v in step.items())):
-                raise ValueError(f'Incompatible value context checkpoint {output}')
+                raise ValueError(f'Incompatible fork checkpoint {output}')
             del state
         if args.archive_lag:
             state, info = verified_block(output, fixed, step, previous[lane])
@@ -830,6 +860,10 @@ def arguments(argv=None):
                         help='scale the critic gradient entering the shared network in each trained lane')
     parser.add_argument('--separate-value-context', action='store_true',
                         help='split the critic projection after branching from full v2 Scratch weights')
+    parser.add_argument('--fork-latents', type=int, choices=(16, 32),
+                        help='expand the Scratch parent query bank once at the league boundary')
+    parser.add_argument('--split-fraction', type=fraction, help='split sibling queries after the first optimizer step (default 0)')
+    parser.add_argument('--split-seed', type=int, help='independent split direction seed (default 29)')
     parser.add_argument('--runner-barrier', type=float, default=0.,
                         help='legal-move log-barrier loss on Runner main actions in each trained lane')
     for lane in LANES:
@@ -878,6 +912,12 @@ def arguments(argv=None):
     parser.add_argument('--progress', type=fraction, default=0.)
     parser.add_argument('--fade', type=positive, default=8192, help='games to fade progress after the starting checkpoint')
     args = parser.parse_args(argv)
+    if not args.fork_latents and (args.split_fraction is not None or args.split_seed is not None):
+        parser.error('Use --fork-latents with a split fraction or seed')
+    if args.split_fraction is None:
+        args.split_fraction = 0.
+    if args.split_seed is None:
+        args.split_seed = 29
     if not math.isfinite(args.runner_barrier) or args.runner_barrier < 0:
         parser.error('--runner-barrier must be finite and nonnegative')
     return args

@@ -21,7 +21,7 @@ from scorecard import FINAL, SIDES, TRANSFER, digest as is_digest, evaluate, loa
 
 TREATMENTS = {'scratch': dict(archive_lag=0, terminal_mix=None, critic_share=1., runner_barrier=0., past_corp_temperature=1., scratch_style=0.,
                                scratch_hazard='none', scratch_gae=.8, scratch_milestones='none',
-                               scratch_routes=False, separate_value_context=False, scratch_ice=0., scratch_pump_gae=False, scratch_main_credit=None),
+                               scratch_routes=False, latent_fork=None, separate_value_context=False, scratch_ice=0., scratch_pump_gae=False, scratch_main_credit=None),
               'imitation': dict(archive_lag=0, terminal_mix=None, critic_share=1., runner_barrier=0., past_corp_temperature=1., imitation_lr_scale=1.,
                                  imitation_hazard='none', imitation_gae=.8, imitation_milestones='none',
                                  imitation_routes=False, imitation_ice=0., imitation_pump_gae=False, imitation_main_credit=None)}
@@ -130,19 +130,55 @@ def context_setting(fixed):
     return split
 
 
+def validate_latent_fork(plan):
+    """A reproducible expansion from one pinned eight-query Scratch ancestor."""
+    if (type(plan) is not dict or set(plan) != {'at', 'parent', 'tokens', 'fraction', 'seed'}
+            or type(plan['at']) is not int or plan['at'] <= 0 or not is_digest(plan['parent'])
+            or type(plan['tokens']) is not int or plan['tokens'] not in (16, 32)
+            or type(plan['fraction']) not in (int, float) or not 0 <= plan['fraction'] <= 1
+            or type(plan['seed']) is not int or not 0 <= plan['seed'] < 2**63):
+        raise ValueError('Invalid latent fork specification')
+    return plan
+
+
+def latent_setting(fixed):
+    if 'latent_fork' not in fixed:
+        return None
+    plan = validate_latent_fork(fixed['latent_fork'])
+    anchor = fixed.get('anchor', {})
+    cfg = fixed.get('config', {})
+    if (fixed.get('lane') != 'scratch' or fixed.get('ready_ms') is not None
+            or plan['at'] != anchor.get('games')
+            or plan['parent'] != anchor.get('models', {}).get('scratch')
+            or not cfg or cfg.get('latent_tokens', 8) != 8
+            or set(cfg) - {'width', 'depth', 'mechanics', 'latent_tokens', 'depth_layout'}
+            or any(fixed.get(k, v) != v for k, v in TREATMENTS['scratch'].items() if k != 'latent_fork')):
+        raise ValueError('Expected a synchronous Scratch latent fork from the pinned eight-token parent')
+    return plan
+
+
 def checkpoint_config(fixed, step):
-    """The parent stays shared. Only new learner checkpoints acquire the split."""
+    """Only post-anchor checkpoints acquire the new architecture."""
     cfg = fixed['config']
+    plan = latent_setting(fixed)
+    active = plan if plan and step['start'] >= plan['at'] else None
+    if ('latent_fork' in step) != bool(active) or active and (
+            validate_latent_fork(step['latent_fork']) != active or step['lane'] != 'scratch'
+            or step.get('route_features') or critic_setting(step) != 1.):
+        raise ValueError('Unexpected latent fork in the training schedule')
     split = context_setting(fixed) and step['start'] >= fixed['anchor']['games']
     if step.get('separate_value_context', False) is not split or (split and (
             step['lane'] != 'scratch' or step.get('route_features') or critic_setting(step) != 1.)):
         raise ValueError('Unexpected value context in the training schedule')
+    if active:
+        return dict(cfg, latent_tokens=plan['tokens'])
     if split:
         return dict(cfg, separate_value_context=True)
     return dict(cfg, route_features=True) if step.get('route_features') else cfg
 
 
 def common(fixed):
+    latent_setting(fixed)
     context_setting(fixed)
     critic_setting(fixed)
     barrier_setting(fixed)
@@ -212,6 +248,7 @@ def history(root, plan, lane, *, archive=None, verify_context=False):
         previous = archive['inputs'][f'{lane}-{first:06d}.pt']['step']
         hashes = {}
     split = context_setting(fixed)
+    latent = latent_setting(fixed)
     if verify_context:
         import torch
         opponents = {first: panels[first], first - block: fixed['anchor']['past'][lane]}
@@ -229,14 +266,20 @@ def history(root, plan, lane, *, archive=None, verify_context=False):
             raise ValueError(f'Unverified or incomplete training block {file}')
         if any(row.get('separate_value_context', False) is not split for row in (step, record)):
             raise ValueError(f'Unexpected value context setting in {file}')
+        if any(('latent_fork' in row) != bool(latent) or latent and
+               validate_latent_fork(row['latent_fork']) != latent for row in (step, record)):
+            raise ValueError(f'Unexpected latent setting in {file}')
         if verify_context:
             state = torch.load(file, map_location='cpu', weights_only=True, mmap=True)
             if (state['config'] != checkpoint_config(fixed, step)
                     or state['schema']['version'] != 2 or 'profile' in state['schema']
                     or state['metadata'].get('teacher_free') is not True or state['metadata'].get('games') != end
+                    or ('latent_fork' in state['metadata']) != bool(latent)
+                    or latent and validate_latent_fork(state['metadata']['latent_fork']) != latent
                     or critic_setting(state['metadata']) != 1. or not state.get('optimizer')
                     or record.get('past_sha256') != opponents[past]):
-                raise ValueError(f'Unverified Scratch value context checkpoint or past opponent in {file}')
+                kind = 'latent' if latent else 'value context'
+                raise ValueError(f'Unverified Scratch {kind} checkpoint or past opponent in {file}')
             del state
             opponents[end] = record['sha256']
         if archive:
@@ -293,7 +336,7 @@ def history(root, plan, lane, *, archive=None, verify_context=False):
                 or (step.get('hazard', 'none') != 'none' and step.get('milestones', 'none') != 'none')
                 or step['lr'] != rate or step.get('past_style', 0.) != style):
             raise ValueError(f'Incorrect treatment in {file}')
-        schedule = {k: v for k, v in step.items() if k != 'separate_value_context'}
+        schedule = {k: v for k, v in step.items() if k not in ('separate_value_context', 'latent_fork')}
         protocol.append((dict(schedule, past=start - block, lr=0., past_style=0., hazard='none', milestones='none', gae=.8,
                               pump_gae=False, main_credit=None, route_features=False, past_ice_style=0.,
                               terminal_mix=None, critic_share=1., runner_barrier=0., past_corp_temperature=1.), assignments))
@@ -357,6 +400,15 @@ def compare(base, fork, lane=None):
         controls = [{k: v for k, v in fixed.items() if k != 'separate_value_context'} for fixed in (a, b)]
         if controls[0] != controls[1] or 'archive' in a or 'archive' in b:
             raise ValueError('Vary only the Scratch value context on the normal league schedule')
+    if latent_setting(a) != latent_setting(b):
+        controls = [{k: v for k, v in fixed.items() if k != 'latent_fork'} for fixed in (a, b)]
+        if controls[0] != controls[1] or 'archive' in a or 'archive' in b:
+            raise ValueError('Vary only the Scratch latent fork')
+        if all('latent_fork' in f for f in (a, b)):
+            changes = {k for k, v in a['latent_fork'].items() if b['latent_fork'][k] != v}
+            if changes not in ({'tokens'}, {'fraction'}):
+                raise ValueError('Vary token count or split fraction with a fixed split seed')
+        verify_context = True
     if terminal_setting(a) != terminal_setting(b):
         controls = [{k: v for k, v in fixed.items() if k != 'terminal_mix'} for fixed in (a, b)]
         if None in (terminal_setting(a), terminal_setting(b)) or controls[0] != controls[1]:
@@ -419,6 +471,15 @@ def compare(base, fork, lane=None):
             if opponents[0] != opponents[1]:
                 raise ValueError('Frozen Corp checkpoints differ between arms')
             report['lanes'][learner]['opponents'] = opponents[0]
+        if key == 'latent_fork':
+            # A changed latent count can change BF16 reductions before PPO.
+            # With equal counts the split acts only after the first update.
+            first_pair = [rollouts(root, p, learner, verify_context=True)[0]
+                          for root, p in zip(roots, plans)]
+            if before and after and before['tokens'] == after['tokens'] and first_pair[0] != first_pair[1]:
+                raise ValueError('Initial rollout changed before splitting latent queries')
+            report['lanes'][learner]['initial_rollouts'] = first_pair
+            report['lanes'][learner]['same_initial_rollout'] = first_pair[0] == first_pair[1]
         if key == 'archive_lag':
             # The first entire block uses the same recent opponent, including
             # every rollout after its first optimizer update.
@@ -491,6 +552,10 @@ def compare(base, fork, lane=None):
 
 def display(report):
     def setting(value):
+        if isinstance(value, dict):
+            return f"{value['tokens']} tokens (split {value['fraction']:g})"
+        if value is None:
+            return 'default'
         return value if isinstance(value, str) else f'{value:g}'
 
     def change(row):
