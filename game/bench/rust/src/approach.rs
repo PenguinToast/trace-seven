@@ -104,6 +104,11 @@ fn interrupt_instruction(g: &mut Game, site: Site) -> Result<bool, &'static str>
                 && g.run.as_ref().is_some_and(|r| r.server == site.0)
                 && crate::reactions::resolving(g, "runStart")
         }
+        Phase::Trigger => {
+            g.side == Side::Runner
+                && g.run.as_ref().is_some_and(|r| r.ended)
+                && crate::reactions::resolving(g, "runEnd")
+        }
         // Corp operations carry their own rez instruction and no run.
         Phase::Effect => g.run.is_none(),
         Phase::ApproachIce | Phase::Agenda => true,
@@ -176,7 +181,15 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
         return sacrifice::offer(g, site);
     }
     match name {
-        "envelopment" => p.power = 4,
+        "envelopment" => {
+            // Derez retains the counters. Leave one row for the printed
+            // trash instruction after loading the additional four.
+            p.power = p
+                .power
+                .checked_add(4)
+                .filter(|&n| u32::from(n) < crate::encounter::SubMask::BITS)
+                .ok_or("Unsupported number of ice subroutines")?;
+        }
         "cloud_eater" => p.extra.cloud_eater_rez = Some(g.serial),
         "trebuchet" => {
             if crate::identity::editorial::bad_pub(g) {

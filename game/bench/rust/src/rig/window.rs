@@ -1,6 +1,7 @@
 //! Window of Opportunity tracks the actual derezzed card. Its server slot
 //! can move or be reused before the Runner leaves the run.
 use super::*;
+use crate::servers::roots::rez::{self, AfterRez};
 use crate::servers::{self, Site};
 
 #[derive(Clone, Copy, Debug)]
@@ -89,27 +90,26 @@ impl Choice {
                 hosts::after_derez(g, site, |_| Ok(()))
             }
             Self::Rez(site) => {
+                let run = g
+                    .run
+                    .as_ref()
+                    .filter(|r| r.ended && crate::reactions::current(g, "runEnd"))
+                    .ok_or("Missing Window run-end reaction")?;
                 g.phase = Phase::Trigger;
-                if a.answer.ok_or("Missing Window rez decision")? {
-                    let ice = g.servers.get(site).ok_or("Missing Window target")?;
-                    if ice.rezzed
-                        || g.run.as_ref().and_then(|r| r.window_target) != Some(ice.instance)
-                    {
-                        return Err("Changed Window target");
-                    }
-                    if !servers::ice_rez_condition(g, ice.id) {
-                        return Err("Unsupported restricted Window rez");
-                    }
-                    servers::check_ice_rez(g, ice.id)?;
-                    g.servers.get_mut(site).unwrap().rezzed = true;
-                    servers::after_ice_rez(g, site)?;
-                    if g.phase != Phase::Trigger || g.servers.rez_offer.is_some() {
-                        return Err("Unsupported nested run-end rez effect");
-                    }
-                }
                 g.side = Side::Runner;
-                crate::run::finish(g);
-                Ok(())
+                if !a.answer.ok_or("Missing Window rez decision")? {
+                    return crate::reactions::resume(g);
+                }
+                let ice = g.servers.get(site).ok_or("Missing Window target")?;
+                if ice.rezzed || run.window_target != Some(ice.instance) {
+                    return Err("Changed Window target");
+                }
+                // Like Send a Message, rez(..., Infinity) waives every cost,
+                // including liability, forfeiting and the harmonic derez.
+                // The resulting rez reactions still resolve before run end.
+                servers::supported_ice(ice.id)?;
+                g.servers.get_mut(site).unwrap().rezzed = true;
+                rez::single(g, site, AfterRez::RunEnd)
             }
         }
     }

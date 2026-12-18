@@ -5035,17 +5035,16 @@ mod tests {
         }
     }
 
-    #[test]
-    fn window_rez_follows_the_derezzed_copy_not_its_slot() {
+    fn window_target(name: &str, power: u8) -> Game {
         let mut g = game(&["window_of_opportunity"]);
         g.servers.sites[1].ice.push(crate::servers::Installed {
             instance: 7,
             faceup_agenda: false,
-            id: id("palisade").unwrap(),
+            id: id(name).unwrap(),
             rezzed: true,
             advancement: 0,
             credit: 0,
-            power: 0,
+            power,
             extra: Default::default(),
             serial: 1,
             seen: false,
@@ -5061,7 +5060,72 @@ mod tests {
         assert_eq!(g.phase, Phase::Initiation);
         let ice = &g.servers.sites[1].ice[0];
         assert!(ice.seen && !ice.rezzed);
-        let mut replacement = ice.clone();
+        g
+    }
+
+    #[test]
+    fn window_rez_waives_all_payments_including_liabilities_and_harmonics() {
+        for name in ["piranhas", "valentao", "bloop", "biawak"] {
+            let mut g = window_target(name, 0);
+            g.credits[0] = 0;
+            g.tags = 1;
+            g.scored[0].push(id("greenmail").unwrap());
+            crate::run::finish(&mut g);
+            let yes = action(&g, "choice");
+            assert_eq!(yes.answer, Some(true));
+            g.apply(yes).unwrap();
+            assert!(g.servers.sites[1].ice[0].rezzed);
+            assert_eq!((g.credits[0], g.tags, g.bad_pub), (0, 1, 0));
+            assert_eq!(g.scored[0], [id("greenmail").unwrap()]);
+            assert!(g.run.is_none());
+            assert_eq!((g.side, g.phase), (Side::Runner, Phase::Response));
+        }
+    }
+
+    #[test]
+    fn window_rez_waits_for_barry_then_adds_to_envelopments_remaining_power() {
+        let mut g = window_target("envelopment", 1);
+        g.identities[1] = id(offers::BARRY).unwrap();
+        let hardware = id("hermes").unwrap();
+        g.deal.runner.hand = vec![hardware];
+        crate::run::finish(&mut g);
+        g.apply(action(&g, "choice")).unwrap();
+        assert_eq!((g.side, g.phase), (Side::Runner, Phase::RigChoice));
+        assert!(g.run.as_ref().unwrap().ended);
+        assert_eq!(g.servers.sites[1].ice[0].power, 1);
+        for kind in ["select", "choice"] {
+            let mut b = g.clone();
+            b.apply(action(&b, kind)).unwrap();
+            assert_eq!(b.deal.runner.hand.contains(&hardware), kind == "choice");
+            assert_eq!(b.servers.sites[1].ice[0].power, 5);
+            assert!(b.run.is_none() && !crate::reactions::resolving(&b, "runEnd"));
+            assert_eq!((b.side, b.phase), (Side::Runner, Phase::Response));
+        }
+    }
+
+    #[test]
+    fn window_rez_keeps_the_run_open_through_a_corp_subtype_choice() {
+        let mut g = window_target("lycian_multi_munition", 0);
+        crate::run::finish(&mut g);
+        g.apply(action(&g, "choice")).unwrap();
+        assert_eq!((g.side, g.phase), (Side::Corp, Phase::IceRez));
+        assert_eq!(
+            crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            "run-end"
+        );
+        let mut choices = vec![];
+        g.actions(&mut choices);
+        g.apply(*choices.iter().find(|a| a.ice_type == Some(7)).unwrap())
+            .unwrap();
+        assert_eq!(g.servers.sites[1].ice[0].extra.lycian_types, 7);
+        assert!(g.run.is_none() && g.servers.rez_resume.is_none());
+        assert_eq!((g.side, g.phase), (Side::Runner, Phase::Response));
+    }
+
+    #[test]
+    fn window_rez_follows_the_derezzed_copy_not_its_slot() {
+        let mut g = window_target("palisade", 0);
+        let mut replacement = g.servers.sites[1].ice[0].clone();
         replacement.instance += 1;
         g.servers.sites[1].ice.insert(0, replacement);
         crate::run::finish(&mut g);

@@ -2171,3 +2171,23 @@ with both Reality Plus rewards. An Open deal at `e242-lab/13` crossed both
 rez orders with two installation targets and declining. All 14 prefixes
 matched through 984 menus and tensors and 998 state and listener checks.
 The prefixes share openings and test timing only.
+
+### E246 · Rezzing ice again with Window of Opportunity
+
+Envelopment adds four power counters to its remaining counters on every
+rez. Window of Opportunity's optional rez at run end waives all costs,
+including the extra liability payment. Its shared rez window finishes
+both players' reactions before returning to the remaining run-end effects.
+
+From `game/`, run `cargo test --offline --locked --manifest-path bench/rust/Cargo.toml --features listener-audit window_rez_`.
+The original Links A current round 12 deal 321 first disagreed at step
+430. Its 1,108 steps now match. Links B access round 7 deal 123 stopped
+at step 605. Replaying all 362 provisional choices and then using the
+deterministic continuation above matched all 744 steps. Both accepted
+replacement games still matched in full.
+
+Four additional Open prefixes at `e246-window/49` and `e246-window/40`
+checked Barry installing or declining before Envelopment loads counters
+or the Corp chooses Lycian subtypes. Across the four games and four
+prefixes, 3,169 menus and tensors and 3,177 state and listener checks
+matched TypeScript. Only the provisional game used generated follow-ups.

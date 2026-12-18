@@ -12,6 +12,7 @@ pub(crate) enum AfterRez {
     Ob(crate::identity::ob::Offer),
     Agenda,
     Install,
+    RunEnd,
 }
 
 impl AfterRez {
@@ -25,6 +26,7 @@ impl AfterRez {
                 Self::Effect(effect) => return Window::effect_rez(g, effect),
                 Self::Ob(offer) => return Window::ob_rez(g, offer),
                 Self::Agenda | Self::Install => crate::corp::finish_agenda,
+                Self::RunEnd => reactions::resume,
             },
         )
     }
