@@ -4284,3 +4284,68 @@ checked 2,959 reaction windows, 3,297 matches and 3,293 firings across
 186 distinct registrations. Neither this sample nor the archived
 replays prove coverage of every card combination. Keep the independent
 referee on all updates.
+
+### E139 · Replicate access links and isolate forced prompts
+
+Use a new 12 by 12 development grid `access-b139-dev`, 144 openings,
+eight CPU workers and 144 parallel slots. Freeze the E137 parent
+and Past opponent again. Retain the exact full, compact 6-pass,
+compact 8-pass comparisons and 0.6 sampling temperature. All inputs
+come from an independent snapshot of the evaluation code. Rebuild
+the 1,008 controls once for the new openings and check their outcomes
+within every comparison. Use separate candidate panels.
+
+Include a fourth challenger with compact 6 and every timing prompt
+processed. Compare against full to estimate the input change alone
+and against compact 6-pass to isolate processing a forced Continue.
+The deal generator, rules, manual windows, action sampling and
+checkpoint stay fixed. This additional comparison was specified
+after the 48-opening pilot. No confirmation games. Check both seats
+on ordinary transfer and Hard separately. Do not use a small gain in
+one seat at the expense of transfer in the other to select a profile.
+
+### E140 · Route card messages by matrix multiplication
+
+The E127 source bounds leave the scatter operations intact. Test
+whether a batched matrix multiply can replace them. Within each
+observation, compare the one-based host and server pointers with
+all destination slots. Make one incidence matrix over the union of
+the validated source ranges. Sum both link indicators in message
+precision before multiplying. A card linked twice to one destination
+must send two copies. Null links and padding send zero. This matrix
+costs extra temporary memory proportional to the product of board
+width and the number of source slots. The logged link element counts
+refer to the comparable scatter workload, not matrix FLOPs.
+
+Use the E133 source snapshot with only `index_bench.py` replaced.
+Keep the original minibatches, two passes, AdamW state and rollout
+per arm. Every trial uses the original dense implementation for the
+post-update FP32 probe. Report parameter, optimizer and probe hashes
+independently, their largest absolute differences and all training
+metrics. Cold and warm repeats within each arm must agree. A change
+between arms is reported as inexact and fails `--require-exact`.
+The alternative is limited to this benchmark.
+
+```sh
+python -B bench/neural/index_bench.py .neural/native-c2/scratch --iteration 0 --device cpu --audit-workers 2 --exe EXE --games 8 --epochs 2 --repeat 1 --arms links-padding incidence-padding
+```
+
+Repeat for iteration 1. The two local eight-game smoke runs used
+the E138 Windows simulator. Times are seconds including staging
+for one warm CPU repeat under contention. These are correctness
+diagnostics. The small samples cannot estimate GPU performance.
+
+| Iteration | Choices | Dense | Bounded scatter + padding | Matrix + padding | Exact match to dense |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 0 | 2,874 | 14.90 | 15.24 | 15.06 | Both |
+| 1 | 2,927 | 16.12 | 17.14 | 17.04 | Scatter only |
+
+On iteration 1, matrix reduction changed parameters by at most
+1.19e-7, AdamW state by 9.31e-10 and probe outputs by 3.87e-7.
+All three digests changed despite matching reported metrics. The
+two-game preflight of each frozen worker input passed exact checks,
+so those smaller probes would have missed the drift. Retain the
+ordinary reduction. The two-GPU benchmark is staged locally under
+`cloud-incidence-e140` for both 432-game iterations with two warm
+repeats and 12 verifier workers per device. Record speed, peak memory
+and numerical drift before considering any separate learning trial.

@@ -142,6 +142,89 @@ class PassSixTest(unittest.TestCase):
             index_bench.benchmark(opts)
 
 
+class IncidenceTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        torch.set_num_threads(1)
+
+    def test_both_channels_collisions_missing_links_and_gradients(self):
+        net, _ = learner()
+        board = torch.zeros((2, 6, 32), dtype=torch.int32)
+        board[0, 1:4, 20] = torch.tensor([6, 6, 1])
+        board[0, 2:5, 21] = torch.tensor([6, 2, 1])
+        pieces = torch.randn(2, 6, 16, requires_grad=True)
+        upstream = torch.randn_like(pieces)
+        inputs = [pieces, *net.send.parameters(), *net.receive.parameters(), *net.local_norm.parameters()]
+        for bounds in [((1, 4), (2, 5)), ((0, 1), (0, 1))]:
+            dense = net._members(pieces, board)
+            actual = index_bench.incidence_members(net, pieces, board, link_bounds=bounds)
+            torch.testing.assert_close(actual, dense)
+            torch.testing.assert_close(torch.autograd.grad(actual, inputs, upstream),
+                                       torch.autograd.grad(dense, inputs, upstream))
+            board.zero_()
+        for kwargs in [dict(offsets=torch.tensor([0, 6])), dict(prefix=1), dict(link_bounds=None),
+                       dict(link_bounds=((0, 7), (0, 1)))]:
+            with self.assertRaisesRegex(ValueError, 'bounded dense'):
+                index_bench.incidence_members(net, pieces, board, **({'link_bounds': bounds} | kwargs))
+
+    def test_timed_and_profiled_replays_leave_original_dense_probe_and_schedule(self):
+        self.assertNotIn(index_bench.INCIDENCE, index_bench.arguments(['run']).arms)
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            index_bench.arguments(['run', '--arms', 'incidence-padding', 'pass-six'])
+        opts = index_bench.arguments(['run', '--arms', 'links-padding', 'incidence-padding',
+                                      '--repeat', '1', '--profile-batches', '1', '--require-exact'])
+        net, opt = learner()
+        args = SimpleNamespace(length=2, batch=4, entropy=.003, kl_penalty=.2, belief_mode='none',
+                               device='cpu', seed=17, epochs=2, profile=True)
+        data = (net, opt, [seat(0), seat(1)], args)
+        records, calls = [], []
+        original = index_bench.incidence_members
+
+        def observe(model, *a, **kw):
+            self.assertIsNot(model, net)
+            calls.append((model._index_mode, torch.is_grad_enabled()))
+            return original(model, *a, **kw)
+
+        @contextmanager
+        def trace(*_):
+            yield [dict(cpu={})]
+
+        with patch.object(index_bench, 'capture', return_value=data), patch.object(index_bench, 'profile_steps', trace), \
+                patch.object(index_bench, 'emit', side_effect=lambda **kw: records.append(kw)), \
+                patch.object(index_bench, 'incidence_members', observe):
+            index_bench.benchmark(opts)
+            self.assertEqual(calls, ([('padding', True)] * 6 + [('padding', False)]) * 2 + [('padding', True)] * 6)
+            self.assertNotIn('_members', vars(net))
+            warm = [r for r in records if r.get('cold') is False]
+            self.assertEqual(len(warm), 3)
+            for field in ('state_sha256', 'parameter_sha256', 'optimizer_sha256', 'probe_sha256'):
+                self.assertEqual(len({r[field] for r in warm}), 1)
+            # Target 5 exceeds the four pieces in the repeated tail row.
+            data[2][0].rows[-1][52 + 20] = 5
+            layout = index_bench.configure_arm(net, 'incidence-padding')
+            with self.assertRaisesRegex(ValueError, 'outside its observation'), \
+                    index_bench.routing(net, 'incidence-padding'):
+                index_bench.trial(*data, 'skip', **layout)
+            self.assertNotIn('_members', vars(net))
+
+    def test_probe_or_optimizer_drift_cannot_pass_exact_gate(self):
+        opts = index_bench.arguments(['run', '--arms', 'links-padding', 'incidence-padding',
+                                      '--repeat', '0', '--require-exact'])
+        net, opt = learner()
+        for field in range(3):
+            def trial(*args, **kwargs):
+                vectors = [torch.zeros(1) for _ in range(3)]
+                if '_members' in vars(net):
+                    vectors[field][0] = 1
+                return dict(state_sha256='same', metrics=[]), vectors
+
+            with patch.object(index_bench, 'capture', return_value=(net, opt, [], None)), \
+                    patch.object(index_bench, 'emit') as emit, patch.object(index_bench, 'trial', trial), \
+                    self.assertRaisesRegex(RuntimeError, 'fixed probe'):
+                index_bench.benchmark(opts)
+            self.assertFalse(emit.call_args.kwargs['exact']['incidence-padding'])
+
+
 class UpdateRangeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

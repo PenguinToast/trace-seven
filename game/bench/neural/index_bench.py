@@ -8,6 +8,9 @@ the effect of moving the packing boundary from the readout to the inputs.
 Use --arms padding board board-padding to compare per-block board projection
 sharing. Use --arms padding links links-padding --require-exact to bound the
 message sources while keeping dense projections and original destination order.
+Use --arms links-padding incidence-padding to replace the bounded scatters by
+one incidence matrix product. This can change rounding, especially in BF16.
+Only the dense FP32 probe and the timed updates' results determine exactness.
 Speedup includes staging. Warm reports also split staging and updates.
 Use --arms pass-six --epochs 2 for a scheduling comparison on the same blocks.
 Use --arms padding pass-six pass-six-padding to require catalogue padding to
@@ -26,6 +29,7 @@ import os
 from pathlib import Path
 from statistics import median
 import sys
+from types import MethodType
 from unittest.mock import patch
 
 import numpy as np
@@ -43,8 +47,9 @@ SHARED = {'shared': 'dense', 'shared-embedding': 'embedding', 'shared-padding': 
 BOARD = {'board': 'dense', 'board-padding': 'padding'}
 PACK = {'readout': 'dense', 'moves': 'dense', 'readout-padding': 'padding', 'moves-padding': 'padding'}
 LINKS = {'links': 'dense', 'links-padding': 'padding'}
+INCIDENCE = 'incidence-padding'
 ORDER = {PASS_SIX: 'dense', 'pass-six-padding': 'padding'}
-INDEX_BY_ARM = {**SHARED, **BOARD, **PACK, **LINKS, **ORDER}
+INDEX_BY_ARM = {**SHARED, **BOARD, **PACK, **LINKS, **ORDER, INCIDENCE: 'padding'}
 
 
 def configure_arm(net, arm):
@@ -52,9 +57,37 @@ def configure_arm(net, arm):
     net.configure_indexing(INDEX_BY_ARM.get(arm, arm))
     net.configure_move_packing(arm in ('moves', 'moves-padding'))
     layout = dict(share_registration=arm in SHARED, share_board=arm in BOARD, pack_readout=arm in PACK)
-    if arm in LINKS:
+    if arm in LINKS or arm == INCIDENCE:
         layout['bound_links'] = True
     return layout
+
+
+def incidence_members(net, pieces, board, offsets=None, prefix=0, link_bounds=None):
+    """Only for Resident's validated, one-based, dense per-observation links."""
+    if not torch.is_grad_enabled() and link_bounds is None:
+        # pack_bench.trial probes the trained copy outside timing in dense FP32.
+        return type(net)._members(net, pieces, board, offsets, prefix)
+    width = board.size(1)
+    if (not net.training or not torch.is_grad_enabled() or offsets is not None or prefix
+            or link_bounds is None or len(link_bounds) != 2
+            or any(not 0 <= lo < hi <= width for lo, hi in link_bounds)):
+        raise ValueError('Incidence requires bounded dense PPO links')
+    # Resident.link_ranges rejects out-of-observation destinations before upload.
+    # Bound both channels by their union. Target zero can never receive a message.
+    lo, hi = min(b[0] for b in link_bounds), max(b[1] for b in link_bounds)
+    messages = net.send(pieces)
+    targets = torch.arange(1, width + 1, device=board.device, dtype=board.dtype)[None, :, None]
+    incidence = (targets == board[:, None, lo:hi, 20]).to(messages.dtype)
+    # Add after conversion: two links from one piece to the same target count twice.
+    incidence.add_(targets == board[:, None, lo:hi, 21])
+    inbox = torch.bmm(incidence, messages[:, lo:hi])
+    return net.local_norm(pieces + net.receive(inbox))
+
+
+def routing(net, arm):
+    # deepcopy in trial/replay rebinds the method to each independent model.
+    return (patch.object(net, '_members', MethodType(incidence_members, net))
+            if arm == INCIDENCE else nullcontext())
 
 
 def arm_data(data, arm):
@@ -170,16 +203,25 @@ def benchmark(opts):
         arms = ['dense', *opts.arms]
         expected, times = {}, {}
         paired = 'pass-six-padding' in arms
+        incidence = INCIDENCE in arms
+        digests = {}
         controls = {}
         for i in range(opts.repeat + 1):
             for arm in (arms if i % 2 == 0 else reversed(arms)):
                 layout = configure_arm(net, arm)
                 # All arms skip unused beliefs and run the same dense FP32 probe.
-                report, vectors = trial(*arm_data(data, arm), 'skip', **layout)
+                with routing(net, arm):
+                    report, vectors = trial(*arm_data(data, arm), 'skip', **layout)
                 report['arm'] = arm
                 key = report['state_sha256'], report['metrics']
                 if key != expected.setdefault(arm, key):
                     raise RuntimeError(f'Inconsistent repeated trial for {arm}')
+                if incidence:
+                    hashes = {k + '_sha256': hashlib.sha256(v.contiguous().numpy()).hexdigest()
+                              for k, v in zip(('parameter', 'optimizer', 'probe'), vectors, strict=True)}
+                    if hashes != digests.setdefault(arm, hashes):
+                        raise RuntimeError(f'Inconsistent repeated state or probe for {arm}')
+                    report.update(hashes)
                 if not i and arm == 'dense':
                     reference = vectors
                 delta = {k: float((a - b).abs().max()) for k, a, b in
@@ -194,11 +236,12 @@ def benchmark(opts):
                     if key != first or not all(torch.equal(a, b) for a, b in zip(prior, vectors, strict=True)):
                         raise RuntimeError(f'Catalogue padding changed state, metrics or probe within {group}')
                     report['verified_order'] = group
-                emit(cold=i == 0, exact=key == expected['dense'], max_abs_delta=delta, **report)
+                emit(cold=i == 0, exact=key == expected['dense'] and digests.get(arm) == digests.get('dense'),
+                     max_abs_delta=delta, **report)
                 if i:
                     times.setdefault(arm, []).append(report)
         elapsed = {k: median(r['seconds'] for r in v) for k, v in times.items()}
-        exact = {k: v == expected['dense'] for k, v in expected.items()}
+        exact = {k: v == expected['dense'] and digests.get(k) == digests.get('dense') for k, v in expected.items()}
         split = {}
         if (BOARD.keys() | PACK.keys() | LINKS.keys() | ORDER.keys()) & times.keys():
             split['warm_prep_s'] = {k: median(r['prep_s'] for r in v) for k, v in times.items()}
@@ -211,10 +254,11 @@ def benchmark(opts):
         if opts.profile_batches:
             for arm in arms:
                 layout = configure_arm(net, arm)
-                emit(arm=arm, profiled=opts.profile_batches,
-                     **profile(arm_data(data, arm), opts.profile_batches, expected[arm], **layout))
+                with routing(net, arm):
+                    emit(arm=arm, profiled=opts.profile_batches,
+                         **profile(arm_data(data, arm), opts.profile_batches, expected[arm], **layout))
         if opts.require_exact and not all(exact.values()):
-            raise RuntimeError('Indexing changed model, optimizer or training metrics')
+            raise RuntimeError('Indexing changed model, optimizer, training metrics or fixed probe')
     finally:
         net.configure_indexing('dense')
         net.configure_move_packing(False)
@@ -231,7 +275,7 @@ def arguments(argv=None):
     parser.add_argument('--audit-workers', type=positive)
     parser.add_argument('--epochs', type=positive)
     parser.add_argument('--repeat', type=int, help='Warm repeats after one cold pass (default 2)')
-    parser.add_argument('--arms', nargs='+', choices=(*INDEX_MODES[1:], *SHARED, *BOARD, *PACK, *LINKS, *ORDER),
+    parser.add_argument('--arms', nargs='+', choices=(*INDEX_MODES[1:], *SHARED, *BOARD, *PACK, *LINKS, *ORDER, INCIDENCE),
                         help='Alternatives to compare against the automatic dense baseline')
     parser.add_argument('--board-library', type=Path,
                         help='Use this trusted local Rust board packer for the board arms only')
@@ -247,6 +291,8 @@ def arguments(argv=None):
         opts.repeat = 2
     if opts.arms is None:
         opts.arms = INDEX_MODES[1:]
+    if INCIDENCE in opts.arms and set(opts.arms) != {'links-padding', INCIDENCE}:
+        parser.error('Compare incidence-padding with links-padding on the original schedule only')
     if 'pass-six-padding' in opts.arms and not {'padding', PASS_SIX}.issubset(opts.arms):
         parser.error('Include both padding and pass-six for the two scheduling controls')
     if ORDER.keys() & set(opts.arms) and opts.require_exact:
