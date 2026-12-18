@@ -782,3 +782,29 @@ and project reservation. Keep private storage credentials on the
 operator. The comparison readers in [architecture.md](architecture.md#paired-tests-on-the-projected-observations)
 operate on the operator's downloaded archives without loading model
 objects or executing code from the remote worker.
+
+### Older archives with a repeated Bun executable
+
+The operator adds Bun as the first tar member. When importing an
+existing manifest, the builder now removes `bun` from all additional
+inputs before emitting the archive. The explicit Linux executable
+is the only source. Keep strict path, order and duplicate checks
+in the incremental reader.
+
+For Pointers E164, Pooled E177 and Prefill E186 the already locked
+archives contain a second copy of the same regular executable at
+the end. Each member was checked against the pinned manifest, and
+the two Bun copies have identical headers and SHA-256. Preserve
+these plans. Use full staging without `--input-delta` or
+`--input-base` for them and avoid using them as incremental bases.
+This exception applies only to the verified historic bytes. Refuse
+a changed member or an unexpected extra path.
+
+The first Pointers handoff stopped in the local delta builder before
+launching either worker process. Recheck the prior terminal archives,
+the matching project repair ticket, original lease, plan and cost
+guard. Resume that exact plan with `--reuse-lease` and full staging.
+Wait for the clean idle handoff before starting the next queue. Input
+staging is independent of verified checkpoint deltas. Keep incremental
+checkpoint backups enabled. After a recovery, use the controller log
+containing the actual terminal receipts for offline analysis.

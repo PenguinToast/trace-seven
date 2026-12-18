@@ -51,6 +51,9 @@ def build(root, jobs, extra, bun):
         if job['args'][0] not in job['inputs']:
             raise ValueError('Missing training script')
         names.update(job['inputs'])
+    # A reused manifest can already list the runtime. Emit it exactly once,
+    # first, from the explicit binary so a delta can use either archive.
+    names.discard('bun')
     manifest = {}
     target = root / 'inputs.tar.gz'
     if (root / 'jobs.json').exists():

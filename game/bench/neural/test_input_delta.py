@@ -42,6 +42,18 @@ class InputDeltaTest(unittest.TestCase):
         Path('bun').write_bytes(b'\x7fELF' + random.Random(31).randbytes(65536))
         self.wire, self.out = Path('pack.delta'), Path('rebuilt.tar.gz')
 
+    def test_inherited_runtime_is_emitted_once_in_base_and_target(self):
+        base = build('base', {'bun': b'ignored overlay'})
+        target = build('target', {'bun': b'ignored overlay', '.neural/long-f/a.pt': b'checkpoint'})
+        for path in (base, target):
+            manifest = json.loads((path.parent / 'files.json').read_bytes())
+            with tarfile.open(path) as archive:
+                self.assertEqual(archive.getnames(), ['bun', *sorted(set(manifest) - {'bun'})])
+                self.assertEqual(archive.extractfile('bun').read(), Path('bun').read_bytes())
+        info = delta.prepare(target, [base], self.wire)
+        self.assertEqual(delta.apply(self.wire, [base], self.out), info)
+        self.assertEqual(self.out.read_bytes(), target.read_bytes())
+
     def test_real_queue_bytes_across_renames_repeats_and_two_bases(self):
         first = random.Random(1).randbytes(8193)
         second = random.Random(2).randbytes(16385)
