@@ -134,13 +134,32 @@ pub(crate) fn after_derez(
     site: Site,
     finish: fn(&mut Game) -> Result<(), &'static str>,
 ) -> Result<(), &'static str> {
-    use crate::reactions::{self, Source, Window};
+    let window = crate::reactions::Window::nested(g, "derez", super::Phase::Trigger, finish);
+    derez_listeners(g, site, window)
+}
+
+pub(crate) fn after_derez_on(
+    g: &mut Game,
+    site: Site,
+    next: Site,
+    finish: fn(&mut Game, Site) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    let window =
+        crate::reactions::Window::nested_on(g, "derez", super::Phase::Trigger, next, finish)?;
+    derez_listeners(g, site, window)
+}
+
+fn derez_listeners(
+    g: &mut Game,
+    site: Site,
+    mut window: crate::reactions::Window,
+) -> Result<(), &'static str> {
+    use crate::reactions::{self, Source};
     if site.1
         && let Some(run) = &mut g.run
     {
         run.derezzed_ice = true;
     }
-    let mut window = Window::nested(g, "derez", super::Phase::Trigger, finish);
     for (i, p) in g.rig.active(g.serial) {
         if p.host == Some(site) && card(p.id).id == "saci" {
             window.push(Source::rig(g, i)?, "derez", |g, _| {
@@ -149,23 +168,7 @@ pub(crate) fn after_derez(
             });
         }
     }
-    if window.is_empty() {
-        finish(g)
-    } else {
-        window.start(g)
-    }
-}
-
-/// Synchronous rez-cost callers cannot yet suspend between the cost and
-/// its benefit. Fail only for an actual unhandled manual order.
-pub(crate) fn saci(g: &mut Game, site: Site) -> Result<(), &'static str> {
-    if g.servers.get(site).is_some_and(|ice| !ice.rezzed) {
-        after_derez(g, site, |_| Ok(()))?;
-        if crate::reactions::ordering(g) && crate::reactions::current(g, "derez") {
-            return Err("Unsupported simultaneous derez listeners during a Corp payment");
-        }
-    }
-    Ok(())
+    window.start(g)
 }
 
 pub(crate) fn purge(g: &mut Game) -> Result<(), &'static str> {

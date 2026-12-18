@@ -1765,9 +1765,9 @@ All 974 scenarios matched across 70,682 decisions. Each of the 369
 registered listeners matched and fired at least once. The suite includes
 deliberately truncated games, so this establishes coverage only through
 the decisions checked. Keep the TypeScript referee for complete games.
-In particular, derezzing ice hosting multiple copies of Saci during
-Bloop, Hákarl 1.0 or Lightning Laboratory still stops for recovery when
-the Runner must choose their order.
+At E112, derezzing ice hosting multiple copies of Saci during Bloop,
+Hákarl 1.0 or Lightning Laboratory required recovery when the Runner
+had to choose their order. E115 covers those interruptions.
 
 ### E113 · Persistent reactions during access
 
@@ -1782,3 +1782,20 @@ verification flags as the suite above. Hosting a rezzed upgrade with
 Cupellation followed by an agenda steal leaves the Runner untagged.
 The existing trash and installed cases still give two tags. The full
 suite now matches all 975 scenarios and 70,722 decisions.
+
+### E115 · Ordered reactions during derez
+
+Pause the paying effect until the Runner finishes ordering the hosted
+Saci payouts. Remember the installation and where the interrupted
+instruction will continue. A pending Bloop stays hidden until payment
+finishes. A derez can invalidate a pending rez listener. Return to
+the original reaction group or the remaining Laboratory target.
+
+`derez_probe.ts` exercises both orders for each of four interrupted
+instructions. These eight cases cover 678 decisions. The audit suite
+matched all 983 scenarios, 71,400 decisions, 72,383 states and 2,533
+reaction windows. All 369 registrations matched and fired. The Linux
+release also matched all 13,824 accepted Clock A games across 10,599,952
+steps and 5,933,422 policy observations. Its SHA-256 is
+`b9fd7345726abdef30007ab485bf5f6d8b91d3fe304e0ea41f95f895e132e40b`.
+These replays leave the original experiment binaries and results intact.

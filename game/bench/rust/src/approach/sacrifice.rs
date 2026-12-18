@@ -151,6 +151,21 @@ pub(crate) fn options(g: &Game, source: Site, out: &mut Vec<Action>) {
 }
 
 pub(super) fn answer_rez(g: &mut Game, site: Site, a: Action) -> Result<(), &'static str> {
+    if card(g.servers.get(site).unwrap().id).id == "hakarl_1_0"
+        && let Some(target) = a.site
+    {
+        if crate::reactions::ob_rez(g).is_some() {
+            g.servers.rez_offer = None;
+            crate::reactions::restore_interrupt(g, "rez")?;
+        } else {
+            restore_ice_prompt(g)?;
+        }
+        let p = g.servers.get_mut(target).ok_or("Missing derez target")?;
+        p.derez();
+        p.seen = true;
+        g.servers.bioroid_lock = Some(g.serial);
+        return crate::rig::hosts::after_derez(g, target, crate::reactions::returned);
+    }
     if g.run.is_none()
         && card(g.servers.get(site).unwrap().id).id == "stavka"
         && let Some(target) = a.site
@@ -196,14 +211,6 @@ pub(crate) fn choose(g: &mut Game, source: Site, a: Action) -> Result<(), &'stat
     let after = match card(p.id).id.as_str() {
         "stavka" => AfterTrash::Stavka(p.instance),
         "anvil" => AfterTrash::Anvil(p.instance),
-        "hakarl_1_0" => {
-            let target = g.servers.get_mut(site).ok_or("Missing derez target")?;
-            target.derez();
-            target.seen = true;
-            g.servers.bioroid_lock = Some(g.serial);
-            crate::rig::hosts::saci(g, site)?;
-            return Ok(());
-        }
         _ => return Err("Invalid ice cost source"),
     };
     trash(g, site, after)

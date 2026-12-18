@@ -660,6 +660,33 @@ mod tests {
     }
 
     #[test]
+    fn ob_bloop_suspends_excavator_until_both_hosted_saci_have_paid() {
+        let mut g = test_game(Side::Corp, &["echo"], 3, 5);
+        g.identities[0] = id(ID).unwrap();
+        let host = ("rd", true, 0);
+        choose(&mut g, |a| a.server == Some("rd"));
+        for _ in 0..2 {
+            crate::rig::place(&mut g, id("saci").unwrap(), 0, Some(host)).unwrap();
+        }
+        g.servers.get_mut(host).unwrap().rezzed = true;
+        let before = g.credits;
+        start_excavation(&mut g, "refuge_campaign");
+        install(&mut g, "bloop");
+        choose(&mut g, |a| a.answer == Some(true));
+        choose(&mut g, |a| a.site == Some(host));
+        let incoming = ("hq", true, 0);
+        assert_eq!(g.credits, before);
+        assert!(!g.servers.get(host).unwrap().rezzed);
+        assert!(!g.servers.get(incoming).unwrap().rezzed);
+        assert!(g.identity.ob_rez.is_some());
+        choose(&mut g, |a| a.rig == Some(1) && a.trigger == Some("derez"));
+        assert!(g.servers.get(incoming).unwrap().rezzed);
+        assert!(g.identity.ob_rez.is_none());
+        assert_eq!((g.phase, g.side), (Phase::Response, Side::Corp));
+        assert_eq!(g.credits, [before[0] + 3, before[1] + 6]);
+    }
+
+    #[test]
     fn ob_unaffordable_cost_reveals_and_plutus_waits_for_all_three_cards() {
         for (trigger, target, site) in [
             ("wall_to_wall", "plutus", ("remote3", false, 0)),

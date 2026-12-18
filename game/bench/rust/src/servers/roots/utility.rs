@@ -333,8 +333,10 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Choice, a: Action) -> Result<()
     match q {
         Choice::ObCost => return pay_ob(g, site, a.answer == Some(true)),
         Choice::ObBloop => {
-            crate::approach::harmonic::pay_bloop(g, a.site.unwrap())?;
-            return paid_ice(g, site, true);
+            let target = a.site.ok_or("Missing Ob harmonic payment")?;
+            return crate::approach::harmonic::pay_bloop(g, site, target, |g, site| {
+                paid_ice(g, site, true)
+            });
         }
         Choice::ObLiability => {
             return paid_ice(g, site, a.first_option.unwrap());

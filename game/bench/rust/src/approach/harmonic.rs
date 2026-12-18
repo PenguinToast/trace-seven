@@ -61,11 +61,21 @@ pub(crate) fn options(g: &Game, name: &str, out: &mut Vec<Action>) -> bool {
     true
 }
 
-pub(crate) fn pay_bloop(g: &mut Game, target: Site) -> Result<(), &'static str> {
-    let p = g.servers.get_mut(target).unwrap();
+pub(crate) fn pay_bloop(
+    g: &mut Game,
+    site: Site,
+    target: Site,
+    reveal: fn(&mut Game, Site) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    let p = g
+        .servers
+        .get_mut(target)
+        .ok_or("Missing harmonic payment")?;
     p.derez();
     p.seen = true;
-    crate::rig::hosts::saci(g, target)
+    // The Corp already funded the rez. Only reveal Bloop once every
+    // listener on the paid harmonic has finished, including manual order.
+    crate::rig::hosts::after_derez_on(g, target, site, reveal)
 }
 
 pub(super) fn resolve(g: &mut Game, site: Site, a: Action) -> Result<(), &'static str> {

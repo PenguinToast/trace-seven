@@ -140,13 +140,23 @@ fn open_ice_prompt(g: &mut Game, site: Site, direct_agenda: bool) -> Result<(), 
 }
 
 pub(crate) fn finish_ice_prompt(g: &mut Game) -> Result<(), &'static str> {
+    let interrupted = g.servers.rez_resume.is_some();
+    restore_ice_prompt(g)?;
+    if interrupted {
+        crate::reactions::returned(g)?;
+    }
+    Ok(())
+}
+
+// An answered prompt can emit another occurrence. Restore its priority
+// first so the child can keep that parent suspended until it completes.
+fn restore_ice_prompt(g: &mut Game) -> Result<(), &'static str> {
     g.servers.rez_offer = None;
     if let Some(phase) = g.servers.rez_resume.take() {
         if crate::reactions::interrupt_parent(g, "rez") != Some(phase) {
             return Err("Unknown interrupted rez parent");
         }
         crate::reactions::restore_interrupt(g, "rez")?;
-        return crate::reactions::returned(g);
     } else {
         g.phase = Phase::ApproachIce;
         g.side = Side::Corp;
@@ -748,7 +758,14 @@ pub(crate) fn fund_rez(
 
 pub(crate) fn finish_rez(g: &mut Game, site: Site, extra: RezCost) -> Result<(), &'static str> {
     if let RezCost::Derez(target) = extra {
-        harmonic::pay_bloop(g, target)?;
+        return harmonic::pay_bloop(g, site, target, |g, site| {
+            paid_rez(
+                g,
+                site,
+                true,
+                crate::servers::roots::rez::AfterRez::Priority,
+            )
+        });
     }
     paid_rez(
         g,
@@ -1197,6 +1214,55 @@ mod tests {
         assert!(!g.servers.sites[2].ice[0].rezzed);
         assert_eq!(g.servers.sites[2].ice[0].power, 1);
         assert_eq!(g.credits[0], 7 - rez.credit_cost.unwrap());
+    }
+
+    #[test]
+    fn mahkota_funds_bloop_once_and_only_reveals_it_after_the_derez_payouts() {
+        let mut g = with_mahkota("bloop");
+        let site = ("rd", true, 1);
+        let host = ("archives", true, 0);
+        let mut echo = installed("echo");
+        echo.instance = 2;
+        *g.servers.get_mut(host).unwrap() = echo;
+        // The third Saci observes the incoming rez, never the payment.
+        for target in [host, host, site] {
+            crate::rig::place(&mut g, id("saci").unwrap(), 0, Some(target)).unwrap();
+        }
+        g.servers.get_mut(host).unwrap().rezzed = true;
+        let rez = menu(&g)
+            .into_iter()
+            .find(|a| a.kind == "rez" && a.site == Some(site))
+            .unwrap();
+        let before = g.credits;
+        g.apply(rez).unwrap();
+        g.apply(menu(&g)[0]).unwrap();
+        let split = menu(&g)
+            .into_iter()
+            .find(|a| a.contribution == Some(1))
+            .unwrap();
+        g.apply(split).unwrap();
+        let paid = before[0] + 1 - rez.credit_cost.unwrap();
+        assert_eq!(g.credits, [paid, before[1]]);
+        assert_eq!(g.servers.sites[1].root[0].credit, 1);
+        assert!(!g.servers.get(host).unwrap().rezzed);
+        assert!(!g.servers.get(site).unwrap().rezzed);
+        let order = menu(&g);
+        assert_eq!(order.len(), 2);
+        for (slot, choice) in order.into_iter().enumerate() {
+            assert_eq!(
+                (choice.rig, choice.trigger),
+                (Some(slot + 1), Some("derez"))
+            );
+            let mut branch = g.clone();
+            branch.apply(choice).unwrap();
+            assert_eq!(branch.credits, [paid, before[1] + 9]);
+            assert_eq!(branch.servers.sites[1].root[0].credit, 1);
+            assert!(branch.servers.get(site).unwrap().rezzed);
+            assert_eq!(
+                (branch.phase, branch.side),
+                (Phase::ApproachIce, Side::Corp)
+            );
+        }
     }
 
     #[test]

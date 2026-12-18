@@ -494,6 +494,12 @@ pub(crate) struct Score {
 }
 
 #[derive(Clone, Copy, Debug)]
+enum NestedFinish {
+    Plain(Finish),
+    Installed(Source, fn(&mut Game, Site) -> Result),
+}
+
+#[derive(Clone, Copy, Debug)]
 enum Continuation {
     Score {
         award: Score,
@@ -509,7 +515,7 @@ enum Continuation {
     Restore {
         parent: Phase,
         side: Side,
-        finish: Finish,
+        finish: NestedFinish,
     },
     Steal {
         recovered: bool,
@@ -595,13 +601,39 @@ impl Window {
     /// Restore the caller once, after the last owner has finished, even
     /// when the last prompt was answered by the other player.
     pub(crate) fn nested(g: &Game, event: &'static str, phase: Phase, finish: Finish) -> Self {
+        Self::restoring(g, event, phase, NestedFinish::Plain(finish))
+    }
+
+    /// The caller must continue on the same physical card after a child
+    /// occurrence. The continuation's target can still be facedown and is
+    /// never included in the order menu or the child's public subject.
+    pub(crate) fn nested_on(
+        g: &Game,
+        event: &'static str,
+        phase: Phase,
+        target: Site,
+        finish: fn(&mut Game, Site) -> Result,
+    ) -> Result<Self> {
+        let target = Source::entering(g, target)?;
+        Ok(Self::restoring(
+            g,
+            event,
+            phase,
+            NestedFinish::Installed(target, finish),
+        ))
+    }
+
+    fn restoring(g: &Game, event: &'static str, phase: Phase, finish: NestedFinish) -> Self {
         Self {
+            event,
+            phase,
             after: Continuation::Restore {
                 parent: g.phase,
                 side: g.side,
                 finish,
             },
-            ..Self::new(event, phase, finish)
+            interrupted: None,
+            pending: Vec::new(),
         }
     }
 
@@ -1341,7 +1373,16 @@ fn dispatch(g: &mut Game, mut frame: Frame) -> Result {
         } => {
             g.phase = parent;
             g.side = side;
-            finish(g)
+            match finish {
+                NestedFinish::Plain(done) => done(g),
+                NestedFinish::Installed(source, done) => {
+                    let site = source
+                        .resolve(g)
+                        .and_then(|a| a.site)
+                        .ok_or("Missing installation after nested reaction")?;
+                    done(g, site)
+                }
+            }
         }
         Continuation::Score { award, finish } => {
             g.phase = award.parent;

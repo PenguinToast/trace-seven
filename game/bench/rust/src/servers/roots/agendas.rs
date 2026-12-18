@@ -38,6 +38,11 @@ fn laboratory_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
     rez::single(g, site, rez::AfterRez::Priority)
 }
 
+fn laboratory_derez(g: &mut Game, last: Site) -> Result<(), &'static str> {
+    turn::derez_lycian(g, last);
+    crate::rig::hosts::after_derez(g, last, crate::reactions::resume)
+}
+
 fn targets<'a>(
     g: &'a Game,
     server: &'static str,
@@ -213,27 +218,30 @@ impl Choice {
                     ask(g, p.id, p.resume, Self::Ice(server, derez, second));
                     return Ok(());
                 }
+                let sites = [first, second].map(|i| i.map(|i| (server, true, i)));
+                if derez {
+                    // At turn end each selection has its own occurrence.
+                    // The next ice stays rezzed during the first payout.
+                    let last = sites[1].ok_or("Missing Laboratory derez target")?;
+                    if let Some(one) = sites[0] {
+                        turn::derez_lycian(g, one);
+                        return crate::rig::hosts::after_derez_on(g, one, last, laboratory_derez);
+                    }
+                    return laboratory_derez(g, last);
+                }
                 // Both pieces become active before the simultaneous rez event.
                 // Preserve selection order even when the two titles match.
-                let sites = [first, second].map(|i| i.map(|i| (server, true, i)));
                 for site in sites.into_iter().flatten() {
                     let id = g.servers.get(site).ok_or("Missing Laboratory ice")?.id;
-                    if derez {
-                        turn::derez_lycian(g, site);
-                        crate::rig::hosts::saci(g, site)?;
-                    } else {
-                        // Free means no discount or additional payment. Only an
-                        // existing active namesake needs uniqueness cleanup.
-                        if sites.iter().all(Option::is_some) && rez::replaces(g, site, id) {
-                            return Err("Unsupported grouped unique ice replacement");
-                        }
-                        crate::servers::supported_ice(id)?;
-                        g.servers.get_mut(site).unwrap().rezzed = true;
+                    // Free means no discount or additional payment. Only an
+                    // existing active namesake needs uniqueness cleanup.
+                    if sites.iter().all(Option::is_some) && rez::replaces(g, site, id) {
+                        return Err("Unsupported grouped unique ice replacement");
                     }
+                    crate::servers::supported_ice(id)?;
+                    g.servers.get_mut(site).unwrap().rezzed = true;
                 }
-                if derez {
-                    return crate::reactions::resume(g);
-                } else if let [Some(one), Some(two)] = sites {
+                if let [Some(one), Some(two)] = sites {
                     rez::laboratory(g, [one, two])?;
                 } else {
                     for site in sites.into_iter().flatten() {

@@ -270,12 +270,11 @@ mod tests {
         // The ice on the attacked server cannot pay Stegodon's ability.
         assert_eq!((g.phase, g.side), (Phase::Initiation, Side::Runner));
         assert_eq!(crate::breakers::strength(&g, 0), base);
-        g.servers.get_mut(hq).unwrap().rezzed = false;
-        crate::rig::hosts::saci(&mut g, hq).unwrap();
+        g.servers.get_mut(hq).unwrap().derez();
+        crate::rig::hosts::after_derez(&mut g, hq, |_| Ok(())).unwrap();
         assert_eq!(crate::breakers::strength(&g, 0), base - 2);
         assert!(g.identity.agendas.stegodon.is_empty());
         g.servers.get_mut(hq).unwrap().rezzed = true;
-        crate::rig::hosts::saci(&mut g, hq).unwrap();
         assert_eq!(crate::breakers::strength(&g, 0), base - 2);
         crate::run::finish(&mut g);
         assert_eq!(crate::breakers::strength(&g, 0), base);
