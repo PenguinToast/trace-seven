@@ -122,8 +122,24 @@ seconds of silence, including its acknowledgement and exit status.
 The transport also breaks a socket write after 90 seconds of continuous
 backpressure. Incoming traffic can reset the silence timer. These
 limits do not bound the duration of a progressing transfer, an idle
-connection or a detached training job. A slow trickle can take much
-longer. Track bytes and verified checkpoint age separately.
+connection or a detached training job. Track bytes and verified
+checkpoint age separately.
+
+Set `TRACE7_SNAPSHOT_FAILOVER=1` on the operator before starting a
+new controller to switch a slow, resumable snapshot to the other
+pinned SSH route. After at least 90 seconds and 1 MiB in a measurement
+window, a rate below 256 KiB/s with at least 32 MiB left allows one
+switch per monitored job. A timeout or connection failure during
+a measured read can use that switch too. The alternative must be
+available. The client checks performance after completed reads. This
+does not set a time limit on training or an entire transfer.
+
+The operator checks the remaining transfer allowance before a
+voluntary switch. Each retry still verifies the downloaded prefix
+and charges the remaining bytes again before downloading. A concurrent
+reservation can exhaust the allowance. The preference for the other
+route applies only to the reconnect of this worker and SSH host key.
+Existing controllers keep the code and environment they started with.
 
 On a broken channel the dual controller can repeat read-only checks
 of the detached job and renew the telemetry connection on the next
@@ -266,6 +282,17 @@ failure keeps the last published generation and uses the interrupted
 handoff. Check the local volume and remove expendable build caches
 before following an interrupted job. Never delete a recovery archive
 in order to rebuild its replacement.
+
+Between local builds, preview the expendable Cargo debug caches in
+`game/.neural` from `game/` with
+`python -B bench/neural/prune_builds.py`. Repeat with `--apply` to
+clear them. The default keeps profiles written in the last hour.
+The tool checks Cargo markers and simulator fingerprints, skips
+`cloud-*` directories and release profiles, and retains top-level
+executables. It skips an entire profile on unexpected cache contents
+or recent writes. The next debug build will recompile its dependencies.
+Use the before and after volume readings to measure space recovered.
+Hard links can make the sum of file sizes larger than the amount freed.
 
 A local test on the two-round CPU Credit comparison sent 55,094,150
 bytes for a 110,177,056-byte first snapshot. Two matching checkpoints

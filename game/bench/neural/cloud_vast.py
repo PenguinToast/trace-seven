@@ -1,5 +1,6 @@
 """One bounded rental. Only the local controller handles API keys."""
 from contextlib import contextmanager, nullcontext
+from contextvars import ContextVar
 import errno
 import ipaddress
 import json
@@ -520,6 +521,24 @@ def proxy_endpoint(item):
     return None
 
 
+# The lease and dual-worker wrappers deliberately take only reconnect=True.
+# Scope the preference to one synchronous call in the affected lane. Never
+# carry an endpoint forward: connect must validate the new instance response.
+_retry_route = ContextVar('retry_route', default=None)
+
+
+def alternate_route(ssh):
+    return vars(ssh).get('_trace7_alternate_route')
+
+
+def retry_alternate(connect_worker, route):
+    token = _retry_route.set(route)
+    try:
+        return connect_worker(reconnect=True)
+    finally:
+        _retry_route.reset(token)
+
+
 class SSHUnavailable(RuntimeError):
     """The shared SSH setup window elapsed before an authorized worker could be reached."""
 
@@ -650,6 +669,10 @@ def connect(vast, lease, receipt=None, *, reconnect=False, fingerprint=None):
     auth_failed = False
     prefer_proxy = bool(fingerprint) and (os.getenv('TRACE7_VAST_PROXY') == '1'
                                           or vars(vast).get('relay_id') == lease['id'])
+    hint = _retry_route.get()
+    if reconnect and fingerprint and hint and hint[:2] == (lease['id'], fingerprint):
+        prefer_proxy = hint[2]
+        print('snapshot reconnect prefers', 'Vast relay' if prefer_proxy else 'direct', flush=True)
     while True:
         # A cold image can spend many minutes on one layer without
         # updating status_msg. Only start the SSH timer once running.
@@ -704,10 +727,13 @@ def connect(vast, lease, receipt=None, *, reconnect=False, fingerprint=None):
                                    look_for_keys=False, timeout=10, banner_timeout=15, auth_timeout=15)
                     channel = client.get_transport()
                     channel.set_keepalive(15)
+                    actual = channel.get_remote_server_key().fingerprint
+                    if relay or (not fingerprint and proxy_endpoint(item)):
+                        client._trace7_alternate_route = (lease['id'], actual, not via_proxy)
                     keys[lease['id']] = key
                     if fingerprint:
                         vast.relay_id = lease['id'] if via_proxy else None
-                    print('host', channel.get_remote_server_key().fingerprint, flush=True)
+                    print('host', actual, flush=True)
                     return client
                 except (OSError, paramiko.SSHException) as exc:
                     print('SSH pending', type(exc).__name__, flush=True)

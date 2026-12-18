@@ -1,7 +1,10 @@
 """Local controller for one audited, restartable Vast rental. See CLOUD.md."""
 import argparse
+from contextlib import contextmanager
+from contextvars import ContextVar
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -10,7 +13,7 @@ import time
 
 from checkpoint_archive import CheckpointArchive
 from cloud_lease import JobFailed, session
-from cloud_vast import command_deadline
+from cloud_vast import alternate_route, command_deadline, retry_alternate
 
 
 IMAGE = 'pytorch/pytorch:2.9.1-cuda12.8-cudnn9-runtime'
@@ -193,6 +196,24 @@ def stage(connect, ssh, directory, inputs, *, budget=None):
 
 
 
+class _SnapshotStall(TimeoutError):
+    """A verified-resume download should use the monitor's ordinary retry."""
+
+
+_watched_ssh = ContextVar('watched_ssh', default=None)
+
+
+@contextmanager
+def _watch_snapshot(ssh):
+    # The queue invokes receive inside its own callback. Arm only this lane
+    # and this attempt, never a standalone download or a sibling transport.
+    token = _watched_ssh.set(ssh)
+    try:
+        yield
+    finally:
+        _watched_ssh.reset(token)
+
+
 def receive(sftp, name, path, limit, *, resume_from=None, budget=None):
     size = sftp.stat(name).st_size
     if not 0 < size <= limit:
@@ -219,12 +240,36 @@ def receive(sftp, name, path, limit, *, resume_from=None, budget=None):
             src.seek(offset)
         src.prefetch(size, max_concurrent_requests=64)
         left = size - offset
+        watched = _watched_ssh.get()
+        measure = (watched is not None and name == 'snapshot.tar.gz'
+                   and resume_from is not None and resume_from[0] is watched)
+        if measure:
+            start, initial = time.monotonic(), left
         while left:
-            block = src.read(min(left, 1024**2))
+            try:
+                block = src.read(min(left, 1024**2))
+            except (TimeoutError, ConnectionError) as exc:
+                if measure:
+                    raise _SnapshotStall('Snapshot read interrupted') from exc
+                raise
             if not block:
                 raise ValueError('Short download')
             left -= len(block)
             dst.write(block)
+            if measure and left >= 32 * 1024**2:
+                now = time.monotonic()
+                elapsed, written = now - start, initial - left
+                if elapsed >= 90 and written >= 1024**2:
+                    if written < 256 * 1024 * elapsed:
+                        # Retries reserve the whole remaining tail again. Avoid
+                        # forcing a reconnect that already cannot be funded.
+                        if budget is None or budget.reserve(0) + left <= budget.max_bytes:
+                            dst.flush()
+                            print('slow snapshot', written, 'bytes in', int(elapsed),
+                                  's, remaining', left, flush=True)
+                            raise _SnapshotStall('Slow snapshot transfer')
+                        measure = False
+                    start, initial = now, left
 
 
 def status(sftp, path):
@@ -253,9 +298,13 @@ def monitor(connect, ssh, directory, base, callback, poll=5, *, progress=None):
     failed = None
     failures = 0
     high_water = (0, 0)
+    # At most one deliberate switch per detached job, even when substantial
+    # progress resets the transport retry counter or both routes are slow.
+    switch = progress is not None and os.getenv('TRACE7_SNAPSHOT_FAILOVER') == '1'
     while True:
+        alternate = alternate_route(ssh) if switch and failures < 3 else None
         try:
-            with ssh.open_sftp() as files:
+            with ssh.open_sftp() as files, _watch_snapshot(ssh if alternate else None):
                 files.get_channel().settimeout(90)
                 files.chdir(directory)
                 while True:
@@ -289,7 +338,11 @@ def monitor(connect, ssh, directory, base, callback, poll=5, *, progress=None):
                     raise JobFailed(f'{base} exited {failed} with incomplete diagnostics') from exc
                 raise
             print('reconnecting', base, type(exc).__name__, flush=True)
-            ssh = connect(reconnect=True)
+            if alternate and isinstance(exc, _SnapshotStall):
+                switch = False
+                ssh = retry_alternate(connect, alternate)
+            else:
+                ssh = connect(reconnect=True)
             if ssh.get_transport().get_remote_server_key().fingerprint != fingerprint:
                 raise RuntimeError('Worker host key changed')
 

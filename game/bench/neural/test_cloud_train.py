@@ -4,11 +4,119 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cloud_train as c
 import cloud_vast as v
+
+
+class SnapshotFailover(unittest.TestCase):
+    mib = 1024**2
+    directory = '/tmp/trace7-' + 'e'*24
+
+    def setUp(self):
+        self.enterContext(patch.dict(sys.modules, paramiko=Mock(SSHException=ConnectionError)))
+        self.enterContext(patch.dict(c.os.environ, TRACE7_SNAPSHOT_FAILOVER='1'))
+        self.clock = self.enterContext(patch.object(c, 'time'))
+        self.clock.monotonic.return_value = 0
+        self.status = self.enterContext(patch.object(c, 'status', return_value=0))
+        self.path = Path(self.enterContext(tempfile.TemporaryDirectory())) / 'pending'
+        self.data = b'x' * self.mib
+
+    def worker(self, size, seconds=45):
+        ssh = MagicMock()
+        ssh._trace7_alternate_route = (42, 'pin', True)
+        ssh.get_transport.return_value.get_remote_server_key.return_value.fingerprint = 'pin'
+        files = ssh.open_sftp.return_value.__enter__.return_value
+        files.stat.return_value.st_size = size
+        src = files.open.return_value.__enter__.return_value
+        def read(n):
+            self.clock.monotonic.return_value += seconds
+            return self.data[:n]
+        src.read.side_effect = read
+        return ssh, src
+
+    def test_one_switch_after_full_interval_resumes_verified_tail_even_if_both_slow(self):
+        size = 35 * self.mib
+        old, first = self.worker(size)
+        new, second = self.worker(size)
+        budget = Mock(max_bytes=2 * size)
+        budget.reserve.return_value = size
+        self.status.side_effect = [None, None, 0]
+        def save(ssh, files, code):
+            if code is None:
+                c.receive(files, 'snapshot.tar.gz', self.path, size, resume_from=(ssh, self.directory), budget=budget)
+        def reconnect(*, reconnect):
+            self.assertTrue(reconnect)
+            self.assertEqual(v._retry_route.get(), (42, 'pin', True))
+            self.assertEqual(self.path.read_bytes(), self.data * 2)
+            return new
+        connect = Mock(side_effect=reconnect)
+        prefix_hash = c.sha256(self.data * 2).hexdigest()
+        with patch.object(c, 'execute', return_value=prefix_hash) as check:
+            result = c.monitor(connect, old, self.directory, 'job', save,
+                               progress=lambda: (0, self.path.stat().st_size))
+        self.assertIs(result, new)
+        self.assertEqual(first.read.call_count, 2)
+        self.assertEqual(second.read.call_count, 33)
+        self.assertIsNone(v._retry_route.get())
+        connect.assert_called_once_with(reconnect=True)
+        check.assert_called_once_with(new, f'head -c {2*self.mib} -- {self.directory}/snapshot.tar.gz | sha256sum')
+        second.seek.assert_called_once_with(2 * self.mib)
+        self.assertEqual(budget.reserve.call_args_list, [call(size), call(0), call(33*self.mib)])
+        self.assertEqual(self.path.stat().st_size, size)
+
+    def test_final_snapshot_declines_changed_prefix_after_reroute(self):
+        size = 34 * self.mib
+        old, _ = self.worker(size)
+        new, second = self.worker(size)
+        def save(ssh, files, code):
+            self.assertEqual(code, 0)
+            c.receive(files, 'snapshot.tar.gz', self.path, size, resume_from=(ssh, self.directory))
+        with patch.object(c, 'execute', return_value='changed'), self.assertRaisesRegex(ValueError, 'prefix changed'):
+            c.monitor(Mock(return_value=new), old, self.directory, 'job', save, progress=lambda: (1, 0))
+        self.assertEqual(self.path.read_bytes(), self.data * 2)
+        second.read.assert_not_called()
+
+    def test_read_timeout_can_switch_once_but_does_not_extend_retry_limit(self):
+        ssh, src = self.worker(34 * self.mib)
+        src.read.side_effect = TimeoutError()
+        routes = []
+        def connect(*, reconnect):
+            routes.append(v._retry_route.get())
+            return ssh
+        def save(client, files, code):
+            dest = MagicMock()
+            dest.exists.return_value = False
+            c.receive(files, 'snapshot.tar.gz', dest, 34 * self.mib, resume_from=(client, self.directory))
+        with self.assertRaises(TimeoutError):
+            c.monitor(connect, ssh, self.directory, 'job', save, progress=lambda: (0, 0))
+        self.assertEqual(routes, [(42, 'pin', True), None, None])
+        self.assertEqual(src.read.call_count, 4)
+
+    def test_ineligible_slow_or_healthy_transfers_keep_the_connection(self):
+        # Mock the local sink for all non-interrupted cases.
+        for case in ['disabled', 'one route', 'nonresumable', 'log', 'short tail', 'at threshold', 'budget']:
+            with self.subTest(case=case):
+                size = (32 if case == 'short tail' else 64) * self.mib
+                ssh, src = self.worker(size, seconds=4 if case == 'at threshold' else 92)
+                if case == 'one route':
+                    del ssh._trace7_alternate_route
+                c.os.environ['TRACE7_SNAPSHOT_FAILOVER'] = '0' if case == 'disabled' else '1'
+                budget = Mock(max_bytes=size) if case == 'budget' else None
+                if budget:
+                    budget.reserve.return_value = size
+                def save(client, files, code):
+                    name = 'job.log' if case == 'log' else 'snapshot.tar.gz'
+                    dest = MagicMock()
+                    dest.exists.return_value = False
+                    resume = None if case in ('nonresumable', 'log') else (client, self.directory)
+                    c.receive(files, name, dest, size, resume_from=resume, budget=budget)
+                connect = Mock()
+                self.assertIs(c.monitor(connect, ssh, self.directory, 'job', save, progress=lambda: (1, 0)), ssh)
+                connect.assert_not_called()
+                self.assertEqual(src.read.call_count, size // self.mib)
 
 
 class Controller(unittest.TestCase):

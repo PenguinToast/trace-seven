@@ -87,6 +87,34 @@ class ReconnectTests(unittest.TestCase):
         self.assertEqual(self.attempts, [self.direct, self.direct])
         self.assertEqual(self.authenticated, [self.direct])
 
+    def test_snapshot_hint_overrides_proxy_once_and_rechecks_pin_before_authentication(self):
+        v.os.environ['TRACE7_VAST_PROXY'] = '1'
+        route = v.alternate_route(self.connect(self.pin))
+        v.retry_alternate(lambda **kw: self.connect(self.pin, **kw), route)
+        self.connect(self.pin)
+        self.assertEqual(self.authenticated, [self.relay, self.direct, self.relay])
+        with self.assertRaisesRegex(ValueError, 'host key changed'):
+            v.retry_alternate(lambda **kw: self.connect('SHA256:wrong', **kw), route)
+        self.connect(self.pin)
+        self.assertEqual(self.attempts[-2:], [self.direct, self.relay])
+        self.assertEqual(self.authenticated[-2:], [self.relay, self.relay])
+
+    def test_direct_snapshot_fallback_uses_only_the_same_lease_pin_and_current_valid_relay(self):
+        route = v.alternate_route(self.connect(self.pin, fingerprint=None, reconnect=False))
+        self.assertIsNotNone(route)
+        self.lease['id'] += 1
+        v.retry_alternate(lambda **kw: self.connect(self.pin, **kw), route)
+        self.lease['id'] -= 1
+        v.retry_alternate(lambda **kw: self.connect(self.pin, fingerprint=None, **kw), route)
+        v.retry_alternate(lambda **kw: self.connect('new', fingerprint='new', **kw), route)
+        self.item['ssh_host'] = 'ssh.vast.ai.example'
+        direct = v.retry_alternate(lambda **kw: self.connect(self.pin, **kw), route)
+        self.assertIsNone(v.alternate_route(direct))
+        self.assertEqual(self.authenticated, [self.direct] * 5)
+        self.item['ssh_host'] = 'ssh33.vast.ai'
+        v.retry_alternate(lambda **kw: self.connect(self.pin, **kw), route)
+        self.assertEqual(self.authenticated[-1], ('ssh33.vast.ai', self.relay[1]))
+
     def test_direct_failure_switches_to_pinned_relay_and_remembers_it_for_this_lease(self):
         self.connect(TimeoutError(), self.pin)
         self.assertEqual(self.attempts, [self.direct, self.relay])

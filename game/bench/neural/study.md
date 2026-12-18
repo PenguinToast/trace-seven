@@ -8127,10 +8127,10 @@ The Rate C operator reported an OSError after receiving its
 176,613,992-byte delta. B retried the same stage and later published
 its complete control arm. The Windows volume had only 646 MB free
 when inspected. Temporary space for two expanded archives and their
-compressed replacements exceeded that. The old monitor logged the
-exception class alone. Disk exhaustion fits the evidence but the
-original errno is unavailable. A successful worker telemetry poll
-continued to report both jobs active.
+compressed replacements exceeded that. The live monitor logged only the exception class. After B finished,
+the operator traceback confirmed `OSError: [Errno 28] No space left on
+device` while closing the temporary archive in `snapshot_delta.restore`.
+Both GPU jobs continued on their original worker.
 
 Freed space from generated debug builds and older incremental Rust
 compiler caches. Kept checkpoints, transcripts, pinned input bundles
@@ -8163,3 +8163,30 @@ Replayed the six additional rounds with the E227 release binary.
 All 2,592 matched, bringing the distinct control transcripts
 checked to 11,232 games, 8,825,868 steps and 4,541,311 policy rows.
 This combines all sixteen B rounds with the first ten from C.
+
+### E229 · Recover local working space and detect slow checkpoint transfers
+
+The operator needed both enough scratch space to rebuild snapshots and
+a way to handle an SSH route that stayed connected at a very low rate.
+After the initial emergency cleanup, free space on the project volume
+was 31.0 GB. [Pruning](CLOUD.md#sending-only-new-weights) 75 isolated
+Cargo debug profiles removed 123.88 GB of logical cache files in two
+passes. Kept top-level simulator executables, all release builds,
+checkpoint archives and the locked queues. A second preview had no
+remaining candidates at the 30-minute threshold.
+
+On the Windows operator, used NTFS compression in place on 391
+historical JSONL files, starting with a single 573 MB trial. Checked
+the uncompressed SHA-256 before and after for each file. Kept original
+paths and bytes. The volume ended at 207.25 GB free. These are volume
+readings during concurrent work, not per-file block reservations.
+
+During the last Rate C transfer the first relay session delivered
+25,165,824 of 638,944,422 bytes in about nine minutes. The operator
+verified that prefix before resuming. A fresh direct read matched
+the first MiB but took 6.81 seconds. A parallel diagnostic returned
+short segments and was discarded. An initial fast SSH handshake alone
+does not establish file throughput. New controllers can opt in with
+`TRACE7_SNAPSHOT_FAILOVER=1`. Tests cover the progress window, short
+tails, reservations, single-switch limit, fresh host pin and reconnect
+scope. The in-flight controller still uses its original retry logic.
