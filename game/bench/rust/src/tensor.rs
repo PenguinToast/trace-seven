@@ -251,19 +251,14 @@ pub(crate) fn current_ice(g: &Game) -> Option<crate::servers::Site> {
     if let Some(e) = &run.encounter {
         return Some(e.site);
     }
-    let resume = match g.phase {
-        Phase::BreakerFunding => crate::breakers::funding_phase(g),
-        _ => crate::reactions::interrupted_phase(g)
-            .unwrap_or_else(|| g.servers.prompt.map_or(g.phase, |p| p.resume)),
-    };
-    if !run.vacated
-        && resume != Phase::Inward
-        && matches!(run_phase(g, run), "approach-ice" | "movement")
-    {
-        Some((run.server, true, run.position.checked_sub(1)?))
-    } else {
-        None
+    // Inward movement has already decremented position. A nested prompt can
+    // still say "movement", but no physical ice is being approached yet.
+    let instance = run.approached_ice?;
+    if run.vacated || !matches!(run_phase(g, run), "approach-ice" | "movement") {
+        return None;
     }
+    let site = (run.server, true, run.position.checked_sub(1)?);
+    (g.servers.get(site)?.instance == instance).then_some(site)
 }
 
 fn face(id: Option<CardId>, zone: i16) -> Face {
@@ -1183,6 +1178,39 @@ mod tests {
             encoder.encode(&g, &[], &menu, Some(selected), &mut vec![]);
             let prior = encoder.board.last().unwrap();
             assert_eq!((prior[1], prior[4], prior[6]), (22, site, site));
+        }
+    }
+
+    #[test]
+    fn inward_install_prompt_does_not_apply_the_next_ice_modifiers_early() {
+        let mut g = test_game(Side::Runner, &["chromatophores", "conduit"], 4, 8);
+        let identity = id("arissana_rocha_nahu_street_artist").unwrap();
+        g.identities[1] = identity;
+        protect_hq(&mut g, "funhouse", true);
+        protect_hq(&mut g, "palisade", false);
+        g.servers.sites[0].ice[1].instance = 2;
+        g.servers.installed_count = 2;
+        pick(&mut g, |a| a.kind == "play" && a.hand == Some(0));
+        pick(&mut g, |a| {
+            a.purpose == Some("hostOnIce") && a.site == Some(("hq", true, 0))
+        });
+        pass(&mut g, 2);
+        pick(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        pass(&mut g, 7);
+        for (timing, expected) in [(Phase::Inward, [0, 1, 0]), (Phase::ApproachIce, [1, 1, 1])] {
+            assert_eq!((g.phase, g.side), (timing, Side::Runner));
+            let mut prompt = g.clone();
+            pick(&mut prompt, |a| {
+                a.kind == "ability" && a.id == Some(identity)
+            });
+            for state in [&g, &prompt] {
+                let board = encode(state).0;
+                let ice = board.iter().find(|r| r[1] == 15 && r[3] == 1).unwrap();
+                assert_eq!(&ice[23..26], &expected);
+            }
+            if timing == Phase::Inward {
+                pass(&mut g, 2);
+            }
         }
     }
 

@@ -8981,3 +8981,42 @@ E247 regression set, 29,550 menus and seat tensors and 29,578
 state comparisons matched in 28 spans. The same eight deterministic
 continuations and one partial original from E247 still apply.
 The live comparison retains its pinned simulator and verifier.
+
+### E251 · Physical ice during interrupted movement
+
+The second E236 receipts include the first 14 control updates on both
+devices. E249's two initial rounds are unchanged and count once here.
+Both training clocks include verification, recovery, two PPO passes and
+saves. They exclude the two initial evaluations and background backups.
+
+| Seed | Games | Voluntary decisions | Repaired | Worker s | PPO s | Games/h | Decisions/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| D 337 | 6,048 | 2,141,043 | 1 | 478.87 | 238.93 | 45,467 | 4,471 |
+| E 347 | 6,048 | 2,148,160 | 2 | 473.03 | 228.91 | 46,028 | 4,541 |
+
+Both 416 MB snapshots reached verified R2 receipts within 169.91 s
+of the first freeze. Fresh metadata checks agreed with both retained
+generations per job. The final archives will be larger. Measure their
+cadence again. These are intermediate control results. Wait for both
+rates and the matched panels to compare strength.
+
+All three original tapes completed with the pinned engine but failed
+the independent digest check. PPO consumed their verified replacements.
+E250 matched D 5/199 and E 0/277. In E 12/252 the choices and game
+state already matched. At steps 1328 and 1329, Arissana's install
+and replacement choices during inward movement incorrectly applied
+Chromatophores to the next ice before its approach. The nested prompt
+and the jack-out window can both say movement.
+
+The physical copy recorded by the approach now determines when
+to encode live subtypes outside an encounter. The inward window
+clears that reference even when a choice temporarily owns priority.
+The regression failed on E250 and passed after the change. Both
+versions of each of the three games then matched through terminal,
+with all recorded choices and no generated tail. The running E236
+comparison still uses the frozen package.
+
+Across 32 spans the audit build matched 34,234 menus and tensors
+and 34,266 state comparisons. Six full E236 tapes accounted for
+6,368 steps. The earlier regression set includes the same eight
+generated continuations and one partial prefix described in E247.
