@@ -1796,3 +1796,37 @@ metrics and head gradients before clipping, including at zero share.
 Global gradient clipping can still affect all parameters and later batches
 use the updated model. These 16 games check isolation only. Use a longer
 paired fork with transfer opponents before changing the default.
+
+### Queue-b · how much does a deeper replay queue help Scratch?
+
+Run the fixed-action `native_queue.py .neural/native-b/scratch --exe .neural/progress-e51.exe --runtime BUN --games 3456 --depths 432 864 1728 3456 --slots 384 512 1024 --threads 6 --cohorts 1 --modes ceiling sim packed --repeat 1 --frames 96 --ceiling-repeat 8`.
+Queue-b used the frozen overlap-a source, manual compact-5-pass,
+PyTorch 2.9.1+cu130 and the RTX 4090. Each timing replays the same
+3,456 archived games, 1,478,572 rows and 1,286,699 voluntary decisions.
+The model, graphs and caches persist. The first trial at a new queue shape
+can already be warm. Other CPU work overlapped the study.
+
+| Queued / slots | Median batch | Calls | First / warm seconds | Warm decisions/s | Games/s | Top choice changes |
+|---|---:|---:|---:|---:|---:|---:|
+| 432 / 384 | 46 | 11,162 | 68.38 / 66.58 | 19,325 | 51.91 | 0 |
+| 864 / 384 | 149 | 7,916 | 64.93 / 68.76 | 18,714 | 50.27 | 517 |
+| 1,728 / 384 | 384 | 6,287 | 69.61 / 68.08 | 18,899 | 50.76 | 503 |
+| 1,728 / 512 | 341 | 5,330 | 64.75 / 63.28 | 20,334 | 54.62 | 1,812 |
+| 3,456 / 512 | 512 | 4,613 | 72.61 / 67.91 | 18,947 | 50.89 | 1,839 |
+| 3,456 / 1,024 | 218 | 3,175 | 74.82 / 76.12 | 16,904 | 45.40 | 1,858 |
+
+Among 11 configurations the best single warm rate was 5.2% above the
+reference, with 52% fewer calls. For 1,728 / 512 the simulator-only rate
+was 80,628 rows/s, the sampled GPU estimate was 36,238 and integrated
+replay reached 23,366. For 432 / 384 these were 86,251, 39,279 and 22,207.
+The GPU estimate repeats sampled shapes with zero hidden states.
+These measurements cannot establish hardware saturation. The fastest
+warm trial spent 17.49 seconds receiving, 4.80 packing and 38.31 in
+forward including waits. Investigate overlap before adding more slots.
+
+Batch geometry changed some BF16 outputs at every alternative setting.
+The fastest trial changed the top choice on .141% of voluntary rows and
+had mean total variation .00102. The replay still sent the recorded moves
+to Rust. Sampling, trajectory collection, referee recovery, PPO and saving
+are excluded. Keep the locked update cadence, batch settings and control
+identities. A deeper training queue would require a separate matched study.
