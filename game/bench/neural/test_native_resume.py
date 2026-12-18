@@ -109,15 +109,22 @@ class NativeResumeTest(unittest.TestCase):
         self.assertFalse(list(restart.output.glob('*.partial')))
 
     def test_catalogue_embedding_is_update_only_and_locked_on_resume(self):
-        flag = '--catalogue-embedding'
+        self.check_catalogue('embedding')
+
+    def test_catalogue_padding_is_update_only_and_locked_on_resume(self):
+        self.check_catalogue('padding')
+
+    def check_catalogue(self, mode):
+        flag = '--catalogue-' + mode
+        key = 'catalogue_' + mode
         dense = self.args('dense', '--resumable')
         self.simulate(dense)
-        full = self.args('embedding', '--resumable', flag)
+        full = self.args(mode, '--resumable', flag)
         real_epoch = native.epoch
         updates = []
 
         def update(model, *args, **kwargs):
-            self.assertEqual(model._index_mode, 'embedding')
+            self.assertEqual(model._index_mode, mode)
             updates.append(model)
             return real_epoch(model, *args, **kwargs)
 
@@ -136,15 +143,15 @@ class NativeResumeTest(unittest.TestCase):
             for args in (dense, full, resumed)]
         self.assert_identical(changed, continued)
         # This tiny CPU fixture is exact. GPU accumulation order may differ.
-        for key in ('config', 'model', 'optimizer'):
-            self.assert_identical(ordinary[key], changed[key])
+        for field in ('config', 'model', 'optimizer'):
+            self.assert_identical(ordinary[field], changed[field])
         for args, state in ((dense, ordinary), (full, changed)):
             meta = state['metadata']
             for config in (json.loads((args.output / 'args.json').read_bytes()), meta, meta['resume']['config']):
                 if args is dense:
-                    self.assertNotIn('catalogue_embedding', config)
+                    self.assertNotIn(key, config)
                 else:
-                    self.assertIs(config['catalogue_embedding'], True)
+                    self.assertIs(config[key], True)
         for mixed in (restart(dense, flag), restart(full)):
             with self.assertRaisesRegex(ValueError, 'recipe'):
                 self.simulate(mixed)
@@ -208,6 +215,8 @@ class NativeResumeTest(unittest.TestCase):
 
     def test_reject_ambiguous_modes_and_missing_pin(self):
         for options in [('--catalogue-embedding', '--epochs', '0'),
+                        ('--catalogue-padding', '--epochs', '0'),
+                        ('--catalogue-padding', '--catalogue-embedding'),
                         ('--resumable', '--epochs', '0'), ('--resumable', '--audit-workers', '0'),
                         ('--resume', 'bad'), ('--resume-sha256', 'a'*64),
                         ('--resume', 'a', '--resume-sha256', 'b'*64, '--checkpoint', 'c')]:

@@ -386,9 +386,13 @@ def _train(args, audit_session):
     queued = getattr(args, 'queued_ppo', False)
     if queued:
         treatment['queued_ppo'] = True
-    embedding = getattr(args, 'catalogue_embedding', False)
-    if embedding:
+    lookup = 'dense'
+    if getattr(args, 'catalogue_embedding', False):
+        lookup = 'embedding'
         treatment['catalogue_embedding'] = True
+    elif getattr(args, 'catalogue_padding', False):
+        lookup = 'padding'
+        treatment['catalogue_padding'] = True
     if resume:
         boundary.restore(model, state, opt, rng)
         del state
@@ -596,8 +600,8 @@ def _train(args, audit_session):
         epochs = [staged]
         # Only the differentiable PPO path changes. Rollouts, referee retries
         # and saved inference models must keep the dense catalogue lookup.
-        if embedding:
-            model.configure_indexing('embedding')
+        if lookup != 'dense':
+            model.configure_indexing(lookup)
         try:
             for _ in range(args.epochs):
                 metrics = epoch(model, opt, sequences, args, rng, rl=True, resident=resident)
@@ -606,7 +610,7 @@ def _train(args, audit_session):
                 print(json.dumps(dict(ppo=metrics)), flush=True)
                 epochs.append(phase_end())
         finally:
-            if embedding:
+            if lookup != 'dense':
                 model.configure_indexing('dense')
         del resident
         if args.epochs:
@@ -698,8 +702,11 @@ def arguments(argv=None):
                    help='Preload PPO batches and check gradient norms in groups on audited resident updates')
     # Missing means dense in old Boundary recipes. A true value is pinned
     # because embedding backward can accumulate gradients in another order.
-    p.add_argument('--catalogue-embedding', action='store_true', default=argparse.SUPPRESS,
-                   help='Use F.embedding for the computed card catalogue during PPO updates only')
+    lookup = p.add_mutually_exclusive_group()
+    lookup.add_argument('--catalogue-embedding', action='store_true', default=argparse.SUPPRESS,
+                        help='Use F.embedding for the computed card catalogue during PPO updates only')
+    lookup.add_argument('--catalogue-padding', action='store_true', default=argparse.SUPPRESS,
+                        help='Spread padding across detached copies of catalogue row zero during PPO')
     p.add_argument('--pack-readout', action='store_true',
                    help='run the final policy feed-forward layers on legal moves only (requires --resident)')
     p.add_argument('--entropy', type=float, default=.005)
@@ -718,6 +725,8 @@ def arguments(argv=None):
         p.error('--uncertainty-gae requires audited positive epochs and excludes --pump-gae')
     if getattr(opt, 'catalogue_embedding', False) and opt.epochs <= 0:
         p.error('--catalogue-embedding requires positive --epochs')
+    if getattr(opt, 'catalogue_padding', False) and opt.epochs <= 0:
+        p.error('--catalogue-padding requires positive --epochs')
     if getattr(opt, 'queued_ppo', False) and (
             not opt.resident or opt.pack_readout or opt.epochs <= 0 or opt.audit_workers <= 0):
         p.error('--queued-ppo requires --resident, audited positive epochs and unpacked readout')

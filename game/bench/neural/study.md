@@ -2957,3 +2957,87 @@ listeners. Neither test estimates the recovery rate on unseen deals.
 | --- | ---: | --- |
 | Windows | 29,376 | `2733b91d4790decf1b54a9d47d404b2ae584d986564ca59dfbd83e0acdb46a82` |
 | Linux under WSL | 37,584 | `2bbaf0494317d89ca07edb0356fc91a91c49dedec0b0070e84b3dff652749e35` |
+
+### E112 · PPO catalogue padding
+
+**Index B on an RTX 4090.** Each lane collected the first 128 deals
+of Native C2 round 0 with E97a and compact 6 forced passes. TypeScript
+verified all 256 games without repairs. Each trial reset the model,
+AdamW and shuffle seed (17) and reused that lane's trajectories.
+Times include resident staging and two BF16 PPO epochs (batch 1,024,
+length 16). After one cold pass, the benchmark ran all six variants
+in reverse order and then forward. The table gives median warm seconds and
+dense time divided by padded time from the R2-verified Index B logs.
+
+| Lane | Policy inputs | Dense | Padding | Speedup |
+| --- | ---: | ---: | ---: | ---: |
+| Scratch | 52,468 | 7.415 s | 5.854 s | 1.27x |
+| Imitation | 58,859 | 7.864 s | 6.103 s | 1.29x |
+
+Padding was the only alternative that matched dense in all three
+trials per lane. Epoch metrics and state hashes agreed. Maximum absolute
+differences in parameters, optimizer tensors and the fixed FP32
+policy and value probe were zero. Embedding alone reached 1.50x and
+1.51x but changed the probe by up to 0.00159 and 0.01738 respectively.
+All three variants sharing registration rows also changed results.
+
+**Two consecutive CPU rounds.** Start each lane from its Native C2
+`0007.pt` with fresh AdamW. Compare dense with `--catalogue-padding`
+on E111b, seed 17, learning rate 3e-6 and two epochs per round.
+Use resident PPO, packed rollouts, entropy 0.003 and KL penalty 0.2.
+Use `policy_probe.ts --seed pad112-fresh --rounds 2 --shards 1 --shard 0`
+and keep the first two Standard pairs and last two lessons in each
+round, with four parallel games. All 32 streamed TypeScript checks
+passed without recovery. Across 16 matched pairs, each arm had
+12,660 steps including 4,992 automatic passes. All 7,668 accepted
+action indices, outcomes, rollout and behavior hashes and PPO metrics
+matched. At all four round boundaries, all 104 model and 300 optimizer
+tensors were byte-identical. Checkpoint metadata recorded the flag.
+
+Whole CPU iterations summed to 25.59 s dense versus 24.20 s padded
+for Scratch and 26.75 s versus 35.24 s for Imitation. The unchanged
+Imitation rollout also slowed, from 8.88 s to 12.49 s. This single
+CPU comparison checks parity. The GPU replay excludes rollout, audit
+and saving, and never uses updated weights to choose another action.
+End-to-end GPU throughput and playing strength remain unmeasured.
+
+### E112 · Reuse A Imitation and Submit B
+
+**Reuse A.** The verified Imitation archive has SHA-256
+`d02798703d90fb29912a4c66e10e73de022eb34ea3a630067c9a21bf885e91aa`.
+Recomputing all 40 comparisons from the 16 development logs agreed
+with the report. Both arms made the same 170,146 initial decisions.
+Four rounds of 432 games took 174.63 s with two PPO passes and
+121.29 s with one (35,624 and 51,289 games/h). The four 2,160-game
+TypeScript panels took another 720.76 s combined, including controls.
+Pair by opening across the same 144 deals. Transfer pools Medium,
+Guarded and Past. The last column compares one pass to two at equal
+games, in percentage points.
+
+| Seat and opponents | Initial | Two passes | One pass | Paired difference and 95% interval |
+| --- | ---: | ---: | ---: | ---: |
+| Corp transfer /432 | 261 | 270 | 273 | +0.7 [−4.4, +5.8] |
+| Runner transfer /432 | 222 | 221 | 214 | −1.6 [−7.0, +3.8] |
+| Corp Hard /144 | 44 | 53 | 46 | −4.9 [−12.7, +2.9] |
+| Runner Hard /144 | 40 | 35 | 37 | +1.4 [−6.6, +9.3] |
+
+Using the nearer iteration time instead (three control rounds in
+126.82 s versus four single-pass rounds in 117.59 s), Corp against
+Hard fell from 59 wins to 46 (−9.0 points [−16.7, −1.3]). This
+compares different game counts in one training pair. Keep the
+two-pass default while testing learning per hour on fresh deals.
+
+**Submit B.** The on-demand 4090 ran baseline, queued, queued and
+baseline on identical 432-game inputs per lane with E111b. The
+harness checked action prefixes, PPO metrics, weights and optimizer
+state against the first run. Scratch needed no recovery. In each
+Imitation run the referee replaced the same disputed deal 280
+(step 499) before training. Baseline time divided by queued time
+was 1.048 and 1.053 for PPO, falling to 1.025 and 1.030 for the
+whole process in Scratch and Imitation respectively. These are
+two repetitions per arm, with no playing-strength comparison.
+
+| Verified archive | SHA-256 |
+| --- | --- |
+| submit-b-scratch | `a7e0ffa2de0dca16487d5e78cc0649e95cc30ed31f07eec1ceb1bba6e5e1008f` |
+| submit-b-imitation | `23ed57a85c13766c6f574106257918122a879972851d6cc9d7f97d14eb160319` |

@@ -318,6 +318,25 @@ python -B bench/neural/index_bench.py .neural/native-c2/scratch --games 128 --de
 * The second command isolates retrieval of design vectors for board rows and actions with `embedding` and `index_select`. The existing `members`, `lookup` and `both` variants target links between rows. All retain gradients through hidden-design index zero. The default training path is unchanged.
 * For a CPU check run the graph command with `--device cpu --games 12 --epochs 2 --slots 2`. It compares the two eager paths. Run `test_ppo_graph.py` via unittest discovery on CUDA to exercise two captured shapes, an ordinary tail and reused shapes after the optimizer changes the weights.
 
+### PPO catalogue padding
+
+Add `--catalogue-padding` to `native.py` with positive `--epochs` to
+spread padded board and menu lookups across 128 detached copies of
+catalogue row zero. Only a zero zone or action kind marks padding.
+A hidden card in a live slot still trains row zero. Batch shapes stay
+unchanged. Rollouts, recovery and updates that compute belief outputs
+keep dense lookup. Dense is the default. Choose at most one of
+`--catalogue-padding` and `--catalogue-embedding` and keep the same
+setting on resume.
+
+To reproduce [Index B](study.md#e112--ppo-catalogue-padding), repeat
+for Imitation with the same executable and runtime. The timer covers
+staging and two epochs on one audited rollout per lane.
+
+```sh
+python -B bench/neural/index_bench.py .neural/native-c2/scratch --exe EXE --runtime BUN --device cuda --games 128 --epochs 2 --repeat 2 --audit-workers 8 --arms padding shared shared-padding embedding shared-embedding
+```
+
 ### Frozen opponent scoring test
 
 Use `python -B bench/neural/score_pace.py .neural/score-pace-a-scratch.json --lane scratch --deals score-pace-a --pairs 432 --parallel 64 --workers 2 --runtime BUN` and repeat with the Imitation lane and a separate output. The CPU test uses full observations and selective timing. It checks the frozen checkpoint hashes and ancestry under `.neural/long-e`. Each pair shares a deal and per-seat random streams. Inputs and recurrent memories must agree until the first differing Corp action. The two branches then continue independently. Use `--temperature 1` for an identical-policy control.
