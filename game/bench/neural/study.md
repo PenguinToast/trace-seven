@@ -8203,3 +8203,80 @@ absence and measured free space rising from 16,567,930,880 to
 24,053,174,272 bytes. The shared input cache, all results, checkpoints,
 the interrupted Rate transfer and the pending queue's bases remained
 in place. No local training bundles or R2 backups were removed.
+
+### E230 · Two more Scratch learning-rate comparisons
+
+Keep 3e−6 as the reference. Test 1e−5 on longer independent runs.
+The higher rate gained Runner wins against **each** transfer opponent
+in both replications. The evidence for Corp is mixed across opponents.
+Neither seat is close to the 70% Hard target here.
+
+For each seed, start both rates from the same compact 6-pass transfer
+of teacher-free Scratch 245,760. Train 16 rounds of 432 games with two
+PPO passes. Use fresh 12 by 12 development grids, the same four panels
+within each grid and one locked control per deal and matchup. Full is the
+parent before transfer. Direct is the transfer before training. No
+confirmation games were used. The paired intervals below cluster all
+opponents on a deal within a seed. Do not infer a population interval
+from two seeds.
+
+| Seed and comparison | Full | Direct | Control | Higher | Hard control | Higher − control in points [95%] |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| B Corp transfer /432 | 264 | 234 | 285 | 289 | 349 | +0.93 [−4.83, +6.68] |
+| C Corp transfer /432 | 268 | 229 | 278 | 288 | 361 | +2.31 [−3.29, +7.92] |
+| B Runner transfer /432 | 233 | 189 | 217 | 240 | 293 | +5.32 [−0.20, +10.85] |
+| C Runner transfer /432 | 239 | 167 | 218 | 238 | 275 | +4.63 [−0.55, +9.81] |
+| B Corp vs Hard /144 | 48 | 47 | 49 | 63 | 92 | +9.72 [about 0, +19.44] |
+| C Corp vs Hard /144 | 50 | 45 | 54 | 56 | 85 | +1.39 [−7.46, +10.24] |
+| B Runner vs Hard /144 | 40 | 28 | 37 | 45 | 52 | +5.56 [−4.06, +15.17] |
+| C Runner vs Hard /144 | 38 | 31 | 40 | 40 | 59 | 0.00 [−8.20, +8.20] |
+
+Pooling counts descriptively, higher versus control added 16 Corp wins
+against Medium, lost four against Guarded and added two against Past.
+Runner added 17, 12 and 14 respectively. Each opponent had 288 games
+per seat per arm. Against Hard, higher won 119/288 Corp and 85/288 Runner.
+E116 had a different Hard result. Avoid choosing by the best seed.
+
+The B terminal archive and receipt passed the full verification.
+For C, the worker's 25-file score export arrived directly via R2.
+Rechecked the metadata, matching parents, all raw outcomes and panel
+reports, control equivalence, all 60 paired contrasts, both training
+logs and timing totals. No caps in either seed. Treat C as provisional
+until the full recovery archive, checkpoint bodies and audits also pass
+`heads_replicates.py`. The abbreviated evidence alone cannot resume a run.
+
+| Trial | Games | Training s | Games/h | Voluntary decisions/s | Replayed |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| B | 13,824 | 1,139.57 | 43,671 | 4,319 | 0 |
+| C | 13,824 | 1,169.41 | 42,557 | 4,240 | 4 |
+
+These are per-GPU sums of the two training intervals including verification,
+recovery, updates and saves. Evaluation and transfers add wall time.
+The comparison does not establish a throughput benefit from a higher rate.
+PPO used 659 s in B and 667 s in C. Startup and staging varied with arm
+order.
+
+### E231 · Share the board cast across two PPO projections
+
+`shared_cast.py` tests whether both board reads can reuse one BF16
+allocation. It keeps two autograd edges and widens each derivative
+before summing. Only the isolated update probe installs the hooks.
+Run `python -B bench/neural/shared_cast.py --cast-only` for the
+microbenchmark. For a replay, use an audited compact-pass run and
+the same simulator and Bun arguments as `pack_bench.py`.
+
+On one CPU thread with CUDA hidden, replayed iteration zero of
+`native-c2/scratch` with the E116b simulator, one game and one audit
+worker. TypeScript verified 441 decisions, 393 voluntary, plus 458
+omitted forced passes. Width 192, batch cap 1,024, two PPO passes
+and CPU BF16 autocast. Both cast pairs covered 26,370,048 elements.
+Metrics, model and AdamW state and a full precision probe matched.
+Combined SHA-256 was
+`2495e073f8a1d3ab81303ad9bc046f0d5f731d6746a4e50aed9bf27c0bb0aa4d`.
+
+Cold replay took 73.605 s versus 73.626 s. The isolated
+1,024 × 144 × 192 cast avoided 54 MiB of duplicate storage per pair.
+Four alternating warm trials measured 48.42 versus 32.78 ms median
+with equal gradients. This did not improve full CPU learner time.
+Keep the change isolated until a CUDA replay measures the effect on
+production shapes and two-pass training throughput.
