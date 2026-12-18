@@ -29,7 +29,7 @@ FIELDS = ['seat', 'actions', 'value', 'logit_score_squared', 'max_probability']
 
 
 @torch.inference_mode()
-def capture(net, path, exe):
+def capture(net, path, exe, *, observer=None):
     actions = json.loads(path.with_suffix('.choices.json').read_bytes())
     n = len(actions)
     histories = torch.zeros(2*n, net.width)
@@ -50,6 +50,8 @@ def capture(net, path, exe):
         # The accepted move is consulted only after inference. The squared
         # norm of grad_log_pi with respect to logits is an offline diagnostic.
         picked = [actions[j//2][len(rows[j//2])] for j in slots]
+        if observer is not None:
+            observer(slots, prob, picked, [int(row[1]) for row in observations])
         norm = 1 - 2*prob[torch.arange(len(slots)), picked] + prob.square().sum(1)
         summaries = torch.stack((value, norm.clamp_min(0.), prob.amax(1)), dim=1).tolist()
         for j, row, scores in zip(slots, observations, summaries, strict=True):
