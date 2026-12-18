@@ -75,8 +75,7 @@ pub(super) fn open(
         window.push(source, "trash", installed);
     }
     if listeners.retained {
-        let archive = Source::archive(g, g.discard[0].len() - 1)?;
-        window.push(archive, "trash", installed);
+        window.push(Source::removed_root(g, id)?, "trash", installed);
     }
     window.start(g)
 }

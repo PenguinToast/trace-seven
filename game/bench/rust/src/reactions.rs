@@ -10,8 +10,10 @@ use std::num::NonZeroU32;
 
 pub(crate) mod hq;
 mod registry;
+pub(crate) mod steal;
 pub(crate) use registry::{
-    Install, InstallZone, Rez, RezSource, RunStart, on_install, on_rez, triggers, validate_sources,
+    Install, InstallZone, Rez, RezSource, RunStart, Steal, on_install, on_rez, triggers,
+    validate_sources,
 };
 #[cfg(test)]
 mod tests;
@@ -33,6 +35,9 @@ enum Origin {
         epoch: Option<u32>,
     },
     Archives(usize),
+    // A root matched while active and witnessed its own removal. Its
+    // Archives slot is now a path to that copy, not a discard trigger.
+    RemovedRoot(usize),
     Heap(usize),
     // A delayed effect survives losing the zone path to its source.
     DelayedHeap(Option<usize>),
@@ -159,6 +164,20 @@ impl Source {
         })
     }
 
+    pub(crate) fn removed_root(g: &Game, id: CardId) -> Result<Self> {
+        let slot = g.discard[0]
+            .len()
+            .checked_sub(1)
+            .ok_or("Missing trash receipt")?;
+        if g.discard[0][slot] != id {
+            return Err("Wrong removed root");
+        }
+        Ok(Self {
+            id,
+            origin: Origin::RemovedRoot(slot),
+        })
+    }
+
     // CR 9.6.10. Check whether the original physical source still applies.
     // Never rematch the ability's condition or admit a newly installed copy.
     pub(crate) fn resolve(self, g: &Game) -> Option<Action> {
@@ -264,7 +283,7 @@ impl Source {
                 }
                 a.heap = Some(i);
             }
-            Origin::Archives(i) => {
+            Origin::Archives(i) | Origin::RemovedRoot(i) => {
                 if g.discard[0].get(i) != Some(&self.id) {
                     return None;
                 }
@@ -548,10 +567,47 @@ impl Window {
         self.pending.is_empty()
     }
 
-    pub(crate) fn start(self, g: &mut Game) -> Result {
+    // Check the complete group before the first player acts, including
+    // singletons, the hidden opposing queue and effects that will fizzle.
+    // The instruction name can differ from a receipt (e.g. fullBreak).
+    fn prepare(&mut self) -> Result {
+        let mut i = 0;
+        while i < self.pending.len() {
+            let p = &self.pending[i];
+            let key = registry::ability(p.source.id, p.event)
+                .ok_or("Missing printed reaction for queued event")?;
+            match p.source.origin {
+                Origin::Persistent(_) if !key.persistent => {
+                    return Err("Listener cannot persist for this event");
+                }
+                Origin::RemovedRoot(_) if p.event != "trash" || key.intrinsic => {
+                    return Err("Expected listener on its own trash");
+                }
+                Origin::Heap(_) | Origin::Archives(_) if !key.intrinsic && !key.discard => {
+                    return Err("Listener cannot match from discard for this event");
+                }
+                _ => {}
+            }
+            // One or more trash targets match only the first receipt
+            // for this physical source. Identical copies remain distinct.
+            if key.once_per_trash
+                && self.pending[..i]
+                    .iter()
+                    .any(|other| other.source == p.source && other.event == p.event)
+            {
+                self.pending.remove(i);
+            } else {
+                i += 1;
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn start(mut self, g: &mut Game) -> Result {
         if ordering(g) {
             return Err("Unanswered reaction order");
         }
+        self.prepare()?;
         let frame = Frame {
             encounter: if self.event == "encounter" {
                 Some(
@@ -758,7 +814,7 @@ impl Stack {
             }
         }
         self.rebase(slot, |source| match source {
-            Origin::Archives(i) => Some(i),
+            Origin::Archives(i) | Origin::RemovedRoot(i) => Some(i),
             _ => None,
         });
         visibility.remove(slot)

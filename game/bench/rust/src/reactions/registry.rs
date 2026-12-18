@@ -11,6 +11,8 @@ use std::sync::LazyLock;
 #[serde(rename_all = "camelCase")]
 struct Rules {
     count: usize,
+    access: Vec<String>,
+    empty: Vec<String>,
     install: Vec<String>,
     encounter: Vec<String>,
     rez: Vec<String>,
@@ -18,28 +20,99 @@ struct Rules {
     score: Vec<String>,
     trash: Vec<String>,
     stolen_active: Vec<String>,
+    persistent: BTreeMap<String, Vec<String>>,
+    discard: BTreeMap<String, Vec<String>>,
+    once_per_trash: Vec<String>,
     on: BTreeMap<String, Vec<String>>,
     when: BTreeMap<String, Vec<String>>,
 }
 
-/// Native dispatch for all sources in the printed runStart registry. The
-/// accompanying condition flag means TS has a `when` at matching time.
-/// Optional decisions made later by the effect do not count as conditions.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum RunStart {
-    Padma,
-    Front,
-    Knickknack,
-    Laboratory,
-    Masterwork,
-    Methuselah,
-    QLoop,
-    SideHustle,
-    Stegodon,
-    Sync,
-    Tiered,
-    Tributary,
-    WindowOfOpportunity,
+/// All printed effects, including families that still have their own
+/// collectors. A source normally has zero or one, so scan the short slice
+/// for this print instead of hashing strings on every queued occurrence.
+#[derive(Debug)]
+pub(super) struct Ability {
+    event: String,
+    pub intrinsic: bool,
+    pub persistent: bool,
+    pub discard: bool,
+    pub once_per_trash: bool,
+}
+
+impl Rules {
+    fn abilities(&self) -> Result<Vec<Vec<Ability>>, String> {
+        let mut cards: Vec<Vec<Ability>> = (0..=self.count).map(|_| Vec::new()).collect();
+        let intrinsic = [
+            ("access", &self.access),
+            ("empty", &self.empty),
+            ("install", &self.install),
+            ("encounter", &self.encounter),
+            ("rez", &self.rez),
+            ("score", &self.score),
+            ("steal", &self.steal),
+            ("trash", &self.trash),
+        ];
+        for (event, names, intrinsic) in intrinsic
+            .into_iter()
+            .map(|(e, n)| (e, n, true))
+            .chain(self.on.iter().map(|(e, n)| (e.as_str(), n, false)))
+        {
+            for name in names {
+                let keys = &mut cards[catalog::id(name)? as usize];
+                // Window entries currently identify a rule by print and
+                // event. Do not guess if a future card has both forms.
+                if keys.iter().any(|key| key.event == event) {
+                    return Err(format!("Ambiguous {event} reaction for {name}"));
+                }
+                keys.push(Ability {
+                    event: event.to_owned(),
+                    intrinsic,
+                    persistent: false,
+                    discard: false,
+                    once_per_trash: false,
+                });
+            }
+        }
+        for (event, names) in &self.when {
+            for name in names {
+                let keys = &cards[catalog::id(name)? as usize];
+                let matched = keys.iter().any(|k| {
+                    if event == "selfTrash" {
+                        k.event == "trash" && k.intrinsic
+                    } else {
+                        k.event == *event
+                    }
+                });
+                if !matched {
+                    return Err(format!("Orphan {event} condition for {name}"));
+                }
+            }
+        }
+        let mut mark = |name: &str, event: &str, field: fn(&mut Ability) -> &mut bool| {
+            let key = cards[catalog::id(name)? as usize]
+                .iter_mut()
+                .find(|k| k.event == event && !k.intrinsic)
+                .ok_or_else(|| format!("Missing {event} listener for {name}"))?;
+            if std::mem::replace(field(key), true) {
+                return Err(format!("Repeated {event} exception for {name}"));
+            }
+            Ok(())
+        };
+        for (name, events) in &self.persistent {
+            for e in events {
+                mark(name, e, |k| &mut k.persistent)?;
+            }
+        }
+        for (name, events) in &self.discard {
+            for e in events {
+                mark(name, e, |k| &mut k.discard)?;
+            }
+        }
+        for name in &self.once_per_trash {
+            mark(name, "trash", |k| &mut k.once_per_trash)?;
+        }
+        Ok(cards)
+    }
 }
 
 /// Each native rule binds the printed side and kind, the presence of a
@@ -78,40 +151,41 @@ fn register<T: Copy>(
     Ok(())
 }
 
-fn register_run_start(rules: &Rules, index: &mut [Triggers]) -> Result<(), String> {
-    use Kind::{Agenda, Asset, Event, Hardware, Ice, Identity, Operation, Resource};
-    use RunStart::*;
-    use Side::{Corp, Runner};
-    let sources = [
-        (
-            "captain_padma_isbister_intrepid_explorer",
-            Runner,
-            Identity,
-            true,
-            Padma,
-        ),
-        ("front_company", Corp, Asset, true, Front),
-        ("knickknack_obrian", Runner, Resource, true, Knickknack),
-        ("lightning_laboratory", Corp, Agenda, true, Laboratory),
-        ("masterwork_v37", Runner, Hardware, false, Masterwork),
-        ("methuselah", Runner, Hardware, false, Methuselah),
-        ("prognostic_q_loop", Runner, Hardware, true, QLoop),
-        ("side_hustle", Runner, Resource, false, SideHustle),
-        ("stegodon_mk_iv", Corp, Agenda, true, Stegodon),
-        ("sync_rerouting", Corp, Operation, false, Sync),
-        ("tiered_subscription", Corp, Asset, true, Tiered),
-        ("tributary", Corp, Ice, true, Tributary),
-        (
-            "window_of_opportunity",
-            Runner,
-            Event,
-            false,
-            WindowOfOpportunity,
-        ),
-    ];
-    register(rules, index, "runStart", &sources, |t, listener| {
-        t.run_start = Some(listener);
-    })
+// Keep the dispatch key and its one expected printed definition together.
+// The enum makes a handler match exhaustive. The registration pass also
+// checks the reverse direction, from the TS list back to these keys.
+macro_rules! listeners {
+    ($name:ident, $load:ident, $field:ident, $event:literal;
+        $($variant:ident => ($id:expr, $side:ident, $kind:ident, $when:literal)),+ $(,)?
+    ) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub(crate) enum $name {
+            $($variant),+
+        }
+
+        fn $load(rules: &Rules, index: &mut [Triggers]) -> Result<(), String> {
+            let sources = [
+                $(($id, Side::$side, Kind::$kind, $when, $name::$variant)),+
+            ];
+            register(rules, index, $event, &sources, |t, rule| t.$field = Some(rule))
+        }
+    };
+}
+
+listeners! { RunStart, register_run_start, run_start, "runStart";
+    Padma => ("captain_padma_isbister_intrepid_explorer", Runner, Identity, true),
+    Front => ("front_company", Corp, Asset, true),
+    Knickknack => ("knickknack_obrian", Runner, Resource, true),
+    Laboratory => ("lightning_laboratory", Corp, Agenda, true),
+    Masterwork => ("masterwork_v37", Runner, Hardware, false),
+    Methuselah => ("methuselah", Runner, Hardware, false),
+    QLoop => ("prognostic_q_loop", Runner, Hardware, true),
+    SideHustle => ("side_hustle", Runner, Resource, false),
+    Stegodon => ("stegodon_mk_iv", Corp, Agenda, true),
+    Sync => ("sync_rerouting", Corp, Operation, false),
+    Tiered => ("tiered_subscription", Corp, Asset, true),
+    Tributary => ("tributary", Corp, Ice, true),
+    WindowOfOpportunity => ("window_of_opportunity", Runner, Event, false),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,25 +196,24 @@ pub(crate) enum InstallZone {
     DelayedHeap,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Install {
-    Teia,
-    Avgustina,
-    Az,
-    Bangun,
-    Bling,
-    Cookbook,
-    Talut,
-    Testing,
-    Hiram,
-    Groove,
-    Keiko,
-    Shelter,
-    LilyPad,
-    Masterwork,
-    Nihilist,
-    Topan,
-    Tranquility,
+listeners! { Install, register_install, on_install, "install";
+    Teia => ("a_teia_ip_recovery", Corp, Identity, true),
+    Avgustina => ("avgustina_ivanovskaya", Runner, Resource, true),
+    Az => ("az_mccaffrey_mechanical_prodigy", Runner, Identity, true),
+    Bangun => ("bangun_when_disaster_strikes", Corp, Identity, true),
+    Bling => ("bling", Runner, Hardware, true),
+    Cookbook => ("cookbook", Runner, Resource, true),
+    Talut => ("cybertrooper_talut", Runner, Resource, true),
+    Testing => ("environmental_testing", Runner, Resource, true),
+    Hiram => ("hiram_0mission_svensson_shadow_of_the_past", Runner, Identity, true),
+    Groove => ("in_the_groove", Runner, Event, true),
+    Keiko => ("keiko", Runner, Hardware, true),
+    Shelter => ("lago_paranoa_shelter", Runner, Resource, true),
+    LilyPad => ("lilypad", Runner, Hardware, true),
+    Masterwork => ("masterwork_v37", Runner, Hardware, true),
+    Nihilist => ("the_nihilist", Runner, Resource, true),
+    Topan => ("topan_ormas_leader", Runner, Identity, true),
+    Tranquility => ("tranquility_home_grid", Corp, Upgrade, true),
 }
 
 impl Install {
@@ -162,46 +235,6 @@ impl Install {
     }
 }
 
-fn register_install(rules: &Rules, index: &mut [Triggers]) -> Result<(), String> {
-    use Install::*;
-    use Kind::{Event, Hardware, Identity, Resource, Upgrade};
-    use Side::{Corp, Runner};
-    let sources = [
-        ("a_teia_ip_recovery", Corp, Identity, true, Teia),
-        ("avgustina_ivanovskaya", Runner, Resource, true, Avgustina),
-        (
-            "az_mccaffrey_mechanical_prodigy",
-            Runner,
-            Identity,
-            true,
-            Az,
-        ),
-        ("bangun_when_disaster_strikes", Corp, Identity, true, Bangun),
-        ("bling", Runner, Hardware, true, Bling),
-        ("cookbook", Runner, Resource, true, Cookbook),
-        ("cybertrooper_talut", Runner, Resource, true, Talut),
-        ("environmental_testing", Runner, Resource, true, Testing),
-        (
-            "hiram_0mission_svensson_shadow_of_the_past",
-            Runner,
-            Identity,
-            true,
-            Hiram,
-        ),
-        ("in_the_groove", Runner, Event, true, Groove),
-        ("keiko", Runner, Hardware, true, Keiko),
-        ("lago_paranoa_shelter", Runner, Resource, true, Shelter),
-        ("lilypad", Runner, Hardware, true, LilyPad),
-        ("masterwork_v37", Runner, Hardware, true, Masterwork),
-        ("the_nihilist", Runner, Resource, true, Nihilist),
-        ("topan_ormas_leader", Runner, Identity, true, Topan),
-        ("tranquility_home_grid", Corp, Upgrade, true, Tranquility),
-    ];
-    register(rules, index, "install", &sources, |t, listener| {
-        t.on_install = Some(listener);
-    })
-}
-
 pub(crate) fn on_install(id: CardId, zone: InstallZone, installed: Side) -> Option<Install> {
     triggers(id)
         .on_install
@@ -216,15 +249,14 @@ pub(crate) enum RezSource {
     Root,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Rez {
-    Barry,
-    Brasilia,
-    Harvester,
-    Echo,
-    Saci,
-    Thunderbolt,
-    Prototype,
+listeners! { Rez, register_rez, on_rez, "rez";
+    Barry => (crate::rig::offers::BARRY, Runner, Identity, true),
+    Brasilia => ("brasilia_government_grid", Corp, Upgrade, true),
+    Harvester => ("cybersand_harvester", Corp, Asset, true),
+    Echo => ("echo", Corp, Ice, false),
+    Saci => ("saci", Runner, Program, true),
+    Thunderbolt => ("thunderbolt_armaments_peace_through_power", Corp, Identity, true),
+    Prototype => ("working_prototype", Corp, Asset, false),
 }
 
 impl Rez {
@@ -245,34 +277,33 @@ impl Rez {
     }
 }
 
-fn register_rez(rules: &Rules, index: &mut [Triggers]) -> Result<(), String> {
-    use Kind::{Asset, Ice, Identity, Program, Upgrade};
-    use Rez::*;
-    use Side::{Corp, Runner};
-    let sources = [
-        (crate::rig::offers::BARRY, Runner, Identity, true, Barry),
-        ("brasilia_government_grid", Corp, Upgrade, true, Brasilia),
-        ("cybersand_harvester", Corp, Asset, true, Harvester),
-        ("echo", Corp, Ice, false, Echo),
-        ("saci", Runner, Program, true, Saci),
-        (
-            "thunderbolt_armaments_peace_through_power",
-            Corp,
-            Identity,
-            true,
-            Thunderbolt,
-        ),
-        ("working_prototype", Corp, Asset, false, Prototype),
-    ];
-    register(rules, index, "rez", &sources, |t, listener| {
-        t.on_rez = Some(listener);
-    })
-}
-
 pub(crate) fn on_rez(id: CardId, source: RezSource, ice: bool) -> Option<Rez> {
     triggers(id)
         .on_rez
         .filter(|listener| listener.matches(source, ice))
+}
+
+listeners! { Steal, register_steal, on_steal, "steal";
+    Cacophony => ("cacophony", Runner, Resource, true),
+    Daeg => ("daeg_first_net_cat", Runner, Resource, false),
+    Divested => ("divested_trust", Corp, Agenda, false),
+    Epiphany => ("epiphany_analytica_nations_undivided", Corp, Identity, true),
+    Fencer => ("fencer_fueno", Runner, Resource, false),
+    Hermes => ("hermes", Runner, Hardware, false),
+    Lamplighter => ("lamplighter", Corp, Ice, true),
+    Mystic => ("mystic_maemi", Runner, Resource, false),
+    Nanuq => ("nanuq", Runner, Program, false),
+    Paladin => ("paladin_poemu", Runner, Resource, false),
+    Pantograph => ("pantograph", Runner, Hardware, false),
+    Perfect => ("perfect_recall", Corp, Upgrade, true),
+    Phat => ("phat_gioan_baotixita", Corp, Asset, true),
+    Poetri => ("poetri_luxury_brands_all_the_rage", Corp, Identity, false),
+    Tao => ("tao_salonga_telepresence_magician", Runner, Identity, false),
+    RedRoom => ("the_red_room", Corp, Upgrade, true),
+    Thule => ("thule_subsea_safety_below", Corp, Identity, false),
+    Trickster => ("trickster_taka", Runner, Resource, false),
+    Tucana => ("tucana", Corp, Upgrade, true),
+    Vera => ("vera_ivanovna_shuyskaya", Corp, Asset, false),
 }
 
 #[derive(Clone, Copy, Default)]
@@ -295,7 +326,7 @@ pub(crate) struct Triggers {
     pub trash: bool,
     pub on_trash: bool,
     pub stolen_active: bool,
-    pub on_steal: bool,
+    pub on_steal: Option<Steal>,
     pub on_turn_start: bool,
     pub on_action_end: bool,
     pub on_purge: bool,
@@ -304,12 +335,11 @@ pub(crate) struct Triggers {
     pub on_success: bool,
     pub on_breach: bool,
     pub on_pass_ice: bool,
-    pub when_steal: bool,
 }
 
 struct Index {
     cards: Vec<Triggers>,
-    registration: Result<(), String>,
+    abilities: Result<Vec<Vec<Ability>>, String>,
 }
 
 static INDEX: LazyLock<Index> = LazyLock::new(|| {
@@ -339,7 +369,6 @@ static INDEX: LazyLock<Index> = LazyLock::new(|| {
     mark(&rules.trash, |t| t.trash = true);
     mark(&rules.on["trash"], |t| t.on_trash = true);
     mark(&rules.stolen_active, |t| t.stolen_active = true);
-    mark(&rules.on["steal"], |t| t.on_steal = true);
     mark(&rules.on["turnStart"], |t| t.on_turn_start = true);
     mark(&rules.on["actionEnd"], |t| t.on_action_end = true);
     mark(&rules.on["purge"], |t| t.on_purge = true);
@@ -348,20 +377,31 @@ static INDEX: LazyLock<Index> = LazyLock::new(|| {
     mark(&rules.on["success"], |t| t.on_success = true);
     mark(&rules.on["breach"], |t| t.on_breach = true);
     mark(&rules.on["passIce"], |t| t.on_pass_ice = true);
-    mark(&rules.when["steal"], |t| t.when_steal = true);
-    let registration = register_run_start(&rules, &mut index)
+    let abilities = register_run_start(&rules, &mut index)
         .and_then(|()| register_install(&rules, &mut index))
-        .and_then(|()| register_rez(&rules, &mut index));
+        .and_then(|()| register_rez(&rules, &mut index))
+        .and_then(|()| register_steal(&rules, &mut index))
+        .and_then(|()| rules.abilities());
     Index {
         cards: index,
-        registration,
+        abilities,
     }
 });
 
 /// Refuse a mismatched binary before the first deal, even if the missing
 /// source would never appear in a particular pair of registrations.
 pub(crate) fn validate_sources() -> Result<(), String> {
-    INDEX.registration.clone()
+    INDEX.abilities.as_ref().map(|_| ()).map_err(Clone::clone)
+}
+
+pub(super) fn ability(id: CardId, event: &str) -> Option<&'static Ability> {
+    INDEX
+        .abilities
+        .as_ref()
+        .ok()?
+        .get(id as usize)?
+        .iter()
+        .find(|k| k.event == event)
 }
 
 pub(crate) fn triggers(id: CardId) -> Triggers {
@@ -374,6 +414,28 @@ mod tests {
 
     fn snapshot() -> Rules {
         serde_json::from_str(include_str!("../../reactions_registry.json")).unwrap()
+    }
+
+    #[test]
+    fn conditions_cover_both_intrinsics_and_listeners_but_never_stand_alone() {
+        let mut rules = snapshot();
+        rules.abilities().unwrap();
+        rules.trash.retain(|name| name != "strike_fund");
+        assert!(rules.abilities().unwrap_err().contains("selfTrash"));
+        let mut rules = snapshot();
+        rules
+            .on
+            .get_mut("rez")
+            .unwrap()
+            .push("nico_campaign".to_owned());
+        assert!(rules.abilities().unwrap_err().contains("Ambiguous rez"));
+        let mut rules = snapshot();
+        rules
+            .persistent
+            .get_mut("tucana")
+            .unwrap()
+            .push("runStart".into());
+        assert!(rules.abilities().unwrap_err().contains("runStart"));
     }
 
     #[test]

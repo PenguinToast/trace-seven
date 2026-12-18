@@ -128,7 +128,7 @@ fn trash(
     if let Some((_, site)) = yakov {
         let source = match site {
             Some(s) => Source::installed(g, s)?,
-            None => archived()?,
+            None => Source::removed_root(g, trigger)?,
         };
         w.push(source, "trash", |g, _| {
             g.credits[0] += 2;
