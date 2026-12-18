@@ -7,6 +7,10 @@ Use cloud-horizon-e181 for seeds C and D. Each queue has its own launch,
 manifest, lane order and training seeds, with identical frozen inputs.
 
 Each point is paired with that seed's own evaluation of the shared parent.
+In JSON, adjacent rows additionally compare each point with the immediately
+preceding panel and use only that interval's training seconds. Families
+describe the cumulative change from the parent in each seat against Hard and
+the three transfer rivals, by own and opposing deck family.
 Intervals cluster by opening. The five panels reuse the same 144 deals, so
 their estimates are correlated. No model selection or pooling across seeds.
 The worker loads models. This reader only hashes bytes and checks logs, job
@@ -30,6 +34,7 @@ import snapshot_delta as archive
 from context_replicates import (BLOCK, START, check_launch, plan, snapshot, terminal_receipts,
                                 verify_inputs)
 from critic_throughput import _block
+from curve import family_effects
 from dual_report import require
 from fork_curve import panel, read, rollouts
 from latent_replicates import GROUPS, check_log, results
@@ -201,6 +206,7 @@ def trial(attempt, seed, sha, pins):
     require(directory.is_absolute() and directory.parts[-2:] == ('.neural', name), 'Wrong trial path')
     timing = training(root, checkpoints, experiment, runs, directory)
     curve = []
+    previous = None
     for i, (n, launch) in enumerate(zip(PANELS, panels, strict=True)):
         checkpoint = checkpoints[str(root.name / f'scratch-{n}.pt')] if i else fixed['anchor']['models']['scratch']
         field, games = measurement(root, directory, launch, fixed, n, checkpoint)
@@ -218,8 +224,20 @@ def trial(attempt, seed, sha, pins):
         finish = runs[2*i][0]['time'] if n != END else terminal_time(
             attempt / (name + '.tar.gz'), name, sha, log, read(root / f'scratch-{END}-dev.json'), launch['time'])
         inclusive = finish - panels[0]['time'] if finish is not None else None
+        # Recompute paired differences on the openings. Subtracting two
+        # parent-relative confidence intervals would discard covariance.
+        adjacent = None
+        families = {}
+        if previous is not None:
+            seconds = wall - curve[-1]['training_s']
+            require(seconds > 0, 'Missing training time between panels')
+            adjacent = dict(start=curve[-1]['end'], training_s=seconds, rows=results(previous, games, seconds))
+            families = {seat: {group: family_effects(games, initial, seat, GROUPS[group])
+                               for group in ('transfer', 'hard')} for seat in SIDES}
         curve.append(dict(end=n, training_s=wall, inclusive_s=inclusive,
-                          capped=sum(len(d.capped) for d in games), rows=rows))
+                          capped=sum(len(d.capped) for d in games), rows=rows,
+                          adjacent=adjacent, families=families))
+        previous = games
     timing['with_intermediate_panels_s'] = panels[-1]['time'] - timing['blocks'][0]['start']
     timing['inclusive_s'] = curve[-1]['inclusive_s']
     timing['inclusive_games_per_hour'] = (timing['games'] * 3600 / timing['inclusive_s']

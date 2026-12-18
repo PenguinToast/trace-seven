@@ -247,6 +247,21 @@ class HorizonTest(unittest.TestCase):
         self.assertEqual((transfer['games'], transfer['wins'], transfer['initial']), (432, 324, 108))
         self.assertEqual((transfer['pp'], hard['pp'], runner['pp']), (50., 0., 0.))
         self.assertEqual(transfer['paired95_pp'], medium['paired95_pp'])
+        self.assertIsNone(trial['curve'][0]['adjacent'])
+        self.assertEqual(trial['curve'][0]['families'], {})
+        for earlier, point in zip(trial['curve'][:-1], trial['curve'][1:], strict=True):
+            interval = point['adjacent']
+            self.assertEqual((interval['start'], interval['training_s']), (earlier['end'], 100))
+            row = interval['rows'][0]
+            self.assertEqual(row['initial'], earlier['rows'][0]['wins'])
+            self.assertEqual(row['wins'], point['rows'][0]['wins'])
+            self.assertAlmostEqual(row['pp'], 12.5)
+            self.assertAlmostEqual(row['pp_per_training_hour'], 450.)
+            for axis in ('own', 'opposing'):
+                families = point['families']['corp']['transfer'][axis]['families']
+                self.assertEqual(len(families), 12)
+                self.assertEqual(sum(r['before'] for r in families.values()), 108)
+                self.assertEqual(sum(r['after'] for r in families.values()), row['wins'])
         # A missing worker mtime cannot be replaced by local archive/receipt times.
         unknown = h.trial(self.attempt, self.seed, worker_snapshot(self.path, self.data, self.log, 0), PINS)
         self.assertIsNone(unknown['training']['inclusive_games_per_hour'])

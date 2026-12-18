@@ -6423,3 +6423,66 @@ TS treatment and Rust agreed on all 25,242 server edits. All
 coordinates. This verifies a particular field on the tested
 tapes. Other differences, including unresolved source links,
 remain. No speed or strength improvement follows from this check.
+
+### E188 · Does more full-profile Scratch training transfer?
+
+Use Horizon B as a completed single-seed measurement. Horizon A
+never trained. C and D are independent replications, with the
+same parent and other settings, launched after B's terminal
+archive was read back from R2. Their future results must be
+compared with their own parent panels. Do not tune on these
+openings, pool them with compact manual games or treat these
+results as independent confirmation.
+
+```sh
+python -B bench/neural/horizon_replicates.py .neural/cloud-horizon-e149/attempt-401d58b4e2384e3eac33f85c30a92a43 --controller .neural/cloud-credit-e129/after14.log --partial --json
+```
+
+The terminal digest was
+`68c31da2ff12b948c2d0482b12136ca703d6faccb3b6e6a67fa6733ef8b0e1a2`.
+Only B has a completed receipt in this pair. All eight training
+blocks and five panels verified. No training starts or panel games
+were incomplete. Compare the same 144 development openings in each
+seat against each rival at every point. Transfer pools Medium,
+Guarded and the reserved Past. Hard control replaces the candidate
+on the same deals against the same opponent.
+
+| Games | Training s | Including panels s | Corp vs Hard / 144 | Runner vs Hard / 144 | Corp transfer / 432 | Runner transfer / 432 |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 245,760 | 0 | 115.72 | 62 | 37 | 295 | 254 |
+| 249,856 | 299.33 | 499.66 | 58 | 48 | 302 | 259 |
+| 253,952 | 593.09 | 877.32 | 61 | 40 | 292 | 258 |
+| 258,048 | 881.58 | 1,246.59 | 68 | 41 | 278 | 245 |
+| 262,144 | 1,178.17 | 1,627.42 | 69 | 47 | 297 | 251 |
+| Hard control | | | 83 | 61 | 342 | 291 |
+
+Endpoint against parent, by seat and opponent. Change and paired
+95% intervals are in percentage points, clustered by opening.
+
+| Rival | Corp wins | Corp change | Runner wins | Runner change |
+| --- | ---: | --- | ---: | --- |
+| Medium | 98 → 98 | 0 [-8.64, +8.64] | 76 → 77 | +0.69 [-8.05, +9.44] |
+| Guarded | 102 → 107 | +3.47 [-5.47, +12.41] | 81 → 83 | +1.39 [-8.27, +11.04] |
+| Past | 95 → 92 | -2.08 [-11.24, +7.07] | 97 → 91 | -4.17 [-13.80, +5.47] |
+| Transfer | 295 → 297 | +0.46 [-4.22, +5.15] | 254 → 251 | -0.69 [-6.18, +4.79] |
+| Hard | 62 → 69 | +4.86 [-3.63, +13.35] | 37 → 47 | +6.94 [-1.83, +15.72] |
+
+Omitting any one own family left Hard gains of 3.03 to 7.58 pp
+for Corp and 5.30 to 8.33 for Runner. On transfer both seats
+improved in five own families, tied one and declined in six. The
+ranges after dropping an own family were -1.01 to +2.02 pp and
+-2.78 to +0.76. The JSON now includes `families` by both axes
+against Hard and on transfer. `adjacent` compares directly with
+the preceding checkpoint using the interval's training clock.
+The last 4,096 games regained 19 Corp transfer wins and six Runner
+wins. Both paired intervals still included zero. The recovery
+makes a long-run extrapolation from any one segment unreliable.
+
+Seed 167 used full v2 selective timing. Its 16,384 games and
+2,281,564 voluntary decisions took 1,178.17 seconds of training,
+about 50,063 games/h and 1,937 choices/s. Including all five panels
+gives 36,243 games/h. Exclude cloud setup and off-host backup from
+both rates. The other GPU's A run had already stopped. These
+numbers cannot establish dual-load throughput or the audited
+manual Rust target. Retain the baseline pending replication.
+This seed shows no evidence of broad gains from scaling alone.
