@@ -312,6 +312,7 @@ def improve(networks, optimizer, step, args, rng, metadata, pool, hazard=None, e
                practice_handicap=args.handicap,
                **(dict(past_corp_temperature=config['pastCorpTemperature']) if 'pastCorpTemperature' in config else {}),
                **(dict(runner_barrier=args.runner_barrier) if getattr(args, 'runner_barrier', 0.) else {}),
+               **(dict(critic_share=args.critic_share) if hasattr(args, 'critic_share') else {}),
                actor_gae=args.gae, value_lambda=args.value_lambda, advantage_rms=advantage_rms(sequences),
                **(dict(pump_gae=True, pump_advantage=pump_advantage(pump_masks)) if pump_spec is not None else {}),
                **(dict(main_credit=blend, main_advantage=main_advantage(main_masks)) if blend is not None else {}),
@@ -479,6 +480,9 @@ def main(args, eval_pool=None):
                                 used_terminal_mix=bool(terminal_mix or history.get('used_terminal_mix')))
             if getattr(args, 'runner_barrier', 0.) or history.get('used_runner_barrier'):
                 metadata.update(runner_barrier=getattr(args, 'runner_barrier', 0.), used_runner_barrier=True)
+            if hasattr(args, 'critic_share') or history.get('used_critic_share'):
+                share = getattr(args, 'critic_share', 1.)
+                metadata.update(critic_share=share, used_critic_share=share != 1. or bool(history.get('used_critic_share')))
             if getattr(args, 'pump_gae', False) or history.get('used_pump_gae'):
                 metadata.update(pump_gae=getattr(args, 'pump_gae', False), used_pump_gae=True)
             report(**metadata)
@@ -609,6 +613,8 @@ def arguments(argv=None):
                                help='blend the game result into ordinary critic targets (zero logs the control)')
                 p.add_argument('--runner-barrier', type=float, default=argparse.SUPPRESS,
                                help='regularize Runner main actions toward equal mass per legal kind')
+                p.add_argument('--critic-share', type=fraction, default=argparse.SUPPRESS,
+                               help='scale the critic gradient entering the shared network, keeping value targets fixed')
                 p.add_argument('--pump-gae', action='store_true', default=argparse.SUPPRESS,
                                help='carry full actor credit across Runner pump/Continue menus outside encounters')
                 p.add_argument('--value-lambda', type=fraction, default=1.)

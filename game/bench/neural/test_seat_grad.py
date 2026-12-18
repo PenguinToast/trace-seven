@@ -8,6 +8,7 @@ import torch
 
 from learning import batches, main_credit, update
 from model import batch_rows
+from full_grad import describe, disjoint
 from seat_grad import alignment, effect_alignment, gradients, reconstruct, trunk
 from test_belief_loss import learner, seat
 
@@ -16,6 +17,70 @@ class SeatGradientTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         torch.set_num_threads(1)
+
+    def test_full_shared_belief_gradients_sum_to_ppo_including_sparse_labels(self):
+        net, _ = learner()
+        args = SimpleNamespace(length=3, batch=15, seed=17, bucket=True, entropy=.003, kl_penalty=.2)
+        games = {i: [seat(s, labels=i == 1 or s == 0) for s in range(2)] for i in range(2)}
+        seen = []
+        g, _, n = gradients(net, games, {0: 0, 1: 1}, args, 1, beliefs=True, observe=seen.append)
+        self.assertEqual(g.shape[:3], (2, 2, 5))
+        self.assertEqual(len(seen), n)
+        self.assertEqual(float(g[1, 0, 4].norm()), 0.)
+        self.assertGreater(float(g[1, 1, 4].norm()), 0.)
+        no_step = Mock()
+        no_step.zero_grad.side_effect = net.zero_grad
+        seqs = [seq for pair in games.values() for seq in pair]
+        ref = batches(seqs, args.length, args.batch, np.random.default_rng(args.seed), bucket=True)
+        with patch('torch.nn.utils.clip_grad_norm_'):
+            for blocks, components in zip(ref, seen, strict=True):
+                update(net, no_step, blocks, args.length, True, False, args.entropy, args.kl_penalty,
+                       beliefs=True)
+                actual = torch.cat([p.grad.flatten() for p in trunk(net)])
+                torch.testing.assert_close(components.sum(0), actual, atol=1e-6, rtol=1e-4)
+        torch.testing.assert_close(torch.stack(seen).mean(0), g.sum((0, 1)))
+
+    def test_critic_share_changes_only_the_value_gradient_to_shared_features(self):
+        net, _ = learner()
+        args = SimpleNamespace(length=3, batch=24, seed=17, bucket=True, entropy=.003, kl_penalty=.2)
+        games = {i: [seat(s, labels=True) for s in range(2)] for i in range(2)}
+        seen = []
+        gradients(net, games, {0: 0, 1: 1}, args, 1, beliefs=True, observe=seen.append)
+        seqs = [seq for pair in games.values() for seq in pair]
+        batch = next(iter(batches(seqs, args.length, args.batch, np.random.default_rng(args.seed), bucket=True)))
+        no_step = Mock()
+        no_step.zero_grad.side_effect = net.zero_grad
+
+        def inspect(**kw):
+            with patch('torch.nn.utils.clip_grad_norm_'):
+                metrics = update(net, no_step, batch, args.length, True, False, args.entropy, args.kl_penalty,
+                                 beliefs=True, **kw)
+            return (metrics, torch.cat([p.grad.flatten() for p in trunk(net)]),
+                    {n: p.grad.clone() for n, p in net.named_parameters()
+                     if n.startswith(('policy.', 'value.', 'belief.', 'effects.'))})
+
+        reference, full, heads = inspect()
+        self.assertGreater(float(seen[0][2].norm()), 0.)
+        self.assertTrue(any(k.startswith('value.') and v.norm() > 0 for k, v in heads.items()))
+        for share in (1., .25, 0.):
+            metrics, shared, new_heads = inspect(critic_share=share)
+            torch.testing.assert_close(metrics, reference, rtol=0., atol=0.)
+            torch.testing.assert_close(new_heads, heads, rtol=0., atol=0.)
+            torch.testing.assert_close(shared, full - (1. - share) * seen[0][2], atol=1e-6, rtol=1e-4)
+        for bad in (-.1, 1.2, True, float('nan')):
+            with self.assertRaises(ValueError):
+                inspect(critic_share=bad)
+
+    def test_critic_scaling_and_disjoint_game_halves(self):
+        g = torch.zeros(2, 2, 5, 2)
+        g[0, :, 0] = torch.eye(2)
+        g[1, :, 2] = torch.tensor([[0., -2.], [-2., 0.]])
+        stats = describe(g.sum((0, 1)))
+        self.assertAlmostEqual(stats['ratio'], 2.)
+        self.assertAlmostEqual(stats['actor_total'], -1., places=6)
+        self.assertAlmostEqual(stats['actor_quarter_critic'], 1., places=6)
+        self.assertEqual([r['value'] for r in disjoint(g)['corp']], [-1., -1.])
+        self.assertIsNone(disjoint(g)['runner'][1]['value'])
 
     def test_split_gradients_sum_to_unclipped_ppo_with_padding_and_partial_batch(self):
         net, _ = learner()

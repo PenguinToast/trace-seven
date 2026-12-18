@@ -1757,3 +1757,42 @@ eligible openings respectively had two credits or fewer, and just 33 and 96
 had any rezzed ice at the chosen site. The result gives little reason for
 a general rule. An exact one-credit shortfall against known ice is a separate
 question. These interventions stay outside the learner and the player.
+
+### How much does the critic steer the shared network?
+
+Use `full_grad.py CHECKPOINT OUT --games 48 --deals full-grad-a --runtime BUN`
+on long-f Scratch 245,760 and long-e Imitation 131,072. Freeze each full v2
+network in turn. Both seats use that same model. Use ordinary varied deals,
+selective actions, deterministic CPU FP32 and the actual sampled probabilities
+and seat memories. Compute the frozen PPO gradient with actor GAE .8, value
+lambda .95, length 16 and up to 1,024 rows per batch. Include entropy, KL,
+mechanics and shared belief supervision. Each minibatch receives equal weight.
+Compare the gradient on the shared parameters before clipping or AdamW.
+
+| Lane | Value / actor norm, Corp | Runner | Joint | Joint ratios in deal halves | Median batch ratio | Actor cosine with total | With ¼ critic |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Scratch | 1.69 | 1.53 | 2.18 | 2.17, 2.03 | 1.51 | .424 | .749 |
+| Imitation | 2.77 | 2.54 | 3.57 | 3.59, 2.30 | 1.23 | .251 | .706 |
+
+The joint actor and value gradients have cosines +.034 and −.018.
+Crossing the two deal halves gives values between −.124 and +.079 across
+seats. The value gradient has a large norm here, with no consistent directional
+conflict. A minibatch and the mean gradient can behave differently. A higher
+cosine with the current actor provides no evidence of future playing strength.
+
+For a CPU integration check use each checkpoint with its own game count as
+START, LR .00003 for Scratch or .00000266666667 for Imitation and a fresh
+output. Add `--teacher-free` for Scratch. Repeat with `--critic-share .25`.
+
+```sh
+python -B bench/neural/train.py ppo --checkpoint CHECKPOINT --start START --output OUT --lr LR --games 4 --iterations 1 --epochs 1 --pool varied --deals critic-check-a --seed 17 --width 192 --depth 3 --workers 1 --parallel 4 --batch 512 --matched --profile --beliefs --selective --entropy .003 --gae .8 --value-lambda .95 --kl-penalty .2 --binary --headless --registration-prefix --deterministic --bucket --runtime BUN --device cpu
+```
+
+The two arms matched first rollouts (Scratch `f4b40758afa9`, Imitation
+`f9416bf7607b`), assignments, outcomes and advantage summaries within each
+lane. The saved weights diverged after learning, and both arms retained their
+optimizer and lane ancestry. The numerical test also checks identical forward
+metrics and head gradients before clipping, including at zero share.
+Global gradient clipping can still affect all parameters and later batches
+use the updated model. These 16 games check isolation only. Use a longer
+paired fork with transfer opponents before changing the default.

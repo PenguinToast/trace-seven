@@ -292,7 +292,7 @@ class Policy(nn.Module):
         return self.local_norm(pieces + self.receive(inbox))
 
     def forward(self, state, board, actions, hidden, selected=None, detach_belief=False, return_chosen=False,
-                *, compute_belief=True, readout_layout=None):
+                *, compute_belief=True, readout_layout=None, critic_share=1.):
         # No positional embeddings on sets. Preserve actual ice and deck
         # positions explicitly. A zero pointer is a missing source or target.
         side = state[:, :1].long()
@@ -377,7 +377,13 @@ class Policy(nn.Module):
             counts = kinds.new_zeros(n, self.kind.num_embeddings)
             counts.scatter_add_(1, kinds, torch.ones_like(kinds))
             logits = logits - balance * counts.gather(1, kinds).float().log()
-        value = self.value(context).gather(1, side).squeeze(1).float()
+        # Only the critic's gradient into shared features changes. Preserve
+        # the forward value, the value head's own learning rate and every
+        # other use of context (including the actor and both auxiliaries).
+        critic_input = context
+        if critic_share != 1.:
+            critic_input = context.detach() + critic_share * (context - context.detach())
+        value = self.value(critic_input).gather(1, side).squeeze(1).float()
         belief = None
         if compute_belief:
             features = pieces + context[:, None]

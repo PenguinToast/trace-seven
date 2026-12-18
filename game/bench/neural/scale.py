@@ -14,7 +14,8 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from collect import positive
 from controls import runtime_identity
-from fork_curve import (barrier_log, barrier_setting, check_temperature, initial_panel, past_temperature,
+from fork_curve import (barrier_log, barrier_setting, check_temperature, critic_log, critic_setting,
+                        initial_panel, past_temperature,
                         terminal_log, terminal_setting)
 from hazard import MODES
 from panel import digest
@@ -49,7 +50,7 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
              scratch_milestones='none', imitation_milestones='none', scratch_routes=False, imitation_routes=False,
              scratch_ice=0., imitation_ice=0., scratch_pump_gae=False, imitation_pump_gae=False,
              scratch_main_credit=None, imitation_main_credit=None, *, at=0, archive_lag=0, runner_barrier=0.,
-             past_corp_temperature=1., terminal_mix=None):
+             past_corp_temperature=1., terminal_mix=None, critic_share=1.):
     """Freeze the curriculum and opponent before observing any game results."""
     if total % block:
         raise ValueError('Use complete training blocks')
@@ -60,6 +61,7 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
     if not math.isfinite(scratch_style) or scratch_style < 0:
         raise ValueError('Use a finite nonnegative scratch style')
     barrier_setting(dict(runner_barrier=runner_barrier))
+    critic_setting(dict(critic_share=critic_share))
     terminal_setting(dict(terminal_mix=terminal_mix))
     if (past_temperature(dict(past_corp_temperature=past_corp_temperature)) != 1.
             and (scratch_style or scratch_ice or imitation_ice)):
@@ -122,6 +124,8 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
                 step['main_credit'] = blends[lane]
             if runner_barrier:
                 step['runner_barrier'] = runner_barrier
+            if critic_share != 1.:
+                step['critic_share'] = critic_share
             if terminal_mix is not None:
                 step['terminal_mix'] = terminal_mix
             yield step
@@ -174,7 +178,7 @@ def anchor(parent, at, block, fixed, spec, *, new_rival=False):
 
 
 def stats(lines, gae=None, pump_gae=False, main_credit=None, runner_barrier=0., past_corp_temperature=1.,
-          terminal_mix=None):
+          terminal_mix=None, critic_share=1.):
     records = [json.loads(line) for line in lines if line.startswith('{')]
     games = [row for row in records if 'ordinary_finishes' in row]
     reports = [row['ppo'] for row in records if 'ppo' in row]
@@ -183,6 +187,7 @@ def stats(lines, gae=None, pump_gae=False, main_credit=None, runner_barrier=0., 
     try:
         check_temperature(records, past_corp_temperature)
         exploration = barrier_log(records, runner_barrier)
+        critic_log(records, critic_share)
         targets = terminal_log(records, terminal_mix)
     except ValueError as exc:
         raise RuntimeError(str(exc)) from exc
@@ -274,6 +279,9 @@ def verified_block(path, fixed, step, previous):
     log = path.with_name(name).read_bytes()
     lines = log.decode().splitlines()
     barrier = barrier_setting(fixed)
+    share = critic_setting(fixed)
+    if any(critic_setting(r) != share for r in (step, metrics)):
+        raise ValueError(f'Unexpected critic gradient share for {path}')
     if any(barrier_setting(r) != barrier for r in (step, metrics)):
         raise ValueError(f'Unexpected Runner barrier for {path}')
     mix = terminal_setting(fixed)
@@ -283,7 +291,7 @@ def verified_block(path, fixed, step, previous):
     if any(past_temperature(row) != expected_temp for row in (step, metrics)):
         raise ValueError(f'Unexpected frozen Corp temperature for {path}')
     summary = stats(lines, step.get('gae', .8), step.get('pump_gae', False), step.get('main_credit'),
-                    barrier, expected_temp, mix)
+                    barrier, expected_temp, mix, share)
     block = step['end'] - step['start']
     if (any(metrics.get(k) != v for k, v in {**step, **summary}.items())
             or summary['scheduled'] != block or not 0 <= summary['incomplete'] <= .005 * block
@@ -316,6 +324,7 @@ def verified_block(path, fixed, step, previous):
             or (step.get('past_ice_style') and not metadata.get('used_past_ice_style'))
             or metadata.get('pump_gae', False) is not step.get('pump_gae', False)
             or barrier_setting(metadata) != barrier or (barrier and metadata.get('used_runner_barrier') is not True)
+            or critic_setting(metadata) != share or (share != 1. and metadata.get('used_critic_share') is not True)
             or terminal_setting(metadata) != mix or (mix and metadata.get('used_terminal_mix') is not True)
             or metadata.get('main_credit') != step.get('main_credit')):
         raise ValueError(f'Unexpected learner ancestry for {path}')
@@ -460,7 +469,8 @@ def run(args):
                     args.scratch_ice, args.imitation_ice, args.scratch_pump_gae, args.imitation_pump_gae,
                     args.scratch_main_credit, args.imitation_main_credit,
                     at=args.at, archive_lag=args.archive_lag, runner_barrier=args.runner_barrier,
-                    past_corp_temperature=args.past_corp_temperature, terminal_mix=args.terminal_mix)
+                    past_corp_temperature=args.past_corp_temperature, terminal_mix=args.terminal_mix,
+                    critic_share=args.critic_share)
     steps = [s for s in plan if s['start'] >= args.at]
     if args.past_corp_temperature != 1. and not any('past_corp_temperature' in step for step in steps):
         raise ValueError('Temperature requires scheduled games with a frozen Corp opponent')
@@ -502,6 +512,8 @@ def run(args):
         fixed['past_corp_temperature'] = args.past_corp_temperature
     if args.runner_barrier:
         fixed['runner_barrier'] = args.runner_barrier
+    if args.critic_share != 1.:
+        fixed['critic_share'] = args.critic_share
     if args.terminal_mix is not None:
         if args.progress:
             raise ValueError('Use terminal critic targets separately from shaping')
@@ -671,6 +683,8 @@ def run(args):
                 train.append('--pump-gae')
             if 'runner_barrier' in step:
                 train += ['--runner-barrier', step['runner_barrier']]
+            if 'critic_share' in step:
+                train += ['--critic-share', step['critic_share']]
             if 'terminal_mix' in step:
                 train += ['--terminal-mix', step['terminal_mix']]
             # The fade is relative to this experiment's starting weights.
@@ -698,7 +712,7 @@ def run(args):
             invoke('train.py', train, log)
             result = stats(log.read_text(encoding='utf8').splitlines(), step.get('gae', .8),
                            step.get('pump_gae', False), step.get('main_credit'), args.runner_barrier,
-                           past_temperature(step), args.terminal_mix)
+                           past_temperature(step), args.terminal_mix, args.critic_share)
             if args.from_run:
                 if digest(past_file) != past_hash:
                     raise RuntimeError(f'Frozen opponent changed during training: {past_file}')
@@ -721,6 +735,8 @@ def run(args):
                     state['metadata'].get('pump_gae', False) is not step.get('pump_gae', False) or
                     past_temperature(state['metadata']) != past_temperature(step) or
                     barrier_setting(state['metadata']) != args.runner_barrier or
+                    critic_setting(state['metadata']) != args.critic_share or
+                    (args.critic_share != 1. and state['metadata'].get('used_critic_share') is not True) or
                     (args.runner_barrier and state['metadata'].get('used_runner_barrier') is not True) or
                     (step.get('past_ice_style') and not state['metadata'].get('used_past_ice_style'))):
                 raise RuntimeError('Unexpected learner ancestry or training budget')
@@ -775,6 +791,8 @@ def arguments(argv=None):
     parser.add_argument('--past-corp-temperature', type=float, default=1.,
                         help='temperature of the frozen training opponent in its Corp games')
     parser.add_argument('--terminal-mix', type=fraction, help='ordinary critic outcome weight, zero logs control')
+    parser.add_argument('--critic-share', type=fraction, default=1.,
+                        help='scale the critic gradient entering the shared network in each trained lane')
     parser.add_argument('--runner-barrier', type=float, default=0.,
                         help='legal-move log-barrier loss on Runner main actions in each trained lane')
     for lane in LANES:
