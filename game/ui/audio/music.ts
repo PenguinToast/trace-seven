@@ -31,21 +31,6 @@ const rise: Change[] = [
   [cMaj7,  { 1: 79, 7: 76, 11: 71, 14: 67 }],
   [amAdd9, { 0: 69, 10: 64 }],
 ]
-// The opening E–B–A comes back a fourth higher, then falls
-// back into the first three notes of the original.
-const gAdd9OverB = [35, 50, 55, 57], am11 = [33, 48, 55, 62]
-const apogee: Change[] = [
-  [dSus2,      { 1: 69, 4: 76, 6: 74, 12: 69, 14: 73 }, {}, dAdd9],
-  [em7,        { 1: 74, 7: 71, 11: 76 }],
-  [gAdd9OverB, { 1: 79, 7: 78, 10: 74, 14: 71 }],
-  [cMaj7,      { 0: 76, 5: 74, 8: 71, 12: 67 }],
-]
-const returnHome: Change[] = [
-  [amAdd9, { 1: 64, 4: 71, 6: 69, 13: 64 }, {}, am11],
-  [em7,    { 1: 67, 7: 62, 10: 59 }],
-  [dSus2,  { 1: 57, 4: 64, 6: 62, 13: 59 }],
-  [aSus2,  { 0: 57 }],
-]
 const coda: Change[] = [
   [aSus2,  { 4: 64, 9: 71 }],
   [amAdd9, { 0: 69 }],
@@ -103,120 +88,113 @@ const terminus: Change[] = [
   [dSus2,   { 0: 62 }],
 ]
 
-// Daybreak. The inner line picks up into the melody or answers in
-// its rests. The second ascent takes the opening contour up a fifth.
-const cAdd9 = [36, 52, 55, 62], gOverB = [35, 50, 55, 62]
-const f6 = [29, 48, 57, 62], cOverE = [40, 48, 55, 62], gSus4 = [31, 50, 55, 60]
-const fm6 = [29, 48, 56, 62]
-const c = [36, 52, 55, 60], cOverG = [31, 52, 55, 60]
-const morning: Change[] = [
-  [c,      { 3: 67, 5: 69, 8: 74, 13: 76 }, { 0: 55, 1: 60, 2: 64, 11: 57 }, cAdd9],
-  [gOverB, { 0: 74, 7: 67 },                { 4: 55, 10: 62, 12: 59, 14: 55 }],
-  [am7,    { 3: 64, 5: 67, 8: 72, 13: 74 }, { 0: 52, 1: 57, 2: 60, 11: 55 }],
-  [f6,     { 0: 72, 9: 67 },                { 4: 57, 6: 60, 7: 64, 13: 60 }, fMaj7],
+// Daybreak. C♯–G♯–A echoes the opening fifth of Trace Seven.
+// Let the pad follow G♯ up to A, the first minor third.
+const fSharp7Sus2 = [30, 49, 56, 64], fSharpMinor7 = [30, 49, 57, 64]
+const dMaj7 = [38, 54, 57, 61], aOverE = [40, 49, 57, 59], a9OverCSharp = [37, 52, 57, 59]
+const aAdd9 = [33, 49, 52, 59], bmAdd9 = [35, 50, 54, 61]
+const dMaj7OverA = [33, 50, 54, 61], dm6OverA = [33, 50, 53, 59]
+const cSharpMinor7 = [37, 52, 56, 59], cSharpSus4 = [37, 54, 56, 59], cSharp7 = [37, 53, 56, 59]
+const eSus4 = [40, 54, 57, 59], eAdd9 = [40, 54, 56, 59]
+const firstLight: Change[] = [
+  [fSharp7Sus2, { 1: 61, 6: 68, 8: 69 }, {}, fSharpMinor7],
+  [dMaj7,       { 2: 64, 11: 61 }],
+  [aOverE,      { 1: 61, 6: 68, 8: 69, 13: 71 }],
+  [bmAdd9,      { 1: 69, 4: 64, 9: 66 }],
 ]
-const window: Change[] = [
-  [cOverE, { 3: 67, 5: 69, 8: 74, 13: 76 }, { 0: 55, 1: 60, 2: 64, 11: 55 }],
-  [dm7,    { 0: 77, 5: 76, 8: 74 },         { 3: 57, 11: 64, 14: 62 }, dm9],
-  [gSus4,  { 2: 72, 8: 67, 11: 69 },        { 0: 50, 5: 60, 6: 62 }],
-  [gAdd9,  { 0: 71, 8: 62 },                { 5: 55, 12: 57, 14: 59 }],
+const east: Change[] = [
+  [fSharp7Sus2, { 1: 61, 6: 68, 8: 69, 14: 73 }, {}, fSharpMinor7],
+  [dMaj7,       { 2: 76, 6: 73, 10: 69 }, {}, dAdd9],
+  [bmAdd9,      { 1: 61, 6: 66, 8: 64, 13: 62 }],
+  [eSus4,       { 4: 59 }, {}, eAdd9],
 ]
-const haze: Change[] = [
-  [am7,    { 6: 64, 9: 67 }],
-  [f6,     { 2: 69, 8: 68 },          {}, fm6],
-  [cOverG, { 0: 67, 9: 62 }],
-  [dSus2,  { 5: 62, 10: 66, 13: 69 }, {}, dAdd9],
+const horizon: Change[] = [
+  [dMaj7,        { 3: 57, 11: 64 }],
+  [cSharpMinor7, { 5: 61, 7: 59 }],
+  [bm7,          { 1: 57, 6: 64, 8: 66 }],
+  [eSus4,        { 2: 69, 7: 68 }, {}, eAdd9],
 ]
-const skyline: Change[] = [
-  [gAdd9, { 0: 71, 5: 74, 8: 79 },         { 1: 50, 2: 55, 3: 59, 9: 50, 10: 57, 13: 62 }],
-  [dAdd9, { 0: 78, 6: 76, 11: 74 },        { 1: 54, 2: 57, 3: 62, 8: 54, 9: 57 }],
-  [em7,   { 3: 67, 5: 71, 8: 76, 14: 74 }, { 0: 55, 1: 59, 2: 62, 12: 59 }],
-  [cMaj7, { 0: 71, 5: 69, 9: 67 },         { 1: 55, 2: 59, 3: 64, 12: 52, 14: 55 }, c],
+// Bring back E–B–A, this time in A major. Keep a low A through
+// the turn from D major to D minor.
+const light: Change[] = [
+  [aAdd9,       { 1: 64, 6: 71, 8: 69, 13: 64 }],
+  [dMaj7OverA,  { 2: 66, 9: 65 }, {}, dm6OverA],
+  [aAdd9,       { 1: 64, 6: 71, 8: 73, 14: 68 }],
+  [fSharp7Sus2, { 2: 69, 9: 66 }, {}, fSharpMinor7],
 ]
-const returnToG: Change[] = [
-  ...window.slice(0, 2),
-  [c,     { 3: 72, 8: 74, 13: 76 }, { 1: 55, 2: 64, 10: 62 }, cAdd9],
-  [dSus2, { 0: 74, 7: 69 },         { 5: 57, 11: 62, 13: 64, 14: 66 }, dAdd9],
+const hush: Change[] = [
+  [dAdd9,        { 4: 61 }],
+  [a9OverCSharp, { 6: 64, 8: 61 }],
+  [bm7,          {}],
+  [aOverE,       { 5: 59 }],
 ]
-const highLine: Change[] = [
-  [gAdd9,  { 3: 74, 5: 76, 8: 81, 13: 83 }, { 0: 59, 1: 62, 2: 67, 9: 50, 10: 57, 11: 62 }],
-  [dAdd9,  { 0: 81, 5: 78, 8: 74 },         { 1: 57, 2: 62, 3: 66, 11: 64, 14: 62 }],
-  [em7,    { 3: 74, 5: 76, 8: 79, 13: 76 }, { 0: 59, 1: 62, 2: 67, 10: 59, 11: 62 }],
-  [gOverB, { 0: 74, 7: 71, 11: 67 },        { 4: 62, 13: 59 }],
+const highLight: Change[] = [
+  [dMaj7,        { 1: 69, 6: 76, 8: 78, 13: 73 }, {}, dAdd9],
+  [a9OverCSharp, { 2: 76, 9: 71, 11: 73 }],
+  [bmAdd9,       { 1: 66, 6: 73, 8: 74, 13: 69 }],
+  [cSharpSus4,   { 2: 68 }, {}, cSharp7],
 ]
-const reflected: Change[] = [
-  [cAdd9,  { 3: 55, 5: 57, 8: 62, 13: 64 }, { 0: 67, 1: 64, 2: 60 }],
-  [gOverB, { 0: 62, 7: 67 },                { 4: 55, 11: 59 }],
-  ...morning.slice(2),
-]
-const still: Change[] = [
-  [am7,    { 3: 64, 5: 67, 8: 72 }],
-  [f6,     { 2: 69, 8: 68 }, {}, fm6],
-  [cOverG, { 0: 67, 10: 62 }],
-  [cAdd9,  { 0: 64 },        {}, c],
+const afterglow: Change[] = [
+  [fSharp7Sus2, { 1: 61, 6: 68, 8: 69, 13: 64 }, {}, fSharpMinor7],
+  [dMaj7,       { 2: 61, 10: 57 }],
+  [bm7,         { 4: 54, 7: 61, 9: 59 }],
+  [aSus2,       {}],
 ]
 
-// Low Orbit. Two bars of 6/8 per change. A falling fifth
-// against a bass descending in semitones. The far side of the
-// orbit turns the figure around and puts it high over a pedal E.
-const em = [40, 47, 55, 64], bOverDSharp = [39, 47, 54, 59]
-const gOverD = [38, 47, 55, 62], aOverCSharp = [37, 45, 52, 61]
-const lowCMaj7 = [36, 43, 52, 59], b7 = [35, 51, 54, 57]
-const bSus = [35, 52, 54, 59], emOpen = [28, 47, 52, 59], fSharpMinor = [30, 49, 57, 61]
-const emOverG = [31, 47, 52, 59], aAdd9 = [33, 49, 52, 59], dOverE = [28, 50, 54, 57]
-const gravity: Change[] = [
-  [em,          { 2: 59, 6: 52, 8: 54, 9: 55 }, { 0: 71, 5: 66, 6: 64 }],
-  [bOverDSharp, { 0: 54, 5: 47 },               { 6: 71, 8: 66, 9: 63 }],
-  [gOverD,      { 1: 59, 5: 55, 8: 54, 9: 55 }, { 0: 71, 5: 64, 6: 62 }],
-  [aOverCSharp, { 0: 57, 9: 59 },               { 6: 69, 8: 64, 9: 61 }],
+// Low Orbit. The theme in reverse, A–B–E, in 6/8. Space the
+// notes two and three eighths apart to catch both echoes.
+const lowEm = [28, 52, 55, 59], cOverE = [28, 48, 55, 59]
+const gMaj7 = [31, 50, 54, 59], dOverFSharp = [30, 50, 57, 64]
+const bSus4 = [35, 52, 54, 59], b7 = [35, 51, 54, 57]
+const dOverE = [28, 50, 54, 57], emOpen = [28, 47, 52, 59]
+const bOverDSharp = [39, 47, 54, 59], gOverD = [38, 47, 55, 62]
+const orbit: Change[] = [
+  [lowEm,       { 1: 69, 3: 71, 6: 64 }],
+  [cOverE,      { 4: 66, 6: 67 }],
+  [gMaj7,       { 1: 69, 3: 71, 6: 62, 10: 59 }],
+  [dOverFSharp, { 1: 64 }],
+]
+const drift: Change[] = [
+  [em7,    { 1: 69, 3: 71, 6: 64 }],
+  [cMaj7,  { 1: 74, 6: 71 }],
+  [amAdd9, { 1: 66, 3: 67, 6: 59 }],
+  [bSus4,  { 4: 64, 6: 63 }, {}, b7],
 ]
 const fall: Change[] = [
-  [lowCMaj7, { 0: 59, 5: 62, 6: 64, 9: 59 }, { 0: 67, 8: 71, 9: 76 }],
-  [emOpen,   { 0: 55, 5: 54, 6: 52 },        { 2: 67, 5: 66, 6: 64 }],
-  [amAdd9,   { 2: 57, 6: 52, 8: 54, 9: 55 }, { 0: 69, 5: 66, 6: 64 }],
-  [bSus,     { 0: 54, 6: 51 },               { 6: 66, 9: 63 }, b7],
-]
-const momentum: Change[] = [
-  [em,          { 0: 52, 5: 55, 6: 59, 9: 62 }],
-  [aAdd9,       { 0: 61, 5: 59, 6: 57 }],
-  [emOverG,     { 0: 59, 3: 54, 5: 55, 6: 64 }],
-  [fSharpMinor, { 0: 61, 6: 57 }],
+  [em7,          { 0: 64, 7: 59 }],
+  [bOverDSharp,  { 4: 54, 6: 59 }],
+  [gOverD,       { 1: 59, 3: 62, 6: 55 }],
+  [a9OverCSharp, { 0: 57, 7: 59 }],
 ]
 const shadow: Change[] = [
-  [emOpen,   { 2: 59, 8: 54 }],
-  [dOverE,   { 0: 57 }],
-  [lowCMaj7, { 2: 59, 8: 55 }],
-  [bSus,     { 0: 54 }],
+  [cMaj7,  { 0: 59 }],
+  [dOverE, { 4: 57, 6: 54 }],
+  [emOpen, {}],
+  [emOpen, { 7: 59 }],
 ]
-const lowE = [28, 47, 55, 64], lowC = [28, 48, 55, 62]
-const farSide: Change[] = [
-  [lowE,   { 2: 64, 6: 71, 8: 69, 9: 67 }, { 0: 64, 3: 67, 5: 71, 6: 76 }],
-  [dOverE, { 0: 66, 6: 62 },               { 6: 69, 8: 74, 9: 78 }],
-  [lowC,   { 2: 64, 6: 71, 8: 69, 9: 67 }, { 0: 64, 3: 67, 5: 71, 6: 76 }],
-  [emOpen, { 0: 69, 5: 71, 6: 66 },        { 2: 64, 9: 71 }],
+const highOrbit: Change[] = [
+  [lowEm,  { 1: 74, 3: 76, 6: 71, 10: 67 }],
+  [cOverE, { 1: 74, 3: 76, 6: 79 }],
+  [dOverE, { 1: 76, 3: 78, 6: 71, 10: 69 }],
+  [lowEm,  { 1: 67, 7: 64 }],
 ]
-const perigee: Change[] = [
-  [em,          { 2: 71, 6: 64, 8: 66, 9: 67 }],
-  [bOverDSharp, { 0: 66, 5: 63, 6: 59, 9: 63 }],
-  [gOverD,      { 2: 71, 6: 64, 8: 66, 9: 67 }],
-  [aOverCSharp, { 0: 69, 8: 67, 9: 66 }],
+const returnPath: Change[] = [
+  [amAdd9, { 1: 64, 3: 71, 6: 69 }],
+  [em7,    { 4: 66, 6: 67 }],
+  [cMaj7,  { 1: 69, 3: 71, 6: 64 }],
+  [bSus4,  { 1: 66 }, {}, b7],
 ]
-const descent: Change[] = [
-  [lowCMaj7, { 0: 67, 5: 66, 6: 64, 9: 62 }],
-  [gOverB,   { 0: 59, 6: 55 }],
-  [aAdd9,    { 2: 57, 6: 59, 8: 57, 9: 55 }],
-  fall[3],
-]
-const ground: Change[] = [
-  [lowE,     { 0: 52 }],
-  [lowCMaj7, { 2: 59, 6: 52 }],
-  [aSus2,    { 2: 57, 6: 54 }],
-  [emOpen,   { 0: 52 }],
+const landing: Change[] = [
+  [lowEm,  { 1: 57, 3: 59, 6: 52 }],
+  [cOverE, { 3: 55, 7: 59 }],
+  [dOverE, { 1: 57 }],
+  [emOpen, {}],
 ]
 
 // The reveal starts with an open fifth so the decisive action and
 // fanfare can ring out. Bring in the third on the second downbeat.
 // E–B–A rises for victory. E–C–A falls for defeat.
+const aOverCSharp = [37, 45, 52, 61]
 const openA = [33, 52, 57, 64], majorA = [33, 52, 57, 61], minorA = [33, 52, 57, 60]
 export const endings: Record<'win' | 'loss', Change[]> = {
   win: [
@@ -241,19 +219,19 @@ export const endings: Record<'win' | 'loss', Change[]> = {
 export const tracks = {
   theme: {
     bpm: 94, eighths: 16, dynamics: [.48, .72, .38, .89, .21, .61, 1, .27],
-    phrases: [theme, answer, bridge, rise, coda, theme, apogee, returnHome], rests: [coda],
+    phrases: [theme, answer, bridge, rise, coda, theme, rise, answer], rests: [coda],
   },
   transit: {
     bpm: 104, eighths: 16, dynamics: [.5, .64, .85, .22, .67, 1, .76, .3],
     phrases: [tunnel, signal, express, platform, tunnel, lastTrain, inbound, terminus], rests: [platform, terminus],
   },
   daybreak: {
-    bpm: 82, eighths: 16, dynamics: [.31, .53, .35, .87, .58, 1, .3, .26],
-    phrases: [morning, window, haze, skyline, returnToG, highLine, reflected, still], rests: [haze, still],
+    bpm: 82, eighths: 16, dynamics: [.41, .62, .32, .83, .25, .61, 1, .32],
+    phrases: [firstLight, east, horizon, light, hush, firstLight, highLight, afterglow], rests: [hush],
   },
   orbit: {
-    bpm: 90, eighths: 12, dynamics: [.38, .56, .83, .21, .68, 1, .70, .27],
-    phrases: [gravity, fall, momentum, shadow, farSide, perigee, descent, ground], rests: [shadow, ground],
+    bpm: 90, eighths: 12, dynamics: [.45, .69, .78, .24, .51, 1, .72, .32],
+    phrases: [orbit, drift, fall, shadow, orbit, highOrbit, returnPath, landing], rests: [shadow, landing],
   },
 }
 export type Track = keyof typeof tracks
