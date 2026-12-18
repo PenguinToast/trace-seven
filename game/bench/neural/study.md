@@ -10105,3 +10105,49 @@ unfinished cursors on retirement, and retain whole-game verification
 of every replacement. Validate the workload generation at open and
 seal. Compare total accepted throughput under concurrent training.
 Additional CPU work early in rollout may erase the shorter wait.
+
+### E291 · Verify the rejected paths and resume an interrupted rez
+
+Accepted tapes can hide the original failure. In Focus A focused
+0015/382, the replacement diverged at choice 51. Replaying the
+original exposed a Nanisivik Grid prompt targeting Envelopment in
+Archives. E247 had already corrected the distinction between the
+listener and the target. E286 matched the original prefix and its
+legal continuation.
+
+The remaining failure among the 20 individual Focus recoveries was
+A focused 0008/204. During a breach, Tucana installed and rezzed
+Stavka. Rust could not offer the optional sacrifice while another
+effect held priority. Use the same interrupted rez frame as other
+ice prompts. Release the prompt slots before trashing a card so
+a delayed Ob search or installation can ask another rez question.
+Preserve the original seat, phase and installed instance. Apply
+the strength increase only during an active run, then resume the
+pending steal. Keep the separate Mycoweb encounter continuation.
+
+| Original recovery type | Games | Original choices checked | Steps through terminal |
+| --- | ---: | ---: | ---: |
+| Incomplete provisional tapes | 14 | 4,657 of 4,657 | 17,120 |
+| Complete legal disputed tapes | 3 | 1,041 of 1,041 | 2,806 |
+| Disputes with a TS-illegal suffix | 3 | 971 of 1,648 | 2,999 |
+
+Use deterministic legal continuations for the 14 truncated tapes
+and from the first illegal action in the last three. Those cutoffs
+were A focused 0002/204 at step 526, A focused 0015/52 at step 498
+and B control 0014/53 at step 668. Only the three unmodified complete
+disputes test the original terminal digests. Six additional branches
+from the interrupted rez covered choosing, declining and resolving
+Ob. The 26 traces totaled 30,881 steps including common prefixes.
+Both Windows builds also matched 110 targeted prefixes over 9,643
+steps. Evidence and replay commands are under `.neural/gap-e290/`.
+
+The new Windows release matched all 82,944 accepted tapes in E287,
+including the 35 individual recoveries, with 66,646,193 steps and
+34,959,744 policy rows. No mismatch, unsupported stop or regression.
+Replace the executable in E287's replay commands with
+`.neural/gap-e290/win291.exe`. The Linux release under
+`.neural/linux-e291/` has SHA-256
+`32d5f7464e534d9dba6efddc4121a990f29b208c48e1ba74f357b9398c956a84`.
+It matched the same 26 completions, the four earlier Focus branches,
+eight World Tree prefixes and the E283 set of 1,296 archived games.
+Existing jobs keep their locked binaries.

@@ -44,7 +44,7 @@ impl Offer {
     pub(crate) fn run_phase(self) -> &'static str {
         match self.after {
             After::Lamplighter => "breach",
-            _ if self.timing.resume == Phase::AccessChoice => "breach",
+            _ if matches!(self.timing.resume, Phase::AccessChoice | Phase::Agenda) => "breach",
             _ => self.timing.run_phase(),
         }
     }

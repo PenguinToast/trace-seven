@@ -25,15 +25,29 @@ impl AfterTrash {
         match self {
             Self::Mitra => return mitra::after_trash(g),
             Self::Stavka(instance) => {
-                run.boosted_ice.extend([instance; 5]);
+                // A standalone breach or run-end trigger can also rez ice,
+                // but changeRunStrength only applies during an active run.
+                if !run.ended && !run.standalone {
+                    run.boosted_ice.extend([instance; 5]);
+                }
+                let encounter_live = run.encounter.is_some();
                 // Mycoweb rezzed this copy while its second arrow was firing.
                 // Ob may have paused that arrow across a search and install.
-                if g.phase == Phase::EncounterIce {
-                    if run.encounter.is_none() {
+                if g.phase == Phase::EncounterIce && crate::reactions::ob_rez(g).is_none() {
+                    if !encounter_live {
                         return Err("Unsupported removal of Mycoweb during Ob install");
                     }
                     g.side = Side::Runner;
                     return crate::encounter::prevented(g);
+                }
+                // An install-and-rez or a free rez can happen mid-run without
+                // approaching this ice. The rez frame still owns its caller,
+                // including the original seat, after an Ob search or install.
+                if crate::reactions::interrupt_parent(g, "rez").is_some() {
+                    return crate::reactions::restore_interrupt(g, "rez");
+                }
+                if timing.resume != Phase::ApproachIce {
+                    return Err("Missing interrupted sacrifice parent");
                 }
                 g.side = Side::Corp;
                 g.phase = Phase::ApproachIce;
@@ -111,30 +125,26 @@ pub(crate) fn available(g: &Game, site: Site) -> bool {
 
 pub(super) fn offer(g: &mut Game, site: Site) -> Result<(), &'static str> {
     if available(g, site) {
-        if ((card(g.servers.get(site).unwrap().id).id == "hakarl_1_0"
-            && crate::reactions::ob_rez(g).is_none())
-            // A search can install and rez ice in an agenda window.
-            // The rez frame owns the return, also when the offer is declined.
-            || (g.run.is_none() && matches!(g.phase, Phase::Effect | Phase::Agenda)))
-            && interrupt_instruction(g, site)?
-        {
-            return Ok(());
+        if g.identity.ob.is_some() {
+            return Err("Unsupported nested sacrifice on rez");
         }
         if g.phase == Phase::EncounterIce
-            && g.identity.ob.is_none()
             && crate::reactions::ob_rez(g).is_none()
             && card(g.servers.get(site).unwrap().id).id == "stavka"
         {
             return crate::encounter::offer_stavka(g, site);
+        }
+        // Ob has its own return path, including outside of a run. Otherwise
+        // both optional costs use the same checked parent as other ice prompts.
+        if crate::reactions::ob_rez(g).is_none() && interrupt_instruction(g, site)? {
+            return Ok(());
         }
         let message = g.phase == Phase::Agenda
             && g.servers
                 .agenda_id()
                 .is_some_and(|id| card(id).id == "send_a_message")
             && card(g.servers.get(site).unwrap().id).id == "hakarl_1_0";
-        if (!message && g.phase != Phase::ApproachIce && crate::reactions::ob_rez(g).is_none())
-            || g.identity.ob.is_some()
-        {
+        if !message && g.phase != Phase::ApproachIce && crate::reactions::ob_rez(g).is_none() {
             return Err("Unsupported nested sacrifice on rez");
         }
         g.servers.rez_offer = Some(site);
@@ -156,55 +166,31 @@ pub(crate) fn options(g: &Game, source: Site, out: &mut Vec<Action>) {
 }
 
 pub(super) fn answer_rez(g: &mut Game, site: Site, a: Action) -> Result<(), &'static str> {
-    if card(g.servers.get(site).unwrap().id).id == "hakarl_1_0"
-        && let Some(target) = a.site
-    {
-        if crate::reactions::ob_rez(g).is_some() {
-            g.servers.rez_offer = None;
-            crate::reactions::restore_interrupt(g, "rez")?;
-        } else {
-            restore_ice_prompt(g)?;
-        }
+    // Release the prompt slots before trash can open an Ob installation
+    // with a rez of its own. Capture the cost under the restored timing.
+    if crate::reactions::ob_rez(g).is_some() {
+        g.servers.rez_offer = None;
+        crate::reactions::restore_interrupt(g, "rez")?;
+    } else {
+        restore_ice_prompt(g)?;
+    }
+    let Some(target) = a.site else {
+        return Ok(());
+    };
+    if card(g.servers.get(site).unwrap().id).id == "hakarl_1_0" {
         let p = g.servers.get_mut(target).ok_or("Missing derez target")?;
         p.derez();
         p.seen = true;
         g.servers.bioroid_lock = Some(g.serial);
         return crate::rig::hosts::after_derez(g, target, crate::reactions::returned);
     }
-    if g.run.is_none()
-        && card(g.servers.get(site).unwrap().id).id == "stavka"
-        && let Some(target) = a.site
-    {
-        // No run-scoped strength bonus. Give the receipt ownership of
-        // this rez frame and release the prompt slots before a nested
-        // installation can create another rez choice.
-        use crate::identity::ob;
-        let parent = crate::reactions::interrupt_parent(g, "rez")
-            .ok_or("Missing interrupted sacrifice parent")?;
-        if g.servers
-            .rez_resume
-            .take()
-            .is_some_and(|phase| phase != parent)
-        {
-            return Err("Changed interrupted sacrifice parent");
-        }
-        g.servers.rez_offer = None;
-        g.phase = parent;
-        if ob::trash(g, target, ob::After::InterruptedRez)?.is_some() {
-            crate::reactions::restore_interrupt(g, "rez")?;
-        }
-        return Ok(());
+    if g.run.is_some() {
+        return choose(g, site, a);
     }
-    if g.servers.rez_resume.is_some() {
-        choose(g, site, a)?;
-        return finish_ice_prompt(g);
-    }
-    g.servers.rez_offer = None;
-    g.phase = Phase::ApproachIce;
-    choose(g, site, a)?;
-    if crate::reactions::ob_rez(g).is_some() {
-        return crate::reactions::restore_interrupt(g, "rez");
-    }
+    // The same trash window outside a run grants no strength.
+    use crate::identity::ob;
+    crate::reactions::interrupt_parent(g, "rez").ok_or("Missing interrupted sacrifice parent")?;
+    ob::trash(g, target, ob::After::InterruptedRez)?;
     Ok(())
 }
 

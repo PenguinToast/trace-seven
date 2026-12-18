@@ -496,6 +496,51 @@ mod tests {
     }
 
     #[test]
+    fn tucana_stavka_waits_for_ob_then_returns_to_the_same_steal() {
+        let mut g = board(&["tucana"], "stavka");
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        g.identities[1] = id("tao_salonga_telepresence_magician").unwrap();
+        let stolen = tucana_search(&mut g, "remote1");
+        let instance = g.servers.get(("remote1", true, 0)).unwrap().instance;
+        assert_eq!(g.phase, Phase::IceRez);
+        let mut declined = g.clone();
+        choose(&mut declined, |a| a.mode == Some("decline"));
+        assert_eq!(declined.run.as_ref().unwrap().strength_bonus(instance), 0);
+        assert_eq!(super::super::focus(&declined)["id"], "the_basalt_spire");
+
+        let mut standalone = g.clone();
+        standalone.run.as_mut().unwrap().standalone = true;
+        choose(&mut standalone, |a| a.id == id("tucana").ok());
+        choose(&mut standalone, |a| a.answer == Some(false));
+        let breach = standalone.run.as_ref().unwrap();
+        assert_eq!(breach.strength_bonus(instance), 0);
+        assert_eq!(breach.stolen_focus, Some(stolen));
+
+        choose(&mut g, |a| a.id == id("tucana").ok());
+        assert!(g.identity.ob.is_some());
+        assert!(g.servers.rez_offer.is_none() && g.servers.rez_resume.is_none());
+        let run = g.run.as_ref().unwrap();
+        assert_eq!(crate::tensor::run_phase(&g, run), "breach");
+        assert_eq!(run.strength_bonus(instance), 0);
+        for install in [false, true] {
+            let mut branch = g.clone();
+            branch.deal.corp.deck.push(id("tithe").unwrap());
+            choose(&mut branch, |a| a.answer == Some(install));
+            if install {
+                choose(&mut branch, |a| a.id == id("tithe").ok());
+                choose(&mut branch, |a| a.server == Some("hq"));
+                assert!(branch.servers.get(("hq", true, 0)).unwrap().rezzed);
+            }
+            let run = branch.run.as_ref().unwrap();
+            assert_eq!(run.strength_bonus(instance), 5);
+            assert_eq!(run.stolen_focus, Some(stolen));
+            assert!(!crate::reactions::resolving(&branch, "rez"));
+            assert_eq!((branch.side, branch.phase), (Side::Corp, Phase::Agenda));
+            assert_eq!(super::super::focus(&branch)["id"], "the_basalt_spire");
+        }
+    }
+
+    #[test]
     fn agenda_rez_waits_for_sacrifice_and_ob_before_finishing_the_score() {
         let mut g = board(&["architect_deployment_test", "tucana"], "stavka");
         g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
