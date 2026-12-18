@@ -188,6 +188,10 @@ Use the [shared beam](beam.ts) for straight or bent paths between distant anchor
 
 Lay out the [decision panel](panelMotion.ts) and its neighbors at their final sizes. In the bottom-anchored sidebar, translate the live panel from its previous top edge. Its stationary slot clips the bottom at the controls and passes pointer input through the empty space above the moving panel. Keep the shorter entrance where the hand or pinned totals share the scrollport. Never keep a copy of a replaced decision alive.
 
+Size the stacked [opponent bar](decisions.css) to its contents. Keep the opponent's name at the leading edge. Respond replaces the waiting light beside the log and fades in with the updated activity. The button works immediately and disappears when the window closes. When the text wraps, glide the bar from the previous edge with the tools fixed below it. This slot shares space with the board, so it still needs the compact layout's scroll and hand adjustments.
+
+If a public group stays on screen through the next decision, either the counters or the bar can change the mat's bounds. Recenter the page with the same glide. Keep its size if there's more room so the crop and captions stay put. Respect the CSS height limit if space gets tighter. Fit each new page and each new viewport independently.
+
 Start the panel and adjacent feeds together. Keep the log header still, the divider with the top of chat and the composer with the bottom. Anchor older entries to the top and the latest entries to the bottom. Preserve the reader’s saved position if the resized scrollport temporarily clamps it. On a press, hold the moving surfaces together. Keep an ongoing slide when a sidebar update leaves its destination unchanged. Refit on resize or fold even if the menu is unchanged. Discard obsolete coordinates for the mat independently.
 
 When a sidebar change reverses, retarget the feeds even if the task hasn't visibly moved yet. Its slide may already have given the composer and divider an offset. Include Back in the very first frame of Inspect when checking this case.

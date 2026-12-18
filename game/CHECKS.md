@@ -1,5 +1,17 @@
 # Trace Seven · Beta test results
 
+## Portrait opponent bar · December 17, 2026
+
+Watched the Runner install from The Price and the Corp place advancement counters with Seamless Launch. On the previous client (cbbbfc0c), the waiting light and gap occupied 43 px before the player name. At 382×580 the name jumped from x=58 to x=15 when Respond appeared. The 76 px minimum left 23 px unused below the row. Both states now occupy 53.1 px, with the name at x=15. At 320×568 the waiting detail wraps and the 70.5 px bar glides down to 53.1 px. The tools stay in place. Respond and the changed activity fade in over 180 ms.
+
+Checked immediate input from both seats across all 68 [responsive configurations](#responsive-ui-checks) on 26502c02. Sampled the center and edges of Respond on the first animation frame after it became enabled. Sent a single pointer click or tap at the sampled center without waiting for the animation. All 136 moves registered once. At 320×480, also tested holding through the transition with a long player name and shortcut hints in English and all 12 translations. All 52 moves passed. Both shortcut buttons stayed reachable. The name can abbreviate when hints are on and the screen is short.
+
+Repeated the matrix without interrupting the slide on a8f272b7. Across 42 stacked cases the name and log moved at most 0.35 px on the first frame. Settled sidebar and desktop geometry matched the previous client. Checked the shortcut guide in 64 additional seat and layout combinations. System and game reduced motion skipped the slide and fades.
+
+Removing a temporary pile also shortened the counter row by 32 px. To preserve the crop and spacing, retain the visible grid's size container when the mat grows. Checked both sides of the 205 and 290 px container breakpoints. On d44fce5a at 320×568 and 382×580, card and label bounds changed by less than 0.02 px on the first frame. Installing 1 ms before the cut left less than 0.05 px between the original and outgoing labels. Background GPU Chrome composited the bar, grid and fades. The two installs still had 10 and 12 layout passes during setup. Neither had layout after the second of 23 layer updates.
+
+Rotation, growth and shrink passed in Chromium and WebKit. The last revision (ecf8c933) keeps the status region mounted between pages. Rechecked the two filmed sizes and a Gachapon removal queued behind its offer in Chromium. The new page resets the held height. The production build, TypeScript, language and release checks and 408 UI and replay tests passed. Used emulated devices throughout. Physical phones and screen readers were untested.
+
 ## Stack trash exits and repeat reveals · December 17, 2026
 
 The Price keeps the table grid intact until the reading interval ends, then cuts the displayed copies and sends the pieces to the Heap. At Steady speed four cards spend 2.00 s fully settled and finish landing about 3.75 s after the grid opens. On the first build (9d1ec031), 204 plays across all 68 [responsive configurations](#responsive-ui-checks) exercised both seats, inspection, installs during the read and during the cut, and a group with no eligible install. Checked art, names, bounds, blade count, landing and cleanup. The chooser stays intact. A quick install leaves all four original printings in the opposing player's recap.

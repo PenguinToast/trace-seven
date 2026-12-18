@@ -1,6 +1,7 @@
 import { glide, type Glide } from './glide.ts'
 
-export type PanelSlot = { task: HTMLElement; sidebar: boolean; top: number; stop?: () => void }
+type Reveal = { page: HTMLElement; center: number; height: number; pageHeight: number; glide?: Glide }
+export type PanelSlot = { task: HTMLElement; sidebar: boolean; top: number; reveal?: Reveal; stop?: () => void }
 
 // The two sides of the feed/decision boundary should travel together.
 const slideTime = 180
@@ -18,25 +19,56 @@ export function followPanel(el: HTMLElement, resize: () => void) {
   return () => { listeners.delete(resize) }
 }
 
-// Lay out at the final size. Where the sidebar supplies a stationary
-// clip, move the live panel the full distance behind the toolbar edge.
-// Compact layouts share a scrollport with the hand or pinned totals.
+// Both edges of the mat can move during a quick install. The status
+// may wrap below, and a temporary pile can leave the counters above.
+// Read the settled geometry of just the visible page, once per update.
+function fitReveal(table: HTMLElement, old?: Reveal): Reveal | undefined {
+  const pool = table.querySelector<HTMLElement>('.publicPool')
+  const page = pool?.querySelector('section')
+  if (!pool || !page) return
+  // A resize starts a new fit. Keep the size container itself when
+  // more room opens up, including its compact caption and gap rules.
+  if (!old) pool.style.removeProperty('--read-height')
+  const height = parseFloat(getComputedStyle(pool).height)
+  const pageHeight = page.offsetHeight
+  if (!height || !pageHeight) return
+  const center = pool.offsetTop + height / 2
+  const next: Reveal = { page, center, height, pageHeight }
+  if (old?.page !== page) return next
+  if (height > old.height) {
+    pool.style.setProperty('--read-height', old.height + 'px')
+    next.height = old.height
+    next.pageHeight = old.pageHeight
+  }
+  next.glide = glide(pool, old.glide, 0, old.center - center, slideTime, 1, old.pageHeight / next.pageHeight)
+  return next
+}
+
+// Lay out at the final size. Both the sidebar and the stacked waiting
+// bar can supply a stationary clip at the toolbar.
 export function fitPanel(arena: HTMLElement, old?: PanelSlot) {
   const table = arena.parentElement!
   if (table.matches('.replay, [data-viewing]')) return
   const task = table.querySelector<HTMLElement>('.desk .task:not([hidden])')
   if (!task) return
   const slot = task.closest<HTMLElement>('.decisionSlot')
-  const sidebar = !!slot?.clientHeight
+  const slotted = !!slot?.clientHeight
+  const sidebar = slotted && (!task.classList.contains('opponentTask') ||
+    getComputedStyle(slot).getPropertyValue('--panel-layout').trim() !== 'stacked')
   // The slot gives the settled edge even during a slide. A tally,
   // icon or late heading must not restart just one side of that slide.
-  const top = (sidebar ? slot : task).getBoundingClientRect().top
-  if (sidebar && old?.task === task && old.top === top) return old
+  const top = (slotted ? slot : task).getBoundingClientRect().top
+  const bar = slotted && !sidebar
+  const reveal = bar ? fitReveal(table, old?.reveal) : undefined
+  if (slotted && old?.task === task && old.top === top && old.sidebar === sidebar) {
+    old.reveal = reveal
+    return old
+  }
   old?.stop?.()
-  const next: PanelSlot = { task, sidebar, top }
+  const next: PanelSlot = { task, sidebar, top, reveal }
   if (!old || old.sidebar !== sidebar) return next
   const distance = old.top - top
-  const delta = sidebar ? distance : Math.max(-4, Math.min(4, distance))
+  const delta = sidebar || (bar && old.task === task) ? distance : Math.max(-4, Math.min(4, distance))
   // Back can restore the original slot before the slide's first frame.
   // The task is already there, but the feeds still have the old offsets.
   if (sidebar) feeds.get(task.closest('.desk')!)?.forEach(resize => resize())
