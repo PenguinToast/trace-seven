@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from controls import ControlCache
+from controls import ControlCache, reference_hash
 from scorecard import evaluate
 
 
@@ -45,6 +45,30 @@ class ControlTest(unittest.TestCase):
         config = dict(self.config, seed=deals, **changes)
         return ControlCache(self.folder, config, jobs if jobs is not None else schedule(),
                             reference, seed, sample, past=past, inference=inference)
+
+    def test_rule_dependencies_outside_engine_invalidate_both_control_kinds(self):
+        root = self.folder.parent / 'game'
+        with patch('controls.__file__', str(root / 'bench/neural/controls.py')):
+            for name in ('heist/physical.ts', 'puzzles/turnHistory.ts', 'story/chapters/01.ts'):
+                path = root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b'initial\r\n')
+                before = reference_hash()
+                path.write_bytes(b'initial\n')
+                self.assertEqual(reference_hash(), before)
+                path.write_bytes(b'changed\n')
+                after = reference_hash()
+                for rival in ('guarded', 'past'):
+                    kwargs = dict(past=PAST, inference=INFERENCE) if rival == 'past' else {}
+                    jobs = schedule(rival)
+                    first = self.cache(jobs, reference=before, **kwargs)
+                    first.run(play)
+                    first.commit()
+                    calls = []
+                    second = self.cache(jobs, reference=after, **kwargs)
+                    second.run(lambda batch: calls.append(batch) or play(batch))
+                    self.assertEqual(calls, [[j for j in jobs if 'net' not in j.values()],
+                                             [j for j in jobs if 'net' in j.values()]])
 
     def test_both_seats_reassembled_with_identical_live_batch_on_hits(self):
         for pool in ('dev', 'confirm'):

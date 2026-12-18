@@ -13,6 +13,29 @@ SCRIPTED = {'easy', 'medium', 'hard', 'guarded'}
 SIDES = ('corp', 'runner')
 
 
+def reference_hash():
+    """Fingerprint both pilots, search, rules and card inputs, independent of line endings."""
+    root = Path(__file__).resolve().parents[2]
+    digest = hashlib.sha256()
+    # catalog.ts and engine/match.ts also import physical card definitions,
+    # public turn history and setup from outside engine/. A caller may
+    # launch from a frozen tree containing only the required dependencies.
+    for pattern in ('*.ts', 'ai/**/*.ts', 'engine/**/*.ts', 'heist/**/*.ts',
+                    'puzzles/**/*.ts', 'story/**/*.ts', 'data/**/*.json', 'bench/guarded.ts',
+                    'bench/neural/*.ts', 'bench/rust/tensor.ts', 'bench/rust/live.ts',
+                    'bench/rust/captions.ts', 'bench/rust/corp_text.ts',
+                    'bench/rust/preview.json', 'bench/neural/arena.py', 'bench/neural/native_forward.py',
+                    'bench/neural/model.py', 'bench/neural/ensemble.py', 'bench/neural/relations.py',
+                    'bench/neural/recent.py',
+                    'bench/neural/train.py', 'bench/neural/wire.py', 'bench/neural/controls.py',
+                    'bench/neural/collect.py', 'bench/neural/workers.py', 'bench/neural/routes.py',
+                    'bench/neural/styles.py', 'bench/worlds2026/swiss.json'):
+        for file in sorted(root.glob(pattern)):
+            digest.update(file.relative_to(root).as_posix().encode() + b'\0')
+            digest.update(file.read_bytes().replace(b'\r\n', b'\n') + b'\0')
+    return digest.hexdigest()
+
+
 def validate_profiles(config):
     """Only the challenger can vary its observation profile on a dev panel.
 

@@ -6486,3 +6486,22 @@ both rates. The other GPU's A run had already stopped. These
 numbers cannot establish dual-load throughput or the audited
 manual Rust target. Retain the baseline pending replication.
 This seed shows no evidence of broad gains from scaling alone.
+
+### E189 · Include imported rules in the control cache
+
+Rebuilding the simulator in an isolated directory exposed imports
+outside the old rule digest. The catalogue imports physical cards
+and the match engine imports turn history and scenario setup.
+Hash TypeScript under `heist/`, `puzzles/` and `story/` in addition
+to the earlier inputs. This conservative boundary can invalidate
+a reference after an unrelated edit in these trees. It preserves
+the original cache isolation between development and confirmation.
+Existing packaged experiments retain their own sources.
+
+With both scripted and frozen rivals, the control regression
+checked a change to one file per tree, including a nested chapter.
+Line ending normalization preserved the key. A content change
+forced the controls to run. Two small CPU panels on two openings
+ran 16 challenger games each. The first played all 14 controls
+and the second reused every one with identical outcome records.
+This was a wiring check, with no strength inference.

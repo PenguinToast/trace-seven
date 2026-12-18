@@ -20,7 +20,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arena import play
 from collect import positive
-from controls import ControlCache
+from controls import ControlCache, reference_hash
 import hazard as flatline
 import milestones
 from inference import RolloutGraphs
@@ -34,25 +34,6 @@ from ready import DispatchLog, training_identity
 
 def report(**values):
     print(json.dumps(values, allow_nan=False), flush=True)
-
-
-def reference_hash():
-    """Fingerprint both pilots, search, rules and card inputs, independent of line endings."""
-    root = Path(__file__).resolve().parents[2]
-    digest = hashlib.sha256()
-    for pattern in ('*.ts', 'ai/**/*.ts', 'engine/**/*.ts', 'data/**/*.json', 'bench/guarded.ts',
-                    'bench/neural/*.ts', 'bench/rust/tensor.ts', 'bench/rust/live.ts',
-                    'bench/rust/captions.ts', 'bench/rust/corp_text.ts',
-                    'bench/rust/preview.json', 'bench/neural/arena.py', 'bench/neural/native_forward.py',
-                    'bench/neural/model.py', 'bench/neural/ensemble.py', 'bench/neural/relations.py',
-                    'bench/neural/recent.py',
-                    'bench/neural/train.py', 'bench/neural/wire.py', 'bench/neural/controls.py',
-                    'bench/neural/collect.py', 'bench/neural/workers.py', 'bench/neural/routes.py',
-                    'bench/neural/styles.py', 'bench/worlds2026/swiss.json'):
-        for file in sorted(root.glob(pattern)):
-            digest.update(file.relative_to(root).as_posix().encode() + b'\0')
-            digest.update(file.read_bytes().replace(b'\r\n', b'\n') + b'\0')
-    return digest.hexdigest()
 
 
 def fingerprints(args):
