@@ -1,5 +1,17 @@
 # Trace Seven · Beta test results
 
+## Original theme and electronic variations · December 18, 2026
+
+Compared stereo renders at 48 kHz with the game before the audio revisions (`d4c5102b`). The restored Trace Seven home piece and Story opening matched to within 0.00000012 of full scale. With the earlier fix for clicks at note onset applied to the reference, the complete table, Story and run arrangements matched to the same accuracy. Night Transit also matched the preceding build to that accuracy on its own.
+
+Compared Daybreak and Low Orbit with the previous arrangements at equal loudness, including the quiet passages at the table and the same run through rezzed ice. Listened to the track changes and to mono excerpts limited to 350 Hz–5.5 kHz. At desktop defaults the four full home pieces measured −30.7, −31.5, −30.9 and −30.9 LUFS in playlist order. With both sliders at maximum, the loudest scripted match peaked at −2.0 dBTP. Story music stayed 9.4 dB quieter through a half-second gap in speech.
+
+Chromium and WebKit rendered a complete cycle, the return to Trace Seven and two manual track changes at 24, 44.1 and 48 kHz. Repeated this with rezzed ice active. All 12 runs passed without clipping or a silent 100 ms interval after startup.
+
+Settings and a two-player match each passed all 68 [responsive configurations](#responsive-ui-checks) in muted browsers, including short landscape phones and every iPhone Duo layout. Checked What’s new, all five soundtrack choices, keyboard and touch, mute, volume at zero, reload, rotation and safe areas. Checked all 12 translations at 320×568. Switched tracks during an encounter, checked the break with and without reduced motion and heard both endings in the renders. Also checked both results with Effects off, a Story defeat, Skip at Relaxed and Quick with Music off. Automation selected native options directly. Physical devices, OS menus and speaker or Bluetooth latency remain untested.
+
+The build, release history and language checks passed. The public guest registration test reported a broken pipe during the first full suite. All 3,258 tests passed on a fresh run. Verified that the restarted local server served the rebuilt JavaScript and CSS.
+
 ## Low Orbit and adaptive match audio · December 18, 2026
 
 Compared the three revised pieces with the previous build and Low Orbit with its first draft. Rendered the score and effects in stereo at 48 kHz. Listened to mono excerpts with and without a 350 Hz–5.5 kHz bandpass. Compared the four encounter arrangements, the same agenda chime over four chords and the lead into both endings. At desktop defaults the full home pieces measured −30.8, −31.5, −31.2 and −30.5 LUFS in playlist order. With both sliders at maximum, a scripted run through victory peaked at or below −2.9 dBTP on every track. Story music stayed 9.4 dB quieter across a half-second gap in speech and recovered afterward.
