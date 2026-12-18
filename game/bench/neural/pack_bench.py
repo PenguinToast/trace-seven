@@ -6,6 +6,7 @@ restore the preceding AdamW moments, restarting the block shuffle seed equally
 for all arms. This is a timing harness, not a continuation of the saved run.
 """
 import argparse
+from contextlib import contextmanager
 from copy import deepcopy
 import hashlib
 import json
@@ -131,8 +132,31 @@ def probe(net, cache, sequences):
         return torch.cat((logits.softmax(1).flatten(), value)).cpu()
 
 
+@contextmanager
+def ppo_prefill(enabled):
+    """Disposable, single-process benchmark only. Never relax algorithm selection.
+
+    Only the known-value prefill of uninitialized allocations changes. Leave
+    staging and FP32 validation outside this process-global switch.
+    """
+    if enabled is None:
+        yield
+        return
+    settings = torch.utils.deterministic
+    original = settings.fill_uninitialized_memory
+    if not original or not torch.are_deterministic_algorithms_enabled() or torch.is_deterministic_algorithms_warn_only_enabled():
+        raise RuntimeError('Require strict deterministic algorithms and stock memory prefill')
+    try:
+        settings.fill_uninitialized_memory = enabled
+        if settings.fill_uninitialized_memory is not enabled:
+            raise RuntimeError('Unable to configure PPO memory prefill')
+        yield
+    finally:
+        settings.fill_uninitialized_memory = original
+
+
 def trial(net, initial_opt, sequences, args, arm, *, share_registration=False, share_board=False,
-          pack_readout=False, bound_links=False):
+          pack_readout=False, bound_links=False, prefill=None):
     model, opt = deepcopy((net, initial_opt))
     # deepcopy separates cuDNN's recurrent parameter buffers. Rebuild the
     # normal training layout before the clock starts for every arm.
@@ -158,16 +182,19 @@ def trial(net, initial_opt, sequences, args, arm, *, share_registration=False, s
                      share_registration=share_registration, share_board=share_board, bound_links=bound_links)
     prep = clock()-start
     times, metrics = [], []
-    for _ in range(args.epochs):
-        t = clock()
-        metrics.append(epoch(model, opt, sequences, args, rng, rl=True, resident=cache))
-        times.append(clock()-t)
+    with ppo_prefill(prefill):
+        for _ in range(args.epochs):
+            t = clock()
+            metrics.append(epoch(model, opt, sequences, args, rng, rl=True, resident=cache))
+            times.append(clock()-t)
     seconds = clock()-start
     report = dict(arm=arm, seconds=seconds, prep_s=prep, epochs_s=times, metrics=metrics,
                   rows_s=sum(m['steps'] for m in metrics)/seconds,
                   choices_s=sum(m['choices'] for m in metrics)/seconds,
                   peak_mib=torch.cuda.max_memory_allocated()//2**20 if cuda else None,
                   state_sha256=state_digest(model, opt))
+    if prefill is not None:
+        report['ppo_prefill'] = prefill
     if pack_readout or arm == 'packed':
         if not cache.packed_action_rows:
             raise RuntimeError('Move readout packing was requested but never used')

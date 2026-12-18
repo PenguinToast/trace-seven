@@ -15,9 +15,93 @@ from torch.optim.optimizer import register_optimizer_step_pre_hook
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import index_bench
+import pack_bench
 from learning import batches
 from resident import Resident
 from test_belief_loss import learner, seat
+
+
+class PrefillTest(unittest.TestCase):
+    def setUp(self):
+        torch.set_num_threads(1)
+        self.addCleanup(torch.set_deterministic_debug_mode, torch.get_deterministic_debug_mode())
+        self.settings = torch.utils.deterministic
+        self.addCleanup(setattr, self.settings, 'fill_uninitialized_memory', self.settings.fill_uninitialized_memory)
+        torch.use_deterministic_algorithms(True)
+        self.settings.fill_uninitialized_memory = True
+        self.opts = index_bench.arguments(['run', '--arms', 'padding', 'padding-no-prefill', '--repeat', '1'])
+        args = SimpleNamespace(length=2, batch=4, entropy=.003, kl_penalty=.2, belief_mode='none',
+                               device='cpu', seed=17, epochs=self.opts.epochs, profile=True, bucket=True)
+        self.data = (*learner(), [seat(0), seat(1)], args)
+
+    def test_only_timed_and_profiled_updates_drop_prefill_and_match_stock(self):
+        self.opts.profile_batches = 1
+        records, updates = [], []
+        net, opt, *_ = self.data
+        forward = type(net).forward
+
+        def observe(model, *args, **kwargs):
+            self.assertTrue(torch.are_deterministic_algorithms_enabled())
+            if torch.is_grad_enabled():
+                updates.append((model._index_mode, self.settings.fill_uninitialized_memory))
+            else:
+                self.assertTrue(self.settings.fill_uninitialized_memory)
+            return forward(model, *args, **kwargs)
+
+        @contextmanager
+        def trace(*_):
+            yield [dict(cpu={})]
+
+        with patch.object(index_bench, 'capture', return_value=self.data), \
+                patch.object(index_bench, 'emit', side_effect=lambda **r: records.append(r)), \
+                patch.object(index_bench, 'profile_steps', trace), patch.object(type(net), 'forward', observe):
+            index_bench.benchmark(self.opts)
+        # Cold then reversed warm trials, followed by independent profiles.
+        order = [('dense', True), ('padding', True), ('padding', False)]
+        self.assertEqual(updates, [mode for mode in order + order[::-1] + order for _ in range(6)])
+        trials = [r for r in records if 'cold' in r]
+        self.assertEqual(len(trials), 6)
+        self.assertTrue(self.settings.fill_uninitialized_memory)
+        self.assertEqual(net._index_mode, 'dense')
+        self.assertFalse(opt.state)
+        for row in trials:
+            self.assertEqual(row['ppo_prefill'], row['arm'] != 'padding-no-prefill')
+            self.assertTrue(row['exact'])
+            for k in ('state_sha256', 'probe_sha256', 'optimizer_sha256', 'parameter_sha256', 'metrics'):
+                self.assertEqual(row[k], trials[0][k])
+        summary, = [r for r in records if 'warm_seconds' in r]
+        self.assertEqual(set(summary['warm_updates_s']), {'dense', *self.opts.arms})
+
+    def test_reject_disabled_or_non_strict_baseline_and_restore_after_error(self):
+        self.assertNotIn('padding-no-prefill', index_bench.arguments(['run']).arms)
+        self.assertTrue(self.opts.require_exact)
+        for flags in [['padding-no-prefill'], [*self.opts.arms, '--epochs', '1'], [*self.opts.arms, 'select']]:
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                index_bench.arguments(['run', '--arms', *flags])
+        self.settings.fill_uninitialized_memory = False
+        with patch.object(index_bench, 'capture') as capture, self.assertRaisesRegex(RuntimeError, 'prefill'):
+            index_bench.benchmark(self.opts)
+        capture.assert_not_called()
+        self.assertFalse(self.settings.fill_uninitialized_memory)
+        self.settings.fill_uninitialized_memory = True
+        for mode in (0, 1):
+            torch.set_deterministic_debug_mode(mode)
+            with self.assertRaisesRegex(RuntimeError, 'strict deterministic'), pack_bench.ppo_prefill(False):
+                self.fail('Accepted a non-strict algorithm setting')
+        torch.use_deterministic_algorithms(True)
+        with self.assertRaisesRegex(RuntimeError, 'interrupted'), pack_bench.ppo_prefill(False):
+            self.assertFalse(self.settings.fill_uninitialized_memory)
+            raise RuntimeError('interrupted')
+        self.assertTrue(self.settings.fill_uninitialized_memory)
+
+    def test_fail_immediately_on_probe_drift_even_when_state_and_metrics_match(self):
+        def trial(*_, prefill, **kwargs):
+            report = dict(state_sha256='same', metrics=[{}, {}], ppo_prefill=prefill)
+            return report, (torch.ones(1), torch.ones(1), torch.tensor([float(prefill)]))
+
+        with patch.object(index_bench, 'capture', return_value=self.data), patch.object(index_bench, 'emit'), \
+                patch.object(index_bench, 'trial', trial), self.assertRaisesRegex(RuntimeError, 'drift from stock'):
+            index_bench.benchmark(self.opts)
 
 
 @contextmanager

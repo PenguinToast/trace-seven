@@ -24,6 +24,8 @@ import snapshot_delta as archive
 # Canonical [jobs, lanes, files] pin and dual launch signature. The latter
 # binds the job command, input tar digest, worker packer, GPU map and sampler.
 STUDIES = {
+    'cloud-prefill-e186': ('2bde269cb3f2b2da3a742fee23248b62d08fe54c42a29034ac3279716d0e397b',
+                           '6c2d580a70285a2ae275117d961a7dc031d38cc32f62e4c7a0cf04ab9ea7ce99'),
     'cloud-pooled-e177': ('ee0a8b3371e2cdb0a36498baf27ca6bd0ac66fdbeb36c1f73a20e5bab3bffa0d',
                           '81a244f7d80e9d21e641a749f1da3103769f8d9ea8da32311a813492341b6b81'),
     'cloud-pointers-e164': ('02fc679cd29fee119d78e21b0b5eed16f5971284cec72785202e0e511549d54d',
@@ -47,6 +49,10 @@ MOVES = [
 ]
 VECTOR = ('parameter', 'optimizer', 'probe')
 POINTERS = ('padding-pointers', 'padding-prior', 'padding-both')
+NO_PREFILL = 'padding-no-prefill'
+PREFILL_FIELDS = {'arm', 'cold', 'ppo_prefill', 'seconds', 'prep_s', 'epochs_s', 'metrics',
+                  'rows_s', 'choices_s', 'peak_mib', 'exact', 'max_abs_delta', 'state_sha256',
+                  *(k + '_sha256' for k in VECTOR)}
 SOURCE = '.neural/native-c2/scratch'
 
 
@@ -170,13 +176,19 @@ def benchmark(rows, slot, checkpoint, arms):
     pooled = 'pooled-padding' in arms
     if pooled:
         require(arms == ['dense', 'padding', 'pooled-padding'], 'Expected paired board reads')
-    check_vectors = incidence or pointers or pooled
+    prefill = NO_PREFILL in arms
+    if prefill:
+        require(arms == ['dense', 'padding', NO_PREFILL], 'Expected both stock prefill controls')
+    check_vectors = incidence or pointers or pooled or prefill
     bands = 'pass-six-padding' in arms
     by_arm = {arm: [] for arm in arms}
     expected = {}
     order = [*arms, *reversed(arms), *arms]
     for i, (arm, r) in enumerate(zip(order, rows[5:-1], strict=True)):
         require(r['arm'] == arm and r['cold'] is (i < len(arms)), 'Changed cold or warm order')
+        if prefill:
+            require(r.keys() == PREFILL_FIELDS and r['ppo_prefill'] is (arm != NO_PREFILL)
+                    and type(r['peak_mib']) is int, 'Invalid prefill trial or settings')
         key = trial(r, source, check_vectors)
         if pooled:
             if arm == 'pooled-padding':
@@ -203,6 +215,8 @@ def benchmark(rows, slot, checkpoint, arms):
         require(key == expected.setdefault(arm, key), 'Non-repeatable trained result')
         require(r['exact'] is (key == expected['dense']), 'Inconsistent exactness claim')
         delta = r['max_abs_delta']
+        if prefill:
+            require(r['exact'] and not any(delta.values()), 'PPO prefill comparison drifted from stock')
         if key[0] == expected['dense'][0]:
             require(delta['parameter'] == delta['optimizer'] == 0, 'Conflicting trained state and drift')
         if check_vectors:
@@ -229,7 +243,8 @@ def benchmark(rows, slot, checkpoint, arms):
     if bands:
         summary['padding_speedup'] = {a: times[a] / times[b] for a, b in (
             ('dense', 'padding'), ('pass-six', 'pass-six-padding'))}
-    require(rows[-1] == summary, 'Wrong warm summary')
+    require(rows[-1] == summary and (not prefill or all(v is True for v in rows[-1]['exact'].values())),
+            'Wrong warm summary')
     results = {}
     for arm, trials in by_arm.items():
         deltas = {k: max(t['max_abs_delta'][k] for t in trials) for k in VECTOR}
@@ -253,6 +268,10 @@ def benchmark(rows, slot, checkpoint, arms):
                           vector_hashes=dict(zip(VECTOR, expected[arm][2:], strict=True)))
         if pointers:
             result.update(pointer_reads=trials[0].get('pointer_reads'), exact=summary['exact'][arm],
+                          vector_hashes=dict(zip(VECTOR, expected[arm][2:], strict=True)))
+        if prefill:
+            result.update(ppo_prefill=trials[0]['ppo_prefill'], exact=summary['exact'][arm],
+                          peak_mib=max(t['peak_mib'] for t in trials),
                           vector_hashes=dict(zip(VECTOR, expected[arm][2:], strict=True)))
         if arm in ('links', 'links-padding', 'incidence-padding'):
             layout = link_counts(trials)
@@ -291,7 +310,16 @@ def report(attempt, controller):
         name, args = job['name'], job['args']
         checkpoint = files[SOURCE + ('/0000.pt' if slot else '.pt')]
         arms = ['dense', *args[args.index('--arms')+1:]]
+        if NO_PREFILL in arms:
+            require('--require-exact' in args and job['outputs'] == []
+                    and not any(a.split('=')[0] in ('--profile-batches', '--nvtx-update') for a in args),
+                    'Expected exact, unprofiled prefill timing only')
         result = benchmark(records(attempt, name, hashes[name]), slot, checkpoint, arms)
+        if NO_PREFILL in arms:
+            bench = Path(args[0])
+            result['implementation'] = {f: files[bench.with_name(f).as_posix()] for f in
+                                        ('index_bench.py', 'pack_bench.py', 'model.py', 'learning.py')}
+            require(all(map(sha256, result['implementation'].values())), 'Missing prefill sources')
         if 'pooled-padding' in arms:
             bench = Path(args[0])
             result['implementation'] = {f: files[bench.with_name(f).as_posix()] for f in
@@ -321,6 +349,8 @@ def display(result):
                 detail += f", probe hash equal {device['reference']} {r['probe_hash_equal_reference']}"
             if 'pointer_reads' in r:
                 detail += f", exact {r['exact']}, reads {r['pointer_reads']}"
+            if 'ppo_prefill' in r:
+                detail += f", PPO prefill {r['ppo_prefill']}, exact {r['exact']}, peak {r['peak_mib']} MiB"
             print(f"  {arm:20} {r['seconds']:7.3f}s ({r['prep_s']:.3f} prep + {r['updates_s']:.3f} updates) "
                   f"{r['time_saved_pct']:+6.2f}% time saved, {r['throughput_gain_pct']:+6.2f}% throughput, "
                   f"warm ratios {r['paired_speedups'][0]:.3f}/{r['paired_speedups'][1]:.3f}, "

@@ -20,6 +20,9 @@ Only the dense FP32 probe and the timed updates' results determine exactness.
 Speedup includes staging. Warm reports also split staging and updates.
 Use --arms padding pooled-padding to move the key and value projections
 across the two board-attention products under a fixed two-pass schedule.
+Use --arms padding padding-no-prefill in an isolated process to measure
+deterministic memory prefill during PPO. Both passes must match dense
+exactly, including parameters, optimizer state, metrics and FP32 probe.
 Use --arms pass-six --epochs 2 for a scheduling comparison on the same blocks.
 Use --arms padding pass-six pass-six-padding to require catalogue padding to
 preserve the update and the FP32 probe separately within each schedule.
@@ -47,7 +50,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from collect import positive
 from learning import PASS_SIX, epoch
 from model import INDEX_MODES
-from pack_bench import capture, emit, trial
+from pack_bench import capture, emit, ppo_prefill, trial
 from ppo_bench import profile_steps, state_digest
 from resident import Resident, link_ranges
 
@@ -58,19 +61,22 @@ LINKS = {'links': 'dense', 'links-padding': 'padding'}
 INCIDENCE = 'incidence-padding'
 PREFIX = 'prefix-padding'
 POOLED = 'pooled-padding'
+NO_PREFILL = 'padding-no-prefill'
 POINTERS = {f'padding-{mode}': mode for mode in ('pointers', 'prior', 'both')}
 ORDER = {PASS_SIX: 'dense', 'pass-six-padding': 'padding'}
 INDEX_BY_ARM = {**SHARED, **BOARD, **PACK, **LINKS, **ORDER, **dict.fromkeys(POINTERS, 'padding'),
-                INCIDENCE: 'padding', PREFIX: 'padding', POOLED: 'padding'}
+                INCIDENCE: 'padding', PREFIX: 'padding', POOLED: 'padding', NO_PREFILL: 'padding'}
 
 
-def configure_arm(net, arm):
+def configure_arm(net, arm, *, prefill_sweep=False):
     """Apply identical indexing and Resident options to timed and profiled replays."""
     net.configure_indexing(INDEX_BY_ARM.get(arm, arm))
     net.configure_move_packing(arm in ('moves', 'moves-padding'))
     layout = dict(share_registration=arm in SHARED, share_board=arm in BOARD, pack_readout=arm in PACK)
     if arm in LINKS or arm in (INCIDENCE, PREFIX):
         layout['bound_links'] = True
+    if prefill_sweep or arm == NO_PREFILL:
+        layout['prefill'] = arm != NO_PREFILL
     return layout
 
 
@@ -242,7 +248,7 @@ def update_range(cache, optimizer, device):
 
 
 def replay(data, *, batches=None, nvtx=False, share_registration=False, share_board=False,
-           pack_readout=False, bound_links=False):
+           pack_readout=False, bound_links=False, prefill=None):
     """Restore the same initial weights, moments and block order on each pass."""
     net, opt, sequences, args = data
     net, opt = deepcopy((net, opt))
@@ -255,7 +261,7 @@ def replay(data, *, batches=None, nvtx=False, share_registration=False, share_bo
         raise ValueError('Cannot combine NVTX and torch.profiler')
     scope = (update_range(cache, opt, net.device) if nvtx else
              profile_steps(opt, net.device, batches) if batches else nullcontext())
-    with scope as report:
+    with scope as report, ppo_prefill(prefill):
         metrics = [epoch(net, opt, sequences, args, rng, rl=True, resident=cache)
                    for _ in range(args.epochs)]
     return (state_digest(net, opt), metrics), report
@@ -278,9 +284,14 @@ def profile_update(data, **layout):
 
 
 def benchmark(opts):
+    prefill_sweep = NO_PREFILL in opts.arms
+    if prefill_sweep and not torch.utils.deterministic.fill_uninitialized_memory:
+        raise RuntimeError('Stock memory prefill must be enabled before capture')
     data = capture(opts)
     net = data[0]
     try:
+        if prefill_sweep and (opts.arms != ['padding', NO_PREFILL] or data[3].epochs != 2):
+            raise ValueError('Expected the stock and padded two-pass prefill comparison')
         if getattr(opts, 'nvtx_update', None):
             layout = configure_arm(net, opts.nvtx_update)
             emit(arm=opts.nvtx_update, **profile_update(data, **layout))
@@ -289,12 +300,12 @@ def benchmark(opts):
         expected, times = {}, {}
         paired = 'pass-six-padding' in arms
         pointers = bool(POINTERS.keys() & set(arms))
-        check_vectors = INCIDENCE in arms or PREFIX in arms or pointers or POOLED in arms
+        check_vectors = INCIDENCE in arms or PREFIX in arms or pointers or POOLED in arms or prefill_sweep
         digests = {}
         controls = {}
         for i in range(opts.repeat + 1):
             for arm in (arms if i % 2 == 0 else reversed(arms)):
-                layout = configure_arm(net, arm)
+                layout = configure_arm(net, arm, prefill_sweep=prefill_sweep)
                 # All arms skip unused beliefs and run the same dense FP32 probe.
                 with routing(net, arm) as counts:
                     report, vectors = trial(*arm_data(data, arm), 'skip', **layout)
@@ -330,6 +341,10 @@ def benchmark(opts):
                          zip(('parameter', 'optimizer', 'probe'), reference, vectors, strict=True)}
                 if not all(map(math.isfinite, delta.values())):
                     raise RuntimeError('Nonfinite state or fixed probe')
+                if prefill_sweep and (report.get('ppo_prefill') is not (arm != NO_PREFILL)
+                                      or len(report['metrics']) != 2 or key != expected['dense']
+                                      or digests[arm] != digests['dense'] or any(delta.values())):
+                    raise RuntimeError(f'Invalid prefill configuration or drift from stock in {arm}')
                 if POOLED in arms and arm == 'padding' and (key != expected['dense'] or any(delta.values())
                                                             or digests[arm] != digests['dense']):
                     raise RuntimeError('Unexpected drift in the paired padding control')
@@ -348,7 +363,7 @@ def benchmark(opts):
         elapsed = {k: median(r['seconds'] for r in v) for k, v in times.items()}
         exact = {k: v == expected['dense'] and digests.get(k) == digests.get('dense') for k, v in expected.items()}
         split = {}
-        if (BOARD.keys() | PACK.keys() | LINKS.keys() | ORDER.keys() | POINTERS.keys() | {POOLED}) & times.keys():
+        if (BOARD.keys() | PACK.keys() | LINKS.keys() | ORDER.keys() | POINTERS.keys() | {POOLED, NO_PREFILL}) & times.keys():
             split['warm_prep_s'] = {k: median(r['prep_s'] for r in v) for k, v in times.items()}
             split['warm_updates_s'] = {k: median(sum(r['epochs_s']) for r in v) for k, v in times.items()}
         if paired and elapsed:
@@ -358,7 +373,7 @@ def benchmark(opts):
              exact=exact, **split)
         if opts.profile_batches:
             for arm in arms:
-                layout = configure_arm(net, arm)
+                layout = configure_arm(net, arm, prefill_sweep=prefill_sweep)
                 with routing(net, arm):
                     emit(arm=arm, profiled=opts.profile_batches,
                          **profile(arm_data(data, arm), opts.profile_batches, expected[arm], **layout))
@@ -396,6 +411,10 @@ def arguments(argv=None):
         opts.repeat = 2
     if opts.arms is None:
         opts.arms = INDEX_MODES[1:]
+    if NO_PREFILL in opts.arms:
+        if opts.arms != ['padding', NO_PREFILL] or opts.epochs not in (None, 2):
+            parser.error('Compare padding and padding-no-prefill on the original two-pass schedule only')
+        opts.epochs, opts.require_exact = 2, True
     if POOLED in opts.arms:
         if opts.arms != ['padding', POOLED] or opts.epochs not in (None, 2):
             parser.error('Compare pooled attention against padding on the original two-pass schedule')

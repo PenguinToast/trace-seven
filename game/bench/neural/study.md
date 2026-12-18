@@ -6308,3 +6308,53 @@ alone does not identify a copy.
 These counts measure encoding coverage. They say nothing directly
 about game wins. The original compact replay, including skipped
 steps and the original chosen actions, still passed independently.
+
+### E185 · Keep authorized workers during a transport outage
+
+An SSH timeout just after claiming a handoff ticket could leave the
+new controller without a connection to probe. A second failure during
+the final GPU check could also bypass the transaction that retains
+a supervised worker. Both paths now recheck the contract, watchdog,
+active deadline and remaining project budget. A previously pinned
+project with an unknown job state gets an inspection ticket only.
+The 102 focused offline tests cover interrupted and successful
+handoffs, a renewed deadline, contract changes, an absent watchdog,
+authentication failures and a denied reservation. The running
+operator retained its loaded code. See [operations](CLOUD.md).
+
+### E186 · Measure the cost of filling unused PPO allocations
+
+Keep the deterministic algorithm setting, collection, verification,
+staging, optimizer and two passes fixed. Disable automatic sentinel
+writes to uninitialized allocations only inside the disposable PPO
+epochs. Restore the global setting before the independent FP32
+probe, including on exceptional exit. Dense and padded controls
+keep the sentinel writes. Reject a treatment unless metrics and
+the hashes of model parameters, AdamW state and fixed probe match
+the dense control on every cold and warm trial. No change to active
+learning, inference or checkpoint formats.
+
+```sh
+python -B bench/neural/index_bench.py .neural/native-c2/scratch --iteration 0 --device cpu --exe EXE --runtime bun --games 8 --audit-workers 2 --epochs 2 --repeat 2 --require-exact --arms padding padding-no-prefill
+```
+
+Repeat for iteration 1. Each arm starts from the same freshly
+audited capture and optimizer as its control. Each round runs
+one cold and two warm repetitions, reversing order on the first
+warm trial. All 18 trials passed the exact checks. The two captures
+had 3,235 and 3,302 rows per pass, including 2,874 and 2,927
+voluntary decisions. CPU median warm seconds including staging
+were 19.24 and 18.33 for padding versus 21.30 and 18.93 without
+prefill, under concurrent CPU work. No CPU speed gain established.
+
+For the pending dual 4090 run use the E177 input package with
+only the benchmark changes applied. Keep that package's original
+compact 5–7 capture logic and both original Native C2 inputs. The
+packaged harness also passed a separate two-game CPU smoke test.
+Use 432 games and 12 independent verifiers on each GPU, different
+iterations on the two devices. Verify both terminal archives
+with `index_replicates.py ATTEMPT --controller LOG --json`.
+The immutable launch digest is
+`6c2d580a70285a2ae275117d961a7dc031d38cc32f62e4c7a0cf04ab9ea7ce99`.
+This comparison covers staging and learning. Measure accepted
+games per hour separately if the GPU results merit integration.

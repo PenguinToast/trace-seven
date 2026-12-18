@@ -5,12 +5,14 @@ import sys
 import tarfile
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import index_replicates as reader
 
 
 ARMS = ['dense', 'padding', 'links', 'links-padding']
+PREFILL = ['dense', 'padding', 'padding-no-prefill']
 CHECKPOINT = 'a' * 64
 
 
@@ -51,7 +53,78 @@ def check(rows):
     return reader.benchmark(rows, 1, CHECKPOINT, ARMS)
 
 
+def prefill_log():
+    rows = log(PREFILL)
+    for r in rows[5:-1]:
+        r.update(ppo_prefill=r['arm'] != 'padding-no-prefill',
+                 parameter_sha256='1' * 64, optimizer_sha256='2' * 64, probe_sha256='3' * 64)
+    return rows
+
+
 class IndexTests(unittest.TestCase):
+    def test_prefill_keeps_both_controls_and_requires_plain_exact_job(self):
+        bench = '.neural/test/bench/neural/'
+        files = {bench + f: '3' * 64 for f in ('index_bench.py', 'pack_bench.py', 'model.py', 'learning.py')}
+        files.update({reader.SOURCE + s: CHECKPOINT for s in ('.pt', '/0000.pt', '/0000.json', '/0001.json')})
+        jobs = [dict(name=name, outputs=[], args=[bench + 'index_bench.py', reader.SOURCE,
+                     '--iteration', str(i), '--require-exact', '--arms', *PREFILL[1:]])
+                for i, name in enumerate(('a', 'b'))]
+        rows = prefill_log()
+        rows[7]['peak_mib'] = 1510
+        first = prefill_log()
+        first[4]['iteration'] = 0
+        with patch.object(reader, 'plan', return_value=(jobs, files, 'test')), \
+             patch.object(reader, 'receipts', return_value={'a': '5'*64, 'b': '6'*64}), \
+             patch.object(reader, 'records', side_effect=lambda _, name, sha: first if name == 'a' else rows):
+            devices = reader.report(Path('fixture/attempt'), None)['devices']
+            self.assertEqual([r['slot'] for r in devices], [0, 1])
+            self.assertEqual(devices[1]['reference'], 'padding')
+            arms = devices[1]['arms']
+            self.assertEqual([arms[k]['ppo_prefill'] for k in PREFILL], [True, True, False])
+            candidate = arms[PREFILL[-1]]
+            self.assertEqual(candidate['peak_mib'], 1510)
+            self.assertEqual(candidate['paired_speedups'], [2., 16/14])
+            self.assertTrue(candidate['exact'])
+            self.assertEqual(candidate['vector_hashes'], arms['dense']['vector_hashes'])
+            for flag in ('--profile-batches=2', '--nvtx-update'):
+                jobs[0]['args'].insert(2, flag)
+                with self.assertRaisesRegex(ValueError, 'unprofiled'):
+                    reader.report(Path('fixture/attempt'), None)
+                jobs[0]['args'].pop(2)
+            jobs[0]['args'].remove('--require-exact')
+            with self.assertRaisesRegex(ValueError, 'exact'):
+                reader.report(Path('fixture/attempt'), None)
+
+    def test_prefill_requires_correct_settings_and_vectors_even_when_cold(self):
+        for i, key, value in [(5, 'ppo_prefill', False), (6, 'ppo_prefill', 1), (7, 'ppo_prefill', True),
+                              (8, 'ppo_prefill', 0), (11, 'profiled', 1), (12, 'peak_mib', 8.5),
+                              (13, 'probe_sha256', '4' * 64)]:
+            rows = prefill_log()
+            rows[i][key] = value
+            with self.subTest(i=i, key=key), self.assertRaises(ValueError):
+                reader.benchmark(rows, 1, CHECKPOINT, PREFILL)
+        rows = prefill_log()
+        del rows[7]['optimizer_sha256']
+        with self.assertRaises(ValueError):
+            reader.benchmark(rows, 1, CHECKPOINT, PREFILL)
+        arms = ['dense', PREFILL[-1]]
+        with self.assertRaisesRegex(ValueError, 'controls'):
+            reader.benchmark(log(arms), 1, CHECKPOINT, arms)
+        rows = prefill_log()
+        rows[-1]['exact']['padding'] = 1
+        with self.assertRaisesRegex(ValueError, 'summary'):
+            reader.benchmark(rows, 1, CHECKPOINT, PREFILL)
+
+    def test_prefill_rejects_repeatable_drift_even_when_disclosed(self):
+        rows = prefill_log()
+        for r in rows[5:-1]:
+            if not r['ppo_prefill']:
+                r.update(probe_sha256='4' * 64, exact=False)
+                r['max_abs_delta']['probe'] = 1e-9
+        rows[-1]['exact'][PREFILL[-1]] = False
+        with self.assertRaisesRegex(ValueError, 'drifted'):
+            reader.benchmark(rows, 1, CHECKPOINT, PREFILL)
+
     def test_only_two_warm_passes_include_staging_and_compare_against_padding(self):
         result = check(log())
         self.assertEqual(result['reference'], 'padding')
