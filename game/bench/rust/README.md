@@ -1189,3 +1189,33 @@ All 192 then matched over 127,180 actions and 395 matched windows. All
 582 reaction scenarios matched over 44,992 actions and 689 windows.
 The uninstrumented build replayed 29,376 archived games including 268
 previous recoveries, matching 24,835,912 steps and 13,240,064 decisions.
+
+### E99 · Payments and access during cloud self-play
+
+An encounter now offers Ballista's Corp choice only while resolving
+its subroutine. A nested Runner payment for Arruaceiras Crew keeps
+control until the last contribution. The regression tries all three
+credit splits and checks that the payment, trashed cards and hosted
+credits settle once.
+
+Poétri installations during multiaccess keep the remaining access
+slots aligned with the original copies. Replacement trashes and
+returns to HQ share the same index adjustment. Eligible new root cards
+still need an inclusion decision. The access count changes between
+accesses, after resolving the current card.
+
+Corp ice installation uses the final depth after replacements. The
+funding prompt lists feasible amounts from each active Cybersand
+Harvester and commits all debits together. The unused part of a split
+discount remains available for rez. Placement resumes without another
+click or another pass through replacement trashes.
+
+In the first Cloud A sample these two recovery paths appeared on
+`cloud-a/0/0/233` and `cloud-a/2/0/320`. New legal branches on the
+same deck pairs covered 8 Poétri sequences, 10 ordinary installs and
+10 Reanimation Protocol sequences. The combined build matched all
+4,747 actions, 4,747 compact inputs and 4,775 states. These are
+prefix comparisons. The original move lists were unavailable.
+All 582 reaction scenarios also matched, including 689 listener
+windows. Reproduce the focused state tests with `cargo test --manifest-path
+bench/rust/Cargo.toml --lib` and filters `ballista`, `poetri` and `cybersand`.

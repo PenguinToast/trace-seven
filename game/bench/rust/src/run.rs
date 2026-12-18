@@ -225,6 +225,20 @@ impl Run {
         !self.ended && self.access_server() == "hq" && self.accessed_hq.contains(&(i, id))
     }
 
+    /// Access candidates follow physical root cards through replacement
+    /// and return to HQ. Keep the current total fixed until the next access.
+    pub(crate) fn leave_root(&mut self, server: &str, slot: usize) {
+        if self.access_server() == server {
+            self.roots.retain_mut(|i| {
+                if *i == slot {
+                    return false;
+                }
+                *i -= usize::from(*i > slot);
+                true
+            });
+        }
+    }
+
     pub(crate) fn leave_hq(&mut self, hand: &[usize]) {
         if self.access_server() != "hq" || hand.is_empty() {
             return;
@@ -1290,7 +1304,8 @@ fn remove_accessed(g: &mut Game, terminal: bool) -> Result<CardId, &'static str>
             .servers
             .remove_root((r.access_server(), false, i), !terminal);
         g.bad_pub += old.extra.hosted_bad_pub;
-        (old.id, &mut r.roots)
+        r.leave_root(r.access_server(), i);
+        return Ok(old.id);
     } else {
         match r.access_server() {
             "hq" => {

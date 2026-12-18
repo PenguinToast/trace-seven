@@ -829,16 +829,8 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
                 .unwrap()
                 .ice
                 .len() as i16;
-            let default = fee.min(10);
-            out.extend(
-                std::iter::once(default)
-                    .chain((0..=10).filter(|&n| n != default && fee - n <= g.credits[0]))
-                    .map(|n| Action {
-                        kind: "choice",
-                        contribution: Some(n),
-                        ..Default::default()
-                    }),
-            )
+            let id = g.discard[0][g.effect.archive.unwrap()];
+            servers::funding::discounts(g, id, fee, 10, out)
         }
         "reanimation_protocol" if g.effect.archive.is_some() => {
             let id = g.discard[0][g.effect.archive.unwrap()];
@@ -1191,7 +1183,7 @@ fn kpi(g: &mut Game, a: Action) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn reanimate(g: &mut Game, discount: i16) -> Result<(), &'static str> {
+fn reanimate(g: &mut Game, answer: i16) -> Result<(), &'static str> {
     let i = g.effect.archive.ok_or("Missing reanimation target")?;
     let id = g.discard[0][i];
     let server = g.effect.server.ok_or("Missing reanimation server")?;
@@ -1202,14 +1194,12 @@ fn reanimate(g: &mut Game, discount: i16) -> Result<(), &'static str> {
         .position(|s| s.id == server)
         .ok_or("Unknown server")?;
     let depth = g.servers.sites[s].ice.len();
-    let install = (depth as i16 - discount).max(0);
-    if !(0..=10).contains(&discount) || install > g.credits[0] {
-        return Err("Invalid reanimation discount");
-    }
     if matches!(card(id).id.as_str(), "piranhas" | "valentao" | "bloop") {
         return Err("Unsupported additional reanimation cost");
     }
-    g.credits[0] -= install;
+    let Some(discount) = servers::funding::split(g, depth as i16, 10, answer)? else {
+        return Ok(());
+    };
     g.discard[0].remove(i);
     g.reactions
         .remove_archive(&mut g.archives_public, g.run.as_mut(), i);

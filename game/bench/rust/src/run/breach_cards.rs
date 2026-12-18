@@ -283,7 +283,12 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     if r.include_root {
         let server = r.access_server();
-        if a.answer.ok_or("Missing breach inclusion decision")? {
+        // Include the new copy only if it is also an eligible access.
+        // Stealing an agenda used Flagship's one other access already.
+        if a.answer.ok_or("Missing breach inclusion decision")?
+            && r.flagship.is_none()
+            && r.adrian != Some(true)
+        {
             let root = g
                 .servers
                 .iter()
@@ -822,6 +827,81 @@ mod tests {
                 std::mem::swap(&mut state.deal.corp.hand[1], &mut state.deal.corp.deck[0]);
                 assert_eq!(before, observation(&state));
             }
+        }
+    }
+
+    #[test]
+    fn poetri_rebases_unvisited_hq_and_roots_before_the_next_access() {
+        fn pick(g: &mut Game, test: impl Fn(&Action) -> bool) {
+            let a = menu(g).into_iter().find(test).unwrap();
+            g.apply(a).unwrap();
+        }
+        let mut g = test_game(Side::Runner, &[], 3, 5);
+        g.identities[0] = id("poetri_luxury_brands_all_the_rage").unwrap();
+        let agenda = id("melies_city_luxury_line").unwrap();
+        let upgrade = id("manegarm_skunkworks").unwrap();
+        let last = id("hedge_fund").unwrap();
+        g.deal.corp.hand = vec![upgrade, last];
+        g.deal
+            .corp
+            .hand
+            .insert(g.deal.chance.clone().random(3), agenda);
+        let old = unrezzed_ice("manegarm_skunkworks");
+        let mut keep = unrezzed_ice("mahkota_langit_grid");
+        keep.instance += 1;
+        g.servers.sites[0].root = vec![old, keep];
+        g.run = Some(Run {
+            server: "hq",
+            roots: vec![0, 1],
+            central: 2,
+            ..Run::default()
+        });
+        begin_access(&mut g).unwrap();
+        pick(&mut g, |a| a.purpose == Some("access") && a.site.is_none());
+        pick(&mut g, |a| a.access == Some("steal"));
+        pick(&mut g, |a| a.hand == Some(0));
+        pick(&mut g, |a| a.server == Some("hq"));
+        pick(&mut g, |a| a.site == Some(("hq", false, 0)));
+        pick(&mut g, |a| a.mode == Some("decline"));
+        let r = g.run.as_ref().unwrap();
+        assert_eq!((r.index, r.total), (1, 4));
+        assert_eq!(
+            (r.roots.as_slice(), r.hidden.as_slice()),
+            (&[0][..], &[0][..])
+        );
+        assert_eq!(g.deal.corp.hand, [last]);
+        assert_eq!(g.discard[0], [upgrade]);
+        assert_eq!(g.servers.sites[0].root[0].instance, 5);
+        assert!(
+            menu(&g)
+                .iter()
+                .all(|a| a.id.is_none() && a.answer.is_some())
+        );
+        for include in [false, true] {
+            let mut b = g.clone();
+            pick(&mut b, |a| a.answer == Some(include));
+            let count = 3 + usize::from(include);
+            let r = b.run.as_ref().unwrap();
+            assert_eq!(r.total, count);
+            assert_eq!(menu(&b).len(), count - 1);
+            assert!(menu(&b).iter().all(|a| a.id.is_none()));
+            pick(&mut b, |a| a.site.is_none());
+            assert_eq!(b.run.as_ref().unwrap().visible_access(&b), Some(last));
+            pick(&mut b, |a| a.access == Some("leave"));
+            if include {
+                pick(&mut b, |a| a.site == Some(("hq", false, 0)));
+            }
+            assert_eq!(
+                b.run.as_ref().unwrap().visible_access(&b),
+                id("mahkota_langit_grid").ok()
+            );
+            pick(&mut b, |a| a.access == Some("leave"));
+            if include {
+                assert_eq!(b.run.as_ref().unwrap().visible_access(&b), Some(upgrade));
+                pick(&mut b, |a| a.access == Some("leave"));
+            }
+            assert!(b.run.is_none());
+            assert_eq!(b.servers.sites[0].root[1].seen, include);
         }
     }
 

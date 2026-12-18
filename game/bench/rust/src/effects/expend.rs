@@ -67,16 +67,8 @@ fn eminent_options(g: &Game, out: &mut Vec<Action>) {
         ..Default::default()
     };
     if let Some(fee) = servers::eminent_fee(g) {
-        let first = fee.min(5);
-        out.extend(
-            std::iter::once(first)
-                .chain((0..=5).filter(|&d| d != first && fee - d <= g.credits[0]))
-                .map(|n| Action {
-                    kind: "choice",
-                    contribution: Some(n),
-                    ..Default::default()
-                }),
-        );
+        let id = g.deal.corp.hand[g.effect.hand.unwrap()];
+        servers::funding::discounts(g, id, fee, 5, out);
     } else if let Some(i) = g.effect.hand {
         let start = out.len();
         servers::quotes(
@@ -111,10 +103,14 @@ fn eminent_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if !menu.contains(&a) {
         return Err("Invalid Eminent Domain decision");
     }
-    if let Some(discount) = a.contribution {
+    if let Some(answer) = a.contribution {
+        let fee = servers::eminent_fee(g).ok_or("Missing Eminent Domain install")?;
+        let Some(discount) = servers::funding::split(g, fee, 5, answer)? else {
+            return Ok(());
+        };
         g.effect.credits = 5 - discount;
         g.effect.hand = None;
-        let site = servers::eminent_install(g, discount)?;
+        let site = servers::eminent_install(g)?;
         g.effect.site = Some(site);
         if g.identity.bangun.is_some() {
             return Ok(());
