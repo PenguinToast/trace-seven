@@ -55,7 +55,7 @@ impl Encoder {
         if g.side != Side::Runner {
             return Ok(rows);
         }
-        let ice = self.visible_ice(words);
+        let ice = self.visible_ice(g, words);
         for (row, a) in rows.iter_mut().zip(menu) {
             if row[3] != 0
                 || a.trigger_subject.is_some()
@@ -82,18 +82,46 @@ impl Encoder {
         Ok(rows)
     }
 
-    // live::fill normally supplies this already. Only a current, visible
-    // installation can supply a fallback. Never follow its old position to
-    // a replacement, nor infer which copy in Archives was approached.
-    fn visible_ice(&self, words: &[i16]) -> Option<i16> {
+    // live::fill normally supplies this already. The packed current marker
+    // covers installations only. After a trash the visible run may still
+    // name the exact departed copy through the movement window.
+    fn visible_ice(&self, g: &Game, words: &[i16]) -> Option<i16> {
         // Column 16 is filled during enrichment of the packed faces only.
         let count = usize::try_from(*words.first()?).ok()?;
-        let mut current = words
-            .get(52..52 + count * 32)?
+        let packed = words.get(52..52 + count * 32)?;
+        let mut current = packed
             .chunks_exact(32)
             .enumerate()
             .filter(|(_, b)| b[1] == 15 && b[16] == 1);
-        let (i, face) = current.next()?;
+        let Some((i, face)) = current.next() else {
+            let run = g.run.as_ref()?;
+            let (instance, slot) = run.archived_ice?;
+            if !matches!(g.phase, Phase::EncounterIce | Phase::Movement)
+                || run.ended
+                || run.encounter.is_some()
+                || run.access_encounter.is_some()
+                || run.suspended_konjin.is_some()
+                || run.replacement_ice.is_some()
+                || run.approached_ice != Some(instance)
+                || !*g.archives_public.get(slot)?
+            {
+                return None;
+            }
+            // Hidden Archives rows still occupy their physical slots.
+            let (i, face) = packed
+                .chunks_exact(32)
+                .enumerate()
+                .filter(|(_, b)| b[1] == 7)
+                .nth(slot)?;
+            if face[6] != 0
+                || face[0] <= 0
+                || face[0] != *g.discard[0].get(slot)? as i16
+                || self.board.get(i)?[..7] != face[..7]
+            {
+                return None;
+            }
+            return i16::try_from(i + 1).ok();
+        };
         if current.next().is_some()
             || face[5] != 1
             || face[0] <= 0
@@ -522,6 +550,101 @@ mod tests {
                 assert_eq!(rows[index(id("finality").unwrap())][3], 0);
             }
         }
+    }
+
+    #[test]
+    fn pump_follows_only_the_public_departed_copy_until_inward() {
+        fn take(g: &mut Game, kind: &str) {
+            let mut menu = vec![];
+            g.actions(&mut menu);
+            let a = menu
+                .into_iter()
+                .find(|a| a.kind == kind && a.server.is_none_or(|s| s == "hq"))
+                .unwrap();
+            g.apply(a).unwrap();
+        }
+
+        fn target(g: &Game) -> Option<usize> {
+            let mut e = Encoder::default();
+            let mut menu = vec![];
+            g.actions(&mut menu);
+            let i = menu.iter().position(|a| a.dynamic == Some("pump")).unwrap();
+            let mut words = vec![];
+            e.encode(g, &[], &menu, None, &mut words);
+            e.with_subroutines(g, &menu, &mut words, true).unwrap();
+            let rows = e.shadow_targets(g, &menu, &words).unwrap();
+            assert_eq!(e.choices[i][3], 0);
+            let index = (rows[i][3] as usize).checked_sub(1)?;
+            assert_eq!(e.board[index][1], 7);
+            assert_eq!(rows[i][24..26], [0, 0]);
+            Some(e.board[..index].iter().filter(|row| row[1] == 7).count())
+        }
+
+        let mut g = test_game(Side::Corp, &["karuna"], 3, 20);
+        take(&mut g, "play");
+        let site = ("hq", true, 0);
+        g.servers.get_mut(site).unwrap().rezzed = true;
+        g.side = Side::Runner;
+        g.active = Side::Runner;
+        g.phase = Phase::Action;
+        g.clicks[1] = 4;
+        g.credits[1] = 20;
+        g.deal.runner.hand = vec![id("rising_tide").unwrap()];
+        take(&mut g, "play");
+        if g.phase == Phase::Program {
+            take(&mut g, "choice");
+        }
+        take(&mut g, "continue");
+        take(&mut g, "continue");
+        take(&mut g, "run");
+        for _ in 0..4 {
+            take(&mut g, "continue");
+        }
+        assert_eq!(g.phase, Phase::EncounterIce);
+        let ice = id("karuna").unwrap();
+        g.archive(ice, false);
+        g.archive(ice, true);
+        crate::encounter::outer_install(&mut g, "hq", &[0]);
+        g.run.as_mut().unwrap().vacated = true;
+        let mut hidden = g.clone();
+        hidden.servers.get_mut(site).unwrap().derez();
+        roots::trash_installed(&mut hidden, site);
+        assert_eq!(hidden.run.as_ref().unwrap().archived_ice, None);
+        assert_eq!(target(&hidden), None);
+        let old = roots::trash_installed(&mut g, site);
+        assert!(g.reactions.advance_archived(old.instance).is_err());
+        assert_eq!(target(&g), Some(2));
+        take(&mut g, "continue");
+        take(&mut g, "continue");
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(target(&g), Some(2));
+
+        let mut concealed = g.clone();
+        concealed.archives_public[2] = false;
+        assert_eq!(target(&concealed), None);
+        let mut changed = g.clone();
+        changed.run.as_mut().unwrap().approached_ice = Some(old.instance + 1);
+        assert_eq!(target(&changed), None);
+        crate::approach::inward(&mut changed).unwrap();
+        assert_eq!(changed.run.unwrap().archived_ice, None);
+
+        // A child breach can remove a neighbor while the run is suspended.
+        let parent = g.run.take();
+        g.run.get_or_insert_default().suspended = parent.map(Box::new);
+        g.reactions
+            .remove_archive(&mut g.archives_public, g.run.as_mut(), 0);
+        g.deal.corp.hand.push(g.discard[0].remove(0));
+        g.run = g.run.take().unwrap().suspended.map(|r| *r);
+        assert_eq!(target(&g), Some(1));
+
+        // Shuffling the actual copy into R&D and trashing the same print
+        // cannot revive the link, even in the same slot.
+        g.reactions
+            .remove_archive(&mut g.archives_public, g.run.as_mut(), 1);
+        g.deal.corp.deck.push(g.discard[0].remove(1));
+        g.deal.shuffle(true);
+        g.archive(ice, true);
+        assert_eq!(target(&g), None);
     }
 
     #[test]

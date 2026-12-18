@@ -591,7 +591,7 @@ pub(crate) fn retire_ice(g: &mut Game, mut site: Site) -> Result<Site, &'static 
                 return Err("Unsupported nested removal of unique ice");
             }
             let retired = roots::uninstall(g, old);
-            g.archive(retired.id, true);
+            g.archive_from_play(retired.instance, retired.id, true);
             if old.0 == site.0 && old.2 < site.2 {
                 site.2 -= 1;
                 if let Some(r) = &mut g.run
@@ -1238,7 +1238,7 @@ fn finish(g: &mut Game, mut pending: Pending) -> Result<(), &'static str> {
             g.reactions.archive_target(old.instance, g.discard[0].len());
         }
         g.bad_pub += old.extra.hosted_bad_pub;
-        g.archive(old.id, old.rezzed || old.faceup());
+        g.archive_from_play(old.instance, old.id, old.rezzed || old.faceup());
     }
     pending.trash.sort_unstable();
     let discount = pending.install_discount(g);

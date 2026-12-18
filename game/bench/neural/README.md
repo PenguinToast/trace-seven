@@ -224,7 +224,10 @@ same CPU settings as above. With compact 8 or 8-pass the optional
 `--runner-destinations` panel flag restores missing server addresses
 and coordinates on the current Runner play or ability. Keep the
 chosen row in its original form for subsequent action history.
-No controller selects a move. Existing targets take precedence.
+The model still selects the move. Existing targets take precedence.
+Use revision `908542b9` for the original E183 and E184 studies.
+The subsequent E187 diagnostic also accepts a single quoted
+server on a dynamic resource action.
 The flag is restricted to cached manual development evaluation
 without pass facts, run audits or search. Leave the compact training
 profile and the opponent untouched.

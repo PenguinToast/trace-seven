@@ -1972,7 +1972,7 @@ fn bran(g: &mut Game, a: Action) -> Result<(), &'static str> {
     };
     for &i in &p.trash {
         let old = &g.servers.sites[server].ice[i];
-        g.archive(old.id, old.rezzed);
+        g.archive_from_play(old.instance, old.id, old.rezzed);
     }
     let removed = p.trash.contains(&site.2);
     let position = site.2 - p.trash.iter().filter(|&&i| i < site.2).count();

@@ -59,12 +59,14 @@ test('Only missing single-server plays and abilities receive the v2 destination 
     { ...option, triggerSubject: 'away' },
     { ...option, server: 'hq' },
     { ...option, fixedServer: 'archives' },
+    { ...option, kind: 'ability', dynamic: 'resource-action', abilityMode: 'run' },
+    { ...option, kind: 'ability', dynamic: 'pump' },
   ]
   const base = accessRow(v), full = encode(v, other, {})
   const { historyActions, ...current } = observation(v, other, undefined, true, true, true, new RunHistory(), false, true, true)
   assert.deepEqual(historyActions, base.actions)
   const expected = structuredClone(base)
-  for (const i of [0, 1]) {
+  for (const i of [0, 1, 10]) {
     assert.equal(base.actions[i][3], 0)
     for (const k of [3, 24, 25]) expected.actions[i][k] = full.actions[i][k]
     const target = current.board[current.actions[i][3] - 1]

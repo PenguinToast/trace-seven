@@ -1955,7 +1955,7 @@ pub(crate) fn trash_for_ob(g: &mut Game, site: Site) -> (Installed, Option<Yakov
 
 pub(crate) fn archive_installed(g: &mut Game, site: Site) -> Installed {
     let old = uninstall(g, site);
-    g.archive(old.id, old.rezzed || old.faceup());
+    g.archive_from_play(old.instance, old.id, old.rezzed || old.faceup());
     old
 }
 

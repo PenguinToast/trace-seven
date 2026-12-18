@@ -68,7 +68,8 @@ export function compact(v: View, opponent: Readonly<Record<string, number>>, pre
     // Save just v2's resolved address before dropping indirect links. A
     // higher-priority target can also name a detached focus omitted above.
     if (destinations && !row[4] && (a.kind === 'play' || a.kind === 'ability') && a.runTargets?.length === 1 &&
-        !a.target && !a.triggerSubject && !a.breakQuote && a.subIndex === undefined && !a.breakCount && !a.dynamic) {
+        !a.target && !a.triggerSubject && !a.breakQuote && a.subIndex === undefined && !a.breakCount &&
+        (!a.dynamic || a.dynamic === 'resource-action')) {
       const site = faces[row[3] - 1]
       if (site?.[1] === 14 && v.servers[site[2] - 1]?.id === a.runTargets[0]) destinations[i] = row[3]
     }

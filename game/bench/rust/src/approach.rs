@@ -657,6 +657,7 @@ pub fn start(g: &mut Game) {
         .and_then(|site| g.servers.get(site))
         .map(|p| p.instance);
     g.run.as_mut().unwrap().approached_ice = approached;
+    g.run.as_mut().unwrap().archived_ice = None;
     if approached.is_none() {
         g.run.as_mut().unwrap().position = 0;
         g.phase = Phase::Movement;
@@ -671,6 +672,7 @@ pub fn inward(g: &mut Game) -> Result<(), &'static str> {
     run.encounter = None;
     run.baklan_rows = None;
     run.approached_ice = None;
+    run.archived_ice = None;
     run.vacated = false;
     run.position = run.position.saturating_sub(1);
     g.side = Side::Runner;

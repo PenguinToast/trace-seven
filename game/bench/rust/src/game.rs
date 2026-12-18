@@ -280,6 +280,19 @@ impl Game {
         self.archives_public.push(public);
     }
 
+    // The projected run can still point at the physical ice after a trash.
+    // Keep this separate from the targets eligible for delayed advancement.
+    pub(crate) fn archive_from_play(&mut self, instance: u32, id: CardId, public: bool) {
+        if public
+            && let Some(r) = &mut self.run
+            && r.approached_ice == Some(instance)
+            && card(id).kind == Kind::Ice
+        {
+            r.archived_ice = Some((instance, self.discard[0].len()));
+        }
+        self.archive(id, public);
+    }
+
     pub fn visible_hand(&self, owner: Side) -> impl Iterator<Item = Option<CardId>> + '_ {
         let breach = self.run.as_ref().filter(|_| owner.is_corp());
         self.hand(owner).iter().enumerate().map(move |(i, &id)| {

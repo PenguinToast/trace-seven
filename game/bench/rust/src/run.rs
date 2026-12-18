@@ -94,9 +94,10 @@ pub struct Run {
     // A self-trash removes the ICE immediately, but boosts on the rig
     // survive its nested choices and the rest of the priority window.
     pub(crate) displaced_boosts: Vec<i16>,
-    // The current approach, including movement. A removed card no longer
-    // has a public board address even when another ice takes its old slot.
+    // The current approach, including movement. A replacement cannot
+    // inherit it. A faceup trash can leave the same copy in Archives.
     pub(crate) approached_ice: Option<u32>,
+    pub(crate) archived_ice: Option<(u32, usize)>, // installation, Archives slot
     pub(crate) replacement_ice: Option<crate::corp::yagi::Replacement>,
     // Backup Plan marks a physical installation, not a title or server slot.
     pub(crate) last_ice: Option<u32>,

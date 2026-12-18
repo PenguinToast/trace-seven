@@ -1013,10 +1013,16 @@ impl Stack {
             true
         });
         if let Some(run) = run {
+            let rebase = |i: usize| (i != slot).then_some(i - usize::from(i > slot));
             for grid in &mut run.persistent {
-                grid.archive = grid
-                    .archive
-                    .and_then(|i| (i != slot).then_some(i - usize::from(i > slot)));
+                grid.archive = grid.archive.and_then(rebase);
+            }
+            let mut current = Some(run);
+            while let Some(r) = current {
+                r.archived_ice = r
+                    .archived_ice
+                    .and_then(|(instance, i)| rebase(i).map(|i| (instance, i)));
+                current = r.suspended.as_deref_mut();
             }
         }
         self.rebase(slot, |source| match source {

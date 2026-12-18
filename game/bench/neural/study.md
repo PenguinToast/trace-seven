@@ -6277,6 +6277,33 @@ current Runner menu for an eligible play or ability. History still
 uses the ordinary selected row. This first trial excludes dynamic
 abilities, including the resource actions identified in E184.
 
+**Keep the current training profile.** Of 576 Runner outcomes,
+185 changed in at least one recorded field, such as step count.
+Only 37 changed winner. There was no net gain across non-Hard
+opponents. The 576 Corp outcomes and 1,008 control records were
+identical, including steps and finish reasons. Both arms played
+all 1,152 challenger games. The second reused every control.
+The four opponent logs totaled 604.82 s cold and 382.68 s with
+cached controls, with other work on the CPU. Do not attribute
+this timing difference to the extra observation.
+
+| Runner rival | Games | Original | Quoted | Hard control | Change in pp, paired 95% |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Medium | 144 | 58 | 59 | 88 | +0.69 [-3.83, +5.22] |
+| Guarded | 144 | 83 | 82 | 102 | -0.69 [-3.06, +1.67] |
+| Past | 144 | 77 | 77 | 99 | 0 [-5.11, +5.11] |
+| Transfer | 432 | 218 | 218 | 289 | 0 [-2.32, +2.32] |
+| Hard | 144 | 47 | 46 | 64 | -0.69 [-4.79, +3.40] |
+
+Five Runner families gained transfer wins, three lost wins and
+four tied. Omitting each own family in turn gave changes from
+-0.76 to +1.01 pp. Against Hard one family gained, one lost
+and ten tied. Corp won 87, 101, 73 and 44 against Medium, Guarded,
+Past and Hard respectively. Hard in the same Corp seat won 117,
+129, 110 and 80. Neither evaluation changes how the net learned.
+E187 expands the diagnostic to include resource actions and
+does not retroactively change this result.
+
 ### E184 · Compare individual destinations against the projected menu
 
 Run `python -B bench/neural/focus_suite.py .neural/ts-129-heads-b/control --exe EXE --round 2 --workers 2 --destinations`
@@ -6358,3 +6385,41 @@ The immutable launch digest is
 `6c2d580a70285a2ae275117d961a7dc031d38cc32f62e4c7a0cf04ab9ea7ce99`.
 This comparison covers staging and learning. Measure accepted
 games per hour separately if the GPU results merit integration.
+
+### E187 · Follow a visible ice copy when it leaves play
+
+In E184 the server treatment excluded all dynamic actions. Admit
+a resource action if it has exactly one public run quote and the
+other destination checks pass. Preserve explicit targets and
+exclude breaker pumps. E183's match results used the earlier,
+more restrictive setting. Keep the expanded flag experimental.
+
+Rust now records the approached installation's exact slot when
+the ice enters Archives faceup. Rebase or remove it as cards leave
+the pile, including while a run is suspended. Only the offline
+target resolver uses it. Never locate the copy by design, a
+replacement ice, or the last card in Archives. The public row
+and the same approach must still be present. Do not grant a
+delayed advancement or change the compact policy observation.
+
+Repeat E184 with `--destinations` on rounds 2, 4 and 5 with release
+`f442d0b1aaadde688ec8328e33f8815b2b3545573374a8d439e203e8be7abf85`.
+Round 5 was fresh for this resolver. The TS sources ran from an
+isolated copy during E183. The tensor, link and trace files were
+checked against the final working tree. Rounds 2 and 4 retained
+the original input hashes, action counts and step counts.
+
+| Round | Steps | Runner options | Both supplied server | Rust supplied archived ice | Wrong or missing targets |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2 | 655,674 | 1,087,496 | 8,376 | 40 | 0 |
+| 4 | 676,809 | 1,130,278 | 8,829 | 51 | 0 |
+| 5 | 682,586 | 1,149,137 | 8,037 | 43 | 0 |
+
+All 2,592 underlying trajectories passed. On 6,440,744 legal
+options across both seats, the offline Rust changes restored all
+25,376 differing targets with no regressions. The server-only
+TS treatment and Rust agreed on all 25,242 server edits. All
+134 additional Rust edits matched the full projected address and
+coordinates. This verifies a particular field on the tested
+tapes. Other differences, including unresolved source links,
+remain. No speed or strength improvement follows from this check.

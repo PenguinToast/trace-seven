@@ -1975,9 +1975,14 @@ two edits. Only Runner options with no explicit destination qualify.
 
 For a run quote, require a visible event or installed ability and
 exactly one eligible server after public costs, modifiers and
-restrictions. For an encounter, require a unique visible current
-rezzed ice row in the packed observation. Never follow a vacated
-position to a replacement. Ambiguous or unrecognized actions retain
+restrictions. For a live encounter, require a unique visible current
+rezzed ice row in the packed observation. After a faceup trash,
+the run can still identify that copy during encounter or movement.
+Record its installation and exact Archives offset. Rebase the slot
+on removal, including during a suspended run. Clear it when that
+copy moves again or the approach changes. Require the same public
+row and approach, and reject replacement or forced encounters.
+Never follow a vacated position to another installation. Ambiguous or unrecognized actions retain
 their original values. A proposed target must match the TypeScript
 projection in all three destination fields. Existing print and source
 differences are scored separately. The offline diagnostic leaves the
