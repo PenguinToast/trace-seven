@@ -60,7 +60,7 @@ def read_files(path, sha, *, prefix='', inputs=None):
                     if key not in inputs:
                         continue
                 elif not re.fullmatch(r'comparison\.json|[01](?:\.log|/(?:args\.json|000[0-3]'
-                                      r'(?:\.(?:choices|audit))?\.json|000[0-3]\.pt))', key):
+                                      r'(?:\.(?:choices|audit|provisional|disputed))?\.json|000[0-3]\.pt))', key):
                     require(not re.fullmatch(r'\d+(?:\.log|/(?:args\.json|\d+\.(?:pt|json)))', key),
                             'Unexpected benchmark arm or round ' + key)
                     continue
@@ -150,10 +150,47 @@ def same_time(a, b):
     return math.isclose(a, b, rel_tol=1e-12)
 
 
+CREDIT_PLAN = '51834298dcdceb56e00aa50b9b54e31a3bfe184d2c3ccf4bd35786243e746821'
+CREDIT_LAUNCH = '2737c6711074f0782d35f536bac36e76e4fa6c54b231147f15a9561ef0f6d43e'
+CREDIT_ORDERS = {'serial-first': ('serial', 'overlap'), 'overlap-first': ('overlap', 'serial')}
+
+
+def credit_times(mode, row, times, verified):
+    """Credit is charged once. Early work is included even if an audit invalidated it."""
+    overlap = mode == 'overlap'
+    require(row['overlap_credit'] is overlap, 'Wrong credit comparison arm')
+    for t, check in zip(times, verified, strict=True):
+        require(('early_credit_s' in t) == ('reused_credit' in t) == overlap
+                and 0 <= t.get('early_credit_s', 0) <= t['credit_s']
+                and type(t.get('reused_credit', False)) is bool, 'Invalid early credit')
+        if set(check['replayed']) - set(check['disputed']):
+            require(t.get('early_credit_s', 0) == 0, 'Speculated after retirement')
+        if t.get('reused_credit'):
+            require(t['early_credit_s'] > 0 and not check['replayed'] and not check['disputed'],
+                    'Reused credit after recovery or without preparation')
+        parts = [t['rollout_s'], t['credit_s'], t['staging_s'], *t['epochs_s'], t['save_s']]
+        audit = [check[k] for k in ('native_s', 'audit_s', 'recovery_s')]
+        require(all(0 <= v < math.inf for v in parts + audit) and sum(audit) <= t['rollout_s']
+                and same_time(sum(parts), t['total_s']), 'Invalid credit phase timing')
+    phases = {k: sum(t.get(k, 0.) for t in times) for k in ('rollout_s', 'credit_s', 'early_credit_s', 'save_s')}
+    phases.update({k: sum(c[k] for c in verified) for k in ('audit_s', 'native_s', 'recovery_s')})
+    reused = sum(t.get('reused_credit', False) for t in times)
+    require(all(same_time(row[k], v) for k, v in phases.items()) and row['reused_rounds'] == reused
+            and row['peak_MiB'] == max(t['peak_MiB'] for t in times), 'Changed credit phase totals')
+    return dict(**phases, rollout_and_credit_s=phases['rollout_s'] + phases['credit_s'],
+                reused_rounds=reused, peak_MiB=row['peak_MiB'])
+
+
 def arm(files, i, mode, row, hashes, args, pins, rounds):
     folder = f'{args[2]}/{i}'
     config = json.loads(files[f'{i}/args.json'])
-    padded = mode == 'padding'
+    credit = mode in ('serial', 'overlap')
+    padded = credit or mode == 'padding'
+    require(config.pop('overlap_credit', False) is (mode == 'overlap'), 'Changed credit treatment')
+    if credit:
+        require(config['audit_workers'] == 12 and config['batch'] == 1024 and config['length'] == 16
+                and all(config[k] is True for k in ('bf16', 'cuda_graphs', 'compact_graphs', 'resident',
+                                                   'packed_rollout', 'defer_hashes')), 'Changed credit settings')
     require(config.pop('output') == folder and config.pop('catalogue_padding', False) is padded
             and not config.get('queued_ppo') and row['catalogue_padding'] is padded and row['queued'] is False
             and config['checkpoint'] == option(args, '--checkpoint') and config['exe'] == option(args, '--exe')
@@ -178,6 +215,11 @@ def arm(files, i, mode, row, hashes, args, pins, rounds):
         require(sha == hashes[j], key + ' checkpoint digest mismatch')
         totals, proof = checked_round(files, key, spec, updates[j], verified[j], epochs[2*j:2*j+2])
         counts.append(totals)
+        if credit:
+            proof['checkpoint'] = sha
+            proof['recovery_traces'] = {suffix: digest(files[key + suffix])
+                                        for suffix in ('.provisional.json', '.disputed.json')
+                                        if key + suffix in files}
         evidence.append(dict(proof, storage=storage))
         t = times[j]
         require(len(t['epochs_s']) == 2 and min(t['epochs_s']) > 0 and t['staging_s'] >= 0
@@ -191,6 +233,10 @@ def arm(files, i, mode, row, hashes, args, pins, rounds):
     result = dict(mode=mode, checkpoints=hashes, replayed=row['replayed'], disputed=row['disputed'],
                   process=rates(times, decisions, row['wall_s']), cold=rates(times[:1], decisions[:1]),
                   warm=rates(times[1:], decisions[1:]), iterations=full)
+    if credit:
+        from selfplay_cost import check_epochs, cost
+        cost(row, *check_epochs(log, 2), 2)
+        result['phases'] = credit_times(mode, row, times, verified)
     return result, config, evidence
 
 
@@ -198,24 +244,37 @@ def report(attempt, controller):
     root = attempt.parent
     plan = json.loads((root / 'jobs.json').read_bytes())
     lanes = json.loads((root / 'lanes.json').read_bytes())
+    credit = any('--credit-order' in j['args'] for j in plan['jobs'])
+    if credit:
+        from index_replicates import fingerprint, receipts as pinned_receipts
+        inputs = [plan, lanes, json.loads((root / 'files.json').read_bytes())]
+        require(root.name == 'cloud-credit-e129' and fingerprint(inputs) == CREDIT_PLAN,
+                'Unexpected Credit A jobs, lanes or inputs')
+    flag = '--credit-order' if credit else '--pair'
+    orders = CREDIT_ORDERS if credit else ORDERS
+    prefix = 'credit' if credit else 'padding'
     jobs = []
     for lane in lanes:
-        job, = [j for j in plan['jobs'] if j['name'] in lane and '--pair' in j['args']]
+        job, = [j for j in plan['jobs'] if j['name'] in lane and flag in j['args']]
         jobs.append(job)
     names = [j['name'] for j in jobs]
-    require(len(names) == len(set(names)) == 2 and all(re.fullmatch('padding-[a-z]-scratch', n) for n in names),
+    require(len(names) == len(set(names)) == 2 and all(re.fullmatch(prefix + '-[a-z]-scratch', n) for n in names),
             'Expected two Scratch pair jobs')
-    hashes, starts = receipts(controller, attempt, names)
+    if credit:
+        hashes = pinned_receipts(controller, attempt, CREDIT_LAUNCH, names)
+        starts = set(names)
+    else:
+        hashes, starts = receipts(controller, attempt, names)
     devices = []
     for slot, job in enumerate(jobs):
         name, args = job['name'], job['args']
-        pair = option(args, '--pair')
-        require(pair in ORDERS and args[0].endswith('/submission_bench.py')
+        pair = option(args, flag)
+        require(pair in orders and args[0].endswith('/submission_bench.py')
                 and job['outputs'] == [args[2]] and args[2] == '.neural/' + name
                 and option(args, '--lane') == 'scratch' and option(args, '--seed') == str(SEED)
                 and '--catalogue-padding' in args and '--transfer' in args, name + ' plan')
         normalized = args[:2] + args[3:]
-        normalized[normalized.index('--pair') + 1] = 'both'
+        normalized[normalized.index(flag) + 1] = 'both'
         if slot == 0:
             command = normalized
             pins, rounds = registrations(root, plan, args)
@@ -229,7 +288,7 @@ def report(attempt, controller):
                 and comparison['pair'] == pair and len(comparison['runs']) == len(comparison['checkpoints']) == 2,
                 name + ' comparison inputs')
         arms = []
-        for i, mode in enumerate(ORDERS[pair]):
+        for i, mode in enumerate(orders[pair]):
             result, config, evidence = arm(files, i, mode, comparison['runs'][i],
                                            comparison['checkpoints'][i], args, pins, rounds)
             if not slot and not i:
@@ -239,14 +298,16 @@ def report(attempt, controller):
                 for key, value in proof.items():
                     require(reference[j][key] == value, f'{name} {mode} round {j} changed {key}')
             arms.append(result)
-        dense, padded = sorted(arms, key=lambda x: x['mode'])
-        ratios = {k: dense[k]['seconds'] / padded[k]['seconds'] for k in ('cold', 'warm', 'iterations', 'process')}
-        ratios['ppo'] = dense['iterations']['ppo_s'] / padded['iterations']['ppo_s']
+        control, treatment = arms if pair in ('dense-first', 'serial-first') else reversed(arms)
+        ratios = {k: control[k]['seconds'] / treatment[k]['seconds'] for k in ('cold', 'warm', 'iterations', 'process')}
+        ratios['ppo'] = control['iterations']['ppo_s'] / treatment['iterations']['ppo_s']
         expected = dict(wall_s=ratios['process'], iterations_s=ratios['iterations'], ppo_s=ratios['ppo'])
-        require(all(same_time(comparison['baseline_over_padding'][k], v) for k, v in expected.items()),
+        metric = 'serial_over_overlap' if credit else 'baseline_over_padding'
+        require(all(same_time(comparison[metric][k], v) for k, v in expected.items()),
                 name + ' inconsistent ratios')
+        key = metric if credit else 'dense_over_padding'
         devices.append(dict(slot=slot, job=name, started_here=name in starts, archive_sha256=hashes[name],
-                            pair=pair, arms=arms, dense_over_padding=ratios))
+                            pair=pair, arms=arms, **{key: ratios}))
     return dict(note=NOTE, pins=pins, seed=SEED, games=ROUNDS * GAMES, devices=devices,
                 rounds=[dict(seed=r['seed'], actions=p['actions'], storage=p['storage'])
                         for r, p in zip(rounds, reference)])
@@ -263,8 +324,13 @@ def render(data):
                 lines.append(f"  {result['mode']:8s} {period:8s} "
                              '{seconds:8.2f} {games_h:9,.0f} {voluntary_s:12,.1f} {ppo_s:7.2f} {staging_s:9.2f}'
                              .format(**result[period]))
-        lines.append('Dense/padding time ratios   cold {cold:.3f}   warm {warm:.3f}   process {process:.3f}'
-                     .format(**device['dense_over_padding']))
+            if 'phases' in result:
+                lines.append('  audit wait {audit_s:.2f}s   credit {credit_s:.2f}s   early {early_credit_s:.2f}s'
+                             '   reused {reused_rounds}/4'.format(**result['phases']))
+        credit = 'serial_over_overlap' in device
+        label, key = ('Serial/overlap', 'serial_over_overlap') if credit else ('Dense/padding', 'dense_over_padding')
+        lines.append(label + ' time ratios   cold {cold:.3f}   warm {warm:.3f}   process {process:.3f}'
+                     .format(**device[key]))
     return '\n'.join(lines)
 
 

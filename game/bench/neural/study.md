@@ -5330,3 +5330,81 @@ Both reached 80% on 6.1% of samples. This measures kernel activity.
 The rates exclude evaluation and remote backup. The TypeScript
 selective-timing workload differs from the audited Rust workload.
 No confirmation deals were opened.
+
+### E160 · Overlap credit calculation with the last independent checks
+
+**Use `--overlap-credit` alongside `--catalogue-padding` for the next
+comparable native Scratch trial.** Keep the checks before staging,
+both optimizer passes, frozen queues and existing resume settings.
+The three-second to four-second process gains merit replication on
+fresh workloads. They do not close the gap to 100,000 games/h.
+
+```sh
+python -B bench/neural/dual_pair_report.py .neural/cloud-credit-e129/attempt-9cfe23beb81d4632847e720584b132a8 --controller .neural/cloud-credit-e129/after14.log --json
+```
+
+The two devices ran opposite orders on the same 1,728 games as
+[E150](#e150--four-consecutive-audited-updates-with-catalogue-padding).
+Use four updates of 432 games with seed 53, compact 6 Pass, six
+simulator threads, 384 slots and 12 independent referees per device.
+The offline reader verified the launch, both archives, ordered
+registrations, choices, independent audit records, behavior and
+rollout hashes, PPO metrics and checkpoint bytes at all four update
+boundaries across all four executions. Each execution had 612,965
+voluntary choices, zero replays and zero disputes. All eight
+speculative batches survived verification. The separate E129
+repair tests cover discarded calculations. No strength panel ran.
+
+| Slot | Mode | Process s | Games/h | Choices/s | Warm games/h | Rollout + credit s | Residual audit s | PPO s |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | Serial first | 164.28 | 37,868 | 3,731 | 39,547 | 63.63 | 7.02 | 78.77 |
+| 0 | Overlap second | 159.91 | 38,902 | 3,833 | 40,970 | 56.49 | 0.24 | 81.47 |
+| 1 | Overlap first | 157.50 | 39,496 | 3,892 | 41,510 | 57.62 | 0.37 | 79.59 |
+| 1 | Serial second | 160.63 | 38,726 | 3,816 | 40,885 | 61.34 | 7.21 | 79.44 |
+
+Process time includes startup, independent verification, credit,
+staging, two PPO passes and saves. Warm rates pool rounds 1 to 3.
+Audit wait is inside rollout. Credit includes 7.56 and 8.05 seconds
+of early work in the overlap arms. Process throughput rose by
+2.73% and 1.99%. Warm throughput rose by 3.60% and 1.53%. Both GPUs
+had jobs active for 160 telemetry samples with mean busy times
+45.8% and 45.6%. Allocation peaked at 6,900 MiB per process.
+At 100,000 games/h this batch needs 62.21 seconds. PPO alone still
+takes longer. Prioritize the next sequence batching and aggregation
+measurements before larger timing studies.
+
+The operator clock from simultaneous dispatch until both R2
+receipts was 956.12 seconds, including two runs per GPU, comparisons
+and backup. A direct SSH failure sent the two 231 MB transfers over
+the Vast relay. The samples cover 493 polls in total. A transient
+telemetry fetch failed and a later read recovered the series. Keep
+the transfer cost visible separately from the training clock.
+All four runs reuse the same games. Do not add either their games
+or their rates to estimate independent training volume.
+
+### E161 · Checkpoint reuse without an earlier archive
+
+A terminal Credit comparison saves four identical checkpoint pairs.
+In the original E160 transfer the empty local cache prevented the
+worker from checking for duplicate bytes within the first snapshot.
+For newly started controllers with snapshot deltas enabled, scan
+these paired jobs even on an empty cache. Keep the first occurrence
+of each byte sequence and refer to it by digest and length. Rebuild
+and verify the entire tar before publication. Retention and restore
+still use complete archives.
+
+Repacked both verified E160 archives offline with an empty index and
+restored each independently. The input and restored uncompressed tar
+SHA-256 matched, including every header, training log and optimizer
+state. Each reused four checkpoints. Both tests ran locally.
+
+| Slot | Original bytes | Transfer bytes | Pack s | Restore s |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 230,950,390 | 116,332,097 | 4.80 | 7.34 |
+| 1 | 230,950,231 | 116,332,134 | 4.78 | 7.28 |
+
+The reduction was 49.63% of wire bytes in both cases. No live
+transfer used the change. A fast connection can make the extra
+local processing more expensive than the saved network time.
+Only byte-identical updates qualify. Separate fresh width runs
+do not share their checkpoints.

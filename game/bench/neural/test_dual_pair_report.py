@@ -129,6 +129,29 @@ class DualPairTest(unittest.TestCase):
         self.assertEqual(second['dense_over_padding']['warm'], 39 / 33)
         self.assertIn('Launch overlap is unknown', reader.render(report))
 
+    def test_credit_charges_speculative_work_once_and_discards_it_on_repair(self):
+        partial = dict(rollout_s=6., credit_s=2., staging_s=1., epochs_s=[3., 3.], save_s=1.,
+                       total_s=16., peak_MiB=5000)
+        first = dict(partial, early_credit_s=1., reused_credit=True)
+        retry = dict(partial, early_credit_s=.5, reused_credit=False)
+        accepted = dict(native_s=4., audit_s=.5, recovery_s=0., replayed=[], disputed=[])
+        repaired = dict(accepted, recovery_s=1., replayed=[37], disputed=[37])
+        summary = dict(overlap_credit=True, early_credit_s=1.5, reused_rounds=1, rollout_s=12.,
+                       credit_s=4., save_s=2., native_s=8., audit_s=1., recovery_s=1., peak_MiB=5000)
+        phases = reader.credit_times('overlap', summary, [first, retry], [accepted, repaired])
+        self.assertEqual(phases['rollout_and_credit_s'], 16.)
+        self.assertEqual(phases['early_credit_s'], 1.5)
+        with self.assertRaisesRegex(ValueError, 'Reused credit'):
+            reader.credit_times('overlap', summary, [first, first], [accepted, repaired])
+        with self.assertRaisesRegex(ValueError, 'retirement'):
+            reader.credit_times('overlap', summary, [first, retry], [accepted, dict(repaired, disputed=[])])
+        serial = dict(summary, overlap_credit=False, early_credit_s=0., reused_rounds=0)
+        reader.credit_times('serial', serial, [partial, partial], [accepted, repaired])
+        with self.assertRaisesRegex(ValueError, 'Invalid early'):
+            reader.credit_times('serial', serial, [partial, retry], [accepted, repaired])
+        with self.assertRaisesRegex(ValueError, 'phase totals'):
+            reader.credit_times('overlap', dict(summary, credit_s=5.5), [first, retry], [accepted, repaired])
+
     def test_ignore_receipts_for_other_attempts_and_reject_tampering(self):
         self.pack()
         path = self.attempt / f'{self.names[0]}.tar.gz'

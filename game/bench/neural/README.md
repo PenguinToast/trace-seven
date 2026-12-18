@@ -796,6 +796,24 @@ attempts. The exposed audit wait and rollout time exclude that work.
 `reused_rounds` counts how many rounds used the early result. A smaller
 audit wait alone does not establish an improvement.
 
+For the dual Credit A comparison, read the verified terminal archives
+on the operator. Substitute the attempt directory from the controller
+log. Each slot runs both modes in a different order on the same four
+batches. Each mode keeps catalogue padding and two PPO passes.
+
+```sh
+python -B bench/neural/dual_pair_report.py .neural/cloud-credit-e129/attempt-... --controller .neural/cloud-credit-e129/after14.log --json
+```
+
+The reader checks the frozen plan and launch, verifies both archive
+digests and compares every update across the four executions. It
+compares complete checkpoint bytes, including optimizer state, without
+loading worker models. Only the verified choices count. The residual
+audit wait is included in rollout. Compare rollout plus credit,
+the warm rate over rounds 1 to 3 and the entire process. At this
+scale a shift between timers can look like a speedup even if the
+same amount of work reaches the optimizer per hour.
+
 ### Rechecking completed cloud trials
 
 Use the operator's local queue plan, a completed result archive and
