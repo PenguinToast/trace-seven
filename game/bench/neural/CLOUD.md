@@ -455,6 +455,44 @@ overlap summary covers all samples received so far for the specified
 attempt, so read the original telemetry for a followed job.
 The four repetitions per device use the same 432 openings.
 
+### Reusing input files on the same worker
+
+For a new `dual_queue.py` sequence with `--reuse-lease`, `--wait-idle`
+and `--then`, add `--input-delta` to try reconstructing later input
+archives from the preceding four queues. The first queue uploads as
+usual. This setting applies to a newly launched controller only.
+Existing comparisons and plans retain their original hashes.
+
+The operator checks previous plan hashes and probes for the matching
+input archives in the worker's staging directories. It sends a member
+index and the missing bytes, including each distinct literal once.
+Member references use a base archive hash, position, size and content
+digest. Nothing is extracted by name or loaded as a checkpoint.
+The worker needs temporary space for unique expanded data and the new
+compressed archive. The wire data and helper pass the normal transfer
+budget and checksum checks. Input reconstruction publishes only a
+byte-exact match, without overwriting an existing destination. The
+operator then runs the full original archive verification before
+deploying either lane.
+
+An interrupted full upload retains its separate prefix-resume path.
+Absent caches, an unprofitable bundle or a failed worker reconstruction
+(including incompatible zlib output) use the normal full transfer.
+Changes to a pinned local plan still stop deployment. This optimization
+does not change the independent R2 checkpoint snapshots or require
+storage credentials on the worker.
+
+In order, a local rehearsal used the frozen Scratch, Board, Moves,
+Heads, Context, Latents and Padding inputs. All seven compressed hashes
+matched. With Scratch already present, using up to four earlier inputs
+reduced the next six payloads from 844,869,865 to 44,987,565 bytes
+(94.7% fewer bytes before helper and protocol overhead). Preparing
+those six took 30.82 seconds and local reconstruction took 47.07
+seconds. These are offline measurements. A separate Windows to Ubuntu
+check with only Board and Moves cached rebuilt the 124,918,610-byte
+Heads archive from a 57,690,141-byte delta. Which bases are available
+matters for both the savings and the cost of rebuilding.
+
 ### Multi-update catalogue comparison
 
 For the extension of E119, generate the workload once with the same

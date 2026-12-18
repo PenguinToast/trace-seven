@@ -172,7 +172,9 @@ def snapshot_job(connect_worker, ssh, prefix, directory, folder, i, job, archive
     restored = folder / (name + '.tar.gz')
     count = contents(restored, job) if previous else 0
     step = previous['step'] if previous else 0
-    print('following' if attached else 'starting', name, 'restored markers', count, time.time(), flush=True)
+    action = 'following' if attached else 'starting'
+    sys.stdout.write(f'{action} {name} restored markers {count} {time.time()}\n')
+    sys.stdout.flush()
     if not attached:
         body = shlex.join(command)
         if busy_flag:

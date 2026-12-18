@@ -156,7 +156,55 @@ def environment(directory, uid=None):
             'PYTHONNOUSERSITE=1 && ')
 
 
-def stage_inputs(connect, ssh, root, key, reuse, budget):
+def stage_delta(connect, ssh, directory, archive, expected, bases, budget):
+    """Reuse only complete inputs from earlier pinned plans on this same lease.
+
+    Leave interrupted full uploads to the existing prefix-resume path. A cache
+    miss does not alter either plan, device assignment or job launch.
+    """
+    from input_delta import prepare
+    if execute(ssh, f'test ! -e {directory}/inputs.tar.gz || echo resume'):
+        return ssh, None
+    local, remote = [], []
+    for root, key in bases:
+        if plan(root)[1] != key:
+            raise ValueError('Earlier queue changed while staging')
+        source = directory_for(key, 'inputs') + '/inputs.tar.gz'
+        if execute(ssh, f'test -f {source} && test ! -L {source} && echo cached || true') == 'cached':
+            local.append(root / 'inputs.tar.gz')
+            remote.append(source)
+    if not local:
+        return ssh, None
+    worker = HERE / 'input_delta.py'
+    with tempfile.TemporaryDirectory() as tmp:
+        bundle = Path(tmp) / 'members.delta'
+        info = prepare(archive, local, bundle)
+        if info['sha256'] != expected or digest(bundle) != info['bundle_sha256']:
+            raise ValueError('Changed input delta or target')
+        if info['bundle_size'] + worker.stat().st_size >= archive.stat().st_size:
+            return ssh, None
+        worker_hash = digest(worker)
+        ssh, checks = stage(connect, ssh, directory,
+                            [(worker, worker.name), (bundle, bundle.name)], budget=budget)
+        if checks != [worker_hash + '  input_delta.py', info['bundle_sha256'] + '  members.delta']:
+            raise ValueError('Input delta changed during transfer')
+        # Only local digests and generated absolute paths are interpolated.
+        # The helper never opens an archive member as a filesystem path.
+        cmd = (f"cd {directory} && echo '{checks[0]}' | sha256sum -c --quiet - && "
+               f"echo '{checks[1]}' | sha256sum -c --quiet - && "
+               "python -I -B input_delta.py members.delta inputs.tar.gz " + ' '.join(remote))
+        try:
+            execute(ssh, cmd)
+        except RuntimeError:
+            # Missing source, incompatible compressor or mismatched bytes.
+            # Normal staging checks the complete prefix independently.
+            print('Input reconstruction unavailable, checking full upload', flush=True)
+            return ssh, None
+        print('staged input delta', info['bundle_size'], 'full', archive.stat().st_size, flush=True)
+        return ssh, [expected + '  inputs.tar.gz']
+
+
+def stage_inputs(connect, ssh, root, key, reuse, budget, bases=()):
     """Upload just the pinned archive once. The seed never runs a job or unpacks it."""
     archive, jobs = root / 'inputs.tar.gz', root / 'jobs.json'
     if any(p.is_symlink() or not p.is_file() for p in (archive, jobs)):
@@ -168,7 +216,11 @@ def stage_inputs(connect, ssh, root, key, reuse, budget):
     seed = queue.InputSeed(directory, json.loads(data)['inputs'], hashlib.sha256(data).hexdigest())
     execute(ssh, f'! test -L {directory}')
     workspace(ssh, directory, ['reports'], [archive.name] if reuse else [])
-    ssh, checks = stage(connect, ssh, directory, [(archive, archive.name)], budget=budget)
+    checks = None
+    if reuse and bases:
+        ssh, checks = stage_delta(connect, ssh, directory, archive, seed.sha256, bases, budget)
+    if checks is None:
+        ssh, checks = stage(connect, ssh, directory, [(archive, archive.name)], budget=budget)
     if checks != [f'{seed.sha256}  inputs.tar.gz']:
         raise ValueError('Queue input changed during staging')
     execute(ssh, f"cd {directory} && test -f inputs.tar.gz && ! test -L inputs.tar.gz && "
@@ -212,7 +264,8 @@ def sample_read(ssh, directory, folder, budget, *, finish=False):
     print('dual samples', stats['samples'], 'common', stats['overlap']['samples'],
           'errors', stats['errors'], flush=True)
 
-def parallel(connection, receipt, root, folder, groups, key, payload, pending, stored, reuse, follow):
+def parallel(connection, receipt, root, folder, groups, key, payload, pending, stored, reuse, follow,
+             bases=()):
     """One supervisor and two independent SSH transports. Reconnect serially."""
     lock = threading.Lock()
     def connect(*, reconnect=False):
@@ -229,7 +282,7 @@ def parallel(connection, receipt, root, folder, groups, key, payload, pending, s
         telemetry = directory_for(key, folder.name)
         seed = None
         if all(pending) and not follow:
-            ssh, seed = stage_inputs(connect, ssh, root, key, reuse, budget)
+            ssh, seed = stage_inputs(connect, ssh, root, key, reuse, budget, bases=bases)
         ssh = sample_start(connect, ssh, telemetry, ids, budget, flags)
     except Exception as err:
         if follow:
@@ -267,7 +320,9 @@ def parallel(connection, receipt, root, folder, groups, key, payload, pending, s
         if ready:
             ready.wait()
         for n, (index, job, archive, previous) in enumerate(queue_part):
-            print(f"device {slot} {job['name']} {time.time()}", flush=True)
+            # The other slot can pass the launch barrier at the same instant.
+            sys.stdout.write(f"device {slot} {job['name']} {time.time()}\n")
+            sys.stdout.flush()
             launched.set()
             client = queue.snapshot_job(connect, client, prefix, directory, folder, index, job,
                                         archive, previous, attached=follow and n == 0, budget=budget,
@@ -301,7 +356,7 @@ def parallel(connection, receipt, root, folder, groups, key, payload, pending, s
         raise next((e for e in failures if not isinstance(e, lease.JobFailed)), failures[0])
 
 
-def sequence(roots, tools, receipt):
+def sequence(roots, tools, receipt, *, input_delta=False):
     """One waiter per lease. Advance only after both lanes have handed back a healthy worker."""
     if (not roots or len(set(roots)) != len(roots)
             or any(root.parent != HERE.parents[1] / '.neural' for root in roots)):
@@ -311,11 +366,12 @@ def sequence(roots, tools, receipt):
     for i, (root, key) in enumerate(pinned):
         if receipt.read_bytes() != original or (i and not receipt.with_suffix('.idle').is_file()):
             raise RuntimeError('Missing clean handoff on the original dual worker')
-        run(root, tools, ceiling=0., reuse=receipt, wait_idle=True, expected=key)
+        previous = pinned[max(0, i-4):i] if input_delta else []
+        run(root, tools, ceiling=0., reuse=receipt, wait_idle=True, expected=key, bases=previous)
 
 
 def run(root, tools, *, ceiling, migrate_from=None, reuse=None, follow=False, restore_only=False,
-        wait_idle=False, expected=None):
+        wait_idle=False, expected=None, bases=()):
     if root.parent != HERE.parents[1] / '.neural':
         raise ValueError('Expected a local queue inside game/.neural')
     if (migrate_from and reuse or follow and not reuse or restore_only and (reuse or migrate_from)
@@ -354,7 +410,7 @@ def run(root, tools, *, ceiling, migrate_from=None, reuse=None, follow=False, re
     with lease.session(vast, folder, cmd, DISK, IMAGE, MINUTES, ceiling, 'on-demand',
                        dict(dual=key), gpus=2, until_done=True, reuse=reuse, follow=follow) as (connection, _):
         parallel(connection, reuse or folder / 'lease.json', root, folder, groups, key, payload,
-                 pending, stored, bool(reuse), follow)
+                 pending, stored, bool(reuse), follow, bases=bases)
 
 
 if __name__ == '__main__':
@@ -369,13 +425,18 @@ if __name__ == '__main__':
     p.add_argument('--follow', action='store_true', help='Inspect first, then follow interrupted detached jobs')
     p.add_argument('--wait-idle', action='store_true', help='Wait for a clean dual handoff on --reuse-lease')
     p.add_argument('--then', type=Path, action='append', help='Run another pinned dual queue on the same idle lease')
+    p.add_argument('--input-delta', action='store_true',
+                   help='Reuse verified input members from earlier queues on this worker')
     p.add_argument('--max-hourly', type=float, default=0.)
     a = p.parse_args()
+    if a.input_delta and not a.then:
+        p.error('--input-delta needs a sequence with --then')
     if a.then:
         if not a.reuse_lease or not a.wait_idle or a.follow or a.max_hourly:
             p.error('--then requires --reuse-lease --wait-idle without --follow or a new hourly limit')
         sequence([r.resolve(strict=True) for r in [a.root, *a.then]],
-                 a.ssm_tools.resolve(strict=True), a.reuse_lease.resolve(strict=True))
+                 a.ssm_tools.resolve(strict=True), a.reuse_lease.resolve(strict=True),
+                 input_delta=a.input_delta)
         sys.exit(0)
     run(a.root.resolve(strict=True), a.ssm_tools.resolve(strict=True), ceiling=a.max_hourly,
         migrate_from=a.migrate_from.resolve(strict=True) if a.migrate_from else None,

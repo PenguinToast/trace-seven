@@ -95,7 +95,11 @@ class DualQueueTest(unittest.TestCase):
             q.sequence(roots, None, self.receipt)
             self.assertEqual([c.args[0] for c in run.call_args_list], roots)
             for root, call in zip(roots, run.call_args_list, strict=True):
-                self.assertEqual(call.kwargs, dict(ceiling=0., reuse=self.receipt, wait_idle=True, expected=root.name))
+                self.assertEqual(call.kwargs, dict(ceiling=0., reuse=self.receipt, wait_idle=True,
+                                                  expected=root.name, bases=[]))
+            run.reset_mock()
+            q.sequence(roots, None, self.receipt, input_delta=True)
+            self.assertEqual([c.kwargs['bases'] for c in run.call_args_list], [[], [(roots[0], roots[0].name)]])
             run.reset_mock()
             run.side_effect = lambda *a, **kw: self.receipt.write_text('{"gpus":2,"id":99}')
             with self.assertRaisesRegex(RuntimeError, 'original'):
@@ -261,6 +265,67 @@ class DualQueueTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Changed dual plan'):
                 q.stage_inputs(None, None, self.root, key, False, None)
             stage.assert_called_once()
+
+    def test_rebuilt_queue_still_requires_full_hash_and_falls_back_on_a_cache_miss(self):
+        _, key, payload = self.fixture()
+        sha = q.digest(payload[0])
+        bases = [(self.root.parent / 'base', 'before')]
+        for hit in (True, False):
+            checks = [sha + '  inputs.tar.gz']
+            with (patch.object(q, 'workspace'), patch.object(q, 'execute') as execute,
+                  patch.object(q, 'stage_delta', return_value=('after', checks if hit else None)) as delta,
+                  patch.object(q, 'stage', return_value=('after', checks)) as stage):
+                _, seed = q.stage_inputs(None, 'ssh', self.root, key, True, 'ledger', bases)
+                delta.assert_called_once_with(None, 'ssh', seed.directory, payload[0], sha, bases, 'ledger')
+                if hit:
+                    stage.assert_not_called()
+                else:
+                    stage.assert_called_once_with(None, 'after', seed.directory, [(payload[0], 'inputs.tar.gz')],
+                                                  budget='ledger')
+                self.assertIn(f"echo '{sha}  inputs.tar.gz' | sha256sum -c --quiet -", execute.call_args.args[1])
+
+    def test_input_delta_keeps_partial_upload_and_checks_earlier_identity(self):
+        _, key, payload = self.fixture()
+        with (patch.object(q, 'execute', return_value='resume') as execute,
+              patch.object(q, 'stage') as stage):
+            params = (None, 'ssh', q.directory_for(key, 'inputs'), payload[0], q.digest(payload[0]),
+                      [(self.root, 'changed')], None)
+            self.assertEqual(q.stage_delta(*params), ('ssh', None))
+            execute.return_value = ''
+            with self.assertRaisesRegex(ValueError, 'Earlier queue changed'):
+                q.stage_delta(*params)
+            stage.assert_not_called()
+
+    def test_delta_uses_pinned_sources_and_retains_budget_and_reconnected_transport(self):
+        _, key, payload = self.fixture()
+        archive = self.root / 'next.tar.gz'
+        archive.write_bytes(b'x' * 65536)
+        expected = q.digest(archive)
+        folder = q.directory_for('next', 'inputs')
+        source = q.directory_for(key, 'inputs') + '/inputs.tar.gz'
+        ledger = q.TransferBudget(self.receipt)
+
+        def prepare(target, bases, wire):
+            self.assertEqual((target, bases), (archive, payload[:1]))
+            wire.write_bytes(b'compressed')
+            return dict(sha256=expected, bundle_size=10, bundle_sha256=q.digest(wire))
+
+        def upload(connect, ssh, destination, parts, *, budget):
+            self.assertEqual((ssh, destination, budget), ('old', folder, ledger))
+            self.assertEqual([name for _, name in parts], ['input_delta.py', 'members.delta'])
+            return 'new', [f'{q.digest(path)}  {name}' for path, name in parts]
+
+        for error in (None, RuntimeError('incompatible compressor')):
+            with (patch('input_delta.prepare', side_effect=prepare),
+                  patch.object(q, 'execute', side_effect=['', 'cached', error]) as execute,
+                  patch.object(q, 'stage', side_effect=upload)):
+                ssh, result = q.stage_delta(None, 'old', folder, archive, expected, [(self.root, key)], ledger)
+                self.assertEqual(ssh, 'new')
+                self.assertEqual(result, None if error else [expected + '  inputs.tar.gz'])
+                command = execute.call_args.args
+                self.assertEqual(command[0], 'new')
+                self.assertIn('sha256sum -c --quiet', command[1])
+                self.assertTrue(command[1].endswith('members.delta inputs.tar.gz ' + source))
 
     def test_seed_remote_checksum_failure_is_a_repairable_setup_failure(self):
         groups, key, payload = self.fixture()
