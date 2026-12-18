@@ -9,11 +9,24 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from diagnose import withhold
-from scale import arguments, schedule
+from scale import arguments, assignments, schedule
 from train import rollout_jobs
 
 
 class ScaleTest(unittest.TestCase):
+    def test_training_seeds_change_schedules_without_unpairing_the_critic_forks(self):
+        cli = ['out', '--imitation', 'seed', '--rival', 'frozen', '--deals', 'repeat']
+        fixed = dict(training='repeat', games=96)
+        step = dict(start=1024, end=1216, past=512, curriculum=.4)
+        default = assignments(fixed, step)
+        self.assertEqual(default, assignments(dict(fixed, training_seed=arguments(cli).training_seed), step))
+        seed = arguments(cli + ['--training-seed', '29']).training_seed
+        trial = dict(fixed, training_seed=seed)
+        new = assignments(trial, step)
+        self.assertEqual(new, assignments(dict(trial, critic_share=.25), dict(step, critic_share=.25)))
+        self.assertEqual(new[1:], assignments(trial, dict(step, start=1120)))
+        self.assertTrue(all(a != b for a, b in zip(default, new, strict=True)))
+
     def test_ice_diversity_needs_a_frozen_pilot_but_route_features_start_immediately(self):
         for step in schedule(8192, 2048, scratch_ice=2., imitation_routes=True):
             if step['lane'] == 'imitation':

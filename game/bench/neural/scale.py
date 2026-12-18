@@ -261,7 +261,8 @@ def window(experiment, lane, end, count):
 
 def assignments(fixed, step):
     # Recreate only the public scale schedule. This never instantiates a game.
-    args = argparse.Namespace(start=step['start'], games=fixed['games'], seed=17, matched=True,
+    args = argparse.Namespace(start=step['start'], games=fixed['games'],
+                              seed=fixed.get('training_seed', 17), matched=True,
                               deals=fixed['training'], curriculum=step['curriculum'],
                               opponent='league' if step['past'] else 'self')
     return [sha(json.dumps(rollout_jobs(args, i, None), sort_keys=True).encode())
@@ -496,6 +497,8 @@ def run(args):
                  headless=args.headless, persistent=args.persistent, progress=args.progress,
                  fade=args.fade, ordinary_beliefs=args.ordinary_beliefs, deterministic=args.deterministic,
                  temperature=args.temperature)
+    if args.training_seed != 17:
+        fixed['training_seed'] = args.training_seed
     if args.lane:
         fixed['lane'] = args.lane
     if args.resident:
@@ -624,7 +627,7 @@ def run(args):
     if not args.at and 'scratch' in lanes:
         # Save the actual random initialization, before even one gradient.
         if not initial.exists():
-            torch.manual_seed(17)
+            torch.manual_seed(args.training_seed)
             model = Policy(spec, **cfg)
             save(initial, model, torch.optim.AdamW(model.parameters()), 0, teacher_free=True, games=0)
         initial_state = torch.load(initial, map_location='cpu', weights_only=True)
@@ -652,7 +655,7 @@ def run(args):
             log = temp.with_suffix('.log')
             train = ['ppo', '--output', temp, '--games', args.games, '--iterations', args.block // args.games,
                      '--pool', 'varied', '--curriculum', step['curriculum'], '--deals', args.deals,
-                     '--start', start, '--seed', 17, '--matched', '--profile', '--beliefs', '--selective',
+                     '--start', start, '--seed', args.training_seed, '--matched', '--profile', '--beliefs', '--selective',
                      '--width', cfg['width'], '--depth', cfg['depth'], '--workers', args.workers,
                      '--parallel', args.parallel, '--batch', args.batch, '--lr', step['lr'], '--entropy', .003,
                      '--gae', step.get('gae', .8), '--value-lambda', .95, '--kl-penalty', .2, *engine]
@@ -783,6 +786,8 @@ def arguments(argv=None):
     parser.add_argument('--new-rival', action='store_true',
                         help='use a different evaluation-only rival from the parent study')
     parser.add_argument('--deals', required=True)
+    parser.add_argument('--training-seed', type=int, default=17,
+                        help='seed initialization, training assignments, policy draws and PPO shuffling independently of evaluation')
     parser.add_argument('--lane', choices=LANES, help='run one learner only (default both)')
     parser.add_argument('--imitation-lr-scale', type=float, default=1.,
                         help='multiply only the imitation PPO learning rate')

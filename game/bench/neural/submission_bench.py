@@ -16,7 +16,7 @@ from native_trial import RATES, check_prefix, records, summary
 from panel import digest
 
 
-def check_update(reference, candidate, queued):
+def check_update(reference, candidate, queued, *, catalogue_padding=False):
     """Compare actual weights, moments and continuation state across treatment flags."""
     def load(path):
         return torch.load(path, map_location='cpu', weights_only=True, mmap=True)
@@ -32,13 +32,33 @@ def check_update(reference, candidate, queued):
             return len(a) == len(b) and all(equal(x, y) for x, y in zip(a, b))
         return a == b
 
+    if queued and catalogue_padding:
+        raise ValueError('Compare one optimization at a time')
     a, b = load(reference), load(candidate)
-    meta = b['metadata']
-    for part in (meta, meta['resume']['config']):
-        if queued and part.pop('queued_ppo', None) is not True:
-            raise ValueError('Missing queued update treatment')
-    if 'queued_ppo' in a['metadata'] or not equal(a, b):
+    for state in (a, b):
+        meta = state['metadata']
+        for part in (meta, meta['resume']['config']):
+            for key, active in [('queued_ppo', queued), ('catalogue_padding', catalogue_padding)]:
+                if state is b and active:
+                    if part.pop(key, None) is not True:
+                        raise ValueError(f'Missing {key} update treatment')
+                elif key in part:
+                    raise ValueError(f'Unexpected {key} update treatment')
+    if not equal(a, b):
         raise ValueError(f'Changed update or continuation state at {candidate}')
+
+
+def phase_totals(stats, times):
+    """Count accepted games and voluntary choices once, including the cost of any retries."""
+    iterations = stats['iterations_s']
+    epochs = [sum(r['epochs_s'][i] for r in times) for i in range(2)]
+    return dict(**{k: sum(r[k] for r in times)
+                   for k in ('rollout_s', 'credit_s', 'staging_s', 'save_s')},
+                epochs_s=epochs, ppo_s=sum(sum(r['epochs_s']) for r in times),
+                peak_MiB=max(r['peak_MiB'] for r in times),
+                wall_games_h=3600 * stats['games'] / stats['wall_s'],
+                iteration_games_h=3600 * stats['games'] / iterations,
+                iteration_decisions_s=stats['decisions'] / iterations)
 
 
 def benchmark(args):
@@ -63,11 +83,12 @@ def benchmark(args):
         flags.append('--transfer')
     env = dict(os.environ, TRACE7_POLICY_THREADS=str(args.threads))
     results = []
-    for i, queued in enumerate((False, True, True, False)):
+    padding = getattr(args, 'catalogue_padding', False)
+    for i, treated in enumerate((False, True, True, False)):
         folder = root / str(i)
         cmd = [*command, folder, *flags]
-        if queued:
-            cmd.append('--queued-ppo')
+        if treated:
+            cmd.append('--catalogue-padding' if padding else '--queued-ppo')
         with folder.with_suffix('.log').open('xb') as log:
             start = time.perf_counter()
             subprocess.run(list(map(str, cmd)), check=True, env=env, stdout=log)
@@ -80,6 +101,8 @@ def benchmark(args):
         times = [r for r in rows if 'total_s' in r]
         if len(metrics) != 2 * len(rounds) or any(len(r['epochs_s']) != 2 for r in times):
             raise ValueError('Incomplete epochs')
+        if any(not (folder / f'{j:04d}.choices.json').is_file() for j in range(len(rounds))):
+            raise ValueError('Missing accepted choices')
         if i == 0:
             reference = metrics
         else:
@@ -88,18 +111,20 @@ def benchmark(args):
                 raise ValueError('Changed PPO metrics')
             for j in range(len(rounds)):
                 name = f'{j:04d}.pt'
-                check_update(root / '0' / name, folder / name, queued)
-        stats.update(queued=queued, ppo_s=sum(sum(r['epochs_s']) for r in times),
-                     peak_MiB=max(r['peak_MiB'] for r in times))
+                check_update(root / '0' / name, folder / name, treated and not padding,
+                             catalogue_padding=treated and padding)
+        stats.update(queued=treated and not padding, **phase_totals(stats, times))
+        if padding:
+            stats['catalogue_padding'] = treated
         results.append(stats)
         print(json.dumps(stats, allow_nan=False), flush=True)
     ratios = {key: (results[0][key]+results[3][key]) / (results[1][key]+results[2][key])
               for key in ('wall_s', 'iterations_s', 'ppo_s')}
+    comparison = {'baseline_over_padding' if padding else 'baseline_over_queued': ratios}
     report = dict(lane=args.lane, device=args.device, workload=pinned[0], parent=pinned[1],
-                  simulator=pinned[2], games_per_run=results[0]['games'], runs=results,
-                  baseline_over_queued=ratios)
+                  simulator=pinned[2], games_per_run=results[0]['games'], runs=results, **comparison)
     (root / 'comparison.json').write_text(json.dumps(report, allow_nan=False, indent=2))
-    print(json.dumps(dict(baseline_over_queued=ratios), allow_nan=False))
+    print(json.dumps(comparison, allow_nan=False))
 
 
 if __name__ == '__main__':
@@ -110,6 +135,8 @@ if __name__ == '__main__':
     parser.add_argument('--checkpoint', type=Path, required=True)
     parser.add_argument('--exe', type=Path, required=True)
     parser.add_argument('--transfer', action='store_true')
+    parser.add_argument('--catalogue-padding', action='store_true',
+                        help='Compare dense against padded catalogue lookup instead of queued PPO')
     parser.add_argument('--runtime', default='bun')
     parser.add_argument('--device', choices=('cpu', 'cuda'), default='cpu')
     parser.add_argument('--threads', type=positive, default=6)
