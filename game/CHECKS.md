@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Daybreak and Night Transit arrangements · December 18, 2026
+
+Compared the revised pieces with the previous home, Story and match arrangements. Listened to the openings in mono with frequencies below 320 Hz and above 5.5 kHz reduced. At desktop defaults, the full home pieces measured −31.3 LUFS for Daybreak and −31.6 LUFS for Night Transit. Each changed by 0.3 LU. The original theme and its match excerpt matched the earlier renders to within 0.00000012 of full scale.
+
+Chromium and WebKit each played through all 1,536 eighth notes of the cycle and two manual changes without clipping or a silent 100 ms interval. The build, release history, language checks and all 3,219 tests passed. Verified that the restarted local server served the rebuilt JavaScript and CSS.
+
+The muted two-player walkthrough passed all 68 [responsive configurations](#responsive-ui-checks). Three Chromium cases timed out during the rebuild and passed when repeated on the finished build. Checked both pieces and the switch between them during an encounter, break timing with and without reduced motion, and both results. Physical devices and speaker latency remain untested.
+
 ## Soundtrack picker and action cues · December 18, 2026
 
 The Settings walkthrough and the two-player match walkthrough each passed all 68 [responsive configurations](#responsive-ui-checks) in Chromium and WebKit. Checked guest and signed-in settings, all three pieces, Cycle all, volume at zero, mute, reload, keyboard, taps, and rotation on ordinary touch layouts. At 320×568, checked all 12 translations and recovery from an unknown saved choice in both browsers. The picker now leaves space for the bottom safe area on short landscape phones. In play, the Runner switched from Night Transit to Daybreak during an encounter, then boosted and broke the ice. Checked the Corp's reduced-motion cues, both results and natural decay. Where the browser used an OS picker, automation selected the native option directly. Physical devices, OS menus and speaker latency remain untested.
