@@ -24,6 +24,8 @@ import snapshot_delta as archive
 # Canonical [jobs, lanes, files] pin and dual launch signature. The latter
 # binds the job command, input tar digest, worker packer, GPU map and sampler.
 STUDIES = {
+    'cloud-clock-e217': ('839a1e4c1d443cee59da9f9d9b13496c0be466174a8acfc86a13cbec781efade',
+                         '4f46dc0da6bf63cbb385275bfb2f1a448166e944a4d71e39819e4b0ff56ddbbe'),
     'cloud-catalogue-e200': ('bf79bf0109e838c70d4c515332dd3bb53d230e77730a5df5b485e4d53e00eada',
                              '03c09f7316f026ab34889ae080616cb476c3066311a8e56ad6a21311f11dd976'),
     'cloud-prefill-e186': ('2bde269cb3f2b2da3a742fee23248b62d08fe54c42a29034ac3279716d0e397b',
@@ -347,6 +349,41 @@ def link_counts(trials):
     return counts
 
 
+def clock(rows, slot, checkpoint):
+    """Bind the untimed replay result to the historical dense and padding controls."""
+    require(len(rows) == 7, 'Expected a complete clock and operator replay')
+    source = capture(rows[:5], slot, checkpoint)
+    data, ops = rows[5:]
+    digest = fingerprint([data['state_sha256'], data['metrics']])
+    require(source['matches_moves_capture'] and digest == MOVES[slot][1] and data['exact'] is True,
+            'Different Scratch capture, weights, optimizer or metrics')
+    pads = [m['padding'] for m in data['metrics']]
+    require(data['clock'] == 'cuda' and len(pads) == 2
+            and data['updates'] == sum(math.ceil(p['steps']['allocated'] / source['batch']) for p in pads)
+            and data['slots'] == {k: sum(p[k]['allocated'] for p in pads) for k in ('board', 'actions')},
+            'Clock does not cover both CUDA passes')
+    phases = data['phase_ms']
+    require(set(phases) == {'gather', 'inputs', 'backbone', 'memory', 'readout', 'loss',
+                            'backward', 'board', 'actions', 'clip', 'adam'}
+            and all(positive(t) for t in (data['plain_s'], data['observed_s']))
+            and all(type(t) in (int, float) and math.isfinite(t) and t >= 0
+                    for t in [*phases.values(), data['between_ms']]), 'Invalid stream intervals')
+    timed = (sum(phases.values()) + data['between_ms']) / 1000
+    require(0 < timed <= 1.02 * data['observed_s'], 'Overlapping or impossible clock coverage')
+    timeline = ops['timeline']
+    require(ops['profiled'] == 12 and {'cpu', 'device', 'cuda_events'} <= ops.keys()
+            and timeline['status'] in ('ok', 'no_steps', 'no_cuda_events', 'no_cuda_kernels'),
+            'Invalid profiler record')
+    if timeline['status'] == 'ok':
+        require(timeline['step_count'] == 12 and 0 <= timeline['kernel_busy_pct'] <= timeline['gpu_busy_pct'] <= 100
+                and math.isclose(timeline['duration_us'], timeline['gpu_busy_us'] + timeline['idle_us']),
+                'Inconsistent activity windows')
+    catalogue_ms = phases['board'] + phases['actions']
+    return dict(slot=slot, source=source, clock=data, profile=ops, accounted_s=timed,
+                catalogue_pct=100 * catalogue_ms / (timed * 1000),
+                instrumentation_pct=100 * (data['observed_s'] / data['plain_s'] - 1))
+
+
 def report(attempt, controller):
     jobs, files, launch = plan(attempt.parent)
     names = [job['name'] for job in jobs]
@@ -358,6 +395,10 @@ def report(attempt, controller):
     for slot, job in enumerate(jobs):
         name, args = job['name'], job['args']
         checkpoint = files[SOURCE + ('/0000.pt' if slot else '.pt')]
+        if attempt.parent.name == 'cloud-clock-e217':
+            result = clock(records(attempt, name, hashes[name]), slot, checkpoint)
+            devices.append(dict(job=name, archive_sha256=hashes[name], **result))
+            continue
         arms = ['dense', *args[args.index('--arms')+1:]]
         if catalogue:
             require(arms == ['dense', 'padding', *CATALOGUE] and args[1] == SOURCE
@@ -392,6 +433,17 @@ def report(attempt, controller):
 
 
 def display(result):
+    if 'clock' in result['devices'][0]:
+        print('Separate Scratch captures. Two PPO epochs only. Stream intervals include host gaps.')
+        for d in result['devices']:
+            timing, trace = d['clock'], d['profile']['timeline']
+            print(f"Slot {d['slot']} {timing['plain_s']:.3f}s plain, {timing['observed_s']:.3f}s observed "
+                  f"({d['instrumentation_pct']:+.1f}%), catalogue backward {d['catalogue_pct']:.1f}% of stream. "
+                  f"Timeline {trace['status']}.")
+            for k, v in sorted(timing['phase_ms'].items(), key=lambda item: -item[1]):
+                print(f'  {k:12s} {v/1000:7.3f}s')
+            print(f"  between      {timing['between_ms']/1000:7.3f}s")
+        return
     print('Separate Scratch captures. Timed staging and two epochs. Worker audit counts, no action tapes.')
     for device in result['devices']:
         src = device['source']

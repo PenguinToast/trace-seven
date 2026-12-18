@@ -7720,6 +7720,14 @@ Local reconstruction from Catalogue reused 603 of 606 members and
 matched all 105,832,471 compressed bytes. These repeated updates
 do not contribute games to either training lineage.
 
+Use `index_replicates.py ATTEMPT --controller .neural/cloud-clock-e217/after26.log --json`
+to read both E217 terminal logs. The verifier checks the original
+capture and dense result fingerprints, both pass populations and
+activity-window totals. Tested it against E216's real source and
+trained state with synthetic timing records. Expect 358 and 370
+updates and 42,892,032 and 44,453,728 allocated board slots.
+A record with no physical trace must retain that status.
+
 ### E218 · Can we isolate the busiest card embedding cheaply?
 
 Replay three 432-game archives on CPU using the local

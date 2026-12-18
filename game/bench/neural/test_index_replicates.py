@@ -77,6 +77,36 @@ def catalogue_log(slot=1):
 
 
 class IndexTests(unittest.TestCase):
+    def test_update_clock_requires_both_full_passes_and_separates_missing_timeline(self):
+        rows = log()
+        data = dict(clock='cuda', updates=24, slots=dict(board=24000, actions=24000),
+                    phase_ms=dict.fromkeys(('gather', 'inputs', 'backbone', 'memory', 'readout', 'loss',
+                                            'backward', 'board', 'actions', 'clip', 'adam'), 10),
+                    between_ms=15, plain_s=.115, observed_s=.13, exact=True,
+                    metrics=rows[5]['metrics'], state_sha256=rows[5]['state_sha256'])
+        ops = dict(profiled=12, cpu={}, device={}, cuda_events={}, timeline=dict(status='no_cuda_events'))
+        capture = reader.fingerprint([rows[4], rows[3]])
+        reference = reader.fingerprint([data['state_sha256'], data['metrics']])
+
+        def check(**changes):
+            return reader.clock([*rows[:5], {**data, **changes}, ops], 1, CHECKPOINT)
+
+        with patch.object(reader, 'MOVES', [None, (capture, reference)]):
+            result = check()
+            self.assertEqual(result['catalogue_pct'], 16)
+            self.assertEqual(result['accounted_s'], .125)
+            self.assertEqual(result['profile']['timeline']['status'], 'no_cuda_events')
+            for invalid in [dict(clock='cpu'), dict(state_sha256='0'*64), dict(updates=12),
+                            dict(slots=dict(board=24000, actions=23999)), dict(between_ms=1000)]:
+                with self.assertRaises(ValueError):
+                    check(**invalid)
+            ops['timeline'] = dict(status='ok', step_count=12, duration_us=100, gpu_busy_us=75,
+                                   idle_us=25, kernel_busy_pct=60, gpu_busy_pct=75)
+            self.assertEqual(check()['profile']['timeline']['gpu_busy_pct'], 75)
+            ops['timeline']['idle_us'] = 45
+            with self.assertRaisesRegex(ValueError, 'activity'):
+                check()
+
     def test_catalogue_binds_captures_sources_and_two_warm_orders(self):
         bench = '.neural/catalogue-a-source/bench/neural/'
         files = {bench + f: '3' * 64 for f in ('index_bench.py', 'catalogue_backward.py', 'resident.py',
