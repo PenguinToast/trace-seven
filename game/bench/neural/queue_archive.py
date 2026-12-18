@@ -156,6 +156,10 @@ class QueueArchive:
                 stage.seek(0)
                 self._put(self._payload(record), stage, metadata['size'])
         record['etag'] = self._read(record)
+        return self._commit(records, record, retry)
+
+    def _commit(self, records, record, retry):
+        step = record['step']
         if not retry:
             raw = _encode(record)
             self._put(self._key(step), raw, len(raw))
@@ -164,6 +168,56 @@ class QueueArchive:
             records.append(record)
         self._prune(records)
         return self._summary(record)
+
+    def accept_external(self, step, path, complete, size, digest, validate):
+        """Verify a direct payload upload and install the local copy after publication.
+
+        The single writer can retry the same step even if the marker reached
+        storage before a crash or a failed local replace. The validator must
+        inspect the staged archive read-only and raise on invalid contents.
+        """
+        _step(step)
+        path = Path(path)
+        if (type(complete) is not bool or type(size) is not int or not 0 < size <= MAX_BYTES
+                or not _digest(digest) or not callable(validate) or not path.name.endswith('.tar.gz')
+                or path.is_symlink() or os.path.lexists(path) and not path.is_file()):
+            raise ValueError('Invalid external snapshot or destination')
+        previous = path.stat() if path.exists() else None
+        records = self._records()
+        latest = records[-1] if records else None
+        record = dict(self.scope, step=step, complete=complete, size=size, sha256=digest)
+        retry = latest and latest['step'] == step
+        if retry:
+            if dict(record, etag=latest['etag']) != latest:
+                raise ValueError('Cannot replace a published snapshot')
+        elif latest and (latest['complete'] or step < latest['step']):
+            raise ValueError('Cannot rewind or extend a completed job')
+        with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+            staged = Path(folder) / 'snapshot.tar.gz'
+            with staged.open('xb') as stream:
+                record['etag'] = self._read(record, stream)
+                stream.flush()
+                os.fsync(stream.fileno())
+            before = staged.stat()
+            validate(staged)
+            after = staged.lstat()
+            if (not os.path.samestat(before, after) or before.st_mtime_ns != after.st_mtime_ns
+                    or after.st_size != size):
+                raise ValueError('Staged snapshot changed during validation')
+            result = self._commit(records, record, retry)
+            if previous is None:
+                # Refuse to overwrite a destination created while we waited.
+                if os.name == 'nt':
+                    os.rename(staged, path)
+                else:
+                    os.link(staged, path)
+            else:
+                current = path.lstat()
+                if (not os.path.samestat(previous, current) or previous.st_size != current.st_size
+                        or previous.st_mtime_ns != current.st_mtime_ns):
+                    raise ValueError('Local snapshot changed during publication')
+                os.replace(staged, path)
+        return result
 
     def restore(self, path):
         """Verify the newest committed payload before exposing a fresh file."""

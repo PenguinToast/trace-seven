@@ -1,0 +1,248 @@
+"""Stream independent GPU lanes through immutable snapshots on one retained host.
+
+A supervisor supplies the pinned SSH factory, lease checks, and deployment
+function. There is deliberately no path to acquire a rental from this module.
+"""
+from concurrent.futures import ThreadPoolExecutor
+import json
+from pathlib import Path
+import shlex
+import sys
+import threading
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import async_cloud
+from async_snapshot import UploadQueue
+import cloud_lease
+import dual_queue as d
+from queue_archive import QueueArchive
+
+
+def jobs_for(root, pin, attempt, store):
+    groups, key, _ = d.plan(root)
+    if (pin != key or attempt.parent != root or not attempt.is_dir()
+            or attempt.is_symlink() or store.run != root.name):
+        raise ValueError('Unexpected plan or journal root')
+    return [[async_cloud.Job(key, slot, index, spec, attempt, QueueArchive(store, spec['name'], key))
+             for index, spec in group] for slot, group in enumerate(groups)]
+
+
+def state(ssh, job):
+    """No acknowledgement means unknown. A job can never launch twice."""
+    base = 'reports/' + job.name
+    answer = d.execute(ssh, f'cd {job.directory} && '
+                       f'if test -f {base}.exit; then cat {base}.exit; '
+                       f'elif test -f active{job.slot} && test -f {base}.log; then echo running; '
+                       f'elif test -e {base}.log || test -d .once-{job.name}; then echo unknown; '
+                       f'elif test -e active{job.slot}; then echo busy; else echo absent; fi')
+    if answer not in ('running', 'absent', 'unknown', 'busy') and not answer.isdecimal():
+        raise ValueError('Invalid job status')
+    return answer
+
+
+def launch(ssh, job, uid):
+    wd = job.directory
+    flag = wd + f'/active{job.slot}'
+    harness = d.queue.harness_for(job.spec)
+    argv = (['python', '-B', '-u'] + ([harness] if harness else []) + job.spec['args'])
+    command = shlex.join(argv)
+    # The directory claim survives a lost SSH acknowledgement. Unknown
+    # outcomes are inspected on a new channel before any further action.
+    base = 'reports/' + job.name
+    prefix = (f'cd {wd} && ! test -e {flag} && ! test -e {base}.log && ! test -e {base}.exit && '
+              f'mkdir .once-{job.name} && ' + d.environment(wd, uid))
+    d.start(ssh, prefix, f"touch {flag} && trap 'unlink {flag}' EXIT && " + command, base)
+
+
+class Schedule:
+    def __init__(self, plans, ids, journal, connection, guard, budget, prepare, finish, *, poll=10, period=240):
+        self.plans, self.ids = plans, ids
+        self.journal, self.connection, self.guard = journal, connection, guard
+        self.budget, self.prepare, self.finish = budget, prepare, finish
+        self.poll, self.period = poll, period
+        self.jobs = {(j.key, j.name): j for plan in plans for group in plan for j in group}
+        if (not plans or len(ids) != 2 or ids[0] == ids[1] or any(len(plan) != 2 or not all(plan)
+                or any(j.slot != slot or j.key != plan[0][0].key or j.folder != plan[0][0].folder
+                       for slot, group in enumerate(plan) for j in group) for plan in plans)
+                or len({p[0][0].key for p in plans}) != len(plans)
+                or len(self.jobs) != sum(len(g) for p in plans for g in p)):
+            raise ValueError('Expected distinct dual plans with isolated slots')
+        self.lock = threading.Lock()
+        self.stop = threading.Event()
+        self.finished = {}
+        self.setup = {}
+        self.background = []
+
+    def note(self, job, *fields):
+        with self.lock:
+            with (job.folder / 'campaign.log').open('a') as log:
+                print(*fields, file=log)
+            print(job.folder.parent.name, *fields, flush=True)
+
+    def receipt(self, item, future):
+        if future.exception() is not None:
+            return
+        self.log_receipt(item, future.result())
+
+    def log_receipt(self, item, record):
+        job = self.jobs[item.plan, item.job]
+        fields = [job.name, 'completed' if item.terminal else 'backed up', item.step,
+                  item.metadata['count'], item.digest]
+        if (type(record.get('step')) is not int or type(record.get('complete')) is not bool
+                or record != dict(step=item.step, complete=item.terminal, sha256=item.digest)):
+            raise ValueError('Wrong upload receipt')
+        log = job.folder / 'campaign.log'
+        prefix = ' '.join(map(str, fields)) + ' '
+        if not log.exists() or not any(s.startswith(prefix) for s in log.read_text().splitlines()):
+            self.note(job, *fields, time.time())
+
+    def submit(self, item):
+        future = self.queue.submit(item)
+        future.add_done_callback(lambda f: self.receipt(item, f))
+        return future
+
+    def run_job(self, job, allow_new):
+        """Continue at an existing detached process, never after an ambiguous launch."""
+        self.guard()
+        history = [i for i in self.queue.items() if i.plan == job.key and i.job == job.name]
+        uploading = None
+        for item in history:
+            job.check(item)
+            uploading = self.submit(item)
+        if history and history[-1].terminal:
+            return
+        step = history[-1].step + 1 if history else 1
+        count = history[-1].metadata['count'] if history else 0
+        check_at = time.monotonic() + (self.period if history else 10)
+        can_save = bool(d.queue.harness_for(job.spec)) or job.spec['args'][0].endswith('/scale.py')
+        announced = not allow_new or bool(history)
+        failures = 0
+        uncertain = 0
+        pending = None
+        intent = job.folder / (job.name + '.freezing')
+        if intent.exists():
+            announced = True
+            started = json.loads(intent.read_bytes())
+            if (type(started.get('step')) is not int or started['step'] < 1
+                    or type(started.get('terminal')) is not bool):
+                raise ValueError('Invalid interrupted freeze intent')
+            if started['step'] == step:
+                pending = started['terminal']
+            elif started['step'] != step - 1:
+                raise ValueError('Unexpected journal position for interrupted freeze')
+            else:
+                intent.unlink()
+        while True:
+            self.guard()
+            try:
+                with self.connection() as ssh:
+                    while True:
+                        self.guard()
+                        # If a freeze lost its acknowledgement, first recover
+                        # the exact same step and kind, even on subsequent exit.
+                        if pending is None:
+                            status = state(ssh, job)
+                            if status == 'absent' and not announced:
+                                self.queue.check()
+                                if self.stop.is_set():
+                                    raise RuntimeError('Prior lane stopped')
+                                self.note(job, 'device', job.slot, job.name, time.time())
+                                announced = True
+                                launch(ssh, job, self.ids[job.slot])
+                                self.note(job, 'starting', job.name, 'restored markers', 0, time.time())
+                                time.sleep(2)
+                                continue
+                            if status in ('absent', 'unknown', 'busy'):
+                                announced = announced or status != 'busy'
+                                uncertain += 1
+                                if uncertain > 3:
+                                    raise RuntimeError('Uncertain detached job status')
+                                time.sleep(self.poll)
+                                continue
+                            announced = True
+                            if status == '0':
+                                pending = True
+                            elif status != 'running':
+                                raise RuntimeError(f'{job.name} exited {status}')
+                            elif (can_save and time.monotonic() >= check_at
+                                  and (uploading is None or uploading.done())
+                                  and self.queue.room_for_intermediate()):
+                                self.queue.check()
+                                pending = False
+                            else:
+                                failures = 0
+                                time.sleep(self.poll)
+                                continue
+                        if not intent.exists():
+                            async_cloud._remember(intent, dict(step=step, terminal=pending))
+                        item = async_cloud.freeze(ssh, job, step, count, pending)
+                        if item:
+                            self.note(job, 'frozen', job.name, step, item.metadata['count'], item.size, time.time())
+                            uploading = self.submit(item)
+                            intent.unlink()
+                            if item.terminal:
+                                return
+                            count = item.metadata['count']
+                            step += 1
+                        else:
+                            intent.unlink()
+                        check_at = time.monotonic() + (self.period if item else 45)
+                        pending = None
+                        failures = 0
+            except Exception as exc:
+                if not cloud_lease.transport_error(exc) or failures >= 4:
+                    raise
+                failures += 1
+                self.note(job, 'retry status', job.name, type(exc).__name__)
+                time.sleep(self.poll)
+
+    def setup_for(self, i):
+        with self.lock:
+            if i not in self.setup:
+                self.setup[i] = self.pool.submit(self.prepare, self.plans[i])
+            return self.setup[i]
+
+    def lane(self, slot):
+        try:
+            for i, plan in enumerate(self.plans):
+                self.queue.check()
+                self.guard()
+                if self.stop.is_set():
+                    return
+                allow_new = self.setup_for(i).result()
+                # One-plan lookahead for input upload. Workspaces are
+                # independent and never consume the previous plan's outputs.
+                if i + 1 < len(self.plans):
+                    self.setup_for(i+1)
+                for j in plan[slot]:
+                    self.run_job(j, allow_new)
+                with self.lock:
+                    self.finished[i] = self.finished.get(i, 0) + 1
+                    if self.finished[i] == 2:
+                        self.background.append(self.pool.submit(self.finish, plan))
+        except Exception:
+            self.stop.set()
+            raise
+
+    def run(self):
+        dispatch = async_cloud.Dispatcher(self.jobs, self.connection, self.budget, self.guard, self.note)
+        with UploadQueue(self.journal, dispatch, max_jobs=8, max_bytes=6_000_000_000,
+                         retryable=cloud_lease.transport_error, retries=4, retry_delay=15) as self.queue:
+            with ThreadPoolExecutor(3) as self.pool, ThreadPoolExecutor(2) as lanes:
+                futures = [lanes.submit(self.lane, slot) for slot in range(2)]
+                for f in futures:
+                    f.result()
+                for f in self.background:
+                    f.result()
+                records = self.queue.drain()
+        # Future callbacks are notifications. Reconcile once synchronously
+        # because a failed callback does not itself fail a Future.
+        for item in self.queue.items():
+            self.log_receipt(item, records[item.key])
+        for job in self.jobs.values():
+            terminal, = [r for (key, name, _), r in records.items()
+                         if key == job.key and name == job.name and r['complete']]
+            if d.digest(job.folder / (job.name + '.tar.gz')) != terminal['sha256']:
+                raise RuntimeError('Unverified terminal archive')
+        return records

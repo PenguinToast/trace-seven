@@ -168,6 +168,113 @@ class Recovery(unittest.TestCase):
         v._write(self.receipt.with_suffix('.idle'), lease.ticket(self.record, None, 'pinned', 8))
         return self.receipt.with_suffix('.interrupted')
 
+    def stream_predecessor(self):
+        self.project()
+        self.idle = self.receipt.with_suffix('.idle')
+        self.stream = self.receipt.with_suffix('.stream')
+        self.campaign = sha256(b'campaign plan').hexdigest()
+        self.prior = self.root / ('attempt-' + 'b' * 32) / 'claimed.json'
+        self.prior.parent.mkdir()
+        # The controller already owned this ticket before holds were introduced.
+        self.idle.rename(self.prior)
+        self.next = self.root / ('attempt-' + 'c' * 32)
+        self.next.mkdir()
+
+    def test_stream_hold_precedes_backup_handoff_and_survives_identical_restart(self):
+        self.stream_predecessor()
+        project = self.receipt.with_suffix('.project')
+        grant = project.read_bytes()
+        token = lease.hold_stream(self.receipt, self.campaign, 'pinned', self.prior)
+        original = self.stream.read_bytes()
+        lease.check_stream(self.receipt, token)
+        with self.assertRaisesRegex(RuntimeError, 'handoff'):
+            lease.unhold_stream(self.receipt, token, drained=True)
+        self.idle.write_bytes(self.prior.read_bytes())
+        self.assertEqual(lease.hold_stream(self.receipt, self.campaign, 'pinned', self.prior), token)
+        with self.assertRaises(RuntimeError):
+            lease.hold_stream(self.receipt, '1' * 64, 'pinned', self.prior)
+        with self.assertRaises(ValueError):
+            lease.hold_stream(self.receipt, self.campaign, 'other', self.prior)
+        with self.assertRaises(RuntimeError):
+            lease.unhold_stream(self.receipt, dict(token, campaign='2' * 64), drained=True)
+        with self.assertRaises(RuntimeError):
+            lease.unhold_stream(self.receipt, token, drained=False)
+        with self.assertRaisesRegex(RuntimeError, 'stream campaign'):
+            lease.claim(self.vast, self.root, self.receipt, 'next', self.next)
+        self.assertEqual(self.stream.read_bytes(), original)
+        self.assertFalse((self.next / 'claimed.json').exists())
+        self.vast.instances.assert_not_called()
+        lease.unhold_stream(self.receipt, token, drained=True)
+        self.assertFalse(self.stream.exists())
+        self.assertEqual(self.idle.read_bytes(), self.prior.read_bytes())
+        self.assertEqual(grant, project.read_bytes())
+        self.release.assert_not_called()
+        lease.claim(self.vast, self.root, self.receipt, 'next', self.next)
+        self.assertFalse(self.idle.exists())
+
+    def test_interrupted_ticket_cannot_be_followed_until_stream_drains(self):
+        self.stream_predecessor()
+        interrupted = self.receipt.with_suffix('.interrupted')
+        token = lease.hold_stream(self.receipt, self.campaign, 'pinned', self.prior)
+        scope = {'dual': '8' * 64}
+        record = dict(lease.ticket(self.record, scope, 'pinned', 8), experiment=self.root.name)
+        for change in (dict(experiment='other'), dict(host='other'), dict(scope=None),
+                       dict(lease=dict(self.record, id=88))):
+            v._write(interrupted, dict(record, **change))
+            with self.assertRaises(ValueError):
+                lease.unhold_stream(self.receipt, token, drained=True)
+        v._write(interrupted, record)
+        with self.assertRaisesRegex(RuntimeError, 'stream campaign'):
+            lease.claim(self.vast, self.root, self.receipt, scope, self.next, follow=True)
+        lease.unhold_stream(self.receipt, token, drained=True)
+        with self.assertRaisesRegex(RuntimeError, 'Inspect the detached'):
+            lease.claim(self.vast, self.root, self.receipt, scope, self.next)
+        lease.claim(self.vast, self.root, self.receipt, scope, self.next, follow=True)
+        self.assertEqual(json.loads((self.next / 'claimed.json').read_bytes()), record)
+
+    def test_stream_claim_after_remote_inspection_still_fences_ordinary_waiter(self):
+        self.stream_predecessor()
+        self.idle.write_bytes(self.prior.read_bytes())
+
+        def check(*args):
+            lease.hold_stream(self.receipt, self.campaign, 'pinned', self.prior)
+            return self.record
+
+        with patch.object(lease, 'check', check), self.assertRaisesRegex(RuntimeError, 'stream campaign'):
+            lease.claim(self.vast, self.root, self.receipt, 'next', self.next)
+        self.assertTrue(self.idle.exists() and self.stream.exists())
+        self.assertFalse((self.next / 'claimed.json').exists())
+        self.release.assert_not_called()
+
+    def test_newer_claim_fences_a_stale_stream_owner_even_with_identical_ticket_bytes(self):
+        self.stream_predecessor()
+        self.idle.write_bytes(self.prior.read_bytes())
+        lease.claim(self.vast, self.root, self.receipt, 'next', self.next)
+        self.idle.write_bytes(self.prior.read_bytes())
+        with self.assertRaisesRegex(RuntimeError, 'newer controller'):
+            lease.hold_stream(self.receipt, self.campaign, 'pinned', self.prior)
+        self.assertFalse(self.stream.exists())
+        token = lease.hold_stream(self.receipt, self.campaign, 'pinned', self.next / 'claimed.json')
+        lease.check_stream(self.receipt, token)
+
+    def test_stream_cannot_bypass_competing_claim_lock_or_expired_supervision(self):
+        self.stream_predecessor()
+        self.idle.write_bytes(self.prior.read_bytes())
+        with lease._claim_lock(self.receipt):
+            with self.assertRaisesRegex(RuntimeError, 'claim in progress'):
+                lease.hold_stream(self.receipt, self.campaign, 'pinned', self.prior)
+            with self.assertRaisesRegex(RuntimeError, 'claim in progress'):
+                lease.claim(self.vast, self.root, self.receipt, 'next', self.next)
+        token = lease.hold_stream(self.receipt, self.campaign, 'pinned', self.prior)
+        with patch.object(lease.time, 'time', return_value=self.record['deadline']):
+            with self.assertRaisesRegex(RuntimeError, 'supervised'):
+                lease.check_stream(self.receipt, token)
+        self.guard.close()
+        with self.assertRaisesRegex(RuntimeError, 'supervised'):
+            lease.unhold_stream(self.receipt, token, drained=True)
+        self.assertTrue(self.stream.exists() and self.idle.exists())
+        self.release.assert_not_called()
+
     def test_lost_first_connection_after_claim_only_allows_inspection_of_same_scope(self):
         interrupted = self.project()
         grant = self.receipt.with_suffix('.project').read_bytes()

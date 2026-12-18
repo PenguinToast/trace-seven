@@ -79,6 +79,7 @@ def _check_terms(item, lease):
     bid = lease.get('market', 'bid') == 'bid'
     if (item.get('gpu_name') != lease['gpu'] or item.get('num_gpus') != gpus
             or gpus == 2 and (lease['gpu'] not in GPUS or not _resources(item, gpus))
+            or 'overlap' in lease and item.get('machine_id') != lease['machine']
             or item.get('is_bid') != bid
             or not 0 < item.get('dph_total', 0) <= limit + RATE_EPS
             or any(not 0 <= item.get(k, 0) <= .02 for k in ('inet_up_cost', 'inet_down_cost'))):
@@ -369,7 +370,7 @@ def _supervise(vast, receipt):
         time.sleep(10)
 
 
-def _reserve(folder, lease):
+def _reserve(folder, lease, *, overlap=None):
     # Serialize the scan and reservation across experiments on this machine.
     # An unresolved receipt remains a blocker after a process restart.
     root = folder.parent.parent
@@ -379,8 +380,9 @@ def _reserve(folder, lease):
     lock = root / '.vast-reserve'
     lock.mkdir()
     try:
-        if receipt.exists() or any(not prior.with_suffix('.closed').exists()
-                                   for prior in root.glob('*/attempt-*/lease.json')):
+        active = [prior.resolve() for prior in root.glob('*/attempt-*/lease.json')
+                  if not prior.with_suffix('.closed').exists()]
+        if receipt.exists() or active != ([] if overlap is None else [overlap.resolve()]):
             raise RuntimeError('Resolve existing local rental receipt before launching')
         _write(receipt, lease)
     finally:
@@ -422,7 +424,9 @@ def _watch(vast, folder, cmd, receipt, lease):
         time.sleep(1)
     else:
         raise RuntimeError('Watchdog did not start')
-    if any(str(row.get('label')).startswith('trace7-neural-') for row in vast.instances()):
+    # During a handoff launch() repeats the stronger, exact predecessor
+    # check immediately after starting this independent watchdog.
+    if 'overlap' not in lease and any(str(row.get('label')).startswith('trace7-neural-') for row in vast.instances()):
         raise RuntimeError('Found an existing neural rental')
     if (watcher.poll() is not None or receipt.with_suffix('.closed').exists()
             or receipt.with_suffix('.closing').exists() or time.time() + 45 >= lease['deadline']):
@@ -430,24 +434,81 @@ def _watch(vast, folder, cmd, receipt, lease):
 
 
 DAILY_LIMIT = 30.0
+HANDOFF_LIMIT = 40.0
 # One project-wide storage/request allowance per rolling day. At the maximum
 # accepted network tariff reserve 62.5 GB per GPU, including image ingress.
 R2_RESERVE = 1.0
 TRAFFIC_RESERVE = 1.25
 
 
-def day_reservation(root, now, minutes, rate, *, gpus=1):
+def _predecessor(root, receipt, now):
+    path = receipt.resolve(strict=True)
+    if (path.name != 'lease.json' or path.parent.parent.parent != root.resolve()
+            or root.name != '.neural' or not re.fullmatch('attempt-[a-f0-9]{32}', path.parent.name)
+            or not path.with_suffix('.project').is_file() or not watching(path)
+            or any(path.with_suffix(s).exists() for s in ('.closing', '.closed'))):
+        raise RuntimeError('Need an active, supervised project for handoff')
+    old = json.loads(path.read_bytes())
+    if (old.get('market') != 'on-demand' or old.get('gpus') != 2 or old.get('observed') is not True
+            or not re.fullmatch('trace7-neural-[a-f0-9]{32}', old.get('label', ''))
+            or any(type(old.get(k)) is not int or old[k] <= 0 for k in ('id', 'machine'))
+            or not 0 < old['submitted'] <= now or not 0 < old['rate'] <= old['hourly_limit']
+            or not math.isfinite(old['hourly_limit'])):
+        raise RuntimeError('Expected an observed dual project lease')
+    until = project_deadline(path, old)
+    if not now < until <= now + 86400:
+        raise RuntimeError('Invalid predecessor deadline')
+    return old, until
+
+
+def _country(row):
+    code = str(row.get('geolocation', '')).split(',')[-1].strip().upper()
+    return code if re.fullmatch('[A-Z]{2}', code) else None
+
+
+def _live_country(vast, old):
+    rows = vast.instances()
+    if not isinstance(rows, list) or any(type(r.get('id')) is not int or r['id'] <= 0 for r in rows):
+        raise RuntimeError('Invalid contract inventory')
+    items = [r for r in rows if str(r.get('label')).startswith('trace7-neural-') or r['id'] == old['id']]
+    if (len(items) != 1 or items[0].get('label') != old['label'] or items[0]['id'] != old['id']
+            or items[0].get('machine_id') != old['machine'] or items[0].get('actual_status') != 'running'
+            or not _country(items[0])):
+        raise RuntimeError('Expected only the healthy original project rental')
+    _check_terms(items[0], old)
+    return _country(items[0])
+
+
+def day_reservation(root, now, minutes, rate, *, gpus=1, overlap=None):
     """Charge the whole contract's disk-inclusive hourly rate once, even for two GPUs."""
     _request('on-demand', gpus)
     if not 0 < minutes <= 1440 or not math.isfinite(rate) or rate <= 0:
         raise ValueError('Invalid reservation')
-    total = minutes / 60 * rate + TRAFFIC_RESERVE * gpus + R2_RESERVE
+    total = minutes / 60 * rate
+    limit = DAILY_LIMIT
+    remaining = None
+    if overlap is not None:
+        # Keep the increment bounded even if the predecessor watchdog
+        # independently renews against its ordinary $30 limit.
+        if gpus != 2 or total > HANDOFF_LIMIT - DAILY_LIMIT:
+            raise RuntimeError('Invalid dual handoff budget')
+        old, until = _predecessor(root, overlap, now)
+        remaining = overlap.resolve()
+        limit = HANDOFF_LIMIT
+    total += TRAFFIC_RESERVE * gpus + R2_RESERVE
     for path in root.glob('*/attempt-*/lease.json'):
         prior = json.loads(path.read_bytes())
         if not prior.get('id') or not prior.get('label', '').startswith('trace7-neural-'):
             continue
         closed = path.with_suffix('.closed')
         end = closed.stat().st_mtime if closed.exists() else now
+        if remaining is not None and path.resolve() == remaining:
+            if prior != old or closed.exists():
+                raise RuntimeError('Predecessor changed during handoff')
+            # This adds only the remaining term. History and the prior
+            # dual traffic allowance are charged once by the usual ledger.
+            end = until
+            remaining = None
         if end <= now - 86400:
             continue
         begin = max(now - 86400, prior.get('submitted', prior['deadline'] - 3600))
@@ -455,14 +516,27 @@ def day_reservation(root, now, minutes, rate, *, gpus=1):
         count = prior.get('gpus', 1)
         _request(prior.get('market', 'bid'), count)
         total += TRAFFIC_RESERVE * count
-    if not 0 < total <= DAILY_LIMIT:
+    if remaining is not None or not 0 < total <= limit:
         raise RuntimeError('Project daily budget would be exceeded')
     return total
 
 
-def select_offer(vast, root, disk, minutes, ceiling, *, cushion=.0001, market='bid', gpus=1):
+def select_offer(vast, root, disk, minutes, ceiling, *, cushion=.0001, market='bid', gpus=1,
+                 overlap=None, min_upload_mbps=None, offer_id=None):
     """Read-only selection against the project ledger, usable while the prior rental is active."""
     _request(market, gpus)
+    if offer_id is not None and (overlap is None or type(offer_id) is not int or offer_id <= 0):
+        raise ValueError('Expected a positive handoff offer ID')
+    if overlap is not None and min_upload_mbps is None:
+        min_upload_mbps = 200
+    if min_upload_mbps is not None and (type(min_upload_mbps) not in (int, float)
+            or not math.isfinite(min_upload_mbps) or min_upload_mbps <= 0):
+        raise ValueError('Invalid minimum bandwidth')
+    if overlap is not None:
+        if gpus != 2 or min_upload_mbps < 200:
+            raise ValueError('Handoff requires dual on-demand and at least 200 Mbps both ways')
+        old, _ = _predecessor(root, overlap, time.time())
+        country = _live_country(vast, old)
     excluded = _rejected_offers(root, market)
     stalled = {int(p.read_text()) for p in root.glob('*/attempt-*/lease.stalled')
                if time.time() - p.stat().st_mtime < 86400}
@@ -470,25 +544,44 @@ def select_offer(vast, root, disk, minutes, ceiling, *, cushion=.0001, market='b
     offer = next((o for o in vast.offers(disk, minutes / 60, market=market, gpus=gpus)
                   if o['id'] not in excluded and o.get('machine_id') not in stalled
                   and o.get('num_gpus', 1) == gpus
+                  and (offer_id is None or o['id'] == offer_id)
+                  and (overlap is None or (type(o.get('machine_id')) is int and o['machine_id'] > 0
+                       and o['machine_id'] != old['machine'] and _country(o) not in (None, country)))
+                  and (min_upload_mbps is None or all(type(o.get(k)) in (int, float)
+                       and math.isfinite(o[k]) and o[k] >= min_upload_mbps for k in ('inet_up', 'inet_down')))
                   and 0 <= o['inet_down_cost'] <= .02 and 0 <= o['inet_up_cost'] <= .02), None)
     if offer is None:
         raise RuntimeError('No suitable offers outside the recent rejection window')
     return offer, _rate_limit(offer, ceiling, cushion, market)
 
 
-def launch(vast, folder, cmd, disk, image, minutes, ceiling, *, cushion=.0001, market='bid', gpus=1):
+def launch(vast, folder, cmd, disk, image, minutes, ceiling, *, cushion=.0001, market='bid', gpus=1,
+           overlap=None, min_upload_mbps=None, offer_id=None):
     _request(market, gpus)
-    if any(str(row.get('label')).startswith('trace7-neural-') for row in vast.instances()):
+    root = folder.parent.parent
+    if overlap is not None:
+        old, _ = _predecessor(root, overlap, time.time())
+    elif any(str(row.get('label')).startswith('trace7-neural-') for row in vast.instances()):
         raise RuntimeError('Found an existing neural rental')
-    offer, limit = select_offer(vast, folder.parent.parent, disk, minutes, ceiling,
-                                cushion=cushion, market=market, gpus=gpus)
+    offer, limit = select_offer(vast, root, disk, minutes, ceiling, cushion=cushion, market=market,
+                                gpus=gpus, overlap=overlap, min_upload_mbps=min_upload_mbps, offer_id=offer_id)
     lease = dict(label='trace7-neural-' + uuid4().hex, deadline=time.time() + minutes * 60,
                  offer=offer['id'], gpu=offer['gpu_name'], rate=offer['dph_total'], hourly_limit=limit,
                  market=market, gpus=gpus, machine=offer.get('machine_id'))
-    receipt = _reserve(folder, lease)
+    if overlap is not None:
+        lease['overlap'] = old['id']
+    receipt = _reserve(folder, lease, overlap=overlap)
     try:
-        lease['reserved_24h'] = day_reservation(folder.parent.parent, time.time(), minutes, limit, gpus=gpus)
+        lease['reserved_24h'] = day_reservation(root, time.time(), minutes, limit, gpus=gpus, overlap=overlap)
         _watch(vast, folder, cmd, receipt, lease)
+        if overlap is not None:
+            if (_live_country(vast, old) == _country(offer) or old['machine'] == lease['machine']
+                    or _predecessor(root, overlap, time.time())[0] != old or not watching(receipt)):
+                raise RuntimeError('Handoff supervision or predecessor changed')
+            lease['reserved_24h'] = day_reservation(root, time.time(), minutes, limit, gpus=gpus, overlap=overlap)
+            if (time.time() + 45 >= lease['deadline']
+                    or any(receipt.with_suffix(s).exists() for s in ('.closing', '.closed'))):
+                raise RuntimeError('Insufficient remaining watchdog coverage')
         lease['submitted'] = time.time()
         _write(receipt, lease)
     except BaseException:

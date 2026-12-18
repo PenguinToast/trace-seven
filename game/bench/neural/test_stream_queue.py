@@ -1,0 +1,314 @@
+"""Detached scheduling with real lane threads and journals, no SSH or storage service."""
+from contextlib import nullcontext
+from hashlib import sha256
+from itertools import count
+from pathlib import Path
+import sys
+import tempfile
+import threading
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import async_cloud
+from async_snapshot import Item, UploadFailed, UploadQueue
+import stream_queue as stream
+
+
+class StreamTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.journal = self.root / 'uploads'
+        self.ids = ('GPU-left', 'GPU-right')
+        self.connection = Mock(side_effect=lambda: nullcontext(object()))
+        self.prepare = Mock(return_value=True)
+        self.finish = Mock()
+        self.guard = Mock()
+        # Mock only the scheduler clock. Real threads use bounded events,
+        # never wall-clock delays to decide which work finished first.
+        self.enterContext(patch.object(stream, 'time', SimpleNamespace(
+            monotonic=count(0, 300).__next__, time=count(1).__next__, sleep=Mock())))
+        self.freeze = self.enterContext(patch.object(async_cloud, 'freeze', side_effect=self.item))
+        self.dispatch = self.enterContext(patch.object(async_cloud, 'Dispatcher', return_value=self.publish))
+        self.plans = [self.plan('a'), self.plan('b')]
+        self.job = self.plans[0][0][0]
+
+    def plan(self, label):
+        folder = self.root / ('cloud-' + label) / ('attempt-' + label * 32)
+        folder.mkdir(parents=True)
+        jobs = []
+        for slot in range(2):
+            name = f'{label}-{slot}'
+            spec = dict(name=name, args=['bench/neural/scale.py'], outputs=['.neural/result-' + name])
+            scope = dict(job=name, plan_sha256=label*64, version=1, run=folder.parent.name)
+            jobs.append([async_cloud.Job(label*64, slot, slot, spec, folder, SimpleNamespace(scope=scope))])
+        return jobs
+
+    def schedule(self):
+        return stream.Schedule(self.plans, self.ids, self.journal, self.connection, self.guard,
+                               None, self.prepare, self.finish, poll=0)
+
+    @staticmethod
+    def item(ssh, job, step, previous, terminal):
+        payload = f'{job.name}-{step}'.encode()
+        return Item(job.key, job.name, step, job.slot, async_cloud.filename(job.name, step),
+                    len(payload), sha256(payload).hexdigest(), terminal,
+                    dict(count=previous + 1, attempt=job.folder.name, md5='1'*32))
+
+    def publish(self, item):
+        job = next(j for p in self.plans for lane in p for j in lane if (j.key, j.name) == item.key[:2])
+        job.check(item)
+        (job.folder / (job.name + '.tar.gz')).write_bytes(f'{job.name}-{item.step}'.encode())
+        return dict(step=item.step, complete=item.terminal, sha256=item.digest)
+
+    def test_queue_pressure_defers_optional_freeze_but_keeps_terminal(self):
+        blocked, release = threading.Event(), threading.Event()
+
+        def wait(item):
+            blocked.set()
+            self.assertTrue(release.wait(5))
+            return self.publish(item)
+
+        scheduler = self.schedule()
+        with UploadQueue(self.journal, wait, max_jobs=2) as queue:
+            scheduler.queue = queue
+            self.assertTrue(queue.room_for_intermediate())
+            queue.submit(self.item(None, self.plans[0][1][0], 1, 0, False))
+            try:
+                self.assertTrue(blocked.wait(5))
+                self.assertFalse(queue.room_for_intermediate())
+                with patch.object(stream, 'state', side_effect=['running', 'running', '0']):
+                    scheduler.run_job(self.job, False)
+                self.freeze.assert_called_once()
+                self.assertTrue(self.freeze.call_args.args[-1])
+            finally:
+                release.set()
+            self.assertEqual(len(queue.drain(timeout=5)), 2)
+            self.assertTrue(queue.room_for_intermediate())
+
+    def test_independent_next_plan_starts_while_prior_upload_and_other_lane_are_busy(self):
+        uploading, started = threading.Event(), threading.Event()
+        launches = {}
+
+        def dispatch(item):
+            if item.job == 'a-0':
+                uploading.set()
+                self.assertTrue(started.wait(5), 'Next plan waited for upload')
+            return self.publish(item)
+
+        def state(ssh, job):
+            if job.name not in launches:
+                return 'absent'
+            if job.name == 'a-1':
+                self.assertTrue(started.wait(5), 'Independent lanes waited for each other')
+            return '0'
+
+        def launch(ssh, job, uid):
+            self.assertNotIn(job.name, launches)
+            launches[job.name] = uid
+            if job.name == 'b-0':
+                self.assertTrue(uploading.wait(5))
+                self.assertFalse((self.job.folder / 'a-0.tar.gz').exists())
+                started.set()
+
+        self.dispatch.return_value = dispatch
+        with patch.object(stream, 'state', state), patch.object(stream, 'launch', launch):
+            records = self.schedule().run()
+        self.assertEqual(launches, {f'{k}-{i}': self.ids[i] for k in 'ab' for i in range(2)})
+        self.assertEqual(len(records), 4)
+        self.assertEqual(self.prepare.call_count, 2)
+        self.assertEqual(self.finish.call_count, 2)
+        self.assertCountEqual([c.args[0] for c in self.finish.call_args_list], self.plans)
+
+        # Journaled terminal receipts survive controller restarts. Reopening
+        # must neither launch nor upload again, and local bytes must still match.
+        self.dispatch.return_value = Mock(side_effect=AssertionError('Unexpected second publication'))
+        self.prepare.return_value = False
+        self.connection.reset_mock()
+        self.assertEqual(self.schedule().run(), records)
+        for plan in self.plans:
+            content = (plan[0][0].folder / 'campaign.log').read_text()
+            for group in plan:
+                self.assertEqual(content.count(f'{group[0].name} completed 1 '), 1)
+        (self.job.folder / 'a-0.tar.gz').write_bytes(b'changed')
+        with self.assertRaisesRegex(RuntimeError, 'terminal archive'):
+            self.schedule().run()
+        self.connection.assert_not_called()
+        self.dispatch.return_value.assert_not_called()
+
+    def test_lost_launch_reply_probes_without_launching_twice(self):
+        schedule = self.schedule()
+        # A previous job's EXIT trap can briefly leave the shared slot busy.
+        # Only the first absence may launch after that flag clears.
+        with UploadQueue(self.journal, self.publish) as schedule.queue, \
+                patch.object(stream, 'state', side_effect=['busy', 'absent', 'unknown', 'absent', 'running', '0']), \
+                patch.object(stream, 'launch', side_effect=EOFError) as launch:
+            schedule.run_job(self.job, True)
+            launch.assert_called_once()
+            self.assertEqual(self.connection.call_count, 2)
+            self.assertTrue(schedule.queue.items()[-1].terminal)
+
+    def test_running_job_that_disappears_is_not_fresh_work(self):
+        schedule = self.schedule()
+        with UploadQueue(self.journal, self.publish) as schedule.queue, \
+                patch.object(stream, 'state', side_effect=['running'] + ['absent'] * 4), \
+                patch.object(stream, 'launch') as launch:
+            # No journal yet and preparation allowed new launches, but
+            # seeing the remote worker running rules out a fresh start.
+            self.job.spec['args'] = ['bench/neural/benchmark.py']
+            with self.assertRaisesRegex(RuntimeError, 'Uncertain'):
+                schedule.run_job(self.job, True)
+        launch.assert_not_called()
+        self.freeze.assert_not_called()
+
+    def test_unacknowledged_launch_and_reattachment_are_bounded(self):
+        for fresh in (False, True):
+            schedule = self.schedule()
+            with self.subTest(fresh=fresh), UploadQueue(self.journal, self.publish) as schedule.queue, \
+                    patch.object(stream, 'state', side_effect=['absent'] * 5), \
+                    patch.object(stream, 'launch', side_effect=TimeoutError) as launch:
+                with self.assertRaisesRegex(RuntimeError, 'Uncertain'):
+                    schedule.run_job(self.job, fresh)
+                self.assertEqual(launch.call_count, int(fresh))
+                self.assertEqual(schedule.queue.items(), [])
+        self.freeze.assert_not_called()
+
+    def test_lost_partial_reply_then_exit_keeps_step_and_orders_terminal_behind_partial(self):
+        # The first SSH command may already have sealed step 1. Polling exit
+        # first would incorrectly re-request step 1 as a terminal snapshot.
+        attempts, published = [], []
+        final = threading.Event()
+        def freeze(ssh, job, step, previous, terminal):
+            attempts.append((step, previous, terminal))
+            if len(attempts) == 1:
+                raise ConnectionResetError()
+            if terminal:
+                final.set()
+            return self.item(ssh, job, step, previous, terminal)
+
+        def dispatch(item):
+            if not item.terminal:
+                self.assertTrue(final.wait(5))
+            published.append(item.step)
+            return self.publish(item)
+
+        self.freeze.side_effect = freeze
+        schedule = self.schedule()
+        with UploadQueue(self.journal, dispatch) as schedule.queue, \
+                patch.object(stream, 'state', side_effect=['running', 'running', '0']), \
+                patch.object(stream, 'launch') as launch:
+            schedule.run_job(self.job, False)
+        launch.assert_not_called()
+        self.assertEqual(attempts, [(1, 0, False), (1, 0, False), (2, 1, True)])
+        self.assertEqual(published, [1, 2])
+
+    def test_partial_freeze_survives_controller_restart_before_terminal_status(self):
+        old, new = self.schedule(), self.schedule()
+        self.freeze.side_effect = RuntimeError('controller interrupted after seal')
+        with UploadQueue(self.journal, self.publish) as old.queue, patch.object(stream, 'state', return_value='running'):
+            with self.assertRaisesRegex(RuntimeError, 'controller interrupted'):
+                old.run_job(self.job, True)
+            self.assertEqual(old.queue.items(), [])
+        self.freeze.side_effect = self.item
+        with UploadQueue(self.journal, self.publish) as new.queue, \
+                patch.object(stream, 'state', side_effect=['absent', '0']), patch.object(stream, 'launch') as launch:
+            new.run_job(self.job, True)
+            self.assertEqual([(x.step, x.terminal) for x in new.queue.items()], [(1, False), (2, True)])
+        launch.assert_not_called()
+        self.assertEqual([c.args[2:] for c in self.freeze.call_args_list],
+                         [(1, 0, False), (1, 0, False), (2, 1, True)])
+
+    def test_terminal_failed_upload_retries_only_publication_on_restart(self):
+        old, new = self.schedule(), self.schedule()
+        with self.assertRaises(UploadFailed), \
+                UploadQueue(self.journal, Mock(side_effect=ValueError('upload rejected'))) as old.queue, \
+                patch.object(stream, 'state', return_value='0'):
+            old.run_job(self.job, True)
+        self.connection.reset_mock()
+        publish = Mock(side_effect=self.publish)
+        with UploadQueue(self.journal, publish) as new.queue:
+            new.run_job(self.job, True)
+        self.connection.assert_not_called()
+        self.freeze.assert_called_once()
+        publish.assert_called_once()
+        self.assertEqual(publish.call_args.args[0], self.item(None, self.job, 1, 0, True))
+        self.assertIn('a-0 completed 1 ', (self.job.folder / 'campaign.log').read_text())
+
+    def test_restart_after_journal_append_ignores_only_the_sealed_step(self):
+        schedule = self.schedule()
+        path = self.job.folder / 'a-0.freezing'
+        with UploadQueue(self.journal, self.publish) as schedule.queue, \
+                patch.object(stream, 'state', return_value='0'):
+            schedule.queue.submit(self.item(None, self.job, 1, 0, False)).result(timeout=5)
+            for step, terminal in [(3, False), (0, False), (True, False), (2, 0)]:
+                async_cloud._remember(path, dict(step=step, terminal=terminal))
+                with self.subTest(step=step, terminal=terminal), self.assertRaises(ValueError):
+                    schedule.run_job(self.job, False)
+            self.connection.assert_not_called()
+            async_cloud._remember(path, dict(step=1, terminal=False))
+            schedule.run_job(self.job, False)
+            self.freeze.assert_called_once()
+            self.assertEqual(self.freeze.call_args.args[2:], (2, 1, True))
+            self.assertFalse(path.exists())
+
+    def test_reconciliation_rejects_wrong_receipt_even_without_notification(self):
+        # A Future can swallow a callback error. A valid local payload and
+        # matching SHA must not redeem an upload recorded under another step.
+        schedule = self.schedule()
+        def wrong_step(item):
+            return dict(self.publish(item), step=item.step + 1)
+        with UploadQueue(self.journal, wrong_step) as queue:
+            for job in schedule.jobs.values():
+                queue.submit(self.item(None, job, 1, 0, True))
+        with patch.object(schedule, 'receipt'), self.assertRaisesRegex(ValueError, 'receipt'):
+            schedule.run()
+        self.connection.assert_not_called()
+        item = self.item(None, self.job, 1, 0, True)
+        for step, terminal in [(True, True), (1, 1)]:
+            with self.assertRaisesRegex(ValueError, 'receipt'):
+                schedule.log_receipt(item, dict(step=step, complete=terminal, sha256=item.digest))
+
+    def test_remote_launch_claim_and_lane_are_bound_to_the_detached_command(self):
+        with patch.object(stream.d, 'start') as start:
+            stream.launch(None, self.job, self.ids[0])
+        _, prefix, body, path = start.call_args.args
+        self.assertEqual(path, 'reports/a-0')
+        self.assertIn('mkdir .once-a-0 && ', prefix)
+        self.assertIn('! test -e reports/a-0.exit', prefix)
+        self.assertIn('! test -e reports/a-0.log', prefix)
+        self.assertIn(f'CUDA_VISIBLE_DEVICES={self.ids[0]} ', prefix)
+        self.assertIn('touch ' + self.job.directory + '/active0', body)
+        self.assertIn('trap ', body)
+
+    def test_crossed_lanes_duplicate_plans_and_duplicate_devices_refused(self):
+        self.plans[0].reverse()
+        with self.assertRaises(ValueError):
+            self.schedule()
+        self.plans[0].reverse()
+        self.plans.append(self.plans[0])
+        with self.assertRaises(ValueError):
+            self.schedule()
+        self.plans.pop()
+        self.ids = (self.ids[0], self.ids[0])
+        with self.assertRaises(ValueError):
+            self.schedule()
+        self.connection.assert_not_called()
+
+    def test_journal_folder_and_storage_scope_must_match_the_pinned_plan(self):
+        folder = self.job.folder
+        root = folder.parent
+        store = SimpleNamespace(run=root.name, root='private/cloud-a/scratch/v1/', bucket='fake', client=None)
+        specs = [lane[0].spec for lane in self.plans[0]]
+        groups = stream.d.partition(specs, [['a-0'], ['a-1']])
+        with patch.object(stream.d, 'plan', return_value=(groups, self.job.key, [])):
+            for key, attempt in [('c' * 64, folder), (self.job.key, self.plans[1][0][0].folder)]:
+                with self.assertRaises(ValueError):
+                    stream.jobs_for(root, key, attempt, store)
+            jobs = stream.jobs_for(root, self.job.key, folder, store)
+            for lane in jobs:
+                job, = lane
+                job.check(self.item(None, job, 1, 0, True))
+            store.run = 'cloud-b'
+            with self.assertRaises(ValueError):
+                stream.jobs_for(root, self.job.key, folder, store)

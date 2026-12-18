@@ -1,10 +1,13 @@
 """A job exit is a recovery boundary. A transport error is not an exit."""
 from contextlib import ExitStack, contextmanager
 import errno
+from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
 import sys
+import tempfile
 import time
 
 import cloud_vast as v
@@ -61,6 +64,111 @@ def ticket(lease, scope, fingerprint, workers):
     return dict(lease=lease, scope=scope, host=fingerprint, workers=workers)
 
 
+@contextmanager
+def _claim_lock(receipt):
+    # Distinct from the live watchdog. Never hold this lock during a remote call.
+    with receipt.with_suffix('.claim.lock').open('a+b') as guard:
+        if not v._lock_watch(guard):
+            raise RuntimeError('Project lease claim in progress')
+        yield
+
+
+def _save_marker(path, record):
+    temp = tempfile.NamedTemporaryFile('w', dir=path.parent, delete=False)
+    try:
+        with temp:
+            json.dump(record, temp, allow_nan=False)
+            temp.flush()
+            os.fsync(temp.fileno())
+        os.replace(temp.name, path)
+    finally:
+        Path(temp.name).unlink(missing_ok=True)
+
+
+def _owner(claimed, raw):
+    return dict(claimed=str(claimed.resolve()), sha256=sha256(raw).hexdigest())
+
+
+def _stream_token(receipt, campaign, host, claimed, *, handoff=False):
+    claimed = Path(claimed).resolve(strict=True)
+    if (receipt.name != 'lease.json' or claimed.name != 'claimed.json'
+            or receipt.parent.parent.parent != claimed.parent.parent.parent
+            or not all(re.fullmatch('attempt-[0-9a-f]{32}', p.parent.name) for p in (receipt, claimed))
+            or not isinstance(host, str) or not host or not re.fullmatch('[0-9a-f]{64}', campaign)):
+        raise ValueError('Invalid campaign or original claim')
+    lease = json.loads(receipt.read_bytes())
+    if (not receipt.with_suffix('.project').is_file() or not lease.get('observed')
+            or type(lease.get('id')) is not int or not lease['id'] or not available(receipt, lease)):
+        raise RuntimeError('Need a supervised project lease')
+
+    def checked(raw):
+        data = json.loads(raw)
+        if (data['lease'] != lease or data['host'] != host
+                or type(data['workers']) is not int or not 1 <= data['workers'] <= 12):
+            raise ValueError('Campaign ticket does not match original worker')
+        return data
+
+    raw = claimed.read_bytes()
+    prior = checked(raw)
+    experiment = claimed.parent.parent.name
+    if prior.get('experiment', experiment) != experiment:
+        raise ValueError('Different campaign predecessor')
+    owner = _owner(claimed, raw)
+    latest = receipt.with_suffix('.owner')
+    # Pre-existing controllers have already consumed a ticket before this
+    # fence was introduced. In that case the caller pins their exact claim.
+    if os.path.lexists(latest) and json.loads(latest.read_bytes()) != owner:
+        raise RuntimeError('A newer controller claimed this worker')
+    markers = [receipt.with_suffix(ext) for ext in ('.idle', '.interrupted', '.repair')
+               if os.path.lexists(receipt.with_suffix(ext))]
+    if len(markers) > 1 or (handoff and not markers):
+        raise RuntimeError('Expected a single project handoff')
+    if markers:
+        marker, = markers
+        current = checked(marker.read_bytes())
+        if (marker.is_symlink() or current['workers'] != prior['workers']
+                or marker.suffix == '.repair'
+                or marker.suffix == '.idle' and current['scope'] is not None
+                or marker.suffix == '.interrupted' and (
+                    current.get('experiment') != experiment or not current['scope']
+                    or prior['scope'] is not None and current['scope'] != prior['scope'])):
+            raise ValueError('Wrong project handoff ticket')
+    return dict(version=1, lease=lease, campaign=campaign, host=host, **owner)
+
+
+def hold_stream(receipt, campaign_sha, host, claimed):
+    """Fence ordinary claims while a campaign overlaps its predecessor's backup."""
+    receipt = Path(receipt).resolve(strict=True)
+    with _claim_lock(receipt):
+        token = _stream_token(receipt, campaign_sha, host, claimed)
+        path = receipt.with_suffix('.stream')
+        if not os.path.lexists(path):
+            _save_marker(path, token)
+        elif path.is_symlink() or json.loads(path.read_bytes()) != token:
+            raise RuntimeError('Different stream campaign holds this worker')
+        return token
+
+
+def check_stream(receipt, token, *, handoff=False):
+    """Check continuing ownership and supervision without renewing the lease."""
+    receipt = Path(receipt).resolve(strict=True)
+    path = receipt.with_suffix('.stream')
+    if (path.is_symlink() or not path.is_file() or json.loads(path.read_bytes()) != token
+            or _stream_token(receipt, token['campaign'], token['host'], token['claimed'],
+                             handoff=handoff) != token):
+        raise RuntimeError('Missing or changed stream hold')
+
+
+def unhold_stream(receipt, token, *, drained):
+    """After the caller verifies drain, expose the original handoff unchanged."""
+    if drained is not True:
+        raise RuntimeError('Campaign must finish all uploads before handoff')
+    receipt = Path(receipt).resolve(strict=True)
+    with _claim_lock(receipt):
+        check_stream(receipt, token, handoff=True)
+        receipt.with_suffix('.stream').unlink()
+
+
 def claim(vast, root, receipt, scope, folder, *, follow=False, gpus=1):
     receipt = receipt.resolve(strict=True)
     project = receipt.with_suffix('.project').is_file()
@@ -71,6 +179,8 @@ def claim(vast, root, receipt, scope, folder, *, follow=False, gpus=1):
     lease = json.loads(receipt.read_bytes())
     if lease.get('gpus', 1) != gpus:
         raise ValueError('Wrong GPU count for this controller')
+    if project and os.path.lexists(receipt.with_suffix('.stream')):
+        raise RuntimeError('A stream campaign holds this worker')
     interrupted = receipt.with_suffix('.interrupted').is_file()
     if interrupted and not follow:
         raise RuntimeError('Inspect the detached job before another launch')
@@ -80,7 +190,8 @@ def claim(vast, root, receipt, scope, folder, *, follow=False, gpus=1):
     marker = receipt.with_suffix('.interrupted' if follow else '.idle' if idle else '.repair')
     if sum((interrupted, idle, receipt.with_suffix('.repair').exists())) > 1:
         raise RuntimeError('Conflicting handoff markers')
-    data = json.loads(marker.read_bytes())
+    raw = marker.read_bytes()
+    data = json.loads(raw)
     if project and not idle and data.get('experiment') != root.name:
         raise ValueError('Repair belongs to a different experiment')
     if (data['lease'] != lease or data['scope'] != (None if idle else scope) or not lease.get('observed')
@@ -90,7 +201,19 @@ def claim(vast, root, receipt, scope, folder, *, follow=False, gpus=1):
     check(vast, receipt, lease)
     # Only one process can consume this generation. A concurrent claimant
     # must never release a worker now controlled by another driver.
-    marker.rename(folder / 'claimed.json')
+    target = folder / 'claimed.json'
+    if project:
+        with _claim_lock(receipt):
+            if os.path.lexists(receipt.with_suffix('.stream')):
+                raise RuntimeError('A stream campaign holds this worker')
+            if marker.read_bytes() != raw or not available(receipt, lease):
+                raise RuntimeError('Project handoff changed during inspection')
+            # Fence the old claim before consuming the ticket. A crash between
+            # these writes leaves the ticket available for an ordinary retry.
+            _save_marker(receipt.with_suffix('.owner'), _owner(target, raw))
+            marker.rename(target)
+    else:
+        marker.rename(target)
     return lease, receipt, data['host'], data['workers']
 
 

@@ -6,6 +6,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from checkpoint_archive import CheckpointArchive
@@ -41,6 +42,94 @@ class QueueTests(unittest.TestCase):
             item.size = len(data)
             tar.addfile(item, io.BytesIO(data))
         return sha256(self.path.read_bytes()).hexdigest()
+
+    def uploaded(self, step, complete=False):
+        digest = self.write(f'remote step {step}'.encode())
+        data = self.path.read_bytes()
+        key = self.archive._payload(dict(step=step, sha256=digest))
+        self.client.objects[key] = data
+        return step, self.out, complete, len(data), digest
+
+    def validate(self, path):
+        self.assertNotEqual(path, self.out)
+        with tarfile.open(path, 'r|gz') as tar:
+            self.assertEqual([m.name for m in tar], ['results.json'])
+
+    def test_accept_external_reads_payload_once_and_replaces_after_marker(self):
+        for step in range(1, 5):
+            args = self.uploaded(step, step == 4)
+            prior = self.out.read_bytes() if self.out.exists() else None
+            self.client.calls.clear()
+
+            def inspect(path):
+                self.assertEqual(prior, self.out.read_bytes() if self.out.exists() else None)
+                self.assertNotIn(self.archive._key(step), self.client.objects)
+                self.validate(path)
+
+            summary = self.archive.accept_external(*args, inspect)
+            self.assertEqual(summary, dict(step=step, complete=step == 4, sha256=args[4]))
+            self.assertEqual(self.out.read_bytes(), self.path.read_bytes())
+            puts = [key for op, key in self.client.calls if op == 'put']
+            self.assertEqual(puts, [self.archive._key(step)])
+            gets = [key for op, key in self.client.calls if op == 'get' and key.endswith('.tar.gz')]
+            self.assertEqual(gets, [self.archive._payload(summary)])
+        self.assertEqual(len(self.client.objects), 6)
+        self.assertNotIn(self.archive._key(1), self.client.objects)
+        self.assertEqual(self.archive.restore(self.out.with_name('restored-copy.tar.gz')), summary)
+
+    def test_external_bad_data_or_validator_never_publishes_or_replaces_previous(self):
+        self.out.write_bytes(b'previous')
+        args = self.uploaded(1)
+        self.client.corrupt = self.archive._payload(dict(step=1, sha256=args[4]))
+        with self.assertRaisesRegex(ValueError, 'SHA-256'):
+            self.archive.accept_external(*args, self.fail)
+        self.client.corrupt = None
+        with self.assertRaises(ValueError):
+            self.archive.accept_external(*args[:3], args[3] - 1, args[4], self.fail)
+
+        def reject(path):
+            raise ValueError('undeclared results')
+
+        with self.assertRaisesRegex(ValueError, 'undeclared'):
+            self.archive.accept_external(*args, reject)
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            self.archive.accept_external(*args, lambda path: path.write_bytes(b'changed'))
+        self.assertFalse(any(op == 'put' for op, _ in self.client.calls))
+        self.assertEqual(self.out.read_bytes(), b'previous')
+        self.assertCountEqual(self.out.parent.iterdir(), [self.path, self.out])
+
+    def test_external_interrupted_publication_reconciles_marker_before_local_replace(self):
+        args = self.uploaded(2, True)
+        self.out.write_bytes(b'prior partial')
+        self.client.interrupt = ('get', self.archive._key(2))
+        with self.assertRaises(TimeoutError):
+            self.archive.accept_external(*args, self.validate)
+        self.assertIn(self.archive._key(2), self.client.objects)
+        self.assertEqual(self.out.read_bytes(), b'prior partial')
+        self.client.calls.clear()
+        with patch('queue_archive.os.replace', side_effect=OSError('disk busy')):
+            with self.assertRaises(OSError):
+                self.archive.accept_external(*args, self.validate)
+        self.assertEqual(self.out.read_bytes(), b'prior partial')
+        restarted = QueueArchive(self.store, 'eval-a', 'a' * 64)
+        self.assertEqual(restarted.accept_external(*args, self.validate)['sha256'], args[4])
+        self.assertFalse(any(op == 'put' for op, _ in self.client.calls))
+        self.assertEqual(self.out.read_bytes(), self.path.read_bytes())
+        for i, change in [(0, 1), (0, 3), (2, False), (3, args[3] + 1), (4, 'f' * 64)]:
+            bad = list(args)
+            bad[i] = change
+            with self.assertRaises(ValueError):
+                restarted.accept_external(*bad, self.fail)
+
+    def test_malformed_external_identity_rejected_before_storage_access(self):
+        args = self.uploaded(1)
+        for i, change in [(0, 0), (1, self.out.with_suffix('.log')), (2, 1), (3, True),
+                          (3, 4 * 1024**3 + 1), (4, '../foreign')]:
+            bad = list(args)
+            bad[i] = change
+            with self.assertRaises(ValueError):
+                self.archive.accept_external(*bad, self.fail)
+        self.assertEqual(self.client.calls, [])
 
     def test_interrupted_upload_replays_different_bytes_and_downloads_only_committed_content(self):
         marker = self.archive.root + 'complete/000000000001.json'

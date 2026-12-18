@@ -441,8 +441,8 @@ rentals still count. Moving to two GPUs does not reset the clock.
   48 GB of host RAM and 48 GB of allocated disk. The hourly ceiling
   applies to that whole offer.
 
-The dual transfer guard reserves up to 100 GB of staged SSH uploads
-and downloads combined per lease per rolling 24 hours. Both lanes
+The dual transfer guard reserves up to 100 GB of staged SSH, direct R2 and
+worker-to-worker file traffic combined per lease per rolling 24 hours. Both lanes
 share `lease.traffic.json` across handoffs. Charge each planned transfer
 in advance, including retries, with no refund on failure. The separate
 R2 survey counts all listed objects in the dedicated bucket, including
@@ -453,6 +453,68 @@ These local checks cannot enforce a provider spending cap. The ledger
 excludes image pulls, protocol overhead and unrelated traffic. Storage
 can grow between surveys. Operator outages and delayed release can
 extend billing. Other Vast projects and account funding stay unchanged.
+
+### Temporary dual-worker handoff
+
+The ordinary limit remains $30. The authorized migration of a slow dual
+host permits a temporary **$40 total** across both workers, including
+overlap, storage and traffic. This requires explicit
+`overlap=old_receipt` in both `cloud_vast.select_offer` and
+`cloud_vast.launch`. Check the candidate with
+`day_reservation(..., gpus=2, overlap=old_receipt)` **before** launch.
+The calculation includes the earlier 24 hours plus both remaining
+terms. A single new term is limited to $10 in compute and disk.
+Recheck live prices with each submission. Neither the first watchdog
+nor unrelated Vast projects change.
+
+Only a healthy supervised predecessor with a matching ID, machine and
+label can overlap. Require a different verified machine and country,
+at least 200 Mbps advertised both ways, both GPUs on demand, and the
+ordinary RAM, CPU, storage and traffic filters. No third project rental.
+The operator serializes reservation, checks live inventory again after
+starting the second watchdog, and can pin a specific eligible offer.
+Test throughput using a bounded signed payload on the actual storage
+path, check both GPU UUIDs and inspect the container CPU quota.
+
+Fence the old scheduler and leave only its existing jobs and backups
+there. Use fresh attempts for unstarted groups on the new host. Preserve
+job order within each GPU lane, frozen inputs, plan hashes and control
+namespaces. Never treat a staged deployment on a different host as a
+receipt. A host-to-host recovery copy needs a separate traffic charge
+on each end. Verify every destination SHA-256 before using it.
+
+When the original stop would cut off recovery,
+`handoff_budget.extend(vast, old_receipt, new_receipt, until)` quotes one
+bounded extension. Use Unix seconds. The operator can commit the quote
+after validation with `commit=True` while outside the renewal window.
+Only the earlier project deadline changes, by at most three hours, and
+it must stay before the replacement deadline. Release the old host as
+soon as its jobs, terminal readbacks and handoff checks finish. Recheck
+provider absence and retain its closed receipt for future accounting.
+
+For Rate C or Links A/B only, `endpoint_rescue.py pack JOB` in the
+finished job directory produces a separate compact fallback. Transfer
+its digest over the pinned channel, then check the downloaded file with
+`python -B bench/neural/endpoint_rescue.py verify JOB FILE SHA256`.
+It retains all ready records, action tapes, logs, control data, initial
+transfers and final weights. It omits 30 intermediate checkpoints and
+cannot authorize a complete queue receipt. Keep full recovery running.
+For provisional Links panels save the authenticated worker report alongside
+the archive as `JOB.json`. Run `python -B bench/neural/links_progress.py FOLDER`
+from `game/`. The optional `--job links-a` or `--job links-b` reads one seed.
+Check the final results with `link_replicates.py` on complete archives.
+
+Use `retire_handoff.retire` on the trusted operator for a drained two-plan
+handoff. Supply the old and new receipts and exact IDs, pinned original
+host and campaign, and both (root, plan signature) pairs. Hold the old
+transfer journals exclusively. The `stopped` callback must check that the
+prior writers have exited and the old campaign stays fenced. The `verify`
+callback must check all four complete scoped receipts, download and hash
+their R2 payloads, compare local copies, and check both experiment reports.
+Both callbacks must return true. The default is a preview. With
+`commit=True`, recheck the plans, worker exits, GPU idleness and both
+live leases before releasing only the original ID. Verify its absence and
+the replacement's health. Keep the closed receipt for rolling accounting.
 
 ### Moving the project to a dual worker
 
@@ -868,3 +930,88 @@ only, outside the incremental decoder. Keep the controller on its
 regular full staging path. It verifies the existing remote prefix and
 can send the full archive if the cache is absent. Never write into an
 active attempt or reuse a partial result as a verified base.
+
+### Stream independent dual plans while backing up
+
+Use `stream_queue.Schedule` for **independent** work on an already supervised
+dual rental. It never requests, extends or closes a rental. Keep the ordinary
+`dual_queue` path for jobs that depend on a previous result or must start
+together. A training win rate and a per-GPU learning time remain separate
+from the time spent evaluating, packing, transferring and draining the queue.
+
+The trusted operator owns the signed-in storage client, lease, pinned SSH
+connection factory, two device UUIDs, immutable plans and traffic ledger.
+Use one exclusive campaign lock plus one outbox under the ignored run
+directory. A supervisor migrating from an active backup must first verify
+that **both** trainers exited successfully and neither GPU is occupied.
+Pin the earlier operator's exact claim, lease, host and a SHA-256 covering
+the campaign and attempt mapping with
+`cloud_lease.hold_stream(receipt, campaign_sha, host, claimed)`.
+Check the resulting token with `check_stream` on every lease guard.
+A matching hold survives a restart and blocks ordinary reuse even when
+the old backup writes its idle ticket. It cannot delay the watchdog.
+Keep the daily project and transfer limits in force across operators.
+Allocate a bounded share of the existing ledger before overlapping
+operators. Never give each operator a separate full daily budget.
+
+Build each pair with `jobs_for(root, plan_hash, attempt, store)`. Supply
+the same attempts and outbox on restart. Prepare and verify the pinned
+payloads, devices and sampling on the retained host. The preparation
+callback returns false for an existing live group that may only be
+followed. Only permit new launches for confirmed clean deployments or
+resumes with checked on-host manifests. The schedule stages one group
+ahead. It recognizes a running job or a recorded exit after reconnecting.
+A launch claim with no conclusive outcome requires inspection. Each lane
+moves on after its terminal bytes are sealed on the worker and the
+operator has durably queued them. The finish callback gathers joint
+telemetry after both lanes have finished.
+
+```python
+plans = [jobs_for(root, pin, attempt, store) for root, pin, attempt, store in locked]
+schedule = Schedule(plans, devices, outbox, connection, guard, budget, prepare, finish,
+                    poll=12, period=300)
+records = schedule.run()  # checks every terminal receipt and local archive
+```
+
+- The worker snapshots only committed rounds. A pending rename can be
+  finished after checking the original size, checksums and job. Queue
+  limits are eight pending archives and 6 GB in total. Optional intermediate
+  freezes are deferred once half of either allowance is in use. A job
+  has at most one pending intermediate. Terminal uploads always follow
+  earlier generations for that job. An item being frozen can occupy
+  additional space on either GPU's workspace until journal admission.
+- The operator issues ten-minute [R2 signed requests](https://developers.cloudflare.com/r2/api/s3/presigned-urls/)
+  through pinned SSH stdin. Only upload destinations under the owning
+  plan and job are eligible. Small objects use one conditional PUT.
+  From 8 MiB, normally send four 8 MiB ranges at a time with exact length
+  and Content-MD5. The final part can be shorter. The recovery helper can
+  explicitly vary concurrency from one to twelve on an impaired route. Never send bucket
+  credentials or allow the worker to publish recovery records.
+- The multipart journal binds one upload ID to the target and ordered
+  range checksums. On retry list the parts and skip only exact matches.
+  A worker locks the source file before receiving any range grants.
+  After a lost acknowledgement, recheck the lease and acquire that lock
+  again to rehash the file. The operator reconciles R2's part numbers,
+  sizes and digests before sending more data. Missing parts return to
+  the bounded retry queue.
+  The operator alone [completes with If-None-Match](https://developers.cloudflare.com/r2/api/s3/api/).
+  A lost create acknowledgement before journaling can leave an empty
+  upload for the bucket's incomplete-upload cleanup. A previous detached
+  PUT is followed until definite failure or success, even past its
+  original request expiry. A timeout alone cannot authorize duplication.
+- On success the operator downloads **from R2**, verifies the full archive
+  SHA-256, declared members and ready count, publishes and reads back the
+  scoped receipt, then installs the local copy. The original outputs stay
+  put. Only the exact verified transfer copy is retired on the worker.
+  Keep three verified generations per job. The journal stores no URLs.
+  Recovery verification does not replace independent simulator auditing
+  or the protocol-specific evidence check before reporting results.
+- Drain before handing back a healthy lease. Call `unhold_stream` with the
+  matching token and `drained=True` only after the schedule and prior
+  operator have finished. If the host is lost, use
+  `async_cloud.reconcile(outbox, schedule.jobs)` on the trusted operator
+  with the original pinned jobs and store. It can finish publication of
+  committed objects without worker access. Missing or corrupt objects
+  remain pending. Keep prior receipts and inspect the failed item before
+  resuming. Never delete a journal, manufacture a job exit or infer a
+  completed backup from a HEAD response.

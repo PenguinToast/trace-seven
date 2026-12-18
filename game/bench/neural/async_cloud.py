@@ -1,0 +1,279 @@
+"""Freeze a job on Vast, journal it, then transfer directly to private R2.
+
+The GPU scheduler never handles an R2 URL. Each dispatch gets a separate
+authenticated connection and can continue while another job uses the GPU.
+"""
+from dataclasses import dataclass
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import sys
+import tempfile
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from async_snapshot import Item, UploadQueue
+from checkpoint_archive import MAX_BYTES
+from cloud_train import digest, execute
+import cloud_queue
+import direct_r2
+import worker_parts
+from dual_queue import directory_for
+
+MULTIPART_BYTES = 8 * 1024**2
+
+
+def filename(job, step):
+    if not re.fullmatch('[a-z0-9-]{1,100}', job) or type(step) is not int or not 0 < step < 10**12:
+        raise ValueError('Invalid snapshot identity')
+    return f'snapshot-{job}-{step:012d}.tar.gz'
+
+
+@dataclass(frozen=True)
+class Job:
+    key: str
+    slot: int
+    index: int
+    spec: dict
+    folder: Path
+    archive: object
+
+    @property
+    def name(self):
+        return self.spec['name']
+
+    @property
+    def directory(self):
+        return directory_for(self.key, str(self.slot))
+
+    def check(self, item):
+        if (self.name != item.job or item.plan != self.key or item.slot != self.slot
+                or item.name != filename(self.name, item.step) or item.size > MAX_BYTES
+                or self.archive.scope != dict(job=self.name, plan_sha256=self.key,
+                                              version=1, run=self.folder.parent.name)
+                or not isinstance(item.metadata, dict) or not re.fullmatch(
+                    '[0-9a-f]{32}', item.metadata.get('md5', ''))
+                or type(item.metadata.get('count')) is not int or item.metadata['count'] < 0
+                or item.metadata.get('attempt') != self.folder.name):
+            raise ValueError('Unexpected frozen snapshot or destination')
+
+
+# A dropped channel may leave an in-progress pack. Serialize packers per
+# workspace, and reuse the exact sealed bytes if the acknowledgement was lost.
+# Only this process touches queue_pack.py's scratch snapshot in this workspace.
+_PACK = """
+from pathlib import Path
+import fcntl, hashlib, json, os, shutil, subprocess, sys
+idx,job,step,name,final,count,packer,manifest=sys.argv[1:]
+if (hashlib.sha256(Path('queue_pack.py').read_bytes()).hexdigest()!=packer
+    or hashlib.sha256(Path('jobs.json').read_bytes()).hexdigest()!=manifest
+    or json.loads(Path('jobs.json').read_bytes())['jobs'][int(idx)]['name']!=job):
+    raise ValueError('Unrecognized deployment')
+target=Path(name)
+marker=Path(name+'.json')
+pending=Path(name+'.pending')
+def sync_directory():
+    fd=os.open('.',os.O_RDONLY)
+    try: os.fsync(fd)
+    finally: os.close(fd)
+def info(p):
+    h,m=hashlib.sha256(),hashlib.md5()
+    with p.open('rb') as f:
+        while b:=f.read(1048576):
+            h.update(b)
+            m.update(b)
+    return dict(sha256=h.hexdigest(),md5=m.hexdigest(),size=p.stat().st_size)
+with Path('.freeze.lock').open('a') as lock:
+    fcntl.flock(lock,fcntl.LOCK_EX)
+    if marker.is_symlink() or target.is_symlink() or pending.is_symlink():
+        raise ValueError('Unsafe freeze path')
+    if marker.exists() or target.exists():
+        # Interrupted between the two renames: the pending receipt must
+        # describe these exact bytes. Never repack an existing generation.
+        receipt=marker if marker.exists() else pending
+        if not target.is_file() or not receipt.is_file():
+            raise ValueError('Unacknowledged freeze')
+        record=json.loads(receipt.read_bytes())
+        if (record['terminal'] is not (final=='complete') or type(record['count']) is not int
+                or record!=dict(info(target),count=record['count'],terminal=record['terminal'])):
+            raise ValueError('Invalid previously frozen generation')
+        if receipt==pending:
+            os.replace(pending,marker)
+            sync_directory()
+    else:
+        if final=='complete' and Path('reports/'+job+'.exit').read_bytes().strip()!=b'0':
+            raise ValueError('Incomplete job')
+        if shutil.disk_usage('.').free < (5<<30):
+            raise OSError('Insufficient staging room')
+        result=json.loads(subprocess.check_output(
+            [sys.executable,'-B','queue_pack.py',idx,final,count]))
+        if 'sha256' not in result:
+            if final=='complete':raise ValueError('Missing terminal archive')
+            print('{}')
+            sys.exit(0)
+        stage=Path('snapshot.tar.gz')
+        record=info(stage)
+        if result['sha256']!=record['sha256'] or record['size']>4*1024**3:
+            raise ValueError('Invalid archive')
+        record.update(count=result['count'],terminal=final=='complete')
+        with stage.open('rb') as f:
+            os.fsync(f.fileno())
+        with pending.open('w') as f:
+            json.dump(record,f)
+            f.flush()
+            os.fsync(f.fileno())
+        sync_directory()
+        if target.exists() or target.is_symlink():
+            raise ValueError('Unacknowledged freeze')
+        os.replace(stage,target)
+        sync_directory()
+        os.replace(pending,marker)
+        sync_directory()
+    print(json.dumps(record))
+"""
+
+
+def freeze(ssh, job, step, count, terminal):
+    name = filename(job.name, step)
+    args = [str(job.index), job.name, str(step), name, 'complete' if terminal else 'partial',
+            str(count), digest(Path(__file__).with_name('queue_pack.py')), digest(job.folder.parent / 'jobs.json')]
+    raw = execute(ssh, 'cd ' + job.directory + ' && ' + shlex.join(['python', '-IBc', _PACK, *args]))
+    result = json.loads(raw)
+    if result == {} and not terminal:
+        return None
+    if result['terminal'] is not terminal or result['count'] < count + int(not terminal):
+        raise ValueError('Missing or regressed snapshot')
+    item = Item(job.key, job.name, step, job.slot, name, result['size'], result['sha256'], terminal,
+                dict(md5=result['md5'], count=result['count'], attempt=job.folder.name))
+    job.check(item)
+    return item
+
+
+def _remember(path, value):
+    with tempfile.NamedTemporaryFile('w', dir=path.parent, delete=False) as temp:
+        json.dump(value, temp)
+        temp.flush()
+        os.fsync(temp.fileno())
+    os.replace(temp.name, path)
+
+
+def _accept(job, item):
+    def validate(path):
+        if cloud_queue.contents(path, job.spec) < item.metadata['count']:
+            raise ValueError('Missing ready markers')
+
+    return job.archive.accept_external(item.step, job.folder / (item.job + '.tar.gz'), item.terminal,
+                                       item.size, item.digest, validate)
+
+
+def reconcile(journal, jobs):
+    """Finish pending publications from R2 alone after losing the worker.
+
+    Use the original outbox directory and trusted Schedule.jobs mapping. Only
+    pending items undergo a full GET, archive validation and marker publication.
+    Return the complete receipt map on success. Missing or invalid objects raise
+    UploadFailed and remain pending, without blocking other jobs' recovery.
+    No worker connection, upload grant, payload PUT or remote cleanup.
+    """
+    journal = Path(journal)
+    if journal.is_symlink() or not (journal / 'uploads.json').is_file():
+        raise ValueError('Expected an existing upload journal')
+
+    def recover(item):
+        job = jobs[item.plan, item.job]
+        job.check(item)
+        return _accept(job, item)
+
+    with UploadQueue(journal, recover, workers=1, retries=0,
+                     max_jobs=8, max_bytes=6_000_000_000) as queue:
+        return queue.drain()
+
+
+class Dispatcher:
+    """Persist only the identity of the detached upload, never its authorization."""
+
+    def __init__(self, jobs, connection, budget, guard, note, *, parallel=4):
+        if type(parallel) is not int or not 1 <= parallel <= 12:
+            raise ValueError('Expected 1 to 12 parallel ranges per snapshot')
+        self.parallel = parallel
+        self.jobs, self.connection, self.budget = jobs, connection, budget
+        self.guard, self.note = guard, note
+
+    def transfer(self, job, item, key):
+        archive = job.archive
+        path = job.folder / (item.name + '.transfer')
+        if direct_r2.stored(archive, key, item.size):
+            return
+        with self.connection() as ssh:
+            prior = json.loads(path.read_bytes()) if path.is_file() else {}
+            if prior:
+                if prior['digest'] != item.digest:
+                    raise ValueError('Mismatched pending transfer')
+                # No elapsed-time threshold authorizes a second write. Even
+                # a very slow stream can finish after the grant has expired.
+                status = prior['status']
+            elif item.size >= MULTIPART_BYTES:
+                self.note(job, 'multipart upload', item.job, item.step, item.size, time.time())
+                worker_parts.transfer(
+                    ssh, self.budget, self.guard, archive, key, job.directory + '/' + item.name,
+                    job.folder / (item.name + '.multipart'), item.size, item.digest,
+                    lambda parts: self.note(job, 'ranges', item.job, item.step, *parts, time.time()),
+                    parallel=self.parallel)
+                return
+            else:
+                self.guard()
+                status = direct_r2.send(ssh, self.budget, archive, key, job.directory, item.name,
+                                        item.size, item.digest, item.metadata['md5'])
+                _remember(path, dict(status=status, digest=item.digest, start=time.time()))
+                self.note(job, 'direct upload', item.job, item.step, item.size, time.time())
+            if not re.fullmatch(r'put-[0-9a-f]{32}\.status', status):
+                raise ValueError('Unexpected upload progress path')
+            last = now = time.monotonic()
+            next_check, previous = now + 30, 0
+
+            def progress():
+                nonlocal last, next_check, previous
+                self.guard()
+                now = time.monotonic()
+                if now < next_check:
+                    return
+                next_check = now + 60
+                text = execute(ssh, f'cd {job.directory} && tail -c 128 -- {status}')
+                if 'result=' in text:
+                    if direct_r2.stored(archive, key, item.size):
+                        return
+                    if not re.fullmatch(r'[0-9 ]*result=[a-zA-Z0-9]+', text):
+                        raise ValueError('Invalid status response')
+                    path.unlink(missing_ok=True)
+                    raise OSError('Worker PUT failed or missing')
+                values = text.split()
+                if values:
+                    n = int(values[-1])
+                    if not 0 < n <= item.size:
+                        raise ValueError('Invalid transfer progress')
+                    if n > previous:
+                        previous, last = n, now
+                if now - last > 900:
+                    raise TimeoutError('No transfer progress, keep following original PUT')
+            direct_r2.wait(archive, key, item.size, seconds=7200, check=progress)
+
+    def __call__(self, item):
+        self.guard()
+        job = self.jobs[item.plan, item.job]
+        job.check(item)
+        archive = job.archive
+        key = archive._payload(dict(step=item.step, sha256=item.digest))
+        self.transfer(job, item, key)
+        record = _accept(job, item)
+        # The payload and its marker have passed full readback, and the
+        # previous local generation was replaced atomically. A lost cleanup
+        # acknowledgement cannot invalidate or republish the recovery point.
+        try:
+            with self.connection() as ssh:
+                execute(ssh, f'cd {job.directory} && test ! -L {item.name} && '
+                        f'echo "{item.digest}  {item.name}" | sha256sum -c --quiet - && unlink {item.name}')
+        except Exception:
+            self.note(job, 'leaving verified remote copy', item.job, item.step)
+        return record
