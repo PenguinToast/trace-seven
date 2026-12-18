@@ -29,6 +29,57 @@ def markers(events):
         yield
 
 
+class PointerSweepTest(unittest.TestCase):
+    def test_explicit_two_pass_sweep_checks_all_reads_and_restores_dense_probe(self):
+        torch.set_num_threads(1)
+        self.assertFalse(index_bench.POINTERS.keys() & set(index_bench.arguments(['run']).arms))
+        for flags in [['padding-both'], ['padding', 'padding-both', 'links'],
+                      ['padding', 'padding-prior', '--epochs', '1']]:
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                index_bench.arguments(['run', '--arms', *flags])
+        opts = index_bench.arguments(['run', '--arms', 'padding', *index_bench.POINTERS,
+                                      '--repeat', '1', '--require-exact'])
+        net, opt = learner()
+        seqs = [seat(0), seat(1)]
+        for s in seqs:
+            for row in s.rows[1:]:
+                row[52:56] = [1, 22, 0, 1]
+                row[182:184] = [4, 3]
+        args = SimpleNamespace(length=2, batch=4, entropy=.003, kl_penalty=.2, belief_mode='none',
+                               device='cpu', seed=17, epochs=opts.epochs, profile=True)
+        records = []
+        with patch.object(index_bench, 'capture', return_value=(net, opt, seqs, args)), \
+                patch.object(index_bench, 'emit', side_effect=lambda **kw: records.append(kw)):
+            index_bench.benchmark(opts)
+        self.assertNotIn('_pointer_read', vars(net))
+        self.assertEqual(net._index_mode, 'dense')
+        arms = ['dense', *opts.arms]
+        self.assertEqual([r['arm'] for r in records[:-1]], arms + arms[::-1])
+        self.assertEqual(set(records[-1]['warm_updates_s']), set(arms))
+        for r in records[:-1]:
+            self.assertTrue(r['exact'])
+            for k in ('parameter', 'optimizer', 'probe'):
+                self.assertEqual(records[0][k + '_sha256'], r[k + '_sha256'])
+            if r['arm'] in index_bench.POINTERS:
+                reads = r['pointer_reads']
+                actions = sum(m['padding']['actions']['allocated'] for m in r['metrics'])
+                self.assertEqual(reads['pointers'], 0 if r['arm'] == 'padding-prior' else 2 * actions)
+                self.assertEqual(reads['prior'], 0 if r['arm'] == 'padding-pointers' else 96)
+            else:
+                self.assertNotIn('pointer_reads', r)
+
+    def test_disconnected_optimization_cannot_pass_as_an_exact_speedup(self):
+        net, opt = learner()
+        opts = index_bench.arguments(['run', '--arms', 'padding', 'padding-both', '--repeat', '0'])
+        record = dict(state_sha256='same', metrics=[dict(padding={'actions': dict(allocated=4),
+                                                                 'board': dict(allocated=8)})] * 2)
+        with patch.object(index_bench, 'capture', return_value=(net, opt, [], None)), \
+                patch.object(index_bench, 'trial', return_value=(record, (torch.zeros(1),) * 3)), \
+                patch.object(index_bench, 'emit'), self.assertRaisesRegex(RuntimeError, 'coverage'):
+            index_bench.benchmark(opts)
+        self.assertNotIn('_pointer_read', vars(net))
+
+
 class PassSixTest(unittest.TestCase):
     def test_full_pass_bands_preserve_every_block_tail_and_future_draws(self):
         # 85 blocks cross two 16-group windows and leave one partial batch.

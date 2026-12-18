@@ -24,6 +24,8 @@ import snapshot_delta as archive
 # Canonical [jobs, lanes, files] pin and dual launch signature. The latter
 # binds the job command, input tar digest, worker packer, GPU map and sampler.
 STUDIES = {
+    'cloud-pointers-e164': ('02fc679cd29fee119d78e21b0b5eed16f5971284cec72785202e0e511549d54d',
+                            'f00d83b9157afe14c041c6c6b16c00e7e738e59dc35d6bf0fc04289f36ef07d6'),
     'cloud-links-e127': ('0238ce63ead3540663f060228917f2498f4daeb2a519fe7182664c1d9f327bfb',
                          'facc74386abb09772bcee547c3f74c2e0189de1778d746117497f4f22a786c19'),
     'cloud-moves-e121': ('dfff4880477f65cac8971d79233937cef1d07a3c34030901078f814753b9167c',
@@ -42,6 +44,7 @@ MOVES = [
      '1617869124a0b6cde85a12dad5a4ba82408a4c85398f043f02d3c189687742b6'),
 ]
 VECTOR = ('parameter', 'optimizer', 'probe')
+POINTERS = ('padding-pointers', 'padding-prior', 'padding-both')
 SOURCE = '.neural/native-c2/scratch'
 
 
@@ -129,7 +132,7 @@ def capture(header, slot, checkpoint):
                 matches_moves_capture=fingerprint([source, evidence]) == MOVES[slot][0])
 
 
-def trial(record, source, incidence):
+def trial(record, source, check_vectors):
     epochs, prep, elapsed = record['epochs_s'], record['prep_s'], record['seconds']
     require(len(epochs) == len(record['metrics']) == 2 and all(map(positive, [*epochs, prep, elapsed]))
             and 0 <= elapsed - (prep + sum(epochs)) <= .05 and positive(record['peak_mib'])
@@ -148,9 +151,9 @@ def trial(record, source, incidence):
                 and all(0 < x['live'] <= x['allocated'] and x['multiple'] == round(x['allocated'] / x['live'], 3)
                         for x in m['padding'].values()), 'Changed epoch population')
     key = [record['state_sha256'], record['metrics']]
-    if incidence:
+    if check_vectors:
         vectors = [record[k + '_sha256'] for k in VECTOR]
-        require(all(map(sha256, vectors)), 'Missing incidence hashes')
+        require(all(map(sha256, vectors)), 'Missing vector hashes')
         key += vectors
     return key
 
@@ -159,19 +162,31 @@ def benchmark(rows, slot, checkpoint, arms):
     require(len(rows) == 6 + 3 * len(arms), 'Incomplete benchmark or extra trials')
     source = capture(rows[:5], slot, checkpoint)
     incidence = 'incidence-padding' in arms
+    pointers = bool(set(POINTERS).intersection(arms))
+    if pointers:
+        require(arms == ['dense', 'padding', *POINTERS], 'Expected both controls and all three pointer arms')
+    check_vectors = incidence or pointers
     bands = 'pass-six-padding' in arms
     by_arm = {arm: [] for arm in arms}
     expected = {}
     order = [*arms, *reversed(arms), *arms]
     for i, (arm, r) in enumerate(zip(order, rows[5:-1], strict=True)):
         require(r['arm'] == arm and r['cold'] is (i < len(arms)), 'Changed cold or warm order')
-        key = trial(r, source, incidence)
+        key = trial(r, source, check_vectors)
+        if pointers:
+            if arm in POINTERS:
+                a, b = (sum(m['padding'][k]['allocated'] for m in key[1]) for k in ('actions', 'board'))
+                require(r.get('pointer_reads') == dict(pointers=0 if arm == 'padding-prior' else 2 * a,
+                                                       prior=0 if arm == 'padding-pointers' else b),
+                        'Wrong pointer coverage')
+            else:
+                require('pointer_reads' not in r, 'Pointer reads on control')
         require(key == expected.setdefault(arm, key), 'Non-repeatable trained result')
         require(r['exact'] is (key == expected['dense']), 'Inconsistent exactness claim')
         delta = r['max_abs_delta']
         if key[0] == expected['dense'][0]:
             require(delta['parameter'] == delta['optimizer'] == 0, 'Conflicting trained state and drift')
-        if incidence:
+        if check_vectors:
             for k, h, ref in zip(VECTOR, key[2:], expected['dense'][2:], strict=True):
                 require(h != ref or delta[k] == 0, 'Conflicting vector hash and drift')
         if bands:
@@ -211,8 +226,11 @@ def benchmark(rows, slot, checkpoint, arms):
                       warm_seconds=[r['seconds'] for r in trials[1:]],
                       state_and_metrics_equal_dense=expected[arm][:2] == expected['dense'][:2],
                       state_and_metrics_equal_reference=expected[arm][:2] == expected[reference][:2],
-                      probe_hash_equal_reference=(expected[arm][-1] == expected[reference][-1] if incidence else None),
+                      probe_hash_equal_reference=(expected[arm][-1] == expected[reference][-1] if check_vectors else None),
                       max_abs_delta_vs_dense=deltas, state=expected[arm][0])
+        if pointers:
+            result.update(pointer_reads=trials[0].get('pointer_reads'), exact=summary['exact'][arm],
+                          vector_hashes=dict(zip(VECTOR, expected[arm][2:], strict=True)))
         if arm in ('links', 'links-padding', 'incidence-padding'):
             layout = link_counts(trials)
             result.update(layout)
@@ -251,6 +269,11 @@ def report(attempt, controller):
         checkpoint = files[SOURCE + ('/0000.pt' if slot else '.pt')]
         arms = ['dense', *args[args.index('--arms')+1:]]
         result = benchmark(records(attempt, name, hashes[name]), slot, checkpoint, arms)
+        if 'padding-both' in arms:
+            bench = Path(args[0])
+            result['implementation'] = {f: files[bench.with_name(f).as_posix()] for f in
+                                        ('index_bench.py', 'model.py', 'pointer_read.py')}
+            require(all(map(sha256, result['implementation'].values())), 'Missing pointer sources')
         devices.append(dict(job=name, archive_sha256=hashes[name], schedule_sha256=files[f'{SOURCE}/{slot:04d}.json'],
                             **result))
     return dict(attempt=attempt.name, devices=devices)
@@ -268,6 +291,8 @@ def display(result):
                 detail = f", link element ratio {r['link_elements']/r['dense_link_elements']:.2%}"
             if r['probe_hash_equal_reference'] is not None:
                 detail += f", probe hash equal {device['reference']} {r['probe_hash_equal_reference']}"
+            if 'pointer_reads' in r:
+                detail += f", exact {r['exact']}, reads {r['pointer_reads']}"
             print(f"  {arm:20} {r['seconds']:7.3f}s ({r['prep_s']:.3f} prep + {r['updates_s']:.3f} updates) "
                   f"{r['time_saved_pct']:+6.2f}% time saved, {r['throughput_gain_pct']:+6.2f}% throughput, "
                   f"warm ratios {r['paired_speedups'][0]:.3f}/{r['paired_speedups'][1]:.3f}, "

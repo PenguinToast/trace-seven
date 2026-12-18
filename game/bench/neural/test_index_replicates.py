@@ -118,6 +118,35 @@ class IndexTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'vector hash'):
             reader.benchmark(rows, 1, CHECKPOINT, arms)
 
+    def test_pointer_sweep_checks_coverage_and_reports_probe_only_drift(self):
+        arms = ['dense', 'padding', *reader.POINTERS]
+        rows = log(arms)
+        for r in rows[5:-1]:
+            for key in reader.VECTOR:
+                r[key + '_sha256'] = '8' * 64
+            if r['arm'] in reader.POINTERS:
+                r['pointer_reads'] = dict(pointers=0 if r['arm'] == 'padding-prior' else 48000,
+                                          prior=0 if r['arm'] == 'padding-pointers' else 24000)
+            if r['arm'] == 'padding-both':
+                r['probe_sha256'] = '9' * 64
+                r['max_abs_delta']['probe'] = 1e-8
+                r['exact'] = False
+        rows[-1]['exact']['padding-both'] = False
+        result = reader.benchmark(rows, 1, CHECKPOINT, arms)
+        self.assertEqual(result['reference'], 'padding')
+        both = result['arms']['padding-both']
+        self.assertFalse(both['exact'])
+        self.assertTrue(both['state_and_metrics_equal_reference'])
+        self.assertFalse(both['probe_hash_equal_reference'])
+        self.assertEqual(both['max_abs_delta_vs_dense']['probe'], 1e-8)
+        self.assertEqual(both['paired_speedups'], [2., 16/14])
+        for row, key, bad in [(5, 'pointer_reads', {}), (7, 'pointer_reads', dict(pointers=47999, prior=0)),
+                              (8, 'optimizer_sha256', 'invalid'), (9, 'exact', True),
+                              (10, 'probe_sha256', '1' * 64)]:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                reader.benchmark([r if i != row else {**r, key: bad}
+                                  for i, r in enumerate(rows)], 1, CHECKPOINT, arms)
+
     def test_wrong_population_source_repeat_and_timing_rejected(self):
         for i, field, value in [(1, 'disputed', [27]), (3, 'teacher_free', False),
                                 (4, 'iteration', 0), (4, 'checkpoint', 'b'*64),

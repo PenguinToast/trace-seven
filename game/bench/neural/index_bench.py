@@ -12,6 +12,8 @@ Use --arms links-padding incidence-padding to replace the bounded scatters by
 one incidence matrix product. This can change rounding, especially in BF16.
 Use --arms links-padding prefix-padding --require-exact to omit send and
 receive projections before the first source or destination in each batch.
+Use --arms padding padding-pointers padding-prior padding-both to compare
+address and previous-action reads without changing either PPO pass.
 Reducing the number of rows can change weight-gradient rounding. The
 exactness gate rejects even a reproducible small difference.
 Only the dense FP32 probe and the timed updates' results determine exactness.
@@ -53,8 +55,10 @@ PACK = {'readout': 'dense', 'moves': 'dense', 'readout-padding': 'padding', 'mov
 LINKS = {'links': 'dense', 'links-padding': 'padding'}
 INCIDENCE = 'incidence-padding'
 PREFIX = 'prefix-padding'
+POINTERS = {f'padding-{mode}': mode for mode in ('pointers', 'prior', 'both')}
 ORDER = {PASS_SIX: 'dense', 'pass-six-padding': 'padding'}
-INDEX_BY_ARM = {**SHARED, **BOARD, **PACK, **LINKS, **ORDER, INCIDENCE: 'padding', PREFIX: 'padding'}
+INDEX_BY_ARM = {**SHARED, **BOARD, **PACK, **LINKS, **ORDER, **dict.fromkeys(POINTERS, 'padding'),
+                INCIDENCE: 'padding', PREFIX: 'padding'}
 
 
 def configure_arm(net, arm):
@@ -127,7 +131,21 @@ def prefix_members(net, pieces, board, offsets=None, prefix=0, link_bounds=None)
 @contextmanager
 def routing(net, arm):
     # deepcopy in trial/replay rebinds the method to each independent model.
-    if arm == PREFIX:
+    if arm in POINTERS:
+        from pointer_read import configure
+        reads = dict(pointers=0, prior=0)
+
+        def counted(operation, key):
+            def read(pieces, index):
+                reads[key] += index.numel()  # Python shape only, no device synchronization
+                return operation(pieces, index)
+            return read if operation else None
+
+        with patch.object(net, '_pointer_read', None, create=True):
+            configure(net, POINTERS[arm])
+            net._pointer_read = tuple(counted(fn, k) for fn, k in zip(net._pointer_read, reads, strict=True))
+            yield dict(pointer_reads=reads)
+    elif arm == PREFIX:
         counts = dict(member_rows_dense=0, member_rows_skipped=0)
         original = Resident.link_bounds
 
@@ -263,7 +281,8 @@ def benchmark(opts):
         arms = ['dense', *opts.arms]
         expected, times = {}, {}
         paired = 'pass-six-padding' in arms
-        check_vectors = INCIDENCE in arms or PREFIX in arms
+        pointers = bool(POINTERS.keys() & set(arms))
+        check_vectors = INCIDENCE in arms or PREFIX in arms or pointers
         digests = {}
         controls = {}
         for i in range(opts.repeat + 1):
@@ -273,6 +292,13 @@ def benchmark(opts):
                 with routing(net, arm) as counts:
                     report, vectors = trial(*arm_data(data, arm), 'skip', **layout)
                 report.update(counts)
+                if arm in POINTERS:
+                    enabled = POINTERS[arm]
+                    actions, board = (sum(m['padding'][k]['allocated'] for m in report['metrics'])
+                                      for k in ('actions', 'board'))
+                    if counts['pointer_reads'] != dict(pointers=2 * actions if enabled != 'prior' else 0,
+                                                       prior=board if enabled != 'pointers' else 0):
+                        raise RuntimeError('Incomplete pointer read coverage')
                 report['arm'] = arm
                 key = report['state_sha256'], report['metrics']
                 if key != expected.setdefault(arm, key):
@@ -304,7 +330,7 @@ def benchmark(opts):
         elapsed = {k: median(r['seconds'] for r in v) for k, v in times.items()}
         exact = {k: v == expected['dense'] and digests.get(k) == digests.get('dense') for k, v in expected.items()}
         split = {}
-        if (BOARD.keys() | PACK.keys() | LINKS.keys() | ORDER.keys()) & times.keys():
+        if (BOARD.keys() | PACK.keys() | LINKS.keys() | ORDER.keys() | POINTERS.keys()) & times.keys():
             split['warm_prep_s'] = {k: median(r['prep_s'] for r in v) for k, v in times.items()}
             split['warm_updates_s'] = {k: median(sum(r['epochs_s']) for r in v) for k, v in times.items()}
         if paired and elapsed:
@@ -352,6 +378,11 @@ def arguments(argv=None):
         opts.repeat = 2
     if opts.arms is None:
         opts.arms = INDEX_MODES[1:]
+    if POINTERS.keys() & set(opts.arms):
+        if (opts.arms[0] != 'padding' or set(opts.arms[1:]) - POINTERS.keys()
+                or opts.epochs not in (None, 2)):
+            parser.error('Compare pointer reads with padding first on the original two-pass schedule only')
+        opts.epochs = 2
     for arm in (INCIDENCE, PREFIX):
         if arm in opts.arms and set(opts.arms) != {'links-padding', arm}:
             parser.error(f'Compare {arm} with links-padding on the original schedule only')

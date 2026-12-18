@@ -527,11 +527,21 @@ class Policy(nn.Module):
             pieces = pieces + self.relation(pieces, board)
             live_pieces = pieces[:, registered:]
             board_kv = None
-        address = F.pad(pieces, (0, 0, 1, 0))
-        # Each observation has its own zero vector for absent pointers.
+        # Optional pointer_read experiment. Keep inference and belief losses
+        # dense. Share a view so source and target gradients still combine
+        # before joining the prior action and attention gradients.
+        reader = getattr(self, '_pointer_read', None) if training and not compute_belief else None
+        if reader and (not self.linked or mode not in ('dense', 'padding') or registered
+                       or board_layout is not None or readout_layout is not None):
+            raise ValueError('Pointer reads require ordinary dense v2 PPO')
+        direct, previous = reader or (None, None)
+        address = pieces.view_as(pieces) if direct else F.pad(pieces, (0, 0, 1, 0))
+        # Flattened index modes keep a separate null slot per observation.
         starts = batch * address.size(1) if mode in ('lookup', 'both') else None
 
         def lookup(index):
+            if direct:
+                return direct(address, index)
             if starts is not None:
                 rows = _row_indices(index, starts, address.size(1))
                 return address.flatten(0, 1).index_select(0, rows).view(n, -1, self.width)
@@ -553,7 +563,7 @@ class Policy(nn.Module):
                 moves = moves + self.source(source) + self.target(target)
             prior = board[:, :, 1] == 22
             chosen = (prior * board[:, :, 3]).sum(1)
-            last = prior[:, None].float() @ pieces
+            last = previous(pieces, prior) if previous else prior[:, None].float() @ pieces
             timing = self.phase(state[:, 3]) + self.phase(state[:, 4] + 32) + self.phase(state[:, 24] + 64)
             z = z + .4 * timing[:, None] + self.prior(last + self.kind(chosen)[:, None])
         if deck is not None:

@@ -5464,3 +5464,41 @@ provides no strength evidence for changing update order.
 ```sh
 python -B bench/neural/index_replicates.py .neural/cloud-bands-e133/attempt-0b605ceaba884d2a9a508a9516be138d --controller .neural/cloud-credit-e129/after14.log
 ```
+
+### E164 · Read the linked cards and previous action directly during PPO
+
+The action readout needs a source, a target and at most one previous
+action per observation. The original update pads an extra zero row
+onto every board and multiplies a one-hot history mask by the full board.
+Test each replacement separately and together. Gather source and target
+within the observation, mask null pointers after the gather, and keep
+the two gradient paths joined. Gather the previous action and round it
+as the original autocast matrix multiply did. A duplicate history row
+fails the lookup. Inference and belief losses use the original path.
+
+From `game/`, repeat for iteration 1 on a separate GPU.
+
+```sh
+python -B bench/neural/index_bench.py .neural/native-c2/scratch --iteration 0 \
+  --device cuda --exe .neural/progress-e116b --runtime bun --audit-workers 12 \
+  --epochs 2 --repeat 2 --arms padding padding-pointers padding-prior padding-both
+```
+
+The frozen package uses E140 inputs and replaces only the benchmark
+and model modules, adding `pointer_read.py`. A Windows CPU test of the
+frozen learner used the local E136 executable, iteration 0, four games,
+one audit worker, one warm repeat and `--require-exact`. All four games
+passed independent replay. Both passes saw 1,757 observations and
+1,589 voluntary decisions each. The combined treatment covered 244,416
+pointer addresses and 545,696 board slots across the two passes.
+All ten trials matched the metrics, model, optimizer and dense probe
+with zero maximum difference. The state digest began `13308ef74f10`.
+One warm CPU trial cannot resolve the speed effect.
+
+Queued two separate 432-game captures after Decks, still on the same
+dual worker. Use `index_replicates.py` on the Pointers attempt with the
+`after16.log` controller. Check the baseline against Moves, the measured
+read counts against the actual allocation, and the model, optimizer and
+probe hashes independently. GPU gathering of repeated addresses can
+change the gradient reduction order. Require direct evidence before
+using it for training.
