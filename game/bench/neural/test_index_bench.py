@@ -21,6 +21,61 @@ from resident import Resident
 from test_belief_loss import learner, seat
 
 
+class CatalogueSweepTest(unittest.TestCase):
+    def setUp(self):
+        torch.set_num_threads(1)
+        self.addCleanup(torch.set_deterministic_debug_mode, torch.get_deterministic_debug_mode())
+        torch.use_deterministic_algorithms(True)
+        self.arms = ['padding', 'padding-live', 'padding-segment']
+        self.opts = index_bench.arguments(['run', '--arms', *self.arms, '--repeat', '1'])
+        args = SimpleNamespace(length=2, batch=4, entropy=.003, kl_penalty=.2, belief_mode='none',
+                               device='cpu', seed=17, epochs=2, profile=True, bucket=True)
+        self.data = (*learner(), [seat(0), seat(1)], args)
+
+    def test_live_and_segmented_backward_coverage_across_copies(self):
+        records = []
+        net, opt, *_ = self.data
+        original = Resident.readout_layout, Resident.__init__
+        with patch.object(index_bench, 'capture', return_value=self.data), \
+                patch.object(index_bench, 'emit', side_effect=lambda **row: records.append(row)):
+            index_bench.benchmark(self.opts)
+        self.assertTrue(self.opts.require_exact)
+        self.assertEqual(self.opts.epochs, 2)
+        self.assertEqual(original, (Resident.readout_layout, Resident.__init__))
+        self.assertFalse(net.text._forward_hooks)
+        self.assertFalse(opt.state)
+        self.assertEqual(net._index_mode, 'dense')
+        arms = ['dense', *self.arms]
+        self.assertEqual([r['arm'] for r in records[:-1]], arms + arms[::-1])
+        for r in records[:-1]:
+            self.assertTrue(r['exact'])
+            for key in ('parameter_sha256', 'optimizer_sha256', 'probe_sha256', 'metrics'):
+                self.assertEqual(r[key], records[0][key])
+            if r['arm'] in index_bench.CATALOGUE:
+                for k, live, zero in (('board', 80, 30), ('actions', 44, 44)):
+                    stats = r['catalogue_reads'][k]
+                    self.assertEqual(stats['calls'], 6)
+                    self.assertEqual(stats['reduced'], live)
+                    self.assertEqual(stats['zero'], zero)
+                    self.assertEqual(stats['segmented'], zero if r['arm'] == 'padding-segment' else 0)
+        self.assertEqual(set(records[-1]['warm_updates_s']), set(arms))
+
+    def test_bad_configuration_or_changed_probe_fails_closed(self):
+        self.assertFalse(index_bench.CATALOGUE.keys() & set(index_bench.arguments(['run']).arms))
+        for flags in (self.arms[1:], self.arms[:2], [*self.arms, '--epochs', '1']):
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                index_bench.arguments(['run', '--arms', *flags])
+        def drift(*args, **kwargs):
+            report, vectors = pack_bench.trial(*args, **kwargs)
+            if args[0].text._forward_hooks:
+                vectors[2].add_(.2)
+            return report, vectors
+        with patch.object(index_bench, 'capture', return_value=self.data), \
+                patch.object(index_bench, 'trial', side_effect=drift), patch.object(index_bench, 'emit'), \
+                self.assertRaisesRegex(RuntimeError, 'fixed probe'):
+            index_bench.benchmark(self.opts)
+
+
 class PrefillTest(unittest.TestCase):
     def setUp(self):
         torch.set_num_threads(1)

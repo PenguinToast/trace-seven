@@ -23,6 +23,9 @@ across the two board-attention products under a fixed two-pass schedule.
 Use --arms padding padding-no-prefill in an isolated process to measure
 deterministic memory prefill during PPO. Both passes must match dense
 exactly, including parameters, optimizer state, metrics and FP32 probe.
+Use --arms padding padding-live padding-segment to compact only catalogue
+backward, then split live design zero into its own stable segment. Both
+treatments include host planning, transfers and two-pass exactness gates.
 Use --arms pass-six --epochs 2 for a scheduling comparison on the same blocks.
 Use --arms padding pass-six pass-six-padding to require catalogue padding to
 preserve the update and the FP32 probe separately within each schedule.
@@ -62,10 +65,12 @@ INCIDENCE = 'incidence-padding'
 PREFIX = 'prefix-padding'
 POOLED = 'pooled-padding'
 NO_PREFILL = 'padding-no-prefill'
+CATALOGUE = {'padding-live': False, 'padding-segment': True}
 POINTERS = {f'padding-{mode}': mode for mode in ('pointers', 'prior', 'both')}
 ORDER = {PASS_SIX: 'dense', 'pass-six-padding': 'padding'}
 INDEX_BY_ARM = {**SHARED, **BOARD, **PACK, **LINKS, **ORDER, **dict.fromkeys(POINTERS, 'padding'),
-                INCIDENCE: 'padding', PREFIX: 'padding', POOLED: 'padding', NO_PREFILL: 'padding'}
+                INCIDENCE: 'padding', PREFIX: 'padding', POOLED: 'padding', NO_PREFILL: 'padding',
+                **dict.fromkeys(CATALOGUE, 'padding')}
 
 
 def configure_arm(net, arm, *, prefill_sweep=False):
@@ -140,7 +145,11 @@ def prefix_members(net, pieces, board, offsets=None, prefix=0, link_bounds=None)
 @contextmanager
 def routing(net, arm):
     # deepcopy in trial/replay rebinds the method to each independent model.
-    if arm in POINTERS:
+    if arm in CATALOGUE:
+        from catalogue_backward import routed
+        with routed(net, CATALOGUE[arm]) as stats:
+            yield dict(catalogue_reads=stats)
+    elif arm in POINTERS:
         from pointer_read import configure
         reads = dict(pointers=0, prior=0)
 
@@ -300,9 +309,15 @@ def benchmark(opts):
         expected, times = {}, {}
         paired = 'pass-six-padding' in arms
         pointers = bool(POINTERS.keys() & set(arms))
-        check_vectors = INCIDENCE in arms or PREFIX in arms or pointers or POOLED in arms or prefill_sweep
+        catalogue = bool(CATALOGUE.keys() & set(arms))
+        if catalogue and (not opts.require_exact or data[3].epochs != 2 or not data[3].profile
+                          or not torch.are_deterministic_algorithms_enabled()
+                          or torch.is_deterministic_algorithms_warn_only_enabled()):
+            raise ValueError('Require strict deterministic two-pass catalogue comparison with exact checks')
+        check_vectors = INCIDENCE in arms or PREFIX in arms or pointers or POOLED in arms or prefill_sweep or catalogue
         digests = {}
         controls = {}
+        coverage = {}
         for i in range(opts.repeat + 1):
             for arm in (arms if i % 2 == 0 else reversed(arms)):
                 layout = configure_arm(net, arm, prefill_sweep=prefill_sweep)
@@ -310,6 +325,17 @@ def benchmark(opts):
                 with routing(net, arm) as counts:
                     report, vectors = trial(*arm_data(data, arm), 'skip', **layout)
                 report.update(counts)
+                if arm in CATALOGUE:
+                    for name, stats in counts['catalogue_reads'].items():
+                        live, allocated = (sum(m['padding'][name][k] for m in report['metrics'])
+                                           for k in ('live', 'allocated'))
+                        hidden = stats['zero']
+                        key = stats['calls'], live, allocated, hidden
+                        if (not 0 < hidden <= live <= allocated or stats['allocated'] != allocated
+                                or stats['reduced'] != live or stats['live'] != live
+                                or stats['segmented'] != (hidden if CATALOGUE[arm] else 0)
+                                or key != coverage.setdefault(name, key)):
+                            raise RuntimeError('Incomplete catalogue backward coverage')
                 if arm == POOLED:
                     reads = counts['cross_reads']
                     pads = [m['padding'] for m in report['metrics']]
@@ -363,7 +389,7 @@ def benchmark(opts):
         elapsed = {k: median(r['seconds'] for r in v) for k, v in times.items()}
         exact = {k: v == expected['dense'] and digests.get(k) == digests.get('dense') for k, v in expected.items()}
         split = {}
-        if (BOARD.keys() | PACK.keys() | LINKS.keys() | ORDER.keys() | POINTERS.keys() | {POOLED, NO_PREFILL}) & times.keys():
+        if catalogue or (BOARD.keys() | PACK.keys() | LINKS.keys() | ORDER.keys() | POINTERS.keys() | {POOLED, NO_PREFILL}) & times.keys():
             split['warm_prep_s'] = {k: median(r['prep_s'] for r in v) for k, v in times.items()}
             split['warm_updates_s'] = {k: median(sum(r['epochs_s']) for r in v) for k, v in times.items()}
         if paired and elapsed:
@@ -411,6 +437,10 @@ def arguments(argv=None):
         opts.repeat = 2
     if opts.arms is None:
         opts.arms = INDEX_MODES[1:]
+    if CATALOGUE.keys() & set(opts.arms):
+        if opts.arms != ['padding', *CATALOGUE] or opts.epochs not in (None, 2):
+            parser.error('Compare padding, padding-live and padding-segment on the original two-pass schedule')
+        opts.epochs, opts.require_exact = 2, True
     if NO_PREFILL in opts.arms:
         if opts.arms != ['padding', NO_PREFILL] or opts.epochs not in (None, 2):
             parser.error('Compare padding and padding-no-prefill on the original two-pass schedule only')

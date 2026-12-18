@@ -24,6 +24,8 @@ import snapshot_delta as archive
 # Canonical [jobs, lanes, files] pin and dual launch signature. The latter
 # binds the job command, input tar digest, worker packer, GPU map and sampler.
 STUDIES = {
+    'cloud-catalogue-e200': ('bf79bf0109e838c70d4c515332dd3bb53d230e77730a5df5b485e4d53e00eada',
+                             '03c09f7316f026ab34889ae080616cb476c3066311a8e56ad6a21311f11dd976'),
     'cloud-prefill-e186': ('2bde269cb3f2b2da3a742fee23248b62d08fe54c42a29034ac3279716d0e397b',
                            '6c2d580a70285a2ae275117d961a7dc031d38cc32f62e4c7a0cf04ab9ea7ce99'),
     'cloud-pooled-e177': ('ee0a8b3371e2cdb0a36498baf27ca6bd0ac66fdbeb36c1f73a20e5bab3bffa0d',
@@ -50,9 +52,11 @@ MOVES = [
 VECTOR = ('parameter', 'optimizer', 'probe')
 POINTERS = ('padding-pointers', 'padding-prior', 'padding-both')
 NO_PREFILL = 'padding-no-prefill'
-PREFILL_FIELDS = {'arm', 'cold', 'ppo_prefill', 'seconds', 'prep_s', 'epochs_s', 'metrics',
-                  'rows_s', 'choices_s', 'peak_mib', 'exact', 'max_abs_delta', 'state_sha256',
-                  *(k + '_sha256' for k in VECTOR)}
+CATALOGUE = ('padding-live', 'padding-segment')
+TRIAL_FIELDS = {'arm', 'cold', 'seconds', 'prep_s', 'epochs_s', 'metrics',
+                'rows_s', 'choices_s', 'peak_mib', 'exact', 'max_abs_delta', 'state_sha256',
+                *(k + '_sha256' for k in VECTOR)}
+PREFILL_FIELDS = TRIAL_FIELDS | {'ppo_prefill'}
 SOURCE = '.neural/native-c2/scratch'
 
 
@@ -166,6 +170,39 @@ def trial(record, source, check_vectors):
     return key
 
 
+def catalogue_trial(record, coverage, batch):
+    """Both backward variants see the same logical rows, including real design zero."""
+    arm = record['arm']
+    fields = TRIAL_FIELDS | ({'catalogue_reads'} if arm in CATALOGUE else set())
+    require(record.keys() == fields and type(record['peak_mib']) is int, 'Unexpected catalogue trial fields')
+    if arm not in CATALOGUE:
+        return
+    reads = record['catalogue_reads']
+    require(isinstance(reads, dict) and set(reads) == {'board', 'actions'}, 'Missing catalogue reads')
+    pads = [m['padding'] for m in record['metrics']]
+    require(len(pads) == 2 and pads[0]['steps']['allocated'] == pads[1]['steps']['allocated']
+            and all(pads[0][k]['live'] == pads[1][k]['live'] for k in reads),
+            'Changed two-pass catalogue population')
+    calls = sum(math.ceil(p['steps']['allocated'] / batch) for p in pads)
+    for channel, counts in reads.items():
+        live, allocated = (sum(p[channel][k] for p in pads) for k in ('live', 'allocated'))
+        require(isinstance(counts, dict) and counts.keys() == {
+            'allocated', 'live', 'zero', 'segmented', 'calls', 'reduced', 'selector_bytes'
+        } and all(type(n) is int for n in counts.values()), 'Malformed catalogue counts')
+        zero = counts['zero']
+        # One int32 selector per retained row. A nonempty segment adds one
+        # int32 length per minibatch, even if it includes every live row.
+        lengths, extra = divmod(counts['selector_bytes'] - 4 * live, 4)
+        split = arm == 'padding-segment'
+        require(0 < zero <= live <= allocated and zero % 2 == 0 and counts['reduced'] == counts['live'] == live
+                and counts['calls'] == calls and counts['allocated'] == allocated
+                and counts['segmented'] == (zero if split else 0)
+                and not extra and (2 <= lengths <= min(calls, zero) if split else lengths == 0)
+                and zero == coverage.setdefault(channel, zero)
+                and lengths == coverage.setdefault((arm, channel), lengths),
+                'Wrong catalogue coverage or transfer size')
+
+
 def benchmark(rows, slot, checkpoint, arms):
     require(len(rows) == 6 + 3 * len(arms), 'Incomplete benchmark or extra trials')
     source = capture(rows[:5], slot, checkpoint)
@@ -179,7 +216,11 @@ def benchmark(rows, slot, checkpoint, arms):
     prefill = NO_PREFILL in arms
     if prefill:
         require(arms == ['dense', 'padding', NO_PREFILL], 'Expected both stock prefill controls')
-    check_vectors = incidence or pointers or pooled or prefill
+    catalogue = bool(set(CATALOGUE).intersection(arms))
+    if catalogue:
+        require(arms == ['dense', 'padding', *CATALOGUE], 'Expected both controls and both catalogue arms')
+    coverage = {}
+    check_vectors = incidence or pointers or pooled or prefill or catalogue
     bands = 'pass-six-padding' in arms
     by_arm = {arm: [] for arm in arms}
     expected = {}
@@ -189,6 +230,8 @@ def benchmark(rows, slot, checkpoint, arms):
         if prefill:
             require(r.keys() == PREFILL_FIELDS and r['ppo_prefill'] is (arm != NO_PREFILL)
                     and type(r['peak_mib']) is int, 'Invalid prefill trial or settings')
+        if catalogue:
+            catalogue_trial(r, coverage, source['batch'])
         key = trial(r, source, check_vectors)
         if pooled:
             if arm == 'pooled-padding':
@@ -215,8 +258,8 @@ def benchmark(rows, slot, checkpoint, arms):
         require(key == expected.setdefault(arm, key), 'Non-repeatable trained result')
         require(r['exact'] is (key == expected['dense']), 'Inconsistent exactness claim')
         delta = r['max_abs_delta']
-        if prefill:
-            require(r['exact'] and not any(delta.values()), 'PPO prefill comparison drifted from stock')
+        if prefill or catalogue:
+            require(r['exact'] and not any(delta.values()), 'PPO comparison drifted from stock')
         if key[0] == expected['dense'][0]:
             require(delta['parameter'] == delta['optimizer'] == 0, 'Conflicting trained state and drift')
         if check_vectors:
@@ -243,7 +286,7 @@ def benchmark(rows, slot, checkpoint, arms):
     if bands:
         summary['padding_speedup'] = {a: times[a] / times[b] for a, b in (
             ('dense', 'padding'), ('pass-six', 'pass-six-padding'))}
-    require(rows[-1] == summary and (not prefill or all(v is True for v in rows[-1]['exact'].values())),
+    require(rows[-1] == summary and (not (prefill or catalogue) or all(v is True for v in rows[-1]['exact'].values())),
             'Wrong warm summary')
     results = {}
     for arm, trials in by_arm.items():
@@ -269,10 +312,13 @@ def benchmark(rows, slot, checkpoint, arms):
         if pointers:
             result.update(pointer_reads=trials[0].get('pointer_reads'), exact=summary['exact'][arm],
                           vector_hashes=dict(zip(VECTOR, expected[arm][2:], strict=True)))
-        if prefill:
-            result.update(ppo_prefill=trials[0]['ppo_prefill'], exact=summary['exact'][arm],
-                          peak_mib=max(t['peak_mib'] for t in trials),
+        if prefill or catalogue:
+            result.update(exact=summary['exact'][arm], peak_mib=max(t['peak_mib'] for t in trials),
                           vector_hashes=dict(zip(VECTOR, expected[arm][2:], strict=True)))
+            if prefill:
+                result['ppo_prefill'] = trials[0]['ppo_prefill']
+            if arm in CATALOGUE:
+                result['catalogue_reads'] = trials[0]['catalogue_reads']
         if arm in ('links', 'links-padding', 'incidence-padding'):
             layout = link_counts(trials)
             result.update(layout)
@@ -304,22 +350,32 @@ def link_counts(trials):
 def report(attempt, controller):
     jobs, files, launch = plan(attempt.parent)
     names = [job['name'] for job in jobs]
+    catalogue = attempt.parent.name == 'cloud-catalogue-e200'
+    if catalogue:
+        require(names == ['catalogue-a-0', 'catalogue-a-1'], 'Unexpected catalogue jobs')
     hashes = receipts(controller, attempt, launch, names)
     devices = []
     for slot, job in enumerate(jobs):
         name, args = job['name'], job['args']
         checkpoint = files[SOURCE + ('/0000.pt' if slot else '.pt')]
         arms = ['dense', *args[args.index('--arms')+1:]]
-        if NO_PREFILL in arms:
+        if catalogue:
+            require(arms == ['dense', 'padding', *CATALOGUE] and args[1] == SOURCE
+                    and all(flag in args and args[args.index(flag)+1] == value for flag, value in
+                            (('--iteration', str(slot)), ('--device', 'cuda'), ('--epochs', '2'), ('--repeat', '2'))),
+                    'Expected two-pass repeated catalogue timing on the matching capture')
+        if NO_PREFILL in arms or catalogue:
             require('--require-exact' in args and job['outputs'] == []
                     and not any(a.split('=')[0] in ('--profile-batches', '--nvtx-update') for a in args),
-                    'Expected exact, unprofiled prefill timing only')
+                    'Expected exact, unprofiled timing only')
         result = benchmark(records(attempt, name, hashes[name]), slot, checkpoint, arms)
-        if NO_PREFILL in arms:
+        if NO_PREFILL in arms or catalogue:
             bench = Path(args[0])
-            result['implementation'] = {f: files[bench.with_name(f).as_posix()] for f in
-                                        ('index_bench.py', 'pack_bench.py', 'model.py', 'learning.py')}
-            require(all(map(sha256, result['implementation'].values())), 'Missing prefill sources')
+            sources = ('index_bench.py', 'pack_bench.py', 'model.py', 'learning.py')
+            if catalogue:
+                sources += ('catalogue_backward.py', 'resident.py')
+            result['implementation'] = {f: files.get(bench.with_name(f).as_posix()) for f in sources}
+            require(all(map(sha256, result['implementation'].values())), 'Missing benchmark sources')
         if 'pooled-padding' in arms:
             bench = Path(args[0])
             result['implementation'] = {f: files[bench.with_name(f).as_posix()] for f in
@@ -351,6 +407,12 @@ def display(result):
                 detail += f", exact {r['exact']}, reads {r['pointer_reads']}"
             if 'ppo_prefill' in r:
                 detail += f", PPO prefill {r['ppo_prefill']}, exact {r['exact']}, peak {r['peak_mib']} MiB"
+            if 'catalogue_reads' in r:
+                reads = r['catalogue_reads'].values()
+                live, allocated, zero, size = (sum(c[k] for c in reads) for k in
+                                               ('live', 'allocated', 'zero', 'selector_bytes'))
+                detail += (f", {live:,}/{allocated:,} live ({zero:,} zero), {size:,} selector bytes, "
+                           f"exact {r['exact']}, peak {r['peak_mib']} MiB")
             print(f"  {arm:20} {r['seconds']:7.3f}s ({r['prep_s']:.3f} prep + {r['updates_s']:.3f} updates) "
                   f"{r['time_saved_pct']:+6.2f}% time saved, {r['throughput_gain_pct']:+6.2f}% throughput, "
                   f"warm ratios {r['paired_speedups'][0]:.3f}/{r['paired_speedups'][1]:.3f}, "

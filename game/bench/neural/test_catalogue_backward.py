@@ -1,4 +1,5 @@
 """The reduction can skip padding only if no derivative reaches those rows."""
+from collections import Counter
 from copy import deepcopy
 from pathlib import Path
 import sys
@@ -7,7 +8,7 @@ import unittest
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from catalogue_backward import _Live, _raw_step, _screen, counts, proof_step
+from catalogue_backward import _Live, _Plan, _Selected, _raw_step, _screen, counts, proof_step
 from learning import Sequence, update
 from model import Policy
 from resident import Resident
@@ -86,6 +87,41 @@ class CatalogueTest(unittest.TestCase):
             self.assertEqual(row['longest_live'], 4)
         self.assertEqual(stats['board']['longest_padded'], 6)
         self.assertEqual(stats['actions']['longest_padded'], 8)
+
+    def test_hardware_plan_stable_zero_partition_and_empty_segments(self):
+        staged, blocks = fixture()
+        cache = Resident(staged.sequences, SPEC, 3, 'cpu', beliefs=False)
+        plan = _Plan(cache, 4)
+        ids = [cache.index[id(seq), start] for seq, start in blocks]
+        (_, board, actions), _, targets, *_ = cache.gather(blocks, 3, False)
+        for value in (None, True, False):
+            stats = (Counter(), Counter())
+            if value is not None:
+                for mask in plan.zero:
+                    mask.fill(value)
+            layouts = plan.selectors(ids, (6, 15), cache.device, True, stats)
+            for table, (shape, pick, named, length, report) in zip((board, actions), layouts, strict=True):
+                live = (table[:, :, 1] != 0) & (targets[:, 1:2] != 0)
+                key = table[:, :, 0].long() if value is None else torch.full(shape, int(not value))
+                a = (live & (key != 0)).flatten().nonzero().flatten()
+                b = (live & (key == 0)).flatten().nonzero().flatten()
+                self.assertEqual(named, len(a))
+                self.assertEqual(0 if length is None else int(length[0]), len(b))
+                self.assertTrue(torch.equal(pick, torch.cat((a, b))))
+                weights = torch.ones(4, 8, requires_grad=True)
+                grad = live[:, :, None].expand(-1, -1, 8).float()
+                expected, = torch.autograd.grad(weights[key], weights, grad)
+                y = _Selected.apply(weights, key, pick, named, length, report)
+                y.backward(grad)
+                self.assertTrue(torch.equal(weights.grad, expected))
+
+    def test_refuse_live_zero_kind_or_address_into_padding(self):
+        for slot, invalid in ((53, 0), (72, 5), (181, 0), (182, 5)):
+            staged, _ = fixture()
+            staged.sequences[0].rows[0][slot] = invalid
+            cache = Resident(staged.sequences, SPEC, 3, 'cpu', beliefs=False)
+            with self.assertRaisesRegex(ValueError, 'Invalid live'):
+                _Plan(cache, 4)
 
 
 if __name__ == '__main__':

@@ -6,10 +6,11 @@ Use a verified round-zero compact 6-pass transcript, seed 17, 16 steps
 and 1,024 rows per learner batch. Count reads in their actual order,
 including repeated short tails. Counts are not kernel time estimates.
 The separate proof_step runs only on small disposable CPU learners.
+index_bench uses the same reduction with a host-validated index plan.
 """
 import argparse
 from collections import Counter
-from contextlib import ExitStack
+from contextlib import contextmanager, ExitStack
 from copy import deepcopy
 import json
 import os
@@ -26,6 +27,36 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from learning import Sequence, batches, update
+from resident import Resident
+
+
+def _accumulate(size, ids, live, lengths=None):
+    """Named rows first, followed by an optional single zero-ID segment."""
+    dest = live.new_zeros(size)
+    if ids.numel():
+        dest.index_put_((ids,), live[:len(ids)], accumulate=True)
+    if lengths is not None:
+        # The host constructed one segment of exactly this extent. Avoid
+        # re-reading its length on the CPU to validate a device tensor.
+        dest[0] = torch.segment_reduce(live[len(ids):], 'sum', lengths=lengths, unsafe=True)[0]
+    return dest
+
+
+def _mark(count, dispatch):
+    class Catalogue(torch.Tensor):
+        # Only the computed print table carries this local subtype. Return
+        # ordinary tensors to the unchanged backbone and loss.
+        def __getitem__(self, key):
+            if isinstance(key, slice):
+                return super().__getitem__(key)
+            if len(self) != count + 128 or not isinstance(key, torch.Tensor) or key.ndim != 2:
+                raise ValueError('Unexpected padded catalogue layout')
+            return dispatch(self.as_subclass(torch.Tensor), key)
+
+    def mark(module, inputs, output):
+        if module.training and torch.is_grad_enabled():
+            return output.as_subclass(Catalogue)
+    return mark
 
 
 class _Live(torch.autograd.Function):
@@ -49,19 +80,16 @@ class _Live(torch.autograd.Function):
         live = grad.flatten(0, 1).index_select(0, pick)
         ctx.report.update(live_zero=int((ids == 0).sum()),
                           nonzero_grad_at_zero=int(live[ids == 0].any(1).sum()))
-        dest = grad.new_zeros(ctx.size)
+        lengths = None
         if ctx.segment:
             # Preserve encounter order within each key. The zero-key sum
             # may still use a different reduction tree on another backend.
-            named = ids != 0
-            dest.index_put_((ids[named],), live[named], accumulate=True)
-            hidden = live[~named]
-            if len(hidden):
-                lengths = ids.new_tensor([len(hidden)])
-                dest[0] = torch.segment_reduce(hidden, 'sum', lengths=lengths)[0]
-        else:
-            dest.index_put_((ids,), live, accumulate=True)
-        return dest, None, None, None, None
+            if (ids == 0).any():
+                named = ids != 0
+                live = torch.cat((live[named], live[~named]))
+                ids = ids[named]
+                lengths = ids.new_tensor([len(live) - len(ids)])
+        return _accumulate(ctx.size, ids, live, lengths), None, None, None, None
 
 
 def proof_step(net, optimizer, cache, blocks, mode='compact'):
@@ -78,41 +106,140 @@ def proof_step(net, optimizer, cache, blocks, mode='compact'):
     reads = []
     count = net.design.num_embeddings
 
-    class Catalogue(torch.Tensor):
-        # Only the computed card table carries this local subtype. Return
-        # ordinary Tensors to the rest of the model and its unchanged loss.
-        def __getitem__(self, key):
-            if isinstance(key, slice):
-                return super().__getitem__(key)
-            if len(self) != count + 128 or len(reads) >= 2:
-                raise ValueError('Unexpected catalogue layout')
-            size = sizes[len(reads)]
-            physical = torch.arange(key.size(1)) < size[:, None]
-            if not torch.equal(physical, key < count):
-                raise ValueError('Catalogue padding disagrees with physical counts')
-            keep = physical & valid[:, None]
-            reads.append(dict(allocated=key.numel(), physical=int(physical.sum()), live=int(keep.sum())))
-            table = self.as_subclass(torch.Tensor)
-            if mode == 'split':
-                # No custom backward here. Disperse zero IDs among the same
-                # detached dummy rows, then recover the real zero embedding
-                # through a single broadcast. Its backward sums per feature.
-                zero = key == 0
-                dummy = torch.arange(len(key))[:, None] % 128 + count
-                lookup = table[torch.where(zero, dummy, key)]
-                reads[-1]['live_zero'] = int((zero & keep).sum())
-                return torch.where(zero[..., None], table[0].expand_as(lookup), lookup)
-            return _Live.apply(table, key, keep, reads[-1], mode == 'segment')
+    def lookup(table, key):
+        physical = torch.arange(key.size(1)) < sizes[len(reads)][:, None]
+        if not torch.equal(physical, key < count):
+            raise ValueError('Catalogue padding disagrees with physical counts')
+        keep = physical & valid[:, None]
+        reads.append(dict(allocated=key.numel(), physical=int(physical.sum()), live=int(keep.sum())))
+        if mode == 'split':
+            # Disperse zero IDs among detached dummy rows, then recover
+            # the genuine embedding through a single broadcast.
+            zero = key == 0
+            dummy = torch.arange(len(key))[:, None] % 128 + count
+            other = table[torch.where(zero, dummy, key)]
+            reads[-1]['live_zero'] = int((zero & keep).sum())
+            return torch.where(zero[..., None], table[0].expand_as(other), other)
+        return _Live.apply(table, key, keep, reads[-1], mode == 'segment')
 
-    def mark(module, inputs, output):
-        return output.as_subclass(Catalogue)
-
-    with patch.object(net, '_index_mode', 'padding'), net.text.register_forward_hook(mark):
+    with patch.object(net, '_index_mode', 'padding'), net.text.register_forward_hook(_mark(count, lookup)):
         result = update(net, optimizer, blocks, cache.length, True, False, bonus=.003, kl_penalty=.2,
                         beliefs=False, resident=cache)
     if len(reads) != 2 or any('live_zero' not in row for row in reads):
         raise ValueError('Expected exactly one board and one move catalogue lookup')
     return result, reads
+
+
+class _Plan:
+    """Immutable CPU metadata in Resident block order. Tails have count zero."""
+    def __init__(self, cache, count):
+        if (cache.labels is not None or cache.share_board or cache.bound_links
+                or cache._counts is not None or getattr(cache, 'shared_registration', 0)):
+            raise ValueError('Catalogue backward requires ordinary dense Resident without beliefs')
+        self.sizes = np.zeros((len(cache.shapes), cache.length, 2), np.int32)
+        zero = [[], []]
+        for seq in cache.sequences:
+            first = cache.index[id(seq), 0] * cache.length
+            counts = self.sizes.reshape(-1, 2)[first:first+len(seq.rows)]
+            counts[:] = [r[:2] for r in seq.rows]
+            tables = [[], []]
+            for row in seq.rows:
+                n = int(row[0])
+                end = 52 + 32*n
+                tables[0].append(row[52:end])
+                tables[1].append(row[end:-n])
+            for i, (width, link) in enumerate(((32, 20), (36, 2))):
+                data = np.concatenate(tables[i]).reshape(-1, width)
+                last = np.repeat(counts[:, 0], counts[:, i])
+                if ((data[:, 1] <= 0).any() or (data[:, 0] < 0).any() or (data[:, 0] >= count).any()
+                        or (data[:, link:link+2] < 0).any()
+                        or (np.maximum(data[:, link], data[:, link+1]) > last).any()):
+                    raise ValueError('Invalid live design, kind or pointer')
+                zero[i].append(data[:, 0] == 0)
+        self.zero = [np.concatenate(parts) for parts in zero]
+        self.first = self.sizes.reshape(-1, 2).cumsum(axis=0).reshape(self.sizes.shape) - self.sizes
+
+    def selectors(self, ids, widths, device, segment, stats):
+        """One upload, no device scalar reads. Partition in original encounter order."""
+        counts, first = self.sizes[ids], self.first[ids]
+        parts, layout = [], []
+        for i, width in enumerate(widths):
+            size = counts[:, :, i].reshape(-1, 1)
+            cols = np.arange(width, dtype=np.int32)
+            if size.max() != width or len(size)*width >= 2**31:
+                raise ValueError('Wrong catalogue width or selector overflow')
+            live = cols < size
+            pick = np.flatnonzero(live).astype(np.int32)
+            zero = self.zero[i][(first[:, :, i].reshape(-1, 1) + cols)[live]]
+            nzero = int(zero.sum())
+            split = nzero if segment else 0
+            if split:
+                pick = np.concatenate((pick[~zero], pick[zero]))
+            parts.append(pick)
+            if split:
+                parts.append(np.array([split], dtype=np.int32))
+            layout.append((live.shape, len(pick), split))
+            stats[i].update(allocated=live.size, live=len(pick), zero=nzero, segmented=split,
+                            selector_bytes=4*(len(pick) + int(bool(split))))
+        storage = torch.from_numpy(np.concatenate(parts)).to(device, non_blocking=True)
+        offset = 0
+        for i, (shape, size, split) in enumerate(layout):
+            end = offset + size
+            length = storage[end:end+1] if split else None
+            yield shape, storage[offset:end], size - split, length, stats[i]
+            offset = end + int(bool(split))
+
+
+class _Selected(torch.autograd.Function):
+    @staticmethod
+    def forward(ctx, table, index, pick, named, lengths, stats):
+        ctx.save_for_backward(index, pick, lengths)
+        ctx.size, ctx.named, ctx.stats = table.shape, named, stats
+        return table[index]
+
+    @staticmethod
+    def backward(ctx, grad):
+        index, pick, lengths = ctx.saved_tensors
+        ids = index.flatten().index_select(0, pick[:ctx.named])
+        values = grad.flatten(0, 1).index_select(0, pick)
+        reduced = _accumulate(ctx.size, ids, values, lengths)
+        ctx.stats.update(calls=1, reduced=len(values))
+        return reduced, None, None, None, None, None
+
+
+@contextmanager
+def routed(net, segment):
+    """Isolated index_bench only. The cloned policy owns all weights and gradients."""
+    if (not net.linked or net._pack_moves or net._index_mode != 'padding'
+            or net.spec['dimensions']['board'] != 32 or net.spec['dimensions']['actions'] != 36
+            or net.relation is not None or net.action_attention is not None):
+        raise ValueError('Expected ordinary v2 catalogue padding')
+    init, readout = Resident.__init__, Resident.readout_layout
+    pending = []
+    count = net.design.num_embeddings
+    stats = [Counter(), Counter()]
+
+    def setup(cache, *args, **kwargs):
+        init(cache, *args, **kwargs)
+        cache.catalogue = _Plan(cache, count)
+
+    def prepare(cache, blocks, width):
+        if pending or readout(cache, blocks, width) is not None:
+            raise ValueError('Incomplete catalogue reads or packed moves')
+        ids = [cache.index[id(s), i] for s, i in blocks]
+        widths = max(cache.shapes[i][0] for i in ids), width
+        pending.extend(cache.catalogue.selectors(ids, widths, cache.device, segment, stats))
+
+    def lookup(table, key):
+        if not pending or pending[0][0] != key.shape:
+            raise ValueError('Catalogue lookup disagrees with scheduled PPO rows')
+        return _Selected.apply(table, key, *pending.pop(0)[1:])
+
+    with patch.object(Resident, '__init__', setup), patch.object(Resident, 'readout_layout', prepare), \
+            net.text.register_forward_hook(_mark(count, lookup)):
+        yield dict(board=stats[0], actions=stats[1])
+    if pending or any(s['reduced'] != s['live'] or not s['calls'] for s in stats):
+        raise RuntimeError('Incomplete catalogue backward')
 
 
 def _raw_step(net, call):

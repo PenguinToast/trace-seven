@@ -13,6 +13,7 @@ import index_replicates as reader
 
 ARMS = ['dense', 'padding', 'links', 'links-padding']
 PREFILL = ['dense', 'padding', 'padding-no-prefill']
+CATALOGUE = ['dense', 'padding', 'padding-live', 'padding-segment']
 CHECKPOINT = 'a' * 64
 
 
@@ -61,7 +62,83 @@ def prefill_log():
     return rows
 
 
+def catalogue_log(slot=1):
+    rows = log(CATALOGUE)
+    rows[4]['iteration'] = slot
+    for r in rows[5:-1]:
+        r.update(parameter_sha256='1' * 64, optimizer_sha256='2' * 64, probe_sha256='3' * 64)
+        if r['arm'] in CATALOGUE[2:]:
+            split = r['arm'] == 'padding-segment'
+            r['catalogue_reads'] = {
+                key: dict(allocated=24000, live=20000, reduced=20000, zero=n, calls=24,
+                          segmented=n if split else 0, selector_bytes=80000 + (4 * lengths if split else 0))
+                for key, n, lengths in [('board', 4000, 24), ('actions', 600, 22)]}
+    return rows
+
+
 class IndexTests(unittest.TestCase):
+    def test_catalogue_binds_captures_sources_and_two_warm_orders(self):
+        bench = '.neural/catalogue-a-source/bench/neural/'
+        files = {bench + f: '3' * 64 for f in ('index_bench.py', 'catalogue_backward.py', 'resident.py',
+                                               'pack_bench.py', 'model.py', 'learning.py')}
+        files.update({reader.SOURCE + s: CHECKPOINT for s in ('.pt', '/0000.pt', '/0000.json', '/0001.json')})
+        jobs = [dict(name=f'catalogue-a-{i}', outputs=[], args=[bench + 'index_bench.py', reader.SOURCE,
+                     '--iteration', str(i), '--device', 'cuda', '--repeat', '2', '--epochs', '2',
+                     '--require-exact', '--arms', *CATALOGUE[1:]]) for i in (0, 1)]
+        attempt = Path('cloud-catalogue-e200/attempt')
+        with patch.object(reader, 'plan', return_value=(jobs, files, 'test')), \
+             patch.object(reader, 'receipts', return_value={j['name']: '5' * 64 for j in jobs}), \
+             patch.object(reader, 'records', side_effect=lambda _, name, sha: catalogue_log(int(name[-1]))):
+            devices = reader.report(attempt, None)['devices']
+            self.assertEqual([d['source']['iteration'] for d in devices], [0, 1])
+            arms = devices[0]['arms']
+            self.assertEqual(devices[0]['reference'], 'padding')
+            self.assertEqual(arms['padding-segment']['paired_speedups'], [2., 16/14])
+            self.assertEqual(arms['padding-segment']['catalogue_reads']['actions']['segmented'], 600)
+            self.assertEqual(arms['padding-live']['catalogue_reads']['board']['segmented'], 0)
+            self.assertNotIn('catalogue_reads', arms['padding'])
+            self.assertEqual(arms['dense']['vector_hashes'], arms['padding-live']['vector_hashes'])
+            for key, value in [('--iteration', '1'), ('--repeat', '1'), ('--epochs', '3')]:
+                i = jobs[0]['args'].index(key) + 1
+                original, jobs[0]['args'][i] = jobs[0]['args'][i], value
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    reader.report(attempt, None)
+                jobs[0]['args'][i] = original
+            del files[bench + 'catalogue_backward.py']
+            with self.assertRaisesRegex(ValueError, 'sources'):
+                reader.report(attempt, None)
+
+    def test_catalogue_refuses_wrong_live_zero_segment_or_upload_counts(self):
+        for i, field, n in [(7, 'zero', 0), (7, 'calls', 23), (7, 'segmented', 1),
+                            (8, 'live', 19999), (8, 'allocated', 24001), (8, 'segmented', 599),
+                            (8, 'selector_bytes', 80001), (8, 'selector_bytes', 80100),
+                            (9, 'selector_bytes', 80084), (10, 'zero', 599), (15, 'reduced', 19999),
+                            (16, 'selector_bytes', 80088.)]:
+            rows = catalogue_log()
+            rows[i]['catalogue_reads']['actions'][field] = n
+            with self.subTest(i=i, field=field), self.assertRaisesRegex(ValueError, 'catalogue'):
+                reader.benchmark(rows, 1, CHECKPOINT, CATALOGUE)
+        rows = catalogue_log()
+        rows[5]['catalogue_reads'] = rows[7]['catalogue_reads']
+        with self.assertRaisesRegex(ValueError, 'fields'):
+            reader.benchmark(rows, 1, CHECKPOINT, CATALOGUE)
+
+    def test_catalogue_never_accepts_partial_order_or_consistent_numeric_drift(self):
+        for arms in (CATALOGUE[:-1], CATALOGUE[:2] + CATALOGUE[2:][::-1]):
+            with self.assertRaisesRegex(ValueError, 'both catalogue'):
+                reader.benchmark(log(arms), 1, CHECKPOINT, arms)
+        for arm in CATALOGUE[2:]:
+            for key in reader.VECTOR:
+                rows = catalogue_log()
+                for r in rows[5:-1]:
+                    if r['arm'] == arm:
+                        r[key + '_sha256'] = '9' * 64
+                        r['exact'] = False
+                        r['max_abs_delta'][key] = 1e-9
+                rows[-1]['exact'][arm] = False
+                with self.subTest(arm=arm, key=key), self.assertRaisesRegex(ValueError, 'drifted'):
+                    reader.benchmark(rows, 1, CHECKPOINT, CATALOGUE)
+
     def test_prefill_keeps_both_controls_and_requires_plain_exact_job(self):
         bench = '.neural/test/bench/neural/'
         files = {bench + f: '3' * 64 for f in ('index_bench.py', 'pack_bench.py', 'model.py', 'learning.py')}

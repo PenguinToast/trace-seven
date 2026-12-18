@@ -7029,3 +7029,65 @@ Measure combined elapsed time including the delay, two-pass PPO,
 verification, recovery and saves. Retain synchronized starts as
 the control. No GPU speedup or learning result follows from shifting
 these timestamps. Neither the running queue nor its policy changed.
+
+### E199 · Time collection by actual dispatch size
+
+Start both forks from the teacher-free 245,760 parent, on E160's
+four ordered compact 6 workloads of 432 games each. Fix seed 53,
+384 slots, 12 independent audit workers, streamed verification,
+recovery, overlapping credit, padding and two PPO epochs. Swap
+stock-first and actor-first between devices. The treatment skips
+PyTorch's deterministic fill of uninitialized allocations only
+inside primary collection, including graph capture. Keep strict
+deterministic algorithm selection. Restore the setting even on
+error, before repairs or optimization. Run in disposable processes.
+
+Use deltas of the original arena clocks. Separate the first frame of
+each round and all captures. Group the rest by actual row count with
+inclusive upper bounds 1, 8, 32, 63, 128, 256, 384, then overflow.
+The final result-only read has no inference batch. Charge it in
+elapsed time. Cross-check counters, transfers, order-sensitive
+shape hashes, audited trajectories, recovery and checkpoints.
+Judge the full process and report collection separately. Reject
+a graph allocation failure or any changed execution evidence.
+
+CPU preflight on the first 72 deals matched all 56,014 steps,
+28,577 policy rows, 25,256 voluntary decisions and the resulting
+checkpoint without repair. Of 964 calls, 779 held fewer than 64
+rows. Stock took 161.42 s and the treatment took 177.20 s, including
+26.53 and 35.83 s in primary collection. Other CPU work overlapped.
+Two more four-game checks used reverse order across two updates
+and the newer compact 9 profile in forward order. Both matched
+each checkpoint without repair, across 2,447 and 1,797 steps
+respectively. Re-reading E150 and E160 with telemetry reproduced
+their complete prior reports. CUDA timing and exactness remain open.
+
+### E200 · Reduce gradients for live catalogue entries
+
+Compare dense, padding, padding-live and padding-segment from the
+same two archived Scratch captures used for E186, one per device.
+The final two variants preserve the forward pass and route only
+physical rows of valid sequence steps through the gradient sum.
+Keep genuine design ID zero, including server and action rows.
+The segment variant sums these IDs separately. Include building
+the selection indices, transferring them and both PPO epochs.
+Run all arms cold, then in reverse and forward warm order. The
+worker must reject drift in metrics, parameters, optimizer state
+or probe. In particular, CUDA summation order is unverified.
+
+In a four-game CPU check, both epochs together reduced board
+entries from 545,696 to 303,478 and action entries from 122,208
+to 17,598 while retaining 44,448 and 7,246 valid zero IDs.
+All 1,757 policy decisions, including 1,589 voluntary choices,
+passed the referee. The frozen package also ran two games per
+capture. All 24 trials matched exactly. The table shows mean
+warm time in seconds including preparation.
+
+| Capture | Policy rows | Voluntary | Dense | Padding | Live | Segment |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 844 | 765 | 4.492 | 4.155 | 4.427 | 4.199 |
+| 1 | 923 | 835 | 5.664 | 5.865 | 5.895 | 5.955 |
+
+Neither variant saved time against padding on these two small CPU
+captures. Keep the existing trainer unchanged. A GPU win would
+still need a complete audited run to establish games per hour.

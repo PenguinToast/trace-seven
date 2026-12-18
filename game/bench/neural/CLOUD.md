@@ -722,3 +722,43 @@ lane. Exclude arms with `timing_segments > 1` from uninterrupted timing
 comparisons. Losing the host can still lose rounds since the last verified
 upload. A recovery test on CPU retained five of eight rounds and produced
 the same eight checkpoint hashes and verified trajectories as the original.
+
+### Compare collection and catalogue costs on the retained pair
+
+E199 and E200 are independent disposable Scratch measurements. Each
+uses two jobs on the same supervised dual worker after E186. Before
+handing off, verify the prior controller's completion, pinned plans,
+both terminal archives, original idle lease, watcher and current
+project reservation. Keep the existing deadline and daily guard.
+A failed timing comparison must never publish training weights.
+
+For E199 use the E160 parent, ordered workload, build and simulator
+with the new benchmark modules. Launch both orders on separate
+devices, changing the output path for the second job.
+
+```sh
+python -B bench/neural/submission_bench.py workload.json .neural/actor-a-scratch --lane scratch --checkpoint .neural/long-f/scratch-245760.pt --transfer --exe EXE --runtime bun --device cuda --threads 6 --workers 12 --parallel 384 --catalogue-padding --actor-order stock-first --seed 53
+```
+
+Use `--actor-order actor-first` for slot 1. For E200 start from the
+E186 source package with the new catalogue and index benchmark
+modules, using iterations 0 and 1 on their respective slots.
+
+```sh
+python -B bench/neural/index_bench.py .neural/native-c2/scratch --exe EXE --iteration 0 --device cuda --runtime bun --repeat 2 --epochs 2 --audit-workers 12 --require-exact --arms padding padding-live padding-segment
+```
+
+Once the corresponding jobs finish, read their archived outputs on
+the operator. Supply each real attempt directory and the controller
+log which launched both sets of jobs.
+
+```sh
+python -B bench/neural/dual_pair_report.py ACTOR_ATTEMPT --controller CONTROLLER --load --json
+python -B bench/neural/index_replicates.py CATALOGUE_ATTEMPT --controller CONTROLLER --json
+```
+
+The first report compares identical trajectories across four runs.
+Read `devices[].arms[].actor.bands` for warm costs by batch size.
+The second compares changes within each capture. Its timings exclude
+collection and verification. See [E199 and E200](study.md#e199--time-collection-by-actual-dispatch-size)
+for the CPU preflight and interpretation.
