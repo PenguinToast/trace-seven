@@ -14,6 +14,7 @@ import { CardGallery, collectedArt, EquipPrints, printChallenge, variant } from 
 import { Glyph } from './icons.tsx'
 import { useLanguage } from './i18n/language.tsx'
 import { paneBounds } from './paneBounds.ts'
+import { SettingsHelp } from './SettingsHelp.tsx'
 import { Modal } from './shared.tsx'
 import { Readout } from './table/Readout.tsx'
 import './achievements.css'
@@ -47,6 +48,7 @@ function Reward({ goal, profile, notice, state, open, select }: {
 }) {
   const { t, card } = useLanguage()
   const info = useId()
+  const canEquip = state !== 'Locked' && profile.canPersonalize
   const equipped = state === 'Equipped'
   const print = cards[goal.card]
   const name = card(print).title
@@ -72,16 +74,18 @@ function Reward({ goal, profile, notice, state, open, select }: {
         <Preview id={goal.card} name={goal.design} />
         <div className="rewardInfo">
           <header>
-            <h3>{design}</h3>
+            <div className="settingName">
+              <h3>{design}</h3>
+              {canEquip && <SettingsHelp id={info} label={design}
+                help={t('Players and spectators see this when you play {card} in new matches.', { card: name })} />}
+            </div>
             <span role="status"><Mark state={state} /></span>
           </header>
-          {state !== 'Locked' && (profile.canPersonalize ? <>
-            <button className={equipped ? 'bare' : 'primary'} onClick={() =>
-              profile.setAppearance({ cardAnimations: { [goal.card]: equipped ? undefined : goal.design } })}>
-              {t(equipped ? 'Use standard reveal' : 'Equip')}
-            </button>
-            <p>{t('Players and spectators see this when you play {card} in new matches.', { card: name })}</p>
-          </> : <p>{t('Create an account to equip your rewards.')}</p>)}
+          {canEquip && <button className={equipped ? 'bare' : 'primary'} aria-describedby={info + '-note'} onClick={() =>
+            profile.setAppearance({ cardAnimations: { [goal.card]: equipped ? undefined : goal.design } })}>
+            {t(equipped ? 'Use standard reveal' : 'Equip')}
+          </button>}
+          {state !== 'Locked' && !canEquip && <p>{t('Create an account to equip your rewards.')}</p>}
           {(!notice || state === 'Locked') && <p className="rewardChallenge">{challenge} <span>{win}</span></p>}
         </div>
       </section>

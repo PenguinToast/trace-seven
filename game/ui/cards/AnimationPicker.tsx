@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { animationGoals } from '../../achievements.ts'
 import { animatedCards, cardAnimations, type AnimatedCard, type CardAnimation, type CardAnimations } from '../../cardAnimations.ts'
 import { cards } from '../../catalog.ts'
@@ -8,6 +8,7 @@ import { duration } from '../animationSpeed.ts'
 import { Glyph } from '../icons.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { useMotionPreferences } from '../motionPreferences.tsx'
+import { SettingsHelp } from '../SettingsHelp.tsx'
 import { Modal } from '../shared.tsx'
 import { accentPlay } from '../table/playAccent.ts'
 import { cardFlight, cardReveal } from '../table/cardFlight.ts'
@@ -15,6 +16,8 @@ import { Badge } from './AchievementBadge.tsx'
 import { AnimationCards } from './AnimationCards.tsx'
 import { useCardArt } from './artwork.ts'
 import './animationPicker.css'
+
+export const animationHelp = 'Both players and spectators see this in new matches.'
 
 export function animationSummary(choices: CardAnimations) {
   return animatedCards.some(id => choices[id]) ? 'Custom' : 'Standard reveal'
@@ -67,9 +70,10 @@ export function Preview(props: PreviewProps) {
   </div>
 }
 
-export function AnimationPicker({ current, select, rewards, side = 'runner' }: {
+export function AnimationPicker({ current, select, rewards, side = 'runner', actions }: {
   rewards: string[]
   current: CardAnimations; select: (edits: CardAnimations) => void; side?: Side
+  actions?: ReactNode
 }) {
   const { t, card } = useLanguage()
   const group = useId()
@@ -78,7 +82,11 @@ export function AnimationPicker({ current, select, rewards, side = 'runner' }: {
   const locked = (option: CardAnimation) => !rewards.includes(animationGoals[option].id)
   const preview = inspect && locked(inspect) ? inspect : undefined
   const name = preview ?? current[id]
-  return <div className="animationPanel">
+  const reset = <button className="bare animationReset" disabled={!animatedCards.some(k => current[k])}
+    onClick={() => { inspectLocked(undefined); select(Object.fromEntries(animatedCards.map(k => [k, undefined]))) }}>
+    <Glyph name="undo" />{t('Reset all animations')}
+  </button>
+  const panel = <div className="animationPanel">
     <section className={'animationPicker ' + cards[id].side} aria-label={t('Card animations')}>
       <AnimationCards id={id} current={current} rewards={rewards}
         pick={k => { pick(k); inspectLocked(undefined) }} />
@@ -88,7 +96,7 @@ export function AnimationPicker({ current, select, rewards, side = 'runner' }: {
           const goal = option && animationGoals[option]
           const label = <>
             {goal ? <Badge id={goal.id} /> : <span className="pcPlayThumb"><Glyph name="play" /></span>}
-            <span>{title}{goal && <small>{t(goal.title)}</small>}</span>
+            <span>{title}</span>
           </>
           return option && locked(option)
             ? <button key={option} aria-pressed={option === preview} aria-label={title}
@@ -108,15 +116,10 @@ export function AnimationPicker({ current, select, rewards, side = 'runner' }: {
         <p>{t(animationGoals[preview].description, { card: card(cards[id]).title })} {t('Win the same match in Skirmish or multiplayer.')}</p>
       </div>}
       <Preview key={id + name} id={id} name={name} />
-      <div className="animationNote">
-        {!preview && <p>{t('Both players and spectators see this in new matches.')}</p>}
-        <button className="bare" disabled={!animatedCards.some(k => current[k])}
-          onClick={() => { inspectLocked(undefined); select(Object.fromEntries(animatedCards.map(k => [k, undefined]))) }}>
-          <Glyph name="undo" />{t('Reset all animations')}
-        </button>
-      </div>
+      {!actions && reset}
     </section>
   </div>
+  return actions ? <>{panel}<div className="animationActions">{reset}{actions}</div></> : panel
 }
 
 type Props = { profile: PlayerProfile; side: Side; status?: string }
@@ -126,16 +129,20 @@ function AnimationDialog({ profile, side, status, close }: Props & { close: () =
   const [edits, edit] = useState<CardAnimations>({})
   const saved = profile.cardAnimations
   const current = { ...saved, ...edits }
-  return <Modal label={t('Card animations')} close={close}>
-    <h2>{t('Card animations')}</h2>
-    <AnimationPicker side={side} current={current} rewards={profile.rewards}
-      select={change => edit(prev => ({ ...prev, ...change }))} />
-    <div className="animationActions">
-      {status && <small role="status">{status}</small>}
+  const actions = <>
+    {status && <small role="status">{status}</small>}
+    <div>
       <button className="bare" onClick={close}>{t('Cancel')}</button>
       <button className="primary" disabled={animatedCards.every(k => saved[k] === current[k])}
         onClick={() => { profile.setAppearance({ cardAnimations: edits }); close() }}>{t('Save')}</button>
     </div>
+  </>
+  return <Modal label={t('Card animations')} close={close}>
+    <h2 className="appearanceHeading" aria-label={t('Card animations')}>{t('Card animations')}
+      <SettingsHelp id="room-animations" label={t('Card animations')} help={t(animationHelp)} />
+    </h2>
+    <AnimationPicker side={side} current={current} rewards={profile.rewards} actions={actions}
+      select={change => edit(prev => ({ ...prev, ...change }))} />
   </Modal>
 }
 

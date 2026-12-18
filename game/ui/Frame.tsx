@@ -19,7 +19,6 @@ import { BoardJumps } from './table/BoardJumps.tsx'
 import { Guide } from './table/Guide.tsx'
 import { Glyph, Icon } from './icons.tsx'
 import { Mark, Wordmark } from './Brand.tsx'
-import type { BackChoice } from './cards/CardBackSettings.tsx'
 import { playmatStyle } from './account/Personalize.tsx'
 import { isLocationMat } from '../appearance.ts'
 import { Modal, Settings } from './shared.tsx'
@@ -32,7 +31,6 @@ export type SessionFrame = {
   profile: ReturnType<typeof useProfile>
   nav: Navigation
   audio: ReturnType<typeof useAudioSettings>
-  backs: BackChoice
 }
 
 export function connectionWarning(online: boolean, opponentOffline?: boolean) {
@@ -88,7 +86,7 @@ function MatchNotice({ message, nav, close }: { message: string; nav: Navigation
   </Modal>
 }
 
-function AppTools({ account, profile, conn, audio, nav, close }: Omit<SessionFrame, 'backs'> & { close?: () => void }) {
+function AppTools({ account, profile, conn, audio, nav, close }: SessionFrame & { close?: () => void }) {
   const { t } = useLanguage()
   const { muted, mute } = audio
   const sound = t(muted ? 'Unmute' : 'Mute')

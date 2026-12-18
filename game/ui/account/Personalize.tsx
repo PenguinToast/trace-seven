@@ -5,9 +5,9 @@ import { banners, characterPortraits, corpPortraits, illustrations, isCharacterP
 import { cards } from '../../catalog.ts'
 import { mediaUrl } from '../../mediaUrl.ts'
 import type { Side } from '../../types.ts'
-import { AnimationPicker, animationSummary } from '../cards/AnimationPicker.tsx'
+import { AnimationPicker, animationHelp, animationSummary } from '../cards/AnimationPicker.tsx'
 import { animatedCards } from '../../cardAnimations.ts'
-import { BackGallery } from '../cards/CardBackSettings.tsx'
+import { BackGallery, cardBackHelp } from '../cards/CardBackSettings.tsx'
 import { Sleeve } from '../cards/Sleeve.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { identityName } from '../cards/names.ts'
@@ -16,6 +16,7 @@ import { Glyph } from '../icons.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { useMotionPreferences } from '../motionPreferences.tsx'
 import { Modal } from '../shared.tsx'
+import { Readout } from '../table/Readout.tsx'
 import type { PlayerProfile } from './player.tsx'
 import './personalize.css'
 
@@ -141,14 +142,6 @@ function Landscapes<T extends Playmat>({ options, label, current, select }: {
   </div>
 }
 
-function PlaymatGallery({ current, select }: { current: Playmat; select: (name: Playmat) => void }) {
-  const { t } = useLanguage()
-  return <>
-    <p>{t('Only you see this playmat on the game board, whether you play Corp or Runner.')}</p>
-    <Landscapes options={playmats} current={current} select={select} label={t('Playmat')} />
-  </>
-}
-
 function TablePreview({ side, pick, design }: { side: Side; pick: (side: Side) => void; design: Appearance }) {
   const { t } = useLanguage()
   const [zoom, setZoom] = useState(false)
@@ -176,7 +169,7 @@ function TablePreview({ side, pick, design }: { side: Side; pick: (side: Side) =
         sample('regolith_mining_license', 9)}</div>{runner ? t('Rig') : t('Server {n}', { n: 1 })}</div>
     </div>
     <div className="pcArtRow pcMatCaption">
-      <div><h3>{t(mat)}</h3>{caption && <p>{caption}</p>}</div>
+      <h3>{t(mat)}</h3>
       {path && <button className="bare pcViewArt" aria-label={t('View artwork')} title={t('View artwork')} aria-haspopup="dialog" onClick={() => setZoom(true)}>
         <Glyph name="launch" /><span>{t('View artwork')}</span>
       </button>}
@@ -188,6 +181,14 @@ function TablePreview({ side, pick, design }: { side: Side; pick: (side: Side) =
       </div>
     </Modal>}
   </section>
+}
+
+const visibility: Record<keyof Appearance, string> = {
+  portrait: 'Players and spectators can see your portrait in multiplayer rooms and live games.',
+  banner: 'Anyone who can open your profile sees this artwork.',
+  cardBack: cardBackHelp,
+  playmat: 'Only you see this playmat on the game board, whether you play Corp or Runner.',
+  cardAnimations: animationHelp,
 }
 
 export function Personalize({ name, profile, close }: { name: string; profile: PlayerProfile; close: () => void }) {
@@ -213,17 +214,15 @@ export function Personalize({ name, profile, close }: { name: string; profile: P
   return <section className="pcArtEditor" aria-label={t('Personalize')}>
     <ChoiceGroup className="pcToolbar" value={tab} role="group" aria-label={t('Personalize')}>
       {options.map(([key, label, value, thumb]) =>
-        <button key={key} aria-pressed={key === tab} aria-label={label} aria-describedby={'pc-' + key}
-          onClick={() => setTab(key)}>
+        <Readout key={key} label={label} localizedLabel aria-pressed={key === tab} aria-describedby={'pc-' + key}
+          heading={label + ' · ' + value} help={visibility[key]} open={key === tab ? undefined : () => setTab(key)}>
           {thumb}
           <span>{label}<span id={'pc-' + key} className="pcEquipped">{value}</span></span>
-        </button>)}
+        </Readout>)}
     </ChoiceGroup>
     {tab === 'portrait' || tab === 'banner' ? <div className="pcProfileLayout">
       <div className="pcProfilePreview">
         <ProfileBanner name={name} art={design} editing />
-        <p><Glyph name="watch" /> {tab === 'portrait' ? t('Players and spectators can see your portrait in multiplayer rooms and live games.')
-          : t('Anyone who can open your profile sees this artwork.')}</p>
       </div>
       <div className="pcGalleries" key={tab}>
         {tab === 'portrait'
@@ -236,8 +235,8 @@ export function Personalize({ name, profile, close }: { name: string; profile: P
       <div className="pcGalleries" key={tab}>
         <section className="pcArtGroup">
           {tab === 'cardBack'
-            ? <BackGallery current={design.cardBack} status="" side={side} select={cardBack => patch({ cardBack })} />
-            : <PlaymatGallery current={design.playmat} select={playmat => patch({ playmat })} />}
+            ? <BackGallery current={design.cardBack} side={side} select={cardBack => patch({ cardBack })} />
+            : <Landscapes options={playmats} label={t('Playmat')} current={design.playmat} select={playmat => patch({ playmat })} />}
         </section>
       </div>
     </div>}

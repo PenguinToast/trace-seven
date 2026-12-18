@@ -42,6 +42,7 @@
 }
 .pcToolbar button[aria-pressed=true] { box-shadow: inset 0 -2px var(--mint); }
 .pcToolbar button > span:last-child { flex: auto; min-width: 0; word-break: keep-all; overflow-wrap: break-word; }
+.pcToolbar .statTip { font-family: bar, sans-serif; overflow-wrap: anywhere; }
 .pcPlayThumb {
   display: grid; place-items: center; color: var(--mint); border: 1px solid var(--line);
   width: 28px; margin-inline: 6px; flex: none; aspect-ratio: 5/7; border-radius: 3px; background: #071721;
@@ -65,15 +66,12 @@
 .pcProfileLayout { display: grid; grid-template-rows: auto minmax(0,1fr); }
 .pcGalleries, .pcProfilePreview, .pcTablePreview { min-width: 0; overflow: auto; }
 .pcProfilePreview { border-bottom: 1px solid var(--line); }
-.pcProfilePreview p { padding: 0 var(--pc-pad) 12px; }
-.pcProfilePreview .glyph { margin-right: 4px; }
 .pcGalleries {
   display: grid; grid-template-columns: minmax(0,1fr); align-content: start;
   padding: 18px var(--pc-pad); scrollbar-color: var(--line) transparent;
 }
 .pcArtEditor p { color: var(--dim); margin: 0; font: .9rem/1.35 bar; }
 .pcArtEditor .backPicker { margin: 0; }
-.pcArtEditor .backPicker p { margin-bottom: 10px; }
 .pcArtChoices button { padding: 5px 12px; font: 1rem cond; }
 .pcArtGroup { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .pcArtGroup h3, .pcArtGroup p { overflow-wrap: anywhere; }
@@ -195,7 +193,7 @@ dialog[open]:has(.pcFullMat) { width: min(1440px, 96vw); }
 }
 @container playercard (max-width: 590px) {
   .pcToolbar { display: grid; grid-template-columns: 30fr 18fr 12fr 40fr; }
-  .pcToolbar button:nth-child(2), .pcToolbar button:nth-last-of-type(-n+2) { grid-column: span 2; }
+  .pcToolbar button:nth-of-type(2), .pcToolbar button:nth-last-of-type(-n+2) { grid-column: span 2; }
   .pcToolbar button { padding-block: 4px; }
   .pcPortraits { grid-template-columns: repeat(3,minmax(0,1fr)); }
   .pcArtChoices:has(+ .pcPortraits) { flex-wrap: nowrap; gap: 4px; align-items: stretch; }
@@ -212,7 +210,6 @@ dialog[open]:has(.pcFullMat) { width: min(1440px, 96vw); }
 @media (max-height: 670px) {
   @container playercard (max-width: 480px) {
     .pcProfilePreview .pcPerson { min-height: 92px; }
-    .pcProfilePreview p { padding-bottom: 6px; }
     .pcTablePreview { grid-template-columns: auto minmax(0,1fr); gap: 4px; padding-block: 4px; }
     .pcTablePreview .pcArtRow:first-child h3, .pcViewArt span { display: none; }
     .pcTablePreview .pcArtChoices button { padding-inline: 5px; font-size: .94rem; }
@@ -221,7 +218,6 @@ dialog[open]:has(.pcFullMat) { width: min(1440px, 96vw); }
     .pcPile, .pcSample { width: min(23cqw, 9.5dvh); }
     .pcBoard { grid-area: 1 / 1 / 2 / -1; padding: 5px; }
     .pcArtGroup .backGallery .cardback { max-width: 64px; }
-    .pcMatCaption p { display: none; }
     .pcToolbar { padding-block: 5px; gap: 4px; }
     .pcArtButtons { padding-block: 3px; }
   }
@@ -240,7 +236,7 @@ dialog[open]:has(.pcFullMat) { width: min(1440px, 96vw); }
     .pcBoard { padding: 5px; font-size: .85rem; }
     .pcPile, .pcSample { width: min(24cqw, 15dvh, 80px); }
     .pcTablePreview .pcArtRow:first-child { justify-content: center; }
-    .pcTablePreview .pcArtRow:first-child h3, .pcViewArt span, .pcMatCaption p { display: none; }
+    .pcTablePreview .pcArtRow:first-child h3, .pcViewArt span { display: none; }
     .pcToolbar { display: flex; padding: 2px 0 2px 6px; gap: 4px; }
     .pcToolbar button { padding: 3px 1px; font-size: .94rem; justify-content: center; text-align: center; }
     .pcToolbar button > span:first-child, .pcEquipped { display: none; }

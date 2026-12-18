@@ -4,9 +4,10 @@ import { decks, fixedList, deckIssues } from '../../catalog.ts'
 import { defaultCardBack, rival, roomVisitInterval, type RoomInfo, type SeatInfo } from '../../protocol.ts'
 import { hasSeat } from './activity.ts'
 import type { Side } from '../../types.ts'
-import type { PlayerProfile } from '../account/player.tsx'
+import { syncIssue, type PlayerProfile } from '../account/player.tsx'
 import { AnimationSettings } from '../cards/AnimationPicker.tsx'
-import { BackGallery, type BackChoice } from '../cards/CardBackSettings.tsx'
+import { SettingsHelp } from '../SettingsHelp.tsx'
+import { BackGallery, cardBackHelp, type BackChoice } from '../cards/CardBackSettings.tsx'
 import { Sleeve } from '../cards/Sleeve.tsx'
 import { errorMessage } from '../../engine/messageError.ts'
 import { joinMessages, type Message } from '../../engine/messages.ts'
@@ -96,16 +97,20 @@ function Seat({ side, seat, identity, mine }: { side: Side; seat?: SeatInfo; ide
     </div>
     {identity && <RoomIdentity key={identity} id={identity} />}
     {choosing && mine && !seat?.ready && <Modal label={t('Your card back')} close={() => choose(false)}>
-      <h2>{t('Your card back')}</h2>
+      <h2 className="appearanceHeading" aria-label={t('Your card back')}>{t('Your card back')}
+        <SettingsHelp id="room-back" label={t('Your card back')} help={t(cardBackHelp)} />
+      </h2>
       <BackGallery {...mine} side={side} />
     </Modal>}
   </div>
 }
 
-type Props = { profile: PlayerProfile; conn: Connection; nav: Navigation; room: RoomInfo; all: Library; backs: BackChoice; autoShareReplay: boolean; refresh: () => void }
+type Props = { profile: PlayerProfile; conn: Connection; nav: Navigation; room: RoomInfo; all: Library; autoShareReplay: boolean; refresh: () => void }
 
-export function WaitingRoom({ conn, nav, room: r, all, backs, profile, autoShareReplay, refresh }: Props) {
+export function WaitingRoom({ conn, nav, room: r, all, profile, autoShareReplay, refresh }: Props) {
   const { t, diagnostic } = useLanguage()
+  const issue = syncIssue(profile, conn.online)
+  const backs = { current: profile.cardBack, select: profile.setCardBack, status: issue && t(issue) }
   const { name, field } = usePlayer(conn.user)
   const [busy, wait] = useState(false)
   const [error, report] = useState<string | Message>('')

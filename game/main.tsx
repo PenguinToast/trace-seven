@@ -13,7 +13,6 @@ import { useConnection } from './ui/client.ts'
 import { useAudioSettings } from './ui/audio.ts'
 import { Accounts } from './ui/account.tsx'
 import { PlayerCardScreen } from './ui/account/PlayerCard.tsx'
-import { syncStatus } from './ui/account/player.tsx'
 import { useProfile, type SessionControl } from './ui/profile.ts'
 import { Campaign } from './ui/campaign/campaign.tsx'
 import { Editor } from './ui/decks.tsx'
@@ -78,11 +77,7 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
   const [spotlight, selectMode] = useState<HomeMode>()
   const [deck, pick] = useState('')
   const [reviewed, markReviewed] = useState('')
-  const backs = {
-    current: profile.cardBack, select: profile.setCardBack,
-    status: account.session.user ? t('Account') + ' · ' + t(syncStatus(profile, conn.online)) : t('Guest · This browser only'),
-  }
-  const frame = { account, conn, profile, nav, audio, backs }
+  const frame = { account, conn, profile, nav, audio }
 
   if (!conn.user) {
     const reason = route.page === 'table' && route.viewing ? 'spectator'
@@ -148,7 +143,7 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
       {page === 'practice' && <Practice workshop={() => go('deck')} all={all} initial={deck} solo={solo} online={conn.online} />}
       {page === 'safehouse' && <HeistHome match={heist} frame={frame} />}
       {page === 'heist' && <HeistScreen key={heist?.id ?? profile.heist.attempts} match={heist} frame={frame} />}
-      {page === 'lobby' && <Lobby {...{ conn, all, nav, backs, profile }} target={room} autoShareReplay={profile.autoShareReplay} />}
+      {page === 'lobby' && <Lobby {...{ conn, all, nav, profile }} target={room} autoShareReplay={profile.autoShareReplay} />}
       {page === 'deck' && (
         <Editor
           room={room ? conn.lobby.rooms.find(r => r.id === room) : undefined}
