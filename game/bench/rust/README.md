@@ -1799,3 +1799,27 @@ release also matched all 13,824 accepted Clock A games across 10,599,952
 steps and 5,933,422 policy observations. Its SHA-256 is
 `b9fd7345726abdef30007ab485bf5f6d8b91d3fe304e0ea41f95f895e132e40b`.
 These replays leave the original experiment binaries and results intact.
+
+### E116 · Reusing a printed choice outside an encounter
+
+Ballista's subroutine uses one typed choice between ending the run
+and trashing a program. An encounter, a detached ice and Unleash each
+resume their own interrupted instruction. Unleash does not start a run.
+With no program installed, a request to end a nonexistent run has no
+effect. With multiple programs, the Corp still chooses the target.
+Unsupported instructions and standalone memory overflow require recovery.
+
+`unleash_probe.ts` covers declining, an empty rig, ending and two trash
+targets. These five cases add 279 decisions. All 988 scenarios matched
+across 71,679 decisions, 72,667 states and 2,543 reaction windows.
+All 369 listener registrations matched and fired. In Rate A higher,
+round 4, deal 379, the old build stopped at step 362. The new build
+matched 946 decisions and 170 chance events to the end. Four alternative
+choices on the same opening matched through the next response.
+
+The Linux release with SHA-256
+`10bc929e6792cc50da79d63bfebb5873472bab64391ead6ca46f3a8903e7aa3b`
+replayed all 13,824 independently accepted Rate A games, including
+the four that required recovery during training. The observation and
+action digests, outcomes, steps and forced passes matched for every
+deal across 5,726,243 policy observations and 11,089,875 steps.

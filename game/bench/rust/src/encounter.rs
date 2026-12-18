@@ -93,7 +93,6 @@ enum Pending {
     Bypass(bypass::Prompt),
     Funding(i16),
     Trace(Site, trace::Bid),
-    Ballista,
     Trash(Site, row::Trash),
     // The program stays installed until the Corp has picked the resource.
     Colossus(Option<usize>),
@@ -761,14 +760,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
         ) {
             printed_options(g, out);
         } else if let Pending::Trash(_, target) = current(g).pending {
-            out.extend(target.targets(g));
-        } else if matches!(current(g).pending, Pending::Ballista) {
-            out.extend(["end", "trash"].map(|mode| Action {
-                kind: "choice",
-                mode: Some(mode),
-                purpose: Some("mode"),
-                ..Action::default()
-            }));
+            target.options(g, out);
         } else if g.side == Side::Corp {
             bran_options(g, out);
         } else if matches!(current(g).pending, Pending::Funding(_) | Pending::Crew(_)) {
@@ -1728,12 +1720,6 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return ask(g, Pending::Bounce);
                 }
             }
-            ("ballista", 0) => {
-                if g.rig.has_kind(Kind::Program) {
-                    return ask(g, Pending::Ballista);
-                }
-                end = true;
-            }
             ("bran_1_0", 0) => {
                 if g.deal
                     .corp
@@ -2294,28 +2280,25 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
     ) {
         return printed_choice(g, a);
     }
-    if matches!(current(g).pending, Pending::Ballista | Pending::Trash(..)) {
+    if let Pending::Trash(site, target) = current(g).pending {
         let mut valid = Vec::new();
         options(g, &mut valid);
         if !valid.contains(&a) {
             return Err("Invalid installed trash action");
         }
-        match a.mode {
-            Some("end") => {
+        match target.answer(a)? {
+            row::TrashAction::End => {
                 g.side = Side::Runner;
-                return crate::rig::Stop::Fire.attempt(g);
+                return row::stop(g, site).attempt(g);
             }
-            Some("trash") => {
-                current_mut(g).pending = Pending::Trash(current(g).site, row::Trash::Program)
-            }
-            _ => {
+            row::TrashAction::Choose(next) => current_mut(g).pending = Pending::Trash(site, next),
+            row::TrashAction::Target(slot) => {
                 if card(current(g).ice).id == "colossus"
                     && g.servers.get(current(g).site).unwrap().advancement >= 3
                     && g.rig.has_kind(Kind::Resource)
                 {
                     return ask(g, Pending::Colossus(a.rig));
                 }
-                let slot = a.rig.ok_or("Missing trash target")?;
                 crate::servers::roots::corp_trash(g, slot)?;
                 return finish_printed(g);
             }
@@ -5466,6 +5449,18 @@ mod tests {
         assert_eq!(g.run.as_ref().unwrap().passed_ice, 0);
         let end = open("kessleroid", 0, &[]);
         assert!(end.run.is_none());
+        // Ballista's target decision survives the trash of its source.
+        // With no program, the same instruction ends the actual run.
+        assert!(open("ballista", 0, &[]).run.is_none());
+        let mut g = open("ballista", 0, &["cleaver"]);
+        let mut end = g.clone();
+        select(&mut end, |a| a.mode == Some("end"));
+        assert!(end.run.is_none());
+        select(&mut g, |a| a.mode == Some("trash"));
+        assert_eq!(g.servers.prompt.unwrap().focus(&g)["id"], "ballista");
+        select(&mut g, |a| a.rig == Some(0));
+        assert_eq!(g.discard[1], [id("cleaver").unwrap()]);
+        assert_eq!((g.phase, g.side), (Phase::Movement, Side::Runner));
     }
 
     #[test]

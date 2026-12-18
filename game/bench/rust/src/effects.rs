@@ -84,6 +84,7 @@ pub(crate) struct Pending {
     pub(crate) credits: i16,
     pub(crate) power: u8,
     pub(crate) pending_fire: u8,
+    unleash_trash: Option<crate::encounter::row::Trash>,
 }
 
 #[derive(Debug, Clone, Copy)]

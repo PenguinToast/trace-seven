@@ -197,18 +197,50 @@ impl Packet {
 pub(crate) enum Trash {
     Any,
     Program,
+    ProgramOrEnd,
     Hardware,
     NonSpecialist,
     ResourceOrHardware,
 }
 
+pub(crate) enum TrashAction {
+    End,
+    Choose(Trash),
+    Target(usize),
+}
+
 impl Trash {
+    pub(crate) fn options(self, g: &Game, out: &mut Vec<Action>) {
+        if matches!(self, Self::ProgramOrEnd) {
+            out.extend(["end", "trash"].map(|mode| Action {
+                kind: "choice",
+                mode: Some(mode),
+                purpose: Some("mode"),
+                ..Action::default()
+            }));
+        } else {
+            out.extend(self.targets(g));
+        }
+    }
+
+    /// Each caller validates the menu and owns the continuation of an end-run
+    /// request. Outside a run it is still a legal choice, but has no effect.
+    pub(crate) fn answer(self, a: Action) -> Result<TrashAction> {
+        match (self, a.mode, a.rig) {
+            (Self::ProgramOrEnd, Some("end"), None) => Ok(TrashAction::End),
+            (Self::ProgramOrEnd, Some("trash"), None) => Ok(TrashAction::Choose(Self::Program)),
+            (Self::ProgramOrEnd, _, _) => Err("Invalid trash or end-run choice"),
+            (_, None, Some(slot)) => Ok(TrashAction::Target(slot)),
+            _ => Err("Missing trash target"),
+        }
+    }
+
     pub(crate) fn targets(self, g: &Game) -> impl Iterator<Item = Action> + '_ {
         g.rig.pieces.iter().enumerate().filter_map(move |(i, p)| {
             let kind = card(p.id).kind;
             let legal = match self {
                 Self::Any => true,
-                Self::Program => kind == Kind::Program,
+                Self::Program | Self::ProgramOrEnd => kind == Kind::Program,
                 Self::Hardware => kind == Kind::Hardware,
                 Self::NonSpecialist => {
                     kind == Kind::Program
@@ -229,6 +261,14 @@ impl Trash {
     }
 }
 
+pub(crate) fn standalone_trash(g: &mut Game, slot: usize) -> Result {
+    crate::servers::roots::corp_trash(g, slot)?;
+    if g.rig.memory() > g.rig.max_memory() {
+        return Err("Unsupported memory review after standalone ice trash");
+    }
+    Ok(())
+}
+
 /// These prompts can use either an installed ice or a detached public face.
 /// Losing the physical card while paying Zato cannot erase the chosen row.
 #[derive(Clone, Copy, Debug)]
@@ -243,6 +283,7 @@ pub(crate) enum Prompt {
 impl Prompt {
     pub(crate) fn printed(name: &str, i: u8) -> Option<Self> {
         Some(match (name, i) {
+            ("ballista", 0) => Self::Trash(Trash::ProgramOrEnd),
             ("bumi_1_0", 0) | ("stavka", 0 | 1) | ("bloop", 1 | 2) => Self::Trash(Trash::Program),
             ("hagen", 0) | ("hammer", 2) => Self::Trash(Trash::NonSpecialist),
             ("hammer", 1) => Self::Trash(Trash::ResourceOrHardware),
@@ -407,6 +448,7 @@ pub(super) fn fire(g: &mut Game, site: Site, index: u8) -> Result<bool> {
             Prompt::Trash(target) if target.targets(g).next().is_some() => {
                 ask(g, Pending::Trash(site, target))?;
             }
+            Prompt::Trash(Trash::ProgramOrEnd) => stop(g, site).attempt(g)?,
             Prompt::Trash(_) => return Ok(false),
             Prompt::Draw(kind) => {
                 kind.begin(g);

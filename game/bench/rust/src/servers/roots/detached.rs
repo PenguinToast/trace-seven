@@ -48,6 +48,7 @@ pub(crate) fn start(g: &mut Game, id: CardId, row: u8, resume: Phase) -> Result<
         .ok_or("Unsupported standalone ice subroutine")?
     {
         Instruction::Trash(target) if target.targets(g).next().is_some() => Choice::Trash(target),
+        Instruction::Trash(Trash::ProgramOrEnd) => return stop(g, resume),
         Instruction::Trash(_) => return finish(g, resume),
         Instruction::Trace(i) => Choice::Trace(Bid::new(g, i)),
         Instruction::Recycle if row::can_recycle(g) => Choice::Recycle,
@@ -129,7 +130,7 @@ impl Choice {
         };
         match self {
             Self::Trace(bid) => bid.options(g, out),
-            Self::Trash(target) => out.extend(target.targets(g)),
+            Self::Trash(target) => target.options(g, out),
             Self::Draw(draw) => draw.options(out),
             Self::Recycle => row::recycle_options(g, out),
             Self::Horizon(_) => row::horizon_options(out),
@@ -180,12 +181,14 @@ impl Choice {
                     return Ok(());
                 }
             }
-            Self::Trash(_) => {
-                corp_trash(g, a.rig.unwrap())?;
-                if g.rig.memory() > g.rig.max_memory() {
-                    return Err("Unsupported memory review after standalone ice trash");
+            Self::Trash(target) => match target.answer(a)? {
+                row::TrashAction::End => return stop(g, p.resume),
+                row::TrashAction::Choose(next) => {
+                    Self::Trash(next).open(g, p.id, p.resume);
+                    return Ok(());
                 }
-            }
+                row::TrashAction::Target(slot) => row::standalone_trash(g, slot)?,
+            },
         }
         finish(g, p.resume)
     }

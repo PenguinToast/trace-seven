@@ -13,6 +13,7 @@ const CLEARANCE: [&str; 4] = [GAIN, "draw-2-cards", "gain-1-click", "install-a-n
 enum UnleashRow {
     Immediate(row::Arrow),
     Packet(row::Packet),
+    Trash(row::Trash),
     DrawTwo,
     Semak,
 }
@@ -26,6 +27,7 @@ impl UnleashRow {
             return Some(Self::Packet(packet));
         }
         match row::Prompt::printed(name, index) {
+            Some(row::Prompt::Trash(target)) => Some(Self::Trash(target)),
             Some(row::Prompt::Draw(row::Draw::Optional(2))) => Some(Self::DrawTwo),
             None if (name, index) == ("semak_samun", 0) => Some(Self::Semak),
             _ => None,
@@ -246,6 +248,9 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
             if !out.is_empty() {
                 out.push(choice("decline", None));
             }
+        }
+        "unleash" if g.effect.unleash_trash.is_some() => {
+            g.effect.unleash_trash.unwrap().options(g, out);
         }
         "unleash" if g.effect.mode == Some("semak") => {
             out.extend(["end", "damage"].map(|mode| choice(mode, Some("mode"))));
@@ -624,7 +629,16 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             }
         }
         "unleash" => {
-            if g.effect.mode == Some("semak") {
+            if let Some(target) = g.effect.unleash_trash.take() {
+                match target.answer(a)? {
+                    row::TrashAction::End => {}
+                    row::TrashAction::Choose(next) => {
+                        g.effect.unleash_trash = Some(next);
+                        return Ok(());
+                    }
+                    row::TrashAction::Target(slot) => row::standalone_trash(g, slot)?,
+                }
+            } else if g.effect.mode == Some("semak") {
                 // Choosing to end a nonexistent run is legal and does nothing.
                 if a.mode == Some("damage")
                     && crate::encounter::semak_cost(g, crate::encounter::Resume::Operation)?
@@ -638,8 +652,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             } else if let Some(site) = a.site {
                 let id = g.servers.get(site).unwrap().id;
                 let c = card(id);
-                // Standalone fixed text only. Unique ice can move the target
-                // by retiring an earlier copy on the same server during rez.
+                // Only supported printed instructions may fire outside a run.
                 if g.run.is_some()
                     || c.unique
                     || c.printed.rows == 0
@@ -662,6 +675,14 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                     }
                     UnleashRow::Packet(packet) => {
                         if packet.fire(g, crate::encounter::Resume::Operation)? {
+                            return Ok(());
+                        }
+                    }
+                    UnleashRow::Trash(target) => {
+                        // With no eligible target, an automatic end-run request
+                        // also does nothing. Never synthesize an encounter.
+                        if target.targets(g).next().is_some() {
+                            g.effect.unleash_trash = Some(target);
                             return Ok(());
                         }
                     }
@@ -785,6 +806,42 @@ mod tests {
         choose(&mut g, |a| a.kind == "select");
         assert_eq!(crate::effects::focus(&g)["id"], ice);
         g
+    }
+
+    #[test]
+    fn unleashed_ballista_waits_for_a_program_without_starting_a_run() {
+        let mut g = unleashed("ballista");
+        let mut runner = test_game(Side::Runner, &["t400_memory_diamond", "marjanah"], 4, 10);
+        choose(&mut runner, |a| a.id == id("t400_memory_diamond").ok());
+        for _ in 0..2 {
+            choose(&mut runner, |a| a.kind == "continue");
+        }
+        let mut empty = g.clone();
+        empty.rig = runner.rig.clone();
+        choose(&mut empty, |a| a.contribution == Some(0));
+        assert_eq!(empty.phase, Phase::Response);
+        assert_eq!(empty.rig.pieces.len(), 1);
+
+        choose(&mut runner, |a| a.id == id("marjanah").ok());
+        g.rig = runner.rig;
+        choose(&mut g, |a| a.contribution == Some(0));
+        let mut end = g.clone();
+        choose(&mut end, |a| a.mode == Some("end"));
+        assert_eq!((end.phase, end.side), (Phase::Response, Side::Corp));
+        assert_eq!(end.rig.pieces.len(), 2);
+
+        choose(&mut g, |a| a.mode == Some("trash"));
+        assert!(g.run.is_none());
+        assert_eq!(g.resolving, id("unleash").ok());
+        assert_eq!(crate::effects::focus(&g)["id"], "ballista");
+        let mut targets = Vec::new();
+        g.actions(&mut targets);
+        assert_eq!(targets.len(), 1);
+        assert_eq!(targets[0].rig, Some(1));
+        g.apply(targets[0]).unwrap();
+        assert_eq!(g.discard[1], [id("marjanah").unwrap()]);
+        assert_eq!(g.discard[0], [id("unleash").unwrap()]);
+        assert_eq!((g.phase, g.side), (Phase::Response, Side::Corp));
     }
 
     #[test]
