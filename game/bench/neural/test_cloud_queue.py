@@ -134,6 +134,37 @@ class QueueTests(unittest.TestCase):
             for f in (first, second):
                 self.assertEqual(tar.extractfile(f.as_posix()).read(), f.read_bytes())
 
+    def test_cold_credit_pair_reuses_only_identical_updates_within_the_snapshot(self):
+        import snapshot_delta
+        job = dict(self.job, args=['.neural/example-source/bench/neural/submission_bench.py',
+                                   '--credit-order', 'overlap-first'])
+        last = Path('operator/attempt/old.tar.gz')
+        weights = os.urandom(128 * 1024)
+        for i in ('0', '1'):
+            folder = self.root / i
+            folder.mkdir()
+            (folder / '0000.pt').write_bytes(weights)
+            (folder / '0001.pt').write_bytes(os.urandom(4096))
+        stamp = queue_pack.snapshot(job, True, 0)
+        original = Path('snapshot.tar.gz')
+        before = original.stat().st_size
+
+        def execute(_, command):
+            return subprocess.check_output([sys.executable, *shlex.split(command)[1:]], text=True)
+
+        with patch.object(q, 'execute', side_effect=execute) as remote:
+            self.assertIsNone(q.prepare_delta(None, '', self.job, last, stamp))
+            remote.assert_not_called()
+            lookup, wire = q.prepare_delta(None, '', job, last, stamp)
+        self.assertFalse(lookup)
+        self.assertEqual((wire['reused'], wire['saved_bytes']), (1, len(weights)))
+        self.assertLess(wire['size'], before * .6)
+        restored = Path('restored.tar.gz')
+        snapshot_delta.restore(original, restored, lookup, job, wire)
+        with tarfile.open(restored) as archive:
+            for model in self.root.glob('*/*.pt'):
+                self.assertEqual(archive.extractfile(model.as_posix()).read(), model.read_bytes())
+
     def test_omit_uncommitted_scale_updates(self):
         q.review([self.job])
         path = self.root / 'scratch-002048.pt'

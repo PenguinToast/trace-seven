@@ -133,10 +133,13 @@ def prepare_delta(client, prefix, job, restored, stamp):
     import snapshot_delta as delta
     base = restored.parent.parent / 'checkpoint-cache' / restored.name
     sources = [(p, job) for p in (restored, base) if p.exists()]
-    if not sources:
-        return None
-    lookup = delta.index(sources)
-    if not lookup:
+    # A first Credit snapshot contains two separately trained, byte-checked
+    # copies of every update. The wire codec can refer back to earlier
+    # literals in this same archive, even with no checkpoint cache yet.
+    lookup = delta.index(sources) if sources else {}
+    args = job.get('args', [])
+    duplicate_updates = bool(args and args[0].endswith('/submission_bench.py') and '--credit-order' in args)
+    if not lookup and not duplicate_updates:
         return None
     # No worker-controlled text, credentials, or operator paths enter this
     # command. The worker reads its own snapshot after the job has packed it.

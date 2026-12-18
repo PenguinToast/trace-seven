@@ -223,7 +223,11 @@ workspaces remain on the rented disk for recovery.
 
 For queues with large cumulative snapshots, set
 `$env:TRACE7_SNAPSHOT_DELTA='1'` on the operator before launching the
-controller. With no previous checkpoint the first transfer is unchanged.
+controller. On the first transfer, a paired `submission_bench.py`
+run with `--credit-order` can reuse identical checkpoint bytes that
+already appeared earlier in that archive. The worker still creates and
+compares both independent sets of updates before packing. Different
+weights remain separate. Other jobs need a local checkpoint source.
 Later transfers can reuse complete `.pt` files by SHA-256 and length
 from the last local snapshot, or a previously verified reference under
 `RUN/checkpoint-cache/JOB.tar.gz` in the same job's directory layout.
@@ -245,6 +249,14 @@ Allow space on the operator for the raw tar, the transfer and the
 reconstructed archive alongside the previous snapshot. Extra hashing
 and recompression can cost more than a full transfer on a fast link.
 Leave the option unset for an ordinary full download.
+
+A local test on the two-round CPU Credit comparison sent 55,094,150
+bytes for a 110,177,056-byte first snapshot. Two matching checkpoints
+were referenced. The full raw tar SHA-256 matched after independent
+reconstruction with an empty cache. Packing took 2.38 seconds and
+restoration took 3.47 seconds on the Windows operator. These timings
+exclude network and R2 operations. The change applies to newly started
+controllers. The original dual Credit A run used full transfers.
 
 ### Repair on the same on-demand instance
 
