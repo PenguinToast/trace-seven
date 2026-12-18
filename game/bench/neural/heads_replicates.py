@@ -21,7 +21,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_handoff
-from curve import difference
+from curve import difference, family_effects
 from dual_pair_report import checked_round, same_time
 from dual_report import digest, require
 from scorecard import FINAL, SIDES, TRANSFER, evaluate, load, paired
@@ -230,6 +230,28 @@ def compare(before, after):
                        **difference(new, old, seat, rivals))
 
 
+def efficiency(panels, training, seat, group):
+    """Measure learning since compact transfer on a matched development grid.
+
+    No extrapolation to a longer run. The training clock includes both PPO
+    passes and verification, and excludes development panels and archiving.
+    """
+    rivals = TRANSFER if group == 'transfer' else (group,)
+    before = paired(panels['direct'], seat, rivals)
+    require(len(panels['direct']) == before['family_pairs'] == 144 and
+            all(len({d.families[j] for d in panels['direct']}) == 12 for j in (0, 1)),
+            'Expected one opening for each of 12 by 12 families')
+    rates = {}
+    for arm in ARMS:
+        change = difference(panels[arm], panels['direct'], seat, rivals)
+        stats = training[arm]
+        pp = 100 * change['delta']
+        rates[arm] = dict(pp=pp, pp_per_1000_games=pp * 1000 / stats['games'],
+                          pp_per_training_hour=pp * 3600 / stats['wall_s'])
+    sensitivity = family_effects(panels['attention'], panels['control'], seat, rivals)
+    return dict(hard_control=before['hard_wins'], since_direct=rates, families=sensitivity)
+
+
 def trial(attempt, job, pins, sha):
     name, args = job['name'], job['args']
     seed = SEEDS[name]
@@ -263,13 +285,17 @@ def trial(attempt, job, pins, sha):
                  full=initial['before'], direct=initial['after'], control=r['before'], attention=r['after'],
                  pp=100*r['delta'], paired95_pp=[100*x for x in r['paired95']] if r['paired95'] else None)
             for initial, r in zip(changes[0]['rows'], changes[-1]['rows'], strict=True)]
+    trained = {k: v[0] for k, v in runs.items()}
+    games = {k: v[1] for k, v in panels.items()}
+    for row in rows:
+        row.update(efficiency(games, trained, row['seat'], row['opponent']))
     # fullSchedule changes chance streams between seeds, not the opponent
     # rotation. Preserve the order of physical cards inside every deck.
     registrations = digest(json.dumps([r['pairs'] for r in rounds], separators=(',', ':')).encode())
     return dict(name=name, seed=seed, deals=name + '-dev', archive=sha, device=queue['device'],
                 registrations=registrations, controls=panels['full'][0]['controls'],
                 workload=schedule, opening=runs['control'][2]['rollout'], checkpoints=checkpoints,
-                past=queue['past'], training={k: v[0] for k, v in runs.items()},
+                past=queue['past'], training=trained,
                 capped_nonwins={k: sum(len(d.capped) for d in games) for k, (_, games) in panels.items()},
                 rows=rows)
 
@@ -298,13 +324,19 @@ def display(result):
         for arm, row in run['training'].items():
             print(f"  {arm:10} {row['games']} games  {row['games_per_hour']:,.0f} training games/h"
                   f"  {row['segments']} segments  {row['replayed']} recovered")
-        print('  Seat    Opponent   Games  Full Direct Control Attention   Change [95%]')
+        print('  Seat    Opponent   Games  Full Direct Control Attention  Hard    Change [95%]')
         for r in run['rows']:
             ci = r['paired95_pp']
             interval = f'[{ci[0]:+.2f}, {ci[1]:+.2f}]' if ci else 'inconclusive'
             print(f"  {r['seat']:7} {r['opponent']:9} {r['games']:6} {r['full']:5} {r['direct']:6}"
                   f" {r['control']:7} {r['attention']:9}"
-                  f"   {r['pp']:+.2f} {interval}")
+                  f" {r['hard_control']:5}   {r['pp']:+.2f} {interval}")
+        print('  Learning since direct transfer in pp per 1,000 games and per training GPU-hour')
+        for r in run['rows']:
+            if r['opponent'] in ('transfer', 'hard'):
+                print(f"  {r['seat']:7} {r['opponent']:9}", *(
+                    f"{arm} {rate['pp_per_1000_games']:+.2f}, {rate['pp_per_training_hour']:+.2f}"
+                    for arm, rate in r['since_direct'].items()))
     print('Equal-seed mean and range in percentage points')
     for r in result['summary']:
         lo, hi = r['range_pp']

@@ -3765,3 +3765,121 @@ trained on 3,456 games. The timing ceiling motivates testing overlap
 alongside further work on PPO, which took 61.3% and 57.5% of iteration
 time respectively. No concurrent GPU gain has yet been measured for
 this change.
+
+### E130 · Expend and the Heads controls
+
+A single game in the two new Scratch control arms needed TypeScript
+recovery. On Heads C round 6, deal 262, all 281 provisional choices
+matched the accepted trajectory. At rule step 790 Expend dealt meat
+damage. The original simulator attempted net damage without a supported
+continuation. The [shared trash and damage handlers](../rust/README.md#expend-and-interrupted-meat-damage)
+now match the complete 1,403-step game. The new builds are separate
+from both locked experiments.
+
+Regenerate each Heads schedule from the local plan, check it against
+the second verified backup, then replay the accepted actions through
+Bun and each new release. The Windows and Linux builds matched all
+6,912 control games, including the recovery. The following are
+**replays**, not games added to the training budget.
+
+| Source | Games checked | Rule steps | Policy observations | Originally recovered |
+| --- | ---: | ---: | ---: | ---: |
+| Heads B and C controls, Windows and Linux | 6,912 | 5,401,957 | 2,759,679 | 1 |
+| Rate A and both Clock A lineages, Windows | 27,648 | 21,689,827 | 11,659,665 | 5 |
+
+The second check used existing TypeScript evidence for six historical
+arms. Neither check had a new mismatch or unsupported step. The same
+deals can recur across treatment arms. Keep the independent TypeScript
+audit and recovery enabled for all new games.
+
+### E131 · Action attention replications on Scratch
+
+**Retain the baseline.** The Runner gain against Hard was 21 wins
+over the compact control and just two over the original full parent.
+Against Medium, Guarded and Past together the attention model lost 11
+wins relative to Control and 46 relative to Full. The Corp lost three
+against Hard and five in transfer relative to Control. The apparent
+Runner benefit against Hard does not justify making this the default.
+Investigate how to retain full-model information through conversion
+before scaling the compact policy. Keep Hard out of the training loop.
+
+Follow the [Heads B and C plan](architecture.md#replicating-direct-action-attention).
+Both independent Scratch seeds matched all first-round trajectories,
+behavior hashes and audit evidence between arms. Both used all 613
+print IDs every round. No panel game hit the cap. Neither seed changed
+the initial weights or fixed controls between treatments.
+
+Counts below sum two equal-sized development panels. Each opponent
+has 144 openings per seed per seat. Transfer repeats those openings
+against three opponents. Hard control is the matched Hard pilot in
+the learner's seat. Its Hard row is Hard versus Hard.
+
+| Seat and opponent | Games | Full | Direct | Control | Attention | Hard control |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp vs Hard | 288 | 102 | 82 | 94 | 91 | 170 |
+| Corp vs Medium | 288 | 169 | 135 | 152 | 151 | 234 |
+| Corp vs Guarded | 288 | 209 | 182 | 198 | 193 | 251 |
+| Corp vs Past | 288 | 168 | 137 | 172 | 173 | 212 |
+| Corp transfer | 864 | 546 | 454 | 522 | 517 | 697 |
+| Runner vs Hard | 288 | 86 | 53 | 67 | 88 | 118 |
+| Runner vs Medium | 288 | 130 | 110 | 116 | 118 | 177 |
+| Runner vs Guarded | 288 | 159 | 132 | 149 | 135 | 214 |
+| Runner vs Past | 288 | 172 | 144 | 161 | 162 | 198 |
+| Runner transfer | 864 | 461 | 386 | 426 | 415 | 589 |
+
+Attention minus Control in percentage points. Intervals cluster games
+by opening within each trained pair. The two-seed mean is descriptive.
+No multiple-comparison correction or independent confirmation.
+
+| Seat and opponent | B, seed 71 [95%] | C, seed 89 [95%] | Mean |
+| --- | ---: | ---: | ---: |
+| Corp vs Hard | +3.47 [-4.35, +11.30] | -5.56 [-14.77, +3.66] | -1.04 |
+| Runner vs Hard | +5.56 [-3.25, +14.36] | +9.03 [+1.32, +16.73] | +7.29 |
+| Corp transfer | +0.23 [-5.14, +5.60] | -1.39 [-6.03, +3.25] | -0.58 |
+| Runner transfer | -1.85 [-6.95, +3.25] | -0.69 [-5.13, +3.74] | -1.27 |
+
+Leaving out any one own or opposing family kept the Runner advantage
+over Control against Hard positive, at least +2.27 points for B and
++7.58 for C. Against Full the Runner gained just one Hard win in
+each seed (+0.69 points with intervals [-8.67, +10.06] and
+[-7.61, +9.00]). Transfer against Full fell by 6.48 and 4.17 points.
+The Runner lost to Guarded more often than Control on both panels.
+Heads A's Corp improvement against Guarded did not repeat consistently.
+
+**Training costs.** One 4090 per seed, concurrent on the same host.
+Each arm completed 3,456 games with eight audited updates and two PPO
+epochs per update. Each pilot used ordered training phases so the time
+difference can include startup and host contention. The table includes
+training startup, verification, repairs, staging, updates and saves.
+Every run completed in one segment.
+
+| Arm | Seconds | Accepted games/h | Voluntary decisions/s | Staging s | PPO s | Recovered |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| B Control | 327.33 | 38,009 | 3,748 | 10.48 | 197.62 | 0 |
+| B Attention | 351.66 | 35,379 | 3,475 | 29.91 | 206.09 | 1 |
+| C Control | 335.07 | 37,131 | 3,587 | 31.31 | 189.86 | 1 |
+| C Attention | 351.89 | 35,357 | 3,442 | 33.06 | 204.22 | 0 |
+
+The 13,824 accepted games contained 4,862,216 voluntary decisions.
+Summing games over training hours across the two runs gave 37,565
+games per GPU-hour for Control and 35,368 for Attention. Per seed,
+the full job through R2 readback took 1,782.44 and 1,792.13 seconds,
+including evaluation, an SSH reconnect and archiving. These short
+arms pay for four panels per seed and are poor estimates of sustained
+self-play cost.
+
+Learning since Direct. For each arm divide the sum of within-seed
+gains by the total games or training hours. The short runs include
+recovery of the conversion loss. Do not extrapolate to another hour.
+
+| Seat and opponent | Control pp/1k | Attention pp/1k | Control pp/h | Attention pp/h |
+| --- | ---: | ---: | ---: | ---: |
+| Corp vs Hard | +1.21 | +0.90 | +45.29 | +31.98 |
+| Runner vs Hard | +1.41 | +3.52 | +52.84 | +124.37 |
+| Corp transfer | +2.28 | +2.11 | +85.55 | +74.62 |
+| Runner transfer | +1.34 | +0.97 | +50.32 | +34.35 |
+
+The verified terminal SHA-256 digests are
+`250008e45bd2747624f7585d8b8d20710e03e08be1588655fc0d974debb28d81`
+and `541da656e10476fad1fd510e7db59b69fcfb6c3afb0bc298c7c9828fbed065a7`.
+Recompute with `heads_replicates.py`. Both panels are development only.

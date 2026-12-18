@@ -177,6 +177,20 @@ in deals at a fixed seed. Report the range across seeds separately.
 Timing includes committed training segments and recovery. Report
 waiting for evaluation, backups and any discarded work separately.
 
+The `Hard` column counts wins for a Hard pilot in the candidate's seat
+on those same openings, including Hard vs Hard. The change and its
+interval compare Attention with Control. The learning rates in the
+report measure each arm's gain since the untrained compact copy
+per 1,000 games and per training GPU-hour. These are descriptive
+slopes over 3,456 games. A shorter job can amplify a noisy gain.
+
+In the JSON output, `families.own` and `families.opposing` count
+improved, tied and declined families. Their `leave_one_out` ranges
+are fractions of games won or lost relative to Control after omitting
+one whole family at a time. Each seed must contain the full 12 by 12
+development grid. Check for changes driven by a single family before
+deciding whether to run a larger comparison.
+
 ## Running the compression and depth controls
 
 For new models, both `train.py ppo` and audited `native.py` accept

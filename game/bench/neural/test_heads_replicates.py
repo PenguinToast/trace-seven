@@ -99,6 +99,37 @@ class ComparisonTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Unmatched'):
             list(heads.compare(old, new))
 
+    def test_learning_starts_after_transfer_and_family_omissions_follow_the_seat(self):
+        from scorecard import Deal
+        # One entire Corp family wins as Runner's opponent except against
+        # attention. Hard controls win on alternating Runner families.
+        def grid(arm):
+            deals = []
+            for corp in range(12):
+                for runner in range(12):
+                    wins = {}
+                    for rival in heads.TRANSFER:
+                        wins[rival, 'hard'] = 'runner' if runner % 2 else 'corp'
+                        wins[rival, 'net'] = 'runner' if corp < arm else 'corp'
+                    deals.append(Deal((), (), (f'c{corp}-a', f'r{runner}-a'), wins))
+            return deals
+
+        panels = dict(full=grid(11), direct=grid(2), control=grid(3), attention=grid(4))
+        training = dict(control=dict(games=2000, wall_s=3600), attention=dict(games=2000, wall_s=7200))
+        result = heads.efficiency(panels, training, 'runner', 'transfer')
+        self.assertEqual(result['hard_control'], 216)
+        rates = result['since_direct']
+        self.assertAlmostEqual(rates['control']['pp_per_1000_games'], 100/24)
+        self.assertAlmostEqual(rates['attention']['pp_per_1000_games'], 100/12)
+        for v in rates.values():
+            self.assertAlmostEqual(v['pp_per_training_hour'], 100/12)
+        self.assertEqual(result['families']['opposing']['improved'], 1)
+        self.assertEqual(result['families']['own']['improved'], 12)
+        self.assertEqual(result['families']['opposing']['leave_one_out'][0], 0)
+        panels['direct'][-1] = panels['direct'][0]
+        with self.assertRaisesRegex(ValueError, 'opening'):
+            heads.efficiency(panels, training, 'runner', 'transfer')
+
     def test_summary_preserves_replicates_and_rejects_reused_openings(self):
         a = dict(workload='a', opening='one', checkpoints={'direct': 'start'}, registrations='plan',
                  controls=dict.fromkeys(heads.FINAL, 'b'),
