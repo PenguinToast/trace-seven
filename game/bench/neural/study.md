@@ -9910,3 +9910,120 @@ its path in each command. It uses the same two seeds, reversed
 orders, learning objectives and audits. Replaced the dormant E284
 waiter after checking the preceding Slots plan had no claim.
 Only E286 is queued for this comparison.
+
+### E287 · Focusing the value loss failed to improve both seats
+
+Both E243 terminal archives passed `bounded_replicates.py`. Point it
+at the Focus attempt and pass `--controller` with its `campaign.log`.
+The four arms each trained on 6,912 games from teacher-free Scratch,
+using 16 rounds of 432, two PPO epochs and the same compact profile.
+Both seeds shared the converted starting weights, with the order of
+control and treatment reversed for B. The table uses independent
+development openings across seeds and matched openings within each
+seed. No evaluation reached the step cap. E282 gives the B breakdown.
+
+| A seat | Rival | Full | Converted | Control | Focused | Change in points and paired 95% interval |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | Medium | 74 | 76 | 82 | 86 | +2.78 [−6.27, +11.83] |
+| Corp | Guarded | 105 | 96 | 116 | 116 | 0.00 [−5.79, +5.79] |
+| Corp | Past | 77 | 75 | 93 | 92 | −0.69 [−9.44, +8.05] |
+| Corp | Hard | 48 | 40 | 53 | 54 | +0.69 [−7.61, +9.00] |
+| Runner | Medium | 64 | 66 | 70 | 70 | 0.00 [−9.66, +9.66] |
+| Runner | Guarded | 82 | 74 | 86 | 79 | −4.86 [−11.91, +2.19] |
+| Runner | Past | 85 | 89 | 85 | 95 | +6.94 [−2.84, +16.73] |
+| Runner | Hard | 46 | 41 | 49 | 41 | −5.56 [−13.23, +2.12] |
+
+| Both seeds | Control wins | Focused wins | A change (pp) | B change (pp) | Mean (pp) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Corp vs Hard | 100/288 | 106/288 | +0.69 | +3.47 | +2.08 |
+| Runner vs Hard | 93/288 | 80/288 | −5.56 | −3.47 | −4.51 |
+| Corp vs Medium, Guarded and Past | 573/864 | 583/864 | +0.69 | +1.62 | +1.16 |
+| Runner vs Medium, Guarded and Past | 479/864 | 467/864 | +0.69 | −3.47 | −1.39 |
+
+The A transfer intervals were [−3.55, +4.94] for Corp and
+[−4.48, +5.86] for Runner. Each interval conditions on the training
+seed. Two seeds are too few to infer a reliable size for the effect.
+The Hard changes have opposite signs between seats on both seeds.
+Runner also fell against Guarded twice. Keep ordinary value weighting.
+
+The weighting rule touched 25.07% and 24.93% of Corp rows and 48.58%
+and 48.71% of Runner rows. For Runner the Brier error on the
+downweighted rows was 0.1755 and 0.1770 versus 0.1440 and 0.1452
+elsewhere. An almost certain move can still leave the game outcome
+uncertain. Only the treatment logged these forecasts, so this
+difference cannot measure the effect of reweighting on calibration.
+
+The 935.64 MB A terminal archive took 257.14 s from multipart upload
+start through R2 verification. The E248 workers started 36.61 and
+38.17 s into that interval. Both were already active for the final
+218.97 s. The 32-update receipt checks the full recovery chain.
+Storage and verification overlapped the next study. The preceding
+evaluation and staging still cost wall time.
+
+#### Check the corrected release on two full campaigns
+
+Run `rate_progress.py` once per attempt with its campaign log,
+`--replay .neural/parity-e285/win286.exe --workers 3` and the E236 or E243
+attempt directory. Both archives passed the provenance and TS evidence
+checks. E236's trial data exactly matched E270. E243 preserved the
+previously reported prefix in both arms of both seeds.
+
+| Study | Complete games | Steps | Policy rows | Earlier individual recoveries |
+| --- | ---: | ---: | ---: | ---: |
+| Rate D and E | 55,296 | 44,681,417 | 23,488,310 | 15 |
+| Focus A and B | 27,648 | 21,964,776 | 11,471,434 | 20 |
+| Total | 82,944 | 66,646,193 | 34,959,744 | 35 |
+
+No unsupported replay, mismatch or regression. Focused A update
+0013 matched all 432 accepted tapes, including its one recovered
+game. The separate 432-game TS primary at 0011 also matched.
+These are fixed-action replays of previously accepted games. They
+exclude aborted prefixes, fresh inference and learning. They cannot
+establish complete card coverage or the live failure rate. Keep
+independent TS checking in front of every PPO update.
+
+### E288 · Removing PPO sentinel writes saved time in both orders
+
+Run `python -B bench/neural/dual_pair_report.py ATTEMPT --controller
+ATTEMPT/campaign.log --load --json` on E248. Both terminal receipts
+passed. The seed, workload, parent, simulator, accepted action hashes
+and checkpoint tensor storage hashes for all four rounds also matched
+E269. Each of the four processes covered the same 1,728 games and
+612,965 voluntary decisions, with zero recoveries or disputes. The
+two PPO passes and independent verification are included. Report
+this as repeated timing on one workload. It adds no independent
+strength observations.
+
+| Device and order | PPO s | Process s | Games/h | Voluntary/s | Warm games/h |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0 ordinary first | 64.61 | 158.14 | 39,338 | 3,876 | 42,560 |
+| 0 skip second | 57.40 | 144.52 | 43,044 | 4,241 | 45,182 |
+| 1 skip first | 57.46 | 150.51 | 41,330 | 4,072 | 44,511 |
+| 1 ordinary second | 65.35 | 151.38 | 41,093 | 4,049 | 42,874 |
+
+PPO speedups were 1.126× and 1.137×. Full process speedups were
+1.094× and 1.006×. Warm results use the last three iterations.
+Pooling the equal game counts over summed device seconds gave
+40,196 → 42,170 games per GPU-hour (+4.9%). The spread across
+orders justifies a longer matched check. Retain the change as a
+candidate for combination with E269 and check the combination
+against the faster single intervention. Require the same action,
+optimizer and tensor evidence on fresh workloads. Keep ordinary
+initialization outside the PPO scope.
+
+The 140 samples covering 275.97 s of overlapping update interiors
+put mean GPU busy time at 48.5% and 46.1%. During native play it
+was 25.5% and 29.7%, during PPO 87.1% and 83.8%. Both GPUs peaked
+at 14,354 MiB. Across those samples the container averaged 14.4
+of 30.72 CPU equivalents. Neither measure establishes utilization
+of individual compute units. The median inference batch remained
+28 rows. Of 5,869 calls, 3,355 held fewer than 64 rows. They
+accounted for only 33,172 of 694,124 rows.
+
+At 100,000 games per GPU-hour the budget for 1,728 games is 62.21 s.
+The faster treatment averaged 147.52 s. Staging and PPO alone took
+62.16 s and everything else took 85.36 s. Accelerating either half
+alone cannot reach the target under the same serial schedule.
+Measure the pending actor, staging and graph changes independently
+before testing overlap. Preserve the rollout policy version, every
+audit and both PPO passes.
