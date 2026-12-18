@@ -341,7 +341,18 @@ def run(args):
     subroutines = args.subroutines or captions
     live_ice = args.live_ice or subroutines
     spec = manual_schema(args.runtime, args.forced_passes, live_ice, subroutines, captions, run_history, corp_text)
-    model, teacher_free = initialize(args, spec, device)
+    raw = args.workload.read_bytes()
+    rounds = schedules(json.loads(raw), args.iterations, args.parallel)
+    resume = getattr(args, 'resume', None)
+    boundary = None
+    if resume or getattr(args, 'resumable', False):
+        from native_resume import Boundary
+        boundary = Boundary(args, raw)
+    if resume:
+        model, state = boundary.read(args, spec, rounds)
+        teacher_free = state['metadata']['teacher_free']
+    else:
+        model, teacher_free = initialize(args, spec, device)
     mechanics_weight = getattr(args, 'mechanics_weight', DEFAULT_MECHANICS_WEIGHT)
     check_mechanics_weight(mechanics_weight, model)
     treatment = {} if mechanics_weight == DEFAULT_MECHANICS_WEIGHT else dict(mechanics_weight=mechanics_weight)
@@ -349,18 +360,25 @@ def run(args):
     opt = native_optimizer(model, args.lr, attention_rate)
     if attention_rate is not None:
         treatment['action_attention_lr'] = attention_rate
+    if resume:
+        boundary.restore(model, state, opt, rng)
+        del state
     graphs = {'net': RolloutGraphs(model, args.bf16, compact=args.compact_graphs)} if args.cuda_graphs else None
-    raw = args.workload.read_bytes()
-    rounds = schedules(json.loads(raw), args.iterations, args.parallel)
-    args.output.mkdir(parents=True, exist_ok=False)
     source_hash = hashlib.sha256(args.checkpoint.read_bytes()).hexdigest() if args.checkpoint else None
+    if boundary and not resume and boundary.initial != source_hash:
+        raise ValueError('Initial weights changed during loading')
     record = dict(vars(args), checkpoint_sha256=source_hash, profile=spec['profile'],
                   workload_sha256=hashlib.sha256(raw).hexdigest())
+    if boundary:
+        record.update(initial_sha256=boundary.initial, start_iteration=boundary.start)
     for k in ('mechanics_weight', 'action_attention_lr'):
         if k not in treatment:
             record.pop(k, None)
+    args.output.mkdir(parents=True, exist_ok=False)
     (args.output / 'args.json').write_text(json.dumps(record, default=str), encoding='utf8')
     for i, source in enumerate(rounds):
+        if boundary and i < boundary.start:
+            continue
         info = dict(source, forced_passes=args.forced_passes, live_ice=live_ice,
                     subroutines=subroutines, captions=captions)
         if corp_text:
@@ -530,8 +548,14 @@ def run(args):
             epochs.append(phase_end())
         del resident
         if args.epochs:
+            extra = {}
+            if boundary:
+                extra = dict(before_publish=boundary.sync,
+                             resume=boundary.snapshot(model, opt, rng, i, source, teacher_free, checked,
+                                                      digest.hexdigest(), behavior.hexdigest()))
             save(args.output / f'{i:04d}.pt', model, opt, (i+1)*args.epochs, teacher_free=teacher_free,
-                 games=(i+1)*len(results), profile=spec['profile'], source=str(args.checkpoint), **treatment)
+                 games=(i+1)*len(results), profile=spec['profile'],
+                 source=boundary.source if boundary else str(args.checkpoint), **treatment, **extra)
         end = phase_end()
         total = end - start
         print(json.dumps(dict(total_s=total, decisions_s=decisions/total, games_s=len(results)/total,
@@ -542,7 +566,7 @@ def run(args):
               flush=True)
 
 
-if __name__ == '__main__':
+def arguments(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('workload', type=Path)
     p.add_argument('output', type=Path)
@@ -573,6 +597,12 @@ if __name__ == '__main__':
                    help='Resolve forced Continue windows without an inference step')
     p.add_argument('--checkpoint', type=Path)
     p.add_argument('--transfer', action='store_true')
+    p.add_argument('--resumable', action='store_true', default=argparse.SUPPRESS,
+                   help='Publish each completed audited update with optimizer and RNG continuation state')
+    p.add_argument('--resume', type=Path, default=argparse.SUPPRESS,
+                   help='Continue an audited checkpoint in a fresh directory with the original total iterations')
+    p.add_argument('--resume-sha256', default=argparse.SUPPRESS,
+                   help='Required trusted SHA256 of --resume from the checkpoint archive')
     p.add_argument('--seed', type=int, default=17)
     p.add_argument('--iterations', type=int, default=1)
     p.add_argument('--parallel', type=int, help='Override the number of simultaneous deals in every round')
@@ -605,7 +635,13 @@ if __name__ == '__main__':
     p.add_argument('--mechanics-weight', type=float, default=DEFAULT_MECHANICS_WEIGHT,
                    help='Weight for predicting next-observation changes during PPO (default 0.2, zero disables)')
     p.set_defaults(profile=True, bucket=True, belief_mode='none')
-    opt = p.parse_args()
+    opt = p.parse_args(argv)
+    if hasattr(opt, 'resume') != hasattr(opt, 'resume_sha256'):
+        p.error('Use --resume with --resume-sha256')
+    if hasattr(opt, 'resume') and (opt.checkpoint or opt.transfer):
+        p.error('Resume restores weights. Omit --checkpoint and --transfer')
+    if (hasattr(opt, 'resume') or hasattr(opt, 'resumable')) and (not opt.audit_workers or not opt.epochs):
+        p.error('Resumable training requires --audit-workers and positive --epochs')
     if opt.pack_readout and not opt.resident:
         p.error('--pack-readout requires --resident')
     if not math.isfinite(opt.lr) or opt.lr <= 0:
@@ -622,5 +658,9 @@ if __name__ == '__main__':
             (opt.compact_graphs and not opt.cuda_graphs) or
             (opt.cuda_graphs and opt.device != 'cuda') or (opt.transfer and not opt.checkpoint)):
         p.error('Check batch, sequence, optimizer, checkpoint and device settings')
+    return opt
+
+
+if __name__ == '__main__':
     os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')
-    run(opt)
+    run(arguments())

@@ -2092,3 +2092,25 @@ of 38.33 s packed and 37.55 s overlapped, with total times of 96.69 s and
 97.52 s. Imitation measured 42.12 s and 39.57 s in rollout and 106.24 s
 and 98.89 s overall. With only two matched rounds per lane and variable
 PPO time, leave the default unchanged.
+
+### Local comparison before the GPU migration
+
+The final Fast A comparison kept E58 and the Long E 131,072 parents
+pinned. Both 432-game rounds matched within each pair. The four-game
+evaluation setting is a smoke test and does not support strength claims.
+
+| Lane | Blocking rollout | Pinned rollout | Blocking total | Pinned total |
+| --- | ---: | ---: | ---: | ---: |
+| Scratch | 39.44 s | 34.72 s | 99.72 s | 91.30 s |
+| Imitation | 37.35 s | 36.07 s | 94.12 s | 94.86 s |
+
+Keep the existing readback setting in locked comparisons. The rollout
+savings did not yield consistent end-to-end gains. Compare Linux
+performance within a worker before attributing changes to the runtime.
+
+[Cloud A and the migrated GPU queue](CLOUD.md) move training to a single
+rental. Preserve the independent ancestry of both lanes. The initial
+native experiment uses matched deals for the first two rounds and six
+additional Scratch rounds. Its measure of success is audited GPU training,
+durable recovery and time per update. Use independent development panels
+for strength and reserve the confirmation suite.

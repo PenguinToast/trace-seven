@@ -1,0 +1,188 @@
+"""Controller-only, single-writer recovery points for compressed job outputs.
+
+The caller builds and validates the tar contents. This layer transports opaque
+bytes and never extracts files or follows paths supplied by object storage.
+"""
+from contextlib import closing
+import json
+import os
+from pathlib import Path
+import re
+import tempfile
+
+from checkpoint_archive import MAX_BYTES, _code, _copy
+
+
+def _step(value):
+    if type(value) is not int or not 1 <= value < 10**12:
+        raise ValueError('Expected a positive snapshot number')
+    return f'{value:012d}'
+
+
+def _digest(value):
+    return isinstance(value, str) and re.fullmatch('[0-9a-f]{64}', value)
+
+
+def _encode(record):
+    return json.dumps(record, sort_keys=True, separators=(',', ':')).encode()
+
+
+class QueueArchive:
+    """The store supplies an already scoped private client, bucket and run."""
+
+    def __init__(self, store, job, plan_sha256):
+        suffix = '/scratch/v1/'
+        if (not store.root.endswith(suffix) or not _digest(plan_sha256)
+                or not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}', job)):
+            raise ValueError('Unsafe queue archive scope')
+        base = store.root.removesuffix(suffix)
+        self.root = f'{base}/jobs/v1/{job}/{plan_sha256}/'
+        if len(self.root) > 920:
+            raise ValueError('Queue prefix too long')
+        self.client, self.bucket = store.client, store.bucket
+        self.scope = dict(version=1, run=store.run, job=job, plan_sha256=plan_sha256)
+
+    def _put(self, key, body, size):
+        try:
+            self.client.put_object(Bucket=self.bucket, Key=key, Body=body, ContentLength=size, IfNoneMatch='*')
+        except Exception as exc:
+            # Read back both new objects and conditional-write retries.
+            if _code(exc) not in ('PreconditionFailed', '412'):
+                raise
+
+    def _key(self, step):
+        return self.root + 'complete/' + _step(step) + '.json'
+
+    def _payload(self, record):
+        # Scope by step too: equal bytes at different steps retire independently.
+        return self.root + 'data/' + _step(record['step']) + '/' + record['sha256'] + '.tar.gz'
+
+    def _marker(self, step):
+        response = self.client.get_object(Bucket=self.bucket, Key=self._key(step))
+        with closing(response['Body']) as body:
+            raw = body.read(4097)
+        if len(raw) > 4096:
+            raise ValueError('Oversized queue marker')
+        item = json.loads(raw)
+        if (not isinstance(item, dict) or type(item.get('complete')) is not bool
+                or not _digest(item.get('sha256')) or type(item.get('size')) is not int
+                or not 0 < item['size'] <= MAX_BYTES or not isinstance(item.get('etag'), str)):
+            raise ValueError('Invalid queue marker')
+        expected = dict(self.scope, step=step, **{k: item[k] for k in ('complete', 'sha256', 'size', 'etag')})
+        if raw != _encode(expected):
+            raise ValueError('Wrong queue marker scope or snapshot')
+        return expected
+
+    def _records(self):
+        prefix = self.root + 'complete/'
+        args = dict(Bucket=self.bucket, Prefix=prefix)
+        steps, seen = set(), set()
+        while True:
+            page = self.client.list_objects_v2(**args)
+            for obj in page.get('Contents', []):
+                key = obj['Key']
+                if not key.startswith(prefix) or not re.fullmatch(r'[0-9]{12}\.json', key[len(prefix):]):
+                    raise ValueError('Unexpected queue marker key')
+                step = int(key[len(prefix):-5])
+                if not step or step in steps:
+                    raise ValueError('Invalid or duplicate queue marker')
+                steps.add(step)
+            if not page.get('IsTruncated'):
+                break
+            token = page['NextContinuationToken']
+            if not token or token in seen:
+                raise ValueError('Invalid queue listing continuation')
+            seen.add(token)
+            args['ContinuationToken'] = token
+        records = [self._marker(step) for step in sorted(steps)]
+        if any(item['complete'] for item in records[:-1]):
+            raise ValueError('Unexpected snapshot after job completion')
+        return records
+
+    def _read(self, record, target=None):
+        response = self.client.get_object(Bucket=self.bucket, Key=self._payload(record))
+        with closing(response['Body']) as body:
+            if _copy(body, target, record['size']) != {k: record[k] for k in ('size', 'sha256')}:
+                raise ValueError('Snapshot SHA-256 or size mismatch')
+        return response.get('ETag') or ''
+
+    def _prune(self, records):
+        if len(records) <= 3:
+            return
+        # The newest snapshot just passed a full SHA-256 readback. Confirm
+        # the other two still identify the objects previously verified. ETags
+        # are change detectors only. Unidentified objects require a full GET.
+        for item in records[-3:-1]:
+            if item['etag']:
+                head = self.client.head_object(Bucket=self.bucket, Key=self._payload(item))
+                if head.get('ETag') == item['etag'] and head.get('ContentLength') == item['size']:
+                    continue
+            self._read(item)
+        for item in records[:-3]:
+            # Keep the marker until last so interrupted cleanup can retry an
+            # idempotent DELETE. No listing or sweeping of orphan payloads.
+            self.client.delete_object(Bucket=self.bucket, Key=self._payload(item))
+            self.client.delete_object(Bucket=self.bucket, Key=self._key(item['step']))
+
+    @staticmethod
+    def _summary(record):
+        return {k: record[k] for k in ('step', 'complete', 'sha256')}
+
+    def publish(self, step, path, complete):
+        """Commit an increasing snapshot or retry the identical latest one."""
+        _step(step)
+        path = Path(path)
+        if (type(complete) is not bool or not path.name.endswith('.tar.gz')
+                or path.is_symlink() or not path.is_file()):
+            raise ValueError('Expected a finalized .tar.gz and boolean completion flag')
+        records = self._records()
+        latest = records[-1] if records else None
+        retry = latest and latest['step'] == step
+        if latest and not retry and (latest['complete'] or step < latest['step']):
+            raise ValueError('Cannot rewind or extend a completed job')
+        with tempfile.TemporaryFile(dir=path.parent) as stage:
+            before = path.stat()
+            with path.open('rb') as source:
+                metadata = _copy(source, stage)
+            after = path.stat()
+            if (not os.path.samestat(before, after) or before.st_mtime_ns != after.st_mtime_ns
+                    or before.st_size != after.st_size or after.st_size != metadata['size']):
+                raise ValueError('Local snapshot changed during staging')
+            record = dict(self.scope, step=step, complete=complete, **metadata)
+            if retry:
+                if dict(record, etag=latest['etag']) != latest:
+                    raise ValueError('Cannot replace a published snapshot')
+            else:
+                stage.seek(0)
+                self._put(self._payload(record), stage, metadata['size'])
+        record['etag'] = self._read(record)
+        if not retry:
+            raw = _encode(record)
+            self._put(self._key(step), raw, len(raw))
+            if self._marker(step) != record:
+                raise ValueError('Queue marker readback mismatch')
+            records.append(record)
+        self._prune(records)
+        return self._summary(record)
+
+    def restore(self, path):
+        """Verify the newest committed payload before exposing a fresh file."""
+        records = self._records()
+        if not records:
+            return None
+        record = records[-1]
+        path = Path(path)
+        if not path.name.endswith('.tar.gz') or os.path.lexists(path):
+            raise ValueError('Expected a fresh .tar.gz destination')
+        with tempfile.TemporaryDirectory(dir=path.parent) as folder:
+            staged = Path(folder) / 'snapshot.tar.gz'
+            with staged.open('xb') as stream:
+                self._read(record, stream)
+                stream.flush()
+                os.fsync(stream.fileno())
+            # Publish without overwriting even if the path just appeared.
+            if os.name == 'nt':
+                os.rename(staged, path)
+            else:
+                os.link(staged, path)
+        return self._summary(record)

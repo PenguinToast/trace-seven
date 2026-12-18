@@ -81,10 +81,12 @@ def main():
     totals = dict(games=0, complete=0, steps=0, rows=0, recovered=0,
                   unsupported=0, mismatched=0, regressions=0, seconds=0.)
     for lane in args.lanes:
-        count = json.loads((lane/'args.json').read_bytes())['iterations']
-        if count < 1:
-            raise ValueError('Empty training run')
-        for i in range(count):
+        recipe = json.loads((lane/'args.json').read_bytes())
+        # A resumed segment retains global iteration numbers in a fresh directory.
+        start, count = recipe.get('start_iteration', 0), recipe['iterations']
+        if type(start) is not int or type(count) is not int or not 0 <= start < count:
+            raise ValueError('Invalid iteration range')
+        for i in range(start, count):
             report = replay(lane / f'{i:04d}.json', args.exe)
             print(json.dumps(report), flush=True)
             for key in totals:

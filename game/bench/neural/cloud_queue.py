@@ -1,0 +1,277 @@
+"""Move a pinned sequence of existing GPU experiments between single Linux workers."""
+import argparse
+from contextlib import ExitStack
+import gzip
+import hashlib
+import io
+import json
+from pathlib import Path
+import re
+import shlex
+import sys
+import tarfile
+import tempfile
+import time
+from uuid import uuid4
+
+from cloud_train import IMAGE, archives, credentials, digest, execute, monitor, receive, send, start
+from cloud_vast import Vast, connect, launch, release
+from queue_archive import QueueArchive
+
+
+def safe(path):
+    return bool(re.fullmatch(r'\.neural/(?:[a-zA-Z0-9_][a-zA-Z0-9_.-]*/)*[a-zA-Z0-9_][a-zA-Z0-9_.-]*', path)
+                and all(not p.endswith('.') for p in path.split('/')))
+
+
+def review(jobs):
+    known = set()
+    for job in jobs:
+        name, args = job['name'], job['args']
+        if (not re.fullmatch('[a-z][a-z0-9-]{1,79}', name) or name in known or not args
+                or not re.fullmatch(r'\.neural/[a-z0-9-]+-source/bench/neural/[a-z_0-9]+\.py', args[0])
+                or not all(re.fullmatch(r'[A-Za-z0-9_./+-]+', a) and '..' not in a for a in args)
+                or any(not re.fullmatch(r'\.neural/[a-z][a-z0-9-]+', o) for o in job['outputs'])):
+            raise ValueError('Unsafe queue job')
+        known.add(name)
+    if not jobs:
+        raise ValueError('Empty queue')
+
+
+def build(root, jobs, extra, bun):
+    """Package regular local research files, with no system or provider configuration."""
+    compact = [dict(name=j['name'], args=j['args'], outputs=j['outputs']) for j in jobs]
+    review(compact)
+    names = set(extra)
+    for job in jobs:
+        if job['args'][0] not in job['inputs']:
+            raise ValueError('Missing training script')
+        names.update(job['inputs'])
+    manifest = {}
+    target = root / 'inputs.tar.gz'
+    if (root / 'jobs.json').exists():
+        raise FileExistsError('Frozen plan already exists')
+    with target.open('wb') as f, gzip.GzipFile(filename='', fileobj=f, mode='wb', compresslevel=1, mtime=0) as z:
+        with tarfile.open(fileobj=z, mode='w', format=tarfile.GNU_FORMAT) as tar:
+            for name in ['bun', *sorted(names)]:
+                file = root / 'overlay' / name
+                exe = name == 'bun' or bool(re.fullmatch(r'\.neural/progress-e[0-9]+[a-z]?', name))
+                if name == 'bun':
+                    file = bun
+                elif not safe(name) or not (
+                    re.fullmatch(r'\.neural/[\w-]+-source/[\w./-]+\.(?:ts|py|json)', name) or
+                    re.fullmatch(r'\.neural/(?:long-[def]|study|native-b|native-c2)/[\w./-]+\.(?:pt|json|jsonl)', name)
+                    or name == '.neural/libframe_pack.so' or exe):
+                    raise ValueError('Disallowed file: ' + name)
+                elif not file.exists():
+                    file = Path(name)
+                if file.resolve(strict=True) != Path.cwd() / file or not file.is_file():
+                    raise ValueError('Non-regular input: ' + name)
+                data = file.read_bytes()
+                if exe or name.endswith('.so'):
+                    if not data.startswith(b'\x7fELF'):
+                        raise ValueError('Expected Linux executable')
+                elif re.search(rb'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|(?:AKIA|ASIA)[A-Z0-9]{16}|gh[pousr]_[a-zA-Z0-9]{36,}', data):
+                    raise ValueError('Check input for possible secret: ' + name)
+                manifest[name] = hashlib.sha256(data).hexdigest()
+                member = tarfile.TarInfo(name)
+                member.size = len(data)
+                member.mode = 0o700 if exe else 0o600
+                tar.addfile(member, io.BytesIO(data))
+    h = digest(target)
+    plan = dict(version=1, image=IMAGE, inputs=h, jobs=compact)
+    (root / 'files.json').write_text(json.dumps(manifest, sort_keys=True))
+    (root / 'jobs.json').write_text(json.dumps(plan, indent=2))
+    return dict(jobs=len(jobs), files=len(manifest), bytes=target.stat().st_size, sha256=h)
+
+def contents(path, job):
+    """Allow only plain data in the declared job outputs. Never extract on the operator."""
+    import queue_pack
+    log = 'reports/' + job['name'] + '.log'
+    names, size, marks = set(), 0, 0
+    with tarfile.open(path, 'r|gz') as tar:
+        for m in tar:
+            name = m.name
+            if name != log and not (
+                    safe(name) and any(name.startswith(folder + '/') for folder in job['outputs'])
+                    and name.endswith(queue_pack.SUFFIXES)):
+                raise ValueError('Undeclared result')
+            size += m.size
+            if (not m.isreg() or m.issparse() or name in names or m.size < 0
+                    or size > 8 * 1024**3 or len(names) >= 50000):
+                raise ValueError('Unsafe archive member')
+            names.add(name)
+            if re.search(r'/(?:\d{4}\.ready\.json|(?:scratch|imitation)-\d{6}\.pt)$', name):
+                marks += 1
+    if log not in names:
+        raise ValueError('Missing job log')
+    return marks
+
+
+def snapshot_job(connect_worker, ssh, prefix, directory, folder, i, job, archive, previous):
+    args, name = job['args'], job['name']
+    base = 'reports/' + name
+    scale = args[0].endswith('/scale.py')
+    harness = '--adapt' in args or '--reuse' in args
+    command = ['python', '-B', '-u'] + (['queue_native.py'] if harness else []) + args
+    restored = folder / (name + '.tar.gz')
+    count = contents(restored, job) if previous else 0
+    step = previous['step'] if previous else 0
+    print('starting', name, 'restored markers', count, time.time(), flush=True)
+    start(ssh, prefix, shlex.join(command), base)
+    check_at = time.monotonic() + 120
+    last_sync = time.monotonic()
+
+    def save(client, files, code):
+        nonlocal check_at, count, step, last_sync
+        final = code == 0
+        now = time.monotonic()
+        if code is None and (not (scale or harness) or now < check_at):
+            return
+        if code is not None:
+            log = folder / (name + '.log')
+            if not log.exists() and files.stat(base + '.log').st_size:
+                receive(files, base + '.log', log, 128 * 1024**2)
+        if code and not (scale or harness):
+            return
+        check_at = now + 45
+        if not final and not code and now - last_sync < 240:
+            return
+        mode = 'complete' if final else 'partial'
+        result = execute(client, prefix + f'python -B queue_pack.py {i} {mode} {count}')
+        stamp = json.loads(result.splitlines()[-1])
+        if 'sha256' not in stamp:
+            if final:
+                raise ValueError('Missing final snapshot')
+            return
+        with tempfile.TemporaryDirectory(dir=folder) as tmp:
+            path = Path(tmp) / 'snapshot.tar.gz'
+            receive(files, 'snapshot.tar.gz', path, 4 * 1024**3)
+            if digest(path) != stamp['sha256'] or contents(path, job) < stamp['count']:
+                raise ValueError('Inconsistent results archive')
+            path.replace(restored)
+        record = archive.publish(step + 1, restored, final)
+        step, count, last_sync = record['step'], stamp['count'], time.monotonic()
+        print(name, 'completed' if final else 'backed up', step, count, record['sha256'], time.time(), flush=True)
+
+    return monitor(connect_worker, ssh, directory, base, save, poll=12)
+
+
+def plan_inputs(root):
+    path = root / 'jobs.json'
+    plan = json.loads(path.read_bytes())
+    review(plan['jobs'])
+    if plan['version'] != 1 or plan['image'] != IMAGE or digest(root / 'inputs.tar.gz') != plan['inputs']:
+        raise ValueError('Queue inputs have changed')
+    here = Path(__file__).resolve().parent
+    payload = [root / 'inputs.tar.gz', path, here / 'queue_pack.py']
+    if any('--adapt' in j['args'] or '--reuse' in j['args'] for j in plan['jobs']):
+        payload.append(here / 'queue_native.py')
+    signature = hashlib.sha256()
+    for file in payload[1:]:
+        signature.update(bytes.fromhex(digest(file)))
+    return plan['jobs'], signature.hexdigest(), payload
+
+
+def run_queue(root, ssm_tools, minutes, ceiling, market, restore_only, native_root=None):
+    import cloud_train
+    jobs, signature, payload = plan_inputs(root)
+    folder = root / ('attempt-' + uuid4().hex)
+    folder.mkdir()
+    print(folder, signature, flush=True)
+    r2, = credentials(ssm_tools, ['r2-checkpoints'])
+    store = archives(root.name, r2)['scratch']
+    native_pending = {}
+    if native_root:
+        native_stores = archives(native_root.name, r2)
+        seed_folder = folder / 'native'
+        seed_folder.mkdir()
+        native_pending = cloud_train.restore(native_root, native_stores, seed_folder)
+        for file in cloud_train.PAYLOAD:
+            if not (native_root / file).is_file() or (native_root / file).is_symlink():
+                raise ValueError('Missing native input')
+    restored = {}
+    pending = []
+    for i, job in enumerate(jobs):
+        name = job['name']
+        archive = QueueArchive(store, name, signature)
+        path = folder / (name + '.tar.gz')
+        previous = archive.restore(path)
+        if previous:
+            contents(path, job)
+            restored[name] = path
+            print('recovered', name, previous['step'], previous['complete'], flush=True)
+        if not previous or not previous['complete']:
+            pending.append((i, job, archive, previous))
+    if restore_only or not (pending or native_pending):
+        return
+    import paramiko
+    vast = Vast(*credentials(ssm_tools, ['vast-api-key']))
+    cmd = [str(Path(__file__).with_name('cloud_train.py').resolve()),
+           '--ssm-tools', str(ssm_tools.resolve()), str(root)]
+    lease, receipt, offer = launch(vast, folder, cmd, 32, IMAGE, minutes, ceiling, market=market)
+    try:
+        with ExitStack() as stack:
+            def connection():
+                return stack.enter_context(connect(vast, lease))
+
+            if native_pending:
+                ssh = cloud_train.worker(connection, native_root, seed_folder, native_pending, native_stores,
+                                         min(12, int(offer['cpu_cores_effective']) - 2))
+                for lane in native_pending:
+                    print('retired', lane, native_stores[lane].prune(), flush=True)
+            else:
+                ssh = connection()
+            if not pending:
+                return
+            # Runtime identity and cache keys contain absolute worker paths.
+            directory = '/tmp/trace7-' + signature[:24]
+            prefix = (f'cd {directory} && export PATH="$PWD:/opt/conda/bin:$PATH" '
+                      'CUBLAS_WORKSPACE_CONFIG=:4096:8 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 '
+                      'PYTHONNOUSERSITE=1 && ')
+            execute(ssh, f'mkdir -m700 {directory} && mkdir {directory}/reports')
+            needed = {a for _, j, _, _ in pending for a in j['args'] if a.startswith('.neural/')}
+            with ssh.open_sftp() as files:
+                files.get_channel().settimeout(100)
+                files.chdir(directory)
+                hashes = [send(files, src, src.name) for src in payload]
+                unpack = ['inputs.tar.gz']
+                for job in jobs:
+                    name = job['name']
+                    if name in restored and needed.intersection(job['outputs']):
+                        src = restored[name]
+                        hashes.append(send(files, src, src.name))
+                        unpack.append(src.name)
+            checks = '\n'.join(hashes)
+            (folder / 'uploaded.sha256').write_text(checks + '\n')
+            unpack_cmd = ' && '.join('tar xzf ' + name for name in unpack)
+            info = execute(ssh, prefix + f"echo '{checks}' | sha256sum -c --quiet - && {unpack_cmd} && "
+                           "bun --version && python -c 'import torch,numpy; print(torch.__version__, "
+                           "torch.cuda.get_device_name(0))' && (command -v ncu || true)")
+            print('worker', repr(info[-200:]), flush=True)
+            for i, job, archive, previous in pending:
+                ssh = snapshot_job(connection, ssh, prefix, directory, folder, i, job, archive, previous)
+    finally:
+        release(vast, receipt)
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--ssm-tools', required=True, type=Path)
+    p.add_argument('root', type=Path)
+    p.add_argument('action', choices=('run', 'restore'))
+    p.add_argument('--native-first', type=Path)
+    p.add_argument('--minutes', type=int)
+    p.add_argument('--max-hourly', type=float)
+    p.add_argument('--market', choices=('on-demand', 'bid'), default='on-demand')
+    args = p.parse_args()
+    root = args.root.resolve(strict=True)
+    if root.parent != Path(__file__).resolve().parents[2] / '.neural':
+        p.error('Expected experiment directory directly below game/.neural')
+    if args.action == 'run' and not (args.minutes and 1 <= args.minutes <= 1440 and
+                                     args.max_hourly and 0 < args.max_hourly < float('inf')):
+        p.error('Specify an hourly ceiling and at most one day')
+    native = args.native_first.resolve(strict=True) if args.native_first else None
+    if native and (native.parent != root.parent or native == root):
+        p.error('Expected a separate native experiment under game/.neural')
+    run_queue(root, args.ssm_tools, args.minutes, args.max_hourly, args.market, args.action == 'restore', native)

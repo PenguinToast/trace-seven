@@ -1,0 +1,176 @@
+# Restartable GPU development
+
+Run from `game/`. The trusted local controller rents **one** verified
+RTX 4090 or 5090, deploys an audited native PPO experiment,
+copies each finished update back through SSH, and writes private R2 recovery
+points. A subsequent invocation can continue on a different worker.
+Each invocation has an explicit time limit and hourly ceiling. There is no
+top-up, auto-renewal by the script, or automatic second rental.
+
+## What lives where
+
+* Keep a trusted copy of the source archive, Linux binaries, initial models,
+  schedules and plans under `.neural/RUN/` on the operator. The directory
+  name is also the run ID. Never reuse it for a different experiment.
+* The trainer receives only an allowlisted source archive, the CPU
+  validator, Bun and the simulator, plus the schedule, plan and starting
+  checkpoint per unfinished lane. An ephemeral SSH key is attached to one
+  contract. There is no agent forwarding. The first SSH host key is
+  trusted on first use, with a fingerprint check on reconnect. Treat marketplace hosts as
+  untrusted. Hashes verify transport and storage integrity, not host
+  honesty. Don't run a downloaded trainer or unpickle checkpoints with
+  unrestricted deserialization on a trusted machine.
+* Use the Home Assistant operator's account-pinned SSM Store on the
+  controller. Its relative SecureString keys are
+  `access/trace7/neural/vast-api-key` and
+  `access/trace7/neural/r2-checkpoints`. The latter contains endpoint,
+  bucket, prefix, region, access_key_id and secret_access_key. The R2 token
+  has object read/write on one private bucket. The prefix is an application
+  convention. Keep provider credentials, SSH private material, AWS profiles
+  and the controller out of the worker and Git.
+* Use a separate Vast key with instance read/write and miscellaneous
+  permissions for offer search. This grants authority over other instances
+  too. The controller targets only its unique random label and recorded ID.
+  See [Vast permissions](https://docs.vast.ai/api-reference/permissions)
+  and [pricing](https://docs.vast.ai/guides/pricing).
+
+## Prepare a run
+
+Use the controller environment with Python 3.12, boto3 supporting
+conditional PUT, requests and Paramiko 3.3 or later. On the Windows
+operator, the SSM tools virtual environment supplies boto3, and the main
+Python installation supplies Paramiko. Use the Bun version used by the
+local referee. Build `trace7-sim` in release mode on Linux x86-64 with
+the locked Cargo dependencies. An x86_64-unknown-linux-musl static build
+also works. Leave listener instrumentation off.
+
+Create a fresh `.neural/RUN/` with the Linux executables `bun` and
+`trace7-sim`. Each of `scratch/` and `imitation/` needs its own
+`initial.pt` and `workload.json`. Use compact 6 with forced passes and
+the correct teacher-free flag. For Cloud A the two starts transfer the
+weights from Long F Scratch (245,760) and Long E Imitation (131,072)
+to the compact profile with new AdamW optimizers. Schedules use 432 deals
+per round, eight Scratch rounds and two Imitation rounds, sharing the
+first two sets of openings. Scratch uses 3e-6 and Imitation 6e-6.
+Both use two PPO epochs and a streaming TypeScript referee. A changed
+recipe needs a new run. No held-out confirmation deals belong here.
+
+```powershell
+$env:PYTHONPATH = "$env:LOCALAPPDATA\Trace7\tools\ssm\Lib\site-packages"
+$run = '.neural/cloud-a'
+$controller = @('-B','-u','bench/neural/cloud_train.py','--ssm-tools','F:\workspace\home_assistant\infrastructure\ssm',$run)
+python -B bench/neural/cloud_bundle.py "$run/source.tar.gz"
+python @controller prepare
+python @controller offers
+```
+
+Preparation freezes the local plans, uploads the two initial bundles and
+tests a fresh restore and hashes before spending. Preserve the generated
+archive across source changes. Rebuilding from a different checkout can
+change its digest. The standalone `restore` command downloads the latest
+committed data into a fresh attempt folder. It does not rent a machine.
+
+## Run, recover and release
+
+```powershell
+python @controller run --max-hourly 0.25 --minutes 60
+python @controller restore
+python @controller prune
+```
+
+Only `run` rents. It reads back both latest bundles, skips finished
+schedules, searches both GPU models and chooses the lowest hourly price
+with 24 GB disk, at least eight effective CPU threads, 24 GB host RAM,
+direct SSH, CUDA 12.8 and sufficient advertised remaining duration.
+For interruptible offers the controller bids one tick over the advertised
+minimum by default. Set `--cushion 0.01` for a wider margin or
+`--market on-demand` for longer uninterrupted comparisons. Transfer is
+metered separately. The controller rejects rates over its hourly limit or $0.02/GB
+in either direction. The limit on active time includes setup. A provider
+or network outage can delay release. Keep the operator awake and online
+for backup and expiry. Both the main controller and its separate watchdog
+run on this PC. If both are lost, use the exact contract ID from the
+attempt's `lease.json` to **destroy** the rental in Vast. Stopping it
+leaves storage billed. Verify that the instance disappears.
+
+On normal completion, interruption or failure, the controller requests
+destruction and checks for absence. After an operator interruption inspect
+`lease.closed` and `watchdog.log`. To retry cleanup use
+`python @controller release <path-to-lease.json>`. Once released, repeat
+the same bounded `run` command to resume. Use one controller per run.
+It never merges PPO rounds. Each new process uses a fresh output directory.
+
+## Recovery boundary
+
+`native.py --resumable` publishes a checkpoint by atomic rename after
+every audited PPO update. An independent CPU load on the worker verifies
+the schedule cursor, ancestry, audit, finite weights, optimizer shapes and
+RNG state. The controller downloads only the expected numbered model and
+compares its digest before publishing. It keeps the full training log at
+the end of the lane. If a worker disappears, unfinished or uncommitted
+work since the last R2 marker must be replayed. CUDA and floating point
+differences can change subsequent trajectories on a different host.
+
+For manual recovery outside the controller, use the same workload,
+original total iterations and original flags. Replace
+`--checkpoint initial.pt` with
+`--resume 0000.pt --resume-sha256 DIGEST` for a restart at iteration 1.
+Use the trusted digest from the verified archive. Keep `--transfer` off.
+A final checkpoint is usable for evaluation or a new training plan.
+It cannot restart an exhausted schedule.
+
+Each `checkpoints/RUN/LANE/v1/` archive commits a small manifest only
+after the model, workload and plan have passed readback. Updated models
+use content hashes so a torn upload never blocks a different valid retry.
+Retention verifies survivors and retiring data before deleting exact keys
+from older committed updates. It keeps the initial checkpoint and at least
+three newest updates per lane even after long idle periods. Retirement
+receipts make interrupted cleanup retryable. Uncommitted objects without
+a manifest are left alone. Storage pruning does not delete local originals
+or prior attempt folders.
+
+## Budget and the migrated comparison queue
+
+The operator reserves at most $20 over a rolling 24 hours for these
+training contracts. This check counts only project receipts. It adds
+the full new lease at its price ceiling, prior elapsed rentals within
+the window, and a conservative $1.25 transfer allowance per rental.
+The allowance covers 62.5 GB at the highest accepted transfer rate.
+This is a local admission check. It cannot enforce a provider spending
+cap if the PC goes offline, the host generates unexpected traffic or
+the provider fails to release a rental. Other Vast projects and
+account funding settings are left alone.
+
+Cloud Q is the pinned Linux transfer of the waiting Windows comparisons.
+Use a local `jobs.json` plan and `inputs.tar.gz` generated together by
+`cloud_queue.build(root, jobs, extra, bun)`. Each job specifies a unique
+name, arguments starting with its frozen Python script, exact input paths
+and owned output directories. Use POSIX paths under `.neural/`. Put
+derived inputs such as Linux executables and portable args.json copies
+in `root/overlay/` with the same paths. The builder records the frozen
+input hashes. Scripts for assembling a particular machine's historical
+data, inputs, logs and generated binaries stay outside Git.
+
+```powershell
+$queue = @('-B','-u','bench/neural/cloud_queue.py','--ssm-tools','F:\workspace\home_assistant\infrastructure\ssm','.neural/cloud-q')
+python @queue restore --native-first .neural/cloud-a
+python @queue run --native-first .neural/cloud-a --minutes 720 --max-hourly 0.50 --market on-demand
+```
+
+One worker runs unfinished Cloud A rounds first and then the queued
+comparisons. There is no second live rental. The operator transfers a
+compressed package of registered decks, frozen models, source and
+the matching simulator builds. It archives result tarballs to
+`checkpoints/cloud-q/jobs/v1/JOB/PLAN/` without extracting worker
+files locally, and retains three verified snapshots per job. Use the
+same plan, packer and recovery harness on retry. The controller restores
+prior results needed by paired comparisons and skips finished jobs.
+
+The scale driver resumes at a verified league block. Adapt A and Reuse A
+use `queue_native.py` to record audited iterations, RNG streams, optimizer
+state, logs and completed panels alongside two exact pinned driver
+versions. Only committed boundaries go into intermediate snapshots,
+checked roughly every four minutes while work continues. The other short
+benchmarks, including Duet A and Heads A, retry a whole job after a loss.
+Compare elapsed times only within uninterrupted runs on the same hardware.
+Nsight counters from a local Windows installation are outside this queue.
