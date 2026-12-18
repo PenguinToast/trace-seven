@@ -37,6 +37,7 @@ from pack_bench import capture, emit, probe
 
 
 ARMS = ('middle', 'readout', 'both')
+OPTIONS = (*ARMS, 'cast')
 
 
 def menu_plan(sequences, args, slots, widths=None):
@@ -125,12 +126,22 @@ def _stage(block, full, latents, widths, readout, stats):
 
 @contextmanager
 def routing(net, arm, plan):
-    if (arm not in ('padding', *ARMS) or net._index_mode != 'padding' or not net.linked
+    if (arm not in ('padding', *OPTIONS) or net._index_mode != 'padding' or not net.linked
             or net._pack_moves or len(net.blocks) != 3 or tuple(net._board_reads) != (0, 2)
             or net.relation is not None or net.action_attention is not None
             or any(type(b) is not Block for b in (net.blocks[1], net.readout))):
         raise ValueError('Expected the ordinary padded three-block policy')
     stats = {}
+    if arm == 'cast':
+        # Isolate the two shared board reads from graph replay. Record the
+        # actual number of casts so a disabled autocast cannot look faster.
+        from shared_cast import shared_cast
+        with shared_cast(net) as counts:
+            stats['cast'] = counts
+            yield stats
+        if counts['pairs'] != plan['updates'] or counts['frames'] != plan['steps']:
+            raise RuntimeError('Shared cast missed an optimizer update')
+        return
     with ExitStack() as stack:
         for name, block in (('middle', net.blocks[1]), ('readout', net.readout)):
             if arm not in (name, 'both'):
@@ -199,7 +210,8 @@ def benchmark(data, *, slots=8, widths=None, repeat=2, arms=ARMS):
     net, _, sequences, args = data
     if (args.epochs != 2 or args.bucket is not True or args.belief_mode != 'none'
             or getattr(args, 'queued_ppo', False) or net._index_mode != 'dense' or net._pack_moves
-            or not arms or len(set(arms)) != len(arms) or not set(arms) <= set(ARMS) or repeat < 1
+            or not arms or len(set(arms)) != len(arms) or not set(arms) <= set(OPTIONS) or repeat < 1
+            or ('cast' in arms and net.device.type != 'cuda')
             or (net.device.type == 'cuda' and (not args.bf16 or not torch.cuda.is_bf16_supported()))):
         raise ValueError('Expected two ordinary bucketed PPO passes and distinct graph arms')
     start = perf_counter()
@@ -245,7 +257,7 @@ if __name__ == '__main__':
     p.add_argument('--slots', type=positive, default=8)
     p.add_argument('--widths', type=positive, nargs='+')
     p.add_argument('--repeat', type=positive, default=2)
-    p.add_argument('--arms', choices=ARMS, nargs='+', default=ARMS)
+    p.add_argument('--arms', choices=OPTIONS, nargs='+', default=ARMS)
     opts = p.parse_args()
     opts.epochs = 2
     os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')

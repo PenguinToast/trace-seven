@@ -24,6 +24,10 @@ import snapshot_delta as archive
 # Canonical [jobs, lanes, files] pin and dual launch signature. The latter
 # binds the job command, input tar digest, worker packer, GPU map and sampler.
 STUDIES = {
+    'cloud-edges-e254': ('8fd2eabe3fbbd11d78c82583e0acacd9cf7f4fdcbd97a5e2e83a209db9311160',
+                         '202f1337b366119cfe2730a3aac7efd87ddff63dbcdf5cf1c02bad8478ae356e'),
+    'cloud-replay-e255': ('b0127e7dbb4709804ee4b32407d3a1c5f3217d3102a783f2d57feed9f2fb47b4',
+                          '77ab6e7fbce9b4e1e77ffa04deaa14d992ff32f8fd09fe3010117adee10144e7'),
     'cloud-clock-e217': ('839a1e4c1d443cee59da9f9d9b13496c0be466174a8acfc86a13cbec781efade',
                          '4f46dc0da6bf63cbb385275bfb2f1a448166e944a4d71e39819e4b0ff56ddbbe'),
     'cloud-catalogue-e200': ('bf79bf0109e838c70d4c515332dd3bb53d230e77730a5df5b485e4d53e00eada',
