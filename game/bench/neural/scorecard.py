@@ -294,7 +294,9 @@ def evaluate(rows, start=0, games=None, final=False, details=False):
                     result[prefix + '_' + attr] = {name: summarize(group) for name, group in groups.items()}
         if final:
             hard = result['by_opponent']['hard']
-            result['checks'] = dict(hard_rate_at_least_55=hard['rate'] >= .55,
+            # Each full rotation represents every family pair equally.
+            # Compare exact counts before rounding displayed percentages.
+            result['checks'] = dict(hard_rate_at_least_70=10 * hard['wins'] >= 7 * hard['games'],
                                     hard_wilson_lower_above_50=hard['wilson95'][0] > .50,
                                     hard_paired_lower_positive=hard['paired95'][0] > 0,
                                     transfer_paired_lower_above_minus_5pp=result['transfer']['paired95'][0] > -.05)

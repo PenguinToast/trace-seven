@@ -70,7 +70,8 @@ def _fixtures(n, opponents, pool, transfer_loss, start):
             yield game('hard', opponent, control)
             if opponent != 'hard':
                 yield game(opponent, 'hard', control)
-            won = index % 3 != 0 and not (transfer_loss and opponent in TRANSFER)
+            period = 4 if pool == 'confirm' and opponent == 'hard' else 3
+            won = index % period != 0 and not (transfer_loss and opponent in TRANSFER)
             yield game('net', opponent, 'corp' if won else 'runner')
             yield game(opponent, 'net', 'runner' if won else 'corp')
 
@@ -238,6 +239,26 @@ class ScoreTest(unittest.TestCase):
         failed = evaluate(fixtures(ROTATION, FINAL, 'confirm', transfer_loss=True), games=ROTATION, final=True)
         self.assertEqual(failed['verdict'], 'fail')
         self.assertFalse(failed['seats']['runner']['checks']['transfer_paired_lower_above_minus_5pp'])
+
+    def test_final_hard_rate_requires_404_of_576_wins_in_each_seat(self):
+        rows = list(fixtures(576, FINAL, 'confirm'))
+        check = 'hard_rate_at_least_70'
+        for corp, runner, failing in [(403, 540, 'corp'), (540, 403, 'runner'), (404, 404, None)]:
+            with self.subTest(corp=corp, runner=runner):
+                # A strong opposite seat always puts the pooled result over 70%.
+                self.assertGreater((corp + runner) / (2 * 576), .70)
+                for row in rows:
+                    if (row['corp'], row['runner']) == ('net', 'hard'):
+                        row['outcome']['winner'] = 'corp' if row['index'] < corp else 'runner'
+                    elif (row['corp'], row['runner']) == ('hard', 'net'):
+                        row['outcome']['winner'] = 'runner' if row['index'] < runner else 'corp'
+                report = evaluate(rows, games=576, final=True)
+                self.assertEqual(report['verdict'], 'fail' if failing else 'pass')
+                for side, wins in [('corp', corp), ('runner', runner)]:
+                    seat = report['seats'][side]
+                    self.assertEqual(seat['by_opponent']['hard']['wins'], wins)
+                    self.assertIs(seat['checks'][check], side != failing)
+                    self.assertTrue(all(v for k, v in seat['checks'].items() if k != check))
 
     def test_final_requires_verifiable_controls_and_rechecks_exported_content(self):
         rows = list(fixtures(ROTATION, FINAL, 'confirm'))

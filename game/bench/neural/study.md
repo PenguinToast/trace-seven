@@ -42,7 +42,15 @@ python -B bench/neural/train.py eval --checkpoint .neural/study/imit-v2.pt --poo
 python -B bench/neural/scorecard.py --games 48 --details .neural/study/imit-breakdown.json .neural/study/imit-guarded.jsonl
 ```
 
-Before opening the independent field, require a convincing development result against the full panel. For one predeclared confirmation rotation, use `panel.py --confirm --games 576` with the chosen settings, final pilot and separate frozen pilot. It generates a fresh common prefix, isolates the four sets of controls, and runs the final scorecard. To verify it again, run `python -B bench/neural/scorecard.py --final --games 576 --details .neural/confirm-summary.json .neural/confirm/hard.jsonl .neural/confirm/medium.jsonl .neural/confirm/guarded.jsonl .neural/confirm/past.jsonl` for a panel in `.neural/confirm`. The scorecard checks a pinned hash of the deal-to-deck schedule and recomputes each control checksum. In **each seat**, require at least 55% against Hard, a Wilson 95% lower bound above 50%, and a positive lower bound on the matched improvement. Against the equal mix of the other three opponents, require the paired 95% lower bound above minus five percentage points. Inspect individual regressions and the family breakdown before interpreting a pass.
+Before opening the independent field, require a convincing development result against the full panel. For one predeclared confirmation rotation, use `panel.py --confirm --games 576` with the chosen settings, final pilot and separate frozen pilot. It generates a fresh common prefix, isolates the four sets of controls, and runs the final scorecard. To verify it again, run `python -B bench/neural/scorecard.py --final --games 576 --details .neural/confirm-summary.json .neural/confirm/hard.jsonl .neural/confirm/medium.jsonl .neural/confirm/guarded.jsonl .neural/confirm/past.jsonl` for a panel in `.neural/confirm`. The scorecard checks a pinned hash of the deal-to-deck schedule and recomputes each control checksum.
+
+In **each seat**, require at least **70% wins against frozen Hard**,
+a Wilson 95% lower bound above 50%, and a positive lower bound on the matched improvement.
+One rotation requires 404 of 576 wins as Corp and 404 of 576 as Runner.
+Compare the exact counts before rounding. Extra wins in one seat cannot
+compensate for a shortfall in the other.
+
+Against the equal mix of the other three opponents, require the paired 95% lower bound above minus five percentage points. Inspect individual regressions and the family breakdown before interpreting a pass.
 
 ## Hybrid planning
 

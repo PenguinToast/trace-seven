@@ -6,6 +6,12 @@ See the [paired training experiments](study.md), [independent belief model and s
 
 For an isolated Linux GPU worker, see [Vast training and private recovery points](CLOUD.md). Neither the game nor normal local training needs cloud access.
 
+The strength target is **at least 70% wins against frozen Hard as Corp and
+at least 70% as Runner**. One independent 576-deal rotation requires 404
+wins per seat. Keep the confirmation deals sealed during development.
+The [evaluation protocol](study.md) also requires a convincing paired
+improvement and checks for regressions against other opponents.
+
 ## First run
 
 Use the game's Node dependencies and a Python environment with NumPy and PyTorch. The initial run used Node 26.2, NumPy 2.3.5 and PyTorch 2.9.1 with CUDA 13.0. Check the selected interpreter before a long run. The trainer selects CUDA if available. Pass `--device cpu` for small tests.
