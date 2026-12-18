@@ -43,11 +43,18 @@ export function gameCommit(db: pg.Client, gameplay?: GameplayTelemetry) {
       connectionTimeoutMillis: 300, statement_timeout: 150, query_timeout: 250,
       options: '-c plan_cache_mode=force_generic_plan -c default_transaction_read_only=on',
     })
-    // A dead observer is replaced on demand. Neither startup nor shutdown
-    // of this optional connection can hold a game transaction open.
+    // Startup can outlast the short connection deadline. Restore a lost
+    // observer before the next stall without polling a healthy database.
     probe.on('error', () => {})
-    db.once('end', () => { void probe?.end().catch(() => {}) })
-    void sampleCommit(probe, pid).catch(() => {})
+    const warm = () => {
+      if (probe && !probe.totalCount && !probing) void sampleCommit(probe, pid).catch(() => {})
+    }
+    const retry = setInterval(warm, 5000).unref()
+    db.once('end', () => {
+      clearInterval(retry)
+      void probe?.end().catch(() => {})
+    })
+    warm()
   }
   return async () => {
     const trace = tracingActive()
