@@ -9433,3 +9433,46 @@ Each device holds both actors across 17 graph buckets. Check memory
 feasibility on the worker. Time inference including synchronous readback.
 Exclude simulator, audit, sampling and PPO. Only consider a training
 experiment if the benchmark saves time at identical behavior.
+
+Staged the 106,121,401-byte input archive on the retained worker from
+606 unchanged E255 members and a 333,438-byte delta. The transfer
+including the helper cost 344,485 bytes within a 750,000-byte traffic
+reservation. The entire remote archive matched its pinned digest.
+E268 waits for the E267 sequence owner to return the lease.
+
+### E269 · The segmented gradient saved less than four seconds per run
+
+The E245 command with `--json --load` accepted both receipts and the
+monitor. The two opposite orders used separate 4090s simultaneously.
+Each arm used the same four 432-game updates. All actions, audits,
+training metrics and checkpoint tensor bytes matched. Count this as
+one set of deals for strength. Keep two PPO passes.
+
+| Device and order | Staging + PPO (s) | Rollout + credit (s) | Process (s) | Games/h | Voluntary/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0 padding first | 69.43 | 88.63 | 161.30 | 38,567 | 3,800 |
+| 0 segmented second | 66.09 | 90.54 | 159.91 | 38,902 | 3,833 |
+| 1 segmented first | 65.39 | 89.09 | 157.94 | 39,388 | 3,881 |
+| 1 padding second | 68.19 | 90.04 | 161.59 | 38,497 | 3,793 |
+
+PPO alone sped up by factors of 1.072 and 1.082. Including staging
+reduced these to 1.051 and 1.043. The whole-process factors were
+1.009 and 1.023. Across the last three updates of each arm they were
+1.003 and 1.025. The layout is a candidate for combination with
+other verified changes. Keep the pinned comparison recipe unchanged.
+
+Each arm made 5,869 actor calls, with median batch 28. The 3,355 calls
+below 64 handled only 33,172 of 694,124 rows. During overlapping
+training, mean device activity on the native actor path was 25.0%
+and 22.3% across 54 and 50 samples. During PPO it was 86.1% and 85.6%
+across 44 and 45 samples. At 100,000 games/h the entire allowance
+for 1,728 games is 62.21 seconds. Each of the two main phases alone
+exceeded it even with segmented gradients. Even perfect overlap at
+these fixed timings would leave the slower phase at 89–91 seconds.
+Keep measuring both paths. Larger dispatches must preserve the
+432-game update boundary in this comparison.
+
+Both E243 jobs started 39.6 and 41.2 seconds after the last E245
+snapshot froze. The E245 receipts followed the second launch by 6.6
+and 26.5 seconds. The uploader reused the same worker and completed
+both 231 MB backups independently of starting the new jobs.
