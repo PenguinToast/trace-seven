@@ -2180,3 +2180,88 @@ All 2,324,294 steps and 1,254,057 choice rows matched, including all
 seven replacements in this portion. The first 1,296 games had only
 the original worker audits. The two latest checkpoint files round-tripped
 through R2 with identical SHA-256 digests after retention ran.
+
+### E100 · Reaction parity and replay cost
+
+The TypeScript registry contains 369 printed event listeners. The
+private trace now covers 248 across eleven events, up from 86.
+The [Rust checks](../rust/README.md) require a legal example of each
+tracked listener actually firing. The other 121 registrations, intrinsic
+abilities, alternative target choices and untested interactions still
+need the independent TypeScript gate.
+
+The Windows training build replayed 29,376 archived games and 3,024
+post-restart Cloud A games, 27,160,206 steps in total. It matched the
+stored reference for every game, including replacement games. For the
+cloud sample we regenerated TypeScript evidence locally from the
+original schedule. This measures agreement on accepted moves. It cannot
+estimate the probability that a new policy will find an unsupported path.
+The static Linux build from `307a4a77` matched the same 3,024 Cloud A
+games and 1,254,057 choices under WSL. Its SHA-256 is
+`7f7f1fb84360ebdc97eda0134ae669f1e916d134c439114a04f0a95a39c1a53a`.
+The running experiments retained their original builds.
+
+To isolate the cost of the changes, run `native_replay.replay` with
+`TRACE7_POLICY_THREADS=4` on Windows and both uninstrumented releases.
+Use Native B Scratch round 7 as warmup, then rounds 0–5 in increasing
+order, Scratch followed by Imitation. Alternate which build runs first
+by lane and by round. Measure the replay loop including Python, IPC,
+policy input hashes and fixed actions. Both versions matched 5,184
+games, 4,382,497 steps and 2,274,017 voluntary decisions.
+
+| Windows build | Replay seconds | Decisions/s | Games/s |
+| --- | ---: | ---: | ---: |
+| E99a | 23.467 | 96,904 | 220.9 |
+| E100 | 23.410 | 97,140 | 221.4 |
+
+Throughput rose 0.24% in aggregate and 0.40% at the median of the
+twelve paired rounds. Treat replay cost as effectively unchanged.
+This benchmark excludes GPU inference, the live referee, PPO and saves.
+Measure the new recovery rate and wall time together on the next
+native run. Keep the original binaries for locked comparisons.
+
+### E101 · First queue comparisons on the retained 4090
+
+The operator resumed the partly uploaded queue archive on the same
+machine after verifying the prefix, then checked the entire archive
+before launch. The first job wrote an intermediate R2 snapshot after
+2,048 games. A separate restore of its final snapshot verified the
+digest and archive structure including both model files. Recovery after
+a machine loss still depends on the last uploaded generation.
+
+**Pace A.** Start both Scratch forks at 131,072 games. Play 4,096
+more per fork on the same training schedule. Change only the temperature
+of the past Corp training opponent from 1.0 to 0.6. Use the same 144
+development deals per opponent per seat and the frozen evaluation
+controls. This experiment uses the earlier TypeScript training branch.
+It does not descend from Cloud A.
+
+| Seat and opponent | Start | 1.0 | 0.6 | Change in points, paired 95% interval |
+| --- | ---: | ---: | ---: | ---: |
+| Corp vs Medium, Guarded and Past | 251/432 | 230/432 | 239/432 | +2.1 [−3.1, +7.3] |
+| Runner vs Medium, Guarded and Past | 212/432 | 210/432 | 212/432 | +0.5 [−5.3, +6.3] |
+| Corp vs Hard | 42/144 | 45/144 | 41/144 | −2.8 [−11.4, +5.8] |
+| Runner vs Hard | 23/144 | 42/144 | 40/144 | −1.4 [−9.6, +6.8] |
+
+`fork_curve.py` clusters the comparison by deal. For Corp, the lower
+temperature gained nine wins against Medium and thirteen against
+Guarded but lost thirteen against Past. Keep 1.0. The control gained
+19 Runner wins against Hard while losing two across the other three
+opponents. Avoid choosing a curriculum on Hard alone.
+
+**Packing.** Compare `native_queue.py --modes packed rust` on 864
+fixed Native B games per lane using the queue's locked simulator,
+six threads, two cohorts of 432 and 384 slots per cohort. Both modes
+use CUDA inference. Each lane produced identical dispatch and score
+hashes across all six trials. Pool the two warm trials per mode with
+the order reversed between trials.
+
+| Lane | Packed decisions/s | Rust packing decisions/s | Change | Calls below 64 rows |
+| --- | ---: | ---: | ---: | ---: |
+| Scratch | 22,527 | 22,990 | +2.1% | 1,044/2,283 |
+| Imitation | 22,670 | 22,838 | +0.7% | 2,245/3,632 |
+
+GPU upload volume was identical between packing methods. Prioritize
+fuller batches and less transfer over additional packing work. These
+rates include replay and inference on fixed actions. They exclude live
+sampling, TypeScript verification, optimization and checkpointing.
