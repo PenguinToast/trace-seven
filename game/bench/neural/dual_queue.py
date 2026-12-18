@@ -156,6 +156,26 @@ def environment(directory, uid=None):
             'PYTHONNOUSERSITE=1 && ')
 
 
+def stage_inputs(connect, ssh, root, key, reuse, budget):
+    """Upload just the pinned archive once. The seed never runs a job or unpacks it."""
+    archive, jobs = root / 'inputs.tar.gz', root / 'jobs.json'
+    if any(p.is_symlink() or not p.is_file() for p in (archive, jobs)):
+        raise ValueError('Expected regular queue inputs')
+    data = jobs.read_bytes()
+    if plan(root)[1] != key or jobs.read_bytes() != data:
+        raise ValueError('Changed dual plan before staging')
+    directory = directory_for(key, 'inputs')
+    seed = queue.InputSeed(directory, json.loads(data)['inputs'], hashlib.sha256(data).hexdigest())
+    execute(ssh, f'! test -L {directory}')
+    workspace(ssh, directory, ['reports'], [archive.name] if reuse else [])
+    ssh, checks = stage(connect, ssh, directory, [(archive, archive.name)], budget=budget)
+    if checks != [f'{seed.sha256}  inputs.tar.gz']:
+        raise ValueError('Queue input changed during staging')
+    execute(ssh, f"cd {directory} && test -f inputs.tar.gz && ! test -L inputs.tar.gz && "
+                 f"echo '{checks[0]}' | sha256sum -c --quiet -")
+    return ssh, seed
+
+
 def sample_start(connect, ssh, directory, ids, budget, flags):
     workspace(ssh, directory, ['reports'], [])
     ssh, checks = stage(connect, ssh, directory, [(HERE / 'gpu_load.py', 'gpu_load.py')], budget=budget)
@@ -207,6 +227,9 @@ def parallel(connection, receipt, root, folder, groups, key, payload, pending, s
         ids = devices(ssh, record['gpu'])
         budget = TransferBudget(receipt)
         telemetry = directory_for(key, folder.name)
+        seed = None
+        if all(pending) and not follow:
+            ssh, seed = stage_inputs(connect, ssh, root, key, reuse, budget)
         ssh = sample_start(connect, ssh, telemetry, ids, budget, flags)
     except Exception as err:
         if follow:
@@ -229,7 +252,7 @@ def parallel(connection, receipt, root, folder, groups, key, payload, pending, s
         else:
             client = queue.deploy(connect, client, prefix, directory, folder, jobs, queue_part,
                                   payload, stored, reuse, {}, budget=budget,
-                                  manifest=f'uploaded-{slot}.sha256')
+                                  manifest=f'uploaded-{slot}.sha256', seed=seed)
         execute(client, prefix + "python -c 'import torch; assert torch.cuda.device_count()==1; "
                 "torch.zeros(1,device=\"cuda:0\"); torch.cuda.synchronize()'")
         if ready:

@@ -342,6 +342,16 @@ one experimental pair must share controls and openings. Both devices
 receive the same verified input archive and use distinct workspaces.
 The lane map and telemetry source also enter the recovery key.
 
+When both lanes have pending work, the operator transfers the common
+`inputs.tar.gz` once into an isolated directory on the worker. It checks
+the archive against the hash in the pinned job plan. Each trainer makes
+its own regular copy and verifies it with that lane's manifest before
+extraction. Recovery files still travel separately. The common file
+remains available for a same-lease retry. A single pending lane still
+uploads directly, and following a detached job never stages inputs.
+The sampler begins after the common upload, so use operator timestamps
+when measuring deployment overhead.
+
 From `game/` on the trusted operator, set the SSM module path and the
 original receipt path. These examples assume the configured operator
 Python environment. The hourly ceiling is for the entire contract.

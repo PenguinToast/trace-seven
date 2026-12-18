@@ -40,6 +40,22 @@ class QueueTests(unittest.TestCase):
                      [(2, consumer, None, None)], [], restored, True, {})
         self.assertEqual(send.call_args.args[3], [(restored['example'], 'example.tar.gz')])
 
+    def test_seeded_deploy_rejects_aliases_and_changed_job_bytes_before_unpacking(self):
+        folder = '/tmp/trace7-' + 'a' * 24
+        seed = q.InputSeed('/tmp/trace7-' + 'b' * 24, 'c' * 64, 'd' * 64)
+        payload = [Path('inputs.tar.gz'), Path('jobs.json')]
+        args = (None, None, '', folder, self.root, [self.job], [], payload, {}, False, {})
+        with patch.object(q, 'workspace'), patch.object(q, 'execute') as execute, \
+                patch.object(q, 'stage', return_value=(None, ['e' * 64 + '  jobs.json'])) as send:
+            for directory in (folder, seed.directory + '/..'):
+                with self.assertRaisesRegex(ValueError, 'shared input'):
+                    q.deploy(*args, seed=seed._replace(directory=directory))
+            send.assert_not_called()
+            with self.assertRaisesRegex(ValueError, 'plan changed'):
+                q.deploy(*args, seed=seed)
+            self.assertEqual(send.call_args.args[3], [(payload[1], 'jobs.json')])
+            execute.assert_not_called()
+
     def test_controller_handoff_monitors_original_command_and_collects_result_once(self):
         ssh, files, archive = MagicMock(), MagicMock(), MagicMock()
         archive.publish.return_value = dict(step=1, sha256='digest')

@@ -11,6 +11,7 @@ import sys
 import tarfile
 import tempfile
 import time
+from typing import NamedTuple
 from uuid import uuid4
 
 from cloud_train import IMAGE, archives, credentials, digest, execute, monitor, receive, stage, start, workspace
@@ -388,9 +389,27 @@ def run_queue(root, ssm_tools, minutes, ceiling, market, restore_only, native_ro
                                attached=job['name'] == follow_job)
 
 
+class InputSeed(NamedTuple):
+    directory: str
+    sha256: str
+    jobs_sha256: str
+
+
 def deploy(connection, ssh, prefix, directory, folder, jobs, pending, payload, restored, reuse, repairs,
-           *, budget=None, manifest='uploaded.sha256'):
-    workspace(ssh, directory, ['reports'], ['inputs.tar.gz'] if reuse else [])
+           *, budget=None, manifest='uploaded.sha256', seed=None):
+    if seed:
+        if (not all(re.fullmatch('/tmp/trace7-[a-f0-9]{24}', d) for d in (directory, seed.directory))
+                or seed.directory == directory
+                or not re.fullmatch('[a-f0-9]{64}', seed.sha256)
+                or [p.name for p in payload[:2]] != ['inputs.tar.gz', 'jobs.json']):
+            raise ValueError('Invalid shared input source')
+        # Keep the original payload intact for signatures and detached-job checks.
+        payload = payload[1:]
+        if reuse:
+            # Preserve interrupted results without importing anything from the old lane.
+            prior = directory + '-prior-' + uuid4().hex
+            execute(ssh, f'! test -L {directory} && if test -d {directory}; then mv -T -- {directory} {prior}; fi')
+    workspace(ssh, directory, ['reports'], ['inputs.tar.gz'] if reuse and not seed else [])
     needed = {'/'.join(a.split('/')[:2]) for _, j, _, _ in pending for a in j['args'] if a.startswith('.neural/')}
     inputs = [(src, src.name) for src in payload]
     unpack = ['inputs.tar.gz']
@@ -401,13 +420,25 @@ def deploy(connection, ssh, prefix, directory, folder, jobs, pending, payload, r
             src = restored[name]
             inputs.append((src, src.name))
             unpack.append(src.name)
+    if seed and any(name == 'inputs.tar.gz' for _, name in inputs):
+        raise ValueError('Shared input name collision')
     ssh, hashes = stage(connection, ssh, directory, inputs, budget=budget)
+    copy = ''
+    if seed:
+        if hashes[0] != f'{seed.jobs_sha256}  jobs.json':
+            raise ValueError('Queue plan changed during deployment')
+        # Never link the workspaces. Verify the copy alongside this lane's own recovery files.
+        source = seed.directory + '/inputs.tar.gz'
+        copy = (f'! test -L {seed.directory} && test -f {source} && ! test -L {source} && '
+                f'cp -PT --remove-destination -- {source} inputs.tar.gz && '
+                'test -f inputs.tar.gz && ! test -L inputs.tar.gz && ')
+        hashes = [f'{seed.sha256}  inputs.tar.gz', *hashes]
     checks = '\n'.join(hashes)
     (folder / manifest).write_text(checks + '\n')
     unpack_cmd = ' && '.join('tar xzf ' + name for name in unpack)
     if repairs:
         unpack_cmd += ' && install -m 700 repaired-sim .neural/repaired-sim'
-    info = execute(ssh, prefix + f"echo '{checks}' | sha256sum -c --quiet - && {unpack_cmd} && "
+    info = execute(ssh, prefix + copy + f"echo '{checks}' | sha256sum -c --quiet - && {unpack_cmd} && "
                    "bun --version && python -c 'import torch,numpy; print(torch.__version__, "
                    "torch.cuda.get_device_name(0))' && (command -v ncu || true)")
     print('worker', repr(info[-200:]), flush=True)

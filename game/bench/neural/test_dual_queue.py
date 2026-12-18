@@ -111,23 +111,42 @@ class DualQueueTest(unittest.TestCase):
             wait.assert_not_called()
             auth.assert_not_called()
 
-    def run_lanes(self, failures=None, follow=False, setup_failure=False):
+    def fixture(self):
+        archive = self.root / 'inputs.tar.gz'
+        archive.write_bytes(b'frozen queue')
+        (self.root / 'jobs.json').write_text(json.dumps(dict(
+            version=1, image=q.IMAGE, jobs=self.jobs, inputs=q.digest(archive))))
+        (self.root / 'lanes.json').write_text(json.dumps(self.lanes))
+        return q.plan(self.root)
+
+    def run_lanes(self, failures=None, follow=False, setup_failure=False, single=False, restored=None):
         # Both first jobs must enter snapshot_job together. A serial dispatcher
         # fails the bounded barrier instead of passing on sequential mock calls.
-        barrier = threading.Barrier(2, timeout=5)
+        _, self.key, self.payload = self.fixture()
+        barrier = threading.Barrier(1 if single else 2, timeout=5)
         pending = [[(i, j, object(), None) for i, j in lane] for lane in self.groups]
+        if single:
+            pending[0] = []
         self.seen = {}
         self.clients = []
+        self.transfers, self.commands = {}, {}
 
         def connect(**kwargs):
             client = MagicMock()
             self.clients.append(client)
             return client
 
-        def stage(c, client, prefix, *args, **kwargs):
-            if setup_failure and IDS[0] in prefix:
+        def stage(c, client, directory, inputs, *, budget):
+            self.assertNotIn(directory, self.transfers)
+            self.transfers[directory] = (inputs, budget)
+            budget.reserve(sum(p.stat().st_size for p, _ in inputs))
+            return client, [f'{q.digest(p)}  {name}' for p, name in inputs]
+
+        def execute(client, command):
+            self.commands[client] = command
+            if setup_failure and IDS[0] in command:
                 raise EOFError('setup')
-            return client
+            return ''
 
         def snapshot(_, client, prefix, directory, folder, i, item, archive, previous, **kw):
             self.seen[i] = (client, prefix, directory, item['name'], kw)
@@ -137,18 +156,29 @@ class DualQueueTest(unittest.TestCase):
                 raise failures[i]
             return client
 
-        with patch.object(q, 'execute', return_value=LISTING), \
+        with patch.object(q, 'execute', return_value=LISTING) as remote, \
+                patch.object(q, 'workspace') as workspace, patch.object(q, 'stage', side_effect=stage), \
                 patch.object(q, 'sample_start', side_effect=lambda c, ssh, *rest: ssh) as sampler, \
                 patch.object(q, 'sample_read') as samples, \
-                patch.object(q.queue, 'deploy', side_effect=stage) as deploy, \
+                patch.object(q.queue, 'workspace') as lane_workspace, patch.object(q.queue, 'stage', side_effect=stage), \
+                patch.object(q.queue, 'execute', side_effect=execute), \
+                patch.object(q.queue, 'deploy', wraps=q.queue.deploy) as deploy, \
                 patch.object(q.queue, 'check_detached') as inspect, \
                 patch.object(q.queue, 'snapshot_job', autospec=True, side_effect=snapshot), \
                 redirect_stdout(io.StringIO()):
-            q.parallel(connect, self.receipt, self.root, self.folder, self.groups, 'key', [], pending,
-                       {}, follow, follow)
+            q.parallel(connect, self.receipt, self.root, self.folder, self.groups, self.key, self.payload, pending,
+                       restored or {}, follow or bool(restored), follow)
         self.assertTrue(samples.call_args.kwargs['finish'])
         self.assertEqual(sampler.call_args.args[3], IDS)
-        self.assertEqual(sampler.call_args.args[5], [self.seen[i][4]['busy_flag'] for i in range(2)])
+        for i in range(2):
+            if pending[i]:
+                self.assertEqual(sampler.call_args.args[5][i], self.seen[i][4]['busy_flag'])
+        if single or follow:
+            workspace.assert_not_called()
+        else:
+            self.assertEqual(workspace.call_args.args[-1], ['inputs.tar.gz'] if restored else [])
+            self.assertEqual([c.args[-1] for c in lane_workspace.call_args_list], [[], []])
+            self.assertTrue(any('sha256sum -c' in c.args[1] for c in remote.call_args_list))
         return deploy, inspect, sampler.call_args.args[2]
 
     def test_concurrent_jobs_have_distinct_pinned_devices_workspaces_and_busy_markers(self):
@@ -174,8 +204,98 @@ class DualQueueTest(unittest.TestCase):
     def test_follow_never_redeploys_and_only_attaches_to_first_pending_job(self):
         deploy, inspect, _ = self.run_lanes(follow=True)
         deploy.assert_not_called()
+        self.assertFalse(self.transfers)
         self.assertEqual(inspect.call_count, 2)
         self.assertEqual([self.seen[i][4]['attached'] for i in range(4)], [True, True, False, False])
+
+    def test_two_recovering_lanes_upload_once_and_verify_separate_inputs_and_checkpoints(self):
+        restored = {k: self.folder / f'{k}.tar.gz' for k in ('aa', 'bb')}
+        for k, path in restored.items():
+            path.write_bytes(k.encode())
+        self.run_lanes(restored=restored)
+        shared = q.directory_for(self.key, 'inputs')
+        archive, *rest = self.payload
+        budget = self.seen[0][4]['budget']
+        self.assertEqual(self.transfers[shared], ([(archive, archive.name)], budget))
+        expected = archive.stat().st_size
+        for slot, path in enumerate(restored.values()):
+            client, _, directory, _, _ = self.seen[slot]
+            files = [*rest, path]
+            self.assertEqual(self.transfers[directory], ([(p, p.name) for p in files], budget))
+            expected += sum(p.stat().st_size for p in files)
+            checks = '\n'.join(f'{q.digest(p)}  {p.name}' for p in [archive, *files])
+            self.assertEqual((self.folder / f'uploaded-{slot}.sha256').read_text(), checks + '\n')
+            command = self.commands[client]
+            self.assertIn(f'! test -L {shared}/inputs.tar.gz', command)
+            self.assertIn(f'cp -PT --remove-destination -- {shared}/inputs.tar.gz inputs.tar.gz', command)
+            self.assertIn(f"! test -L inputs.tar.gz && echo '{checks}' | sha256sum -c --quiet - && "
+                          f"tar xzf inputs.tar.gz && tar xzf {path.name}", command)
+        self.assertEqual(budget.reserve(0), expected)
+
+    def test_single_pending_lane_uses_direct_upload(self):
+        self.run_lanes(single=True)
+        directory = self.seen[1][2]
+        self.assertEqual(list(self.transfers), [directory])
+        self.assertEqual(self.transfers[directory][0], [(p, p.name) for p in self.payload])
+
+    def test_seed_rejects_plan_and_archive_drift_before_any_deployment(self):
+        _, key, payload = self.fixture()
+        with patch.object(q, 'workspace'), patch.object(q, 'execute') as execute, \
+                patch.object(q, 'stage', return_value=(None, ['0' * 64 + '  inputs.tar.gz'])) as stage:
+            with self.assertRaisesRegex(ValueError, 'during staging'):
+                q.stage_inputs(None, None, self.root, key, False, None)
+            self.assertFalse(any('sha256sum' in c.args[1] for c in execute.call_args_list))
+            payload[0].write_bytes(b'different')
+            with self.assertRaisesRegex(ValueError, 'inputs have changed'):
+                q.stage_inputs(None, None, self.root, key, False, None)
+            payload[1].write_text(json.dumps(dict(version=1, image=q.IMAGE, jobs=self.jobs,
+                                                  inputs=q.digest(payload[0]))))
+            with self.assertRaisesRegex(ValueError, 'Changed dual plan'):
+                q.stage_inputs(None, None, self.root, key, False, None)
+            stage.assert_called_once()
+
+    def test_seed_remote_checksum_failure_is_a_repairable_setup_failure(self):
+        groups, key, payload = self.fixture()
+        pending = [[(i, j, object(), None) for i, j in lane] for lane in groups]
+        ssh = MagicMock()
+        with patch.object(q, 'workspace'), patch.object(q, 'sample_start') as sampler, \
+                patch.object(q, 'stage', return_value=(ssh, [f'{q.digest(payload[0])}  inputs.tar.gz'])), \
+                patch.object(q, 'execute', side_effect=[LISTING, '', RuntimeError('checksum')]), \
+                patch.object(q.queue, 'deploy') as deploy:
+            with self.assertRaises(q.lease.JobFailed) as failure:
+                q.parallel(MagicMock(return_value=ssh), self.receipt, self.root, self.folder,
+                           groups, key, payload, pending, {}, False, False)
+            self.assertEqual(str(failure.exception.__cause__), 'checksum')
+            deploy.assert_not_called()
+            sampler.assert_not_called()
+
+    def test_seed_reconnect_resumes_only_verified_prefix_and_charges_both_attempts(self):
+        import cloud_train
+        _, key, payload = self.fixture()
+        first, second = MagicMock(), MagicMock()
+        connect = MagicMock(return_value=second)
+        failed = first.open_sftp.return_value.__enter__.return_value
+        failed.stat.side_effect = FileNotFoundError()
+        failed.put.side_effect = EOFError()
+        resumed = second.open_sftp.return_value.__enter__.return_value
+        archive = payload[0]
+        content = archive.read_bytes()
+        resumed.stat.side_effect = [MagicMock(st_size=4), MagicMock(st_size=len(content))]
+        budget = q.TransferBudget(self.receipt)
+        prefix = q.hashlib.sha256(content[:4]).hexdigest()
+        with patch.object(q, 'workspace'), patch.object(q, 'execute') as remote, \
+                patch.dict(sys.modules, {'paramiko': MagicMock(SSHException=ConnectionError)}), \
+                patch.object(cloud_train, 'execute', return_value=prefix + '  -') as check:
+            ssh, seed = q.stage_inputs(connect, first, self.root, key, True, budget)
+        self.assertIs(ssh, second)
+        connect.assert_called_once_with(reconnect=True)
+        check.assert_called_once_with(second, f'head -c 4 -- {seed.directory}/inputs.tar.gz | sha256sum')
+        resumed.put.assert_not_called()
+        resumed.open.return_value.__enter__.return_value.write.assert_called_once_with(content[4:])
+        self.assertEqual(budget.reserve(0), 2 * len(content))
+        self.assertIs(remote.call_args.args[0], second)
+        self.assertIn(f"echo '{q.digest(archive)}  inputs.tar.gz' | sha256sum -c --quiet -",
+                      remote.call_args.args[1])
 
     def test_failed_job_stops_its_lane_only_and_uncertainty_has_priority(self):
         with self.assertRaisesRegex(q.lease.JobFailed, 'job aa'):
