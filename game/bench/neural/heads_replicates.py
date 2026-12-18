@@ -67,8 +67,9 @@ PROFILE = 'manual-compact-6-pass'
 GAMES = 144
 
 
-def plan(root):
-    study = STUDIES[root.name]
+def plan(root, *, study=None):
+    study = study or STUDIES[root.name]
+    require(root.name == study.root, 'Unexpected queue')
     inputs = [json.loads((root / (k + '.json')).read_bytes()) for k in ('jobs', 'lanes', 'files')]
     jobs, _, files = inputs
     canonical = json.dumps(inputs, sort_keys=True, separators=(',', ':')).encode()
@@ -78,10 +79,11 @@ def plan(root):
     return jobs['jobs'], files
 
 
-def receipts(controller, attempt):
+def receipts(controller, attempt, *, study=None):
     # Unlike an ABBA benchmark, both native arms have committed rounds.
     # A restored terminal object is announced with zero *new* markers.
-    study = STUDIES[attempt.parent.name]
+    study = study or STUDIES[attempt.parent.name]
+    require(attempt.parent.name == study.root, 'Unexpected attempt directory')
     active = pinned = False
     result = {}
     for line in launches(controller):
@@ -108,7 +110,7 @@ def receipts(controller, attempt):
     return result
 
 
-def read_archive(path, job, expected):
+def read_archive(path, job, expected, *, cache_hashes=None):
     """Bounded regular GNU/PAX members. Retain only small local evidence."""
     prefix = job['outputs'][0] + '/'
     hashes, files, seen = {}, {}, set()
@@ -145,12 +147,15 @@ def read_archive(path, job, expected):
                 if path.startswith(prefix):
                     require(entry.size > 0, 'Missing checkpoint bytes')
                     hashes[key] = h.hexdigest()
+                elif cache_hashes is not None and path.startswith(job['outputs'][1] + '/'):
+                    cache_hashes[path.removeprefix(job['outputs'][1] + '/')] = h.hexdigest()
             require(not any(archive._read(stream, -entry.size % 512)), 'Bad member padding')
     require(f"reports/{job['name']}.log" in seen, 'Missing worker log')
     return files, hashes
 
 
-def workload(raw, name, study=HEADS):
+def workload(raw, name, study=HEADS, *, links=None):
+    require(links in (None, 'access', 'current'), 'Unknown link profile')
     rounds = json.loads(raw)['rounds']
     require(len(rounds) == study.rounds, 'Unexpected number of updates')
     for i, r in enumerate(rounds):
@@ -159,46 +164,58 @@ def workload(raw, name, study=HEADS):
                 and all(len(pair) == 2 for pair in r['pairs'])
                 and len({k for pair in r['pairs'] for deck in pair for k in (deck['identity'], *deck['cards'])}) == 613,
                 'Unexpected registration or training seed')
-        r.update(parallel=384, forced_passes=True, live_ice=True, subroutines=True, captions=True,
-                 run_history=True, mode='policy', warmup=0)
+        r.update(parallel=384, forced_passes=True, live_ice=True, subroutines=True, captions=True)
+        if links:
+            r['access_links'] = True
+            if links == 'current':
+                r['current_links'] = True
+        r.update(run_history=True, mode='policy', warmup=0)
     return rounds
 
 
-def training(files, hashes, queue, arm, performance, rounds, seed, study=HEADS):
+def training(files, hashes, queue, arm, performance, rounds, seed, study=HEADS, *, profile=PROFILE):
     root = queue['args'][0]
     treatment = study.arms[arm]
     rate = treatment.get('lr', 3e-6)
-    overlap = study.key == 'rate'
-    cmd = [root + '/workload.json', root + '/' + arm, '--checkpoint', root + '/scratch.pt',
+    links = study.key == 'links'
+    overlap = study.key == 'rate' or links
+    initial = arm + '.pt' if links else 'scratch.pt'
+    cmd = [root + '/workload.json', root + '/' + arm, '--checkpoint', root + '/' + initial,
            '--runtime', 'bun', '--exe', study.exe, '--captions', '--forced-passes',
            '--stream-audit', '--repair-mismatches', '--audit-workers', '12', '--parallel', '384',
            '--iterations', str(study.rounds), '--lr', str(rate), '--kl-penalty', '0.2', '--entropy', '0.003',
            '--length', '16', '--batch', '1024', '--seed', str(seed), '--epochs', '2', '--resident',
            '--device', 'cuda', '--persistent-audit',
            *(['--overlap-credit', '--catalogue-padding'] if overlap else []),
-           '--defer-hashes', '--packed-rollout', '--run-history',
+           '--defer-hashes', '--packed-rollout', *([] if links else ['--run-history']),
            '--bf16', '--cuda-graphs', '--compact-graphs']
+    if links:
+        cmd.append('--' + arm + '-links')
     if 'action_attention_lr' in treatment:
         cmd.extend(['--action-attention-lr', str(treatment['action_attention_lr'])])
     identity = dict(args=cmd, worker=queue['worker'], torch=queue['torch'], experiment=hashes['experiment.json'],
-                    workload=hashes['workload.json'], initial=hashes['scratch.pt'])
+                    workload=hashes['workload.json'], initial=hashes[initial])
     config = json.loads(files[arm + '/args.json'])
     require(config.pop('output') == cmd[1] and config['workload'] == cmd[0] and config['checkpoint'] == cmd[3]
             and config['checkpoint_sha256'] == identity['initial'] and config['workload_sha256'] == identity['workload']
             and config.pop('lr') == rate and config['epochs'] == 2 and config['seed'] == seed
             and config['iterations'] == len(rounds) == study.rounds and config['parallel'] == 384
-            and config['profile'] == PROFILE
+            and config['profile'] == profile
             and all(config[k] is True for k in ('stream_audit', 'persistent_audit', 'repair_mismatches', 'resident'))
             and all(config.get(k, False) is overlap for k in ('overlap_credit', 'catalogue_padding'))
             and config.pop('action_attention_lr', None) == treatment.get('action_attention_lr'), 'Changed ' + arm)
     if overlap:
         expected = dict(exe=study.exe, runtime='bun', device='cuda', audit_workers=12, entropy=.003,
                         kl_penalty=.2, length=16, batch=1024, belief_mode='none')
-        require(all(config.get(k) == v for k, v in expected.items()) and all(config.get(k) is True for k in (
-                'captions', 'forced_passes', 'run_history', 'packed_rollout', 'defer_hashes', 'bucket',
+        # --access-links/--current-links imply history in each generated
+        # round, but args.json records whether --run-history was explicit.
+        require(config.get('run_history') is (not links) and config.get('access_links', False) is links
+                and config.get('current_links', False) is (links and arm == 'current')
+                and all(config.get(k) == v for k, v in expected.items()) and all(config.get(k) is True for k in (
+                'captions', 'forced_passes', 'packed_rollout', 'defer_hashes', 'bucket',
                 'cuda_graphs', 'compact_graphs', 'bf16')) and not any(config.get(k) for k in (
-                'reference', 'transfer', 'access_links', 'corp_text', 'pack_readout', 'joint_recovery',
-                'pinned_readback', 'split_cohorts', 'pipeline', 'pump_gae')), 'Changed Rate settings')
+                'reference', 'transfer', 'corp_text', 'pack_readout', 'joint_recovery',
+                'pinned_readback', 'split_cohorts', 'pipeline', 'pump_gae')), 'Changed training settings')
     logs, segments, counts, second = [], set(), [], []
     opening = None
     wall = 0.
@@ -255,16 +272,26 @@ def training(files, hashes, queue, arm, performance, rounds, seed, study=HEADS):
                 disputed=performance['disputed']), config, opening
 
 
-def panel(files, name, checkpoint, past, deals, study=HEADS):
+def panel(files, name, checkpoint, past, deals, study=HEADS, *, profile=PROFILE, cache_hashes=None):
     rows = []
     for opponent in ('guarded', 'past', 'medium', 'hard'):
+        start = len(rows)
         for line in files[f'{name}/{opponent}.jsonl'].splitlines():
             row = json.loads(line)
             require(next((row[k] for k in SIDES if row[k] not in ('hard', 'net')), 'hard') == opponent,
                     'Misfiled opponent')
             rows.append(row)
+        if cache_hashes is not None:
+            # The cache stores original scripted and frozen-opponent rows in
+            # simulator order. load() also recomputes the keyed checksum.
+            subset = rows[start:]
+            key = subset[0]['control_key']
+            entry = dict(controls=[r['outcome'] for r in subset if 'net' not in (r['corp'], r['runner'])],
+                         checksum=subset[0]['control_reference'])
+            raw = json.dumps(entry, separators=(',', ':'), allow_nan=False).encode()
+            require(cache_hashes.get(f'dev/{key}.json') == digest(raw), 'Changed cached ' + opponent)
     settings, games, opponents = load(rows, 0, GAMES, False)
-    profiles = None if name == 'full' else {'net': PROFILE}
+    profiles = None if name == 'full' else {'net': profile}
     require(set(opponents) == set(FINAL) and settings['checkpoint'] == checkpoint
             and settings.get('profiles') == profiles and settings['reference'] == study.reference
             and settings['pool'] == 'dev' and settings['deals'] == deals and settings['past'] == past

@@ -179,9 +179,9 @@ class ComparisonTest(unittest.TestCase):
 
 
 class TrainingTest(unittest.TestCase):
-    def evidence(self, arm='control', job='heads-b', seed=71):
-        is_rate = job.startswith('rate-')
-        study = replace(heads.RATE if is_rate else heads.HEADS, rounds=1)
+    def evidence(self, arm='control', job='heads-b', seed=71, *, protocol=None, profile=heads.PROFILE):
+        study = replace(protocol or (heads.RATE if job.startswith('rate-') else heads.HEADS), rounds=1)
+        overlap = study.key in ('rate', 'links')
         root = '.neural/' + job
         queue = dict(args=[root], torch='test', worker='worker')
         args = ('--runtime bun --exe .neural/progress-e116b --captions --forced-passes --stream-audit '
@@ -189,25 +189,35 @@ class TrainingTest(unittest.TestCase):
                 '--kl-penalty 0.2 --entropy 0.003 --length 16 --batch 1024 --seed 71 --epochs 2 '
                 '--resident --device cuda --persistent-audit --defer-hashes --packed-rollout '
                 '--run-history --bf16 --cuda-graphs --compact-graphs').split()
-        if is_rate:
-            args[args.index('--exe') + 1] = '.neural/progress-e174'
+        if overlap:
+            args[args.index('--exe') + 1] = study.exe
             args[args.index('--seed') + 1] = str(seed)
             args[args.index('--lr') + 1] = '1e-05' if arm == 'higher' else '3e-06'
             i = args.index('--defer-hashes')
             args[i:i] = ['--overlap-credit', '--catalogue-padding']
-        argv = [root + '/workload.json', root + '/' + arm, '--checkpoint', root + '/scratch.pt', *args]
+        initial = 'scratch.pt'
+        if study.key == 'links':
+            initial = arm + '.pt'
+            args.remove('--run-history')
+            args.append('--' + arm + '-links')
+        argv = [root + '/workload.json', root + '/' + arm, '--checkpoint', root + '/' + initial, *args]
         config = dict(output=argv[1], workload=argv[0], checkpoint=argv[3], checkpoint_sha256='a',
                       workload_sha256='b', lr=1e-5 if arm == 'higher' else 3e-6, epochs=2,
                       seed=seed, iterations=1, parallel=384,
-                      profile=heads.PROFILE, stream_audit=True, persistent_audit=True, repair_mismatches=True,
+                      profile=profile, stream_audit=True, persistent_audit=True, repair_mismatches=True,
                       resident=True)
-        if is_rate:
+        if overlap:
             config.update(overlap_credit=True, catalogue_padding=True, run_history=True, packed_rollout=True,
-                          exe='.neural/progress-e174', runtime='bun', device='cuda', audit_workers=12,
+                          exe=study.exe, runtime='bun', device='cuda', audit_workers=12,
                           entropy=.003, kl_penalty=.2, length=16, batch=1024, belief_mode='none',
                           captions=True, forced_passes=True, defer_hashes=True, bucket=True,
                           cuda_graphs=True, compact_graphs=True, bf16=True)
         spec = dict(seed=job + '/0/0', games=432)
+        if study.key == 'links':
+            config.update(access_links=True, run_history=False)
+            spec.update(access_links=True, run_history=True)
+            if arm == 'current':
+                config['current_links'] = spec['current_links'] = True
         verification = dict(streamed=True, replayed=[1], disputed=[], native_s=1., recovery_s=1., audit_s=1.)
         audit = dict(verification, checked=[dict(deal=i, digest='a'*64, steps=3, passes=1, winner='runner')
                                             for i in range(432)])
@@ -218,14 +228,14 @@ class TrainingTest(unittest.TestCase):
                dict(total_s=10., rollout_s=4., staging_s=1., credit_s=1., save_s=1., epochs_s=[1., 2.])]
         perf = dict(verification, replayed=1, disputed=0, games=432, decisions=800, timing_segments=1,
                     epoch2=[dict(epoch, iteration=0)], steps=1296, iterations_s=10., wall_s=12.)
-        if is_rate:
+        if overlap:
             log[-1].update(early_credit_s=0., reused_credit=False)
             perf.update(games_s=432/12, decisions_s=800/12)
         key = arm + '/0000'
         files = {arm + '/args.json': encode(config), key + '.json': encode(spec),
                  key + '.choices.json': encode([[1, 2]] * 432), key + '.audit.json': encode(audit)}
         hashes = {k: heads.digest(v) for k, v in files.items()}
-        hashes.update({'scratch.pt': 'a', 'workload.json': 'b', 'experiment.json': 'c', key + '.pt': 'd'})
+        hashes.update({initial: 'a', 'workload.json': 'b', 'experiment.json': 'c', key + '.pt': 'd'})
         identity = dict(args=argv, worker='worker', torch='test', initial='a', workload='b', experiment='c')
         receipt = dict(identity=identity, log=log, segment=1., cpu=[1], cuda=[2], wall_s=11.,
                        shuffle=dict(bit_generator='PCG64', state=dict(inc=1, state=1), has_uint32=0, uinteger=0),
@@ -236,7 +246,7 @@ class TrainingTest(unittest.TestCase):
             marker['files']['args.json'] = hashes[arm + '/args.json'] = heads.digest(files[arm + '/args.json'])
             files[key + '.ready.json'] = encode(marker)
             files[arm + '.log'] = b'\n'.join(map(encode, [dict(arena={}), *marker['log']]))
-            return heads.training(files, hashes, queue, arm, perf, [spec], seed, study)
+            return heads.training(files, hashes, queue, arm, perf, [spec], seed, study, profile=profile)
 
         return receipt, hashes, check
 
