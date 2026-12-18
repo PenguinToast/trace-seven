@@ -5549,9 +5549,10 @@ matched Hard control. Each interval clusters games by opening
 within its seed. The two seeds give different answers about transfer.
 Keep both for the paired comparisons with the 32-step arms.
 
-Each continuation used 4,096 full v2 games. With both GPUs working,
+Each full v2 continuation used 3,682 ordinary games and 414 practice
+starts. The rates here count both types. With both GPUs working,
 training including startup and saves took 298.32 and 294.37 seconds,
-49,430 and 50,092 games per hour. The corresponding 561,684 and
+49,430 and 50,092 training starts per hour. The corresponding 561,684 and
 571,761 voluntary decisions give 1,883 and 1,942 decisions per second.
 Evaluation and remote checkpoint transfers are outside that clock.
 Full v2 uses the TypeScript engine and has a different prompt distribution
@@ -5652,8 +5653,9 @@ question.
 python -B bench/neural/memory_replicates.py .neural/cloud-memory-e128/attempt-a5eba85868664f9d85c9595a125ba849 --controller .neural/cloud-credit-e129/after14.log --load --json
 ```
 
-All twelve jobs verified. Each of the three arms ran 4,096 games on
-each of two training seeds, for 24,576 total. The arms within a seed
+All twelve jobs verified. Each of the three arms ran 4,096 starts on
+each of two training seeds. The 24,576 starts include 22,092 ordinary
+games and 2,484 practice starts. The arms within a seed
 shared the first rollout, training assignments, starting panel and
 controls. The seeds used disjoint training assignments. Both runs had
 zero capped games. Connected placed 524,163 of its 1,129,809 voluntary
@@ -5693,7 +5695,7 @@ Hard relative to Base on seed 127 (−12.50 pp, paired 95% interval
 [−22.51, −2.49]) and gained two on seed 131. These secondary contrasts
 are exploratory.
 
-| Seed | Arm | Training seconds | Games/h | Voluntary decisions/s |
+| Seed | Arm | Training seconds | Starts/h | Voluntary decisions/s |
 | --- | --- | ---: | ---: | ---: |
 | 127 | Base | 298.32 | 49,430 | 1,883 |
 | 127 | Detached | 306.20 | 48,157 | 1,861 |
@@ -5703,10 +5705,18 @@ are exploratory.
 | 131 | Connected | 311.26 | 47,373 | 1,830 |
 
 As in E166, these are full TypeScript training windows including saves,
-excluding panels and external transfers. Connected needed 4.27% and
-5.74% more time than Base. Across 434 simultaneous training samples,
+excluding panels and external transfers. Each rate counts 414 exercises
+as well as 3,682 ordinary games. Counting ordinary games alone over the
+same training time gives 44,434 and 45,029 games/h for Base. Keep this
+mixed workload separate from the audited native speed target.
+
+Connected needed 4.27% and 5.74% more time than Base. Across 434 simultaneous training samples,
 GPU busy time averaged 36.6% and 38.3% and the container averaged
 12.16 CPU cores. These samples do not measure achieved FLOP/s.
+The two Base runs spent 172.28 and 170.63 seconds collecting, then
+114.29 and 112.35 seconds on PPO. Connected spent 171.56 and 171.93
+seconds collecting and 127.82 and 127.99 seconds on PPO. The extra
+cost was concentrated in the learner.
 Keep the separate recent-observation attention experiment at length
 16 to avoid mixing these effects.
 
