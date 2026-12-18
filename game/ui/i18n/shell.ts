@@ -589,6 +589,19 @@ export const shell = messages({
     'Выиграйте ту же партию в схватке или сетевой игре.',
     '在人机对战或多人对战中赢得该局对战。', '在人機對戰或多人對戰中贏得該局對戰。',
   ],
+  'Both players and spectators see this in new matches.': [
+    'En partides noves, ho veuran tots dos jugadors i els espectadors.',
+    'In neuen Partien sehen das beide Spieler und die Zuschauer.',
+    'En partidas nuevas, lo verán ambos jugadores y los espectadores.',
+    'Dans les nouvelles parties, les deux joueurs et les spectateurs verront cette animation.',
+    'Nelle nuove partite la vedranno entrambi i giocatori e gli spettatori.',
+    '新しい対戦では両プレイヤーと観戦者に表示されます。',
+    '새 대전에서 두 플레이어와 관전자 모두 볼 수 있습니다.',
+    'W nowych grach zobaczą to obaj gracze i widzowie.',
+    'Nas novas partidas, os dois jogadores e os espectadores verão a animação.',
+    'В новых партиях анимацию увидят оба игрока и зрители.',
+    '新对局中，双方玩家和观众都会看到此动画。', '新對局中，雙方玩家和觀眾都會看到此動畫。',
+  ],
   'Players and spectators see this when you play {card} in new matches.': [
     'En partides noves, els jugadors i els espectadors veuran aquesta animació quan juguis {card}.',
     'In neuen Partien sehen Spieler und Zuschauer diese Animation, wenn du {card} spielst.',
@@ -781,6 +794,11 @@ export const shell = messages({
     'Pany de la caixa forta', 'Tresortür', 'Cerrojo de la caja fuerte', 'Verrou du coffre',
     'Serratura della cassaforte', '金庫の錠', '금고 잠금', 'Zamek skarbca', 'Trava do cofre',
     'Замок сейфа', '金库锁', '金庫鎖',
+  ],
+  'Reduced motion': [
+    'Moviment reduït', 'Reduzierte Bewegung', 'Movimiento reducido', 'Animations réduites',
+    'Movimento ridotto', '視差効果を軽減', '동작 줄이기', 'Ograniczony ruch', 'Movimento reduzido',
+    'Меньше анимации', '减少动态效果', '減少動態效果',
   ],
   'Reduced motion is on. Previews show a still image.': [
     'La reducció de moviment està activada. La previsualització mostra una imatge fixa.',

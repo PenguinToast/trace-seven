@@ -59,8 +59,11 @@ export function Preview(props: PreviewProps) {
   const [take, play] = useState(0)
   return <div className="animationPreview">
     <RevealSample {...props} take={take} />
-    <button disabled={reduce} onClick={() => play(n => n + 1)}><Glyph name="play" />{t('Preview')}</button>
-    {reduce && <p>{t('Reduced motion is on. Previews show a still image.')}</p>}
+    <button disabled={reduce} aria-label={t('Preview')}
+      aria-description={reduce ? t('Reduced motion is on. Previews show a still image.') : undefined}
+      onClick={() => play(n => n + 1)}>
+      <Glyph name={reduce ? 'pause' : 'play'} />{t(reduce ? 'Reduced motion' : 'Preview')}
+    </button>
   </div>
 }
 
@@ -106,7 +109,7 @@ export function AnimationPicker({ current, select, rewards, side = 'runner' }: {
       </div>}
       <Preview key={id + name} id={id} name={name} />
       <div className="animationNote">
-        {!preview && <p>{t('Players and spectators see this when you play {card} in new matches.', { card: card(cards[id]).title })}</p>}
+        {!preview && <p>{t('Both players and spectators see this in new matches.')}</p>}
         <button className="bare" disabled={!animatedCards.some(k => current[k])}
           onClick={() => { inspectLocked(undefined); select(Object.fromEntries(animatedCards.map(k => [k, undefined]))) }}>
           <Glyph name="undo" />{t('Reset all animations')}
