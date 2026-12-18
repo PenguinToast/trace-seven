@@ -156,6 +156,10 @@ function withSourceCopy(build: typeof shape, fields: Record<string, Rule>): Rule
 const sourcePiece = withSourceCopy(shape, {})
 const award = event({ side, id: card, uid: opt(token), from: opt(token), points: opt(integer) })
 const simple = event({ side })
+const transferShape = event({ side, id: opt(card), source: opt(card), handUid: opt(token), from: oneOf('hand', 'deck', 'discard', 'aside'),
+  destination: oneOf('hand', 'deck', 'discard'), revealed: opt(v => v === true), revealAt: opt(ordinal) })
+const transfer: Rule = (v, budget) => object(v) && transferShape(v, budget) &&
+  (v.id === undefined || (v.side === 'runner' && v.from === 'hand' && v.destination === 'discard'))
 const psiBid = (n: unknown) => n === 0 || n === 1 || n === 2
 const events = {
   score: award, steal: award, mulligan: simple,
@@ -174,8 +178,7 @@ const events = {
   install: event({ ...movement, host: opt(token), handUid: opt(token), source: opt(card) }),
   return: event({ side, uid: token, destination: oneOf('hand', 'deck'), id: opt(card), handUid: opt(token), source: opt(card) }),
   recover: event({ side, source: opt(card), handUid: opt(token), revealed: opt(v => v === true) }),
-  transfer: event({ side, source: opt(card), handUid: opt(token), from: oneOf('hand', 'deck', 'discard', 'aside'),
-    destination: oneOf('hand', 'deck', 'discard'), revealed: opt(v => v === true), revealAt: opt(ordinal) }),
+  transfer,
   discard: event({ side, count }),
   draw: event({ side, count, source: opt(card), uids: opt(list(token)) }),
   damage: event({ ...damage, sourceUid: opt(token), formula: opt(shape({ base: count, bonus: count, reason: text })),

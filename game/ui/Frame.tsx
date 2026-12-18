@@ -23,6 +23,7 @@ import type { BackChoice } from './cards/CardBackSettings.tsx'
 import { playmatStyle } from './account/Personalize.tsx'
 import { isLocationMat } from '../appearance.ts'
 import { Modal, Settings } from './shared.tsx'
+import { JoinPushSettings } from './lobby/JoinPushSettings.tsx'
 import { useMotionPreferences } from './motionPreferences.tsx'
 
 export type SessionFrame = {
@@ -228,7 +229,9 @@ export function Frame({
               firstTip={popup === 'tips' ? guideTip : undefined} />
           ) : (
             <Settings animation={conn.animation} audio={audio} guestBacks={conn.user ? undefined : backs} profile={profile}
-              report={<ReportButton open={() => open('report')} />} />
+              report={<ReportButton open={() => open('report')} />}>
+              {conn.accountId && <JoinPushSettings key={conn.accountId} accountId={conn.accountId} online={conn.online} />}
+            </Settings>
           )}
         </Modal>
       )}

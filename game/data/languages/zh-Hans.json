@@ -11174,7 +11174,6 @@
   "Match expired": "对局已过期",
   "Lessons, puzzles and campaign matches expire after 7 days without a move. Skirmish, multiplayer and Heist matches expire after 30 days.": "课程、谜题和战役对局连续 7 天没有行动就会过期。人机对战、多人对战和劫案的期限为 30 天。",
   "Guest results expire 30 days after the last move.": "访客的对局结果会在最后一次行动后 30 天过期。",
-  "Unfinished guest lessons, puzzles and campaign matches expire after 7 days without a move. Other guest games expire after 30 days.": "以访客身份游玩时，未完成的课程、谜题和战役对局连续 7 天没有行动就会过期。其他访客对局的期限为 30 天。",
   "Unfinished guest puzzles expire after 7 days without a move. Completed attempts and solves expire from your library after 30 days. They still count in public stats.": "以访客身份游玩时，未完成的谜题连续 7 天没有行动就会过期。已结束的尝试和解题成功记录会在 30 天后从你的谜题库中移除，但仍计入公开统计。",
   "You have 16 open matches. Finish or concede one to free a slot.": "你有 16 场进行中的对局。请完成其中一场或认输，腾出一个名额。",
   "Your opponent has 16 open matches. Ask them to finish or concede one, then try again.": "对手有 16 场进行中的对局。请让对手先完成其中一场或认输，然后再试。",

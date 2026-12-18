@@ -7,7 +7,7 @@ import { awardMessage, departingHQ, type Award } from './agendaFeedback.ts'
 import { arcTally } from './counterCircuit.ts'
 import { boardFlash, midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
 import { clearFlight, finishDeparture, groupFlights } from './motionLifecycle.ts'
-import { departingArt } from './handPickup.ts'
+import { departingArt, handClip } from './handPickup.ts'
 import { departureBox } from './pileAnchor.ts'
 import { previousHandSlot, takeHandSlot } from './handOrigins.ts'
 import './agendaArc.css'
@@ -188,7 +188,7 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
   const turn = (x: number, y: number, size: number, roll: number, angle = 0) =>
     `translate(${x}px,${y}px) translate(-50%,-50%) ${perspective} scale(${size}) rotate(${roll}deg) rotateY(${angle}deg)`
   const halfway = (angle: number) => turn((x + hx) / 2, (y + hy) / 2, .95, -4, angle)
-  if (pickup) fx(layer, [{ clipPath: pickup.clip }, { clipPath: 'inset(0px)' }], 108)
+  if (pickup) fx(layer, [{ clipPath: handClip(pickup) }, { clipPath: 'inset(0px)' }], 108)
   if (back) fx(back, [
     { opacity: 1, transform: turn(x, y, size, pickup?.angle ?? 0, -(pickup?.turn ?? 0)) }, { opacity: 1, transform: halfway(-90) },
   ], 70, 0, 'ease-in')

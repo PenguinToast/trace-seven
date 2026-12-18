@@ -14,6 +14,7 @@ import { course } from '../story/course.ts'
 import type { SessionFrame } from './Frame.tsx'
 import { DiscordLink } from './DiscordLink.tsx'
 import { HomeBackdrop } from './HomeBackdrop.tsx'
+import { Connecting } from './entryPages.ts'
 import { HomeScreenTip } from './HomeScreenTip.tsx'
 import { skillName } from './deckPicker.tsx'
 import { heistNext } from './heist.tsx'
@@ -230,7 +231,7 @@ export function Home({ frame, heist, selected, selectMode }: {
       <HomeScreenTip guestGames={guest} canRegister={canRegister} />}
     {!waiting && <HomeBackdrop mode={mode} backward={backward} />}
     <section className="homeFocus" id="spotlight" aria-label={t('Spotlight')} aria-busy={waiting} aria-live="polite">
-      {waiting && <p className="homeLoading" role="status">{t(conn.online ? 'Loading your games…' : 'Connecting to Trace Seven…')}</p>}
+      {waiting && <Connecting t={t} online={conn.online} />}
       {showResume && <ReturnToGame game={resume} frame={frame} />}
       {!waiting && <div className="spotlight" key={mode} data-backward={backward}>
         {first ? <small className="homeIntro">{t(completed || activity.learning ? 'Continue learning' : 'New to Netrunner?')}</small> :
@@ -285,10 +286,10 @@ export function Home({ frame, heist, selected, selectMode }: {
       {conn.admin && <button className="bare adminLink" onClick={() => nav.go('admin')}>
         <Icon name="lock" />{t('Admin')}
       </button>}
-      {guest && <p className="guestProgress">
-        {t('Unfinished guest lessons, puzzles and campaign matches expire after 7 days without a move. Other guest games expire after 30 days.')}
+      {guest && <p className="guestProgress"><span data-nosnippet>
+        {t('Guest games expire after a period of inactivity.')}
         {canRegister && ' ' + t('Create an account to keep your progress.')}
-      </p>}
+      </span></p>}
     </footer>
   </main>
 }

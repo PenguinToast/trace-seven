@@ -29,6 +29,8 @@ import { keyLabel, type TableShortcuts } from '../table/useTableShortcuts.ts'
 import { DeckOrder } from './DeckOrder.tsx'
 import { travelPick } from './pickMotion.ts'
 import { PickProgress, PickReview, PickSteps } from './PickProgress.tsx'
+import { PickPublic, PoolTitle } from '../table/PublicPool.tsx'
+import type { PublicPileBatch } from '../table/publicPileBatches.ts'
 import { Sleeve } from './Sleeve.tsx'
 
 // Both a wrapping row of faces and a grid of search results can end with
@@ -52,11 +54,12 @@ function nextCard(cards: HTMLButtonElement[], from: HTMLElement, key: string) {
 
 export function CardChooser({
   feedback, signature, choices, view, close, choose, disabled, board, draft, commit,
-  revealed = [], cardBacks, keyboard, payment,
+  revealed = [], pools, cardBacks, keyboard, payment,
 }: {
   keyboard?: TableShortcuts
   payment?: boolean
   revealed?: string[]
+  pools?: PublicPileBatch[]
   cardBacks?: TableBacks
   feedback?: ReactNode
   signature?: Face
@@ -140,6 +143,8 @@ export function CardChooser({
   // subset (e.g. only one installable card), keep the full group separate.
   const flipChoices = !ordering && revealed.length === items.length &&
     items.every(({ face }, i) => face.id === revealed[i])
+  const wholePool = pools?.length === 1 && !ordering && pools[0].ids.length === items.length &&
+    items.every(({ face }, i) => face.id === pools[0].ids[i]) ? pools[0] : undefined
   function revealedFace(id: string, src: string) {
     const side = cards[id].side
     return <span className="pickReveal">
@@ -189,7 +194,7 @@ export function CardChooser({
   const promptMessage = choices.prompt ?? view.promptMessage
   const prompt = draft?.programs ? t('Choose programs to trash') : promptMessage ? translate(promptMessage) : view.prompt || t('Choose a card')
   const pool = items.some(({ a }) => a.installCost != null) && t('{0}₡ in pool', { 0: view[view.side].credits })
-  const showCount = !draft && !steps && !payment &&
+  const showCount = !draft && !steps && !payment && (flipChoices || wholePool?.ids.length !== count) &&
     (!table || searchable || count > 3 || count !== results.length || flipChoices)
   const sourceButton = (face: Face) =>
     <ChoiceSource key={face.uid} face={face} reacting={!!view.reaction?.source} inspect={() => inspect(face)} />
@@ -209,6 +214,8 @@ export function CardChooser({
           <ReactionPath view={view} named={signature?.id ?? source?.id} />
           {steps && <PickSteps steps={steps} />}
           <h2>{ordering ? t('Arrange the top of R&D') : richText(prompt)}</h2>
+          {wholePool && !(flipChoices && wholePool.destination === 'reveal') &&
+            <PoolTitle batch={wholePool} named={[signature?.id, source?.id]} />}
           {ice && !foldIce && <div className="pickIce">
             {ice.uid !== source?.uid && <button className="bare" data-preview={faceArt(ice)} onClick={() => inspect(ice)}>
               {title(ice)} <Glyph name="info" />
@@ -229,7 +236,8 @@ export function CardChooser({
               value={search} onChange={e => filter(e.target.value)} />
           )}
         </div>
-        {!flipChoices && revealed.length > 0 && <div className="pickRevealed">
+        {!!pools?.length && !wholePool && <PickPublic batches={pools} inspect={inspect} named={[signature?.id, source?.id]} />}
+        {!pools?.length && !flipChoices && revealed.length > 0 && <div className="pickRevealed">
           <small>{t('Revealed ·')} {revealed.length}</small>
           <div>{revealed.map((id, i) => {
             const face = { id, uid: 'reveal-' + i }
@@ -241,7 +249,8 @@ export function CardChooser({
           })}</div>
         </div>}
         {ordering ? <DeckOrder rows={draft.selected} offset={draft.fixed} inspect={inspect} edit={draft.edit} disabled={disabled} />
-          : <div key={step} ref={grid} className={'pickList' + (searchable ? ' searchable' : '') + (table ? ' pickFaces' : '')}>
+          : <div key={step} ref={grid} data-pool-cut={wholePool?.destination === 'discard' ? wholePool.ids.length : undefined}
+              className={'pickList' + (searchable ? ' searchable' : '') + (table ? ' pickFaces' : '')}>
           {rows.map((item, index) => {
             const { a, face, zone, copies } = item
             const chosen = held?.item === item

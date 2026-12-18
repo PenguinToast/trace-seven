@@ -75,7 +75,7 @@ RUN rm /usr/local/bun-node-fallback-bin/node
 ENV NODE_ENV=production BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 TRACE7_MEDIA_MODE=r2
 COPY --link --from=production-dependencies /srv/netrunner/game/node_modules ./node_modules/
 RUN ! command -v node && test ! -e node_modules/ws
-COPY --link game/public/privacy.html ./public/
+COPY --link game/public/privacy.html game/public/join-alerts.js ./public/
 COPY --link --from=media /export/media-manifest.json ./media-manifest.json
 COPY --link game/data/ ./data/
 COPY --link game/ai/ ./ai/
@@ -88,7 +88,7 @@ COPY --link game/story/ ./story/
 COPY --link --exclude=systemArt.ts --exclude=overdrive.ts --exclude=overdriveGlyphs.json --exclude=overdriveMotion \
     --from=checked /srv/netrunner/game/server/ ./server/
 COPY --link game/ui/cards/cardArt.ts ./ui/cards/
-COPY --link game/ui/i18n/messages.ts ./ui/i18n/
+COPY --link game/ui/i18n/messages.ts game/ui/i18n/lobby.ts ./ui/i18n/
 # New shared modules belong in the runtime automatically. Leave out the
 # browser catalog and standalone simulation and analysis tools.
 COPY --link --exclude=browserPrintings.ts --exclude=adaptiveEval.ts --exclude=fuzz.ts --exclude=league.ts \
@@ -96,6 +96,7 @@ COPY --link --exclude=browserPrintings.ts --exclude=adaptiveEval.ts --exclude=fu
 COPY --link --from=build /srv/netrunner/game/public/game.js /srv/netrunner/game/public/game.css \
     /srv/netrunner/game/public/index.html /srv/netrunner/game/public/manifest.json /srv/netrunner/game/public/rulings.json \
     /srv/netrunner/game/public/site.webmanifest ./public/
+COPY --link --from=build /srv/netrunner/game/public/pages/ ./public/pages/
 ARG GAME_RELEASE_NUMBER=0
 ARG GAME_COMMIT_SHA
 ENV GAME_RELEASE_NUMBER=${GAME_RELEASE_NUMBER} GAME_COMMIT_SHA=${GAME_COMMIT_SHA}

@@ -10,8 +10,9 @@ import { afterBoardScroll, groupFlights, trackFlight } from './motionLifecycle.t
 import { departureBox } from './pileAnchor.ts'
 import { smallCard } from './cardPose.ts'
 import { takeHandSlot, type HandSlot } from './handOrigins.ts'
-import { departingArt, liftHand } from './handPickup.ts'
-import { landCards } from './playLanding.ts'
+import { departingArt, liftCarry, liftHand } from './handPickup.ts'
+import { landCards, pulseDiscard } from './playLanding.ts'
+import type { PublicPileBatch } from './publicPileBatches.ts'
 import { isAward } from './agendaFeedback.ts'
 import { relayArrival, relayBox } from './runUplink.ts'
 import { dockLockdown } from './lockdownMotion.ts'
@@ -73,7 +74,7 @@ function carry(table: Element, slot: HandSlot, end: DOMRect, play: Play, cardArt
   const image = slot.back ? previousFace(play.side, { uid: '', id: play.id }, cardArt) : departingArt(slot)
   card.append(image)
   if (slot.back) turnOver(batch, image, departingArt(slot), .65)
-  liftHand(batch, slot, 0).append(card)
+  liftCarry(batch, slot).append(card)
   const pose = (box: DOMRect, angle: number, scale: number) =>
     `translate(${midX(box)}px,${midY(box)}px) translate(-50%,-50%) rotate(${angle}deg) scale(${scale})`
   batch.fx(card, [
@@ -236,7 +237,7 @@ export class PlayMotion {
 
   // The latest play owns the spotlight. Never infer cleanup from a
   // title or count: another copy or another pile can change mid-effect.
-  update(before: View, after: View, events: BoardEvent[], positions: Map<string, DOMRect>, busy: boolean, cardArt: Artwork, hand?: DOMRect) {
+  update(before: View, after: View, events: BoardEvent[], positions: Map<string, DOMRect>, busy: boolean, cardArt: Artwork, hand?: DOMRect, pool?: PublicPileBatch) {
     const table = document.querySelector<HTMLElement>('.table')!
     const beforeRelay = this.relay
     const play = events.findLast(e => e.kind === 'play')
@@ -264,8 +265,15 @@ export class PlayMotion {
     const source = play?.zone === 'hand' && !scored ? takeHandSlot(positions, play.side, play.uid) : undefined
     const slot = source && hand ? { ...source, box: hand, width: hand.width, strip: hand.height, angle: 0, clip: 'inset(0px)' } : source
     if (play && !delay) {
-      const from = slot?.box ?? hand ?? departureBox(table, before.side, play, positions, arena) ?? identityBox(table, play.side)
-      this.face = reveal(table, before, play, from, busy || !!removed.length, cardArt, slot)
+      // A matching public group already names this play. Carry to its
+      // header instead of mounting a second caption over the mat.
+      const header = busy && table.querySelector('.publicPool:not([data-play]) :is(.poolSource, .poolName)')
+      if (header) {
+        if (slot) this.stops.add(carry(table, slot, header.getBoundingClientRect(), play, cardArt))
+      } else {
+        const from = slot?.box ?? hand ?? departureBox(table, before.side, play, positions, arena) ?? identityBox(table, play.side)
+        this.face = reveal(table, before, play, from, busy || !!removed.length, cardArt, slot)
+      }
     }
     for (const side of sides) {
       // A nested operation can finish together with every card that
@@ -277,6 +285,15 @@ export class PlayMotion {
         const relay = beforeRelay && group.some(e => e.uid === beforeRelay.uid)
         if (!relay && face?.tile.isConnected && face.play.side === side && group.some(e => e.uid === face.play.uid)) {
           face.resolve(group)
+          continue
+        }
+        // The visible grid already names this play and its pile. Pulse
+        // the destination without a second card, trail and pile caption
+        // competing with the install. A dismissed grid or nested plays
+        // still get the full landing.
+        if (destination === 'discard' && pool?.destination === 'discard' && pool.side === side &&
+            group.length === 1 && group[0].uid === pool.source?.uid && table.querySelector('.publicPool .poolName')) {
+          this.stops.add(pulseDiscard(table, side))
           continue
         }
         // After a choice or an interruption the spotlight may be gone.

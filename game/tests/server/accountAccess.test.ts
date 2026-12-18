@@ -145,7 +145,7 @@ test('a guest sees only solo games, even when an old cookie holds a multiplayer 
   })
   const solo = await guest.send('solo', { side: 'corp', runId: 'lessons', level: 0 })
   assert.deepEqual(guest.lobby(), { games: [], rooms: [] })
-  for (const op of ['room', 'roomDefaults', 'inspect', 'join', 'spectate', 'chat', 'reportBug']) {
+  for (const op of ['room', 'roomDefaults', 'joinPushStatus', 'setJoinPush', 'inspect', 'join', 'spectate', 'chat', 'reportBug']) {
     await assert.rejects(guest.send(op, { room, match }), /Sign in/)
   }
   for (const op of ['watch', 'history', 'replay', 'move']) {

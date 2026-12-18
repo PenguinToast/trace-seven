@@ -8,8 +8,9 @@ import { lossVisibility, type CardLoss } from './cardLoss.ts'
 import { type CardFlight, cardReveal, pose } from './cardFlight.ts'
 import { part } from './handPickup.ts'
 import { midX, midY, previousFace } from './motionElements.ts'
-import { startTogether, trackFlight } from './motionLifecycle.ts'
+import { trackReceipt, type FlightMat } from './motionLifecycle.ts'
 import { motionCard, motionText } from './motionText.ts'
+import { pilePath, receiptArea } from './pileAnchor.ts'
 import { sever } from './trashCut.ts'
 import './lossMotion.css'
 
@@ -30,8 +31,7 @@ function block(parent: HTMLElement, name: string, text?: string) {
 
 function heading(parent: HTMLElement, side: Side, loss: CardLoss, count = '') {
   const header = block(parent, 'lossRoute')
-  const path = block(header, 'lossPath', motionText(msg(side === 'corp' ? 'R&D' : 'Grip')))
-  path.append(document.createElement('span'), motionText(msg(side === 'corp' ? 'Archives' : 'Heap')) + count)
+  pilePath(header, side === 'corp' ? 'R&D' : 'Grip', { suffix: count })
   block(header, 'lossVisibility', motionText(lossVisibility(loss.facedown))).prepend(document.createElement('i'))
   return header
 }
@@ -50,21 +50,13 @@ function fade({ fx }: CardFlight, el: Element, start: number, span: number) {
   fx(el, [{ opacity: 0 }, { opacity: 1, offset: .09 }, { opacity: 1, offset: .91 }, { opacity: 0 }], span, start)
 }
 
-// On a folded mat borrow space from the seats above it. Keep the decision
-// panel, which is beside or below the mat, completely outside the tint.
-function stage(mat: DOMRect) {
-  if (mat.height >= 152) return mat
-  const top = Math.max(3, Math.min(mat.top, mat.bottom - 152))
-  return new DOMRect(mat.x, top, mat.width, mat.bottom - top)
-}
-
 export function revealLoss(
   batch: CardFlight, { side, mat, end, art }: Scene, source: Spot, loss: CardLoss, start: number,
 ) {
   const { layer, fx } = batch
   // Damage reserves a strip above the card for the amount and source.
   // Put both labels beside the artwork on shallow mats.
-  const area = side === 'corp' ? stage(mat) : mat
+  const area = side === 'corp' ? receiptArea(mat) : mat
   const beside = side === 'runner' && area.height < 255
   const gap = area.height < 242 ? 44 : 54
   const height = beside ? Math.min(200, area.height - 12, area.width * .48)
@@ -139,7 +131,7 @@ function recapArea(table: Element, side: Side, mat: DOMRect, end: Spot, n: numbe
       }
     }
   }
-  const area = side === 'corp' ? stage(mat) : mat
+  const area = side === 'corp' ? receiptArea(mat) : mat
   if (area.height < 68) return
   // Closing a sabotage can still be panning to the bottom of HQ.
   // During a run HQ can be entirely off-screen behind the damage cue.
@@ -229,28 +221,15 @@ export function recapLosses(
 // A confirmed loss stays readable through automatic moves. User input
 // finishes the cut, while reduced motion dismisses the stationary recap.
 // Only a live receipt needs these geometry checks on the next decision.
-export function readLosses({ layer, moves }: CardFlight, arena: Element, mat: DOMRect, anchors: Element[],
+export function readLosses(batch: CardFlight, mat: FlightMat, anchors: Element[],
   { recap, still, titles }: { recap?: ReturnType<typeof recapLosses>; still?: boolean; titles?: HTMLElement }) {
-  const bounds = recap?.bounds ?? new Map<Element, DOMRect>()
-  anchors.push(...bounds.keys())
-  bounds.set(arena, mat)
-  if (!still) startTogether(moves)
   // The live region still announces the names. Restore its text fallback
   // even if a resize, input or modal cuts the artwork short.
   if (titles) titles.dataset.illustrated = ''
-  const stop = trackFlight(moves, () => {
-    layer.remove()
-    if (titles) delete titles.dataset.illustrated
-  }, anchors, { input: still ? undefined : 'finish' })
+  const stop = trackReceipt(batch, mat, {
+    anchors, bounds: recap?.bounds, still,
+    restore() { if (titles) delete titles.dataset.illustrated },
+  })
   recap?.fit()
-  stop.advance = () => {
-    if (!layer.isConnected) return false
-    for (const [el, box] of bounds) {
-      const now = el.getBoundingClientRect()
-      if (Math.abs(box.top - now.top) >= 1 || Math.abs(box.left - now.left) >= 1 ||
-        Math.abs(box.width - now.width) >= 1 || Math.abs(box.height - now.height) >= 1) return false
-    }
-    return true
-  }
   return stop
 }

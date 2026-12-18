@@ -1,3 +1,4 @@
+import { guideLabels } from './guides.ts'
 import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
@@ -10,11 +11,7 @@ export const shell = messages({
   ],
   Lessons: ['Lliçons', 'Lektionen', 'Lecciones', 'Leçons', 'Lezioni', 'レッスン', '레슨', 'Lekcje', 'Lições', 'Уроки', '课程', '課程'],
   Home: ['Inici', 'Startseite', 'Inicio', 'Accueil', 'Home', 'ホーム', '홈', 'Start', 'Início', 'Главная', '主页', '首頁'],
-  'Trace Seven home': [
-    'Inici de Trace Seven', 'Trace Seven – Startseite', 'Inicio de Trace Seven', 'Accueil de Trace Seven',
-    'Home di Trace Seven', 'Trace Seven ホーム', 'Trace Seven 홈', 'Strona główna Trace Seven', 'Início do Trace Seven',
-    'Главная Trace Seven', 'Trace Seven 主页', 'Trace Seven 首頁',
-  ],
+  ...guideLabels,
   'Game modes': [
     'Modes de joc', 'Spielmodi', 'Modos de juego', 'Modes de jeu', 'Modalità di gioco', 'ゲームモード', '게임 모드',
     'Tryby gry', 'Modos de jogo', 'Режимы игры', '游戏模式', '遊戲模式',
@@ -36,11 +33,25 @@ export const shell = messages({
     'Chargement des parties…', 'Caricamento partite…', '対戦データを読み込み中…', '게임 불러오는 중…', 'Wczytywanie gier…',
     'Carregando suas partidas…', 'Загрузка партий…', '正在加载对局…', '正在載入對局…',
   ],
-  'Connecting to Trace Seven…': [
-    'S’està connectant a Trace Seven…', 'Verbindung mit Trace Seven wird hergestellt…',
-    'Conectando con Trace Seven…', 'Connexion à Trace Seven…', 'Connessione a Trace Seven…', 'Trace Seven に接続中…',
-    'Trace Seven 연결 중…', 'Łączenie z Trace Seven…', 'Conectando ao Trace Seven…', 'Подключение к Trace Seven…',
-    '正在连接 Trace Seven…', '正在連線至 Trace Seven…',
+  'Play Netrunner online': [
+    'Juga a Netrunner en línia', 'Netrunner online spielen', 'Juega a Netrunner en línea',
+    'Jouez à Netrunner en ligne', 'Gioca a Netrunner online', 'Netrunner をオンラインでプレイ',
+    '온라인으로 Netrunner 플레이하기', 'Zagraj w Netrunnera online', 'Jogue Netrunner online',
+    'Играйте в Netrunner онлайн', '在线玩 Netrunner', '線上玩 Netrunner',
+  ],
+  '*Learn both sides in nine guided lessons*, *practice against the AI*, or *play a friend*. Play solo for free without an account.': [
+    '*Aprèn a jugar als dos bàndols en nou lliçons guiades*, *practica contra la IA* o *juga amb un amic*. Pots jugar en solitari de franc i sense compte.',
+    '*Lerne in neun geführten Lektionen beide Seiten kennen*, *übe gegen die KI* oder *spiel mit einem Freund*. Allein spielst du kostenlos und ohne Konto.',
+    '*Aprende a jugar en ambos bandos con nueve lecciones guiadas*, *practica contra la IA* o *juega con un amigo*. Puedes jugar en solitario gratis y sin cuenta.',
+    '*Découvrez les deux camps en neuf leçons guidées*, *entraînez-vous contre l’IA* ou *affrontez un ami*. Jouez en solo gratuitement et sans compte.',
+    '*Impara a giocare da entrambe le parti in nove lezioni guidate*, *allenati contro l’IA* o *sfida un amico*. Puoi giocare in solitaria gratis e senza account.',
+    '*全9回のガイド付きレッスンで両陣営の遊び方を学ぶ*、*AI相手に練習する*、*友達と対戦する*。一人ならアカウントなしで無料で遊べます。',
+    '*9개의 단계별 레슨으로 양쪽 진영의 플레이 방법을 배우거나*, *AI를 상대로 연습하거나*, *친구와 대전하세요*. 혼자서는 계정 없이 무료로 플레이할 수 있어요.',
+    '*Poznaj obie strony w dziewięciu lekcjach krok po kroku*, *poćwicz z SI* lub *zagraj ze znajomym*. W pojedynkę możesz grać za darmo i bez konta.',
+    '*Aprenda a jogar dos dois lados em nove lições guiadas*, *treine contra a IA* ou *jogue com um amigo*. Você pode jogar solo de graça e sem criar uma conta.',
+    '*Освойте обе стороны в девяти пошаговых уроках*, *потренируйтесь против ИИ* или *сыграйте с другом*. В одиночку можно играть бесплатно и без аккаунта.',
+    '*通过九节引导课程学会双方的玩法*，*与电脑对战练习*，或*与好友对战*。单人模式免费，无需账号。',
+    '*透過九堂引導課程學會雙方的玩法*、*與電腦對戰練習*，或*與好友對戰*。單人模式免費，無須帳號。',
   ],
   'Continue learning': [
     'Continua aprenent', 'Weiterlernen', 'Sigue aprendiendo', 'Poursuivre les leçons', 'Continua le lezioni',
@@ -98,15 +109,18 @@ export const shell = messages({
     'Aggiungi ai preferiti', 'お気に入りに追加', '즐겨찾기에 추가', 'Dodaj do ulubionych', 'Adicionar aos favoritos',
     'В избранное', '收藏', '加入收藏',
   ],
-  'Guest games expire 30 days after your last move.': [
-    'Les partides de convidat caduquen 30 dies després de l’última jugada.',
-    'Gastpartien verfallen 30 Tage nach deiner letzten Aktion.',
-    'Las partidas de invitado caducan 30 días después de tu última jugada.',
-    'Les parties en mode invité expirent 30 jours après votre dernière action.',
-    'Le partite come ospite scadono 30 giorni dopo l’ultima mossa.', 'ゲストの対戦は最後の行動から30日で期限切れになります。',
-    '게스트 게임은 마지막 행동 후 30일이 지나면 만료됩니다.', 'Partie gościa wygasają 30 dni po twoim ostatnim ruchu.',
-    'Partidas de visitante expiram 30 dias após sua última jogada.',
-    'Гостевые партии удаляются через 30 дней после вашего последнего действия.', '访客对局会在你最后一次行动的 30 天后过期。', '訪客對局會在你最後一次行動的 30 天後到期。',
+  'Guest games expire after a period of inactivity.': [
+    'Les partides de convidat caduquen després d’un temps d’inactivitat.',
+    'Gastpartien verfallen nach einiger Zeit ohne Spielzug.',
+    'Las partidas de invitado caducan tras un periodo de inactividad.',
+    'Les parties en mode invité expirent après une période d’inactivité.',
+    'Le partite come ospite scadono dopo un periodo di inattività.',
+    'ゲストの対戦はしばらくプレイしないと期限切れになります。',
+    '게스트 게임은 한동안 플레이하지 않으면 만료됩니다.',
+    'Partie gościa wygasają po pewnym czasie bezczynności.',
+    'Partidas de visitante expiram após um período de inatividade.',
+    'Гостевые партии удаляются после периода бездействия.',
+    '访客对局在一段时间没有操作后会过期。', '訪客對局在一段時間沒有操作後會到期。',
   ],
   'Create an account to keep your progress.': [
     'Crea un compte per desar el progrés.', 'Erstelle ein Konto, um deinen Fortschritt zu behalten.',

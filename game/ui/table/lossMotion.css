@@ -55,17 +55,7 @@
   padding: 5px 7px;
   font-size: 15px;
 }
-.lossPath { color: #c9d5ff }
-/* Barlow has no arrow. Avoid a cold fallback font during the lift. */
-.lossPath > span {
-  display: inline-block;
-  width: .88em;
-  height: .62em;
-  vertical-align: .02em;
-  margin-inline: .26em;
-  background: currentColor;
-  clip-path: polygon(0 42%, 77% 42%, 53% 11%, 61% 0, 100% 50%, 61% 100%, 53% 89%, 77% 58%, 0 58%);
-}
+.lossRoute .pilePath { color: #c9d5ff }
 .lossVisibility {
   display: flex;
   align-items: center;

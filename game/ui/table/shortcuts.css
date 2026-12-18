@@ -28,6 +28,8 @@
 .table .keyGuide {
   order: -1;
   flex: 1 0 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -40,6 +42,7 @@
 .keyGuide strong { color: #ffdf91; }
 .table .tools .keyGuide button {
   flex: 0 1 auto;
+  min-width: 0;
   white-space: normal;
   overflow-wrap: anywhere;
   color: var(--c);

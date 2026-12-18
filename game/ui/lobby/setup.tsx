@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useLanguage } from '../i18n/language.tsx'
 import { fixedList, formats } from '../../catalog.ts'
@@ -12,7 +12,8 @@ import { defaultFormat, FormatPicker } from '../formatRules.tsx'
 import { Glyph, Icon } from '../icons.tsx'
 import { useMotionPreferences } from '../motionPreferences.tsx'
 import { dismissMenu, Modal } from '../shared.tsx'
-import { useStored } from '../storage.ts'
+import { AccountStorage, useStored } from '../storage.ts'
+import { offerJoinPush } from './JoinPushSettings.tsx'
 import { Select } from '../Select.tsx'
 import { PointerIcon, pointerNotice, fullInfoWarning } from './RoomSettings.tsx'
 import { sideName } from '../playerName.ts'
@@ -140,6 +141,7 @@ function RoomForm({ user, enter, online, defaults }: Setup & { defaults: RoomDef
   }
   const [busy, wait] = useState(false)
   const [error, report] = useState<string | Message>('')
+  const account = useContext(AccountStorage)
   async function create(control: HTMLElement) {
     if (busy || !online) return
     wait(true)
@@ -147,6 +149,7 @@ function RoomForm({ user, enter, online, defaults }: Setup & { defaults: RoomDef
       const room = await rpc<string>('room', { name, title, format, side, openDecklists, livePointers, private: !isPublic,
         spectators: audience,
         allowSpectatorChat, fullInfo: hidden !== 'off', publicFullInfo })
+      offerJoinPush(account, room)
       // Dismissing setup while waiting cannot cancel the new seat.
       if (!control.isConnected || control.closest('dialog[inert]')) return enter(room)
       dismissMenu(control, () => enter(room))

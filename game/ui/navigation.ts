@@ -62,7 +62,10 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
   const [route, setRoute] = useState(browserRoute)
   const current = useRef(route)
   const [privateMatch, signIn] = useState<string>()
-  const [popup, open] = useState<Popup | undefined>(() => tab.get('reportAfterLogin') ? 'report' : undefined)
+  // Consume the guide's deep link once. The normal initial URL cleanup below
+  // removes the fragment so closing the dialog leaves an ordinary home page.
+  const [popup, open] = useState<Popup | undefined>(() => tab.get('reportAfterLogin') ? 'report'
+    : route.page === 'home' && location.hash === '#learn' ? 'learn' : undefined)
   useEffect(() => {
     tab.set('reportAfterLogin', !conn.user && popup === 'report' ? '1' : null)
   }, [popup, conn.user])
@@ -115,6 +118,16 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
       window.removeEventListener('hashchange', restore)
     }
   }, [])
+
+  // A push carries no seat invitation. Resolve the fragment only against
+  // the signed-in player's own seats, after their first directory arrives.
+  useEffect(() => {
+    if (route.page !== 'lobby' || !route.joined || !conn.user || !conn.lobbyReady || !conn.online) return
+    const seat = conn.lobby.rooms.find(room => room.side && room.joinKey === route.joined)
+    if (seat?.match) navigate({ page: 'table', match: seat.match, fromBriefing: false }, true)
+    else if (seat) navigate({ page: 'lobby', room: seat.id, privateRoom: seat.private }, true)
+    else go('lobby', true)
+  }, [route, conn.user, conn.lobbyReady, conn.online, conn.lobby.rooms])
 
   function go(page: Menu, replace = false) {
     navigate({ page, archive: page === 'archive' ? route.archive : undefined,

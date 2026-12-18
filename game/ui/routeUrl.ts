@@ -13,7 +13,7 @@ export type ReplayStart = Position & { perspective?: Tape['perspective']; fromEn
 export type AdminTable = Partial<Position> & { match: string; mode: 'live' | 'replay'; report?: string }
 export const inbox: AdminRequest = { section: 'reports', page: 0, query: '' }
 export type Route = { archive?: ArchivePosition; puzzles?: PuzzleVisit; playerKey?: string; fromProfile?: boolean; profileBack?: boolean } & (
-  | { page: Menu; puzzlePage?: PuzzlePage; admin?: AdminRequest; adminTable?: AdminTable; newArt?: string[]; room?: string; privateRoom?: boolean; signature?: string; runner?: Heist['runner']; invitation?: Heist['lender']; destination?: Prep; sponsor?: Heist['lender'] }
+  | { page: Menu; puzzlePage?: PuzzlePage; admin?: AdminRequest; adminTable?: AdminTable; newArt?: string[]; room?: string; privateRoom?: boolean; joined?: string; signature?: string; runner?: Heist['runner']; invitation?: Heist['lender']; destination?: Prep; sponsor?: Heist['lender'] }
   | { page: 'file'; file: ReplayFile }
   | (Position & { page: 'shared'; match: string; key: string })
   | { page: 'table'; match: string; fromBriefing: boolean; fresh?: boolean; fromHistory?: boolean
@@ -119,6 +119,9 @@ export function readRoute(url: URL, state?: ReturnContext | null): Route {
       archive, puzzles: state?.puzzles, replay }
   }
   if (path.page === 'puzzles' && state?.puzzles) return { ...path, puzzles: state.puzzles }
+  const joined = hash.get('joined')
+  if (path.page === 'lobby' && joined && /^[a-f0-9]{64}$/.test(joined))
+    return { page: 'lobby', joined }
   const room = hash.get('room')
   if ((path.page === 'lobby' || path.page === 'deck') && validPathId(room))
     return { page: path.page, room, privateRoom: true }
@@ -130,6 +133,7 @@ export function sharedReplayPath(match: string, key: string, move = 0, legacy = 
 }
 
 export function routeUrl(route: Route): string {
+  if (route.page === 'lobby' && route.joined) return pagePath({ page: 'lobby' }) + '#joined=' + route.joined
   if (route.page === 'profile' && route.playerKey !== undefined)
     return pagePath(route) + '#key=' + encodeURIComponent(route.playerKey)
   if (route.page === 'puzzles' && route.puzzlePage?.section === 'play' && validPathId(route.puzzlePage.key))

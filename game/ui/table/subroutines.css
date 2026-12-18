@@ -226,7 +226,24 @@ button.subNumber {
 .costDetail { display: block; padding: 5px 0 2px; color: #ffda8e; }
 .costDetail b { color: #ebf9fe; }
 .costDetail span { display: block; color: #abc8dc; }
-.boostFirst .breakAmount:first-child::before { content: '↑'; }
+/* The condensed font has no ↑. Drawing it here avoids a system font
+   lookup as the break offers open. The border also works in forced colors. */
+.legendText::before,
+.costHelp + .statTip > strong::before,
+.breakSum .breakMath::before,
+.boostFirst .breakAmount:first-child::before {
+  content: '';
+  content: '' / '↑';
+  display: inline-block;
+  width: .65em;
+  border-top: .78em solid currentColor;
+  clip-path: polygon(50% 0, 90% 33%, 59% 33%, 59% 100%, 41% 100%, 41% 33%, 10% 33%);
+}
+.legendText::before { margin-inline-end: .18em; }
+/* Extend the system's text backing to the arrow on transparent buttons. */
+@media (forced-colors: active) {
+  .legendText, .breakSum, .boostFirst { background-color: ButtonFace; }
+}
 .breakOffers[data-split] .breakLabel { color: var(--mint); }
 .multi[data-split] .breakConfirm { justify-content: center; padding-block: 3px; gap: 1px; }
 .multi[data-split] .breakConfirm strong { margin-block: 0; }

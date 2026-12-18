@@ -13,7 +13,7 @@ import { clampPage, Pagination } from './Pagination.tsx'
 import { playerName, sideName } from './playerName.ts'
 import { parseLobbyLink, validRoom } from './lobby/invite.ts'
 import { ActivityClock, DirectoryClock, TableActivity } from './TableActivity.tsx'
-import { activeListing, onlineSeats } from './lobby/activity.ts'
+import { activeListing, hasSeat, isLive, mobileHost, onlineSeats } from './lobby/activity.ts'
 import { CreateRoom } from './lobby/setup.tsx'
 import { WaitingRoom } from './lobby/room.tsx'
 import { DecklistBadge, RoomListing } from './lobby/RoomSettings.tsx'
@@ -50,7 +50,7 @@ function RoomRow({ table, side, detail, action, open }: {
     </span>
     <span className="mpBar">
       <span className="mpSignals">
-        {room && <TableActivity count={onlineSeats(room)} at={room.lastActiveAt} />}
+        {room && <TableActivity count={onlineSeats(room)} at={room.lastActiveAt} mobile={mobileHost(room)} />}
         {count > 0 && room?.viewing && room.viewing !== 'off' &&
           <span className="mpCount" key={count} role="img" aria-label={t('{count} watching', { count })}>
             <Glyph name="watch" />{count}
@@ -62,14 +62,6 @@ function RoomRow({ table, side, detail, action, open }: {
   const row = open ? <button className={'mpRow ' + side} onClick={open}>{content}</button>
     : <div className="mpRow mpLocked">{content}</div>
   return room ? <RoomListing room={room}>{row}</RoomListing> : row
-}
-
-function isLive(r: RoomInfo) {
-  return r.status === 'playing' || !!r.match
-}
-
-function hasSeat(r: RoomInfo) {
-  return !isLive(r) && !r.private && (!r.seats.corp || !r.seats.runner)
 }
 
 const canWatch = (r: RoomInfo) => !!r.match && !!r.spectators

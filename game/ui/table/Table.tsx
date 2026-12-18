@@ -5,12 +5,13 @@ import { useLanguage } from '../i18n/language.tsx'
 import { bindMotionText } from './motionText.ts'
 import { sides } from '../../protocol.ts'
 import { Sleeve } from '../cards/Sleeve.tsx'
+import { PublicPool } from './PublicPool.tsx'
 import { VictoryPulse } from './effects.tsx'
 import { MatchOpening } from './MatchOpening.tsx'
 import { reframeBoard } from './focus.ts'
 import { useChoiceEcho } from './choiceEcho.ts'
 import { useLivePointers } from './livePointers.ts'
-import { Arena } from './Arena.tsx'
+import { Arena, FarHand } from './Arena.tsx'
 import { useOpponentHand } from './OpponentHand.tsx'
 import { useHandMotion } from './motion.tsx'
 import { ChoiceReader } from './ChoiceReader.tsx'
@@ -46,6 +47,7 @@ export function Table(match: TableProps) {
   const keyboard = useTableShortcuts(match, controls)
   const gameTip = useGameTip(match, controls, keyboard)
   const { keyboardMove, motion, covered, decision, board } = controls
+  const { matPool } = motion.frame
   useEffect(() => {
     if (!motion.hands.reduce) void prepareRunTrails()
   }, [b.id, motion.hands.reduce])
@@ -74,7 +76,7 @@ export function Table(match: TableProps) {
     <div
       ref={motion.table}
       style={{
-        ...opponent?.style,
+        '--opponent-row-inset': opponent?.rowInset ?? '0px',
         '--host-here': JSON.stringify(t('Host here')),
         '--read-card': JSON.stringify(t('Read') + ' '),
         '--goal-prefix': JSON.stringify(t('Goal') + ' & '),
@@ -131,11 +133,17 @@ export function Table(match: TableProps) {
         {sides.map(side => <Sleeve key={side} side={side} back={board.cardBacks?.[side]} />)}
       </span>
       {(!match.boundary || review) && <VictoryPulse view={v} timeline={motion.timeline} />}
-      <div className="tableEffects" data-motion-layer>{!covered && <DamageFeedback impact={impact} />}</div>
+      <div className="tableEffects" data-motion-layer>
+        {!covered && <DamageFeedback impact={impact} />}
+        {!covered && matPool && <PublicPool key={motion.timeline + '/' + matPool.step}
+          batches={matPool.batches} play={matPool.play} inPicker={!!controls.picker.picking} />}
+      </div>
       <ChangeAnnouncement changes={changes} />
       <Seats controls={board} match={seats} hitRevision={impact?.revision} hitType={hit?.type} covered={covered} />
       {board.reading && <ChoiceReader key={board.reading.uid} face={board.reading} board={board} close={controls.back} />}
-      <Mat intro={lessonBoard} controls={board} stage={decision.stage} covered={covered} opponentHand={opponent?.hand} />
+      <FarHand value={opponent?.hand}>
+        <Mat intro={lessonBoard} controls={board} stage={decision.stage} covered={covered} />
+      </FarHand>
       {match.editor?.panel ?? <DecisionPanel keyboard={keyboard} match={match} controls={controls} changes={changes} />}
       {controls.popup === 'shortcuts' && <ShortcutDialog keyboard={keyboard} close={() => board.open('')} />}
       <TableDialogs changes={changes} match={match} controls={controls} keyboard={keyboard} />

@@ -243,8 +243,10 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
       // If the whole mat fit before a lockdown, keep the Runner's
       // server names in view when the dock takes space above them.
       const keepServers = lockdown && !corp && previous?.scrollTop === 0
+      // Hand offsets round to whole pixels. Chasing that last pixel
+      // dispatches a scroll that can cancel a flight on a stationary mat.
       if (mobile && previous && !keepServers && previous.scrollTop >= previous.bottom - 2 && !chosen && !v.run &&
-          v.phase === 'action' && !boardPanning() && arena.scrollTop !== bottom)
+          v.phase === 'action' && !boardPanning() && Math.abs(arena.scrollTop - bottom) > 1)
         arena.scrollTop = bottom
       const next: Mat = { key, timeline, scroll: row.scrollLeft, scrollTop: Math.min(bottom, arena.scrollTop), bottom,
         sites: new Map(), rows: new Map() }

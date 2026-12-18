@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react'
 import { useLanguage } from '../i18n/language.tsx'
 import { decks, fixedList, deckIssues } from '../../catalog.ts'
 import { defaultCardBack, rival, roomVisitInterval, type RoomInfo, type SeatInfo } from '../../protocol.ts'
+import { hasSeat } from './activity.ts'
 import type { Side } from '../../types.ts'
 import { BackGallery, type BackChoice } from '../cards/CardBackSettings.tsx'
 import { Sleeve } from '../cards/Sleeve.tsx'
 import { errorMessage } from '../../engine/messageError.ts'
 import { joinMessages, type Message } from '../../engine/messages.ts'
 import { rpc, type Connection } from '../client.ts'
+import { RoomPushTip } from './JoinPushSettings.tsx'
 import type { Library } from '../deckPicker.tsx'
 import { DeckRule, FormatLabel, points } from '../formatRules.tsx'
 import { Glyph, Icon } from '../icons.tsx'
@@ -61,6 +63,7 @@ function Seat({ side, seat, identity, mine }: { side: Side; seat?: SeatInfo; ide
   const { t } = useLanguage()
   const [choosing, choose] = useState(false)
   const back = seat?.ready ? seat.cardBack ?? defaultCardBack : mine?.current
+  const disconnected = seat?.mobile ? 'Mobile' : 'Offline'
   return <div className={'mpSeat ' + side} data-ready={seat?.ready || undefined} data-open={!seat || undefined}>
     {!back && <Icon name={side} />}
     <div className="seatPlayer">
@@ -73,8 +76,8 @@ function Seat({ side, seat, identity, mine }: { side: Side; seat?: SeatInfo; ide
         </strong>
         {seat && <span key={String(seat.ready)} data-online={seat.online}>
           {seat.ready && <Glyph name="check" />}
-          {t(seat.ready ? 'Ready' : seat.online ? 'Preparing' : 'Offline')}
-          {seat.ready && !seat.online && ' · ' + t('Offline')}
+          {t(seat.ready ? 'Ready' : seat.online ? 'Preparing' : disconnected)}
+          {seat.ready && !seat.online && ' · ' + t(disconnected)}
         </span>}
       </div>
       {!back ? null : mine && !seat?.ready ? (
@@ -111,8 +114,10 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
   const other = rival(first)
   const ready = !!r.seats[first]?.ready
   const opponent = r.seats[other]
+  const openSeat = hasSeat(r)
   useEffect(() => {
-    if (!conn.online || !r.side) return
+    // Public vacancies use site activity, even if this screen stays open.
+    if (openSeat || !conn.online || !r.side) return
     let timer: number | undefined
     function visit() {
       window.clearTimeout(timer)
@@ -127,7 +132,7 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
       window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', visit)
     }
-  }, [conn.online, conn.lobbySession, r.id, r.side])
+  }, [conn.online, conn.lobbySession, r.id, r.side, openSeat])
   useEffect(() => {
     if (opponent) confirmClose(false)
   }, [opponent])
@@ -158,7 +163,7 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
     : r.spectators ? 'Allow viewers & ready' : 'Ready'
   const status = !conn.online ? t('Reconnecting…')
     : ready ? !opponent ? t('Waiting for a player to join.') : t('Waiting for {side} to ready up.', { side: t(sideName(other)) })
-    : opponent?.ready ? opponent.online ? t('Your opponent is ready. Ready up to start.')
+    : opponent?.ready ? opponent.online || opponent.mobile ? t('Your opponent is ready. Ready up to start.')
       : t('Your opponent is offline. Ready will start the match.')
     : ''
 
@@ -194,9 +199,12 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
     </section>
     {r.side && <LobbyChat key={r.chatId} conn={conn} room={r} />}
     <div className="mpContent">
+      {r.side && conn.accountId && <RoomPushTip accountId={conn.accountId} online={conn.online} room={r.id} />}
       <aside className="mpViewing">
         <RoomSettings room={r} />
-        <span className="mpExpiry">{t('Idle rooms are hidden by default after 15 minutes and close after 24 hours. A seated player viewing the room keeps it active.')}</span>
+        <span className="mpExpiry">{t(openSeat
+          ? 'If the host is online or has mobile alerts on, this seat stays listed for 12 hours after their last activity anywhere in Trace Seven. The room closes after 24 hours of inactivity.'
+          : 'Idle rooms are hidden by default after 15 minutes and close after 24 hours. A seated player viewing the room keeps it active.')}</span>
         {r.fullInfo && <span className="mpFullInfo">{fullInfoWarning(!!r.publicFullInfo, t)}</span>}
         {r.spectators && r.side && <div className="mpAudience">
           <span key={r.spectatorCount} role="status"><Glyph name="watch" /> {conn.online ? t('{count} watching', { count: r.spectatorCount ?? 0 }) : t('Reconnecting…')}</span>
