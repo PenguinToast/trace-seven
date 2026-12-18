@@ -1,14 +1,16 @@
-"""Verify E209 or E243 terminal archives offline without loading worker code or checkpoints.
+"""Verify E209, E243 or E280 terminal archives offline without loading worker code or checkpoints.
 
 From game/ run python -B bench/neural/bounded_replicates.py .neural/cloud-bounded-e209/attempt-...
     --controller PATH/TO/dual.log [--json]
-Use .neural/cloud-focus-e243/attempt-... and its controller log for E243.
+For Focus or Paired use the corresponding attempt and its controller log.
 
 The launch, archive receipts and pinned worker attest the raw credit digest.
 Advantages are not saved individually. Check the reported scale, sign, counts
 and rounded moments and compare the raw first update with its matched control.
 E243's worker reports pre-update Brier scores only in the focused arm. The
 reader checks normalization, row coverage and bounds, not the unsaved menus.
+E280 checks the reported seat counts against both PPO passes and matches
+first-round population and ordinary credit before the joint adjustment.
 """
 import argparse
 import json
@@ -45,6 +47,14 @@ FOCUS_WORKLOADS = {
     'focus-a': '4ea8e8b855660c81559a4d11df91940bbae7fb62b1285b414ada3e2266fa09f8',
     'focus-b': 'e0089c31cf04d7d2253fb12bd1c2cce6cb490c33b34be0fc253f1bcc7eda5aff',
 }
+PAIRED = heads.Study(
+    'cloud-paired-e280', 'paired', {'paired-a': 379, 'paired-b': 383}, 16, FOCUS.exe,
+    {'control': {'paired_actor': 'control'}, 'joint': {'paired_actor': 'joint'}},
+    'df272db162f8b85cbc69fe7e0056f6597257d2fe8165e6f4789680b5af8ef680',
+    'fd9c134122029cd7a76d3648d26447f8b96aad207a05c6d7181dd298137d6a22',
+    FOCUS.reference)
+PAIRED_WORKLOADS = {'paired-a': 'e56042e5c4de3846840bd393eaef203301609332421f0e896c0b30676937d710',
+                    'paired-b': 'ae3ec959d5731f7e2fc3563ee2d5348b678096d0951c25222d8434ef415a2bef'}
 PROFILE = profile('current')
 
 
@@ -53,12 +63,19 @@ def training_inputs(job, pins, files, hashes, protocol):
     name, argv = job['name'], job['args']
     queue, exp = (json.loads(files[k + '.json']) for k in ('queue', 'experiment'))
     order = list(protocol.arms) if name == next(iter(protocol.seeds)) else list(reversed(protocol.arms))
-    flag = 'decision_critic_order' if protocol.key == 'focus' else 'bounded_order'
+    flags = {'bounded': 'bounded_order', 'focus': 'decision_critic_order', 'paired': 'paired_actor_order'}
+    require(protocol.key in flags and name in protocol.seeds, 'Unexpected actor or critic protocol')
+    flag = flags[protocol.key]
     inputs = {k: argv[argv.index('--' + k) + 1] for k in ('scratch', 'past', 'exe')}
     frozen = {k: pins[path] for k, path in inputs.items()}
     initial, workload = hashes['scratch.pt'], hashes['workload.json']
     if protocol.key == 'focus':
         require(workload == FOCUS_WORKLOADS[name], name + ' changed training schedule')
+    if protocol.key == 'paired':
+        require(workload == PAIRED_WORKLOADS[name], name + ' changed training schedule')
+        require(argv.count('--paired-actor-order') == 1 and '--overlap-credit' not in argv
+                and argv[argv.index('--paired-actor-order')+1] == order[0]+'-first',
+                name + ' changed paired order or credit')
     n = protocol.rounds
     args = dict(directory=argv[1], **inputs, runtime='bun', control_cache=job['outputs'][1],
                 seed=name, deals=name+'-dev', training_seed=protocol.seeds[name], **{flag: order[0]+'-first'},
@@ -68,6 +85,8 @@ def training_inputs(job, pins, files, hashes, protocol):
                 pinned_readback=False, pipeline=False, split_cohorts=False, run_history=False, corp_text=False,
                 study=None, reuse=None, adapt=None, compare_alternating=None, compare_blocking=None,
                 compare_packed=None, compare_dense=None)
+    if protocol.key == 'paired':
+        del args['overlap_credit']
     require(queue['args'] == argv[1:] and queue['worker'] == pins[argv[0].replace('native_trial.py', 'native.py')]
             and queue['trial'] == pins[argv[0]] and (queue['parent'], queue['past'], queue['simulator']) == tuple(frozen.values())
             and exp == dict(arguments=args, frozen=frozen, arm='v9-pass', rates={'scratch': 3e-6},
@@ -103,6 +122,8 @@ def worker(queue, hashes, arm, seed, *, protocol=None):
                     batch=1024, seed=seed, epochs=2, resident=True, device='cuda', persistent_audit=True,
                     overlap_credit=True, catalogue_padding=True, defer_hashes=True, packed_rollout=True,
                     current_links=True, bf16=True, cuda_graphs=True, compact_graphs=True, **protocol.arms[arm])
+    if protocol.key == 'paired':
+        del settings['overlap_credit']
     cmd = [root+'/workload.json', root+'/'+arm]
     for key, value in settings.items():
         cmd.append('--' + key.replace('_', '-'))
@@ -119,6 +140,7 @@ def worker(queue, hashes, arm, seed, *, protocol=None):
 
 
 def standard_digest(update, arm):
+    require(arm in BOUNDED.arms and 'paired_actor' not in update, 'Unexpected actor treatment')
     if arm == 'control':
         require('baseline_behavior_sha256' not in update and 'robust_actor' not in update, 'Contaminated control')
         return update['behavior_sha256']
@@ -151,7 +173,8 @@ def standard_digest(update, arm):
 
 def focus_digest(update, arm, epochs):
     """Validate the pre-action mask accounting against both actual PPO passes."""
-    require(arm in FOCUS.arms and 'robust_actor' not in update, 'Unexpected actor treatment')
+    require(arm in FOCUS.arms and 'robust_actor' not in update and 'paired_actor' not in update,
+            'Unexpected actor treatment')
     if arm == 'control':
         require('decision_critic' not in update, 'Contaminated control')
         return standard_digest(update, arm)
@@ -175,6 +198,69 @@ def focus_digest(update, arm, epochs):
             and total - sum(r['quiet'] for r in sides.values()) <= update['decisions'],
             'Inconsistent decision critic row coverage')
     return raw
+
+
+def paired_digest(update, arm, epochs):
+    """The intercept and own-value terms can change decisions even without a prior."""
+    data = update.get('paired_actor')
+    require(arm in PAIRED.arms and isinstance(data, dict) and set(data) == {'mode', *SIDES}
+            and data['mode'] == arm and not {'robust_actor', 'decision_critic', 'uncertainty_gae'} & update.keys(),
+            'Unexpected paired actor treatment')
+    fields = {'rows', 'decisions', 'prior', 'changed', 'flips'}
+    total = decisions = 0
+    for seat in SIDES:
+        row = data[seat]
+        require(isinstance(row, dict) and set(row) == fields and all(type(n) is int for n in row.values())
+                and 0 <= row['prior'] <= row['decisions'] <= row['rows']
+                and 0 <= row['flips'] <= row['changed'] <= row['decisions']
+                and row['rows'] >= update['games'] and (row['changed'] > 0) == (arm == 'joint'),
+                seat + ' invalid paired actor population')
+        total += row['rows']
+        decisions += row['decisions']
+    require(decisions == update['decisions'] and [(e['steps'], e['choices']) for e in epochs] ==
+            [(total, decisions)] * 2, 'Inconsistent paired actor PPO coverage')
+    actual = update.get('behavior_sha256')
+    require(isinstance(actual, str) and re.fullmatch('[0-9a-f]{64}', actual), 'Invalid behavior digest')
+    if arm == 'control':
+        require('baseline_behavior_sha256' not in update, 'Contaminated paired control')
+        return actual
+    raw = update.get('baseline_behavior_sha256')
+    require(isinstance(raw, str) and re.fullmatch('[0-9a-f]{64}', raw) and raw != actual,
+            'Invalid joint baseline digest')
+    return raw
+
+
+def raw_behavior(protocol, update, arm, epochs):
+    if protocol.key == 'paired':
+        return paired_digest(update, arm, epochs)
+    if protocol.key == 'focus':
+        return focus_digest(update, arm, epochs)
+    require(protocol.key == 'bounded', 'Unexpected actor or critic protocol')
+    return standard_digest(update, arm)
+
+
+def first_round(proof, update, raw, recovery, schedule, protocol):
+    opening = dict(proof, behavior=raw, decisions=update['decisions'], recovery=recovery)
+    opening.pop('epochs')
+    if protocol.key in ('focus', 'paired'):
+        opening['schedule'] = schedule
+    if protocol.key == 'paired':
+        opening['population'] = {seat: {k: update['paired_actor'][seat][k] for k in ('rows', 'decisions', 'prior')}
+                                 for seat in SIDES}
+    return opening
+
+
+def valid_credit(timer, counts, protocol):
+    if protocol.key == 'paired':
+        # These two timer fields are emitted only for speculative credit.
+        return not {'early_credit_s', 'reused_credit'} & timer.keys()
+    return (0 <= timer['early_credit_s'] <= timer['credit_s'] and type(timer['reused_credit']) is bool
+            and (not timer['reused_credit'] or timer['early_credit_s'] > 0 and not counts['replayed']))
+
+
+def paired_summary(tallies):
+    return {seat: {k: sum(row[seat][k] for row in tallies)
+                   for k in ('rows', 'decisions', 'prior', 'changed', 'flips')} for seat in SIDES}
 
 
 def training(files, hashes, queue, arm, perf, rounds, seed, *, protocol=None):
@@ -204,16 +290,11 @@ def training(files, hashes, queue, arm, perf, rounds, seed, *, protocol=None):
         if stats['disputed']:
             extra.update(('.disputed.json', '.disputes.json', '.referee.json'))
         require(recovery.keys() == extra, key + ' incomplete or stale recovery evidence')
-        raw = focus_digest(update, arm, epochs) if protocol.key == 'focus' else standard_digest(update, arm)
+        raw = raw_behavior(protocol, update, arm, epochs)
         if i == 0:
-            proof.pop('epochs')
-            opening = dict(proof, behavior=raw, decisions=stats['decisions'], recovery=recovery)
-            if protocol.key == 'focus':
-                opening['schedule'] = hashes[key+'.json']
+            opening = first_round(proof, update, raw, recovery, hashes[key+'.json'], protocol)
         timer = logs[-1]
-        require(wall < row['wall_s'] <= perf['wall_s'] and 0 <= timer['early_credit_s'] <= timer['credit_s']
-                and type(timer['reused_credit']) is bool
-                and (not timer['reused_credit'] or timer['early_credit_s'] > 0 and not stats['replayed'])
+        require(wall < row['wall_s'] <= perf['wall_s'] and valid_credit(timer, stats, protocol)
                 and all(math.isfinite(e[k]) for e in epochs for k in
                         ('behavior_kl', 'clip_fraction', 'entropy', 'value_mse', 'change_loss', 'policy_loss')),
                 key + ' inconsistent credit or PPO evidence')
@@ -234,8 +315,11 @@ def training(files, hashes, queue, arm, perf, rounds, seed, *, protocol=None):
     if arm == 'focused':
         stats['critic'] = [r['decision_critic'] for r in updates]
         stats['by_seat'] = {seat: critic_summary([d[seat] for d in stats['critic']]) for seat in SIDES}
+    if protocol.key == 'paired':
+        stats['paired_actor'] = [r['paired_actor'] for r in updates]
+        stats['by_seat'] = paired_summary(stats['paired_actor'])
     return dict(stats, segments=len(segments), epoch2=second, replayed=perf['replayed'], disputed=perf['disputed'],
-                reused_credit_rounds=sum(t['reused_credit'] for t in times)), opening
+                reused_credit_rounds=sum(t.get('reused_credit', False) for t in times)), opening
 
 
 def critic_summary(rows):
@@ -309,7 +393,8 @@ def trial(attempt, job, pins, sha, *, protocol=None):
 
 
 def report(attempt, controller):
-    protocol = FOCUS if attempt.parent.name == FOCUS.root else BOUNDED
+    protocol = next((s for s in (BOUNDED, FOCUS, PAIRED) if attempt.parent.name == s.root), None)
+    require(protocol is not None, 'Expected a registered actor or critic study')
     jobs, pins = heads.plan(attempt.parent, study=protocol)
     hashes = heads.receipts(controller, attempt, study=protocol)
     a, b = [trial(attempt, j, pins, hashes[j['name']], protocol=protocol) for j in jobs]
@@ -325,7 +410,7 @@ def report(attempt, controller):
 
 
 def display(result):
-    arm_name = 'focused' if 'focused' in result['repeats'][0]['training'] else 'bounded'
+    arm_name, = result['repeats'][0]['training'].keys() - {'control'}
     print(f'{arm_name.title()} minus control. Paired 95% intervals in pp condition on each training seed.')
     for run in result['repeats']:
         print(run['name'], run['seed'], run['device'], 'capped nonwins', run['capped_nonwins'])
@@ -333,6 +418,12 @@ def display(result):
             print(f"  {arm:7} {stats['games']} games, {stats['games_per_hour']:,.0f}/h,"
                   f" {stats['replayed']} recovered, {stats['disputed']} disputed")
         for seat in SIDES:
+            if arm_name == 'joint':
+                for arm in ('control', 'joint'):
+                    row = run['training'][arm]['by_seat'][seat]
+                    print(f"  {seat} {arm} {row['rows']} rows, prior {row['prior']}/{row['decisions']} decisions,"
+                          f" {row['changed']} changed, {row['flips']} sign flips")
+                continue
             if arm_name == 'focused':
                 row = run['training']['focused']['by_seat'][seat]
                 print(f"  {seat} quiet {row['quiet']}/{row['rows']} ({row['quiet_fraction']:.2%}), "

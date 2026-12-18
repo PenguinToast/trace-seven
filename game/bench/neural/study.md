@@ -9684,3 +9684,94 @@ These simultaneous training windows include verification, recovery,
 both passes and saves. Evaluation and upload time are separate.
 The two rows use different seeds and arms. Wait for both crossovers
 before comparing the effect of focus weighting.
+
+### E280 · Does the frozen baseline help Scratch learn?
+
+Use `python -B bench/neural/paired_plan.py --check` from game/ for the
+617-file package. Both launch signatures use exact file bytes.
+For reproduction in an isolated tree keep CRLF for jobs.json,
+lanes.json and queue_catalogue.py, and LF for queue_pack.py,
+queue_native.py, queue_focus.py, queue_paired.py and gpu_load.py.
+The builder normalizes the four Python files inside the new overlay
+to LF. Keep the original controller files intact on a live queue.
+Run the E275 progress reader and the terminal
+`bounded_replicates.py ATTEMPT --controller ATTEMPT/campaign.log --json`
+with the Paired attempt. These are development trials only. Freeze
+the original E243 training environment, including its simulator,
+teacher-free compact9 transfer, 3e-6 rate, independent referee,
+two passes and 432-game update boundary. Use fresh seeds 379 and 383.
+Each arm gets 16 updates per seed. A starts with control, B with
+joint. Every candidate plays the full development grid of 144
+openings in each seat against Medium, Guarded, Past and Hard.
+Keep the Imitation rival frozen and outside all learning.
+
+Both arms count previous opposing prompts during collection. Wait
+for all TS adjudication and repairs before computing credit. Disable
+speculative overlap for both. Pair the final seat sequences by accepted
+deal order, including retries with subset-local indices. Reconstruct
+the move order from the two count histories. Check every selected
+index and recompute the accepted SHA-256 over the ordered original
+observations and moves. Matching moves alone could hide a swap of
+repeated prompts. Reject incomplete or ambiguous histories.
+
+In the joint arm only, subtract E277's frozen linear correction from
+each voluntary actor advantage after ordinary GAE. Use the stored
+pre-action values, including earlier encoded forced prompts. With no
+opposing prompt, the gap is zero. Leave forced rows, rewards, policy
+inputs, log probabilities, bootstrap estimates, critic returns and
+optimizer settings unchanged. Save both ordinary and actual PPO
+digests. Check opening equality on the former and on the per-seat
+population. Check every update's counts against both PPO passes.
+Refuse a mode change on restart.
+
+Two local CPU tests used actual TS verification, the local E270 Rust
+release and one update per arm. A tested the first and last deals of
+the opening round with control first. B tested them with joint first
+using the frozen scripts and the cloud queue wrapper. Omit evaluation
+only for these smoke tests. Both arms agreed on all accepted moves,
+observations and ordinary credit inputs before the treatment.
+
+| Smoke | Steps | Voluntary | Corp sign changes | Runner sign changes |
+| --- | ---: | ---: | ---: | ---: |
+| A | 2,763 | 1,474 | 97 / 437 | 110 / 1,037 |
+| B | 1,542 | 876 | 23 / 146 | 52 / 730 |
+
+No retries were needed. Reopening both completed B arms preserved
+identical ready markers. Separate synthetic tests exercised repairs
+and mid-run optimizer restart. The GPU study is queued behind E276.
+Decide by paired transfer on fresh openings, by seat, seed and
+opponent, and by improvement per unit of training time. A smaller
+score second moment alone is insufficient.
+
+### E281 · Third Focus receipts and the per-GPU time budget
+
+Rerun the E275 progress check on generation three. Both previous
+prefixes were identical. The E270 release matched 16,416 games,
+13,000,421 steps and 6,771,609 policy rows in 42.17 s with three
+local replay workers. All eight recovered games matched. Combining
+this larger prefix with the disjoint E236 run gives 71,712 games,
+57,681,838 steps and 23 recoveries, with no replay failures. Count
+the earlier Focus prefixes once.
+
+| Focus arm | Accepted | Training s | Games/h | Voluntary/s |
+| --- | ---: | ---: | ---: | ---: |
+| A control | 6,912 | 660.72 | 37,661 | 3,794 |
+| A focused | 1,728 | 142.43 | 43,675 | 4,208 |
+| B focused | 6,912 | 657.07 | 37,870 | 3,806 |
+| B control | 864 | 71.60 | 43,439 | 4,308 |
+
+Across these unequal windows the time-weighted rate is 38,580
+accepted games per GPU-hour and 3,862 voluntary decisions/s.
+The 1,531.83 summed training seconds included 722.21 for rollout
+(559.73 native, 137.54 audit, 24.85 recovery), 109.10 for credit,
+54.50 for staging, 633.76 for PPO, 1.50 for saving and 10.76 outside
+iterations. Intervals exclude evaluation. At 100,000 games/h the
+same games have 590.98 seconds available. Both PPO and rollout must
+improve even under ideal overlap. Repair alone consumed 1.62%.
+These times combine two concurrently active training processes.
+
+The two direct uploads were 530.28 and 588.10 MB. R2 receipts
+followed their freezes by 107.15 and 113.36 s, respectively. From
+the first freeze to the last receipt was 116.41 s. Training was
+already in the second arm on both GPUs. The measured interval includes
+operator readback and integrity checks.

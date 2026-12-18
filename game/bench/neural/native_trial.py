@@ -23,7 +23,7 @@ MARGIN = .05
 
 
 def trial_lanes(args):
-    if any(getattr(args, k, None) for k in ('link_order', 'bounded_order', 'decision_critic_order')):
+    if any(getattr(args, k, None) for k in ('link_order', 'bounded_order', 'decision_critic_order', 'paired_actor_order')):
         return ('scratch',)
     lane = (args.study or args.adapt or args.reuse
             or getattr(args, 'catalogue', None) or getattr(args, 'rate', None)
@@ -33,6 +33,9 @@ def trial_lanes(args):
 
 def learning_arms(args):
     """Training treatments in comparison order, excluding equivalent scheduling mirrors."""
+    if getattr(args, 'paired_actor_order', None):
+        arms = {name: {'paired_actor': name} for name in ('control', 'joint')}
+        return dict(reversed(arms.items())) if args.paired_actor_order == 'joint-first' else arms
     if getattr(args, 'decision_critic_order', None):
         arms = {'control': {}, 'focused': {'decision_critic': True}}
         return dict(reversed(arms.items())) if args.decision_critic_order == 'focused-first' else arms
@@ -246,6 +249,43 @@ def check_decision_credit(folder, focused):
             raise ValueError('Decision critic counts differ from PPO rows')
 
 
+def check_paired_actor(folder, mode):
+    """Check each seat's voluntary credit and return the shared opening population."""
+    logs = records(folder)
+    epochs = [r['ppo'] for r in logs if 'ppo' in r]
+    populations = []
+    for i, row in enumerate(r for r in logs if 'iteration' in r):
+        data = row.get('paired_actor')
+        actual = row.get('behavior_sha256')
+        baseline = row.get('baseline_behavior_sha256')
+        if (not isinstance(data, dict) or set(data) != {'mode', *SIDES} or data['mode'] != mode
+                or not isinstance(actual, str) or not re.fullmatch('[0-9a-f]{64}', actual)
+                or (mode == 'control' and 'baseline_behavior_sha256' in row)
+                or (mode == 'joint' and (not isinstance(baseline, str)
+                                         or not re.fullmatch('[0-9a-f]{64}', baseline) or baseline == actual))):
+            raise ValueError('Missing or invalid paired actor evidence')
+        population = {}
+        changed = 0
+        for seat in SIDES:
+            side = data[seat]
+            fields = ('rows', 'decisions', 'prior', 'changed', 'flips')
+            if not isinstance(side, dict) or set(side) != set(fields) or any(type(v) is not int for v in side.values()):
+                raise ValueError('Malformed paired actor counts')
+            n, decisions, prior, edits, flips = (side[k] for k in fields)
+            if (n < row['games'] or not 0 <= prior <= decisions <= n or not 0 <= flips <= edits <= decisions):
+                raise ValueError('Invalid paired actor counts')
+            population[seat] = n, decisions, prior
+            changed += edits
+        total = sum(x[0] for x in population.values())
+        if (bool(changed) != (mode == 'joint') or sum(x[1] for x in population.values()) != row['decisions']
+                or [e['steps'] for e in epochs[2*i:2*i+2]] != [total, total]):
+            raise ValueError('Paired actor treatment or PPO population mismatch')
+        populations.append(population)
+    if not populations:
+        raise ValueError('Missing paired actor updates')
+    return populations[0]
+
+
 def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
     """Change only one learning setting from the same transferred policy."""
     root = args.directory
@@ -258,9 +298,11 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
     catalogue = getattr(args, 'catalogue', None)
     mirrors = catalogue and getattr(args, 'persistent_audit', False)
     focus = getattr(args, 'decision_critic_order', None)
-    ordered = 'focused' if focus else 'bounded' if getattr(args, 'bounded_order', None) else None
+    paired = getattr(args, 'paired_actor_order', None)
+    ordered = 'joint' if paired else 'focused' if focus else 'bounded' if getattr(args, 'bounded_order', None) else None
     tracked = ordered or getattr(args, 'rate', None) or getattr(args, 'heads', None)
     settings_by_arm = {}
+    opening_counts = {}
     if tracked:
         hashes = dict(full=digest(args.scratch), direct=anchor)
         panels['full'] = evaluate_candidate(args, 'full', args.scratch, 'full')
@@ -319,6 +361,13 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
         if tracked:
             if saved['seed'] != getattr(args, 'training_seed', 17):
                 raise ValueError('Changed training seed')
+            if paired:
+                if (lane != 'scratch' or arm != 'v9-pass' or meta['source'] != str(initial)
+                        or not saved['stream_audit'] or not saved['audit_workers'] or saved.get('overlap_credit')
+                        or any(s['profile'] != ARMS[arm] or s.get('paired_actor') != name
+                               or s.get('decision_critic') for s in (saved, meta))):
+                    raise ValueError('Wrong paired actor treatment or parent')
+                opening_counts[name] = check_paired_actor(folder, name)
             if focus:
                 if (lane != 'scratch' or arm != 'v9-pass' or saved['profile'] != ARMS[arm]
                         or meta['profile'] != ARMS[arm] or meta['source'] != str(initial)
@@ -347,6 +396,8 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
                 if settings_by_arm[ordered] != dict(settings_by_arm['control'], **arms[ordered]):
                     raise ValueError('Unrelated learning or sampling settings changed')
                 check_prefix(root / ordered, root / 'control', 1, identical_updates=False, standard_credit=True)
+                if paired and opening_counts[ordered] != opening_counts['control']:
+                    raise ValueError('Changed opening seat populations or prior forecasts')
         elif name == 'control':
             reference = settings
         else:
@@ -489,7 +540,7 @@ def run(args):
     if paired_links:
         arm = 'paired-links'
     if paired_links or args.adapt or any(getattr(args, mode, None) for mode in (
-            'rate', 'heads', 'uncertainty_gae', 'bounded_order', 'decision_critic_order')):
+            'rate', 'heads', 'uncertainty_gae', 'bounded_order', 'decision_critic_order', 'paired_actor_order')):
         load(args.past, base, 'cpu')  # Reject compact or incompatible controls before training.
     command = [*sim_command(args.runtime)[:-1], SCRIPT.with_name('policy_probe.ts'), '--seed', args.seed,
                '--rounds', str(args.iterations), '--shards', '1', '--shard', '0']
@@ -671,6 +722,8 @@ def arguments(argv=None):
     p.add_argument('--catalogue-padding', action='store_true', default=argparse.SUPPRESS,
                    help='Skip padding gradients in both PPO passes of every training arm')
     comparison = p.add_mutually_exclusive_group()
+    comparison.add_argument('--paired-actor-order', choices=('control-first', 'joint-first'), default=argparse.SUPPRESS,
+                            help='Compare ordinary and joint-forecast actor credit on compact 9 Scratch')
     comparison.add_argument('--decision-critic-order', choices=('control-first', 'focused-first'), default=argparse.SUPPRESS,
                             help='Compare standard and decision-weighted value loss on compact 9 Scratch')
     comparison.add_argument('--bounded-order', choices=('control-first', 'bounded-first'), default=argparse.SUPPRESS,
@@ -733,6 +786,10 @@ def arguments(argv=None):
     if getattr(args, 'decision_critic_order', None):
         if args.imitation or not getattr(args, 'current_links', False) or not getattr(args, 'training_seed', None):
             p.error('Decision critic pairs require --current-links and --training-seed on Scratch')
+    if getattr(args, 'paired_actor_order', None):
+        if (args.imitation or not getattr(args, 'current_links', False) or not getattr(args, 'training_seed', None)
+                or getattr(args, 'overlap_credit', False)):
+            p.error('Paired actor requires --current-links and --training-seed on Scratch without --overlap-credit')
     if getattr(args, 'current_links', False):
         args.access_links = True
     if getattr(args, 'access_links', False) and (args.corp_text or getattr(args, 'heads', None)):

@@ -1,4 +1,4 @@
-"""Read only committed training prefixes of E173, E236 and E243, even during evaluation.
+"""Read only committed training prefixes of E173, E236, E243 and E280, even during evaluation.
 
 From game/: python -B bench/neural/rate_progress.py .neural/cloud-rate-e173c/attempt-...
     --controller .neural/cloud-pointers-e164/after25.log
@@ -7,8 +7,8 @@ Trust the pinned worker and local backup receipts. Check transcripts against the
 stored audit and PPO counts, without re-simulating, reading model internals, or
 using uncommitted log tails. The last marker's worker clock includes startup
 and accepted segments, excluding downtime, lost work, teardown and panels.
-For D/E and Focus supply the attempt and its campaign.log. Use heads_replicates.py for
-terminal Rate comparisons and bounded_replicates.py for Focus strength. Add --replay EXE --workers 4 to compare
+For D/E, Focus and Paired supply the attempt and its campaign.log. Use heads_replicates.py for
+terminal Rate comparisons and bounded_replicates.py for Focus or Paired strength. Add --replay EXE --workers 4 to compare
 a trusted local simulator against every accepted transcript in the receipts.
 This requires the native training Python environment. No new TS audit is run.
 """
@@ -33,10 +33,11 @@ from selfplay_cost import check_epochs, cost
 
 
 def study(attempt):
-    if attempt.parent.name == critic.FOCUS.root:
-        return critic.FOCUS
+    for protocol in (critic.FOCUS, critic.PAIRED):
+        if attempt.parent.name == protocol.root:
+            return protocol
     protocol = heads.STUDIES.get(attempt.parent.name)
-    require(protocol in (RATE, heads.RATE_LONG), 'Expected a registered Rate or Focus study')
+    require(protocol in (RATE, heads.RATE_LONG), 'Expected a registered Rate, Focus or Paired study')
     return protocol
 
 
@@ -116,8 +117,8 @@ def worker(queue, hashes, arm, seed, *, protocol=RATE):
 
 
 def prefix(files, hashes, queue, arm, seed, rounds, *, protocol=RATE):
-    focus = protocol == critic.FOCUS
-    recipe = critic.worker if focus else worker
+    ordered = protocol.key in ('focus', 'paired')
+    recipe = critic.worker if ordered else worker
     identity, settings = recipe(queue, hashes, arm, seed, protocol=protocol)
     require(json.loads(files[arm+'/args.json']) == settings, arm + ' worker settings')
     rows, logs, segments = [], [], set()
@@ -144,35 +145,36 @@ def prefix(files, hashes, queue, arm, seed, rounds, *, protocol=RATE):
             extras.update(('.disputed.json', '.disputes.json', '.referee.json'))
         require(recovery.keys() == extras, key + ' incomplete or stale recovery files')
         require(0 < t['total_s'] <= marker['wall_s'] - wall + 1e-6
-                and 0 <= t['early_credit_s'] <= t['credit_s'] and type(t['reused_credit']) is bool
-                and (not t['reused_credit'] or (t['early_credit_s'] > 0 and not counts['replayed']))
+                and critic.valid_credit(t, counts, protocol)
                 and all(math.isfinite(verified[k]) and verified[k] >= 0 for k in ('audit_s', 'native_s', 'recovery_s'))
                 and sum(verified[k] for k in ('native_s', 'audit_s', 'recovery_s')) <= t['rollout_s'] + 1e-6
                 and all(math.isfinite(e[k]) for e in epochs for k in (
                     'behavior_kl', 'clip_fraction', 'entropy', 'policy_loss', 'value_mse', 'change_loss')),
                 key + ' invalid worker metrics')
-        if focus:
-            raw_behavior = critic.focus_digest(update, arm, epochs)
+        raw = critic.raw_behavior(protocol, update, arm, epochs) if ordered else proof['behavior']
         if not i:
-            match = dict(proof, decisions=counts['decisions'], recovery=recovery)
-            match.pop('epochs')
-            if focus:
-                match.update(behavior=raw_behavior, schedule=hashes[key+'.json'])
+            match = critic.first_round(proof, update, raw, recovery, hashes[key+'.json'], protocol)
             opening = digest(json.dumps(match, sort_keys=True).encode())
         wall = marker['wall_s']
         segments.add(marker['segment'])
         logs.extend(log)
         rows.append(dict(iteration=i, wall_s=wall, **counts, policy_rows=epochs[0]['steps'], timing=t,
                          native_s=verified['native_s'], audit_s=verified['audit_s'], recovery_s=verified['recovery_s'],
-                         reuse=t['reused_credit'], epoch2=epochs[1], checkpoint=hashes[key+'.pt'],
+                         reuse=t.get('reused_credit', False), epoch2=epochs[1], checkpoint=hashes[key+'.pt'],
                          actions=proof['actions'], rollout=proof['rollout'], behavior=proof['behavior']))
-        if focus and arm == 'focused':
-            rows[-1].update(decision_critic=update['decision_critic'], baseline_behavior=raw_behavior)
+        if arm == 'focused':
+            rows[-1].update(decision_critic=update['decision_critic'], baseline_behavior=raw)
+        if protocol.key == 'paired':
+            rows[-1]['paired_actor'] = update['paired_actor']
+            if arm == 'joint':
+                rows[-1]['baseline_behavior'] = raw
     updates, timers = check_epochs(logs, 2)
     stats = cost(dict(wall_s=wall, games=432*len(rows), decisions=sum(r['decisions'] for r in rows),
                       iterations_s=sum(t['total_s'] for t in timers)), updates, timers, 2)
     totals = {k: sum(r[k] for r in rows) for k in (
         'steps', 'policy_rows', 'replayed', 'disputed', 'native_s', 'audit_s', 'recovery_s', 'reuse')}
+    if protocol.key == 'paired':
+        totals['by_seat'] = critic.paired_summary([r['paired_actor'] for r in rows])
     return dict(stats, **totals, lr=settings['lr'], segments=len(segments), opening=opening, rounds=rows)
 
 
@@ -184,7 +186,7 @@ def trial(path, job, pins, receipt, *, protocol=RATE, transcripts=None):
         require(argv[-1] == '--rate-halves' and hashes['workload.json'] == heads.LONG_WORKLOADS[name],
                 name + ' changed extended workload or scoring schedule')
         argv = argv[:-1]  # The launcher consumes this flag before the training process.
-    if protocol == critic.FOCUS:
+    if protocol in (critic.FOCUS, critic.PAIRED):
         queue, args, order = critic.training_inputs(job, pins, files, hashes, protocol)
         seed = args['training_seed']
         counts = committed(hashes, receipt['count'], protocol=protocol, order=order)

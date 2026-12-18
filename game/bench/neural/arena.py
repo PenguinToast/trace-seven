@@ -311,12 +311,15 @@ def pilot_profiles(config, jobs, networks):
 def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bool,
          record: bool = False, pool: WorkerPool | None = None, graphs=None,
          schedule=None, simulator=rollout, record_menu=False, *, packed_rollout=False,
-         pinned_readback=False, pipeline=False) -> tuple[list[dict], list[Trajectory]]:
+         pinned_readback=False, pipeline=False, record_order=False) -> tuple[list[dict], list[Trajectory]]:
     start = perf_counter()
     if pinned_readback and not packed_rollout:
         raise ValueError('Pinned readback requires packed rollouts')
     if record_menu and not (record and sample):
         raise ValueError('Menu probabilities require sampled training trajectories')
+    if record_order and (not record or not sample or set(networks) != {'net'}
+                         or any(j['corp'] != 'net' or j['runner'] != 'net' for j in jobs)):
+        raise ValueError('Prompt order requires sampled two-seat self-play')
     if record and (config.get('search') or config.get('refinement')):
         raise ValueError('Hybrid evaluations are off-policy and cannot produce PPO trajectories')
     if graphs and (not record or set(graphs) != set(networks) or any(
@@ -386,6 +389,7 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
     policy_seed = torch.initial_seed()
     results = {}
     memory, pending, complete = {}, {}, {}
+    order = {(i, side): [] for i in range(len(jobs)) for side in ('corp', 'runner')} if record_order else None
     readback = None
     if packed_rollout:
         from native_forward import Forward
@@ -456,11 +460,22 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
                             generators.pop(seat, None)
                         trajectory = pending.pop(seat, None)
                         if trajectory and result.get('winner'):
+                            if order is not None:
+                                if len(order[seat]) != len(trajectory):
+                                    raise ValueError('Incomplete prompt order')
+                                trajectory.prior_counts = order[seat]
                             if config['supervise'] and not (config.get('ordinaryBeliefs') and jobs[i].get('practice')):
                                 _label(trajectory, targets[side])
                             trajectory[-1][0][3] = 1 if result['winner'] == side else -1
                             complete[seat] = trajectory
                 if reply['batch']:
+                    if order is not None:
+                        # Count encoded prompts in simulator order, even when
+                        # recording the sampled moves waits for a cohort readback.
+                        for item in reply['batch']:
+                            i, side = item['i'], item['side']
+                            other = 'runner' if side == 'corp' else 'corp'
+                            order[i, side].append(len(order[i, other]))
                     routes.append((w, len(batch), len(reply['batch'])))
                     batch.extend(reply['batch'])
             if generators is not None:

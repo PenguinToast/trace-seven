@@ -361,12 +361,15 @@ def check_queued_state(model, opt):
 
 
 def _prepare_credit(results, trajectories, games, uncertainty, pump_spec, *, robust=False, gru_width=None,
-                    focus=False):
+                    focus=False, paired_actor=None, traces=None, digests=None):
     """Pure CPU work. Do not modify rollout data, stage tensors or publish evidence here."""
     if robust and (uncertainty or pump_spec is not None):
         raise ValueError('Robust actor requires standard GAE')
     if focus and (robust or uncertainty or pump_spec is not None or gru_width is not None):
         raise ValueError('Decision critic requires ordinary actor credit and history')
+    if paired_actor is not None and (paired_actor not in ('control', 'joint') or traces is None or digests is None
+                                     or robust or focus or uncertainty or pump_spec is not None or gru_width is not None):
+        raise ValueError('Paired actor requires verified traces and ordinary credit')
     sequences, masks = [], []
     digest = hashlib.sha256(json.dumps(results, sort_keys=True).encode())
     clocks, standard = [], []
@@ -397,11 +400,16 @@ def _prepare_credit(results, trajectories, games, uncertainty, pump_spec, *, rob
     elif focus:
         menus = ([item[4] for item in t] for t in trajectories)
         clock_info['decision_critic'] = decision_critic(sequences, menus)
+    elif paired_actor is not None:
+        from paired_actor import adjust
+        if paired_actor == 'joint':
+            standard = [seq.advantages.copy() for seq in sequences]
+        clock_info['paired_actor'] = adjust(sequences, trajectories, traces, digests, paired_actor)
 
     # Preserve the original PPO input digest and separately hash the actual
     # transformed inputs, after any rollout-wide treatment has run.
     behavior = hashlib.sha256()
-    baseline = hashlib.sha256() if robust or uncertainty or gru_width is not None or focus else None
+    baseline = hashlib.sha256() if standard or gru_width is not None or focus else None
     for i, seq in enumerate(sequences):
         logp, values, history = zip(*seq.behavior, strict=True)
         header = len(seq.rows).to_bytes(4, 'little')
@@ -431,6 +439,13 @@ def _prepare_credit(results, trajectories, games, uncertainty, pump_spec, *, rob
 
 
 def _check_robust_actor(args):
+    if hasattr(args, 'paired_actor') and (
+            args.paired_actor not in ('control', 'joint') or args.epochs != 2 or args.audit_workers <= 0
+            or args.reference or not getattr(args, 'current_links', False) or not args.forced_passes
+            or getattr(args, 'overlap_credit', False) or args.pump_gae or getattr(args, 'uncertainty_gae', False)
+            or getattr(args, 'robust_actor', False) or getattr(args, 'decision_critic', False)
+            or hasattr(args, 'recent_seed') or getattr(args, 'action_attention_lr', None) is not None):
+        raise ValueError('--paired-actor requires compact 9-pass, two audited epochs and ordinary post-audit credit')
     if getattr(args, 'decision_critic', False) and (
             args.epochs != 2 or args.audit_workers <= 0 or args.reference or args.pump_gae
             or getattr(args, 'uncertainty_gae', False) or getattr(args, 'robust_actor', False)
@@ -510,6 +525,8 @@ def _train(args, audit_session):
         boundary = Boundary(args, raw)
     if resume:
         model, state = boundary.read(args, spec, rounds)
+        if state['metadata'].get('paired_actor') != getattr(args, 'paired_actor', None):
+            raise ValueError('Changed paired actor mode')
         layout_options(args, model.config)
         teacher_free = state['metadata']['teacher_free']
     else:
@@ -536,6 +553,11 @@ def _train(args, audit_session):
         if not teacher_free:
             raise ValueError('Decision critic requires teacher-free Scratch')
         treatment['decision_critic'] = True
+    paired_actor = getattr(args, 'paired_actor', None)
+    if paired_actor is not None:
+        if teacher_free is not True:
+            raise ValueError('Paired actor requires teacher-free Scratch')
+        treatment['paired_actor'] = paired_actor
     queued = getattr(args, 'queued_ppo', False)
     if queued:
         treatment['queued_ppo'] = True
@@ -620,6 +642,7 @@ def _train(args, audit_session):
             results, trajectories = play(primary, jobs, {'net': model}, sample=True, record=True,
                                          simulator=sim, graphs=graphs, packed_rollout=packed_rollout,
                                          record_menu=uncertainty or focus,
+                                         record_order=paired_actor is not None,
                                          pinned_readback=pinned_readback, pipeline=pipeline)
             choices = file.with_suffix('.choices.json')
             choices.write_text(json.dumps(sim.trace), encoding='utf8')
@@ -642,6 +665,7 @@ def _train(args, audit_session):
                     recovered, fresh = play(dict(settings, parallel=width), [jobs[j] for j in ids],
                                             {'net': model}, sample=True, record=True, simulator=retry, graphs=graphs,
                                             packed_rollout=packed_rollout, pinned_readback=pinned_readback,
+                                            record_order=paired_actor is not None,
                                             record_menu=uncertainty or focus)
                     return recovered, fresh, retry
 
@@ -720,8 +744,10 @@ def _train(args, audit_session):
             print(json.dumps(dict(graphs=len(graph.entries), oom=len(graph.oom), replays=graph.replays,
                                   dynamic=graph.fallback, peak_MiB=torch.cuda.max_memory_allocated() // 2**20)), flush=True)
         if prepared is None:
+            verified = (dict(paired_actor=paired_actor, traces=sim.trace, digests=sim.digests)
+                        if paired_actor is not None else {})
             prepared = _prepare_credit(results, trajectories, len(jobs), uncertainty, pump_spec,
-                                       robust=robust, gru_width=gru_width, focus=focus)
+                                       robust=robust, gru_width=gru_width, focus=focus, **verified)
         sequences, masks, digest, behavior, decisions, clock_info = prepared
         del prepared, trajectories
         if masks:
@@ -803,6 +829,8 @@ def arguments(argv=None):
                    help='Apply fractional actor credit decay using frozen policy probabilities')
     p.add_argument('--robust-actor', action='store_true', default=argparse.SUPPRESS,
                    help='Clip voluntary actor advantages at +/-0.25, then restore L1 per seat')
+    p.add_argument('--paired-actor', choices=('control', 'joint'), default=argparse.SUPPRESS,
+                   help='Audit both seats in prompt order and optionally adjust post-audit actor credit')
     p.add_argument('--decision-critic', action='store_true', default=argparse.SUPPRESS,
                    help='Weight critic errors by .25 on menus with maximum behavior probability above .99, '
                         'then restore unit mean per seat')
