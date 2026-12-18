@@ -43,6 +43,15 @@ class AdaptTest(unittest.TestCase):
             with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
                 trial.arguments(self.common + bad)
 
+    def test_reuse_control_prefix_is_a_whole_number_of_updates(self):
+        single = self.common + ['--reuse', 'scratch', '--scratch', 'source']
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            trial.arguments(single)
+        valid = single + ['--iterations', '12']
+        self.assertEqual(trial.trial_lanes(trial.arguments(valid)), ('scratch',))
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            trial.arguments(valid + ['--study', 'scratch'])
+
     def test_complete_registration_before_smoke_and_disjoint_deals(self):
         args = trial.arguments(self.common + ['--adapt', 'scratch', '--scratch', 'source'])
         raw, rounds = trial.registration_rounds(self.raw, args, self.cards)

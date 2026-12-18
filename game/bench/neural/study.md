@@ -1967,3 +1967,74 @@ in the turn. It omits alternate funding, additional costs, suppression
 and all moves the policy never took. The constructed credit exercise
 identifies a possible lack of exploration. It gives little reason to
 prioritize a move-specific reward or override.
+
+### How much training fits in a day?
+
+Prioritize accepted games per hour and transfer progress per training
+hour. A shorter game can be less informative, so also record voluntary
+decisions per second, completed updates and both seats' paired development
+results. Use general learning experiments such as changing sample reuse,
+exploration, long-horizon returns, value learning, memory and opponent
+diversity. Keep the Scratch ancestry independent. Use constructed moves
+only to diagnose a learning failure. Do not turn them into training
+rewards or play rules.
+
+```sh
+python -B bench/neural/selfplay_cost.py .neural/native-b .neural/native-c2
+```
+
+Each line below covers 3,456 accepted training games in eight on-policy
+updates with two PPO epochs on the local 4090. Timings include startup,
+rollout, recovery, residual verification wait, learning and saves. They
+exclude the initial transfer, planning and separate strength panels.
+The hours column extrapolates at constant throughput. The two experiments
+used different code, inputs, deals and checkpoint profiles. These are
+observed budgets, not an estimate of the effect of one optimization.
+
+| Run | Lane | Games/hour | Voluntary decisions/s | Hours/million |
+|---|---|---:|---:|---:|
+| Native-b | Scratch | 23,860 | 2,468 | 41.91 |
+| Native-b | Imitation | 23,624 | 2,608 | 42.33 |
+| Native-c2 | Scratch | 30,977 | 3,227 | 32.28 |
+| Native-c2 | Imitation | 30,483 | 3,483 | 32.81 |
+
+In Native-c2, PPO took 208.0 of 401.6 seconds on Scratch and 201.6 of
+408.1 seconds on Imitation. Rollout including verification and recovery
+took 165.1 and 176.1 seconds. If only epoch time halved, the constant-rate
+estimates would fall to 23.92 and 24.70 hours per million. Halving rollout
+time alone gives 25.65 and 25.73. Prefer actual paired measurements.
+Both estimates assume no change in game length or learning quality.
+
+### Reuse-a · one or two passes over self-play
+
+The primary comparison uses identical training registrations and budgets.
+Change the number of optimizer epochs from two to one. Preserve learning
+rate, auxiliary objectives, opponent selection, initial optimizer setup
+and all sampling settings. Check both openings and resulting actions for
+the first round. Later trajectories may diverge as policies change.
+Use fresh development deals in the TypeScript arena at temperature 0.6
+with manual timing. Use a common cache of all controls, including frozen
+networks, and the same reserved rival. Inspect paired transfer gains
+in both seats with Hard separate. Confirmation remains sealed.
+
+Run the following sequentially with the local Bun executable and the E97a
+release. Use the commands from `game/` after the matched critic trials.
+
+```sh
+python -B bench/neural/native_trial.py .neural/reuse-a-scratch --reuse scratch --scratch .neural/long-f/scratch-245760.pt --past .neural/long-d/imitation-049152.pt --exe .neural/progress-e97a.exe --runtime BUN --seed reuse-a --deals reuse-a-dev --iterations 16 --control-cache .neural/reuse-a-controls --packed-rollout --defer-hashes --run-history --slots 384 --workers 12 --threads 6 --device cuda --games 144 --parallel 144
+python -B bench/neural/native_trial.py .neural/reuse-a-imitation --reuse imitation --imitation .neural/long-e/imitation-131072.pt --past .neural/long-d/imitation-049152.pt --exe .neural/progress-e97a.exe --runtime BUN --seed reuse-a --deals reuse-a-dev --iterations 4 --control-cache .neural/reuse-a-controls --packed-rollout --defer-hashes --run-history --slots 384 --workers 12 --threads 6 --device cuda --games 144 --parallel 144
+```
+
+Across the two settings the allocation is 13,824 Scratch games and 3,456
+Imitation games. For the second comparison use the two-epoch checkpoints
+after 12 and three rounds respectively. Those endpoints were selected
+before training because the earlier PPO share was close to half. Report
+actual elapsed update time for both arms. Do not label it equal compute
+without measuring the difference. A single short trial only screens for
+directions worth scaling.
+
+Both full registration schedules passed preflight with frozen inputs.
+A separate CPU smoke run used four rounds of two games per arm and two
+development openings. It verified the shared first rollout, separate
+training, four evaluation panels and the six-game early checkpoint.
+It carries no strength evidence.

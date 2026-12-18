@@ -80,7 +80,8 @@ def contrast(before, after):
 
 def evaluate_candidate(args, name, candidate, arm):
     path = args.directory / name
-    command = [path, '--checkpoint', candidate, '--past', args.past, '--control-cache', args.directory / 'controls',
+    cache = getattr(args, 'control_cache', None) or args.directory / 'controls'
+    command = [path, '--checkpoint', candidate, '--past', args.past, '--control-cache', cache,
                '--games', args.games, '--workers', args.workers, '--parallel', args.parallel,
                '--runtime', args.runtime, '--deals', args.deals, '--temperature', '.6', '--manual',
                '--sample', '--deterministic', '--binary', '--headless', '--profile']

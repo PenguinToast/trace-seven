@@ -22,7 +22,7 @@ MARGIN = .05
 
 
 def trial_lanes(args):
-    lane = args.study or args.adapt
+    lane = args.study or args.adapt or args.reuse
     return (lane,) if lane else tuple(RATES)
 
 
@@ -165,7 +165,7 @@ def compare_rollouts(packed, control, rounds, *, overlap=False, readback=False, 
 
 
 def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
-    """Vary a single objective or a single residual on the same transferred policy."""
+    """Change only one learning setting from the same transferred policy."""
     root = args.directory
     initial = root / (lane + '.pt')
     anchor = digest(initial)
@@ -173,12 +173,22 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
     arms = {'control': {}, 'no-mechanics': {'mechanics_weight': 0.},
             'attention': {'action_attention_lr': 3e-4}}
     panels, stats, changes = {}, {}, []
+    budget = {}
+    if args.reuse:
+        from selfplay_cost import check_epochs, cost
+        arms = {'control': {}, 'single': {'epochs': 1}}
+        panels['initial'] = evaluate_candidate(args, 'initial', initial, arm)
+        verify()
     for name, treatment in arms.items():
         folder = root / name
         command = opts.copy()
         command[command.index(root / lane)] = folder
         for k, v in treatment.items():
-            command.extend(['--'+k.replace('_', '-'), v])
+            flag = '--'+k.replace('_', '-')
+            if flag in command:
+                command[command.index(flag)+1] = v
+            else:
+                command.extend([flag, v])
         if digest(initial) != anchor:
             raise ValueError('Study initialization changed')
         stats[name] = launch(folder, command, rounds)
@@ -202,11 +212,35 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
             check_prefix(folder, root / 'control', 1, identical_updates=False)
         panels[name] = evaluate_candidate(args, name + '-after', after, arm)
         verify()
+        if args.reuse:
+            epochs = treatment.get('epochs', 2)
+            if saved['epochs'] != epochs:
+                raise ValueError('Unexpected optimizer pass count')
+            updates, timers = check_epochs(records(folder), epochs)
+            budget[name] = cost(stats[name], updates, timers, epochs)
+            changes.append(dict(before='initial', treatment=name,
+                                rows=list(contrast(panels['initial'], panels[name]))))
+            if name == 'control':
+                # With about half of native-c2 wall time in PPO, a fixed
+                # three-quarter prefix is a second, approximate time match.
+                # Never pick a checkpoint after looking at its strength.
+                prefix = 3 * len(rounds) // 4
+                early = folder / f'{prefix-1:04d}.pt'
+                budget['early'] = dict(games=sum(u['games'] for u in updates[:prefix]),
+                                       iterations_s=sum(t['total_s'] for t in timers[:prefix]))
+                panels['early'] = evaluate_candidate(args, 'control-early', early, arm)
+                verify()
+            else:
+                changes.append(dict(before='early', treatment=name,
+                                    rows=list(contrast(panels['early'], panels[name]))))
         if name != 'control':
-            changes.append(dict(treatment=name, rows=list(contrast(panels['control'], panels[name]))))
+            changes.append(dict(treatment=name, rows=list(contrast(panels['control'], panels[name])),
+                                **({'before': 'control'} if args.reuse else {})))
             print(json.dumps(changes[-1], allow_nan=False), flush=True)
         print(json.dumps(dict(arm=name, **stats[name])), flush=True)
     report = dict(lane=lane, initial=anchor, workload=schedule, treatments=arms, performance=stats, comparisons=changes)
+    if args.reuse:
+        report['budget'] = budget
     (root / 'study.json').write_text(json.dumps(report, indent=2, allow_nan=False), encoding='utf8')
 
 
@@ -286,7 +320,7 @@ def run(args):
             verify()
             return summary(output, workload, lane, elapsed, history, args.corp_text)
 
-        if args.study:
+        if args.study or args.reuse:
             return learning_forks(args, lane, opts, rounds, launch, verify, arm, base)
 
         # Both drivers read the same initial checkpoint. The control
@@ -371,6 +405,7 @@ def arguments(argv=None):
     for key in (*RATES, 'past', 'exe'):
         p.add_argument('--' + key, type=Path, required=key not in RATES)
     p.add_argument('--runtime', default='node')
+    p.add_argument('--control-cache', type=Path, help='Share locked development controls across trials and lanes')
     p.add_argument('--defer-hashes', action='store_true', help='Overlap hash and row copies with packed inference')
     p.add_argument('--pinned-readback', action='store_true', help='Test packed pinned readback on all rollouts')
     p.add_argument('--split-cohorts', action='store_true', help='split one update across two Rust processes')
@@ -378,6 +413,8 @@ def arguments(argv=None):
     comparison = p.add_mutually_exclusive_group()
     comparison.add_argument('--study', choices=tuple(RATES),
                             help='Compare ordinary PPO, zero mechanics loss and direct action attention on one lane')
+    comparison.add_argument('--reuse', choices=tuple(RATES),
+                            help='Compare one and two PPO epochs on matched games and a fixed 75%% control prefix')
     comparison.add_argument('--adapt', choices=tuple(RATES),
                             help='Compare full, transferred and adapted policies on one lane in manual development games')
     comparison.add_argument('--compare-alternating', type=positive, metavar='ROUNDS',
@@ -404,6 +441,8 @@ def arguments(argv=None):
     p.add_argument('--device', choices=('cuda', 'cpu'), default='cuda')
     p.add_argument('--validate', action='store_true', help='Only prepare and verify the initial policies')
     args = p.parse_args(argv)
+    if args.reuse and args.iterations % 4:
+        p.error('Use a multiple of four rounds for the 75% control checkpoint')
     for lane in trial_lanes(args):
         if getattr(args, lane) is None:
             p.error('Missing --' + lane + ' full parent checkpoint')
