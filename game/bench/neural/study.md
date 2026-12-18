@@ -8637,3 +8637,53 @@ fresh deals. The new build also matched all 1,022 reaction scenarios,
 registrations. Keep the independent pre-PPO audit and verify the new
 build separately with neural policies. Existing GPU experiments
 continue with their pinned simulators.
+
+### E240 · Recent repeats a smaller Runner gain over the trained control
+
+Both E222 replications completed. Each arm trained 4,096 games
+from teacher-free Scratch 245,760. Confirmed the same first 1,024
+games in each pair with `recent_replicates.py` on the early receipts.
+The trajectory hashes began `0ba5023f57f9` and `59b220b57a35`
+respectively. Both matched again on the final archives. No capped
+games. Recomputed the four older arms from E221 independently.
+
+Use `structure_replicates.py ATTEMPT --controller ATTEMPT/campaign.log --sensitivity --json`
+for E222 attempt `4855f1645f244a3a9186555c2997b08f`. The following
+cells show baseline → eight-decision memory (matched Hard control)
+in wins per 144 games. Transfer combines Medium, Guarded and Past.
+
+| Seed and seat | Hard | Medium | Guarded | Past | Transfer /432 |
+| --- | --- | --- | --- | --- | --- |
+| 313 Corp | 67 → 64 (79) | 104 → 93 (120) | 100 → 94 (108) | 95 → 91 (103) | 299 → 278 |
+| 313 Runner | 46 → 44 (65) | 72 → 81 (94) | 89 → 87 (110) | 92 → 95 (101) | 253 → 263 |
+| 317 Corp | 59 → 64 (91) | 93 → 97 (104) | 94 → 106 (119) | 104 → 89 (100) | 291 → 292 |
+| 317 Runner | 46 → 52 (53) | 76 → 79 (85) | 81 → 83 (99) | 91 → 101 (93) | 248 → 263 |
+
+Primary comparison uses Medium and Guarded together. Pair the
+two rivals within each opening. All differences below use points
+of win rate, each interval conditional on one training seed.
+
+| Seed and seat | Parent → baseline → memory /288 | Memory − baseline [95%] | Hard [95%] | Transfer [95%] | Extra primary points/h [95%] |
+| --- | --- | --- | --- | --- | --- |
+| 313 Corp | 194 → 204 → 187 | −5.90 [−12.05, 0.24] | −2.08 [−11.03, 6.87] | −4.86 [−10.13, 0.41] | −72.9 [−148.3, 2.5] |
+| 313 Runner | 164 → 161 → 168 | +2.43 [−4.28, 9.14] | −1.39 [−10.65, 7.87] | +2.31 [−3.21, 7.84] | +29.8 [−52.4, 112.0] |
+| 317 Corp | 184 → 187 → 203 | +5.56 [−0.56, 11.67] | +3.47 [−5.47, 12.41] | +0.23 [−5.06, 5.52] | +64.7 [−8.3, 137.7] |
+| 317 Runner | 171 → 157 → 162 | +1.74 [−4.70, 8.17] | +4.17 [−4.23, 12.56] | +3.47 [−1.20, 8.15] | +22.1 [−54.5, 98.8] |
+
+The extra history improved Runner versus the trained control in
+all four seeds. The two new gains were just 12 wins combined versus
+41 in E221. Omitting one family kept the gain positive for 313
+but could reverse 317. On these new openings the Runner count
+went from 335 at the parent to 318 at baseline and 330 with memory.
+For Corp it went 378 → 391 → 390. Across all four seeds, Runner
+went 650 → 617 → 670 out of 1,152 on the primary rivals, and
+206 → 197 → 211 out of 576 on Hard. Much of the apparent benefit
+comes from avoiding an early decline. Keep the GRU as the reference.
+Test longer training before adopting this architecture. Keep the
+new rate study independent of this change.
+
+Training took 286.0 → 299.6 s for 313 and 297.7 → 307.1 s for 317.
+That is 51,552 → 49,210 and 49,526 → 48,015 games/h per GPU.
+Times exclude development panels. The baseline always ran first
+and paid the cold control cost. Do not credit that difference to
+the architecture. Confirmation remains sealed.
