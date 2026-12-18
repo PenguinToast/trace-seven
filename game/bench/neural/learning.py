@@ -440,6 +440,8 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
     prefix = getattr(resident, 'shared_registration', 0)
     board_layout = (resident.board_layout(blocks, board.size(1))
                     if getattr(resident, 'share_board', False) else None)
+    link_bounds = (resident.link_bounds(blocks, board.size(1))
+                   if getattr(resident, 'bound_links', False) else None)
     if slots is not None:
         slots['steps'] += n
         slots['board'] += n * board.size(1)
@@ -458,6 +460,7 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
                          detach_belief=detached, return_chosen=outcomes is not None,
                          compute_belief=labels is not None, readout_layout=layout,
                          **(dict(board_layout=board_layout) if board_layout is not None else {}),
+                         **(dict(link_bounds=link_bounds) if link_bounds is not None else {}),
                          **(dict(registered=prefix) if prefix else {}),
                          **(dict(critic_share=critic_share) if critic_share != 1. else {}))
             logits, value, belief, _ = output[:4]

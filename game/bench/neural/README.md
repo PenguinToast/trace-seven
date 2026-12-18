@@ -624,6 +624,28 @@ explicit library stops the run. Without a path the Python implementation
 remains in use. Both paths compare complete rows within one block,
 preserve first-occurrence order and rewrite links only in the packed copy.
 
+### Bounding link updates in PPO
+
+```sh
+python -B bench/neural/index_bench.py .neural/native-c2/scratch --exe EXE --runtime bun --iteration 0 --device cuda --epochs 2 --repeat 2 --arms padding links links-padding
+```
+
+Replay the same archived benchmark on iteration 1. The dense reference
+is included automatically. Compare `links` with dense and `links-padding`
+with catalogue padding. Each arm replays two passes through the original
+on-policy data. Record staging and optimizer time separately. Inspect
+the complete state, probe and training metrics across repetitions and
+arms. Add `--require-exact` to fail the command on any change.
+
+Before upload, find the first and last slot in each recurrent block
+that can send a host or server message. Take the union of those ranges
+within the minibatch for each type of message. Restrict the two scatter
+operations to those slots, keeping their input order and all addresses.
+An empty channel keeps a single zero message so it still receives a
+zero gradient. All projections stay dense. The reported element counts
+measure the scatter inputs only. This option is confined to offline
+v2 replays without belief supervision or shared or packed layouts.
+
 ### Runner diagnostics
 
 To inspect the Runner's first move at a known break cost, run the

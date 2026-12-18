@@ -6,7 +6,9 @@ and AdamW state. Unused belief targets stay off. By default the readout
 stays dense. Use --arms padding readout-padding moves-padding to isolate
 the effect of moving the packing boundary from the readout to the inputs.
 Use --arms padding board board-padding to compare per-block board projection
-sharing. Speedup includes staging. Warm reports also split staging and updates.
+sharing. Use --arms padding links links-padding --require-exact to bound the
+message sources while keeping dense projections and original destination order.
+Speedup includes staging. Warm reports also split staging and updates.
 Use --arms pass-six --epochs 2 for a scheduling comparison on the same blocks.
 Grouping changes the learning trajectory, so compare timing and padding here
 and measure playing strength separately.
@@ -38,14 +40,18 @@ from resident import Resident
 SHARED = {'shared': 'dense', 'shared-embedding': 'embedding', 'shared-padding': 'padding'}
 BOARD = {'board': 'dense', 'board-padding': 'padding'}
 PACK = {'readout': 'dense', 'moves': 'dense', 'readout-padding': 'padding', 'moves-padding': 'padding'}
-INDEX_BY_ARM = {**SHARED, **BOARD, **PACK, PASS_SIX: 'dense'}
+LINKS = {'links': 'dense', 'links-padding': 'padding'}
+INDEX_BY_ARM = {**SHARED, **BOARD, **PACK, **LINKS, PASS_SIX: 'dense'}
 
 
 def configure_arm(net, arm):
     """Apply identical indexing and Resident options to timed and profiled replays."""
     net.configure_indexing(INDEX_BY_ARM.get(arm, arm))
     net.configure_move_packing(arm in ('moves', 'moves-padding'))
-    return dict(share_registration=arm in SHARED, share_board=arm in BOARD, pack_readout=arm in PACK)
+    layout = dict(share_registration=arm in SHARED, share_board=arm in BOARD, pack_readout=arm in PACK)
+    if arm in LINKS:
+        layout['bound_links'] = True
+    return layout
 
 
 def arm_data(data, arm):
@@ -114,13 +120,15 @@ def update_range(cache, optimizer, device):
     report['total_updates'] = completed
 
 
-def replay(data, *, batches=None, nvtx=False, share_registration=False, share_board=False, pack_readout=False):
+def replay(data, *, batches=None, nvtx=False, share_registration=False, share_board=False,
+           pack_readout=False, bound_links=False):
     """Restore the same initial weights, moments and block order on each pass."""
     net, opt, sequences, args = data
     net, opt = deepcopy((net, opt))
     net.history.flatten_parameters()
     cache = Resident(sequences, net.spec, args.length, net.device, beliefs=False,
-                     share_registration=share_registration, share_board=share_board, pack_readout=pack_readout)
+                     share_registration=share_registration, share_board=share_board,
+                     pack_readout=pack_readout, bound_links=bound_links)
     rng = np.random.default_rng(args.seed)
     if nvtx and batches:
         raise ValueError('Cannot combine NVTX and torch.profiler')
@@ -179,7 +187,7 @@ def benchmark(opts):
         elapsed = {k: median(r['seconds'] for r in v) for k, v in times.items()}
         exact = {k: v == expected['dense'] for k, v in expected.items()}
         split = {}
-        if (BOARD.keys() | PACK.keys()) & times.keys() or PASS_SIX in times:
+        if (BOARD.keys() | PACK.keys() | LINKS.keys()) & times.keys() or PASS_SIX in times:
             split['warm_prep_s'] = {k: median(r['prep_s'] for r in v) for k, v in times.items()}
             split['warm_updates_s'] = {k: median(sum(r['epochs_s']) for r in v) for k, v in times.items()}
         emit(warm_seconds=elapsed, speedup={k: elapsed['dense'] / t for k, t in elapsed.items()},
@@ -207,13 +215,13 @@ def arguments(argv=None):
     parser.add_argument('--audit-workers', type=positive)
     parser.add_argument('--epochs', type=positive)
     parser.add_argument('--repeat', type=int, help='Warm repeats after one cold pass (default 2)')
-    parser.add_argument('--arms', nargs='+', choices=(*INDEX_MODES[1:], *SHARED, *BOARD, *PACK, PASS_SIX),
+    parser.add_argument('--arms', nargs='+', choices=(*INDEX_MODES[1:], *SHARED, *BOARD, *PACK, *LINKS, PASS_SIX),
                         help='Alternatives to compare against the automatic dense baseline')
     parser.add_argument('--board-library', type=Path,
                         help='Use this trusted local Rust board packer for the board arms only')
     parser.add_argument('--require-exact', action='store_true')
     parser.add_argument('--profile-batches', type=positive, help='Trace extra updates outside timing')
-    parser.add_argument('--nvtx-update', nargs='?', const='dense', choices=(*INDEX_MODES, *BOARD, *PACK),
+    parser.add_argument('--nvtx-update', nargs='?', const='dense', choices=(*INDEX_MODES, *BOARD, *PACK, *LINKS),
                         help='Only replay this arm twice, marking update four on the second pass')
     opts = parser.parse_args(argv)
     if opts.nvtx_update and (opts.device != 'cuda' or opts.profile_batches or opts.arms

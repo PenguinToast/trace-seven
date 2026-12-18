@@ -368,18 +368,27 @@ class Policy(nn.Module):
         dense = moves.new_zeros((n * width, self.width))
         return dense.index_copy_(0, index, moves).view(n, width, self.width)
 
-    def _members(self, pieces, board, offsets=None, prefix=0):
+    def _members(self, pieces, board, offsets=None, prefix=0, link_bounds=None):
         # Pool every attachment into its host, every server's members into
         # that server. The message includes both identity and ordered position.
         # Null links send zero to their own slot to avoid a shared write hotspot.
         messages = self.send(pieces)
         inbox = torch.zeros_like(messages if offsets is None else messages.flatten(0, 1))
         origin = torch.arange(board.size(1), device=board.device)
-        for destination in (board[:, :, 20], board[:, :, 21]):
-            index = torch.where(destination > 0, destination - (1 + prefix), origin)
-            sent = messages * (destination > 0).unsqueeze(-1)
+        for channel, destination in enumerate((board[:, :, 20], board[:, :, 21])):
+            outgoing, null = messages, origin
+            if link_bounds is not None:
+                # Only omit sources proven to send zero. The inbox, pointer
+                # addresses and order of additions remain dense and unchanged.
+                lo, hi = link_bounds[channel]
+                if not 0 <= lo < hi <= board.size(1):
+                    raise ValueError('Invalid link source bounds')
+                destination = destination[:, lo:hi]
+                outgoing, null = messages.narrow(1, lo, hi - lo), origin[lo:hi]
+            index = torch.where(destination > 0, destination - (1 + prefix), null)
+            sent = outgoing * (destination > 0).unsqueeze(-1)
             if offsets is None:
-                inbox.scatter_add_(1, index.unsqueeze(-1).expand_as(messages), sent)
+                inbox.scatter_add_(1, index.unsqueeze(-1).expand_as(sent), sent)
             else:
                 rows = _row_indices(index, offsets, board.size(1))
                 inbox.index_add_(0, rows, sent.flatten(0, 1))
@@ -388,13 +397,18 @@ class Policy(nn.Module):
         return self.local_norm(pieces + self.receive(inbox))
 
     def forward(self, state, board, actions, hidden, selected=None, detach_belief=False, return_chosen=False,
-                *, compute_belief=True, readout_layout=None, critic_share=1., registered=0, board_layout=None):
+                *, compute_belief=True, readout_layout=None, critic_share=1., registered=0, board_layout=None,
+                link_bounds=None):
         # No positional embeddings on sets. Preserve actual ice and deck
         # positions explicitly. A zero pointer is a missing source or target.
         side = state[:, :1].long()
         n = state.shape[0]
         training = self.training and torch.is_grad_enabled()
         mode = self._index_mode if training else 'dense'
+        if link_bounds is not None and (not training or not self.linked or compute_belief or registered
+                                        or board_layout is not None or readout_layout is not None
+                                        or mode not in ('dense', 'padding') or len(link_bounds) != 2):
+            raise ValueError('Bounded links require dense v2 PPO without beliefs or packing')
         pack_moves = self._pack_moves and training
         if pack_moves and readout_layout is None:
             raise ValueError('Move packing requires a legal readout layout')
@@ -458,7 +472,7 @@ class Policy(nn.Module):
         pieces = project(live)
         if self.linked:
             offsets = batch * live.size(1) if mode in ('members', 'both') else None
-            pieces = self._members(pieces, live, offsets, registered)
+            pieces = self._members(pieces, live, offsets, registered, link_bounds)
         live_pieces = pieces
         if board_layout is not None:
             # Only the packed copy has rewritten links. Restore the original

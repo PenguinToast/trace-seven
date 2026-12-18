@@ -3638,3 +3638,64 @@ decisions. All 132 AdamW slots were present in the expanded checkpoints.
 
 These checks establish the starting behavior on a small sample. Keep
 the three-block baseline pending the two paired development runs.
+
+### E126 · Legal move packing on two 4090s
+
+**Keep packing opt-in.** Catalogue padding reproduced the dense metrics,
+parameters, optimizer state and FP32 probe exactly on both workloads.
+Packing the encoder and readout together improved warm staging plus PPO
+time by 3.4% and 11.0% over catalogue padding. Both packed paths changed
+the update. Readout alone showed no consistent time advantage.
+
+Replay Native C2 Scratch rounds 0 and 1 on separate 4090s, each from
+its own saved starting model and optimizer. Both archives matched the
+terminal controller receipts. The TypeScript verification passed all 432
+games per round without recovery. The rounds contained 154,795 and
+159,677 voluntary decisions. For each layout, run one cold trial, then
+two warm trials in reverse and forward order. Every trial trains for
+two BF16 epochs. Within each layout and round, all three trials agreed
+on the full trained state digest and all training metrics. The entries
+are median warm seconds across the two repetitions.
+
+| Layout | Round 0 setup | PPO | Total | Round 1 setup | PPO | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dense | 2.557 | 25.335 | 27.892 | 2.809 | 25.731 | 28.540 |
+| Catalogue padding | 3.390 | 19.909 | 23.299 | 3.015 | 20.737 | 23.752 |
+| Readout plus padding | 3.113 | 20.251 | 23.365 | 2.580 | 20.903 | 23.484 |
+| Encoder and readout plus padding | 3.497 | 19.002 | 22.498 | 1.917 | 19.231 | 21.148 |
+
+Over both passes the packed readout kept 1,983,620 of 7,630,400 slots
+in round 0 and 2,028,828 of 8,112,416 in round 1. Relative to catalogue
+padding, packing both stages saved 4.6% and 7.3% of PPO time alone.
+Setup varied, particularly in round 1. The operator also reconstructed
+upcoming input archives during these trials. The two rounds used
+different games, devices and checkpoints. Peak absolute changes across
+both packed arms were 0.000286 in model parameters, 0.000052 in AdamW
+state and 0.002384 on the FP32 probe, rounded up.
+
+Even the fastest update exceeds the 15.552 seconds available for an
+entire 432-game round at the target rate. No new training games,
+evaluation games or evidence of strength came from these replays.
+The next test isolates [host and server messages](README.md#bounding-link-updates-in-ppo).
+
+### E127 · Limiting the source range for host and server links
+
+Test the [two message channels](README.md#bounding-link-updates-in-ppo)
+without packing the board or changing the attention layout. Reconstruct
+the two PPO passes of Native C2 round 0 with the original length 16
+and batch size 1,024. The archived choices and audits matched for 432
+Scratch and 432 historical Imitation games. On these shapes, the number
+of routed elements falls from 4,152,595,968 to 2,053,307,136 for Scratch
+and from 4,428,546,048 to 2,004,885,504 for Imitation. The projections
+still process every slot. Do not infer runtime savings from the counts.
+
+On four separately audited games per lineage, both CPU PPO passes
+reproduced the dense parameters, moments, training metrics and FP32
+probe exactly in the catalogue, bounded and combined layouts.
+These were disposable replays. New training stays on Scratch.
+
+For the GPU comparison, keep the E126 paired inputs and order. Compare
+both link layouts with their respective unbounded references. Check
+BF16 repeatability and the exact final state before considering any
+change to full self-play. Prioritize the comparison against catalogue
+padding, which was faster than dense and exact in both E126 rounds.

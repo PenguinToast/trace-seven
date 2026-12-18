@@ -40,10 +40,34 @@ def registration_width(board, info, sequences):
     return width
 
 
+def link_ranges(board, info, indices):
+    """Half-open source intervals for each recurrent block, first hosts then servers.
+
+    All bounds come from the CPU rows before upload. Empty observations cannot
+    widen the range, and the block index includes repeated partial-tail rows.
+    """
+    first, count = info[:, :2].T
+    ranges = []
+    for field in (20, 21):
+        sources = np.flatnonzero(board[:, field])
+        row = np.searchsorted(first, sources, side='right') - 1
+        targets = board[sources, field]
+        if (row < 0).any() or (targets < 1).any() or (targets > count[row]).any():
+            raise ValueError('Link destination outside its observation')
+        slot = sources - first[row]
+        lo = np.full(len(info), len(board), dtype=np.int64)
+        hi = np.zeros(len(info), dtype=np.int64)
+        np.minimum.at(lo, row, slot)
+        np.maximum.at(hi, row, slot + 1)
+        ranges.append(np.stack((lo[indices].min(1), hi[indices].max(1)), axis=1))
+    return np.stack(ranges, axis=1)
+
+
 class Schedule:
     """One index transfer per frozen sequence of PPO batches, no change to shapes."""
     def __init__(self, cache, chunks):
-        if cache._counts is not None or getattr(cache, 'shared_registration', 0) or cache.share_board:
+        if (cache._counts is not None or getattr(cache, 'shared_registration', 0)
+                or cache.share_board or cache.bound_links):
             raise ValueError('Preloaded batches require ordinary Resident layout')
         self.cache = cache
         self.chunks = tuple(tuple(c) for c in chunks)
@@ -73,7 +97,7 @@ class Schedule:
 
 class Resident:
     def __init__(self, sequences, spec, length, device, *, beliefs=True, pack_readout=False,
-                 share_registration=False, share_board=False):
+                 share_registration=False, share_board=False, bound_links=False):
         if not sequences or length < 1 or len({id(s) for s in sequences}) != len(sequences):
             raise ValueError('Expected distinct seat trajectories and a positive block length')
         self.device, self.length = torch.device(device), length
@@ -82,6 +106,10 @@ class Resident:
         self.shapes = []
         width_b, width_a = (spec['dimensions'][k] for k in ('board', 'actions'))
         self.share_board = share_board
+        self.bound_links = bound_links
+        if bound_links and (beliefs or pack_readout or share_registration or share_board
+                            or spec['version'] != 2 or width_b != 32):
+            raise ValueError('Bounded links require dense v2 PPO without beliefs or packing')
         self.board_rows_projected = 0
         if share_board and (beliefs or share_registration or spec['version'] != 2 or width_b != 32):
             raise ValueError('Board sharing requires version two without beliefs or registration sharing')
@@ -137,6 +165,10 @@ class Resident:
             data = np.concatenate([np.full(width, pad, dtype=np.int16), *parts])
             return transfer(data.reshape(-1, width))
         board = np.concatenate([np.zeros(width_b, dtype=np.int16), *boards]).reshape(-1, width_b)
+        if bound_links:
+            self._links = link_ranges(board, info, indices)
+            self.link_rows = [0, 0]
+            self.dense_link_rows = 0
         if share_registration:
             if spec['version'] != 2 or width_b != 32:
                 raise ValueError('Registration sharing needs version two boards')
@@ -160,6 +192,22 @@ class Resident:
         self.bpos = torch.arange(max(s[0] for s in self.shapes), device=self.device)
         self.apos = torch.arange(max(s[1] for s in self.shapes), device=self.device)
         self.valid = transfer((np.arange(length) < np.array([s[3] for s in self.shapes])[:, None]))
+
+    def link_bounds(self, blocks, width):
+        ids = [self.index[id(s), start] for s, start in blocks]
+        if not ids or width != max(self.shapes[i][0] for i in ids):
+            raise ValueError('Expected the dense board width for link routing')
+        batch = self._links[ids]
+        starts = batch[:, :, 0].min(0).tolist()
+        ends = batch[:, :, 1].max(0).tolist()
+        # Keep one zero send in an entirely empty channel. The dense sender
+        # still participates in backward and receives a zero gradient.
+        bounds = tuple((lo, hi) if hi else (0, 1) for lo, hi in zip(starts, ends))
+        n = len(ids) * self.length
+        self.dense_link_rows += n * width * 2
+        for i, (lo, hi) in enumerate(bounds):
+            self.link_rows[i] += n * (hi - lo)
+        return bounds
 
     def board_layout(self, blocks, width):
         if not self.share_board:

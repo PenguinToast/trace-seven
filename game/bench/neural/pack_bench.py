@@ -133,7 +133,7 @@ def probe(net, cache, sequences):
 
 
 def trial(net, initial_opt, sequences, args, arm, *, share_registration=False, share_board=False,
-          pack_readout=False):
+          pack_readout=False, bound_links=False):
     model, opt = deepcopy((net, initial_opt))
     # deepcopy separates cuDNN's recurrent parameter buffers. Rebuild the
     # normal training layout before the clock starts for every arm.
@@ -156,7 +156,7 @@ def trial(net, initial_opt, sequences, args, arm, *, share_registration=False, s
     start = clock()
     cache = Resident(sequences, model.spec, args.length, model.device,
                      beliefs=arm == 'baseline', pack_readout=pack_readout or arm == 'packed',
-                     share_registration=share_registration, share_board=share_board)
+                     share_registration=share_registration, share_board=share_board, bound_links=bound_links)
     prep = clock()-start
     times, metrics = [], []
     for _ in range(args.epochs):
@@ -181,6 +181,12 @@ def trial(net, initial_opt, sequences, args, arm, *, share_registration=False, s
         if all('padding' in m for m in metrics):
             report['board_rows_saved'] = sum(m['padding']['steps']['allocated'] // args.length
                                              for m in metrics) * (args.length-1) * cache.shared_registration
+    if bound_links:
+        if not cache.dense_link_rows:
+            raise RuntimeError('Bounded links were requested but never used')
+        width = model.send[0].out_features
+        report.update(host_link_rows=cache.link_rows[0], server_link_rows=cache.link_rows[1],
+                      link_elements=sum(cache.link_rows) * width, dense_link_elements=cache.dense_link_rows * width)
     if share_board:
         # Count all timed epochs. Unique rows exclude padding, while projected
         # rows include the dummy row for each minibatch. Staging is paid once.
