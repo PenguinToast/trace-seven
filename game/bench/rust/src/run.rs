@@ -187,6 +187,20 @@ impl Run {
             .unwrap_or(self.server)
     }
 
+    /// Before accesses are fixed, Conduit is a live modifier, not an
+    /// extra access granted at success. Its source may leave play, gain
+    /// counters or be muted while success and breach effects resolve.
+    pub(crate) fn central_count(&self, g: &Game) -> usize {
+        if self.successful
+            && self.access_server() == "rd"
+            && g.rig.run_source.is_some_and(|i| !crate::rig::muted(g, i))
+        {
+            self.central + g.rig.bonus_access()
+        } else {
+            self.central
+        }
+    }
+
     fn steal_grip(&self, g: &Game) -> usize {
         let server = if g.effect.aside_access {
             "rd"
@@ -890,9 +904,8 @@ pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
         // window and the effects conditional on success are skipped.
         return crate::effects::breach::begin(g);
     }
-    let n = 1 + g.rig.bonus_access();
-    g.run.as_mut().unwrap().central = n;
-    g.run.as_mut().unwrap().successful = true;
+    r.central = 1;
+    r.successful = true;
     let mut window = crate::reactions::Window::new("success", Phase::Trigger, after_success);
     crate::rig::success(g, server, &mut window)?;
     crate::servers::roots::success(g, server, &mut window)?;
@@ -1062,11 +1075,11 @@ pub(crate) fn begin_access(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub(crate) fn access_counted(g: &mut Game) -> Result<(), &'static str> {
+    let mut n = g.run.as_ref().unwrap().central_count(g);
     let r = g.run.as_mut().unwrap();
     if matches!(r.access_server(), "hq" | "rd") {
-        r.central += std::mem::take(&mut g.rig.next_main);
+        n += std::mem::take(&mut g.rig.next_main);
     }
-    let n = r.central;
     r.hidden.clear();
     r.deferred_hq = 0;
     r.accessed_hq.clear();

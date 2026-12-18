@@ -614,7 +614,23 @@ impl Window {
         Ok(())
     }
 
-    pub(crate) fn start(mut self, g: &mut Game) -> Result {
+    pub(crate) fn start(self, g: &mut Game) -> Result {
+        let frame = self.matched(g)?;
+        let depth = g.reactions.0.len();
+        dispatch(g, frame)?;
+        unwind(g, depth)
+    }
+
+    // A console replacement enforces the new MU limit after matching the
+    // install, before either player can order or resolve its listeners.
+    pub(crate) fn wait_for_memory(self, g: &mut Game) -> Result {
+        let mut frame = self.matched(g)?;
+        frame.state = FrameState::WaitingForMemory;
+        g.reactions.0.push(frame);
+        Ok(())
+    }
+
+    fn matched(mut self, g: &mut Game) -> Result<Frame> {
         if ordering(g) {
             return Err("Unanswered reaction order");
         }
@@ -623,7 +639,7 @@ impl Window {
         if let Some(tape) = &mut g.listener_tape {
             audit::matched(tape, &self.pending);
         }
-        let frame = Frame {
+        Ok(Frame {
             encounter: if self.event == "encounter" {
                 Some(
                     g.run
@@ -638,10 +654,7 @@ impl Window {
             window: self,
             first: g.active,
             state: FrameState::Selecting,
-        };
-        let depth = g.reactions.0.len();
-        dispatch(g, frame)?;
-        unwind(g, depth)
+        })
     }
 }
 
@@ -661,6 +674,7 @@ struct Frame {
 #[derive(Debug, Clone, Copy)]
 enum FrameState {
     Selecting,
+    WaitingForMemory,
     Resolving(Selection),
     WaitingForEffect(Selection, Finish),
 }
@@ -674,7 +688,7 @@ struct Selection {
 impl FrameState {
     fn selection(self) -> Option<Selection> {
         match self {
-            Self::Selecting => None,
+            Self::Selecting | Self::WaitingForMemory => None,
             Self::Resolving(s) | Self::WaitingForEffect(s, _) => Some(s),
         }
     }
@@ -1048,9 +1062,21 @@ pub(crate) fn choose(g: &mut Game, action: Action) -> Result {
     returned(g)
 }
 
+pub(crate) fn memory_freed(g: &mut Game) -> Result {
+    if !g.reactions.0.last().is_some_and(|frame| {
+        matches!(frame.state, FrameState::WaitingForMemory) && frame.window.event == "install"
+    }) || g.rig.memory() > g.rig.max_memory()
+    {
+        return Err("Missing or incomplete install memory selection");
+    }
+    let frame = g.reactions.0.pop().unwrap();
+    dispatch(g, frame)
+}
+
 pub(crate) fn resume(g: &mut Game) -> Result {
     match g.reactions.0.last().map(|f| f.state) {
         Some(FrameState::Selecting) => return Err("Missing reaction order decision"),
+        Some(FrameState::WaitingForMemory) => return Err("Missing memory selection"),
         Some(FrameState::WaitingForEffect(..)) => {
             return Err("Reaction still waiting for an effect");
         }

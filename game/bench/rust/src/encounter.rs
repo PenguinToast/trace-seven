@@ -82,7 +82,7 @@ enum Pending {
     Funding(i16),
     Trace(Site, trace::Bid),
     Ballista,
-    Trash(Site, Kind),
+    Trash(Site, row::Trash),
     // The program stays installed until the Corp has picked the resource.
     Colossus(Option<usize>),
     TrashAny,
@@ -100,7 +100,6 @@ enum Pending {
         order: [usize; 4],
         used: usize,
     },
-    TrashSupport,
     Draw(Site, row::Draw),
     Horizon(Site, u8),
     JackOut(Site),
@@ -677,14 +676,6 @@ fn subtype(id: CardId, name: &str) -> bool {
     card(id).subtypes.iter().any(|s| s == name)
 }
 
-fn program_target(ice: CardId, id: CardId) -> bool {
-    card(id).kind == Kind::Program
-        && (!matches!(card(ice).id.as_str(), "hagen" | "hammer")
-            || !["fracter", "killer", "decoder"]
-                .iter()
-                .any(|s| subtype(id, s)))
-}
-
 pub fn options(g: &Game, out: &mut Vec<Action>) {
     if g.phase == Phase::EncounterChoice {
         if let Pending::Printed(p) = current(g).pending {
@@ -733,7 +724,6 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                 | Pending::Lethe
                 | Pending::LetheDestination(_)
                 | Pending::Arrange { .. }
-                | Pending::TrashSupport
                 | Pending::Boto
                 | Pending::TrashAny
                 | Pending::Thunderbolt
@@ -746,19 +736,8 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                 | Pending::Destination { .. }
         ) {
             printed_options(g, out);
-        } else if let Pending::Trash(site, kind) = current(g).pending {
-            let ice = g.servers.get(site).expect("missing trash source").id;
-            for (i, p) in g.rig.pieces.iter().enumerate() {
-                if card(p.id).kind == kind && (kind != Kind::Program || program_target(ice, p.id)) {
-                    out.push(Action {
-                        kind: "select",
-                        id: Some(p.id),
-                        rig: Some(i),
-                        purpose: Some("trash"),
-                        ..Action::default()
-                    });
-                }
-            }
+        } else if let Pending::Trash(_, target) = current(g).pending {
+            out.extend(target.targets(g));
         } else if matches!(current(g).pending, Pending::Ballista) {
             out.extend(["end", "trash"].map(|mode| Action {
                 kind: "choice",
@@ -821,7 +800,7 @@ fn ask(g: &mut Game, pending: Pending) -> Result<(), &'static str> {
 }
 
 fn ask_program(g: &mut Game) -> Result<(), &'static str> {
-    ask(g, Pending::Trash(current(g).site, Kind::Program))
+    ask(g, Pending::Trash(current(g).site, row::Trash::Program))
 }
 
 fn printed_options(g: &Game, out: &mut Vec<Action>) {
@@ -843,10 +822,8 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
         | Pending::Thunderbolt
         | Pending::Colossus(_)
         | Pending::Bounce
-        | Pending::TrashSupport
         | Pending::Sorocaban(_)
         | Pending::Biawak(_) => {
-            let support = matches!(current(g).pending, Pending::TrashSupport);
             out.extend(
                 g.rig
                     .pieces
@@ -860,7 +837,7 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
                         {
                             return card(p.id).kind == kind;
                         }
-                        !support || matches!(card(p.id).kind, Kind::Hardware | Kind::Resource)
+                        true
                     })
                     .map(|(i, p)| Action {
                         rig: Some(i),
@@ -1102,7 +1079,7 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
             crate::rig::runner_trash(g, i);
         }
-        Pending::TrashAny | Pending::TrashSupport | Pending::Sorocaban(_) => {
+        Pending::TrashAny | Pending::Sorocaban(_) => {
             if matches!(current(g).pending, Pending::Sorocaban(_)) {
                 current_mut(g).sorocaban_spent = true;
             }
@@ -1495,19 +1472,9 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return Ok(());
                 }
             }
-            ("trebuchet", 0) => {
-                if !g.rig.pieces.is_empty() {
-                    return ask(g, Pending::TrashAny);
-                }
-            }
             ("jaguarundi", 1) => {
                 if g.tags > 0 {
                     take(g, 1, true, Side::Corp, Resume::Fired)?;
-                }
-            }
-            ("hammer", 1) => {
-                if g.rig.has_kind(Kind::Resource) || g.rig.has_kind(Kind::Hardware) {
-                    return ask(g, Pending::TrashSupport);
                 }
             }
             ("biawak", 0) => return ask(g, Pending::Biawak(Kind::Program)),
@@ -1638,11 +1605,6 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return ask(g, Pending::Boto);
                 }
             }
-            ("ansel_1_0" | "ansel_2_0", 0) => {
-                if !g.rig.pieces.is_empty() {
-                    return ask(g, Pending::TrashAny);
-                }
-            }
             ("ansel_1_0", 2) => g.run.as_mut().unwrap().access_lock = true,
             ("ansel_2_0", 1) => {
                 if !g.discard[1].is_empty() {
@@ -1697,11 +1659,6 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 }
                 if printed::hit(g) {
                     take(g, 1, false, Side::Corp, Resume::Fired)?;
-                }
-            }
-            ("cloud_eater", 0) => {
-                if !g.rig.pieces.is_empty() {
-                    return ask(g, Pending::TrashAny);
                 }
             }
             ("grubber" | "loot_box" | "paywall" | "attini" | "gold_farmer", _)
@@ -2101,7 +2058,9 @@ fn pay_crew(g: &mut Game, slot: usize, amount: Option<i16>) -> Result<(), &'stat
     if protected_ice(g) {
         return Ok(());
     }
-    trash_encountered(g, Resume::Unsupported)
+    // The paid window must still receive both passes after the nested
+    // damage resolves, even though the physical ice has left play.
+    trash_encountered(g, Resume::EncounterPriority)
 }
 
 fn resume_access(g: &mut Game) -> Result<(), &'static str> {
@@ -2259,7 +2218,7 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
         match a.mode {
             Some("credits") => crate::rig::credits::corp_loss(g, 3),
             Some("net") => {
-                if take(g, 2, false, Side::Runner, Resume::Seraph)? {
+                if take(g, 2, false, Side::Runner, Resume::EncounterPriority)? {
                     return Ok(());
                 }
             }
@@ -2307,7 +2266,6 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
             | Pending::Lethe
             | Pending::LetheDestination(_)
             | Pending::Arrange { .. }
-            | Pending::TrashSupport
             | Pending::Boto
             | Pending::Drain
             | Pending::TrashAny
@@ -2334,7 +2292,7 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return crate::rig::Stop::Fire.attempt(g);
             }
             Some("trash") => {
-                current_mut(g).pending = Pending::Trash(current(g).site, Kind::Program)
+                current_mut(g).pending = Pending::Trash(current(g).site, row::Trash::Program)
             }
             _ => {
                 if card(current(g).ice).id == "colossus"
@@ -3987,6 +3945,62 @@ mod tests {
     }
 
     #[test]
+    fn crew_hostile_damage_restores_priority_only_after_all_receipts() {
+        let mut g = equipped("whitespace", &["arruaceiras_crew"]);
+        let mut asset = g.servers.sites[0].ice[0].clone();
+        asset.id = id("hostile_architecture").unwrap();
+        asset.instance = 2;
+        g.servers.sites[1].root.push(asset);
+        g.deal.runner.hand = vec![id("steelskin_scarring").unwrap()];
+        let mut g = begin(g);
+        let mut lethal = g.clone();
+        select(&mut lethal, |a| a.ability_mode == Some("trash"));
+        assert_eq!(
+            (lethal.phase, lethal.winner),
+            (Phase::Finished, Some(Side::Corp))
+        );
+        assert_eq!(
+            crate::tensor::run_phase(&lethal, lethal.run.as_ref().unwrap()),
+            "encounter-ice"
+        );
+        assert!(lethal.samples.unwrap().is_empty());
+
+        g.deal.runner.hand.push(id("strike_fund").unwrap());
+        let pool = g.credits[1];
+        select(&mut g, |a| a.ability_mode == Some("trash"));
+        assert_eq!(g.phase, Phase::Damage);
+        assert_eq!(g.credits[1], pool - 2);
+        assert_eq!(g.discard[0], [id("whitespace").unwrap()]);
+        assert_eq!(g.discard[1][0], id("arruaceiras_crew").unwrap());
+        let order = menu(&g);
+        assert_eq!(order.len(), 2);
+        for first in order {
+            assert_eq!(first.trigger, Some("trash"));
+            let mut b = g.clone();
+            b.apply(first).unwrap();
+            select(&mut b, |a| a.answer == Some(true));
+            assert_eq!(b.phase, Phase::Damage);
+            assert_eq!(
+                crate::tensor::run_phase(&b, b.run.as_ref().unwrap()),
+                "encounter-ice"
+            );
+            select(&mut b, |a| a.answer == Some(true));
+            assert!(b.damage.is_none());
+            assert_eq!((b.credits[1], b.deal.runner.hand.len()), (pool, 2));
+            for side in [Side::Runner, Side::Corp] {
+                assert_eq!((b.phase, b.side), (Phase::EncounterIce, side));
+                assert_eq!(
+                    crate::tensor::run_phase(&b, b.run.as_ref().unwrap()),
+                    "movement"
+                );
+                pass(&mut b);
+            }
+            assert_eq!(b.phase, Phase::Movement);
+            assert_eq!(b.run.as_ref().unwrap().passed_ice, 0);
+        }
+    }
+
+    #[test]
     fn s_dobrado_counts_encounters_only_and_charges_for_the_second() {
         let mut g = before_run("funhouse", &[]);
         let server = &mut g.servers.sites[0];
@@ -5180,6 +5194,60 @@ mod tests {
         let printed = choose_row(1);
         assert_eq!(printed.deal.runner.hand, [lost]);
         assert!(printed.run.is_none());
+    }
+
+    #[test]
+    fn zato_commits_the_corp_trash_before_ob_then_fires_exactly_one_row() {
+        let open = |name: &str, row, rig: &[&str]| {
+            let mut g = equipped(name, rig);
+            g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+            let mut grid = g.servers.sites[0].ice[0].clone();
+            grid.instance = 2;
+            grid.id = id("zato_city_grid").unwrap();
+            g.servers.sites[0].root.push(grid);
+            let mut g = begin(g);
+            select(&mut g, |a| a.contribution == Some(row));
+            select(&mut g, |a| a.answer == Some(true));
+            assert!(g.identity.ob.is_some());
+            assert_eq!(g.discard[0], [id(name).unwrap()]);
+            assert!(!g.run.as_ref().unwrap().fired_subroutine);
+            select(&mut g, |a| a.answer == Some(false));
+            g
+        };
+        let empty = open("stavka", 0, &[]);
+        assert_eq!((empty.phase, empty.side), (Phase::Movement, Side::Runner));
+        assert!(empty.run.as_ref().unwrap().fired_subroutine);
+        let mut g = open("stavka", 1, &["cleaver", "unity"]);
+        assert_eq!(g.servers.prompt.unwrap().focus(&g)["id"], "stavka");
+        assert_eq!(menu(&g).len(), 2);
+        select(&mut g, |a| a.rig == Some(1));
+        assert_eq!(g.discard[1], [id("unity").unwrap()]);
+        assert_eq!(g.rig.pieces.len(), 1);
+        assert_eq!((g.phase, g.side), (Phase::Movement, Side::Runner));
+        assert_eq!(g.run.as_ref().unwrap().passed_ice, 0);
+        let end = open("kessleroid", 0, &[]);
+        assert!(end.run.is_none());
+    }
+
+    #[test]
+    fn nanisivik_keeps_the_printed_non_specialist_filter_in_archives() {
+        let mut g = equipped("palisade", &["cleaver", "conduit"]);
+        let mut grid = g.servers.sites[0].ice.pop().unwrap();
+        grid.id = id("nanisivik_grid").unwrap();
+        g.servers.sites[0].root.push(grid);
+        g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+        g.archive(id("hagen").unwrap(), false);
+        let mut g = begin(g);
+        for _ in 0..3 {
+            pass(&mut g);
+        }
+        select(&mut g, |a| a.archives == Some(0));
+        select(&mut g, |a| a.contribution == Some(0));
+        assert_eq!(g.servers.prompt.unwrap().focus(&g)["id"], "hagen");
+        assert_eq!(menu(&g).len(), 1);
+        select(&mut g, |a| a.rig == Some(1) && a.purpose == Some("trash"));
+        assert_eq!(g.discard[1], [id("conduit").unwrap()]);
+        assert!(g.run.as_ref().unwrap().successful);
     }
 
     #[test]

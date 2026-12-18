@@ -599,9 +599,6 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
         "harmony_ar_therapy" => selection::harmony_options(g, out),
         "meeting_of_minds" => selection::meeting_options(g, out),
         "pinhole_threading" => crate::run::pinhole_targets(g, out),
-        "in_the_groove" => {
-            out.extend(["gain-1-credit", "draw-1-card"].map(|m| choice(m, Some("mode"))))
-        }
         "chastushka" => sabotage_options(g, &g.effect.selected, g.modes_left, out),
         "lie_low" if g.effect.mode.is_some() => out.extend((0..=g.tags.min(2)).map(|n| Action {
             kind: "choice",
@@ -824,15 +821,6 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
         }
         "meeting_of_minds" => return selection::meeting(g, a),
         "pinhole_threading" => return crate::run::pinhole_select(g, a),
-        "in_the_groove" => {
-            if a.mode == Some("draw-1-card") {
-                g.deal.draw(false, 1)?;
-            } else {
-                g.credits[1] += 1
-            }
-            g.phase = Phase::Trigger;
-            return crate::rig::resume_triggers(g);
-        }
         "chastushka" => {
             if let Some(i) = a.hand {
                 g.effect.selected.push(i);

@@ -193,15 +193,18 @@ fn collect(
             .iter()
             .rposition(|&id| id == event)
             .ok_or("Unsupported In the Groove after heap removal")?;
-        w.push(Source::delayed_heap(event, Some(slot)), "install", groove);
+        w.push(
+            Source::delayed_heap(event, Some(slot)),
+            "install",
+            challenge::groove,
+        );
     }
     g.rig.installs.push(frame);
+    if hardware && programs::matches(id, "console") && g.rig.memory() > g.rig.max_memory() {
+        w.wait_for_memory(g)?;
+        return nested::install_memory(g);
+    }
     w.start(g)
-}
-
-fn groove(g: &mut Game, _: Action) -> Result {
-    g.phase = Phase::Effect;
-    Ok(())
 }
 
 fn identity(g: &mut Game, a: Action) -> Result {
@@ -405,6 +408,101 @@ mod tests {
     }
     fn play(g: &mut Game) {
         pick(g, |a| a.kind == "play" && a.hand == Some(0));
+    }
+
+    #[test]
+    fn delayed_install_modes_return_to_the_event_after_both_listeners() {
+        let mut g = test_game(
+            Side::Runner,
+            &["in_the_groove", "rigging_up", "propeller"],
+            4,
+            15,
+        );
+        play(&mut g);
+        for _ in 0..2 {
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        play(&mut g);
+        pick(&mut g, |a| a.hand == Some(0));
+        assert_eq!(menu(&g).len(), 2);
+        for printed_first in [true, false] {
+            let mut b = g.clone();
+            pick(&mut b, |a| a.rig.is_some() == printed_first);
+            assert_eq!(b.phase, Phase::RigChoice);
+            assert_eq!(focus_id(&b), id("in_the_groove").ok());
+            assert_eq!(b.resolving, id("rigging_up").ok());
+            assert_eq!(b.rig.pieces[0].power, printed_first.then_some(4));
+            let pool = b.credits[RUNNER];
+            let hand = b.deal.runner.hand.len();
+            let modes = menu(&b);
+            assert_eq!(
+                modes.iter().map(|a| a.mode).collect::<Vec<_>>(),
+                [Some("gain-1-credit"), Some("draw-1-card")]
+            );
+            b.apply(modes[usize::from(printed_first)]).unwrap();
+            assert_eq!(b.credits[RUNNER], pool + i16::from(!printed_first));
+            assert_eq!(b.deal.runner.hand.len(), hand + usize::from(printed_first));
+            assert!(b.rig.installs.is_empty());
+            assert_eq!(b.phase, Phase::Effect);
+            assert_eq!(b.rig.pieces[0].power, Some(4));
+            pick(&mut b, |a| a.answer == Some(true));
+            assert_eq!((b.phase, b.resolving), (Phase::Response, None));
+            assert_eq!(b.rig.pieces[0].power, Some(5));
+        }
+    }
+
+    #[test]
+    fn replacing_a_console_during_discard_frees_memory_before_install_triggers() {
+        let mut g = test_game(Side::Runner, &["madani"], 0, 8);
+        g.identities[RUNNER] = id("magdalene_keino_chemutai_cryptarchitect").unwrap();
+        g.deal.runner.hand.extend([id("sure_gamble").unwrap(); 6]);
+        for name in [
+            "supercorridor",
+            "stargate",
+            "leech",
+            "stargate",
+            "leech",
+            "environmental_testing",
+        ] {
+            place(&mut g, id(name).unwrap(), 0, None).unwrap();
+        }
+        assert_eq!((g.rig.memory(), g.rig.max_memory()), (6, 6));
+        pick(&mut g, |a| a.kind == "end-turn");
+        pick(&mut g, |a| a.hand == Some(0));
+        pick(&mut g, |a| a.id == id("madani").ok());
+        assert_eq!((g.phase, g.side), (Phase::RigChoice, Side::Runner));
+        assert_eq!((g.rig.memory(), g.rig.max_memory()), (6, 4));
+        assert_eq!(g.discard[RUNNER], [id("supercorridor").unwrap()]);
+        assert_eq!(g.rig.pieces[4].power, None);
+        assert_eq!(menu(&g).len(), 4);
+        assert!(menu(&g).iter().all(|a| a.purpose == Some("trash")));
+        assert!(!reactions::ordering(&g));
+        assert!(reactions::resume(&mut g).is_err());
+
+        for two in [true, false] {
+            let mut b = g.clone();
+            if two {
+                pick(&mut b, |a| a.rig == Some(1));
+                assert_eq!(menu(&b).len(), 1);
+                assert_eq!(b.discard[RUNNER].len(), 1);
+                assert_eq!(b.rig.pieces[4].power, None);
+                pick(&mut b, |a| a.rig == Some(3));
+            } else {
+                pick(&mut b, |a| a.rig == Some(0));
+            }
+            // The matched Testing moved to a different slot, and must
+            // fire once before returning to the identity's end window.
+            let testing = &b.rig.pieces[b.rig.pieces.len() - 2];
+            assert_eq!(
+                (testing.id, testing.power),
+                (id("environmental_testing").unwrap(), Some(1))
+            );
+            assert_eq!(b.rig.pieces.last().unwrap().id, id("madani").unwrap());
+            assert_eq!((b.rig.memory(), b.credits[RUNNER]), (4, 6));
+            assert_eq!(b.rig.trashed_own, None);
+            assert!(b.rig.installs.is_empty());
+            assert_eq!((b.phase, b.side), (Phase::End, Side::Runner));
+        }
     }
 
     #[test]

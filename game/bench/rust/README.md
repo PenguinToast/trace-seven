@@ -1242,3 +1242,35 @@ Repeat the E98 listener commands with seeds `e99-fresh-standard` and
 cases matched 384/384 complete games, 250,947 decisions and 806
 listener windows. These cases informed fixes. Use new seeds for the
 next independent measurement.
+
+### E99f · Cloud decisions and nested continuations
+
+The Cloud A TypeScript referee replaced two completed Imitation games.
+Both issues involved effects whose sources changed during a run.
+Swapping ice now updates the ongoing encounter's location bonuses
+while preserving boosts and already broken rows. Removing Conduit
+before access counts are locked removes its contribution from both
+previews and actual accesses. Disputed game 105 matched all 949 steps
+after repair. Game 214 matched its 300 legal steps. Its next recorded
+choice was invalid in TypeScript. Keep alternative legal endings
+separate from the original evidence.
+
+Runner installs now suspend a matched window during console memory
+selection and resume it after the minimum required programs leave play.
+A delayed In the Groove choice belongs to the install, so an outer
+event or paid ability can resume afterward. Encounter damage can return
+to priority after removing the ice. Lethal damage preserves the correct
+run phase. Printed trash subroutines share target selection across
+normal, copied and detached encounters, including replacement ice
+installed during payment.
+
+The uninstrumented release replayed all 29,376 archived games
+(24,835,912 steps) and the 3,024 available post-restart Cloud A games
+(2,324,294 steps) without disagreements or stops. The cloud round
+procedure is in [CLOUD.md](../neural/CLOUD.md). Also check the
+provisional moves, since the accepted complete games have already had
+their disputed paths replaced. See the focused Rust tests filtered by
+`sipa_rebases`, `world_tree_may_remove`, `replacing_a_console`,
+`delayed_install_modes` and `crew_hostile_damage`. Additional guards
+remain, including memory overflow caused by detached trash and some
+simultaneous damage reactions. Retain the TypeScript gate for training.

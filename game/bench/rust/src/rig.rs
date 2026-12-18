@@ -864,7 +864,6 @@ fn begin_install(
     if c.id == "time_bomb" && (g.active != Side::Runner || g.rig.successful_centrals == 0) {
         return Err("Time Bomb requires a successful central run");
     }
-    equipment::check_install(g, id)?;
     if let Some(i) = slot {
         g.deal.runner.hand.remove(i);
         g.clicks[RUNNER] -= 1;
@@ -1010,14 +1009,6 @@ fn place_paid(
     host: Option<crate::servers::Site>,
 ) -> Result<(), &'static str> {
     let c = card(id);
-    if g.delayed.groove.is_some()
-        && c.cost.unwrap_or(0) > 0
-        && (g.resolving.is_some()
-            || g.run.is_some()
-            || !matches!(g.phase, Phase::Response | Phase::Action))
-    {
-        return Err("Unsupported nested In the Groove install");
-    }
     let console = |id| card(id).subtypes.iter().any(|s| s == "console");
     if let Some(i) = g
         .rig

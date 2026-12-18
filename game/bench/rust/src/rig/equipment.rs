@@ -37,19 +37,6 @@ pub(super) fn install_damage(id: CardId) -> Option<(usize, bool)> {
     }
 }
 
-pub(super) fn check_install(g: &Game, id: CardId) -> Result<(), &'static str> {
-    let console = programs::matches(id, "console");
-    for p in &g.rig.pieces {
-        if console
-            && programs::matches(p.id, "console")
-            && g.rig.memory() + memory(p.id) > g.rig.max_memory() + memory(id)
-        {
-            return Err("Unsupported memory overflow after console replacement");
-        }
-    }
-    Ok(())
-}
-
 pub(super) fn program_in_grip(g: &Game) -> bool {
     g.hand(Side::Runner)
         .iter()
