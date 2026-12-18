@@ -1,0 +1,327 @@
+"""Read two completed Heads B/C development jobs from the local E117 queue.
+
+From game/: python -B bench/neural/heads_replicates.py .neural/cloud-heads-e117/attempt-...
+    --controller PATH/TO/dual.log [--json]
+
+The operator's receipts and frozen input package are the trust boundary.
+Model and optimizer bytes are hashed, never deserialized. The worker checks
+the internal model configuration, optimizer groups and finite parameters.
+Paired intervals condition on a single training seed. The two seeds have no
+pooled interval. Timing covers accepted training segments, including startup
+and repair, excluding evaluation, lost work, downtime and remote backups.
+"""
+import argparse
+import hashlib
+import json
+import math
+from pathlib import Path
+import re
+from statistics import fmean
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_handoff
+from curve import difference
+from dual_pair_report import checked_round, same_time
+from dual_report import digest, require
+from scorecard import FINAL, SIDES, TRANSFER, evaluate, load, paired
+from selfplay_cost import check_epochs, cost
+import snapshot_delta as archive
+
+
+# Canonical [jobs, lanes, files] from cloud-heads-e117, the launcher's dual
+# signature (includes the recovery shims), and frozen train.reference_hash().
+PLAN = '52ed1e80789ab12db3fada86f4d13bac97f08b67604f1d17250c2619047f58cd'
+LAUNCH = 'f60530461043db9a518bc638ee90451241df00033e618a0d94dae2641ce8ff8b'
+REFERENCE = '7c2839c476ac6c008d658b656fb2b4c80e27f23116daf37afc5a700db4d65b5d'
+SEEDS = {'heads-b': 71, 'heads-c': 89}
+ARMS = {'control': {}, 'attention': {'action_attention_lr': .0003}}
+PROFILE = 'manual-compact-6-pass'
+ROUNDS = 8
+GAMES = 144
+
+
+def plan(root):
+    inputs = [json.loads((root / (k + '.json')).read_bytes()) for k in ('jobs', 'lanes', 'files')]
+    jobs, _, files = inputs
+    canonical = json.dumps(inputs, sort_keys=True, separators=(',', ':')).encode()
+    require(digest(canonical) == PLAN, 'Changed Heads B/C plan, assignments or inputs')
+    with (root / 'inputs.tar.gz').open('rb') as source:
+        require(hashlib.file_digest(source, 'sha256').hexdigest() == jobs['inputs'], 'Changed frozen archive')
+    return jobs['jobs'], files
+
+
+def receipts(controller, attempt):
+    # Unlike an ABBA benchmark, both native arms have committed rounds.
+    # A restored terminal object is announced with zero *new* markers.
+    active = pinned = False
+    result = {}
+    with controller.open(encoding='utf-8-sig') as lines:
+        for line in lines:
+            if line.startswith('dual plan '):
+                active = False
+                pinned = line.split() == ['dual', 'plan', 'cloud-heads-e117', LAUNCH]
+            elif line.startswith('attempt '):
+                active = re.split(r'[/\\]', line.strip())[-1] == attempt.name
+                if active:
+                    require(pinned, 'Unexpected dual plan signature')
+            elif active:
+                fields = line.split()
+                if len(fields) >= 3 and fields[0] == 'device' and fields[2] in SEEDS:
+                    require(fields[1] == str(list(SEEDS).index(fields[2])), 'Wrong Heads slot')
+                if len(fields) >= 2 and fields[0] in SEEDS and fields[1] == 'completed':
+                    name = fields[0]
+                    require(len(fields) == 6 and name not in result and int(fields[2]) > 0
+                            and int(fields[3]) in (0, 2 * ROUNDS) and re.fullmatch('[0-9a-f]{64}', fields[4]),
+                            'Duplicate or incomplete terminal receipt for ' + name)
+                    result[name] = fields[4]
+    require(result.keys() == SEEDS.keys(), 'Missing terminal receipts for the requested attempt')
+    return result
+
+
+def read_archive(path, job, expected):
+    """Bounded regular GNU/PAX members. Retain only small local evidence."""
+    prefix = job['outputs'][0] + '/'
+    hashes, files, seen = {}, {}, set()
+    remaining = 96 << 20
+    source = {}
+    with archive._input(path, source=source) as stream:
+        require(source['source_sha256'] == expected, 'Wrong terminal archive digest')
+        while True:
+            block = archive._read(stream, 512)
+            if block == bytes(512):
+                tail = stream.read(10241)
+                require(512 <= len(tail) <= 10240 and not any(tail) and stream.tell() % 10240 == 0,
+                        'Invalid tar trailer')
+                break
+            entry, _ = archive._header(stream, block)
+            path = entry.name
+            require(path not in seen and len(seen) < 2048 and entry.size <= 64 << 20
+                    and stream.tell() + entry.size <= 1024 << 20 and (
+                        path == f"reports/{job['name']}.log" or (
+                            path.startswith((prefix, job['outputs'][1] + '/'))
+                            and re.fullmatch(r'\.neural/(?:[\w-][.\w-]*/)*[\w-][.\w-]*\.(pt|jsonl?|log)', path))),
+                    'Unexpected, duplicate or oversized output')
+            seen.add(path)
+            key = path.removeprefix(prefix)
+            if path.startswith(prefix) and not key.endswith('.pt'):
+                remaining -= entry.size
+                require(entry.size <= 8 << 20 and remaining >= 0, 'Oversized metrics')
+                files[key] = archive._read(stream, entry.size)
+                hashes[key] = digest(files[key])
+            else:
+                h = hashlib.sha256()
+                archive._copy(stream, entry.size, h.update)
+                if path.startswith(prefix):
+                    require(entry.size > 0, 'Missing checkpoint bytes')
+                    hashes[key] = h.hexdigest()
+            require(not any(archive._read(stream, -entry.size % 512)), 'Bad member padding')
+    require(f"reports/{job['name']}.log" in seen, 'Missing worker log')
+    return files, hashes
+
+
+def workload(raw, name):
+    rounds = json.loads(raw)['rounds']
+    require(len(rounds) == ROUNDS, 'Unexpected number of updates')
+    for i, r in enumerate(rounds):
+        require(set(r) == {'seed', 'games', 'pairs', 'parallel'} and r['seed'] == f'{name}/{i}/0'
+                and r['parallel'] == 128 and r['games'] == len(r['pairs']) == 432
+                and all(len(pair) == 2 for pair in r['pairs'])
+                and len({k for pair in r['pairs'] for deck in pair for k in (deck['identity'], *deck['cards'])}) == 613,
+                'Unexpected registration or training seed')
+        r.update(parallel=384, forced_passes=True, live_ice=True, subroutines=True, captions=True,
+                 run_history=True, mode='policy', warmup=0)
+    return rounds
+
+
+def training(files, hashes, queue, arm, performance, rounds, seed):
+    root = queue['args'][0]
+    cmd = [root + '/workload.json', root + '/' + arm, '--checkpoint', root + '/scratch.pt',
+           '--runtime', 'bun', '--exe', '.neural/progress-e116b', '--captions', '--forced-passes',
+           '--stream-audit', '--repair-mismatches', '--audit-workers', '12', '--parallel', '384',
+           '--iterations', str(ROUNDS), '--lr', '3e-06', '--kl-penalty', '0.2', '--entropy', '0.003',
+           '--length', '16', '--batch', '1024', '--seed', str(seed), '--epochs', '2', '--resident',
+           '--device', 'cuda', '--persistent-audit', '--defer-hashes', '--packed-rollout', '--run-history',
+           '--bf16', '--cuda-graphs', '--compact-graphs']
+    if arm == 'attention':
+        cmd.extend(['--action-attention-lr', '0.0003'])
+    identity = dict(args=cmd, worker=queue['worker'], torch=queue['torch'], experiment=hashes['experiment.json'],
+                    workload=hashes['workload.json'], initial=hashes['scratch.pt'])
+    config = json.loads(files[arm + '/args.json'])
+    require(config.pop('output') == cmd[1] and config['workload'] == cmd[0] and config['checkpoint'] == cmd[3]
+            and config['checkpoint_sha256'] == identity['initial'] and config['workload_sha256'] == identity['workload']
+            and config['lr'] == 3e-6 and config['epochs'] == 2 and config['seed'] == seed
+            and config['iterations'] == ROUNDS and config['parallel'] == 384 and config['profile'] == PROFILE
+            and all(config[k] is True for k in ('stream_audit', 'persistent_audit', 'repair_mismatches', 'resident'))
+            and config.pop('action_attention_lr', None) == ARMS[arm].get('action_attention_lr'), 'Changed ' + arm)
+    logs, segments, counts, second = [], set(), [], []
+    opening = None
+    for i, spec in enumerate(rounds):
+        key = f'{arm}/{i:04d}'
+        row = json.loads(files[key + '.ready.json'])
+        expected = check_handoff._files(hashes, key)
+        expected.update({k: hashes[key + k] for k in check_handoff.OPTIONAL if key + k in hashes})
+        expected.update({f'{i:04d}' + k: hashes[key + k] for k in check_handoff.REPAIRS if key + k in hashes})
+        expected['args.json'] = hashes[arm + '/args.json']
+        require(row['identity'] == identity and row['files'] == expected, key + ' commit mismatch')
+        check_handoff._resume(row, key, i, 'scratch')
+        segments.add(row['segment'])
+        logs.extend(row['log'])
+        update, = [r for r in row['log'] if 'iteration' in r]
+        verified, = [r for r in row['log'] if 'verified' in r]
+        epochs = [r['ppo'] for r in row['log'] if 'ppo' in r]
+        stats, proof = checked_round(files, key, spec, update, verified, epochs)
+        counts.append(stats)
+        second.append(dict(iteration=i, **{k: epochs[1][k] for k in (
+            'choices', 'behavior_kl', 'clip_fraction', 'entropy')}))
+        if i == 0:
+            # The policies may learn differently as soon as PPO begins.
+            proof.pop('epochs')
+            opening = dict(proof, decisions=stats['decisions'],
+                           recovery={k: expected.get(k) for k in check_handoff.OPTIONAL})
+    # Independent arena telemetry is outside the worker's committed log. It
+    # can repeat during recovery and is absent when a round is restored.
+    recorded = [json.loads(line) for line in files[arm + '.log'].splitlines()]
+    require(logs == [r for r in recorded if set(r) != {'arena'}]
+            and performance['timing_segments'] == len(segments) and performance['epoch2'] == second
+            and all(performance[k] == sum(r[k] for r in counts) for k in counts[0])
+            and all(same_time(performance[k], sum(r[k] for r in logs if 'verified' in r))
+                    for k in ('native_s', 'audit_s', 'recovery_s')), arm + ' inconsistent metrics')
+    stats = cost(performance, *check_epochs(logs, 2), 2)
+    return dict(stats, segments=len(segments), replayed=performance['replayed'],
+                disputed=performance['disputed']), config, opening
+
+
+def panel(files, name, checkpoint, past, deals):
+    rows = []
+    for opponent in ('guarded', 'past', 'medium', 'hard'):
+        for line in files[f'{name}/{opponent}.jsonl'].splitlines():
+            row = json.loads(line)
+            require(next((row[k] for k in SIDES if row[k] not in ('hard', 'net')), 'hard') == opponent,
+                    'Misfiled opponent')
+            rows.append(row)
+    settings, games, opponents = load(rows, 0, GAMES, False)
+    profiles = None if name == 'full' else {'net': PROFILE}
+    require(set(opponents) == set(FINAL) and settings['checkpoint'] == checkpoint
+            and settings.get('profiles') == profiles and settings['reference'] == REFERENCE
+            and settings['pool'] == 'dev' and settings['deals'] == deals and settings['past'] == past
+            and settings['seed'] == 17 and settings['version'] == 2 and settings['temperature'] == .6
+            and settings['max_steps'] == 6000 and settings['workers'] == 12 and settings['parallel'] == 144
+            and settings['runtime'] == 'bun' and settings['groups'] == 1 and all(settings['controls'].values())
+            and all(settings[k] for k in ('manual', 'deterministic', 'sample', 'split_controls', 'binary', 'headless'))
+            and not any(settings.get(k) for k in ('selective', 'search', 'routes', 'refinement', 'ensemble', 'run_audit'))
+            and json.loads(files[name + '/report.json']) == evaluate(rows, games=GAMES, details=True),
+            name + ' development protocol or score mismatch')
+    return {k: v for k, v in settings.items() if k not in ('profiles', 'checkpoint')}, games
+
+
+def compare(before, after):
+    require(before[0] == after[0], 'Changed controls or settings')
+    old, new = before[1], after[1]
+    for a, b in zip(old, new, strict=True):
+        require((a.identities, a.lists, a.labels) == (b.identities, b.lists, b.labels)
+                and all(a.winners[k] == b.winners[k] for k in a.winners if 'net' not in k),
+                'Unmatched deal or baseline')
+    for seat in SIDES:
+        for group in (*TRANSFER, 'transfer', 'hard'):
+            rivals = TRANSFER if group == 'transfer' else (group,)
+            x, y = (paired(games, seat, rivals) for games in (old, new))
+            yield dict(seat=seat, opponent=group, games=x['games'], before=x['wins'], after=y['wins'],
+                       **difference(new, old, seat, rivals))
+
+
+def trial(attempt, job, pins, sha):
+    name, args = job['name'], job['args']
+    seed = SEEDS[name]
+    files, hashes = read_archive(attempt / (name + '.tar.gz'), job, sha)
+    queue, exp, study = (json.loads(files[k + '.json']) for k in ('queue', 'experiment', 'study'))
+    initial, schedule = hashes['scratch.pt'], hashes['workload.json']
+    frozen = {k: pins[args[args.index('--' + k) + 1]] for k in ('scratch', 'past', 'exe')}
+    checkpoints = dict(full=frozen['scratch'], direct=initial,
+                       **{arm: hashes[f'{arm}/{ROUNDS-1:04d}.pt'] for arm in ARMS})
+    require(queue['args'] == args[1:] and queue['trial'] == pins[args[0]]
+            and queue['worker'] == pins[args[0].replace('native_trial.py', 'native.py')]
+            and (queue['parent'], queue['past'], queue['simulator']) == tuple(frozen.values())
+            and exp['frozen'] == frozen and exp['arm'] == 'v6-pass' and exp['rates'] == {'scratch': 3e-6}
+            and exp['arguments']['heads'] == study['lane'] == 'scratch'
+            and exp['arguments']['training_seed'] == seed and exp['arguments']['seed'] == name
+            and exp['arguments']['deals'] == name + '-dev' and exp['arguments']['threads'] == 6
+            and exp['transferred']['scratch'] == study['initial'] == initial
+            and exp['workload'] == study['workload'] == schedule and study['treatments'] == ARMS
+            and study['checkpoints'] == checkpoints and len(set(checkpoints.values()) | {queue['past']}) == 5
+            and {k for k in hashes if k.endswith('.ready.json')} ==
+            {f'{arm}/{i:04d}.ready.json' for arm in ARMS for i in range(ROUNDS)}, name + ' provenance')
+    rounds = workload(files['workload.json'], name)
+    runs = {arm: training(files, hashes, queue, arm, study['performance'][arm], rounds, seed) for arm in ARMS}
+    require(runs['control'][1:] == runs['attention'][1:], name + ' unmatched opening rollout or settings')
+    panels = {k: panel(files, k if k not in ARMS else k + '-after', h, queue['past'], name + '-dev')
+              for k, h in checkpoints.items()}
+    changes = [dict(before=a, treatment=b, rows=list(compare(panels[a], panels[b])))
+               for i, b in enumerate(panels) for a in list(panels)[:i]]
+    require(study['comparisons'] == changes, name + ' contrasts differ from raw paired outcomes')
+    rows = [dict(seat=r['seat'], opponent=r['opponent'], games=r['games'],
+                 full=initial['before'], direct=initial['after'], control=r['before'], attention=r['after'],
+                 pp=100*r['delta'], paired95_pp=[100*x for x in r['paired95']] if r['paired95'] else None)
+            for initial, r in zip(changes[0]['rows'], changes[-1]['rows'], strict=True)]
+    # fullSchedule changes chance streams between seeds, not the opponent
+    # rotation. Preserve the order of physical cards inside every deck.
+    registrations = digest(json.dumps([r['pairs'] for r in rounds], separators=(',', ':')).encode())
+    return dict(name=name, seed=seed, deals=name + '-dev', archive=sha, device=queue['device'],
+                registrations=registrations, controls=panels['full'][0]['controls'],
+                workload=schedule, opening=runs['control'][2]['rollout'], checkpoints=checkpoints,
+                past=queue['past'], training={k: v[0] for k, v in runs.items()},
+                capped_nonwins={k: sum(len(d.capped) for d in games) for k, (_, games) in panels.items()},
+                rows=rows)
+
+
+def report(attempt, controller):
+    jobs, pins = plan(attempt.parent)
+    hashes = receipts(controller, attempt)
+    repeats = [trial(attempt, j, pins, hashes[j['name']]) for j in jobs]
+    a, b = repeats
+    require(a['checkpoints']['direct'] == b['checkpoints']['direct'] and a['opening'] != b['opening']
+            and a['workload'] != b['workload'] and a['registrations'] == b['registrations']
+            and all(a['controls'][k] != b['controls'][k] for k in FINAL),
+            'Expected independent seeds and one shared initialization and registration schedule')
+    summary = []
+    for x, y in zip(a['rows'], b['rows'], strict=True):
+        values = x['pp'], y['pp']
+        summary.append(dict(seat=x['seat'], opponent=x['opponent'], mean_pp=fmean(values),
+                            range_pp=[min(values), max(values)]))
+    return dict(repeats=repeats, summary=summary)
+
+
+def display(result):
+    print('Attention minus control in percentage points. Intervals pair deals within each training seed.')
+    for run in result['repeats']:
+        print(run['name'], 'training seed', run['seed'], run['device'], 'capped nonwins', run['capped_nonwins'])
+        for arm, row in run['training'].items():
+            print(f"  {arm:10} {row['games']} games  {row['games_per_hour']:,.0f} training games/h"
+                  f"  {row['segments']} segments  {row['replayed']} recovered")
+        print('  Seat    Opponent   Games  Full Direct Control Attention   Change [95%]')
+        for r in run['rows']:
+            ci = r['paired95_pp']
+            interval = f'[{ci[0]:+.2f}, {ci[1]:+.2f}]' if ci else 'inconclusive'
+            print(f"  {r['seat']:7} {r['opponent']:9} {r['games']:6} {r['full']:5} {r['direct']:6}"
+                  f" {r['control']:7} {r['attention']:9}"
+                  f"   {r['pp']:+.2f} {interval}")
+    print('Equal-seed mean and range in percentage points')
+    for r in result['summary']:
+        lo, hi = r['range_pp']
+        print(f"  {r['seat']:7} {r['opponent']:9} {r['mean_pp']:+.2f} [{lo:+.2f}, {hi:+.2f}]")
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('attempt', type=Path)
+    parser.add_argument('--controller', type=Path, required=True)
+    parser.add_argument('--json', action='store_true')
+    opts = parser.parse_args()
+    try:
+        result = report(opts.attempt, opts.controller)
+    except (ValueError, OSError, KeyError, TypeError, IndexError, RecursionError) as exc:
+        parser.error(str(exc))
+    if opts.json:
+        print(json.dumps(result, allow_nan=False))
+    else:
+        display(result)

@@ -161,6 +161,22 @@ also reproduced an uninterrupted attention checkpoint after restoring
 the second AdamW group from a partial archive. These checks establish
 the experiment setup only. GPU and strength results remain open.
 
+After both terminal R2 readbacks, run the following from `game/`.
+Use the local controller log covering the named attempt.
+
+```sh
+python -B bench/neural/heads_replicates.py .neural/cloud-heads-e117/attempt-ID --controller LOG
+```
+
+The reader verifies the E117 plan, terminal digests, committed rounds,
+initial trajectories, game counts and opponent controls. It hashes
+checkpoint bytes without loading worker models. It recomputes the
+paired score differences by seat from individual games. Add `--json`
+to keep the machine-readable report. Each interval describes variation
+in deals at a fixed seed. Report the range across seeds separately.
+Timing includes committed training segments and recovery. Report
+waiting for evaluation, backups and any discarded work separately.
+
 ## Running the compression and depth controls
 
 For new models, both `train.py ppo` and audited `native.py` accept
