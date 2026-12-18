@@ -5408,3 +5408,59 @@ transfer used the change. A fast connection can make the extra
 local processing more expensive than the saved network time.
 Only byte-identical updates qualify. Separate fresh width runs
 do not share their checkpoints.
+
+### E162 · Give both registered decks a direct path into the latent state
+
+The [deck-context comparison](architecture.md) tests whether a direct
+read of the two registrations helps a Scratch policy that already sees
+every design and count in both decks. Designs gives equal weight to
+each design within a side. Copies weights each by its fraction of that
+side's registration. Both add 18,432 parameters to the 2,610,307
+parameter control and initialize the extra output to zero.
+
+On the frozen source, started each arm at 245,760 games, restored its
+optimizer, played four CPU games, saved, restored and played four more.
+Seed 181 and deal prefix `decks-check-162` produced the same rollout
+hashes across all arms in each block. Each of two passes included
+747 voluntary decisions in the first block and 682 in the second.
+Both new projections updated and both new AdamW slots survived resume.
+These games check wiring and recovery only.
+
+Queued on the retained pair after Width. Each device runs all three
+arms on the same eight training assignments within a seed, 4,096
+games per arm. Seeds 181 and 191 use independent training and development
+deals. Compare each pair on 144 openings per seed, in both seats against
+Medium, Guarded, frozen Past and Hard. No confirmation games.
+The preflight verified the twelve jobs and their matched assignments.
+Launch digest
+`76e6e2294b4091406f36ff6a1178e42b0b40c9e4d0f15fcf73b2f75f25a05f74`.
+
+### E163 · Do pass-wide ordering and catalogue padding save different work?
+
+Each 4090 replayed one Native C2 Scratch capture with 432 independently
+verified games. Both captures and dense updates matched Moves. The
+rounds contain 154,795 and 159,677 voluntary decisions. Seconds below
+include staging and two BF16 PPO passes per trial. Exclude the cold trial
+and take the median of the two warm trials in opposite orders.
+
+| Round | Dense | Padding | Pass-wide | Both | Both vs padding, time saved |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | 26.830 | 21.815 | 22.684 | 21.748 | +0.30% |
+| 1 | 27.478 | 22.632 | 23.712 | 22.744 | −0.49% |
+
+Padding alone saved 18.7% and 17.6% of dense time with identical
+trained state and metrics. The combined schedule changed model and
+optimizer state with the same maximum absolute FP32 probe differences
+as pass-wide alone, 0.02248 and 0.04011. The warm paired throughput
+ratios versus padding were 1.005 and 1.001 on one device, 0.999 and
+0.991 on the other. Keep padding and the original update order.
+
+These component timings exclude collection, auditing and saves.
+Even with free rollouts, reaching 100,000 games per hour would require
+cutting another 28.7% and 31.3% from the two padded times to fit
+15.552 seconds. Prioritize the remaining per-update work. This trial
+provides no strength evidence for changing update order.
+
+```sh
+python -B bench/neural/index_replicates.py .neural/cloud-bands-e133/attempt-0b605ceaba884d2a9a508a9516be138d --controller .neural/cloud-credit-e129/after14.log
+```
