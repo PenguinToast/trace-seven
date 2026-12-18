@@ -1,8 +1,10 @@
-"""Verify the two continuous E149 Scratch runs from terminal operator receipts.
+"""Verify one frozen pair of continuous E149 or E181 Scratch runs.
 
 From game/:
   python -B bench/neural/horizon_replicates.py .neural/cloud-horizon-e149 --preflight
   python -B bench/neural/horizon_replicates.py .neural/cloud-horizon-e149/attempt-... --controller LOG [--partial] [--json]
+Use cloud-horizon-e181 for seeds C and D. Each queue has its own launch,
+manifest, lane order and training seeds, with identical frozen inputs.
 
 Each point is paired with that seed's own evaluation of the shared parent.
 Intervals cluster by opening. The five panels reuse the same 144 deals, so
@@ -41,6 +43,13 @@ PLAN = '4cac5c452164ad98f7e7c81e02a06bd682d25a785793fc4f17064934b8ab5adf'
 REFERENCE = '1cafec5f943f433d6c4a35e613bca7f97868f9083e94f3ef54825b90a2fc1b67'
 SOURCE = '64b7b129465c2a86b1f4e50cc25d7d67d733295bf204aab656879e9239422197'
 SEEDS = {'horizon-a': 163, 'horizon-b': 167}
+QUEUES = {
+    QUEUE: (LAUNCH, PLAN, SEEDS),
+    'cloud-horizon-e181': ('a4f2f67edb09142df74c9bd7de9f0740e7c57f7922c8fbb16f5ce81f84d21b73',
+                           '06683127f03e38809b0747035b20081a90534b61096338de10e4420240779f3e',
+                           {'horizon-c': 227, 'horizon-d': 229}),
+}
+TRAINING_SEEDS = {seed: number for _, _, seeds in QUEUES.values() for seed, number in seeds.items()}
 END = 262144
 PANELS = tuple(range(START, END + 1, 4096))
 PARENT = PurePosixPath('.neural/long-f')
@@ -58,7 +67,7 @@ def recipe(pins, seed):
                  config=dict(width=192, depth=3, mechanics=True), lane='scratch', anchor=anchor,
                  games=1024, workers=16, parallel=1024, evaluation=144, eval_every=4096,
                  groups=1, batch=1024, temperature=.6, runtime=dict(sha256=pins['bun'], version='1.4.4'),
-                 training=seed, training_seed=SEEDS[seed], binary=True, bf16=True, bucket=True,
+                 training=seed, training_seed=TRAINING_SEEDS[seed], binary=True, bf16=True, bucket=True,
                  cuda_graphs=True, headless=True, persistent=True, progress=0., fade=8192,
                  ordinary_beliefs=True, deterministic=True, resident=True, registration_prefix=True)
     verify_inputs(fixed, pins)
@@ -68,19 +77,30 @@ def recipe(pins, seed):
     return dict(fixed=fixed, steps=steps)
 
 
-def preflight(root):
-    pins = plan(root, pin=PLAN)
-    lanes = {}
-    for job in read(root / 'jobs.json')['jobs']:
+def frozen(root):
+    require(root.name in QUEUES, 'Unknown Horizon queue')
+    launch, pin, seeds = QUEUES[root.name]
+    pins = plan(root, pin=pin)
+    jobs = read(root / 'jobs.json')['jobs']
+    names = [s + '-scratch-base' for s in seeds]
+    require([job['name'] for job in jobs] == names and read(root / 'lanes.json') == [[s] for s in names],
+            'Unexpected Horizon jobs or lane order')
+    for job, (seed, number) in zip(jobs, seeds.items(), strict=True):
         args = arguments(job['args'][1:])
-        p = recipe(pins, args.deals)
         require(args.lane == 'scratch' and args.at == START and args.total == END and args.block == BLOCK
-                and args.games == 1024 and args.training_seed == SEEDS[args.deals]
+                and args.games == 1024 and args.deals == seed and args.training_seed == number
                 and args.eval_every == 4096 and args.eval_games == 144, 'Unexpected Horizon job')
-        lanes[args.deals] = [h for step in p['steps'] for h in assignments(p['fixed'], step)]
-    require(lanes.keys() == SEEDS.keys() and len({h for lane in lanes.values() for h in lane}) == 32,
-            'Missing or repeated assignments')
-    return dict(launch=LAUNCH, assignments=lanes, panels=PANELS, rival=pins[RIVAL],
+    return launch, seeds, pins
+
+
+def preflight(root):
+    launch, seeds, pins = frozen(root)
+    lanes = {}
+    for seed in seeds:
+        p = recipe(pins, seed)
+        lanes[seed] = [h for step in p['steps'] for h in assignments(p['fixed'], step)]
+    require(len({h for lane in lanes.values() for h in lane}) == 32, 'Missing or repeated assignments')
+    return dict(launch=launch, assignments=lanes, panels=PANELS, rival=pins[RIVAL],
                 parent=pins[str(PARENT / f'scratch-{START}.pt')])
 
 
@@ -204,20 +224,20 @@ def trial(attempt, seed, sha, pins):
     timing['inclusive_s'] = curve[-1]['inclusive_s']
     timing['inclusive_games_per_hour'] = (timing['games'] * 3600 / timing['inclusive_s']
                                           if timing['inclusive_s'] is not None else None)
-    return dict(seed=seed, training_seed=SEEDS[seed], training=timing, curve=curve)
+    return dict(seed=seed, training_seed=fixed['training_seed'], training=timing, curve=curve)
 
 
 def report(attempt, controller, *, partial=False):
-    pins = plan(attempt.parent, pin=PLAN)
-    slots = {s + '-scratch-base': i for i, s in enumerate(SEEDS)}
-    hashes = terminal_receipts(controller, attempt, QUEUE, LAUNCH, slots, training_marks=(8,))
+    launch, seeds, pins = frozen(attempt.parent)
+    slots = {s + '-scratch-base': i for i, s in enumerate(seeds)}
+    hashes = terminal_receipts(controller, attempt, attempt.parent.name, launch, slots, training_marks=(8,))
     require(hashes and (partial or hashes.keys() == slots.keys()), 'Missing terminal Horizon receipts')
     trials = [trial(attempt, seed, hashes[seed + '-scratch-base'], pins)
-              for seed in SEEDS if seed + '-scratch-base' in hashes]
+              for seed in seeds if seed + '-scratch-base' in hashes]
     if len(trials) == 2:
         require(trials[0]['training']['rollout_hashes'][0] != trials[1]['training']['rollout_hashes'][0],
                 'Repeated initial rollout between seeds')
-    return dict(attempt=attempt.name, launch=LAUNCH, parent=pins[str(PARENT / f'scratch-{START}.pt')],
+    return dict(attempt=attempt.name, launch=launch, parent=pins[str(PARENT / f'scratch-{START}.pt')],
                 rival=pins[RIVAL], archives=hashes, complete=len(trials) == 2, trials=trials)
 
 

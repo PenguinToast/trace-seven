@@ -7,6 +7,7 @@ import sys
 import tarfile
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import horizon_replicates as h
@@ -37,8 +38,11 @@ def worker_snapshot(path, files, log, mtime):
 
 class HorizonTest(unittest.TestCase):
     def setUp(self):
-        self.attempt = Path(self.enterContext(TemporaryDirectory()))
-        self.seed = 'horizon-a'
+        self.temp = Path(self.enterContext(TemporaryDirectory()))
+        self.use_seed(self.temp, 'horizon-a')
+
+    def use_seed(self, attempt, seed):
+        self.attempt, self.seed = attempt, seed
         self.name = self.seed + '-scratch-base'
         self.prefix = '.neural/' + self.name
         self.where = '/worker/' + self.prefix
@@ -48,6 +52,42 @@ class HorizonTest(unittest.TestCase):
         self.fixed = self.exp['fixed']
         self.fixed['runtime']['executable'] = '/worker/bun'
         self.data = {self.prefix + '/experiment.json': self.exp}
+
+    def queue(self, name, pair):
+        root = self.temp / name
+        root.mkdir()
+        jobs = []
+        for seed, number in pair:
+            job = seed + '-scratch-base'
+            args = (f'scale.py .neural/{job} --imitation initial --rival past --lane scratch '
+                    f'--deals {seed} --training-seed {number} --games 1024 --eval-every 4096 '
+                    '--at 245760 --total 262144').split()
+            jobs.append(dict(name=job, args=args))
+        (root / 'jobs.json').write_text(json.dumps(dict(jobs=jobs)))
+        (root / 'lanes.json').write_text(json.dumps([[j['name']] for j in jobs]))
+        return root
+
+    def test_plan_selection_and_lane_binding(self):
+        root = self.queue('cloud-horizon-e181', [('horizon-c', 227), ('horizon-d', 229)])
+        with patch.object(h, 'plan', return_value=PINS) as check:
+            report = h.preflight(root)
+            self.assertEqual(tuple(report['assignments']), ('horizon-c', 'horizon-d'))
+            self.assertEqual(report['launch'], 'a4f2f67edb09142df74c9bd7de9f0740e7c57f7922c8fbb16f5ce81f84d21b73')
+            check.assert_called_once_with(root, pin='06683127f03e38809b0747035b20081a90534b61096338de10e4420240779f3e')
+            jobs = root / 'jobs.json'
+            original = jobs.read_text()
+            for wrong in [original.replace('"227"', '"229"'), original.replace('"horizon-c"', '"horizon-a"')]:
+                jobs.write_text(wrong)
+                with self.assertRaisesRegex(ValueError, 'Horizon job'):
+                    h.preflight(root)
+            jobs.write_text(original)
+            lanes = root / 'lanes.json'
+            lanes.write_text(json.dumps(h.read(lanes)[::-1]))
+            for verify in (lambda: h.preflight(root), lambda: h.report(root / 'attempt', root / 'log', partial=True)):
+                with self.assertRaisesRegex(ValueError, 'lane order'):
+                    verify()
+            with self.assertRaisesRegex(ValueError, 'Unknown Horizon'):
+                h.preflight(self.temp)
 
     def test_receipts_require_all_eight_marks_and_exact_digest(self):
         controller = self.attempt / 'controller.log'
@@ -80,7 +120,7 @@ class HorizonTest(unittest.TestCase):
             rows = list(fixtures(144, (opponent,), cached=True))
             for r in rows:
                 c, b = divmod(r['index'], 12)
-                r.update(seed=17, reference=h.REFERENCE, checkpoint=checkpoint, deals='horizon-a-development',
+                r.update(seed=17, reference=h.REFERENCE, checkpoint=checkpoint, deals=self.seed+'-development',
                          workers=16, parallel=1024, headless=True, binary=True, selective=True,
                          deterministic=True, runtime='bun', temperature=.6)
                 if opponent == 'past':
@@ -100,9 +140,9 @@ class HorizonTest(unittest.TestCase):
         return dict(log=f'{self.where}/{stem}.log', command=(
             f'python -B -u /worker/.neural/horizon-source/bench/neural/panel.py {self.where}/{stem} '
             f'--checkpoint {source}/scratch-{n}.pt --past /worker/{h.RIVAL} --games 144 '
-            '--deals horizon-a-development --workers 16 --parallel 1024 --sample --selective --profile '
+            f'--deals {self.seed}-development --workers 16 --parallel 1024 --sample --selective --profile '
             '--runtime bun --groups 1 --binary --headless --deterministic --temperature 0.6 '
-            '--control-cache .neural/horizon-a-controls').split())
+            f'--control-cache .neural/{self.seed}-controls').split())
 
     def add_block(self, step, prior, digests):
         start, n, past = step['start'], step['end'], step['past']
@@ -131,8 +171,8 @@ class HorizonTest(unittest.TestCase):
         frozen = '.neural/long-f' if past <= h.START else self.where
         return dict(log=f'{self.where}/{stem}.log', command=(
             f'python -B -u /worker/.neural/horizon-source/bench/neural/train.py ppo --output {self.where}/{stem}.pt '
-            f'--games 1024 --iterations 2 --pool varied --curriculum 0.1 --deals horizon-a --start {start} '
-            '--seed 163 --matched --profile --beliefs --selective --width 192 --depth 3 --workers 16 '
+            f'--games 1024 --iterations 2 --pool varied --curriculum 0.1 --deals {self.seed} --start {start} '
+            f"--seed {self.fixed['training_seed']} --matched --profile --beliefs --selective --width 192 --depth 3 --workers 16 "
             f"--parallel 1024 --batch 1024 --lr {step['lr']} --entropy 0.003 --gae 0.8 --value-lambda 0.95 "
             '--kl-penalty 0.2 --runtime bun --groups 1 --binary --headless --deterministic --bf16 --cuda-graphs '
             '--resident --registration-prefix --bucket --persistent --ordinary-beliefs --progress 0.0 '
@@ -156,7 +196,7 @@ class HorizonTest(unittest.TestCase):
         misplaced = write_tar(self.path, {'unexpected.log': log, self.log: log})
         self.assertIsNone(finish(receipt=misplaced))
 
-    def test_real_panel_pairing_excludes_each_interleaved_panel_and_detects_wrong_opponent(self):
+    def complete_trial(self):
         hashes = {n: PINS[f'.neural/long-f/scratch-{n}.pt'] for n in (243712, 245760)}
         launches = [dict(self.add_panel(h.START, hashes[h.START], 36), time=100)]
         for i, step in enumerate(self.exp['steps']):
@@ -167,6 +207,35 @@ class HorizonTest(unittest.TestCase):
                 launches.append(dict(self.add_panel(n, hashes[n], 36+9*(i+1)), time=t+50))
         self.data[self.log] = lines([*launches, self.data[f'{self.prefix}/scratch-{h.END}-dev.json']])
         sha = worker_snapshot(self.path, self.data, self.log, 1500.25)
+        return sha, launches, hashes
+
+    def test_partial_second_lane_only_and_wrong_launch_rejected_in_both_queues(self):
+        for name, pair in [(h.QUEUE, [('horizon-a', 163), ('horizon-b', 167)]),
+                           ('cloud-horizon-e181', [('horizon-c', 227), ('horizon-d', 229)])]:
+            with self.subTest(queue=name), patch.object(h, 'plan', return_value=PINS) as check:
+                root = self.queue(name, pair)
+                launch, pin, _ = h.QUEUES[name]
+                self.use_seed(root / 'attempt-abc', pair[1][0])
+                self.attempt.mkdir()
+                sha, _, _ = self.complete_trial()
+                controller = root / 'operator.log'
+                lines = (f'dual plan {name} {launch}\nattempt {self.attempt}\n'
+                         f'device 1 {self.name} 0\n{self.name} completed 5 8 {sha} 200\n')
+                controller.write_text(lines)
+                result = h.report(self.attempt, controller, partial=True)
+                check.assert_called_once_with(root, pin=pin)
+                self.assertFalse(result['complete'])
+                self.assertEqual(result['launch'], launch)
+                self.assertEqual([(t['seed'], t['training_seed']) for t in result['trials']], pair[1:])
+                with self.assertRaisesRegex(ValueError, 'Missing terminal'):
+                    h.report(self.attempt, controller)
+                for wrong in [lines.replace(launch, 'f'*64), lines.replace('device 1', 'device 0')]:
+                    controller.write_text(wrong)
+                    with self.assertRaises(ValueError):
+                        h.report(self.attempt, controller, partial=True)
+
+    def test_real_panel_pairing_excludes_each_interleaved_panel_and_detects_wrong_opponent(self):
+        sha, launches, hashes = self.complete_trial()
         trial = h.trial(self.attempt, self.seed, sha, PINS)
         self.assertEqual(trial['training']['wall_s'], 400)
         self.assertEqual([p['training_s'] for p in trial['curve']], [0, 100, 200, 300, 400])

@@ -6171,3 +6171,57 @@ opposite direction from round 2. Across both samples the Runner
 disagreement count fell from 658 to 511 of 18,416 choices.
 The same frozen parent and related training schedules make these
 diagnostics correlated. Keep the active training profile fixed.
+
+### E181 · Protect the Horizon comparisons from stalled controls
+
+One of 720 scripted controls in the first Horizon grid did not
+finish. The original Horizon A worker refused to score the parent
+and did no training. Preserve the failed attempt. Leave every
+opening and update in Horizon B intact. Read B separately with
+`horizon_replicates.py ATTEMPT --controller LOG --partial` only
+after the terminal archive verifies. Never substitute a backup
+in progress for a completed trajectory.
+
+In `horizon-a-development`, opening 31, Hard Corp versus Guarded
+Runner, the Runner repeatedly ran Archives into Sleipnir. Hard
+replenished R&D. The score stayed at 0–5 from step 3,000 (turn 100)
+through step 12,000 (turn 369). Raising the step cap did not resolve
+it. Retain 3,000 steps for this selective-timing comparison. Do not
+drop the opening, guess a winner, alter either scripted pilot or
+admit incomplete controls to the cache.
+
+Use two additional independent prefixes with the original E149
+inputs. Run C and D concurrently with their own matched panels.
+Read each against its own starting panel. Use training seed 227
+for `horizon-c` and 229 for `horizon-d`. Evaluate every 4,096
+starts and keep the +16,384 endpoint. The input archive SHA-256
+remains `e06ff7bc15836e696fb6c88f7a842c5afe171940a8bdccab3c3199607d7b354c`.
+The new launch digest is
+`a4f2f67edb09142df74c9bd7de9f0740e7c57f7922c8fbb16f5ce81f84d21b73`.
+Only the prefixes, training seeds, job and output names changed.
+Both training schedules and all 1,440 purely scripted controls
+passed preflight. No strength outcomes were inspected to choose
+these fields. Requiring terminating controls conditions these
+development samples. Keep independent confirmation sealed.
+
+```sh
+python -B bench/neural/horizon_replicates.py .neural/cloud-horizon-e181 --preflight
+bun bench/neural/preflight_controls.ts --deals horizon-c-development --games 144
+bun bench/neural/preflight_controls.ts --deals horizon-d-development --games 144
+```
+
+For a frozen package, use the matching simulator revision and panel
+prefix. Reproduce the A failure with `--deals horizon-a-development`.
+The scripted check covers both seats against Medium and Guarded,
+plus one shared Hard mirror. It does not run the neural challenger
+or frozen Past. The experiment still runs and verifies its full
+control set at panel time. No preflight game enters the cache.
+
+We also ran the preflight with each queued simulator's pinned
+`sim.ts` via `preflight(args, { play, setup })` and Bun 1.4.4. All
+5,760 scripted games completed. Use the prefixes `width-a`,
+`width-b`, `decks-a`, `decks-b`, `recent-a` and `recent-b`
+with the `-development` suffix and selective timing. For the full
+manual timing check use `--manual`, 6,000 steps, and the literal
+prefixes `rate-b-dev` and `rate-c-dev`. These results exclude Past.
+The two offline PPO experiments have no development panel.
