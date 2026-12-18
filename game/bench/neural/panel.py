@@ -35,10 +35,25 @@ def pilot_profiles(args):
     return {'net': profile}
 
 
-def run(args):
+def _opponent(cmd, log_path, workers):
     from train import arguments, main
+    with log_path.open('x', encoding='utf8') as log, redirect_stdout(log):
+        main(arguments(cmd), eval_pool=workers)
+
+
+def _past_worker(cmd, log_path):
+    """A fresh persistent simulator pool, created only in the spawned process."""
+    from workers import WorkerPool
+    with WorkerPool() as workers:
+        _opponent(cmd, log_path, workers)
+
+
+def run(args):
     from workers import WorkerPool
     confirm = args.confirm
+    overlap = getattr(args, 'overlap_past', False)
+    if overlap and (confirm or not args.deterministic or args.search or args.refine_worlds or args.ensemble):
+        raise ValueError('--overlap-past requires deterministic development play without search or ensembles')
     games = args.games or (ROTATION if confirm else 144)
     audit = getattr(args, 'run_audit', False)
     if audit and (confirm or args.search or args.refine_worlds):
@@ -108,20 +123,36 @@ def run(args):
     if links:
         common.append('--current-links')
     (folder / 'plan.json').write_text(json.dumps(plan, indent=2), encoding='utf8')
-    files = []
-    # Run independent styles before revealing the Hard comparison. Do not
-    # reorder, screen or discard deals based on intermediate match outcomes.
+    order = ('guarded', 'past', 'medium', 'hard')
+    files = [folder / (opponent + '.jsonl') for opponent in order]
+    commands = {}
+    for opponent, path in zip(order, files):
+        cmd = ['eval', *common, '--opponent', opponent, '--results', str(path)]
+        if opponent == 'past':
+            cmd += ['--past', str(args.past)]
+        commands[opponent] = cmd, path.with_suffix('.log')
+
+    # Never mix batches or split a population. The separate interpreter
+    # isolates the RNG, CUDA context, simulator processes and log redirection.
+    # Keep the original report order and finish all transfer games before Hard.
     with WorkerPool() as workers:
-        for opponent in ('guarded', 'past', 'medium', 'hard'):
-            path = folder / (opponent + '.jsonl')
-            cmd = ['eval', *common, '--opponent', opponent, '--results', str(path)]
-            if opponent == 'past':
-                cmd += ['--past', str(args.past)]
-            # Re-seed each opponent. Each invocation still verifies its inputs.
-            with (folder / (opponent + '.log')).open('x', encoding='utf8') as log, redirect_stdout(log):
-                main(arguments(cmd), eval_pool=workers)
-            files.append(path)
+        def play(opponent):
+            _opponent(*commands[opponent], workers)
             print(f'Finished {opponent}', flush=True)
+
+        if overlap:
+            from concurrent.futures import ProcessPoolExecutor
+            from multiprocessing import get_context
+            with ProcessPoolExecutor(max_workers=1, mp_context=get_context('spawn')) as executor:
+                past = executor.submit(_past_worker, *commands['past'])
+                play('guarded')
+                play('medium')
+                past.result()
+            print('Finished past', flush=True)
+        else:
+            for opponent in order[:-1]:
+                play(opponent)
+        play('hard')
     report = evaluate(read_rows(files), games=games, final=confirm, details=True)
     if (report['settings']['checkpoint'] != identity['checkpoint'] or report['settings']['past'] != frozen
             or report['settings'].get('pass_facts', False) != facts
@@ -153,6 +184,9 @@ def arguments(argv=None):
     parser.add_argument('--groups', type=positive, default=1)
     parser.add_argument('--temperature', type=float, default=1.)
     parser.add_argument('--control-cache', type=Path)
+    parser.add_argument('--overlap-past', action='store_true',
+                        help='run Past concurrently with Guarded and Medium in deterministic development '
+                             'panels, using a second process and the same worker count per opponent')
     parser.add_argument('--search', type=positive)
     parser.add_argument('--refine-worlds', type=positive)
     parser.add_argument('--refine-limit', type=positive, default=6)

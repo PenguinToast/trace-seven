@@ -7969,3 +7969,34 @@ The 2,624,899-parameter model also completed a manual timing panel
 in both seats against all four opponents. No strength conclusion
 from four openings. Test CUDA graphs, PPO throughput and matched
 multi-seed transfer before selecting an architecture.
+
+### E224 · Overlap independent development opponents
+
+The first two E173c panels take roughly nine minutes per GPU before
+the first update. For seconds 30 through 530 of the two-worker load
+trace, mean device activity was 6.1% and 6.0%, using 11.2 CPU cores
+across both workers. There is room to test concurrent evaluation
+without relaxing the TypeScript rules, controls or batching.
+
+Add `--overlap-past` to a deterministic `panel.py` development run.
+A spawned process runs the frozen neural rival in parallel with
+Guarded then Medium. Both must finish before Hard starts. Each
+opponent retains the original seed, slots, worker count, inference
+precision and cache identity. Each process owns its simulator pool. Both CUDA
+contexts point to the same assigned GPU. Record the launch flag with timing data.
+The evaluation plan still describes the same games. Keep the serial
+default, especially for confirmation, ensembles, planning or when
+the extra simulator workers or GPU allocations would cause contention.
+
+CPU smoke checks used one opening on the E173 compact 6 Pass and full
+v2 fixtures. All four sets of results and reports were byte-identical.
+The compact independent cold runs generated identical cache files.
+Warm runs reused all seven controls. A second check used the E223
+compact 9 Pass model, three workers, 32 slots and four E208 openings.
+It matched the entire plan, report and all four JSONL files across
+serial and concurrent runs. Each warm run reused all 28 controls and
+replayed all 32 candidate games. Warm plan-to-report wall time was
+23.88 s serial and 20.79 s concurrent in one pair with other CPU
+work in flight. Do not extrapolate from these timings. Measure both
+directions on the same warm cache under simultaneous GPU load,
+verifying parity and peak memory, before changing any scheduled run.
