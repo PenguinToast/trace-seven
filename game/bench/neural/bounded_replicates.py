@@ -53,6 +53,11 @@ PAIRED = heads.Study(
     'df272db162f8b85cbc69fe7e0056f6597257d2fe8165e6f4789680b5af8ef680',
     'fd9c134122029cd7a76d3648d26447f8b96aad207a05c6d7181dd298137d6a22',
     FOCUS.reference)
+PAIRED_FIXED = heads.Study(
+    'cloud-paired-e284', 'paired', PAIRED.seeds, PAIRED.rounds, '.neural/progress-e283', PAIRED.arms,
+    '8a4c1d08bacf8f20400265b245690f68496e7e2c4f708ec39e43c616507c06b2',
+    'e7817b4142402f1a3847af7121dfea56e2f9275ad7034953aa6f39aec7991069',
+    PAIRED.reference)
 PAIRED_WORKLOADS = {'paired-a': 'e56042e5c4de3846840bd393eaef203301609332421f0e896c0b30676937d710',
                     'paired-b': 'ae3ec959d5731f7e2fc3563ee2d5348b678096d0951c25222d8434ef415a2bef'}
 PROFILE = profile('current')
@@ -263,6 +268,20 @@ def paired_summary(tallies):
                    for k in ('rows', 'decisions', 'prior', 'changed', 'flips')} for seat in SIDES}
 
 
+def focus_recovery(files, key):
+    """E282 used the TS simulator for one full primary rollout after a Rust abort."""
+    from queue_focus_recovery import FAILED, SCHEDULE
+    evidence = dict(arm='focused', iteration=11, games=432, simulator='policy.ts', audit='audit.ts',
+                    schedule=SCHEDULE, failed=FAILED,
+                    recovery='c315d476922cd4beaaf06bc621960040aa8a483aa8e0cf94aa84ead9bc27b2c8')
+    schedule = files[key+'.json']
+    require(digest(schedule) == SCHEDULE and json.loads(files['recovery.json']) == evidence,
+            'Missing or changed Focus A TS recovery')
+    require(json.loads(files['recovery-order.json']) == dict(json.loads(schedule), ordinals=list(range(432))),
+            'Changed Focus A registration or recovery order')
+    return evidence
+
+
 def training(files, hashes, queue, arm, perf, rounds, seed, *, protocol=None):
     protocol = protocol or BOUNDED
     identity, settings = worker(queue, hashes, arm, seed, protocol=protocol)
@@ -312,6 +331,8 @@ def training(files, hashes, queue, arm, perf, rounds, seed, *, protocol=None):
                     for k in ('native_s', 'audit_s', 'recovery_s')), arm + ' inconsistent metrics')
     if arm == 'bounded':
         stats['actor'] = [r['robust_actor'] for r in updates]
+    if protocol == FOCUS and arm == 'focused' and queue['args'][0] == '.neural/focus-a':
+        stats['typescript_primary'] = focus_recovery(files, 'focused/0011')
     if arm == 'focused':
         stats['critic'] = [r['decision_critic'] for r in updates]
         stats['by_seat'] = {seat: critic_summary([d[seat] for d in stats['critic']]) for seat in SIDES}
@@ -393,7 +414,7 @@ def trial(attempt, job, pins, sha, *, protocol=None):
 
 
 def report(attempt, controller):
-    protocol = next((s for s in (BOUNDED, FOCUS, PAIRED) if attempt.parent.name == s.root), None)
+    protocol = next((s for s in (BOUNDED, FOCUS, PAIRED, PAIRED_FIXED) if attempt.parent.name == s.root), None)
     require(protocol is not None, 'Expected a registered actor or critic study')
     jobs, pins = heads.plan(attempt.parent, study=protocol)
     hashes = heads.receipts(controller, attempt, study=protocol)
@@ -415,6 +436,9 @@ def display(result):
     for run in result['repeats']:
         print(run['name'], run['seed'], run['device'], 'capped nonwins', run['capped_nonwins'])
         for arm, stats in run['training'].items():
+            if 'typescript_primary' in stats:
+                print('  Mixed timing includes 432 TS-produced games in update 0011. '
+                      'The recovery count below covers individual retries only.')
             print(f"  {arm:7} {stats['games']} games, {stats['games_per_hour']:,.0f}/h,"
                   f" {stats['replayed']} recovered, {stats['disputed']} disputed")
         for seat in SIDES:

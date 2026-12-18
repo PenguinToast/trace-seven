@@ -9775,3 +9775,90 @@ followed their freezes by 107.15 and 113.36 s, respectively. From
 the first freeze to the last receipt was 116.41 s. Training was
 already in the second arm on both GPUs. The measured interval includes
 operator readback and integrity checks.
+
+### E282 · Recover a historical simulator failure without changing the learner
+
+Focus A finished 16 control and 11 focused updates before E205
+reported an empty policy menu in focused/0011. The frame reader then
+reported EOF. The network and lease were healthy. The failed schedule
+and original action prefixes are preserved separately under
+`.neural/parity-e282`. In deal 135, after 288 sampled moves and 681
+rules steps, the earlier untag flow still existed with no active
+question. It intercepted the Runner's Shelter decision during the
+nested install. E226 already checks prompt ownership. E270 accepted
+all 106,471 saved choices over the 432 incomplete or completed games.
+Both legal responses at that prompt matched the TS menus, projected
+tensors and transitions through termination after 805 and 711 steps.
+Those continuations test rules and give no evidence about strength.
+
+Kept the same machine, GPU, original source and optimizer. Verified
+each existing ready marker and every file hash it named before retry.
+Preserved the original logs, failed prefix and previously generated
+panels outside the packed results. Rerun the candidate panels with
+the original cached controls. The controller can reattach to the
+same claim, ordered plan list and asynchronous outbox once its old
+process exits. An explicit retry must preserve the assignment and
+the original claim and check the failed exit was definitive.
+
+`queue_focus_recovery.py` is limited to this exact failure. It runs
+the normal TS retry path with all 432 original ordinals for the
+interrupted round, then submits the results to the separate streaming
+TS auditor before allowing PPO. No provisional fragment receives
+credit. The generation and verification processes for this round
+share the TS rules implementation. The offline readers check the
+recovery script digest, original failed prefix, schedule and ordinal
+manifest. The original timer named native_s measures TS collection
+in that one round. Report it separately and exclude that round from
+any estimate of Rust throughput. Partial and terminal receipt times
+also omit downtime and re-executed panels. A local two-game check
+using the first two registrations verified 991 policy rows over
+1,933 steps with the independent audit process.
+
+Focus B completed normally. Its 935.30 MB snapshot took 155.53 s
+through the verified terminal receipt. Focus B and the last pre-failure
+A receipt accounted for 22,464 accepted games, 17,805,619 steps and
+9,294,687 policy rows with 13 recovered games. E270 matched them all.
+On the B development openings, wins are out of 144 for each opponent.
+
+| Seat | Rival | Full | Converted | Control | Focused | Change in points and paired 95% interval |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| Corp | Medium | 84 | 84 | 83 | 89 | +4.17 [−4.44, +12.78] |
+| Corp | Guarded | 101 | 100 | 109 | 108 | −0.69 [−6.65, +5.26] |
+| Corp | Past | 77 | 82 | 90 | 92 | +1.39 [−7.87, +10.65] |
+| Corp | Hard | 58 | 46 | 47 | 52 | +3.47 [−4.82, +11.76] |
+| Runner | Medium | 59 | 68 | 60 | 63 | +2.08 [−6.87, +11.03] |
+| Runner | Guarded | 78 | 69 | 83 | 79 | −2.78 [−11.19, +5.63] |
+| Runner | Past | 97 | 88 | 95 | 81 | −9.72 [−19.44, −0.003] |
+| Runner | Hard | 35 | 38 | 44 | 39 | −3.47 [−11.53, +4.59] |
+
+Against the three transfer opponents the B change was +1.62 points
+[−3.42, +6.66] for Corp and −3.47 [−8.65, +1.71] for Runner. Past
+accounts for 14 of the 15 net lost Runner wins. Individual intervals
+are unadjusted for multiple comparisons. Keep the ordinary objective.
+
+### E283 · Verify the corrected simulator on Linux
+
+Built E270 with Rust 1.97.0, default features, release mode,
+x86_64-unknown-linux-musl and rust-lld. The 4,661,520-byte static
+binary has SHA-256
+`17e05338512b2fdfaa153dab556f92b89502e161d12f7ec6bae88d0950a396bd`.
+The build command, source checksums and Linux results are under
+`.neural/linux-e283`. In two WSL runs it matched 1,296 accepted
+games from the first two E202 rounds and E141 round zero. The
+1,018,799 steps comprise 512,824 policy inputs and 505,975 forced
+passes. The original wire hashes matched. The E282 continuations
+and eight World Tree prefixes also matched their TS comparisons.
+The checks use recorded moves and provide no live training rate.
+
+### E284 · Use the corrected build for both upcoming actor arms
+
+Run `python -B bench/neural/paired_plan.py --updated --check` to
+verify the replacement. The original E280 package remains available
+with `--check` alone. Only the executable differs among the 617
+inputs. Only the path passed to `--exe` changes in each command.
+All 500 non-Python source and data files in the source subtree
+matched the current checkout allowing for line endings. Both arms
+retain E280's original seeds, deals, losses, audits and evaluations.
+The original unclaimed local waiter was replaced after verifying
+its predecessor had yet to start. E284 occupies its slot after E276.
+There is no second run of the same training comparison.
