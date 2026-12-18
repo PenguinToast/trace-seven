@@ -13,7 +13,7 @@ class JobFailed(RuntimeError):
 
 
 def available(receipt, lease):
-    return (lease['market'] == 'on-demand' and lease['deadline'] > time.time()
+    return (lease['market'] == 'on-demand' and v.project_deadline(receipt, lease) > time.time()
             and v.watching(receipt)
             and not any(receipt.with_suffix(s).exists() for s in ('.closed', '.closing')))
 
@@ -41,15 +41,27 @@ def ticket(lease, scope, fingerprint, workers):
     return dict(lease=lease, scope=scope, host=fingerprint, workers=workers)
 
 
-def claim(vast, root, receipt, scope, folder):
+def claim(vast, root, receipt, scope, folder, *, follow=False):
     receipt = receipt.resolve(strict=True)
-    if (receipt.name != 'lease.json' or receipt.parent.parent != root
+    project = receipt.with_suffix('.project').is_file()
+    if (receipt.name != 'lease.json' or receipt.parent.parent.parent != root.parent
+            or (receipt.parent.parent != root and not project)
             or not re.fullmatch('attempt-[0-9a-f]{32}', receipt.parent.name)):
         raise ValueError('Expected the original receipt for this experiment')
     lease = json.loads(receipt.read_bytes())
-    marker = receipt.with_suffix('.repair')
+    interrupted = receipt.with_suffix('.interrupted').is_file()
+    if interrupted and not follow:
+        raise RuntimeError('Inspect the detached job before another launch')
+    if follow and not (project and interrupted):
+        raise RuntimeError('Following requires an interrupted project queue')
+    idle = project and receipt.with_suffix('.idle').is_file()
+    marker = receipt.with_suffix('.interrupted' if follow else '.idle' if idle else '.repair')
+    if sum((interrupted, idle, receipt.with_suffix('.repair').exists())) > 1:
+        raise RuntimeError('Conflicting handoff markers')
     data = json.loads(marker.read_bytes())
-    if (data['lease'] != lease or data['scope'] != scope or not lease.get('observed')
+    if project and not idle and data.get('experiment') != root.name:
+        raise ValueError('Repair belongs to a different experiment')
+    if (data['lease'] != lease or data['scope'] != (None if idle else scope) or not lease.get('observed')
             or type(lease.get('id')) is not int or not data['host']
             or type(data['workers']) is not int or not 1 <= data['workers'] <= 12):
         raise ValueError('Repair ticket does not match the original worker and plan')
@@ -62,20 +74,31 @@ def claim(vast, root, receipt, scope, folder):
 
 @contextmanager
 def session(vast, folder, cmd, disk, image, minutes, ceiling, market, scope, *,
-            reuse=None, cushion=.0001):
-    from cloud_train import execute
+            reuse=None, cushion=.0001, until_done=False, follow=False):
+    if until_done and market != 'on-demand':
+        raise ValueError('Ongoing work requires on-demand service')
+    if follow and reuse is None:
+        raise ValueError('Cannot follow a job on a new rental')
     if reuse is None:
         lease, receipt, offer = v.launch(vast, folder, cmd, disk, image, minutes, ceiling,
                                          market=market, cushion=cushion)
         workers = min(12, int(offer['cpu_cores_effective']) - 2)
         host = None
     else:
-        lease, receipt, host, workers = claim(vast, folder.parent, Path(reuse), scope, folder)
-        print('reusing', lease['id'], 'original deadline', lease['deadline'], flush=True)
+        lease, receipt, host, workers = claim(vast, folder.parent, Path(reuse), scope, folder, follow=follow)
+        print('reusing', lease['id'], 'protected until', v.project_deadline(receipt, lease), flush=True)
+    with manage(vast, folder, lease, receipt, scope, host, workers, until_done=until_done) as job:
+        yield job
+
+
+@contextmanager
+def manage(vast, folder, lease, receipt, scope, host, workers, *, until_done=False, attached=None):
+    """Supervise one queue on an acquired contract, including a detached job."""
+    from cloud_train import execute
     retained = False
     try:
         with ExitStack() as stack:
-            latest = None
+            latest = attached
 
             def connection(*, reconnect=False):
                 nonlocal host, latest
@@ -84,13 +107,15 @@ def session(vast, folder, cmd, disk, image, minutes, ceiling, market, scope, *,
                 if host is not None and actual != host:
                     raise RuntimeError('Worker host key changed')
                 host, latest = actual, ssh
+                if until_done and not receipt.with_suffix('.project').exists():
+                    lease.update(check(vast, receipt, lease))
+                    v.keep_worker(receipt, lease)
                 return ssh
 
-            try:
-                yield connection, workers
-            except JobFailed:
+            def park(*, failed, uncertain=False):
+                nonlocal retained
                 if latest is None or not available(receipt, lease):
-                    raise
+                    return
                 stored = check(vast, receipt, lease)
                 probe = 'nvidia-smi --query-gpu=uuid --format=csv,noheader'
                 # A failed diagnostics transfer can leave the last session
@@ -99,14 +124,45 @@ def session(vast, folder, cmd, disk, image, minutes, ceiling, market, scope, *,
                 if not transport or not transport.is_active():
                     connection(reconnect=True)
                 if not execute(latest, probe).strip():
-                    raise RuntimeError('No GPU after job failure')
+                    raise RuntimeError('No GPU at job boundary')
                 if not available(receipt, lease):
-                    raise
-                v._write(receipt.with_suffix('.repair'), ticket(stored, scope, host, workers))
+                    return
+                suffix = '.interrupted' if uncertain else '.repair' if failed else '.idle'
+                marker = receipt.with_suffix(suffix)
+                handoff = ticket(stored, scope if failed else None, host, workers)
+                if failed and receipt.with_suffix('.project').exists():
+                    handoff['experiment'] = folder.parent.name
+                v._write(marker, handoff)
                 retained = True
-                print('worker retained for repair until', lease['deadline'],
+                if uncertain:
+                    print('worker retained, check detached job before resuming', receipt, flush=True)
+                    return
+                print('worker retained for', 'repair' if failed else 'next queue',
+                      'protected until', v.project_deadline(receipt, stored),
                       'resume with --reuse-lease', receipt, flush=True)
+
+            try:
+                if attached is not None:
+                    if not host or attached.get_transport().get_remote_server_key().fingerprint != host:
+                        raise RuntimeError('Worker host key changed')
+                    lease.update(check(vast, receipt, lease))
+                    if until_done and not receipt.with_suffix('.project').exists():
+                        v.keep_worker(receipt, lease)
+                yield connection, workers
+            except JobFailed:
+                park(failed=True)
                 raise
+            except Exception:
+                # No exit status means the command may still be running.
+                # Keep the instance supervised, but do not grant a new launch.
+                if receipt.with_suffix('.project').exists():
+                    park(failed=True, uncertain=True)
+                raise
+            else:
+                if receipt.with_suffix('.project').exists():
+                    if latest is None:
+                        connection()
+                    park(failed=False)
     finally:
         if not retained:
             v.release(vast, receipt)

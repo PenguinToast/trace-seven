@@ -83,6 +83,7 @@ class Vast:
         self.http = requests.Session()
         self.http.trust_env = False
         self.http.headers['Authorization'] = 'Bearer ' + key
+        self.ssh_keys = {}
 
     def call(self, method, path, body=None, version=0):
         # GET is idempotent. In particular a throttled inventory should
@@ -247,6 +248,54 @@ def watching(receipt):
         return False
 
 
+def project_deadline(receipt, lease):
+    """The original receipt stays immutable across renewals and queue changes."""
+    if receipt is None:
+        return lease['deadline']
+    path = receipt.with_suffix('.project')
+    if not path.exists():
+        return lease['deadline']
+    grant = json.loads(path.read_bytes())
+    until = grant['until']
+    if (lease.get('market') != 'on-demand' or not lease.get('observed') or not lease.get('id')
+            or grant['lease'] != lease or not math.isfinite(until) or until < lease['deadline']):
+        raise ValueError('Project authorization does not match contract')
+    return until
+
+
+def keep_worker(receipt, lease):
+    if (lease.get('market') != 'on-demand' or not lease.get('observed') or not lease.get('id')
+            or not watching(receipt) or time.time() >= lease['deadline']
+            or json.loads(receipt.read_bytes()) != lease
+            or any(receipt.with_suffix(s).exists() for s in ('.closing', '.closed'))):
+        raise RuntimeError('Need a verified, supervised on-demand worker')
+    _write(receipt.with_suffix('.project'), dict(lease=lease, until=lease['deadline']))
+
+
+def renew(receipt, lease, now):
+    """Recheck the budget for this contract before moving its stop time.
+
+    day_reservation charges the prior 24 hours plus the whole prospective
+    period, including another traffic allowance. No renewal after expiry.
+    """
+    until = project_deadline(receipt, lease)
+    if (not receipt.with_suffix('.project').exists() or not now < until <= now + 3600
+            or any(receipt.with_suffix(s).exists() for s in ('.closing', '.closed'))):
+        return until
+    for minutes in (360, 180, 60, 15):
+        next_stop = now + minutes * 60
+        if next_stop <= until:
+            break
+        try:
+            charge = day_reservation(receipt.parent.parent.parent, now, minutes, lease['hourly_limit'])
+        except RuntimeError:
+            continue
+        _write(receipt.with_suffix('.project'), dict(lease=lease, until=next_stop, reserved_24h=charge))
+        print('renewed', lease['id'], 'through', next_stop, 'reserved', round(charge, 4), flush=True)
+        return next_stop
+    return until
+
+
 def watchdog(vast, receipt):
     with receipt.with_suffix('.watch').open('a+b') as guard:
         if not _lock_watch(guard):
@@ -255,12 +304,16 @@ def watchdog(vast, receipt):
 
 
 def _supervise(vast, receipt):
-    deadline = json.loads(receipt.read_bytes())['deadline']
     receipt.with_suffix('.ready').touch()
     next_check = 0
     while not receipt.with_suffix('.closed').exists():
         lease = json.loads(receipt.read_bytes())
         now = time.time()
+        try:
+            deadline = project_deadline(receipt, lease)
+        except Exception as exc:
+            print('cannot verify project authorization', type(exc).__name__, flush=True)
+            deadline = now
         stop = (now >= deadline or receipt.with_suffix('.closing').exists()
                 or not lease.get('id') and now >= lease.get('submitted', deadline) + SUBMISSION_GRACE)
         if not stop and lease.get('id') and now >= next_check:
@@ -268,9 +321,12 @@ def _supervise(vast, receipt):
                 item = _observe(vast, lease, receipt)
                 if item:
                     _check_terms(item, lease)
-                if receipt.with_suffix('.repair').exists() and (
+                ongoing = receipt.with_suffix('.project').exists()
+                if (ongoing or receipt.with_suffix('.repair').exists()) and (
                         not item or item.get('actual_status') != 'running'):
                     stop = True
+                elif ongoing:
+                    deadline = renew(receipt, lease, time.time())
                 next_check = now + 90
             except Exception as exc:
                 print('cannot verify rental', type(exc).__name__, flush=True)
@@ -413,9 +469,24 @@ def launch(vast, folder, cmd, disk, image, minutes, ceiling, *, cushion=.0001, m
 def connect(vast, lease, receipt=None, *, reconnect=False):
     # Fresh keypair exists only in RAM. Attach to this instance, never the account.
     import paramiko
-    key = paramiko.RSAKey.generate(3072)
+
+    def transport(sock, **kwargs):
+        # Prefer the library's authenticated encryption for long SFTP
+        # transfers. Never continue an SSH session after an integrity error.
+        client = paramiko.Transport(sock, **kwargs)
+        options = client.get_security_options()
+        options.ciphers = sorted(options.ciphers, key=lambda name: (
+            name != 'aes256-gcm@openssh.com', name != 'aes128-gcm@openssh.com'))
+        return client
+
+    # One ephemeral key per controller and contract. Reattaching a public
+    # key on every interrupted download can take multiple polling periods.
+    keys = vars(vast).get('ssh_keys', {})
+    key = keys.get(lease['id'])
+    attached = key is not None
+    if not attached:
+        key = paramiko.RSAKey.generate(3072)
     path = f"instances/{lease['id']}/ssh"
-    attached = False
     start = time.time()
     image_deadline = start + IMAGE_SECONDS
     ssh_deadline = start + SSH_SECONDS if reconnect else None
@@ -427,7 +498,7 @@ def connect(vast, lease, receipt=None, *, reconnect=False):
         # A cold image can spend many minutes on one layer without
         # updating status_msg. Only start the SSH timer once running.
         setup_deadline = ssh_deadline or min(image_deadline, offline_deadline or image_deadline)
-        until = min(lease['deadline'], setup_deadline)
+        until = min(project_deadline(receipt, lease), setup_deadline)
         if time.time() >= until:
             break
         item = vast.instance(lease)
@@ -468,10 +539,12 @@ def connect(vast, lease, receipt=None, *, reconnect=False):
                 client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
                 try:
                     client.connect(str(ip), port, username='root', pkey=key, allow_agent=False,
+                                   transport_factory=transport,
                                    look_for_keys=False, timeout=10, banner_timeout=15, auth_timeout=15)
-                    transport = client.get_transport()
-                    transport.set_keepalive(15)
-                    print('host', transport.get_remote_server_key().fingerprint, flush=True)
+                    channel = client.get_transport()
+                    channel.set_keepalive(15)
+                    keys[lease['id']] = key
+                    print('host', channel.get_remote_server_key().fingerprint, flush=True)
                     return client
                 except (OSError, paramiko.SSHException) as exc:
                     print('SSH pending', type(exc).__name__, flush=True)

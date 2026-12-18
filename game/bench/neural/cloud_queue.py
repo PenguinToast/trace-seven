@@ -122,7 +122,7 @@ def harness_for(job):
     return None
 
 
-def snapshot_job(connect_worker, ssh, prefix, directory, folder, i, job, archive, previous):
+def snapshot_job(connect_worker, ssh, prefix, directory, folder, i, job, archive, previous, *, attached=False):
     args, name = job['args'], job['name']
     base = 'reports/' + name
     scale = args[0].endswith('/scale.py')
@@ -131,44 +131,57 @@ def snapshot_job(connect_worker, ssh, prefix, directory, folder, i, job, archive
     restored = folder / (name + '.tar.gz')
     count = contents(restored, job) if previous else 0
     step = previous['step'] if previous else 0
-    print('starting', name, 'restored markers', count, time.time(), flush=True)
-    start(ssh, prefix, shlex.join(command), base)
+    print('following' if attached else 'starting', name, 'restored markers', count, time.time(), flush=True)
+    if not attached:
+        start(ssh, prefix, shlex.join(command), base)
     check_at = time.monotonic() + 120
     last_sync = time.monotonic()
+    pending = None
+
+    def progress():
+        return step, pending[1].stat().st_size if pending and pending[1].exists() else 0
 
     def save(client, files, code):
-        nonlocal check_at, count, step, last_sync
+        nonlocal check_at, count, step, last_sync, pending
         final = code == 0
         now = time.monotonic()
-        if code is None and (not (scale or harness) or now < check_at):
+        if not pending and code is None and (not (scale or harness) or now < check_at):
             return
         if code is not None:
             log = folder / (name + '.log')
             if not log.exists() and files.stat(base + '.log').st_size:
-                receive(files, base + '.log', log, 128 * 1024**2)
+                temp = Path(tmp) / (uuid4().hex + '.log')
+                receive(files, base + '.log', temp, 128 * 1024**2)
+                temp.replace(log)
         if code and not (scale or harness):
             return
         check_at = now + 45
-        if not final and not code and now - last_sync < 240:
+        if not pending and not final and not code and now - last_sync < 240:
             return
         mode = 'complete' if final else 'partial'
-        result = execute(client, prefix + f'python -B queue_pack.py {i} {mode} {count}')
-        stamp = json.loads(result.splitlines()[-1])
-        if 'sha256' not in stamp:
-            if final:
-                raise ValueError('Missing final snapshot')
-            return
-        with tempfile.TemporaryDirectory(dir=folder) as tmp:
-            path = Path(tmp) / 'snapshot.tar.gz'
-            receive(files, 'snapshot.tar.gz', path, 4 * 1024**3)
-            if digest(path) != stamp['sha256'] or contents(path, job) < stamp['count']:
-                raise ValueError('Inconsistent results archive')
-            path.replace(restored)
+        # Repacking changes the gzip header even if no game was played.
+        # Reuse the same bytes after a disconnect. If training finished in
+        # the meantime, start a distinct final snapshot including panels.
+        if not pending or pending[0] != code:
+            result = execute(client, prefix + f'python -B queue_pack.py {i} {mode} {count}')
+            stamp = json.loads(result.splitlines()[-1])
+            if 'sha256' not in stamp:
+                if final:
+                    raise ValueError('Missing final snapshot')
+                return
+            pending = (code, Path(tmp) / (uuid4().hex + '.partial'), stamp)
+        _, path, stamp = pending
+        receive(files, 'snapshot.tar.gz', path, 4 * 1024**3, resume_from=(client, directory))
+        if digest(path) != stamp['sha256'] or contents(path, job) < stamp['count']:
+            raise ValueError('Inconsistent results archive')
+        path.replace(restored)
         record = archive.publish(step + 1, restored, final)
+        pending = None
         step, count, last_sync = record['step'], stamp['count'], time.monotonic()
         print(name, 'completed' if final else 'backed up', step, count, record['sha256'], time.time(), flush=True)
 
-    return monitor(connect_worker, ssh, directory, base, save, poll=12)
+    with tempfile.TemporaryDirectory(dir=folder) as tmp:
+        return monitor(connect_worker, ssh, directory, base, save, poll=12, progress=progress)
 
 
 def plan_inputs(root):
@@ -249,8 +262,24 @@ def repair_pair(root, folder, jobs, signature, store, simulator=None):
     return dict.fromkeys(config['jobs'], key)
 
 
+def check_detached(ssh, prefix, directory, payload, pending):
+    """Prove this workspace still holds the interrupted job before following it."""
+    import stat
+    with ssh.open_sftp() as files:
+        files.get_channel().settimeout(90)
+        files.chdir(directory)
+        reports = set(files.listdir('reports'))
+        name = pending[0][1]['name'] + '.log'
+        if name not in reports or not stat.S_ISREG(files.lstat('reports/' + name).st_mode):
+            raise RuntimeError('Missing detached job report')
+        if any(r.startswith(job['name'] + '.') for _, job, _, _ in pending[1:] for r in reports):
+            raise RuntimeError('A subsequent job may already have started')
+    checks = '\n'.join(f'{digest(path)}  {path.name}' for path in payload)
+    execute(ssh, prefix + f"echo '{checks}' | sha256sum -c --quiet -")
+
+
 def run_queue(root, ssm_tools, minutes, ceiling, market, restore_only, native_root=None, reuse=None,
-              repair_simulator=None):
+              repair_simulator=None, *, until_done=False, follow_job=None):
     import cloud_train
     jobs, signature, payload = plan_inputs(root)
     folder = root / ('attempt-' + uuid4().hex)
@@ -284,6 +313,9 @@ def run_queue(root, ssm_tools, minutes, ceiling, market, restore_only, native_ro
             print('recovered', name, previous['step'], previous['complete'], flush=True)
         if not previous or not previous['complete']:
             pending.append((i, job, archive, previous))
+    if follow_job is not None and (not reuse or restore_only or native_pending or not pending
+                                   or pending[0][1]['name'] != follow_job):
+        raise ValueError('Expected the first incomplete job on an existing lease')
     if restore_only or not (pending or native_pending or reuse):
         return
     import paramiko
@@ -291,7 +323,8 @@ def run_queue(root, ssm_tools, minutes, ceiling, market, restore_only, native_ro
     cmd = [str(Path(__file__).with_name('cloud_train.py').resolve()),
            '--ssm-tools', str(ssm_tools.resolve()), str(root)]
     scope = dict(queue=signature, native=native_root.name if native_root else None)
-    with session(vast, folder, cmd, 32, IMAGE, minutes, ceiling, market, scope, reuse=reuse) as (connection, workers):
+    with session(vast, folder, cmd, 32, IMAGE, minutes, ceiling, market, scope,
+                 reuse=reuse, until_done=until_done, follow=follow_job is not None) as (connection, workers):
         if native_pending:
             ssh = cloud_train.worker(connection, native_root, seed_folder, native_pending, native_stores,
                                      workers, reuse=bool(reuse))
@@ -306,30 +339,39 @@ def run_queue(root, ssm_tools, minutes, ceiling, market, restore_only, native_ro
         prefix = (f'cd {directory} && export PATH="$PWD:/opt/conda/bin:$PATH" '
                   'CUBLAS_WORKSPACE_CONFIG=:4096:8 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 '
                   'PYTHONNOUSERSITE=1 && ')
-        workspace(ssh, directory, ['reports'], ['inputs.tar.gz'] if reuse else [])
-        needed = {a for _, j, _, _ in pending for a in j['args'] if a.startswith('.neural/')}
-        inputs = [(src, src.name) for src in payload]
-        unpack = ['inputs.tar.gz']
-        for job in jobs:
-            name = job['name']
-            if name in restored and (needed.intersection(job['outputs']) or any(
-                    name == j['name'] for _, j, _, _ in pending)):
-                src = restored[name]
-                inputs.append((src, src.name))
-                unpack.append(src.name)
-        ssh, hashes = stage(connection, ssh, directory, inputs)
-        checks = '\n'.join(hashes)
-        (folder / 'uploaded.sha256').write_text(checks + '\n')
-        unpack_cmd = ' && '.join('tar xzf ' + name for name in unpack)
-        if repairs:
-            unpack_cmd += ' && install -m 700 repaired-sim .neural/repaired-sim'
-        info = execute(ssh, prefix + f"echo '{checks}' | sha256sum -c --quiet - && {unpack_cmd} && "
-                       "bun --version && python -c 'import torch,numpy; print(torch.__version__, "
-                       "torch.cuda.get_device_name(0))' && (command -v ncu || true)")
-        print('worker', repr(info[-200:]), flush=True)
+        if follow_job is not None:
+            check_detached(ssh, prefix, directory, payload, pending)
+        else:
+            ssh = deploy(connection, ssh, prefix, directory, folder, jobs, pending, payload, restored, reuse, repairs)
         for i, job, archive, previous in pending:
             env = 'export TRACE7_REPLAY_REJECTIONS=1 && ' if job['name'] in repairs else ''
-            ssh = snapshot_job(connection, ssh, prefix + env, directory, folder, i, job, archive, previous)
+            ssh = snapshot_job(connection, ssh, prefix + env, directory, folder, i, job, archive, previous,
+                               attached=job['name'] == follow_job)
+
+
+def deploy(connection, ssh, prefix, directory, folder, jobs, pending, payload, restored, reuse, repairs):
+    workspace(ssh, directory, ['reports'], ['inputs.tar.gz'] if reuse else [])
+    needed = {a for _, j, _, _ in pending for a in j['args'] if a.startswith('.neural/')}
+    inputs = [(src, src.name) for src in payload]
+    unpack = ['inputs.tar.gz']
+    for job in jobs:
+        name = job['name']
+        if name in restored and (needed.intersection(job['outputs']) or any(
+                name == j['name'] for _, j, _, _ in pending)):
+            src = restored[name]
+            inputs.append((src, src.name))
+            unpack.append(src.name)
+    ssh, hashes = stage(connection, ssh, directory, inputs)
+    checks = '\n'.join(hashes)
+    (folder / 'uploaded.sha256').write_text(checks + '\n')
+    unpack_cmd = ' && '.join('tar xzf ' + name for name in unpack)
+    if repairs:
+        unpack_cmd += ' && install -m 700 repaired-sim .neural/repaired-sim'
+    info = execute(ssh, prefix + f"echo '{checks}' | sha256sum -c --quiet - && {unpack_cmd} && "
+                   "bun --version && python -c 'import torch,numpy; print(torch.__version__, "
+                   "torch.cuda.get_device_name(0))' && (command -v ncu || true)")
+    print('worker', repr(info[-200:]), flush=True)
+    return ssh
 
 
 if __name__ == '__main__':
@@ -339,11 +381,16 @@ if __name__ == '__main__':
     p.add_argument('action', choices=('run', 'restore'))
     p.add_argument('--native-first', type=Path)
     p.add_argument('--reuse-lease', type=Path)
+    p.add_argument('--follow-job', help='Reattach to this detached job after a controller interruption')
     p.add_argument('--repair-reuse-simulator', type=Path)
     p.add_argument('--minutes', type=int)
     p.add_argument('--max-hourly', type=float)
     p.add_argument('--market', choices=('on-demand', 'bid'), default='on-demand')
+    p.add_argument('--until-done', action='store_true',
+                   help='Keep this on-demand worker across queues while supervised and within the rolling budget')
     args = p.parse_args()
+    if args.until_done and (args.market != 'on-demand' or args.action != 'run'):
+        p.error('Use --until-done with an on-demand run')
     root = args.root.resolve(strict=True)
     if root.parent != Path(__file__).resolve().parents[2] / '.neural':
         p.error('Expected experiment directory directly below game/.neural')
@@ -359,4 +406,5 @@ if __name__ == '__main__':
     if native and (native.parent != root.parent or native == root):
         p.error('Expected a separate native experiment under game/.neural')
     run_queue(root, args.ssm_tools, args.minutes, args.max_hourly, args.market, args.action == 'restore',
-              native, args.reuse_lease, args.repair_reuse_simulator)
+              native, args.reuse_lease, args.repair_reuse_simulator, until_done=args.until_done,
+              follow_job=args.follow_job)

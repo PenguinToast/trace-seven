@@ -4,8 +4,10 @@ Run from `game/`. The trusted local controller rents **one** verified
 RTX 4090 or 5090, deploys an audited native PPO experiment,
 copies each finished update back through SSH, and writes private R2 recovery
 points. A subsequent invocation can continue on a different worker.
-Each invocation has an explicit time limit and hourly ceiling. There is no
-top-up, auto-renewal by the script, or automatic second rental.
+Each new rental has a time allocation and hourly ceiling. For ongoing
+research, use [one ongoing worker](#one-ongoing-worker) to keep the
+same contract across queues. Bounded runs still stop at their deadline.
+The operator never tops up the account or starts a second rental.
 
 ## What lives where
 
@@ -103,12 +105,60 @@ run on this PC. If both are lost, use the exact contract ID from the
 attempt's `lease.json` to **destroy** the rental in Vast. Stopping it
 leaves storage billed. Verify that the instance disappears.
 
-On completion, explicit cancellation or loss of the worker, the controller
+On completion of a bounded run, explicit cancellation or loss of the worker, the controller
 requests destruction and checks for absence. After an operator interruption inspect
 `lease.closed` and `watchdog.log`. To retry cleanup use
 `python @controller release <path-to-lease.json>`. Once released, repeat
 the same bounded `run` command to resume. Use one controller per run.
 It never merges PPO rounds. Each new process uses a fresh output directory.
+
+### One ongoing worker
+
+For this research program, start the **first** queue with
+`--market on-demand --minutes 360 --max-hourly 0.50 --until-done`.
+Keep the original attempt's `lease.json` and its watchdog. Pass
+`--reuse-lease` to subsequent queues under the same checkout. Each queue
+keeps its own frozen inputs, remote directory and R2 archive. Only a
+completed queue grants an unrestricted handoff to another research queue.
+
+The watchdog keeps the worker rented **including idle time and repairs**
+until explicit release, a failed health or contract check, or budget
+expiry. The initial minutes cover startup too. After SSH connects and
+the contract is verified, `lease.project` binds the authorization to that
+receipt. When at most one hour remains, the watchdog rechecks the last
+24 hours of project receipts, the rate and the transfer reserve. It tries
+to reserve six more hours from the current time, then three hours, one
+hour or 15 minutes if necessary. Without room to extend, it retains the
+existing stop time. An expired lease cannot renew. This is a rolling
+local estimate subject to the [budget limits](#budget-and-the-migrated-comparison-queue).
+
+* `lease.idle` means a healthy GPU is ready for the next queue. The new
+  controller consumes that handoff once and checks the pinned SSH host.
+* `lease.repair` binds a confirmed failure to the same experiment and
+  plan. Restore that queue with the original receipt after repairing it.
+* `lease.interrupted` means the operator lost the command's status.
+  Inspect the reports and use `--follow-job` with the first unfinished
+  job. It checks the uploaded inputs and the detached report before
+  monitoring the existing process. It refuses to start a second copy.
+
+For example, with `$receipt` set to the original receipt and `$owner`
+to its experiment directory, use the applicable command for each state.
+Run the release command only when the project is finished or cancelled.
+
+```powershell
+$ssm = 'F:\workspace\home_assistant\infrastructure\ssm'
+python -B -u bench/neural/cloud_queue.py --ssm-tools $ssm $nextQueue run --reuse-lease $receipt
+python -B -u bench/neural/cloud_queue.py --ssm-tools $ssm $currentQueue run --reuse-lease $receipt --follow-job $job
+python -B -u bench/neural/cloud_train.py --ssm-tools $ssm $owner release $receipt
+```
+
+After each transfer interruption, the controller reconnects to the
+pinned host. Within a snapshot it checks the SHA-256 of the downloaded
+prefix before requesting the remaining bytes. It verifies the complete
+digest and archive membership before publishing. A terminal result
+supersedes a partial snapshot. The new archive starts at byte zero.
+Check free disk space before staging another large queue. Prior
+workspaces remain on the rented disk for recovery.
 
 ### Repair on the same on-demand instance
 
@@ -120,7 +170,7 @@ prefix, with a full digest check before unpacking.
 
 After a confirmed nonzero exit the controller checks the exact contract,
 rate and GPU. A healthy on-demand worker stays rented for repair under
-its original watchdog and deadline. The command reports the failure and
+its existing watchdog and spending limits. The command reports the failure and
 writes a single-use `lease.repair` beside the original receipt. The same
 receipt blocks any second rental. Keep the watchdog running during repairs.
 The worker continues to incur charges until released or the deadline.
@@ -129,7 +179,7 @@ The watchdog holds an OS lock on `lease.watch` for its lifetime.
 Retention and resume check that lock because the startup marker can
 survive a process crash. If supervision has stopped, run the `watch`
 command with the same root and original receipt in a separate process
-before resuming. This preserves the original deadline. A confirmed job
+before resuming. This preserves the authorized time allocation. A confirmed job
 exit survives retries to fetch its diagnostics. A connection failure
 without an exit status still requires checking the detached command.
 

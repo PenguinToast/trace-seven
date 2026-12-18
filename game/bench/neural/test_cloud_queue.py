@@ -29,6 +29,30 @@ class QueueTests(unittest.TestCase):
         self.job = dict(name='example', args=['.neural/example-source/bench/neural/scale.py'],
                         outputs=['.neural/example'])
 
+    def test_controller_handoff_monitors_original_command_and_collects_result_once(self):
+        ssh, files, archive = MagicMock(), MagicMock(), MagicMock()
+        archive.publish.return_value = dict(step=1, sha256='digest')
+        files.stat.return_value.st_size = 10
+
+        def follow(connect, client, directory, base, callback, poll, progress):
+            self.assertIs(client, ssh)
+            self.assertEqual(base, 'reports/example')
+            callback(client, files, 0)
+            return client
+
+        def receive(_, name, path, limit, **kwargs):
+            path.write_bytes(Path(name).read_bytes())
+
+        def pack(*_):
+            return json.dumps(queue_pack.snapshot(self.job, True, 0))
+
+        with patch.object(q, 'start') as start, patch.object(q, 'monitor', follow), \
+                patch.object(q, 'execute', pack), patch.object(q, 'receive', receive):
+            result = q.snapshot_job(None, ssh, '', 'worker', self.root, 0, self.job, archive, None, attached=True)
+        start.assert_not_called()
+        self.assertIs(result, ssh)
+        archive.publish.assert_called_once_with(1, self.root/'example.tar.gz', True)
+
     def test_omit_uncommitted_scale_updates(self):
         q.review([self.job])
         path = self.root / 'scratch-002048.pt'
@@ -45,6 +69,36 @@ class QueueTests(unittest.TestCase):
         path.write_bytes(b'corrupt')
         with self.assertRaises(ValueError):
             queue_pack.snapshot(self.job, False, 0)
+
+    def test_ssh_retry_continues_one_snapshot_without_repacking_or_publishing_a_prefix(self):
+        files, archive = MagicMock(), MagicMock()
+        files.stat.return_value.st_size = 0
+        archive.publish.return_value = dict(step=1, sha256='published')
+
+        def monitor(_, ssh, directory, base, callback, poll, progress):
+            with self.assertRaises(EOFError):
+                callback(ssh, files, 0)
+            archive.publish.assert_not_called()
+            self.assertEqual(progress(), (0, 17))
+            callback(ssh, files, 0)
+            self.assertEqual(progress(), (1, 0))
+
+        def interrupted(_, name, path, limit, *, resume_from):
+            data = Path(name).read_bytes()
+            if not path.exists():
+                path.write_bytes(data[:17])
+                raise EOFError()
+            self.assertEqual(path.read_bytes(), data[:17])
+            with path.open('ab') as out:
+                out.write(data[17:])
+
+        stamp = queue_pack.snapshot(self.job, True, 0)
+        with patch.object(q, 'start'), patch.object(q, 'monitor', monitor), \
+                patch.object(q, 'execute', return_value=json.dumps(stamp)) as pack, \
+                patch.object(q, 'receive', interrupted):
+            q.snapshot_job(None, None, '', 'worker', self.root, 0, self.job, archive, None)
+        pack.assert_called_once()
+        archive.publish.assert_called_once_with(1, self.root/'example.tar.gz', True)
 
     def test_only_marked_native_rounds(self):
         self.job['args'] = ['.neural/example-source/bench/neural/native_trial.py']
@@ -82,7 +136,7 @@ class QueueTests(unittest.TestCase):
         with (patch.object(q, 'start') as start,
               patch.object(q, 'monitor', side_effect=lambda *a, **kw: a[4](None, files, 1)),
               patch.object(q, 'execute', side_effect=lambda *_: json.dumps(queue_pack.snapshot(self.job, False, 0))),
-              patch.object(q, 'receive', side_effect=lambda _, src, dst, limit: shutil.copyfile(src, dst))):
+              patch.object(q, 'receive', side_effect=lambda _, src, dst, limit, **kw: shutil.copyfile(src, dst))):
             q.snapshot_job(None, None, '', 'remote', Path('.'), 0, self.job, archive, None)
         self.assertIn('queue_catalogue.py', start.call_args.args[2])
         archive.publish.assert_called_once_with(1, Path('example.tar.gz'), False)

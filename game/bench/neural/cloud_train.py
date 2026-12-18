@@ -191,13 +191,30 @@ def stage(connect, ssh, directory, inputs):
 
 
 
-def receive(sftp, name, path, limit):
+def receive(sftp, name, path, limit, *, resume_from=None):
     size = sftp.stat(name).st_size
     if not 0 < size <= limit:
         raise ValueError('Unexpected download size')
-    with sftp.open(name, 'rb') as src, path.open('xb') as dst:
+    offset = 0
+    if resume_from is not None and path.exists():
+        # Only the queue's unpublished, fixed-name snapshot can resume.
+        # The caller retains the original complete digest until publication.
+        if name != 'snapshot.tar.gz' or path.is_symlink() or not path.is_file():
+            raise ValueError('Invalid partial snapshot')
+        ssh, directory = resume_from
+        if not re.fullmatch('/tmp/trace7-[a-f0-9]{24}', directory):
+            raise ValueError('Invalid snapshot directory')
+        offset = path.stat().st_size
+        if offset > size or execute(ssh, f'head -c {offset} -- {directory}/{name} | sha256sum').split()[0] != digest(path):
+            raise ValueError('Snapshot prefix changed')
+        print('resuming verified download', offset, '/', size, flush=True)
+        if offset == size:
+            return
+    with sftp.open(name, 'rb') as src, path.open('ab' if resume_from is not None else 'xb') as dst:
+        if offset:
+            src.seek(offset)
         src.prefetch(size, max_concurrent_requests=64)
-        left = size
+        left = size - offset
         while left:
             block = src.read(min(left, 1024**2))
             if not block:
@@ -225,12 +242,14 @@ def start(ssh, prefix, command, base):
     execute(ssh, prefix + f'(nohup bash -c {shlex.quote(body)} </dev/null >{base}.log 2>&1 &)')
 
 
-def monitor(connect, ssh, directory, base, callback, poll=5):
+def monitor(connect, ssh, directory, base, callback, poll=5, *, progress=None):
     """Reattach to a detached job without rerunning a command on ambiguous failure."""
     import paramiko
     fingerprint = ssh.get_transport().get_remote_server_key().fingerprint
     failed = None
-    for attempt in range(4):
+    failures = 0
+    high_water = (0, 0)
+    while True:
         try:
             with ssh.open_sftp() as files:
                 files.get_channel().settimeout(90)
@@ -255,7 +274,13 @@ def monitor(connect, ssh, directory, base, callback, poll=5):
                         return ssh
                     time.sleep(poll)
         except (EOFError, OSError, paramiko.SSHException) as exc:
-            if attempt == 3 or isinstance(exc, (FileNotFoundError, FileExistsError, PermissionError)):
+            if progress:
+                generation, size = progress()
+                if generation > high_water[0] or (generation == high_water[0] and size >= high_water[1] + 8 * 1024**2):
+                    high_water = generation, size
+                    failures = 0
+            failures += 1
+            if failures >= 4 or isinstance(exc, (FileNotFoundError, FileExistsError, PermissionError)):
                 if failed:
                     raise JobFailed(f'{base} exited {failed} with incomplete diagnostics') from exc
                 raise

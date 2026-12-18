@@ -169,6 +169,29 @@ class Recovery(unittest.TestCase):
         start.assert_not_called()
         callback.assert_called_once_with(new, new.open_sftp.return_value.__enter__.return_value, 101)
 
+    def test_snapshot_resume_checks_prefix_and_requests_only_the_tail(self):
+        path = self.root / 'partial'
+        path.write_bytes(b'prefix')
+        files = MagicMock()
+        files.stat.return_value.st_size = 13
+        src = io.BytesIO(b'prefix-suffix')
+        src.prefetch = Mock()
+        src.seek = Mock(wraps=src.seek)
+        files.open.return_value.__enter__.return_value = src
+        resume = (self.ssh, '/tmp/trace7-' + 'c'*24)
+        self.execute.return_value = sha256(b'broken').hexdigest() + '  -'
+        with self.assertRaisesRegex(ValueError, 'prefix changed'):
+            trainer.receive(files, 'snapshot.tar.gz', path, 100, resume_from=resume)
+        self.assertEqual(path.read_bytes(), b'prefix')
+        files.open.assert_not_called()
+        self.execute.return_value = sha256(b'prefix').hexdigest() + '  -'
+        trainer.receive(files, 'snapshot.tar.gz', path, 100, resume_from=resume)
+        src.seek.assert_called_once_with(6)
+        self.assertEqual(path.read_bytes(), b'prefix-suffix')
+        self.execute.return_value = sha256(path.read_bytes()).hexdigest() + '  -'
+        trainer.receive(files, 'snapshot.tar.gz', path, 100, resume_from=resume)
+        files.open.assert_called_once()
+
     def test_upload_reuses_only_a_matching_prefix(self):
         src = self.root / 'inputs.tar.gz'
         src.write_bytes(b'prefix-suffix')
