@@ -86,10 +86,6 @@ pub(crate) fn after_install(g: &mut Game) -> Result<(), &'static str> {
         }
         return Err("Unsupported Shelter install during a run or Runner action");
     }
-    if crate::servers::roots::humanoid::between_installs(g) {
-        g.rig.shelter_pending = false;
-        return offer(g);
-    }
     // A Teia's bonus installation may itself ask what to replace. The
     // original root reaction still waits for that Corp choice to finish.
     if matches!(g.phase, Phase::Teia | Phase::RootChoice | Phase::Identity)
@@ -260,10 +256,6 @@ pub(super) fn resume_install(g: &mut Game) -> Result<(), &'static str> {
     g.phase = Phase::Response;
     if crate::corp::agendas::powers(g) {
         return crate::corp::agendas::after_install(g);
-    }
-    if crate::servers::roots::humanoid::between_installs(g) {
-        g.phase = Phase::RootChoice;
-        return Ok(());
     }
     if g.servers.warm.is_some() {
         return crate::servers::roots::turn::warm::complete(g);

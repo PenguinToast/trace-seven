@@ -1160,3 +1160,32 @@ all 613 designs. A registration does not imply that every ability fired.
 ```sh
 python -B bench/neural/native_coverage.py .neural/audit-l --exe .neural/progress-e97a.exe --runtime BUN --scratch .neural/native-c2/scratch/0007.pt --imitation .neural/native-c2/imitation/0007.pt --deals audit-l --rotations 56 --seed 1229
 ```
+
+### E98 · Score windows and listener parity
+
+The generated registry now drives eligibility and firing for all 21 score
+listeners, separately from 44 printed score effects. Across five event
+families the shared collectors cover 78 of 369 listener registrations.
+291 registrations in 49 families still use domain collectors. A complete
+registration table alone does not prove all effects run at the right time.
+
+The optional listener audit compares ordered matches and fires on each
+step and at termination. It includes silent singletons and repeated prints.
+It compares prints, not physical copy IDs, and excludes intrinsic effects
+and empty windows. Keep this omniscient trace out of policy inputs and
+training builds.
+
+```sh
+cargo build --manifest-path bench/rust/Cargo.toml --release --features listener-audit
+bun --preload ./bench/rust/listener_preload.ts bench/rust/reaction_suite.ts --listeners --verify EXE
+bun --preload ./bench/rust/listener_preload.ts bench/rust/oracle.ts --listeners --mode random --pool standard --seed e98-fresh-standard --games 96 --corp-text | EXE verify -
+```
+
+Repeat the last command with varied in both the pool and seed. Of 192 fresh
+games, four originally agreed on choices but skipped the common window
+during installs from operations. An explicit continuation now carries the
+originating operation and exact installed copy through the nested prompts.
+All 192 then matched over 127,180 actions and 395 matched windows. All
+582 reaction scenarios matched over 44,992 actions and 689 windows.
+The uninstrumented build replayed 29,376 archived games including 268
+previous recoveries, matching 24,835,912 steps and 13,240,064 decisions.

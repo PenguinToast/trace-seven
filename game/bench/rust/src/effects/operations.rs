@@ -471,84 +471,53 @@ fn can_install(g: &Game) -> bool {
         .any(|&id| servers::can_install(g, id))
 }
 
+/// Legacy installs that do not originate from a played operation.
 pub(crate) fn after_corp_install(g: &mut Game) -> Result<(), &'static str> {
     if super::expend::eminent(g) && g.effect.site.is_some() {
         return super::expend::after_eminent(g);
     }
-    let Some(id) = g.resolving else { return Ok(()) };
-    let name = card(id).id.as_str();
-    if g.phase == Phase::Replace || g.phase == Phase::Identity && g.identity.bangun.is_some() {
-        return Ok(());
+    Ok(())
+}
+
+/// The install window has finished both seats' reactions and recovered the
+/// physical target. A bonus install may have changed the newest card.
+pub(crate) fn installed(g: &mut Game, site: servers::Site) -> Result<(), &'static str> {
+    if g.phase != Phase::Response || g.side != Side::Corp {
+        return Err("Unexpected operation install continuation");
     }
-    if matches!(name, "kakurenbo" | "mitosis") && g.phase == Phase::Teia {
-        // The bonus card always goes to the other remote. Keep the actual
-        // target while its installation listeners settle, including Shelter.
-        g.effect.site = Some(installs::latest(g)?);
-        return Ok(());
-    }
-    let single = installs::supported(name)
-        || matches!(name, "pivot" | "red_level_clearance" | "secure_and_protect");
-    if !single
-        && !matches!(
-            name,
-            "top_down_solutions"
-                | "greasing_the_palm"
-                | "key_performance_indicators"
-                | "digital_rights_management"
-                | "active_policing"
-        )
-    {
-        return Ok(());
-    }
-    if !matches!(g.phase, Phase::Effect | Phase::Response) {
-        return Err("Unsupported simultaneous operation install trigger");
-    }
-    if std::mem::take(&mut g.effect.stoke) {
-        let site = installs::latest(g)?;
-        g.identity.top = Some(crate::identity::top::Stage::Reveal(site));
-        g.phase = Phase::Identity;
-        return Ok(());
-    }
-    if crate::rig::resources::waits(g) {
-        g.phase = Phase::Effect;
-        return Ok(());
-    }
-    if single {
-        if name == "red_level_clearance" {
-            selection::clearance(g);
-            return Ok(());
-        }
-        if name == "secure_and_protect" {
-            let site = installs::latest(g)?;
-            g.servers.get_mut(site).unwrap().seen = true;
-            finish(g);
-            return Ok(());
-        }
-        return installs::installed(g, name);
-    }
-    if name == "greasing_the_palm" && g.tags > 0 {
-        g.effect.site = Some(installs::latest(g)?);
-        g.effect.hand = None;
-        g.effect.mode = Some("bonus");
-        g.phase = Phase::Effect;
-        return Ok(());
-    }
+    let op = g.resolving.ok_or("Missing installing operation")?;
+    let name = card(op).id.as_str();
+    let target = g
+        .servers
+        .get_mut(site)
+        .ok_or("Missing operation installation")?;
     g.effect.hand = None;
-    if g.resolving
-        .is_some_and(|id| card(id).id == "active_policing")
-    {
-        policing(g);
-        return Ok(());
-    }
-    if g.effect.mode == Some(ICE) {
-        kpi_next(g);
-        return Ok(());
-    }
-    g.modes_left -= 1;
-    if g.modes_left > 0 && can_install(g) {
-        g.phase = Phase::Effect;
-    } else {
-        finish(g)
+    g.effect.archive = None;
+    match name {
+        "red_level_clearance" => selection::clearance(g),
+        "secure_and_protect" => {
+            target.seen = true;
+            finish(g);
+        }
+        "greasing_the_palm" if g.tags > 0 => {
+            g.effect.site = Some(site);
+            g.effect.mode = Some("bonus");
+            g.phase = Phase::Effect;
+        }
+        "active_policing" => policing(g),
+        "key_performance_indicators" if g.effect.mode == Some(ICE) => kpi_next(g),
+        "top_down_solutions" | "digital_rights_management" | "greasing_the_palm" => {
+            g.modes_left -= 1;
+            if g.modes_left > 0 && can_install(g) {
+                g.phase = Phase::Effect;
+            } else {
+                finish(g);
+            }
+        }
+        _ if name == "pivot" || installs::supported(name) => {
+            return installs::installed(g, name, site);
+        }
+        _ => return Err("Unsupported operation install continuation"),
     }
     Ok(())
 }
@@ -1097,15 +1066,14 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
         | "active_policing"
         | "greasing_the_palm" => {
             if let Some(slot) = g.effect.hand {
-                servers::install(
+                return servers::operation_install(
                     g,
                     Action {
                         hand: Some(slot),
                         id: Some(g.deal.corp.hand[slot]),
                         ..a
                     },
-                )?;
-                return after_corp_install(g);
+                );
             }
             if let Some(i) = a.hand {
                 g.effect.hand = Some(i);
@@ -1205,15 +1173,14 @@ fn kpi(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         Some(ICE) => {
             if let Some(slot) = g.effect.hand {
-                servers::install(
+                return servers::operation_install(
                     g,
                     Action {
                         hand: Some(slot),
                         id: Some(g.deal.corp.hand[slot]),
                         ..a
                     },
-                )?;
-                return after_corp_install(g);
+                );
             }
             g.effect.hand = Some(a.hand.ok_or("Missing KPI ice")?);
             return Ok(());

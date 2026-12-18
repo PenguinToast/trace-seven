@@ -402,15 +402,14 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
     match name {
         "red_level_clearance" => {
             if let Some(i) = g.effect.hand {
-                servers::install(
+                return servers::operation_install(
                     g,
                     Action {
                         hand: Some(i),
                         id: Some(g.deal.corp.hand[i]),
                         ..a
                     },
-                )?;
-                return after_corp_install(g);
+                );
             }
             if let Some(i) = a.hand {
                 g.effect.hand = Some(i);
@@ -459,8 +458,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
         }
         "secure_and_protect" => {
             if let Some(id) = g.effect.recovered {
-                servers::install(g, Action { id: Some(id), ..a })?;
-                return after_corp_install(g);
+                return servers::operation_install(g, Action { id: Some(id), ..a });
             }
             g.effect.recovered = a.stack_slot.map(|i| g.deal.corp.deck.remove(i));
             shuffle(g);

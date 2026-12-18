@@ -36,7 +36,7 @@ pub(crate) fn after_trash(g: &mut Game, id: CardId) {
     }
 }
 
-pub(super) fn offer(g: &mut Game, id: CardId, count: u8) {
+pub(in crate::servers) fn offer(g: &mut Game, id: CardId, count: u8) {
     // Janaína returns to HQ and can install herself. Unlike Humanoid
     // Resources, her single install has no follow-up operation.
     let single = card(id).id == "janaina_jk_dumont_kindelan";
@@ -136,58 +136,21 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Choice, a: Action) -> Result<()
             hand,
             source,
         } => {
-            let identity = card(g.identities[0]).id.as_str();
-            if identity == crate::identity::BANGUN && card(p.id).kind == Kind::Agenda
-                || identity == "a_teia_ip_recovery"
-                    && a.server
-                        .is_some_and(|s| s == "new" || s.starts_with("remote"))
-            {
-                return Err("Unsupported simultaneous Humanoid Resources install trigger");
-            }
-            // Effect installs pay the normal ice fee but no action click.
+            // Retain the next instruction even when the installation opens
+            // a replacement menu followed by multiple nested decisions.
             g.phase = Phase::Effect;
-            servers::install(
+            return servers::install_from_pile(
                 g,
                 Action {
                     id: Some(p.id),
                     hand: Some(hand),
                     ..a
                 },
-            )?;
-            if g.phase == Phase::Replace {
-                g.servers.prompt = Some(p);
-            } else {
-                offer(g, source, count + 1);
-            }
+                servers::Caller::Chain(source, count + 1),
+            );
         }
         Choice::Operation if a.hand.is_some() => effects::play_operation(g, a)?,
         Choice::Operation => {}
     }
     Ok(())
-}
-
-/// A Runner trigger can interrupt the next install/operation prompt.
-pub(crate) fn between_installs(g: &Game) -> bool {
-    matches!(
-        g.servers.prompt,
-        Some(Prompt {
-            step: Step::Humanoid(Choice::Card(_) | Choice::Operation),
-            ..
-        })
-    )
-}
-
-pub(crate) fn after_replacement(g: &mut Game) -> bool {
-    let Some(Prompt {
-        step: Step::Humanoid(Choice::Server { count, source, .. }),
-        ..
-    }) = g.servers.prompt
-    else {
-        return false;
-    };
-    if g.phase != Phase::Replace {
-        g.servers.prompt = None;
-        offer(g, source, count + 1);
-    }
-    true
 }

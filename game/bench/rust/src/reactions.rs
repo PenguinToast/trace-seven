@@ -8,12 +8,15 @@ use crate::game::{Action, Game, Phase, TriggerSubject};
 use crate::servers::Site;
 use std::num::NonZeroU32;
 
+#[cfg(feature = "listener-audit")]
+mod audit;
 pub(crate) mod hq;
 mod registry;
+pub(crate) mod score;
 pub(crate) mod steal;
 pub(crate) use registry::{
-    Install, InstallZone, Rez, RezSource, RunStart, Steal, on_install, on_rez, triggers,
-    validate_sources,
+    Install, InstallZone, Rez, RezSource, RunStart, ScoreListener, Steal, on_install, on_rez,
+    triggers, validate_sources,
 };
 #[cfg(test)]
 mod tests;
@@ -608,6 +611,10 @@ impl Window {
             return Err("Unanswered reaction order");
         }
         self.prepare()?;
+        #[cfg(feature = "listener-audit")]
+        if let Some(tape) = &mut g.listener_tape {
+            audit::matched(tape, &self.pending);
+        }
         let frame = Frame {
             encounter: if self.event == "encounter" {
                 Some(
@@ -1050,6 +1057,10 @@ fn fire(g: &mut Game, mut frame: Frame, selected: usize, mut a: Action) -> Resul
     // Remove before executing. A new child order cannot select the same
     // occurrence a second time.
     let p = frame.window.pending.remove(selected);
+    #[cfg(feature = "listener-audit")]
+    if let Some(tape) = &mut g.listener_tape {
+        audit::fired(tape, &p);
+    }
     if let Some((phase, side)) = frame.window.interrupted {
         g.phase = phase;
         g.side = side;

@@ -1,4 +1,4 @@
-//! An ordinary Corp install and the free install it can create. Match the
+//! Corp installs, replacements and the free installs they can create. Match the
 //! sources once, before either side answers. A Teia's target list, however,
 //! belongs to the moment its ability fires, after any earlier Grid draw.
 use super::*;
@@ -10,6 +10,10 @@ type Result = std::result::Result<(), &'static str>;
 /// An Ob search can itself interrupt a run or a simultaneous trash order.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum AfterInstall {
+    Action,
+    Bonus,
+    Operation(std::num::NonZeroU32),
+    Chain(CardId, u8),
     Approach,
     Encounter,
     Rez(Phase),
@@ -25,6 +29,7 @@ impl AfterInstall {
 
     pub(crate) fn phase(self) -> Phase {
         match self {
+            Self::Action | Self::Bonus | Self::Operation(_) | Self::Chain(..) => Phase::Response,
             Self::Approach => Phase::ApproachIce,
             Self::Encounter => Phase::EncounterIce,
             Self::Rez(parent) => parent,
@@ -43,7 +48,18 @@ impl AfterInstall {
         g.side = Side::Corp;
         g.phase = self.phase();
         match self {
-            Self::Approach => Ok(()),
+            Self::Action | Self::Approach => Ok(()),
+            Self::Bonus => reactions::resume(g),
+            Self::Chain(source, count) => {
+                roots::humanoid::offer(g, source, count);
+                Ok(())
+            }
+            Self::Operation(instance) => {
+                // Another listener can install elsewhere before returning.
+                let site =
+                    reactions::installed_site(g, instance).ok_or("Lost operation install")?;
+                crate::effects::operations::installed(g, site)
+            }
             Self::Encounter => crate::encounter::resume_install(g),
             Self::Rez(_) => crate::approach::finish_ice_prompt(g),
             Self::Ob(offer, target) => {
@@ -61,29 +77,23 @@ pub(super) fn identity(g: &Game) -> Option<Install> {
         .filter(|_| !crate::identity::corp(g).is_empty())
 }
 
-pub(super) fn placed(
-    g: &mut Game,
-    site: Site,
-    server: usize,
-    id: CardId,
-    bonus: bool,
-    rez: Option<Phase>,
-) -> Result {
-    let mut window = match rez {
-        Some(parent) => Window::install(AfterInstall::Rez(parent)),
-        None => Window::new(
-            "install",
-            Phase::RootChoice,
-            if bonus { reactions::resume } else { complete },
-        ),
-    };
+pub(super) fn placed(g: &mut Game, site: Site, pending: &Pending, after: AfterInstall) -> Result {
+    let mut window = Window::install(after);
+    let id = pending.id;
+    let server = pending.site;
+    let bonus = matches!(after, AfterInstall::Bonus);
     // engine/install.ts matches printed text even on a facedown card. In
     // manual timing an inert ability still appears beside other matches.
     if triggers(id).install {
         if card(id).id != "stoke_the_embers" {
             return Err("Unsupported intrinsic Corp installation");
         }
-        window.push(Source::entering(g, site)?, "install", stoke_from_hq);
+        let printed = if matches!(pending.origin, Origin::Hq(_)) {
+            stoke_from_hq
+        } else {
+            stoke
+        };
+        window.push(Source::entering(g, site)?, "install", printed);
     }
     match identity(g) {
         Some(Install::Bangun) if card(id).kind == Kind::Agenda => {
@@ -108,16 +118,29 @@ pub(super) fn placed(
         }
         crate::rig::resources::match_shelter(g, &mut window)?;
     }
-    if !bonus && rez.is_none() && window.is_empty() {
-        return Ok(());
+    if window.is_empty() {
+        // A basic action with no interrupt still belongs to Game::apply,
+        // which advances priority once the instruction finishes.
+        if matches!(after, AfterInstall::Action) {
+            return Ok(());
+        }
+        return after.resume(g);
     }
     window.start(g)
 }
 
 fn stoke_from_hq(g: &mut Game, _: Action) -> Result {
-    // Both basic and A Teia installs come from HQ. Stoke only offers a
-    // reveal when the actual origin was somewhere else.
     reactions::resume(g)
+}
+
+fn stoke(g: &mut Game, a: Action) -> Result {
+    if g.identity.top.is_some() {
+        return Err("Nested install reveal");
+    }
+    let site = a.site.ok_or("Missing installed agenda")?;
+    g.identity.top = Some(crate::identity::top::Stage::Reveal(site));
+    g.phase = Phase::Identity;
+    Ok(())
 }
 
 fn bangun(g: &mut Game, _: Action) -> Result {
@@ -138,11 +161,5 @@ fn teia(g: &mut Game, _: Action) -> Result {
 
 fn tranquility(g: &mut Game, a: Action) -> Result {
     roots::tranquility(g, a.site.ok_or("Missing install Grid")?);
-    Ok(())
-}
-
-fn complete(g: &mut Game) -> Result {
-    g.side = Side::Corp;
-    g.phase = Phase::Response;
     Ok(())
 }

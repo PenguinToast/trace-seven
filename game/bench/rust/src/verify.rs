@@ -50,6 +50,8 @@ struct Report {
     checked_states: usize,
     checked_menus: usize,
     checked_samples: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    listeners: Option<ListenerCoverage>,
     checked_tensors: usize,
     tensor_profiles: BTreeMap<&'static str, usize>,
     different_tensors: usize,
@@ -66,6 +68,61 @@ struct Report {
     // reproducer is the seed and the last independently matched decision.
     stops: Vec<Value>,
     first_unsupported: Option<Value>,
+}
+
+#[derive(Default, Serialize)]
+struct ListenerCoverage {
+    games: usize,
+    rows: usize,
+    checked: usize,
+    windows: usize,
+    matched: BTreeMap<String, usize>,
+    fired: BTreeMap<String, usize>,
+}
+
+impl ListenerCoverage {
+    // Validate every requested row, even after a native stop. Denominators
+    // describe the oracle. Only a complete replay proves the same counts.
+    fn record(&mut self, value: &Value) -> Result<(), &'static str> {
+        self.rows += 1;
+        let tape = value.as_array().ok_or("missing listener array")?;
+        let mut group = None;
+        for item in tape {
+            let name = item.as_str().ok_or("invalid listener entry")?;
+            if name == "match" {
+                if group == Some(false) {
+                    return Err("empty listener group");
+                }
+                group = Some(false);
+                self.windows += 1;
+                continue;
+            }
+            let (name, counter) = if let Some(key) = name.strip_prefix("fire:") {
+                if group == Some(false) {
+                    return Err("empty listener group");
+                }
+                group = None;
+                (key, &mut self.fired)
+            } else {
+                if group.is_none() {
+                    return Err("missing listener group");
+                }
+                group = Some(true);
+                (name, &mut self.matched)
+            };
+            if !matches!(name.split_once(':'), Some((event, print))
+                if matches!(event, "runStart" | "install" | "rez" | "score" | "steal")
+                    && !print.is_empty() && !print.contains(':'))
+            {
+                return Err("invalid listener key");
+            }
+            *counter.entry(name.to_owned()).or_default() += 1;
+        }
+        if group == Some(false) {
+            return Err("empty listener group");
+        }
+        Ok(())
+    }
 }
 
 #[derive(Default, Serialize)]
@@ -837,6 +894,10 @@ impl Replay {
         let runner = deck(Side::Runner)?;
         let mut game = Game::new(seed, &corp, &runner)?;
         game.samples = Some(Vec::new());
+        #[cfg(feature = "listener-audit")]
+        if header["listeners"] == true {
+            game.listener_tape = Some(Vec::new());
+        }
         Ok(Self {
             game,
             actions: Vec::new(),
@@ -867,6 +928,12 @@ impl Replay {
     }
 
     fn check(&mut self, row: &Value, check: &mut Checks, menu: Option<&[Value]>) {
+        #[cfg(feature = "listener-audit")]
+        if let Some(tape) = &mut self.game.listener_tape {
+            check.report.listeners.as_mut().unwrap().checked += 1;
+            check.compare("listeners", &row["listeners"], json!(tape));
+            tape.clear();
+        }
         let g = &self.game;
         check.report.checked_states += 1;
         check.report.checked_samples += self.domains.len();
@@ -936,6 +1003,7 @@ pub fn verify<R: BufRead>(input: R) -> Result<Value, String> {
     let mut report = Report::default();
     let mut active: Option<(String, usize, Option<Replay>)> = None;
     let mut tensors = false;
+    let mut listeners = false;
     for (index, line) in input.lines().enumerate() {
         let line = line.map_err(|e| e.to_string())?;
         let line = line.trim().trim_start_matches('\u{feff}');
@@ -948,8 +1016,19 @@ pub fn verify<R: BufRead>(input: R) -> Result<Value, String> {
             .as_str()
             .ok_or_else(|| error("missing record type"))?;
         if kind == "game" {
-            if active.is_some() || row["version"] != 1 {
+            listeners = row["version"] == 2;
+            if active.is_some()
+                || (!listeners && row["version"] != 1)
+                || (listeners && row["listeners"] != true)
+                || (!listeners && row.get("listeners").is_some())
+            {
                 return Err(error("missing end or unsupported header version"));
+            }
+            if listeners {
+                if !cfg!(feature = "listener-audit") {
+                    return Err(error("version 2 requires cargo feature listener-audit"));
+                }
+                report.listeners.get_or_insert_default().games += 1;
             }
             let seed = row["seed"].as_str().ok_or_else(|| error("missing seed"))?;
             let profile = tensor_profile(&row).map_err(error)?;
@@ -974,6 +1053,16 @@ pub fn verify<R: BufRead>(input: R) -> Result<Value, String> {
             .ok_or_else(|| error("missing game header"))?;
         if row["step"] != *step || !row["state"].is_object() || !row["chance"].is_array() {
             return Err(error("noncontiguous step or missing state/chance"));
+        }
+        if listeners {
+            report
+                .listeners
+                .as_mut()
+                .unwrap()
+                .record(&row["listeners"])
+                .map_err(error)?;
+        } else if row.get("listeners").is_some() {
+            return Err(error("undeclared listeners"));
         }
         let mut check = Checks {
             report: &mut report,
@@ -1046,6 +1135,44 @@ pub fn verify<R: BufRead>(input: R) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn listener_groups_can_fire_after_a_choice_but_must_be_declared_and_nonempty() {
+        let mut counts = ListenerCoverage::default();
+        counts
+            .record(&json!(["match", "rez:echo", "rez:echo"]))
+            .unwrap();
+        counts.record(&json!([])).unwrap();
+        counts.record(&json!(["fire:rez:echo"])).unwrap();
+        assert_eq!(counts.rows, 3);
+        assert_eq!(counts.windows, 1);
+        assert_eq!(counts.matched["rez:echo"], 2);
+        assert_eq!(counts.fired["rez:echo"], 1);
+        for invalid in [
+            json!(null),
+            json!(["match"]),
+            json!(["rez:echo"]),
+            json!(["match", "fire:rez:echo"]),
+            json!(["fire:rez:"]),
+            json!(["match", "rez:echo", null]),
+        ] {
+            assert!(ListenerCoverage::default().record(&invalid).is_err());
+        }
+        let header = r#"{"type":"game","version":2,"listeners":true,"seed":"bad"}"#;
+        let end = r#"{"type":"end","step":0,"state":{},"chance":[],"winner":null,"truncated":true,"reason":null}"#;
+        let error = verify(format!("{header}\n{end}").as_bytes()).unwrap_err();
+        assert!(error.contains(if cfg!(feature = "listener-audit") {
+            "missing listener array"
+        } else {
+            "requires cargo feature"
+        }));
+        let v1 = header.replace("version\":2", "version\":1");
+        assert!(
+            verify(v1.as_bytes())
+                .unwrap_err()
+                .contains("unsupported header")
+        );
+    }
 
     #[test]
     fn registered_copies_and_unreached_actions_do_not_inflate_print_coverage() {

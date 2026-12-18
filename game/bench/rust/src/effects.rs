@@ -62,7 +62,6 @@ pub(crate) struct Pending {
     // IP Enforcement stays in HQ until X has actually been paid.
     payment: Option<(usize, CardId)>,
     pub(crate) recovered: Option<CardId>,
-    stoke: bool,
     pub(crate) event_toll: Option<EventToll>,
     pub(crate) aside: Vec<CardId>,
     pub(crate) aside_access: bool,

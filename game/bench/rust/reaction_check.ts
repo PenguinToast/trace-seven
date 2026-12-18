@@ -1,11 +1,11 @@
 /** Run a single manual-order case or verify a whole family against the same native binary. */
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { parseArgs } from 'node:util'
-import { randomChoice, trace } from './oracle.ts'
+import { isDeepStrictEqual, parseArgs } from 'node:util'
+import { randomChoice, trace, withListeners } from './oracle.ts'
 
 type Row = ReturnType<typeof trace> extends Generator<infer T> ? T : never
-type Options = { verify?: string; index?: number; quiet?: boolean; onMatch?: (rows: Row[]) => void }
+type Options = { verify?: string; index?: number; quiet?: boolean; listeners?: boolean; onMatch?: (rows: Row[]) => void }
 
 type Alternative = {
   event: string; pair: string; first: string; seed: string; step: number; replay: () => Row[]
@@ -91,17 +91,40 @@ export function orderCoverage(branches = false) {
   }
 }
 
+// Include the terminal row even for a truncated prefix. A choice can
+// generate and resolve a whole new window after the last recorded menu.
+export function listenerCounts(rows: Row[]) {
+  const header = rows[0]
+  if (header?.type !== 'game' || header.version !== 2 || header.listeners !== true)
+    throw Error('Expected listener trace version 2')
+  const matched: Record<string, number> = {}, fired: Record<string, number> = {}
+  let windows = 0
+  for (const row of rows.slice(1)) {
+    if (row.type === 'game' || !Array.isArray(row.listeners)) throw Error('Missing listener records')
+    for (const name of row.listeners) {
+      if (name === 'match') windows++
+      else if (name.startsWith('fire:')) {
+        const key = name.slice(5)
+        fired[key] = (fired[key] ?? 0) + 1
+      } else matched[name] = (matched[name] ?? 0) + 1
+    }
+  }
+  return { games: 1, rows: rows.length - 1, checked: rows.length - 1, windows, matched, fired }
+}
+
 export function reactionCases<P extends object>(cases: readonly P[], probe: (plan: P) => Row[], canFinish = false) {
-  return ({ verify, index: only, quiet, onMatch }: Options) => {
+  return ({ verify, index: only, quiet, listeners, onMatch }: Options) => {
     if (!cases.length || (only !== undefined && !cases[only])) throw Error('Unknown or empty reaction case')
     let matched = 0, total = 0, decisions = 0
     for (const [index, plan] of cases.entries()) {
       if (only !== undefined && index !== only) continue
-      const rows = probe(plan), steps = rows.length - 2, end = rows.at(-1)
+      const rows = listeners ? withListeners(() => probe(plan)) : probe(plan)
+      const steps = rows.length - 2, end = rows.at(-1)
       if (steps < 1 || rows[0]?.type !== 'game' || !rows[0].tensors ||
           end?.type !== 'end' || end.step !== steps || (!canFinish && !end.truncated)) {
         throw Error('Invalid reference trace for case ' + index)
       }
+      const counts = listeners ? listenerCounts(rows) : undefined
       const input = rows.map(row => JSON.stringify(row) + '\n').join('')
       if (!verify) { process.stdout.write(input); continue }
       const result = spawnSync(verify, ['verify', '-'], { input, encoding: 'utf8', windowsHide: true })
@@ -112,7 +135,8 @@ export function reactionCases<P extends object>(cases: readonly P[], probe: (pla
       const ok = result.status === (terminal ? 0 : 1) && r.passed === terminal && r.games === 1 &&
         r.truncated === Number(!terminal) && r.complete === Number(terminal) &&
         r.prefixSteps === steps && r.checkedMenus === steps && r.checkedTensors === steps &&
-        r.differentTensors === 0 && r.mismatched === 0 && r.unsupported === 0
+        r.differentTensors === 0 && r.mismatched === 0 && r.unsupported === 0 &&
+        (!listeners || isDeepStrictEqual(counts, r.listeners))
       if (!quiet || !ok) console.log(JSON.stringify({ index, ...plan, steps, ...(canFinish && { terminal }),
         matched: ok, prefix: r.prefixSteps, first: r.firstUnsupported ?? r.ruleFailures[0] ?? r.tensorFailures[0] }))
       if (!ok) process.exitCode = 1
@@ -126,6 +150,6 @@ export function reactionCases<P extends object>(cases: readonly P[], probe: (pla
 }
 
 export function runCases(check: (options: Options) => void) {
-  const { values } = parseArgs({ options: { case: { type: 'string' }, verify: { type: 'string' } } })
-  check({ verify: values.verify, index: values.case === undefined ? undefined : Number(values.case) })
+  const { values } = parseArgs({ options: { case: { type: 'string' }, verify: { type: 'string' }, listeners: { type: 'boolean' } } })
+  check({ verify: values.verify, listeners: values.listeners, index: values.case === undefined ? undefined : Number(values.case) })
 }
