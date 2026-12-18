@@ -21,6 +21,7 @@ const reflections: Partial<Record<Voice['cue'], number>> = {
 
 export function createEffects(ctx: BaseAudioContext, out: AudioNode, onQuiet: () => void, harmony: () => number) {
   const voices = new Set<Voice>()
+  let lastCredit = -Infinity
   // Sweep a narrow band of this noise for paper, relays and static. Read
   // from a different spot on each strike so a handful of cards sounds dealt.
   const grain = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
@@ -331,7 +332,12 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode, onQuiet: ()
         break
       case 'credit':
       case 'spend': {
-        // When a credit is spent the catch damps its ring.
+        // A live audio clock can sleep between effects when music is off.
+        // Keep the tap on every credit. Let the ring recover between bursts.
+        const when = ctx instanceof AudioContext ? performance.now() / 1000 + delay : start
+        const recovery = Math.min(1, Math.max(0, (when - lastCredit - .23) / .63))
+        const ringLevel = .46 + .54 * recovery
+        lastCredit = when
         const gain = cue === 'credit'
         const strike = Math.random()
         const gap = .046 + strike * .038
@@ -340,9 +346,10 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode, onQuiet: ()
         touch('key', knock, .268, gain ? 1.44 : 1.15)
         touch('deck', knock + .008, gain ? .115 : .238, 1.58)
         const hz = 1344 - 29 * strike
-        tone(ring, hz, .055, gain ? .49 - .16 * strike : .15, hz, .002, 0, metal)
-        tone(ring, hz * 2.39, .036, .227, hz * 2.39, .002, -.24, metal)
-        tone(ring + .009, hz * .991, .025, .23, hz * .986, .003, .22, metal)
+        const length = gain ? .13 + (.36 - .16 * strike) * ringLevel : .15
+        tone(ring, hz, .055 * ringLevel, length, hz, .002, 0, metal)
+        tone(ring, hz * 2.39, .029 * ringLevel ** 1.35, .204, hz * 2.39, .003, -.24, metal)
+        tone(ring + .009, hz * .991, .025 * ringLevel, .23, hz * .986, .003, .22, metal)
         break
       }
       case 'advance':

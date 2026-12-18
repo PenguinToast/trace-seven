@@ -176,35 +176,34 @@ export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: numbe
         start(tone(edge, pitch + 24.22), melody, at, .031 * strike, .002, 0, .93)
         start(tone(body, pitch + .066), space[1].pan, at, .036 * level, .13, 0, 3.18 + span)
       } else if (day) {
-        // Sing through the short notes. A close pair shares a
-        // pitch bend and the vibrato only arrives on held notes.
-        edge ??= wave(1, -.071, .168, .171, -.096, .125, -.084, .061, .082, -.037, -.046, .028)
-        const sustain = Math.min(1.49, span * .84)
-        const crest = level * (pitch >= 74 ? .79 : 1)
+        // Slide in from the pickup, then let the pitch settle before
+        // the vibrato starts. Keep the upper octave short and quiet.
+        edge ??= wave(1, -.044, -.06, .104, .063, -.046, -.014, .017, .027, -.011, .013)
+        const sustain = Math.min(span * .78, 1.42)
+        const crest = level * (pitch >= 74 ? .82 : 1)
+        const core = tone(edge, pitch)
+        core.detune.setValueAtTime(from ? (from - pitch) * 83 : -18, at)
+        core.detune.linearRampToValueAtTime(-2, at + Math.min(span * .39, .064))
+        for (let v = 0; v * .111 + .29 < sustain + .057; v++)
+          core.detune.linearRampToValueAtTime(1 + Math.min(10, 2.6 * v) * (v % 2 ? -1 : 1), at + .29 + v * .111)
+        start(core, melody, at, .061 * crest, from ? .023 : .044, sustain, sustain + .83)
+        start(tone(body, pitch + .08), melody, at, .025 * crest, .088, sustain, sustain + 1.08)
+        const air = tone(body, pitch + 12.075)
+        air.detune.setValueAtTime(16, at)
+        air.detune.linearRampToValueAtTime(-9, at + .216)
+        start(air, melody, at, .009 * crest, .071, .093, .54 + sustain * .25)
+        // The breath follows the third harmonic of each note.
+        const breath = ctx.createBufferSource()
+        breath.buffer = noise
+        breath.loop = true
         const filter = ctx.createBiquadFilter()
-        filter.frequency.setValueAtTime(710, at)
-        filter.frequency.exponentialRampToValueAtTime(1790 + 2310 * crest, at + .096)
-        filter.frequency.exponentialRampToValueAtTime(1080, at + sustain + .053)
-        filter.Q.value = -.5
+        filter.type = 'bandpass'
+        filter.frequency.value = hz(pitch) * 3
+        filter.Q.value = 4
         filter.connect(melody)
-        for (const side of [-1, 1]) {
-          const osc = tone(side < 0 ? edge : body, pitch)
-          const bend = (from ? 100 * (from - pitch) : -28) + side * 21
-          osc.detune.setValueAtTime(bend, at)
-          osc.detune.linearRampToValueAtTime(side * 6, at + Math.min(sustain * .5, .089))
-          for (let v = 0; v * .107 + .26 < sustain + .32; v++)
-            osc.detune.linearRampToValueAtTime(side * 9 + Math.min(17, 6 * v) * (v % 2 ? -1 : 1), at + .26 + v * .107)
-          start(osc, filter, at, (side < 0 ? .056 : .026) * crest, from ? .025 : .062, sustain, sustain + .93)
-        }
+        start(breath, filter, at, .037 * crest, .036, sustain * .6, sustain + .21)
         if (span > .45) {
-          const breath = ctx.createBufferSource()
-          breath.buffer = noise
-          breath.loop = true
-          start(breath, filter, at, .021 * crest, .088, sustain * .71, sustain + .24)
-          const haze = tone(body, pitch + 12)
-          haze.detune.setValueAtTime(24, at)
-          haze.detune.linearRampToValueAtTime(-12, at + sustain)
-          start(haze, space[1].tape, at, .029 * crest, sustain * .77, sustain, sustain + 2.36)
+          start(tone(body, pitch + 12.15), space[1].tape, at, .021 * crest, sustain * .74, sustain, sustain + 2.26)
         }
       } else {
         // A metallic attack followed by two softer voices. They

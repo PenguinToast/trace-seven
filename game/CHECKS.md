@@ -120,6 +120,16 @@ Profiled real opponent plays at Quick with static art at 1440×900 and 2× pixel
 
 Median registration took 0.134 ms with effects and 0.013 ms without. Neither forced layout. Both had five layouts in the median board update and one during the hold. Chrome sampled four additional elements each tick. Median main-thread time over the hold rose from 17.1 to 25.0 ms, partly in style and pre-paint. Takeoff still had partial and dropped frames in both groups. One 25 ms gap occurred during the later Archives landing. These are offscreen compositor measurements.
 
+## Daybreak lead and repeated credit chimes · December 18, 2026
+
+Listened to Daybreak’s opening, high chorus and ice encounters before and after the change, plus rapid gains and spends over the music. At 48 kHz the six comparisons matched the selected previews within 0.00000012 of full scale. In a scripted match with effects muted, the other three scores matched the previous build to the same precision.
+
+Chromium and WebKit rendered bursts of credits, scene changes and rapid soundtrack switches at 24, 44.1 and 48 kHz. All 18 comparisons matched the previews within rounding error. Across 12 full playlist runs in the lobby and at rezzed ice, the music returned to Trace Seven without clipping or a silent 100 ms interval. Captured the local game mix in both browsers and checked that Mute all suspended the audio engine.
+
+Both seats passed all [68 emulated layouts](#responsive-ui-checks), including short landscape phones and every iPhone Duo layout. Checked soundtrack selection, Effects previews and silence at zero, three quick credit gains, and the first chime after the audio engine slept with Music off. Physical speakers and Bluetooth latency remain untested.
+
+The build, release history, all 12 language packs and 3,279 automated tests passed. Verified the rebuilt JavaScript and CSS against the restarted local server.
+
 ## Short glass sound for ice breaks · December 18, 2026
 
 Compared the game with the selected Relay boost and Splinter break at 75% glass. At 48 kHz, single and grouped breaks matched the preview within 0.00000012 of full scale, alone and over Trace Seven. Listened to both and to a live recording of three subroutines breaking. The last glass tones fade within 151 ms of the last crack.
