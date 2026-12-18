@@ -36,7 +36,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE
 GRANT SELECT, INSERT, UPDATE (privacy, revision, link_key) ON public.player_cards TO netrunner;
 GRANT SELECT ON public.netrunner_migrations, public.puzzle_catalog TO netrunner;
 GRANT SELECT, INSERT ON public.game_releases, public.game_release_changes TO netrunner;
-GRANT SELECT, INSERT, DELETE ON public.lobby_messages, public.puzzle_snapshots TO netrunner;
+GRANT SELECT, INSERT, DELETE ON public.lobby_messages, public.puzzle_snapshots, public.game_start_guards TO netrunner;
 GRANT INSERT, SELECT (reporter, created_at) ON public.bug_reports TO netrunner;
 GRANT SELECT, INSERT, DELETE, UPDATE (attempts, next_attempt, uncertain_since)
   ON public.bug_report_mail TO netrunner;
@@ -103,7 +103,11 @@ Migration 7 adds a checkpoint reference, receipt timestamps, expiry and per-seat
 
 The [retry ledger](server/receipts.ts) keeps up to 512 recent writes per owner. At startup and every five minutes, each pod removes hour-old receipts and expired sessions, verification tokens and attempt counters in batches of 512. The original connection ID signals a retry. It grants no access. The server checks the current session, locks the owner’s receipts and rejects any different payload for an existing request ID.
 
-A missing receipt can mean a lost request or a pruned receipt. The server retries only board commands with independent protection against duplicates. Moves, rewind requests and answers must advance the locked revision. Private settings that leave it unchanged roll back. A concession can only end a live match. Abandonment checks the latest Heist and can only set its abandonment flag once. Both accept an earlier revision on the same branch and reject future revisions or a changed branch. Other writes, including new game and room creation, still require confirmation when a reconnect finds no receipt. Older requests without a connection ID are accepted during the transition.
+A missing receipt can mean a lost request or a pruned receipt. The server retries board commands when they have independent protection against duplicates. Moves, rewind requests and answers must advance the locked revision. Private settings that leave it unchanged roll back. A concession can only end a live match. Abandonment checks the latest Heist and can only set its abandonment flag once. Both accept an earlier revision on the same branch and reject future revisions or a changed branch. Multiplayer votes and readiness still require the original receipt on reconnect.
+
+Online migration 22 adds `game_start_guards`. A solo start, room creation or rematch reserves a digest of the owner and request ID in the same transaction. A rollback releases it. The transient sweep retains committed digests for 24 hours, even after the original reply, guest board or room disappears. The table contains no credentials, setup choices or room links.
+
+Without a receipt, a solo start, solo rematch or new room can retry with an unused request ID and a signed connection ID issued to the same login or guest in the last 12 hours. The shorter window ensures the guard outlives every eligible retry. An older server’s UUID alone cannot authorize a fresh deal. A solo rematch also checks the original result and branch. Clients without a connection ID can submit ordinary requests as before.
 
 ## Player profiles
 

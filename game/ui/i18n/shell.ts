@@ -783,6 +783,25 @@ export const shell = messages({
   ],
 
   // What’s new and update banner
+  'Interrupted game starts': [
+    'Inici de partida interromput', 'Unterbrochener Spielstart', 'Inicio de partida interrumpido', 'Début de partie interrompu',
+    'Avvio della partita interrotto', 'ゲーム開始時の切断', '게임 시작 중 연결 끊김', 'Przerwane rozpoczynanie gry',
+    'Início de partida interrompido', 'Разрыв связи при запуске игры', '开始游戏时断线', '開始遊戲時斷線',
+  ],
+  'If you disconnect while starting a solo game or creating a multiplayer room, the game now retries when you reconnect without creating a duplicate.': [
+    'Si perds la connexió en iniciar una partida en solitari o crear una sala multijugador, el joc ho torna a provar quan et reconnectes sense duplicar la partida ni la sala.',
+    'Wenn beim Start einer Solopartie oder beim Erstellen eines Mehrspielerraums die Verbindung abbricht, versucht es das Spiel nach dem Wiederverbinden erneut. Dabei entsteht keine zweite Partie und kein zweiter Raum.',
+    'Si pierdes la conexión al iniciar una partida en solitario o crear una sala multijugador, el juego vuelve a intentarlo al reconectarte sin duplicar la partida ni la sala.',
+    'Si la connexion est coupée au lancement d’une partie solo ou à la création d’un salon multijoueur, le jeu réessaie à la reconnexion sans créer de doublon.',
+    'Se perdi la connessione mentre avvii una partita in solitaria o crei una stanza multigiocatore, il gioco riprova alla riconnessione senza creare duplicati.',
+    'ソロゲームの開始中やマルチプレイのルーム作成中に接続が切れても、再接続時に自動で再試行します。ゲームやルームが重複して作成されることはありません。',
+    '싱글 플레이를 시작하거나 멀티플레이 방을 만들 때 연결이 끊기면 다시 연결될 때 자동으로 재시도합니다. 게임이나 방이 중복으로 생성되지 않습니다.',
+    'Jeśli stracisz połączenie podczas rozpoczynania gry solo lub tworzenia pokoju wieloosobowego, gra ponowi próbę po połączeniu, bez tworzenia drugiej partii ani drugiego pokoju.',
+    'Se a conexão cair ao iniciar uma partida solo ou criar uma sala multijogador, o jogo tentará de novo ao reconectar, sem duplicar a partida ou a sala.',
+    'Если при запуске одиночной партии или создании комнаты для сетевой игры прервётся связь, игра повторит попытку после подключения. Вторая партия или комната не появится.',
+    '如果在开始单人游戏或创建多人房间时断线，重新连接后游戏会自动重试，不会重复创建对局或房间。',
+    '如果在開始單人遊戲或建立多人房間時斷線，重新連線後遊戲會自動重試，不會重複建立對局或房間。',
+  ],
   'Interrupted moves': [
     'Jugades interrompudes', 'Unterbrochene Spielzüge', 'Jugadas interrumpidas', 'Actions interrompues',
     'Mosse interrotte', '中断された操作', '중단된 행동', 'Przerwane ruchy',

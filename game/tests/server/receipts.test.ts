@@ -1,8 +1,20 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { writeReceipt } from '../../server/receipts.ts'
+import { newConnectionId, retryConnectionId, writeReceipt } from '../../server/receipts.ts'
 import { gameSchema } from '../../server/schema.ts'
 import { testDB } from './testServer.ts'
+
+test('an old or edited start cannot be replayed after duplicate protection expires', t => {
+  const player = { owner: 'one', session: 'private', user: 'pilot' }
+  const now = Date.now()
+  const clock = t.mock.method(Date, 'now', () => now)
+  const id = newConnectionId(player)
+  assert.ok(retryConnectionId(id, player, true))
+  clock.mock.mockImplementation(() => now + 24 * 3600_000)
+  assert.ok(!retryConnectionId(id, player, true))
+  assert.ok(!retryConnectionId(id.replace(String(now), String(Date.now())), player, true))
+  assert.ok(retryConnectionId(id, player, false))
+})
 
 test('receipt eviction keeps the newest retries per owner and bounds cleanup of an old backlog', async t => {
   const { db } = await testDB(t)

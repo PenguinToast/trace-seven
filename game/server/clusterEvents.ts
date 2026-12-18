@@ -11,6 +11,28 @@ export function clusterChannel(schema: string, topic: 'account' | 'game') {
   return 'netrunner_' + topic + '_' + createHash('sha256').update(schema).digest('hex').slice(0, 40)
 }
 
+function presenceKey(channel: string, owner: string) {
+  // Keep the shared key stable across replicas, including the original slot-zero suffix.
+  return createHash('sha256').update(channel + '\0presence\0' + owner + '\0' + '0')
+    .digest().readBigInt64BE().toString()
+}
+
+// Only the listener owns leases. Both the lobby and the read-only archive
+// can see the current leases across replicas without acquiring one.
+export async function presentOwners(db: pg.Client, channel: string, owners: Iterable<string>) {
+  const accounts = new Map<string, string>()
+  for (const owner of new Set(owners)) accounts.set(presenceKey(channel, owner), owner)
+  const online = new Set(['AI'])
+  if (!accounts.size) return online
+  const { rows } = await db.query<{ key: string }>(`
+    SELECT ((classid::bigint << 32) | objid::bigint)::text AS key FROM pg_locks
+     WHERE locktype = 'advisory' AND mode = 'ShareLock' AND granted AND objsubid = 1
+       AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+       AND ((classid::bigint << 32) | objid::bigint) = ANY($1::bigint[])`, [[...accounts.keys()]])
+  for (const { key } of rows) online.add(accounts.get(key)!)
+  return online
+}
+
 export type GameUpdates = RoomUpdates & {
   privateTo?: string; reopened?: boolean; match?: Match; lobbyChat?: boolean
 }
@@ -45,14 +67,9 @@ export async function clusterEvents(game: pg.Client, onChange: (change: Change) 
     (audienceEvent, sync) => onChange({ audienceEvent, sync }))
 
   const leases = new Map<object, Promise<string | undefined>>()
-  function presenceKey(owner: string) {
-    // Keep the shared key stable across replicas, including the original slot-zero suffix.
-    return createHash('sha256').update(channel + '\0presence\0' + owner + '\0' + '0')
-      .digest().readBigInt64BE().toString()
-  }
   const notify = (db: pg.Client, event: Change) => db.query('SELECT pg_notify($1, $2)', [channel, JSON.stringify(event)])
   async function acquire(owner: string) {
-    const key = presenceKey(owner)
+    const key = presenceKey(channel, owner)
     const { rows } = await listener.query('SELECT pg_try_advisory_lock_shared($1::bigint) AS ok', [key])
     return rows[0].ok ? key : undefined
   }
@@ -86,19 +103,7 @@ export async function clusterEvents(game: pg.Client, onChange: (change: Change) 
       await listener.query('SELECT pg_advisory_unlock_shared($1::bigint)', [key])
       await notify(listener, { rooms: true, presenceOnly: true })
     },
-    async present(owners: Iterable<string>) {
-      const accounts = new Map<string, string>()
-      for (const owner of new Set(owners)) accounts.set(presenceKey(owner), owner)
-      const online = new Set(['AI'])
-      if (!accounts.size) return online
-      const { rows } = await listener.query<{ key: string }>(`
-        SELECT ((classid::bigint << 32) | objid::bigint)::text AS key FROM pg_locks
-         WHERE locktype = 'advisory' AND mode = 'ShareLock' AND granted AND objsubid = 1
-           AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
-           AND ((classid::bigint << 32) | objid::bigint) = ANY($1::bigint[])`, [[...accounts.keys()]])
-      for (const { key } of rows) online.add(accounts.get(key)!)
-      return online
-    },
+    present: (owners: Iterable<string>) => presentOwners(listener, channel, owners),
     // Call inside the command transaction. PostgreSQL delivers this only
     // after commit, even if the originating pod dies before sending a reply.
     changed(db: pg.Client, { match, rooms, activityOnly, starting, reopened, privateTo, lobbyChat, roomChat, spectatorRoom, roomEvent, seatedOwner, expiredRooms }:

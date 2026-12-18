@@ -360,3 +360,13 @@ export const playerCardSchema = `
     ))
   );
 `
+
+// A retry must distinguish a missing request from an evicted receipt.
+// Keep only a digest, including after a guest game or room disappears.
+export const startGuardSchema = `
+  CREATE TABLE IF NOT EXISTS game_start_guards (
+    request text PRIMARY KEY,
+    expires timestamptz NOT NULL DEFAULT (clock_timestamp() + interval '24 hours')
+  );
+  CREATE INDEX IF NOT EXISTS game_start_guards_expiry ON game_start_guards(expires);
+`

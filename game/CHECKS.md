@@ -1,5 +1,15 @@
 # Trace Seven · Beta test results
 
+## Interrupted game starts and admin browsing · December 17, 2026
+
+All 68 [responsive layouts](#responsive-ui-checks) passed the reconnect walkthrough in Chromium and WebKit. Opened and dismissed What’s new. Dropped the first outgoing Skirmish start, solo rematch and multiplayer room request, then let the browser reconnect. In all 204 interruptions the browser resent the same request and reached the intended board or named room. Checked the receipt, match count, initial position and room count in PostgreSQL. The conceded match remained finished.
+
+The [admin directory walkthrough](tests/audit/adminPages.mjs) also passed all 68 layouts. Checked reports and closing a report, search, sorting, pagination, filters, replays, watching and leaving a live game, user history, bookmarked pages, navigation and focus. Nine WebKit runs hit the one-minute limit. They passed with a longer deadline and the same interaction checks.
+
+Covered short landscape phones, every iPhone Duo size, rotation, safe areas, segmented screens and mixed mouse and touch input. Used local servers and emulated devices. Physical phones, screen readers and real cellular handoffs were untested.
+
+The [replica tests](tests/server/replicas.test.ts) also disconnect during authorization, overlap retries on different replicas and remove a receipt after commit. A stalled [admin report query](tests/server/adminDirectory.test.ts) left another player free to move with the archive worker enabled and disabled. A separate restricted login on a disposable database verified migration 22, a guarded insert, expiry cleanup and duplicate rejection without update permission.
+
 ## Face-down ice swaps · December 17, 2026
 
 All 68 [responsive layouts](#responsive-ui-checks) passed the interaction checks in the bundled table and release notes fixtures. Swapped ice twice, using either the original copy or another card. Verified both Runner views hid the incoming card and neither highlighted it as the previous encounter. Prepared a priority pass, changed to Ask me and cancelled. Opened, read and dismissed the English release note. Covered short landscape, all iPhone Duo sizes, safe areas, rotation and both mixed-input modes. Mixed input passed after allowing the touch preview to settle before using the mouse.

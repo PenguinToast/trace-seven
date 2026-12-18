@@ -28,9 +28,9 @@ import { isCommunityPuzzle } from '../puzzles/author.ts'
 import { puzzleAuthorPlay } from './puzzleAuthorPlay.ts'
 import { communityListing, deleteDraft, getDraft, listCommunity, listDrafts, matchEdition, publishDraft, readEdition, saveDraft } from './puzzleDrafts.ts'
 import { migrateSolution, puzzleSolution } from './puzzleSolution.ts'
-import { adminDirectory, closeReport } from './adminDirectory.ts'
+import { closeReport } from './adminDirectory.ts'
 import { adminSnapshot } from './adminPlayback.ts'
-import { check, roomUnavailable, identifier, isRecord, plain, type Fields } from './validation.ts'
+import { check, missingReceipt, roomUnavailable, identifier, isRecord, plain, type Fields } from './validation.ts'
 
 // Resolve the transaction type and per-owner budgets before touching storage.
 // The dispatch below must handle every operation in this allowlist.
@@ -38,7 +38,7 @@ const read = { access: 'read', cost: 1, lobby: false } as const
 const write = { access: 'write', cost: 1, lobby: false } as const
 const lobby = { ...write, lobby: true }
 const adminOperations = {
-  adminDirectory: { ...read, cost: 5 }, adminCloseReport: write,
+  adminCloseReport: write,
   adminSpectate: { ...read, cost: 5 },
 }
 const operations = {
@@ -198,7 +198,6 @@ type CommandContext = {
   schedule: (m: Match, head: Head) => void
   pushPublicKey: string
   roomPresence: (owners: string[]) => Promise<RoomPresence>
-  present: (owners: string[]) => Promise<Set<string>>
   spectatorNames: (id: string) => string[] | undefined
 }
 
@@ -257,8 +256,6 @@ export async function handleCommand(
         : await readEdition(context.db, owner, p.puzzle, p.puzzleKey, false)
       return { value: communityListing(p.puzzle, edition, await isPublicPuzzle(context.db, p.puzzle)) }
     }
-    case 'adminDirectory':
-      return { value: await adminDirectory(context.db, p, context.present) }
     case 'adminCloseReport':
       return { value: await closeReport(context.db, p) }
     case 'reportBug':
@@ -484,6 +481,12 @@ export async function handleCommand(
       return { match: m }
     case 'rematch':
     case 'swapRematch': {
+      if (p.connectionId !== undefined && p.connectionId !== connection.connectionId) {
+        // Recover a solo deal only from the exact result. Never submit a
+        // multiplayer vote once the other seat could have changed its mind.
+        check(!m.room, missingReceipt, 'missing_receipt')
+        checkBoard(m, p)
+      }
       checkResult(m, p)
       check(!m.puzzle, 'Restart this puzzle on its current board.')
       const swap = op === 'swapRematch'
