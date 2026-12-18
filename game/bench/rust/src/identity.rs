@@ -34,11 +34,7 @@ const SYNAPSE: &str = "synapse_global_faster_than_thought";
 #[derive(Debug, Clone)]
 pub(crate) enum BreachTag {
     Moved(Option<CardId>),
-    Plaza {
-        card: CardId,
-        draw: bool,
-        power: bool,
-    },
+    Plaza,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -49,7 +45,6 @@ pub struct Abilities {
     campus_recover: bool,
     editorial: Option<editorial::Pending>,
     pub(crate) agendas: crate::corp::agendas::State,
-    trash_order: Vec<usize>,
     pub(crate) ob: Option<ob::Offer>,
     // Install-and-rez can be nested inside an Excavator trigger outside a run.
     pub(crate) ob_rez: Option<ob::Offer>,
@@ -263,13 +258,31 @@ pub fn run_phase(g: &Game) -> &'static str {
 
 /// The Corp trashing its own R&D card can pay Nuvem before the current
 /// operation finishes. Its later optional trash shares the same turn limit.
-pub(crate) fn corp_trash_rd(g: &mut Game, slot: usize) {
+pub(crate) fn corp_trash_rd(
+    g: &mut Game,
+    slot: usize,
+    finish: fn(&mut Game) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    use crate::reactions::{self, Source, Window};
     let id = g.deal.corp.deck.remove(slot);
+    let receipt = g.discard[0].len();
     g.archive(id, false);
-    if g.active.is_corp() && corp(g) == NUVEM && g.identity.corp_used != Some(g.serial) {
-        g.identity.corp_used = Some(g.serial);
-        g.credits[0] += 2;
+    let mut w = Window::nested(g, "trash", g.phase, finish);
+    // An intrinsic still joins the manual order, even if only Runner
+    // trash pays it. Revalidate the discarded copy by Archives position.
+    if reactions::triggers(id).trash {
+        w.push(Source::archive(g, receipt)?, "trash", |g, _| {
+            reactions::resume(g)
+        });
     }
+    if g.active.is_corp() && corp(g) == NUVEM && g.identity.corp_used != Some(g.serial) {
+        w.push(Source::identity(g, Side::Corp), "trash", |g, _| {
+            g.identity.corp_used = Some(g.serial);
+            g.credits[0] += 2;
+            reactions::resume(g)
+        });
+    }
+    w.start(g)
 }
 
 /// The played window happens on announcement, before any card text. It
@@ -463,10 +476,7 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
                 }
                 Ok(())
             }
-            BreachTag::Plaza { card, draw, power } => {
-                g.identity.power += u8::from(power);
-                crate::run::finish_trash_effects(g, card, draw)
-            }
+            BreachTag::Plaza => crate::reactions::resume(g),
         };
     }
     if crate::reactions::resolving(g, "steal") {
@@ -524,38 +534,19 @@ pub fn ask_zahya(g: &mut Game) {
     g.side = Side::Runner;
 }
 
-/// Trashing ice mid-encounter is a Runner trash but never an access.
+/// Callers without an interruptible continuation can still resolve a
+/// singleton synchronously. Never carry on past an outstanding order.
 pub(crate) fn runner_trash(g: &mut Game) -> Result<(), &'static str> {
-    begin_trash(g, false)
-}
-
-pub(crate) fn begin_trash(g: &mut Game, can_pause: bool) -> Result<(), &'static str> {
-    let waiting = crate::rig::tags::on_trash(g);
-    if !waiting.is_empty() {
-        if !can_pause || corp(g) == top::ID || ordering_trash(g) {
-            return Err("Unsupported nested Runner trash order");
+    use crate::reactions::{self, Window};
+    let mut w = Window::nested(g, "trash", g.phase, |_| Ok(()));
+    crate::run::trash::runner_listeners(g, &mut w)?;
+    if !w.is_empty() {
+        w.start(g)?;
+        if reactions::ordering(g) {
+            return Err("Unsupported interrupted Runner trash order");
         }
-        g.identity.trash_order = waiting;
-    }
-    if top::power(g) {
-        g.identity.power += 1;
     }
     Ok(())
-}
-
-pub(crate) fn ordering_trash(g: &Game) -> bool {
-    !g.identity.trash_order.is_empty()
-}
-
-fn trash_choices(g: &Game) -> impl Iterator<Item = Action> + '_ {
-    g.identity.trash_order.iter().map(|&rig| Action {
-        kind: "choice",
-        purpose: Some("order"),
-        trigger: Some("trash"),
-        id: Some(g.rig.pieces[rig].id),
-        rig: Some(rig),
-        ..Default::default()
-    })
 }
 
 /// This is a distinct receipt, after ordinary trash and any tool reward.
@@ -744,10 +735,6 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
     if let Some(off) = g.identity.synapse {
         return off.choices(g, out);
     }
-    if ordering_trash(g) {
-        out.extend(trash_choices(g));
-        return;
-    }
     if let Some(pending) = g.identity.editorial {
         return pending.options(g, out);
     }
@@ -860,21 +847,6 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         return crate::reactions::resume(g);
     }
-    if ordering_trash(g) {
-        let i = trash_choices(g)
-            .position(|opt| opt == a)
-            .ok_or("Invalid access trash order")?;
-        let slot = g.identity.trash_order.remove(i);
-        crate::rig::tags::resolve_trash(g, slot);
-        if g.identity.trash_order.len() == 1 {
-            let last = g.identity.trash_order.pop().unwrap();
-            crate::rig::tags::resolve_trash(g, last);
-            let id = g.run.as_ref().unwrap().stolen_focus.unwrap();
-            g.phase = Phase::Access;
-            return crate::run::after_trash(g, id);
-        }
-        return Ok(());
-    }
     if let Some(pending) = g.identity.editorial {
         return pending.resolve(g, a);
     }
@@ -974,14 +946,15 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 .remove_archive(&mut g.archives_public, g.run.as_mut(), i);
             g.identity.campus_recover = false;
         } else if a.answer.ok_or("Missing campus trash choice")? {
-            corp_trash_rd(g, 0);
-            g.identity.campus_recover = true;
-            return Ok(());
+            return corp_trash_rd(g, 0, |g| {
+                g.identity.campus_recover = true;
+                Ok(())
+            });
         }
         return crate::reactions::resume(g);
     } else if corp(g) == NUVEM {
         if a.answer.ok_or("Missing Nuvem response")? {
-            corp_trash_rd(g, 0);
+            return corp_trash_rd(g, 0, crate::reactions::resume);
         }
         return crate::reactions::resume(g);
     } else if corp(g) == REALITY {
@@ -1150,6 +1123,36 @@ mod tests {
         let mut out = Vec::new();
         g.actions(&mut out);
         out
+    }
+
+    #[test]
+    fn nuvem_orders_deck_trash_before_reward_and_keeps_the_turn_limit() {
+        let mut g = test_game(Side::Corp, &[], 3, 8);
+        g.identities[0] = id(NUVEM).unwrap();
+        let asset = id("nanoetching_matrix").unwrap();
+        g.deal.corp.deck = vec![asset, asset];
+        // A printed trash condition retains a manual order opportunity
+        // even when Corp trash makes its reward inert.
+        corp_trash_rd(&mut g, 0, |g| {
+            g.credits[0] += 1;
+            Ok(())
+        })
+        .unwrap();
+        let order = actions(&g);
+        assert_eq!(order.len(), 2);
+        assert_eq!(order[0].archives, Some(0));
+        assert_eq!(order[1].id, id(NUVEM).ok());
+        assert_eq!(g.credits[0], 8);
+        for action in order {
+            let mut branch = g.clone();
+            branch.apply(action).unwrap();
+            assert_eq!(branch.credits[0], 11);
+            assert_eq!(branch.phase, Phase::Action);
+            corp_trash_rd(&mut branch, 0, |_| Ok(())).unwrap();
+            assert_eq!(branch.discard[0], [asset, asset]);
+            assert_eq!(branch.credits[0], 11);
+            assert!(!crate::reactions::current(&branch, "trash"));
+        }
     }
 
     #[test]

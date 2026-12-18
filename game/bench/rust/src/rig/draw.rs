@@ -303,7 +303,7 @@ fn resolve_end(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         Hoshiko => crate::identity::hoshiko(g),
         ClassAct => return draw(g, 4, true),
-        Bling => g.discard[1].append(&mut g.rig.bling),
+        Bling => return super::trash::bling(g),
         Amanuensis => *g.rig.pieces[slot()?].power.get_or_insert(0) += 1,
         Supercorridor => {
             if g.credits[0] == g.credits[1] {

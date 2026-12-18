@@ -7,6 +7,8 @@ use serde_json::{Value, json};
 pub(crate) mod baker;
 pub(crate) mod breach_tools;
 mod challenge;
+mod trash;
+pub(crate) use trash::{event_trashed, settle_trash};
 mod turn;
 mod upkeep;
 pub(crate) use challenge::{Stop, outer_pass};
@@ -134,7 +136,7 @@ pub struct Rig {
     pub(crate) first_event: Option<u32>,
     pub(crate) first_event_trash: Option<u32>,
     pub(crate) fire_start: Option<(CardId, Option<usize>)>,
-    pub(crate) aniccam_due: bool,
+    pending_trash: Option<trash::Deferred>,
     pub(crate) hardware_in_run: Option<u32>,
     pub(crate) shackleton: Option<crate::servers::Site>,
     pub(crate) pending_break: Option<crate::breakers::PendingBreak>,
@@ -2632,19 +2634,13 @@ pub(crate) fn remove_heap(g: &mut Game, i: usize) -> CardId {
     g.discard[RUNNER].remove(i)
 }
 
-pub(crate) fn event_trashed(g: &mut Game) {
-    if g.rig.first_event_trash.replace(g.serial) != Some(g.serial)
-        && g.rig
-            .active(g.serial)
-            .any(|(_, p)| card(p.id).id == "aniccam")
-    {
-        g.rig.aniccam_due = true;
-    }
-}
-
 pub(crate) fn trash_source(g: &mut Game, i: usize) {
+    let slot = g.discard[RUNNER].len();
     trash_destination(g, i);
-    remove_source(g, i);
+    let id = remove_source(g, i);
+    if card(id).kind == Kind::Hardware {
+        trash::hardware(g, slot);
+    }
 }
 
 fn remove_modifier(g: &mut Game, i: usize) {
@@ -2670,7 +2666,9 @@ pub(crate) fn lose_to_corp(g: &mut Game, i: usize) {
 
 fn forced_trash(g: &mut Game, i: usize) {
     let own = g.rig.trashed_own;
-    trash_source(g, i);
+    // Corp and game trash do not trigger Hiram or count toward Boi-Tatá.
+    trash_destination(g, i);
+    remove_source(g, i);
     g.rig.trashed_own = own;
 }
 
@@ -2689,7 +2687,7 @@ fn trash_destination(g: &mut Game, i: usize) {
 
 pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
     while let Some(child) = g.rig.nested.child(i) {
-        trash_source(g, child);
+        forced_trash(g, child);
         i -= usize::from(child < i);
     }
     if let Some(r) = &mut g.run {
@@ -2730,6 +2728,9 @@ pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
             g.archive(child, true);
         } else {
             g.discard[RUNNER].push(child);
+            if card(child).kind == Kind::Event {
+                event_trashed(g);
+            }
         }
     }
     if let Some(id) = piece.cupellation {
@@ -2742,6 +2743,9 @@ pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
     if card(id).id == "madani" {
         g.discard[RUNNER].append(&mut g.rig.madani);
     } else if card(id).id == "bling" {
+        if g.rig.bling.iter().any(|&id| card(id).kind == Kind::Event) {
+            event_trashed(g);
+        }
         g.discard[RUNNER].append(&mut g.rig.bling);
     }
     // Later choices must refer to the same physical copies.

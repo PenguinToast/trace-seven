@@ -233,6 +233,7 @@ enum Origin {
 #[derive(Debug, Clone, Copy)]
 enum Caller {
     Ordinary,
+    Ob,
     Agenda(crate::corp::agendas::Placement),
     Encounter,
     Eminent,
@@ -875,6 +876,10 @@ pub fn install(g: &mut Game, a: Action) -> Result<(), &'static str> {
     install_from_pile(g, a, Caller::Ordinary)
 }
 
+pub(crate) fn ob_install(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    install_from_pile(g, a, Caller::Ob)
+}
+
 pub(crate) fn agenda_install(
     g: &mut Game,
     a: Action,
@@ -911,8 +916,10 @@ fn install_from_pile(g: &mut Game, a: Action, caller: Caller) -> Result<(), &'st
         && g.resolving
             .is_some_and(|id| card(id).id == "reanimation_protocol");
     let eminent = matches!(caller, Caller::Eminent);
-    let windowed =
-        effect || subroutine || eminent || matches!(caller, Caller::Epiphany | Caller::Agenda(_));
+    let windowed = effect
+        || subroutine
+        || eminent
+        || matches!(caller, Caller::Ob | Caller::Epiphany | Caller::Agenda(_));
     let archives_operation = g.phase == Phase::Effect
         && g.resolving.is_some_and(|id| {
             matches!(
@@ -1205,8 +1212,8 @@ fn finish(g: &mut Game, mut pending: Pending) -> Result<(), &'static str> {
     // continues to address the copy shown to the player.
     for &i in &pending.trash {
         let old = &pending.row(&g.servers)[i];
-        if g.identity
-            .ob
+        if crate::reactions::ob_trash(g)
+            .or(g.identity.ob)
             .is_some_and(|offer| offer.advances(old.instance))
         {
             g.reactions.archive_target(old.instance, g.discard[0].len());
@@ -1345,6 +1352,19 @@ fn place(g: &mut Game, pending: Pending) -> Result<(), &'static str> {
             parent,
             std::num::NonZeroU32::new(g.servers.installed_count).ok_or("Missing agenda install")?,
         )),
+        Caller::Ob => {
+            // The card remains set aside until replacement is complete.
+            // Grid and Shelter then share a window before the free rez.
+            let offer = g.identity.ob.take().ok_or("Missing Ob offer")?;
+            if offer.held != Some(pending.id) {
+                return Err("Missing Ob install");
+            }
+            Some(AfterInstall::Ob(
+                offer,
+                std::num::NonZeroU32::new(g.servers.installed_count)
+                    .ok_or("Missing Ob instance")?,
+            ))
+        }
         Caller::Encounter => Some(AfterInstall::Encounter),
         Caller::Eminent => Some(AfterInstall::Eminent(
             std::num::NonZeroU32::new(g.servers.installed_count).ok_or("Missing installation")?,

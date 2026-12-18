@@ -39,7 +39,6 @@ impl Replacement {
             }
             let r = g.run.as_mut().unwrap();
             r.approached_ice = Some(self.instance);
-            r.passed_ice += 1;
             crate::encounter::pass::begin(g, site)?;
         }
         Ok(())

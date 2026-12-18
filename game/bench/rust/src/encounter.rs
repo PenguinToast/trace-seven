@@ -259,7 +259,7 @@ pub fn focus(g: &Game) -> Value {
     if crate::reactions::ordering(g) {
         return Value::Null;
     }
-    if let Some((agenda, _)) = g.run.as_ref().and_then(|r| r.trend) {
+    if let Some(agenda) = g.run.as_ref().and_then(|r| r.trend) {
         return json!({"id": card(agenda).id, "advancement": crate::servers::requirement(g, agenda)});
     }
     let e = current(g);
@@ -1876,7 +1876,6 @@ fn after_encounter_end(g: &mut Game) -> Result<(), &'static str> {
     let site = current(g).site;
     current_mut(g).pending = Pending::None;
     crate::breakers::pass_ice(g);
-    g.run.as_mut().unwrap().passed_ice += 1;
     g.phase = Phase::Movement;
     pass::begin(g, site)
 }
@@ -2040,7 +2039,7 @@ fn pay_crew(g: &mut Game, slot: usize, amount: Option<i16>) -> Result<(), &'stat
     }
     // The paid window must still receive both passes after the nested
     // damage resolves, even though the physical ice has left play.
-    trash_encountered(g, Resume::EncounterPriority)
+    trash_encountered(g, priority)
 }
 
 fn resume_access(g: &mut Game) -> Result<(), &'static str> {
@@ -2065,9 +2064,12 @@ fn protected_ice(g: &Game) -> bool {
         || card(e.ice).id == "kessleroid" && !crate::rig::hosts::attached(g, e.site, "hush")
 }
 
-fn trash_encountered(g: &mut Game, resume: Resume) -> Result<(), &'static str> {
+fn trash_encountered(
+    g: &mut Game,
+    finish: fn(&mut Game) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
     let site = current(g).site;
-    let (hostile, trend) = crate::run::installed_trash(g)?;
+    let listeners = crate::run::trash::Listeners::collect(g, site)?;
     if let Some(Outer::Priority(mut outer)) = current_mut(g).outer.take() {
         // The run's position belongs to Konjin, not to the ice it
         // selected. Only an inner removal on the same route shortens it.
@@ -2093,23 +2095,9 @@ fn trash_encountered(g: &mut Game, resume: Resume) -> Result<(), &'static str> {
     }
     outer_install(g, site.0, &[site.2]);
     g.run.as_mut().unwrap().vacated = true;
-    crate::servers::roots::trash_installed(g, site);
+    let old = crate::servers::roots::archive_installed(g, site);
     g.rig.trashed = true;
-    crate::identity::runner_trash(g)?;
-    if let Some(agenda) = trend {
-        use crate::run::AfterTrend;
-        let after = match resume {
-            Resume::EncounterPriority => AfterTrend::EncounterPriority,
-            Resume::Chisel => AfterTrend::AfterRemoval,
-            _ => return Err("Unsupported ice trash continuation"),
-        };
-        g.run.as_mut().unwrap().trend = Some((agenda, after));
-        g.phase = Phase::EncounterChoice;
-        g.side = Side::Runner;
-    } else if hostile {
-        reactions::meat(g, 2, resume)?;
-    }
-    Ok(())
+    listeners.encounter(g, old.id, finish)
 }
 
 fn after_chisel(g: &mut Game) -> Result<(), &'static str> {
@@ -2155,6 +2143,16 @@ fn after_displaced(g: &mut Game) -> Result<(), &'static str> {
     g.phase = Phase::Movement;
     if let Some(replacement) = g.run.as_mut().unwrap().replacement_ice.take() {
         return replacement.pass(g);
+    }
+    // Derezzing the encountered installation ends its text, not its
+    // physical presence. After priority closes, pass the surviving copy.
+    if let Some((instance, e)) = g.run.as_ref().unwrap().baklan_rows.as_deref()
+        && e.outer.is_none()
+        && g.servers
+            .get(e.site)
+            .is_some_and(|p| p.instance == *instance)
+    {
+        return pass::begin(g, e.site);
     }
     if crate::reactions::current(g, "passIce") {
         // The repeated ice left play. Already matched agendas can still
@@ -3202,6 +3200,50 @@ mod tests {
                 g.samples.unwrap(),
                 (7 - count..=6).rev().collect::<Vec<_>>()
             );
+        }
+    }
+
+    #[test]
+    fn a_lethal_bonus_stops_the_added_row_before_its_draw() {
+        let mut g = encounter("saisentan", &["sure_gamble"]);
+        select(&mut g, |a| a.runner_type == Some(0));
+        let e = current_mut(&mut g);
+        e.before = 1;
+        e.count = 4;
+        let deck = g.deal.runner.deck.len();
+        fire(&mut g);
+        assert_eq!(g.winner, Some(Side::Corp));
+        assert_eq!(g.reason, Some("flatline"));
+        assert_eq!(g.deal.runner.deck.len(), deck);
+        assert_eq!(g.samples.unwrap(), [1]);
+    }
+
+    #[test]
+    fn added_damage_waits_for_the_bonus_receipt_before_drawing_once() {
+        for first_offer in [false, true] {
+            let mut g = encounter("saisentan", &["strike_fund"; 2]);
+            select(&mut g, |a| a.runner_type == Some(0));
+            // Isolate the added row. All printed rows have been broken.
+            let e = current_mut(&mut g);
+            e.before = 1;
+            e.count = 4;
+            e.broken = 0b1110;
+            let deck = g.deal.runner.deck.len();
+            let credits = g.credits[1];
+            fire(&mut g);
+            assert_eq!(g.discard[1].len(), 1);
+            select(&mut g, |a| a.answer == Some(first_offer));
+            assert_eq!(g.discard[1].len(), 2);
+            assert!(g.deal.runner.hand.is_empty());
+            assert_eq!(g.deal.runner.deck.len(), deck);
+            assert_eq!(g.phase, Phase::Damage);
+            select(&mut g, |a| a.answer == Some(!first_offer));
+            assert!(g.damage.is_none());
+            assert_eq!(g.phase, Phase::Movement);
+            assert_eq!(g.credits[1], credits + 2);
+            assert_eq!(g.deal.runner.deck.len(), deck - 1);
+            assert_eq!(g.deal.runner.hand.len(), 1);
+            assert_eq!(g.samples.unwrap(), [2, 1]);
         }
     }
 
@@ -5182,6 +5224,7 @@ mod tests {
     #[test]
     fn baklan_derezzes_the_ice_but_leaves_the_paid_window_open() {
         let mut g = begin(equipped("palisade", &["baklan_bochkin"]));
+        g.resolving = id("bravado").ok();
         assert_eq!(g.rig.pieces[0].power, Some(1));
         g.rig.pieces[0].power = Some(5);
         let target = id("baklan_bochkin").unwrap();
@@ -5192,8 +5235,14 @@ mod tests {
         assert_eq!(g.discard[1].last(), Some(&target));
         assert!(!g.servers.sites[0].ice[0].rezzed);
         assert!(g.run.as_ref().unwrap().encounter.is_none());
+        assert_eq!(g.run.as_ref().unwrap().passed_ice, 0);
         fire(&mut g);
         assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(g.run.as_ref().unwrap().passed_ice, 1);
+        assert_eq!(g.run.as_ref().unwrap().bravado, [1]);
+        super::pass::begin(&mut g, ("hq", true, 0)).unwrap();
+        assert_eq!(g.run.as_ref().unwrap().passed_ice, 2);
+        assert_eq!(g.run.as_ref().unwrap().bravado, [1]);
     }
 
     #[test]

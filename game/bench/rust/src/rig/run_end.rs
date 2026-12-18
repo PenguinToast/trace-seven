@@ -183,7 +183,7 @@ fn resolve(g: &mut Game, a: Action) -> Result {
             g.deal.draw(false, count)?;
             g.credits[RUNNER] += 3;
         }
-        Bravado => g.credits[RUNNER] += 6 + run.passed_ice as i16,
+        Bravado => g.credits[RUNNER] += 6 + run.bravado.len() as i16,
     }
     reactions::resume(g)
 }

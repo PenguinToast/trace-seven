@@ -20,7 +20,7 @@ pub(crate) use registry::{
     BeforeDraw, BeforeEncounter, Breach, BreakListener, Bypass, DamageListener, EncounterEnd,
     EncounterListener, Fire, FullBreak, IceBreakClick, Install, InstallZone, PassIce, Play, Played,
     Purge, RemoveTag, ReplaceBreach, Rez, RezSource, RunEnd, RunStart, ScoreListener, StartSource,
-    Steal, Success, SuccessSource, Tag, TurnEnd, TurnStart, on_install, on_rez, success_at,
+    Steal, Success, SuccessSource, Tag, Trash, TurnEnd, TurnStart, on_install, on_rez, success_at,
     triggers, turn_start_at, validate_sources,
 };
 #[cfg(test)]
@@ -52,6 +52,7 @@ pub(crate) fn listener_event(event: &str) -> bool {
             | "action"
             | "play"
             | "played"
+            | "trash"
             | "actionEnd"
             | "damage"
             | "tag"
@@ -960,7 +961,7 @@ pub(crate) fn suspended_access(g: &Game) -> bool {
             Continuation::Restore {
                 parent: Phase::Access | Phase::AccessChoice,
                 ..
-            }
+            } | Continuation::AccessTrash { .. }
         )
     })
 }

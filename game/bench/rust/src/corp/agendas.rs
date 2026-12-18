@@ -949,12 +949,9 @@ pub(super) fn resolve(
         g.servers.agenda = None;
         g.phase = resume;
         let instance = g.servers.get(site).unwrap().instance;
-        let (old, yakov) = roots::trash_for_ob(g, a.site.unwrap());
-        if old.rezzed && crate::identity::ob::pause_azef(g, old.id, instance, yakov)? {
+        use crate::identity::ob;
+        if ob::trash(g, a.site.unwrap(), ob::After::Azef(instance))?.is_none() {
             return Ok(());
-        }
-        if yakov.is_some() {
-            g.credits[0] += 2;
         }
         return after_azef(g, instance);
     }
@@ -977,10 +974,10 @@ pub(super) fn resolve(
     }
     if name == "kimberlite_field" {
         if let Some(site) = a.site {
-            let old = roots::trash_installed(g, site);
-            if crate::identity::ob::pause_kimberlite(g, old.id) {
+            use crate::identity::ob;
+            let Some(old) = ob::trash(g, site, ob::After::Kimberlite)? else {
                 return Ok(());
-            }
+            };
             return after_kimberlite(g, old.id);
         } else if let Some(i) = a.rig {
             g.identity.agendas.kimberlite = None;

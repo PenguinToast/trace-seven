@@ -347,10 +347,7 @@ impl Checks<'_> {
                 }
                 if r.access_encounter.is_some()
                     || crate::reactions::ordering(g)
-                    || (r.stolen_focus.is_some()
-                        && (r.include_root
-                            || g.phase == Phase::Trigger
-                            || crate::identity::ordering_trash(g)))
+                    || (r.stolen_focus.is_some() && (r.include_root || g.phase == Phase::Trigger))
                 {
                     focus = Value::Null;
                 } else if let Some(hand) = r.vaporframe {
@@ -359,7 +356,7 @@ impl Checks<'_> {
                     if let Some(n) = crate::servers::requirement(g, selected) {
                         focus["advancement"] = json!(n);
                     }
-                } else if let Some((agenda, _)) = r.trend {
+                } else if let Some(agenda) = r.trend {
                     focus = json!({"id":print(agenda)});
                     if let Some(n) = crate::servers::requirement(g, agenda) {
                         focus["advancement"] = json!(n);
@@ -378,10 +375,7 @@ impl Checks<'_> {
                     g.rig.program_focus()
                 };
             }
-            if g.phase == Phase::Identity
-                && !crate::identity::ordering_trash(g)
-                && !crate::identity::ob::ordering(g)
-            {
+            if g.phase == Phase::Identity && !crate::identity::ob::ordering(g) {
                 let id = crate::identity::focus(g);
                 focus = json!({"id": print(id)});
                 if let Some(face) = crate::identity::focus_face(g, id) {

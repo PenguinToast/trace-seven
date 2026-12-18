@@ -3,6 +3,8 @@ import { parseArgs } from 'node:util'
 import { readFileSync } from 'node:fs'
 import { registrationCoverage, type PreventionCounts } from './listener_trace.ts'
 import { check as action } from './action_probe107.ts'
+import { check as trash } from './trash_probe107.ts'
+import { check as flagship } from './flagship_probe.ts'
 import { check as run_start } from './run_start_probe.ts'
 import { check as run_end } from './run_end_probe.ts'
 import { check as turn } from './turn_probe.ts'
@@ -39,7 +41,7 @@ import { listenerCounts, orderCoverage, reactionCases } from './reaction_check.t
 import { barrierPlans, labBarrier } from './rez_order_probe.ts'
 
 const suites = {
-  action,
+  action, trash, flagship,
   run_start, run_end, turn, turn_start, turn_end, install_listener, success, nested, breach, forced,
   score_order, score_listener, steal_order, steal_listener, entry, encounter, breaks, exit, approach_server, pass, rez_window, shared_rez,
   ob_window, access_encounter, damage_window, core_damage, corp_install, prevention,

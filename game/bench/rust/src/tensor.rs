@@ -120,7 +120,7 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
     }
     // A Corp installation inside a subroutine keeps the encounter open
     // through ordering and intrinsic prompts, including a facedown reveal.
-    if (g.phase == Phase::Identity || crate::reactions::ordering(g))
+    if (matches!(g.phase, Phase::Identity | Phase::RootChoice) || crate::reactions::ordering(g))
         && crate::reactions::current(g, "install")
         && let Some(parent) = crate::reactions::install_parent(g)
     {
@@ -131,6 +131,12 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         || g.servers.prompt.is_some_and(|p| p.successful())
     {
         return "success";
+    }
+    // The access receipt owns the phase until its children finish. A tag
+    // can transfer the next decision to either identity or the Runner rig
+    // after the original root has already left the server.
+    if crate::reactions::access_trash(g).is_some() {
+        return "breach";
     }
     match g.phase {
         Phase::RootChoice if run.replacement_ice.is_some_and(|p| p.pending_jack) => "encounter-ice",
@@ -171,11 +177,8 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         _ if g.servers.rez_resume == Some(Phase::Initiation) => "initiation",
         _ if g.servers.rez_offer.is_some() && g.phase != Phase::Agenda => "approach-ice",
         Phase::BreakerFunding => crate::breakers::funding_window(g, run),
-        // Ob can install under Tranquility after paying a trash cost.
-        // The original encounter is suspended until that cost resolves,
-        // even when its ICE is no longer installed.
         _ if let Some(p) = g.servers.prompt
-            && (p.ob_install() || p.resolving_ice()) =>
+            && p.resolving_ice() =>
         {
             p.resume.name()
         }

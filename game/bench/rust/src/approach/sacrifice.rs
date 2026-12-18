@@ -160,8 +160,11 @@ pub(crate) fn choose(g: &mut Game, source: Site, a: Action) -> Result<(), &'stat
         if crate::identity::ob::available(g) && g.servers.get(site).is_some_and(|p| p.rezzed) {
             return Err("Unsupported unspent Ob during Stavka rez");
         }
-        crate::servers::roots::trash_installed(g, site);
-        return Ok(());
+        let (old, yakov) = crate::servers::roots::trash_for_ob(g, site);
+        if yakov.is_some() && crate::reactions::triggers(old.id).trash {
+            return Err("Unsupported simultaneous Stavka trash while off-run");
+        }
+        return crate::identity::ob::pay_yakov(g, yakov);
     }
     let after = match card(p.id).id.as_str() {
         "stavka" => AfterTrash::Stavka(p.instance),
@@ -200,15 +203,12 @@ pub(crate) fn trash(g: &mut Game, site: Site, after: AfterTrash) -> Result<(), &
             e.bonus -= 1;
         }
     }
-    let (old, yakov) = crate::servers::roots::trash_for_ob(g, site);
-    if old.rezzed && crate::identity::ob::pause_ice(g, old.id, after, yakov)? {
+    use crate::identity::ob;
+    if ob::trash(g, site, ob::After::Ice(after))?.is_none() {
         if g.run.as_ref().is_some_and(|r| r.access_encounter.is_some()) {
             return Err("Unsupported Ob installation during Ganked ice trash");
         }
         return Ok(());
-    }
-    if yakov.is_some() {
-        g.credits[0] += 2;
     }
     after.resume(g)
 }

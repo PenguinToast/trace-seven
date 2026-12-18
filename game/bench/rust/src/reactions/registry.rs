@@ -264,6 +264,24 @@ listeners! { RemoveTag, register_remove_tag, on_remove_tag, "removeTag";
     Valentina => ("valentina_ferreira_carvalho", Runner, Resource, true),
 }
 
+listeners! { Trash, register_trash, on_trash, "trash";
+    Trend => ("aggressive_trendsetting", Corp, Agenda, true),
+    Aniccam => ("aniccam", Runner, Hardware, true),
+    Clones => ("au_co_the_gold_standard_in_clones", Corp, Identity, true),
+    Buffer => ("buffer_drive", Runner, Hardware, true),
+    Cacophony => ("cacophony", Runner, Resource, true),
+    Demolisher => ("demolisher", Runner, Hardware, true),
+    Epiphany => ("epiphany_analytica_nations_undivided", Corp, Identity, true),
+    Hiram => ("hiram_0mission_svensson_shadow_of_the_past", Runner, Identity, true),
+    Hostile => ("hostile_architecture", Corp, Asset, true),
+    Nuvem => ("nuvem_sa_law_of_the_land", Corp, Identity, true),
+    Ob => ("ob_superheavy_logistics_extract_export_excel", Corp, Identity, true),
+    Saisentan => ("saisentan", Corp, Ice, true),
+    Badge => ("solidarity_badge", Runner, Hardware, true),
+    Resonator => ("storgotic_resonator", Corp, Asset, true),
+    Yakov => ("yakov_erikovich_avdakov", Corp, Upgrade, true),
+}
+
 listeners! { DamageListener, register_damage, on_damage, "damage";
     Clones => ("au_co_the_gold_standard_in_clones", Corp, Identity, true),
     Esa => ("esa_afontov_eco_insurrectionist", Runner, Identity, true),
@@ -907,7 +925,7 @@ pub(crate) struct Triggers {
     pub score: bool,
     pub on_score: Option<ScoreListener>,
     pub trash: bool,
-    pub on_trash: bool,
+    pub on_trash: Option<Trash>,
     pub printed_faceup: bool,
     pub stolen_active: bool,
     pub on_steal: Option<Steal>,
@@ -954,7 +972,6 @@ static INDEX: LazyLock<Index> = LazyLock::new(|| {
     mark(&rules.steal, |t| t.steal = true);
     mark(&rules.score, |t| t.score = true);
     mark(&rules.trash, |t| t.trash = true);
-    mark(&rules.on["trash"], |t| t.on_trash = true);
     mark(&rules.faceup, |t| t.printed_faceup = true);
     mark(&rules.stolen_active, |t| t.stolen_active = true);
     let abilities = register_entry(&rules, &mut index)
@@ -964,6 +981,7 @@ static INDEX: LazyLock<Index> = LazyLock::new(|| {
         .and_then(|()| register_remove_tag(&rules, &mut index))
         .and_then(|()| register_access(&rules, &mut index))
         .and_then(|()| register_access_count(&rules, &mut index))
+        .and_then(|()| register_trash(&rules, &mut index))
         .and_then(|()| register_access_trash(&rules, &mut index))
         .and_then(|()| register_flipped(&rules, &mut index))
         .and_then(|()| register_before_archives(&rules, &mut index))

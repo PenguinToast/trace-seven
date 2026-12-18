@@ -1,6 +1,5 @@
 //! Look at the top three without moving a copy into HQ or changing order.
 use crate::catalog::{Side, card};
-use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
 use crate::servers::{self, Site};
 
@@ -12,28 +11,10 @@ pub(crate) enum Stage {
     Destination(usize),
     Reveal(Site),
     Advance(Site),
-    Plaza(CardId, bool, bool),
 }
 
 pub(crate) fn power(g: &mut Game) -> bool {
     super::first_corp(g, ID)
-}
-
-pub(crate) fn order_plaza(g: &mut Game, id: CardId, give_tag: bool, gourmand: bool) -> bool {
-    // Reserve the first-trash trigger before the ordinary trash hooks.
-    // The card is in Archives by the time the order menu is presented.
-    if !power(g) {
-        return false;
-    }
-    g.identity.top = Some(Stage::Plaza(id, give_tag, gourmand));
-    // As with a stolen agenda, retain the accessed copy through the
-    // reaction. The old slot may now point to an unrelated card.
-    let run = g.run.as_mut().unwrap();
-    run.slot = None;
-    run.stolen_focus = Some(id);
-    g.phase = Phase::Identity;
-    g.side = Side::Corp;
-    true
 }
 
 pub(super) fn open(g: &mut Game) -> Result<(), &'static str> {
@@ -58,7 +39,6 @@ pub(super) fn open(g: &mut Game) -> Result<(), &'static str> {
 pub(crate) fn focus(g: &Game) -> serde_json::Value {
     use serde_json::json;
     match g.identity.top.unwrap() {
-        Stage::Plaza(..) => serde_json::Value::Null,
         Stage::Look => json!({"id":ID,"counters":{"power":g.identity.power}}),
         Stage::Reveal(site) | Stage::Advance(site) => g
             .servers
@@ -86,22 +66,6 @@ pub(super) fn choices(g: &Game, stage: Stage, out: &mut Vec<Action>) {
         ..choice
     };
     match stage {
-        Stage::Plaza(id, ..) => {
-            let pick = Action {
-                purpose: Some("order"),
-                trigger: Some("trash"),
-                ..choice
-            };
-            out.push(Action {
-                id: Some(id),
-                archives: Some(g.discard[0].len() - 1),
-                ..pick
-            });
-            out.push(Action {
-                id: Some(g.identities[0]),
-                ..pick
-            });
-        }
         Stage::Look => {
             for (slot, &id) in g.deal.corp.deck.iter().take(3).enumerate() {
                 if servers::can_install(g, id) {
@@ -167,18 +131,6 @@ pub(super) fn choices(g: &Game, stage: Stage, out: &mut Vec<Action>) {
 pub(super) fn resolve(g: &mut Game, stage: Stage, a: Action) -> Result<(), &'static str> {
     g.identity.top = None;
     match stage {
-        Stage::Plaza(id, give_tag, gourmand) => {
-            g.side = Side::Runner;
-            g.phase = Phase::Access;
-            let pending_power = give_tag && a.archives.is_some();
-            if !pending_power {
-                g.identity.power += 1;
-            }
-            if give_tag {
-                return crate::run::plaza_tag(g, id, gourmand, pending_power);
-            }
-            return crate::run::finish_trash_effects(g, id, gourmand);
-        }
         Stage::Look => {
             if let Some(pos) = a.deck_position {
                 g.identity.top = Some(Stage::Destination(pos - 1));

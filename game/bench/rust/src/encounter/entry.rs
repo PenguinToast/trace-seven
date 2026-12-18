@@ -234,13 +234,7 @@ impl Prompt {
                         } else if !protected_ice(g) {
                             // The removed host closes this encounter's remaining matches.
                             g.reactions.close_encounter(current(g).instance)?;
-                            trash_encountered(g, Resume::Chisel)?;
-                            if g.phase == Phase::Damage
-                                || g.run.as_ref().is_some_and(|r| r.trend.is_some())
-                            {
-                                return Ok(());
-                            }
-                            return after_chisel(g);
+                            return trash_encountered(g, after_chisel);
                         }
                         return priority(g);
                     }

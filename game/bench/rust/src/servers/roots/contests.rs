@@ -104,10 +104,10 @@ impl State {
             Self::Trash if a.answer == Some(true) => {
                 let position = g.servers.iter().find(|s| s.id == site.0).unwrap().ice.len();
                 p.restore(g);
-                let old = trash_installed(g, site);
-                if crate::identity::ob::pause_letheia(g, old.id, site, position) {
+                use crate::identity::ob;
+                let Some(old) = ob::trash(g, site, ob::After::Letheia(site, position))? else {
                     return Ok(());
-                }
+                };
                 return after_letheia(g, old.id, site, position);
             }
             Self::Jack => {

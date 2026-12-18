@@ -6,6 +6,15 @@ use crate::reactions::{self as windows, PassIce, Source, Window, triggers};
 pub(crate) fn begin(g: &mut Game, site: Site) -> Result<(), &'static str> {
     let mut w = Window::new("passIce", Phase::IceRez, movement);
     let p = g.servers.get(site).ok_or("Missing passed ice")?;
+    // Into the Depths counts occurrences. Bravado counts distinct copies,
+    // including an ice that was derezzed during the paid window.
+    let run = g.run.as_mut().ok_or("Missing run on pass")?;
+    run.passed_ice += 1;
+    if g.resolving.and_then(|id| triggers(id).on_run_end) == Some(windows::RunEnd::Bravado)
+        && !run.bravado.contains(&p.instance)
+    {
+        run.bravado.push(p.instance);
+    }
     let e = g
         .run
         .as_ref()

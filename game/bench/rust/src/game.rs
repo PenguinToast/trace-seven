@@ -695,15 +695,7 @@ impl Game {
         self.identity.last_reveal = None;
         self.rig.inspected = [None; 2];
         self.resolve_action(a)?;
-        if std::mem::take(&mut self.rig.aniccam_due) && self.winner.is_none() {
-            if self.phase == Phase::Response && self.side == Side::Runner {
-                crate::rig::draw(self, 1, false)?;
-            } else {
-                // Preserve the pending instruction and its owner. Deal::draw
-                // still rejects an unframed Class Act interrupt.
-                self.deal.draw(false, 1)?;
-            }
-        }
+        crate::rig::settle_trash(self)?;
         if let Some(reason) = self.run.as_ref().and_then(|r| r.interrupt) {
             return Err(reason);
         }
@@ -765,14 +757,8 @@ impl Game {
             }
             return Ok(());
         }
-        if self.phase == Phase::Replace
-            && let Some(offer) = self.identity.ob
-        {
-            crate::servers::replace(self, a)?;
-            if !matches!(self.phase, Phase::Replace | Phase::RootChoice) {
-                return crate::identity::ob::after_install(self, offer);
-            }
-            return Ok(());
+        if self.phase == Phase::Replace && self.identity.ob.is_some() {
+            return crate::servers::replace(self, a);
         }
         if self.phase == Phase::IceRez {
             return crate::approach::rez_choice(self, a);

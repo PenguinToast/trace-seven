@@ -675,10 +675,8 @@ fn withdraw(g: &mut Game, site: Site) -> Result<(), &'static str> {
     if p.credit > 0 {
         return Ok(());
     }
-    let (trashed, yakov) = roots::trash_for_ob(g, site);
-    if !crate::identity::ob::pause_ability(g, trashed.id, yakov)? && yakov.is_some() {
-        g.credits[0] += 2;
-    }
+    use crate::identity::ob;
+    ob::trash(g, site, ob::After::Ability)?;
     Ok(())
 }
 

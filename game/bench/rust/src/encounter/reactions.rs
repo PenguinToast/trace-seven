@@ -1,7 +1,7 @@
 //! Damage suspends the caller until all resulting choices have resolved.
 //! The heap indices refer to cards actually trashed by this damage instance.
 use super::*;
-use crate::reactions::{DamageListener, Source, Window, resume, triggers};
+use crate::reactions::{DamageListener, Source, Trash, Window, resume, triggers};
 
 const ESA: &str = "esa_afontov_eco_insurrectionist";
 
@@ -41,8 +41,6 @@ pub(crate) enum Resume {
     Access,
     Thule,
     Stolen(CardId),
-    Hostile,
-    Chisel,
     Upkeep,
     Audrey(Phase),
     Shelter(Phase),
@@ -76,6 +74,9 @@ pub(crate) struct Reaction {
     prompt: Prompt,
     heap_start: usize,
     suspended: bool,
+    // A damage listener can itself deal damage. Allocate only when a child
+    // actually suspends its parent for another response.
+    parent: Option<Box<Reaction>>,
 }
 
 impl Reaction {
@@ -85,6 +86,7 @@ impl Reaction {
             prompt,
             heap_start: 0,
             suspended: false,
+            parent: None,
         }
     }
 
@@ -93,7 +95,6 @@ impl Reaction {
             Resume::Fired
             | Resume::EncounterPriority
             | Resume::StickAndPoke { .. }
-            | Resume::Chisel
             | Resume::ThenTag(_)
             | Resume::Diviner(_)
             | Resume::Saisentan(_)
@@ -106,7 +107,6 @@ impl Reaction {
             Resume::Access
             | Resume::Thule
             | Resume::PaidAccess
-            | Resume::Hostile
             | Resume::Stolen(_)
             | Resume::Ambush
             | Resume::Bangun
@@ -139,6 +139,9 @@ impl Reaction {
 
     fn advance(self, g: &mut Game) -> Result<(), &'static str> {
         g.side = Side::Runner;
+        if let Some(parent) = self.parent {
+            return parent.next_receipt(g);
+        }
         match self.resume {
             Resume::Unsupported => return Err("Unsupported suspended damage"),
             Resume::RunStart => g.phase = Phase::Initiation,
@@ -223,10 +226,9 @@ impl Reaction {
             }
             Resume::IceRez(_) => return crate::approach::finish_ice_prompt(g),
             Resume::Access => return crate::run::next(g),
-            Resume::Thule | Resume::Stolen(_) | Resume::Hostile => {
+            Resume::Thule | Resume::Stolen(_) => {
                 return crate::reactions::resume(g);
             }
-            Resume::Chisel => return super::after_chisel(g),
             Resume::Upkeep => return crate::rig::companions::resume(g),
             Resume::Audrey(_) => return crate::rig::audrey_paid(g),
             Resume::Shelter(_) => return crate::rig::resources::after_mill(g),
@@ -277,24 +279,43 @@ fn receipts(
             && g.rig.first_event_trash.replace(g.serial) != Some(g.serial);
         if first_event || (i == start && buffer.is_some()) {
             for (slot, piece) in g.rig.pieces.iter().enumerate() {
-                if !crate::reactions::triggers(piece.id).on_trash {
+                if triggers(piece.id).on_trash.is_none() {
                     continue;
                 }
                 if i == start && buffer == Some(slot) {
                     w.push(Source::rig(g, slot)?, "trash", recover);
-                } else if first_event && card(piece.id).id == "aniccam" {
+                } else if first_event && triggers(piece.id).on_trash == Some(Trash::Aniccam) {
                     w.push(Source::rig(g, slot)?, "trash", aniccam);
                 }
             }
         }
     }
-    if source == Side::Corp
-        && let Some(site) = crate::servers::roots::utility::storgotic(g, start)
-    {
-        w.push(Source::installed(g, site)?, "trash", |g, a| {
-            crate::servers::roots::utility::charge_storgotic(g, a.site.unwrap())?;
-            resume(g)
-        });
+    if source == Side::Corp {
+        // Paid and printed rows have separate rules. Only the added damage
+        // row can match this nonrecursive listener, on its original ice.
+        let sentry = if matches!(parent, Resume::StickAndPoke { detached: false })
+            && triggers(current(g).ice).on_trash == Some(Trash::Saisentan)
+            && printed::hit(g)
+        {
+            Some(current(g).site)
+        } else {
+            None
+        };
+        let resonator = crate::servers::roots::utility::storgotic(g, start);
+        if sentry.is_some() || resonator.is_some() {
+            // Match.appendServerCards visits ice then roots in each server.
+            for server in g.servers.iter() {
+                if let Some(site) = sentry.filter(|s| s.0 == server.id) {
+                    w.push(Source::installed(g, site)?, "trash", bonus_damage);
+                }
+                if let Some(site) = resonator.filter(|s| s.0 == server.id) {
+                    w.push(Source::installed(g, site)?, "trash", |g, a| {
+                        crate::servers::roots::utility::charge_storgotic(g, a.site.unwrap())?;
+                        resume(g)
+                    });
+                }
+            }
+        }
     }
     if let Some(core) = core {
         if core
@@ -325,6 +346,11 @@ fn receipts(
     state.heap_start = start;
     g.damage = Some(state);
     w.start(g)?;
+    if g.winner.is_some() {
+        // A matched ability can itself inflict lethal damage. Its caller
+        // must stop even when neither damage packet opened a prompt.
+        return Ok(true);
+    }
     // A synchronous batch returns to the calling instruction. Only a prompt
     // transfers responsibility for its continuation to the window.
     let Some(state) = &mut g.damage else {
@@ -336,8 +362,25 @@ fn receipts(
     if let Resume::Stolen(id) = parent {
         g.run.as_mut().unwrap().stolen_focus = Some(id);
     }
-    state.suspended = true;
+    // An immediate listener may already have opened its own child prompt.
+    // Suspend the receipt that belongs to this caller in that case.
+    let mut outer = state;
+    while let Some(ref mut parent) = outer.parent {
+        outer = parent;
+    }
+    outer.suspended = true;
     Ok(true)
+}
+
+fn bonus_damage(g: &mut Game, _: Action) -> Result<(), &'static str> {
+    let parent = g.damage.take().ok_or("Missing parent damage")?;
+    if take(g, 1, false, Side::Corp, Resume::Reaction("encounter-ice"))? {
+        if g.winner.is_none() {
+            g.damage.as_mut().ok_or("Missing child damage")?.parent = Some(Box::new(parent));
+        }
+        return Ok(());
+    }
+    parent.next_receipt(g)
 }
 
 fn finish_receipts(g: &mut Game) -> Result<(), &'static str> {
@@ -464,7 +507,7 @@ pub(super) fn suffer(
                 Resume::Reaction(phase) | Resume::PaidBreaker(phase) => {
                     r.lost_in_window = Some(phase)
                 }
-                Resume::EncounterPriority | Resume::Chisel => {
+                Resume::EncounterPriority => {
                     r.lost_in_window = Some("encounter-ice");
                 }
                 Resume::Detached(phase) => r.lost_in_window = Some(phase.name()),
@@ -557,6 +600,14 @@ pub(crate) fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
             }
             let start = g.discard[1].len();
             if suffer(g, window.remaining, false, window.source, state.resume)? {
+                if let Some(parent) = state.parent
+                    && g.winner.is_none()
+                {
+                    g.damage
+                        .as_mut()
+                        .ok_or("Missing post-prevention damage")?
+                        .parent = Some(parent);
+                }
                 return Ok(());
             }
             state.resume = after_hit(g, state.resume, start);

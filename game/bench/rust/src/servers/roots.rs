@@ -77,10 +77,6 @@ impl Prompt {
         matches!(self.step, Step::Detached(_)) && self.resume == Phase::EncounterIce
     }
 
-    pub(crate) fn ob_install(self) -> bool {
-        matches!(self.step, Step::Tranquility(AfterGrid::Ob(_)))
-    }
-
     pub(crate) fn agenda_install(self) -> bool {
         matches!(self.step, Step::Tranquility(AfterGrid::AgendaInstall))
     }
@@ -843,17 +839,23 @@ pub(crate) fn scored_ability(g: &mut Game, a: Action) -> Result<(), &'static str
     *used = g.serial;
     *counters -= 1;
     let left = *counters;
-    crate::identity::corp_trash_rd(g, 0);
     g.passed = false;
-    Prompt {
+    g.servers.prompt = Some(Prompt {
         id: a.id.unwrap(),
         site: None,
         resume: g.phase,
         step: Step::Basalt(left),
         first: None,
-    }
-    .open(g);
-    Ok(())
+    });
+    crate::identity::corp_trash_rd(g, 0, |g| {
+        let p = g
+            .servers
+            .prompt
+            .take()
+            .ok_or("Missing Basalt Spire payout")?;
+        p.open(g);
+        Ok(())
+    })
 }
 
 pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
@@ -906,16 +908,16 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         if name == "humanoid_resources" {
             g.clicks[0] -= 3;
-            trash_installed(g, site);
-            if !crate::identity::ob::pause(g, id) {
+            use crate::identity::ob;
+            if ob::trash(g, site, ob::After::Ability)?.is_some() {
                 humanoid::after_trash(g, id);
             }
             return Ok(());
         }
         if name == "bass_ch1r180g4" {
-            trash_installed(g, site);
+            use crate::identity::ob;
             g.clicks[0] -= 1;
-            if !crate::identity::ob::pause(g, id) {
+            if ob::trash(g, site, ob::After::Ability)?.is_some() {
                 g.clicks[0] += 2;
             }
             return Ok(());
@@ -1013,48 +1015,38 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
         g.passed = false;
         return crate::rig::Stop::Window(g.phase, Side::Runner).attempt(g);
     }
-    let stored = p.credit;
-    let step = match name {
-        "spin_doctor" => Step::Recycle,
-        "moon_pool" => Step::Trash,
-        "mavirus" => Step::Recycle, // trashes itself, no selection
-        "charlotte_cacador" | "cybersand_harvester" => Step::Recycle,
-        _ => return Err("Unsupported Corp paid ability"),
-    };
     if matches!(
         name,
         "cybersand_harvester" | "charlotte_cacador" | "mavirus"
     ) {
-        yakov(g, site.0);
+        use crate::identity::ob;
+        let stored = p.credit;
+        if name == "cybersand_harvester"
+            && stored > 0
+            && crate::identity::corp(g) == "the_zwicky_group_invisible_hands"
+        {
+            return Err("Unsupported Cybersand income reaction");
+        }
+        g.passed = false;
+        if name == "cybersand_harvester" {
+            if ob::trash(g, site, ob::After::Harvester(stored))?.is_some() {
+                g.credits[0] += i16::from(stored);
+            }
+        } else if ob::trash(g, site, ob::After::Ability)?.is_some() {
+            if name == "mavirus" {
+                return crate::rig::purge(g);
+            }
+            g.credits[0] += 3;
+        }
+        return Ok(());
     }
+    let step = match name {
+        "spin_doctor" => Step::Recycle,
+        "moon_pool" => Step::Trash,
+        _ => return Err("Unsupported Corp paid ability"),
+    };
     g.servers.remove_root(site, true);
     g.passed = false;
-    if name == "cybersand_harvester" {
-        if (crate::identity::corp(g) == "ob_superheavy_logistics_extract_export_excel"
-            && g.identity.corp_used != Some(g.serial))
-            || (stored > 0 && crate::identity::corp(g) == "the_zwicky_group_invisible_hands")
-        {
-            return Err("Unsupported Cybersand trash or income reaction");
-        }
-        g.archive(id, true);
-        g.credits[0] += i16::from(stored);
-        return Ok(());
-    }
-    if name == "charlotte_cacador" {
-        g.archive(id, true);
-        if crate::identity::ob::pause(g, id) {
-            return Ok(());
-        }
-        g.credits[0] += 3;
-        return Ok(());
-    }
-    if name == "mavirus" {
-        g.archive(id, true);
-        if crate::identity::ob::pause(g, id) {
-            return Ok(());
-        }
-        return crate::rig::purge(g);
-    }
     g.servers.removed.push(id);
     let prompt = Prompt {
         id,
@@ -1078,16 +1070,11 @@ enum AfterGrid {
     Reaction,
     Basic,
     AgendaInstall,
-    Ob(crate::identity::ob::Offer),
 }
 
 pub(crate) fn tranquility(g: &mut Game, site: Site) {
-    // A retained Grid fires after replacements and before the source of
-    // the install continues. Ob's card is installed, no longer set aside.
     let after = if crate::reactions::current(g, "install") {
         AfterGrid::Reaction
-    } else if let Some(offer) = g.identity.ob.take() {
-        AfterGrid::Ob(offer)
     } else if crate::corp::agendas::poetri_install(g) {
         AfterGrid::AgendaInstall
     } else {
@@ -1099,7 +1086,6 @@ pub(crate) fn tranquility(g: &mut Game, site: Site) {
             AfterGrid::Reaction => {
                 crate::reactions::install_parent(g).map_or(Phase::Response, |p| p.phase())
             }
-            AfterGrid::Ob(offer) => offer.resume,
             AfterGrid::AgendaInstall if crate::corp::agendas::poetri_install(g) => Phase::Agenda,
             _ => Phase::Response,
         },
@@ -1942,7 +1928,7 @@ pub(crate) fn trash_for_ob(g: &mut Game, site: Site) -> (Installed, Option<Yakov
     (archive_installed(g, site), yakov)
 }
 
-fn archive_installed(g: &mut Game, site: Site) -> Installed {
+pub(crate) fn archive_installed(g: &mut Game, site: Site) -> Installed {
     let old = uninstall(g, site);
     g.archive(old.id, old.rezzed || old.faceup());
     old
@@ -2161,8 +2147,8 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return Ok(());
             }
             let target = g.servers.get(a.site.unwrap()).unwrap().instance;
-            let old = trash_installed(g, p.site.unwrap());
-            if !crate::identity::ob::pause_hype(g, old.id, target) {
+            use crate::identity::ob;
+            if ob::trash(g, p.site.unwrap(), ob::After::Hype(target))?.is_some() {
                 hype_advance(g, target)?;
             }
         }
@@ -2207,7 +2193,6 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     AfterGrid::Reaction => return crate::reactions::resume(g),
                     AfterGrid::Basic => {}
                     AfterGrid::AgendaInstall => return crate::corp::agendas::after_install(g),
-                    AfterGrid::Ob(offer) => return crate::identity::ob::after_install(g, offer),
                 }
             }
         }
@@ -3506,12 +3491,15 @@ mod tests {
         assert_eq!((inert.identity.power, inert.tags), (1, 0));
         answer(&mut g, |a| a.access == Some("trash"));
         assert_eq!(g.side, Side::Corp);
-        assert_eq!(crate::identity::run_phase(&g), "breach");
+        assert_eq!(
+            crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            "breach"
+        );
         assert_eq!(
             g.run.as_ref().unwrap().visible_access(&g),
             id("public_access_plaza").ok()
         );
-        assert_eq!(crate::identity::top::focus(&g), Value::Null);
+        assert!(crate::reactions::ordering(&g));
         assert_eq!((g.identity.power, g.tags), (0, 0));
         let order = options(&g);
         assert_eq!(order.len(), 2);

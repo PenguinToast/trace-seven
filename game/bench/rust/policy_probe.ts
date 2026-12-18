@@ -50,7 +50,7 @@ export function fullSchedule(seed: string, shards: number, shard: number, round?
   return { seed: seed + '/' + shard, games: pairs.length, parallel: Math.min(128, pairs.length), pairs }
 }
 
-export function* replay(work: Schedule, choices: number[][], deal?: number, prefixSteps?: number) {
+export function* replay(work: Schedule, choices: number[][], deal?: number, prefixSteps?: number, listeners = false) {
   if (prefixSteps !== undefined &&
       (deal === undefined || !Number.isSafeInteger(prefixSteps) || prefixSteps < 1 || prefixSteps > POLICY_LIMIT))
     throw Error('A diagnostic prefix requires a single deal and a valid rule step count')
@@ -72,7 +72,7 @@ export function* replay(work: Schedule, choices: number[][], deal?: number, pref
     let i = 0, step = 0
     const options = { seed, index, mode: 'policy' as const, limit: prefixSteps ?? POLICY_LIMIT, tensors: true,
       liveIce: work.live_ice, subroutines: work.subroutines, captions: work.captions,
-      runHistory: work.run_history, corpText: work.corp_text }
+      runHistory: work.run_history, corpText: work.corp_text, listeners }
     for (const row of trace(pairs[index], options, view => {
       const current = step++
       if (work.forced_passes && current > 0 && view.actions.length === 1 && view.actions[0].kind === 'continue') return 0
@@ -96,8 +96,10 @@ if (import.meta.main) {
     shards: { type: 'string' }, shard: { type: 'string' },
     round: { type: 'string' }, rounds: { type: 'string' },
     workload: { type: 'string' }, choices: { type: 'string' }, deal: { type: 'string' },
-    'prefix-steps': { type: 'string' },
+    'prefix-steps': { type: 'string' }, listeners: { type: 'boolean' },
   } })
+  if (values.listeners && (!values.workload || !values.choices))
+    throw Error('Use --listeners only for offline --workload and --choices replay')
   if (values['prefix-steps'] !== undefined && values.deal === undefined) throw Error('Use --prefix-steps only with --deal')
   if (values.deal !== undefined && (!values.workload || !values.choices || !/^\d+$/.test(values.deal)))
     throw Error('Use --deal INDEX with --workload and --choices')
@@ -125,7 +127,7 @@ if (import.meta.main) {
     const work = JSON.parse(readFileSync(values.workload, 'utf8'))
     const choices = JSON.parse(readFileSync(values.choices, 'utf8'))
     for (const row of replay(work, choices, values.deal === undefined ? undefined : Number(values.deal),
-      values['prefix-steps'] === undefined ? undefined : Number(values['prefix-steps']))) {
+      values['prefix-steps'] === undefined ? undefined : Number(values['prefix-steps']), values.listeners)) {
       if (!process.stdout.write(JSON.stringify(row) + '\n')) await once(process.stdout, 'drain')
     }
   } else if (values.workload || values.choices) {

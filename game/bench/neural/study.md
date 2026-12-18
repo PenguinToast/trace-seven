@@ -2738,3 +2738,37 @@ recovery for all four Reuse arms, archive scope
 `d3b89f7de5a707d6f0de49ddfcbb73ed45cff2ba56561395563059d1103cd687`.
 Keep Index B on its original build and keep the original 21 completed
 jobs. See [same-worker repair](CLOUD.md#repair-on-the-same-on-demand-instance).
+
+### E108 · Verify trash ordering through full policy trajectories
+
+The first audit with all 15 trash registrations found private reaction
+differences in 49 of 264 random games. These were the first 132 games
+from each of two streams. A reaction difference can precede a visible
+input difference. The [expanded audit](../rust/README.md#e108--trash-receipts-and-access-limits)
+now matches both streams through 512 games apiece, plus 940 scenarios
+and a complete 432-game Scratch rollout. The private tape stays offline.
+
+The ordinary E108k binaries replayed every accepted action against the
+archived TypeScript digests, including the eight control rounds in the
+second Reuse A Scratch backup. Across the two partitions, 54,864 games,
+24,020,462 neural inputs and 46,036,772 steps matched. This tests the
+recorded paths. It does not test paths discarded during recovery.
+
+| Partition | Games | Executable SHA-256 |
+| --- | ---: | --- |
+| Windows | 29,376 | `3a1eab9481a8fb7f743c2da9f778ee1c323ed2e2aa2081f5615117a09d0f943d` |
+| Linux under WSL | 25,488 | `15402a2129f932a388b7715ce056d13615859ceaa049b867eb5a8be00c87bfd7` |
+
+**Live comparison.** The retained 4090 resumed with E107d. The third
+verified backup covered the first 16 control rounds, 6,912 games and
+5,462,910 steps. Rust completed 6,905 directly. Six disputes and one
+explicit rejection triggered TypeScript recovery before optimization.
+Training took 677.0 s (10.21 games/s and 3,642 voluntary decisions/s,
+peak 6,749 MiB allocated). These timings include updates and saves but
+exclude strength panels, backup transfers and provisioning. Keep the
+matched comparison on its frozen build. Test simulator changes offline.
+
+Repeating the E107 alternating fixed-action benchmark gave 24.72 s
+for E107d and 24.28 s for E108k (91,980 vs 93,675 inputs/s, median
+paired speed ratio 1.020). Other test work shared the CPU. This small
+difference is inconclusive and says nothing about GPU training speed.

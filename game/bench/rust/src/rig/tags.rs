@@ -1,7 +1,7 @@
 //! Tagged Runner effects. An install interrupts the source of the tag,
 //! including the middle of a success trigger or an ICE firing sequence.
 use super::{Action, Game, Phase, Side, card, offers, programs};
-use crate::reactions::{self, Source, Tag, Window, triggers};
+use crate::reactions::{self, Source, Tag, Trash, Window, triggers};
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Pending {
@@ -26,36 +26,31 @@ pub(crate) fn refresh_capacitor(g: &mut Game, was_tagged: bool) {
     }
 }
 
-/// All first-trash listeners are collected before any of their effects fire.
-/// Loup and Audrey wait for the separate accessTrash event.
-pub(crate) fn on_trash(g: &mut Game) -> Vec<usize> {
-    if g.rig.first_trash.replace(g.serial) == Some(g.serial) {
-        return vec![];
-    }
-    let mut waiting = Vec::new();
-    for (i, p) in g.rig.pieces.iter().enumerate() {
-        let eligible = match card(p.id).id.as_str() {
-            "demolisher" | "solidarity_badge" => true,
-            "cacophony" => g.rig.stolen_at != Some(g.serial),
-            _ => false,
-        };
-        if eligible && !super::muted(g, i) {
-            waiting.push(i);
+pub(crate) fn first_trash(g: &mut Game, w: &mut Window) -> Result<(), &'static str> {
+    if g.rig.first_trash.replace(g.serial) != Some(g.serial) {
+        for (i, p) in g.rig.active(g.serial) {
+            let eligible = match triggers(p.id).on_trash {
+                Some(Trash::Demolisher | Trash::Badge) => true,
+                Some(Trash::Cacophony) => g.rig.stolen_at != Some(g.serial),
+                _ => false,
+            };
+            if eligible {
+                w.push(Source::rig(g, i)?, "trash", rig_reward);
+            }
         }
     }
-    if waiting.len() == 1 {
-        resolve_trash(g, waiting.pop().unwrap());
-    }
-    waiting
+    Ok(())
 }
 
-pub(crate) fn resolve_trash(g: &mut Game, i: usize) {
+fn rig_reward(g: &mut Game, _: Action) -> Result<(), &'static str> {
+    let i = reactions::running_rig(g).ok_or("Missing first-trash source")?;
     let p = &mut g.rig.pieces[i];
-    match card(p.id).id.as_str() {
-        "demolisher" => g.credits[1] += 1,
-        "solidarity_badge" | "cacophony" => *p.power.get_or_insert(0) += 1,
-        _ => unreachable!("Expected a first-trash trigger"),
+    match triggers(p.id).on_trash {
+        Some(Trash::Demolisher) => g.credits[1] += 1,
+        Some(Trash::Badge | Trash::Cacophony) => *p.power.get_or_insert(0) += 1,
+        _ => return Err("Invalid first-trash reward"),
     }
+    reactions::resume(g)
 }
 
 fn can_install(g: &Game) -> bool {
@@ -335,18 +330,21 @@ impl Pending {
                 return after_valentina(g);
             }
             Self::Trash(i, n) => {
-                let id = g.deal.corp.hand.remove(a.hand.unwrap());
-                g.archive(id, false);
-                // The basic action pays each extra HQ trash cost separately.
-                if crate::identity::corp(g) == "au_co_the_gold_standard_in_clones" {
-                    g.servers.clone_power = g.servers.clone_power.saturating_add(1);
-                }
-                if n > 1 {
-                    g.rig.tag = Some(Self::Trash(i, n - 1));
-                } else {
-                    crate::servers::roots::corp_trash(g, i)?;
-                    g.phase = Phase::Response;
-                }
+                // Each HQ payment is its own trash instruction. Keep the
+                // target and remaining cost until this receipt resolves.
+                g.rig.tag = Some(Self::Trash(i, n));
+                reactions::hq::trash(g, &[a.hand.unwrap()], false, |g| {
+                    let Some(Self::Trash(i, n)) = g.rig.tag.take() else {
+                        return Err("Missing resource trash cost");
+                    };
+                    if n > 1 {
+                        g.rig.tag = Some(Self::Trash(i, n - 1));
+                    } else {
+                        crate::servers::roots::corp_trash(g, i)?;
+                        g.phase = Phase::Response;
+                    }
+                    Ok(())
+                })?;
             }
             Self::Mary(_) => {
                 if a.answer == Some(true) {

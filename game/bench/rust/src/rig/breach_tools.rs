@@ -370,9 +370,6 @@ pub(crate) fn host(g: &mut Game, index: usize) -> Result<bool, &'static str> {
     if w.is_empty() {
         return Ok(false);
     }
-    if r.flagship.is_some() {
-        return Err("Unsupported Heliamphora with Flagship");
-    }
     g.run.as_mut().unwrap().archive_candidate = Some(index);
     w.start(g)?;
     Ok(true)
@@ -509,6 +506,59 @@ mod tests {
         assert!(!g.rig.limit_used(&g.rig.pieces[0], g.serial + 1));
         success(&mut g);
         assert_eq!(g.phase, Phase::Access);
+    }
+
+    #[test]
+    fn only_hosting_the_limiting_flagship_reopens_pending_accesses() {
+        let mut g = test_game(Side::Corp, &["flagship"; 3], 3, 10);
+        pick(&mut g, |a| a.hand == Some(0) && a.server == Some("hq"));
+        g.servers.sites[0].root[0].rezzed = true;
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.phase = Phase::Action;
+        g.clicks[1] = 4;
+        g.credits[1] = 10;
+        g.deal.runner.hand = ["cupellation", "docklands_pass"]
+            .map(|s| id(s).unwrap())
+            .into();
+        play(&mut g);
+        play(&mut g);
+        run(&mut g, "hq");
+        assert!(!g.success);
+        let mut central = g.clone();
+        pick(&mut central, |a| {
+            a.purpose == Some("access") && a.site.is_none()
+        });
+        let mut copy = central.clone();
+        // Both hidden cards have the same print as the exempt root.
+        pick(&mut copy, |a| a.purpose == Some("host"));
+        assert!(copy.run.as_ref().unwrap().root);
+        pick(&mut copy, |a| a.access == Some("leave"));
+        assert!(copy.run.is_none());
+
+        pick(&mut central, |a| a.access == Some("leave"));
+        assert!(central.run.as_ref().unwrap().root);
+        pick(&mut g, |a| a.site == Some(("hq", false, 0)));
+        for mut branch in [g, central] {
+            let first = branch.run.as_ref().unwrap().index;
+            assert!(!branch.run.as_ref().unwrap().counted_access(&branch));
+            let mut trash = branch.clone();
+            pick(&mut trash, |a| a.access == Some("trash"));
+            if first == 1 {
+                pick(&mut trash, |a| a.access == Some("leave"));
+            }
+            assert!(trash.run.is_none());
+
+            pick(&mut branch, |a| a.purpose == Some("host"));
+            for index in first + 1..=3 {
+                let r = branch.run.as_ref().unwrap();
+                assert!(r.counted_access(&branch));
+                assert_eq!((r.index, r.total), (index, 3));
+                pick(&mut branch, |a| a.access == Some("leave"));
+            }
+            assert!(branch.run.is_none());
+            assert!(!branch.success);
+        }
     }
 
     #[test]

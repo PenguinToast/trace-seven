@@ -12,8 +12,9 @@ const ID: &str = "ob_superheavy_logistics_extract_export_excel";
 // The effect that caused the trash determines the continuation. The
 // physical card that went to Archives only determines Ob's search price.
 #[derive(Debug, Clone, Copy)]
-enum After {
+pub(crate) enum After {
     Ability,
+    Harvester(u8),
     Turn(AfterTrash),
     Ice(crate::approach::AfterTrash),
     Letheia(Site, usize),
@@ -70,6 +71,7 @@ fn begin(g: &mut Game, trigger: CardId, after: After) -> bool {
     true
 }
 
+#[cfg(test)]
 pub(crate) fn pause(g: &mut Game, trigger: CardId) -> bool {
     begin(g, trigger, After::Ability)
 }
@@ -89,17 +91,21 @@ pub(crate) fn lamplighter(g: &mut Game, _: Action) -> Result<(), &'static str> {
 // Match all effects on this trash receipt before anybody resolves.
 // The receipt owns the instruction that follows these reactions.
 // In particular Yákov can leave play during the replacement card's rez.
-fn trash(
+// A returned installation belongs to the caller's synchronous path.
+// Otherwise the order or Ob question owns the saved continuation.
+pub(crate) fn trash(
     g: &mut Game,
-    trigger: CardId,
+    site: Site,
     after: After,
-    yakov: Option<YakovSource>,
-) -> Result<bool, &'static str> {
+) -> Result<Option<servers::Installed>, &'static str> {
     use crate::reactions::{self, Source, Window};
-    let ob = available(g);
+    let (old, yakov) = servers::roots::trash_for_ob(g, site);
+    let trigger = old.id;
+    let ob = old.rezzed && available(g);
     let printed = reactions::triggers(trigger).trash;
     if !(ob || printed && yakov.is_some()) {
-        return Ok(false);
+        pay_yakov(g, yakov)?;
+        return Ok(Some(old));
     }
     let mut w = Window::ob_trash(offer(g, trigger, after));
     let archived = || {
@@ -125,69 +131,43 @@ fn trash(
             Ok(())
         });
     }
-    if let Some((_, site)) = yakov {
-        let source = match site {
-            Some(s) => Source::installed(g, s)?,
-            None => Source::removed_root(g, trigger)?,
-        };
-        w.push(source, "trash", |g, _| {
-            g.credits[0] += 2;
-            reactions::resume(g)
-        });
+    if let Some(source) = yakov {
+        add_yakov(g, &mut w, source)?;
     }
     w.start(g)?;
-    Ok(true)
+    Ok(None)
 }
 
-pub(crate) fn pause_ability(
-    g: &mut Game,
-    trigger: CardId,
-    yakov: Option<YakovSource>,
-) -> Result<bool, &'static str> {
-    trash(g, trigger, After::Ability, yakov)
+fn add_yakov(
+    g: &Game,
+    w: &mut crate::reactions::Window,
+    (id, site): YakovSource,
+) -> Result<(), &'static str> {
+    use crate::reactions::{self, Source};
+    let source = match site {
+        Some(s) => Source::installed(g, s)?,
+        None => Source::removed_root(g, id)?,
+    };
+    w.push(source, "trash", |g, _| {
+        g.credits[0] += 2;
+        reactions::resume(g)
+    });
+    Ok(())
 }
 
-pub(crate) fn pause_turn(
-    g: &mut Game,
-    trigger: CardId,
-    after: AfterTrash,
-    yakov: Option<YakovSource>,
-) -> Result<bool, &'static str> {
-    trash(g, trigger, After::Turn(after), yakov)
+// A single fixed listener completes synchronously. Preserve the interrupted
+// phase and seat, including when the trashed card was never rezzed.
+pub(crate) fn pay_yakov(g: &mut Game, yakov: Option<YakovSource>) -> Result<(), &'static str> {
+    if let Some(source) = yakov {
+        let mut w = crate::reactions::Window::nested(g, "trash", g.phase, |_| Ok(()));
+        add_yakov(g, &mut w, source)?;
+        w.start(g)?;
+    }
+    Ok(())
 }
 
 pub(crate) fn ordering(g: &Game) -> bool {
     crate::reactions::ordering(g) && crate::reactions::ob_trash(g).is_some()
-}
-
-pub(crate) fn pause_ice(
-    g: &mut Game,
-    trigger: CardId,
-    after: crate::approach::AfterTrash,
-    yakov: Option<YakovSource>,
-) -> Result<bool, &'static str> {
-    trash(g, trigger, After::Ice(after), yakov)
-}
-
-pub(crate) fn pause_letheia(g: &mut Game, trigger: CardId, site: Site, position: usize) -> bool {
-    begin(g, trigger, After::Letheia(site, position))
-}
-
-pub(crate) fn pause_azef(
-    g: &mut Game,
-    trigger: CardId,
-    instance: u32,
-    yakov: Option<YakovSource>,
-) -> Result<bool, &'static str> {
-    trash(g, trigger, After::Azef(instance), yakov)
-}
-
-pub(crate) fn pause_kimberlite(g: &mut Game, trigger: CardId) -> bool {
-    begin(g, trigger, After::Kimberlite)
-}
-
-pub(crate) fn pause_hype(g: &mut Game, trigger: CardId, target: u32) -> bool {
-    begin(g, trigger, After::Hype(target))
 }
 
 fn candidates(g: &Game, offer: Offer) -> impl Iterator<Item = (usize, CardId)> + '_ {
@@ -264,6 +244,10 @@ pub(crate) fn resume(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
         }
         After::Hype(target) => return servers::roots::hype_advance(g, target),
         After::Lamplighter | After::TrashWindow => return crate::reactions::resume(g),
+        After::Harvester(stored) => {
+            g.credits[0] += i16::from(stored);
+            return Ok(());
+        }
         After::Ability => {}
     }
     match card(offer.trigger).id.as_str() {
@@ -310,11 +294,7 @@ pub(super) fn apply(g: &mut Game, mut offer: Offer, a: Action) -> Result<(), &'s
         return Ok(());
     }
     if let Some(id) = offer.held {
-        servers::install(g, Action { id: Some(id), ..a })?;
-        if g.phase != Phase::Replace {
-            return after_install(g, offer);
-        }
-        return Ok(());
+        return servers::ob_install(g, Action { id: Some(id), ..a });
     }
     if let Some(i) = a.stack_slot {
         if !candidates(g, offer).any(|(slot, id)| slot == i && a.id == Some(id)) {
@@ -325,24 +305,6 @@ pub(super) fn apply(g: &mut Game, mut offer: Offer, a: Action) -> Result<(), &'s
         return Err("Missing Ob target");
     }
     shuffle(g, offer)
-}
-
-pub(crate) fn after_install(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
-    if g.servers.prompt.is_some() {
-        return Err("Unsupported suspended Ob install effect");
-    }
-    let target = std::num::NonZeroU32::new(g.servers.installed_count)
-        .ok_or("Missing Ob installation instance")?;
-    if !g.servers.iter().any(|s| {
-        s.root
-            .iter()
-            .chain(&s.ice)
-            .any(|p| p.instance == target.get() && offer.held == Some(p.id))
-    }) {
-        return Err("Missing Ob install");
-    }
-    g.identity.ob = None;
-    servers::AfterInstall::Ob(offer, target).begin(g)
 }
 
 pub(crate) fn rez_installed(g: &mut Game, offer: Offer, site: Site) -> Result<(), &'static str> {
@@ -450,6 +412,82 @@ mod tests {
         start_excavation(&mut g, trigger);
         install(&mut g, target);
         g
+    }
+
+    #[test]
+    fn mavirus_cost_waits_for_both_orders_before_purge() {
+        let mut g = test_game(Side::Corp, &["mavirus", "yakov_erikovich_avdakov"], 3, 12);
+        g.identities[0] = id(ID).unwrap();
+        for _ in 0..2 {
+            choose(&mut g, |a| a.hand == Some(0) && a.server == Some("hq"));
+            if g.phase == Phase::Replace {
+                choose(&mut g, |a| a.mode == Some("decline"));
+            }
+            choose(&mut g, |a| a.kind == "rez");
+            if g.servers.sites[0].root.len() == 1 {
+                choose(&mut g, |a| a.kind == "continue");
+                choose(&mut g, |a| a.kind == "continue");
+            }
+        }
+        let before = g.credits[0];
+        g.scored[0].push(id("cyberdex_sandbox").unwrap());
+        choose(&mut g, |a| {
+            a.kind == "ability" && a.id == id("mavirus").ok()
+        });
+        let mut options = vec![];
+        g.actions(&mut options);
+        assert_eq!(options.len(), 2);
+        assert_eq!(options[0].id, id(ID).ok());
+        assert_eq!(options[1].site, Some(("hq", false, 0)));
+        for (index, a) in options.into_iter().enumerate() {
+            let mut b = g.clone();
+            b.apply(a).unwrap();
+            assert_eq!(b.credits[0], before + 2 * index as i16);
+            choose(&mut b, |a| a.answer == Some(false));
+            // Only now can the purge pay Cyberdex Sandbox.
+            assert_eq!(b.credits[0], before + 6);
+            assert_eq!((b.phase, b.side), (Phase::Response, Side::Corp));
+        }
+    }
+
+    #[test]
+    fn mavirus_waits_for_the_grid_install_window_before_ob_rez_and_purge() {
+        let mut g = test_game(Side::Corp, &["tranquility_home_grid", "mavirus"], 3, 12);
+        g.identities[0] = id(ID).unwrap();
+        for server in ["new", "remote1"] {
+            choose(&mut g, |a| a.hand == Some(0) && a.server == Some(server));
+            if server == "remote1" {
+                choose(&mut g, |a| a.mode == Some("decline"));
+            }
+            choose(&mut g, |a| a.kind == "rez");
+            if server == "new" {
+                choose(&mut g, |a| a.kind == "continue");
+                choose(&mut g, |a| a.kind == "continue");
+            }
+        }
+        g.serial += 1;
+        g.active = Side::Runner;
+        g.scored[0].push(id("cyberdex_sandbox").unwrap());
+        let mine = id("regolith_mining_license").unwrap();
+        let hedge = id("hedge_fund").unwrap();
+        g.deal.corp.deck = vec![mine, hedge];
+        let before = g.credits[0];
+        choose(&mut g, |a| {
+            a.kind == "ability" && a.id == id("mavirus").ok()
+        });
+        choose(&mut g, |a| a.answer == Some(true));
+        choose(&mut g, |a| a.id == Some(mine));
+        choose(&mut g, |a| a.server == Some("remote1"));
+        choose(&mut g, |a| a.mode == Some("decline"));
+        assert!(crate::reactions::current(&g, "install"));
+        assert!(g.identity.ob.is_none());
+        assert_eq!(g.credits[0], before);
+        assert!(!g.servers.sites[3].root[1].rezzed);
+        choose(&mut g, |a| a.first_option == Some(false));
+        assert_eq!(g.deal.corp.hand, [hedge]);
+        assert!(g.servers.sites[3].root[1].rezzed);
+        assert_eq!(g.credits[0], before + 4);
+        assert!(!crate::reactions::current(&g, "install"));
     }
 
     #[test]

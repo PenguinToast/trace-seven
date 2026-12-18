@@ -1619,3 +1619,65 @@ digests are recorded below for use with the archived schedules.
 | --- | --- |
 | Windows | `a12192dc82711208a2506e09595c353089483e4cd2849ca3692cb52a90d1c29c` |
 | Linux | `bac6a21daaa82a9ed0f34110d934eafe4c2c771bea1d2fbaf9b49f407362b6f0` |
+
+### E108 · Trash receipts and access limits
+
+The private version 2 audit now includes all 15 `on.trash` registrations.
+Regenerate older listener tapes for this comparison. Intrinsic effects
+still participate in the ordering menu, independently of the registration
+counts. A listener can match at the start of an instruction and become
+invalid before its owner gets priority.
+
+During a breach and when the Runner trashes encountered ice, capture the
+installed sources before removal. Collect the agenda, retained root and
+first-trash rewards in the same window. The Runner can collect rewards
+before a Corp ability forces a click decision. A tag, damage or install
+can interrupt that window. Finish the original access before offering
+the separate access-trash rewards. The same window mechanism tracks a
+Corp sacrifice through Ob's search and Yákov's payout. The original
+installation can disappear during the replacement's rez.
+
+For damage, the first hit from a granted subroutine can schedule more
+damage. Resolve the child packet and its own prevention and trash choices
+before resuming the parent. Printed Saisentan subroutines supply their
+own bonus, and a bonus packet cannot recursively trigger the same effect.
+Lethal damage stops the row before its draw.
+
+Flagship restricts **which access can be offered next**. Keep the
+remaining candidates until the next access. Trashing Flagship retains
+its restriction during the breach. Hosting it on Cupellation can make
+the remaining accesses available again. Flagship can only be installed
+on HQ or R&D. The Archives-only Heliamphora can operate while Flagship
+protects another server.
+
+Use a build with `--features listener-audit`. The last command checks
+one whole accepted rollout, including forced passes, against an
+independent TypeScript reconstruction. Only the offline probe receives
+the private reaction tape. The network never receives it.
+
+```powershell
+foreach ($probe in 'trash_probe107','flagship_probe','reaction_suite') {
+  bun --preload ./bench/rust/listener_preload.ts bench/rust/$probe.ts --listeners --verify EXE
+}
+bun --preload ./bench/rust/listener_preload.ts bench/rust/policy_probe.ts --listeners --workload ROUND.json --choices ROUND.choices.json | EXE verify -
+```
+
+All 940 scenarios passed in E108j (68,833 decisions). They matched and
+fired 350 of 369 registered listeners, up from 335. The remaining 19
+registrations across 15 event types lack this independent audit. Keep
+the TypeScript referee for training. A matching prefix alone is never
+sufficient to accept a trajectory.
+
+The random check uses 512 deals each from varied and standard, with
+seeds `e108-fresh-varied` and `e108-fresh-standard`, Corp card text
+and listener tracing. All 1,024 completed and matched (671,394 menus
+and input tensors, 672,418 states, 14,755 reaction windows). The first
+432-game Reuse A Scratch rollout also matched on 325,974 steps and
+7,892 windows. These sets overlap the ordinary replay archive where
+they use the same schedules and actions.
+
+Record a pass once using the ice installation before opening pass
+reactions. Derezzing the encountered ice can leave it installed. In
+that case the Runner still passes it and receives any run-end payout.
+The original disputed Reuse A round 5, deal 272 now matches all 1,030
+available steps. Later decisions on that trajectory were discarded.

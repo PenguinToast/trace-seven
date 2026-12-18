@@ -1234,8 +1234,11 @@ mod tests {
             assert_eq!((branch.tags, branch.phase), (1, Phase::RigChoice));
             assert_eq!(branch.identity.power, u8::from(action.archives.is_none()));
             let r = branch.run.as_ref().unwrap();
-            assert!(r.focused(&branch).is_none());
+            // The original accessed copy belongs to the suspended window.
+            assert_eq!(r.focused(&branch), id("public_access_plaza").ok());
             assert_eq!(r.visible_access(&branch), id("public_access_plaza").ok());
+            assert_eq!(crate::tensor::run_phase(&branch, r), "breach");
+            assert!(crate::reactions::suspended_access(&branch));
             choose(&mut branch, 0);
             assert_eq!((branch.identity.power, branch.phase), (1, Phase::Response));
             assert_eq!(branch.rig.pieces.len(), 1);
@@ -1746,7 +1749,7 @@ mod tests {
             assert!(g.run.is_none());
             assert_eq!(g.clicks[1], u8::from(deny == Some(false)));
             assert_eq!(g.delayed.next_clicks, i8::from(deny != Some(true)));
-            assert_eq!(crate::run::installed_trash(&mut g).unwrap(), (false, None));
+            assert_eq!(g.servers.installed_trash, Some(g.serial));
             assert_eq!(g.delayed.next_clicks, i8::from(deny != Some(true)));
         }
     }

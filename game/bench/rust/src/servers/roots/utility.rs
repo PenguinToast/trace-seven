@@ -365,18 +365,12 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Choice, a: Action) -> Result<()
             let i = a.hand.unwrap();
             if let (Some(first), Some(second)) = (p.first, second) {
                 crate::identity::reveal(g);
-                let mut slots = [first, second, i];
-                for j in slots {
-                    g.archive(g.deal.corp.hand[j], true);
-                }
-                slots.sort_unstable();
-                for j in slots.into_iter().rev() {
-                    g.deal.corp.hand.remove(j);
-                }
-                if crate::identity::corp(g) == "au_co_the_gold_standard_in_clones" {
-                    g.servers.clone_power = g.servers.clone_power.saturating_add(1);
-                }
-                return paid_plutus(g, site);
+                // The three cards leave HQ together, before Plutus is rezzed.
+                g.servers.prompt = Some(p);
+                return crate::reactions::hq::trash(g, &[first, second, i], true, |g| {
+                    let p = g.servers.prompt.take().ok_or("Missing Plutus rez")?;
+                    paid_plutus(g, p.site.ok_or("Missing Plutus site")?)
+                });
             } else {
                 Prompt {
                     first: p.first.or(Some(i)),

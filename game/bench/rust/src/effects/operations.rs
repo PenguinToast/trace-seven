@@ -984,9 +984,14 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             let i = a.stack_slot.ok_or("Missing Cultivate R&D slot")?;
             match g.effect.mode {
                 Some("trash") => {
-                    crate::identity::corp_trash_rd(g, i);
-                    g.modes_left -= 1;
-                    g.effect.mode = Some("recover");
+                    return crate::identity::corp_trash_rd(g, i, |g| {
+                        g.modes_left -= 1;
+                        g.effect.mode = Some("recover");
+                        if g.modes_left == 0 {
+                            finish(g);
+                        }
+                        Ok(())
+                    });
                 }
                 Some("recover") => {
                     g.deal.corp.hand.push(g.deal.corp.deck.remove(i));

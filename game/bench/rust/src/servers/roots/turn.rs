@@ -129,8 +129,6 @@ pub(crate) enum AfterTrash {
     Idiosyncresis(u8),
 }
 
-const CLONES: &str = "au_co_the_gold_standard_in_clones";
-
 pub(crate) fn start(g: &mut Game, w: &mut Window) -> Result<(), &'static str> {
     let own = g.active == Side::Corp;
     if own {
@@ -398,13 +396,10 @@ pub(crate) fn after_tag(g: &mut Game, site: Site) -> Result<(), &'static str> {
 }
 
 pub(crate) fn trash(g: &mut Game, site: Site, after: AfterTrash) -> Result<(), &'static str> {
-    let (old, yakov) = trash_for_ob(g, site);
-    if old.rezzed && crate::identity::ob::pause_turn(g, old.id, after, yakov)? {
+    use crate::identity::ob;
+    let Some(old) = ob::trash(g, site, ob::After::Turn(after))? else {
         return Ok(());
-    }
-    if yakov.is_some() {
-        g.credits[0] += 2;
-    }
+    };
     reward(g, old.id, after)
 }
 
@@ -1162,13 +1157,11 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Question, a: Action) -> Result<
         }
         Question::Cohort => {
             if let Some(i) = a.hand {
-                let id = g.deal.corp.hand.remove(i);
-                g.archive(id, false);
-                if card(g.identities[0]).id == CLONES {
-                    g.servers.clone_power += 1;
-                }
-                g.credits[0] += 2;
-                draw(g, 1);
+                return reactions::hq::trash(g, &[i], false, |g| {
+                    g.credits[0] += 2;
+                    draw(g, 1);
+                    resume(g)
+                });
             } else if let Some(i) = a.archives {
                 g.archives_public[i] = true;
                 ask(g, p, Question::Advance);

@@ -4,22 +4,13 @@ use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
 
 pub(crate) mod breach_cards;
-mod trash;
+pub(crate) mod trash;
 
 #[derive(Clone, Debug)]
 pub(crate) struct RetainedGrid {
     pub server: &'static str,
     pub copy: crate::servers::Installed,
     pub archive: Option<usize>,
-}
-
-/// A trashed ice no longer owns an Encounter, so keep its continuation
-/// with the run until the Runner answers the scored agenda.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum AfterTrend {
-    Access { draw: bool },
-    EncounterPriority,
-    AfterRemoval,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -31,6 +22,7 @@ pub struct Run {
     pub(crate) redirected: bool,
     pub(crate) derezzed_ice: bool,
     pub(crate) passed_ice: usize,
+    pub(crate) bravado: Vec<u32>,
     // Unrezzed passes do not consume S-Dobrado's first or second encounter.
     pub(crate) encounters: usize,
     pub(crate) free_agendas: Vec<CardId>,
@@ -69,9 +61,11 @@ pub struct Run {
     // Détente and Deep Dive use the access queue for reactions and
     // payments without creating a run or breach in the player's view.
     pub(crate) outside_run: bool,
-    // The active Flagship still limits the breach after the Runner trashes
-    // it. Its own physical copy is exempt from the one-other-card limit.
+    // The exempt copy for this access, plus any persistent copy trashed
+    // during access. Hosting a root does not make it persistent.
     pub(crate) flagship: Option<u32>,
+    retained_flagship: Option<u32>,
+    other_accessed: bool,
     // A scored Transport Monopoly may prevent success in any paid run
     // window, even if the run ends before reaching the server.
     pub(crate) no_success: bool,
@@ -141,7 +135,7 @@ pub struct Run {
     pub(crate) accessed_hq: Vec<(usize, CardId)>,
     stolen: bool,
     pub(crate) stolen_focus: Option<CardId>,
-    pub(crate) trend: Option<(CardId, AfterTrend)>,
+    pub(crate) trend: Option<CardId>,
     // CR 7.4.6a. The Runner chooses without seeing the new root card.
     pub(crate) include_root: bool,
     // A retained Tranquility in that same root waits for the answer.
@@ -190,6 +184,22 @@ impl Run {
     pub(crate) fn strength_bonus(&self, instance: u32) -> i16 {
         self.boosted_ice.iter().filter(|&&x| x == instance).count() as i16
             - 6 * self.weakened_ice.iter().filter(|&&x| x == instance).count() as i16
+    }
+
+    // Like oneOtherAccess in engine/access.ts, consult the attacked root
+    // between cards. Its current modifier may differ from the one at success.
+    fn access_limit(&self, servers: &crate::servers::Servers) -> Option<u32> {
+        if self.standalone || self.fire.is_some() || !matches!(self.server, "hq" | "rd") {
+            return None;
+        }
+        servers
+            .iter()
+            .find(|s| s.id == self.server)?
+            .root
+            .iter()
+            .find(|p| p.rezzed && card(p.id).id == "flagship")
+            .map(|p| p.instance)
+            .or(self.retained_flagship)
     }
 
     pub(crate) fn access_server(&self) -> &'static str {
@@ -279,9 +289,7 @@ impl Run {
         self.accessed_hq.retain_mut(|(i, _)| rebase(i));
         if !self.hidden.is_empty() {
             self.hidden.retain_mut(rebase);
-            if self.flagship.is_none() {
-                self.deferred_hq += self.central.saturating_sub(self.hidden.len());
-            }
+            self.deferred_hq += self.central.saturating_sub(self.hidden.len());
             self.central = self.central.min(self.hidden.len());
         }
         if !self.root
@@ -717,9 +725,11 @@ fn choose(g: &mut Game, index: usize) -> Result<(), &'static str> {
 pub(crate) fn choose_without_host(g: &mut Game, index: usize) -> Result<(), &'static str> {
     let r = g.run.as_mut().unwrap();
     r.root = index < r.roots.len();
+    let mut exempt = false;
     r.slot = Some(if r.root {
         let i = r.roots.remove(index);
         let p = g.servers.get_mut((r.access_server(), false, i)).unwrap();
+        exempt = r.flagship == Some(p.instance);
         p.seen = true;
         i
     } else if r.access_server() == "archives" {
@@ -746,13 +756,8 @@ pub(crate) fn choose_without_host(g: &mut Game, index: usize) -> Result<(), &'st
     if !r.root && r.access_server() == "hq" && !g.effect.aside_access {
         r.accessed_hq.push((r.slot.unwrap(), id));
     }
-    if let Some(instance) = r.flagship {
-        let root = &g.servers.iter().find(|s| s.id == r.server).unwrap().root;
-        if !r.root || root[r.slot.unwrap()].instance != instance {
-            r.roots.retain(|&k| root[k].instance == instance);
-            r.central = 0;
-        }
-    }
+    // An Archives card hosted instead of accessed never reaches this point.
+    r.other_accessed |= !exempt;
     r.index += 1;
     g.identity.accessed = true;
     g.phase = Phase::Access;
@@ -783,7 +788,23 @@ pub(crate) fn next(g: &mut Game) -> Result<(), &'static str> {
         r.central = remaining.min(r.hidden.len());
         r.deferred_hq = remaining - r.central;
     }
-    if r.flagship.is_none() {
+    // Filter the next choice, not the underlying access allowance. Even
+    // when only Flagship is currently legal, hosting it can reopen the rest.
+    r.flagship = r.access_limit(&g.servers);
+    if let Some(instance) = r.flagship {
+        r.total = 0;
+        if r.other_accessed {
+            if let Some(index) = r.roots.iter().position(|&i| {
+                g.servers
+                    .get((r.access_server(), false, i))
+                    .is_some_and(|p| p.instance == instance)
+            }) {
+                return choose_without_host(g, index);
+            }
+            finish(g);
+            return Ok(());
+        }
+    } else {
         // Access candidates are refreshed between cards. Hermes can
         // remove a pending root during the prior card's steal reactions.
         r.total = r.index + r.roots.len() + r.remaining.len() + r.central;
@@ -862,13 +883,8 @@ fn reach_server(g: &mut Game) -> Result<(), &'static str> {
                     == Some(crate::reactions::RunEnd::Amaze)
         })
         .map(|p| p.id);
-    if !blank
-        && let Some(active) = s
-            .root
-            .iter()
-            .find(|p| p.rezzed && card(p.id).id == "flagship")
-    {
-        r.flagship = Some(active.instance);
+    r.flagship = r.access_limit(&g.servers);
+    if r.flagship.is_some() {
         r.no_success = true;
     }
     if r.no_success {
@@ -1059,13 +1075,12 @@ pub(crate) fn access_counted(g: &mut Game) -> Result<(), &'static str> {
         r.central = 0;
         r.remaining.clear();
     }
+    if r.access_server() == "hq" && r.adrian != Some(true) {
+        r.deferred_hq = n - r.central;
+    }
     if r.flagship.is_some() {
-        r.central = r.central.min(1);
         r.total = 0;
     } else {
-        if r.access_server() == "hq" && r.adrian != Some(true) {
-            r.deferred_hq = n - r.central;
-        }
         r.total = r.remaining.len() + r.roots.len() + r.central;
     }
     if flipped >= 2 {
@@ -1543,16 +1558,12 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                 return Ok(());
             }
             let r = g.run.as_ref().unwrap();
-            let (listeners, trend) = if r.root {
+            let listeners = if r.root {
                 let target = (r.access_server(), false, r.slot.unwrap());
-                installed_listeners(g, Some(target))?
+                trash::Listeners::collect(g, target)?
             } else {
-                (trash::Listeners::default(), None)
+                trash::Listeners::default()
             };
-            let listening = !listeners.is_empty();
-            if trend.is_some() && (payout || p.id == "public_access_plaza") {
-                return Err("Unsupported simultaneous Aggressive Trendsetting triggers");
-            }
             let r = g.run.as_ref().unwrap();
             if r.root && !r.standalone && p.id == "tucana" {
                 let server = r.access_server();
@@ -1567,6 +1578,16 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                     });
                 }
             }
+            let r = g.run.as_ref().unwrap();
+            if r.root
+                && p.id == "flagship"
+                && let Some(instance) = r.flagship
+                && g.servers
+                    .get((r.access_server(), false, r.slot.unwrap()))
+                    .is_some_and(|p| p.instance == instance)
+            {
+                g.run.as_mut().unwrap().retained_flagship = Some(instance);
+            }
             remove_accessed(g, false)?;
             let r = g.run.as_mut().unwrap();
             if daniela {
@@ -1580,90 +1601,17 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                 r.remaining.push(g.discard[0].len());
             }
             g.rig.trashed = true;
-            // Manual timing offers the intrinsic trash trigger even if
-            // Public Access Plaza will not actually give a tag.
             let gourmand = tool.is_some() && !lampades && !carnivore;
-            let order = p.id == "public_access_plaza"
-                && crate::identity::top::order_plaza(g, id, plaza, gourmand);
-            // In manual timing even an inert printed ability is ordered.
-            // Reserve the first-trash trigger before begin_trash awards it.
-            let order_power = (printed_payout || listening) && crate::identity::top::power(g);
-            if order_power && trend.is_some() {
-                return Err("Unsupported simultaneous Epiphany trash triggers");
-            }
-            let can_pause = !listening
-                && !payout
-                && trend.is_none()
-                && p.id != "public_access_plaza"
-                && (tool.is_none() || lampades || carnivore);
-            crate::identity::begin_trash(g, can_pause)?;
             g.archive(id, true);
-            if crate::identity::ordering_trash(g) {
-                return pause_trash(g, id);
-            }
-            if let Some(agenda) = trend {
-                let r = g.run.as_mut().unwrap();
-                r.stolen_focus = Some(id);
-                r.trend = Some((agenda, AfterTrend::Access { draw: gourmand }));
-                g.phase = Phase::AccessChoice;
-                g.side = Side::Runner;
-                return Ok(());
-            }
-            if listening || payout || order_power {
-                if order || p.id == "public_access_plaza" {
-                    return Err("Unsupported Public Access Plaza trash ordering");
-                }
-                return trash::open(
-                    g,
-                    id,
-                    gourmand,
-                    printed_payout.then_some(payout),
-                    order_power,
-                    listeners,
-                );
-            }
-            if order {
-                return Ok(());
-            }
-            if plaza {
-                return plaza_tag(g, id, gourmand, false);
-            }
-            finish_trash_effects(g, id, gourmand)
+            let intrinsic = if p.id == "public_access_plaza" {
+                Some(plaza)
+            } else {
+                printed_payout.then_some(payout)
+            };
+            trash::open(g, id, gourmand, intrinsic, listeners)
         }
         _ => Err("Invalid access action"),
     }
-}
-
-/// Snapshot the active copies before moving the target. Hostile Architecture
-/// can trigger on itself, and a prior installed trash counts even if all
-/// copies were inactive at the time.
-fn installed_listeners(
-    g: &mut Game,
-    target: Option<crate::servers::Site>,
-) -> Result<(trash::Listeners, Option<CardId>), &'static str> {
-    let first = g.servers.installed_trash.replace(g.serial) != Some(g.serial);
-    let listeners = trash::Listeners::collect(g, target, first)?;
-    if !first {
-        return Ok((listeners, None));
-    }
-    let mut agendas = g.scored[0]
-        .iter()
-        .copied()
-        .filter(|&id| g.active == Side::Runner && card(id).id == "aggressive_trendsetting");
-    let trend = agendas.next();
-    if agendas.next().is_some() || (!listeners.is_empty() && trend.is_some()) {
-        return Err("Unsupported simultaneous installed trash triggers");
-    }
-    if trend.is_some() && g.clicks[1] == 0 {
-        g.delayed.next_clicks += 1;
-        return Ok((listeners, None));
-    }
-    Ok((listeners, trend))
-}
-
-pub(crate) fn installed_trash(g: &mut Game) -> Result<(bool, Option<CardId>), &'static str> {
-    let (listeners, trend) = installed_listeners(g, None)?;
-    Ok((listeners.encounter_damage()?, trend))
 }
 
 pub(crate) fn yes_no(out: &mut Vec<Action>) {
@@ -1680,45 +1628,13 @@ pub(crate) fn answer_trend(g: &mut Game, a: Action) -> Result<(), &'static str> 
     }
     let deny = a.answer.ok_or("Missing Aggressive Trendsetting answer")?;
     let r = g.run.as_mut().ok_or("Missing trash run")?;
-    let (_, after) = r.trend.take().ok_or("Missing trash continuation")?;
+    r.trend.take().ok_or("Missing trash continuation")?;
     if deny {
         g.clicks[1] = g.clicks[1].checked_sub(1).ok_or("Missing Runner click")?;
     } else {
         g.delayed.next_clicks += 1;
     }
-    match after {
-        AfterTrend::Access { draw } => {
-            let id = r.stolen_focus.take().ok_or("Missing trashed access")?;
-            g.phase = Phase::Access;
-            if draw {
-                g.deal.draw(false, 1)?;
-            }
-            after_trash(g, id)
-        }
-        AfterTrend::EncounterPriority => crate::encounter::priority(g),
-        AfterTrend::AfterRemoval => crate::encounter::after_removal(g),
-    }
-}
-
-pub(crate) fn plaza_tag(
-    g: &mut Game,
-    id: CardId,
-    draw: bool,
-    power: bool,
-) -> Result<(), &'static str> {
-    if crate::identity::take_tag(g)? {
-        let r = g.run.as_mut().ok_or("Missing Plaza breach")?;
-        r.slot = None;
-        r.stolen_focus = Some(id);
-        g.identity.breach_tag = Some(crate::identity::BreachTag::Plaza {
-            card: id,
-            draw,
-            power,
-        });
-        return Ok(());
-    }
-    g.identity.power += u8::from(power);
-    finish_trash_effects(g, id, draw)
+    crate::reactions::resume(g)
 }
 
 pub(crate) fn finish_trash_effects(
@@ -1742,18 +1658,6 @@ pub(crate) fn finish_trash_effects(
 
 pub(crate) fn after_trash(g: &mut Game, id: CardId) -> Result<(), &'static str> {
     crate::identity::access_trash(g, id)
-}
-
-fn pause_trash(g: &mut Game, id: CardId) -> Result<(), &'static str> {
-    let run = g
-        .run
-        .as_mut()
-        .ok_or("Missing access for Runner trash order")?;
-    run.slot = None;
-    run.stolen_focus = Some(id);
-    g.phase = Phase::Identity;
-    g.side = Side::Runner;
-    Ok(())
 }
 
 pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
@@ -2400,7 +2304,8 @@ mod tests {
         });
         begin_access(&mut g).unwrap();
         pick(&mut g, |a| a.access_rig == Some(0));
-        assert_eq!((g.phase, g.side), (Phase::Identity, Side::Corp));
+        assert_eq!((g.phase, g.side), (Phase::AccessChoice, Side::Corp));
+        assert!(crate::reactions::ordering(&g));
         assert!(g.deal.runner.hand.is_empty());
         assert_eq!(g.deal.runner.deck.len(), 2);
         for plaza_first in [false, true] {
