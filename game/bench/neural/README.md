@@ -476,3 +476,12 @@ the initial rollout hash and compare development curves. A share of zero
 disconnects the critic from shared features while its head continues learning.
 The normal share of one leaves old schedules unchanged. This training option
 has no inference setting.
+
+To inspect the Runner's first move at a known break cost, run the
+[matched price experiments](study.md#how-does-the-runner-respond-to-the-break-price).
+`price_probe.py` uses constructed starts. `price_policy.py` checks the saved
+actions and estimates the probability of taking a credit. For ordinary
+development games, `event_probe.py` pairs the original sampled action with
+one legal run event for the same central server. `price_field.py` uses only
+the unmodified games to count similar attacks. All four tools are offline
+diagnostics and write no training trajectories.

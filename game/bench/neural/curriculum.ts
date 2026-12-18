@@ -174,8 +174,35 @@ const equipment: Equipment[] = [
   ...['buzzsaw', 'cats_cradle'].map(breaker => ({ guard: 'flyswatter', breaker })),
 ]
 
+// In these exercises the only ice has one unconditional stop. Quote the
+// ordinary break on a separate deal with both sides passing paid windows.
+// No action or memory from this price check enters the played position.
+function price(game: Match, breaker: string) {
+  const bank = game.runner.credits
+  for (let step = 0; step < 32 && !game.winner; step++) {
+    const v = game.project(game.actingSeat)
+    const full = v.actions.find(a => a.id === breaker && a.dynamic === 'auto-pump-and-break')
+    if (full) {
+      if (v.side !== 'runner' || v.run?.server !== 'remote1' || v.runner.credits !== bank ||
+          v.run.credits || v.corp.badPub || !full.creditCost || full.creditCost < 1 ||
+          full.clickCost || full.counterBoost || full.breakCounter)
+        throw Error('Expected one ordinary credit-only break')
+      return full.creditCost
+    }
+    const next = v.phase === 'action'
+      ? v.actions.find(a => a.kind === 'run' && a.server === 'remote1')
+      : v.actions.find(a => a.kind === 'continue')
+    if (!next || next.creditCost) break
+    game.apply(v.side, next.key)
+  }
+  throw Error('Unable to quote installed breaker')
+}
+
 export function breakerLesson(deal: string, index: number, pool: 'standard' | 'varied',
-  variant: 'grip' | 'installed' | 'open' | 'committed', manual = false, headless = false, dry = false) {
+  variant: 'grip' | 'installed' | 'open' | 'committed', manual = false, headless = false, dry = false,
+  offset?: number) {
+  if (offset !== undefined && (variant !== 'installed' || dry || ![-1, 0, 1].includes(offset)))
+    throw Error('Expected an installed breaker diagnostic with a one-credit offset or exact funding')
   if (!['standard', 'varied'].includes(pool) || !Number.isSafeInteger(index) || index < 0 ||
       !['grip', 'installed', 'open', 'committed'].includes(variant))
     throw Error('Expected a training pool, nonnegative index and valid breaker variant')
@@ -201,10 +228,16 @@ export function breakerLesson(deal: string, index: number, pool: 'standard' | 'v
       position.runner.credits -= cards[breaker].cost!
       position.clicks--
     }
+    let required: number | undefined
+    if (offset !== undefined) {
+      required = price(start(deal, corp, runner, structuredClone(position), turn, manual, true), breaker)
+      position.runner.credits = required + offset
+    }
     const game = start(deal, corp, runner, position, turn, manual, headless)
-    if (variant === 'committed') {
-      // Condition on a legal run start, before either side makes any further
-      // decision. Never credit the learner for choosing this setup action.
+    if (variant === 'committed' || offset !== undefined) {
+      // Start every price arm at the same first Runner action. Otherwise a
+      // pre-action response (e.g. False Lead) can take away both clicks.
+      // The policy still controls all responses from the first action on.
       for (let step = 0; step < 6; step++) {
         const v = game.project(game.actingSeat)
         if (v.side === 'runner' && v.phase === 'action') break
@@ -214,9 +247,9 @@ export function breakerLesson(deal: string, index: number, pool: 'standard' | 'v
       }
       const run = game.project('runner').actions.find(a => a.kind === 'run' && a.server === 'remote1')
       if (game.actingSeat !== 'runner' || !run) throw Error('Expected a legal basic run on the protected remote')
-      game.apply('runner', run.key)
+      if (variant === 'committed') game.apply('runner', run.key)
     }
-    return { game, corp, runner, stage: 'breaker' as const, guard, breaker }
+    return { game, corp, runner, stage: 'breaker' as const, guard, breaker, required }
   }
   throw Error('No compatible training position for breaker')
 }
