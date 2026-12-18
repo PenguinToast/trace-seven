@@ -1830,3 +1830,37 @@ had mean total variation .00102. The replay still sent the recorded moves
 to Rust. Sampling, trajectory collection, referee recovery, PPO and saving
 are excluded. Keep the locked update cadence, batch settings and control
 identities. A deeper training queue would require a separate matched study.
+
+### Critic-a · paired learning plan
+
+This is a queued screen. The CPU checks above do not measure strength.
+Run the normal gradient and a quarter gradient sequentially on the same
+4090, after Adapt-a. Freeze the code and parent files before starting.
+Use the full v2 TypeScript game with a synchronous deterministic schedule.
+The training and development deal names are independent of earlier trials.
+Keep the same reserved rival and cache all controls, including both seats
+against that rival. Copy only the identical pretraining panel. Play every
+candidate game at each newly learned endpoint.
+
+| Lane | Parent | Start | End | Games per arm | Extra flags |
+|---|---|---:|---:|---:|---|
+| Scratch | long-f | 245760 | 253952 | 8192 | none |
+| Imitation | long-e | 131072 | 133120 | 2048 | `--imitation-lr-scale 2` |
+
+Use the following commands for each row. Substitute the same values and the
+lane's extra flags in both invocations. Use fresh CONTROL and QUARTER paths
+for each lane. The first command defines the common arguments.
+
+```sh
+python -B bench/neural/scale.py CONTROL --from-run .neural/PARENT --at START --total END --lane LANE --imitation .neural/study/imit-v2.pt --rival .neural/long-d/imitation-049152.pt --deals critic-a --runtime BUN --control-cache .neural/critic-a-controls --eval-games 144 --games 1024 --workers 16 --parallel 1024 --binary --registration-prefix --headless --persistent --bucket --bf16 --deterministic --cuda-graphs --ordinary-beliefs --temperature .6 --resident
+python -B bench/neural/scale.py QUARTER COMMON_ARGS --critic-share .25 --initial-panels CONTROL
+python -B bench/neural/fork_curve.py CONTROL QUARTER --lane LANE --json
+```
+
+Both arms must agree on the first rollout. Later trajectories can differ
+as updates change the policy. Compare the paired transfer wins in each seat
+against Medium, Guarded and Past, with Hard separate. Check drift, logged
+time, completion and win gains per training hour. The 80/20 split applies
+to scheduled games. Compare within a lane because the two parents and
+budgets differ. Repeat promising results on independent seeds before any
+decision about scaling. Leave confirmation untouched.
