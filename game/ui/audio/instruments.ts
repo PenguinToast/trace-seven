@@ -1,4 +1,4 @@
-// A small synth shared by all five arrangements. Only the keys and pluck
+// A small synth shared by the arrangements. Only the keys and pluck
 // feed the tape delays. Low bass and drum stay centered and dry.
 export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: number) {
   const master = ctx.createGain()
@@ -33,6 +33,7 @@ export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: numbe
   // The opening chord has no keys. Build their wavetables on the first note.
   let felt: PeriodicWave | undefined, tine: PeriodicWave | undefined
   const pluck = wave(1, -0.44, 0.22, -0.27, 0.19, -0.16, 0.11, -0.12, 0.1, -0.08)
+  let grit: PeriodicWave | undefined, sweep: BiquadFilterNode | undefined
 
   const noise = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.27), ctx.sampleRate)
   const samples = noise.getChannelData(0)
@@ -94,6 +95,17 @@ export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: numbe
     pulse(at: number, pitch: number, level: number, bright: boolean) {
       const osc = tone(bright ? pluck : bass, pitch)
       start(osc, melody, at, 0.085 * level, 0.015, 0.09, bright ? 0.79 : 1.7)
+    },
+    drive(at: number, pitch: number, level: number) {
+      grit ??= wave(0.75, -0.51, 0.48, -0.1, 0.31, -0.22, 0.24, -0.19, 0.18, -0.09, 0.13)
+      if (!sweep) {
+        sweep = ctx.createBiquadFilter()
+        sweep.Q.value = 4
+        sweep.connect(master)
+      }
+      sweep.frequency.setValueAtTime(550 + 1150 * level, at)
+      sweep.frequency.exponentialRampToValueAtTime(280, at + 0.15)
+      start(tone(grit, pitch), sweep, at, 0.092 * level, 0.008, 0.099 * level, 0.31)
     },
     beat(at: number, level: number) {
       const kick = ctx.createOscillator()

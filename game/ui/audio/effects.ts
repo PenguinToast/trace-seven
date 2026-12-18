@@ -10,6 +10,7 @@ export type Cue =
   | 'mark' | 'purge' | 'turn' | 'win' | 'loss' | 'rewind' | 'request'
   | 'traceHit' | 'traceEvade'
 
+export type BreakSound = { impactMs: number; boosted: boolean }
 type Voice = { cue: Cue | MultiplayerAlert | 'match'; start: number; end: number; mute: (at: number) => void }
 
 export function createEffects(ctx: BaseAudioContext, out: AudioNode, onQuiet: () => void) {
@@ -21,8 +22,8 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode, onQuiet: ()
   for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
   const warm = ctx.createPeriodicWave([0, 0, 0, 0, 0, 0], [0, 1, .26, .08, .036, .018])
 
-  function play(sound: Cue | MatchSound | MultiplayerAlert, count = 1, delay = 0) {
-    const cue = typeof sound === 'string' ? sound : 'match'
+  function play(sound: Cue | MatchSound | BreakSound | MultiplayerAlert, count = 1, delay = 0) {
+    const cue = typeof sound === 'string' ? sound : 'impactMs' in sound ? 'break' : 'match'
     const start = ctx.currentTime + delay
     // Count queued notes too. A second board update can arrive before the
     // delayed response to the first one. Let actions displace UI taps.
@@ -114,8 +115,26 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode, onQuiet: ()
     // Keep a large batch under a quarter second. The rhythm distinguishes
     // a single activation from several without counting out every card.
     const beats = Math.max(1, Math.min(4, count))
-    if (typeof sound !== 'string') matchSound(sound, { tone, noise, glass })
-    else switch (sound) {
+    function crack(impact = 0, boosted = false) {
+      // Charge while the breaker gains strength. Only the lead-in changes
+      // with playback speed. The cracks keep their attack and natural pitch.
+      if (boosted && impact >= .08) {
+        tone(0, 165, .077, impact, 330, impact * .82)
+        const sweep = Math.min(.38, impact)
+        noise(impact - sweep, 660, .14, sweep, 2750, sweep * .77)
+      }
+      for (let i = 0; i < beats; i++) {
+        const t = impact + i * .063
+        noise(t, 2870, .35, .12, 1120)
+        tone(t, 590, .145, .097, 190, .002)
+      }
+      glass(impact + beats * .063 - .04, 880, .086, .34, -.42)
+      glass(impact + beats * .063, 1420, .057, .22, .43)
+    }
+    if (typeof sound !== 'string') {
+      if ('impactMs' in sound) crack(sound.impactMs / 1000, sound.boosted)
+      else matchSound(sound, { tone, noise, glass })
+    } else switch (sound) {
       case 'select':
         tone(0, 470, .07, .065, 360, .003)
         noise(0, 1800, .055, .034)
@@ -203,13 +222,7 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode, onQuiet: ()
         noise(.04, 1800, .24, .34, 310, .07)
         break
       case 'break':
-        for (let i = 0; i < beats; i++) {
-          const t = i * .063
-          noise(t, 2870, .35, .12, 1120)
-          tone(t, 590, .145, .097, 190, .002)
-        }
-        glass(beats * .063 - .04, 880, .086, .34, -.42)
-        glass(beats * .063, 1420, .057, .22, .43)
+        crack()
         break
       case 'fire':
         tone(0, 620, .182, .316, 98)

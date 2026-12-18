@@ -1,5 +1,15 @@
 # Trace Seven · Beta test results
 
+## Match audio and Story narration · December 18, 2026
+
+Compared the previous and new synth in Chromium at 48 kHz using the same action times, noise seed and desktop levels. Listened to the rezzed ice passage, boost and break, both outcomes, reduced motion and a run ending in an agenda steal. The full example measured −29.2 LUFS before and −28.8 LUFS after. The new mix peaked at −13.0 dBTP at default levels and −5.0 dBTP with both sliders at maximum.
+
+Both seats passed all 68 [responsive configurations](#responsive-ui-checks) in a live match with music enabled. Checked that the bass entered only after the Corp rezzed the approached ice. Rotated ordinary touch layouts with Fully break available. At Steady the Runner’s charge began with the animation. One crack was scheduled 513 or 656 ms into the animation, depending on which cards were visible. With Reduce motion the Corp's crack was immediate. Checked opposite match endings, natural chord decay and the end of the ice rhythm. Marking account tips as seen and waiting for the table to load before reloading resolved setup errors in the initial runs.
+
+In Chromium and WebKit at 951×585, interrupting a Relaxed boost canceled the queued crack and Skip canceled the victory chord. Also checked Quick with music off at 667×320 and a Story loss at 382×618. On replay at 1440×900 and 594×368, checked Next at ½×, 1×, 2× and 4×, autoplay at 4×, Previous during the charge and scrubbing past the break in either direction. Forward steps scheduled a single crack within 35 ms of the flash. Previous canceled it and scrubbing stayed silent. Browser walkthroughs measured scheduling with muted output. Physical speaker and Bluetooth latency were untested.
+
+Screened all 473 Story takes and compared the 48 edited narrator endings by ear. FFmpeg decoded identical samples up to the last 110–133 ms of each clip. Chromium and WebKit decoded both versions at equal lengths. Verified the browser build and all 48 revised audio files against the local server. The build, release history, 12-language checks and 3,219 automated tests passed.
+
 ## Interrupted game starts and admin browsing · December 17, 2026
 
 All 68 [responsive layouts](#responsive-ui-checks) passed the reconnect walkthrough in Chromium and WebKit. Opened and dismissed What’s new. Dropped the first outgoing Skirmish start, solo rematch and multiplayer room request, then let the browser reconnect. In all 204 interruptions the browser resent the same request and reached the intended board or named room. Checked the receipt, match count, initial position and room count in PostgreSQL. The conceded match remained finished.

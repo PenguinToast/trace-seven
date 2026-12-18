@@ -1209,5 +1209,13 @@
     "changes": [
       "If you disconnect while starting a solo game or creating a multiplayer room, the game now retries when you reconnect without creating a duplicate."
     ]
+  },
+  {
+    "id": "match-music-and-effects",
+    "title": "Match music and effects",
+    "changes": [
+      "During runs, the music picks up as you approach rezzed ice. When you boost and break in one move, the sound builds up to the crack on impact.",
+      "In Skirmish, multiplayer, Heist and Story, wins and losses now end with distinct musical phrases."
+    ]
   }
 ]

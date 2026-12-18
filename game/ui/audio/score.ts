@@ -1,6 +1,6 @@
 import { instruments } from './instruments.ts'
 
-export type Scene = 'home' | 'story' | 'table' | 'run' | 'result'
+export type Scene = 'home' | 'story' | 'table' | 'run' | 'ice' | 'result'
 
 // A two-bar change at 94 BPM. Chords are MIDI pitches, low bass then
 // three sustained voices. Keys enter on numbered eighth notes (0–15).
@@ -55,7 +55,7 @@ export function createScore(ctx: BaseAudioContext, out: AudioNode) {
   let change = theme[0]
 
   function arrange(scene: Scene, at: number) {
-    const { pad, key, pulse, beat, hat } = band!
+    const { pad, key, pulse, drive, beat, hat } = band!
     const part = Math.floor(step / 64), bar = Math.floor(step / 16) % 4
     const phrase = score[part % score.length]
     const i = step % 16, n = step % 8
@@ -66,7 +66,7 @@ export function createScore(ctx: BaseAudioContext, out: AudioNode) {
     const [chord, keys] = change
     const note = keys[i]
     // Let the melody drop out for whole passages during long matches.
-    if (note && scene !== 'run' && (scene !== 'table' || part % 3 === 0)) {
+    if (note && scene !== 'run' && scene !== 'ice' && (scene !== 'table' || part % 3 === 0)) {
       const accent = i < 2 ? 1 : i > 10 ? 0.66 : 0.86
       key(at, note, accent * (scene === 'home' ? 1 : 0.72))
     }
@@ -75,7 +75,16 @@ export function createScore(ctx: BaseAudioContext, out: AudioNode) {
     const pattern = patterns[part % patterns.length]
     const voice = pattern[n]
     const pitch = chord[voice] + (voice === 0 ? 12 : 0)
-    if (scene === 'run') {
+    if (scene === 'ice') {
+      // A dry, syncopated bass against fragments of the run arpeggio.
+      // Short notes leave room for the break and drop out as the ice passes.
+      const root = chord[0] + 12, accent = n === 0 || n === 3 || n === 6
+      drive(at, root + (n === 6 ? 12 : 0), accent ? 1 : 0.53)
+      if (n === 2 || n === 5 || i === 15) drive(at + eighth / 2, root, 0.46)
+      if (n === 1 || n === 4 || n === 7) pulse(at, pitch + 12, n === 7 ? 0.32 : 0.41, true)
+      if (!n || n === 4 || i === 11) beat(at, n ? 0.77 : 1)
+      if (n % 2) hat(at + 0.012, n === 3 ? 0.45 : 0.8)
+    } else if (scene === 'run') {
       pulse(at, pitch, n % 3 === 0 ? 1 : 0.58, true)
       if (!n || n === 4 || i === 11) beat(at, n ? 0.68 : 1)
       if (n % 2) hat(at + 0.018, n === 3 ? 0.45 : 0.8)

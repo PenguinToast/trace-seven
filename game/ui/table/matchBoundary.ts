@@ -45,13 +45,16 @@ export function useMatchBoundary(b: Brief, fresh: boolean, reviewing: boolean): 
     if (!live || !style) return
     const stop = playMatchSound(style, sound, ms)
     // A short, stationary audio cue still plays at reduced motion.
-    const timer = window.setTimeout(skip, ms || 300)
+    // Let the final chord decay past the reveal. An early skip still
+    // fades it, and leaving the table stops all pending game effects.
+    let completed = false
+    const timer = window.setTimeout(() => { completed = true; skip() }, ms || 300)
     const leave = () => { if (document.hidden) skip() }
     document.addEventListener('visibilitychange', leave)
     return () => {
       window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', leave)
-      stop()
+      if (!completed) stop()
     }
   }, [live, style, sound, ms, skip])
   return style ? { style, live, animate: live && ms > 0, ms, skip } : undefined
