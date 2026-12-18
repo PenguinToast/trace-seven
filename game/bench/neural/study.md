@@ -3239,3 +3239,80 @@ a cold pair were 2.291 → 0.395 s for building the layout and
 recorded board data, placeholder targets and 16-wide placeholder histories.
 It measures CPU assembly only. The Linux library built for the paired
 GPU test passed a separate block and pointer check.
+
+### E116 · Rate A Scratch
+
+Keep 3e−6 as the reference and replicate 1e−5. The larger step
+helped both seats on transfer, but most of the Runner gain came from
+Guarded. Both Hard point estimates fell. All four paired intervals
+for higher versus control include zero.
+
+Transfer the full 245,760-game teacher-free parent to compact 6-pass
+and train two independent forks of that direct copy for 16 rounds
+of 432 games with two PPO epochs. The first 149,884 voluntary choices,
+behavior hashes, sampled actions and referee records matched. Evaluate
+the parent, direct copy and both final checkpoints on the same 144
+development openings per opponent with fixed controls. No games hit
+the cap. Recomputing from the raw games reproduced all 60 paired
+comparisons. Intervals cluster opponents within a deal for this one seed.
+
+| Seat and opponent | Full | Direct | Control | Higher | Matched Hard | Higher − control, pp [95%] |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Corp vs Medium | 86 | 72 | 92 | 89 | 112 | |
+| Corp vs Guarded | 92 | 92 | 104 | 109 | 124 | |
+| Corp vs Past | 78 | 70 | 80 | 90 | 110 | |
+| Corp transfer /432 | 256 | 234 | 276 | 288 | 346 | +2.78 [−2.19, +7.74] |
+| Corp vs Hard | 45 | 43 | 53 | 46 | 89 | −4.86 [−13.99, +4.27] |
+| Runner vs Medium | 64 | 49 | 69 | 66 | 85 | |
+| Runner vs Guarded | 76 | 62 | 67 | 83 | 105 | |
+| Runner vs Past | 79 | 69 | 82 | 87 | 95 | |
+| Runner transfer /432 | 219 | 180 | 218 | 236 | 285 | +4.17 [−0.73, +9.06] |
+| Runner vs Hard | 39 | 30 | 40 | 37 | 55 | −2.08 [−10.61, +6.44] |
+
+Conversion alone cost the Runner 9.03 transfer points [−14.31, −3.75].
+Relative to the full parent the higher-rate arm gained 7.41 points
+[+1.25, +13.56] as Corp and 3.94 [−2.05, +9.92] as Runner. Leaving
+out any one own or opposing family kept both transfer gains over
+control positive. Median second-epoch behavior KL increased from
+0.000404 to 0.000986 and clipping from 0.176% to 0.879%. Neither
+escalated over the last four rounds.
+
+The single 4090 trained on 13,824 accepted games and 5,014,225
+voluntary decisions in 1,053.08 s, **47,258 games/h** or 4,762
+decisions/s. Mean seconds per round were 8.673 native, 1.421 residual
+audit, 0.175 recovery, 1.040 credit, 0.827 staging, 20.545 PPO and
+0.032 saving. Including four panels and final archive publication,
+the job took 1,784.47 s (**27,889 games/h**). Each arm recovered
+two games before updating. The final verified R2 archive SHA-256 is
+`2f6f1c48f857a4c243f3061509e31f6a72fabbb9273344d082fcebbb64795ba2`.
+
+The [E116 Linux build](../rust/README.md#e116--reusing-a-printed-choice-outside-an-encounter)
+subsequently matched every accepted deal, including the four recovered
+during training. This is replay coverage. The training times above
+still include recovery and independent verification.
+
+### E117 · Dual GPU development
+
+All five single-device jobs reached terminal R2 archives. The operator
+restored and checked them, confirmed closure of the previous rental,
+then acquired one on-demand host with two RTX 4090s and 32 effective
+CPU threads. The daily estimate for continuous service at the accepted
+rate includes both GPUs and 48 GB of disk.
+
+| Component | USD/day |
+| --- | ---: |
+| Both GPUs and host | 16.64 |
+| Vast disk | 1.39 |
+| Transfer allowance | 2.50 |
+| R2 allowance | 1.00 |
+| **Total including allowances** | **21.53** |
+| Margin under the $30 project limit | 8.47 |
+
+The [rolling check](CLOUD.md#budget-and-the-migrated-comparison-queue)
+also accounts for recent project rentals. These are reservations,
+not a provider billing guarantee. The first dual queue compares
+catalogue padding under concurrent load, then runs two independent
+Scratch replications of the critic experiment. The next staging
+benchmark compares NumPy and Rust assembly on the same archived
+trajectories. Neither repeated replays nor evaluation games count
+toward the target of 100,000 accepted games per GPU-hour.
