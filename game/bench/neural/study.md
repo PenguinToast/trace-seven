@@ -5884,3 +5884,42 @@ came from processing fewer individual rows in Python. Scaling the
 observed median difference linearly to 174,000 rows gives roughly
 0.35 seconds per update. That estimate excludes upload and host
 contention. There is no measured GPU or end-to-end gain yet.
+
+### E176 · Do recovered sources affect decisions?
+
+Use the E153 frozen full Scratch model on the same 12 + 12 Heads
+B and C round 0 games. The two reference rows below reproduce
+E153. Score all 18,319 prompts without bypass. Only prompts with
+multiple legal options count toward disagreement. Keep separate
+recurrent state per seat per variant. The actual game follows
+the recorded choices throughout. Each row of the Rust treatment
+uses only the original compact input and sparse predictions from
+the successful E174 verifier. Require the same seat, step, option
+index, original tuple and visible physical print. No hidden labels
+or extra past-action records enter this treatment.
+
+```sh
+python -B bench/neural/focus_probe.py .neural/ts-129-heads-b/control --exe EXE --checkpoint .neural/long-f/scratch-245760.pt --games 12
+```
+
+Repeat with Heads C. Pool by number of voluntary decisions. KL is
+relative to the frozen model on its original full observations.
+The last row in each seat restores every current link and the focus
+from the full seat projection as a diagnostic reference.
+
+| Seat | Input | Different first choices B | C | Total | KL |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Corp | Compact 8 | 36 | 78 | 114 / 2,174 | .07070 |
+| Corp | Rust sources | 28 | 87 | 115 / 2,174 | .06554 |
+| Corp | Full current links | 28 | 86 | 114 / 2,174 | .06219 |
+| Runner | Compact 8 | 91 | 93 | 184 / 5,919 | .04537 |
+| Runner | Rust sources | 79 | 87 | 166 / 5,919 | .03634 |
+| Runner | Full current links | 72 | 83 | 155 / 5,919 | .02446 |
+
+The resolver changed inputs on 312 Corp and 200 Runner menus.
+It recovered 18 of the 29 net Runner disagreements removed by the
+broader diagnostic. Corp moved in opposite directions across tapes.
+Keep this limited to diagnostics until independent audited games
+test the resulting decisions. Next isolate the remaining Runner
+target and detached-focus fields. Neither a correct link nor
+agreement with the original model guarantees a win.
