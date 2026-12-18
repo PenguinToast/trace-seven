@@ -10,6 +10,8 @@ export const cardAnimations = {
   end_of_the_line: ['Polar night'],
   chastushka: ['Shattered glass'],
   measured_response: ['Blast radius'],
+  deep_dive: ['Undertow'],
+  orbital_superiority: ['Kinetic strike'],
 } as const
 
 export type AnimatedCard = keyof typeof cardAnimations

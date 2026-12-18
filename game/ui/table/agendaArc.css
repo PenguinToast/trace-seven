@@ -60,7 +60,9 @@
   overflow-wrap: anywhere;
   font: max(16px, calc(var(--size) * .134))/1.08 cond;
 }
-.arcCard span {
+.arcCard[data-orbital] { overflow: visible; }
+.arcCard[data-orbital] > div { border-radius: 0 0 12px 12px; font-size: clamp(11px, calc(var(--size) * .12), 18px); padding: 2px; }
+.arcCard > div span {
   color: var(--c);
   text-transform: uppercase;
   font-size: .84em;
@@ -70,7 +72,7 @@
 .arcCompact .arcCard { background-position: center 21%; }
 .arcCompact .arcBack { object-fit: cover; }
 .arcCompact .arcCard > div { min-height: 0; font-size: 15px; padding: 4px; }
-.arcCompact .arcCard span { margin-bottom: 2px; }
+.arcCompact .arcCard > div span { margin-bottom: 2px; }
 .choiceAward {
   display: flex;
   gap: 8px;

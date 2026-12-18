@@ -8,6 +8,8 @@ type Off = Pose & { opacity: 0 }
 type Ink = { d: string; fill: string; stroke?: string; width?: number }
 export type Layer = {
   art: readonly Ink[]
+  // Optional static SVG from the bundled designs. Never interpolate match data.
+  svg?: string
   background?: string
   frames: [Off, ...Pose[], Off]
 }
@@ -17,7 +19,7 @@ export type PlayAccent = {
   // Anchored to the illustration in front of the print. Paths can
   // extend laterally up to the declared width, clear of the title and rules.
   inset?: boolean
-  layers: readonly [Layer, Layer?, Layer?, Layer?]
+  layers: readonly [Layer, Layer?, Layer?, Layer?, Layer?]
 }
 
 export function accentPlay(id: string, name: string | undefined, card: HTMLElement, flight: CardFlight, faceWidth: number, space: number) {
@@ -26,7 +28,10 @@ export function accentPlay(id: string, name: string | undefined, card: HTMLEleme
   drawAccent(accent, card, flight.fx)
 }
 
+let serial = 0
+
 export function drawAccent(accent: PlayAccent, card: HTMLElement, fx: CardFlight['fx']) {
+  const prefix = 'fx' + ++serial + '-'
   for (const layer of accent.layers) {
     if (!layer) continue
     const sprite = document.createElement('span')
@@ -35,6 +40,8 @@ export function drawAccent(accent: PlayAccent, card: HTMLElement, fx: CardFlight
     if (layer.background) sprite.style.background = layer.background
     const svg = document.createElementNS(svgNS, 'svg')
     svg.setAttribute('viewBox', '-50 -70 100 140')
+    // Gradients can span sprites. Two overlapping flights must not share a definition.
+    if (layer.svg) svg.innerHTML = layer.svg.replaceAll('id="', 'id="' + prefix).replaceAll('url(#', 'url(#' + prefix)
     for (const ink of layer.art) {
       const path = document.createElementNS(svgNS, 'path')
       path.setAttribute('d', ink.d)

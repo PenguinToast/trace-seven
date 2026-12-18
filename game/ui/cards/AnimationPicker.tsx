@@ -10,7 +10,10 @@ import { useLanguage } from '../i18n/language.tsx'
 import { useMotionPreferences } from '../motionPreferences.tsx'
 import { SettingsHelp } from '../SettingsHelp.tsx'
 import { Modal, dismissMenu } from '../shared.tsx'
-import { accentPlay } from '../table/playAccent.ts'
+import { finaleMs } from '../table/boundaryPolicy.ts'
+import { kineticTiming, orbitalTag, orbitalHit, orbitalFatal } from '../table/kineticStrike.ts'
+import { diveTiming, undertow, winningDive } from '../table/undertow.ts'
+import { accentPlay, drawAccent } from '../table/playAccent.ts'
 import { cardFlight, cardReveal } from '../table/cardFlight.ts'
 import { showRootPower } from '../table/rootPower.ts'
 import { Badge } from './AchievementBadge.tsx'
@@ -25,7 +28,20 @@ export function animationSummary(choices: CardAnimations) {
 }
 
 type PreviewProps = { id: AnimatedCard; name?: string }
-function RevealSample({ id, name, take }: PreviewProps & { take: number }) {
+const outcomes = {
+  Undertow: [
+    { title: 'On play', design: undertow, ms: diveTiming.play, still: .64 },
+    { title: 'Winning steal', design: winningDive, ms: finaleMs('deep_dive') * diveTiming.winSpan, still: .65 },
+  ],
+  'Kinetic strike': [
+    { title: 'Tag', design: orbitalTag, ms: kineticTiming.tag, still: .5 },
+    { title: 'Damage', design: orbitalHit, ms: kineticTiming.hit, still: .56 },
+    { title: 'Flatline', design: orbitalFatal, ms: finaleMs('flatline') * kineticTiming.fatalSpan, still: .755 },
+  ],
+} as const
+type Outcome = typeof outcomes[keyof typeof outcomes][number]
+
+function RevealSample({ id, name, take, outcome }: PreviewProps & { take: number; outcome?: Outcome }) {
   const { reduce } = useMotionPreferences()
   const art = useCardArt()
   const face = useRef<HTMLSpanElement>(null)
@@ -52,17 +68,17 @@ function RevealSample({ id, name, take }: PreviewProps & { take: number }) {
         { transform: 'none' },
       ], settle)
     }
-    // The stage always reserves two face widths, including before showModal.
-    accentPlay(id, name, card, flight, 1, 2)
+    if (outcome) drawAccent(outcome.design(), card, (el, frames) => flight.fx(el, frames, outcome.ms, reveal))
+    else accentPlay(id, name, card, flight, 1, 2)
     if (!animate) for (const move of flight.moves) {
       move.pause()
-      move.currentTime = duration(reveal + (release - reveal) * .6)
+      move.currentTime = duration(reveal + (outcome ? outcome.ms * outcome.still : (release - reveal) * .6))
     }
     return () => {
       for (const move of flight.moves) move.cancel()
       card.querySelectorAll('.playAccent').forEach(el => el.remove())
     }
-  }, [id, name, take, reduce, art])
+  }, [id, name, take, reduce, art, outcome])
   return <span className="animationStage" data-sample={!take || undefined} aria-hidden="true">
     <span ref={face} className="playFace"><img className="cardart" src={art(cards[id].art)} alt="" /></span>
   </span>
@@ -72,13 +88,25 @@ export function Preview(props: PreviewProps) {
   const { t } = useLanguage()
   const { reduce } = useMotionPreferences()
   const [take, play] = useState(0)
+  const [index, pick] = useState(0)
+  const variants = props.name === 'Undertow' || props.name === 'Kinetic strike' ? outcomes[props.name] : undefined
+  const outcome = variants?.[index]
+  const action = <button disabled={reduce} aria-label={t('Preview')}
+    aria-description={reduce ? t('Reduced motion is on. Previews show a still image.') : undefined}
+    title={outcome && !reduce ? t('Preview') : undefined} onClick={() => play(n => n + 1)}>
+    <Glyph name={reduce ? 'pause' : 'play'} />{(reduce || !outcome) && t(reduce ? 'Reduced motion' : 'Preview')}
+  </button>
   return <div className="animationPreview">
-    <RevealSample {...props} take={take} />
-    <button disabled={reduce} aria-label={t('Preview')}
-      aria-description={reduce ? t('Reduced motion is on. Previews show a still image.') : undefined}
-      onClick={() => play(n => n + 1)}>
-      <Glyph name={reduce ? 'pause' : 'play'} />{t(reduce ? 'Reduced motion' : 'Preview')}
-    </button>
+    <RevealSample {...props} outcome={outcome} take={take} />
+    {outcome && variants ? <div className="previewTools">
+      <label className="previewOutcome">
+        <span aria-hidden="true">{t(outcome.title)}</span><Glyph name="chevron" />
+        <select aria-label={t('Outcome')} value={index} onChange={e => { pick(Number(e.target.value)); play(n => n + 1) }}>
+          {variants.map((variant, i) => <option key={variant.title} value={i}>{t(variant.title)}</option>)}
+        </select>
+      </label>
+      {action}
+    </div> : action}
   </div>
 }
 

@@ -25,7 +25,7 @@ export function ticks(inner: number, outer: number, count: number) {
     return 'M' + point(inner) + 'L' + point(outer)
   }).join('')
 }
-export function frame<T extends number>(offset: number, opacity: T, transform: string, easing = 'linear') {
+export function frame<T extends number>(offset: number, opacity: T, transform = 'none', easing = 'linear') {
   return { offset, opacity, transform, easing }
 }
 export function pose(x: number, y: number, angle = 0) {

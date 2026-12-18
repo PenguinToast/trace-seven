@@ -228,9 +228,9 @@ function position(game: Game, boards: Boards, links: PositionLinks, context?: Re
       { event: literal(...Object.values(nextEvents).flat()), key: string, changed: yes,
         amount: count, interruptedBy: piece, prompt: single(validMessageData, 'question') })),
     turnPasses: shape({}, { corp: pass, runner: pass }),
-    accessing: shape({ piece, access }, { audience: literal('runner') }), accessedRoot: string,
+    accessing: shape({ piece, access }, { audience: literal('runner'), deepDive: piece }), accessedRoot: string,
     mission, heist: job(game, links, context), objective: puzzle, turnOrders: byName(list(links.orderSource)),
-    agendaWin: shape({ source: string, previous: integer }, { from: string }),
+    agendaWin: shape({ source: string, previous: integer }, { from: string, deepDive: literal(1, 2) }),
     incoming: shape({ type: damage, amount: count }, { id: string, audience: literal('corp', 'runner', 'omni', 'spectator') }),
     failedDraw: count,
   })

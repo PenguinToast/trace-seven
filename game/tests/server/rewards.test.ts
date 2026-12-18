@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decks } from '../../catalog.ts'
+import { restorePlayback } from '../../engine/playback.ts'
 import { nextHeist, planHeist, raid } from '../../heist/model.ts'
 import { heistDeal } from '../../heist/setup.ts'
 import { overdriveRewards } from '../../heist/overdrive.ts'
@@ -229,6 +230,62 @@ test('No refunds requires resolved payment on the lethal branch and survives a c
   })
   assert.deepEqual(await unlocked(), choice)
   assert.equal(await selectCardAnimations(db, seats.runner.owner, choice), undefined)
+})
+
+test('Double dip counts steals by one Deep Dive across rewinds and a cold reload in the second access', async t => {
+  const { db } = await testDB(t)
+  await initializeDatabase(db, (await db.query('SELECT current_user AS role')).rows[0].role)
+  let store = matchStore(db)
+  const dive = 'deep_dive', office = 'offworld_office', message = 'send_a_message'
+  // Four points in Archives and a two-pointer and a three-pointer left in
+  // R&D. Running Hot supplies enough clicks for either another play or access.
+  const seats = {
+    corp: { ...peerSeat('Corp'), deck: { ...corp, format: 'standard',
+      cards: { hedge_fund: 3, government_subsidy: 3, palisade: 2, [office]: 3, [message]: 1 } } },
+    runner: { ...peerSeat('Runner'), deck: { ...runner, format: 'standard',
+      cards: { ...runner.cards, running_hot: 1, [dive]: 3 } } },
+  }
+  let m = await store.create(seats, 'Double dip', { seed: 'dive', setup: {
+    corp: { hand: [...Array(3).fill('hedge_fund'), ...Array(3).fill('government_subsidy'), 'palisade'], discard: [office, office] },
+    runner: { hand: ['running_hot', dive, dive, dive] },
+  } })
+  async function act(...moves: string[]) {
+    for (const move of moves) {
+      const { frame } = await store.head(m)
+      const v = frame[frame.corp.decision]
+      const a = v.actions.find(a => [a.kind, a.id, a.server, a.access, a.mode].includes(move))
+      assert(a, move)
+      await store.move(m, v.side, a.key)
+    }
+  }
+  const choice = { [dive]: 'Undertow' }
+  const unlocked = () => selectCardAnimations(db, seats.runner.owner, choice)
+  await store.write(async () => {
+    await act('keep', 'keep', 'credit', 'credit', 'credit', 'end-turn', 'select', 'running_hot',
+      'hq', 'continue', 'leave', 'rd', 'continue', 'leave', 'archives', 'continue', 'choice', 'steal', 'steal', dive)
+    const target = m.head
+    for (const [moves, steals] of [
+      [[office, 'steal', 'decline', 'rd', 'continue'], undefined], // later breach
+      [[office, 'steal', 'decline', dive, message], 1], // separate events
+      [['palisade', 'leave', message], 1], // two accesses, one steal
+    ] as const) {
+      await act(...moves, 'steal')
+      assert.equal(m.winCondition, 'points')
+      assert.equal((await store.head(m)).frame.runner.agendaWin?.deepDive, steals)
+      assert.equal(await unlocked(), undefined)
+      await store.requestRewind(m, 'runner', target)
+    }
+    await act(office, 'steal', message)
+    assert.equal(await unlocked(), undefined)
+  })
+  store = matchStore(db)
+  m = await store.get('matches', m.id)
+  await store.write(() => act('steal'))
+  assert.deepEqual(m.rewards, { runner: ['double_dip'] })
+  assert.deepEqual(await unlocked(), choice)
+  assert.equal(await selectCardAnimations(db, seats.corp.owner, choice), undefined)
+  const tape = restorePlayback(await store.playback(m, 'corp', 'corp'))
+  assert.deepEqual(tape.views.at(-1)!.agendaWin, { source: message, from: 'rd', previous: 6, deepDive: 2 })
 })
 
 test('A guest keeps rewards after expiry but can personalize new deals only after signup', async t => {

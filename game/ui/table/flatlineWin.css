@@ -146,3 +146,7 @@
   0%, 36% { opacity: 0; transform: scale(1.08); }
   49%, 100% { opacity: 1; transform: none; }
 }
+/* The fourth rod lands at 55% of the result clock. Collapse the pulse then. */
+.victoryStage:has(.fatalSource[data-orbital]) :is(.fatalWash, .fatalTrace svg, .fatalSilence, .fatalLight, .victoryCaption) {
+  animation-delay: calc(.19 * var(--end-time));
+}
