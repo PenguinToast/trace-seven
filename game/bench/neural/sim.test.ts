@@ -48,7 +48,7 @@ test('Run event audit leaves both pilots and all normal observations unchanged',
 // Follow the same legal game in a separate referee, remembering only the
 // requests each recurrent pilot actually receives. Install and run into ice.
 function check(options: Parameters<typeof setup>[0], job: Parameters<typeof play>[1],
-  expected: Record<Side, 'hard' | 'full' | `${2 | 3 | 4 | 5 | 6 | 7 | 8}${'' | '-pass'}`>, leaveHqOpen = false) {
+  expected: Record<Side, 'hard' | 'full' | `${2 | 3 | 4 | 5 | 6 | 7 | 8 | 9}${'' | '-pass'}`>, leaveHqOpen = false) {
   const start = setup(options)
   const { game, lists, deal, corp } = start(job.index)
   if (options.pool === 'starter') assert.equal(corp.identity, decks[options.timingProbe ? 'built' : 'starter-corp'].identity)
@@ -80,7 +80,8 @@ function check(options: Parameters<typeof setup>[0], job: Parameters<typeof play
     assert.equal(reply.value.side, side)
     const x = mode === 'full' && observeDecision(v, 'hard', memory[side], list)
     const version = Number(mode.split('-')[0])
-    const linked = options.currentLinks && job[side] === 'net' ? inspectLinks(v, list, previous[side], history) : undefined
+    const linked = version === 9 || (options.currentLinks && job[side] === 'net')
+      ? inspectLinks(v, list, previous[side], history) : undefined
     const row = linked ? linked.row : x ? encode(v, list, memory[side], previous[side])
       : observation(v, list, previous[side], version >= 3, version >= 4, version >= 5,
         version >= 6 ? history : undefined, version === 7, version === 8)
@@ -124,6 +125,19 @@ test('current links score both challenger seats while preserving compact history
       { profiles: { net: 'manual-compact-7' as const } }, { profiles: { net, past: net } }])
       assert.throws(() => setup({ ...cfg, ...extra }))
     assert.throws(() => play(setup(cfg), { index: 0, corp: 'net', runner: 'net' }, 1).next(), /one unsupervised/)
+  }
+})
+
+test('compact 9 reads projected actions automatically and retains compact 8 history on both seats', () => {
+  for (const net of ['manual-compact-9', 'manual-compact-9-pass'] as const) {
+    const cfg = { ...config, pool: 'dev', profiles: { net }, maxSteps: 96 } as const
+    const mode = net.endsWith('-pass') ? '9-pass' : '9'
+    const corp = check(cfg, { index: 0, corp: 'net', runner: 'past' }, { corp: mode, runner: 'full' })
+    const runner = check(cfg, { index: 0, corp: 'past', runner: 'net' }, { corp: 'full', runner: mode })
+    assert.ok(corp.resumed && runner.resumed)
+    assert.equal(corp.passes + runner.passes > 0, mode === '9-pass')
+    assert.throws(() => setup({ ...cfg, currentLinks: true }), /Current links/)
+    assert.throws(() => setup({ ...cfg, runnerDestinations: true }), /Runner destinations/)
   }
 })
 
@@ -238,7 +252,7 @@ test('Gateway timing uses the requested student observations and counts skipped 
 
 test('invalid pilot names, incompatible profiles and unsupported compact training fail before play', () => {
   const profiles = { net: 'manual-compact-3' } as const
-  for (const bad of ['{"hard":"manual-compact-2"}', '{"past":"manual-compact-9"}', '{"net":null}', 'null', '[]'])
+  for (const bad of ['{"hard":"manual-compact-2"}', '{"past":"manual-compact-10"}', '{"net":null}', 'null', '[]'])
     assert.throws(() => setup({ ...config, profiles: JSON.parse(bad) }), /profile/)
   for (const extra of [{ version: 1 }, { manual: false }, { selective: true }, { registrationPrefix: true },
     { search: 1 }, { training: true }, { supervise: true }])

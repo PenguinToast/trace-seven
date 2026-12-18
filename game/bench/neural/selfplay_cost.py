@@ -121,7 +121,7 @@ def report(root):
         links = args.get('access_links', False)
         stats = summary(folder, rounds, lane, saved['wall_s'],
                         args.get('run_history', False) or args.get('corp_text', False) or links,
-                        args.get('corp_text', False), links)
+                        args.get('corp_text', False), links, args.get('current_links', False))
         if any(k not in saved or not isclose(saved[k], v) for k, v in stats.items()):
             raise ValueError('Timing or accepted game count changed')
         updates, timings = check_epochs(records(folder), settings['epochs'])

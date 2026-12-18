@@ -17,6 +17,8 @@ pub(crate) const TEXT_PROFILE: &str = "manual-compact-5";
 pub(crate) const HISTORY_PROFILE: &str = "manual-compact-6";
 pub(crate) const CORP_PROFILE: &str = "manual-compact-7";
 pub(crate) const ACCESS_PROFILE: &str = "manual-compact-8";
+pub(crate) const CURRENT_PROFILE: &str = "manual-compact-9";
+pub const UNRESOLVED_CURRENT: &str = "Unsupported compact 9 prompt address";
 pub(crate) const LEGACY_PROFILE: &str = "manual-compact-1";
 const PHASES: &[&str] = &[
     "mulligan",

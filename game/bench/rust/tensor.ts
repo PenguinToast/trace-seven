@@ -2,7 +2,7 @@
  * Start from the live acting projection. Privileged oracle data is never used. */
 import { cards } from '../../catalog.ts'
 import type { Match } from '../../engine.ts'
-import type { View } from '../../types.ts'
+import type { Action, Face, View } from '../../types.ts'
 import { dimensions, encode } from '../neural/encode2.ts'
 import { enrich } from './live.ts'
 import { captions } from './captions.ts'
@@ -16,10 +16,37 @@ export const TEXT_PROFILE = 'manual-compact-5'
 export const HISTORY_PROFILE = 'manual-compact-6'
 export const CORP_PROFILE = 'manual-compact-7'
 export const ACCESS_PROFILE = 'manual-compact-8'
+export const CURRENT_PROFILE = 'manual-compact-9'
 export const POLICY_MAGIC = 0x37545003
 // Long manual games can repeatedly access an entire Archives. Match the
 // transport and audit limits in src/policy.rs and neural/native_audit.py.
 export const POLICY_LIMIT = 24_000
+
+export type PolicyProfile = {
+  forced_passes?: boolean
+  live_ice?: boolean
+  subroutines?: boolean
+  captions?: boolean
+  run_history?: boolean
+  corp_text?: boolean
+  access_links?: boolean
+  current_links?: boolean
+}
+
+export function validProfile(p: PolicyProfile) {
+  const flags = [p.live_ice, p.subroutines, p.captions, p.run_history, p.corp_text, p.access_links, p.current_links]
+  return flags.every(x => x === undefined || typeof x === 'boolean') &&
+    (!p.subroutines || p.live_ice === true) && (!p.captions || p.subroutines === true) &&
+    (!p.run_history || p.captions === true) && (!p.corp_text || p.run_history === true) &&
+    (!p.access_links || (p.run_history === true && !p.corp_text)) && (!p.current_links || p.access_links === true)
+}
+
+export function policyMagic(p: PolicyProfile) {
+  if (!validProfile(p)) throw Error('Invalid observation profile')
+  return POLICY_MAGIC + 4 * (Number(!!p.live_ice) + Number(!!p.subroutines) + Number(!!p.captions) +
+    Number(!!p.run_history) + Number(!!p.corp_text) + 2 * Number(!!p.access_links) +
+    Number(!!p.current_links)) + Number(!!p.forced_passes)
+}
 
 export function forcedPasses(game: Match, steps: number) {
   let passes = 0
@@ -214,6 +241,123 @@ export function observation(v: View, opponent: Readonly<Record<string, number>>,
     return { ...row, actions, historyActions: row.actions }
   }
   return row
+}
+
+type List = Readonly<Record<string, number>>
+type Address = { slot: number; path: string; zone: number; duplicate: boolean }
+type Link = { role: string; face?: Address }
+
+// Only current projection paths are diagnostic output. Raw handles are local
+// lookup keys. Registrations and facts never identify a physical copy.
+function paths(v: View, board: number[][]) {
+  const cards = new Map<string, Address>(), servers = new Map<string, Address>()
+  const copies = new Map<number, number>()
+  let cursor = board.findIndex(b => b[1] === 3)
+  function address(path: string, zone: number): Address {
+    if (board[cursor]?.[1] !== zone) throw Error('Unexpected projected path ' + path)
+    return { slot: ++cursor, path, zone, duplicate: false }
+  }
+  function visit(f: Face, path: string, zone: number) {
+    const ref = address(path, zone)
+    // Opposing hand placeholders do not identify a selectable copy.
+    if ((zone === 5 || zone === 6) && !f.id) return
+    if (cards.has(f.uid)) throw Error('Duplicate projected handle at ' + path)
+    cards.set(f.uid, ref)
+    const id = board[ref.slot - 1][0]
+    if (id) copies.set(id, (copies.get(id) ?? 0) + 1)
+    f.hosted?.forEach((child, i) => visit(child, path + '.hosted.' + i, 17))
+  }
+  for (const side of ['corp', 'runner'] as const) {
+    const i = Number(side === 'runner')
+    visit(v[side].identity, side + '.identity', 3 + i)
+    for (const [j, zone] of (['hand', 'discard', 'scored', 'other'] as const).entries())
+      v[side][zone].forEach((f, k) => visit(f, side + '.' + zone + '.' + k, 5 + 2 * j + i))
+  }
+  v.rig.forEach((f, i) => visit(f, 'rig.' + i, 13))
+  for (const s of v.servers) {
+    servers.set(s.id, address(s.id, 14))
+    s.ice.forEach((f, i) => visit(f, s.id + '.ice.' + i, 15))
+    s.root.forEach((f, i) => visit(f, s.id + '.root.' + i, 16))
+  }
+  const prefix = cursor
+  if (v.focus && !cards.has(v.focus.uid)) visit(v.focus, 'focus', 18)
+  if (cursor > prefix + 1 || board.slice(cursor).some(b => b[1] <= 18))
+    throw Error('Unsupported nested focus layout')
+  for (const ref of cards.values()) ref.duplicate = (copies.get(board[ref.slot - 1][0]) ?? 0) > 1
+  const card = (uid?: string) => uid ? cards.get(uid) : undefined
+  const focus = card(v.focus?.uid)
+  function resolve(a: Action) {
+    const source: Link = card(a.card) ? { role: 'card', face: card(a.card) }
+      : card(a.accessUid) ? { role: 'accessTool', face: card(a.accessUid) }
+      : focus ? { role: 'focus', face: focus } : { role: 'none' }
+    const mode = typeof a.mode === 'string' && servers.has(a.mode) ? a.mode : undefined
+    const destination = a.server ?? a.fixedServer ?? a.serverInstall?.server ?? mode
+    const server = destination && servers.get(destination)
+    const ice = card(v.run?.ice)
+    const only = a.runTargets?.length === 1 ? servers.get(a.runTargets[0]) : undefined
+    const target: Link = card(a.target) ? { role: 'target', face: card(a.target) }
+      : card(a.triggerSubject) ? { role: 'subject', face: card(a.triggerSubject) }
+      : server ? { role: 'server', face: server }
+      : card(a.breakQuote?.ice) ? { role: 'quotedIce', face: card(a.breakQuote?.ice) }
+      : ice && a.subIndex !== undefined ? { role: 'subIndex', face: ice }
+      : ice && (a.dynamic === 'pump' || a.dynamic === 'auto-pump-and-break' || a.breakCount)
+        ? { role: 'dynamicIce', face: ice }
+      : only ? { role: 'soleRun', face: only } : { role: 'none' }
+    return { source, target }
+  }
+  return { prefix, focus, resolve }
+}
+
+/** E153 links only. Do not add captions, memory, choice labels, prices or
+ * extra facts from the reference. RunHistory is the original compact 8 one.
+ * Both projections receive the same already observed previous action here.
+ */
+export function inspectLinks(v: View, opponent: List, previous?: readonly number[], history = new RunHistory()) {
+  const base = observation(v, opponent, previous, true, true, true, history, false, true)
+  const full = encode(v, opponent, {}, previous)
+  const { prefix, focus, resolve } = paths(v, full.board)
+  const board = base.board.slice(0, prefix).map((b, i) => {
+    const face = full.board[i]
+    if (![0, 1, 2, 3, 20, 21].every(k => b[k] === face[k])) throw Error('Unaligned face layout')
+    if (b[1] < 3 || b[1] === 14) return b
+    if (face[15] !== Number(focus?.slot === i + 1)) throw Error('Unexpected focus marker')
+    const copy = b.slice()
+    copy[15] = face[15]
+    return copy
+  })
+  // Replace synthetic access and all its addresses together. A detached
+  // focus is its own projected face, even when another copy is visible.
+  if (focus?.zone === 18) board.push(full.board[prefix].slice())
+  const tail = base.board.slice(prefix + Number(base.board[prefix]?.[1] === 18))
+  if (tail.some(b => b[1] <= 18) || base.board.some(b => b[20] > prefix || b[21] > prefix))
+    throw Error('Compact fact would be retargeted')
+  const links = v.actions.map(resolve)
+  const actions = base.actions.map((a, i) => {
+    const { source, target } = links[i], ref = full.actions[i]
+    const row = a.slice()
+    row[2] = source.face?.slot ?? 0
+    row[3] = target.face?.slot ?? 0
+    row[0] = ids.get(v.actions[i].id ?? v.actions[i].accessSource ?? '') ?? board[row[2] - 1]?.[0] ?? 0
+    const pointed = board[(row[3] || row[2]) - 1]
+    row[24] = pointed?.[2] ?? 0
+    row[25] = pointed?.[3] ?? 0
+    if (![0, 1, 2, 3, 24, 25].every(k => row[k] === ref[k])) throw Error('Unaligned projected action ' + i)
+    return row
+  })
+  return { base, focus, links, row: { state: base.state, board: board.concat(tail), actions } }
+}
+
+/** Policy, referee and expanded replay share the same current-menu rule.
+ * Keep the compact 8 selection in zone 22 even if compact 9 relinks it. */
+export function policyObservation(v: View, opponent: List, previous: readonly number[] | undefined,
+  profile: PolicyProfile, history?: RunHistory): ReturnType<typeof observation> {
+  if (profile.current_links) {
+    if (!history || !validProfile(profile)) throw Error('Current links require compact 8')
+    const { row, base } = inspectLinks(v, opponent, previous, history)
+    return { ...row, historyActions: base.actions }
+  }
+  return observation(v, opponent, previous, profile.live_ice, profile.subroutines, profile.captions, history,
+    profile.corp_text, profile.access_links)
 }
 
 export function words({ state, board, actions }: ReturnType<typeof compact>) {

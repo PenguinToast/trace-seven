@@ -2022,3 +2022,25 @@ every option correct. Diagnose `missing_` by phase, zone and printed
 card and `remaining_` by phase and zone. Neither the labels nor any
 reference edits feed the native policy. This diagnostic preserves the
 existing observation and history contract of the live training profiles.
+
+### Emit the references in the policy stream
+
+Select compact 9 in a history workload with `access_links` and
+`current_links` both true. Keep the existing automatic pass setting
+fixed in comparisons. Rust resolves physical references in the acting
+seat's view without the oracle. The next decision remembers the old
+compact 8 action. This prevents a transient prompt or detached face
+from carrying a stale address into later history. Independent shadow
+audit and recovery use TypeScript to build the same current projection.
+The offline `focus` report above remains a separate diagnostic.
+
+Run both pools from `game/` against a fresh release binary.
+
+```sh
+bun bench/rust/oracle.ts --mode random --pool standard --seed random-e195c-standard --limit 6000 --games 128 --tensors --current-links | bench/rust/target/release/trace7-sim verify -
+bun bench/rust/oracle.ts --mode random --pool varied --seed random-e195c-varied --limit 6000 --games 128 --tensors --current-links | bench/rust/target/release/trace7-sim verify -
+```
+
+Use the [training and replay checks](../neural/README.md#train-and-verify-compact-9)
+to cover packed rollouts, the independent audit and the two checkpoint
+profiles on fixed accepted choices.

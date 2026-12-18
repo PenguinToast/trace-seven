@@ -10,7 +10,7 @@ from time import perf_counter
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from model import ACCESS_PROFILE, CATALOG, CORP_PROFILE, HISTORY_PROFILE, checkpoint_profile
+from model import ACCESS_PROFILE, CURRENT_PROFILE, CATALOG, CORP_PROFILE, HISTORY_PROFILE, checkpoint_profile
 from native import SCRIPT, schedules
 from native_trial import records, summary
 from panel import digest
@@ -70,7 +70,9 @@ def result(folder, rounds, lane, elapsed, checkpoint_hash, plan_hash, profile):
             or any(folder.glob('*.pt')) or any('ppo' in r or r.get('epochs_s') for r in records(folder))):
         raise ValueError('Expected a frozen native rollout with joint recovery')
     stats = summary(folder, rounds, lane, elapsed, run_history=True,
-                    corp_text=profile == CORP_PROFILE + '-pass', access_links=profile == ACCESS_PROFILE + '-pass')
+                    corp_text=profile == CORP_PROFILE + '-pass',
+                    access_links=profile in (ACCESS_PROFILE + '-pass', CURRENT_PROFILE + '-pass'),
+                    current_links=profile == CURRENT_PROFILE + '-pass')
     detail = [recovery_ids(folder / f'{i:04d}.json', r) for i, r in enumerate(rounds)]
     return dict(**stats, direct=sum(r['direct'] for r in detail),
                 stopped=stats['replayed']-stats['disputed'], rounds=detail)
@@ -82,10 +84,10 @@ def lanes(args):
 
 def profile_flags(profile):
     for name, flags in ((HISTORY_PROFILE, ()), (CORP_PROFILE, ('--corp-text',)),
-                        (ACCESS_PROFILE, ('--access-links',))):
+                        (ACCESS_PROFILE, ('--access-links',)), (CURRENT_PROFILE, ('--current-links',))):
         if profile == name + '-pass':
             return flags
-    raise ValueError('Use compact 6, 7 or 8 pass checkpoints')
+    raise ValueError('Use compact 6 through 9 pass checkpoints')
 
 
 def inputs(args):

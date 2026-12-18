@@ -2,7 +2,8 @@
 //! The compact access placeholder is not proof of a focus. Only a visible
 //! prompt whose owner is still in a deck can introduce a new face here.
 use super::{CardId, Encoder, Game, Label, Source, shadow::Link, source};
-use crate::tensor::{Choice, Face, face};
+use crate::game::Action;
+use crate::tensor::{ACTION, Choice, Face, UNRESOLVED_CURRENT, face};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -97,6 +98,104 @@ pub(super) fn predict(
         extra,
         links,
     })
+}
+
+impl Encoder {
+    /// Compact 9 edits the acting seat's wire frame only. In particular,
+    /// choices still contains the compact 8 actions used to build zone 22.
+    pub fn current_links(
+        &self,
+        g: &Game,
+        menu: &[Action],
+        words: &mut Vec<i16>,
+    ) -> Result<(), &'static str> {
+        const START: usize = 4 + 48;
+        const WIDTH: usize = 32;
+        if self.legacy_replay
+            || words.len() < START
+            || words[0] <= 0
+            || words[1] <= 0
+            || words[1] as usize != menu.len()
+            || words[2..4] != [-1, 0]
+            || self.choices.len() != menu.len()
+        {
+            return Err("Invalid current link header");
+        }
+        let n = words[0] as usize;
+        let actions = START + n * WIDTH;
+        let labels = actions + menu.len() * ACTION;
+        if words.len() != labels + n
+            || &words[actions..labels] != self.choices.as_flattened()
+            || words[labels..].iter().any(|&x| x != -1)
+        {
+            return Err("Misaligned current link frame");
+        }
+        let board = words[START..actions].as_chunks::<WIDTH>().0;
+        let prefix = self.board.iter().take_while(|b| b[1] <= 17).count();
+        let synthetic = usize::from(board.get(prefix).is_some_and(|b| b[1] == 18));
+        let tail = prefix + synthetic;
+        // Only an optional zone 18 can move. In particular, facts and
+        // hosted cards must never be retargeted to a different instance.
+        if prefix == 0
+            || tail > n
+            || self.board.len() > n
+            || self.board.iter().zip(board).any(|(a, b)| a[..4] != b[..4])
+            || board[tail..].iter().any(|b| b[1] <= 18)
+            || board
+                .iter()
+                .any(|b| b[20] as usize > prefix || b[21] as usize > prefix)
+        {
+            return Err("Invalid current link board");
+        }
+        let seen = crate::verify::PromptView::project(g).id();
+        let physical = self.resolve(g, seen);
+        let sources = self.shadow_sources(g, menu, seen, physical)?;
+        let targets = self.shadow_targets(g, menu, words)?;
+        let p = predict(g, self, seen, physical, &sources, &targets)?;
+        let end = prefix + usize::from(p.extra.is_some());
+        let rows = n - tail + end;
+        let count = i16::try_from(rows).map_err(|_| "Too many current link faces")?;
+        for &[_, from, to, _, _] in &p.links {
+            if from as usize > end {
+                if synthetic != 0 && from as usize == tail {
+                    // A compact 8 access placeholder cannot stand in for
+                    // a different card (or for the following history row).
+                    return Err(UNRESOLVED_CURRENT);
+                }
+                return Err("Invalid current action source");
+            }
+            if to as usize > prefix {
+                return Err("Invalid current action target");
+            }
+        }
+        if seen.is_some() && p.marker.is_none() {
+            return Err(UNRESOLVED_CURRENT);
+        }
+
+        // Shift history, subroutine facts, options and the unknown labels
+        // together. Insert/remove exactly one label with its detached face.
+        if tail != end {
+            let old_len = words.len();
+            let new_len = START + rows * (WIDTH + 1) + menu.len() * ACTION;
+            words.resize(old_len.max(new_len), -1);
+            words.copy_within(START + WIDTH * tail..old_len, START + WIDTH * end);
+            words.truncate(new_len);
+            words[0] = count;
+        }
+        if let Some(f) = p.extra {
+            words[START + WIDTH * prefix..START + WIDTH * end].copy_from_slice(&f);
+        } else if let Some(slot) = p.marker {
+            words[START + WIDTH * (slot - 1) + 15] = 1;
+        }
+        let start = START + WIDTH * rows;
+        for (row, [id, from, to, site, pos]) in words[start..].chunks_exact_mut(ACTION).zip(p.links)
+        {
+            row[0] = id;
+            row[2..4].copy_from_slice(&[from, to]);
+            row[24..26].copy_from_slice(&[site, pos]);
+        }
+        Ok(())
+    }
 }
 
 #[derive(Default, Serialize)]
@@ -207,8 +306,98 @@ mod tests {
         catalog::{Side, id},
         game::Phase,
         menu::test_game,
-        tensor::ACTION,
     };
+
+    fn compact_eight(g: &Game, previous: Option<Choice>) -> (Encoder, Vec<Action>, Vec<i16>) {
+        let mut menu = vec![];
+        g.actions(&mut menu);
+        let mut e = Encoder::default();
+        let mut words = Vec::new();
+        e.encode(g, &[], &menu, previous, &mut words);
+        e.with_subroutines(g, &menu, &mut words, true).unwrap();
+        crate::tensor::RunHistory::default()
+            .observe(g, &mut words)
+            .unwrap();
+        e.access_links(g, &menu, &mut words).unwrap();
+        (e, menu, words)
+    }
+
+    #[test]
+    fn current_links_add_a_deck_prompt_but_remember_the_unlinked_selection() {
+        let mut g = test_game(Side::Corp, &["palisade"], 3, 8);
+        let ice = id("palisade").unwrap();
+        g.identities[0] = id("epiphany_analytica_nations_undivided").unwrap();
+        g.deal.corp.deck[0] = ice;
+        g.phase = Phase::Identity;
+        g.identity.top = Some(crate::identity::top::Stage::Destination(0));
+        let (e, menu, mut words) = compact_eight(&g, None);
+        let old = e.choices.clone();
+        let slot = words[0] as usize + 1;
+        e.current_links(&g, &menu, &mut words).unwrap();
+        assert_eq!(words[0] as usize, slot);
+        let at = 52 + (slot - 1) * 32;
+        assert_eq!(&words[at..at + 2], &[ice as i16, 18]);
+        assert_eq!(words[at + 15], 1);
+        assert_eq!(words[at + 32 + 2], slot as i16);
+        assert_eq!(words[at + 32], ice as i16);
+        assert!(words[words.len() - slot..].iter().all(|&l| l == -1));
+        assert_eq!(e.choices, old);
+        assert_eq!(old[0][0], 0);
+        let (e, menu, mut next) = compact_eight(&g, Some(e.choices[0]));
+        e.current_links(&g, &menu, &mut next).unwrap();
+        assert_eq!(&next[at + 32..at + 34], &[0, 22]);
+    }
+
+    #[test]
+    fn current_links_remove_the_placeholder_and_preserve_history_and_private_cards() {
+        let mut g = test_game(Side::Runner, &[], 4, 12);
+        let agenda = id("offworld_office").unwrap();
+        g.deal.corp.hand = vec![agenda; 3];
+        g.phase = Phase::Access;
+        let r = g.run.get_or_insert_default();
+        r.server = "hq";
+        r.slot = Some(2);
+        r.accessed_hq = vec![(1, agenda), (2, agenda)];
+        let mut previous = [0; ACTION];
+        previous[22] = 17;
+        let wire = |g: &Game| {
+            let (e, menu, mut words) = compact_eight(g, Some(previous));
+            let mut expected = words.clone();
+            let slot = e
+                .board
+                .iter()
+                .enumerate()
+                .filter(|(_, b)| b[1] == 5)
+                .nth(2)
+                .unwrap()
+                .0;
+            expected[52 + 32 * slot + 15] = 1;
+            let at = 52 + 32 * e.board.iter().position(|b| b[1] == 18).unwrap();
+            expected.drain(at..at + 32);
+            expected.pop();
+            expected[0] -= 1;
+            e.current_links(g, &menu, &mut words).unwrap();
+            assert_eq!(words, expected);
+            assert_eq!((words[at + 1], words[at + 15]), (22, 17));
+            words
+        };
+        let a = wire(&g);
+        g.deal.corp.hand[0] = id("hedge_fund").unwrap();
+        assert_eq!(wire(&g), a);
+        g.run.as_mut().unwrap().accessed_hq.pop();
+        let (e, menu, mut invalid) = compact_eight(&g, None);
+        let original = invalid.clone();
+        assert_eq!(
+            e.current_links(&g, &menu, &mut invalid),
+            Err(UNRESOLVED_CURRENT)
+        );
+        assert_eq!(invalid, original);
+        invalid.pop();
+        assert_eq!(
+            e.current_links(&g, &menu, &mut invalid),
+            Err("Misaligned current link frame")
+        );
+    }
 
     #[test]
     fn facedown_archives_gets_an_address_without_copying_the_prompt_print() {

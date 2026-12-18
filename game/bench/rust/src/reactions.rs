@@ -989,6 +989,22 @@ impl Stack {
         self.move_selected(instance, Origin::RemovedRoot(slot));
     }
 
+    // Losing a host or resolving a memory prompt can trash the selected
+    // source of an interrupted ability. Only selected occurrences follow
+    // the physical copy. Pending abilities still require a live installation.
+    pub(crate) fn selected_rig_to_heap(&mut self, instance: u32, slot: usize) {
+        if instance == 0 {
+            return;
+        }
+        for frame in &mut self.0 {
+            if let Some(origin) = frame.state.selected_origin()
+                && matches!(*origin, Origin::Rig(i) if i == instance)
+            {
+                *origin = Origin::Heap(slot);
+            }
+        }
+    }
+
     pub(crate) fn recover_agenda(&mut self, slot: usize, hq: usize) {
         for frame in self.0.iter_mut().rev() {
             if let Continuation::Steal { recovered, .. } = &mut frame.window.after {
@@ -1415,6 +1431,7 @@ pub(crate) fn running_source(g: &Game) -> Option<crate::tensor::focus::Source> {
             installed_site(g, NonZeroU32::new(instance)?).map(Focus::Site)
         }
         Origin::Archives(i) | Origin::RemovedRoot(i) => Some(Focus::Archive(i)),
+        Origin::Heap(i) => Some(Focus::Heap(i)),
         Origin::Hq(i) if g.side.is_corp() => Some(Focus::Hq(i)),
         Origin::CorpScore(i) => Some(Focus::Score(i)),
         Origin::RunnerScore(i) | Origin::RetainedScore(i) => Some(Focus::RunnerScore(i)),

@@ -21,12 +21,13 @@ import type { Action, Face, Player, Side, View } from '../../types.ts'
 import { matchups } from '../neural/decks.ts'
 import { listenerTape, ListenerTape } from './listener_trace.ts'
 import { COMPACT_PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, HISTORY_PROFILE, CORP_PROFILE, ACCESS_PROFILE,
-  RunHistory, observation, words } from './tensor.ts'
+  CURRENT_PROFILE, RunHistory, policyObservation, validProfile, words } from './tensor.ts'
 
 type Pair = [Deck, Deck]
 type Mode = 'economy' | 'runs' | 'random' | 'policy'
 type Options = { seed: string; index: number; mode: Mode; limit: number; tensors?: boolean; listeners?: boolean;
-  liveIce?: boolean; subroutines?: boolean; captions?: boolean; runHistory?: boolean; corpText?: boolean; accessLinks?: boolean }
+  liveIce?: boolean; subroutines?: boolean; captions?: boolean; runHistory?: boolean; corpText?: boolean;
+  accessLinks?: boolean; currentLinks?: boolean }
 const id = (f: Face) => f.id ?? null
 
 // Both Runner lists share an identity. Cycle through registrations by name
@@ -217,8 +218,13 @@ export function* trace([corp, runner]: Pair, options: Options, policy?: (v: View
   if (options.corpText && !options.runHistory) throw Error('Corp text requires run history')
   if (options.accessLinks && (!options.runHistory || options.corpText))
     throw Error('Access links require run history without Corp text')
+  const profile = { live_ice: options.liveIce, subroutines: options.subroutines, captions: options.captions,
+    run_history: options.runHistory, corp_text: options.corpText, access_links: options.accessLinks,
+    current_links: options.currentLinks }
+  if (options.currentLinks !== undefined && !validProfile(profile)) throw Error('Current links require compact 8')
   const history = options.runHistory ? new RunHistory() : undefined
-  const tensorProfile = options.accessLinks ? ACCESS_PROFILE : options.corpText ? CORP_PROFILE : history ? HISTORY_PROFILE
+  const tensorProfile = options.currentLinks ? CURRENT_PROFILE : options.accessLinks ? ACCESS_PROFILE
+    : options.corpText ? CORP_PROFILE : history ? HISTORY_PROFILE
     : options.captions ? TEXT_PROFILE : options.subroutines ? SUB_PROFILE : options.liveIce ? LIVE_PROFILE : COMPACT_PROFILE
   yield { type: 'game' as const, version: listeners ? 2 : 1, index, seed, mode, corp, runner, catalog: catalog(corp, runner),
     ...(tape && { listeners: true as const }),
@@ -228,8 +234,8 @@ export function* trace([corp, runner]: Pair, options: Options, policy?: (v: View
     const side = game.actingSeat, v = game.project(side)
     // Encode before policy selection, from the seat projection and the other
     // registration. Never construct features from the referee trace.
-    const row = options.tensors ? observation(v, side === 'corp' ? runner.cards : corp.cards, previous[side],
-      options.liveIce, options.subroutines, options.captions, history, options.corpText, options.accessLinks) : undefined
+    const row = options.tensors ? policyObservation(v, side === 'corp' ? runner.cards : corp.cards,
+      previous[side], profile, history) : undefined
     const choice = policy ? policy(v) : mode === 'random' ? randomChoice(seed, step, v.actions) :
       mode === 'runs' ? runs(v, index, lastRunnerAction) : economy(v, index)
     if (side === 'runner' && v.phase === 'action') lastRunnerAction = v.turn
@@ -240,7 +246,7 @@ export function* trace([corp, runner]: Pair, options: Options, policy?: (v: View
       state: referee(game), view, actions: legal(v), choice, chance: chance.splice(0),
       ...(tape && { listeners: tape.drain() }),
       ...(row && { tensor: Array.from(words(row)) }) }
-    if (row) previous[side] = row.actions[choice]
+    if (row) previous[side] = (row.historyActions ?? row.actions)[choice]
     game.apply(side, action.key)
     step++
   }
@@ -271,6 +277,7 @@ async function main() {
     'run-history': { type: 'boolean', default: false },
     'corp-text': { type: 'boolean', default: false },
     'access-links': { type: 'boolean', default: false },
+    'current-links': { type: 'boolean', default: false },
     pick: { type: 'string', multiple: true },
   } })
   const { pool, mode, seed } = values
@@ -285,11 +292,12 @@ async function main() {
   for (let index = start; index < start + games; index++) {
     const pair = fixed ?? (pool === 'gateway' ? gatewayPair(index) : matchups(pool, Math.floor(index / width))[index % width])
     const branch = values.pick && interventions(seed + '/' + index, values.pick)
-    const corpText = values['corp-text'], accessLinks = values['access-links']
+    const corpText = values['corp-text'], currentLinks = values['current-links']
+    const accessLinks = values['access-links'] || currentLinks
     const runHistory = values['run-history'] || corpText || accessLinks, captions = values.captions || runHistory
     const subroutines = values.subroutines || captions, liveIce = values['live-ice'] || subroutines
     for (const event of trace(pair, { seed, index, mode, limit, tensors: values.tensors || liveIce,
-      liveIce, subroutines, captions, runHistory, corpText, accessLinks, listeners: values.listeners }, branch?.policy))
+      liveIce, subroutines, captions, runHistory, corpText, accessLinks, currentLinks, listeners: values.listeners }, branch?.policy))
       if (!process.stdout.write(JSON.stringify(event) + '\n')) await once(process.stdout, 'drain')
     branch?.finish()
   }

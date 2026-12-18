@@ -7,9 +7,10 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { decks } from '../../catalog.ts'
+import type { Side } from '../../types.ts'
 import { auditor, type Workload } from './audit.ts'
 import { trace } from './oracle.ts'
-import { POLICY_MAGIC } from './tensor.ts'
+import { inspectLinks, POLICY_MAGIC, RunHistory, words } from './tensor.ts'
 
 const work: Workload = {
   seed: 'audit',
@@ -44,14 +45,18 @@ function run(script: string, workload: Workload, input: Buffer | string, args: s
   }
 }
 
-for (const version of [2, 6, 7, 8]) for (const forced of [false, true]) {
+for (const version of [2, 6, 7, 8, 9]) for (const forced of [false, true]) {
   test('accepted transcript matches policy wire for compact-' + version + ' with forced pass bypass ' + forced, () => {
     const spec = { ...work, games: 1, forced_passes: forced,
       ...(version >= 6 && { live_ice: true, subroutines: true, captions: true, run_history: true }),
-      ...(version === 7 && { corp_text: true }), ...(version === 8 && { access_links: true }) }
+      ...(version === 7 && { corp_text: true }), ...(version >= 8 && { access_links: true }),
+      ...(version === 9 && { current_links: true }) }
     const choices: number[] = []
+    // The random deal selects relinked actions, exercising what the next
+    // menu remembers even when the referee skipped intermediate Continues.
+    const options = { seed: work.seed, index: 0, mode: version === 9 ? 'random' as const : 'runs' as const, limit: 6000 }
     let steps = 0
-    for (const row of trace(work.pairs[0], { seed: work.seed, index: 0, mode: 'runs', limit: 6000 })) {
+    for (const row of trace(work.pairs[0], options)) {
       if (row.type !== 'step') continue
       steps++
       if (forced && row.step && row.actions.length === 1 && row.actions[0].kind === 'continue') continue
@@ -84,8 +89,30 @@ for (const version of [2, 6, 7, 8]) for (const forced of [false, true]) {
     const expected = { deal: 0, digest: hash.digest('hex'), steps, passes, winner }
     assert.deepEqual(check({ deal: 0, choices, complete: true }), expected)
     if (version >= 6) {
-      const old = auditor({ ...spec, run_history: false, corp_text: false, access_links: false })({ deal: 0, choices, complete: true })
+      const old = auditor({ ...spec, run_history: false, corp_text: false, access_links: false, current_links: false })
+      assert.notEqual(old({ deal: 0, choices, complete: true }).digest, expected.digest)
+    }
+    if (version === 9) {
+      const old = auditor({ ...spec, current_links: false })({ deal: 0, choices, complete: true })
       assert.notEqual(old.digest, expected.digest)
+      const [corp, runner] = work.pairs[0], history = new RunHistory()
+      const previous: Partial<Record<Side, number[]>> = {}
+      const reference = createHash('sha256')
+      let i = 0, changed = 0
+      for (const frame of trace(work.pairs[0], options, v => {
+        if (forced && i && v.actions.length === 1 && v.actions[0].kind === 'continue') return 0
+        const choice = choices[i++]
+        const list = v.side === 'corp' ? runner.cards : corp.cards
+        const { base, row } = inspectLinks(v, list, previous[v.side], history)
+        const bytes = Buffer.from(words(row).buffer)
+        reference.update(u32(bytes.length)).update(bytes).update(u32(choice))
+        if ([0, 24, 25].some(k => row.actions[choice][k] !== base.actions[choice][k])) changed++
+        previous[v.side] = base.actions[choice]
+        return choice
+      })) if (frame.type === 'end') assert.equal(frame.winner, winner)
+      assert.equal(i, choices.length)
+      assert.ok(changed > 0)
+      assert.equal(reference.digest('hex'), expected.digest)
     }
     assert.deepEqual(check({ deal: 0, choices, complete: false }), expected)
     const shorter = choices.slice(0, -1)
@@ -173,4 +200,7 @@ test('reject malformed or illegal transcripts and bind the chosen index even on 
   const history = { ...work, run_history: true, captions: true, live_ice: true, subroutines: true }
   assert.throws(() => auditor({ ...history, access_links: true, corp_text: true }), /Invalid audit workload/)
   assert.throws(() => auditor({ ...history, access_links: 1 as never }), /Invalid audit workload/)
+  assert.throws(() => auditor({ ...history, current_links: true }), /Invalid audit workload/)
+  assert.throws(() => auditor({ ...history, access_links: true, current_links: 1 as never }), /Invalid audit workload/)
+  assert.throws(() => auditor({ ...history, access_links: true, current_links: true, corp_text: true }), /Invalid audit workload/)
 })

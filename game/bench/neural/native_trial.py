@@ -96,7 +96,8 @@ def adaptation(lane, arm, panels, hashes, deals, past):
                 comparisons=comparisons, screen=noninferiority(comparisons[-1]['rows']))
 
 
-def summary(folder, rounds, lane, elapsed, run_history=False, corp_text=False, access_links=False):
+def summary(folder, rounds, lane, elapsed, run_history=False, corp_text=False, access_links=False,
+            current_links=False):
     """Count each accepted game once. Include every retry and audit in elapsed time."""
     records = [json.loads(line) for line in folder.with_suffix('.log').read_bytes().splitlines()]
     updates = [r for r in records if 'iteration' in r]
@@ -115,6 +116,7 @@ def summary(folder, rounds, lane, elapsed, run_history=False, corp_text=False, a
                 or snapshot.get('run_history', False) is not run_history
                 or snapshot.get('corp_text', False) is not corp_text
                 or snapshot.get('access_links', False) is not access_links
+                or snapshot.get('current_links', False) is not current_links
                 or any(snapshot[k] != v for k, v in spec.items())
                 or record['iteration'] != i or record['games'] != n
                 or record['teacher_free'] is not (lane == 'scratch')
@@ -355,9 +357,11 @@ def run(args):
     frozen = {k: digest(getattr(args, k)) for k in (*lanes, 'past', 'exe')}
     if any(frozen[lane] == frozen['past'] for lane in lanes):
         raise ValueError('Reserve a distinct frozen Past opponent, separate from the full parent')
+    current = getattr(args, 'current_links', False)
     links = getattr(args, 'access_links', False)
     history = args.run_history or args.corp_text or links
-    arm = 'v8-pass' if links else 'v7-pass' if args.corp_text else 'v6-pass' if history else 'v5-pass'
+    arm = ('v9-pass' if current else 'v8-pass' if links else 'v7-pass' if args.corp_text
+           else 'v6-pass' if history else 'v5-pass')
     base = schema(2, args.runtime)
     if args.adapt or any(getattr(args, mode, None) for mode in ('rate', 'heads', 'uncertainty_gae')):
         load(args.past, base, 'cpu')  # Reject compact or incompatible controls before training.
@@ -414,7 +418,9 @@ def run(args):
             opts.append('--defer-hashes')
         if args.packed_rollout:
             opts.append('--packed-rollout')
-        if links:
+        if current:
+            opts.append('--current-links')
+        elif links:
             opts.append('--access-links')
         elif args.corp_text:
             opts.append('--corp-text')
@@ -434,7 +440,7 @@ def run(args):
             for field in ('persistent_audit', 'overlap_credit', 'catalogue_padding'):
                 if saved.get(field, False) is not ('--' + field.replace('_', '-') in command):
                     raise ValueError(f'Unexpected {field.replace("_", " ")} setting')
-            return summary(output, workload, lane, elapsed, history, args.corp_text, links)
+            return summary(output, workload, lane, elapsed, history, args.corp_text, links, current)
 
         if learning_arms(args):
             return learning_forks(args, lane, opts, rounds, launch, verify, arm, base)
@@ -559,6 +565,8 @@ def arguments(argv=None):
     p.add_argument('--corp-text', action='store_true', help='Use compact 7 with extra Corp captions')
     p.add_argument('--access-links', action='store_true', default=argparse.SUPPRESS,
                    help='Use compact 8 with projected Runner access sources')
+    p.add_argument('--current-links', action='store_true', default=argparse.SUPPRESS,
+                   help='Use compact 9 with current projected references and compact 8 history')
     p.add_argument('--run-history', action='store_true',
                    help='Use compact 6 for training and both matched evaluation checkpoints')
     p.add_argument('--seed', required=True, help='Training deal prefix')
@@ -577,6 +585,8 @@ def arguments(argv=None):
     args = p.parse_args(argv)
     if getattr(args, 'catalogue_padding', False) and getattr(args, 'catalogue', None):
         p.error('Keep the dense versus embedding catalogue comparison unchanged')
+    if getattr(args, 'current_links', False):
+        args.access_links = True
     if getattr(args, 'access_links', False) and (args.corp_text or getattr(args, 'heads', None)):
         p.error('Access links are separate from Corp text and the locked Heads studies')
     if getattr(args, 'heads', None) and (not args.run_history or args.corp_text):

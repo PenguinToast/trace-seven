@@ -3,7 +3,7 @@ import { readFileSync, readSync, writeSync } from 'node:fs'
 import type { Deck } from '../../catalog.ts'
 import type { Side, View } from '../../types.ts'
 import { Match } from '../../engine.ts'
-import { POLICY_MAGIC, POLICY_LIMIT, RunHistory, observation, forcedPasses, words } from './tensor.ts'
+import { POLICY_LIMIT, RunHistory, policyObservation, policyMagic, forcedPasses, words, type PolicyProfile } from './tensor.ts'
 
 interface Slot {
   id: number
@@ -14,18 +14,9 @@ interface Slot {
   previous: Partial<Record<Side, number[]>>
   history?: RunHistory
 }
-const spec: { seed: string; games: number; parallel: number; pairs: [Deck, Deck][]; forced_passes?: boolean;
-  live_ice?: boolean; subroutines?: boolean; captions?: boolean; run_history?: boolean; corp_text?: boolean;
-  access_links?: boolean; ordinals?: number[] } =
+const spec: PolicyProfile & { seed: string; games: number; parallel: number; pairs: [Deck, Deck][]; ordinals?: number[] } =
   JSON.parse(readFileSync(process.argv[2], 'utf8'))
-if ((spec.access_links !== undefined && typeof spec.access_links !== 'boolean') ||
-    (spec.access_links && (!spec.run_history || spec.corp_text)) ||
-    (spec.corp_text !== undefined && typeof spec.corp_text !== 'boolean') || (spec.corp_text && !spec.run_history) ||
-    (spec.run_history !== undefined && typeof spec.run_history !== 'boolean') || (spec.run_history && !spec.captions) ||
-    (spec.captions !== undefined && typeof spec.captions !== 'boolean') || (spec.captions && !spec.subroutines) ||
-    (spec.subroutines !== undefined && typeof spec.subroutines !== 'boolean') ||
-    (spec.live_ice !== undefined && typeof spec.live_ice !== 'boolean') || (spec.subroutines && !spec.live_ice))
-  throw Error('Invalid observation profile')
+const magic = policyMagic(spec)
 const lanes = Array<Slot | undefined>(Math.min(spec.games, spec.parallel)).fill(undefined)
 const timing = { corp: { manualWindows: true }, runner: { manualWindows: true } }
 const done: number[] = []
@@ -51,13 +42,12 @@ while (true) {
     const { game, previous, id } = slot
     const [corp, runner] = spec.pairs[id % spec.pairs.length]
     const side = game.actingSeat, v = slot.view ?? game.project(side)
-    const row = observation(v, side === 'corp' ? runner.cards : corp.cards, previous[side],
-      spec.live_ice, spec.subroutines, spec.captions, slot.history, spec.corp_text, spec.access_links)
+    const row = policyObservation(v, side === 'corp' ? runner.cards : corp.cards, previous[side], spec, slot.history)
     const packed = words(row)
     rows.push(Buffer.from(Uint32Array.of(id, packed.length).buffer), Buffer.from(packed.buffer))
     dispatch.push(choice => {
       if (!v.actions[choice]) throw Error('Invalid policy index')
-      previous[side] = row.actions[choice]
+      previous[side] = (row.historyActions ?? row.actions)[choice]
       game.apply(side, v.actions[choice].key)
       slot.step++
       if (spec.forced_passes) {
@@ -74,8 +64,6 @@ while (true) {
     })
   }
   const n = dispatch.length
-  const magic = POLICY_MAGIC + 4 * (Number(!!spec.live_ice) + Number(!!spec.subroutines) + Number(!!spec.captions) +
-    Number(!!spec.run_history) + Number(!!spec.corp_text) + 2 * Number(!!spec.access_links)) + Number(!!spec.forced_passes)
   const terminal = spec.forced_passes ? 4 : 3
   const packet = Buffer.concat([Buffer.from(Uint32Array.of(magic, 0, n, done.length / terminal, ...done).buffer), ...rows])
   packet.writeUInt32LE(packet.length - 16, 4)

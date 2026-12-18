@@ -391,7 +391,8 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
         from native_forward import Forward
         stats['readback_bytes'] = 0
         spec = getattr(simulator, 'spec', {})
-        profile = history_profile(spec.get('corp_text', False), spec.get('access_links', False))
+        profile = history_profile(spec.get('corp_text', False), spec.get('access_links', False),
+                                  spec.get('current_links', False))
         if not spec.get('run_history'):
             if spec.get('corp_text') or spec.get('access_links'):
                 raise ValueError('Packed profile requires run history')

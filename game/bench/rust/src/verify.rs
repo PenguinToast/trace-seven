@@ -5,8 +5,8 @@ use crate::catalog::{Registration, Side, card};
 use crate::deal::{CardId, Chance};
 use crate::game::{Action, Game, Phase, TriggerSubject};
 use crate::tensor::{
-    ACCESS_PROFILE, ACTION, CORP_PROFILE, Encoder, HISTORY_PROFILE, LEGACY_PROFILE, LIVE_PROFILE,
-    PROFILE, RunHistory, SUB_PROFILE, TEXT_PROFILE, registrations,
+    ACCESS_PROFILE, ACTION, CORP_PROFILE, CURRENT_PROFILE, Encoder, HISTORY_PROFILE,
+    LEGACY_PROFILE, LIVE_PROFILE, PROFILE, RunHistory, SUB_PROFILE, TEXT_PROFILE, registrations,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -311,172 +311,9 @@ impl Checks<'_> {
         );
         if view {
             self.compare("view.side", &oracle["side"], json!(g.side.name()));
-            let mut focus = Value::Null;
-            let mut accessing = Value::Null;
-            if g.phase == Phase::Effect {
-                focus = crate::effects::focus(g);
-            }
-            if let Some(r) = &g.run
-                && let Some(id) = r.visible_access(g)
-            {
-                focus = json!({"id":print(id)});
-                accessing = json!({"id":print(id),"from":r.access_server(),"index":r.index});
-                if r.counted_access(g) {
-                    accessing["total"] = json!(r.total);
-                }
-                if r.root
-                    && let Some(slot) = r.slot
-                {
-                    let p = g.servers.get((r.access_server(), false, slot)).unwrap();
-                    focus = p.projection(r.access_server().starts_with("remote"), None);
-                } else if r.access_server() == "archives"
-                    && let Some(i) = r.slot
-                    && r.stolen_focus.is_none()
-                    && r.access_encounter.is_none()
-                    && !g.effect.aside_access
-                {
-                    if g.archives_public.get(i) == Some(&false) {
-                        focus["facedown"] = json!(true);
-                    }
-                    let n = g.reactions.archive_advancement(i);
-                    if n != 0 {
-                        focus["counters"] = json!({"advancement":n});
-                    }
-                }
-                if let Some(n) = crate::servers::requirement(g, id) {
-                    focus["advancement"] = json!(n);
-                }
-                if r.access_encounter.is_some()
-                    || crate::reactions::ordering(g)
-                    || (r.stolen_focus.is_some()
-                        && (r.include_root.is_some() || g.phase == Phase::Trigger))
-                {
-                    focus = Value::Null;
-                } else if let Some(hand) = r.vaporframe {
-                    let selected = g.deal.corp.hand[hand];
-                    focus = json!({"id":print(selected)});
-                    if let Some(n) = crate::servers::requirement(g, selected) {
-                        focus["advancement"] = json!(n);
-                    }
-                } else if let Some(agenda) = r.trend {
-                    focus = json!({"id":print(agenda)});
-                    if let Some(n) = crate::servers::requirement(g, agenda) {
-                        focus["advancement"] = json!(n);
-                    }
-                } else if r.stolen_focus.is_some() {
-                    focus = json!({"id":print(g.identities[0])});
-                }
-            }
-            if g.phase == Phase::Replace {
-                focus = g.servers.replacement_focus(g);
-            }
-            if g.phase == Phase::Program {
-                focus = if g.rig.funding.is_some() {
-                    crate::rig::credits::focus(g, || g.rig.program_focus())
-                } else {
-                    g.rig.program_focus()
-                };
-            }
-            if g.phase == Phase::Identity && !crate::identity::ob::ordering(g) {
-                let id = crate::identity::focus(g);
-                focus = json!({"id": print(id)});
-                if let Some(face) = crate::identity::focus_face(g, id) {
-                    focus["face"] = json!(face);
-                }
-                if let Some(n) = crate::servers::requirement(g, id) {
-                    focus["advancement"] = json!(n);
-                }
-                if g.identity.top.is_some() {
-                    focus = crate::identity::top::focus(g);
-                }
-                if let Some(site) = g.identity.bangun {
-                    focus = g
-                        .servers
-                        .get(site)
-                        .unwrap()
-                        .projection(true, Some(Side::Corp));
-                }
-            }
-            if g.phase == Phase::Teia {
-                focus = json!({"id":print(g.identities[0])});
-            }
-            if let Some(prompt) = g.servers.prompt {
-                focus = prompt.focus(g);
-            }
-            if g.phase == Phase::IceRez {
-                focus = crate::approach::rez_focus(g);
-            }
-            if g.phase == Phase::EncounterChoice {
-                focus = crate::encounter::focus(g);
-            }
-            if g.phase == Phase::Damage {
-                focus = crate::encounter::reactions::focus(g);
-            }
-            if g.phase == Phase::RigChoice {
-                focus = crate::rig::focus(g);
-            }
-            if let Some((slot, _)) = g.rig.carnivore {
-                focus = crate::rig::credits::installed_focus(g, slot);
-            }
-            if g.effect.eye {
-                focus = Value::Null;
-            }
-            if g.phase == Phase::Toll && g.side == Side::Runner {
-                let site = g.run.as_ref().unwrap().server;
-                let p = g
-                    .servers
-                    .iter()
-                    .find(|s| s.id == site)
-                    .unwrap()
-                    .root
-                    .iter()
-                    .find(|p| p.rezzed && print(p.id) == "manegarm_skunkworks")
-                    .unwrap();
-                focus = p.projection(site.starts_with("remote"), None);
-            }
-            if matches!(g.phase, Phase::Break | Phase::BreakerFunding) {
-                focus = crate::breakers::focus(g);
-            }
-            if g.phase == Phase::Funding {
-                focus = if let Some(site) = g.rig.shackleton {
-                    g.servers
-                        .get(site)
-                        .unwrap()
-                        .projection(site.0.starts_with("remote"), None)
-                } else if !crate::reactions::ordering(g) {
-                    access_payment_focus(g, focus)
-                } else {
-                    Value::Null
-                };
-            }
-            if g.phase == Phase::Toll && g.rig.funding.is_some() {
-                focus = crate::rig::credits::focus(g, || Value::Null);
-            }
-            if g.phase == Phase::Agenda
-                || (g.phase == Phase::Replace
-                    && g.servers.agenda_id().is_some()
-                    && (g.servers.barrier_source.is_some()
-                        || crate::corp::agendas::research::ice_discount(g)))
-            {
-                if g.phase == Phase::Agenda {
-                    focus = crate::corp::agendas::focus(g);
-                }
-                if let Some(r) = &g.run
-                    && !r.deck_access(g)
-                {
-                    accessing = json!({"id":print(g.servers.agenda_id().unwrap()),"from":r.access_server(),"index":r.index});
-                    if r.counted_access(g) {
-                        accessing["total"] = json!(r.total);
-                    }
-                }
-            }
-            if crate::reactions::ordering(g) {
-                focus = Value::Null;
-            }
-            self.projected_focus = focus
-                .get("id")
-                .and_then(Value::as_str)
-                .and_then(|s| crate::catalog::id(s).ok());
+            let prompt = PromptView::project(g);
+            self.projected_focus = prompt.id();
+            let PromptView { focus, accessing } = prompt;
             self.compare("view.focus", &oracle["focus"], focus);
             self.compare("view.accessing", &oracle["accessing"], accessing);
         } else {
@@ -664,6 +501,188 @@ impl Checks<'_> {
     }
 }
 
+/// Acting-seat projection shared by the verifier and compact 9. Its only
+/// input is the current game, never a replay row or a proposed answer.
+pub(crate) struct PromptView {
+    focus: Value,
+    accessing: Value,
+}
+
+impl PromptView {
+    pub(crate) fn project(g: &Game) -> Self {
+        let mut focus = Value::Null;
+        let mut accessing = Value::Null;
+        if g.phase == Phase::Effect {
+            focus = crate::effects::focus(g);
+        }
+        if let Some(r) = &g.run
+            && let Some(id) = r.visible_access(g)
+        {
+            focus = json!({"id":print(id)});
+            accessing = json!({"id":print(id),"from":r.access_server(),"index":r.index});
+            if r.counted_access(g) {
+                accessing["total"] = json!(r.total);
+            }
+            if r.root
+                && let Some(slot) = r.slot
+            {
+                let p = g.servers.get((r.access_server(), false, slot)).unwrap();
+                focus = p.projection(r.access_server().starts_with("remote"), None);
+            } else if r.access_server() == "archives"
+                && let Some(i) = r.slot
+                && r.stolen_focus.is_none()
+                && r.access_encounter.is_none()
+                && !g.effect.aside_access
+            {
+                if g.archives_public.get(i) == Some(&false) {
+                    focus["facedown"] = json!(true);
+                }
+                let n = g.reactions.archive_advancement(i);
+                if n != 0 {
+                    focus["counters"] = json!({"advancement":n});
+                }
+            }
+            if let Some(n) = crate::servers::requirement(g, id) {
+                focus["advancement"] = json!(n);
+            }
+            if r.access_encounter.is_some()
+                || crate::reactions::ordering(g)
+                || (r.stolen_focus.is_some()
+                    && (r.include_root.is_some() || g.phase == Phase::Trigger))
+            {
+                focus = Value::Null;
+            } else if let Some(hand) = r.vaporframe {
+                let selected = g.deal.corp.hand[hand];
+                focus = json!({"id":print(selected)});
+                if let Some(n) = crate::servers::requirement(g, selected) {
+                    focus["advancement"] = json!(n);
+                }
+            } else if let Some(agenda) = r.trend {
+                focus = json!({"id":print(agenda)});
+                if let Some(n) = crate::servers::requirement(g, agenda) {
+                    focus["advancement"] = json!(n);
+                }
+            } else if r.stolen_focus.is_some() {
+                focus = json!({"id":print(g.identities[0])});
+            }
+        }
+        if g.phase == Phase::Replace {
+            focus = g.servers.replacement_focus(g);
+        }
+        if g.phase == Phase::Program {
+            focus = if g.rig.funding.is_some() {
+                crate::rig::credits::focus(g, || g.rig.program_focus())
+            } else {
+                g.rig.program_focus()
+            };
+        }
+        if g.phase == Phase::Identity && !crate::identity::ob::ordering(g) {
+            let id = crate::identity::focus(g);
+            focus = json!({"id": print(id)});
+            if let Some(face) = crate::identity::focus_face(g, id) {
+                focus["face"] = json!(face);
+            }
+            if let Some(n) = crate::servers::requirement(g, id) {
+                focus["advancement"] = json!(n);
+            }
+            if g.identity.top.is_some() {
+                focus = crate::identity::top::focus(g);
+            }
+            if let Some(site) = g.identity.bangun {
+                focus = g
+                    .servers
+                    .get(site)
+                    .unwrap()
+                    .projection(true, Some(Side::Corp));
+            }
+        }
+        if g.phase == Phase::Teia {
+            focus = json!({"id":print(g.identities[0])});
+        }
+        if let Some(prompt) = g.servers.prompt {
+            focus = prompt.focus(g);
+        }
+        if g.phase == Phase::IceRez {
+            focus = crate::approach::rez_focus(g);
+        }
+        if g.phase == Phase::EncounterChoice {
+            focus = crate::encounter::focus(g);
+        }
+        if g.phase == Phase::Damage {
+            focus = crate::encounter::reactions::focus(g);
+        }
+        if g.phase == Phase::RigChoice {
+            focus = crate::rig::focus(g);
+        }
+        if let Some((slot, _)) = g.rig.carnivore {
+            focus = crate::rig::credits::installed_focus(g, slot);
+        }
+        if g.effect.eye {
+            focus = Value::Null;
+        }
+        if g.phase == Phase::Toll && g.side == Side::Runner {
+            let site = g.run.as_ref().unwrap().server;
+            let p = g
+                .servers
+                .iter()
+                .find(|s| s.id == site)
+                .unwrap()
+                .root
+                .iter()
+                .find(|p| p.rezzed && print(p.id) == "manegarm_skunkworks")
+                .unwrap();
+            focus = p.projection(site.starts_with("remote"), None);
+        }
+        if matches!(g.phase, Phase::Break | Phase::BreakerFunding) {
+            focus = crate::breakers::focus(g);
+        }
+        if g.phase == Phase::Funding {
+            focus = if let Some(site) = g.rig.shackleton {
+                g.servers
+                    .get(site)
+                    .unwrap()
+                    .projection(site.0.starts_with("remote"), None)
+            } else if !crate::reactions::ordering(g) {
+                access_payment_focus(g, focus)
+            } else {
+                Value::Null
+            };
+        }
+        if g.phase == Phase::Toll && g.rig.funding.is_some() {
+            focus = crate::rig::credits::focus(g, || Value::Null);
+        }
+        if g.phase == Phase::Agenda
+            || (g.phase == Phase::Replace
+                && g.servers.agenda_id().is_some()
+                && (g.servers.barrier_source.is_some()
+                    || crate::corp::agendas::research::ice_discount(g)))
+        {
+            if g.phase == Phase::Agenda {
+                focus = crate::corp::agendas::focus(g);
+            }
+            if let Some(r) = &g.run
+                && !r.deck_access(g)
+            {
+                accessing = json!({"id":print(g.servers.agenda_id().unwrap()),"from":r.access_server(),"index":r.index});
+                if r.counted_access(g) {
+                    accessing["total"] = json!(r.total);
+                }
+            }
+        }
+        if crate::reactions::ordering(g) {
+            focus = Value::Null;
+        }
+        Self { focus, accessing }
+    }
+
+    pub(crate) fn id(&self) -> Option<CardId> {
+        self.focus
+            .get("id")
+            .and_then(Value::as_str)
+            .and_then(|s| crate::catalog::id(s).ok())
+    }
+}
+
 fn print(id: CardId) -> &'static str {
     &card(id).id
 }
@@ -694,6 +713,9 @@ fn tensor_profile(header: &Value) -> Result<Option<&'static str>, &'static str> 
         }
         (Some(Value::Bool(true)), Some(profile)) if profile == ACCESS_PROFILE => {
             Ok(Some(ACCESS_PROFILE))
+        }
+        (Some(Value::Bool(true)), Some(profile)) if profile == CURRENT_PROFILE => {
+            Ok(Some(CURRENT_PROFILE))
         }
         (Some(Value::Bool(true)), Some(profile)) if profile == HISTORY_PROFILE => {
             Ok(Some(HISTORY_PROFILE))
@@ -748,6 +770,7 @@ struct TensorReplay {
     history: Option<RunHistory>,
     corp_text: bool,
     access_links: bool,
+    current_links: bool,
     encoder: Encoder,
     lists: Vec<[i16; FACE]>,
     previous: [Option<[i16; ACTION]>; 2],
@@ -786,6 +809,9 @@ impl TensorReplay {
         }
         if self.access_links {
             self.encoder.access_links(g, actions, &mut self.native)?;
+        }
+        if self.current_links {
+            self.encoder.current_links(g, actions, &mut self.native)?;
         }
         // Like the policy wire, remember the native selection for this seat.
         // No expected words or referee fields enter the next observation.
@@ -950,19 +976,33 @@ impl Replay {
                         | HISTORY_PROFILE
                         | CORP_PROFILE
                         | ACCESS_PROFILE
+                        | CURRENT_PROFILE
                 ),
                 subroutines: matches!(
                     profile,
-                    SUB_PROFILE | TEXT_PROFILE | HISTORY_PROFILE | CORP_PROFILE | ACCESS_PROFILE
+                    SUB_PROFILE
+                        | TEXT_PROFILE
+                        | HISTORY_PROFILE
+                        | CORP_PROFILE
+                        | ACCESS_PROFILE
+                        | CURRENT_PROFILE
                 ),
                 captions: matches!(
                     profile,
-                    TEXT_PROFILE | HISTORY_PROFILE | CORP_PROFILE | ACCESS_PROFILE
+                    TEXT_PROFILE
+                        | HISTORY_PROFILE
+                        | CORP_PROFILE
+                        | ACCESS_PROFILE
+                        | CURRENT_PROFILE
                 ),
-                history: matches!(profile, HISTORY_PROFILE | CORP_PROFILE | ACCESS_PROFILE)
-                    .then(RunHistory::default),
+                history: matches!(
+                    profile,
+                    HISTORY_PROFILE | CORP_PROFILE | ACCESS_PROFILE | CURRENT_PROFILE
+                )
+                .then(RunHistory::default),
                 corp_text: profile == CORP_PROFILE,
-                access_links: profile == ACCESS_PROFILE,
+                access_links: matches!(profile, ACCESS_PROFILE | CURRENT_PROFILE),
+                current_links: profile == CURRENT_PROFILE,
                 encoder: Encoder::for_replay(profile),
                 lists: registrations(&[corp, runner]),
                 ..TensorReplay::default()
@@ -1341,8 +1381,12 @@ mod tests {
             tensor_profile(&json!({"tensors":true,"tensorProfile":"manual-compact-8"})),
             Ok(Some(ACCESS_PROFILE))
         );
+        assert_eq!(
+            tensor_profile(&json!({"tensors":true,"tensorProfile":"manual-compact-9"})),
+            Ok(Some(CURRENT_PROFILE))
+        );
         assert!(
-            tensor_profile(&json!({"tensors":true,"tensorProfile":"manual-compact-9"})).is_err()
+            tensor_profile(&json!({"tensors":true,"tensorProfile":"manual-compact-10"})).is_err()
         );
         assert!(tensor_profile(&json!({"tensorProfile":PROFILE})).is_err());
     }

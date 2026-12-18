@@ -1,5 +1,5 @@
-//! Offline only. Resolve an acting seat's visible prompt to a physical board
-//! address *before* reading the independent UID-derived TypeScript labels.
+//! Resolve an acting seat's visible prompt to a physical board address.
+//! Only the offline probe reads the independent UID-derived TypeScript labels.
 //! Never use a matching print to choose among copies, even if only one is visible.
 use super::{CardId, Encoder, Game, Kind, Phase, Side, card};
 use crate::servers::Site;

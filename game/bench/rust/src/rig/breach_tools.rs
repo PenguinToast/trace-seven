@@ -833,6 +833,11 @@ mod tests {
                 b.rig.tool.as_ref().unwrap().slot(),
                 (slot != 0).then_some(0)
             );
+            if slot == 0 {
+                assert!(matches!(focus_source(&b), Some(Focus::Heap(1))));
+            } else {
+                assert!(matches!(focus_source(&b), Some(Focus::Rig(0))));
+            }
             let mut menu = vec![];
             b.actions(&mut menu);
             assert_eq!(menu.len(), 2);
@@ -868,6 +873,13 @@ mod tests {
         assert_eq!(g.rig.pieces[0].virus, None);
         assert_eq!(focus_id(&g), Some(tree));
         assert_eq!(g.rig.tool.as_ref().unwrap().slot(), None);
+        assert!(matches!(focus_source(&g), Some(Focus::Heap(1))));
+        let mut moved = g.clone();
+        assert_eq!(remove_heap(&mut moved, 0), muse);
+        assert!(matches!(focus_source(&moved), Some(Focus::Heap(0))));
+        moved.discard[RUNNER].push(tree);
+        assert_eq!(remove_heap(&mut moved, 0), tree);
+        assert!(focus_source(&moved).is_none());
         for accept in [false, true] {
             let mut branch = g.clone();
             let mut menu = Vec::new();

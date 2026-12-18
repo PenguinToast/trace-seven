@@ -2100,6 +2100,9 @@ pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
         return q.slot().map(Source::Rig);
     }
     if let Some(tool) = &r.tool {
+        if matches!(tool, breach_tools::Prompt::Search { slot: None, .. }) {
+            return crate::reactions::running_source(g);
+        }
         if let breach_tools::Prompt::Arrange {
             owner: breach_tools::Owner::Trashed(i),
             ..
@@ -2787,6 +2790,8 @@ fn trash_destination(g: &mut Game, i: usize) {
     if card(id).id == "nanuq" {
         g.servers.removed.push(id);
     } else {
+        g.reactions
+            .selected_rig_to_heap(g.rig.pieces[i].instance, g.discard[RUNNER].len());
         g.discard[RUNNER].push(id);
     }
 }

@@ -56,7 +56,7 @@ def check(plan_path, workload, checkpoint, step):
     captions = args.captions or history
     subs = args.subroutines or captions
     spec = native.manual_schema('./bun', args.forced_passes, args.live_ice or subs,
-                                subs, captions, history, args.corp_text, links)
+                                subs, captions, history, args.corp_text, links, getattr(args, 'current_links', False))
     args.device = 'cpu'
     if step == 0:
         data = checkpoint.read_bytes()

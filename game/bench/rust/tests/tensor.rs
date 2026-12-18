@@ -27,6 +27,7 @@ fn forced_passes_preserve_every_choice_and_terminal() {
             run_history: false,
             corp_text: false,
             access_links: false,
+            current_links: false,
             games: 1,
             parallel: 1,
             seed: "pass".into(),
@@ -281,6 +282,7 @@ struct Workload {
     run_history: bool,
     corp_text: bool,
     access_links: bool,
+    current_links: bool,
     games: usize,
     parallel: usize,
     seed: String,
@@ -293,7 +295,16 @@ mod policy;
 #[test]
 fn policy_run_history_keeps_two_simultaneous_servers_in_separate_deals() {
     let pair = lists();
-    for (bypass, access_links) in [(false, false), (true, false), (false, true), (true, true)] {
+    for (bypass, version) in [
+        (false, 6),
+        (true, 6),
+        (false, 8),
+        (true, 8),
+        (false, 9),
+        (true, 9),
+    ] {
+        let access_links = version >= 8;
+        let current_links = version == 9;
         let spec = Workload {
             forced_passes: bypass,
             live_ice: true,
@@ -302,6 +313,7 @@ fn policy_run_history_keeps_two_simultaneous_servers_in_separate_deals() {
             run_history: true,
             corp_text: false,
             access_links,
+            current_links,
             games: 2,
             parallel: 2,
             seed: "parallel".into(),
@@ -346,7 +358,7 @@ fn policy_run_history_keeps_two_simultaneous_servers_in_separate_deals() {
         let mut frames = wire.as_slice();
         let mut seen = [false; 2];
         while !seen.iter().all(|x| *x) {
-            let magic = if access_links { 0x3754501b } else { 0x37545013 };
+            let magic = 0x37545003 + 4 * (version - 2);
             assert_eq!(number(frames), magic + usize::from(bypass));
             assert_eq!(number(&frames[12..]), 0);
             let mut rows = &frames[16..];
@@ -374,6 +386,10 @@ fn policy_run_history_keeps_two_simultaneous_servers_in_separate_deals() {
                         // only a synthetic face, even in the new profile.
                         assert_eq!(face[1], if access_links && deal == 0 { 5 } else { 18 });
                         assert_eq!(face[0], data[action]);
+                        if current_links {
+                            assert_eq!(face[15], 1);
+                            assert_eq!(board(&data).filter(|b| b[1] == 18).count(), deal);
+                        }
                         seen[deal] = true;
                     }
                 }
@@ -393,6 +409,7 @@ fn policy_memory_is_private_to_each_seat_and_resets_when_a_slot_is_reused() {
         run_history: false,
         corp_text: false,
         access_links: false,
+        current_links: false,
         games: 3,
         parallel: 2,
         seed: "history".into(),

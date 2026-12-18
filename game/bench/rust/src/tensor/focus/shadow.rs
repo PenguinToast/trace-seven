@@ -1,6 +1,5 @@
-//! Offline focus links, on copies of the already verified compact 8 rows.
-//! Compare every option with the acting seat's linked TypeScript projection.
-//! The baseline and shadow share history. Neither is a new policy profile.
+//! Independent edits on copies of the compact 8 rows. Compact 9 combines
+//! both edits, while offline diagnostics can check each edit separately.
 use super::{CardId, Encoder, Game, Label, Phase, Side, Source, card};
 use crate::game::{Action, TriggerSubject};
 use crate::rig::{self, credits};

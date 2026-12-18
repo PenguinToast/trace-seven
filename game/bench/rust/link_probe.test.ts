@@ -6,7 +6,7 @@ import { decisionView } from '../../tests/ai/pilot.ts'
 import { fixture, put } from '../../tests/rulings/rigCases.ts'
 import type { Action, View } from '../../types.ts'
 import { inspectLinks, linkedObservation } from './link_probe.ts'
-import { RunHistory, words } from './tensor.ts'
+import { RunHistory, policyMagic, policyObservation, words } from './tensor.ts'
 
 const opponent = decks['starter-corp'].cards
 const option = (terms: Partial<Action>): Action => ({ key: 'ignored', label: 'Ignored', kind: 'choice', ...terms })
@@ -127,4 +127,37 @@ test('Seat history preserves the actual linked choice coordinates across board c
   assert.deepEqual(previous.slice(4, 6), [2, 0])
   assert.deepEqual(previous.slice(20, 22), [0, 0])
   assert.deepEqual(next.actions[0].slice(2, 4), [0, 0])
+})
+
+test('Compact 9 links only the current menu and advances the compact 8 observation history once', () => {
+  const profile = { live_ice: true, subroutines: true, captions: true, run_history: true,
+    access_links: true, current_links: true }
+  const v = position()
+  class CountHistory extends RunHistory {
+    count = 0
+    override observe(...args: Parameters<RunHistory['observe']>) {
+      this.count++
+      super.observe(...args)
+    }
+  }
+  const history = new CountHistory()
+  v.focus = v.servers[3].root[1]
+  v.actions = [option({}), option({ target: 'a' })]
+  const { row, base } = inspectLinks(v, opponent)
+  const first = policyObservation(v, opponent, undefined, profile, history)
+  assert.equal(history.count, 1)
+  assert.deepEqual(words(first), words(row))
+  assert.deepEqual(first.historyActions, base.actions)
+  assert.notEqual(first.actions[1][0], base.actions[1][0])
+  assert.deepEqual(first.actions[1].slice(24, 26), [4, 1])
+  v.focus = undefined
+  v.servers.pop()
+  v.actions = [option({ kind: 'credit' })]
+  const next = policyObservation(v, opponent, first.historyActions![1], profile, history)
+  assert.equal(history.count, 2)
+  const carry = next.board.find(b => b[1] === 22)!
+  assert.equal(carry[0], base.actions[1][0])
+  assert.deepEqual(carry.slice(4, 6), [0, 0])
+  assert.throws(() => policyObservation(v, opponent, undefined, profile), /require compact 8/)
+  assert.throws(() => policyMagic({ ...profile, access_links: false }), /Invalid observation profile/)
 })

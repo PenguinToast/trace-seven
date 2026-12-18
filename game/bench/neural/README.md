@@ -955,3 +955,33 @@ form. Keep the frozen rival and all scripted controls unchanged. Use
 `curve.compare_panels(linked, base)` to pair outcomes by opening.
 This measures sensitivity to input changes at fixed weights. Learning
 from the new representation needs its own matched training experiment.
+
+### Train and verify compact 9
+
+Use `native_trial.py --current-links` to train with the current
+references and compact 8 history. In `native.py` this implies
+`--access-links` and requires independent TypeScript audit workers for
+native updates. Start a new trial when changing the observation
+profile. A resume must match the profile in its checkpoint. In a
+compact `panel.py` run the checkpoint selects compact 9 automatically.
+Reserve the explicit panel switch for the compact 8 comparison above.
+
+From `game/`, with the native frame and board packers built, Bun on
+PATH and the indicated local weights, run a two-update CPU check.
+The frozen Imitation checkpoint participates only in evaluation.
+
+```sh
+python -B bench/neural/native_trial.py .neural/training-e195a --adapt scratch --scratch .neural/long-f/scratch-245760.pt --past .neural/long-d/imitation-049152.pt --exe .neural/profile-e195b.exe --runtime bun --seed current-195-training --deals current-195-dev --iterations 2 --control-cache .neural/controls-e195 --packed-rollout --defer-hashes --current-links --persistent-audit --catalogue-padding --overlap-credit --workers 2 --threads 2 --device cpu --smoke --games 2 --parallel 8
+```
+
+For a fixed-action comparison, supply complete verified round files
+with the corresponding choices and audit files. Point `--exe` at
+a Rust release built with compact 9. The tool verifies the source
+round first and uses temporary workloads for both formats.
+
+```sh
+TRACE7_POLICY_THREADS=6 python -B bench/neural/current_replay.py .neural/ts-129-heads-b/control/0000.json .neural/ts-129-heads-c/control/0007.json --workers 8 --runtime bun --exe .neural/profile-e195c.exe
+```
+
+See [E195](study.md#e195--train-with-projected-current-references)
+for the exact build hashes, resume check and coverage.

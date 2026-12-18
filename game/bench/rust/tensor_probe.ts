@@ -8,17 +8,19 @@ import type { Deck } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import type { Side, View } from '../../types.ts'
 import { randomChoice } from './oracle.ts'
-import { POLICY_MAGIC, compact, forcedPasses, words } from './tensor.ts'
+import { policyMagic, policyObservation, forcedPasses, RunHistory, words, type PolicyProfile } from './tensor.ts'
 
 const { values: { exe, workload, choices } } = parseArgs({ options: {
   exe: { type: 'string', default: 'bench/rust/target/release/trace7-sim.exe' },
   workload: { type: 'string' }, choices: { type: 'string' },
 } })
 if (!workload) throw Error('Expected --workload PATH')
-const spec: { seed: string; games: number; pairs: [Deck, Deck][]; forced_passes?: boolean } = JSON.parse(readFileSync(workload, 'utf8'))
+const spec: PolicyProfile & { seed: string; games: number; pairs: [Deck, Deck][] } = JSON.parse(readFileSync(workload, 'utf8'))
+const magic = policyMagic(spec)
 const replay: number[][] | undefined = choices ? JSON.parse(readFileSync(choices, 'utf8')) : undefined
 if (replay && replay.length !== spec.games) throw Error('Incomplete choice schedule')
-const active = new Map<number, { game: Match; step: number; passes: number; view?: View; previous: Partial<Record<Side, number[]>> }>()
+const active = new Map<number, { game: Match; step: number; passes: number; view?: View; history?: RunHistory;
+  previous: Partial<Record<Side, number[]>> }>()
 const timing = { corp: { manualWindows: true }, runner: { manualWindows: true } }
 let started = 0, finished = 0, steps = 0, decisions = 0, options = 0, different = 0
 let bypassed = 0
@@ -28,7 +30,7 @@ const done = new Promise(resolve => worker.on('exit', resolve))
 let pending = Buffer.alloc(0)
 let final = false
 function frame(bytes: Buffer) {
-  if (final || bytes.readUInt32LE(0) !== POLICY_MAGIC + Number(!!spec.forced_passes)) throw Error('Bad frame header')
+  if (final || bytes.readUInt32LE(0) !== magic) throw Error('Bad frame header')
   const n = bytes.readUInt32LE(8), count = bytes.readUInt32LE(12)
   let pos = 16
   for (let i = 0; i < count; i++, pos += spec.forced_passes ? 16 : 12) {
@@ -51,12 +53,12 @@ function frame(bytes: Buffer) {
     if (!current) {
       if (started++ !== id || id >= spec.games) throw Error('Unexpected new deal')
       current = { game: new Match(seed, corp, runner, undefined, undefined, false, corp.format, timing, 'headless'),
-        step: 0, passes: 0, previous: {} }
+        step: 0, passes: 0, previous: {}, history: spec.run_history ? new RunHistory() : undefined }
       active.set(id, current)
     }
     const { game, previous, step } = current
     const side = game.actingSeat, v = current.view ?? game.project(side)
-    const row = compact(v, side === 'corp' ? runner.cards : corp.cards, previous[side])
+    const row = policyObservation(v, side === 'corp' ? runner.cards : corp.cards, previous[side], spec, current.history)
     const ref = words(row)
     if (size !== ref.length) throw Error(JSON.stringify({ id, step, side, size, expected: ref.length,
       board: [bytes.readInt16LE(pos), ref[0]], actions: [bytes.readInt16LE(pos + 2), ref[1]], phase: v.phase }))
@@ -77,7 +79,7 @@ function frame(bytes: Buffer) {
     }
     const pick = replay ? replay[id][step - current.passes] : randomChoice(seed, step, v.actions)
     if (!Number.isInteger(pick) || !v.actions[pick]) throw Error('Invalid replay choice')
-    previous[side] = row.actions[pick]
+    previous[side] = (row.historyActions ?? row.actions)[pick]
     answers.writeUInt32LE(pick, i * 4)
     game.apply(side, v.actions[pick].key)
     pos += 2 * size

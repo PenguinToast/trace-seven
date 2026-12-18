@@ -9,19 +9,12 @@ import { type Deck, validate } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { canPair } from '../../lists.ts'
 import type { Side, View } from '../../types.ts'
-import { RunHistory, observation, forcedPasses, words, POLICY_LIMIT } from './tensor.ts'
+import { RunHistory, policyObservation, forcedPasses, words, POLICY_LIMIT, validProfile, type PolicyProfile } from './tensor.ts'
 
-export type Workload = {
+export type Workload = PolicyProfile & {
   seed: string
   games: number
   pairs: [Deck, Deck][]
-  forced_passes?: boolean
-  live_ice?: boolean
-  subroutines?: boolean
-  captions?: boolean
-  run_history?: boolean
-  corp_text?: boolean
-  access_links?: boolean
 }
 
 export type Request = { deal: number; choices: number[]; complete: boolean }
@@ -46,14 +39,7 @@ export function auditor(spec: Workload) {
   if (!spec || typeof spec.seed !== 'string' || !spec.seed ||
       !Number.isSafeInteger(spec.games) || spec.games < 1 || spec.games > 0xffffffff ||
       !Array.isArray(spec.pairs) || !spec.pairs.length ||
-      (spec.live_ice !== undefined && typeof spec.live_ice !== 'boolean') ||
-      (spec.access_links !== undefined && typeof spec.access_links !== 'boolean') ||
-      (spec.access_links && (!spec.run_history || spec.corp_text)) ||
-      (spec.corp_text !== undefined && typeof spec.corp_text !== 'boolean') || (spec.corp_text && !spec.run_history) ||
-      (spec.run_history !== undefined && typeof spec.run_history !== 'boolean') || (spec.run_history && !spec.captions) ||
-      (spec.captions !== undefined && typeof spec.captions !== 'boolean') || (spec.captions && !spec.subroutines) ||
-      (spec.subroutines !== undefined && typeof spec.subroutines !== 'boolean') || (spec.subroutines && !spec.live_ice) ||
-      (spec.forced_passes !== undefined && typeof spec.forced_passes !== 'boolean'))
+      !validProfile(spec) || (spec.forced_passes !== undefined && typeof spec.forced_passes !== 'boolean'))
     throw Error('Invalid audit workload')
   for (const pair of spec.pairs) {
     if (!Array.isArray(pair) || pair.length !== 2 ||
@@ -81,8 +67,7 @@ export function auditor(spec: Workload) {
       if (!Number.isSafeInteger(choice) || choice < 0) throw Error('Invalid audit choice for deal ' + deal)
       if (choice >= v.actions.length)
         throw new TranscriptMismatch('Invalid audit choice for deal ' + deal + ' at step ' + steps, steps)
-      const row = observation(v, side === 'corp' ? runner.cards : corp.cards, previous[side],
-        spec.live_ice, spec.subroutines, spec.captions, history, spec.corp_text, spec.access_links)
+      const row = policyObservation(v, side === 'corp' ? runner.cards : corp.cards, previous[side], spec, history)
       const packed = words(row)
       const bytes = Buffer.from(packed.buffer, packed.byteOffset, packed.byteLength)
       word.writeUInt32LE(bytes.length)
@@ -90,7 +75,7 @@ export function auditor(spec: Workload) {
       hash.update(bigEndian ? bytes.swap16() : bytes)
       word.writeUInt32LE(choice)
       hash.update(word)
-      previous[side] = row.actions[choice]
+      previous[side] = (row.historyActions ?? row.actions)[choice]
       game.apply(side, v.actions[choice].key)
       steps++
       if (spec.forced_passes) {

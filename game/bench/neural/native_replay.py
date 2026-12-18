@@ -71,21 +71,12 @@ def verify_round(path, expected, runtime, workers):
         raise ValueError('Downloaded audit differs from local TypeScript replay')
 
 
-def replay(path, exe, *, observe=None):
-    sim = Manual(path, exe, shadow=True)
+def drive(sim, choices, *, observe=None):
+    """Feed only archived moves to a fresh shadow simulator and retain its complete wire digests."""
+    path = sim.workload
     n = sim.spec['games']
-    choices = json.loads(path.with_suffix('.choices.json').read_bytes())
-    audit = json.loads(path.with_suffix('.audit.json').read_bytes())
-    expected = audit['checked']
-    replaced = set(audit['replayed'])
-    if (len(expected) != n or len(choices) != n or len(replaced) != len(audit['replayed'])
-            or not replaced <= set(range(n)) or not set(audit['disputed']) <= replaced):
-        raise ValueError('Incomplete reference set')
-    for i, (row, seq) in enumerate(zip(expected, choices, strict=True)):
-        if (row['deal'] != i or not seq or row['winner'] not in ('corp', 'runner')
-                or len(seq) + row['passes'] != row['steps'] or not 0 <= row['passes'] < row['steps'] <= POLICY_LIMIT
-                or len(bytes.fromhex(row['digest'])) != 32):
-            raise ValueError(f'Malformed reference on deal {i}')
+    if not sim.shadow or len(choices) != n:
+        raise ValueError('Expected one transcript per shadow deal')
     jobs = [dict(index=i, corp='net', runner='net') for i in range(n)]
     config = dict(version=2, parallel=sim.spec['parallel'], maxSteps=POLICY_LIMIT, seed=sim.spec['seed'])
     ends = {}
@@ -102,11 +93,30 @@ def replay(path, exe, *, observe=None):
             answers = []
             for i, size in driver.pending:
                 k = len(driver.trace[i])
-                if k >= len(choices[i]) or not 0 <= choices[i][k] < size:
+                if k >= len(choices[i]) or type(choices[i][k]) is not int or not 0 <= choices[i][k] < size:
                     raise ValueError(f'Archived move invalid at {path}, deal {i}, choice {k}')
                 answers.append(choices[i][k])
             driver.send(0, answers)
     elapsed = perf_counter() - start
+    return ends, elapsed
+
+
+def replay(path, exe, *, observe=None):
+    sim = Manual(path, exe, shadow=True)
+    n = sim.spec['games']
+    choices = json.loads(path.with_suffix('.choices.json').read_bytes())
+    audit = json.loads(path.with_suffix('.audit.json').read_bytes())
+    expected = audit['checked']
+    replaced = set(audit['replayed'])
+    if (len(expected) != n or len(choices) != n or len(replaced) != len(audit['replayed'])
+            or not replaced <= set(range(n)) or not set(audit['disputed']) <= replaced):
+        raise ValueError('Incomplete reference set')
+    for i, (row, seq) in enumerate(zip(expected, choices, strict=True)):
+        if (row['deal'] != i or not seq or row['winner'] not in ('corp', 'runner')
+                or len(seq) + row['passes'] != row['steps'] or not 0 <= row['passes'] < row['steps'] <= POLICY_LIMIT
+                or len(bytes.fromhex(row['digest'])) != 32):
+            raise ValueError(f'Malformed reference on deal {i}')
+    ends, elapsed = drive(sim, choices, observe=observe)
     passed, unsupported, mismatched = [], [], []
     for i in range(n):
         if ends[i]['winner'] is None:

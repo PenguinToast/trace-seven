@@ -33,6 +33,13 @@ def driver(data):
 
 
 class ManualTests(unittest.TestCase):
+    def test_current_links_require_independent_verification_before_native_ppo(self):
+        from native import arguments, run
+        opts = arguments(['input', 'output', '--current-links', '--epochs', '1', '--device', 'cpu'])
+        self.assertTrue(opts.access_links)
+        with self.assertRaisesRegex(ValueError, 'independent TypeScript verification'):
+            run(opts)
+
     def test_cloud_round_requires_trusted_deals_and_independent_reference(self):
         from cloud_train import recipe
         from native_replay import cloud_round
@@ -236,14 +243,15 @@ class ManualTests(unittest.TestCase):
 
     def test_history_and_caption_only_frames_cannot_be_interchanged(self):
         packet = frame([(0, observation(0)), (1, observation(1))])
-        for expected in (12, 16, 20, 24):
-            for sent in (12, 16, 20, 24):
+        for expected in (12, 16, 20, 24, 28):
+            for sent in (12, 16, 20, 24, 28):
                 magic = POLICY_MAGIC + sent
                 d = driver(HEADER.pack(magic, len(packet)-16, 2, 0) + packet[16:])
                 d.live_ice = d.subroutines = d.captions = True
                 d.run_history = expected >= 16
                 d.corp_text = expected == 20
-                d.access_links = expected == 24
+                d.access_links = expected >= 24
+                d.current_links = expected == 28
                 if expected == sent:
                     self.assertEqual(len(d.receive(0)['batch']), 2)
                 else:
@@ -251,6 +259,8 @@ class ManualTests(unittest.TestCase):
         self.assertRaises(ValueError, Driver, None, [], 1, run_history=True)
         self.assertRaises(ValueError, Driver, None, [], 1, corp_text=True)
         self.assertRaises(ValueError, Driver, None, [], 1, access_links=True)
+        self.assertRaises(ValueError, Driver, None, [], 1, live_ice=True, subroutines=True, captions=True,
+                          run_history=True, current_links=True)
         self.assertRaises(ValueError, Driver, None, [], 1, live_ice=True, subroutines=True, captions=True,
                           run_history=True, corp_text=True, access_links=True)
 

@@ -23,7 +23,9 @@ TEXT_PROFILE = 'manual-compact-5'
 HISTORY_PROFILE = 'manual-compact-6'
 CORP_PROFILE = 'manual-compact-7'
 ACCESS_PROFILE = 'manual-compact-8'
-COMPACT_BASES = (PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, HISTORY_PROFILE, CORP_PROFILE, ACCESS_PROFILE)
+CURRENT_PROFILE = 'manual-compact-9'
+COMPACT_BASES = (PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, HISTORY_PROFILE, CORP_PROFILE,
+                 ACCESS_PROFILE, CURRENT_PROFILE)
 COMPACT_PROFILES = frozenset(p + suffix for p in COMPACT_BASES for suffix in ('', '-pass'))
 # Credits, clicks, points, cards remaining, hand size, bad publicity,
 # tags, unused memory and server count on the next observation of this seat.
@@ -31,10 +33,14 @@ CHANGES = (5, 6, 7, 9, 10, 12, 13, 14, 15, 17, 18, 20, 21, 23)
 CATALOG = Path(__file__).resolve().parents[2] / 'data' / 'cards.json'
 
 
-def history_profile(corp_text, access_links):
-    """Compact 7 and 8 are independent additions to compact 6."""
+def history_profile(corp_text, access_links, current_links=False):
+    """Compact 9 changes the current menu only. Its prior choices still come from 8."""
+    if type(current_links) is not bool or current_links and not access_links:
+        raise ValueError('Current links require compact access links')
     if type(corp_text) is not bool or type(access_links) is not bool or (corp_text and access_links):
         raise ValueError('Choose at most one of Corp text and access links')
+    if current_links:
+        return CURRENT_PROFILE
     return ACCESS_PROFILE if access_links else CORP_PROFILE if corp_text else HISTORY_PROFILE
 
 

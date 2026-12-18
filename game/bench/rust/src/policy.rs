@@ -7,7 +7,7 @@ use std::thread;
 use trace7_sim::{
     catalog::Deck,
     game::{Action, Game},
-    tensor::{ACTION, Encoder, RunHistory, registrations},
+    tensor::{ACTION, Encoder, RunHistory, UNRESOLVED_CURRENT, registrations},
 };
 
 struct Slot {
@@ -27,6 +27,22 @@ struct Slot {
 enum Failure {
     Apply(&'static str),
     Observe(String),
+}
+
+impl Failure {
+    // Called only after a validated answer. A new slot cannot retire
+    // before its first observation. Malformed frames always stay fatal.
+    fn after_answer(&self, provisional: bool, current_links: bool) -> Option<&'static str> {
+        match self {
+            Self::Apply(reason) => Some(reason),
+            Self::Observe(reason)
+                if provisional && current_links && reason == UNRESOLVED_CURRENT =>
+            {
+                Some(UNRESOLVED_CURRENT)
+            }
+            Self::Observe(_) => None,
+        }
+    }
 }
 
 // Only a checked, in-menu answer can reach Apply. An internal rejection
@@ -154,7 +170,8 @@ impl<'a> Session<'a> {
                 + u32::from(spec.run_history)
                 + u32::from(spec.corp_text)
                 // Compact 8 branches from 6 and skips the Corp text profile.
-                + 2 * u32::from(spec.access_links))
+                + 2 * u32::from(spec.access_links)
+                + u32::from(spec.current_links))
             + 2 * u32::from(self.provisional)
             + u32::from(spec.forced_passes);
         let terminal = if spec.forced_passes { 4 } else { 3 };
@@ -265,23 +282,26 @@ impl<'a> Session<'a> {
             // All action errors precede observation errors on the next frame.
             for slot in shards.iter_mut().flatten() {
                 let Some(s) = slot else { continue };
-                let outcome = if let Some(Failure::Apply(reason)) = s.failure {
-                    if !can_retire(self.provisional, replay_rejections, reason) {
-                        return Err(format!("deal {} step {}: {reason}", s.deal, s.steps));
-                    }
-                    // Retire both seats for full replay in TypeScript.
-                    let kind = if can_retire(true, false, reason) {
-                        "replay"
+                let outcome =
+                    if let Some(reason) = s.failure.as_ref().and_then(|failure| {
+                        failure.after_answer(self.provisional, spec.current_links)
+                    }) {
+                        if !can_retire(self.provisional, replay_rejections, reason) {
+                            return Err(format!("deal {} step {}: {reason}", s.deal, s.steps));
+                        }
+                        // Retire both seats for full replay in TypeScript.
+                        let kind = if can_retire(true, false, reason) {
+                            "replay"
+                        } else {
+                            "rules rejection"
+                        };
+                        eprintln!("shadow {kind} deal {} step {}: {reason}", s.deal, s.steps);
+                        2
+                    } else if let Some(side) = s.game.winner {
+                        side as u32
                     } else {
-                        "rules rejection"
+                        continue;
                     };
-                    eprintln!("shadow {kind} deal {} step {}: {reason}", s.deal, s.steps);
-                    2
-                } else if let Some(side) = s.game.winner {
-                    side as u32
-                } else {
-                    continue;
-                };
                 done.extend([s.deal as u32, outcome, s.steps]);
                 if spec.forced_passes {
                     done.push(s.passes);
@@ -339,6 +359,16 @@ impl<'a> Session<'a> {
         if self.spec.access_links {
             encoder.access_links(g, &row.menu, &mut row.words)?;
         }
+        if self.spec.current_links
+            && let Err(reason) = encoder.current_links(g, &row.menu, &mut row.words)
+        {
+            if reason == UNRESOLVED_CURRENT && row.steps > 0 && self.provisional {
+                return Err(reason.into());
+            }
+            return Err(format!("deal {} step {}: {reason}", row.deal, row.steps));
+        }
+        // Compact 9 changes only the wire. Keep the compact 8 action for
+        // the next observation by this seat, even for a changed option.
         std::mem::swap(&mut row.actions, &mut encoder.choices);
         Ok(())
     }
@@ -368,6 +398,18 @@ impl Slot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_an_unrepresented_current_address_can_retire_an_audited_observation() {
+        let missing = Failure::Observe(UNRESOLVED_CURRENT.into());
+        assert_eq!(missing.after_answer(true, true), Some(UNRESOLVED_CURRENT));
+        assert_eq!(missing.after_answer(false, true), None);
+        assert_eq!(missing.after_answer(true, false), None);
+        assert_eq!(
+            Failure::Observe("Invalid current link frame".into()).after_answer(true, true),
+            None
+        );
+    }
 
     #[test]
     fn in_menu_rejection_needs_an_explicit_shadow_replay() {

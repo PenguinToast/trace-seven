@@ -4,118 +4,14 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { cards } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
-import type { Action, Face, Side, View } from '../../types.ts'
-import { encode } from '../neural/encode2.ts'
+import type { Side, View } from '../../types.ts'
 import { auditor, type Workload } from './audit.ts'
-import { observation, POLICY_LIMIT, RunHistory } from './tensor.ts'
+import { inspectLinks, POLICY_LIMIT, RunHistory } from './tensor.ts'
+export { inspectLinks } from './tensor.ts'
 
-type Row = ReturnType<typeof observation>
+type Row = ReturnType<typeof inspectLinks>['row']
 type List = Readonly<Record<string, number>>
-type Address = { slot: number; path: string; zone: number; duplicate: boolean }
-type Link = { role: string; face?: Address }
-const prints = new Map(Object.keys(cards).sort().map((id, i) => [id, i + 1]))
-
-// Only current projection paths are diagnostic output. Raw handles are local
-// lookup keys. Registrations and facts never identify a physical copy.
-function paths(v: View, board: number[][]) {
-  const cards = new Map<string, Address>(), servers = new Map<string, Address>()
-  const copies = new Map<number, number>()
-  let cursor = board.findIndex(b => b[1] === 3)
-  function address(path: string, zone: number): Address {
-    if (board[cursor]?.[1] !== zone) throw Error('Unexpected projected path ' + path)
-    return { slot: ++cursor, path, zone, duplicate: false }
-  }
-  function visit(f: Face, path: string, zone: number) {
-    const ref = address(path, zone)
-    // Opposing hand placeholders do not identify a selectable copy.
-    if ((zone === 5 || zone === 6) && !f.id) return
-    if (cards.has(f.uid)) throw Error('Duplicate projected handle at ' + path)
-    cards.set(f.uid, ref)
-    const id = board[ref.slot - 1][0]
-    if (id) copies.set(id, (copies.get(id) ?? 0) + 1)
-    f.hosted?.forEach((child, i) => visit(child, path + '.hosted.' + i, 17))
-  }
-  for (const side of ['corp', 'runner'] as const) {
-    const i = Number(side === 'runner')
-    visit(v[side].identity, side + '.identity', 3 + i)
-    for (const [j, zone] of (['hand', 'discard', 'scored', 'other'] as const).entries())
-      v[side][zone].forEach((f, k) => visit(f, side + '.' + zone + '.' + k, 5 + 2 * j + i))
-  }
-  v.rig.forEach((f, i) => visit(f, 'rig.' + i, 13))
-  for (const s of v.servers) {
-    servers.set(s.id, address(s.id, 14))
-    s.ice.forEach((f, i) => visit(f, s.id + '.ice.' + i, 15))
-    s.root.forEach((f, i) => visit(f, s.id + '.root.' + i, 16))
-  }
-  const prefix = cursor
-  if (v.focus && !cards.has(v.focus.uid)) visit(v.focus, 'focus', 18)
-  if (cursor > prefix + 1 || board.slice(cursor).some(b => b[1] <= 18))
-    throw Error('Unsupported nested focus layout')
-  for (const ref of cards.values()) ref.duplicate = (copies.get(board[ref.slot - 1][0]) ?? 0) > 1
-  const card = (uid?: string) => uid ? cards.get(uid) : undefined
-  const focus = card(v.focus?.uid)
-  function resolve(a: Action) {
-    const source: Link = card(a.card) ? { role: 'card', face: card(a.card) }
-      : card(a.accessUid) ? { role: 'accessTool', face: card(a.accessUid) }
-      : focus ? { role: 'focus', face: focus } : { role: 'none' }
-    const mode = typeof a.mode === 'string' && servers.has(a.mode) ? a.mode : undefined
-    const destination = a.server ?? a.fixedServer ?? a.serverInstall?.server ?? mode
-    const server = destination && servers.get(destination)
-    const ice = card(v.run?.ice)
-    const only = a.runTargets?.length === 1 ? servers.get(a.runTargets[0]) : undefined
-    const target: Link = card(a.target) ? { role: 'target', face: card(a.target) }
-      : card(a.triggerSubject) ? { role: 'subject', face: card(a.triggerSubject) }
-      : server ? { role: 'server', face: server }
-      : card(a.breakQuote?.ice) ? { role: 'quotedIce', face: card(a.breakQuote?.ice) }
-      : ice && a.subIndex !== undefined ? { role: 'subIndex', face: ice }
-      : ice && (a.dynamic === 'pump' || a.dynamic === 'auto-pump-and-break' || a.breakCount)
-        ? { role: 'dynamicIce', face: ice }
-      : only ? { role: 'soleRun', face: only } : { role: 'none' }
-    return { source, target }
-  }
-  return { prefix, focus, resolve }
-}
-
-/** E153 links only. Do not add captions, memory, choice labels, prices or
- * extra facts from the reference. RunHistory is the original compact 8 one.
- * Both projections receive the same already observed previous action here.
- */
-export function inspectLinks(v: View, opponent: List, previous?: readonly number[], history = new RunHistory()) {
-  const base = observation(v, opponent, previous, true, true, true, history, false, true)
-  const full = encode(v, opponent, {}, previous)
-  const { prefix, focus, resolve } = paths(v, full.board)
-  const board = base.board.slice(0, prefix).map((b, i) => {
-    const face = full.board[i]
-    if (![0, 1, 2, 3, 20, 21].every(k => b[k] === face[k])) throw Error('Unaligned face layout')
-    if (b[1] < 3 || b[1] === 14) return b
-    if (face[15] !== Number(focus?.slot === i + 1)) throw Error('Unexpected focus marker')
-    const copy = b.slice()
-    copy[15] = face[15]
-    return copy
-  })
-  // Replace synthetic access and all its addresses together. A detached
-  // focus is its own projected face, even when another copy is visible.
-  if (focus?.zone === 18) board.push(full.board[prefix].slice())
-  const tail = base.board.slice(prefix + Number(base.board[prefix]?.[1] === 18))
-  if (tail.some(b => b[1] <= 18) || base.board.some(b => b[20] > prefix || b[21] > prefix))
-    throw Error('Compact fact would be retargeted')
-  const links = v.actions.map(resolve)
-  const actions = base.actions.map((a, i) => {
-    const { source, target } = links[i], ref = full.actions[i]
-    const row = a.slice()
-    row[2] = source.face?.slot ?? 0
-    row[3] = target.face?.slot ?? 0
-    row[0] = prints.get(v.actions[i].id ?? v.actions[i].accessSource ?? '') ?? board[row[2] - 1]?.[0] ?? 0
-    const pointed = board[(row[3] || row[2]) - 1]
-    row[24] = pointed?.[2] ?? 0
-    row[25] = pointed?.[3] ?? 0
-    if (![0, 1, 2, 3, 24, 25].every(k => row[k] === ref[k])) throw Error('Unaligned projected action ' + i)
-    return row
-  })
-  return { base, focus, links, row: { state: base.state, board: board.concat(tail), actions } }
-}
 
 /** Cache only result.actions[chosen] for this actor on each observed menu.
  * Reuse one RunHistory per game. No diagnostic paths enter the policy row. */
