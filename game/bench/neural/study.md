@@ -8877,3 +8877,56 @@ credit reuse, audit and recovery, actions, PPO metrics or any checkpoint.
 Check every lookup count against the actual allocation on both passes.
 Report stage plus PPO, complete process rate and simultaneous load.
 Keep the earlier full-path default until these checks pass.
+
+### E246 · Return to the remaining run-end listeners
+
+Window of Opportunity now uses the shared rez continuation.
+Envelopment adds four power counters on each rez and keeps its
+earlier counters. See the [Rust notes](../rust/README.md) for the
+two Links disputes and the four targeted TypeScript prefixes.
+Six of eight checks stopped on E242. All eight now match across
+3,169 menus and tensors and 3,177 state and listener checks.
+
+### E247 · Keep the visible timing and the precise Archives target
+
+Capture Ob's displayed phase before paying a trash cost. Resolve
+Nanisivik Grid with the revealed Archives position carried on
+the reaction stack and updated when cards move. Rechecked the
+original Rate C higher 9/137 and Links B current 4/386 trajectories
+plus their accepted replacements. All four matched on 4,861 steps.
+
+A wider replay checked 27,866 menus and tensors and 27,892 state
+and listener comparisons over 13 pairs. All accepted replacements
+reached terminal. Eight original traces used deterministic follow-up
+choices. Rate C control 8/252 included just the 673-step legal
+prefix through 245 of the 775 recorded choices. Matching a prefix
+does not certify the remainder. Neither repair was retrofitted into
+the pinned training runs. Measure the next build on fresh deals.
+
+### E248 · Does skipping PPO sentinel fill help the full process?
+
+Use `python -B bench/neural/prefill_plan.py --check` for the frozen
+package. Omit `--check` to build it once. Reuse the E199b 1,728-game
+schedule in both orders. Compare padding with ordinary initialization
+against the same learner skipping the deterministic sentinel writes
+only during each PPO epoch. Keep deterministic algorithms enabled.
+Require restoration on every exit, including exceptions. The actor,
+credit, independent verifier and recovery always keep ordinary fill.
+
+The packaged CPU comparison matched both checkpoints across two
+updates of two games, including 1,454 policy rows, 1,293 voluntary
+choices and 2,447 steps per arm. No repair. Also verified those
+tapes using the pinned Linux Rust and Bun binaries. On the GPU
+require the same evidence as E245, verifying both epoch markers
+per round. Use the same `dual_pair_report.py` command. Keep the
+treatment isolated until the full-process comparison is complete.
+
+The retained worker queue runs Rate D and E, E245, E243 and E248
+in order. Each pair has separate attempts and backups. When the
+immediate predecessor uses another simulator build, delta staging
+can also use an earlier matching package on the same lease. Rehearsed
+the three preceding packages locally. Reusing 609 of 611 members
+reconstructed all 125,248,002 bytes of E248 with a 43,767-byte
+delta and an exact compressed digest. This excludes the standalone
+reconstruction helper. Verified cache hits skip both a new network
+reservation and an extra on-disk copy of the archive.

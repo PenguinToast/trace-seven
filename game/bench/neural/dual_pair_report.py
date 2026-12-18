@@ -166,6 +166,22 @@ SEGMENT_LAUNCH = '6a0dd15e9e85f3dc19ecd3e3443c7acb0973cecf5e1f4d00a5cc82436a436b
 SEGMENT_ORDERS = {'padding-first': ('padding', 'segment'), 'segment-first': ('segment', 'padding')}
 
 
+PREFILL_PLAN = 'd1c262377effb9f626991eccdd4246cfd0f7b6c0906dece16a92d6b9f37d96ae'
+PREFILL_LAUNCH = '4bdcee98bd1e52c900e353879a528975735156e09fd9fa536cf776b8f2bcf736'
+PREFILL_ORDERS = {'padding-first': ('padding', 'no-prefill'), 'no-prefill-first': ('no-prefill', 'padding')}
+
+
+def learner_bench(args):
+    if '--prefill-order' in args:
+        import prefill_bench
+        require('--segment-order' not in args, 'Mixed learner treatments')
+        return prefill_bench
+    if '--segment-order' in args:
+        import segment_bench
+        return segment_bench
+    return None
+
+
 def credit_times(mode, row, times, verified):
     """Credit is charged once. Early work is included even if an audit invalidated it."""
     overlap = mode == 'overlap'
@@ -196,10 +212,10 @@ def arm(files, i, mode, row, hashes, args, pins, rounds):
     folder = f'{args[2]}/{i}'
     config = json.loads(files[f'{i}/args.json'])
     actor = mode in ('stock', 'actor')
-    segmented = '--segment-order' in args
-    credit = actor or segmented or mode in ('serial', 'overlap')
+    bench = learner_bench(args)
+    credit = actor or bench is not None or mode in ('serial', 'overlap')
     padded = credit or mode == 'padding'
-    require(config.pop('overlap_credit', False) is (actor or segmented or mode == 'overlap'), 'Changed credit treatment')
+    require(config.pop('overlap_credit', False) is (actor or bench is not None or mode == 'overlap'), 'Changed credit treatment')
     if credit:
         require(config['audit_workers'] == 12 and config['batch'] == 1024 and config['length'] == 16
                 and all(config[k] is True for k in ('bf16', 'cuda_graphs', 'compact_graphs', 'resident',
@@ -249,13 +265,12 @@ def arm(files, i, mode, row, hashes, args, pins, rounds):
     if credit:
         from selfplay_cost import check_epochs, cost
         cost(row, *check_epochs(log, 2), 2)
-        if segmented:
-            from segment_bench import evidence as segment_evidence
+        if bench is not None:
             from actor_meter import batch_cost
-            observed = segment_evidence(log, mode, ROUNDS, True)
+            observed = bench.evidence(log, mode, ROUNDS, True)
             require(all(row[k] == v for k, v in observed.items() if k != 'early_credit_s')
                     and same_time(row['staging_ppo_s'], full['staging_s'] + full['ppo_s']),
-                    'Changed segment observations or training time')
+                    'Changed learner observations or training time')
             result.update(observed)
             result['batch_cost'] = batch_cost(observed['actor']['bands'])
             for j, proof in enumerate(evidence):
@@ -273,7 +288,7 @@ def arm(files, i, mode, row, hashes, args, pins, rounds):
             # comparisons. Both collection modes use the overlap schedule.
             row = dict(row, early_credit_s=sum(t['early_credit_s'] for t in times),
                        reused_rounds=sum(t['reused_credit'] for t in times))
-        result['phases'] = credit_times('overlap' if actor or segmented else mode, row, times, verified)
+        result['phases'] = credit_times('overlap' if actor or bench is not None else mode, row, times, verified)
     return result, config, evidence
 
 
@@ -284,7 +299,12 @@ def report(attempt, controller, *, load=False):
     actor = any('--actor-order' in j['args'] for j in plan['jobs'])
     segment = any('--segment-order' in j['args'] for j in plan['jobs'])
     credit = any('--credit-order' in j['args'] for j in plan['jobs'])
-    if segment:
+    prefill = any('--prefill-order' in j['args'] for j in plan['jobs'])
+    learner = segment or prefill
+    if prefill:
+        prefix, flag, orders = 'prefill', '--prefill-order', PREFILL_ORDERS
+        expected, launch = ('cloud-prefill-e248', PREFILL_PLAN), PREFILL_LAUNCH
+    elif segment:
         prefix, flag, orders = 'segment', '--segment-order', SEGMENT_ORDERS
         expected, launch = ('cloud-segment-e245', SEGMENT_PLAN), SEGMENT_LAUNCH
     elif actor:
@@ -296,7 +316,7 @@ def report(attempt, controller, *, load=False):
     else:
         prefix, flag, orders = 'padding', '--pair', ORDERS
         expected, launch = ('cloud-padding-e124', PADDING_PLAN), PADDING_LAUNCH
-    if segment or actor or credit or load:
+    if learner or actor or credit or load:
         from index_replicates import fingerprint, receipts as pinned_receipts
         inputs = [plan, lanes, json.loads((root / 'files.json').read_bytes())]
         require((root.name, fingerprint(inputs)) == expected, 'Unexpected benchmark jobs, lanes or inputs')
@@ -307,7 +327,7 @@ def report(attempt, controller, *, load=False):
     names = [j['name'] for j in jobs]
     require(len(names) == len(set(names)) == 2 and all(re.fullmatch(prefix + '-[a-z]-scratch', n) for n in names),
             'Expected two Scratch pair jobs')
-    if segment or actor or credit or load:
+    if learner or actor or credit or load:
         hashes = pinned_receipts(controller, attempt, launch, names)
         starts = set(names)
     else:
@@ -349,15 +369,16 @@ def report(attempt, controller, *, load=False):
                 from native_load import capture
                 clocks.append(capture(files, stamps, slot, i, result))
             arms.append(result)
-        first = pair == 'padding-first' if segment else pair in ('dense-first', 'serial-first', 'stock-first')
+        first = pair == 'padding-first' if learner else pair in ('dense-first', 'serial-first', 'stock-first')
         control, treatment = arms if first else reversed(arms)
-        if segment:
-            import segment_bench
-            segment_bench.compare(control, treatment)
+        if learner:
+            bench = learner_bench(args)
+            bench.compare(control, treatment)
             if slot:
-                segment_bench.compare(devices[0]['arms'][0], arms[0])
-                previous, = [a for a in devices[0]['arms'] if a['mode'] == 'segment']
-                require(previous['catalogue_reads'] == treatment['catalogue_reads'], 'Changed catalogue plan')
+                bench.compare(devices[0]['arms'][0], arms[0])
+                if segment:
+                    previous, = [a for a in devices[0]['arms'] if a['mode'] == 'segment']
+                    require(previous['catalogue_reads'] == treatment['catalogue_reads'], 'Changed catalogue plan')
         elif actor:
             from actor_meter import compare
             compare(control['actor'], treatment['actor'])
@@ -366,8 +387,8 @@ def report(attempt, controller, *, load=False):
         ratios = {k: control[k]['seconds'] / treatment[k]['seconds'] for k in ('cold', 'warm', 'iterations', 'process')}
         ratios['ppo'] = control['iterations']['ppo_s'] / treatment['iterations']['ppo_s']
         expected = dict(wall_s=ratios['process'], iterations_s=ratios['iterations'], ppo_s=ratios['ppo'])
-        if segment:
-            metric = 'padding_over_segment'
+        if learner:
+            metric = 'padding_over_no_prefill' if prefill else 'padding_over_segment'
             for window in ('warm', 'iterations'):
                 a, b = control[window], treatment[window]
                 ratios[window + '_staging_ppo'] = (a['staging_s'] + a['ppo_s']) / (b['staging_s'] + b['ppo_s'])
@@ -380,7 +401,7 @@ def report(attempt, controller, *, load=False):
             metric = 'serial_over_overlap' if credit else 'baseline_over_padding'
         require(all(same_time(comparison[metric][k], v) for k, v in expected.items()),
                 name + ' inconsistent ratios')
-        key = metric if segment or credit or actor else 'dense_over_padding'
+        key = metric if learner or credit or actor else 'dense_over_padding'
         devices.append(dict(slot=slot, job=name, started_here=name in starts, archive_sha256=hashes[name],
                             pair=pair, arms=arms, **{key: ratios}))
     scope = 'Monitor covers update interiors only.' if load else 'Launch overlap is unknown.'
@@ -412,8 +433,9 @@ def render(data):
                 for band, r in result['batch_cost'].items():
                     lines.append(f"  {band:16s} {r['batches']:,} calls, {r['neural_steps']:,} rows, "
                                  f"{r['timed_s']:.3f}s timed, {r['inference_s']:.3f}s inference incl. sync")
-        if 'padding_over_segment' in device:
-            label, key = 'Padding/segment', 'padding_over_segment'
+        if 'padding_over_segment' in device or 'padding_over_no_prefill' in device:
+            label, key = (('Padding/segment', 'padding_over_segment') if 'padding_over_segment' in device
+                          else ('Padding/no-prefill', 'padding_over_no_prefill'))
             lines.append('  staging and PPO ratios   full {iterations_staging_ppo:.3f}   warm {warm_staging_ppo:.3f}'
                          .format(**device[key]))
         elif 'stock_over_actor' in device:
