@@ -1,0 +1,224 @@
+"""Verify the two continuous E149 Scratch runs from terminal operator receipts.
+
+From game/:
+  python -B bench/neural/horizon_replicates.py .neural/cloud-horizon-e149 --preflight
+  python -B bench/neural/horizon_replicates.py .neural/cloud-horizon-e149/attempt-... --controller LOG [--partial] [--json]
+
+Each point is paired with that seed's own evaluation of the shared parent.
+Intervals cluster by opening. The five panels reuse the same 144 deals, so
+their estimates are correlated. No model selection or pooling across seeds.
+The worker loads models. This reader only hashes bytes and checks logs, job
+settings and outcomes. Each training clock runs until the next subprocess
+launch, including startup and bookkeeping but excluding interleaved panels.
+"""
+import argparse
+import json
+import math
+from pathlib import Path, PurePosixPath
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from context_replicates import (BLOCK, START, check_launch, plan, snapshot, terminal_receipts,
+                                verify_inputs)
+from critic_throughput import _block
+from dual_report import require
+from fork_curve import panel, read, rollouts
+from latent_replicates import GROUPS, check_log, results
+from scale import arguments, assignments, schedule, stats
+from scorecard import SIDES, evaluate, paired
+
+
+QUEUE = 'cloud-horizon-e149'
+LAUNCH = 'bade3d071d5e540fe346fe308f9636e3fc3d8890e115cbf575b0f2ae05d372c8'
+PLAN = '4cac5c452164ad98f7e7c81e02a06bd682d25a785793fc4f17064934b8ab5adf'
+REFERENCE = '1cafec5f943f433d6c4a35e613bca7f97868f9083e94f3ef54825b90a2fc1b67'
+SOURCE = '64b7b129465c2a86b1f4e50cc25d7d67d733295bf204aab656879e9239422197'
+SEEDS = {'horizon-a': 163, 'horizon-b': 167}
+END = 262144
+PANELS = tuple(range(START, END + 1, 4096))
+PARENT = PurePosixPath('.neural/long-f')
+RIVAL = '.neural/long-d/imitation-049152.pt'
+
+
+def recipe(pins, seed):
+    anchor = dict(games=START, parent=pins[str(PARENT / 'experiment.json')], dispatch={},
+                  source='9f8ee004b2fd377d7fdd41e08a19482de1cbf1b7b1252004a16e704aa6ae690e')
+    for kind, n in [('models', START), ('past', START - BLOCK)]:
+        prefix = f'{PARENT}/scratch-{n}'
+        anchor[kind] = dict(scratch=pins[prefix + '.pt'])
+        anchor['dispatch'][kind] = dict(scratch=pins[prefix + '.dispatch.jsonl'])
+    fixed = dict(source=SOURCE, imitation=pins['.neural/study/imit-v2.pt'], rival=pins[RIVAL],
+                 config=dict(width=192, depth=3, mechanics=True), lane='scratch', anchor=anchor,
+                 games=1024, workers=16, parallel=1024, evaluation=144, eval_every=4096,
+                 groups=1, batch=1024, temperature=.6, runtime=dict(sha256=pins['bun'], version='1.4.4'),
+                 training=seed, training_seed=SEEDS[seed], binary=True, bf16=True, bucket=True,
+                 cuda_graphs=True, headless=True, persistent=True, progress=0., fade=8192,
+                 ordinary_beliefs=True, deterministic=True, resident=True, registration_prefix=True)
+    verify_inputs(fixed, pins)
+    steps = [s for s in schedule(END, BLOCK, lane='scratch', at=START, eval_every=4096) if s['start'] >= START]
+    require(len(steps) == 8 and tuple(s['end'] for s in steps if s['evaluate']) == PANELS[1:]
+            and all(s['past'] == s['start'] - BLOCK for s in steps), 'Unexpected training or panel schedule')
+    return dict(fixed=fixed, steps=steps)
+
+
+def preflight(root):
+    pins = plan(root, pin=PLAN)
+    lanes = {}
+    for job in read(root / 'jobs.json')['jobs']:
+        args = arguments(job['args'][1:])
+        p = recipe(pins, args.deals)
+        require(args.lane == 'scratch' and args.at == START and args.total == END and args.block == BLOCK
+                and args.games == 1024 and args.training_seed == SEEDS[args.deals]
+                and args.eval_every == 4096 and args.eval_games == 144, 'Unexpected Horizon job')
+        lanes[args.deals] = [h for step in p['steps'] for h in assignments(p['fixed'], step)]
+    require(lanes.keys() == SEEDS.keys() and len({h for lane in lanes.values() for h in lane}) == 32,
+            'Missing or repeated assignments')
+    return dict(launch=LAUNCH, assignments=lanes, panels=PANELS, rival=pins[RIVAL],
+                parent=pins[str(PARENT / f'scratch-{START}.pt')])
+
+
+def timeline(log):
+    commands = [json.loads(s) for s in log.splitlines() if s.startswith('{')]
+    runs = [r for r in commands if 'command' in r]
+    expected = ['panel.py', 'train.py', 'train.py'] * 4 + ['panel.py']
+    require([PurePosixPath(r['command'][3]).name for r in runs] == expected
+            and all(math.isfinite(r['time']) and r['time'] > 0 for r in runs)
+            and all(a['time'] < b['time'] for a, b in zip(runs, runs[1:])),
+            'Missing, restarted or out-of-order Horizon launches')
+    return runs[::3], [(r, n['time']) for i, (r, n) in enumerate(zip(runs, runs[1:])) if i % 3]
+
+
+def training(root, checkpoints, experiment, runs, directory):
+    fixed = experiment['fixed']
+    opponents = {START - BLOCK: fixed['anchor']['past']['scratch'], START: fixed['anchor']['models']['scratch']}
+    blocks = []
+    for step, (launch, end_time) in zip(experiment['steps'], runs, strict=True):
+        n = step['end']
+        record = read(root / f'scratch-{n}.json')
+        require(PurePosixPath(launch['log']).parent == directory, 'Wrong worker directory')
+        check_launch(launch, fixed, step, 'base', record['log'], source='horizon-source',
+                     past_root=PARENT if step['past'] <= START else directory)
+        lines = (root / record['log']).read_text('utf8').splitlines()
+        logs = [json.loads(s) for s in lines if s.startswith('{')]
+        check_log(logs, step, 8)
+        sha = checkpoints[str(root.name / f'scratch-{n}.pt')]
+        require(record == dict(stats(lines, gae=.8), **step, log=record['log'], sha256=sha,
+                               past_sha256=opponents[step['past']])
+                and record['assignments'] == assignments(fixed, step) and record['incomplete'] == 0
+                and record['scheduled'] == BLOCK and math.isfinite(record['max_kl'])
+                and sha != fixed['rival'] and sha not in opponents.values(),
+                'Unmatched log, schedule, checkpoint or frozen opponent')
+        block = _block(logs, record, launch['time'], end_time, fixed['games'])
+        if blocks:
+            require(block['prior_choices'] == blocks[-1]['prior_choices'] + 2 * blocks[-1]['choices'],
+                    'Discontinuous learner choice counter')
+        blocks.append(block)
+        opponents[n] = sha
+    wall = sum(b['end'] - b['start'] for b in blocks)
+    return dict(games=END - START, wall_s=wall, games_per_hour=(END - START)*3600/wall,
+                trainer_s=sum(b['seconds'] for b in blocks), choices=sum(b['choices'] for b in blocks),
+                blocks=blocks, checkpoints=checkpoints,
+                rollout_hashes=rollouts(root, experiment, 'scratch', verify_context=True))
+
+
+def measurement(root, directory, launch, fixed, n, checkpoint):
+    info = read(root / f'scratch-{n}-dev.json')
+    target = directory / info['report']
+    workspace = directory.parent.parent
+    weights = (PARENT if n == START else directory) / f'scratch-{n}.pt'
+    flags = (f'--checkpoint {weights} --past {workspace / RIVAL} --games 144 '
+             f"--deals {fixed['training']}-development --workers 16 --parallel 1024 --sample --selective "
+             '--profile --runtime bun --groups 1 --binary --headless --deterministic --temperature 0.6 '
+             f"--control-cache .neural/{fixed['training']}-controls").split()
+    script = directory.parent / 'horizon-source/bench/neural/panel.py'
+    require('initial_from' not in info and launch['log'] == str(target.with_suffix('.log'))
+            and launch['command'][1:] == ['-B', '-u', str(script), str(target), *flags],
+            'Unexpected panel command or reused initial panel')
+    folder, rows, field, games = panel(root, fixed, 'scratch', n, checkpoint)
+    settings = field[0]
+    require(settings['reference'] == REFERENCE and settings['runtime'] == 'bun'
+            and settings['max_steps'] == 3000 and not settings.get('profiles')
+            and read(folder / 'report.json') == evaluate(rows, games=144, details=True),
+            'Development protocol or recomputed report changed')
+    return field, games
+
+
+def trial(attempt, seed, sha, pins):
+    name = seed + '-scratch-base'
+    root, checkpoints, log = snapshot(attempt, name, sha, max_checkpoints=8, max_mib=384, metrics_mib=96)
+    experiment = recipe(pins, seed)
+    actual = read(root / 'experiment.json')
+    exe = actual['fixed']['runtime']['executable']
+    fixed = experiment['fixed']
+    fixed['runtime']['executable'] = exe
+    require(PurePosixPath(exe).name == 'bun'
+            and json.dumps(actual, sort_keys=True) == json.dumps(experiment, sort_keys=True),
+            'Unexpected parent, source, settings or schedule')
+    panels, runs = timeline(log)
+    directory = PurePosixPath(panels[0]['log']).parent
+    require(directory.is_absolute() and directory.parts[-2:] == ('.neural', name), 'Wrong trial path')
+    timing = training(root, checkpoints, experiment, runs, directory)
+    curve = []
+    for i, (n, launch) in enumerate(zip(PANELS, panels, strict=True)):
+        checkpoint = checkpoints[str(root.name / f'scratch-{n}.pt')] if i else fixed['anchor']['models']['scratch']
+        field, games = measurement(root, directory, launch, fixed, n, checkpoint)
+        if not i:
+            reference, initial = field, games
+        require(field == reference, 'Changed development field, controls or lineup')
+        wall = sum(b['end'] - b['start'] for b in timing['blocks'][:2*i])
+        rows = results(initial, games, wall) if i else []
+        if not i:
+            for seat in SIDES:
+                for group, rivals in GROUPS.items():
+                    a = paired(games, seat, rivals)
+                    rows.append(dict(seat=seat, group=group, games=a['games'], wins=a['wins'], initial=a['wins'],
+                                     hard_control=a['hard_wins'], pp=0., paired95_pp=None, pp_per_training_hour=None))
+        curve.append(dict(end=n, training_s=wall, capped=sum(len(d.capped) for d in games), rows=rows))
+    return dict(seed=seed, training_seed=SEEDS[seed], training=timing, curve=curve)
+
+
+def report(attempt, controller, *, partial=False):
+    pins = plan(attempt.parent, pin=PLAN)
+    slots = {s + '-scratch-base': i for i, s in enumerate(SEEDS)}
+    hashes = terminal_receipts(controller, attempt, QUEUE, LAUNCH, slots, training_marks=(8,))
+    require(hashes and (partial or hashes.keys() == slots.keys()), 'Missing terminal Horizon receipts')
+    trials = [trial(attempt, seed, hashes[seed + '-scratch-base'], pins)
+              for seed in SEEDS if seed + '-scratch-base' in hashes]
+    if len(trials) == 2:
+        require(trials[0]['training']['rollout_hashes'][0] != trials[1]['training']['rollout_hashes'][0],
+                'Repeated initial rollout between seeds')
+    return dict(attempt=attempt.name, launch=LAUNCH, parent=pins[str(PARENT / f'scratch-{START}.pt')],
+                rival=pins[RIVAL], archives=hashes, complete=len(trials) == 2, trials=trials)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('path', type=Path)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--controller', type=Path)
+    mode.add_argument('--preflight', action='store_true')
+    parser.add_argument('--partial', action='store_true')
+    parser.add_argument('--json', action='store_true')
+    args = parser.parse_args()
+    if args.preflight:
+        print(json.dumps(preflight(args.path), allow_nan=False))
+        return
+    data = report(args.path, args.controller, partial=args.partial)
+    if args.json:
+        print(json.dumps(data, allow_nan=False))
+        return
+    print('Complete' if data['complete'] else 'Partial. Completed trajectories only.')
+    for t in data['trials']:
+        timing = t['training']
+        print(t['seed'], f"{timing['games_per_hour']:.0f} games/h excluding panels")
+        print('games  train_s  seat  rival  parent  wins  games  pp [paired 95%]')
+        for p in t['curve']:
+            for r in p['rows']:
+                ci = r['paired95_pp']
+                bounds = f'[{ci[0]:+.1f},{ci[1]:+.1f}]' if ci else 'inconclusive'
+                print(p['end'], round(p['training_s'], 1), r['seat'], r['group'], r['initial'],
+                      r['wins'], r['games'], f"{r['pp']:+.1f}", bounds)
+
+
+if __name__ == '__main__':
+    main()

@@ -60,7 +60,7 @@ def receipts(controller, attempt):
     return terminal_receipts(controller, attempt, 'cloud-context-e118', LAUNCH, slots)
 
 
-def terminal_receipts(controller, attempt, queue, launch, slots):
+def terminal_receipts(controller, attempt, queue, launch, slots, *, training_marks=(0, (END - START) // BLOCK)):
     """Check the frozen device map and scope each completion to its launch and attempt."""
     result = {}
     active = pinned = False
@@ -81,7 +81,7 @@ def terminal_receipts(controller, attempt, queue, launch, slots):
                         require(device == str(slots[job]), 'Incorrect device assignment')
                 name = fields[0]
                 if name in slots and fields[1] == 'completed':
-                    marks = (0,) if name.endswith('-paired') or '-pair-' in name else (0, (END - START) // BLOCK)
+                    marks = (0,) if name.endswith('-paired') or '-pair-' in name else training_marks
                     require(len(fields) == 6 and name not in result and int(fields[2]) > 0
                             and int(fields[3]) in marks and re.fullmatch('[0-9a-f]{64}', fields[4]),
                             'Duplicate or invalid completion for ' + name)
@@ -89,13 +89,13 @@ def terminal_receipts(controller, attempt, queue, launch, slots):
     return result
 
 
-def snapshot(attempt, name, sha):
+def snapshot(attempt, name, sha, *, max_checkpoints=2, max_mib=160, metrics_mib=48):
     """Bounded PAX/regular members, retaining only small JSON and log bytes."""
     prefix, log = '.neural/' + name, 'reports/' + name + '.log'
     source, data, checkpoints = {}, {}, {}
     path = attempt / (name + '.tar.gz')
-    require(path.stat().st_size <= 160 << 20, 'Oversized archive')
-    remaining = 48 << 20
+    require(path.stat().st_size <= max_mib << 20, 'Oversized archive')
+    remaining = metrics_mib << 20
     with archive._input(path, source=source) as stream:
         require(source['source_sha256'] == sha, 'Wrong terminal digest for ' + name)
         while True:
@@ -112,7 +112,7 @@ def snapshot(attempt, name, sha):
                      re.fullmatch(r'\.neural/(?:[\w-][.\w-]*/)*[\w-][.\w-]*\.(pt|jsonl?|log)', key))),
                     'Unexpected or duplicate output')
             if key.endswith('.pt'):
-                require(0 < m.size <= 48 << 20 and len(checkpoints) < 2, 'Unexpected checkpoint')
+                require(0 < m.size <= 48 << 20 and len(checkpoints) < max_checkpoints, 'Unexpected checkpoint')
                 h = hashlib.sha256()
                 archive._copy(stream, m.size, h.update)
                 checkpoints[key] = h.hexdigest()
@@ -149,7 +149,7 @@ def verify_inputs(fixed, pins):
                 and anchor['dispatch'][kind]['scratch'] == pins[prefix + '.dispatch.jsonl'], 'Wrong training anchor')
 
 
-def check_launch(launch, fixed, step, arm, log, *, source='context-source', extra=()):
+def check_launch(launch, fixed, step, arm, log, *, source='context-source', extra=(), past_root='.neural/long-f'):
     """Check the exact trainer arguments, allowing the worker's temporary directory."""
     path = PurePosixPath(launch['log'])
     directory = f"{fixed['training']}-scratch-{arm}"
@@ -168,7 +168,7 @@ def check_launch(launch, fixed, step, arm, log, *, source='context-source', extr
     flags.extend(extra)
     flags.extend('--progress 0.0 --progress-start 245760 --fade 253952 --teacher-free --checkpoint'.split())
     flags.extend([str(parent / f"scratch-{step['start']}.pt"), '--opponent', 'league', '--past',
-                  f".neural/long-f/scratch-{step['past']}.pt"])
+                  f"{past_root}/scratch-{step['past']}.pt"])
     script = path.parent.parent / source / 'bench/neural/train.py'
     require(launch['command'][1:] == ['-B', '-u', str(script), 'ppo', '--output', str(path.with_suffix('.pt')), *flags],
             'Wrong training command')

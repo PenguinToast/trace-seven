@@ -1,0 +1,151 @@
+"""Exercise the eight linked learner blocks and five development measurements."""
+from hashlib import sha256
+import json
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import horizon_replicates as h
+from controls import control_checksum
+from scorecard import FINAL
+from test_dual_pair_report import write_tar
+from test_scorecard import fixtures
+from test_structure_replicates import PINS
+
+
+def lines(records):
+    return (''.join(json.dumps(x) + '\n' for x in records)).encode()
+
+
+class HorizonTest(unittest.TestCase):
+    def setUp(self):
+        self.attempt = Path(self.enterContext(TemporaryDirectory()))
+        self.seed = 'horizon-a'
+        self.name = self.seed + '-scratch-base'
+        self.prefix = '.neural/' + self.name
+        self.where = '/worker/' + self.prefix
+        self.path = self.attempt / (self.name + '.tar.gz')
+        self.log = 'reports/' + self.name + '.log'
+        self.exp = h.recipe(PINS, self.seed)
+        self.fixed = self.exp['fixed']
+        self.fixed['runtime']['executable'] = '/worker/bun'
+        self.data = {self.prefix + '/experiment.json': self.exp}
+
+    def test_receipts_require_all_eight_marks_and_exact_digest(self):
+        controller = self.attempt / 'controller.log'
+        slots = {self.name: 0}
+        archive = {self.log: b'worker'}
+        for i in range(8):
+            archive[self.prefix + f'/scratch-{i}.pt'] = b'opaque' + bytes([i])
+        sha = write_tar(self.path, archive)
+        prefix = f'dual plan {h.QUEUE} {h.LAUNCH}\nattempt {self.attempt}\ndevice 0 {self.name} 0\n'
+        for marks in [8, 2, 0]:
+            controller.write_text(prefix + f'{self.name} completed 5 {marks} {sha} 200\n')
+            if marks != 8:
+                with self.assertRaises(ValueError):
+                    h.terminal_receipts(controller, self.attempt, h.QUEUE, h.LAUNCH, slots, training_marks=(8,))
+                continue
+            self.assertEqual(h.terminal_receipts(controller, self.attempt, h.QUEUE, h.LAUNCH, slots,
+                                                 training_marks=(8,)), {self.name: sha})
+        with self.assertRaisesRegex(ValueError, 'Unexpected checkpoint'):
+            h.snapshot(self.attempt, self.name, sha)
+        with self.assertRaisesRegex(ValueError, 'digest'):
+            h.snapshot(self.attempt, self.name, 'e'*64, max_checkpoints=8)
+
+    def add_panel(self, n, checkpoint, win):
+        stem = f'scratch-{n}-panel-123'
+        directory = f'{self.prefix}/{stem}/'
+        info = dict(lane='scratch', end=n, report=stem)
+        self.data[f'{self.prefix}/scratch-{n}-dev.json'] = info
+        all_rows = []
+        for opponent in FINAL:
+            rows = list(fixtures(144, (opponent,), cached=True))
+            for r in rows:
+                c, b = divmod(r['index'], 12)
+                r.update(seed=17, reference=h.REFERENCE, checkpoint=checkpoint, deals='horizon-a-development',
+                         workers=16, parallel=1024, headless=True, binary=True, selective=True,
+                         deterministic=True, runtime='bun', temperature=.6)
+                if opponent == 'past':
+                    r['past'] = PINS[h.RIVAL]
+                r['outcome'].update(lists=[f'{c:016x}', f'{b+24:016x}'], corp=f'c{c}', runner=f'r{b}',
+                                    schedule=[f'dev-corp-{c+1}-a', f'dev-runner-{b+1}-b'])
+                if r['corp'] == 'net' and opponent != 'hard':
+                    r['outcome']['winner'] = 'corp' if r['index'] < win else 'runner'
+            key = rows[0]['control_key']
+            ref = control_checksum(key, [r for r in rows if 'net' not in (r['corp'], r['runner'])])
+            for r in rows:
+                r['control_reference'] = ref
+            all_rows.extend(rows)
+            self.data[directory + opponent + '.jsonl'] = lines(rows)
+        self.data[directory + 'report.json'] = h.evaluate(all_rows, games=144, details=True)
+        source = '.neural/long-f' if n == h.START else self.where
+        return dict(log=f'{self.where}/{stem}.log', command=(
+            f'python -B -u /worker/.neural/horizon-source/bench/neural/panel.py {self.where}/{stem} '
+            f'--checkpoint {source}/scratch-{n}.pt --past /worker/{h.RIVAL} --games 144 '
+            '--deals horizon-a-development --workers 16 --parallel 1024 --sample --selective --profile '
+            '--runtime bun --groups 1 --binary --headless --deterministic --temperature 0.6 '
+            '--control-cache .neural/horizon-a-controls').split())
+
+    def add_block(self, step, prior, digests):
+        start, n, past = step['start'], step['end'], step['past']
+        stem = f'scratch-{n}.123'
+        records = [dict(prior_choices=prior, parameters=2610307, prints=613),
+                   dict(teacher_free=True, games=start, used_past_style=False, used_past_ice_style=False,
+                        belief_mode='shared', progress_schedule=dict(initial=0., fade=253952, start=h.START),
+                        used_progress=False, used_handicap=False)]
+        for i, schedule in enumerate(h.assignments(self.fixed, step), 1):
+            epoch = dict(ppo=dict(choices=1024, steps=1500, behavior_kl=.002))
+            records.extend([dict(iteration=i, scheduled=1024, completed=1024, schedule=schedule,
+                                 rollout_sha256=schedule, actor_gae=.8, value_lambda=.95, advantage_rms=.1,
+                                 ordinary_finishes={}, ordinary_by_pilot={}, learner=dict(corp=1500),
+                                 practice=0, rollout_seconds=10), epoch, epoch,
+                            dict(iteration_seconds=22, ppo_seconds=10, save_seconds=1)])
+        records.append(dict(seconds=48, peak_MiB=1200))
+        payload = lines(records)
+        weights = f'opaque {n}'.encode()
+        self.data[f'{self.prefix}/scratch-{n}.pt'] = weights
+        digests[n] = sha256(weights).hexdigest()
+        self.data[f'{self.prefix}/{stem}.log'] = payload
+        self.data[f'{self.prefix}/scratch-{n}.json'] = dict(
+            h.stats(payload.decode().splitlines(), gae=.8), **step, log=stem + '.log',
+            sha256=digests[n], past_sha256=digests[past])
+        prev = '.neural/long-f' if start == h.START else self.where
+        frozen = '.neural/long-f' if past <= h.START else self.where
+        return dict(log=f'{self.where}/{stem}.log', command=(
+            f'python -B -u /worker/.neural/horizon-source/bench/neural/train.py ppo --output {self.where}/{stem}.pt '
+            f'--games 1024 --iterations 2 --pool varied --curriculum 0.1 --deals horizon-a --start {start} '
+            '--seed 163 --matched --profile --beliefs --selective --width 192 --depth 3 --workers 16 '
+            f"--parallel 1024 --batch 1024 --lr {step['lr']} --entropy 0.003 --gae 0.8 --value-lambda 0.95 "
+            '--kl-penalty 0.2 --runtime bun --groups 1 --binary --headless --deterministic --bf16 --cuda-graphs '
+            '--resident --registration-prefix --bucket --persistent --ordinary-beliefs --progress 0.0 '
+            f'--progress-start 245760 --fade 253952 --teacher-free --checkpoint {prev}/scratch-{start}.pt '
+            f'--opponent league --past {frozen}/scratch-{past}.pt').split())
+
+    def test_real_panel_pairing_excludes_each_interleaved_panel_and_detects_wrong_opponent(self):
+        hashes = {n: PINS[f'.neural/long-f/scratch-{n}.pt'] for n in (243712, 245760)}
+        launches = [dict(self.add_panel(h.START, hashes[h.START], 36), time=100)]
+        for i, step in enumerate(self.exp['steps']):
+            t = launches[-1]['time'] + (50 if i % 2 else 200)
+            launches.append(dict(self.add_block(step, 69275274+4096*i, hashes), time=t))
+            if step['evaluate']:
+                n = step['end']
+                launches.append(dict(self.add_panel(n, hashes[n], 36+9*(i+1)), time=t+50))
+        self.data[self.log] = lines(launches)
+        trial = h.trial(self.attempt, self.seed, write_tar(self.path, self.data), PINS)
+        self.assertEqual(trial['training']['wall_s'], 400)
+        self.assertEqual([p['training_s'] for p in trial['curve']], [0, 100, 200, 300, 400])
+        transfer, medium, _, _, hard, runner = trial['curve'][-1]['rows'][:6]
+        self.assertEqual((transfer['games'], transfer['wins'], transfer['initial']), (432, 324, 108))
+        self.assertEqual((transfer['pp'], hard['pp'], runner['pp']), (50., 0., 0.))
+        self.assertEqual(transfer['paired95_pp'], medium['paired95_pp'])
+        with self.assertRaisesRegex(ValueError, 'launches'):
+            h.timeline(lines(launches[:3] + launches[4:]).decode())
+        self.data[self.prefix + '/scratch-251904.json']['past_sha256'] = hashes[h.START]
+        with self.assertRaisesRegex(ValueError, 'opponent'):
+            h.trial(self.attempt, self.seed, write_tar(self.path, self.data), PINS)
+
+
+if __name__ == '__main__':
+    unittest.main()

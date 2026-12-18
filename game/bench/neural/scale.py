@@ -24,6 +24,7 @@ from train import fraction, reference_hash, rollout_jobs
 
 HERE = Path(__file__).resolve().parent
 LANES = ('scratch', 'imitation')
+DEFAULT_EVAL_EVERY = 16384
 
 
 def sources():
@@ -51,10 +52,13 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
              scratch_ice=0., imitation_ice=0., scratch_pump_gae=False, imitation_pump_gae=False,
              scratch_main_credit=None, imitation_main_credit=None, *, at=0, archive_lag=0, runner_barrier=0.,
              past_corp_temperature=1., terminal_mix=None, critic_share=1., separate_value_context=False,
-             latent_fork=None, depth_fork=None, relation_fork=None, memory_credit=None):
+             latent_fork=None, depth_fork=None, relation_fork=None, memory_credit=None,
+             eval_every=DEFAULT_EVAL_EVERY):
     """Freeze the curriculum and opponent before observing any game results."""
     if total % block:
         raise ValueError('Use complete training blocks')
+    if type(eval_every) is not int or eval_every <= 0 or (eval_every != DEFAULT_EVAL_EVERY and eval_every % block):
+        raise ValueError('--eval-every must be a positive multiple of the block size')
     forks = dict(latent_fork=latent_fork, depth_fork=depth_fork, relation_fork=relation_fork)
     fork_key, plan = expansion({k: v for k, v in forks.items() if v is not None})
     if memory_credit is not None and (memory_credit not in MEMORY_MODES or plan):
@@ -111,6 +115,11 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
         raise ValueError('Invalid main-action credit, pump credit conflict or learner')
     for start in range(0, total, block):
         end = start + block
+        # Preserve the original absolute checkpoints unless the new run opts
+        # into a regular interval measured from its own starting weights.
+        evaluate = end == 4096 or end % DEFAULT_EVAL_EVERY == 0
+        if eval_every != DEFAULT_EVAL_EVERY and start >= at:
+            evaluate = (end - at) % eval_every == 0
         for lane in lanes:
             # A separate random start and the actual pretrained policy have
             # different safe step sizes. Keep all environment draws matched.
@@ -119,7 +128,7 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
                         curriculum=.5 if start < 4096 else .2 if start < 16384 else .1,
                         past=expected_past(start, block, at, archive_lag),
                         lr=rate * (1 + start / 16384) ** -.5,
-                        evaluate=end == 4096 or end % 16384 == 0 or end == total)
+                        evaluate=evaluate or end == total)
             if past_corp_temperature != 1. and step['past']:
                 step['past_corp_temperature'] = past_corp_temperature
             if scratch_style and lane == 'scratch' and step['past']:
@@ -523,7 +532,7 @@ def run(args):
                     at=args.at, archive_lag=args.archive_lag, runner_barrier=args.runner_barrier,
                     past_corp_temperature=args.past_corp_temperature, terminal_mix=args.terminal_mix,
                     critic_share=args.critic_share, separate_value_context=args.separate_value_context,
-                    memory_credit=args.memory_credit, **fork)
+                    memory_credit=args.memory_credit, eval_every=args.eval_every, **fork)
     steps = [s for s in plan if s['start'] >= args.at]
     if args.past_corp_temperature != 1. and not any('past_corp_temperature' in step for step in steps):
         raise ValueError('Temperature requires scheduled games with a frozen Corp opponent')
@@ -551,6 +560,8 @@ def run(args):
                  temperature=args.temperature)
     if args.training_seed != 17:
         fixed['training_seed'] = args.training_seed
+    if args.eval_every != DEFAULT_EVAL_EVERY:
+        fixed['eval_every'] = args.eval_every
     if args.lane:
         fixed['lane'] = args.lane
     if args.resident:
@@ -924,6 +935,9 @@ def arguments(argv=None):
     parser.add_argument('--block', type=positive, default=2048)
     parser.add_argument('--games', type=positive, default=512, help='deals per frozen rollout')
     parser.add_argument('--eval-games', type=positive, default=144)
+    parser.add_argument('--eval-every', type=positive, default=DEFAULT_EVAL_EVERY,
+                        help='games per lane between development panels from the anchor, in whole blocks '
+                             '(default 16384 keeps the original absolute schedule and 4096 panel)')
     parser.add_argument('--temperature', type=float, default=1., help='evaluation challenger only')
     parser.add_argument('--workers', type=positive, default=6)
     parser.add_argument('--parallel', type=positive, default=192)

@@ -1,19 +1,78 @@
 """A matched schedule must be independent of earlier game lengths and gradient steps."""
+import json
 import random
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from diagnose import withhold
-from scale import arguments, assignments, checkpoint_config, schedule
+from scale import arguments, assignments, checkpoint_config, digest, run, schedule
 from train import rollout_jobs
 
 
 class ScaleTest(unittest.TestCase):
+    def test_evaluation_cadence_changes_only_panel_boundaries(self):
+        # An off-grid fork still gets its first panel one interval after the anchor.
+        base = list(schedule(18432, 2048, at=6144))
+        self.assertEqual(base, list(schedule(18432, 2048, at=6144, eval_every=16384)))
+        trial = list(schedule(18432, 2048, at=6144, eval_every=8192))
+        fixed = dict(training='cadence', games=1024)
+        for a, b in zip(base, trial, strict=True):
+            self.assertEqual(dict(a, evaluate=a['end'] in (4096, 14336, 18432)), b)
+            self.assertEqual(assignments(fixed, a), assignments(dict(fixed, eval_every=8192), b))
+        for invalid in (0, -2048, 2048., 3000):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, 'eval-every'):
+                list(schedule(16384, 2048, eval_every=invalid))
+
+    def test_eval_every_pins_resumed_scratch_panels_and_keeps_one_field(self):
+        root = Path(self.enterContext(TemporaryDirectory()))
+        out = root / 'study'
+        cli = [str(out), '--imitation', str(root / 'seed'), '--rival', str(root / 'past'),
+               '--deals', 'cadence', '--lane', 'scratch', '--from-run', str(root),
+               '--at', '245760', '--total', '262144', '--eval-every']
+        with self.assertRaisesRegex(ValueError, 'eval-every'):
+            run(arguments(cli + ['3072']))
+        self.assertFalse(out.exists())
+
+        # Resume a completed trajectory with no panels yet. Only panel.py may be launched.
+        out.mkdir()
+        torch.save(dict(schema=dict(version=2), metadata=dict(teacher_free=False),
+                        config=dict(mechanics=True)), root / 'seed')
+        (root / 'past').write_bytes(b'past')
+        parent = root / 'scratch-245760.pt'
+        parent.write_bytes(b'initial')
+        anchor = dict(games=245760, models=dict(scratch=digest(parent)))
+        for end in range(247808, 262145, 2048):
+            file = out / f'scratch-{end}.pt'
+            file.write_bytes(str(end).encode())
+            file.with_suffix('.json').write_text(json.dumps(dict(sha256=digest(file))))
+        calls = []
+
+        def panel(cmd, **kwargs):
+            self.assertEqual(Path(cmd[3]).name, 'panel.py')
+            calls.append(Path(cmd[cmd.index('--checkpoint') + 1]).stem)
+            self.assertEqual(cmd[cmd.index('--deals') + 1], 'cadence-development')
+            self.assertEqual(Path(cmd[cmd.index('--past') + 1]), (root / 'past').resolve())
+            folder = Path(cmd[4])
+            folder.mkdir()
+            (folder / 'report.json').write_text('{"seats":{}}')
+
+        with patch('scale.load'), patch('scale.schema'), patch('scale.anchor', return_value=anchor), \
+                patch('scale.runtime_identity', return_value={}), patch('scale.subprocess.run', panel), \
+                patch('scale.sources', return_value='fixed'), patch('scale.print'):
+            run(arguments(cli + ['4096']))
+            run(arguments(cli + ['4096']))
+            self.assertEqual(calls, [f'scratch-{n}' for n in range(245760, 262145, 4096)])
+            self.assertEqual(json.loads((out / 'experiment.json').read_bytes())['fixed']['eval_every'], 4096)
+            with self.assertRaisesRegex(RuntimeError, 'configuration changed'):
+                run(arguments(cli[:-1]))
+
     def test_value_context_only_splits_new_scratch_checkpoints_at_an_existing_league_boundary(self):
         cli = ['out', '--imitation', 'seed', '--rival', 'frozen', '--deals', 'repeat',
                '--lane', 'scratch', '--from-run', 'parent', '--at', '256']

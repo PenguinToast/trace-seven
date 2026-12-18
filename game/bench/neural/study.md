@@ -4750,3 +4750,111 @@ evaluation grids and sample counts. They cannot estimate the effect
 of doubling training length. All started at the same 245,760-game
 policy, so these observations cannot establish long-run behavior or
 variation across independently initialized networks.
+
+### E149 · Measure four horizons in the same Scratch runs
+
+Use a single uninterrupted sequence per seed to separate the question
+in E148 from differences in opponents and openings. Keep Scratch's
+ordinary eight-token full v2 architecture, recent league, full critic
+gradient, ordinary belief supervision and two PPO passes. Prioritize
+transfer in each seat and report Hard separately. Neither Hard nor
+the reserved neural rival participates in training. The Imitation seed
+path is an immutable experiment input for the scale driver. It does
+not supply the Scratch initial model or the learner's targets.
+
+Start at long-f 245,760. Use seeds 163 and 167 with independent deal
+prefixes `horizon-a` and `horizon-b`. Keep one 144-opening development
+grid per seed for all five panels. From `game/`, run the following
+command in the pinned training environment and use the B prefix and
+seed 167 throughout the second command.
+
+```sh
+python -B bench/neural/scale.py .neural/horizon-a-scratch-base --from-run .neural/long-f --at 245760 --total 262144 --lane scratch --imitation .neural/study/imit-v2.pt --rival .neural/long-d/imitation-049152.pt --deals horizon-a --runtime bun --control-cache .neural/horizon-a-controls --eval-games 144 --games 1024 --workers 16 --parallel 1024 --binary --registration-prefix --headless --persistent --bucket --bf16 --deterministic --cuda-graphs --ordinary-beliefs --temperature .6 --resident --training-seed 163 --eval-every 4096
+```
+
+Compare each checkpoint to the common starting panel. The primary
+endpoint is +16,384 games. The three intermediate checkpoints at
++4,096, +8,192 and +12,288 help distinguish early declines from
+persistent declines. Keep all five measurements. No early selection,
+change in opponents or picking a preferred checkpoint using Hard.
+Report the wall time including the intermediate panels separately.
+
+The local package `cloud-horizon-e149` has dual plan digest
+`bade3d071d5e540fe346fe308f9636e3fc3d8890e115cbf575b0f2ae05d372c8`.
+Both staged scale commands passed preflight with 16 distinct training
+assignments per seed, eight league blocks and the planned endpoints.
+This verifies scheduling only. The default schedule elsewhere still
+checks 4,096 games, absolute multiples of 16,384 and the final point.
+A non-default interval is relative to the start of the fork and is
+pinned for resumption.
+
+Use the research Python environment to check the pinned plan before
+launch and compare the five panels after completion.
+
+```sh
+python -B bench/neural/horizon_replicates.py .neural/cloud-horizon-e149 --preflight
+python -B bench/neural/horizon_replicates.py ATTEMPT --controller LOG --json
+```
+
+The reader expects eight training blocks, five matching panels and an
+uninterrupted command log per completed run. Its training clock stops
+at the launch of each panel and restarts with the next training process.
+`--partial` accepts one fully completed seed while the other runs.
+A resumed run with missing original launches needs separate analysis.
+The reader authenticates checkpoint files against the controller's
+receipts without loading model tensors. A synthetic archive exercised
+all eight blocks and the five measurements before launch.
+
+### E150 · Four consecutive audited updates with catalogue padding
+
+**Use catalogue padding for the next comparable native Scratch run.**
+Set `--catalogue-padding` explicitly. Keep all frozen comparisons and
+existing resume settings intact. Each PPO pass spreads empty rows over
+128 copies with no gradient. A real hidden card at index zero keeps its
+own gradient. Inference and independent TypeScript checks stay fixed.
+
+Run the existing verifier on `cloud-padding-e124` from `game/`.
+
+```sh
+python -B bench/neural/dual_pair_report.py .neural/cloud-padding-e124/attempt-0845d06ab98d45a5bf87cc641093a1b1 --controller .neural/cloud-board-e116/after7.log --json
+```
+
+Use the full v2 parent at 245,760, transferred to compact 6 Pass,
+seed 53, four consecutive 432-game batches from `padding-d`, 384
+slots, six simulator threads and 12 referee workers per GPU.
+The two RTX 4090s tested opposite orders on the same machine.
+Count the 1,728 distinct games once. Each execution had 1,359,688
+steps and 612,965 voluntary decisions. No replay or dispute. Across
+all four updates, both orders and both devices, the verified actions,
+independent checks, behavior and rollout hashes, both epoch records
+and numbered tensor storage bytes matched. This includes model
+and optimizer tensors. Configuration metadata differs by treatment.
+
+The process clock includes startup, simulator, referee, recovery,
+credit, staging, two PPO passes and saves. The warm rate pools the
+last three iteration clocks. It excludes startup. The rows below
+are repeated measurements of one workload.
+
+| Slot | Mode | Process s | Games/h | Choices/s | Warm games/h | PPO s | Stage s | Peak allocated MiB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | Dense first | 177.25 | 35,095 | 3,458 | 36,930 | 99.86 | 13.11 | 6,705 |
+| 0 | Padding second | 154.16 | 40,353 | 3,976 | 41,517 | 81.81 | 13.19 | 6,710 |
+| 1 | Padding first | 157.52 | 39,491 | 3,891 | 41,454 | 81.47 | 12.70 | 6,710 |
+| 1 | Dense second | 166.82 | 37,291 | 3,674 | 39,149 | 100.50 | 9.06 | 6,705 |
+
+Process throughput rose 15.0% and 5.9%. PPO time fell 18.1% and
+18.9%. Other phase timings varied, especially staging on slot 1.
+Both devices ran jobs during 164 of 243 polls. Mean GPU busy time
+in those polls was 50.6% on both. There were zero sampling errors.
+This includes different treatments and phases. The controller took
+460.75 s from the simultaneous first dispatch to the second verified
+terminal backup, including both arms and the cross-checks. No strength
+panel ran during this timing trial. Verify again after changing model,
+encoder, device or update settings.
+
+At this workload 100,000 games/h needs 62.21 s per 1,728 games.
+Even the faster padded PPO alone took 81.47 s. Padded rollout with
+verification took 48.27 and 51.09 s. Reducing those costs together
+is necessary. Next measure the independent effects of bounded links,
+credit overlap and recurrent batching. Preserve both PPO passes.
+Physical timing alone cannot justify relaxing independent verification.

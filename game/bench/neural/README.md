@@ -740,6 +740,13 @@ For a concurrent host test run the same Scratch workload once on each
 GPU. Match parent, deals and both epochs. Keep the two timing reports
 separate and count the shared deals once for any learning claim.
 
+For new native Scratch training with the E150 recipe, include
+`--catalogue-padding` in the `native.py` command. Pin it for every resume.
+The dense CLI default still reproduces previous experiments. The
+[four-update check](study.md#e150--four-consecutive-audited-updates-with-catalogue-padding)
+matched model and optimizer tensor bytes on both 4090s. Repeat the
+paired check when changing the observation profile or architecture.
+
 ### Preparing credit during verification
 
 Add `--overlap-credit` to `native.py --stream-audit` to compute
