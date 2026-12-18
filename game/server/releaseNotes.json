@@ -1261,5 +1261,13 @@
     "changes": [
       "In new matches, custom card animations now require achievements. Open Settings → Achievements to see how to earn each one in Skirmish or multiplayer and track your Overdrive art from Heist."
     ]
+  },
+  {
+    "id": "achievements-in-my-profile",
+    "title": "Achievements in My profile",
+    "changes": [
+      "Achievements has moved from Settings to My profile. Check each challenge, preview rewards and equip unlocked animations and Heist art there.",
+      "Guests can still earn rewards. Create an account to equip them or choose a card back and playmat."
+    ]
   }
 ]

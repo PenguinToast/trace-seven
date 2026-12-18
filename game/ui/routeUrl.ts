@@ -3,7 +3,7 @@ import type { Heist, Prep } from '../heist/model.ts'
 import type { Tape, WatchTarget } from '../protocol.ts'
 import { adminKinds, adminSorts, type AdminRequest } from '../admin.ts'
 import { matchQueryLimit } from '../protocol.ts'
-import { pagePath, parsePath, validPathId, type Menu, type PuzzlePage } from '../routes.ts'
+import { pagePath, parsePath, validPathId, type AchievementTab, type Menu, type PuzzlePage } from '../routes.ts'
 import { invitedRoom, watchLink, watchPath } from './lobby/invite.ts'
 import type { ReplayFile } from './table/replayFile.ts'
 
@@ -13,7 +13,8 @@ export type ReplayStart = Position & { perspective?: Tape['perspective']; fromEn
 export type AdminTable = Partial<Position> & { match: string; mode: 'live' | 'replay'; report?: string }
 export const inbox: AdminRequest = { section: 'reports', page: 0, query: '' }
 export type Route = { archive?: ArchivePosition; puzzles?: PuzzleVisit; playerKey?: string; fromProfile?: boolean; profileBack?: boolean } & (
-  | { page: Menu; puzzlePage?: PuzzlePage; admin?: AdminRequest; adminTable?: AdminTable; newArt?: string[]; room?: string; privateRoom?: boolean; joined?: string; signature?: string; runner?: Heist['runner']; invitation?: Heist['lender']; destination?: Prep; sponsor?: Heist['lender'] }
+  | { page: Menu; achievementTab?: AchievementTab; achievementDepth?: number
+      puzzlePage?: PuzzlePage; admin?: AdminRequest; adminTable?: AdminTable; newArt?: string[]; room?: string; privateRoom?: boolean; joined?: string; signature?: string; runner?: Heist['runner']; invitation?: Heist['lender']; destination?: Prep; sponsor?: Heist['lender'] }
   | { page: 'file'; file: ReplayFile }
   | (Position & { page: 'shared'; match: string; key: string })
   | { page: 'table'; match: string; fromBriefing: boolean; fresh?: boolean; fromHistory?: boolean
@@ -22,7 +23,7 @@ export type Route = { archive?: ArchivePosition; puzzles?: PuzzleVisit; playerKe
 
 // History stores return context only. Opening a URL in another tab never
 // depends on a prior visit, and no recording gets copied into history.state.
-export type ReturnContext = { archive?: ArchivePosition; puzzles?: PuzzleVisit; fromBriefing?: boolean; fromHistory?: boolean; fromProfile?: boolean; profileBack?: boolean
+export type ReturnContext = { archive?: ArchivePosition; puzzles?: PuzzleVisit; fromBriefing?: boolean; fromHistory?: boolean; fromProfile?: boolean; profileBack?: boolean; achievementDepth?: number
   adminRow?: string; fromDashboard?: boolean; adminAsOf?: number; userList?: AdminRequest }
 
 // A pre-v3 move counted timing-only decisions. Keep it distinct until
@@ -91,7 +92,10 @@ export function readRoute(url: URL, state?: ReturnContext | null): Route {
   if (path.page === 'admin') return readAdmin(hash, state?.adminAsOf)
   if (path.page === 'profile') {
     const key = hash.get('key')
-    return key === null ? { ...path, profileBack: state?.profileBack } : { ...path, playerKey: validPathId(key) ? key : '' }
+    // A visitor link never opens an owner-only panel, even with an invalid key.
+    if (key !== null) return { page: 'profile', playerKey: validPathId(key) ? key : '' }
+    if (path.achievementTab) return { ...path, achievementDepth: state?.achievementDepth }
+    return { ...path, profileBack: state?.profileBack }
   }
   if (path.page === 'puzzles' && path.puzzlePage?.section === 'play') {
     const key = hash.get('key')
@@ -135,7 +139,7 @@ export function sharedReplayPath(match: string, key: string, move = 0, legacy = 
 export function routeUrl(route: Route): string {
   if (route.page === 'lobby' && route.joined) return pagePath({ page: 'lobby' }) + '#joined=' + route.joined
   if (route.page === 'profile' && route.playerKey !== undefined)
-    return pagePath(route) + '#key=' + encodeURIComponent(route.playerKey)
+    return pagePath({ page: 'profile' }) + '#key=' + encodeURIComponent(route.playerKey)
   if (route.page === 'puzzles' && route.puzzlePage?.section === 'play' && validPathId(route.puzzlePage.key))
     return pagePath(route) + '#key=' + route.puzzlePage.key
   if (route.page === 'admin') return adminUrl(route.admin, route.adminTable)

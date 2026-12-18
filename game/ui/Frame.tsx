@@ -170,7 +170,7 @@ function HomeButton({ home, go }: { home: boolean; go: Navigation['go'] }) {
 }
 
 export function Frame({
-  account, conn, profile, nav, audio, backs, title, children, shown, position, guideChapter, guideTip, opponentOffline, room,
+  account, conn, profile, nav, audio, title, children, shown, position, guideChapter, guideTip, opponentOffline, room,
   back = () => nav.go('home'),
 }: SessionFrame & {
   title: string
@@ -228,7 +228,7 @@ export function Frame({
             <Guide mission={shown?.mission?.id} chapter={guideChapter} goal={shown?.[shown.side].goal}
               firstTip={popup === 'tips' ? guideTip : undefined} />
           ) : (
-            <Settings animation={conn.animation} audio={audio} guestBacks={conn.user ? undefined : backs} profile={profile}
+            <Settings animation={conn.animation} audio={audio}
               report={<ReportButton open={() => open('report')} />}>
               {conn.accountId && <JoinPushSettings key={conn.accountId} accountId={conn.accountId} online={conn.online} />}
             </Settings>

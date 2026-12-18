@@ -11,7 +11,7 @@ import { levels as securityLevels } from '../heistSymbols.ts'
 import { Glyph } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
 import { levels } from '../puzzleLibrary.ts'
-import { Achievements } from '../achievements.tsx'
+import { AchievementLink, Achievements } from '../achievements.tsx'
 import { Personalize, ProfileBanner } from './Personalize.tsx'
 import { Audience, PlayerLink, PrivacyEditor, type PrivacyDraft } from './PlayerPrivacy.tsx'
 import { PlayerRecords } from './PlayerRecords.tsx'
@@ -126,7 +126,8 @@ export function PlayerCardScreen({ frame, playerKey }: { frame: SessionFrame; pl
   const [revision, refresh] = useState(0)
   const screen = useRef<HTMLElement>(null)
   const owner = playerKey === undefined && !!conn.user
-  const panel = preview ? 'preview' : draft ? 'privacy' : editing ? 'personalize' : ''
+  const awards = owner && nav.route.page === 'profile' && nav.route.achievementTab
+  const panel = awards ? 'achievements' : preview ? 'preview' : draft ? 'privacy' : editing ? 'personalize' : ''
   const previous = useRef(panel)
   useLayoutEffect(() => {
     if (previous.current === panel || !card) return
@@ -152,7 +153,8 @@ export function PlayerCardScreen({ frame, playerKey }: { frame: SessionFrame; pl
 
   function back() {
     if (busy) return
-    if (preview) showPreview(false)
+    if (awards) nav.leaveAchievements()
+    else if (preview) showPreview(false)
     else if (draft) { report(''); setDraft(undefined) }
     else if (editing) setEditing(false)
     else if (nav.route.profileBack) history.back()
@@ -171,7 +173,7 @@ export function PlayerCardScreen({ frame, playerKey }: { frame: SessionFrame; pl
   }
 
   const tools = card && <>
-    <Achievements profile={profile} />
+    <AchievementLink frame={frame} />
     <button data-pc="personalize" onClick={() => setEditing(true)}><Glyph name="edit" />{t('Personalize')}</button>
     <button data-pc="privacy" onClick={() => setDraft({ privacy: card.privacy, revision: card.revision, rotate: false })}>
       <Glyph name="lock" />{t('Privacy')}</button>
@@ -181,7 +183,8 @@ export function PlayerCardScreen({ frame, playerKey }: { frame: SessionFrame; pl
   </>
   let body: ReactNode
   if (playerKey !== undefined) body = <Visitor frame={frame} playerKey={playerKey} />
-  else if (!card) body = <LoadState online={conn.online} error={error} retry={() => refresh(n => n + 1)} />
+  else if (awards && conn.lobbyReady) body = <Achievements frame={frame} heist={awards === 'heist'} />
+  else if (!card || awards) body = <LoadState online={conn.online} error={error} retry={() => refresh(n => n + 1)} />
   else if (preview) body = <>
     <div className="pcRow pcPreview"><strong><Glyph name="watch" /> {t(draft ? 'Unsaved preview' : 'Visitor preview')}</strong>
       <button className="bare" onClick={back}><Glyph name="back" />{t(draft ? 'Privacy' : 'My profile')}</button>

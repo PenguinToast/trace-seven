@@ -51,7 +51,6 @@
 .animationNote { grid-area: note; display: flex; align-items: start; gap: 8px; }
 .animationNote button { flex: none; max-width: 40%; }
 .animationSettings { gap: 10px; }
-.animationSettings:has(.backName) { width: 100%; padding: 12px 14px; font: inherit; text-align: left; border-radius: 6px; background: #06132066; }
 dialog[open]:has(> div > .animationPanel) { width: min(830px, 96vw); }
 .animationActions { display: flex; justify-content: end; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
 .animationActions small { margin-right: auto; color: var(--dim); }

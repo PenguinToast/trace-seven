@@ -163,7 +163,7 @@ test(
     const owner = await signed(username, account.cookie)
     const restored = await owner.send('watch', { match })
     assert.deepEqual(restored.view, before.view)
-    assert.deepEqual(restored.cardAnimations, { corp: cardAnimations })
+    assert.equal(restored.cardAnimations, undefined)
     assert.deepEqual((await call('account', undefined, account.cookie)).value, {
       user: username, email, hasPassword: true, accountId: account.value.accountId,
       version: 1,

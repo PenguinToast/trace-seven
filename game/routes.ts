@@ -26,12 +26,13 @@ const menus = {
   admin: '/admin',
 }
 export type Menu = keyof typeof menus
+export type AchievementTab = 'animations' | 'heist'
 export type PuzzlePage =
   | { section: 'community' | 'mine' }
   | { section: 'play'; id: string; key?: string }
   | { section: 'edit'; id: string }
 export type PagePath =
-  | { page: Menu; room?: string; puzzlePage?: PuzzlePage }
+  | { page: Menu; room?: string; puzzlePage?: PuzzlePage; achievementTab?: AchievementTab }
   | { page: 'table'; match: string; replay?: boolean }
   | { page: 'shared'; match: string }
 
@@ -50,6 +51,8 @@ export function pagePath(route: PagePath): string {
   }
   if ((route.page === 'lobby' || route.page === 'deck') && validPathId(route.room))
     return '/multiplayer/' + route.room + (route.page === 'deck' ? '/decks' : '')
+  if (route.page === 'profile' && route.achievementTab)
+    return '/profile/achievements' + (route.achievementTab === 'heist' ? '/heist' : '')
   if (route.page === 'puzzles' && route.puzzlePage) {
     const p = route.puzzlePage
     const path = '/puzzles/' + p.section
@@ -63,6 +66,8 @@ export function parsePath(pathname: string): PagePath | undefined {
   const path = pathname.length > 2 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname
   const page = pages.get(path)
   if (page) return { page }
+  if (path === '/profile/achievements') return { page: 'profile', achievementTab: 'animations' }
+  if (path === '/profile/achievements/heist') return { page: 'profile', achievementTab: 'heist' }
   const [, section, id, subpage, extra] = path.split('/', 5)
   if (extra !== undefined || !validPathId(id)) return
   if (section === 'puzzles') {

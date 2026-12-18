@@ -12,10 +12,10 @@ import { Details, Modal } from './shared.tsx'
 import { ArtworkContext, originalArt } from './cards/artwork.ts'
 import './heistArt.css'
 
-export type ArtChoice = { cardStyles: CardStyles; setCardStyles: (styles: CardStyles) => void }
+export type ArtChoice = { canPersonalize: boolean; cardStyles: CardStyles; setCardStyles: (styles: CardStyles) => void }
 export const collectedArt = (styles: CardStyles) => systemIds.filter(s => styles.unlocked.includes(overdriveId(s)))
 const forms = { agenda: 'Agenda', contract: 'Contract', hardware: 'Hardware', upgrade: 'Upgrade' }
-const variant = (system: System, form: Form, motion = false) => mediaUrl(overdriveArt(systemId(system, form), motion))
+export const variant = (system: System, form: Form, motion = false) => mediaUrl(overdriveArt(systemId(system, form), motion))
 
 function Print({ system, form, alternate }: { system: System; form: Form; alternate: boolean }) {
   const { t, card: localize } = useLanguage()
@@ -37,18 +37,28 @@ function Print({ system, form, alternate }: { system: System; form: Form; altern
   </>
 }
 
-export function CardGallery({ choice }: { choice: ArtChoice }) {
+export function EquipPrints({ choice }: { choice: ArtChoice }) {
+  const { t } = useLanguage()
+  const { cardStyles, setCardStyles } = choice
+  const owned = collectedArt(cardStyles).map(overdriveId)
+  if (!choice.canPersonalize || !owned.length) return null
+  const all = owned.every(id => cardStyles.equipped.includes(id))
+  return <button className="bare" onClick={() => setCardStyles(equipStyles(cardStyles, owned, !all))}>
+    {t(all ? 'Restore all Classics' : 'Equip all unlocked')}
+  </button>
+}
+
+export function CardGallery({ choice, fixed }: { choice: ArtChoice; fixed?: System }) {
   const { t } = useLanguage()
   const { cardStyles, setCardStyles } = choice
   const owned = collectedArt(cardStyles)
-  const [system, select] = useState(owned[0] ?? 'switchboard')
+  const [system, select] = useState(fixed ?? owned[0] ?? 'switchboard')
   const [form, change] = useState<Form>('agenda')
   const [alternate, preview] = useState(true)
   const { name } = systems[system]
   const id = overdriveId(system)
   const unlocked = owned.includes(system)
   const equipped = cardStyles.equipped.includes(id)
-  const all = owned.every(s => cardStyles.equipped.includes(overdriveId(s)))
   const active = alternate === equipped
   return <div className="cardGallery">
     <section className="printStage">
@@ -59,32 +69,33 @@ export function CardGallery({ choice }: { choice: ArtChoice }) {
       </div>
     </section>
     <section className="printSelector">
-      <header><small>{t('Overdrive ·')} {owned.length}/{systemIds.length}<span> {t('unlocked')}</span></small>
-        {!!owned.length && <button className="bare" onClick={() => setCardStyles(equipStyles(cardStyles, owned.map(overdriveId), !all))}>
-          {t(all ? 'Restore all Classics' : 'Equip all unlocked')}
-        </button>}
-      </header>
-      <div className="systemSwatches" role="group" aria-label={t('Choose a system')}>
-        {systemIds.map(s => {
-          const locked = !owned.includes(s), inUse = cardStyles.equipped.includes(overdriveId(s))
-          const title = systems[s].name
-          return <button key={s} aria-pressed={s === system} data-locked={locked || undefined}
-            aria-label={t(title) + ' · ' + t(locked ? 'Locked' : inUse ? 'Overdrive equipped' : 'Classic equipped')}
-            onClick={() => select(s)}>
-            <img alt="" src={variant(s, 'agenda')} />
-            {(locked || inUse) && <Glyph name={locked ? 'lock' : 'check'} />}
-            <span>{t(title)}</span>
-          </button>
-        })}
-      </div>
+      {!fixed && <>
+        <header><small>{t('Overdrive ·')} {owned.length}/{systemIds.length}<span> {t('unlocked')}</span></small>
+          <EquipPrints choice={choice} />
+        </header>
+        <div className="systemSwatches" role="group" aria-label={t('Choose a system')}>
+          {systemIds.map(s => {
+            const locked = !owned.includes(s), inUse = cardStyles.equipped.includes(overdriveId(s))
+            const title = systems[s].name
+            return <button key={s} aria-pressed={s === system} data-locked={locked || undefined}
+              aria-label={t(title) + ' · ' + t(locked ? 'Locked' : inUse ? 'Overdrive equipped' : 'Classic equipped')}
+              onClick={() => select(s)}>
+              <img alt="" src={variant(s, 'agenda')} />
+              {(locked || inUse) && <Glyph name={locked ? 'lock' : 'check'} />}
+              <span>{t(title)}</span>
+            </button>
+          })}
+        </div>
+      </>}
       <div className="printInfo">
-        <h3>{t(name)}</h3>
+        {!fixed && <h3>{t(name)}</h3>}
         <div className="printForms" role="group" aria-label={t('Preview card form')}>
           {(Object.keys(forms) as Form[]).map(f =>
             <button key={f} onClick={() => change(f)} aria-pressed={form === f}>{t(forms[f])}</button>)}
         </div>
         <div className="printStatus" aria-live="polite">
           {!unlocked ? <><Glyph name="lock" /><span>{t('Win the Security IV finale with {system} hardware. If you have no hardware, you earn art for the site you skipped.', { system: t(name) })}</span></>
+            : !choice.canPersonalize ? <span>{t('Create an account to equip your rewards.')}</span>
             : <><span>{t('All four forms.')}<br />{t('Same card effects.')}</span>
               <button className={active ? 'bare' : 'primary'} disabled={active}
                 onClick={() => setCardStyles(equipStyles(cardStyles, [id], alternate))}>
@@ -107,13 +118,13 @@ export function ArtReward({ ids, choice, close }: { ids: string[]; choice: ArtCh
       <div className="rewardPrints">
         {systemsWon.map(s => <Print key={s} system={s} form="hardware" alternate />)}
       </div>
-      <p>{t('All four forms unlocked. Change styles in Collection → Card art.')}</p>
+      <p>{t(choice.canPersonalize ? 'All four forms unlocked. Change styles in Collection → Card art.' : 'Create an account to equip your rewards.')}</p>
       <footer>
-        <button onClick={close}>{t('Keep Classic')}</button>
-        <button className="primary" onClick={() => {
+        <button onClick={close}>{t(choice.canPersonalize ? 'Keep Classic' : 'Close')}</button>
+        {choice.canPersonalize && <button className="primary" onClick={() => {
           choice.setCardStyles(equipStyles(choice.cardStyles, systemsWon.map(overdriveId), true))
           close()
-        }}>{t('Equip Overdrive')}</button>
+        }}>{t('Equip Overdrive')}</button>}
       </footer>
     </div>
   </Modal>

@@ -94,12 +94,13 @@ test('Only a win on a qualifying branch grants a reward, privately to the winnin
   assert.deepEqual(await playerRewards(db, seats.corp.owner), ['bull_run'])
 })
 
-test('A guest keeps an earned animation after game expiry and signup on another replica', async t => {
+test('A guest keeps rewards after expiry but can personalize new deals only after signup', async t => {
   const { a, b, db, left, right } = await accountNodes(t, { AI_DELAY: '60000' })
   const cookie = (await a('account')).guestCookie
   const guest = await left.browserGuest(cookie)
   const store = matchStore(db)
-  const options = { side: 'corp', level: 0, deck: corp, enemy: runner, cardAnimations, rewards: ['bull_run', 'all_in'] }
+  const options = { side: 'corp', level: 0, deck: corp, enemy: runner, cardAnimations, cardBack: 'Koi',
+    account: true, rewards: ['bull_run', 'all_in'] }
   const first = await guest.send('solo', options)
   assert.equal((await session(first).watch(guest)).cardAnimations, undefined)
   const { seats } = await store.get('matches', first)
@@ -117,9 +118,28 @@ test('A guest keeps an earned animation after game expiry and signup on another 
   await assert.rejects(watch(guest))
   const returning = await right.browserGuest(cookie)
   const next = await returning.send('solo', options)
-  const owned = { hedge_fund: 'Bull market' }
+  const owned = { hedge_fund: 'Bull market' } as const
   assert.deepEqual(returning.lobby().rewards, ['bull_run'])
-  assert.deepEqual((await session(next).watch(returning)).cardAnimations, { corp: owned })
+  const fresh = await session(next).watch(returning)
+  assert.equal(fresh.cardAnimations, undefined)
+  assert.equal(fresh.cardBacks?.corp, 'Classic')
+
+  // Simulate a guest game dealt before personalization required an account.
+  // Neither omitted choices nor a client-supplied account flag permit reuse.
+  const old = await store.get('matches', first)
+  old.seats.corp.cardBack = 'Orbit'
+  old.seats.corp.cardAnimations = owned
+  await store.save(old)
+  await session(first).move(returning, 'concede')
+  for (const choices of [{}, options]) {
+    const rematch = await returning.send('rematch', { match: first, ...choices })
+    const deal = await session(rematch).watch(returning)
+    assert.equal(deal.cardBacks?.corp, 'Classic')
+    assert.equal(deal.cardAnimations, undefined)
+  }
+  const tape = await returning.send('replay', { match: first, perspective: 'corp' })
+  assert.equal(tape.cardBacks.corp, 'Orbit')
+  assert.deepEqual(tape.cardAnimations, { corp: owned })
 
   const user = 'NewPlayer'
   const signup = await b('register', { ...await verifiedSignup(db, user), password: 'Nights in New Angeles',
@@ -129,6 +149,10 @@ test('A guest keeps an earned animation after game expiry and signup on another 
   const player = await left.signed(user, signup.cookie)
   await session(next).watch(player)
   assert.deepEqual(player.lobby().rewards, ['bull_run'])
+  const rematch = await player.send('rematch', { match: first, ...options })
+  const personal = await session(rematch).watch(player)
+  assert.equal(personal.cardBacks?.corp, 'Koi')
+  assert.deepEqual(personal.cardAnimations, { corp: owned })
   const save = (data: object) => a('profile', { user, version: 1, data }, signup.cookie)
   assert.equal((await save({ cardAnimations, rewards: options.rewards })).status, 400)
   assert.equal((await save({ cardStyles: { unlocked: ['overdrive_probe'], equipped: [] } })).status, 400)

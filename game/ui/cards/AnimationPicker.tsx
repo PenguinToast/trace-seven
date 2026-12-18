@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
-import { animationGoals, type AnimationAchievement } from '../../achievements.ts'
+import { animationGoals } from '../../achievements.ts'
 import { animatedCards, cardAnimations, type AnimatedCard, type CardAnimation, type CardAnimations } from '../../cardAnimations.ts'
 import { cards } from '../../catalog.ts'
 import type { Side } from '../../types.ts'
@@ -18,12 +18,11 @@ export function animationSummary(choices: CardAnimations) {
   return animatedCards.some(id => choices[id]) ? 'Custom' : 'Standard reveal'
 }
 
-function Preview({ id, name }: { id: AnimatedCard; name?: string }) {
-  const { t } = useLanguage()
+type PreviewProps = { id: AnimatedCard; name?: string }
+export function RevealSample({ id, name, take = 0 }: PreviewProps & { take?: number }) {
   const { reduce } = useMotionPreferences()
   const art = useCardArt()
-  const face = useRef<HTMLDivElement>(null)
-  const [take, play] = useState(0)
+  const face = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
     const card = face.current!
     const flight = cardFlight('animationPreview')
@@ -47,24 +46,31 @@ function Preview({ id, name }: { id: AnimatedCard; name?: string }) {
       card.querySelectorAll('.playAccent').forEach(el => el.remove())
     }
   }, [id, name, take, reduce])
+  return <span className="animationStage" aria-hidden="true">
+    <span ref={face} className="playFace"><img src={art(cards[id].art)} alt="" /></span>
+  </span>
+}
+
+export function Preview(props: PreviewProps) {
+  const { t } = useLanguage()
+  const { reduce } = useMotionPreferences()
+  const [take, play] = useState(0)
   return <div className="animationPreview">
-    <div className="animationStage" aria-hidden="true">
-      <div ref={face} className="playFace"><img src={art(cards[id].art)} alt="" /></div>
-    </div>
+    <RevealSample {...props} take={take} />
     <button disabled={reduce} onClick={() => play(n => n + 1)}><Glyph name="play" />{t('Preview')}</button>
     {reduce && <p>{t('Reduced motion is on. Previews show a still image.')}</p>}
   </div>
 }
 
-export function AnimationPicker({ current, select, rewards, initial, side = 'runner' }: {
-  rewards: string[]; initial?: AnimationAchievement
+export function AnimationPicker({ current, select, rewards, side = 'runner' }: {
+  rewards: string[]
   current: CardAnimations; select: (edits: CardAnimations) => void; side?: Side
 }) {
   const { t, card } = useLanguage()
   const art = useCardArt()
   const group = useId()
-  const [id, pick] = useState(() => initial?.card ?? animatedCards.find(k => cards[k].side === side) ?? animatedCards[0])
-  const [inspect, inspectLocked] = useState<CardAnimation | undefined>(initial?.design)
+  const [id, pick] = useState(() => animatedCards.find(k => cards[k].side === side) ?? animatedCards[0])
+  const [inspect, inspectLocked] = useState<CardAnimation>()
   const locked = (option: CardAnimation) => !rewards.includes(animationGoals[option].id)
   const preview = inspect && locked(inspect) ? inspect : undefined
   const name = preview ?? current[id]
@@ -90,7 +96,7 @@ export function AnimationPicker({ current, select, rewards, initial, side = 'run
       </fieldset>
       {preview && <div className="animationGoal" role="status">
         <strong><Glyph name="lock" /> {t(animationGoals[preview].title)} · {t('Preview only')}</strong>
-        <p>{t(animationGoals[preview].description, { card: card(cards[id]).title })}</p>
+        <p>{t(animationGoals[preview].description, { card: card(cards[id]).title })} {t('Win the same match to unlock.')}</p>
       </div>}
       <Preview key={id + name} id={id} name={name} />
       <div className="animationNote">
@@ -102,19 +108,16 @@ export function AnimationPicker({ current, select, rewards, initial, side = 'run
   </div>
 }
 
-type Props = { profile: PlayerProfile; side?: Side; status?: string }
+type Props = { profile: PlayerProfile; side: Side; status?: string }
 
-export function AnimationDialog({ profile, side, status, initial, close }: Props & {
-  initial?: AnimationAchievement; close: () => void
-}) {
+function AnimationDialog({ profile, side, status, close }: Props & { close: () => void }) {
   const { t } = useLanguage()
-  const [edits, edit] = useState<CardAnimations>(() =>
-    initial && profile.rewards.includes(initial.id) ? { [initial.card]: initial.design } : {})
+  const [edits, edit] = useState<CardAnimations>({})
   const saved = profile.cardAnimations
   const current = { ...saved, ...edits }
   return <Modal label={t('Card animations')} close={close}>
     <h2>{t('Card animations')}</h2>
-    <AnimationPicker side={side} current={current} rewards={profile.rewards} initial={initial}
+    <AnimationPicker side={side} current={current} rewards={profile.rewards}
       select={change => edit(prev => ({ ...prev, ...change }))} />
     <div className="animationActions">
       {status && <small role="status">{status}</small>}
@@ -128,13 +131,10 @@ export function AnimationDialog({ profile, side, status, initial, close }: Props
 export function AnimationSettings(props: Props) {
   const { t } = useLanguage()
   const [open, show] = useState(false)
-  const { profile, side } = props
   return <>
-    <button className={side ? 'animationSettings bare' : 'animationSettings'} aria-haspopup="dialog" aria-label={t('Card animations')}
+    <button className="animationSettings bare" aria-haspopup="dialog" aria-label={t('Card animations')}
       onClick={e => { e.currentTarget.focus({ preventScroll: true }); show(true) }}>
       <Glyph name="play" />{t('Card animations')}
-      {!side && <span className="backName">{t(animationSummary(profile.cardAnimations))}</span>}
-      {!side && <Glyph name="chevron" />}
     </button>
     {open && <AnimationDialog {...props} close={() => show(false)} />}
   </>

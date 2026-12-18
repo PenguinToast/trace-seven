@@ -157,9 +157,21 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
   return { match, value: match.id }
 }
 
+// Older guest clients and archived seats may still carry personal designs.
+// Use the current session's account status, leaving the original deal alone.
+async function soloAppearance(store: MatchStore, seat: Seat, choices: Fields) {
+  if (!seat.account) {
+    delete seat.cardBack
+    delete seat.cardAnimations
+    return
+  }
+  if (choices.cardBack !== undefined) seat.cardBack = selectCardBack(choices.cardBack)
+  seat.cardAnimations = await store.selectCardAnimations(seat.owner,
+    choices.cardAnimations === undefined ? seat.cardAnimations : choices.cardAnimations)
+}
+
 export async function startSolo(store: MatchStore, quota: Limits, player: Seat, p: Fields) {
-  player.cardBack = selectCardBack(p.cardBack)
-  player.cardAnimations = await store.selectCardAnimations(player.owner, p.cardAnimations)
+  await soloAppearance(store, player, p)
   if (p.heist !== undefined) return startHeist(store, quota, player, p.heist)
   if (p.puzzle !== undefined) return startPuzzle(store, quota, player, p.puzzle, p.puzzleKey)
 
@@ -226,9 +238,7 @@ export async function soloRematch(store: MatchStore, quota: Limits, m: Match, si
   const seats = { ...m.seats }
   // A player may have registered since this game was dealt.
   seats[side] = { ...seats[side], account: player.account, name: player.account ? player.name : seats[side].name }
-  if (p.cardBack !== undefined) seats[side].cardBack = selectCardBack(p.cardBack)
-  seats[side].cardAnimations = await store.selectCardAnimations(player.owner,
-    p.cardAnimations === undefined ? seats[side].cardAnimations : p.cardAnimations)
+  await soloAppearance(store, seats[side], p)
   const storyFlags = matchChoices(m)
   const c = m.campaign === campaignId && m.chapter ? getChapter(m.chapter, storyFlags) : undefined
   if (c && seats.corp.deck?.format === 'starter') {

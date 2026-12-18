@@ -19,7 +19,7 @@ export async function checkPlayerArt({ open, press, choose, viewport, touch, fea
   await pick(button(page, 'Settings'))
   const settings = page.getByRole('dialog', { name: 'Settings' })
   await settings.waitFor()
-  assert.equal(await settings.locator('.backSettings').count(), 0)
+  assert.equal(await button(settings, 'Achievements').count(), 0)
   await press(button(settings, 'Close'))
   await pick(edit)
   await select('Banner')
@@ -76,19 +76,22 @@ export async function checkPlayerArt({ open, press, choose, viewport, touch, fea
   assert.equal(await sleeve.getAttribute('data-side'), 'runner')
   await select('Cancel')
 
-  // Guest quick settings use the same gallery. Dealing a real game must
-  // send the sleeve while keeping the playmat on the viewer's device.
+  // Pre-account preferences stay available for signup but are inactive
+  // in guest games, including when storage predates the profile editor.
   const guest = await open('/')
+  await guest.evaluate(() => {
+    localStorage.cardBack = JSON.stringify('Skyhook')
+    localStorage.playmat = JSON.stringify('The Underway')
+  })
   await pick(button(guest, 'Settings'))
   const modal = guest.getByRole('dialog', { name: 'Settings' })
-  await pick(modal.locator('.backSettings:not(.pcMatSettings) summary'))
-  await pick(modal.locator('.backGallery label').filter({ hasText: 'Skyhook' }))
-  await pick(modal.locator('.pcMatSettings summary'))
-  await pick(button(modal, 'The Underway'))
+  for (const label of ['Your card back', 'Your playmat', 'Card animations', 'Achievements'])
+    assert.equal(await modal.getByText(label, { exact: true }).count(), 0)
   await press(button(modal, 'Close'))
   await guest.goto(new URL('/skirmish', guest.url()).href)
   await press(button(guest, 'Start match'))
-  await guest.locator('.tablePage [data-back=Skyhook]').first().waitFor({ state: 'attached' })
+  await guest.locator('.tablePage [data-back=Classic]').first().waitFor({ state: 'attached' })
+  assert.equal(await guest.locator('.tablePage [data-back=Skyhook]').count(), 0)
   const background = await backdrop(guest.locator('.tablePage'))
-  assert(background.includes(mat.slice(mat.indexOf('url('))))
+  assert(!background.includes(mat.slice(mat.indexOf('url('))))
 }

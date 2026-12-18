@@ -217,7 +217,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
   const [dataState, set] = useState<{ data: Data; base?: Profile; remote?: Profile }>(() => {
     if (!session.user)
       return { data: { heist: guestHeist(), custom: stored('custom', {}), campaign: stored(campaignKey, initial),
-        cardBack: guestCardBack(), cardAnimations: guestCardAnimations(), playmat: guestPlaymat(), cardStyles: guestCardStyles(), seenTips: guestTips() } }
+        cardStyles: guestCardStyles(), seenTips: guestTips() } }
     const local = stored<Changes | null>(key, null, tab)
     if (local && (session.accountId || local.base.user === session.user))
       return { data: pendingData(local.data), remote: session,
@@ -227,8 +227,11 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
   const { data, base, remote } = dataState
   // Existing Overdrive collections predate server awards. Count both sources
   // and keep equipped printings. Animation ownership comes only from play.
-  const cardStyles = useMemo(() => grantStyles(data.cardStyles ?? emptyCardStyles, conn.lobby.rewards ?? []),
-    [data.cardStyles, conn.lobby.rewards])
+  const cardStyles = useMemo(() => {
+    const owned = grantStyles(data.cardStyles ?? emptyCardStyles, conn.lobby.rewards ?? [])
+    // Keep pre-account choices available to signup, without displaying them in guest games.
+    return user ? owned : { ...owned, equipped: emptyCardStyles.equipped }
+  }, [user, data.cardStyles, conn.lobby.rewards])
   const rewards = useMemo(() => [...new Set([...(conn.lobby.rewards ?? []), ...cardStyles.unlocked])],
     [conn.lobby.rewards, cardStyles.unlocked])
   const cardAnimations = useMemo(() => eligibleAnimations(data.cardAnimations ?? {}, rewards),
@@ -292,7 +295,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
   function setCardStyles(styles: CardStyles) {
     if (!validCardStyles(styles)) return conn.report('Unknown card style.')
     const before = data.cardStyles ?? emptyCardStyles
-    editStyles(current => mergeStyles(before, styles, current))
+    editStyles(current => user ? mergeStyles(before, styles, current) : grantStyles(current, styles.unlocked))
   }
   function setHeist(heist: Collection, unlocks: string[] = []) {
     if (!user) {
@@ -305,18 +308,10 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
     else change({ heist })
   }
   function setAppearance(patch: Partial<Appearance>) {
+    if (!user) return
     // Editors send only touched cards, with undefined for an explicit reset.
-    if (patch.cardAnimations) {
-      const current = user ? data.cardAnimations : guestCardAnimations()
-      const cardAnimations = sanitizeCardAnimations({ ...current, ...patch.cardAnimations })
-      if (!user && !local.set('cardAnimations', JSON.stringify(cardAnimations)))
-        conn.report('Browser storage unavailable. Your card animations may reset when you leave.')
-      patch = { ...patch, cardAnimations }
-    }
-    if (!user && patch.cardBack && !local.set('cardBack', JSON.stringify(patch.cardBack)))
-      conn.report('Browser storage unavailable. Your guest card back may reset when you leave.')
-    if (!user && patch.playmat && !local.set('playmat', JSON.stringify(patch.playmat)))
-      conn.report('Browser storage unavailable. Your playmat may reset when you leave.')
+    if (patch.cardAnimations)
+      patch = { ...patch, cardAnimations: sanitizeCardAnimations({ ...data.cardAnimations, ...patch.cardAnimations }) }
     change(patch)
   }
   useLayoutEffect(() => {
@@ -324,9 +319,6 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
     function refresh(e: StorageEvent) {
       if (e.key === 'heist' || e.key === null) change({ heist: guestHeist() })
       if (e.key === 'custom' || e.key === null) change({ custom: stored('custom', {}) })
-      if (e.key === 'cardBack' || e.key === null) change({ cardBack: guestCardBack() })
-      if (e.key === 'cardAnimations' || e.key === null) change({ cardAnimations: guestCardAnimations() })
-      if (e.key === 'playmat' || e.key === null) change({ playmat: guestPlaymat() })
       if (e.key === 'cardStyles' || e.key === null) change({ cardStyles: guestCardStyles() })
       if (e.key === 'tipHistory' || e.key === 'seenTips' || e.key === null) change({ seenTips: guestTips() })
     }
@@ -417,7 +409,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
     custom: data.custom || {},
     save: data.campaign || initial,
     cardBack: isCardBack(data.cardBack) ? data.cardBack : defaultCardBack,
-    cardAnimations, rewards,
+    canPersonalize: !!user, cardAnimations, rewards,
     art: profileArt(data),
     playmat: isPlaymat(data.playmat) ? data.playmat : 'Default' as const,
     cardStyles,

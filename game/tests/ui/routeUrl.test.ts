@@ -6,6 +6,18 @@ import { readRoute, routeUrl, sharedReplayPath } from '../../ui/routeUrl.ts'
 const origin = 'https://traceseven.example'
 const open = (path: string) => readRoute(new URL(path, origin))
 
+test('a shared profile link never opens owner-only achievements or inherits private return context', () => {
+  const state = { achievementDepth: 2, profileBack: true }
+  for (const path of ['/profile/achievements', '/profile/achievements/heist']) {
+    assert.equal(routeUrl(open(path)), path)
+    for (const [key, playerKey] of [['visitor', 'visitor'], ['bad%2Fkey', '']]) {
+      const route = readRoute(new URL(path + '#key=' + key, origin), state)
+      assert.deepEqual(route, { page: 'profile', playerKey })
+      assert.equal(routeUrl(route), '/profile#key=' + playerKey)
+    }
+  }
+})
+
 test('only puzzle play links carry a grant, and only in the fragment', () => {
   const path = '/puzzles/play/user-example'
   assert.equal(routeUrl(open(path + '?key=pretend')), path)
