@@ -107,6 +107,24 @@ class StructureTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'control'):
             report.family_counts(base, new)
 
+    def test_one_rival_accounts_for_gain_and_each_arm_has_its_own_clock(self):
+        games = fixtures.OutcomesTest.games
+        grid = dict(initial=games(0), base=games(36), designs=games(36))
+        for deal in grid['designs'][36:72]:
+            deal.winners['net', 'past'] = 'corp'
+        clocks = dict(base=dict(wall_s=3600), designs=dict(wall_s=1800))
+        rows = {(r['seat'], r['group']): r for r in report.sensitivity(grid, clocks, 'base', 'designs')}
+        self.assertEqual(len(rows), 10)
+        a = rows['corp', 'transfer']
+        self.assertAlmostEqual(a['pp'], 100/12)
+        self.assertAlmostEqual(a['difference_pp_per_training_hour'], 100*(2/3-1/4))
+        self.assertEqual(rows['corp', 'without_past']['games'], 288)
+        self.assertEqual(rows['corp', 'without_past']['pp'], 0.)
+        self.assertEqual(rows['runner', 'transfer']['pp'], 0.)
+        self.assertAlmostEqual(min(a['omit_family_pp']['corp'].values()), 100*24/(132*3))
+        with self.assertRaisesRegex(ValueError, 'clocks'):
+            list(report.sensitivity(grid, dict(clocks, designs=dict(wall_s=0)), 'base', 'designs'))
+
     def test_worker_contrast_first_rollout_and_full_grid(self):
         root = Path(self.enterContext(TemporaryDirectory()))
         groups = {arm: fixtures.OutcomesTest.games(w) for arm, w in [('initial', 36), ('base', 72), ('next', 108)]}
@@ -136,6 +154,12 @@ class StructureTest(unittest.TestCase):
             other = (timing, (start, (None, None, groups['next'])))
             with patch.object(report, 'arm_data', side_effect=[base, other]):
                 trial = report.trial(attempt, PINS, hashes, seed)
+            self.assertNotIn('sensitivity', trial['pairs'][f'pair-base-{variant}'])
+            with patch.object(report, 'arm_data', side_effect=[base, other]):
+                expanded = report.trial(attempt, PINS, hashes, seed, diagnostics=True)
+            extra = expanded['pairs'][f'pair-base-{variant}'].pop('sensitivity')
+            self.assertEqual(len(extra), 10)
+            self.assertEqual(expanded, trial)
             pair = trial['pairs'][f'pair-base-{variant}']['rows']
             self.assertEqual((pair[0]['games'], pair[0]['pp']), (432, 25.))
             self.assertAlmostEqual(pair[0]['paired95_pp'][1], pair[1]['paired95_pp'][1])

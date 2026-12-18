@@ -588,3 +588,50 @@ inside the overlap with an extra monitor interval at both ends
 on both slots. Preserve unclassified polls in the total. See
 [E197](study.md#e197--locate-idle-gpu-time-during-simultaneous-width-training)
 for the first partial measurement.
+
+## Paired tests on the projected observations
+
+E208 asks whether the policy benefits from projected references in
+the current decision. Both arms retain the history of prior accesses.
+Compare the initial effect of changing inputs separately from the
+effect of learning. Subtract each policy's starting win rate from
+its endpoint on the same openings, then compare these improvements.
+Group repeated opponents on the same opening for the paired interval.
+Trajectories may differ from the first choice.
+
+E209 uses the same observation profile in both arms. It tests whether
+limiting extreme actor advantages improves play. Match every first
+rollout before applying the treatment. Interpret results separately
+from E208 because the training seeds and deals differ. For either
+test, compare both seats, report Hard separately and keep all three
+transfer rivals. Two development seeds cannot establish convergence
+or certify the 70% target.
+
+Run the offline readers from `game/` with the attempt directory and
+the controller log that actually launched it. They expect both
+terminal archive receipts and the frozen schedules. Keep partial
+logs out of treatment comparisons.
+
+```sh
+python -B bench/neural/link_replicates.py LINKS_ATTEMPT --controller LINKS_LOG --json
+python -B bench/neural/bounded_replicates.py BOUNDED_ATTEMPT --controller BOUNDED_LOG --json
+```
+
+## Sensitivity to the evaluation field
+
+Use `structure_replicates.py ATTEMPT --controller LOG --json --sensitivity`
+for the Depth, Relations, Decks and Recent comparisons. For a running
+study, `--partial` admits only pairs that already have a verified
+comparison archive. Original rows remain intact. The extra rows
+compare Hard, the full transfer group, then transfer after omitting
+each individual rival. The same options work when the left arm is
+another trained variant. Each comparison uses its actual clocks and
+the common starting panel.
+
+Each of the 144 paired openings contributes one observation, with the
+selected opponents averaged within that opening. The per-hour interval
+conditions on the two measured training times and one training seed.
+The family section omits one entire row or column of the 12 by 12
+grid at a time and recomputes the endpoint difference in percentage
+points. These are exploratory checks. A large pooled gain due to a
+single opponent is weak evidence for changing the baseline.

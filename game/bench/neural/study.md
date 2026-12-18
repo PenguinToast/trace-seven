@@ -7335,3 +7335,176 @@ arm and order reversal. The pinned `queue_links.py` launcher uses
 the E205 binary and checks both frozen worker scripts. Two full
 pairs (27,648 games) queued after E200 on the same supervised lease.
 Smoke scores are unsuitable for comparing strength.
+
+### E209 · Compare bounded voluntary credit with ordinary PPO
+
+The E207 full-layer sample used the second slice of a seed-17
+permutation of E195c rotation zero. Run
+`python -B .neural/e207/diagnose.py explore` and repeat with
+`holdout`. The latter refers to 64 disjoint diagnostic games from
+the same rollout, unrelated to confirmation. Measure the last linear
+layer in FP32 before the first update. Cap voluntary advantages at
+±0.25, then use one positive factor per seat across the whole rollout
+to restore the sum of absolute advantages. The final values can exceed
+0.25. Do this once before partitioning into minibatches. Keep forced
+rows, critic targets, entropy and PPO ratio clipping unchanged. Shared
+parameters and global gradient clipping can still change other updates.
+
+| Frozen diagnostic | Corp | Runner |
+| --- | ---: | ---: |
+| Voluntary decisions above the cap | 460 / 6,089 | 449 / 14,989 |
+| Scale after clipping | 1.165 | 1.083 |
+| Largest 1% share of squared norms | 51.6% → 31.5% | 61.7% → 49.4% |
+| Last ten share of squared norms | 46.2% → 21.8% | 29.5% → 14.6% |
+| Median cosine between two 32-game gradients | .294 → .354 | .222 → .220 |
+
+The last line uses 512 random splits and does not suggest better
+Runner agreement. There were no sign flips. The treatment may suppress
+rare informative decisions. Judge it by playing strength on independent
+deals, including the cost per GPU-hour, without changing any rewards.
+
+For the test, transfer the same 245,760-game Scratch parent to v9-pass
+for both arms. Compare `native_trial.py --current-links --bounded-order
+control-first --training-seed 283` and reverse the order on seed 293.
+Each seed has its own 16 × 432 games per arm, two passes, learning rate
+0.000003, 144 paired development openings and four opponents in both
+seats. Only the treatment invokes `native.py --robust-actor`. The paired
+check compares the first rollout including the raw credit digest before
+clipping. Later rounds use the respective updated policies. Require
+independent verification, including any replacement games, before PPO.
+Use the same worker and flags on restoration. The CPU end-to-end check
+ran the bounded arm first, four games per arm in two updates, 2,208 steps
+and 1,134 voluntary choices per arm. No disagreements or repairs. Raw
+round-zero inputs matched, transformed inputs differed. This verifies
+the comparison machinery only. Both full replications are queued after
+E208 on the original node.
+
+### E210 · Check a fresh rotation on the projected profile
+
+Use the E209 frozen source and the Windows counterpart of E205.
+From `game/`, with two CPU math threads and CUDA disabled, run
+
+```sh
+python -B .neural/cloud-bounded-e209/overlay/.neural/bounded-ab-source/bench/neural/native_coverage.py .neural/e210-pinned --scratch-only --scratch .neural/validate-e209-bounded-a/scratch.pt --exe .neural/events-target/release/trace7-sim.exe --runtime .neural/runtime/node_modules/@oven/bun-windows-x64/bin/bun.exe --deals current-210-fresh-dev --rotations 137 --seed 307
+```
+
+The independent TypeScript verifier accepted 432/432 directly, with
+no stops, replacements or disagreements. Of 335,484 steps, 162,979
+were forced passes, leaving 172,505 policy rows including 152,070
+voluntary decisions. Wall time was 145.65 s on CPU with no PPO.
+The entire rotation registered 613 card IDs. This measures sampled
+play and cannot establish that every interaction occurred. The chance
+seeds are new. Deck lists can recur, with 269 of 432 pairings outside
+the first 16 training rotations. The first attempt correctly rejected
+a changed source fingerprint during development of an offline reader.
+Its actions, referee records and rollout and behavior hashes matched
+the frozen rerun. Count one rotation only.
+
+### E211 · Which opponents benefit from reading both registrations?
+
+Read the six completed jobs through the first comparison per E162 seed.
+Each seed has independently verified terminal archives for the base
+policy, a direct mean over distinct registered designs and their paired
+report. Verified both terminal base archives again by restoring them
+from private object storage and comparing SHA-256 against the original
+local files and controller receipts. Each retained two generations.
+
+```sh
+python -B bench/neural/structure_replicates.py .neural/cloud-decks-e162/attempt-c6b1681521f443e799998455fe55491e --controller .neural/cloud-horizon-e181/after20.log --partial --json --sensitivity
+```
+
+Both arms start at Scratch 245,760, agree on the opening rollout
+and train for 4,096 games. Each row has 144 matched openings per
+opponent. The transfer column combines Medium, Guarded and Past
+on those same openings. No evaluation reached the cap.
+
+| Seed and seat | Hard | Medium | Guarded | Past | Transfer | Hard control vs Hard |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 181 Corp | 70 → 65 | 98 → 97 | 99 → 107 | 89 → 102 | 286 → 306 | 89 |
+| 181 Runner | 49 → 58 | 75 → 82 | 86 → 77 | 93 → 99 | 254 → 258 | 55 |
+| 191 Corp | 65 → 60 | 102 → 92 | 98 → 107 | 92 → 97 | 292 → 296 | 84 |
+| 191 Runner | 51 → 53 | 71 → 66 | 79 → 86 | 94 → 108 | 244 → 260 | 60 |
+
+Compute paired differences in percentage points, clustering by
+opening. For sensitivity, remove each Corp or Runner family in turn.
+The table reports the range across all 24 omissions. The hourly
+difference uses each arm's change since the common starting panel
+divided by its own training time. It is a local rate over a short
+block and should not be extrapolated.
+
+| Seed and seat | Hard [95%] | Transfer [95%] | Transfer omit one family | Extra transfer pp/h |
+| --- | ---: | ---: | ---: | ---: |
+| 181 Corp | −3.47 [−12.41, 5.47] | +4.63 [−0.74, 10.00] | 3.28 to 6.06 | +55.9 [−8.7, 120.5] |
+| 181 Runner | +6.25 [−3.45, 15.95] | +0.93 [−3.98, 5.83] | −0.76 to 1.77 | +12.0 [−47.1, 71.0] |
+| 191 Corp | −3.47 [−12.62, 5.67] | +0.93 [−3.93, 5.78] | 0.00 to 2.27 | +10.6 [−47.6, 68.8] |
+| 191 Runner | +1.39 [−8.46, 11.24] | +3.70 [−1.45, 8.86] | 1.52 to 5.56 | +44.2 [−17.8, 106.2] |
+
+All four transfer estimates are positive. The frozen neural rival
+accounts for 38 of the 44 extra wins. Medium and Guarded together
+changed by +7, −2, −1 and +2 wins out of 288 in table order.
+Against Hard the Corp lost five wins in each seed. This direction
+survives removing any one Corp or Runner family. All eight equal-game
+intervals and the four hourly intervals in the table include zero.
+Keep the baseline for now and complete the copy-weighted comparison.
+Reserve confirmation.
+
+| Device, seed | Training seconds | Games/h | Voluntary choices/s |
+| --- | ---: | ---: | ---: |
+| 0, 181 | 304.22 → 295.03 | 48,470 → 49,980 | 1,903 → 1,952 |
+| 1, 191 | 303.50 → 296.44 | 48,586 → 49,743 | 1,896 → 1,942 |
+
+Both devices ran the base arm first. This is the Bun curriculum
+with selective timing and practice games, including training process
+startup but excluding evaluation. Do not infer a causal speedup or
+compare the counts directly with the audited full-timing Rust target.
+
+### E212 · Complete the registered-deck comparison
+
+Both E162 seeds completed all six jobs per device. Verified all
+12 terminal receipts against the frozen plan and local archives.
+Use the E211 command with `--load` in place of `--partial`. Each of
+six training runs used 4,096 games, totaling 24,576. The new
+projection weights each design by copies divided by the side's
+registered deck size. The base already sees both complete lists.
+No development game hit the cap. Keep confirmation sealed.
+
+| Seed and seat | Hard | Medium | Guarded | Past | Transfer | Hard control vs Hard |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 181 Corp | 70 → 66 | 98 → 100 | 99 → 96 | 89 → 97 | 286 → 293 | 89 |
+| 181 Runner | 49 → 53 | 75 → 76 | 86 → 77 | 93 → 99 | 254 → 252 | 55 |
+| 191 Corp | 65 → 70 | 102 → 104 | 98 → 96 | 92 → 103 | 292 → 303 | 84 |
+| 191 Runner | 51 → 49 | 71 → 70 | 79 → 80 | 94 → 94 | 244 → 244 | 60 |
+
+Rows compare base → copies on 144 matched openings, 432 games
+for the three transfer opponents combined. Intervals and hourly
+effects follow E211. The column excluding Past keeps the other
+two opponents on each opening.
+
+| Seed and seat | Hard pp [95%] | Transfer pp [95%] | Without Past pp [95%] | Extra transfer pp/h [95%] |
+| --- | ---: | ---: | ---: | ---: |
+| 181 Corp | −2.78 [−13.52, 7.97] | +1.62 [−3.54, 6.78] | −0.35 [−6.79, 6.10] | +19.2 [−42.1, 80.5] |
+| 181 Runner | +2.78 [−6.67, 12.23] | −0.46 [−5.69, 4.77] | −2.78 [−9.45, 3.90] | −5.4 [−67.5, 56.7] |
+| 191 Corp | +3.47 [−4.59, 11.53] | +2.55 [−2.23, 7.32] | 0.00 [−6.11, 6.11] | +30.2 [−26.2, 86.5] |
+| 191 Runner | −1.39 [−9.81, 7.03] | 0.00 [−5.79, 5.79] | 0.00 [−6.96, 6.96] | +0.4 [−67.9, 68.7] |
+
+Summing the two seeds descriptively, Copies won 136/288 Corp and
+102/288 Runner against Hard. The base won 135 and 100. The matched
+Hard control won 173 and 115. Copies gained 25 wins against Past
+and lost nine net against Medium and Guarded together. Compared
+with Designs, Copies won 11 more Corp and nine fewer Runner games
+against Hard. The four paired Hard intervals comparing Copies to
+Designs also span zero. Neither deck projection gives a reproducible
+two-seat advantage across the field. Retain the baseline and both
+registered lists. The comparison is short and shares one ancestor.
+
+On slots 0 and 1 respectively, Copies took 302.30 and 306.91 s
+(48,778 and 48,045 games/h, 1,911 and 1,874 voluntary choices/s).
+All three arms together averaged 49,067 and 48,781 games/h in
+the measured training processes, 1,922 and 1,903 choices/s. Across
+433 simultaneous training samples the two GPUs averaged 37.4% and
+34.3% busy. Mean host use was 12.52 of 30.72 cores. These summaries
+do not establish compute saturation. The controller took 1,471.58 s
+from first trainer dispatch to the last verified comparison backup,
+about 30,061 starts/h per device including panels and transfers.
+These are full-v2 curriculum starts. Preserve the separate audited
+manual-timing benchmark.

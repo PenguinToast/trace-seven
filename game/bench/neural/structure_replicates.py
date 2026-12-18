@@ -2,7 +2,7 @@
 
 From game/ run (or substitute cloud-relations-e143b):
   python -B bench/neural/structure_replicates.py .neural/cloud-depth-e125 --preflight
-  python -B bench/neural/structure_replicates.py .neural/cloud-depth-e125/attempt-... --controller LOG [--partial] [--load] [--json]
+  python -B bench/neural/structure_replicates.py .neural/cloud-depth-e125/attempt-... --controller LOG [--partial] [--load] [--json [--sensitivity]]
 
 Preflight checks the frozen input bytes, experiment recipes and public rollout
 assignments only. A partial report requires terminal receipts in lane order and
@@ -228,7 +228,30 @@ def comparison(saved, study, parent, seed, left, right, first, populations):
                 by_family=family_counts(populations[left], populations[right]))
 
 
-def trial(attempt, pins, hashes, seed):
+def sensitivity(populations, timing, left, right):
+    """Explore dependence on one rival, one deck family or training cost.
+
+    Only call after verifying a terminal comparison, including its common
+    starting panel. Omit one rival from the transfer set at a time.
+    """
+    from width_measure import efficiency
+
+    a = dict(initial=populations['initial'], final=populations[left])
+    b = dict(initial=populations['initial'], final=populations[right])
+    field = GROUPS['transfer']
+    groups = {'hard': GROUPS['hard'], 'transfer': field}
+    for omitted in field:
+        groups['without_' + omitted] = tuple(r for r in field if r != omitted)
+    for seat in SIDES:
+        for label, rivals in groups.items():
+            d = difference(b['final'], a['final'], seat, rivals)
+            costs = efficiency(a, b, seat, rivals, timing[left]['wall_s'], timing[right]['wall_s'])
+            yield dict(seat=seat, group=label, games=len(rivals) * len(a['initial']),
+                       pp=d['delta'] * 100, paired95_pp=[100*v for v in d['paired95']] if d['paired95'] else None,
+                       **costs)
+
+
+def trial(attempt, pins, hashes, seed, *, diagnostics=False):
     study = STUDIES[attempt.parent.name]
     timing, populations, arms, pairs = {}, {}, {}, {}
     for job in study.jobs:
@@ -240,6 +263,8 @@ def trial(attempt, pins, hashes, seed):
             _, _, log = snapshot(attempt, name, hashes[name])
             pairs[job] = comparison(json.loads(log), study, pins[PARENT], seed, left, right,
                                     timing['base']['rollout_hashes'][0], populations)
+            if diagnostics:
+                pairs[job]['sensitivity'] = list(sensitivity(populations, timing, left, right))
             continue
         arm = job.removeprefix('scratch-')
         t, (start, end) = arm_data(attempt, pins, hashes, seed, arm)
@@ -256,11 +281,12 @@ def trial(attempt, pins, hashes, seed):
                 caps={key: sum(len(d.capped) for d in games) for key, games in populations.items()})
 
 
-def report(attempt, controller, *, partial=False):
+def report(attempt, controller, *, partial=False, diagnostics=False):
     study = STUDIES[attempt.parent.name]
     pins = plan(attempt.parent, pin=study.manifest)
     hashes, pending = receipts(controller, attempt, partial)
-    trials = [trial(attempt, pins, hashes, seed) for seed in study.seeds if seed + '-scratch-base' in hashes]
+    trials = [trial(attempt, pins, hashes, seed, diagnostics=diagnostics)
+              for seed in study.seeds if seed + '-scratch-base' in hashes]
     if len(trials) == 2:
         a, b = [t['training']['base'] for t in trials]
         require(a['rollout_hashes'][0] != b['rollout_hashes'][0]
@@ -285,7 +311,11 @@ def main():
     parser.add_argument('--partial', action='store_true')
     parser.add_argument('--json', action='store_true')
     parser.add_argument('--load', action='store_true', help='Intersect both training clocks with local GPU samples')
+    parser.add_argument('--sensitivity', action='store_true',
+                        help='Include per-hour and leave-one-out diagnostics for verified JSON pairs')
     args = parser.parse_args()
+    if args.sensitivity and (args.preflight or not args.json):
+        parser.error('Sensitivity requires --controller and --json')
     if args.load and (args.preflight or args.partial):
         parser.error('Load summaries require complete results')
     if args.preflight:
@@ -293,7 +323,7 @@ def main():
             parser.error('Partial reports need a controller log')
         print(json.dumps(preflight(args.path), allow_nan=False))
         return
-    data = report(args.path, args.controller, partial=args.partial)
+    data = report(args.path, args.controller, partial=args.partial, diagnostics=args.sensitivity)
     if args.load:
         data['load'] = training_load(args.path, data)
     display(data, args.json)
