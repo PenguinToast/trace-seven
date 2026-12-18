@@ -1841,3 +1841,19 @@ scenarios, 72,008 decisions, 73,004 states and 2,555 reaction windows.
 All 369 registered listeners matched and fired. These fixtures cover
 the tested interaction orders. Independent trajectory verification
 and recovery remain enabled for general self-play.
+
+### Nested operation reactions
+
+Each completed operation opens its own play window before its parent
+resumes. A Terminal removes the remaining clicks after its own play
+window. A later click gain from the parent does not reopen the action
+phase. This also applies when the inner operation resolves without a
+prompt, or a trash interrupts the reaction.
+
+`operation_probe.ts` exercises eight legal Nuvem cases, including a
+three-operation chain, accepting and declining the trash, and a Terminal
+played through Pivot. All eight were previously blocked. All 362 new
+decisions match TypeScript. The full differential suite now matches
+1,004 scenarios, 72,370 decisions, 73,374 states and 2,579 reaction
+windows. All 369 printed listener registrations matched and fired.
+Keep the independent verifier and recovery for other orderings.

@@ -625,7 +625,7 @@ impl Game {
             }
             self.servers.removed.push(id);
             self.credits[0] += 5 - cost;
-            crate::identity::operation(self);
+            self.delayed.completed_operation = Some(id);
             return Ok(());
         }
         if let Some(j) = a.rig_hosted {
@@ -695,7 +695,7 @@ impl Game {
             self.deal.draw(self.side.is_corp(), draw)?;
         }
         if self.side.is_corp() {
-            crate::identity::operation(self);
+            self.delayed.completed_operation = Some(id);
         }
         Ok(())
     }
@@ -713,15 +713,12 @@ impl Game {
         crate::reactions::returned(self)?;
         crate::rig::resources::after_install(self)?;
         crate::rig::after_resource_action(self)?;
-        crate::identity::after_play(self)?;
+        crate::effects::after_play(self)?;
         crate::reactions::effect_returned(self)?;
-        // A play reaction such as Nuvem can pause before the click loss.
-        // Complete the action itself before offering actionEnd triggers.
+        // A Terminal skips action-phase priority after the whole action,
+        // including parent operations and any action reactions.
         let terminal =
             self.delayed.terminal && self.phase == Phase::Response && self.winner.is_none();
-        if terminal {
-            self.clicks[0] = 0;
-        }
         crate::identity::mirror::finish(self)?;
         if terminal && self.phase == Phase::Response {
             self.delayed.terminal = false;

@@ -65,7 +65,6 @@ pub struct Abilities {
     runner_used: Option<u32>,
     pub(crate) corp_used: Option<u32>,
     played_operation: Option<u32>,
-    play_pending: bool,
     pub mark: Option<&'static str>,
     resume: Option<Phase>,
     pub flipped: bool,
@@ -308,22 +307,18 @@ pub(crate) fn played_operation(g: &mut Game) -> Result<(), &'static str> {
 
 /// The play window belongs to the *completed* operation (including one
 /// played without a click). Start it before completing the parent action.
-pub fn operation(g: &mut Game) {
-    use crate::reactions::{Play, triggers};
-    if triggers(g.identities[0]).on_play == Some(Play::Nuvem) && !corp(g).is_empty() {
-        g.identity.play_pending = true;
-    }
-}
-
-pub(crate) fn after_play(g: &mut Game) -> Result<(), &'static str> {
-    use crate::reactions::{Source, Window};
-    if !std::mem::take(&mut g.identity.play_pending) || g.winner.is_some() {
-        return Ok(());
+pub(crate) fn on_play(
+    g: &mut Game,
+    then: fn(&mut Game) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    use crate::reactions::{Play, Source, Window, triggers};
+    if triggers(g.identities[0]).on_play != Some(Play::Nuvem) || corp(g).is_empty() {
+        return then(g);
     }
     if g.phase != Phase::Response {
         return Err("Unsupported nested play continuation");
     }
-    let mut w = Window::nested(g, "play", Phase::Trigger, |_| Ok(()));
+    let mut w = Window::nested(g, "play", Phase::Trigger, then);
     w.push(Source::identity(g, Side::Corp), "play", nuvem);
     w.start(g)
 }

@@ -44,6 +44,7 @@ import { check as prevention } from './prevention_probe.ts'
 import { check as operation_rez } from './operation_rez_probe.ts'
 import { check as unleash } from './unleash_probe.ts'
 import { check as publicity } from './publicity_probe.ts'
+import { check as operation } from './operation_probe.ts'
 import { listenerCounts, orderCoverage, reactionCases } from './reaction_check.ts'
 import { barrierPlans, labBarrier } from './rez_order_probe.ts'
 
@@ -52,7 +53,7 @@ const suites = {
   run_start, run_end, turn, turn_start, turn_end, install_listener, success, nested, breach, forced,
   score_order, score_listener, steal_order, steal_listener, entry, encounter, breaks, exit, approach_server, pass, rez_window, shared_rez,
   ob_window, access_encounter, damage_window, core_damage, corp_install, install_return, prevention,
-  operation_rez, unleash, publicity, tags, access, replacement,
+  operation, operation_rez, unleash, publicity, tags, access, replacement,
   lab_barrier: reactionCases(barrierPlans, ({ before, branch }) => labBarrier(before, branch, true).rows),
 }
 

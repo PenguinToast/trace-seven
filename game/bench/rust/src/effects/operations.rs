@@ -246,9 +246,6 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
             return after_search(g);
         }
         "active_policing" => {
-            if card(g.identities[0]).id == "nuvem_sa_law_of_the_land" {
-                return Err("Unsupported simultaneous terminal operation triggers");
-            }
             if !can_install(g) {
                 policing(g);
             }
@@ -302,12 +299,7 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
                 return Ok(());
             }
         }
-        "oppo_research" => {
-            if card(g.identities[0]).id == "nuvem_sa_law_of_the_land" {
-                return Err("Unsupported simultaneous terminal operation triggers");
-            }
-            return oppo_tags(g);
-        }
+        "oppo_research" => return oppo_tags(g),
         "pivot" => {
             if g.deal
                 .corp
@@ -359,7 +351,7 @@ impl TagEffect {
                     g.reason = Some("points");
                 } else {
                     finish(g);
-                    crate::identity::operation(g);
+                    g.delayed.completed_operation = Some(id);
                 }
                 return Ok(());
             }

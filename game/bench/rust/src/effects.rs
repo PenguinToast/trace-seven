@@ -30,6 +30,9 @@ pub(crate) struct Delayed {
     // eligibility for Sudden Commandment's first-mandate bonus.
     pub(crate) operation_parents: Vec<(CardId, bool)>,
     pub(crate) commandment_slot: Option<usize>,
+    // Awaiting the post-discard play window. A parent remains suspended
+    // until the child has resolved that window, including any trash via Nuvem.
+    pub(crate) completed_operation: Option<CardId>,
     pub(crate) terminal: bool,
     pub(crate) groove: Option<CardId>,
     pub(crate) esa: bool,
@@ -485,14 +488,10 @@ pub(crate) fn after_income(g: &mut Game) -> Result<(), &'static str> {
 
 pub fn finish(g: &mut Game) {
     g.effect = Pending::default();
-    let operation = g.resolving.is_some_and(|id| card(id).side.is_corp());
-    let terminal = g.resolving.is_some_and(|id| {
-        matches!(
-            card(id).id.as_str(),
-            "oppo_research" | "active_policing" | "bring_them_home" | "complete_image" | "big_deal"
-        )
-    });
     if let Some(id) = g.resolving.take() {
+        if card(id).side.is_corp() {
+            g.delayed.completed_operation = Some(id);
+        }
         if matches!(
             card(id).id.as_str(),
             "argus_crackdown"
@@ -528,20 +527,39 @@ pub fn finish(g: &mut Game) {
     }
     g.side = g.active;
     g.phase = Phase::Response;
-    if operation {
-        crate::identity::operation(g);
+    if g.delayed.operation_parents.is_empty() {
+        g.delayed.commandment_slot = None;
     }
+}
+
+/// Play follows the operation's own effect and discard. A Terminal takes
+/// the remaining clicks after its play window, before resuming its parent.
+pub(crate) fn after_play(g: &mut Game) -> Result<(), &'static str> {
+    let Some(id) = g.delayed.completed_operation.take() else {
+        return Ok(());
+    };
+    if g.winner.is_some() {
+        return Ok(());
+    }
+    if g.active.is_corp() && card(id).subtypes.iter().any(|s| s == "terminal") {
+        crate::identity::on_play(g, |g| {
+            g.clicks[0] = 0;
+            g.delayed.terminal = true;
+            resume_parent(g)
+        })
+    } else {
+        crate::identity::on_play(g, resume_parent)
+    }
+}
+
+fn resume_parent(g: &mut Game) -> Result<(), &'static str> {
     if let Some((id, first)) = g.delayed.operation_parents.pop() {
         g.resolving = Some(id);
         operations::after_commandment(g, first);
-        return;
+        // A parent with no bonus prompt also finishes in this decision.
+        return after_play(g);
     }
-    g.delayed.commandment_slot = None;
-    if terminal {
-        // Skip the remaining action windows, but the ordinary actionEnd
-        // triggers still run once the operation and its reactions finish.
-        g.delayed.terminal = true;
-    }
+    Ok(())
 }
 
 fn can_pay_run(g: &Game, server: &str) -> bool {

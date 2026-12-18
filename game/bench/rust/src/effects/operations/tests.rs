@@ -627,6 +627,69 @@ fn nested_commandments_keep_both_parents_visible_but_only_first_can_gain_a_click
 }
 
 #[test]
+fn nuvem_child_income_can_pay_for_commandment_but_parent_income_is_too_late() {
+    let mut g = test_game(Side::Corp, &["sudden_commandment", "napd_cordon"], 3, 2);
+    g.identities[0] = id("nuvem_sa_law_of_the_land").unwrap();
+    g.points[0] = 3;
+    let parent = id("sudden_commandment").unwrap();
+    let lockdown = id("napd_cordon").unwrap();
+    let top = id("palisade").unwrap();
+    g.deal.corp.deck = vec![top; 4];
+    first(&mut g);
+    choose(&mut g, |a| a.id == Some(lockdown));
+    assert_eq!((g.phase, g.credits[0]), (Phase::Identity, 1));
+    let in_play = |g: &Game| crate::run::other_cards(g, Side::Corp).collect::<Vec<_>>();
+    assert_eq!(in_play(&g), [parent, lockdown]);
+    let mut late = g.clone();
+    choose(&mut late, |a| a.answer == Some(false));
+    assert_eq!(late.discard[0], [parent]);
+    choose(&mut late, |a| a.answer == Some(true));
+    assert_eq!(
+        (late.phase, late.clicks[0], late.credits[0]),
+        (Phase::Response, 2, 3)
+    );
+
+    choose(&mut g, |a| a.answer == Some(true));
+    assert_eq!((g.phase, g.credits[0]), (Phase::Effect, 3));
+    assert_eq!(in_play(&g), [parent, lockdown]);
+    choose(&mut g, |a| a.answer == Some(true));
+    assert_eq!((g.phase, g.clicks[0]), (Phase::Identity, 3));
+    assert_eq!(in_play(&g), [lockdown]);
+    choose(&mut g, |a| a.answer == Some(true));
+    assert_eq!((g.phase, g.credits[0]), (Phase::Response, 0));
+    assert_eq!(g.discard[0], [top, parent, top]);
+}
+
+#[test]
+fn pivot_terminal_loses_clicks_between_child_and_parent_play_windows() {
+    let mut g = test_game(Side::Corp, &["pivot"], 3, 5);
+    g.identities[0] = id("nuvem_sa_law_of_the_land").unwrap();
+    g.points[1] = 3;
+    g.rig.stole = true;
+    let oppo = id("oppo_research").unwrap();
+    let pivot = id("pivot").unwrap();
+    let top = id("tithe").unwrap();
+    g.deal.corp.deck = vec![oppo, top];
+    first(&mut g);
+    choose(&mut g, |a| a.stack_slot == Some(0));
+    choose(&mut g, |a| a.id == Some(oppo));
+    assert_eq!((g.phase, g.clicks[0], g.tags), (Phase::Identity, 1, 2));
+    assert_eq!(g.discard[0], [oppo]);
+    // If the child takes the last card the parent has no decision to offer.
+    let mut empty = g.clone();
+    choose(&mut empty, |a| a.answer == Some(true));
+    assert_eq!((empty.phase, empty.clicks[0]), (Phase::End, 0));
+    assert_eq!(empty.discard[0], [oppo, top, pivot]);
+
+    choose(&mut g, |a| a.answer == Some(false));
+    assert_eq!((g.phase, g.clicks[0]), (Phase::Identity, 0));
+    assert_eq!(g.discard[0], [oppo, pivot]);
+    choose(&mut g, |a| a.answer == Some(true));
+    assert_eq!(g.phase, Phase::End);
+    assert_eq!(g.discard[0], [oppo, pivot, top]);
+}
+
+#[test]
 fn pivot_plays_a_fetched_operation_with_no_extra_base_click() {
     let mut g = test_game(Side::Corp, &["pivot"], 3, 6);
     g.points[1] = 3;
