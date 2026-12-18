@@ -8,10 +8,10 @@ Preflight checks the frozen input bytes, experiment recipes and public rollout
 assignments only. A partial report requires terminal receipts in lane order and
 omits comparisons until the corresponding paired worker has finished. Paired
 intervals cluster the 144 development openings within one seed. Throughput
-uses both training launches up to the final evaluation launch, excluding panels.
+uses each training launch up to the following launch, excluding panels.
 """
 import argparse
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import json
 from pathlib import Path, PurePosixPath
 import sys
@@ -38,6 +38,17 @@ class Study:
     launch: str
     reference: str
     source: str
+    blocks: int = 2
+
+    @property
+    def panels(self):
+        return tuple(range(START, START + self.blocks * BLOCK + 1, END - START))
+
+    @property
+    def snapshot_limits(self):
+        if self.blocks == 2:
+            return {}
+        return dict(max_checkpoints=self.blocks, max_mib=48*self.blocks, metrics_mib=96)
 
     @property
     def jobs(self):
@@ -93,6 +104,11 @@ STUDIES = {
         'e57e37dea65e8e21150116e1a36972466ac1d54dee846bd5b86c472366758dd6',
         'c1f54457969b8682e1125307a529ce34cadcf4827c1cfbee041e84803cffc535'),
 }
+LONG_RECENT = 'cloud-recent-e253'
+STUDIES[LONG_RECENT] = replace(
+    STUDIES['cloud-recent-e222'], seeds={'recent-e': 367, 'recent-f': 373}, blocks=8,
+    manifest='0862173303fe33d12487283555bc7014737e115fc47962023a25baec258916d9',
+    launch='3d2dc5bff428bd43e583e29255790dc9b8a82493429d807329f21b5da911bcbf')
 PARENT = '.neural/long-f/scratch-245760.pt'
 RIVAL = '.neural/long-d/imitation-049152.pt'
 
@@ -114,8 +130,13 @@ def recipe(study, pins, seed, arm):
                  progress=0., fade=8192, ordinary_beliefs=True, deterministic=True, resident=True,
                  registration_prefix=True, **fork)
     verify_inputs(fixed, pins)
-    steps = [s for s in schedule(END, BLOCK, lane='scratch', at=START, **fork) if s['start'] >= START]
-    require(len(steps) == 2 and steps[-1]['evaluate'], 'Expected two complete training blocks')
+    if study.blocks != 2:
+        fixed['eval_every'] = END - START
+    steps = [s for s in schedule(study.panels[-1], BLOCK, lane='scratch', at=START,
+                                 eval_every=fixed.get('eval_every', 16384), **fork) if s['start'] >= START]
+    require(len(steps) == study.blocks and all(s['past'] == s['start'] - BLOCK for s in steps)
+            and tuple(s['end'] for s in steps if s['evaluate']) == study.panels[1:],
+            'Unexpected training or panel schedule')
     for step in steps:
         checkpoint_config(fixed, step)
     return dict(fixed=fixed, steps=steps)
@@ -129,10 +150,10 @@ def preflight(root):
         for arm in ('base', *study.variants):
             p = recipe(study, pins, seed, arm)
             hashes = [h for step in p['steps'] for h in assignments(p['fixed'], step)]
-            require(len(set(hashes)) == 4 and lanes.setdefault(seed, hashes) == hashes,
+            require(len(set(hashes)) == 2*study.blocks and lanes.setdefault(seed, hashes) == hashes,
                     'Mismatched training assignments')
             configurations[arm] = checkpoint_config(p['fixed'], p['steps'][0])
-    require(len({h for lane in lanes.values() for h in lane}) == 8, 'Repeated assignment across seeds')
+    require(len({h for lane in lanes.values() for h in lane}) == 4*study.blocks, 'Repeated assignment across seeds')
     return dict(queue=root.name, launch=study.launch, source=study.source, reference=study.reference,
                 parent=pins[PARENT], rival=pins[RIVAL], configurations=configurations, assignments=lanes)
 
@@ -141,7 +162,7 @@ def receipts(controller, attempt, partial):
     queue = attempt.parent.name
     study = STUDIES[queue]
     slots = {f'{seed}-{job}': i for i, seed in enumerate(study.seeds) for job in study.jobs}
-    hashes = terminal_receipts(controller, attempt, queue, study.launch, slots)
+    hashes = terminal_receipts(controller, attempt, queue, study.launch, slots, training_marks=(0, study.blocks))
     require(hashes, 'No completed jobs for this attempt')
     for seed in study.seeds:
         lane = [f'{seed}-{job}' for job in study.jobs]
@@ -175,12 +196,12 @@ def check_log(records, step, parameters, fork):
 def arm_data(attempt, pins, hashes, seed, arm):
     study = STUDIES[attempt.parent.name]
     name = f'{seed}-scratch-{arm}'
-    root, checkpoints, log = snapshot(attempt, name, hashes[name])
+    root, checkpoints, log = snapshot(attempt, name, hashes[name], **study.snapshot_limits)
     experiment = read(root / 'experiment.json')
     fork = protocol(study, pins, seed, arm, experiment)
     flags = ('--' + study.key.replace('_', '-'), json.dumps(fork[study.key], sort_keys=True)) if fork else ()
     t = training(root, checkpoints, log, experiment, arm, baseline='base', extra=flags,
-                 source=seed.split('-')[0] + '-source')
+                 source=seed.split('-')[0] + '-source', points=study.panels)
     for step in experiment['steps']:
         file = read(root / f"scratch-{step['end']}.json")['log']
         lines = (root / file).read_text('utf8').splitlines()
@@ -189,7 +210,7 @@ def arm_data(attempt, pins, hashes, seed, arm):
     initial = PurePosixPath(info.get('initial_from', ''))
     require(initial.parts[-2:] == (('.neural', seed + '-scratch-base') if fork else ()),
             'Unexpected initial panel source')
-    return t, verified_panels(root, experiment['fixed'], checkpoints, study.reference)
+    return t, verified_panels(root, experiment['fixed'], checkpoints, study.reference, points=study.panels)
 
 
 def family_counts(baseline, candidate):
@@ -215,24 +236,35 @@ def family_counts(baseline, candidate):
     return result
 
 
-def comparison(saved, study, parent, seed, left, right, first, populations):
+def comparison(saved, study, parent, seed, left, right, first, populations, *, intermediate=None):
     """Reproduce the pinned fork_curve report without deserializing either model."""
     before, after = [study.treatment(seed, arm, parent).get(study.key) for arm in (left, right)]
-    worker, rows = [], []
-    for seat in SIDES:
-        for group, rivals in GROUPS.items():
-            a, b, c = [paired(populations[k], seat, rivals) for k in ('initial', left, right)]
-            d = difference(populations[right], populations[left], seat, rivals)
-            worker.append(dict(end=END, seat=seat, group=group, games=b['games'], initial=a['wins'],
-                               baseline=b['wins'], fork=c['wins'], baseline_rate=b['rate'], fork_rate=c['rate'], **d))
-            rows.append(dict(seat=seat, group=group, games=b['games'], baseline=b['wins'], fork=c['wins'],
-                             pp=d['delta'] * 100, paired95_pp=[100*v for v in d['paired95']] if d['paired95'] else None))
+    worker, rows, curve = [], [], []
+    groups = GROUPS if study.blocks == 2 else dict(GROUPS, medium_guarded=('medium', 'guarded'))
+    for end in study.panels[1:]:
+        games = populations if end == study.panels[-1] else intermediate[end]
+        for seat in SIDES:
+            for group, rivals in groups.items():
+                a = paired(populations['initial'], seat, rivals)
+                b, c = (paired(games[k], seat, rivals) for k in (left, right))
+                d = difference(games[right], games[left], seat, rivals)
+                row = dict(seat=seat, group=group, games=b['games'], baseline=b['wins'], fork=c['wins'])
+                if group in GROUPS:
+                    worker.append(dict(end=end, **row, initial=a['wins'], baseline_rate=b['rate'],
+                                       fork_rate=c['rate'], **d))
+                row.update(pp=d['delta'] * 100, paired95_pp=[100*v for v in d['paired95']] if d['paired95'] else None)
+                if end == study.panels[-1] and group in GROUPS:
+                    rows.append(row)
+                if study.blocks > 2:
+                    curve.append(dict(end=end, initial=a['wins'], hard_control=a['hard_wins'], **row))
     evidence = dict(treatment=study.key, before=before, after=after, initial_rollouts=[first, first],
                     same_initial_rollout=True, rows=worker)
     require(saved == dict(start=START, deals=144, lanes=dict(scratch=evidence)),
             'Paired worker report differs from the verified games or architecture')
-    return dict(baseline=left, fork=right, rows=rows,
-                by_family=family_counts(populations[left], populations[right]))
+    result = dict(baseline=left, fork=right, rows=rows, by_family=family_counts(populations[left], populations[right]))
+    if curve:
+        result['curve'] = curve
+    return result
 
 
 def sensitivity(populations, timing, left, right):
@@ -261,6 +293,7 @@ def sensitivity(populations, timing, left, right):
 def trial(attempt, pins, hashes, seed, *, diagnostics=False):
     study = STUDIES[attempt.parent.name]
     timing, populations, arms, pairs = {}, {}, {}, {}
+    intermediate = {n: {} for n in study.panels[1:-1]}
     for job in study.jobs:
         name = f'{seed}-{job}'
         if name not in hashes:
@@ -269,12 +302,14 @@ def trial(attempt, pins, hashes, seed, *, diagnostics=False):
             _, left, right = job.split('-')
             _, _, log = snapshot(attempt, name, hashes[name])
             pairs[job] = comparison(json.loads(log), study, pins[PARENT], seed, left, right,
-                                    timing['base']['rollout_hashes'][0], populations)
+                                    timing['base']['rollout_hashes'][0], populations, intermediate=intermediate)
             if diagnostics:
                 pairs[job]['sensitivity'] = list(sensitivity(populations, timing, left, right))
             continue
         arm = job.removeprefix('scratch-')
-        t, (start, end) = arm_data(attempt, pins, hashes, seed, arm)
+        t, (start, *middle, end) = arm_data(attempt, pins, hashes, seed, arm)
+        for budget, panel in zip(intermediate, middle, strict=True):
+            intermediate[budget][arm] = panel[2]
         if arm == 'base':
             baseline = start
             populations['initial'] = start[2]
@@ -284,8 +319,10 @@ def trial(attempt, pins, hashes, seed, *, diagnostics=False):
                     'Changed initial rollout, training assignments, controls or starting panel')
         timing[arm], populations[arm] = t, end[2]
         arms[arm] = results(start[2], end[2], t['wall_s'])
-    return dict(seed=seed, training_seed=study.seeds[seed], training=timing, arms=arms, pairs=pairs,
-                caps={key: sum(len(d.capped) for d in games) for key, games in populations.items()})
+    caps = {key: sum(len(d.capped) for d in games) for key, games in populations.items()}
+    for budget, values in intermediate.items():
+        caps.update({f'{k}-{budget}': sum(len(d.capped) for d in games) for k, games in values.items()})
+    return dict(seed=seed, training_seed=study.seeds[seed], training=timing, arms=arms, pairs=pairs, caps=caps)
 
 
 def report(attempt, controller, *, partial=False, diagnostics=False):

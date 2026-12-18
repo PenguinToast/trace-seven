@@ -27,7 +27,8 @@ class StructureTest(unittest.TestCase):
                        designs=dict(base, relation_attention='designs'), copies=dict(base, relation_attention='copies'),
                        recent=dict(base, relation_attention='recent'))
         schedules = {}
-        for study in report.STUDIES.values():
+        for queue, study in report.STUDIES.items():
+            blocks = 8 if queue == report.LONG_RECENT else 2
             for seed in study.seeds:
                 for arm in ('base', *study.variants):
                     experiment = report.recipe(study, PINS, seed, arm)
@@ -35,7 +36,7 @@ class StructureTest(unittest.TestCase):
                     fixed['runtime']['executable'] = '/tmp/work/bun'
                     fork = report.protocol(study, PINS, seed, arm, experiment)
                     self.assertEqual(bool(fork), arm != 'base')
-                    self.assertEqual([s['past'] for s in steps], [243712, 245760])
+                    self.assertEqual([s['past'] for s in steps], [243712 + i*2048 for i in range(blocks)])
                     for step in steps:
                         self.assertEqual(report.checkpoint_config(fixed, step), configs[arm])
                     hashes = [h for step in steps for h in report.assignments(fixed, step)]
@@ -53,7 +54,7 @@ class StructureTest(unittest.TestCase):
                             report.protocol(study, dict(PINS, **{report.PARENT: 'a'*64}), seed, arm, experiment)
         seeds = sum(len(t.seeds) for t in report.STUDIES.values())
         self.assertEqual(len(schedules), seeds)
-        self.assertEqual(len({h for v in schedules.values() for h in v}), 4 * seeds)
+        self.assertEqual(len({h for v in schedules.values() for h in v}), 4 * (seeds-2) + 32)
         original, repeat = (report.STUDIES[k] for k in ('cloud-recent-e168b', 'cloud-recent-e222'))
         self.assertEqual(original.jobs, ('scratch-base', 'scratch-recent', 'pair-base-recent'))
         for field in ('jobs', 'parameters', 'source', 'reference', 'variants'):
@@ -149,6 +150,7 @@ class StructureTest(unittest.TestCase):
                                      initial=a*len(rivals), baseline=b*len(rivals), fork=c*len(rivals),
                                      baseline_rate=b/144, fork_rate=c/144,
                                      **report.difference(groups['next'], groups['base'], seat, rivals)))
+            rows = [dict(row, end=n) for n in study.panels[1:] for row in rows]
             data = dict(treatment=study.key, before=None, after=fork, initial_rollouts=[first, first],
                         same_initial_rollout=True, rows=rows)
             saved = dict(start=245760, deals=144, lanes=dict(scratch=data))
@@ -157,8 +159,8 @@ class StructureTest(unittest.TestCase):
             hashes[name] = write_tar(attempt / (name + '.tar.gz'), {f'reports/{name}.log': saved})
             start = ('same rows', 'same controls', groups['initial'])
             timing = dict(rollout_hashes=[first], assignments=['frozen'], wall_s=1800.)
-            base = (timing, (start, (None, None, groups['base'])))
-            other = (timing, (start, (None, None, groups['next'])))
+            base = (timing, (start, *((None, None, groups['base']) for _ in study.panels[1:])))
+            other = (timing, (start, *((None, None, groups['next']) for _ in study.panels[1:])))
             with patch.object(report, 'arm_data', side_effect=[base, other]):
                 trial = report.trial(attempt, PINS, hashes, seed)
             self.assertNotIn('sensitivity', trial['pairs'][f'pair-base-{variant}'])
@@ -168,6 +170,12 @@ class StructureTest(unittest.TestCase):
             self.assertEqual(len(extra), 10)
             self.assertEqual(expanded, trial)
             pair = trial['pairs'][f'pair-base-{variant}']['rows']
+            if queue == report.LONG_RECENT:
+                curve = trial['pairs']['pair-base-recent']['curve']
+                primary = [r for r in curve if r['seat'] == 'corp' and r['group'] == 'medium_guarded']
+                self.assertEqual([r['end'] for r in primary], [249856, 253952, 258048, 262144])
+                self.assertTrue(all(r['games'] == 288 and r['pp'] == 25 for r in primary))
+                self.assertEqual(primary[-1]['paired95_pp'], pair[0]['paired95_pp'])
             self.assertEqual((pair[0]['games'], pair[0]['pp']), (432, 25.))
             self.assertAlmostEqual(pair[0]['paired95_pp'][1], pair[1]['paired95_pp'][1])
             self.assertIsNone(pair[-1]['paired95_pp'])

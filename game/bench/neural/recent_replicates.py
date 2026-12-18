@@ -24,7 +24,7 @@ from scale import assignments, stats
 import structure_replicates as structure
 
 
-QUEUES = ('cloud-recent-e168b', 'cloud-recent-e222')
+QUEUES = ('cloud-recent-e168b', 'cloud-recent-e222', structure.LONG_RECENT)
 ARMS = ('base', 'recent')
 
 
@@ -61,7 +61,7 @@ def receipts(attempt, controller):
                     or (fields[1:3] == ['backed', 'up'] and len(fields) == 7)), 'Invalid Recent receipt')
             step, blocks, sha, timestamp = fields[-4:]
             prior = found.get(name)
-            require(int(step) > 0 and int(blocks) in ((2,) if terminal else (1, 2))
+            require(int(step) > 0 and int(blocks) in ((study.blocks,) if terminal else range(1, study.blocks+1))
                     and re.fullmatch('[a-f0-9]{64}', sha) and math.isfinite(float(timestamp))
                     and (not prior or (not prior['terminal'] and int(step) > prior['step']
                                        and int(blocks) >= prior['blocks'])), 'Invalid Recent snapshot sequence')
@@ -75,9 +75,9 @@ def receipts(attempt, controller):
 
 def first(attempt, pins, seed, arm, receipt):
     name = f'{seed}-scratch-{arm}'
-    root, checkpoints, log = snapshot(attempt, name, receipt['sha256'])
-    experiment = read(root / 'experiment.json')
     study = study_for(attempt)
+    root, checkpoints, log = snapshot(attempt, name, receipt['sha256'], **study.snapshot_limits)
+    experiment = read(root / 'experiment.json')
     fork = structure.protocol(study, pins, seed, arm, experiment)
     fixed, step = experiment['fixed'], experiment['steps'][0]
     expected = [str(root.name / f"scratch-{s['end']}.pt") for s in experiment['steps'][:receipt['blocks']]]

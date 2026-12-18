@@ -52,10 +52,10 @@ class FollowTest(unittest.TestCase):
         mock(d.v, 'Vast')
         mock(d.v, 'connect', ssh)
         mock(d, 'devices', ['gpu-a', 'gpu-b'])
-        mock(d, 'execute', '18000000000')
+        self.execute = mock(d, 'execute', '18000000000')
         self.stage = mock(d, 'stage_inputs', (ssh, object()))
         self.deploy = mock(d.queue, 'deploy', ssh)
-        mock(d, 'sample_start')
+        self.sample = mock(d, 'sample_start')
         mock(d, 'sample_read')
         self.schedule = mock(follow, 'Schedule')
         self.schedule.side_effect = self.fake_schedule
@@ -89,6 +89,120 @@ class FollowTest(unittest.TestCase):
             follow.run(*self.call)
         self.rent.assert_not_called()
         self.release.assert_not_called()
+
+    def grouped(self):
+        # Interleave the frozen job indices. Within each lane the paired
+        # comparison consumes both outputs and has only a log of its own.
+        jobs, lanes = [], [[], []]
+        scripts = '.neural/recent-source/bench/neural/'
+        for arm in ('base', 'recent', 'pair'):
+            for slot, seed in enumerate(('recent-e', 'recent-f')):
+                prefix = '.neural/' + seed
+                base = prefix + '-scratch-base'
+                if arm == 'pair':
+                    name = seed + '-pair-base-recent'
+                    args = [scripts+'fork_curve.py', base, prefix+'-scratch-recent', '--lane', 'scratch', '--json']
+                    outputs = []
+                else:
+                    name = seed + '-scratch-' + arm
+                    outputs = ['.neural/' + name]
+                    args = [scripts+'scale.py', *outputs, '--control-cache', prefix+'-controls']
+                    if arm == 'recent':
+                        args.extend(['--initial-panels', base, '--fork-relation', 'recent'])
+                jobs.append(dict(name=name, args=args, outputs=outputs))
+                lanes[slot].append(name)
+        d.queue.review(jobs)
+        self.plan[:] = d.partition(jobs, lanes)
+        return jobs
+
+    def test_grouped_deploy_once_per_workspace_and_verify_both_on_reattach(self):
+        jobs = self.grouped()
+        self.error = OSError('interrupted during transfer')
+        with self.assertRaisesRegex(OSError, 'interrupted during transfer'):
+            follow.run(*self.call)
+        self.assertEqual(self.prior.call_count, 2*len(jobs))
+        self.assertEqual(self.deploy.call_count, 2)
+        flags = []
+        for slot, call in enumerate(self.deploy.call_args_list):
+            directory = d.directory_for(self.key, str(slot))
+            flags.append(directory + '/active' + str(slot))
+            self.assertEqual(call.args[3], directory)
+            self.assertEqual(call.args[5], jobs)
+            self.assertEqual(call.kwargs['manifest'], f'uploaded-{slot}.sha256')
+            pending = call.args[6]
+            self.assertEqual([(i, spec) for i, spec, _, _ in pending], self.plan[slot])
+            self.assertEqual([i for i, *_ in pending], [slot, slot+2, slot+4])
+            for i, spec, archive, prior in pending:
+                self.assertEqual(archive.scope, dict(run=self.root.name, job=spec['name'],
+                                                     plan_sha256=self.key, version=1))
+                self.assertIsNone(prior)
+        self.assertEqual(self.sample.call_args.args[-1], flags)
+        self.assertTrue(self.hold.exists())
+        self.error = None
+        self.execute.reset_mock()
+        follow.run(*self.call)
+        self.assertEqual(self.deploy.call_count, 2)
+        self.stage.assert_called_once()
+        checks = [c.args[1] for c in self.execute.call_args_list if 'sha256sum' in c.args[1]]
+        self.assertEqual(len(checks), 2)
+        for slot, command in enumerate(checks):
+            self.assertIn(d.directory_for(self.key, str(slot)), command)
+        self.assertFalse(self.hold.exists())
+        self.assertTrue(self.idle.exists())
+
+    def test_grouped_launch_rechecks_job_ownership_before_staging(self):
+        self.grouped()
+        def drift(plans, *args, **kwargs):
+            first, second = plans[0]
+            first[-1], second[-1] = second[-1], first[-1]
+            return self.fake_schedule(plans, *args, **kwargs)
+        self.schedule.side_effect = drift
+        with self.assertRaisesRegex(RuntimeError, 'Changed job order or lane'):
+            follow.run(*self.call)
+        self.stage.assert_not_called()
+        self.deploy.assert_not_called()
+        self.assertTrue(self.hold.exists())
+        self.assertFalse(self.idle.exists())
+
+    def test_later_comparison_archive_rejects_claim_and_staging(self):
+        jobs = self.grouped()
+        self.prior.side_effect = [[]] * (len(jobs)-1) + [[{'complete': True}]]
+        with self.assertRaisesRegex(RuntimeError, 'prior recovery'):
+            follow.run(*self.call)
+        self.assertTrue(self.idle.exists())
+        self.assertFalse((self.folder / 'claimed.json').exists())
+        self.prior.side_effect = [[]] * (2*len(jobs)-1) + [[{'complete': False}]]
+        with self.assertRaisesRegex(RuntimeError, 'earlier generation'):
+            follow.run(*self.call)
+        self.stage.assert_not_called()
+        self.deploy.assert_not_called()
+        self.assertTrue(self.hold.exists())
+        self.assertFalse(self.idle.exists())
+
+    def test_interrupted_staging_refuses_any_later_lane_activity(self):
+        jobs = self.grouped()
+        self.deploy.side_effect = [MagicMock(), EOFError('staging')]
+        with self.assertRaisesRegex(EOFError, 'staging'):
+            follow.run(*self.call)
+        self.deploy.reset_mock(side_effect=True)
+        self.stage.reset_mock()
+        def inspect(ssh, command):
+            if '.once-' in command:
+                slot = int('active1' in command)
+                for _, spec in self.plan[slot]:
+                    name = spec['name']
+                    for marker in ('.once-'+name, 'reports/'+name+'.log', 'reports/'+name+'.exit'):
+                        self.assertIn('test ! -e ' + marker, command)
+                if 'reports/' + jobs[-1]['name'] + '.exit' in command:
+                    raise RuntimeError('prior comparison exit')
+            return '18000000000'
+        self.execute.side_effect = inspect
+        with self.assertRaisesRegex(RuntimeError, 'prior comparison exit'):
+            follow.run(*self.call)
+        self.stage.assert_not_called()
+        self.deploy.assert_not_called()
+        self.assertTrue(self.hold.exists())
+        self.assertFalse(self.idle.exists())
 
     def test_recover_second_lane_staging_failure_without_reclaiming_the_worker(self):
         self.deploy.side_effect = [MagicMock(), EOFError('staging')]

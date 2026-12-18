@@ -174,26 +174,37 @@ def check_launch(launch, fixed, step, arm, log, *, source='context-source', extr
             'Wrong training command')
 
 
-def training(root, checkpoints, log, experiment, arm, *, baseline='control', **launch_options):
+def training(root, checkpoints, log, experiment, arm, *, baseline='control', points=(START, END), **launch_options):
     fixed, steps = experiment['fixed'], experiment['steps']
     commands = [json.loads(s) for s in log.splitlines() if s.startswith('{')]
     launches = [r for r in commands if 'command' in r]
-    expected = ['panel.py'] * int(arm == baseline) + ['train.py'] * len(steps) + ['panel.py']
+    expected = ['panel.py'] * int(arm == baseline)
+    indices = []
+    for step in steps:
+        indices.append(len(expected))
+        expected.append('train.py')
+        if step['end'] in points[1:]:
+            expected.append('panel.py')
     require([PurePosixPath(r['command'][3]).name for r in launches] == expected,
             'Missing or restarted training segment')
     blocks, scheduled = [], []
-    for i, step in enumerate(steps, start=int(arm == baseline)):
+    past_weights = {START: fixed['anchor']['models']['scratch'], START-BLOCK: fixed['anchor']['past']['scratch']}
+    for i, step in zip(indices, steps, strict=True):
         record = read(root / f"scratch-{step['end']}.json")
-        check_launch(launches[i], fixed, step, arm, record['log'], **launch_options)
+        options = launch_options
+        if step['past'] > START:
+            options = dict(launch_options, past_root=PurePosixPath(launches[i]['log']).parent)
+        check_launch(launches[i], fixed, step, arm, record['log'], **options)
         lines = (root / record['log']).read_text('utf8').splitlines()
         metrics = stats(lines, gae=.8)
         expected = assignments(fixed, step)
-        past = fixed['anchor']['models' if step['past'] == START else 'past']['scratch']
+        past = past_weights[step['past']]
         require(record == dict(metrics, **step, past_sha256=past, log=record['log'],
                                sha256=checkpoints[str(root.name / f"scratch-{step['end']}.pt")])
                 and record['assignments'] == expected and record['incomplete'] == 0
                 and record['scheduled'] == BLOCK and math.isfinite(record['max_kl']),
                 'Changed schedule, metrics, frozen opponent or checkpoint bytes')
+        past_weights[step['end']] = record['sha256']
         records = [json.loads(line) for line in lines if line.startswith('{')]
         block = _block(records, record, launches[i]['time'], launches[i+1]['time'], fixed['games'])
         if blocks:
@@ -203,9 +214,17 @@ def training(root, checkpoints, log, experiment, arm, *, baseline='control', **l
         scheduled.extend(expected)
     trainer = sum(b['seconds'] for b in blocks)
     wall = blocks[-1]['end'] - blocks[0]['start']
+    if len(points) > 2:
+        require(all(a['time'] < b['time'] for a, b in zip(launches, launches[1:]))
+                and len(checkpoints) == len(steps) and len(set(past_weights.values())) == len(steps)+2
+                and not set(past_weights.values()).intersection((fixed['rival'], fixed['imitation'])),
+                'Invalid trajectory clock or checkpoint chain')
+        # An interleaved panel can take longer than a training block.
+        wall = sum(b['end'] - b['start'] for b in blocks)
     require(math.isfinite(wall) and wall > 0, 'Invalid training envelope')
-    return dict(games=END-START, wall_s=wall, trainer_s=trainer, games_per_hour=(END-START)*3600/wall,
-                trainer_games_per_hour=(END-START)*3600/trainer, choices=sum(b['choices'] for b in blocks),
+    games = points[-1] - START
+    return dict(games=games, wall_s=wall, trainer_s=trainer, games_per_hour=games*3600/wall,
+                trainer_games_per_hour=games*3600/trainer, choices=sum(b['choices'] for b in blocks),
                 assignments=scheduled, rollout_hashes=rollouts(root, experiment, 'scratch', verify_context=True),
                 blocks=blocks, checkpoints=checkpoints)
 
@@ -219,10 +238,11 @@ def arm_data(attempt, pins, hashes, seed, arm):
     return common, timing, verified_panels(root, experiment['fixed'], checkpoints, REFERENCE)
 
 
-def verified_panels(root, fixed, checkpoints, reference):
+def verified_panels(root, fixed, checkpoints, reference, *, points=(START, END)):
     initial = fixed['anchor']['models']['scratch']
     panels = []
-    for n, sha in [(START, initial), (END, checkpoints[str(root.name / f'scratch-{END}.pt')])]:
+    for n in points:
+        sha = initial if n == START else checkpoints[str(root.name / f'scratch-{n}.pt')]
         folder, rows, field, games = panel(root, fixed, 'scratch', n, sha)
         settings = field[0]
         require(settings['reference'] == reference and settings['runtime'] == 'bun'
@@ -230,7 +250,7 @@ def verified_panels(root, fixed, checkpoints, reference):
                 and read(folder / 'report.json') == evaluate(rows, games=144, details=True),
                 'Development protocol or score report changed')
         panels.append((rows, field, games))
-    require(panels[0][1] == panels[1][1], 'Changed field or controls after training')
+    require(all(p[1] == panels[0][1] for p in panels[1:]), 'Changed field or controls after training')
     return panels
 
 

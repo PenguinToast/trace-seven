@@ -1042,8 +1042,16 @@ python -B bench/neural/stream_follow.py ATTEMPT --receipt LEASE --instance ID --
 ```
 
 Without `--run` this verifies the local pins and supervision. Append
-`--run` to wait for a clean handoff. The plan must have one independent
-job per GPU. First use checks there are no prior job receipts. The
+`--run` to wait for a clean handoff. Each GPU needs one nonempty lane.
+Keep a producer, its consumers and any shared controls in the same
+lane. For example, E253 runs a control, its matched treatment and
+then the comparison on each device. The original jobs.json indices
+remain fixed even if the two lanes interleave. Stage and verify the
+whole lane in one GPU workspace. Jobs run in order on their device
+and each freezes its own outputs before the next one starts. Backup
+receipts may arrive in another order. Wait for any missing earlier
+receipt before interpreting a report that requires a contiguous
+prefix. First use checks there are no prior job receipts. The
 controller has no rental, renewal or release path. The original
 watchdog and rolling traffic ledger remain in force. A new lease or
 a changed plan requires separate review.

@@ -26,10 +26,19 @@ def check(condition, message):
         raise RuntimeError(message)
 
 
-def pinned(root, key):
+def _layout(root, key):
     groups, signature, payload = d.plan(root)
-    check(key == signature and all(len(group) == 1 for group in groups), 'Expected one pinned job per device')
-    return [group[0][1] for group in groups], payload
+    check(key == signature and len(groups) == 2 and all(groups), 'Expected two pinned, nonempty lanes')
+    # d.plan validates dependencies and cache ownership. Recover the original
+    # jobs.json order used by queue_pack even when the lanes are interleaved.
+    ordered = sorted((entry for lane in groups for entry in lane), key=lambda item: item[0])
+    check([i for i, _ in ordered] == list(range(len(ordered))), 'Invalid pinned job indices')
+    return groups, [spec for _, spec in ordered], payload
+
+
+def pinned(root, key):
+    _, jobs, payload = _layout(root, key)
+    return jobs, payload
 
 
 def selection(folder, receipt, key, instance):
@@ -174,7 +183,11 @@ def run(folder, receipt, key, instance, tools, *, after=None):
             print('attempt', folder, file=out)
 
     def prepare(plan):
-        jobs, payload = pinned(root, key)
+        groups, jobs, payload = _layout(root, key)
+        check([[(j.index, j.spec) for j in lane] for lane in plan] == groups, 'Changed job order or lane')
+        for slot, lane in enumerate(plan):
+            check(all(j.slot == slot and j.directory == d.directory_for(key, str(slot))
+                      for j in lane), 'Unexpected lane workspace')
         deployed = folder / 'deployed.json'
         target = dict(key=key, devices=devices, attempt=folder.name)
         with ExitStack() as stack:
@@ -186,8 +199,8 @@ def run(folder, receipt, key, instance, tools, *, after=None):
             if deployed.exists():
                 check(json.loads(deployed.read_bytes()) == target, 'Deployment identity changed')
                 checks = shlex.quote(''.join(f'{d.digest(p)}  {p.name}\n' for p in payload))
-                for (job,) in plan:
-                    d.execute(ssh, f'cd {job.directory} && printf %s {checks} | sha256sum -c --quiet -')
+                for lane in plan:
+                    d.execute(ssh, f'cd {lane[0].directory} && printf %s {checks} | sha256sum -c --quiet -')
                 return True
             check(int(d.execute(ssh, 'df -B1 --output=avail /tmp | tail -1')) >= 12 * 10**9,
                   'Insufficient space for outputs and pending snapshots')
@@ -195,16 +208,16 @@ def run(folder, receipt, key, instance, tools, *, after=None):
             retry = staging.is_file()
             if retry:
                 check(json.loads(staging.read_bytes()) == target, 'Changed staging identity')
-            for (job,) in plan:
-                check(not job.archive._records(), 'Unexpected earlier generation')
-                directory = job.directory
+            for lane in plan:
+                check(not any(j.archive._records() for j in lane), 'Unexpected earlier generation')
+                directory = lane[0].directory
                 if retry:
                     # Both lanes wait on this entire preparation. Preserve
                     # any failed staging directory and refuse signs of use.
+                    unused = ' && '.join(f'test ! -e .once-{j.name} && test ! -e reports/{j.name}.log && '
+                                         f'test ! -e reports/{j.name}.exit' for j in lane)
                     d.execute(ssh, f'test ! -L {directory} && (test ! -e {directory} || '
-                              f'(cd {directory} && test ! -e active{job.slot} && '
-                              f'test ! -e .once-{job.name} && test ! -e reports/{job.name}.log && '
-                              f'test ! -e reports/{job.name}.exit))')
+                              f'(cd {directory} && test ! -e active{lane[0].slot} && {unused}))')
                 else:
                     d.execute(ssh, f'test ! -e {directory} && test ! -L {directory}')
             if not retry:
@@ -212,14 +225,16 @@ def run(folder, receipt, key, instance, tools, *, after=None):
             bases = staging_bases(folder, receipt, instance, after)
             ssh, seed = d.stage_inputs(connect, ssh, root, key, True, budget, bases=bases)
             flags = []
-            for (job,) in plan:
+            # Deploy once per device. Later jobs need the same workspace
+            # for the base panels, control cache and paired comparison.
+            for slot, lane in enumerate(plan):
                 guard()
-                directory = job.directory
-                flags.append(directory + '/active' + str(job.slot))
-                pending = [(job.index, job.spec, job.archive, None)]
-                ssh = d.queue.deploy(connect, ssh, d.environment(directory, devices[job.slot]), directory,
+                directory = lane[0].directory
+                flags.append(directory + '/active' + str(slot))
+                pending = [(j.index, j.spec, j.archive, None) for j in lane]
+                ssh = d.queue.deploy(connect, ssh, d.environment(directory, devices[slot]), directory,
                                      folder, jobs, pending, payload, {}, retry, {}, budget=budget,
-                                     manifest=f'uploaded-{job.slot}.sha256', seed=seed)
+                                     manifest=f'uploaded-{slot}.sha256', seed=seed)
             if retry and d.execute(ssh, f'if test -d {monitor}; then echo existing; fi') == 'existing':
                 d.execute(ssh, f'test ! -L {monitor} && cd {monitor} && test -f ready && '
                           'test ! -e stop && test ! -e reports/sample.exit')
