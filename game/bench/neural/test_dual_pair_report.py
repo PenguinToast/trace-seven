@@ -130,6 +130,14 @@ class DualPairTest(unittest.TestCase):
         self.assertEqual(second['dense_over_padding']['warm'], 39 / 33)
         self.assertIn('Launch overlap is unknown', reader.render(report))
 
+    def test_menu_comparison_requires_a_single_unambiguous_learner_treatment(self):
+        import menu_pointer
+        args = ['--menu-order', 'no-prefill-first']
+        self.assertIs(reader.learner_bench(args), menu_pointer)
+        for flag in ('--segment-order', '--combined-order', '--prefill-order', '--menu-order'):
+            with self.subTest(flag=flag), self.assertRaisesRegex(ValueError, 'Mixed learner'):
+                reader.learner_bench(args + [flag, 'menu-first'])
+
     def test_consistent_drift_in_all_arms_still_fails_the_frozen_workload(self):
         from index_replicates import fingerprint
         self.pack()

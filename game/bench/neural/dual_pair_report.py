@@ -178,6 +178,7 @@ COMBINED_ORDERS = {'no-prefill-first': ('no-prefill', 'combined'), 'combined-fir
 LEARNER_REFERENCE = '1234a88e4b7dc9fdff657231d899ec6d801b6d551c8a2a616dd6058f6b754d7d'
 LEARNER_LABELS = {'padding_over_segment': 'Padding/segment',
                   'padding_over_no_prefill': 'Padding/no-prefill',
+                  'no_prefill_over_menu': 'No-prefill/menu',
                   'no_prefill_over_combined': 'No-prefill/combined'}
 
 
@@ -188,8 +189,11 @@ def check_learner_reference(output):
 
 
 def learner_bench(args):
-    require(sum(args.count(flag) for flag in ('--combined-order', '--prefill-order', '--segment-order')) <= 1,
+    require(sum(args.count(flag) for flag in ('--menu-order', '--combined-order', '--prefill-order', '--segment-order')) <= 1,
             'Mixed learner treatments')
+    if '--menu-order' in args:
+        import menu_pointer
+        return menu_pointer
     if '--combined-order' in args:
         import combined_bench
         return combined_bench
@@ -321,8 +325,13 @@ def report(attempt, controller, *, load=False):
     credit = any('--credit-order' in j['args'] for j in plan['jobs'])
     prefill = any('--prefill-order' in j['args'] for j in plan['jobs'])
     combined = any('--combined-order' in j['args'] for j in plan['jobs'])
-    learner = segment or prefill or combined
-    if combined:
+    menu = any('--menu-order' in j['args'] for j in plan['jobs'])
+    learner = segment or prefill or combined or menu
+    if menu:
+        from menu_plan import MENU_LAUNCH, MENU_ORDERS, MENU_PLAN
+        prefix, flag, orders = 'menu', '--menu-order', MENU_ORDERS
+        expected, launch = ('cloud-menu-e300', MENU_PLAN), MENU_LAUNCH
+    elif combined:
         prefix, flag, orders = 'combined', '--combined-order', COMBINED_ORDERS
         expected, launch = ('cloud-combined-e289', COMBINED_PLAN), COMBINED_LAUNCH
     elif prefill:
@@ -394,7 +403,7 @@ def report(attempt, controller, *, load=False):
                 clocks.append(capture(files, stamps, slot, i, result))
             arms.append(result)
         if learner:
-            control_mode = 'no-prefill' if combined else 'padding'
+            control_mode = 'no-prefill' if combined or menu else 'padding'
             first = arms[0]['mode'] == control_mode
         else:
             first = pair in ('dense-first', 'serial-first', 'stock-first')
@@ -404,9 +413,10 @@ def report(attempt, controller, *, load=False):
             bench.compare(control, treatment)
             if slot:
                 bench.compare(devices[0]['arms'][0], arms[0])
-                if segment or combined:
+                if segment or combined or menu:
                     previous, = [a for a in devices[0]['arms'] if a['mode'] == treatment['mode']]
-                    require(previous['catalogue_reads'] == treatment['catalogue_reads'], 'Changed catalogue plan')
+                    key = 'menu_reads' if menu else 'catalogue_reads'
+                    require(previous[key] == treatment[key], 'Changed ' + key + ' plan')
         elif actor:
             from actor_meter import compare
             compare(control['actor'], treatment['actor'])
@@ -416,7 +426,7 @@ def report(attempt, controller, *, load=False):
         ratios['ppo'] = control['iterations']['ppo_s'] / treatment['iterations']['ppo_s']
         expected = dict(wall_s=ratios['process'], iterations_s=ratios['iterations'], ppo_s=ratios['ppo'])
         if learner:
-            metric = ('no_prefill_over_combined' if combined else
+            metric = ('no_prefill_over_menu' if menu else 'no_prefill_over_combined' if combined else
                       'padding_over_no_prefill' if prefill else 'padding_over_segment')
             for window in ('warm', 'iterations'):
                 a, b = control[window], treatment[window]

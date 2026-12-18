@@ -1,0 +1,93 @@
+"""Exercise the disposable E300 paired harness without a worker or GPU."""
+from contextlib import redirect_stdout
+import io
+import json
+from pathlib import Path
+import sys
+import tempfile
+from types import ModuleType, SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from actor_meter import Meter, TIMERS
+import menu_plan
+import prefill_plan
+
+
+class MenuPlanTest(unittest.TestCase):
+    def setUp(self):
+        old = prefill_plan.scripts()[menu_plan.PREFIX + 'submission_bench.py']
+        self.harness = ModuleType('paired_menu')
+        self.harness.__file__ = str(Path(__file__).with_name('submission_bench.py'))
+        exec(compile(menu_plan.harness(old), self.harness.__file__, 'exec'), vars(self.harness))
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.workload = Path(tmp.name) / 'workload.json'
+        self.rounds = [dict(games=1, parallel=1, pairs=[[{}, {}]], seed=str(i)) for i in range(2)]
+        self.workload.write_text(json.dumps(dict(rounds=self.rounds)))
+
+    def trial(self, order, corrupt=None):
+        output = self.workload.parent / (corrupt or order)
+        args = self.harness.arguments([str(self.workload), str(output), '--lane', 'scratch',
+                                       '--exe', __file__, '--checkpoint', __file__, '--parallel', '1',
+                                       '--seed', '53', '--catalogue-padding', '--menu-order', order])
+
+        def launch(cmd, *, stdout, **kwargs):
+            self.assertEqual(Path(cmd[3]).name, 'menu_pointer.py')
+            self.assertIn('--overlap-credit', cmd)
+            self.assertIn('--catalogue-padding', cmd)
+            mode, folder = cmd[4], Path(cmd[6])
+            folder.mkdir()
+
+            def save(name, obj):
+                (folder / name).write_text(json.dumps(obj))
+
+            save('args.json', dict(output=str(folder), catalogue_padding=True, overlap_credit=True))
+            for i, spec in enumerate(self.rounds):
+                change = corrupt if i == 0 and mode == 'menu' else None
+                key = f'{i:04}'
+                save(key + '.json', dict(spec, forced_passes=True, captions=True, run_history=True))
+                save(key + '.choices.json', [[int(change == 'choices')]])
+                save(key + '.pt', dict(moments=int(change == 'checkpoint')))
+                save(key + '.audit.json', dict(streamed=True, checked=[dict(deal=0, winner='corp', steps=1)],
+                                               replayed=[], disputed=[], native_s=1., recovery_s=0., audit_s=0.))
+                arena = dict.fromkeys(TIMERS, 0.)
+                arena.update(batches=1, neural_steps=1, readback_bytes=4, upload_bytes=16)
+                meter = Meter()
+                meter.observe((1, 3, 2), arena, 16, 0)
+                rows = [dict(arena=arena), dict(actor=meter.result('stock')),
+                        dict(iteration=i, teacher_free=True, games=1, decisions=1, corp_wins=1,
+                             behavior_sha256='b'*64, rollout_sha256='a'*64)]
+                for _ in range(2):
+                    if mode == 'menu':
+                        rows.append(dict(menu_reads=dict(forward=1, backward=1, board=3, actions=2)))
+                    rows.append(dict(ppo_prefill=False))
+                    rows.append(dict(ppo=dict(choices=1, loss=int(change == 'metrics'), padding={
+                        'board': dict(allocated=3), 'actions': dict(allocated=2), 'steps': dict(allocated=1)})))
+                cost = 1. if mode == 'menu' else 2.
+                rows.append(dict(epochs_s=[cost, cost], total_s=2*cost+2, peak_MiB=1, save_s=0.,
+                                 staging_s=1., rollout_s=1., credit_s=0., early_credit_s=0., reused_credit=True))
+                for row in rows:
+                    stdout.write((json.dumps(row)+'\n').encode())
+
+        clock = SimpleNamespace(perf_counter=iter([0., 15., 15., 30.]).__next__)
+        with (patch.object(self.harness, 'time', clock), redirect_stdout(io.StringIO()),
+              patch.object(self.harness.subprocess, 'run', side_effect=launch)):
+            self.harness.benchmark(args)
+        return json.loads((output / 'comparison.json').read_bytes())
+
+    def test_direction_is_independent_of_order(self):
+        for order, modes in menu_plan.MENU_ORDERS.items():
+            report = self.trial(order)
+            self.assertEqual(tuple(r['mode'] for r in report['runs']), modes)
+            self.assertEqual(report['no_prefill_over_menu']['ppo_s'], 2.)
+            self.assertEqual(report['no_prefill_over_menu']['staging_ppo_s'], 5 / 3)
+            self.assertEqual(report['checkpoints'][0], report['checkpoints'][1])
+
+    def test_drift_in_any_earlier_update_prevents_paired_result(self):
+        for key, reason in [('checkpoint', 'Different checkpoint'), ('choices', 'Different schedules'),
+                            ('metrics', 'Changed PPO metrics')]:
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, reason):
+                self.trial('menu-first', key)
+            self.assertFalse((self.workload.parent / key / 'comparison.json').exists())

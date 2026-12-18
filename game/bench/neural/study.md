@@ -10510,3 +10510,55 @@ Keep existing comparisons on their frozen binaries. Evidence stays
 under `.neural/reaction-e298` and `.neural/linux-e299`. Linux
 release SHA-256 is
 `3570ded587d4991d4e5e474040a57bb02af7ae2456a1b3a575eb666d9706f6e9`.
+
+### E300 · Can sparse menu gradients save a measurable fraction of PPO?
+
+Reconstruct the four E288 rounds with the E294 simulator and seed 53.
+The two passes over 1,728 accepted games contain 694,124 policy rows
+and 1,408 minibatches. Only 7,316,326 of 60,105,568 allocated source
+and destination addresses point to cards. Both channels together
+reach 4,743,916 of 160,070,368 allocated board slots (2.96%).
+Separate padded FP32 gather gradients at width 192 have a cumulative
+nominal size of 248 GB. This describes tensor shapes, not measured
+traffic or live VRAM.
+
+In `menu_pointer.py` leave inference alone. For ordinary training
+read from the physical board and zero absent results. Backward starts
+with one zero board gradient. Only the first occurrence of an address
+across source and target writes that slot. Sum duplicate moves in
+original order separately per channel, then add the two sums once.
+Merging them earlier changed 838 gradient elements in a diagnostic.
+Reject incompatible layouts and check the counts of reads and writes
+against both epochs of every round.
+
+The retained 4090 image has Torch 2.9.1+cu128 and Triton 3.5.1 but
+no host C compiler. The interpreter and ahead-of-time compilation
+passed before the ordinary Triton launcher failed to build. Use
+Torch's version-specific CUDA module loader with the compiled binary,
+checking the launch signature, warp count and zero scratch requirements
+before accepting it. No host installs. This path is experimental and
+fails closed on unverified versions.
+
+On the 4090 seven synthetic shapes including duplicates, one-sided
+moves, empty rows and non-contiguous inputs matched ordinary FP32
+values and gradients exactly. Eight recorded menus at 1,024 rows and
+width 192 with random board values and upstream gradients matched all
+62,914,560 output and 183,435,264 gradient elements on CPU and GPU.
+In a short shared-host CUDA event probe alternating order, three
+warm repetitions per shape, the sum of the eight mean forward plus
+backward times fell from 50.874 to 10.773 ms. The host was serving
+other work and timings varied substantially. This is evidence for a
+paired run only. Local scripts and shapes stay in `.neural/eff-e298`.
+
+Build with `python -B bench/neural/menu_plan.py`, then recheck with
+`--check`. Both CPU orders reproduced E288's two small checkpoint
+files. Schedule behind E298 on the retained lease, using launch
+`8547d89374d6aa03e02233de705723b11b23779dffa7017c2a1224be4256341b`.
+Both arms disable allocation prefill. Reverse their order across
+the two GPUs. Each arm runs the original four rounds on the E288
+simulator with independent verification and two PPO passes. Require
+`dual_pair_report.py ATTEMPT --controller ATTEMPT/campaign.log --load`
+to match E269/E288 action sequences and checkpoint tensor bytes,
+graph use, credit, actor dispatch and measured shapes. Count cold
+startup and compilation as well as warm performance. Do not promote
+this change on kernel timing alone.
