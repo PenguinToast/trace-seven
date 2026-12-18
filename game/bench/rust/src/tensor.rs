@@ -168,7 +168,14 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         }
         Phase::IceRez | Phase::Finished if g.servers.rez_resume == Some(Phase::Agenda) => "breach",
         Phase::IceRez if crate::reactions::current(g, "passIce") => "movement",
-        Phase::IceRez if let Some(ob) = crate::reactions::ob_rez(g) => ob.run_phase(),
+        // A rez listener may hand the decision to the Runner after the
+        // encountered ice has gone. The same Ob window still owns timing
+        // until both sides finish, even with no live encounter to inspect.
+        Phase::IceRez | Phase::RigChoice | Phase::Program
+            if let Some(ob) = crate::reactions::ob_rez(g) =>
+        {
+            ob.run_phase()
+        }
         Phase::IceRez if let Some(parent) = crate::reactions::interrupt_parent(g, "rez") => {
             match parent {
                 Phase::Agenda | Phase::Access => "breach",

@@ -114,6 +114,9 @@ fn auto_run(g: &mut Game, server: &'static str) -> Result<(), &'static str> {
 pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
     match name {
         "ashen_epilogue" => {
+            if let Some((_, slot)) = &mut g.delayed.groove {
+                *slot = None;
+            }
             let piles = &mut g.deal.runner;
             let mut moved = std::mem::take(&mut piles.hand);
             moved.append(&mut g.discard[1]);
@@ -127,7 +130,9 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
             finish(g);
         }
         "in_the_groove" => {
-            g.delayed.groove = g.resolving;
+            // finish puts this particular event into the heap. A later copy
+            // on top of it must not inherit its delayed install prompts.
+            g.delayed.groove = g.resolving.map(|id| (id, Some(g.discard[1].len())));
             finish(g)
         }
         "running_hot" | "finality" => {
@@ -760,7 +765,8 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
         "scrounge" if g.effect.mode == Some("bottom") => {
             if a.mode != Some("decline") {
                 let slot = a.heap.ok_or("Expected a heap program")?;
-                g.deal.runner.deck.push(g.discard[1].remove(slot));
+                let id = rig::remove_heap(g, slot);
+                g.deal.runner.deck.push(id);
             }
         }
         "scrounge" => return install(g, name, a),
@@ -830,7 +836,8 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
         }
         "katorga_breakout" => {
             let i = a.heap.ok_or("Missing heap recovery target")?;
-            g.deal.runner.hand.push(g.discard[1].remove(i));
+            let id = rig::remove_heap(g, i);
+            g.deal.runner.hand.push(id);
             return resume(g);
         }
         "bahia_bands" => return bahia(g, a),

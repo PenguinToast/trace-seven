@@ -990,6 +990,20 @@ mod tests {
         pick(&mut g, |a| a.kind == "ability");
         assert_eq!(g.core, 1);
         assert_eq!(g.discard[1], vec![fire, spare]);
+        // The toll happens after the trash and damage, before the run.
+        // Another copy in the heap must not become the paid ability source.
+        let mut toll = g.clone();
+        toll.identities[0] = id("earth_station_sea_headquarters").unwrap();
+        toll.identity.flipped = true;
+        toll.discard[1].push(fire);
+        pick(&mut toll, |a| a.mode == Some("remote1"));
+        assert_eq!(toll.phase, Phase::Effect);
+        assert_eq!(
+            crate::effects::focus_source(&toll),
+            Some(crate::tensor::focus::Source::Heap(0))
+        );
+        remove_heap(&mut toll, 0);
+        assert_eq!(crate::effects::focus_source(&toll), None);
         pick(&mut g, |a| a.mode == Some("remote1"));
         assert_eq!(g.clicks[1], 2);
         assert!(crate::rig::fire::blank(&g, "remote1"));

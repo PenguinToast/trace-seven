@@ -2086,6 +2086,12 @@ fn choice_slot(g: &Game) -> Option<usize> {
     }
 }
 
+// A charge prompt belongs to the listener, not the pieces the Runner can
+// select. Use its installation instance, even after another piece moved.
+fn charge_slot(g: &Game, id: CardId) -> Option<usize> {
+    crate::reactions::running_rig(g).filter(|&i| g.rig.pieces[i].id == id)
+}
+
 /// Only return the actual owner of the active prompt. In particular an
 /// interrupted ability can still hold its old slot below a funding question.
 pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
@@ -2117,6 +2123,9 @@ pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
         return match q {
             challenge::Choice::Shred(..) => Some(Source::Playing),
             challenge::Choice::Sacrifice(..) => Some(Source::RunnerRemoved),
+            challenge::Choice::Groove(_) => {
+                crate::reactions::running_delayed_heap(g).map(Source::Heap)
+            }
             _ => q.slot().map(Source::Rig),
         };
     }
@@ -2145,9 +2154,9 @@ pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
     {
         return offer.focus_source(g);
     }
-    if let Some((_, _, charge)) = r.charge {
+    if let Some((id, _, charge)) = r.charge {
         return match charge {
-            Charge::Optional => None,
+            Charge::Optional => charge_slot(g, id).map(Source::Rig),
             Charge::Trashed(heap) => heap.map(Source::Heap),
         };
     }
@@ -2269,7 +2278,12 @@ pub fn focus(g: &Game) -> Value {
     {
         return offer.focus(g);
     }
-    if let Some((id, _, _)) = g.rig.charge {
+    if let Some((id, _, charge)) = g.rig.charge {
+        if matches!(charge, Charge::Optional)
+            && let Some(i) = charge_slot(g, id)
+        {
+            return credits::installed_focus(g, i);
+        }
         return json!({"id":card(id).id});
     }
     if let Some(id) = economy::pending(g) {
@@ -2708,6 +2722,9 @@ pub(crate) fn remove_heap(g: &mut Game, i: usize) -> CardId {
         rebase(slot);
     }
     if let Some((_, slot)) = &mut g.rig.fire_start {
+        rebase(slot);
+    }
+    if let Some((_, slot)) = &mut g.delayed.groove {
         rebase(slot);
     }
     let mut run = g.run.as_mut();
@@ -4187,6 +4204,28 @@ mod tests {
     }
 
     #[test]
+    fn replacing_multiple_ice_trashes_each_hosts_programs_in_selection_order() {
+        let mut g = game(&[]);
+        let botulus = id("botulus").unwrap();
+        let chisel = id("chisel").unwrap();
+        let other = id("monkeywrench").unwrap();
+        for (program, index) in [(botulus, 0), (other, 1), (chisel, 2), (botulus, 2)] {
+            place(&mut g, program, 0, Some(("hq", true, index))).unwrap();
+        }
+        let mut reverse = g.clone();
+        hosts::edit_ice(&mut g, "hq", &[2, 0], Some(1));
+        hosts::edit_ice(&mut reverse, "hq", &[0, 2], Some(1));
+        assert_eq!(g.discard[RUNNER], [chisel, botulus, botulus]);
+        assert_eq!(reverse.discard[RUNNER], [botulus, chisel, botulus]);
+        for result in [g, reverse] {
+            assert_eq!(result.rig.pieces.len(), 1);
+            assert_eq!(result.rig.pieces[0].host, Some(("hq", true, 0)));
+            assert_eq!(result.rig.trashed_program, Some(result.serial));
+            assert_eq!(result.rig.trashed_own, None);
+        }
+    }
+
+    #[test]
     fn charging_only_pays_out_the_active_testing_copy_that_received_the_counter() {
         let mut g = game(&["environmental_testing", "environmental_testing"]);
         play(&mut g, "play");
@@ -5066,6 +5105,28 @@ mod tests {
         g.apply(action(&g, "jack-out")).unwrap();
         assert_eq!(g.credits[1], 24);
         assert_eq!(g.discard[1], [id("bravado").unwrap()]);
+    }
+
+    #[test]
+    fn charge_focus_follows_its_listener_after_an_earlier_program_leaves() {
+        let mut g = game(&["nanuq", "daeg_first_net_cat", "juli_moreira_lee"]);
+        for _ in 0..3 {
+            play(&mut g, "play");
+        }
+        g.rig.pieces[1].advancement = 2;
+        g.scored[0].push(id("offworld_office").unwrap());
+        companions::after_score(&mut g).unwrap();
+        let mut menu = vec![];
+        g.actions(&mut menu);
+        let first = *menu.iter().find(|a| a.rig == Some(0)).unwrap();
+        g.apply(first).unwrap();
+        assert_eq!(g.phase, Phase::RigChoice);
+        assert_eq!(focus_source(&g), Some(crate::tensor::focus::Source::Rig(0)));
+        assert_eq!(
+            focus(&g),
+            json!({"id":"daeg_first_net_cat", "counters":{"advancement":2}})
+        );
+        assert_eq!(action(&g, "select").rig, Some(1));
     }
 
     #[test]

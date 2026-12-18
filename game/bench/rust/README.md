@@ -2099,3 +2099,28 @@ stopped and two disagreed with the oracle. The expanded suite matched
 IDs matched and fired, including 66 alternate orders. This measures
 scenario coverage. Hosted removals and active printed trash payouts
 outside access still take the guarded recovery path.
+
+### Replay repaired compact 9 deals
+
+From a verified E209 Bounded archive, replay the accepted action list
+with a `listener-audit` build. For example, set `ROUND` to the prefix
+of the B control round `0005` to check the charge prompt and its counters.
+
+```sh
+bun --no-env-file --no-install --preload ./bench/rust/listener_preload.ts bench/rust/policy_probe.ts --listeners --workload "$ROUND.json" --choices "$ROUND.choices.json" --deal 51 | EXE verify -
+```
+
+Charge prompts follow the selected installation. Delayed events and
+trashed abilities follow their own heap slots through intervening removals.
+A facedown Archives choice can retain its position without disclosing the
+print. When replacing several ice, visit hosts in selection order and
+their programs in rig order before rebasing survivors. A nested rez keeps
+the interrupted encounter open through the Runner's choice.
+
+Across the 22 repaired deal and arm combinations, terminal matches on
+the accepted tapes rose from 11 to 19, covering 19,800 matching menus
+and tensors. Two still stop on Unleash targeting Syailendra and one
+differs on the Archives menu after a purge. Check original disputed
+choices separately. Provisional choices can stop early, and any generated
+continuation tests rules parity only. These replay counts do not estimate
+the repair rate of a new training run.

@@ -1224,7 +1224,15 @@ pub fn replace(g: &mut Game, a: Action) -> Result<(), &'static str> {
 fn finish(g: &mut Game, mut pending: Pending) -> Result<(), &'static str> {
     if pending.ice {
         let server = g.servers.sites[pending.site].id;
-        if matches!(pending.caller, Caller::Synapse)
+        // A replacement during approach can put new ice at the exact
+        // address being vacated. Preserve the position for movement, but
+        // never start an encounter with that new installation.
+        let approaching = matches!(pending.caller, Caller::Synapse)
+            || matches!(pending.caller, Caller::Ob)
+                && g.identity
+                    .ob
+                    .is_some_and(|p| p.resume == Phase::ApproachIce);
+        if approaching
             && let Some(r) = &mut g.run
             && r.server == server
             && r.encounter.is_none()

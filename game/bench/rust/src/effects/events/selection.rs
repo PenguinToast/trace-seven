@@ -35,7 +35,8 @@ pub(super) fn harmony(g: &mut Game, selected: Option<usize>) {
     let mut pending = std::mem::take(&mut g.effect.selected);
     while !pending.is_empty() {
         let slot = pending.remove(0);
-        g.deal.runner.deck.insert(0, g.discard[1].remove(slot));
+        let id = rig::remove_heap(g, slot);
+        g.deal.runner.deck.insert(0, id);
         for i in &mut pending {
             *i -= usize::from(*i > slot);
         }

@@ -283,23 +283,26 @@ pub(crate) fn return_from_ice(g: &mut Game, i: usize) -> Result<(), &'static str
 /// Apply all changes to a server in its old coordinates. Deleting a slot in
 /// front of a host cannot transfer any programs onto the neighboring ice.
 pub(crate) fn edit_ice(g: &mut Game, server: &str, removed: &[usize], insert: Option<usize>) {
-    let mut i = 0;
-    while i < g.rig.pieces.len() {
-        if let Some((name, _, k)) = &mut g.rig.pieces[i].host
+    // trashBatch visits hosts in selection order, then the children of
+    // each host in rig order. Keep old slots until every loss is settled.
+    for &slot in removed {
+        while let Some(i) = g.rig.pieces.iter().position(|p| {
+            p.host
+                .is_some_and(|(name, _, k)| name == server && k == slot)
+        }) {
+            // Game trash enables Simulchip but never discounts Boi-Tatá.
+            super::forced_trash(g, i);
+        }
+    }
+    for piece in &mut g.rig.pieces {
+        if let Some((name, _, k)) = &mut piece.host
             && *name == server
         {
-            if removed.contains(k) {
-                // Losing a host trashes the program by game rule. This can
-                // enable Simulchip but cannot earn Boi-Tatá's discount.
-                super::forced_trash(g, i);
-                continue;
-            }
             *k -= removed.iter().filter(|&&j| j < *k).count();
             if insert.is_some_and(|j| j <= *k) {
                 *k += 1;
             }
         }
-        i += 1;
     }
 }
 

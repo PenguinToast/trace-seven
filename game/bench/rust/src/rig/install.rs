@@ -185,13 +185,12 @@ fn collect(
             w.push(Source::rig(g, i)?, "install", listener);
         }
     }
-    if let Some(event) = g.delayed.groove.filter(|_| c.cost.unwrap_or(0) > 0) {
+    if let Some((event, heap)) = g.delayed.groove.filter(|_| c.cost.unwrap_or(0) > 0) {
         if on_install(event, InstallZone::DelayedHeap, Side::Runner) != Some(Install::Groove) {
             return Err("Unsupported delayed Runner install listener");
         }
-        let slot = g.discard[RUNNER]
-            .iter()
-            .rposition(|&id| id == event)
+        let slot = heap
+            .filter(|&i| g.discard[RUNNER].get(i) == Some(&event))
             .ok_or("Unsupported In the Groove after heap removal")?;
         w.push(
             Source::delayed_heap(event, Some(slot)),
@@ -422,10 +421,15 @@ mod tests {
             4,
             15,
         );
+        let event = id("in_the_groove").unwrap();
+        g.discard[RUNNER].push(event);
         play(&mut g);
         for _ in 0..2 {
             pick(&mut g, |a| a.kind == "continue");
         }
+        // A later copy of the same event is not the active listener.
+        g.discard[RUNNER].push(event);
+        remove_heap(&mut g, 0);
         play(&mut g);
         pick(&mut g, |a| a.hand == Some(0));
         assert_eq!(menu(&g).len(), 2);
@@ -434,6 +438,13 @@ mod tests {
             pick(&mut b, |a| a.rig.is_some() == printed_first);
             assert_eq!(b.phase, Phase::RigChoice);
             assert_eq!(focus_id(&b), id("in_the_groove").ok());
+            assert_eq!(
+                focus_source(&b),
+                Some(crate::tensor::focus::Source::Heap(0))
+            );
+            let mut moved = b.clone();
+            remove_heap(&mut moved, 0);
+            assert_eq!(focus_source(&moved), None);
             assert_eq!(b.resolving, id("rigging_up").ok());
             assert_eq!(b.rig.pieces[0].power, printed_first.then_some(4));
             let pool = b.credits[RUNNER];

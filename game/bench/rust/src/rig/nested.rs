@@ -913,7 +913,8 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         Choice::Recover(remaining) => {
             if let Some(slot) = a.heap {
-                g.deal.runner.deck.insert(0, g.discard[RUNNER].remove(slot));
+                let id = remove_heap(g, slot);
+                g.deal.runner.deck.insert(0, id);
                 recover(g, remaining - 1);
             } else {
                 recover(g, 0);

@@ -2271,6 +2271,24 @@ mod tests {
             .into_iter()
             .find(|a| a.server == Some("hq"))
             .unwrap();
+        // A Runner rez listener is part of the same interrupted encounter
+        // even after Envelopment left play. Declining hands control back
+        // to the Corp listener without advancing to movement.
+        let mut barry = g.clone();
+        barry.identities[1] = id(crate::rig::offers::BARRY).unwrap();
+        barry.deal.runner.hand = vec![id("daily_casts").unwrap()];
+        barry.apply(install).unwrap();
+        assert_eq!((barry.phase, barry.side), (Phase::RigChoice, Side::Runner));
+        assert_eq!(
+            crate::tensor::run_phase(&barry, barry.run.as_ref().unwrap()),
+            "encounter-ice"
+        );
+        let decline = menu(&barry)
+            .into_iter()
+            .find(|a| a.mode == Some("decline"))
+            .unwrap();
+        barry.apply(decline).unwrap();
+        assert_eq!(barry.phase, Phase::IceRez);
         g.apply(install).unwrap();
         assert_eq!(g.phase, Phase::IceRez);
         assert_eq!(g.servers.rez_offer, Some(("hq", true, 0)));
@@ -2294,6 +2312,40 @@ mod tests {
             );
             assert!(finished.run.is_some() && !crate::reactions::resolving(&finished, "rez"));
         }
+    }
+
+    #[test]
+    fn ob_install_over_the_approached_ice_skips_the_new_copy() {
+        let mut g = approach(false);
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        g.servers.installed_count = 10;
+        g.servers.sites[1].ice[0].instance = 2;
+        g.servers.sites[1].ice[1].id = id("stavka").unwrap();
+        g.servers.sites[2].ice[0].id = id("palisade").unwrap();
+        g.servers.sites[2].ice[0].instance = 3;
+        g.servers.sites[2].ice[0].rezzed = true;
+        g.deal.corp.deck = vec![id("whitespace").unwrap()];
+        let pick = |g: &mut Game, test: fn(&Action) -> bool| {
+            g.apply(menu(g).into_iter().find(test).unwrap()).unwrap();
+        };
+        pass(&mut g);
+        pick(&mut g, |a| a.kind == "rez" && a.id == id("stavka").ok());
+        pick(&mut g, |a| a.site == Some(("archives", true, 0)));
+        pick(&mut g, |a| a.answer == Some(true));
+        pick(&mut g, |a| a.id == id("whitespace").ok());
+        pick(&mut g, |a| a.server == Some("rd"));
+        pick(&mut g, |a| a.site == Some(("rd", true, 1)));
+        pick(&mut g, |a| a.mode == Some("decline"));
+        assert!(g.servers.sites[1].ice[1].rezzed);
+        assert_eq!(g.phase, Phase::ApproachIce);
+        assert_eq!(
+            crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            "movement"
+        );
+        pass(&mut g);
+        pass(&mut g);
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(g.run.as_ref().unwrap().position, 2);
     }
 
     #[test]

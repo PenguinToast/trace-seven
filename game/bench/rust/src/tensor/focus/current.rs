@@ -61,7 +61,7 @@ pub(super) fn predict(
             physical.is_none()
                 && extra.is_none()
                 && g.side == super::Side::Runner
-                && g.phase == super::Phase::Access
+                && matches!(g.phase, super::Phase::Access | super::Phase::AccessChoice)
                 && matches!(source(g, id), Some(Source::Access))
         })
         .and_then(|_| e.access_face(g, &e.board))
@@ -340,6 +340,27 @@ mod tests {
     }
 
     #[test]
+    fn hosted_event_and_grip_copy_share_the_run_quote_but_keep_distinct_sources() {
+        let mut g = test_game(Side::Runner, &["privileged_access"], 4, 8);
+        crate::rig::place(&mut g, id("bling").unwrap(), 0, None).unwrap();
+        g.rig.bling.push(id("privileged_access").unwrap());
+        let (e, menu, mut words) = compact_eight(&g, None);
+        e.current_links(&g, &menu, &mut words).unwrap();
+        let mut zones = vec![];
+        let at = 52 + words[0] as usize * 32;
+        let (server, slot) = e.site("archives");
+        for (i, a) in menu.iter().enumerate().filter(|(_, a)| a.kind == "play") {
+            let row = &words[at + i * ACTION..];
+            assert_eq!(row[2], e.choices[i][2]);
+            assert_eq!(e.choices[i][3], 0);
+            assert_eq!((row[3], row[24]), (slot, server));
+            zones.push(e.board[row[2] as usize - 1][1]);
+            assert_eq!(a.rig_hosted.is_some(), zones.last() == Some(&17));
+        }
+        assert_eq!(zones, [6, 17]);
+    }
+
+    #[test]
     fn prompt_free_wire_resolves_a_run_destination_only_for_the_current_menu() {
         let g = test_game(Side::Runner, &["trick_shot"], 4, 20);
         let (mut e, menu, mut words) = compact_eight(&g, Some([0; ACTION]));
@@ -514,7 +535,12 @@ mod tests {
         r.slot = Some(1);
         let mut e = Encoder::default();
         e.board.extend([face(None, 7), face(None, 7)]);
-        for name in ["nanomanagement", "hedge_fund"] {
+        for (name, phase) in [
+            ("nanomanagement", Phase::Access),
+            ("hedge_fund", Phase::Access),
+            ("nightmare_archive", Phase::AccessChoice),
+        ] {
+            g.phase = phase;
             let seen = id(name).unwrap();
             e.board.truncate(2);
             e.board.push(face(Some(seen), 18));

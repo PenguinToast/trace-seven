@@ -37,7 +37,7 @@ pub(crate) struct Delayed {
     // until the child has resolved that window, including any trash via Nuvem.
     pub(crate) completed_operation: Option<CardId>,
     pub(crate) terminal: bool,
-    pub(crate) groove: Option<CardId>,
+    pub(crate) groove: Option<(CardId, Option<usize>)>,
     pub(crate) esa: bool,
 }
 
@@ -194,8 +194,12 @@ pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
     if p.expend.is_some() {
         return g.reactions.paid_source();
     }
-    if p.event_toll.is_some() && g.rig.fire_start.is_some() {
-        return None;
+    if p.event_toll.is_some()
+        && let Some((_, slot)) = g.rig.fire_start
+    {
+        // A paid run ability may have trashed its own source before the
+        // toll. Its rebased heap address survives any intervening damage.
+        return slot.map(Source::Heap);
     }
     Some(Source::Playing)
 }

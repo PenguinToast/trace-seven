@@ -237,27 +237,29 @@ impl Encoder {
         // not all cards which can eventually make a run. Deliberate costs,
         // choices after reveals, and alternate non-run abilities abstain.
         let name = card(id).id.as_str();
+        // A legal event play has the same quote from the grip or from a
+        // faceup host. Preserve its actual source and only infer the target.
         let route = match (a.kind, source[1], name) {
             (
                 "play",
-                6,
+                6 | 17,
                 "chastushka" | "burner" | "transfer_of_wealth" | "eye_for_an_eye" | "tailgate",
             )
             | ("ability", 13 | 17, "beatriz_friere_gonzalez") => Route::One("hq"),
-            ("play", 6, "joy_ride" | "khusyuk" | "illumination" | "trick_shot")
+            ("play", 6 | 17, "joy_ride" | "khusyuk" | "illumination" | "trick_shot")
             | ("ability", 13 | 17, "stargate" | "conduit") => Route::One("rd"),
-            ("play", 6, "maintenance_access" | "privileged_access" | "charm_offensive")
+            ("play", 6 | 17, "maintenance_access" | "privileged_access" | "charm_offensive")
             | ("ability", 13 | 17, "baker") => Route::One("archives"),
-            ("play", 6, "bravado" | "kompromat") => Route::Iced,
-            ("play", 6, "aircheck" | "jailbreak" | "take_a_dive") => Route::Main,
-            ("play", 6, "s_dobrado") => Route::Central,
+            ("play", 6 | 17, "bravado" | "kompromat") => Route::Iced,
+            ("play", 6 | 17, "aircheck" | "jailbreak" | "take_a_dive") => Route::Main,
+            ("play", 6 | 17, "s_dobrado") => Route::Central,
             ("ability", 13 | 17, "red_team") => Route::Fresh,
             ("ability", 13 | 17, "hannah_wheels_pilintra") if a.ability_mode == Some("run") => {
                 Route::Remote
             }
             (
                 "play",
-                6,
+                6 | 17,
                 "always_have_a_backup_plan"
                 | "direct_access"
                 | "pinhole_threading"
