@@ -168,6 +168,48 @@ test('Runner can pay the actual install, pump and break costs to steal for the w
   }
 })
 
+test('One credit bridges the quoted break cost without changing the installed position', () => {
+  assert.throws(() => breakerLesson('price', 0, 'varied', 'grip', false, true, false, -1), /installed/)
+  // Include an opening where the Corp can remove clicks before the first Runner action.
+  for (const i of [0, 2, 5, 12, 13, 29, 35, 41, 58]) {
+    const deal = 'price-a/' + i
+    const reference = breakerLesson(deal, i, 'varied', 'installed', false, true, false, 0)
+    for (const [offset, credit] of [[-1, false], [-1, true], [0, false], [1, false]] as const) {
+      const { game: g, breaker, required } = breakerLesson(deal, i, 'varied', 'installed', false, true, false, offset)
+      assert.ok(required && required === reference.required)
+      assert.equal(g.actingSeat, 'runner')
+      assert.equal(g.runner.credits, required + offset)
+      assert.equal(g.runner.clicks, 2)
+      for (const side of ['runner', 'corp'] as const) {
+        const a = g.project(side), b = reference.game.project(side)
+        assert.deepEqual(a.servers, b.servers)
+        assert.deepEqual(a.rig, b.rig)
+        assert.deepEqual(a[side].hand, b[side].hand)
+      }
+      if (credit) move(g, 'credit')
+      let launched = false, broke = false
+      const affordable = credit || offset >= 0
+      for (let step = 0; step < 32 && !g.winner; step++) {
+        const v = g.project(g.actingSeat)
+        if (v.active !== 'runner' || (v.phase === 'action' && launched)) break
+        const full = v.actions.find(a => a.id === breaker && a.dynamic === 'auto-pump-and-break')
+        if (full) {
+          assert.equal(full.creditCost, required)
+          broke = true
+        }
+        const next = v.phase === 'action' ? v.actions.find(a => a.kind === 'run' && a.server === 'remote1')
+          : full ?? v.actions.find(a => a.access === 'steal' || a.kind === 'continue' || a.mode === 'decline')
+        assert.ok(next)
+        if (next.kind === 'run') launched = true
+        g.apply(v.side, next.key)
+      }
+      assert.ok(launched)
+      assert.equal(broke, affordable)
+      assert.equal(g.winner === 'runner', affordable)
+    }
+  }
+})
+
 test('A seat cannot see private orders, rival hands or unrezzed guards', () => {
   for (const stage of ['defend', 'install'] as const) {
     const { game, corp, runner } = start(stage)

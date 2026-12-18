@@ -13,6 +13,37 @@ import { play, setup } from './sim.ts'
 const config = { seed: 'profile', pool: 'starter', games: 1, parallel: 1, workers: 1, shard: 0,
   maxSteps: 36, version: 2, headless: true, manual: true } as const
 
+test('Run event audit leaves both pilots and all normal observations unchanged', () => {
+  const cfg = { ...config, manual: false, pool: 'dev', selective: true, runAudit: true } as const
+  const probe = { ...cfg, eventProbe: true }
+  for (const extra of [{ training: true }, { binary: true }, { runAudit: false }, { pool: 'confirm' as const }])
+    assert.throws(() => setup({ ...probe, ...extra }))
+  const job = { corp: 'past', runner: 'net', index: 0 } as const
+  const plain = play(setup(cfg), job, 100), audited = play(setup(probe), job, 100)
+  const game = setup({ ...cfg, runAudit: false })(job.index).game
+  let a = plain.next(), b = audited.next(), runnerPrompts = 0
+  for (let step = 0; !a.done; step++) {
+    assert.ok(!b.done && 'row' in a.value && 'row' in b.value)
+    const v = game.project(game.actingSeat)
+    assert.ok(!a.value.eventMenu && a.value.row.equals(b.value.row))
+    const menu = b.value.eventMenu
+    if (v.side === 'runner') {
+      runnerPrompts++
+      assert.ok(menu)
+      assert.equal(menu.step, step)
+      assert.equal(menu.turn, v.turn)
+      assert.equal(menu.actions.length, b.value.row.readInt16LE(2))
+      assert.deepEqual(menu.actions.slice(0, v.actions.length).map(o => o.runTargets), v.actions.map(o => o.runTargets))
+    } else assert.equal(menu, undefined)
+    const pick = economy(v, 0)
+    game.apply(v.side, v.actions[pick].key)
+    a = plain.next(pick)
+    b = audited.next(pick)
+  }
+  assert.ok(b.done && runnerPrompts > 0)
+  assert.deepEqual(b.value, a.value)
+})
+
 // Follow the same legal game in a separate referee, remembering only the
 // requests each recurrent pilot actually receives. Install and run into ice.
 function check(options: Parameters<typeof setup>[0], job: Parameters<typeof play>[1],

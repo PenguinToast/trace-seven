@@ -48,6 +48,8 @@ type Profile = Base | `${Base}-pass`
 type Pilots<T> = Partial<Record<'net' | 'past', T>>
 type Options = {
   breakerProbe?: BreakerVariant
+  breakerOffset?: number
+  eventProbe?: boolean
   breakerPractice?: 'installed' | 'grip'
   milestones?: boolean
   runAudit?: boolean
@@ -169,6 +171,12 @@ function pilotProfiles(config: Options) {
 
 export function setup(config: Options) {
   const profiles = pilotProfiles(config)
+  if (config.eventProbe && (!config.runAudit || config.version !== 2 || config.binary || config.manual ||
+      profiles || config.registrationPrefix || config.routes))
+    throw Error('Run-event probes require ordinary development JSON with run audit')
+  if (config.breakerOffset !== undefined && (config.breakerProbe !== 'installed' ||
+      ![-1, 0, 1].includes(config.breakerOffset) || config.supervise || config.manual || profiles))
+    throw Error('Expected a frozen installed-breaker diagnostic')
   if (config.breakerPractice !== undefined && (!['installed', 'grip'].includes(config.breakerPractice) ||
       config.version !== 2 || !config.training || config.file || config.decks || config.handicap || config.supervise ||
       config.search || config.refinement || config.milestones || config.hiddenFolder || config.runAudit ||
@@ -212,7 +220,7 @@ export function setup(config: Options) {
     const deal = seed + '/' + index
     if (practice && (profiles || decks || (pool !== 'varied' && pool !== 'standard'))) throw Error('Invalid curriculum pool')
     const exercise = config.breakerProbe && (pool === 'varied' || pool === 'standard')
-      ? breakerLesson(deal, index, pool, config.breakerProbe, manual, headless) : undefined
+      ? breakerLesson(deal, index, pool, config.breakerProbe, manual, headless, false, config.breakerOffset) : undefined
     const tutorial = config.breakerPractice && (pool === 'varied' || pool === 'standard')
       ? breakerLesson(deal, index, pool, config.breakerPractice, manual, headless, true) : undefined
     const lesson = exercise ?? tutorial ?? (practice && !config.handicap && (pool === 'varied' || pool === 'standard')
@@ -231,9 +239,11 @@ export function setup(config: Options) {
     const schedule = !decks && (pool === 'dev' || pool === 'confirm') ? [corp.name, runner.name] : undefined
     return { game, deal, lists: { corp: runner.cards, runner: corp.cards }, corp, runner,
       previous, encode, schema, schedule, selective: config.selective, routes: !!config.routes,
-      tutorial: !!tutorial, training: config.training, hiddenFolder: config.hiddenFolder, proposals: config.proposals ?? 8,
+      tutorial: !!tutorial, training: config.training, eventProbe: config.eventProbe,
+      hiddenFolder: config.hiddenFolder, proposals: config.proposals ?? 8,
       refinement, sampler, probe, profiles, registrationPrefix: config.registrationPrefix,
       exercise: exercise && { variant: config.breakerProbe!, guard: exercise.guard, breaker: exercise.breaker,
+        ...(exercise.required !== undefined && { required: exercise.required }),
         turn: game.turn, offered: false, played: false, attacked: false, ready: false, broke: false, stole: false,
         wonFirstTurn: false } }
   }
@@ -308,13 +318,21 @@ type End = { winner?: Side; reason?: string; steps: number; corp: string; runner
   refinement?: ReturnType<typeof refinementStats>
   schedule?: string[]; planning?: ReturnType<typeof counters>; targets?: Record<Side, Buffer> }
 type Comparison = { moves: number[]; pairs: [Leaf, Leaf][] }
-type Request = { side: Side; pilot: 'net' | 'past' } & ({ row: Buffer } | { search: Search | Comparison })
+// Only projected fields, in exactly the same order as the policy scores.
+// Leave the full menu (including multi-server targets) outside the tensor.
+function eventMenu(v: ReturnType<typeof options>, step: number) {
+  return { step, turn: v.turn, phase: v.phase, run: v.run?.server, focus: v.focus?.id,
+    actions: v.actions.map(a => ({ kind: a.kind, id: a.id, card: a.card, server: a.server,
+      runTargets: a.runTargets, pickPurpose: a.pickPurpose, mode: a.mode, warning: !!a.playWarning })) }
+}
+type Request = { side: Side; pilot: 'net' | 'past' } &
+  ({ row: Buffer; eventMenu?: ReturnType<typeof eventMenu> } | { search: Search | Comparison })
 const refinementStats = () => ({ windows: 0, searched: 0, changed: 0, proposals: 0, pairs: 0, rejected: 0,
   kinds: {} as Record<string, number[]>, zones: {} as Record<string, number[]> })
 
 export function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count = 0, supervise = false): Generator<Request, End, number | number[]> {
   const { game, deal, lists, corp, runner, previous, encode, schema, schedule, selective, routes, training,
-    hiddenFolder, proposals, refinement, sampler, probe, profiles, registrationPrefix, exercise, tutorial } =
+    hiddenFolder, proposals, refinement, sampler, probe, profiles, registrationPrefix, exercise, tutorial, eventProbe } =
     start(job.index, job.practice)
   if (tutorial && (!job.practice || job.corp !== 'net' || job.runner !== 'net'))
     throw Error('Breaker training requires self-play on practice jobs')
@@ -380,7 +398,8 @@ export function* play(start: ReturnType<typeof setup>, job: Job, limit: number, 
         if (n <= 0) throw Error('Missing registration prefix')
         prefix = obs.board.slice(0, n)
       }
-      const answer = yield { side, pilot, row: registrationPrefix ? data.subarray(0, end) : data }
+      const answer = yield { side, pilot, row: registrationPrefix ? data.subarray(0, end) : data,
+        ...(eventProbe && side === 'runner' && pilot === 'net' && { eventMenu: eventMenu(menu, steps) }) }
       let index = Array.isArray(answer) ? answer[0] : answer
       // Freeze the acting player's view and the chosen action before any
       // offline labels are read. Keep each group local until game end.

@@ -120,6 +120,28 @@ class DriverTests(unittest.TestCase):
     def batch(self, ids, side='runner', installed=False):
         self.triples.pending[0] = [dict(i=i, side=side, row=menu(installed).tobytes()) for i in ids]
 
+    def test_credit_only_preserves_the_same_history_through_the_next_draw(self):
+        self.triples = Triples(self.triples.driver, [dict(index=9)]*3, 'test', {},
+                               credit_first=True, credit_only=True)
+        self.batch([2, 0, 1])
+        self.triples.send(0, [2]*3)
+        self.assertEqual(self.sent[-1], [0, 2, 0])
+        self.batch([2, 1], 'corp')
+        self.assertRaises(ValueError, self.triples.send, 0, [0, 1])
+        self.batch([2, 1], 'corp')
+        self.triples.send(0, [1, 1])
+        self.assertEqual(self.sent[-1], [1, 1])
+        row = menu()
+        unpack(row)[0][13:15] = [7, 1]
+        self.triples.pending[0] = [dict(i=i, side='runner', row=row.tobytes()) for i in [2, 1]]
+        self.triples.send(0, [0, 0])
+        self.assertEqual(self.sent[-1], [self.triples.events[0]['attack'], 0])
+        win = dict(lists=['a', 'b'], winner='runner', steps=120)
+        loss = dict(win, winner='corp')
+        result = report(list(self.triples.results([loss, win, loss])))['all']
+        self.assertEqual(result['credit_only_vs_baseline']['pp'], 100)
+        self.assertEqual(result['funded_vs_credit_only']['pp'], -100)
+
     def test_credit_plan_is_separate_from_baseline_and_installation(self):
         self.triples = Triples(self.triples.driver, [dict(index=9)]*3, 'test', {}, credit_first=True)
         self.batch([2, 0, 1])

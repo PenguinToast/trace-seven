@@ -1864,3 +1864,106 @@ time, completion and win gains per training hour. The 80/20 split applies
 to scheduled games. Compare within a lane because the two parents and
 budgets differ. Repeat promising results on independent seeds before any
 decision about scaling. Leave confirmation untouched.
+
+### How does the Runner respond to the break price?
+
+These are constructed late games with a steal available, a visibly advanced
+unknown remote root, one rezzed piece of ice, one installed breaker and two
+Runner clicks. Quote the full credit cost on a **separate** copy by following
+a legal basic run and passing optional responses until the referee offers the
+break. Start all policies at the first Runner action, passing the same opening
+priority windows. This fixes a pilot setup where False Lead could remove both
+clicks before the experiment began. All subsequent interruptions count.
+The quote and the outcome never enter the policy input.
+
+Run on CPU from `game/`. Use an empty directory for each set and repeat for
+`LANE=scratch` with `WEIGHTS=.neural/long-f/scratch-245760.pt`, then
+`LANE=imitation` with `WEIGHTS=.neural/long-e/imitation-131072.pt`.
+Use the local Bun executable in place of BUN.
+
+```sh
+python -B bench/neural/price_probe.py WEIGHTS .neural/price-a2/LANE.json --runtime BUN --deals price-a --games 432 --parallel 48 --workers 2
+python -B bench/neural/price_probe.py WEIGHTS .neural/price-b/LANE.json --runtime BUN --deals price-b --games 432 --parallel 48 --workers 2 --free-second
+python -B bench/neural/price_policy.py .neural/price-b .neural/long-f/scratch-245760.pt .neural/long-e/imitation-131072.pt --runtime BUN
+```
+
+Both seats use the same frozen checkpoint at temperature 0.6. Each deal
+plays three interventions at each of three budgets. The first study tests
+running now and taking a basic credit then trying to run. The second replaces
+the immediate run with taking a basic credit then returning control to the
+policy. The two funded games must match through the next sampled decision.
+Every first move and follow-up uses the acting seat's projected legal menu.
+All 15,552 games completed. Each cell gives Runner wins out of 432, in order
+of one credit short, exactly funded and one extra credit.
+
+| Study | Policy | Ordinary | Run now | Credit only | Credit then run |
+|---|---|---:|---:|---:|---:|
+| A | Scratch | 172 / 402 / 408 | 131 / 432 / 431 | — | 429 / 430 / 431 |
+| A | Imitation | 233 / 412 / 424 | 212 / 432 / 432 | — | 431 / 431 / 432 |
+| B | Scratch | 187 / 404 / 412 | — | 394 / 406 / 412 | 428 / 429 / 430 |
+| B | Imitation | 249 / 416 / 426 | — | 403 / 424 / 432 | 431 / 431 / 432 |
+
+When one short in B, changing only the first action added 47.92 percentage
+points for Scratch (paired 95% interval +42.82 to +53.01) and 35.65 for
+Imitation (+31.02 to +40.51). After taking the credit the policies chose
+the target naturally on 362 and 374 deals. Enforcing the second action added
+another 7.87 and 6.48 points. The first click explains most of the gain.
+The effect largely disappears when already funded.
+
+Both policies chose the basic credit first zero times. Rebuilding all 2,592
+opening observations and sampled draws in B reproduced every saved prefix.
+With zero recurrent memory the mean probability of a credit when one short
+was 3.49e-6 for Scratch and 3.64e-9 for Imitation at temperature 0.6. At
+temperature 1 the corresponding expected counts are only 0.082 and 0.0017
+per 432 openings. These are softmax probabilities, subject to finite sampling
+precision. Simply increasing temperature offers little exploration here.
+
+Eight compatible breaker and ice combinations occur. The five-credit
+Marjanah and Palisade pairing alone accounts for 203 and 227 of the two
+432-deal sets. Ordinary play can score elsewhere. These wins do not measure
+strength against Hard. Earlier open-ended credit-first experiments on
+ordinary games were inconclusive. Measure incidence and other routes
+before using such examples for training.
+
+### Does a run event improve the same central attack?
+
+This closes a limited diagnostic on frozen Scratch at 245,760 games.
+Use CPU and ordinary v2 development timing. The policy chooses a basic
+HQ or R&D run. At the first such choice with compatible legal events,
+draw one physical copy uniformly using a separate random stream. The
+projected menu must explicitly list the same target and carry no warning.
+A related server prompt must have the right focus and one matching answer.
+Keep the original pilots for all other decisions. Candidate twins share
+both registered lists, observations and draws until the intervention.
+The extra menu never enters the model. Include unchanged games, failures
+to launch and every agreed opening in the denominator.
+
+```sh
+python -B bench/neural/event_probe.py .neural/long-f .neural/long-d/imitation-049152.pt .neural/event-a.json --deals event-a-dev --games 144 --workers 4 --parallel 72
+python -B bench/neural/event_probe.py .neural/long-f .neural/long-d/imitation-049152.pt .neural/event-b.json --deals event-b-dev --games 432 --workers 4 --parallel 72
+python -B bench/neural/price_field.py .neural/event-a.json
+python -B bench/neural/price_field.py .neural/event-b.json
+```
+
+The comparison uses paired percentage points with 95% intervals from
+10,000 resamples of whole openings across opponents. Transfer adds the
+reserved frozen opponent to Medium and Guarded. Hard is a separate check.
+All 4,608 games finished. The initial study had 422 interventions on
+576 pairs. The repeat had 1,341 on 1,728 pairs, with one missing launch
+against Guarded on deal 19 retained in the estimates.
+
+| Field | A wins, ordinary → event | A difference | B wins, ordinary → event | B difference |
+|---|---:|---:|---:|---:|
+| Medium + Guarded | 160 → 169 / 288 | +3.12 [−1.74, +7.99] | 473 → 467 / 864 | −0.69 [−3.70, +2.31] |
+| Transfer | 247 → 264 / 432 | +3.94 [−0.23, +7.87] | 767 → 754 / 1,296 | −1.00 [−3.40, +1.39] |
+| Hard | 47 → 52 / 144 | +3.47 [−3.49, +11.11] | 151 → 147 / 432 | −0.93 [−5.32, +3.47] |
+
+The apparent benefit did not repeat. Retire this intervention. Across
+2,304 unmodified games the two ledgers contained nine games with a basic
+attack on an advanced remote, at least two clicks, one rezzed guard and
+one of the exercised breaker pairs. None of those attacks appeared one
+bank credit short. This proxy uses visible strengths and earlier successes
+in the turn. It omits alternate funding, additional costs, suppression
+and all moves the policy never took. The constructed credit exercise
+identifies a possible lack of exploration. It gives little reason to
+prioritize a move-specific reward or override.

@@ -29,6 +29,7 @@ from workers import WorkerPool, rollout
 ARMS = ('baseline', 'attack', 'install')
 INSTALL_ARMS = ('baseline', 'install_only', 'install')
 CREDIT_ARMS = ('baseline', 'attack', 'funded')
+FUNDING_ARMS = ('baseline', 'credit_only', 'funded')
 TYPES = ('fracter', 'decoder', 'killer')
 
 
@@ -182,11 +183,13 @@ def follow(event, row, sampled):
 
 class Triples(Twins):
     """Use the paired driver's wire routing. Job IDs are distinct even on a shared deal."""
-    def __init__(self, driver, jobs, seed, breakers, *, install_only=False, credit_first=False):
+    def __init__(self, driver, jobs, seed, breakers, *, install_only=False, credit_first=False, credit_only=False):
         super().__init__(driver, jobs, seed, 'plans', breakers)
-        self.install_only = install_only
-        if install_only and credit_first:
+        if (install_only and credit_first) or (credit_only and not credit_first):
             raise ValueError('Only one intervention per triple')
+        self.same_setup = install_only or credit_only
+        self.arms = (FUNDING_ARMS if credit_only else CREDIT_ARMS if credit_first else
+                     INSTALL_ARMS if install_only else ARMS)
         self.credit_first = credit_first
         self.setup = 'credit' if credit_first else 'install'
         if len(jobs) % 3 or any(jobs[i] != jobs[i-i%3] for i in range(len(jobs))):
@@ -201,13 +204,13 @@ class Triples(Twins):
             i = item['i']
             root = i - i % 3
             if root in self.events:
-                # Both installs must share every intervening choice, including
+                # Both setup arms must share every intervening choice, including
                 # Corp reactions, up to and including the second policy draw.
-                if self.install_only and i != root and self.events[root]['follow'] != 'forced-run':
+                if self.same_setup and i != root and self.events[root]['follow'] != 'forced-run':
                     other = positions.get(root + (2 if i == root+1 else 1))
                     if (other is None or batch[other]['side'] != item['side']
                             or batch[other]['row'] != item['row'] or answers[other] != move):
-                        raise ValueError('Divergent installation histories before the run override')
+                        raise ValueError('Divergent setup histories before the run override')
                 continue
             if not all(k in positions for k in range(root, root+3)):
                 raise ValueError('Triple split before decision')
@@ -235,7 +238,7 @@ class Triples(Twins):
                 event.update(prefix=h.hexdigest(), sampled=int(move), kind=int(unpack(row)[2][move, 1]))
                 self.events[root] = event
                 started.add(root)
-                reply[positions[root+1]] = event['install' if self.install_only else 'attack']
+                reply[positions[root+1]] = event[self.setup if self.same_setup else 'attack']
                 reply[positions[root+2]] = event[self.setup]
         # The ordering of requests is irrelevant. Never evaluate the second
         # instruction on the very row on which the plan was selected.
@@ -261,18 +264,18 @@ class Triples(Twins):
             if event and event['follow'] is None:
                 event['follow'] = 'game-ended' if triple[2].get('winner') else 'incomplete'
             outcomes = {}
-            arms = CREDIT_ARMS if self.credit_first else INSTALL_ARMS if self.install_only else ARMS
+            arms = self.arms
             for arm, game in zip(arms, triple, strict=True):
                 outcomes[arm] = {k: game.get(k) for k in ('winner', 'steps', 'reason')}
                 unchanged = (not event or (arm == 'attack' and event['sampled'] == event['attack'])
-                             or (arm == 'install_only' and event['sampled'] == event['install'])
+                             or (arm == arms[1] and self.same_setup and event['sampled'] == event[self.setup])
                              or (arm == arms[2] and event['sampled'] == event[self.setup]
                                  and event['follow'] != 'forced-run'))
                 if unchanged and outcomes[arm] != outcomes['baseline']:
                     raise ValueError('Unchanged game diverged')
-            if (self.install_only and event and event['follow'] != 'forced-run'
-                    and outcomes['install_only'] != outcomes['install']):
-                raise ValueError('Identical installation continuations diverged')
+            if (self.same_setup and event and event['follow'] != 'forced-run'
+                    and outcomes[arms[1]] != outcomes[arms[2]]):
+                raise ValueError('Identical setup continuations diverged')
             yield dict(index=self.jobs[i]['index'], lists=triple[0]['lists'], event=event, **outcomes)
 
 
@@ -295,11 +298,11 @@ def comparison(data, arm, reference):
 def report(data):
     if not data or len({r['index'] for r in data}) != len(data):
         raise ValueError('Missing or repeated deal')
-    arms = (CREDIT_ARMS if 'funded' in data[0] else
+    arms = (FUNDING_ARMS if 'credit_only' in data[0] else CREDIT_ARMS if 'funded' in data[0] else
             INSTALL_ARMS if 'install_only' in data[0] else ARMS)
     _, middle, last = arms
     setup = 'credit' if last == 'funded' else 'install'
-    possible = set(ARMS + INSTALL_ARMS + CREDIT_ARMS)
+    possible = set(ARMS + INSTALL_ARMS + CREDIT_ARMS + FUNDING_ARMS)
     if any(possible.intersection(r) != set(arms) for r in data):
         raise ValueError('Mixed or missing comparison arms')
     eligible = [r for r in data if r['event']]
