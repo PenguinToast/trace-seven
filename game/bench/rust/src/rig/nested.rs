@@ -47,6 +47,7 @@ pub(crate) struct State {
     resume: Option<Phase>,
     choice: Option<Choice>,
     gacha: Option<CardId>,
+    pub(super) gacha_heap: Option<usize>,
     // These cards are public and set aside, not in the stack or hand.
     pub(crate) aside: Vec<CardId>,
     selected: Vec<usize>,
@@ -64,6 +65,17 @@ impl State {
     }
     pub(super) fn resume(&self) -> Option<Phase> {
         self.resume
+    }
+    pub(super) fn focus_source(&self) -> Option<crate::tensor::focus::Source> {
+        use crate::tensor::focus::Source;
+        match self.choice? {
+            Choice::ChestType | Choice::ChestPick(_) | Choice::GachaInstall | Choice::GachaKeep => {
+                self.gacha_heap.map(Source::Heap)
+            }
+            // An install can open another choice while the outer source is
+            // still waiting to resume its shuffle selection.
+            _ => self.focus().map(Source::Rig),
+        }
     }
     pub(super) fn focus(&self) -> Option<usize> {
         match self.choice {
@@ -347,7 +359,7 @@ pub(super) fn paid(g: &mut Game, slot: usize) -> Result<(), &'static str> {
         if g.resolving.is_some() {
             return Err("Unsupported Wizard's Chest during an event");
         }
-        trash_source(g, slot);
+        g.rig.nested.gacha_heap = trash_for_prompt(g, slot);
         g.rig.nested.gacha = Some(source);
         offer(g, Choice::ChestType);
         return Ok(());
@@ -361,7 +373,7 @@ pub(super) fn paid(g: &mut Game, slot: usize) -> Result<(), &'static str> {
         return Err("Unsupported Gachapon removal order outside a live run event");
     }
     let id = g.rig.pieces[slot].id;
-    trash_source(g, slot);
+    g.rig.nested.gacha_heap = trash_for_prompt(g, slot);
     let deck = &mut g.deal.runner.deck;
     g.rig.nested.aside = deck.drain(..deck.len().min(6)).collect();
     g.rig.nested.gacha = Some(id);
@@ -745,6 +757,7 @@ fn end_paid(g: &mut Game) {
     let state = &mut g.rig.nested;
     state.choice = None;
     state.gacha = None;
+    state.gacha_heap = None;
     g.phase = state.resume.take().unwrap();
 }
 
@@ -1078,6 +1091,7 @@ pub(super) fn resume(g: &mut Game, start: bool) -> Result<(), &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tensor::focus::Source as Focus;
     use crate::{catalog::id, menu::test_game, tensor::Encoder};
 
     fn menu(g: &Game) -> Vec<Action> {
@@ -1380,6 +1394,7 @@ mod tests {
         }
         g.rig.pieces[2].used = Some(g.serial);
         pick(&mut g, |a| a.rig == Some(3) && a.kind == "ability");
+        assert!(matches!(focus_source(&g), Some(Focus::Rig(3))));
         pick(&mut g, |a| a.rig == Some(0) && a.purpose == Some("trash"));
         assert_eq!(g.rig.pieces.len(), 1);
         assert_eq!(g.rig.pieces[0].used, Some(g.serial));
@@ -1387,6 +1402,65 @@ mod tests {
             g.discard[RUNNER],
             ["muse", "conduit", "simulchip"].map(|k| id(k).unwrap())
         );
+        assert!(matches!(focus_source(&g), Some(Focus::Heap(2))));
+        remove_heap(&mut g, 0);
+        assert!(matches!(focus_source(&g), Some(Focus::Heap(1))));
+    }
+
+    #[test]
+    fn search_focus_is_the_paid_program_even_with_identical_neighbors() {
+        let smc = id("self_modifying_code").unwrap();
+        let mut g = test_game(Side::Runner, &["self_modifying_code"], 4, 15);
+        g.discard[RUNNER].push(smc);
+        g.deal.runner.deck = vec![id("propeller").unwrap()];
+        install_first(&mut g);
+        pick(&mut g, |a| a.kind == "ability");
+        g.discard[RUNNER].push(smc);
+        assert_eq!(crate::rig::focus_id(&g), Some(smc));
+        assert!(matches!(focus_source(&g), Some(Focus::Heap(1))));
+        remove_heap(&mut g, 1);
+        // Still visible as a prompt, but both remaining copies are different.
+        assert_eq!(crate::rig::focus_id(&g), Some(smc));
+        assert!(focus_source(&g).is_none());
+    }
+
+    #[test]
+    fn chest_uses_the_same_trashed_copy_for_type_and_install_prompts() {
+        let mut g = test_game(Side::Runner, &["the_wizards_chest"], 4, 15);
+        g.deal.runner.deck = vec![id("propeller").unwrap(); 2];
+        g.discard[RUNNER].push(id("the_wizards_chest").unwrap());
+        install_first(&mut g);
+        g.rig.successful_centrals = ALL;
+        g.rig.first_success = Some(g.serial);
+        pick(&mut g, |a| a.kind == "ability");
+        assert!(matches!(focus_source(&g), Some(Focus::Heap(1))));
+        pick(&mut g, |a| a.runner_type == Some(1));
+        assert!(matches!(focus_source(&g), Some(Focus::Heap(1))));
+        pick(&mut g, |a| a.mode == Some("decline"));
+        assert!(g.rig.nested.gacha_heap.is_none());
+        assert_eq!(g.phase, Phase::Response);
+    }
+
+    #[test]
+    fn muse_heap_install_rebases_the_suspended_gachapon_not_the_live_child() {
+        let mut g = test_game(Side::Runner, &["gachapon"], 4, 15);
+        let gacha = id("gachapon").unwrap();
+        g.discard[RUNNER] = vec![gacha, id("propeller").unwrap()];
+        g.deal.runner.deck = vec![id("muse").unwrap(), id("sure_gamble").unwrap()];
+        install_first(&mut g);
+        pick(&mut g, |a| a.kind == "ability");
+        assert!(matches!(focus_source(&g), Some(Focus::Heap(2))));
+        pick(&mut g, |a| a.other == Some(0));
+        assert!(matches!(focus_source(&g), Some(Focus::Rig(0))));
+        pick(&mut g, |a| a.first_option == Some(false));
+        assert!(matches!(focus_source(&g), Some(Focus::Rig(0))));
+        pick(&mut g, |a| a.heap == Some(1));
+        assert_eq!(g.discard[RUNNER], [gacha, gacha]);
+        assert_eq!(crate::rig::focus_id(&g), Some(gacha));
+        assert!(matches!(focus_source(&g), Some(Focus::Heap(1))));
+        pick(&mut g, |a| a.other == Some(0));
+        assert_eq!(g.phase, Phase::Response);
+        assert!(g.rig.nested.gacha_heap.is_none());
     }
 
     #[test]

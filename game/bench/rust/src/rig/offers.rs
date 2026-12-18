@@ -3,20 +3,35 @@
 use super::{Action, CardId, Game, Kind, Phase, RUNNER, Side, card};
 
 #[derive(Clone, Copy, Debug)]
+struct Live {
+    slot: usize,
+    instance: u32,
+}
+
+impl Live {
+    fn at(g: &Game, slot: usize) -> Self {
+        Self {
+            slot,
+            instance: g.rig.pieces[slot].instance,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
 enum Source {
     Grip,
     ArissanaPlaced,
     Discarded(usize),
-    TrashProgram(usize),
-    Heap,
-    Stack,
+    TrashProgram(Live),
+    Heap(Option<usize>),
+    Stack(Option<usize>),
     Topan,
     Connection,
     Pantograph,
     Jeitinho,
-    Masterwork(usize),
+    Masterwork(Live),
     Barry,
-    Artist(usize),
+    Artist(Live),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -136,7 +151,7 @@ pub(super) fn artist(g: &mut Game, slot: usize) -> Result<(), &'static str> {
     Offer {
         source: g.rig.pieces[slot].id,
         resume: Phase::Response,
-        zone: Source::Artist(slot),
+        zone: Source::Artist(Live::at(g, slot)),
     }
     .begin(g);
     Ok(())
@@ -146,7 +161,7 @@ pub(super) fn masterwork(g: &mut Game, slot: usize) {
     Offer {
         source: g.rig.pieces[slot].id,
         resume: Phase::Initiation,
-        zone: Source::Masterwork(slot),
+        zone: Source::Masterwork(Live::at(g, slot)),
     }
     .begin(g);
 }
@@ -191,7 +206,7 @@ pub(super) fn simulchip(g: &mut Game, slot: usize) {
     let offer = Offer {
         source: g.rig.pieces[slot].id,
         resume: g.phase,
-        zone: Source::TrashProgram(slot),
+        zone: Source::TrashProgram(Live::at(g, slot)),
     };
     if g.rig.trashed_program == Some(g.serial) {
         offer.pay_hardware(g, slot);
@@ -204,9 +219,8 @@ pub(super) fn search(g: &mut Game, slot: usize) -> Result<(), &'static str> {
     let offer = Offer {
         source: g.rig.pieces[slot].id,
         resume: g.phase,
-        zone: Source::Stack,
+        zone: Source::Stack(super::trash_for_prompt(g, slot)),
     };
-    super::trash_source(g, slot);
     // Retain Shuffle only even without a legal target. Automatically skipping
     // the prompt would disclose the contents of the stack to the Corp.
     g.rig.offer = Some(offer);
@@ -215,6 +229,27 @@ pub(super) fn search(g: &mut Game, slot: usize) -> Result<(), &'static str> {
 }
 
 impl Offer {
+    pub(super) fn heap_source(&mut self) -> Option<&mut Option<usize>> {
+        match &mut self.zone {
+            Source::Heap(slot) | Source::Stack(slot) => Some(slot),
+            _ => None,
+        }
+    }
+
+    pub(super) fn focus_source(self, g: &Game) -> Option<crate::tensor::focus::Source> {
+        use crate::tensor::focus::Source as Focus;
+        match self.zone {
+            Source::Heap(slot) | Source::Stack(slot) => slot.map(Focus::Heap),
+            Source::TrashProgram(live) | Source::Artist(live) | Source::Masterwork(live) => g
+                .rig
+                .pieces
+                .iter()
+                .position(|p| p.instance == live.instance)
+                .map(Focus::Rig),
+            _ => None,
+        }
+    }
+
     pub(super) fn connection(self) -> bool {
         matches!(self.zone, Source::Connection)
     }
@@ -223,8 +258,8 @@ impl Offer {
         match self.zone {
             // A live source still shows the counters on this installation.
             // Simulchip transitions to Heap after paying its trash cost.
-            Source::TrashProgram(slot) | Source::Artist(slot) | Source::Masterwork(slot) => {
-                super::credits::installed_focus(g, slot)
+            Source::TrashProgram(live) | Source::Artist(live) | Source::Masterwork(live) => {
+                super::credits::installed_focus(g, live.slot)
             }
             _ => serde_json::json!({"id":card(self.source).id}),
         }
@@ -243,9 +278,9 @@ impl Offer {
     }
 
     fn pay_hardware(self, g: &mut Game, slot: usize) {
-        super::trash_source(g, slot);
+        let heap = super::trash_for_prompt(g, slot);
         Self {
-            zone: Source::Heap,
+            zone: Source::Heap(heap),
             ..self
         }
         .begin(g);
@@ -280,10 +315,10 @@ impl Offer {
                 | Source::Barry
                 | Source::Artist(_)
         );
-        let stack = matches!(self.zone, Source::Stack);
+        let stack = matches!(self.zone, Source::Stack(_));
         let (start, discount) = match self.zone {
             Source::Discarded(i) => (i, 0),
-            Source::Heap => (0, 3),
+            Source::Heap(_) => (0, 3),
             Source::Connection | Source::Topan => (0, 2),
             Source::Masterwork(_) => (0, -1),
             Source::Artist(_) => (0, 1),
@@ -360,7 +395,7 @@ impl Offer {
         if g.side != Side::Runner || !menu.contains(&a) {
             return Err("Invalid Runner installation choice");
         }
-        if let Source::TrashProgram(slot) = self.zone {
+        if let Source::TrashProgram(Live { slot, .. }) = self.zone {
             let i = a.rig.unwrap();
             // Trashing Muse also removes its hosted program. Track the
             // chosen hardware across both removals, even with duplicates.
@@ -381,7 +416,7 @@ impl Offer {
             ) {
                 return self.complete(g);
             }
-            if matches!(self.zone, Source::Stack) {
+            if matches!(self.zone, Source::Stack(_)) {
                 crate::effects::shuffle_stack(g);
             }
             g.phase = self.resume;
@@ -398,7 +433,7 @@ impl Offer {
             super::remove_heap(g, a.heap.unwrap())
         };
         let discount = match self.zone {
-            Source::Heap => 3,
+            Source::Heap(_) => 3,
             Source::Connection | Source::Topan => 2,
             Source::Masterwork(_) => -1,
             Source::Artist(_) => 1,

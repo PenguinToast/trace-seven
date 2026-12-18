@@ -5616,3 +5616,25 @@ before accepting a strength result. CPU neutrality cannot guarantee
 the same GPU action sequence. The final launch digest is
 `cf58bfd71327cb6436ca65785024f86c20c0bac0d63e469fba2baaac731d16a1`.
 No change to the default model.
+
+### E169 · Retain the source when paying for a Runner ability
+
+An installed source may be trashed before its prompt opens. Record the
+heap position when that copy moves. A host enters before its attachments.
+Rebase the address on removal, invalidate it if that copy leaves, and
+suspend the parent's address while a nested prompt is active. A live
+ability can still use its own rig slot. Never match on print.
+
+Compared E167 and the changed resolver on the same 192 fresh games
+from the Heads B and C controls, offsets 276–371. Both versions verified
+all 155,744 steps. The Runner resolved 5,283 of 5,385 physical addresses,
+up from 5,117. The gains split into 133 in the heap and 33 in the rig.
+Of 4,313 options using focus in choice prompts, exact links rose from
+3,727 to 3,934. Corp stayed at 3,563 of 3,676 physical addresses.
+Neither version produced a wrong link. Of 102 unresolved physical
+Runner prompts, 80 occurred at tolls. Detached faces remain separate.
+
+These are new samples for each change. Adding the improvements across
+E165, E167 and E169 would mix different workloads. The audit leaves
+the compact 8 wire format and policy unchanged. Check future model
+changes separately on full trajectories before training.

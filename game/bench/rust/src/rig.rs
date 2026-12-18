@@ -2092,11 +2092,17 @@ pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
     {
         return q.slot().map(Source::Rig);
     }
-    if r.tool.is_some() || r.challenge.is_some() || r.buffer.is_some() {
-        return None;
+    if let Some(tool) = &r.tool {
+        return tool.slot().map(Source::Rig);
     }
     if let Some(q) = r.upkeep_choice {
         return q.slot().map(Source::Rig);
+    }
+    if let Some(q) = r.challenge {
+        return q.slot().map(Source::Rig);
+    }
+    if r.buffer.is_some() {
+        return None;
     }
     if let Some(i) = r.resource_choice {
         return Some(Source::Rig(i));
@@ -2113,9 +2119,14 @@ pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
         };
     }
     if r.nested.active() {
-        return r.nested.focus().map(Source::Rig);
+        return r.nested.focus_source();
     }
-    if (r.offer.is_some() && r.drawing.is_none()) || r.charge.is_some() {
+    if let Some(offer) = r.offer
+        && r.drawing.is_none()
+    {
+        return offer.focus_source(g);
+    }
+    if r.charge.is_some() {
         return None;
     }
     if economy::pending(g).is_some() {
@@ -2663,6 +2674,12 @@ pub(crate) fn remove_heap(g: &mut Game, i: usize) -> CardId {
     let rebase = |slot: &mut Option<usize>| {
         *slot = slot.and_then(|n| (n != i).then(|| n - usize::from(n > i)));
     };
+    if let Some(offer) = &mut g.rig.offer
+        && let Some(slot) = offer.heap_source()
+    {
+        rebase(slot);
+    }
+    rebase(&mut g.rig.nested.gacha_heap);
     if let Some((_, slot)) = &mut g.rig.fire_start {
         rebase(slot);
     }
@@ -2682,12 +2699,20 @@ pub(crate) fn remove_heap(g: &mut Game, i: usize) -> CardId {
 }
 
 pub(crate) fn trash_source(g: &mut Game, i: usize) {
+    trash_for_prompt(g, i);
+}
+
+// A paid program or hardware ability can keep its source as the focus of
+// several prompts. The host enters the heap before any attached copies.
+fn trash_for_prompt(g: &mut Game, i: usize) -> Option<usize> {
     let slot = g.discard[RUNNER].len();
     trash_destination(g, i);
+    let entered = (g.discard[RUNNER].len() > slot).then_some(slot);
     let id = remove_source(g, i);
     if card(id).kind == Kind::Hardware {
         trash::hardware(g, slot);
     }
+    entered
 }
 
 fn remove_modifier(g: &mut Game, i: usize) {

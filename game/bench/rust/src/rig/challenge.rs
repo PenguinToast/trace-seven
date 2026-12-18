@@ -276,7 +276,7 @@ impl Choice {
         }
     }
 
-    pub(super) fn id(self, g: &Game) -> Option<CardId> {
+    pub(super) fn slot(self) -> Option<usize> {
         match self {
             Self::Maglectric(i)
             | Self::Detente(i)
@@ -286,26 +286,24 @@ impl Choice {
             | Self::Lucky(i, _)
             | Self::Nga(i)
             | Self::Sipa(i)
-            | Self::Cookbook(i) => Some(g.rig.pieces[i].id),
+            | Self::Cookbook(i) => Some(i),
+            _ => None,
+        }
+    }
+
+    pub(super) fn id(self, g: &Game) -> Option<CardId> {
+        match self {
             Self::Derez(id) | Self::Sacrifice(id, _) | Self::Shred(id, ..) | Self::Groove(id) => {
                 Some(id)
             }
-            Self::Challenge(_) | Self::Sabotage(_) => None,
+            _ => self.slot().map(|i| g.rig.pieces[i].id),
         }
     }
 
     pub(super) fn focus(self, g: &Game) -> Value {
-        match self {
-            Self::Maglectric(i)
-            | Self::Detente(i)
-            | Self::Return(i, _)
-            | Self::Access(i)
-            | Self::Baklan(i)
-            | Self::Lucky(i, _)
-            | Self::Nga(i)
-            | Self::Sipa(i)
-            | Self::Cookbook(i) => credits::installed_focus(g, i),
-            _ => self
+        match self.slot() {
+            Some(i) => credits::installed_focus(g, i),
+            None => self
                 .id(g)
                 .map_or(Value::Null, |id| json!({"id":card(id).id})),
         }

@@ -40,7 +40,7 @@ impl Prompt {
         }
     }
 
-    fn slot(&self) -> Option<usize> {
+    pub(super) fn slot(&self) -> Option<usize> {
         match self {
             Self::Archives { host, .. } => Some(*host),
             Self::Reorder(slot) | Self::Trade(slot) | Self::Swap { slot, .. } => Some(*slot),
@@ -414,6 +414,7 @@ pub(super) fn purge_heliamphora(g: &mut Game) -> Result<(), &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tensor::focus::Source as Focus;
     use crate::{catalog::id, menu::test_game};
 
     fn pick(g: &mut Game, p: impl Fn(&Action) -> bool) {
@@ -623,10 +624,12 @@ mod tests {
         pick(&mut g, |a| a.archives == Some(0));
         assert_eq!(order(&g), [0, 1, 2]);
         pick(&mut g, |a| a.rig == Some(1));
+        assert!(matches!(focus_source(&g), Some(Focus::Rig(1))));
         let mut decline = g.clone();
         pick(&mut decline, |a| a.answer == Some(false));
         assert_eq!(order(&decline), [0, 2]);
         pick(&mut decline, |a| a.rig == Some(2));
+        assert!(matches!(focus_source(&decline), Some(Focus::Rig(2))));
         for _ in 0..2 {
             pick(&mut decline, |a| a.answer == Some(false));
         }
