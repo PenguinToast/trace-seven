@@ -434,6 +434,13 @@ state, logs and completed panels alongside two exact pinned driver
 versions. Only committed boundaries go into intermediate snapshots,
 checked roughly every four minutes while work continues. The other short
 benchmarks, including Duet A and Heads A, retry a whole job after a loss.
+The two-arm [Heads B and C replications](architecture.md#replicating-direct-action-attention)
+use `--heads scratch` with `queue_heads.py`. The recovery harness checks
+the pinned Linux source bytes and records both AdamW groups in the
+attention checkpoint. Partial backups contain completed training rounds.
+On restore, all four development panels rerun with matched controls.
+Keep both replicas in separate GPU workspaces with independent caches.
+
 Compare elapsed times only within uninterrupted runs on the same hardware.
 Nsight counters from a local Windows installation are outside this queue.
 

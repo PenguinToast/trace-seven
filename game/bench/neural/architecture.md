@@ -85,6 +85,48 @@ staging, both passes and saves. Report evaluation and backup time too.
 Keep the [independent confirmation](study.md#independent-opponents-and-lists)
 sealed until a frozen candidate is ready for the 70% target in each seat.
 
+## Replicating direct action attention
+
+Heads B and C test the two relevant arms of
+[Heads A](study.md#e106--action-attention-and-ppo-submission) from
+Scratch at 245,760 games. Use the same full parent and frozen 49,152-game
+Past opponent for both experiments. Past plays only in evaluation.
+Use the E116 Linux simulator and the same TypeScript verifier in both arms.
+
+```sh
+python -B bench/neural/native_trial.py .neural/heads-b --heads scratch \
+  --scratch .neural/long-f/scratch-245760.pt --past .neural/long-d/imitation-049152.pt \
+  --exe .neural/progress-e116b --runtime bun --persistent-audit --packed-rollout \
+  --defer-hashes --run-history --seed heads-b --deals heads-b-dev --training-seed 71 \
+  --control-cache .neural/heads-b-controls --workers 12 --threads 6 --iterations 8 \
+  --slots 384 --games 144 --parallel 144
+```
+
+For C, replace every `heads-b` with `heads-c` and use training seed 89.
+The deal prefix selects registrations and game randomness. The numeric
+seed selects torch initialization and PPO shuffling. Both arms start
+with fresh AdamW state after the same compact 6-pass transfer, as in A.
+Each trains on 3,456 accepted games. The trunk rate stays at 3e−6.
+The treatment adds 49,536 parameters at 3e−4 with a zero output projection.
+Check the actual optimizer groups, two passes, teacher-free ancestry and
+first-round actions, policy inputs and audit records before accepting
+the comparison. A disagreement invalidates the pair.
+
+Score four policies on the same deals per seed. The full parent and
+untrained compact copy measure the conversion cost. Compare trained
+attention against trained control as the primary outcome. Report each
+opponent separately because Guarded accounted for 13 of the 14 additional
+Corp transfer wins in A. Examine speed and agreement across seeds before
+combining this change with a larger network.
+
+Both schedules passed local validation with all 613 print IDs in each
+round, different workloads and byte-identical transferred weights.
+A two-round CPU smoke run on separate deals completed both arms, four
+audited games each and all four evaluation panels. The recovery test
+also reproduced an uninterrupted attention checkpoint after restoring
+the second AdamW group from a partial archive. These checks establish
+the experiment setup only. GPU and strength results remain open.
+
 ## Running the compression and depth controls
 
 For new models, both `train.py ppo` and audited `native.py` accept

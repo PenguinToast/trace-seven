@@ -1,4 +1,4 @@
-"""CPU recovery of a Scratch rate arm using the real AdamW/receipt path."""
+"""CPU recovery of paired Scratch forks using the real AdamW/receipt path."""
 from contextlib import redirect_stdout
 from io import StringIO
 import json
@@ -14,6 +14,7 @@ import cloud_queue
 import native
 import queue_pack
 import queue_rate
+import queue_heads
 import queue_native
 import test_queue_catalogue
 from test_belief_loss import SPEC
@@ -27,30 +28,41 @@ class RateTest(unittest.TestCase):
         self.enterContext(patch.object(sys, 'path', sys.path.copy()))
         test_queue_catalogue.CatalogueTest.setUp(self)
         # Exercise the current CPU fixtures even after future native revisions.
-        self.enterContext(patch.multiple(queue_rate, TRIAL=queue_native.digest(self.script),
-                                         WORKER=queue_native.digest(self.script.with_name('native.py'))))
+        self.shim = queue_rate
         self.args[self.args.index('--catalogue')] = '--rate'
         past = native.Policy(SPEC, width=16, depth=2, mechanics=True)
         native.save(Path('scratch.pt'), past, native.native_optimizer(past, .001), 0, teacher_free=True)
 
     def command(self, argv, stdout, **kwargs):
-        self.assertEqual(Path(argv[3]).name, 'queue_rate.py')
+        self.assertEqual(Path(argv[3]).name, Path(self.shim.__file__).name)
         buf = StringIO()
         try:
             with redirect_stdout(buf):
-                queue_rate.main(argv[4:])
+                self.shim.main(argv[4:])
         finally:
             stdout.write(buf.getvalue().encode())
 
     def test_interrupted_higher_arm_resumes_exactly_with_rate_diagnostics(self):
+        self.recover('higher', {'control': {'lr': 3e-6}, 'higher': {'lr': 1e-5}}, 17)
+
+    def test_attention_arm_restores_both_optimizer_groups_and_paired_seed(self):
+        self.shim = queue_heads
+        self.args[self.args.index('--rate')] = '--heads'
+        self.args.extend(['--training-seed', '71'])
+        self.recover('attention', {'control': {}, 'attention': {'action_attention_lr': 3e-4}}, 71)
+
+    def recover(self, arm, treatments, seed):
+        self.enterContext(patch.multiple(self.shim, TRIAL=queue_native.digest(self.script),
+                                         WORKER=queue_native.digest(self.script.with_name('native.py'))))
+
         def run():
-            queue_rate.main([str(self.script), *self.args])
+            self.shim.main([str(self.script), *self.args])
 
         write = queue_native.receipt
 
         def stop(file, data):
             write(file, data)
-            if file.parent.name == 'higher' and file.name == '0000.ready.json':
+            if file.parent.name == arm and file.name == '0000.ready.json':
                 raise InterruptedError()
 
         with patch.object(queue_native, 'receipt', side_effect=stop), self.assertRaises(InterruptedError):
@@ -59,7 +71,7 @@ class RateTest(unittest.TestCase):
         Path('reports').mkdir()
         Path('reports/example.log').write_text('interrupted')
         job = dict(name='example', args=[self.script.as_posix(), *self.args], outputs=[str(self.out)])
-        self.assertEqual(cloud_queue.harness_for(job), 'queue_rate.py')
+        self.assertEqual(cloud_queue.harness_for(job), Path(self.shim.__file__).name)
         self.assertEqual(queue_pack.snapshot(job, False, 0)['count'], 3)
         self.out.rename('old')
         with tarfile.open('snapshot.tar.gz') as tar:
@@ -69,21 +81,22 @@ class RateTest(unittest.TestCase):
         run()
         self.assertEqual(len(self.seen), 4)
         self.assertEqual([p.args[1] for p in self.panels.call_args_list],
-                         ['full', 'direct', 'control-after', 'higher-after'])
+                         ['full', 'direct', 'control-after', arm + '-after'])
         study = queue_native.read(self.out / 'study.json')
-        self.assertEqual(study['treatments'], {'control': {'lr': 3e-6}, 'higher': {'lr': 1e-5}})
+        self.assertEqual(study['treatments'], treatments)
         self.assertEqual(len(study['comparisons']), 6)
-        for name, segments in [('control', 1), ('higher', 2)]:
+        for name, segments in [('control', 1), (arm, 2)]:
             result = study['performance'][name]
             self.assertEqual(result['timing_segments'], segments)
             self.assertEqual([r['iteration'] for r in result['epoch2']], [0, 1])
             self.assertTrue(queue_native.read(self.out / name / 'args.json')['persistent_audit'])
+            self.assertEqual(queue_native.read(self.out / name / 'args.json')['seed'], seed)
         self.assertNotIn('catalogue', queue_native.read(self.out / 'experiment.json')['arguments'])
         self.out.rename('resumed')
         run()
         plain = queue_native.read(self.out / 'study.json')
         self.assertEqual(plain['checkpoints'], study['checkpoints'])
-        self.assertEqual(plain['performance']['higher']['epoch2'], study['performance']['higher']['epoch2'])
+        self.assertEqual(plain['performance'][arm]['epoch2'], study['performance'][arm]['epoch2'])
 
     def test_rejects_other_snapshots_before_import(self):
         Path('native_trial.py').write_bytes(self.script.read_bytes())
@@ -115,3 +128,4 @@ class PayloadTest(unittest.TestCase):
             self.assertEqual(payload('--reuse'), old)
             self.assertEqual(payload('--catalogue'), [*old, 'queue_catalogue.py'])
             self.assertEqual(payload('--rate'), [*old, 'queue_catalogue.py', 'queue_rate.py'])
+            self.assertEqual(payload('--heads'), [*old, 'queue_catalogue.py', 'queue_heads.py'])
