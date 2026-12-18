@@ -501,6 +501,45 @@ pub(super) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     Ok(())
 }
 
+/// Mirror the agenda projection's priority. A search, payment, install or
+/// console can name a different card, even another copy of the same agenda.
+pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
+    use crate::tensor::focus::Source;
+    let a = &g.identity.agendas;
+    if crate::reactions::ordering(g) || a.dividend.is_some() || a.research.is_some() {
+        return None;
+    }
+    if matches!(a.psi, Some(crate::encounter::psi::Bid::Funding(..))) {
+        return crate::rig::credits::focus_source(g, None);
+    }
+    if let Some(site) = a.azef {
+        return Some(Source::Site(site));
+    }
+    if g.servers.rez_offer.is_some() {
+        return crate::approach::rez_focus_source(g);
+    }
+    if let Some(order::Question::Malapert(site, _)) = a.question {
+        return Some(Source::Site(site));
+    }
+    if let Some(search::Step::Move(zone, i)) = a.search {
+        return match zone {
+            search::Zone::Hand => Some(Source::Hq(i)),
+            search::Zone::Archives => Some(Source::Archive(i)),
+            search::Zone::Deck => None,
+        };
+    }
+    match a.install {
+        Some(Pick::Hybrid(Some(i)) | Pick::Powers(_, Some((false, i)))) => Some(Source::Archive(i)),
+        Some(Pick::Poetri(Some(i)) | Pick::Powers(_, Some((true, i)))) => Some(Source::Hq(i)),
+        Some(Pick::Powers(site, None)) => Some(Source::Site(site)),
+        Some(Pick::Top(_) | Pick::Poetri(None)) => None,
+        Some(Pick::Hybrid(None)) | None => a
+            .runner
+            .map(Source::Rig)
+            .or_else(|| crate::reactions::agenda_source(g)),
+    }
+}
+
 pub(crate) fn focus(g: &Game) -> Value {
     if crate::reactions::ordering(g) {
         return Value::Null;

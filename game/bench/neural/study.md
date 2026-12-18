@@ -5557,3 +5557,29 @@ Evaluation and remote checkpoint transfers are outside that clock.
 Full v2 uses the TypeScript engine and has a different prompt distribution
 from the audited manual compact runs. These rates measure the cost of
 the controls. They do not change the E160 throughputs.
+
+### E167 · Keep the selected agenda's physical origin through reactions
+
+Pending triggers already stored the source. The active frame now keeps
+it after selection. A removal shifts addresses above the removed slot
+and invalidates a removed source without cancelling the active ability.
+A tracked agenda returning to HQ can retain its new hand position.
+The resolver looks only at the top resolving frame and the visible
+subprompt. It cannot borrow an address from a suspended parent.
+
+Froze the E165 and changed Rust executables. Fed the same TypeScript
+trace to both on Heads B and C control deals 180–275, grouped by 12
+as in E165. Both verified all 192 games and 145,301 steps. Both had
+zero wrong addresses. Each count below compares the same prompts.
+
+| Seat | Physical links before → after | Options using focus in choice phase before → after |
+| --- | ---: | ---: |
+| Corp | 3,130 → 3,389 / 3,544 | 5,327 → 5,710 / 6,328 |
+| Runner | 4,903 → 4,909 / 5,202 | 2,774 → 2,785 / 3,402 |
+
+All 265 additional links came from agenda prompts. The 259 Corp gains
+include 192 in the Corp score area and 39 in the Runner score area.
+There were also six more Runner links. Corp still missed 72 agenda
+prompts in score areas. Leave them unknown. The stored origin increases
+the data per active reaction. There is no speed or strength estimate
+from the audit and policy observations remain unchanged.

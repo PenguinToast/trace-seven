@@ -19,6 +19,7 @@ pub(crate) enum Source {
     Archive(usize),
     Heap(usize),
     Score(usize),
+    RunnerScore(usize),
     Access,
 }
 
@@ -58,6 +59,7 @@ fn source(g: &Game, visible: CardId) -> Option<Source> {
         Phase::RigChoice if g.rig.carnivore.is_none() => crate::rig::focus_source(g),
         Phase::Damage => crate::encounter::reactions::focus_source(g),
         Phase::IceRez => crate::approach::rez_focus_source(g),
+        Phase::Agenda => crate::corp::agendas::focus_source(g),
         Phase::Effect if g.servers.prompt.is_none() => crate::effects::focus_source(g),
         Phase::Replace if g.side == Side::Corp && g.servers.agenda_id().is_none() => {
             g.servers.replacement_source()
@@ -98,6 +100,7 @@ impl Encoder {
                 zone_slot(11, crate::run::other_cards(g, Side::Corp).count())?
             }
             Source::Score(i) => zone_slot(9, i)?,
+            Source::RunnerScore(i) => zone_slot(10, i)?,
             Source::Access => self.access_face(g, &self.board)?,
             Source::PendingProgram if g.side == Side::Runner => {
                 if let Some((_, (name, true, slot))) = g.rig.pending_host() {

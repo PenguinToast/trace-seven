@@ -834,7 +834,9 @@ enum FrameState {
 
 #[derive(Debug, Clone, Copy)]
 struct Selection {
-    rig: Option<u32>,
+    // The pending occurrence is consumed before its first choice. Keep the
+    // physical address through child windows, without rematching by print.
+    origin: Origin,
     target: Option<NonZeroU32>,
 }
 
@@ -843,6 +845,13 @@ impl FrameState {
         match self {
             Self::Selecting | Self::WaitingForRemovals => None,
             Self::Resolving(s) | Self::WaitingForEffect(s, _) => Some(s),
+        }
+    }
+
+    fn selected_origin(&mut self) -> Option<&mut Origin> {
+        match self {
+            Self::Resolving(s) | Self::WaitingForEffect(s, _) => Some(&mut s.origin),
+            Self::Selecting | Self::WaitingForRemovals => None,
         }
     }
 
@@ -906,16 +915,26 @@ impl Stack {
     }
 
     fn rebase(&mut self, slot: usize, index: fn(&mut Origin) -> Option<&mut usize>) {
-        for frame in &mut self.0 {
-            frame.window.pending.retain_mut(|p| {
-                if let Some(i) = index(&mut p.source.origin) {
-                    if *i == slot {
-                        return false;
-                    }
-                    *i -= usize::from(*i > slot);
+        let keep = |origin: &mut Origin| {
+            if let Some(i) = index(origin) {
+                if *i == slot {
+                    return false;
                 }
-                true
-            });
+                *i -= usize::from(*i > slot);
+            }
+            true
+        };
+        for frame in &mut self.0 {
+            frame
+                .window
+                .pending
+                .retain_mut(|p| keep(&mut p.source.origin));
+            if let Some(origin) = frame.state.selected_origin()
+                && !keep(origin)
+            {
+                // Losing the address does not cancel an ability in progress.
+                *origin = Origin::Retained;
+            }
         }
     }
 
@@ -923,9 +942,14 @@ impl Stack {
         for frame in self.0.iter_mut().rev() {
             if let Continuation::Steal { recovered, .. } = &mut frame.window.after {
                 *recovered = true;
-                for p in &mut frame.window.pending {
-                    if p.source.origin == Origin::RetainedScore(slot) {
-                        p.source.origin = Origin::Hq(hq);
+                let origins = frame
+                    .window
+                    .pending
+                    .iter_mut()
+                    .map(|p| &mut p.source.origin);
+                for origin in origins.chain(frame.state.selected_origin()) {
+                    if *origin == Origin::RetainedScore(slot) {
+                        *origin = Origin::Hq(hq);
                     }
                 }
                 break;
@@ -1285,16 +1309,15 @@ fn fire(g: &mut Game, mut frame: Frame, selected: usize, mut a: Action) -> Resul
         g.phase = phase;
         g.side = side;
     }
-    let rig = match p.source.origin {
-        Origin::Rig(instance) => Some(instance),
-        _ => None,
-    };
     let target = match p.subject {
         Some(Subject::Installed(instance)) => Some(instance),
         _ => None,
     };
     a.stack_slot = None;
-    frame.state = FrameState::Resolving(Selection { rig, target });
+    frame.state = FrameState::Resolving(Selection {
+        origin: p.source.origin,
+        target,
+    });
     g.reactions.0.push(frame);
     (p.run)(g, a)
 }
@@ -1303,8 +1326,28 @@ fn fire(g: &mut Game, mut frame: Frame, selected: usize, mut a: Action) -> Resul
 /// when a neighbor moved or multiple copies of this print are installed.
 pub(crate) fn running_rig(g: &Game) -> Option<usize> {
     let frame = g.reactions.0.last()?;
-    let instance = frame.state.selection()?.rig?;
+    let Origin::Rig(instance) = frame.state.selection()?.origin else {
+        return None;
+    };
     g.rig.pieces.iter().position(|p| p.instance == instance)
+}
+
+/// An agenda's own prompt sees only the top resolving frame. A suspended
+/// parent's address must never be attached to a nested decision.
+pub(crate) fn agenda_source(g: &Game) -> Option<crate::tensor::focus::Source> {
+    use crate::tensor::focus::Source as Focus;
+    let frame = g.reactions.0.last()?;
+    let FrameState::Resolving(s) = frame.state else {
+        return None;
+    };
+    match (frame.window.after, s.origin) {
+        (Continuation::Score { .. }, Origin::CorpScore(i)) => Some(Focus::Score(i)),
+        (Continuation::Steal { .. }, Origin::RunnerScore(i) | Origin::RetainedScore(i)) => {
+            Some(Focus::RunnerScore(i))
+        }
+        (Continuation::Steal { .. }, Origin::Hq(i)) if g.side.is_corp() => Some(Focus::Hq(i)),
+        _ => None,
+    }
 }
 
 /// Selected occurrence of the current frame only, even after a child

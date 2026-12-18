@@ -21,6 +21,92 @@ fn menu(g: &Game) -> Vec<Action> {
 }
 
 #[test]
+fn agenda_focus_follows_selected_copy_through_child_and_drops_removed_source() {
+    use crate::{corp::agendas, tensor::focus::Source as Focus};
+    let mut g = test_game(Side::Corp, &[], 3, 7);
+    let hub = id("superconducting_hub").unwrap();
+    g.scored[0] = vec![hub, hub];
+    let award = Score {
+        id: hub,
+        parent: Phase::Response,
+        advanced: 3,
+    };
+    let mut parent = Window::score(award, finish);
+    parent.push(
+        Source::corp_score(&g, 1).unwrap(),
+        "score",
+        agendas::order::printed,
+    );
+    parent.start(&mut g).unwrap();
+    assert_eq!(g.phase, Phase::Agenda);
+    // Other awards can append a card. Neither the first nor the last
+    // matching print identifies this instruction.
+    g.scored[0].push(hub);
+    assert!(matches!(agendas::focus_source(&g), Some(Focus::Score(1))));
+
+    // Only the top frame can lend its physical source. A child holding
+    // priority must also rebase any suspended selections beneath it.
+    let original = g.phase;
+    let mut child = Window::new("break", Phase::Break, |g| {
+        g.phase = Phase::Agenda;
+        Ok(())
+    });
+    child.push(
+        Source::retained(id("gold_farmer").unwrap()),
+        "break",
+        |_, _| Ok(()),
+    );
+    child.start(&mut g).unwrap();
+    assert!(agenda_source(&g).is_none());
+    g.scored[0].remove(0);
+    agendas::removed(&mut g, Side::Corp, 0);
+    resume(&mut g).unwrap();
+    assert_eq!(g.phase, original);
+    assert!(matches!(agendas::focus_source(&g), Some(Focus::Score(0))));
+    g.scored[0].remove(0);
+    agendas::removed(&mut g, Side::Corp, 0);
+    assert_eq!(g.scored[0], [hub]);
+    assert!(agendas::focus_source(&g).is_none());
+    assert!(current(&g, "score"));
+}
+
+#[test]
+fn stolen_focus_follows_retained_copy_to_hq_without_reviving_an_identical_neighbor() {
+    use crate::{corp::agendas, tensor::focus::Source as Focus};
+    let mut g = test_game(Side::Runner, &[], 4, 8);
+    let spire = id("the_basalt_spire").unwrap();
+    g.scored[1] = vec![spire, spire];
+    g.deal.corp.hand = vec![spire];
+    g.archive(id("palisade").unwrap(), true);
+    let mut steal = Window::steal(finish);
+    steal.push(
+        Source::runner_score(&g, 1, false).unwrap(),
+        "steal",
+        agendas::stolen_text,
+    );
+    steal.start(&mut g).unwrap();
+    assert_eq!(g.phase, Phase::Agenda);
+    assert!(matches!(
+        agendas::focus_source(&g),
+        Some(Focus::RunnerScore(1))
+    ));
+    g.reactions.recover_agenda(1, 1);
+    g.deal.corp.hand.push(g.scored[1].remove(1));
+    agendas::removed(&mut g, Side::Runner, 1);
+    assert!(matches!(agendas::focus_source(&g), Some(Focus::Hq(1))));
+    g.side = Side::Runner;
+    assert!(agendas::focus_source(&g).is_none());
+    g.side = Side::Corp;
+    g.deal.corp.hand.remove(0);
+    g.reactions.hq_removed(0);
+    assert!(matches!(agendas::focus_source(&g), Some(Focus::Hq(0))));
+    g.deal.corp.hand.remove(0);
+    g.reactions.hq_removed(0);
+    g.deal.corp.hand.push(spire);
+    assert!(agendas::focus_source(&g).is_none());
+}
+
+#[test]
 fn direct_access_suppresses_identity_matches_but_not_the_award_or_first_occurrence() {
     let mut g = test_game(Side::Runner, &[], 4, 5);
     let tao = id("tao_salonga_telepresence_magician").unwrap();
