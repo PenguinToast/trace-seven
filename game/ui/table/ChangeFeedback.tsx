@@ -103,7 +103,7 @@ export function useStepChanges(snap: Snapshot, scope: string, step: number, repl
   return frame
 }
 
-export function useChangeFeedback({ snap, review, editor }: TableProps, { motion, popup, covered }: TableControls): Feedback {
+export function useChangeFeedback({ snap, review, editor, boundary }: TableProps, { motion, popup, covered }: TableControls): Feedback {
   const replay = review?.playback
   const { counters, timeline: scope, origins } = motion
   const cardArt = useCardArt()
@@ -147,7 +147,9 @@ export function useChangeFeedback({ snap, review, editor }: TableProps, { motion
       stopRelays.current?.()
       stopRelays.current = undefined
     }
-    if (advancing) {
+    // The live finale covers the board. Keep its receipts and announcement,
+    // but don't measure, pulse and repaint the controls underneath it.
+    if (advancing && !(boundary?.animate && boundary.finale)) {
       if (rows.length || view.cascades?.length) for (const stop of splices.current.splice(0)) stop()
       if (!view.winner) for (const change of targets) {
         if (!change.uid || !change.subroutines) continue

@@ -9,6 +9,7 @@ export const cardAnimations = {
   jeitinho: ['Switchblade'],
   end_of_the_line: ['Polar night'],
   chastushka: ['Shattered glass'],
+  measured_response: ['Blast radius'],
 } as const
 
 export type AnimatedCard = keyof typeof cardAnimations

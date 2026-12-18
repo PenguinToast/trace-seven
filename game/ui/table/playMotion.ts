@@ -20,6 +20,7 @@ import { dockLockdown } from './lockdownMotion.ts'
 import { drawAccent, type PlayAccent } from './playAccent.ts'
 import { playDesign } from './playDesigns.ts'
 import { polarSky } from './polarNight.ts'
+import { blastRadius, flyby } from './blastRadius.ts'
 import './playMotion.css'
 
 type Play = Extract<BoardEvent, { kind: 'play' }>
@@ -40,15 +41,16 @@ function compactPlay(tile: HTMLElement) {
   tile.style.top = mat.top + tile.offsetHeight / 2 + 3 + 'px'
 }
 
-// An immediate hit owns the caption and shows the cards cut from Grip.
-// Keep the aurora underneath that receipt, wholly within the mat.
-function aurora(table: Element, mat: DOMRect) {
-  const { layer, fx, moves } = cardFlight('polarNight')
+// Keep the effect beneath the receipt and cut cards, clear of controls.
+const sky = { polarNight: polarSky, responseHit: blastRadius, responseFlyby: flyby }
+function backdrop(table: Element, mat: DOMRect, kind: keyof typeof sky) {
+  const { layer, fx, moves } = cardFlight(kind)
   Object.assign(layer.style, {
     left: mat.left + 'px', top: mat.top + 'px', width: mat.width + 'px', height: mat.height + 'px',
   })
-  drawAccent(polarSky(), layer, (el, frames) => fx(el, frames, 1030))
-  for (const svg of layer.querySelectorAll('svg')) svg.setAttribute('preserveAspectRatio', 'none')
+  drawAccent(sky[kind](), layer, (el, frames) => fx(el, frames, 1030))
+  if (kind === 'polarNight')
+    for (const svg of layer.querySelectorAll('svg')) svg.setAttribute('preserveAspectRatio', 'none')
   appendEffect(table, layer)
   return clearFlight(layer, moves, table)
 }
@@ -158,7 +160,7 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
     const space = mat.height * .96 - title.offsetHeight
     if (space < 72) compactPlay(tile)
     else {
-      card.style.maxHeight = space + 'px'
+      card.style.maxHeight = (accent?.inset ? Math.min(space, mat.width * 1.38 / accent.width) : space) + 'px'
       fitFlash(tile)
     }
   }
@@ -180,8 +182,11 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
   const dy = from ? midY(from) - (lifted ? midY(box) : tile.offsetTop) : 38
   const scale = lifted ? lifted.width / box.width : hidden ? .22 : .8
   const angle = lifted?.angle ?? (hidden ? 11 : -5)
+  // A card lifted from a hand is already opaque. Keep its takeoff on
+  // transform alone so the queued exit doesn't compete for the same
+  // properties and force Chrome to sample the flight on the main thread.
   const takeoff = {
-    opacity: lifted ? 1 : relay ? .5 : 0,
+    ...(!lifted && { opacity: relay ? .5 : 0 }),
     transform: `translate(${dx}px,${dy}px) scale(${scale}) rotate(${angle}deg)`,
   }
   // An inset design stays clear of the server. Hold the face briefly
@@ -203,7 +208,7 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
     { opacity: 0, transform: `scale(${relay.width / card.offsetWidth})` },
   ] : [
     { ...takeoff, easing: 'ease' },
-    { opacity: 1, transform: `scale(${cardReveal.peakScale})`, offset: cardReveal.peak / holdTime, easing: 'ease' },
+    { ...(!lifted && { opacity: 1 }), transform: `scale(${cardReveal.peakScale})`, offset: cardReveal.peak / holdTime, easing: 'ease' },
     { transform: 'none', offset: cardReveal.settle / holdTime }, {},
   ], duration(holdTime))
   moves.push(hold)
@@ -215,7 +220,7 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
     if (pause) drawAccent(accent, card, (el, frames) => fx(el, frames, pause, rise))
     else if (!relay && box.width * accent.width <= mat.width) drawAccent(accent, card, fx)
   }
-  if (!relay && !docked) moves.push(tile.animate([{}, { opacity: 0, transform: 'translateY(-12px) scale(.93)' }],
+  if (!relay && !docked) moves.push(tile.animate([{}, { opacity: 0, translate: '-50% calc(-50% - 12px)', scale: '.93' }],
     { delay: duration(holdTime), duration: duration(250), easing: 'ease', fill: 'forwards' }))
   const stop = trackFlight(moves, () => {
     pickup?.()
@@ -307,7 +312,11 @@ export class PlayMotion {
     const uid = after.runSource?.uid
     const box = uid && relayBox(table, uid)
     this.relay = box ? { uid, box } : undefined
-    if (!play && !resolutions.length && !removed.length) return
+    // The Runner can answer Measured Response in a later decision. Only
+    // a fresh, attributed hit warrants a blast, even without a new play.
+    const hit = choices?.corp?.measured_response === 'Blast radius' &&
+      events.some(e => e.kind === 'damage' && e.source === 'measured_response' && e.amount > 0 && !e.lethal)
+    if (!play && !resolutions.length && !removed.length && !hit) return
     const arena = table.querySelector('.arena')!.getBoundingClientRect()
     // Damage and score reveals already identify the card. Its caller
     // can still be heading to Archives, e.g. Sudden Commandment → Myōshu.
@@ -316,8 +325,6 @@ export class PlayMotion {
     const source = play?.zone === 'hand' && !scored ? takeHandSlot(positions, play.side, play.uid) : undefined
     const slot = source && hand ? { ...source, box: hand, width: hand.width, strip: hand.height, angle: 0, clip: 'inset(0px)' } : source
     const accent = play && isAnimatedCard(play.id) ? playDesign(play.id, choices?.[play.side]?.[play.id]) : undefined
-    if (accent && play?.id === 'end_of_the_line' && events.some(e => e.kind === 'damage' && e.source === play.id && !e.lethal))
-      this.stops.add(aurora(table, arena))
     if (play && !delay) {
       // A matching public group already names this play. Carry to its
       // header instead of mounting a second caption over the mat.
@@ -326,7 +333,10 @@ export class PlayMotion {
         if (slot) this.stops.add(carry(table, slot, header.getBoundingClientRect(), play, cardArt))
       } else {
         const from = slot?.box ?? hand ?? departureBox(table, before.side, play, positions, arena) ?? identityBox(table, play.side)
-        this.face = reveal(table, before, play, from, busy || !!removed.length, cardArt, slot, accent)
+        const warning = play.id === 'measured_response' && accent
+        this.face = reveal(table, before, play, from, busy || !!removed.length, cardArt, slot, warning ? flyby() : accent)
+        if (warning && this.face.tile.hasAttribute('data-compact'))
+          this.stops.add(backdrop(table, arena, 'responseFlyby'))
       }
     }
     for (const side of sides) {
@@ -373,5 +383,10 @@ export class PlayMotion {
       }))
       this.stops.add(landCards(table, side, 'removed', origins, cardArt))
     }
+    // Landings read the source and pile geometry. Mount the damage
+    // backdrop after those reads so it doesn't force another layout.
+    if (accent && play?.id === 'end_of_the_line' && events.some(e => e.kind === 'damage' && e.source === play.id && !e.lethal))
+      this.stops.add(backdrop(table, arena, 'polarNight'))
+    if (hit) this.stops.add(backdrop(table, arena, 'responseHit'))
   }
 }

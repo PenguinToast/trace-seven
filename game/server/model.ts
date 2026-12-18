@@ -65,6 +65,7 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   // A goal qualifies only on the same branch as the win.
   rewardCandidates?: { side: Side; id: string; rev: number }[]
   hedgeTurns?: { turn: number; rev: number }[]
+  responseTurns?: { turn: number; rev: number }[]
   // Game activity is independent of the current branch and its recording.
   lastActiveAt?: number
   scorecards?: Scorecards

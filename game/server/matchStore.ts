@@ -475,6 +475,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     Object.assign(m, target, { version })
     if (m.rewardCandidates) m.rewardCandidates = m.rewardCandidates.filter(goal => goal.rev <= to)
     if (m.hedgeTurns) m.hedgeTurns = m.hedgeTurns.filter(play => play.rev <= to)
+    if (m.responseTurns) m.responseTurns = m.responseTurns.filter(payment => payment.rev <= to)
     if (m.puzzle) {
       if (to < (m.puzzleOpeningThrough ?? 0)) m.puzzleOpeningThrough = to
       if (restart && to === 0) {
