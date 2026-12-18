@@ -485,3 +485,23 @@ development games, `event_probe.py` pairs the original sampled action with
 one legal run event for the same central server. `price_field.py` uses only
 the unmodified games to count similar attacks. All four tools are offline
 diagnostics and write no training trajectories.
+
+### Cost per million accepted games
+
+Start with [the measured training budget and reuse experiment](study.md#how-much-training-fits-in-a-day).
+For completed `native_trial.py` runs use
+`python -B bench/neural/selfplay_cost.py RUN [RUN ...]`. The command checks
+the actual audit ledgers, rounds, checkpoint presence and sample counts
+against the training logs. Each accepted game counts once, including games
+recovered by the TypeScript referee. An epoch reuses decisions. It does
+not generate more games. Use comparable hardware, model inputs, timing
+rules, deal distributions and opponents when comparing runs.
+
+`native_trial.py --reuse scratch` and `--reuse imitation` compare one and
+two optimizer epochs. Use a multiple of four rounds. The two arms must
+reproduce the same first rollout, including actual recovery decisions.
+The extra panel uses the two-epoch checkpoint after three quarters of the
+rounds. Compare `budget.early.iterations_s` with `budget.single.iterations_s`
+to check the time match. The report also compares both endpoints to the
+same initialization. `--control-cache DIR` shares isolated controls across
+comparable panels and lanes. Play all candidate games.
