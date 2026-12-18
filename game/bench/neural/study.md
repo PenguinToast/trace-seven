@@ -3582,3 +3582,43 @@ to improve overlap but cannot locate a bottleneck by themselves.
 These games use a different schedule and observation format from
 audited Rust self-play. Keep [E119](#e119--paired-catalogue-timing-on-two-rtx-4090s)
 as the separate native comparison.
+
+### E124 · Board projection reuse on two 4090s
+
+**Keep catalogue padding alone as the speed candidate.** Stop scaling
+this implementation of repeated board projections. Rust reduced the
+time to find duplicates, but even with zero staging time both board
+variants would have been slower than the complete padding trial.
+
+Replay all 432 independently verified Native C2 round-zero games on
+each GPU from the same saved model and optimizer. No recoveries or
+disputes. Count the 154,795 voluntary choices once. Each arm ran two
+BF16 epochs over 176,028 learner steps per pass. Each device ran
+one cold pass through all five arms, then two warm passes in opposite
+orders. The table gives median warm seconds over the two repetitions.
+Times cover staging and both PPO epochs. They exclude rollout, audit
+and saving. The staging implementation differs only in the final two
+rows. Hardware assignment and staging implementation are confounded
+between columns.
+
+| Layout | GPU 0 setup | PPO | Total | GPU 1 setup | PPO | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dense | 1.722 | 25.535 | 27.257 | 1.890 | 25.648 | 27.538 |
+| Catalogue padding | 1.949 | 20.153 | 22.102 | 1.733 | 20.271 | 22.005 |
+| Registration sharing | 2.568 | 25.127 | 27.695 | 2.417 | 25.342 | 27.758 |
+| Shared board | 6.813 | 29.981 | 36.794 | 2.307 | 29.876 | 32.184 |
+| Shared board and padding | 6.513 | 28.253 | 34.766 | 3.495 | 27.987 | 31.482 |
+
+GPU 0 used NumPy for the shared board layout and GPU 1 used Rust.
+The board layout projected 8,607,742 of 42,892,032 allocated rows
+across both passes. It skipped 79.9% of allocated projections.
+Gathering and restoring rows still require work. A time breakdown
+inside those kernels would be needed to attribute the overhead.
+
+The two completed archive hashes matched the controller receipts.
+The metrics and full trained state digest repeated exactly within
+each arm and across devices. Catalogue padding matched dense.
+Registration sharing changed the FP32 probe by at most 0.002110
+and shared board processing by 0.001510. No live policy or training
+default changed. The same games and repeated passes provide no new
+strength evidence. See [the replay procedure](README.md#measuring-repeated-board-processing).
