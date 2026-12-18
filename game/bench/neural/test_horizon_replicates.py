@@ -1,8 +1,10 @@
 """Exercise the eight linked learner blocks and five development measurements."""
 from hashlib import sha256
+import io
 import json
 from pathlib import Path
 import sys
+import tarfile
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -17,6 +19,20 @@ from test_structure_replicates import PINS
 
 def lines(records):
     return (''.join(json.dumps(x) + '\n' for x in records)).encode()
+
+
+def worker_snapshot(path, files, log, mtime):
+    """Mirror queue_pack's first member and fractional worker clock."""
+    with tarfile.open(path, 'w:gz', compresslevel=1) as tar:
+        for name in sorted(files, key=lambda k: k != log):
+            data = files[name]
+            if not isinstance(data, bytes):
+                data = json.dumps(data).encode()
+            member = tarfile.TarInfo(name)
+            member.size = len(data)
+            member.mtime = mtime if name == log else mtime + 300
+            tar.addfile(member, io.BytesIO(data))
+    return sha256(path.read_bytes()).hexdigest()
 
 
 class HorizonTest(unittest.TestCase):
@@ -123,6 +139,23 @@ class HorizonTest(unittest.TestCase):
             f'--progress-start 245760 --fade 253952 --teacher-free --checkpoint {prev}/scratch-{start}.pt '
             f'--opponent league --past {frozen}/scratch-{past}.pt').split())
 
+    def test_terminal_clock_requires_bound_log_and_matching_final_summary(self):
+        overview = dict(end=h.END, lane='scratch', report='scratch-262144-panel-123')
+        log = lines([overview])
+        digest = worker_snapshot(self.path, {self.log: log}, self.log, 1500.25)
+
+        def finish(text=log, launched=1300, receipt=digest):
+            return h.terminal_time(self.path, self.name, receipt, text.decode(), overview, launched)
+
+        self.assertEqual(finish(), 1500.25)
+        self.assertIsNone(finish(launched=1501))
+        self.assertIsNone(finish(log + b'additional output\n'))
+        self.assertIsNone(finish(lines([dict(overview, end=h.END - 4096)])))
+        with self.assertRaisesRegex(ValueError, 'digest'):
+            finish(receipt='a'*64)
+        misplaced = write_tar(self.path, {'unexpected.log': log, self.log: log})
+        self.assertIsNone(finish(receipt=misplaced))
+
     def test_real_panel_pairing_excludes_each_interleaved_panel_and_detects_wrong_opponent(self):
         hashes = {n: PINS[f'.neural/long-f/scratch-{n}.pt'] for n in (243712, 245760)}
         launches = [dict(self.add_panel(h.START, hashes[h.START], 36), time=100)]
@@ -132,16 +165,39 @@ class HorizonTest(unittest.TestCase):
             if step['evaluate']:
                 n = step['end']
                 launches.append(dict(self.add_panel(n, hashes[n], 36+9*(i+1)), time=t+50))
-        self.data[self.log] = lines(launches)
-        trial = h.trial(self.attempt, self.seed, write_tar(self.path, self.data), PINS)
+        self.data[self.log] = lines([*launches, self.data[f'{self.prefix}/scratch-{h.END}-dev.json']])
+        sha = worker_snapshot(self.path, self.data, self.log, 1500.25)
+        trial = h.trial(self.attempt, self.seed, sha, PINS)
         self.assertEqual(trial['training']['wall_s'], 400)
         self.assertEqual([p['training_s'] for p in trial['curve']], [0, 100, 200, 300, 400])
+        self.assertEqual([p['inclusive_s'] for p in trial['curve']], [200, 500, 800, 1100, 1400.25])
+        self.assertEqual(trial['training']['with_intermediate_panels_s'], 1000)
+        self.assertEqual(trial['training']['inclusive_s'], 1400.25)
+        self.assertAlmostEqual(trial['training']['inclusive_games_per_hour'], 16384*3600/1400.25)
         transfer, medium, _, _, hard, runner = trial['curve'][-1]['rows'][:6]
         self.assertEqual((transfer['games'], transfer['wins'], transfer['initial']), (432, 324, 108))
         self.assertEqual((transfer['pp'], hard['pp'], runner['pp']), (50., 0., 0.))
         self.assertEqual(transfer['paired95_pp'], medium['paired95_pp'])
+        # A missing worker mtime cannot be replaced by local archive/receipt times.
+        unknown = h.trial(self.attempt, self.seed, worker_snapshot(self.path, self.data, self.log, 0), PINS)
+        self.assertIsNone(unknown['training']['inclusive_games_per_hour'])
+        self.assertIsNone(unknown['curve'][-1]['inclusive_s'])
+        self.assertEqual(unknown['training']['with_intermediate_panels_s'], 1000)
+        self.assertEqual(unknown['curve'][-1]['rows'], trial['curve'][-1]['rows'])
         with self.assertRaisesRegex(ValueError, 'launches'):
             h.timeline(lines(launches[:3] + launches[4:]).decode())
+        # A newly launched worker truncates the log and skips completed steps.
+        with self.assertRaisesRegex(ValueError, 'launches'):
+            h.timeline(lines(launches[3:]).decode())
+        record = self.data[self.prefix + '/scratch-247808.json']
+        key = self.prefix + '/' + record['log']
+        payload = self.data[key]
+        self.data[key] = payload.replace(b'"completed": 1024', b'"completed": 1023', 1)
+        record['incomplete'] = 1
+        with self.assertRaisesRegex(ValueError, 'Unmatched log'):
+            h.trial(self.attempt, self.seed, write_tar(self.path, self.data), PINS)
+        self.data[key] = payload
+        record['incomplete'] = 0
         self.data[self.prefix + '/scratch-251904.json']['past_sha256'] = hashes[h.START]
         with self.assertRaisesRegex(ValueError, 'opponent'):
             h.trial(self.attempt, self.seed, write_tar(self.path, self.data), PINS)

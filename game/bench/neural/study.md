@@ -4799,6 +4799,16 @@ python -B bench/neural/horizon_replicates.py ATTEMPT --controller LOG --json
 The reader expects eight training blocks, five matching panels and an
 uninterrupted command log per completed run. Its training clock stops
 at the launch of each panel and restarts with the next training process.
+Use `training.with_intermediate_panels_s` from the first training launch
+to the final panel launch for the clock including three intervening
+evaluations. Each `curve[].inclusive_s` starts at the parent panel
+launch and includes evaluations through the given checkpoint. It ends
+at the next training launch or the last write of the archived worker
+report. Verify that report against the receipt and require its final
+summary to match the endpoint. Without a usable terminal timestamp,
+the final inclusive time and rate are unavailable. All clocks exclude
+remote staging before launch and subsequent archive transfers.
+
 `--partial` accepts one fully completed seed while the other runs.
 A resumed run with missing original launches needs separate analysis.
 The reader authenticates checkpoint files against the controller's

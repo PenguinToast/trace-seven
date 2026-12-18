@@ -10,6 +10,12 @@ their estimates are correlated. No model selection or pooling across seeds.
 The worker loads models. This reader only hashes bytes and checks logs, job
 settings and outcomes. Each training clock runs until the next subprocess
 launch, including startup and bookkeeping but excluding interleaved panels.
+Inclusive time runs from the initial panel launch through each panel, ending
+at the next training launch or the final worker summary's archived timestamp.
+The first training launch to final panel launch includes just the three
+intermediate panels in addition to training.
+Missing terminal timing stays null. A restart that lost earlier launches
+cannot establish a continuous trajectory, even with --partial.
 """
 import argparse
 import json
@@ -18,6 +24,7 @@ from pathlib import Path, PurePosixPath
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import snapshot_delta as archive
 from context_replicates import (BLOCK, START, check_launch, plan, snapshot, terminal_receipts,
                                 verify_inputs)
 from critic_throughput import _block
@@ -86,6 +93,21 @@ def timeline(log):
             and all(a['time'] < b['time'] for a, b in zip(runs, runs[1:])),
             'Missing, restarted or out-of-order Horizon launches')
     return runs[::3], [(r, n['time']) for i, (r, n) in enumerate(zip(runs, runs[1:])) if i % 3]
+
+
+def terminal_time(path, name, sha, log, overview, launched):
+    """Only the scale log's last write can timestamp the final panel."""
+    last = log.splitlines()[-1]
+    if not last.startswith('{') or json.loads(last) != overview:
+        return None
+    # queue_pack puts the log first. Rebind the header to the receipt without
+    # retaining a second copy of all eight checkpoints or using local file times.
+    with archive._input(path, stamp=dict(size=path.stat().st_size, sha256=sha)) as stream:
+        member, _ = archive._header(stream, archive._read(stream, 512))
+    if (member.name == f'reports/{name}.log' and math.isfinite(member.mtime)
+            and member.mtime > launched):
+        return member.mtime
+    return None
 
 
 def training(root, checkpoints, experiment, runs, directory):
@@ -173,7 +195,15 @@ def trial(attempt, seed, sha, pins):
                     a = paired(games, seat, rivals)
                     rows.append(dict(seat=seat, group=group, games=a['games'], wins=a['wins'], initial=a['wins'],
                                      hard_control=a['hard_wins'], pp=0., paired95_pp=None, pp_per_training_hour=None))
-        curve.append(dict(end=n, training_s=wall, capped=sum(len(d.capped) for d in games), rows=rows))
+        finish = runs[2*i][0]['time'] if n != END else terminal_time(
+            attempt / (name + '.tar.gz'), name, sha, log, read(root / f'scratch-{END}-dev.json'), launch['time'])
+        inclusive = finish - panels[0]['time'] if finish is not None else None
+        curve.append(dict(end=n, training_s=wall, inclusive_s=inclusive,
+                          capped=sum(len(d.capped) for d in games), rows=rows))
+    timing['with_intermediate_panels_s'] = panels[-1]['time'] - timing['blocks'][0]['start']
+    timing['inclusive_s'] = curve[-1]['inclusive_s']
+    timing['inclusive_games_per_hour'] = (timing['games'] * 3600 / timing['inclusive_s']
+                                          if timing['inclusive_s'] is not None else None)
     return dict(seed=seed, training_seed=SEEDS[seed], training=timing, curve=curve)
 
 
@@ -210,13 +240,17 @@ def main():
     print('Complete' if data['complete'] else 'Partial. Completed trajectories only.')
     for t in data['trials']:
         timing = t['training']
-        print(t['seed'], f"{timing['games_per_hour']:.0f} games/h excluding panels")
-        print('games  train_s  seat  rival  parent  wins  games  pp [paired 95%]')
+        rate = timing['inclusive_games_per_hour']
+        speed = f'{rate:.0f}' if rate is not None else 'unavailable'
+        print(t['seed'], f"{timing['games_per_hour']:.0f} games/h excluding panels, {speed} including panels")
+        print(f"{timing['with_intermediate_panels_s']:.1f}s including intermediate panels only")
+        print('games  train_s  inclusive_s  seat  rival  parent  wins  games  pp [paired 95%]')
         for p in t['curve']:
+            elapsed = round(p['inclusive_s'], 1) if p['inclusive_s'] is not None else 'unavailable'
             for r in p['rows']:
                 ci = r['paired95_pp']
                 bounds = f'[{ci[0]:+.1f},{ci[1]:+.1f}]' if ci else 'inconclusive'
-                print(p['end'], round(p['training_s'], 1), r['seat'], r['group'], r['initial'],
+                print(p['end'], round(p['training_s'], 1), elapsed, r['seat'], r['group'], r['initial'],
                       r['wins'], r['games'], f"{r['pp']:+.1f}", bounds)
 
 
