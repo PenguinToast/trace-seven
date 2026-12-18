@@ -119,7 +119,8 @@ class DualQueueTest(unittest.TestCase):
         (self.root / 'lanes.json').write_text(json.dumps(self.lanes))
         return q.plan(self.root)
 
-    def run_lanes(self, failures=None, follow=False, setup_failure=False, single=False, restored=None):
+    def run_lanes(self, failures=None, follow=False, setup_failure=False, single=False, restored=None,
+                  inspections=None):
         # Both first jobs must enter snapshot_job together. A serial dispatcher
         # fails the bounded barrier instead of passing on sequential mock calls.
         _, self.key, self.payload = self.fixture()
@@ -163,7 +164,7 @@ class DualQueueTest(unittest.TestCase):
                 patch.object(q.queue, 'workspace') as lane_workspace, patch.object(q.queue, 'stage', side_effect=stage), \
                 patch.object(q.queue, 'execute', side_effect=execute), \
                 patch.object(q.queue, 'deploy', wraps=q.queue.deploy) as deploy, \
-                patch.object(q.queue, 'check_detached') as inspect, \
+                patch.object(q.queue, 'check_detached', side_effect=inspections) as inspect, \
                 patch.object(q.queue, 'snapshot_job', autospec=True, side_effect=snapshot), \
                 redirect_stdout(io.StringIO()):
             q.parallel(connect, self.receipt, self.root, self.folder, self.groups, self.key, self.payload, pending,
@@ -206,6 +207,13 @@ class DualQueueTest(unittest.TestCase):
         deploy.assert_not_called()
         self.assertFalse(self.transfers)
         self.assertEqual(inspect.call_count, 2)
+        self.assertEqual([self.seen[i][4]['attached'] for i in range(4)], [True, True, False, False])
+
+    def test_retry_detached_inspection_without_rerunning_either_job(self):
+        deploy, inspect, _ = self.run_lanes(follow=True, inspections=[EOFError(), None, None])
+        deploy.assert_not_called()
+        self.assertEqual(inspect.call_count, 3)
+        self.assertEqual(len(self.clients), 4)
         self.assertEqual([self.seen[i][4]['attached'] for i in range(4)], [True, True, False, False])
 
     def test_two_recovering_lanes_upload_once_and_verify_separate_inputs_and_checkpoints(self):

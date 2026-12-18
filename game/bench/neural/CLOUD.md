@@ -104,6 +104,21 @@ transfers stall. Both routes share one five-minute reconnect deadline.
 When a new instance-only public key is propagating, the controller
 retries authentication on the responsive route.
 
+Opening an SSH channel gets 30 seconds. During SFTP setup the client
+allows 90 seconds without incoming data. A remote command gets 120
+seconds of silence, including its acknowledgement and exit status.
+The transport also breaks a socket write after 90 seconds of continuous
+backpressure. Incoming traffic can reset the silence timer. These
+limits do not bound the duration of a progressing transfer, an idle
+connection or a detached training job. A slow trickle can take much
+longer. Track bytes and verified checkpoint age separately.
+
+On a broken channel the dual controller can repeat read-only checks
+of the detached job and renew the telemetry connection on the next
+poll. A failed handoff probe on a seemingly active transport gets
+one fresh pinned connection. The controller never repeats an
+uncertain training launch on that basis.
+
 The first dual worker took 1,944 seconds to reach running. Direct
 SSH worked initially and then stopped returning a banner on new
 connections. The relay reached both GPUs using the original fingerprint.
@@ -406,8 +421,11 @@ For E115 compare both devices after the two benchmark receipts arrive.
 Run `python -B bench/neural/dual_report.py ATTEMPT --controller LOG`
 where LOG is the supervisor's standard output for that attempt.
 The reader checks archive digests, workload, actions, referee results,
-policy behavior and repeated updates before comparing time. Its GPU
-overlap summary covers all samples received so far for that attempt.
+policy behavior and repeated updates before comparing time. It compares
+the serialized dense and padded checkpoint hashes separately across
+both devices. A followed job belongs to its original launch. The GPU
+overlap summary covers all samples received so far for the specified
+attempt, so read the original telemetry for a followed job.
 The four repetitions per device use the same 432 openings.
 
 ### Dual-GPU telemetry

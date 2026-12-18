@@ -154,6 +154,15 @@ class Recovery(unittest.TestCase):
         self.assertFalse(self.marker.exists())
         self.release.assert_called_once()
 
+    def test_active_transport_with_a_dead_channel_does_not_cost_the_worker(self):
+        self.ssh.get_transport.return_value.is_active.return_value = True
+        self.execute.side_effect = [EOFError(), 'GPU-1']
+        self.crash()
+        self.assertEqual(self.execute.call_count, 2)
+        self.assertEqual(self.connect.call_count, 2)
+        self.assertEqual(self.connect.call_args.kwargs['fingerprint'], 'pinned')
+        self.assertTrue(self.connect.call_args.kwargs['reconnect'])
+
     def test_disconnect_reattaches_to_same_detached_command_before_reporting_crash(self):
         original, new = MagicMock(), MagicMock()
         for client in (original, new):

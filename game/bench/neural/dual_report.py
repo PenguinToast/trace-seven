@@ -25,7 +25,7 @@ def digest(data):
 def receipts(path, attempt, names):
     """Ignore stale receipts from other attempts in a concatenated controller log."""
     current = False
-    hashes, starts = {}, set()
+    hashes, starts, following = {}, set(), set()
     for line in path.read_text(encoding='utf-8-sig').splitlines():
         if line.startswith('attempt '):
             current = re.split(r'[/\\]', line[8:].strip())[-1] == attempt.name
@@ -35,13 +35,15 @@ def receipts(path, attempt, names):
         if len(fields) >= 3 and fields[0] == 'device' and fields[2] in names:
             require(int(fields[1]) == names.index(fields[2]), 'Device lane mismatch')
             starts.add(fields[2])
+        if len(fields) >= 2 and fields[0] == 'following' and fields[1] in names:
+            following.add(fields[1])
         if len(fields) >= 2 and fields[0] in names and fields[1] == 'completed':
             require(len(fields) == 6 and fields[0] not in hashes and int(fields[2]) > 0
                     and fields[3] == '0' and re.fullmatch('[0-9a-f]{64}', fields[4]),
                     'Invalid or duplicate terminal receipt')
             hashes[fields[0]] = fields[4]
     require(set(hashes) == set(names), 'Missing terminal controller receipt for this attempt')
-    return hashes, starts
+    return hashes, starts - following
 
 
 def read_archive(path, sha, root):
@@ -155,7 +157,11 @@ def report(attempt, controller):
                 require(files[f'{i}/0000.pt'] == files[f'{3-i}/0000.pt'], name + ' unmatched checkpoint repeat')
         ratios = {key: (rows[0][key] + rows[3][key]) / (rows[1][key] + rows[2][key])
                   for key in ('process_s', 'iteration_s', 'ppo_s')}
+        # Each mode has its own serialized metadata. Compare like for like
+        # across devices, without loading checkpoints from a marketplace host.
+        refs[slot]['checkpoint_bytes'] = [files[f'{i}/0000.pt'] for i in (0, 1)]
         devices.append(dict(slot=slot, job=name, started_here=name in starts, archive_sha256=hashes[name],
+                            checkpoint_sha256=refs[slot]['checkpoint_bytes'],
                             choices_sha256=refs[slot]['actions'], replicas=rows, dense_over_padding=ratios))
     require(refs[0]['settings'] == refs[1]['settings'], 'Different training inputs')
     differences = [k for k in refs[0] if refs[0][k] != refs[1][k]]
@@ -186,7 +192,7 @@ def render(data):
         lines.append('First action difference (zero-based) ' + json.dumps(data['first_action_difference']))
     for device in data['devices']:
         lines.append(f"Lane {device['slot']} {device['job']} " +
-                     ('started here' if device['started_here'] else 'restored or start unconfirmed'))
+                     ('started here' if device['started_here'] else 'followed, restored or start unconfirmed'))
         lines.append('  mode      iter s    proc s    PPO s   stage s  games/h iter    process  voluntary/s iter  process')
         for r in device['replicas']:
             lines.append('{replica} {mode:8s} {iteration_s:7.2f} {process_s:9.2f} {ppo_s:8.2f} {staging_s:9.2f}'

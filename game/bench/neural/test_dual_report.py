@@ -138,3 +138,12 @@ class DualReportTest(unittest.TestCase):
         self.assertEqual(data['differences'], ['actions'])
         self.assertEqual(data['first_action_difference'], dict(deal=0, choice=1, ordinals=[0, 2]))
         self.assertEqual(len(data['devices'][1]['replicas']), 4)
+
+    def test_followed_lane_is_not_a_new_run_and_serialized_updates_must_match(self):
+        self.pack(lambda p: p.update({'1/0000.pt': b'other', '2/0000.pt': b'other'}))
+        self.log.write_text(self.log.read_text().replace('padding-c-scratch completed',
+            'following padding-c-scratch restored markers 0 101\npadding-c-scratch completed'))
+        data = report.report(self.attempt, self.log)
+        self.assertEqual([d['started_here'] for d in data['devices']], [True, False])
+        self.assertEqual(data['differences'], ['checkpoint_bytes'])
+        self.assertEqual(data['devices'][1]['checkpoint_sha256'][1], report.digest(b'other'))

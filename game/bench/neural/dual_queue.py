@@ -248,7 +248,16 @@ def parallel(connection, receipt, root, folder, groups, key, payload, pending, s
         client = connect()
         queue_part = pending[slot]
         if follow:
-            queue.check_detached(client, prefix, directory, payload, queue_part)
+            # This inspection is read-only. Never retry the subsequent
+            # launch if SSH loses its acknowledgement.
+            for retry in range(3):
+                try:
+                    queue.check_detached(client, prefix, directory, payload, queue_part)
+                    break
+                except Exception as err:
+                    if retry == 2 or not lease.transport_error(err):
+                        raise
+                    client = connect(reconnect=True)
         else:
             client = queue.deploy(connect, client, prefix, directory, folder, jobs, queue_part,
                                   payload, stored, reuse, {}, budget=budget,
@@ -276,12 +285,14 @@ def parallel(connection, receipt, root, folder, groups, key, payload, pending, s
                     if ready:
                         ready.abort()
             try:
-                if not ssh.get_transport() or not ssh.get_transport().is_active():
+                if ssh is None or not ssh.get_transport() or not ssh.get_transport().is_active():
                     ssh = connect(reconnect=True)
                 sample_read(ssh, telemetry, folder, budget, finish=not running)
             except Exception as err:
                 # A failed telemetry read cannot invalidate live training.
                 print('telemetry unavailable', type(err).__name__, flush=True)
+                if lease.transport_error(err):
+                    ssh = None
     print('SSH files reserved', budget.reserve(0), flush=True)
     if failures:
         if not follow and not launched.is_set():

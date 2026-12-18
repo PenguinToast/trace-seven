@@ -3,6 +3,7 @@ from contextlib import ExitStack, contextmanager
 import json
 from pathlib import Path
 import re
+import sys
 import time
 
 import cloud_vast as v
@@ -10,6 +11,16 @@ import cloud_vast as v
 
 class JobFailed(RuntimeError):
     """The worker published a nonzero exit status for a detached job."""
+
+
+def transport_error(error):
+    if isinstance(error, (FileNotFoundError, FileExistsError, PermissionError)):
+        return False
+    if isinstance(error, (EOFError, OSError)):
+        return True
+    # Support offline tooling without importing the optional SSH package.
+    ssh_error = getattr(sys.modules.get('paramiko'), 'SSHException', None)
+    return isinstance(ssh_error, type) and isinstance(error, ssh_error)
 
 
 def available(receipt, lease):
@@ -127,7 +138,15 @@ def manage(vast, folder, lease, receipt, scope, host, workers, *, until_done=Fal
                 transport = latest.get_transport()
                 if not transport or not transport.is_active():
                     connection(reconnect=True)
-                if not execute(latest, probe).strip():
+                try:
+                    devices = execute(latest, probe)
+                except Exception as err:
+                    # An SSH transport may appear active after its last
+                    # channel has failed. The probe has no side effects.
+                    if not transport_error(err):
+                        raise
+                    devices = execute(connection(reconnect=True), probe)
+                if not devices.strip():
                     raise RuntimeError('No GPU at job boundary')
                 if not available(receipt, lease):
                     return

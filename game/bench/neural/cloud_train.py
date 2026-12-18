@@ -10,6 +10,7 @@ import time
 
 from checkpoint_archive import CheckpointArchive
 from cloud_lease import JobFailed, session
+from cloud_vast import command_deadline
 
 
 IMAGE = 'pytorch/pytorch:2.9.1-cuda12.8-cudnn9-runtime'
@@ -124,12 +125,11 @@ def training_command(lane, plan, step, sha, workers):
 
 
 def execute(ssh, cmd):
-    channel = ssh.get_transport().open_session(timeout=30)
-    channel.set_combine_stderr(True)
-    channel.settimeout(120)
-    channel.exec_command(cmd)
-    channel.shutdown_write()
-    with channel:
+    with command_deadline(ssh), ssh.get_transport().open_session(timeout=30) as channel:
+        channel.set_combine_stderr(True)
+        channel.settimeout(120)
+        channel.exec_command(cmd)
+        channel.shutdown_write()
         data = channel.makefile('rb').read(65537)
         if len(data) > 65536 or channel.recv_exit_status() != 0:
             raise RuntimeError('Worker command failed: ' + repr(data[-600:]))

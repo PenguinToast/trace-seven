@@ -1,4 +1,5 @@
 """One bounded rental. Only the local controller handles API keys."""
+from contextlib import contextmanager, nullcontext
 import errno
 import ipaddress
 import json
@@ -6,8 +7,10 @@ from decimal import Decimal
 import math
 import os
 import re
+import socket
 import subprocess
 import sys
+from threading import Lock
 import time
 from uuid import uuid4
 
@@ -526,18 +529,104 @@ class PinnedHost:
             raise ValueError('Worker host key changed before authentication')
 
 
+class _ProgressSocket:
+    """Bound silent requests using Paramiko's existing short socket polls.
+
+    Its reader runs even while the caller waits for an exec/subsystem reply
+    or exit status. Keepalives are outbound and must not reset that deadline.
+    Ordinary SFTP reads already have channel timeouts. Between calls a worker
+    can train or wait for the next poll indefinitely without an active timer.
+    """
+    def __init__(self, sock):
+        self._sock = sock
+        self._lock = Lock()
+        self._waiting = None
+        self._blocked = None
+        self._stalled = False
+
+    def __getattr__(self, attr):
+        return getattr(self._sock, attr)
+
+    @contextmanager
+    def waiting(self, seconds):
+        with self._lock:
+            if self._stalled:
+                raise TimeoutError('SSH transport stopped making progress')
+            self._waiting = seconds
+            self._received = time.monotonic()
+        try:
+            yield
+        finally:
+            with self._lock:
+                self._waiting = None
+                if self._stalled:
+                    # A closed channel may otherwise report an apparent exit -1.
+                    raise TimeoutError('SSH transport stopped making progress')
+
+    def _abort(self):
+        self._stalled = True
+        try:
+            self._sock.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        # Paramiko treats socket.timeout as an ordinary poll and retries it.
+        raise ConnectionAbortedError('SSH transport stopped making progress')
+
+    def recv(self, *args):
+        try:
+            data = self._sock.recv(*args)
+        except (TimeoutError, BlockingIOError):
+            with self._lock:
+                if self._waiting is not None and time.monotonic() - self._received >= self._waiting:
+                    self._abort()
+            raise
+        if data:
+            with self._lock:
+                self._received = time.monotonic()
+        return data
+
+    def send(self, *args):
+        # Packetizer.write_all retries socket timeouts even after the channel
+        # deadline. Only bound continuous backpressure, never total upload time.
+        try:
+            sent = self._sock.send(*args)
+        except (TimeoutError, BlockingIOError):
+            with self._lock:
+                now = time.monotonic()
+                if self._blocked is None:
+                    self._blocked = now
+                elif now - self._blocked >= 90:
+                    self._abort()
+            raise
+        self._blocked = None
+        return sent
+
+
+def command_deadline(ssh):
+    wire = getattr(ssh.get_transport(), 'sock', None)
+    return wire.waiting(120) if isinstance(wire, _ProgressSocket) else nullcontext()
+
+
+def _transport(sock, **kwargs):
+    import paramiko
+
+    class Transport(paramiko.Transport):
+        def open_sftp_client(self):
+            # Channel timeouts are not set until after SFTP version negotiation.
+            with self.sock.waiting(90):
+                return super().open_sftp_client()
+
+    client = Transport(_ProgressSocket(sock), **kwargs)
+    # Prefer the library's authenticated encryption for long SFTP transfers.
+    options = client.get_security_options()
+    options.ciphers = sorted(options.ciphers, key=lambda name: (
+        name != 'aes256-gcm@openssh.com', name != 'aes128-gcm@openssh.com'))
+    return client
+
+
 def connect(vast, lease, receipt=None, *, reconnect=False, fingerprint=None):
     # Fresh keypair exists only in RAM. Attach to this instance, never the account.
     import paramiko
-
-    def transport(sock, **kwargs):
-        # Prefer the library's authenticated encryption for long SFTP
-        # transfers. Never continue an SSH session after an integrity error.
-        client = paramiko.Transport(sock, **kwargs)
-        options = client.get_security_options()
-        options.ciphers = sorted(options.ciphers, key=lambda name: (
-            name != 'aes256-gcm@openssh.com', name != 'aes128-gcm@openssh.com'))
-        return client
 
     # One ephemeral key per controller and contract. Reattaching a public
     # key on every interrupted download can take multiple polling periods.
@@ -606,7 +695,7 @@ def connect(vast, lease, receipt=None, *, reconnect=False, fingerprint=None):
                 client.set_missing_host_key_policy(PinnedHost(fingerprint) if fingerprint else paramiko.AutoAddPolicy())
                 try:
                     client.connect(str(ip), port, username='root', pkey=key, allow_agent=False,
-                                   transport_factory=transport,
+                                   transport_factory=_transport, channel_timeout=30,
                                    look_for_keys=False, timeout=10, banner_timeout=15, auth_timeout=15)
                     channel = client.get_transport()
                     channel.set_keepalive(15)
