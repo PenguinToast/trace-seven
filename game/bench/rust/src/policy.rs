@@ -29,6 +29,15 @@ enum Failure {
     Observe(String),
 }
 
+// Only a checked, in-menu answer can reach Apply. An internal rejection
+// remains a rules defect even when an audited learner can replay the deal.
+fn can_retire(provisional: bool, replay_rejections: bool, reason: &str) -> bool {
+    provisional
+        && (replay_rejections
+            || reason.starts_with("Unsupported ")
+            || reason.starts_with("Unimplemented "))
+}
+
 const MAGIC: u32 = 0x37545003;
 // Manual policy steps include all forced passes and Archives accesses.
 // Match tensor.ts and native_audit.py. Never infer a winner at the cap.
@@ -134,6 +143,8 @@ impl<'a> Session<'a> {
         mut output: impl Write,
     ) -> Result<(), String> {
         let spec = self.spec;
+        let replay_rejections = std::env::var_os("TRACE7_REPLAY_REJECTIONS").as_deref()
+            == Some(std::ffi::OsStr::new("1"));
         let width = spec.parallel.min(spec.games);
         let count = workers.len() + 1;
         let magic = MAGIC
@@ -253,14 +264,16 @@ impl<'a> Session<'a> {
             for slot in shards.iter_mut().flatten() {
                 let Some(s) = slot else { continue };
                 let outcome = if let Some(Failure::Apply(reason)) = s.failure {
-                    if !self.provisional
-                        || !(reason.starts_with("Unsupported ")
-                            || reason.starts_with("Unimplemented "))
-                    {
+                    if !can_retire(self.provisional, replay_rejections, reason) {
                         return Err(format!("deal {} step {}: {reason}", s.deal, s.steps));
                     }
                     // Retire both seats for full replay in TypeScript.
-                    eprintln!("shadow replay deal {} step {}: {reason}", s.deal, s.steps);
+                    let kind = if can_retire(true, false, reason) {
+                        "replay"
+                    } else {
+                        "rules rejection"
+                    };
+                    eprintln!("shadow {kind} deal {} step {}: {reason}", s.deal, s.steps);
                     2
                 } else if let Some(side) = s.game.winner {
                     side as u32
@@ -350,6 +363,17 @@ impl Slot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn in_menu_rejection_needs_an_explicit_shadow_replay() {
+        for opt_in in [false, true] {
+            assert!(!can_retire(false, opt_in, "Invalid contribution"));
+            assert!(!can_retire(false, opt_in, "Unsupported effect"));
+            assert!(can_retire(true, opt_in, "Unsupported effect"));
+            assert!(can_retire(true, opt_in, "Unimplemented effect"));
+            assert_eq!(can_retire(true, opt_in, "Invalid contribution"), opt_in);
+        }
+    }
 
     #[test]
     fn thread_setting_defaults_to_serial_and_is_bounded_by_active_lanes() {

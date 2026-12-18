@@ -12,6 +12,24 @@ import cloud_vast as v
 
 
 class Controller(unittest.TestCase):
+    def test_failed_deal_prefixes_stay_separate_from_verified_checkpoints(self):
+        files = Mock()
+        def receive(client, name, target, limit):
+            self.assertIs(client, files)
+            if name.endswith('.failed.json'):
+                target.write_bytes(b'[[0,1]]')
+            else:
+                raise FileNotFoundError(name)
+
+        with tempfile.TemporaryDirectory() as d, patch.object(c, 'receive', side_effect=receive) as get:
+            root = Path(d)
+            c.diagnostics(files, 'scratch', root, 3, failed=True)
+            self.assertEqual([p.name for p in root.iterdir()], ['0003.failed.json'])
+            self.assertEqual(get.call_args.args[1], 'scratch/train/0003.failed.json')
+            c.diagnostics(files, 'scratch', root, 3, failed=False)
+            self.assertEqual((root / '0003.failed.json').read_bytes(), b'[[0,1]]')
+            self.assertFalse((root / '0003.pt').exists())
+
     def test_plan_detects_schedule_or_ancestry_changes(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
