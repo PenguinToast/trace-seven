@@ -199,6 +199,8 @@ python -B bench/neural/native_trial.py .neural/links-smoke-136 --access-links --
 
 `native.py` and `input_probe.py` accept the same profile flag. On recorded decisions, compare the actual compact 8 encoder to compact 6 in separate runs, using the `compact` group of the recurrent diagnostic in E134. The `access_links` restoration group in E135 is a broader counterfactual that copies reference addresses. It cannot substitute for running the encoder.
 
+For a fresh frozen-policy coverage run, follow [E141](study.md#e141--first-pass-coverage-with-the-frozen-access-profile). `native_coverage.py` accepts `--scratch-only` in place of the second checkpoint and checks the full registration pool per rotation. Specify a full path to the runtime binary. The script measures first-pass Rust stops and disputes separately from final audited completions and refuses optimizer updates.
+
 After a rule correction, check accepted replacement games with [recoveries.ts](../rust/README.md#replaying-recovered-games). Always keep the original training record and its binary. A later match on the corrected engine does not retroactively change the measured training rate or how often the original run needed a retry.
 
 ### Replay all accepted manual games

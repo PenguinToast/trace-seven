@@ -4349,3 +4349,32 @@ ordinary reduction. The two-GPU benchmark is staged locally under
 `cloud-incidence-e140` for both 432-game iterations with two warm
 repeats and 12 verifier workers per device. Record speed, peak memory
 and numerical drift before considering any separate learning trial.
+
+### E141 · First-pass coverage with the frozen access profile
+
+Run fresh self-play with the E137 Scratch evaluation copy, the
+Windows E138 release and no gradient updates. Use `--scratch-only`
+to measure a single frozen policy. With `--imitation` the existing
+two-policy diagnostic still requires matched observation profiles,
+separate ancestry and the same registration schedule for each.
+
+```sh
+python -B bench/neural/native_coverage.py .neural/coverage-e141 --scratch-only --scratch .neural/access-a136/scratch-v8-pass.pt --runtime BUN_EXE --exe EXE --deals coverage-e141-fresh --seed 149 --rotations 0
+```
+
+Compare the union of cards and identities in the generated
+`plan.json` with `data/cards.json`. All 613 designs were registered,
+including 28 Corp and 22 Runner identities. Seventy of 432 pairs
+included at least one banlisted card. The union included all 32
+bans in the repository's `standard_balance_update_26_08`. The
+registration check does not establish that each effect fired.
+
+| First pass | Recovered | Disputed | Steps | Observations | Voluntary choices |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 432 / 432 | 0 | 0 | 350,298 | 174,745 | 152,389 |
+
+The independent TS audit agreed on every fresh trajectory. The
+static Linux binary in WSL also reproduced every digest and outcome
+on replay. Corp won 219, Runner 213 in self-play. This tests first-pass
+coverage on one rotation. It cannot estimate strength against Hard or
+end-to-end GPU training speed. Keep full verification and recovery.

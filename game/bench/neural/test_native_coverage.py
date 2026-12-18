@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from native_coverage import recovery_ids
+from native_coverage import profile_flags, recovery_ids
 
 
 class CoverageTest(unittest.TestCase):
@@ -25,6 +25,13 @@ class CoverageTest(unittest.TestCase):
 
     def write(self, kind, data):
         self.path.with_suffix(f'.{kind}.json').write_text(json.dumps(data), encoding='utf8')
+
+    def test_access_and_corp_are_separate_extensions_of_the_pass_profile(self):
+        self.assertEqual(profile_flags('manual-compact-6-pass'), ())
+        self.assertEqual(profile_flags('manual-compact-7-pass'), ('--corp-text',))
+        self.assertEqual(profile_flags('manual-compact-8-pass'), ('--access-links',))
+        for invalid in ('manual-compact-8', 'manual-compact-9-pass', None):
+            self.assertRaises(ValueError, profile_flags, invalid)
 
     def test_one_stop_one_dispute_one_unchanged(self):
         self.assertEqual(recovery_ids(self.path, self.spec),

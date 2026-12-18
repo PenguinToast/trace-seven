@@ -1,4 +1,4 @@
-"""Measure first-pass Rust coverage on fresh full-pool deals under two frozen policies."""
+"""Measure first-pass Rust coverage on fresh full-pool deals under frozen policies."""
 import argparse
 import json
 import os
@@ -10,7 +10,7 @@ from time import perf_counter
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from model import CATALOG, CORP_PROFILE, HISTORY_PROFILE, checkpoint_profile
+from model import ACCESS_PROFILE, CATALOG, CORP_PROFILE, HISTORY_PROFILE, checkpoint_profile
 from native import SCRIPT, schedules
 from native_trial import records, summary
 from panel import digest
@@ -69,15 +69,28 @@ def result(folder, rounds, lane, elapsed, checkpoint_hash, plan_hash, profile):
             or not settings['joint_recovery'] or not settings['repair_mismatches']
             or any(folder.glob('*.pt')) or any('ppo' in r or r.get('epochs_s') for r in records(folder))):
         raise ValueError('Expected a frozen native rollout with joint recovery')
-    stats = summary(folder, rounds, lane, elapsed, run_history=True, corp_text=profile == CORP_PROFILE + '-pass')
+    stats = summary(folder, rounds, lane, elapsed, run_history=True,
+                    corp_text=profile == CORP_PROFILE + '-pass', access_links=profile == ACCESS_PROFILE + '-pass')
     detail = [recovery_ids(folder / f'{i:04d}.json', r) for i, r in enumerate(rounds)]
     return dict(**stats, direct=sum(r['direct'] for r in detail),
                 stopped=stats['replayed']-stats['disputed'], rounds=detail)
 
 
+def lanes(args):
+    return ('scratch',) if getattr(args, 'scratch_only', False) else LANES
+
+
+def profile_flags(profile):
+    for name, flags in ((HISTORY_PROFILE, ()), (CORP_PROFILE, ('--corp-text',)),
+                        (ACCESS_PROFILE, ('--access-links',))):
+        if profile == name + '-pass':
+            return flags
+    raise ValueError('Use compact 6, 7 or 8 pass checkpoints')
+
+
 def inputs(args):
     return dict(sources=sources(), referee={f.name: digest(f) for f in SCRIPT.parent.glob('*.ts')},
-                **{k: digest(getattr(args, k)) for k in (*LANES, 'exe', 'runtime')})
+                **{k: digest(getattr(args, k)) for k in (*lanes(args), 'exe', 'runtime')})
 
 
 def run(args):
@@ -85,10 +98,12 @@ def run(args):
                TRACE7_POLICY_THREADS='2')
     pinned = inputs(args)
     profile = checkpoint_profile(args.scratch)
-    if (profile not in (HISTORY_PROFILE + '-pass', CORP_PROFILE + '-pass')
-            or checkpoint_profile(args.imitation) != profile):
-        raise ValueError('Use matched compact 6 or 7 pass checkpoints')
-    for lane in LANES:
+    flags = profile_flags(profile)
+    if len(set(args.rotations)) != len(args.rotations):
+        raise ValueError('Repeated registration rotation')
+    for lane in lanes(args):
+        if checkpoint_profile(getattr(args, lane)) != profile:
+            raise ValueError('Use matching policy profiles')
         state = torch.load(getattr(args, lane), map_location='cpu', weights_only=True, mmap=True)
         if state['metadata'].get('teacher_free') is not (lane == 'scratch'):
             raise ValueError('Unexpected policy ancestry')
@@ -119,15 +134,14 @@ def run(args):
 
     report = {}
     verify()
-    for lane in LANES:
+    for lane in lanes(args):
         folder = args.directory / lane
         command = [sys.executable, '-B', '-u', Path(__file__).with_name('native.py'), schedule, folder,
                    '--checkpoint', getattr(args, lane), '--exe', args.exe, '--runtime', args.runtime,
                    '--iterations', str(len(rounds)), '--seed', str(args.seed), '--audit-workers', '2',
                    '--defer-hashes', '--stream-audit', '--repair-mismatches', '--joint-recovery',
                    '--forced-passes', '--run-history', '--packed-rollout', '--device', 'cpu', '--epochs', '0']
-        if profile == CORP_PROFILE + '-pass':
-            command.append('--corp-text')
+        command.extend(flags)
         start = perf_counter()
         with folder.with_suffix('.log').open('xb') as log, folder.with_suffix('.err').open('xb') as err:
             subprocess.run(command, env=env, stdout=log, stderr=err, check=True)
@@ -141,8 +155,11 @@ def run(args):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
-    for name in (*LANES, 'exe', 'runtime'):
+    for name in ('scratch', 'exe', 'runtime'):
         parser.add_argument('--' + name, type=Path, required=True)
+    partner = parser.add_mutually_exclusive_group(required=True)
+    partner.add_argument('--imitation', type=Path, default=argparse.SUPPRESS)
+    partner.add_argument('--scratch-only', action='store_true', default=argparse.SUPPRESS)
     parser.add_argument('--deals', required=True)
     parser.add_argument('--rotations', nargs='+', type=int, required=True)
     parser.add_argument('--seed', type=int, required=True)
