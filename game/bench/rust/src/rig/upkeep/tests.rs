@@ -56,6 +56,48 @@ fn alarm_clock_suspends_unspent_income_and_returns_to_the_same_order() {
 }
 
 #[test]
+fn alarm_clock_toll_is_separate_and_resumes_remaining_income_once() {
+    let mut g = test_game(Side::Runner, &[], 4, 5);
+    g.identities[0] = id(crate::identity::EARTH).unwrap();
+    for name in ["alarm_clock", "rezeki"] {
+        place(&mut g, id(name).unwrap(), 0, None).unwrap();
+    }
+    g.phase = Phase::Start;
+    pass(&mut g);
+    pick(&mut g, |a| {
+        a.trigger == Some("turnStart") && a.rig == Some(0)
+    });
+    pick(&mut g, |a| {
+        a.answer == Some(true) && a.purpose == Some("run")
+    });
+    assert!(g.run.is_none());
+    assert_eq!(g.credits[RUNNER], 5);
+    let offers = menu(&g);
+    assert_eq!(
+        offers.iter().map(|a| a.answer).collect::<Vec<_>>(),
+        [Some(true), Some(false)]
+    );
+    for pay in [false, true] {
+        let mut branch = g.clone();
+        pick(&mut branch, |a| {
+            a.answer == Some(pay) && a.purpose.is_none()
+        });
+        if pay {
+            assert_eq!(branch.run.as_ref().unwrap().server, "hq");
+            assert_eq!(branch.credits[RUNNER], 4);
+            pass(&mut branch);
+            pass(&mut branch);
+            pick(&mut branch, |a| a.kind == "jack-out");
+        }
+        assert!(branch.run.is_none() && branch.rig.run_source.is_none());
+        assert_eq!(branch.credits[RUNNER], if pay { 5 } else { 6 });
+        assert_eq!(branch.clicks[RUNNER], 4);
+        assert_eq!((branch.phase, branch.side), (Phase::Response, Side::Runner));
+        assert!(!crate::reactions::resolving(&branch, "turnStart"));
+    }
+}
+
+#[test]
 fn hoshiko_losses_wait_for_class_act_and_respect_income_order() {
     let mut g = test_game(Side::Runner, &[], 4, 0);
     g.identities[RUNNER] = id("hoshiko_shiro_untold_protagonist").unwrap();

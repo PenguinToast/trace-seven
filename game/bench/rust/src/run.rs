@@ -307,16 +307,17 @@ impl Run {
         }
     }
 
-    /// New discard-zone arrivals become candidates between accesses.
-    /// Leave the current access total fixed until next() recounts. Before
-    /// the first access, access_counted() reads the entire pile itself.
-    pub(crate) fn add_archives(&mut self, slots: std::ops::Range<usize>) {
-        if self.index > 0
+    /// Before the first access, access_counted() reads the entire pile.
+    /// Later arrivals leave the current total fixed until next() recounts.
+    fn accessing_archives(&self) -> bool {
+        self.index > 0
             && !self.ended
             && self.other_root.is_none()
-            && self.adrian != Some(true)
             && self.access_server() == "archives"
-        {
+    }
+
+    pub(crate) fn add_archives(&mut self, slots: std::ops::Range<usize>) {
+        if self.accessing_archives() && self.adrian != Some(true) {
             self.remaining.extend(slots);
         }
     }
@@ -1608,9 +1609,11 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
             if grid {
                 r.removed_grid = Some(r.access_server());
             }
-            if r.root {
-                let slot = g.discard[0].len();
-                r.add_archives(slot..slot + 1);
+            if r.root && r.accessing_archives() {
+                // Access permission follows the physical card, but a visit
+                // belongs to its zone. Even under Adrian's restriction the
+                // selected root itself is still eligible in Archives.
+                r.remaining.push(g.discard[0].len());
             }
             let gourmand = tool.is_some() && !lampades && !carnivore;
             g.archive(id, true);
@@ -2023,6 +2026,46 @@ mod tests {
         let run = g.run.as_ref().unwrap();
         assert!(run.successful && run.fired_subroutine);
         assert!(g.identity.ob.is_none());
+    }
+
+    #[test]
+    fn adrian_only_follows_the_accessed_root_to_its_new_archives_slot() {
+        let adrian = id("adrian_seis").unwrap();
+        let mut g = test_game(Side::Corp, &["adrian_seis"], 3, 10);
+        pick(&mut g, |a| a.kind == "play" && a.server == Some("archives"));
+        g.servers.get_mut(("archives", false, 0)).unwrap().rezzed = true;
+        g.archive(adrian, false);
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.phase = Phase::ApproachServer;
+        g.run = Some(Run {
+            server: "archives",
+            ..Run::default()
+        });
+        breach(&mut g).unwrap();
+        pick(&mut g, |a| a.contribution == Some(1));
+        // On a tie the installed copy is skipped. The earlier discard is legal.
+        let mut tied = g.clone();
+        pick(&mut tied, |a| a.contribution == Some(1));
+        let r = tied.run.as_ref().unwrap();
+        assert_eq!((r.root, r.slot, r.total), (false, Some(0), 1));
+        pick(&mut tied, |a| a.access == Some("leave"));
+        assert!(tied.run.is_none());
+
+        pick(&mut g, |a| a.contribution == Some(0));
+        let r = g.run.as_ref().unwrap();
+        assert_eq!((r.root, r.slot, r.total), (true, Some(0), 1));
+        let mut leave = g.clone();
+        pick(&mut leave, |a| a.access == Some("leave"));
+        assert!(leave.run.is_none());
+
+        pick(&mut g, |a| a.access == Some("trash"));
+        assert_eq!(g.discard[0], [adrian, adrian]);
+        assert_eq!(g.phase, Phase::Access);
+        let r = g.run.as_ref().unwrap();
+        assert_eq!((r.root, r.slot, r.index, r.total), (false, Some(1), 2, 2));
+        pick(&mut g, |a| a.access == Some("leave"));
+        assert!(g.run.is_none());
     }
 
     #[test]

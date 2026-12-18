@@ -182,6 +182,7 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
                     | "haas_bioroid_precision_design"
                     | "au_co_the_gold_standard_in_clones"
                     | "nbn_reality_plus"
+                    | "thule_subsea_safety_below"
             ) || !matches!(
                 card(g.identities[1]).id.as_str(),
                 "zahya_sadeghi_versatile_smuggler"
@@ -959,6 +960,54 @@ mod tests {
         pick(&mut g, |a| a.answer == Some(false));
         assert!(g.identity.flipped);
         assert_eq!(crate::identity::run_cost(&g, "remote1"), 6);
+    }
+
+    #[test]
+    fn direct_access_suspends_thule_for_one_run_but_still_records_the_steal() {
+        let thule = "thule_subsea_safety_below";
+        let tao = "tao_salonga_telepresence_magician";
+        let mut g = test_game(Side::Runner, &["direct_access"], 4, 5);
+        g.identities = [id(thule).unwrap(), id(tao).unwrap()];
+        g.deal.corp.hand = vec![id("ontological_dependence").unwrap(); 2];
+        let steal = |g: &mut Game| {
+            for _ in 0..12 {
+                if g.phase == Phase::Access {
+                    break;
+                }
+                pick(g, |a| a.kind == "continue");
+            }
+            pick(g, |a| a.access == Some("steal"));
+        };
+        pick(&mut g, |a| a.kind == "play");
+        pick(&mut g, |a| a.mode == Some("hq"));
+        steal(&mut g);
+        assert_eq!(g.rig.stolen_at, Some(g.serial));
+        assert_eq!(
+            (g.points[1], g.core, g.clicks[1], g.credits[1]),
+            (2, 0, 3, 4)
+        );
+        assert!(g.run.is_none() && g.effect.direct);
+        assert_eq!(crate::identity::corp(&g), "");
+        assert_eq!(crate::identity::text(&g, Side::Runner), "");
+
+        // Thule reacts to every theft, including a second one this turn.
+        for shuffle in [false, true] {
+            let mut branch = g.clone();
+            pick(&mut branch, |a| a.answer == Some(shuffle));
+            assert_eq!(crate::identity::corp(&branch), thule);
+            assert_eq!(crate::identity::text(&branch, Side::Runner), tao);
+            for _ in 0..2 {
+                pick(&mut branch, |a| a.kind == "continue");
+            }
+            pick(&mut branch, |a| a.kind == "run" && a.server == Some("hq"));
+            steal(&mut branch);
+            assert_eq!((branch.phase, branch.points[1]), (Phase::AccessChoice, 4));
+            pick(&mut branch, |a| a.answer == Some(true));
+            assert_eq!(
+                (branch.core, branch.clicks[1], branch.credits[1]),
+                (0, 1, 2)
+            );
+        }
     }
 
     #[test]

@@ -246,7 +246,10 @@ impl Choice {
                 crate::reactions::after_effect(g, crate::reactions::resume)?;
                 g.rig.run_source = Some(i);
                 g.passed = false;
-                return crate::run::accepted_toll(g, "hq");
+                // Accepting a run ability does not pay the server's toll.
+                // Its confirmation, including refusal, belongs to the same
+                // suspended turn-start listener as the run itself.
+                return request_run(g, "hq");
             }
             Self::Whistle(i) if yes => Self::Name(i).ask(g),
             Self::Name(i) => {

@@ -177,9 +177,8 @@ impl State {
 pub(super) fn begin(g: &mut Game, source: Site, row: u8) -> Result<bool, &'static str> {
     let state = match row {
         0 if g.discard[0].iter().any(|&id| card(id).kind == Kind::Ice) => {
-            if source != current(g).site {
-                return Err("Unsupported copied Mycoweb install");
-            }
+            // The firing copy owns the pick. The ordinary installation
+            // continuation resumes the encounter, even if either ice left.
             ask(g, Pending::Install(source))?;
             return Ok(true);
         }
@@ -209,10 +208,9 @@ mod tests {
         g.apply(menu(g).into_iter().find(pick).unwrap()).unwrap();
     }
 
-    #[test]
-    fn copied_karuna_only_offers_jack_out_after_the_first_rows_damage_reactions() {
-        let mut g = crate::menu::test_game(Side::Runner, &["strike_fund", "cleaver"], 4, 10);
-        for (i, name) in ["mycoweb", "karuna", "whitespace"].iter().enumerate() {
+    fn setup(grip: &[&str], ice: &[&str]) -> Game {
+        let mut g = crate::menu::test_game(Side::Runner, grip, 4, 10);
+        for (i, name) in ice.iter().enumerate() {
             g.servers.sites[i].ice.push(Installed {
                 instance: i as u32 + 1,
                 faceup_agenda: false,
@@ -226,6 +224,61 @@ mod tests {
                 seen: false,
             });
         }
+        g.servers.installed_count = ice.len() as u32;
+        g
+    }
+
+    #[test]
+    fn copied_install_keeps_the_borrowed_focus_then_resumes_only_the_parent() {
+        let mut g = setup(&[], &["mycoweb", "mycoweb"]);
+        let incoming = id("boto").unwrap();
+        g.deal.corp.hand = vec![incoming];
+        g.archive(id("hedge_fund").unwrap(), true);
+        g.archive(incoming, false);
+        select(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        g.resolving = id("raindrops_cut_stone").ok();
+        for _ in 0..6 {
+            select(&mut g, |a| a.kind == "continue");
+        }
+        select(&mut g, |a| a.mode == Some("decline"));
+        let source = ("rd", true, 0);
+        select(&mut g, |a| a.site == Some(source));
+        select(&mut g, |a| a.contribution == Some(0));
+        assert!(matches!(current(&g).pending, Pending::Install(site) if site == source));
+        assert_eq!(focus(&g)["subs"], json!(vec![[0, 0]; 4]));
+        assert_eq!(current(&g).fired, 0b1111);
+        assert_eq!(menu(&g).len(), 2);
+        assert_eq!(g.effect.power, 3);
+
+        let mut decline = g.clone();
+        select(&mut decline, |a| a.mode == Some("decline"));
+        assert_eq!((decline.phase, decline.effect.power), (Phase::Movement, 5));
+        assert_eq!(decline.discard[0].len(), 2);
+
+        select(&mut g, |a| {
+            a.archives == Some(1) && a.credit_cost == Some(0)
+        });
+        select(&mut g, |a| {
+            a.server == Some("rd") && a.credit_cost == Some(0)
+        });
+        assert_eq!((g.phase, g.effect.power), (Phase::Replace, 3));
+        for replace in [false, true] {
+            let mut branch = g.clone();
+            select(&mut branch, |a| a.site == replace.then_some(source));
+            assert_eq!((branch.phase, branch.effect.power), (Phase::Movement, 5));
+            assert_eq!(current(&branch).site, ("hq", true, 0));
+            assert_eq!(branch.servers.sites[1].ice.last().unwrap().id, incoming);
+            assert_eq!(branch.deal.corp.hand, [incoming]);
+            assert_eq!(branch.discard[0].len(), if replace { 2 } else { 1 });
+        }
+    }
+
+    #[test]
+    fn copied_karuna_only_offers_jack_out_after_the_first_rows_damage_reactions() {
+        let mut g = setup(
+            &["strike_fund", "cleaver"],
+            &["mycoweb", "karuna", "whitespace"],
+        );
         select(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
         for _ in 0..6 {
             select(&mut g, |a| a.kind == "continue");

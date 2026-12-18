@@ -2231,3 +2231,69 @@ Six disagreed before the fix. All eight now match through 726 decisions.
 These prefixes share openings and measure timing only.
 
 From `game/`, run `cargo test --offline --locked --manifest-path bench/rust/Cargo.toml --features listener-audit --lib -- mic_ ob_snapshots_approach`.
+
+### E252 · Linux parity on a fresh registration round
+
+At `77c8bd8c`, both x86-64 Linux musl release builds ran under WSL.
+The ordinary build reproduced the E205 policy stream hashes for both
+432-game E202 compact 9 blocks and the original disputed version of
+block 1. Both builds matched 34,234 steps from 16 recent pairs of
+original and replacement traces, including one intentionally bounded
+prefix, and the eight E250 timing scenarios.
+
+The fresh TypeScript sample used `--mode random --current-links`,
+with seeds `e252-linux-standard` (indices 0–160) and
+`e252-linux-varied` (0–270). For each trace the audit build checked
+the listener tape as well. The ordinary build received the same
+decisions and tensors with the listener fields removed. Registration
+covered all 613 designs, including all 32 Standard bans. Registration
+alone does not exercise every ability.
+
+Both builds completed 429 of 432 games. Standard 130 disagreed on
+the Archives menu. Varied 81 stopped at a copied Mycoweb install and
+Varied 261 could not resolve a compact 9 Maglectric prompt address.
+The archived E141 compact 8 block also exposed the Archives disagreement.
+
+### E257 · Accessing a trashed root in Archives
+
+When the Runner can access only Adrian Seis, trashing that copy from
+the Archives root still permits access to it in the discard pile. The
+permission follows the physical card and each zone counts as a separate
+visit. Other arrivals and older copies with the same title stay excluded.
+
+With just this change, the Linux builds matched E141 deal 344 through
+1,798 steps and all 5,444 steps of Standard 128–135. The ordinary build
+also reproduced the E205 hashes for all 432 E141 games and the E202
+blocks above. To replay the smaller case from `game/`, use a
+`listener-audit` executable and run
+
+```sh
+bun --no-env-file --no-install --preload ./bench/rust/listener_preload.ts bench/rust/oracle.ts --mode random --seed e252-linux-standard --pool standard --start 130 --games 1 --current-links --listeners | EXE verify -
+```
+
+The first difference was at step 91. To compare the other tested branches,
+add `--limit 94` and either `--pick 90=0` to leave the root or
+`--pick 88=0 --pick 89=0` for a tied psi game. These are shared prefixes.
+
+### E261 · Follow the original reaction through a new prompt
+
+- An Alarm Clock run uses the installed run request. Earth Station
+  gets a separate payment decision, and the remaining turn-start
+  listeners resume after refusal or completion.
+- Direct Access suppresses both identities during a steal against
+  Thule. Keep the steal in the turn history and restore the identities
+  on either shuffle choice.
+- A copied Mycoweb install retains its physical source until the
+  install choice resolves. The encounter continuation handles decline,
+  replacement and the two completed subroutines.
+- When Maglectric trashes itself, its subsequent derez choice takes
+  the exact heap slot from the active reaction. A duplicate with the
+  same title cannot supply the prompt address.
+
+Repeat the E257 command with `--pool varied --seed e252-linux-varied`
+and `--start 81` for Mycoweb or `--start 261` for Maglectric. For
+Mycoweb, append `--pick 383=2` to select Boto. On either
+build, continue to compare the ordered menu, each visible tensor
+and the state at terminal. Only the audit build takes the listener
+rows. See [the study](../neural/study.md) for the separate tests on
+accepted training trajectories.

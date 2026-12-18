@@ -2123,6 +2123,9 @@ pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
         return match q {
             challenge::Choice::Shred(..) => Some(Source::Playing),
             challenge::Choice::Sacrifice(..) => Some(Source::RunnerRemoved),
+            // The derez target is chosen after trashing the listener. The
+            // success frame follows that exact copy into the heap.
+            challenge::Choice::Derez(_) => crate::reactions::running_source(g),
             challenge::Choice::Groove(_) => {
                 crate::reactions::running_delayed_heap(g).map(Source::Heap)
             }
@@ -5035,9 +5038,8 @@ mod tests {
         }
     }
 
-    fn window_target(name: &str, power: u8) -> Game {
-        let mut g = game(&["window_of_opportunity"]);
-        g.servers.sites[1].ice.push(crate::servers::Installed {
+    fn rezzed_ice(name: &str, power: u8) -> crate::servers::Installed {
+        crate::servers::Installed {
             instance: 7,
             faceup_agenda: false,
             id: id(name).unwrap(),
@@ -5048,7 +5050,43 @@ mod tests {
             extra: Default::default(),
             serial: 1,
             seen: false,
-        });
+        }
+    }
+
+    #[test]
+    fn maglectric_derez_follows_the_trashed_listener_not_a_duplicate_in_the_heap() {
+        use crate::tensor::focus::Source;
+        let name = "maglectric_rapid_748_mod";
+        let mut g = game(&[name]);
+        g.discard[RUNNER].push(id(name).unwrap());
+        g.servers.sites[1].ice.push(rezzed_ice("ping", 0));
+        g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+        play(&mut g, "play");
+        let mut actions = vec![];
+        g.actions(&mut actions);
+        g.apply(*actions.iter().find(|a| a.server == Some("hq")).unwrap())
+            .unwrap();
+        for _ in 0..7 {
+            g.apply(action(&g, "continue")).unwrap();
+        }
+        assert_eq!(focus_source(&g), Some(Source::Rig(0)));
+        let trash = action(&g, "choice");
+        assert_eq!(trash.answer, Some(true));
+        g.apply(trash).unwrap();
+        assert_eq!(focus_source(&g), Some(Source::Heap(1)));
+        let mut lost = g.clone();
+        remove_heap(&mut lost, 1);
+        assert_eq!(focus_source(&lost), None);
+        remove_heap(&mut g, 0);
+        assert_eq!(focus_source(&g), Some(Source::Heap(0)));
+        g.apply(action(&g, "select")).unwrap();
+        assert!(!g.servers.sites[1].ice[0].rezzed);
+        assert_eq!(g.phase, Phase::Access);
+    }
+
+    fn window_target(name: &str, power: u8) -> Game {
+        let mut g = game(&["window_of_opportunity"]);
+        g.servers.sites[1].ice.push(rezzed_ice(name, power));
         g.apply(action(&g, "play")).unwrap();
         let mut servers = vec![];
         g.actions(&mut servers);
