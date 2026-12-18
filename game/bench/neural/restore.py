@@ -231,11 +231,11 @@ def prepare(net, seats, forced_passes, size=96):
     return histories, counts
 
 
-def restored(history, group):
+def restored(history, group, transform=variant):
     for views, logits, value in history:
         keep = [i for i, frame in enumerate(views) if group == 'full' or not frame.skip]
         if keep:
-            rows = tuple(variant(views[i], group) for i in keep)
+            rows = tuple(transform(views[i], group) for i in keep)
             if len(rows) < len(views):
                 logits, value = logits[keep, :max(int(r[1]) for r in rows)], value[keep]
             yield rows, logits, value

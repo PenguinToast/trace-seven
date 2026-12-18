@@ -4919,3 +4919,140 @@ probe. Changing matrix dimensions can change gradient summation.
 One warm CPU trial cannot establish accelerator speed. Leave this
 out of training. The more consequential opportunity is still reducing
 the cost of processing live and padded board rows through attention.
+
+### E152 · Does compact conversion lose information in memory or in the row?
+
+Replay the same 12 + 12 Heads B/C opening trajectories as E134.
+Freeze long-f Scratch at 245,760 games. In the commands below, TRACE
+is `.neural/ts-129-heads-b/control` or the equivalent C directory.
+The original reference hash for the replay was
+`977eb969715b709e188d55c96151e86adcf36c452b6f455316df8a52f0cc02b8`.
+E155 later changed the evaluation driver. No labels, scripted moves
+or parameter updates entered these probes.
+
+```sh
+python -B bench/neural/memory_drift.py TRACE --checkpoint .neural/long-f/scratch-245760.pt
+python -B bench/neural/memory_drift.py TRACE --checkpoint .neural/long-f/scratch-245760.pt --forced-passes
+python -B bench/neural/pass_facts.py TRACE --checkpoint .neural/long-f/scratch-245760.pt
+```
+
+For each seat and game, start two zeroed GRUs. Follow the same recorded
+choices with full and compact 8 inputs. Full always consumes every
+prompt. At each retained decision, take each GRU state **before**
+the current observation. Exchange those states for one forward step
+and discard the result after scoring. Only the uninterrupted streams
+advance. The current row includes explicit memory such as the previous
+action, server history and prompt fields. These are sensitivity tests
+on fixed trajectories. The mixed representations cannot be played
+as policies. Their effects can interact.
+
+Each cell gives changes in most likely move from full and mean
+forward KL at temperature 0.6, pooled by voluntary decision. Each
+column uses the same 2,174 Corp or 5,919 Runner decisions.
+
+| Seat | Compact processing | Both compact | Only prior GRU compact | Only current row compact |
+| --- | --- | ---: | ---: | ---: |
+| Corp | Skip sole Continue | 200 / .12605 | 90 / .02113 | 166 / .10030 |
+| Runner | Skip sole Continue | 268 / .06599 | 85 / .00621 | 253 / .06536 |
+| Corp | Every prompt | 114 / .07070 | 16 / .00063 | 114 / .07033 |
+| Runner | Every prompt | 184 / .04537 | 20 / .00025 | 178 / .04376 |
+
+The current-row change produced greater KL in 24/24 Corp histories
+and 23/24 Runner histories with bypass, and all 48 histories without
+it. Replaying each stream with its own prior passed the logit and
+value tolerance checks. One full Corp top choice changed under
+single-step batching in each comparison, zero compact or Runner
+choices. Tiny counts should be interpreted accordingly.
+
+After at least one sole Continue, changing the prior alone produced
+mean KL .03513 in 1,166 Corp decisions and .03253 in 914 Runner
+decisions with bypass. Elsewhere those figures were .00494 and
+.00140. The kinds of decisions following passes can differ.
+
+#### Keep explicit observations without running the GRU
+
+Generate compact 8 inputs with and without bypass. Require identical
+full rows and check that the only retained-row differences are the
+previous action, Runner visits, success or root age. Swap the two
+groups of facts independently. Keep the compact action encoding.
+All four comparisons process 2,515 Corp and 6,628 Runner rows. This
+is 9,143 neural rows instead of 18,319 when observing every prompt.
+The last action differed on 1,411 Corp and 1,133 Runner rows. The run
+history differed on 252 Runner rows.
+
+| Facts retained from sole Continue | Corp changes | Corp KL | Runner changes | Runner KL |
+| --- | ---: | ---: | ---: | ---: |
+| None | 200 | .12605 | 268 | .06599 |
+| Last action | 169 | .09464 | 222 | .04974 |
+| Run history | 200 | .12605 | 265 | .06112 |
+| Both | 169 | .09464 | 208 | .04527 |
+
+The last action reduced disagreement on both seeds for both seats.
+Runner KL with both records was close to processing every prompt,
+although 24 more top choices differed. Check actual play separately.
+
+### E153 · Split visible links, face attributes and run history
+
+Use compact 8 without bypass to isolate the remaining input changes.
+Use the E152 replay protocol and temperature. Recompute a separate
+recurrent history for every condition. No restored layout may
+redirect a pointer to a previous action or subroutine. When the
+full and compact focus differ, replace the focus and all its
+addresses together. Keep compact captions, previews, state, choice
+ordinal, root age and subroutine rows unchanged.
+
+```sh
+python -B bench/neural/structure_probe.py TRACE --checkpoint .neural/long-f/scratch-245760.pt
+```
+
+| Restored fields | Corp changes | Corp KL | Runner changes | Runner KL |
+| --- | ---: | ---: | ---: | ---: |
+| Compact 8 | 114 | .07070 | 184 | .04537 |
+| Current action and focus | 114 | .06219 | 155 | .02446 |
+| Last action identity and coordinates | 115 | .07071 | 186 | .04521 |
+| A. Both link changes | 114 | .06192 | 157 | .02428 |
+| Face attributes | 99 | .06407 | 164 | .04455 |
+| Server traversal | 116 | .07139 | 184 | .04543 |
+| B. Both board changes | 101 | .06483 | 165 | .04462 |
+| Visits and success | 114 | .07070 | 184 | .04537 |
+| Unresolved stops | 114 | .07070 | 115 | .03140 |
+| C. Both history changes | 114 | .07070 | 115 | .03140 |
+| A + B | 101 | .05645 | 134 | .02339 |
+| A + C | 114 | .06192 | 85 | .00967 |
+| B + C | 101 | .06483 | 89 | .03087 |
+| A + B + C | 101 | .05645 | 56 | .00902 |
+
+The joint changes reduced Runner disagreement from 91 to 29 on B
+and 93 to 27 on C. The current action and focus accounted for most
+of the link effect. The unresolved-stop field is derived from the
+full player's retry logic. Its sensitivity suggests testing learned
+memory of observed run events. Do not import the scripted retry
+heuristic into teacher-free learning. The joint treatment left
+substantial Corp disagreement and measures fidelity to a frozen
+policy, with no evidence yet about learning speed or wins.
+
+### E154 · Fresh manual-timing replay with reaction listeners
+
+Use the E138 listener-audit executable and Bun preload. Generate
+eight non-overlapping shards per pool with `--start` values 0 to 896
+in increments of 128. Use `standard` or `varied` consistently
+for POOL in both flags. Stream the TypeScript oracle directly to
+the Rust verifier.
+
+```sh
+bun --preload ./bench/rust/listener_preload.ts bench/rust/oracle.ts --pool POOL --seed e154-fresh-POOL --mode random --games 128 --start START --access-links --listeners | EXE verify -
+```
+
+| Pool | Completed | Menus and observations | States | Chance samples |
+| --- | ---: | ---: | ---: | ---: |
+| Standard | 1,024 | 687,463 | 688,487 | 199,360 |
+| Varied | 1,024 | 665,323 | 666,347 | 201,971 |
+
+All 16 shards passed with zero mismatches, unsupported cases or
+truncations. The 613 registered designs cover the printed catalogue.
+Listener checks covered all 1,354,834 states. Across 30,980 windows
+there were 34,217 matches on 301 distinct registrations and 34,152
+firings on 300. These are random legal games with compact 8 and
+every timing prompt. They do not prove that all effects fired or
+that a trained policy follows the same distribution. Keep independent
+verification on every rollout.
