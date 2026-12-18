@@ -602,12 +602,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             if g.rig.memory() > g.rig.max_memory() {
                 return Err("Unsupported memory overflow after Game Over");
             }
-            if crate::identity::editorial::available(g)
-                || card(g.identities[0]).id == "the_zwicky_group_invisible_hands"
-            {
-                return Err("Unsupported Game Over bad publicity reaction");
-            }
-            g.bad_pub += 1;
+            return publicity(g);
         }
         "scapegoat" => {
             if a.first_option == Some(true) {

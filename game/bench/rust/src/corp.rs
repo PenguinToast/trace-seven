@@ -280,7 +280,11 @@ pub(crate) fn zwicky(g: &Game) -> bool {
 
 pub(crate) fn credited(g: &mut Game, n: i16) -> bool {
     g.credits[0] += n;
-    if n > 0 && crate::identity::first_corp(g, "the_zwicky_group_invisible_hands") {
+    n > 0 && credit_listener(g)
+}
+
+fn credit_listener(g: &mut Game) -> bool {
+    if crate::identity::first_corp(g, "the_zwicky_group_invisible_hands") {
         crate::reactions::immediate(g, "agendaOpCredit", g.identities[0]);
         return true;
     }
@@ -288,9 +292,14 @@ pub(crate) fn credited(g: &mut Game, n: i16) -> bool {
 }
 
 pub(crate) fn income(g: &mut Game, n: i16) {
-    if credited(g, n) {
-        offer_agenda(g, g.identities[0]);
+    g.credits[0] += n;
+    if n > 0 {
+        offer_income(g);
     }
+}
+
+pub(crate) fn offer_income(g: &mut Game) -> bool {
+    credit_listener(g) && offer_agenda(g, g.identities[0])
 }
 
 fn resolve_scored(g: &mut Game, id: CardId) -> Result<(), &'static str> {

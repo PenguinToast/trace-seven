@@ -293,14 +293,8 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
             }
         }
         "vulture_fund" => {
-            if matches!(
-                card(g.identities[0]).id.as_str(),
-                "the_zwicky_group_invisible_hands" | "editorial_division_ad_nihilum"
-            ) {
-                return Err("Unsupported Vulture Fund gain reaction");
-            }
             g.credits[0] += 14;
-            g.bad_pub += 1;
+            return publicity(g);
         }
         "hypoxia" => return damage(g, 1, true),
         "reanimation_protocol" => {
@@ -451,8 +445,29 @@ fn after_search(g: &mut Game) -> Result<(), &'static str> {
     Ok(())
 }
 
+pub(super) fn publicity(g: &mut Game) -> Result<(), &'static str> {
+    use crate::identity::editorial::{Resume, gain};
+    if gain(g, Resume::Operation) {
+        return Ok(());
+    }
+    after_publicity(g)
+}
+
+pub(crate) fn after_publicity(g: &mut Game) -> Result<(), &'static str> {
+    // Vulture Fund credits are already in the pool. Its agendaOpCredit
+    // event waits for the badPub window, even if the Corp declined a search.
+    g.phase = Phase::Effect;
+    let id = g.resolving.ok_or("Missing operation after bad publicity")?;
+    if card(id).id == "vulture_fund" && crate::corp::offer_income(g) {
+        return Ok(());
+    }
+    finish(g);
+    Ok(())
+}
+
 pub(super) fn after_income(g: &mut Game, name: &str) -> Result<(), &'static str> {
     match name {
+        "vulture_fund" => finish(g),
         "greasing_the_palm" => {
             if !can_install(g) {
                 finish(g);

@@ -56,11 +56,8 @@ impl Pending {
                 match self.then {
                     Then::Installed => {}
                     Then::Publicity => {
-                        use crate::identity::editorial::{Resume, gain};
-                        if !card(p.id).subtypes.iter().any(|s| s == "liability")
-                            && gain(g, Resume::Reanimation)
-                        {
-                            return Ok(());
+                        if !card(p.id).subtypes.iter().any(|s| s == "liability") {
+                            return operations::publicity(g);
                         }
                     }
                     Then::Subroutine => {

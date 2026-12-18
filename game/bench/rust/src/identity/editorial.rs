@@ -1,6 +1,6 @@
 //! The first gain consumes the trigger, including when the Corp declines.
 //! Preserve the interrupted effect and never project hidden R&D positions.
-use super::{Action, Game, Phase, Side, card, corp};
+use super::{Action, Game, Phase, Side, card};
 use crate::catalog::Kind;
 use crate::deal::CardId;
 use crate::servers::{self, Site};
@@ -13,7 +13,8 @@ pub(crate) enum Resume {
     Steal(CardId),
     Liability(Site),
     Rez,
-    Reanimation,
+    Operation,
+    Success,
     Kompromat,
 }
 
@@ -21,10 +22,6 @@ pub(crate) enum Resume {
 pub(super) struct Pending {
     resume: Resume,
     selecting: bool,
-}
-
-pub(crate) fn available(g: &Game) -> bool {
-    corp(g) == "editorial_division_ad_nihilum" && g.identity.corp_used != Some(g.serial)
 }
 
 pub(crate) fn bad_pub(g: &mut Game) -> bool {
@@ -65,6 +62,8 @@ impl Pending {
     pub(super) fn run_phase(self) -> &'static str {
         if matches!(self.resume, Resume::Steal(_)) {
             "breach"
+        } else if matches!(self.resume, Resume::Success) {
+            "success"
         } else if matches!(self.resume, Resume::Kompromat) {
             "run-end"
         } else {
@@ -147,7 +146,7 @@ impl Pending {
                 g.phase = phase;
                 super::after_score(g)
             }
-            Resume::Steal(_) => crate::reactions::resume(g),
+            Resume::Steal(_) | Resume::Success => crate::reactions::resume(g),
             Resume::Liability(site) => {
                 // Piranhas pays the extra cost while it is still unrezzed.
                 g.phase = Phase::ApproachIce;
@@ -155,10 +154,7 @@ impl Pending {
                 servers::after_ice_rez(g, site)
             }
             Resume::Rez => crate::reactions::restore_interrupt(g, "rez"),
-            Resume::Reanimation => {
-                crate::effects::finish(g);
-                Ok(())
-            }
+            Resume::Operation => crate::effects::operations::after_publicity(g),
             Resume::Kompromat => {
                 g.side = Side::Runner;
                 crate::run::finish(g);
@@ -199,6 +195,32 @@ mod tests {
         let mut packed = vec![];
         crate::tensor::Encoder::default().encode(g, &[], &menu(g), None, &mut packed);
         packed
+    }
+
+    #[test]
+    fn vulture_fund_pays_and_gives_publicity_before_either_identity_then_finishes_once() {
+        let fund = id("vulture_fund").unwrap();
+        for (identity, prompt) in [
+            ("editorial_division_ad_nihilum", Phase::Identity),
+            ("the_zwicky_group_invisible_hands", Phase::Agenda),
+        ] {
+            let mut g = fixture(&["vulture_fund", "vulture_fund"]);
+            g.identities[0] = id(identity).unwrap();
+            pick(&mut g, |a| a.id == Some(fund));
+            assert_eq!((g.phase, g.credits[0], g.bad_pub), (prompt, 17, 1));
+            assert_eq!(g.resolving, Some(fund));
+            assert!(g.discard[0].is_empty());
+            pick(&mut g, |a| a.answer == Some(false));
+            assert_eq!((g.phase, g.resolving), (Phase::Response, None));
+            assert_eq!(g.discard[0], [fund]);
+            for _ in 0..2 {
+                pick(&mut g, |a| a.kind == "continue");
+            }
+            pick(&mut g, |a| a.id == Some(fund));
+            assert_eq!((g.phase, g.credits[0], g.bad_pub), (Phase::Response, 24, 2));
+            assert_eq!(g.discard[0], [fund, fund]);
+            assert!(g.samples.unwrap().is_empty());
+        }
     }
 
     #[test]

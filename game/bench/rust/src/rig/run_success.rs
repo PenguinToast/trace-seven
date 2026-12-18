@@ -180,12 +180,8 @@ fn event(g: &mut Game, a: Action) -> Result {
         }
         Tailgate => g.run.as_mut().unwrap().central += 2,
         TakeADive if g.run.as_ref().unwrap().fired_subroutine => {
-            if crate::identity::editorial::available(g)
-                || crate::identity::corp(g) == "the_zwicky_group_invisible_hands"
-            {
-                return Err("Unsupported Take a Dive bad publicity reaction");
-            }
-            g.bad_pub += 1;
+            use crate::identity::editorial::{Resume, gain};
+            gain(g, Resume::Success);
         }
         TakeADive => {}
         TrickShot => {

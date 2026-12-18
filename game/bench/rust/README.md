@@ -1823,3 +1823,21 @@ replayed all 13,824 independently accepted Rate A games, including
 the four that required recovery during training. The observation and
 action digests, outcomes, steps and forced passes matched for every
 deal across 5,726,243 policy observations and 11,089,875 steps.
+
+### Bad publicity and suspended operations
+
+An operation or a successful run can trigger Editorial Division's
+first bad-publicity search. Keep the suspended operation or remaining
+run-success reactions while the Corp searches or declines. Vulture Fund
+pays immediately but its income reaction waits for the bad-publicity
+window. The Zwicky Group can then offer its agenda ability exactly once.
+
+`publicity_probe.ts` checks eight legal branches through Vulture Fund,
+Game Over and Take a Dive, including a second Fund in the same turn,
+declining a search and both orders with another run-success listener.
+The previous binary stopped on all eight. All 329 new decisions matched
+the TypeScript oracle. The combined listener audit matched all 996
+scenarios, 72,008 decisions, 73,004 states and 2,555 reaction windows.
+All 369 registered listeners matched and fired. These fixtures cover
+the tested interaction orders. Independent trajectory verification
+and recovery remain enabled for general self-play.
