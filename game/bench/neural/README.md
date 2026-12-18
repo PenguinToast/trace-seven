@@ -523,3 +523,55 @@ rounds. Compare `budget.early.iterations_s` with `budget.single.iterations_s`
 to check the time match. The report also compares both endpoints to the
 same initialization. `--control-cache DIR` shares isolated controls across
 comparable panels and lanes. Play all candidate games.
+
+### Rechecking completed cloud trials
+
+Use the operator's local queue plan, a completed result archive and
+the SHA-256 printed after the verified upload. Choose a fresh output
+directory under `.neural`. For example, for the three-arm Heads trial
+run the following from `game/` with the research Python.
+
+```sh
+python -B bench/neural/trial_replay.py .neural/cloud-q/jobs.json heads-a "$ARCHIVE" .neural/heads-check --sha256 "$DIGEST" --runtime bun --audit-workers 6
+python -B bench/neural/native_replay.py .neural/heads-check/control .neural/heads-check/no-mechanics .neural/heads-check/attention --exe "$EXE"
+```
+
+The first command regenerates each full-pool schedule with the local
+TypeScript registry. It reads only numbered schedules, accepted choices
+and audits for the requested primary arms. No checkpoint, code, path
+or executable supplied by the worker is loaded as a program. A changed
+schedule, invalid index, duplicate transcript or different referee
+answer invalidates the import. The new directory appears only after
+all rounds pass. Timing mirrors stay out of the sample.
+
+The second command compares a local simulator with this reusable
+reference set. Check both the exit status and the total game count.
+For failures, send the corresponding `policy_probe.ts --workload FILE
+--choices CHOICES --deal INDEX` trace to `EXE verify -`. The trace
+expands forced passes. The compact replay still has to match after
+the fix. The archived games show agreement on accepted choices.
+Measure recovery frequency on fresh first attempts with
+`native_coverage.py`.
+
+### Scratch learning rate
+
+Use `native_trial.py --rate scratch` with a teacher-free full parent,
+the separate frozen Past rival and the same manual timing profile in
+both arms. The control uses 0.000003 and the higher rate uses 0.00001.
+Each starts a fresh AdamW optimizer on the same transferred weights.
+The first scheduled rollout must agree through the accepted choices.
+Later actions can differ as the policies learn.
+
+The four development panels cover the full parent, its direct compact
+transfer and both trained policies. The report includes all six paired
+comparisons, the actual optimizer rates and second-epoch statistics
+for voluntary decisions. Compare transfer to Medium, Guarded and Past
+by seat. Keep Hard separate and check each opponent before scaling.
+The sampled behavior KL measures the shift during the second pass.
+It does not measure the final divergence on all legal actions.
+
+For the cloud queue, list the training directory first in the job's
+outputs. The controller selects `queue_rate.py` for the pinned trial.
+On restart, it checks the source and parent hashes and resumes from
+the last verified round of each arm. The panels run again. Compare
+timing segments before drawing conclusions about speed.

@@ -35,14 +35,35 @@ def cloud_round(path, root, runtime, workers):
     expected = dict(source, parallel=int(flags[flags.index('--parallel') + 1]),
                     forced_passes=True, live_ice=True, subroutines=True, captions=True,
                     run_history=True, mode='policy', warmup=0)
+    verify_round(path, expected, runtime, workers)
+
+
+def verify_round(path, expected, runtime, workers):
+    """Bind every accepted choice to a locally generated schedule and referee."""
     if path.read_bytes() != json.dumps(expected).encode():
         raise ValueError('Downloaded schedule differs from trusted round')
     choices = json.loads(path.with_suffix('.choices.json').read_bytes())
-    rows = json.loads(path.with_suffix('.audit.json').read_bytes())['checked']
-    if not isinstance(choices, list) or any(
+    audit = json.loads(path.with_suffix('.audit.json').read_bytes())
+    rows = audit['checked']
+    if (not isinstance(rows, list) or not isinstance(choices, list)
+            or len(rows) != expected['games'] or len(choices) != len(rows)):
+        raise ValueError('Incomplete audit input')
+    replayed, disputed = audit['replayed'], audit['disputed']
+    if (any(not isinstance(ids, list) or any(type(i) is not int or not 0 <= i < len(rows) for i in ids)
+            or len(set(ids)) != len(ids) for ids in (replayed, disputed))
+            or not set(disputed).issubset(replayed)):
+        raise ValueError('Invalid recovery IDs')
+    if any(
             not isinstance(seq, list) or not 0 < len(seq) <= POLICY_LIMIT
             or any(type(a) is not int or not 0 <= a < 32767 for a in seq) for seq in choices):
         raise ValueError('Invalid choice transcript')
+    for i, (row, seq) in enumerate(zip(rows, choices, strict=True)):
+        if (not isinstance(row, dict) or type(row.get('deal')) is not int or row['deal'] != i
+                or row.get('winner') not in ('runner', 'corp') or type(row.get('passes')) is not int
+                or type(row.get('steps')) is not int or not 0 <= row['passes'] < row['steps'] <= POLICY_LIMIT
+                or row['steps'] != row['passes'] + len(seq)
+                or not isinstance(row.get('digest'), str) or not re.fullmatch('[0-9a-f]{64}', row['digest'])):
+            raise ValueError(f'Invalid audit evidence on deal {i}')
     results = [dict(i=j, winner=row['winner'], steps=row['steps'], forced_passes=row['passes'])
                for j, row in enumerate(rows)]
     verified = audit_games(path, runtime, workers, results, choices, [r['digest'] for r in rows])

@@ -55,7 +55,7 @@ class ManualTests(unittest.TestCase):
             path.write_text(json.dumps(expected))
             rows = [dict(deal=i, winner='corp', steps=1, passes=0, digest='a'*64) for i in range(432)]
             (out / '0000.choices.json').write_text(json.dumps([[0]] * len(rows)))
-            (out / '0000.audit.json').write_text(json.dumps(dict(checked=rows)))
+            (out / '0000.audit.json').write_text(json.dumps(dict(checked=rows, replayed=[], disputed=[])))
             with patch('native_replay.audit_games', return_value=rows) as audit:
                 cloud_round(path, root, 'bun', 1)
                 audit.assert_called_once()

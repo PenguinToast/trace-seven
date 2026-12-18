@@ -22,8 +22,23 @@ MARGIN = .05
 
 
 def trial_lanes(args):
-    lane = args.study or args.adapt or args.reuse or getattr(args, 'catalogue', None)
+    lane = (args.study or args.adapt or args.reuse
+            or getattr(args, 'catalogue', None) or getattr(args, 'rate', None))
     return (lane,) if lane else tuple(RATES)
+
+
+def learning_arms(args):
+    """Training treatments in comparison order, excluding equivalent scheduling mirrors."""
+    if getattr(args, 'rate', None):
+        return {'control': {'lr': 3e-6}, 'higher': {'lr': 1e-5}}
+    if getattr(args, 'catalogue', None):
+        return {'control': {}, 'embedding': {'catalogue_embedding': True}}
+    if getattr(args, 'reuse', None):
+        return {'control': {}, 'single': {'epochs': 1}}
+    if getattr(args, 'study', None):
+        return {'control': {}, 'no-mechanics': {'mechanics_weight': 0.},
+                'attention': {'action_attention_lr': 3e-4}}
+    return {}
 
 
 def registration_rounds(raw, args, cards):
@@ -164,23 +179,44 @@ def compare_rollouts(packed, control, rounds, *, overlap=False, readback=False, 
     return dict(exact_rounds=rounds, packed=rates(a), dense=rates(b))
 
 
+def rate_diagnostics(folder, saved, state, rate, count):
+    """Verify the actual optimizer and report voluntary-choice statistics for the second pass."""
+    from selfplay_cost import check_epochs
+
+    groups = state['optimizer']['param_groups']
+    if (saved['lr'] != rate or saved['epochs'] != 2 or state['step'] != 2 * count
+            or [g['lr'] for g in groups] != [rate]):
+        raise ValueError('Wrong Scratch rate or update count')
+    rows = records(folder)
+    updates, _ = check_epochs(rows, 2)
+    if len(updates) != count or not (folder / '0000.choices.json').is_file():
+        raise ValueError('Missing rate trial updates or opening trajectory')
+    epochs = [row['ppo'] for row in rows if 'ppo' in row]
+    keys = ('choices', 'behavior_kl', 'clip_fraction', 'entropy')
+    return [dict(iteration=i, **{key: e[key] for key in keys}) for i, e in enumerate(epochs[1::2])]
+
+
 def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
     """Change only one learning setting from the same transferred policy."""
     root = args.directory
     initial = root / (lane + '.pt')
     anchor = digest(initial)
     schedule = digest(root / 'workload.json')
-    arms = {'control': {}, 'no-mechanics': {'mechanics_weight': 0.},
-            'attention': {'action_attention_lr': 3e-4}}
+    arms = learning_arms(args)
     panels, stats, changes = {}, {}, []
     budget = {}
     catalogue = getattr(args, 'catalogue', None)
     mirrors = catalogue and getattr(args, 'persistent_audit', False)
-    if catalogue:
-        arms = {'control': {}, 'embedding': {'catalogue_embedding': True}}
+    rate = getattr(args, 'rate', None)
+    if rate:
+        hashes = dict(full=digest(args.scratch), direct=anchor)
+        panels['full'] = evaluate_candidate(args, 'full', args.scratch, 'full')
+        verify()
+        panels['direct'] = evaluate_candidate(args, 'direct', initial, arm)
+        verify()
+        changes.append(dict(before='full', treatment='direct', rows=list(contrast(panels['full'], panels['direct']))))
     elif args.reuse:
         from selfplay_cost import check_epochs, cost
-        arms = {'control': {}, 'single': {'epochs': 1}}
         panels['initial'] = evaluate_candidate(args, 'initial', initial, arm)
         verify()
     for name, treatment in arms.items():
@@ -222,6 +258,9 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
                 or not all(torch.isfinite(p).all() for p in model.parameters())
                 or any(meta.get(k) != treatment.get(k) for k in ('mechanics_weight', 'action_attention_lr'))):
             raise ValueError('Changed policy inputs or missing treatment')
+        if rate:
+            stats[name]['epoch2'] = rate_diagnostics(folder, saved, state, treatment['lr'], len(rounds))
+            hashes[name] = digest(after)
         identical = False
         if catalogue:
             # Metadata pins the update rule, so even identical weights may
@@ -248,6 +287,9 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
             check_prefix(mirror, folder, len(rounds), identical_updates=True)
         panels[name] = panels['control'] if identical else evaluate_candidate(args, name + '-after', after, arm)
         verify()
+        if rate:
+            for before in ('full', 'direct'):
+                changes.append(dict(before=before, treatment=name, rows=list(contrast(panels[before], panels[name]))))
         if args.reuse:
             epochs = treatment.get('epochs', 2)
             if saved['epochs'] != epochs:
@@ -271,10 +313,12 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
                                     rows=list(contrast(panels['early'], panels[name]))))
         if name != 'control':
             changes.append(dict(treatment=name, rows=list(contrast(panels['control'], panels[name])),
-                                **({'before': 'control'} if args.reuse else {})))
+                                **({'before': 'control'} if args.reuse or rate else {})))
             print(json.dumps(changes[-1], allow_nan=False), flush=True)
         print(json.dumps(dict(arm=name, **stats[name])), flush=True)
     report = dict(lane=lane, initial=anchor, workload=schedule, treatments=arms.copy(), performance=stats, comparisons=changes)
+    if rate:
+        report['checkpoints'] = hashes
     if catalogue:
         report['identical_weights'] = identical
         if mirrors:
@@ -296,7 +340,7 @@ def run(args):
     history = args.run_history or args.corp_text
     arm = 'v7-pass' if args.corp_text else 'v6-pass' if history else 'v5-pass'
     base = schema(2, args.runtime)
-    if args.adapt:
+    if args.adapt or getattr(args, 'rate', None):
         load(args.past, base, 'cpu')  # Reject compact or incompatible controls before training.
     command = [*sim_command(args.runtime)[:-1], SCRIPT.with_name('policy_probe.ts'), '--seed', args.seed,
                '--rounds', str(args.iterations), '--shards', '1', '--shard', '0']
@@ -368,7 +412,7 @@ def run(args):
                     raise ValueError('Unexpected persistent audit setting')
             return summary(output, workload, lane, elapsed, history, args.corp_text)
 
-        if args.study or args.reuse or getattr(args, 'catalogue', None):
+        if learning_arms(args):
             return learning_forks(args, lane, opts, rounds, launch, verify, arm, base)
 
         # Both drivers read the same initial checkpoint. The control
@@ -461,6 +505,8 @@ def arguments(argv=None):
     p.add_argument('--persistent-audit', action='store_true', default=argparse.SUPPRESS,
                    help='Reuse audit workers between rounds. With --catalogue, also keep fresh controls')
     comparison = p.add_mutually_exclusive_group()
+    comparison.add_argument('--rate', choices=('scratch',), default=argparse.SUPPRESS,
+                            help='Compare Scratch PPO rates 3e-6 and 1e-5 with full and direct manual controls')
     comparison.add_argument('--catalogue', choices=tuple(RATES), default=argparse.SUPPRESS,
                             help='Compare dense and embedding catalogue indexing for PPO only, on one lane')
     comparison.add_argument('--study', choices=tuple(RATES),

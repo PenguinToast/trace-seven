@@ -2457,3 +2457,80 @@ lane after warming both on Scratch round 7.
 The aggregate change was +0.27%, with a median of +0.19% over twelve
 paired rounds. These are fixed-action replays. Measure potential savings
 from fewer recoveries in live training with inference, auditing and PPO.
+
+### E106 · Action attention and PPO submission
+
+**Heads A.** Start each Scratch arm from the same 131,072-game parent,
+transferred to manual compact 6 with forced passes. Run eight rounds
+of 432 games using `--study scratch --seed heads-a --deals heads-a-dev`.
+The first 432 accepted trajectories agree across all three arms.
+Attention adds a trainable action residual. The no-mechanics arm sets
+only the mechanics loss weight to zero. Neither changes the belief
+loss. Keep the 49,152-game Imitation rival for evaluation only.
+
+Each manual development panel uses the same 144 openings against
+each opponent, sampling at temperature 0.6. The first two columns
+combine Medium, Guarded and the frozen rival. Hard plays the same
+openings against those three for the last row. All 3,456 candidate
+games finished. The panels used the same control outcomes.
+
+| Policy | Corp /432 | Runner /432 | Corp vs Hard /144 | Runner vs Hard /144 | Training games/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Control | 222 | 176 | 33 | 25 | 9.01 |
+| Zero mechanics weight | 220 | 188 | 35 | 34 | 9.30 |
+| Action attention | 236 | 188 | 32 | 32 | 9.04 |
+| Matched Hard | 341 | 299 | 81 | 63 | |
+
+Pool both seats within each deal to estimate paired changes from
+control. Attention gained 3.01 percentage points across the three
+transfer opponents (95% interval −0.67 to +6.69). Removing mechanics
+gained 1.16 (−2.23 to +4.54). Against Hard the changes were +2.08
+(−2.54 to +6.70) and +3.82 (−0.92 to +8.56), respectively. These
+intervals measure opening variability in a single training trial.
+
+Thirteen of the fourteen extra Corp wins with attention came against
+Guarded. Both alternatives added twelve Runner wins across the transfer
+opponents. Keep the control and replicate attention on new training
+and development seeds before selecting it. No confirmation games
+contributed to this comparison.
+
+**Submit A.** Replay two BF16 PPO epochs on a fixed 128-game batch
+per lane with `ppo_graph.py --submission --games 128 --epochs 2
+--repeat 3`. After one warmup rotate the order of the three modes.
+The table reports median warm seconds including setup. All 24 trials
+matched the reference minibatch metrics, parameters, optimizer moments
+and probe outputs exactly.
+
+| Lane | Minibatches | Original | Preloaded | Queued | Original / queued |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Scratch | 108 | 7.176 | 6.656 | 5.779 | 1.242× |
+| Imitation | 120 | 7.228 | 6.552 | 5.948 | 1.215× |
+
+The queued benchmark checks all clipped gradient norms after the
+device finishes and discards the copy if any norm is invalid. A live
+version must reject a bad update before any policy rollout or checkpoint
+publication. Measure total audited games per hour including rollout,
+recovery and saving before estimating training savings.
+
+**Rate A design.** The last 16 full Scratch updates in Long F had
+median second-epoch sampled behavior KL 0.00371 and 4.23% clipping.
+The eight Cloud A Scratch rounds from the resulting 245,760-game
+parent had medians 0.00049 and 0.26%. The optimizer reset and change
+in timing windows confound that comparison. Test the learning rate
+directly on the compact policy with the [paired Scratch rate trial](README.md#scratch-learning-rate).
+Use 16 rounds per arm, the same full parent, `--seed rate-a --deals
+rate-a-dev --run-history --packed-rollout --defer-hashes
+--persistent-audit --slots 384 --workers 12 --threads 6 --games 144
+--parallel 144`. Check the direct transfer loss, each arm's change
+from transfer and the net difference from the full policy. Select on
+both seats' transfer results and stability across seeds.
+
+The CPU wiring check used the real parent and frozen rival, the first
+and last registrations of two rounds from `reuse-s` and two development
+deals. Both arms began with 718 voluntary decisions. Across both
+rounds the control used 1,612 decisions and the higher rate used 1,929.
+All eight training games passed without recovery. All six paired
+comparisons completed. A separate interruption test using synthetic
+inputs produced byte-identical resumed checkpoints and matching
+second-epoch diagnostics. The smoke sample is too small for strength
+inference.
