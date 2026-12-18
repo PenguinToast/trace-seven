@@ -5,6 +5,9 @@ import { moltenCore } from './moltenCore.ts'
 import { carrionWings } from './carrionWings.ts'
 import { sprayPaint } from './sprayPaint.ts'
 import { picketLine } from './picketLine.ts'
+import { switchblade } from './switchblade.ts'
+import { polarNight } from './polarNight.ts'
+import { shatteredGlass } from './shatteredGlass.ts'
 
 const gold = '#ffc568', ivory = '#fff2be', mint = '#87ffe0', ice = '#a5deff', navy = '#091627'
 
@@ -122,6 +125,9 @@ const designs: Record<CardAnimation, () => PlayAccent> = {
   'Carrion wings': carrionWings,
   'Spray paint': sprayPaint,
   'Picket line': picketLine,
+  Switchblade: switchblade,
+  'Polar night': polarNight,
+  'Shattered glass': shatteredGlass,
   'High cards': design(1.84, () => [...pair(s => playingCard(s, true)), ...pair(s => playingCard(s, false))]),
   'Chip toss': design(1.84, () => [...pair(chip), ...pair(glint)]),
   'Bull market': design(1.84, () => [...pair(s => market(s, false)), ...pair(s => market(s, true))]),

@@ -33,19 +33,22 @@
 }
 dialog[open]:has(> div > .animationLibrary) {
   --library-pad: 16px;
-  width: min(590px, 96vw); padding: var(--library-pad); container: library / inline-size;
+  width: min(700px, 96vw); padding: var(--library-pad); container: library / inline-size;
 }
 @media (min-height: 541px) {
   dialog[open]:has(> div > .animationLibrary[data-compact]) { width: min(480px, 96vw); }
 }
 .animationLibrary {
   /* Size to the catalog, so narrowing the search never moves its controls. */
-  height: calc(10rem + var(--cards) * 4rem);
-  max-height: calc(min(670px, 94dvh, var(--dialog-height)) - 2 * var(--library-pad) - 2px);
+  height: calc(9.5rem + var(--cards) * 60px);
+  max-height: calc(min(760px, 94dvh, var(--dialog-height)) - 2 * var(--library-pad) - 2px);
   display: grid; grid-template-rows: auto auto auto minmax(64px,1fr); gap: 8px;
 }
 .animationLibrary[data-compact] { height: auto; grid-template-rows: auto minmax(0,1fr); }
-.animationLibrary h2 { padding-right: 38px; margin: 0; font-size: 1.42rem; font-family: cond, sans-serif; }
+.animationLibrary h2 {
+  min-height: 32px; align-content: center; padding-right: 38px; margin: 0;
+  font-size: 1.42rem; font-family: cond, sans-serif;
+}
 .animationLibrary input { width: 100%; min-width: 0; font-size: 1rem; }
 .animationFilters { display: flex; gap: 4px; }
 .animationFilters button { flex: auto; padding: 4px; min-width: 44px; font: 1rem cond, sans-serif; min-height: 44px; overflow-wrap: anywhere; }
@@ -55,11 +58,18 @@ dialog[open]:has(> div > .animationLibrary) {
 }
 .animationLibrary .animationCards > button { padding: 5px 9px; min-height: 52px; border-left: 2px solid var(--c); }
 .animationLibrary[data-compact] .animationCards > button { min-height: 60px; }
-.animationLibrary .animationCards > div { text-align: center; }
+.animationLibrary .animationCards > div { grid-column: 1 / -1; text-align: center; }
 .animationLibrary .animationCards > div button { margin-top: 10px; }
 .animationCount { display: flex; align-items: center; gap: 4px; }
 .animationCount[data-earned=true] { color: #ffda8e; }
 .animationCount .glyph { width: 1em; }
+@container library (min-width: 520px) {
+  .animationLibrary:not([data-compact]) { height: calc(10rem + var(--pairs) * 4rem); }
+  .animationLibrary .animationCards { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@container library (520px <= width < 584px) {
+  .animationLibrary:lang(ru) .animationCards button { gap: 6px; padding-inline: 6px; font-size: 1.06rem; }
+}
 @container library (max-width: 400px) {
   .animationLibrary .animationCards button { font-size: 1.06rem; }
   .animationFilters button { font-size: .96rem; }
@@ -209,11 +219,18 @@ dialog h2.appearanceHeading {
   dialog h2.appearanceHeading { margin-block: -4px 2px; }
   .animationActions { margin-top: 4px; padding-top: 4px; }
   .animationLibrary { gap: 4px; }
-  .animationLibrary h2 { font-size: 1.15rem; }
+  .animationLibrary h2 { min-height: 42px; font-size: 1.15rem; }
   @container library (min-width: 440px) {
-    .animationLibrary[data-compact] .animationCards { grid-template-columns: repeat(2,minmax(0,1fr)); }
-    .animationLibrary[data-compact] .animationCards button { gap: 6px; padding-inline: 6px; font-size: 1.06rem; }
-    .animationLibrary[data-compact] .animationThumb { width: 35px; }
+    .animationLibrary:not([data-compact]) {
+      grid-template: auto auto minmax(64px,1fr) / minmax(0,1fr) minmax(0,1.4fr);
+    }
+    .animationLibrary:not([data-compact]) h2 { padding-right: 4px; align-self: center; }
+    .animationLibrary input { width: calc(100% - 42px); }
+    .animationLibrary :is(.animationFilters,.animationCards) { grid-column: 1 / -1; }
+    .animationLibrary:not(:lang(ru)) .animationCards { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .animationLibrary .animationCards button { gap: 6px; padding-inline: 6px; font-size: 1.06rem; }
+    .animationLibrary:not([data-compact]) .animationCards > button { min-height: 46px; padding-block: 3px; }
+    .animationLibrary .animationThumb { width: 35px; }
   }
   .animationOptions :is(.achievementBadge, .pcPlayThumb) { display: none; }
   .animationOptions :is(label,button) { padding-block: 4px; }

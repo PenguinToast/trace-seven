@@ -2,14 +2,14 @@ import { useCallback, useLayoutEffect, useState } from 'react'
 import type { Brief } from '../../protocol.ts'
 import { duration } from '../animationSpeed.ts'
 import { playMatchSound } from '../audio.ts'
-import { boreholeWin, boreholeWinMs, boundaryStyle, type BoundaryStyle, type Moment } from './boundaryPolicy.ts'
+import { finaleFor, finaleMs, type Finale, boundaryStyle, type BoundaryStyle, type Moment } from './boundaryPolicy.ts'
 
 export type Boundary = {
   style: BoundaryStyle
   live: boolean
   animate: boolean
   ms: number
-  borehole?: boolean
+  finale?: Finale
   skip: () => void
 }
 
@@ -39,8 +39,8 @@ export function useMatchBoundary(b: Brief, fresh: boolean, reviewing: boolean): 
   const skip = useCallback(() => update(old => old.live ? { ...old, live: undefined } : old), [])
   const live = !!style && !reviewing && edge.live === moment && edge.branch === b.branch
   const still = document.documentElement.classList.contains('still')
-  const borehole = live && boreholeWin(b)
-  const ms = style && !still ? duration(borehole ? boreholeWinMs : lengths[moment][style]) : 0
+  const finale = live ? finaleFor(b) : undefined
+  const ms = style && !still ? duration(finale ? finaleMs(finale) : lengths[moment][style]) : 0
   const sound = !finished ? 'opening' : b.winner === b.side ? 'win' : 'loss'
 
   useLayoutEffect(() => {
@@ -59,5 +59,5 @@ export function useMatchBoundary(b: Brief, fresh: boolean, reviewing: boolean): 
       if (!completed) stop()
     }
   }, [live, style, sound, ms, skip])
-  return style ? { style, live, animate: live && ms > 0, ms, skip, borehole } : undefined
+  return style ? { style, live, animate: live && ms > 0, ms, skip, finale } : undefined
 }

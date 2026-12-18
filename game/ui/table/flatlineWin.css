@@ -1,0 +1,114 @@
+.victoryStage[data-finale=flatline] {
+  background: radial-gradient(ellipse 72% 59%, #123739, #04161f 70%, #010811);
+}
+.fatalWash {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 64% 57%, #450d23, #170517 68%, #04030a);
+  animation: fatalWash var(--end-time) linear both;
+}
+.fatalMonitor {
+  width: min(91cqw, 880px);
+  display: grid;
+  justify-items: center;
+  color: #ffe9ed;
+}
+.fatalSource {
+  text-align: center;
+  max-width: 76cqw;
+  color: #eefaf9;
+  animation: fatalSource var(--end-time) ease both;
+}
+.fatalSource img {
+  display: block;
+  height: min(37cqh, 64cqw, 300px);
+  aspect-ratio: 5 / 7;
+  margin: auto;
+  border-radius: 5%;
+  box-shadow: 0 0 0 1px #d6eaf25c, 0 7px 26px #040008;
+}
+.fatalSource b {
+  display: block;
+  margin-top: clamp(4px, 2cqh, 14px);
+  font-size: clamp(13px, min(3.4cqh, 5cqw), 21px);
+  line-height: 1.1;
+}
+.fatalPrint { position: relative; width: fit-content; margin: auto; }
+.fatalGlow { position: absolute; inset: 0; }
+.fatalTrace {
+  --grid: clamp(12px, 3.8cqh, 26px);
+  width: 100%;
+  height: min(36cqh, 45cqw, 230px);
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(#e2f6ff0e 1px, transparent 1px), linear-gradient(90deg, #e2f6ff0e 1px, transparent 1px);
+  background-size: var(--grid) var(--grid);
+  background-position: center;
+  mask-image: radial-gradient(ellipse 70% 68%, black 49%, transparent 80%);
+}
+.fatalSource + .fatalTrace { height: min(23cqh, 34cqw, 158px); }
+.fatalTrace svg {
+  position: absolute;
+  width: 155%;
+  height: 100%;
+  left: -25%;
+  animation: fatalBeat var(--end-time) linear both;
+}
+.fatalSilence, .fatalLight {
+  position: absolute;
+  top: 50%;
+  background: #ff7181;
+  box-shadow: 0 0 6px #ff2139, 0 0 16px #ff034c;
+}
+.fatalSilence {
+  left: 0;
+  right: 0;
+  height: 2px;
+  margin-top: -1px;
+  animation: fatalSilence var(--end-time) ease-out both;
+}
+.fatalLight {
+  left: calc(50% - 4px);
+  margin-top: -4px;
+  border-radius: 50%;
+  background: #fff;
+  width: 8px;
+  height: 8px;
+  animation: fatalLight var(--end-time) ease-out both;
+}
+.fatalMonitor .victoryCaption {
+  text-transform: uppercase;
+  letter-spacing: .16em;
+  text-shadow: 0 0 14px #ff3052;
+  animation: fatalCaption var(--end-time) ease-out both;
+}
+@keyframes fatalSource {
+  0% { opacity: 0; transform: translateY(6%); }
+  18%, 100% { opacity: 1; transform: none; }
+}
+@keyframes fatalBeat {
+  0% { transform: translateX(32%); }
+  31% { opacity: 1; transform: scaleY(.82); }
+  34% { opacity: 1; transform: scaleY(1.06); }
+  39% { opacity: .6; transform: scaleY(.01); }
+  44%, 100% { opacity: 0; transform: scaleY(.01); }
+}
+@keyframes fatalWash {
+  0%, 33% { opacity: 0; }
+  42%, 100% { opacity: 1; }
+}
+@keyframes fatalSilence {
+  0%, 35% { opacity: 0; transform: scaleX(0); }
+  39% { opacity: 1; }
+  52%, 100% { opacity: 1; transform: none; }
+}
+@keyframes fatalLight {
+  0%, 34% { opacity: 0; transform: scale(.1); }
+  39% { opacity: 1; transform: scale(1.9); }
+  45% { opacity: 1; transform: none; }
+  71%, 100% { opacity: 0; transform: scale(.5); }
+}
+@keyframes fatalCaption {
+  0%, 36% { opacity: 0; transform: scale(1.08); }
+  49%, 100% { opacity: 1; transform: none; }
+}

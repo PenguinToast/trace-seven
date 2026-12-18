@@ -133,7 +133,7 @@ Call `measureFlightMat` with the other takeoff measurements. Pass the result to 
 
 List the choices for a canonical card ID in [cardAnimations.ts](../../cardAnimations.ts). Each name is a stable cosmetic key with a matching [design](playDesigns.ts) and a translated display label. The standard reveal needs no key. Missing choices, unknown names and designs for a different card all keep the standard reveal.
 
-Use the side and ID from the viewer's public `play` event to select the playing seat's design. Both seats see the same choice across printings and languages. No hand inspection, render subscription or preload is needed. Only an ordinary full-face play looks up a design. A compact caption, public group, run relay or lockdown dock keeps its own presentation.
+Use the side and ID from the viewer's public `play` event to select the playing seat's design. Both seats see the same choice across printings and languages. No hand inspection, render subscription or preload is needed. Wide designs require a full-face reveal. A compact caption, public group or lockdown dock keeps its own presentation.
 
 Build a [PlayAccent](playAccent.ts) with [`design(width, draw)`](accentPaths.ts). It keeps only static paths and keyframes after first use, shared by previews and matches in the same tab. Create new DOM nodes for each reveal. Never keep a reference to a seat, match or running animation in a design.
 
@@ -143,9 +143,7 @@ Use up to four layers of static SVG paths behind the print. The print spans x = 
 
 Use only transform and opacity keyframes, with transparent endpoints. Offsets 0 and 1 correspond to `cardReveal.face` and `cardReveal.release`. The flight applies speed and owns interruption and cleanup. Leave card movement, captions, counters, decisions and the destination to their existing owners. To animate a different kind of event, first identify its public source and the flight that already owns that moment.
 
-For an installed asset, require a fresh rez receipt and a public, rezzed face on the same copy. Never select a design from the Corp's private pre-rez face. [Root power](rootPower.ts) uses the Corp's choice in both views and keeps the effect on the installed card after the usual turn or unlock. It accepts only inset designs like [Molten core](moltenCore.ts). Keep all motion inside the illustration, clear of the cost, title, tokens and rules. This uses the same paths and timing as the personalization preview. The last layer shares the existing pulse's cancellation path. No extra geometry reads or enlarged card are needed.
-
-The [Borehole victory](BoreholeWin.tsx) is a public game ending, independent of equipment and awards. Require the Corp winner and the explicit win condition. An asset on the table or a matching title in the log is insufficient. [Match boundaries](matchBoundary.ts) own the result clock and Skip. [VictoryPulse](effects.tsx) uses the same scene for forward playback and spectators, with input dismissal and no effect when seeking or opening a completed match. Size the scenery within the active viewport segment. Keep the receipt and actions in their final positions as the scenery fades.
+For an installed asset, require a fresh rez receipt and a public, rezzed face on the same copy. Never select a design from the Corp's private pre-rez face. [Root power](rootPower.ts) uses the Corp's choice in both views and keeps the effect on the installed card after the usual turn or unlock. It accepts only inset designs like [Molten core](moltenCore.ts). Anchor the effect to the illustration. Let it reach past the sides of the print, keeping the cost, title, tokens and rules clear. Layout containment on the overlay keeps distant fragments from lengthening the scroll area. This uses the same paths and timing as the personalization preview. The last layer shares the existing pulse's cancellation path. No extra geometry reads or enlarged card are needed.
 
 For example, two ticks can share one layer if they move together.
 
@@ -155,6 +153,24 @@ const marks = design(1.4, () => [{
   frames: [frame(0, 0, 'scaleX(.7)', 'ease-out'), frame(.5, 1, 'scaleX(1)'), frame(1, 0, 'scaleX(1)')],
 }])
 ```
+
+### Other public actions
+
+For a Runner install, match the receipt to a faceup copy on the rig. [Switchblade](switchblade.ts) swings out past Jeitinho’s edges when the card lands, even from the heap. [Install motion](installMotion.ts) keeps the same input, cancellation and offscreen behavior as a standard install. Knowing a private ID never suffices.
+
+Chastushka's [Shattered glass](shatteredGlass.ts) lights the leading fist and sends two groups of shards spinning apart. The run relay holds the public face for another 420 ms at Quick speed after the opponent's sleeve turns over. [Run uplink](runUplink.ts) adds the same interval to the signal from the ribbon. If following HQ scrolls the ribbon away, the card and signal start at the opposite edge of the mat. Input still interrupts the flight.
+
+End of the Line's [Polar night](polarNight.ts) keeps the figure visible between two curtains of violet and green light. If the public play and a matching nonlethal hit arrive together, the aurora crosses the mat behind the damage receipt. With a prevention window the effect decorates the print. A fatal hit can carry the light onto the source card in the finale. None of these effects adds a delay to a player's decision.
+
+### Animate a win condition
+
+Add the explicit condition and its winning side to [boundaryPolicy.ts](boundaryPolicy.ts) and its scene to [VictoryStage](VictoryStage.tsx). The presentation is independent of equipment and awards. A title in the log or a card on the board is insufficient. [Match boundaries](matchBoundary.ts) own the result clock and Skip. [VictoryPulse](effects.tsx) uses the same scene for forward playback and spectators, dismisses on input and stays quiet when seeking or opening a finished match.
+
+The condition identifies [Superdeep Borehole](BoreholeWin.tsx) and [Jeitinho](JeitinhoWin.tsx). Jeitinho allows extra time for the three strokes. The last one splits two identical static, diagonally clipped views of the city. Keep the foreground prints separate from the scenery.
+
+For a [flatline](FlatlineWin.tsx), only use the fatal damage source in this viewer's transcript. A missing source or a hand-size flatline gets the monitor alone. When the source is End of the Line, the Corp's equipped Polar night spreads from the illustration during the pulse. Reserve room on both sides. It adds no time to the finish. [R&D exhaustion](ExhaustionWin.tsx) shows the failed read. A draw can fail with cards still in R&D. Use the public remaining and required counts if available, never card faces.
+
+[Table motion](motion.tsx) retires earlier flights and skips new board animations and card measurements for a dedicated ending. An ordinary score or damage animation could otherwise cover the scene. Size it within the active viewport segment. Use the stage's `--end-time` for opacity and transform keyframes. The scene fades from 72% to 88% as the receipt appears at its final position. Keep the discrete pointer handoff separate from the fade so the latter can run on the compositor. Scenes need no timer, geometry reads, frame callbacks or state of their own.
 
 ### Show a public group
 

@@ -14,6 +14,8 @@ export type Layer = {
 export type PlayAccent = {
   // Width of the whole effect, including travel, in printed card widths.
   width: number
+  // Anchored to the illustration in front of the print. Paths can
+  // extend laterally up to the declared width, clear of the title and rules.
   inset?: boolean
   layers: readonly [Layer, Layer?, Layer?, Layer?]
 }

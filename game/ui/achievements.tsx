@@ -79,6 +79,8 @@ function Reward({ goal, profile, notice, state, open, select }: {
               {canEquip && <SettingsHelp id={info} label={design}
                 help={t(print.type === 'asset'
                   ? 'Players and spectators see this when you rez {card} in new matches.'
+                  : print.type === 'hardware'
+                  ? 'Players and spectators see this when you install {card} faceup in new matches.'
                   : 'Players and spectators see this when you play {card} in new matches.', { card: name })} />}
             </div>
             <span role="status"><Mark state={state} /></span>
@@ -280,8 +282,14 @@ export function AchievementAwards({ profile, ids }: { profile: PlayerProfile; id
 
 export function PendingAchievements({ ids, owned }: { ids: string[]; owned: string[] }) {
   const { t } = useLanguage()
-  const names = animationAchievements.filter(a => ids.includes(a.id) && !owned.includes(a.id))
-    .map(a => t(a.title)).join(' · ')
+  const groups = new Map<string, string[]>()
+  for (const a of animationAchievements) if (ids.includes(a.id) && !owned.includes(a.id)) {
+    const reminder = t('reminder' in a ? a.reminder : 'Win this match to unlock')
+    const titles = groups.get(reminder) ?? []
+    titles.push(t(a.title))
+    groups.set(reminder, titles)
+  }
+  const names = [...groups.values()].flat().join(' · ')
   const [visible, show] = useState(true)
   useEffect(() => {
     show(true)
@@ -289,6 +297,8 @@ export function PendingAchievements({ ids, owned }: { ids: string[]; owned: stri
     return () => clearTimeout(timer)
   }, [names])
   return names && visible ? <aside className="achievementPending" role="status">
-    <Glyph name="trophy" /><span><strong>{names}</strong> · {t('Win this match to unlock')}</span>
+    <Glyph name="trophy" />
+    <div>{[...groups].map(([reminder, titles]) =>
+      <div key={reminder}><strong>{titles.join(' · ')}</strong> · {reminder}</div>)}</div>
   </aside> : null
 }

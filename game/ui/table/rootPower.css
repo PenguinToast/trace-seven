@@ -11,6 +11,8 @@
   right: auto;
   width: var(--card-width, var(--copy-art, 100%));
 }
+/* Fractures can reach across a server without widening its scroll area. */
+.rootPower:has(.playAccent) { contain: layout; }
 .site[data-copy-group] .rootPower {
   z-index: var(--copy-depth, 2);
   translate: 0 var(--copy-lift, 0px);

@@ -46,7 +46,8 @@ function RevealSample({ id, name, take }: PreviewProps & { take: number }) {
     const { peak, peakScale, settle, release, face: reveal } = cardReveal
     if (animate) {
       flight.fx(card, [
-        { transform: 'translateY(38%) scale(.64)', opacity: 0, easing: 'ease' },
+        { transform: cards[id].type === 'hardware' ? 'translateY(38%) rotate(-9deg) scale(.64)' : 'translateY(38%) scale(.64)',
+          opacity: 0, easing: 'ease' },
         { transform: 'scale(' + peakScale + ')', opacity: 1, offset: peak / settle, easing: 'ease' },
         { transform: 'none' },
       ], settle)

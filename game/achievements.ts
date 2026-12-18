@@ -11,8 +11,11 @@ const centrals = ['hq', 'rd', 'archives']
 type Play = {
   before: View; grip: number; credits: number; lastClick: boolean; secondFund: boolean
 }
-type Goal = { id: string; title: string; description: string } &
-  ({ met: (play: Play) => boolean } | { win: WinCondition })
+type Goal = { id: string; title: string; description: string } & (
+  { met: (play: Play) => boolean } |
+  { win: WinCondition; qualifies?: (result: View) => boolean } |
+  { sabotageRD: true; finish: WinCondition; reminder: string }
+)
 
 function fullPalette(view: View) {
   const missing = new Set(['anarch', 'criminal', 'shaper'])
@@ -65,11 +68,35 @@ export const animationGoals = {
     description: 'Play {card} while tagged with no other cards in your grip.',
     met: ({ before, grip }) => grip === 1 && (before.runner.tags ?? 0) > 0,
   },
+  Switchblade: {
+    id: 'hat_trick', title: 'Hat trick',
+    description: 'Win a Skirmish or multiplayer match by scoring your third assassination agenda with {card}.',
+    win: 'jeitinho',
+  },
+  'Polar night': {
+    id: 'cold_calculation', title: 'Cold calculation',
+    description: 'In Skirmish or multiplayer, flatline the Runner with {card} for exactly 1 more damage than cards in their grip.',
+    win: 'flatline',
+    qualifies: ({ flatline }) => flatline?.kind === 'damage' && flatline.source === 'end_of_the_line' &&
+      flatline.amount === flatline.grip + 1,
+  },
+  'Shattered glass': {
+    id: 'burn_after_reading', title: 'Burn after reading',
+    description: 'Trash at least 1 card from R&D with {card}’s sabotage. Win the same Skirmish or multiplayer match by exhausting R&D.',
+    sabotageRD: true, finish: 'exhaustion', reminder: 'Win by exhausting R&D to unlock',
+  },
 } as const satisfies Record<CardAnimation, Goal>
 
 export const animationAchievements = animatedCards.flatMap(card =>
   cardAnimations[card].map(design => ({ card, design, ...animationGoals[design] })))
 export type AnimationAchievement = typeof animationAchievements[number]
+
+// A qualifying move can survive many turns. At grant time require its
+// specified finish on the same branch, even if the move fell out of the log.
+export function qualifiesAtFinish(id: string, condition?: WinCondition) {
+  const goal = animationAchievements.find(a => a.id === id)
+  return !!goal && (!('finish' in goal) || goal.finish === condition)
+}
 
 export function eligibleAnimations(choices: CardAnimations, earned: readonly string[]): CardAnimations {
   return Object.fromEntries(animationAchievements.filter(a => choices[a.card] === a.design && earned.includes(a.id))
@@ -82,15 +109,25 @@ export function earnedAchievements(m: PracticeMatch & Pick<Match, 'hedgeTurns' |
   if (m.runId === 'lessons' || m.lesson || m.chapter || m.puzzle || m.heist) return
   let earned: Partial<Record<Side, string[]>> | undefined
   const view = after[before.side]
-  // An asset can end the game on a later turn. Only the new rules result
-  // qualifies, never the presence of that card on a winning board.
+  // Win conditions and damage receipts come from the rules. A matching
+  // card on the board or in the historical log is insufficient.
   const side = view.winner
   if (side && !before.winner && m.seats[side].owner !== 'AI') {
     const wins = animationAchievements.filter(a =>
-      'win' in a && a.win === view.winCondition && cards[a.card].side === side)
+      'win' in a && a.win === view.winCondition && cards[a.card].side === side &&
+      (!('qualifies' in a) || a.qualifies(after[side])))
     if (wins.length) earned = { [side]: wins.map(a => a.id) }
   }
   for (const e of boardEvents(before, view)) {
+    if (e.kind === 'sabotage' && e.rd && e.source && isAnimatedCard(e.source) && m.seats.runner.owner !== 'AI') {
+      for (const design of cardAnimations[e.source]) {
+        const goal = animationGoals[design]
+        if ('sabotageRD' in goal) {
+          earned ??= {}
+          ;(earned.runner ??= []).push(goal.id)
+        }
+      }
+    }
     if (e.kind !== 'play' || !isAnimatedCard(e.id) || m.seats[e.side].owner === 'AI') continue
     const player = before[e.side]
     // With a separate funding choice the incoming card and click have

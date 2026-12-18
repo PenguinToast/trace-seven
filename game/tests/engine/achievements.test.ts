@@ -118,3 +118,53 @@ test('Junk bonds requires exactly seven credits and two bad publicity before the
   before.corp.credits = 8
   assert.equal(goals(), undefined)
 })
+
+test('Hat trick needs the third Jeitinho finish, even when the acting view belongs to the Corp', () => {
+  const g = fixture()
+  for (let n = 1; n <= 3; n++, g.serial += 2) {
+    put(g, 'jeitinho')
+    for (const server of ['hq', 'rd', 'archives']) g.flags['success:' + server] = 1
+    const before = g.project('corp')
+    const score = () => play(g.emit('turnEnd'))
+    if (n === 3) assert.throws(score, () => g.winner === 'runner')
+    else score()
+    const frame = g.frame()
+    assert.deepEqual(earnedAchievements({ seats, revision: n }, before, frame), n === 3 ? { runner: ['hat_trick'] } : undefined)
+    assert.equal(earnedAchievements({ seats, revision: n }, frame.corp, frame), undefined)
+  }
+})
+
+test('Cold calculation uses the source and grip on the fatal damage receipt', () => {
+  for (const grip of [2, 3, 4]) {
+    const g = fixture()
+    g.active = 'corp'
+    g.runner.tags = 1
+    for (let i = 0; i < grip; i++) add(g, 'sure_gamble')
+    const operation = add(g, 'end_of_the_line')
+    const before = g.project('corp')
+    const hit = () => play(g.play(operation))
+    if (grip < 4) assert.throws(hit, () => g.winner === 'corp')
+    else hit()
+    const after = g.frame()
+    const qualify = () => earnedAchievements({ seats, revision: 8 }, before, after)
+    assert.deepEqual(qualify(), grip === 3 ? { corp: ['cold_calculation'] } : undefined)
+    if (after.corp.flatline?.kind === 'damage') {
+      after.corp.flatline = { ...after.corp.flatline, source: 'orbital_superiority' }
+      assert.equal(qualify(), undefined)
+    }
+  }
+})
+
+test('Only a fresh Chastushka sabotage taking a card from R&D qualifies for Burn after reading', () => {
+  for (const hq of [3, 4]) {
+    const g = fixture()
+    for (let i = 0; i < hq; i++) add(g, 'hedge_fund')
+    const event = add(g, 'chastushka')
+    const before = g.project('runner')
+    play(g.play(event))
+    const after = g.frame()
+    const match = { seats, revision: 7 }
+    assert.deepEqual(earnedAchievements(match, before, after), hq === 3 ? { runner: ['burn_after_reading'] } : undefined)
+    assert.equal(earnedAchievements(match, after.runner, after), undefined)
+  }
+})

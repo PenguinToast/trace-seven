@@ -2,7 +2,20 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { planHeist, nextHeist, starterSignature } from '../../heist/model.ts'
 import { campaignId } from '../../protocol.ts'
-import { boundaryStyle, resultUsesPoints } from '../../ui/table/boundaryPolicy.ts'
+import { boundaryStyle, finaleFor, resultUsesPoints } from '../../ui/table/boundaryPolicy.ts'
+
+test('A public finale requires the actual outcome and the side entitled to that win', () => {
+  for (const winCondition of ['superdeep_borehole', 'jeitinho', 'flatline', 'exhaustion'] as const) {
+    const winner = winCondition === 'jeitinho' || winCondition === 'exhaustion' ? 'runner' : 'corp'
+    assert.equal(finaleFor({ winner, winCondition }), winCondition)
+    assert.equal(finaleFor({ winner: winner === 'corp' ? 'runner' : 'corp', winCondition }), undefined)
+    assert.equal(finaleFor({ winCondition }), undefined)
+  }
+  const recording = { winner: 'corp' as const, reason: 'Flatline' }
+  assert.equal(finaleFor(recording), undefined)
+  for (const winCondition of ['points', 'concession', 'wrongGoal'] as const)
+    assert.equal(finaleFor({ ...recording, winCondition }), undefined)
+})
 
 test('A mission uses the point totals when they count toward the objective or decide the game', () => {
   for (const mission of ['receipt', 'terms', 'line', 'vault', 'clinic', 'photo', 'fraud', 'envelopes', 'ballots'] as const) {

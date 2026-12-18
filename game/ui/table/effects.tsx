@@ -1,10 +1,10 @@
 import { duration } from '../animationSpeed.ts'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import type { View } from '../../types.ts'
-import { boreholeWin, boreholeWinMs } from './boundaryPolicy.ts'
-import { BoreholeWin } from './BoreholeWin.tsx'
+import { finaleFor, finaleMs } from './boundaryPolicy.ts'
+import { VictoryStage, type VictoryView } from './VictoryStage.tsx'
 
-export function VictoryPulse({ view, timeline }: { view: View; timeline: string }) {
+export function VictoryPulse({ view, choices, timeline }: VictoryView & { timeline: string }) {
+  const finale = finaleFor(view)
   const pulse = useRef<HTMLDivElement>(null)
   const previous = useRef(view.winner)
   const [burst, setBurst] = useState(0)
@@ -17,11 +17,10 @@ export function VictoryPulse({ view, timeline }: { view: View; timeline: string 
     if (document.documentElement.classList.contains('still')) return
     const side = view.winner
     if (!side || old || ring.closest('[data-seek]')) return
-    if (boreholeWin(view)) {
-      const ms = duration(boreholeWinMs)
+    if (finale) {
+      const ms = duration(finaleMs(finale))
       setBurst(ms)
-      const end = window.setTimeout(skip, ms)
-      return () => { window.clearTimeout(end); skip() }
+      return skip
     }
     ring.style.left = '50vw'
     ring.style.top = '50dvh'
@@ -36,12 +35,12 @@ export function VictoryPulse({ view, timeline }: { view: View; timeline: string 
     )
     animation.id = 'boardMotion'
     return () => animation.cancel()
-  }, [view.winner, timeline])
+  }, [view.winner, timeline, finale, skip])
 
   return (
     <div className="circuit" aria-hidden="true">
       <div className="pulse" ref={pulse} />
-      {burst > 0 && <BoreholeWin ms={burst} skip={skip} replay />}
+      {burst > 0 && finale && <VictoryStage finale={finale} view={view} choices={choices} ms={burst} skip={skip} />}
     </div>
   )
 }

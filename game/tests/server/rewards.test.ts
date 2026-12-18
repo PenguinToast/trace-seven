@@ -127,6 +127,46 @@ test('Rock bottom unlocks for the Corp only when Superdeep Borehole itself wins 
   }
 })
 
+test('Burn after reading needs a failed draw on the sabotage branch, not an empty deck or a concession', async t => {
+  const { db } = await testDB(t)
+  await initializeDatabase(db, (await db.query('SELECT current_user AS role')).rows[0].role)
+  const store = matchStore(db)
+  // Leave four cards in R&D after the Corp's first draw.
+  const seats = {
+    corp: { ...peerSeat('Corp'), deck: { ...corp, cards: { hedge_fund: 10 } } },
+    runner: { ...peerSeat('Runner'), deck: { ...runner, cards: { ...runner.cards, chastushka: 1 } } },
+  }
+  const m = await store.create(seats, 'Sabotage', { seed: 'Chastushka', setup: { runner: { hand: ['chastushka'] } } })
+  const choice = { chastushka: 'Shattered glass' }
+  const unlocked = () => selectCardAnimations(db, seats.runner.owner, choice)
+  await store.write(async () => {
+    async function act(...kinds: string[]) {
+      for (const kind of kinds) {
+        const { frame } = await store.head(m)
+        const v = frame[frame.corp.decision]
+        const action = v.actions.find(a => a.kind === kind && (kind !== 'play' || a.id === 'chastushka'))
+        assert(action, kind)
+        await store.move(m, v.side, action.key)
+      }
+    }
+    await act('keep', 'keep', 'credit', 'credit', 'credit', 'end-turn', 'select', 'play', 'continue')
+    const target = m.head
+    await act('choice')
+    assert.equal((await store.head(m)).frame.corp.corp.deck, 0)
+    assert.equal(await unlocked(), undefined)
+    await store.move(m, 'corp', 'concede')
+    assert.equal(m.winner, 'runner')
+    assert.equal(await unlocked(), undefined)
+    await store.requestRewind(m, 'corp', target)
+    assert(!m.rewardCandidates?.length)
+    await act('choice', 'credit', 'credit', 'credit', 'end-turn')
+    assert.equal(m.winCondition, 'exhaustion')
+    assert.deepEqual(m.rewards, { runner: ['burn_after_reading'] })
+  })
+  assert.deepEqual(await unlocked(), choice)
+  assert.equal(await selectCardAnimations(db, seats.corp.owner, choice), undefined)
+})
+
 test('A guest keeps rewards after expiry but can personalize new deals only after signup', async t => {
   const { a, b, db, left, right } = await accountNodes(t, { AI_DELAY: '60000' })
   const cookie = (await a('account')).guestCookie

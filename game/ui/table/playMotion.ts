@@ -7,7 +7,7 @@ import { isAnimatedCard, type CardAnimations } from '../../cardAnimations.ts'
 import { duration } from '../animationSpeed.ts'
 import { cardFlight, cardReveal, type CardFlight } from './cardFlight.ts'
 import { midX, midY, previousFace, visibleBox } from './motionElements.ts'
-import { afterBoardScroll, groupFlights, trackFlight } from './motionLifecycle.ts'
+import { afterBoardScroll, appendEffect, clearFlight, groupFlights, trackFlight } from './motionLifecycle.ts'
 import { departureBox } from './pileAnchor.ts'
 import { smallCard } from './cardPose.ts'
 import { takeHandSlot, type HandSlot } from './handOrigins.ts'
@@ -17,7 +17,9 @@ import type { PublicPileBatch } from './publicPileBatches.ts'
 import { isAward } from './agendaFeedback.ts'
 import { relayArrival, relayBox } from './runUplink.ts'
 import { dockLockdown } from './lockdownMotion.ts'
-import { accentPlay } from './playAccent.ts'
+import { drawAccent, type PlayAccent } from './playAccent.ts'
+import { playDesign } from './playDesigns.ts'
+import { polarSky } from './polarNight.ts'
 import './playMotion.css'
 
 type Play = Extract<BoardEvent, { kind: 'play' }>
@@ -36,6 +38,19 @@ function compactPlay(tile: HTMLElement) {
   tile.style.left = midX(mat) + 'px'
   tile.style.maxWidth = mat.width + 'px'
   tile.style.top = mat.top + tile.offsetHeight / 2 + 3 + 'px'
+}
+
+// An immediate hit owns the caption and shows the cards cut from Grip.
+// Keep the aurora underneath that receipt, wholly within the mat.
+function aurora(table: Element, mat: DOMRect) {
+  const { layer, fx, moves } = cardFlight('polarNight')
+  Object.assign(layer.style, {
+    left: mat.left + 'px', top: mat.top + 'px', width: mat.width + 'px', height: mat.height + 'px',
+  })
+  drawAccent(polarSky(), layer, (el, frames) => fx(el, frames, 1030))
+  for (const svg of layer.querySelectorAll('svg')) svg.setAttribute('preserveAspectRatio', 'none')
+  appendEffect(table, layer)
+  return clearFlight(layer, moves, table)
 }
 
 // Keep the caption as a source for the run and advancement trails.
@@ -89,7 +104,7 @@ function carry(table: Element, slot: HandSlot, end: DOMRect, play: Play, cardArt
 }
 
 function reveal(table: Element, before: View, play: Play, from: DOMRect | undefined, compact: boolean,
-  cardArt: Artwork, slot?: HandSlot, choices?: CardAnimations) {
+  cardArt: Artwork, slot?: HandSlot, accent?: PlayAccent) {
   const flight = cardFlight('playLift', { fill: 'backwards' })
   const { layer, moves, fx } = flight
   const tile = document.createElement('div')
@@ -104,19 +119,39 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
   table.append(tile)
   // A run event lands in the ribbon and leaves its effect readable.
   // Rise from the Runner side so the live server controls stay clear.
-  const relay = !compact && relayBox(table, play.uid)
-  let matWidth = 0
+  const mat = table.querySelector('.arena')!.getBoundingClientRect()
+  const opponent = before.side !== play.side
+  let relay = !compact && relayBox(table, play.uid)
+  let raisedX = 0
+  let raisedY = opponent ? -38 : 38
+  // Following HQ on a short mat can take the ribbon out of view.
+  // Use the opposite edge for the inset card and the signal's origin.
+  if (!compact && accent?.inset && play.uid && !relay &&
+      table.querySelector('[data-run-source="' + CSS.escape(play.uid) + '"] .relayArt')) {
+    tile.dataset.relay = ''
+    const target = table.querySelector('.site.invasion')?.getBoundingClientRect()
+    const margin = card.offsetWidth * accent.width / 2 + 4
+    const x = target && midX(target) < midX(mat) ? mat.right - margin : mat.left + margin
+    relay = new DOMRect(x - 18, midY(mat), 36, 0)
+    raisedY = 0
+  }
   if (relay) {
     tile.dataset.relay = ''
     tile.style.left = midX(relay) + 'px'
     tile.style.top = midY(relay) + 'px'
     title.hidden = true
+    if (accent?.inset) {
+      card.style.maxHeight = Math.min(mat.height, mat.width * 1.4 / accent.width) + 'px'
+      const h = card.offsetHeight
+      const reach = card.offsetWidth * accent.width / 2
+      raisedX = Math.max(mat.left + reach, Math.min(mat.right - reach, midX(relay))) - midX(relay)
+      const y = Math.max(mat.top + h / 2, Math.min(mat.bottom - h / 2, midY(relay) + h * raisedY / 100))
+      raisedY = (y - midY(relay)) * 100 / h
+    }
   } else if (compact) compactPlay(tile)
   else {
     // The mat can occupy only one corner of a landscape phone. Keep
     // the held card and caption clear of the next decision and seats.
-    const mat = table.querySelector('.arena')!.getBoundingClientRect()
-    matWidth = mat.width
     tile.style.left = midX(mat) + 'px'
     tile.style.top = midY(mat) + 'px'
     tile.style.maxWidth = mat.width * .96 + 'px'
@@ -130,7 +165,6 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
 
   // From a concealed pile, turn the back over as it rises.
   // A public card from Archives stays faceup.
-  const opponent = before.side !== play.side
   const archived = play.zone === 'discard' && play.uid && before[play.side].discard.find(f => f.uid === play.uid)
   const shown = play.zone === 'hand' && before[play.side].hand.some(f => f.uid === play.uid && f.id === play.id)
   const hidden = slot ? slot.back : opponent && ((play.zone === 'hand' && !shown) || play.zone === 'deck' || (archived && !archived.id))
@@ -150,15 +184,22 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
     opacity: lifted ? 1 : relay ? .5 : 0,
     transform: `translate(${dx}px,${dy}px) scale(${scale}) rotate(${angle}deg)`,
   }
-  const holdTime = relay ? relayArrival + 80 : cardReveal.release
+  // An inset design stays clear of the server. Hold the face briefly
+  // before it folds into the ribbon, then launch the usual run signal.
+  const pause = relay && accent?.inset ? 420 : 0
+  const rise = (relayArrival + 80) * .55
+  const holdTime = relay ? relayArrival + 80 + pause : cardReveal.release
+  if (pause) tile.dataset.relay = String(pause)
   const docked = !relay && play.side === 'corp' && dockLockdown(tile, card, title, moves, holdTime)
   if (lifted) {
     liftHand(flight, lifted, 0).append(tile)
     table.append(layer)
   }
+  const raised = { opacity: 1, transform: `translate(${raisedX}px,${raisedY}%) scale(1)` }
   const hold = tile.animate(relay ? [
     { ...takeoff, easing: 'ease-out' },
-    { opacity: 1, transform: `translateY(${opponent ? '-' : ''}38%) scale(1)`, offset: .55, easing: 'ease-in-out' },
+    ...(pause ? [{ ...raised, offset: rise / holdTime }] : []),
+    { ...raised, offset: (rise + pause) / holdTime, easing: 'ease-in-out' },
     { opacity: 0, transform: `scale(${relay.width / card.offsetWidth})` },
   ] : [
     { ...takeoff, easing: 'ease' },
@@ -170,8 +211,10 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
     turnOver(flight, image, lifted?.back ? departingArt(lifted) : previousFace(play.side), relay ? .65 : 1)
   if ((hidden || lifted) && !tile.hasAttribute('data-compact'))
     fx(title, [{ opacity: 0 }, { opacity: 1 }], 105, hidden ? cardReveal.edge : 100)
-  if (image && !relay && !docked && choices && isAnimatedCard(play.id))
-    accentPlay(play.id, choices[play.id], card, flight, box.width, matWidth)
+  if (image && accent && !docked) {
+    if (pause) drawAccent(accent, card, (el, frames) => fx(el, frames, pause, rise))
+    else if (!relay && box.width * accent.width <= mat.width) drawAccent(accent, card, fx)
+  }
   if (!relay && !docked) moves.push(tile.animate([{}, { opacity: 0, transform: 'translateY(-12px) scale(.93)' }],
     { delay: duration(holdTime), duration: duration(250), easing: 'ease', fill: 'forwards' }))
   const stop = trackFlight(moves, () => {
@@ -272,6 +315,9 @@ export class PlayMotion {
     const scored = play?.uid && events.some(e => isAward(e) && e.uid === play.uid)
     const source = play?.zone === 'hand' && !scored ? takeHandSlot(positions, play.side, play.uid) : undefined
     const slot = source && hand ? { ...source, box: hand, width: hand.width, strip: hand.height, angle: 0, clip: 'inset(0px)' } : source
+    const accent = play && isAnimatedCard(play.id) ? playDesign(play.id, choices?.[play.side]?.[play.id]) : undefined
+    if (accent && play?.id === 'end_of_the_line' && events.some(e => e.kind === 'damage' && e.source === play.id && !e.lethal))
+      this.stops.add(aurora(table, arena))
     if (play && !delay) {
       // A matching public group already names this play. Carry to its
       // header instead of mounting a second caption over the mat.
@@ -280,7 +326,7 @@ export class PlayMotion {
         if (slot) this.stops.add(carry(table, slot, header.getBoundingClientRect(), play, cardArt))
       } else {
         const from = slot?.box ?? hand ?? departureBox(table, before.side, play, positions, arena) ?? identityBox(table, play.side)
-        this.face = reveal(table, before, play, from, busy || !!removed.length, cardArt, slot, choices?.[play.side])
+        this.face = reveal(table, before, play, from, busy || !!removed.length, cardArt, slot, accent)
       }
     }
     for (const side of sides) {

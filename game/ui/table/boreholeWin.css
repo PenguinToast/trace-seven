@@ -1,22 +1,6 @@
-.boreholeWin {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  container-type: size;
+.victoryStage[data-finale=superdeep_borehole] {
   background: radial-gradient(ellipse 48% 85%, #fff6b2 5%, #ff9529 29%, #ad3820 54%, #391625 80%, #070f19);
-  animation: boreStage var(--end-time) ease both;
 }
-/* Hand input back at the end of the fade. Keep the discrete change
-   separate so the fade can run entirely on the compositor. */
-.table .matchEnd > .boreholeWin {
-  pointer-events: auto;
-  animation: boreStage var(--end-time) ease both, boreYield 0s calc(var(--end-time) * .88) forwards;
-}
-@keyframes boreYield { to { pointer-events: none; } }
-.table .matchEnd .boreholeWin svg { margin: 0; display: block; }
 .boreBank {
   --part: -52%;
   position: absolute;
@@ -37,7 +21,6 @@
   animation-name: boreWave;
 }
 .boreHero {
-  position: relative;
   height: min(47cqh, 66cqw, 345px);
   aspect-ratio: 5 / 7;
   color: #fff5d8;
@@ -60,9 +43,6 @@
   transform: translateX(-50%);
   padding: .18em 1em;
   background: linear-gradient(90deg, transparent, #160b18ce 11% 89%, transparent);
-  text-align: center;
-  line-height: 1.2;
-  font-size: clamp(14px, min(4cqh, 5cqw), 25px);
 }
 .boreCounter {
   position: absolute;
@@ -79,20 +59,9 @@
   font-size: clamp(16px, min(5cqh, 7cqw), 30px);
   line-height: 1.3;
 }
-.table .boreholeWin .boreCounter svg { width: 1em; height: 1em; color: #ffad57; }
+.table .victoryStage .boreCounter svg { width: 1em; height: 1em; color: #ffad57; }
 .boreCounter b { grid-area: 1 / 2; animation: boreLast var(--end-time) ease-in both; }
 .boreCounter b + b { animation: boreZero var(--end-time) ease-out both; }
-html:not(.still) .table .matchEnd[data-entering][data-result-style] > .boreholeWin ~ :is(.panel, .resultScene) {
-  animation: boreResult var(--end-time) ease-out both;
-}
-@keyframes boreStage {
-  0%, 88%, 100% { opacity: 0; }
-  12%, 72% { opacity: 1; }
-}
-@keyframes boreResult {
-  0%, 71% { opacity: 0; }
-  92%, 100% { opacity: 1; }
-}
 @keyframes borePart {
   0%, 32% { transform: none; }
   77%, 100% { transform: translateX(var(--part)); }
@@ -122,10 +91,3 @@ html:not(.still) .table .matchEnd[data-entering][data-result-style] > .boreholeW
   36%, 51% { opacity: 1; }
   80%, 100% { opacity: 0; transform: scale(1.54); }
 }
-@media (horizontal-viewport-segments: 2) {
-  .boreholeWin { left: env(viewport-segment-left 1 0); }
-}
-@media (vertical-viewport-segments: 2) {
-  .boreholeWin { top: env(viewport-segment-top 0 1); }
-}
-.still .boreholeWin { display: none; }
