@@ -1,0 +1,146 @@
+"""Local-only job/lease boundary tests with a fake SSH worker."""
+from hashlib import sha256
+import io
+import json
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import time
+import unittest
+from unittest.mock import MagicMock, Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cloud_lease as lease
+import cloud_train as trainer
+import cloud_vast as v
+
+
+class Recovery(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name) / '.neural' / 'queue'
+        self.folder = self.root / ('attempt-' + 'a'*32)
+        self.folder.mkdir(parents=True)
+        self.receipt = self.folder / 'lease.json'
+        self.receipt.with_suffix('.ready').touch()
+        self.marker = self.receipt.with_suffix('.repair')
+        self.record = dict(id=77, label='trace7-neural-' + 'f'*32, observed=True, deadline=time.time()+7200,
+                           gpu='RTX 4090', market='on-demand', rate=.45, reserved_24h=8)
+        self.receipt.write_text(json.dumps(self.record))
+        self.vast = Mock()
+        self.item = dict(id=77, label=self.record['label'], actual_status='running', num_gpus=1,
+                         gpu_name='RTX 4090', dph_total=.45, is_bid=False)
+        self.vast.instances.return_value = [self.item]
+        self.ssh = Mock()
+        self.ssh.get_transport.return_value.get_remote_server_key.return_value.fingerprint = 'pinned'
+        self.ssh.__enter__ = Mock(return_value=self.ssh)
+        self.ssh.__exit__ = Mock(return_value=False)
+        for module, name, value in [
+                (v, 'launch', (self.record, self.receipt, dict(cpu_cores_effective=10))),
+                (v, 'release', None), (v, 'connect', self.ssh), (trainer, 'execute', 'device')]:
+            p = patch.object(module, name, return_value=value)
+            setattr(self, name, p.start())
+            self.addCleanup(p.stop)
+
+    def run_job(self, failure=None, *, reuse=None, scope='plan'):
+        folder = self.folder if not reuse else self.root / 'attempt-next'
+        folder.mkdir(exist_ok=True)
+        with lease.session(self.vast, folder, [], 32, 'image', 120, .5, 'on-demand',
+                           scope, reuse=reuse) as (connect, workers):
+            self.assertEqual(workers, 8)
+            connect()
+            if failure:
+                raise failure
+
+    def crash(self):
+        with self.assertRaises(lease.JobFailed):
+            self.run_job(lease.JobFailed('trainer exit 1'))
+        self.assertTrue(self.marker.exists())
+        self.release.assert_not_called()
+
+    def test_one_claim_under_original_watchdog_then_release(self):
+        self.crash()
+        original = self.receipt.read_bytes()
+        self.run_job(reuse=self.receipt)
+        self.assertEqual(self.receipt.read_bytes(), original)
+        self.assertFalse(self.marker.exists())
+        with self.assertRaises(FileNotFoundError):
+            self.run_job(reuse=self.receipt)
+        self.launch.assert_called_once()
+        self.release.assert_called_once_with(self.vast, self.receipt)
+
+    def test_watchdog_pins_worker_before_or_after_a_short_job(self):
+        self.record.pop('observed')
+        self.crash()
+        self.assertEqual(json.loads(self.marker.read_bytes())['lease'], dict(self.record, observed=True))
+        self.marker.unlink()
+        self.receipt.write_text(json.dumps(self.record))
+        self.crash()
+        self.run_job(reuse=self.receipt)
+        self.assertTrue(json.loads(self.receipt.read_bytes())['observed'])
+
+    def test_foreign_plan_expiry_and_renamed_contract_cannot_claim_or_release(self):
+        self.crash()
+        with self.assertRaises(ValueError):
+            self.run_job(reuse=self.receipt, scope='other')
+        with patch.object(lease.time, 'time', return_value=self.record['deadline']):
+            with self.assertRaises(RuntimeError):
+                self.run_job(reuse=self.receipt)
+        self.item['label'] = 'another-project'
+        with self.assertRaises(RuntimeError):
+            self.run_job(reuse=self.receipt)
+        self.assertTrue(self.marker.exists())
+        self.release.assert_not_called()
+        self.launch.assert_called_once()
+
+    def test_changed_host_or_ambiguous_exit_does_not_replay_job(self):
+        self.crash()
+        self.ssh.get_transport.return_value.get_remote_server_key.return_value.fingerprint = 'other'
+        with self.assertRaisesRegex(RuntimeError, 'host key'):
+            self.run_job(reuse=self.receipt)
+        self.release.assert_called_once()
+        self.assertFalse(self.marker.exists())
+        with self.assertRaises(EOFError):
+            self.run_job(EOFError())
+        self.assertFalse(self.marker.exists())
+
+    def test_unhealthy_worker_is_released_after_job_exit(self):
+        self.item['actual_status'] = 'offline'
+        with self.assertRaisesRegex(RuntimeError, 'no longer running'):
+            self.run_job(lease.JobFailed('exit 1'))
+        self.assertFalse(self.marker.exists())
+        self.release.assert_called_once()
+
+    def test_disconnect_reattaches_to_same_detached_command_before_reporting_crash(self):
+        original, new = MagicMock(), MagicMock()
+        for client in (original, new):
+            client.get_transport.return_value.get_remote_server_key.return_value.fingerprint = 'pinned'
+        original.open_sftp.side_effect = EOFError
+        connect = Mock(return_value=new)
+        callback = Mock()
+        with patch.dict(sys.modules, paramiko=Mock(SSHException=ConnectionError)), \
+                patch.object(trainer, 'status', return_value=101), patch.object(trainer, 'start') as start:
+            with self.assertRaisesRegex(lease.JobFailed, '101'):
+                trainer.monitor(connect, original, '/tmp/run', 'reports/one', callback)
+        connect.assert_called_once_with(reconnect=True)
+        start.assert_not_called()
+        callback.assert_called_once_with(new, new.open_sftp.return_value.__enter__.return_value, 101)
+
+    def test_upload_reuses_only_a_matching_prefix(self):
+        src = self.root / 'inputs.tar.gz'
+        src.write_bytes(b'prefix-suffix')
+        files = Mock()
+        files.stat.side_effect = [Mock(st_size=n) for n in (6, 13, 6)]
+        sink = io.BytesIO()
+        sink.set_pipelined = Mock()
+        files.open.return_value.__enter__ = Mock(return_value=sink)
+        files.open.return_value.__exit__ = Mock(return_value=False)
+        self.execute.return_value = sha256(b'prefix').hexdigest() + '  -'
+        expected = trainer.digest(src) + '  inputs.tar.gz'
+        self.assertEqual(trainer.upload(self.ssh, files, '/tmp/task', src, src.name), expected)
+        self.assertEqual(sink.getvalue(), b'-suffix')
+        files.put.assert_not_called()
+        self.execute.return_value = sha256(b'broken').hexdigest() + '  -'
+        self.assertEqual(trainer.upload(self.ssh, files, '/tmp/task', src, src.name), expected)
+        files.put.assert_called_once_with(str(src), src.name)

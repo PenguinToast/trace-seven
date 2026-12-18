@@ -1,6 +1,5 @@
 """Move a pinned sequence of existing GPU experiments between single Linux workers."""
 import argparse
-from contextlib import ExitStack
 import gzip
 import hashlib
 import io
@@ -14,8 +13,9 @@ import tempfile
 import time
 from uuid import uuid4
 
-from cloud_train import IMAGE, archives, credentials, digest, execute, monitor, receive, send, start
-from cloud_vast import Vast, connect, launch, release
+from cloud_train import IMAGE, archives, credentials, digest, execute, monitor, receive, stage, start, workspace
+from cloud_lease import session
+from cloud_vast import Vast
 from queue_archive import QueueArchive
 
 
@@ -173,7 +173,7 @@ def plan_inputs(root):
     return plan['jobs'], signature.hexdigest(), payload
 
 
-def run_queue(root, ssm_tools, minutes, ceiling, market, restore_only, native_root=None):
+def run_queue(root, ssm_tools, minutes, ceiling, market, restore_only, native_root=None, reuse=None):
     import cloud_train
     jobs, signature, payload = plan_inputs(root)
     folder = root / ('attempt-' + uuid4().hex)
@@ -203,56 +203,49 @@ def run_queue(root, ssm_tools, minutes, ceiling, market, restore_only, native_ro
             print('recovered', name, previous['step'], previous['complete'], flush=True)
         if not previous or not previous['complete']:
             pending.append((i, job, archive, previous))
-    if restore_only or not (pending or native_pending):
+    if restore_only or not (pending or native_pending or reuse):
         return
     import paramiko
     vast = Vast(*credentials(ssm_tools, ['vast-api-key']))
     cmd = [str(Path(__file__).with_name('cloud_train.py').resolve()),
            '--ssm-tools', str(ssm_tools.resolve()), str(root)]
-    lease, receipt, offer = launch(vast, folder, cmd, 32, IMAGE, minutes, ceiling, market=market)
-    try:
-        with ExitStack() as stack:
-            def connection(*, reconnect=False):
-                return stack.enter_context(connect(vast, lease, receipt, reconnect=reconnect))
-
-            if native_pending:
-                ssh = cloud_train.worker(connection, native_root, seed_folder, native_pending, native_stores,
-                                         min(12, int(offer['cpu_cores_effective']) - 2))
-                for lane in native_pending:
-                    print('retired', lane, native_stores[lane].prune(), flush=True)
-            else:
-                ssh = connection()
-            if not pending:
-                return
-            # Runtime identity and cache keys contain absolute worker paths.
-            directory = '/tmp/trace7-' + signature[:24]
-            prefix = (f'cd {directory} && export PATH="$PWD:/opt/conda/bin:$PATH" '
-                      'CUBLAS_WORKSPACE_CONFIG=:4096:8 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 '
-                      'PYTHONNOUSERSITE=1 && ')
-            execute(ssh, f'mkdir -m700 {directory} && mkdir {directory}/reports')
-            needed = {a for _, j, _, _ in pending for a in j['args'] if a.startswith('.neural/')}
-            with ssh.open_sftp() as files:
-                files.get_channel().settimeout(100)
-                files.chdir(directory)
-                hashes = [send(files, src, src.name) for src in payload]
-                unpack = ['inputs.tar.gz']
-                for job in jobs:
-                    name = job['name']
-                    if name in restored and needed.intersection(job['outputs']):
-                        src = restored[name]
-                        hashes.append(send(files, src, src.name))
-                        unpack.append(src.name)
-            checks = '\n'.join(hashes)
-            (folder / 'uploaded.sha256').write_text(checks + '\n')
-            unpack_cmd = ' && '.join('tar xzf ' + name for name in unpack)
-            info = execute(ssh, prefix + f"echo '{checks}' | sha256sum -c --quiet - && {unpack_cmd} && "
-                           "bun --version && python -c 'import torch,numpy; print(torch.__version__, "
-                           "torch.cuda.get_device_name(0))' && (command -v ncu || true)")
-            print('worker', repr(info[-200:]), flush=True)
-            for i, job, archive, previous in pending:
-                ssh = snapshot_job(connection, ssh, prefix, directory, folder, i, job, archive, previous)
-    finally:
-        release(vast, receipt)
+    scope = dict(queue=signature, native=native_root.name if native_root else None)
+    with session(vast, folder, cmd, 32, IMAGE, minutes, ceiling, market, scope, reuse=reuse) as (connection, workers):
+        if native_pending:
+            ssh = cloud_train.worker(connection, native_root, seed_folder, native_pending, native_stores,
+                                     workers, reuse=bool(reuse))
+            for lane in native_pending:
+                print('retired', lane, native_stores[lane].prune(), flush=True)
+        elif pending:
+            ssh = connection()
+        if not pending:
+            return
+        # Runtime identity and cache keys contain absolute worker paths.
+        directory = '/tmp/trace7-' + signature[:24]
+        prefix = (f'cd {directory} && export PATH="$PWD:/opt/conda/bin:$PATH" '
+                  'CUBLAS_WORKSPACE_CONFIG=:4096:8 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 '
+                  'PYTHONNOUSERSITE=1 && ')
+        workspace(ssh, directory, ['reports'], ['inputs.tar.gz'] if reuse else [])
+        needed = {a for _, j, _, _ in pending for a in j['args'] if a.startswith('.neural/')}
+        inputs = [(src, src.name) for src in payload]
+        unpack = ['inputs.tar.gz']
+        for job in jobs:
+            name = job['name']
+            if name in restored and (needed.intersection(job['outputs']) or any(
+                    name == j['name'] for _, j, _, _ in pending)):
+                src = restored[name]
+                inputs.append((src, src.name))
+                unpack.append(src.name)
+        ssh, hashes = stage(connection, ssh, directory, inputs)
+        checks = '\n'.join(hashes)
+        (folder / 'uploaded.sha256').write_text(checks + '\n')
+        unpack_cmd = ' && '.join('tar xzf ' + name for name in unpack)
+        info = execute(ssh, prefix + f"echo '{checks}' | sha256sum -c --quiet - && {unpack_cmd} && "
+                       "bun --version && python -c 'import torch,numpy; print(torch.__version__, "
+                       "torch.cuda.get_device_name(0))' && (command -v ncu || true)")
+        print('worker', repr(info[-200:]), flush=True)
+        for i, job, archive, previous in pending:
+            ssh = snapshot_job(connection, ssh, prefix, directory, folder, i, job, archive, previous)
 
 
 if __name__ == '__main__':
@@ -261,6 +254,7 @@ if __name__ == '__main__':
     p.add_argument('root', type=Path)
     p.add_argument('action', choices=('run', 'restore'))
     p.add_argument('--native-first', type=Path)
+    p.add_argument('--reuse-lease', type=Path)
     p.add_argument('--minutes', type=int)
     p.add_argument('--max-hourly', type=float)
     p.add_argument('--market', choices=('on-demand', 'bid'), default='on-demand')
@@ -268,10 +262,14 @@ if __name__ == '__main__':
     root = args.root.resolve(strict=True)
     if root.parent != Path(__file__).resolve().parents[2] / '.neural':
         p.error('Expected experiment directory directly below game/.neural')
-    if args.action == 'run' and not (args.minutes and 1 <= args.minutes <= 1440 and
+    if args.reuse_lease:
+        if args.action != 'run' or args.minutes is not None or args.max_hourly is not None:
+            p.error('Use run without new spending limits to resume an existing lease')
+    elif args.action == 'run' and not (args.minutes and 1 <= args.minutes <= 1440 and
                                      args.max_hourly and 0 < args.max_hourly < float('inf')):
         p.error('Specify an hourly ceiling and at most one day')
     native = args.native_first.resolve(strict=True) if args.native_first else None
     if native and (native.parent != root.parent or native == root):
         p.error('Expected a separate native experiment under game/.neural')
-    run_queue(root, args.ssm_tools, args.minutes, args.max_hourly, args.market, args.action == 'restore', native)
+    run_queue(root, args.ssm_tools, args.minutes, args.max_hourly, args.market, args.action == 'restore',
+              native, args.reuse_lease)

@@ -96,7 +96,10 @@ class Vast:
                     raise
                 time.sleep(8 * (attempt + 1))
                 continue
-            if method != 'GET' or r.status_code not in (408, 429, 500, 502, 503, 504) or attempt == 4:
+            retry = (method == 'GET' and r.status_code in (408, 429, 500, 502, 503, 504)
+                     or method == 'POST' and r.status_code == 429
+                     and (path == 'bundles' or re.fullmatch('instances/[0-9]+/ssh', path)))
+            if not retry or attempt == 4:
                 break
             delay = str(r.headers.get('Retry-After', ''))
             time.sleep(min(90, max(15 * (attempt + 1), int(delay) if delay.isdigit() else 0)))
@@ -227,6 +230,9 @@ def watchdog(vast, receipt):
                 item = _observe(vast, lease, receipt)
                 if item:
                     _check_terms(item, lease)
+                if receipt.with_suffix('.repair').exists() and (
+                        not item or item.get('actual_status') != 'running'):
+                    stop = True
                 next_check = now + 90
             except Exception as exc:
                 print('cannot verify rental', type(exc).__name__, flush=True)

@@ -103,12 +103,45 @@ run on this PC. If both are lost, use the exact contract ID from the
 attempt's `lease.json` to **destroy** the rental in Vast. Stopping it
 leaves storage billed. Verify that the instance disappears.
 
-On normal completion, interruption or failure, the controller requests
-destruction and checks for absence. After an operator interruption inspect
+On completion, explicit cancellation or loss of the worker, the controller
+requests destruction and checks for absence. After an operator interruption inspect
 `lease.closed` and `watchdog.log`. To retry cleanup use
 `python @controller release <path-to-lease.json>`. Once released, repeat
 the same bounded `run` command to resume. Use one controller per run.
 It never merges PPO rounds. Each new process uses a fresh output directory.
+
+### Repair on the same on-demand instance
+
+A detached job publishes its exit status by atomic rename. If SSH drops,
+the operator reconnects to the pinned host and monitors that command.
+No launch is repeated on an ambiguous response. Throttled inventory and
+key requests back off. Transfers can continue from a matching SHA-256
+prefix, with a full digest check before unpacking.
+
+After a confirmed nonzero exit the controller checks the exact contract,
+rate and GPU. A healthy on-demand worker stays rented for repair under
+its original watchdog and deadline. The command reports the failure and
+writes a single-use `lease.repair` beside the original receipt. The same
+receipt blocks any second rental. Keep the watchdog running during repairs.
+The worker continues to incur charges until released or the deadline.
+
+After correcting the simulator, resume the same experiment with its
+original receipt. Use the applicable command below. Supply the same
+`--native-first` setting as the original queue. Omit new time and price
+limits. The controller rejects another plan, another host or a closing
+lease. It preserves the failed directory separately on the worker,
+then stages clean files and restores completed updates from R2. It
+does not automatically run the same failing build in a loop. A frozen
+queue cannot change its input manifest in place.
+
+```powershell
+python @controller run --reuse-lease $receipt
+python @queue run --native-first .neural/cloud-a --reuse-lease $receipt
+```
+
+The queue example uses the arguments defined below. To abandon repair
+early, use `cloud_train.py` with the root that owns the receipt and
+the `release` command. Verify `lease.closed` before a new rental.
 
 ## Recovery boundary
 

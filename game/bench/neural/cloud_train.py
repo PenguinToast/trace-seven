@@ -9,6 +9,7 @@ import tempfile
 import time
 
 from checkpoint_archive import CheckpointArchive
+from cloud_lease import JobFailed, session
 
 
 IMAGE = 'pytorch/pytorch:2.9.1-cuda12.8-cudnn9-runtime'
@@ -140,6 +141,56 @@ def send(sftp, local, name):
     return f'{digest(local)}  {name}'
 
 
+def upload(ssh, sftp, directory, local, name):
+    """Resume a deployment file only after independently checking its prefix."""
+    import shlex
+    try:
+        offset = sftp.stat(name).st_size
+    except FileNotFoundError:
+        offset = 0
+    if not 0 < offset <= local.stat().st_size:
+        return send(sftp, local, name)
+    remote = shlex.quote(directory + '/' + name)
+    with local.open('rb') as f:
+        h = sha256()
+        left = offset
+        while left:
+            chunk = f.read(min(left, 1024**2))
+            if not chunk:
+                raise ValueError('Local input changed')
+            h.update(chunk)
+            left -= len(chunk)
+        if execute(ssh, f'head -c {offset} -- {remote} | sha256sum').split()[0] != h.hexdigest():
+            return send(sftp, local, name)
+        print('reusing', name, offset, 'bytes', flush=True)
+        if offset < local.stat().st_size:
+            with sftp.open(name, 'ab') as out:
+                out.set_pipelined(True)
+                while chunk := f.read(1024**2):
+                    out.write(chunk)
+                    h.update(chunk)
+            if sftp.stat(name).st_size != local.stat().st_size:
+                raise OSError('Incomplete deployment upload')
+        return f'{h.hexdigest()}  {name}'
+
+
+def stage(connect, ssh, directory, inputs):
+    """Only file transfers are retried here. No remote job has started."""
+    import paramiko
+    for attempt in range(4):
+        try:
+            with ssh.open_sftp() as files:
+                files.get_channel().settimeout(100)
+                files.chdir(directory)
+                return ssh, [upload(ssh, files, directory, src, name) for src, name in inputs]
+        except (EOFError, OSError, paramiko.SSHException) as exc:
+            if attempt == 3 or isinstance(exc, (FileNotFoundError, FileExistsError, PermissionError)):
+                raise
+            print('reconnecting during upload', type(exc).__name__, flush=True)
+            ssh = connect(reconnect=True)
+
+
+
 def receive(sftp, name, path, limit):
     size = sftp.stat(name).st_size
     if not 0 < size <= limit:
@@ -185,10 +236,18 @@ def monitor(connect, ssh, directory, base, callback, poll=5):
                 files.chdir(directory)
                 while True:
                     code = status(files, base + '.exit')
+                    if code:
+                        try:
+                            callback(ssh, files, code)
+                        except (FileNotFoundError, FileExistsError, PermissionError) as err:
+                            raise JobFailed(f'{base} exited {code} with incomplete diagnostics') from err
+                        except (EOFError, OSError, paramiko.SSHException):
+                            raise
+                        except Exception as err:
+                            raise JobFailed(f'{base} exited {code} during backup') from err
+                        raise JobFailed(f'{base} failed with exit code {code}')
                     callback(ssh, files, code)
                     if code is not None:
-                        if code:
-                            raise RuntimeError(f'{base} failed with exit code {code}')
                         return ssh
                     time.sleep(poll)
         except (EOFError, OSError, paramiko.SSHException) as exc:
@@ -235,7 +294,7 @@ def train(connect, ssh, directory, folder, lane, plan, step, archive, workers):
 
     def backup(client, files, code):
         nonlocal step
-        if code is not None and not (local / 'trainer.log').exists():
+        if code is not None and not (local / 'trainer.log').exists() and files.stat(base + '.log').st_size:
             with tempfile.TemporaryDirectory(dir=local) as tmp:
                 path = Path(tmp) / 'trainer.log'
                 receive(files, base + '.log', path, 16 * 1024**2)
@@ -267,34 +326,48 @@ def train(connect, ssh, directory, folder, lane, plan, step, archive, workers):
     return monitor(connect, ssh, directory, base, backup)
 
 
-def worker(connect, root, folder, pending, stores, workers):
-    ssh = connect()
+def workspace(ssh, directory, children, cache):
+    """Keep failed outputs isolated. Recheck every reused input before unpacking."""
     from uuid import uuid4
-    directory = '/tmp/trace7-' + uuid4().hex
-    execute(ssh, f'mkdir -m700 {directory}')
-    with ssh.open_sftp() as sftp:
-        sftp.get_channel().settimeout(100)
-        sftp.chdir(directory)
-        hashes = [send(sftp, root / k, k) for k in PAYLOAD]
-        hashes.append(send(sftp, Path(__file__).with_name('cloud_check.py'), 'cloud_check.py'))
-        for lane, (_, step) in pending.items():
-            sftp.mkdir(lane)
-            for name in ('workload.json', 'plan.json', f'{step - 1:04d}.pt' if step else 'initial.pt'):
-                hashes.append(send(sftp, folder / lane / name, f'{lane}/{name}'))
-        check = '\n'.join(hashes)
-        (folder / 'uploaded.sha256').write_text(check + '\n')
-        result = execute(ssh, f"cd {directory} && export PATH=/opt/conda/bin:$PATH && "
-                         f"echo '{check}' | sha256sum -c --quiet - && tar xzf source.tar.gz && "
-                         "mv cloud_check.py bench/neural/ && chmod 700 bun trace7-sim && ./bun --version && "
-                         "python -c 'import torch,numpy; print(torch.__version__, torch.cuda.get_device_name(0))'")
-        print('worker', repr(result[-140:]), flush=True)
+    if (not re.fullmatch('/tmp/trace7-[a-f0-9]{24,32}', directory)
+            or not children or any(not re.fullmatch('[a-z][a-z0-9.-]*', k) for k in [*children, *cache])):
+        raise ValueError('Invalid worker layout')
+    previous = directory + '-prior-' + uuid4().hex
+    commands = []
+    if cache:
+        commands.append(f'if test -d {directory}; then mv -T -- {directory} {previous}; fi')
+    commands.append('mkdir -m700 ' + directory)
+    commands.append('mkdir -m700 ' + ' '.join(f'{directory}/{k}' for k in children))
+    for name in cache:
+        src = previous + '/' + name
+        commands.append(f'if test -f {src} && ! test -L {src}; then cp -- {src} {directory}/{name}; fi')
+    execute(ssh, ' && '.join(commands))
+
+
+def worker(connect, root, folder, pending, stores, workers, *, reuse=False):
+    ssh = connect()
+    directory = '/tmp/trace7-' + sha256(root.name.encode()).hexdigest()[:32]
+    workspace(ssh, directory, list(pending), PAYLOAD if reuse else [])
+    inputs = [(root / k, k) for k in PAYLOAD]
+    inputs.append((Path(__file__).with_name('cloud_check.py'), 'cloud_check.py'))
+    for lane, (_, step) in pending.items():
+        for name in ('workload.json', 'plan.json', f'{step - 1:04d}.pt' if step else 'initial.pt'):
+            inputs.append((folder / lane / name, f'{lane}/{name}'))
+    ssh, hashes = stage(connect, ssh, directory, inputs)
+    check = '\n'.join(hashes)
+    (folder / 'uploaded.sha256').write_text(check + '\n')
+    result = execute(ssh, f"cd {directory} && export PATH=/opt/conda/bin:$PATH && "
+                     f"echo '{check}' | sha256sum -c --quiet - && tar xzf source.tar.gz && "
+                     "mv cloud_check.py bench/neural/ && chmod 700 bun trace7-sim && ./bun --version && "
+                     "python -c 'import torch,numpy; print(torch.__version__, torch.cuda.get_device_name(0))'")
+    print('worker', repr(result[-140:]), flush=True)
     for lane, (plan, step) in pending.items():
         ssh = train(connect, ssh, directory, folder, lane, plan, step, stores[lane], workers)
     return ssh
 
 
 def main():
-    from cloud_vast import Vast, launch, release, watchdog, connect
+    from cloud_vast import Vast, release, watchdog
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--ssm-tools', required=True, type=Path)
     p.add_argument('root', type=Path)
@@ -304,8 +377,9 @@ def main():
     for name in ('watch', 'release'):
         commands.add_parser(name).add_argument('receipt', type=Path)
     run = commands.add_parser('run')
-    run.add_argument('--max-hourly', required=True, type=float)
-    run.add_argument('--minutes', required=True, type=int)
+    run.add_argument('--max-hourly', type=float)
+    run.add_argument('--minutes', type=int)
+    run.add_argument('--reuse-lease', type=Path)
     run.add_argument('--market', choices=('bid', 'on-demand'), default='bid')
     run.add_argument('--cushion', type=float, default=.0001)
     args = p.parse_args()
@@ -334,27 +408,26 @@ def main():
     pending = restore(root, stores, folder)
     if args.action == 'restore':
         return
-    if not pending:
+    if not pending and not args.reuse_lease:
         for lane, store in stores.items():
             print('retired', lane, store.prune())
         return
     import paramiko  # Ensure controller dependencies exist before spending.
-    if not 1 <= args.minutes <= 1440 or not 0 < args.max_hourly < float('inf'):
+    if args.reuse_lease:
+        if args.minutes is not None or args.max_hourly is not None:
+            p.error('A retained lease keeps its original rate and expiry')
+    elif not (args.minutes and 1 <= args.minutes <= 1440 and args.max_hourly and 0 < args.max_hourly < float('inf')):
         p.error('Specify a positive hourly ceiling and at most 24 hours per invocation')
     for file in [*(root / k for k in PAYLOAD), Path(__file__).with_name('cloud_check.py')]:
         if not file.is_file() or file.is_symlink():
             p.error(f'Missing regular payload {file.name}')
     cmd = [str(Path(__file__).resolve()), '--ssm-tools', str(args.ssm_tools.resolve()), str(root)]
-    from contextlib import ExitStack
-    lease, receipt, offer = launch(vast, folder, cmd, DISK, IMAGE, args.minutes, args.max_hourly,
-                                   market=args.market, cushion=args.cushion)
     try:
-        with ExitStack() as stack:
-            def connection(*, reconnect=False):
-                return stack.enter_context(connect(vast, lease, receipt, reconnect=reconnect))
-            worker(connection, root, folder, pending, stores, min(12, int(offer['cpu_cores_effective']) - 2))
+        with session(vast, folder, cmd, DISK, IMAGE, args.minutes, args.max_hourly,
+                     args.market, 'native', reuse=args.reuse_lease, cushion=args.cushion) as (connection, workers):
+            if pending:
+                worker(connection, root, folder, pending, stores, workers, reuse=bool(args.reuse_lease))
     finally:
-        release(vast, receipt)
         failed = sys.exc_info()[0] is not None
         for lane, store in stores.items():
             try:

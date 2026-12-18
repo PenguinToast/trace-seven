@@ -239,3 +239,16 @@ class RentalTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             api.call('PUT', 'asks/7')
         self.assertEqual(api.http.request.call_count, 3)
+
+    def test_throttled_ssh_key_attachment_reuses_the_same_public_key(self):
+        api = object.__new__(v.Vast)
+        api.http = Mock()
+        busy = Mock(status_code=429, headers={'Retry-After': '28'})
+        success = Mock(status_code=200)
+        success.json.return_value = dict(success=True)
+        api.http.request.side_effect = [busy, success]
+        before = self.clock.time()
+        api.call('POST', 'instances/73/ssh', dict(ssh_key='test-public'))
+        self.assertEqual(self.clock.time() - before, 28)
+        calls = api.http.request.call_args_list
+        self.assertEqual(calls[0], calls[1])
