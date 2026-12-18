@@ -213,7 +213,7 @@ def run_queue(root, ssm_tools, minutes, ceiling, market, restore_only, native_ro
     try:
         with ExitStack() as stack:
             def connection():
-                return stack.enter_context(connect(vast, lease))
+                return stack.enter_context(connect(vast, lease, receipt))
 
             if native_pending:
                 ssh = cloud_train.worker(connection, native_root, seed_folder, native_pending, native_stores,
