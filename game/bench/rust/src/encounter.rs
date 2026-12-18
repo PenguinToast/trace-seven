@@ -81,6 +81,7 @@ enum Pending {
     Bypass(bypass::Prompt),
     Funding(i16),
     Trace(Site, trace::Bid),
+    Ballista,
     Trash(Site, Kind),
     // The program stays installed until the Corp has picked the resource.
     Colossus(Option<usize>),
@@ -758,7 +759,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                     });
                 }
             }
-        } else if card(current(g).ice).id == "ballista" {
+        } else if matches!(current(g).pending, Pending::Ballista) {
             out.extend(["end", "trash"].map(|mode| Action {
                 kind: "choice",
                 mode: Some(mode),
@@ -1742,9 +1743,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
             }
             ("ballista", 0) => {
                 if g.rig.has_kind(Kind::Program) {
-                    g.phase = Phase::EncounterChoice;
-                    g.side = Side::Corp;
-                    return Ok(());
+                    return ask(g, Pending::Ballista);
                 }
                 end = true;
             }
@@ -2323,7 +2322,7 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
     ) {
         return printed_choice(g, a);
     }
-    if card(current(g).ice).id == "ballista" || matches!(current(g).pending, Pending::Trash(..)) {
+    if matches!(current(g).pending, Pending::Ballista | Pending::Trash(..)) {
         let mut valid = Vec::new();
         options(g, &mut valid);
         if !valid.contains(&a) {
@@ -4849,6 +4848,50 @@ mod tests {
                     Phase::EncounterIce
                 }
             );
+        }
+    }
+
+    #[test]
+    fn ballista_cannot_replace_a_runner_payment_with_its_unfired_subroutine() {
+        let mut g = before_run(
+            "ballista",
+            &[
+                "debbie_downtown_moreira",
+                "arruaceiras_crew",
+                "arruaceiras_crew",
+            ],
+        );
+        g.points[0] = 4; // Debbie starts with two credits.
+        for _ in 0..3 {
+            select(&mut g, |a| a.kind == "play");
+            pass(&mut g);
+            pass(&mut g);
+        }
+        select(&mut g, |a| a.kind == "ability" && a.rig == Some(0));
+        select(&mut g, |a| a.mode == Some("hq"));
+        for _ in 0..4 {
+            pass(&mut g);
+        }
+        for _ in 0..2 {
+            select(&mut g, |a| a.ability_mode == Some("weaken"));
+        }
+        select(&mut g, |a| a.ability_mode == Some("trash"));
+        assert_eq!((g.phase, g.side), (Phase::EncounterChoice, Side::Runner));
+        assert_eq!(current(&g).fired, 0);
+        let choices = menu(&g);
+        assert_eq!(
+            choices.iter().map(|a| a.contribution).collect::<Vec<_>>(),
+            [Some(2), Some(1), Some(0)]
+        );
+        for a in choices {
+            let mut branch = g.clone();
+            branch.apply(a).unwrap();
+            let hosted = a.contribution.unwrap();
+            assert_eq!(branch.rig.pieces[0].credit, 2 - hosted);
+            assert_eq!(branch.credits[1], g.credits[1] - (2 - hosted));
+            assert!(branch.rig.funding.is_none());
+            assert_eq!(branch.discard[0], [id("ballista").unwrap()]);
+            assert_eq!(branch.discard[1], [id("arruaceiras_crew").unwrap()]);
         }
     }
 

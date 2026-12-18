@@ -117,7 +117,15 @@ every audited PPO update. An independent CPU load on the worker verifies
 the schedule cursor, ancestry, audit, finite weights, optimizer shapes and
 RNG state. The controller downloads only the expected numbered model and
 compares its digest before publishing. It keeps the full training log at
-the end of the lane. If a worker disappears, unfinished or uncommitted
+the end of the lane. With repair enabled the controller requests
+`TRACE7_REPLAY_REJECTIONS=1` from the shadow driver. Rust rejections of
+menu choices trigger a whole-game TypeScript replay with both seats
+discarded and the same audit gate. The per-attempt `uploaded.sha256`
+records the actual simulator build. Keep the original executable and
+record the revision and round whenever replacing a portable binary.
+The controller saves diagnostic choices and audit reports alongside
+verified updates locally. Failed prefixes are for investigation only.
+If a worker disappears, unfinished or uncommitted
 work since the last R2 marker must be replayed. CUDA and floating point
 differences can change subsequent trajectories on a different host.
 

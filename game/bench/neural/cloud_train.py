@@ -200,16 +200,35 @@ def monitor(connect, ssh, directory, base, callback, poll=5):
                 raise RuntimeError('Worker host key changed')
 
 
+def diagnostics(files, lane, local, step, *, failed):
+    """Collect bounded, untrusted replay data separately from recovery state."""
+    stem = f'{step:04d}'
+    suffixes = ['failed.json'] if failed else ['provisional.json', 'disputed.json', 'audit.json', 'choices.json']
+    for suffix in ['json', *suffixes]:
+        name = stem + '.' + suffix
+        if (local / name).exists():
+            continue
+        with tempfile.TemporaryDirectory(dir=local) as tmp:
+            path = Path(tmp) / name
+            try:
+                receive(files, f'{lane}/train/{name}', path, 32 * 1024**2)
+            except FileNotFoundError:
+                continue
+            path.replace(local / name)
+
+
 def train(connect, ssh, directory, folder, lane, plan, step, archive, workers):
     local = folder / lane
     name = f'{step - 1:04d}.pt' if step else 'initial.pt'
     sha = digest(local / name)
+    repair = int('--repair-mismatches' in plan['flags'] and workers > 0)
     prefix = ('cd ' + directory + ' && export PATH="$PWD:/opt/conda/bin:$PATH" '
-              f'OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 TRACE7_POLICY_THREADS={min(6, workers)} && ')
+              f'OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 TRACE7_POLICY_THREADS={min(6, workers)} '
+              f'TRACE7_REPLAY_REJECTIONS={repair} && ')
     validate = f'python -B bench/neural/cloud_check.py {lane}/plan.json {lane}/workload.json '
     if execute(ssh, prefix + validate + f'{lane}/{name} {step}').splitlines()[-1] != sha:
         raise RuntimeError('Starting digest mismatch')
-    print('training', lane, 'from', step, flush=True)
+    print('training', lane, 'from', step, 'replay_rejections', repair, flush=True)
     cmd = training_command(lane, plan, step, sha, workers)
     base = lane + '/trainer'
     start(ssh, prefix, cmd, base)
@@ -229,6 +248,8 @@ def train(connect, ssh, directory, folder, lane, plan, step, archive, workers):
             except FileNotFoundError:
                 if code == 0:
                     raise ValueError('Missing completed checkpoint')
+                if code is not None:
+                    diagnostics(files, lane, local, step, failed=True)
                 return
             checked = execute(client, prefix + validate + f'{remote} {step + 1}').splitlines()[-1]
             with tempfile.TemporaryDirectory(dir=local) as tmp:
@@ -241,6 +262,7 @@ def train(connect, ssh, directory, folder, lane, plan, step, archive, workers):
             archive.publish(step + 1, bundle)
             step += 1
             print('verified', lane, step, checked, time.time(), flush=True)
+            diagnostics(files, lane, local, step - 1, failed=False)
 
     return monitor(connect, ssh, directory, base, backup)
 
