@@ -1,0 +1,110 @@
+# Scratch architecture experiments
+
+The current allocation is teacher-free self-play. Keep all Imitation
+checkpoints, their recovery records and the frozen evaluation opponent.
+Pause new supervised starts and Imitation updates. The two histories
+have different learning rates, game counts and development results.
+This allocation does not establish which initialization is stronger.
+
+## Reference and decisions
+
+The full v2 reference has 2,610,307 parameters, shared card embeddings
+and a shared backbone for both seats. Eight latent tokens alternate
+between reading the board and actions, attending to each other and
+reading the board and actions again. Width is 192 with eight attention
+heads. A 192-unit GRU carries each player's private history. A separate
+readout scores legal actions. Train on sequences of 16 observations
+per seat. Record the observation profile for every comparison. A compact
+transfer changes what the model sees, even when the weights are identical.
+
+Run one change at a time. For compatible forks, copy the same parent
+and optimizer history and check the first rollout before the treatment
+can affect training. For changes that alter tensor shapes, compare fresh
+initializations with paired training seeds, common deal schedules and the
+same curriculum. Save the initial models. A longer horizon or additional
+board read changes compute, so compare both equal games and equal
+GPU-hours. Log parameter counts, peak memory, missing games, policy KL,
+clipping, voluntary choices per second and accepted games per hour.
+
+Keep the two-pass update, both registered lists, timing rules and
+independent TypeScript verification fixed. Use the whole printed pool
+for training, regardless of bans. A player sees only its own information
+and public events. A target calculated from hidden state may supervise
+a loss. It cannot become a model input. Keep the policy blind to the
+opponent's controller. Each seat owns its own recurrent state.
+
+## Order of experiments
+
+1. **Separate policy and value learning.** Repeat the
+   [critic comparison](README.md#testing-the-critics-influence-on-shared-features)
+   on seeds 29 and 43 from Scratch at 245,760 games. Scale only the
+   value loss gradient entering the backbone. Then compare dedicated
+   policy and value processing after a common representation.
+2. **Action retrieval.** Replicate Heads A with stronger Scratch parents.
+   Compare the original readout against direct attention from a candidate
+   to the visible board and both registrations. Isolate retrieval of
+   related cards, servers and deck context. The original transfer gain
+   of 3.01 percentage points had an interval spanning zero.
+3. **Compression.** Hold width 192 and depth three fixed. Compare
+   8, 16 and 32 latent tokens. Check the effect of larger boards,
+   long menus and hidden remotes on each seat.
+4. **Depth.** Hold width and token count fixed. Compare three and five
+   blocks. First append two latent self-attention blocks so both models
+   read the board twice. Compare that five-block model with the alternating
+   five-block model to isolate a third board read.
+5. **Card relationships.** Compare summed messages with attention within
+   each server over ordered ice, roots and hosted cards. Independently
+   test two-way attention between breakers and ice. Preserve unknown
+   identity slots and their positions. Use only visible card properties.
+6. **Width.** Compare 192 and 256 at the same depth, token count and
+   memory horizon. Report compute and memory in addition to strength.
+7. **Memory and decks.** Increase the sequence length from 16 while
+   controlling the number of observations per optimizer update. Separately
+   test attention over recent seat-visible decisions, then explicit deck
+   representations with counts and ownership. Reset history at game
+   boundaries and respect shuffles and lost card tracking.
+8. **Scale.** After replications, combine supported changes and rerun
+   the original baseline. Additional scaling probes are width/depth/tokens
+   of 192/5/16 with direct action attention, 256/6/16 and 384/8/32.
+   A combined result cannot identify the effect of any one component.
+
+## Selection
+
+Use multiple independent training seeds and fresh development openings.
+Each pair sees the same 144 deals per opponent in each seat, with fixed
+controls. Report paired differences and deal-clustered intervals by seat
+for Medium, Guarded, Past and frozen Hard. Show the non-Hard aggregate,
+deck families and the spread across seeds. Track learning curves per
+game and per GPU-hour. A gain against Hard alone cannot select a model.
+Use the one-credit-short run and its funded counterpart only as diagnostic
+probes. Leave move selection and rewards unchanged.
+
+Measure progress towards 100,000 accepted games per GPU-hour during
+simultaneous training on one host. Count verification, recovery, credit,
+staging, both passes and saves. Report evaluation and backup time too.
+Keep the [independent confirmation](study.md#independent-opponents-and-lists)
+sealed until a frozen candidate is ready for the 70% target in each seat.
+
+## Running the compression and depth controls
+
+For new models, both `train.py ppo` and audited `native.py` accept
+`--latent-tokens` and `--depth-layout`. These are the individual arms.
+Use the same seed within each comparison and repeat with a fresh one.
+
+| Arm | Additional options |
+| --- | --- |
+| Reference | `--width 192 --depth 3` |
+| Larger bank | `--width 192 --depth 3 --latent-tokens 16` |
+| Largest bank | `--width 192 --depth 3 --latent-tokens 32` |
+| Two more self-attention blocks | `--width 192 --depth 5 --depth-layout two-read` |
+| Third board read | `--width 192 --depth 5 --depth-layout alternating` |
+
+Old checkpoints default to eight tokens and alternating blocks.
+An explicit layout flag with an existing checkpoint must agree with
+its saved config. For `native.py --resume`, repeat the original flags.
+An equal parameter count cannot distinguish the two five-block layouts.
+In a two-round CPU integration check, the five-block, 16-token two-read
+model trained from scratch on four games in each engine. The audited
+native restart reproduced the second round's sampled actions, weights
+and AdamW state. This small combined configuration checks compatibility
+only. No strength comparison has been made for it.

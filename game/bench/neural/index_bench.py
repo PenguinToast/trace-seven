@@ -3,10 +3,13 @@
 From game/, run e.g. python -B bench/neural/index_bench.py .neural/native-b/scratch
 --iteration 2 --device cuda --repeat 2. Each trial starts at the same checkpoint
 and AdamW state. The readout stays dense and unused belief targets stay off.
+Use --arms padding board board-padding to compare per-block board projection
+sharing. Speedup includes staging. Warm reports also split staging and updates.
 For an isolated Nsight Compute pass, replace --repeat with --nvtx-update dense
 and filter push/pop ranges with --nvtx --nvtx-include trace7-update/.
 """
 import argparse
+import hashlib
 from contextlib import contextmanager, nullcontext
 from copy import deepcopy
 import math
@@ -28,6 +31,13 @@ from ppo_bench import profile_steps, state_digest
 from resident import Resident
 
 SHARED = {'shared': 'dense', 'shared-embedding': 'embedding', 'shared-padding': 'padding'}
+BOARD = {'board': 'dense', 'board-padding': 'padding'}
+
+
+def configure_arm(net, arm):
+    """Apply identical indexing and Resident options to timed and profiled replays."""
+    net.configure_indexing(BOARD.get(arm, SHARED.get(arm, arm)))
+    return dict(share_registration=arm in SHARED, share_board=arm in BOARD)
 
 
 @contextmanager
@@ -84,13 +94,13 @@ def update_range(cache, optimizer, device):
     report['total_updates'] = completed
 
 
-def replay(data, *, batches=None, nvtx=False, share_registration=False):
+def replay(data, *, batches=None, nvtx=False, share_registration=False, share_board=False):
     """Restore the same initial weights, moments and block order on each pass."""
     net, opt, sequences, args = data
     net, opt = deepcopy((net, opt))
     net.history.flatten_parameters()
     cache = Resident(sequences, net.spec, args.length, net.device, beliefs=False,
-                     share_registration=share_registration)
+                     share_registration=share_registration, share_board=share_board)
     rng = np.random.default_rng(args.seed)
     if nvtx and batches:
         raise ValueError('Cannot combine NVTX and torch.profiler')
@@ -102,17 +112,18 @@ def replay(data, *, batches=None, nvtx=False, share_registration=False):
     return (state_digest(net, opt), metrics), report
 
 
-def profile(data, batches, expected, share_registration=False):
+def profile(data, batches, expected, share_registration=False, share_board=False):
     """Separate from timing. Reject any trace changing the trained result."""
-    actual, reports = replay(data, batches=batches, share_registration=share_registration)
+    actual, reports = replay(data, batches=batches, share_registration=share_registration,
+                             share_board=share_board)
     if actual != expected:
         raise RuntimeError('Profiling changed the training result')
     return reports[0]
 
 
-def profile_update(data):
-    expected, _ = replay(data)
-    actual, report = replay(data, nvtx=True)
+def profile_update(data, **layout):
+    expected, _ = replay(data, **layout)
+    actual, report = replay(data, nvtx=True, **layout)
     if actual != expected:
         raise RuntimeError('NVTX replay changed model, optimizer or training metrics')
     return dict(**report, exact=True, state_sha256=actual[0], metrics=actual[1])
@@ -123,17 +134,17 @@ def benchmark(opts):
     net = data[0]
     try:
         if getattr(opts, 'nvtx_update', None):
-            net.configure_indexing(opts.nvtx_update)
-            emit(arm=opts.nvtx_update, **profile_update(data))
+            layout = configure_arm(net, opts.nvtx_update)
+            emit(arm=opts.nvtx_update, **profile_update(data, **layout))
             return
         arms = ['dense', *opts.arms]
         expected, times = {}, {}
         for i in range(opts.repeat + 1):
             for arm in (arms if i % 2 == 0 else reversed(arms)):
-                net.configure_indexing(SHARED.get(arm, arm))
+                layout = configure_arm(net, arm)
                 # pack_bench's skip arm uses Resident with beliefs=False,
                 # pack_readout=False and a fixed dense FP32 probe at the end.
-                report, vectors = trial(*data, 'skip', share_registration=arm in SHARED)
+                report, vectors = trial(*data, 'skip', **layout)
                 report['arm'] = arm
                 key = report['state_sha256'], report['metrics']
                 if key != expected.setdefault(arm, key):
@@ -146,16 +157,20 @@ def benchmark(opts):
                     raise RuntimeError('Nonfinite state or fixed probe')
                 emit(cold=i == 0, exact=key == expected['dense'], max_abs_delta=delta, **report)
                 if i:
-                    times.setdefault(arm, []).append(report['seconds'])
-        elapsed = {k: median(v) for k, v in times.items()}
+                    times.setdefault(arm, []).append(report)
+        elapsed = {k: median(r['seconds'] for r in v) for k, v in times.items()}
         exact = {k: v == expected['dense'] for k, v in expected.items()}
+        split = {}
+        if BOARD.keys() & times.keys():
+            split['warm_prep_s'] = {k: median(r['prep_s'] for r in v) for k, v in times.items()}
+            split['warm_updates_s'] = {k: median(sum(r['epochs_s']) for r in v) for k, v in times.items()}
         emit(warm_seconds=elapsed, speedup={k: elapsed['dense'] / t for k, t in elapsed.items()},
-             exact=exact)
+             exact=exact, **split)
         if opts.profile_batches:
             for arm in arms:
-                net.configure_indexing(SHARED.get(arm, arm))
+                layout = configure_arm(net, arm)
                 emit(arm=arm, profiled=opts.profile_batches,
-                     **profile(data, opts.profile_batches, expected[arm], arm in SHARED))
+                     **profile(data, opts.profile_batches, expected[arm], **layout))
         if opts.require_exact and not all(exact.values()):
             raise RuntimeError('Indexing changed model, optimizer or training metrics')
     finally:
@@ -173,11 +188,13 @@ def arguments(argv=None):
     parser.add_argument('--audit-workers', type=positive)
     parser.add_argument('--epochs', type=positive)
     parser.add_argument('--repeat', type=int, help='Warm repeats after one cold pass (default 2)')
-    parser.add_argument('--arms', nargs='+', choices=(*INDEX_MODES[1:], *SHARED),
+    parser.add_argument('--arms', nargs='+', choices=(*INDEX_MODES[1:], *SHARED, *BOARD),
                         help='Alternatives to compare against the automatic dense baseline')
+    parser.add_argument('--board-library', type=Path,
+                        help='Use this trusted local Rust board packer for the board arms only')
     parser.add_argument('--require-exact', action='store_true')
     parser.add_argument('--profile-batches', type=positive, help='Trace extra updates outside timing')
-    parser.add_argument('--nvtx-update', nargs='?', const='dense', choices=INDEX_MODES,
+    parser.add_argument('--nvtx-update', nargs='?', const='dense', choices=(*INDEX_MODES, *BOARD),
                         help='Only replay this arm twice, marking update four on the second pass')
     opts = parser.parse_args(argv)
     if opts.nvtx_update and (opts.device != 'cuda' or opts.profile_batches or opts.arms
@@ -187,6 +204,8 @@ def arguments(argv=None):
         opts.repeat = 2
     if opts.arms is None:
         opts.arms = INDEX_MODES[1:]
+    if opts.board_library and not (opts.nvtx_update in BOARD or not opts.nvtx_update and BOARD.keys() & set(opts.arms)):
+        parser.error('--board-library needs a board arm')
     if min(opts.repeat, opts.iteration) < 0 or len(set(opts.arms)) != len(opts.arms):
         parser.error('Expected nonnegative repeat and iteration and no duplicate arms')
     return opts
@@ -194,5 +213,10 @@ def arguments(argv=None):
 
 if __name__ == '__main__':
     opts = arguments()
+    if opts.board_library:
+        os.environ['TRACE7_BOARD_LIBRARY'] = str(opts.board_library.resolve(strict=True))
+    if 'TRACE7_BOARD_LIBRARY' in os.environ and (opts.nvtx_update in BOARD or BOARD.keys() & set(opts.arms)):
+        lib = Path(os.environ['TRACE7_BOARD_LIBRARY'])
+        emit(board_library_sha256=hashlib.sha256(lib.read_bytes()).hexdigest())
     os.environ.setdefault('CUBLAS_WORKSPACE_CONFIG', ':4096:8')
     benchmark(opts)

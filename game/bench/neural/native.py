@@ -24,7 +24,8 @@ from native_audit import POLICY_LIMIT, audit_games, replace_games, retire_disput
 from inference import RolloutGraphs
 from learning import (DEFAULT_MECHANICS_WEIGHT, Sequence, check_mechanics_weight, credit, epoch,
                       pump_advantage, uncertainty_summary)
-from model import CORP_PROFILE, HISTORY_PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, PROFILE, Policy, schema, save, load
+from model import (CORP_PROFILE, HISTORY_PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, PROFILE,
+                   Policy, add_layout_options, layout_options, schema, save, load)
 
 
 SEATS = ('corp', 'runner')
@@ -256,12 +257,13 @@ def manual_schema(runtime, forced_passes, live_ice=False, subroutines=False, cap
 
 def initialize(args, spec, device):
     if not args.checkpoint:
-        return Policy(spec, width=args.width, depth=args.depth, mechanics=True).to(device), True
+        return Policy(spec, width=args.width, depth=args.depth, mechanics=True, **layout_options(args)).to(device), True
     version = torch.load(args.checkpoint, map_location='cpu', weights_only=True, mmap=True)['schema']
     if version != spec and not (args.transfer and dict(version, profile=spec['profile']) == spec
                                 and 'profile' not in version):
         raise ValueError('Use --transfer for initialization from a full v2 policy')
     model, state = load(args.checkpoint, version, device)
+    layout_options(args, model.config)
     ancestry = state['metadata'].get('teacher_free')
     if type(ancestry) is not bool:
         raise ValueError('Unknown policy ancestry')
@@ -370,6 +372,7 @@ def _train(args, audit_session):
         boundary = Boundary(args, raw)
     if resume:
         model, state = boundary.read(args, spec, rounds)
+        layout_options(args, model.config)
         teacher_free = state['metadata']['teacher_free']
     else:
         model, teacher_free = initialize(args, spec, device)
@@ -694,6 +697,7 @@ def arguments(argv=None):
     p.add_argument('--length', type=int, default=16)
     p.add_argument('--width', type=int, default=64)
     p.add_argument('--depth', type=int, default=2)
+    add_layout_options(p)
     p.add_argument('--lr', type=float, default=1e-4)
     p.add_argument('--action-attention-lr', type=float,
                    help='Enable direct action attention and use this learning rate on its parameters')

@@ -1,4 +1,5 @@
 """One deck-conditioned policy for both sides. Only seat-visible tensors enter forward()."""
+import argparse
 import hashlib
 import json
 import re
@@ -10,10 +11,11 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
-from collect import sim_command
+from collect import positive, sim_command
 
 STATE, BOARD, ACTION = 48, 20, 24
 INDEX_MODES = ('dense', 'members', 'lookup', 'both', 'embedding', 'select', 'padding')
+DEPTH_LAYOUTS = ('alternating', 'two-read')
 PROFILE = 'manual-compact-2'
 LIVE_PROFILE = 'manual-compact-3'
 SUB_PROFILE = 'manual-compact-4'
@@ -25,6 +27,25 @@ COMPACT_PROFILES = frozenset(p + suffix for p in (PROFILE, LIVE_PROFILE, SUB_PRO
 # tags, unused memory and server count on the next observation of this seat.
 CHANGES = (5, 6, 7, 9, 10, 12, 13, 14, 15, 17, 18, 20, 21, 23)
 CATALOG = Path(__file__).resolve().parents[2] / 'data' / 'cards.json'
+
+
+def add_layout_options(parser):
+    # Omission leaves historical resume recipes and dispatch hashes unchanged.
+    parser.add_argument('--latent-tokens', type=positive, default=argparse.SUPPRESS,
+                        help='latent query count for a fresh model (default 8)')
+    parser.add_argument('--depth-layout', choices=DEPTH_LAYOUTS, default=argparse.SUPPRESS,
+                        help='alternate board and latent attention, or read the board only in blocks 1 and 3')
+
+
+def layout_options(args, config=None):
+    """On load, explicit flags assert the stored architecture. Never reinterpret saved weights."""
+    options = {}
+    for key, default in (('latent_tokens', 8), ('depth_layout', 'alternating')):
+        if hasattr(args, key):
+            options[key] = getattr(args, key)
+            if config is not None and config.get(key, default) != options[key]:
+                raise ValueError(f'Checkpoint has a different {key}')
+    return options
 
 
 def schema(version=1, runtime='node'):
@@ -108,13 +129,19 @@ class Block(nn.Module):
         self.norm = nn.LayerNorm(w)
         self.ff = nn.Sequential(nn.LayerNorm(w), nn.Linear(w, 4 * w), nn.GELU(), nn.Linear(4 * w, w))
 
-    def forward(self, x, source=None, valid=None, readout_index=None, registered=None):
+    def forward(self, x, source=None, valid=None, readout_index=None, registered=None, board_kv=None):
         def heads(t):
             return t.unflatten(-1, (8, -1)).transpose(1, 2)
         q = self.norm(x)
         kv = self.kv(q if source is None else source)
         if registered is not None:
             kv = _prepend(self.kv(registered), kv)
+        if board_kv is not None:
+            # Project each representative once with this block's current
+            # parameters. Expand before softmax to preserve multiplicity.
+            pieces, inverse = board_kv
+            keys = self.kv(pieces).squeeze(0).index_select(0, inverse)
+            kv = torch.cat((keys.view(len(x), -1, kv.size(-1)), kv), dim=1)
         k, v = kv.chunk(2, dim=-1)
         mask = None if valid is None else valid[:, None, None, :]
         result = F.scaled_dot_product_attention(heads(self.query(q)), heads(k), heads(v), mask)
@@ -167,12 +194,26 @@ def _row_indices(local, offsets, width):
 
 class Policy(nn.Module):
     def __init__(self, spec, width=256, depth=4, mechanics=False, server_context=False, kind_balance=0.,
-                 route_features=False, route_scale=1., action_attention=False):
+                 route_features=False, route_scale=1., action_attention=False, latent_tokens=8,
+                 depth_layout='alternating'):
         super().__init__()
-        if width % 8 or width < 8 or depth < 1:
+        if width % 8 or width < 8 or type(depth) is not int or depth < 1:
             raise ValueError('Use a positive depth and width divisible by eight')
+        if type(latent_tokens) is not int or latent_tokens < 1:
+            raise ValueError('Expected a positive integer number of latent tokens')
+        if depth_layout not in DEPTH_LAYOUTS:
+            raise ValueError(f'Unknown depth layout {depth_layout!r}')
+        if depth_layout == 'two-read' and depth < 3:
+            raise ValueError('The two-read layout requires a depth of at least three')
         w = self.width = width
         self.config = dict(width=w, depth=depth, mechanics=mechanics)
+        # Retain the original checkpoint config and parameter order by default.
+        if latent_tokens != 8:
+            self.config['latent_tokens'] = latent_tokens
+        if depth_layout != 'alternating':
+            self.config['depth_layout'] = depth_layout
+        # Later blocks can reason over the latents without reading the board again.
+        self._board_reads = range(0, depth, 2) if depth_layout == 'alternating' else (0, 2)
         self.spec = spec
         self.linked = spec['version'] == 2
         self._index_mode = 'dense'
@@ -195,7 +236,7 @@ class Policy(nn.Module):
             self.prior = nn.Linear(w, w, bias=False)
             self.phase = nn.Embedding(96, w)
         self.input_norm = nn.LayerNorm(w)
-        self.queries = nn.Parameter(torch.randn(8, w) * .2)
+        self.queries = nn.Parameter(torch.randn(latent_tokens, w) * .2)
         self.blocks = nn.ModuleList(Block(w) for _ in range(depth))
         self.history = nn.GRU(w, w, batch_first=True)
         self.context = nn.Sequential(nn.Linear(2 * w, w), nn.LayerNorm(w))
@@ -302,7 +343,7 @@ class Policy(nn.Module):
         return self.local_norm(pieces + self.receive(inbox))
 
     def forward(self, state, board, actions, hidden, selected=None, detach_belief=False, return_chosen=False,
-                *, compute_belief=True, readout_layout=None, critic_share=1., registered=0):
+                *, compute_belief=True, readout_layout=None, critic_share=1., registered=0, board_layout=None):
         # No positional embeddings on sets. Preserve actual ice and deck
         # positions explicitly. A zero pointer is a missing source or target.
         side = state[:, :1].long()
@@ -349,7 +390,16 @@ class Policy(nn.Module):
         # no bias. Compute their transforms once per block, always with the
         # current parameters. Keep the original addresses for all lookups.
         shared = None
+        board_kv = None
         live = board
+        if board_layout is not None:
+            if (registered or compute_belief or not self.linked or not self.training
+                    or not torch.is_grad_enabled() or mode not in ('dense', 'padding')):
+                raise ValueError('Board reuse requires unshared v2 PPO without belief supervision')
+            live, inverse = board_layout
+            if (live.ndim != 3 or live.size(0) != 1 or live.size(2) != board.size(2)
+                    or inverse.shape != (n * board.size(1),)):
+                raise ValueError('Incompatible packed board layout')
         if registered:
             if (not self.linked or not self.training or not torch.is_grad_enabled()
                     or not 0 < registered < board.size(1) or n % len(hidden)):
@@ -361,6 +411,11 @@ class Policy(nn.Module):
             offsets = batch * live.size(1) if mode in ('members', 'both') else None
             pieces = self._members(pieces, live, offsets, registered)
         live_pieces = pieces
+        if board_layout is not None:
+            # Only the packed copy has rewritten links. Restore the original
+            # board slots before looking up actions, targets and prior moves.
+            board_kv = pieces, inverse
+            pieces = pieces.squeeze(0).index_select(0, inverse).view(n, board.size(1), self.width)
         if shared is not None:
             pieces = _prepend(shared, pieces)
         address = F.pad(pieces, (0, 0, 1, 0))
@@ -388,10 +443,11 @@ class Policy(nn.Module):
             last = prior[:, None].float() @ pieces
             timing = self.phase(state[:, 3]) + self.phase(state[:, 4] + 32) + self.phase(state[:, 24] + 64)
             z = z + .4 * timing[:, None] + self.prior(last + self.kind(chosen)[:, None])
-        options = torch.cat([live_pieces, self.input_norm(moves)], 1)
+        normalized_moves = self.input_norm(moves)
+        options = normalized_moves if board_kv is not None else torch.cat([live_pieces, normalized_moves], 1)
         valid = torch.cat([board[:, :, 1] != 0, legal], 1)
         for i, block in enumerate(self.blocks):
-            z = block(z, options, valid, registered=shared) if i % 2 == 0 else block(z)
+            z = block(z, options, valid, registered=shared, board_kv=board_kv) if i in self._board_reads else block(z)
         current = z.mean(1)
         # A batch is one step per seat in the arena, or a batch of contiguous
         # seat histories flattened in sequence-major order during training.

@@ -132,7 +132,7 @@ def probe(net, cache, sequences):
         return torch.cat((logits.softmax(1).flatten(), value)).cpu()
 
 
-def trial(net, initial_opt, sequences, args, arm, *, share_registration=False):
+def trial(net, initial_opt, sequences, args, arm, *, share_registration=False, share_board=False):
     model, opt = deepcopy((net, initial_opt))
     # deepcopy separates cuDNN's recurrent parameter buffers. Rebuild the
     # normal training layout before the clock starts for every arm.
@@ -155,7 +155,7 @@ def trial(net, initial_opt, sequences, args, arm, *, share_registration=False):
     start = clock()
     cache = Resident(sequences, model.spec, args.length, model.device,
                      beliefs=arm == 'baseline', pack_readout=arm == 'packed',
-                     share_registration=share_registration)
+                     share_registration=share_registration, share_board=share_board)
     prep = clock()-start
     times, metrics = [], []
     for _ in range(args.epochs):
@@ -174,6 +174,17 @@ def trial(net, initial_opt, sequences, args, arm, *, share_registration=False):
         if all('padding' in m for m in metrics):
             report['board_rows_saved'] = sum(m['padding']['steps']['allocated'] // args.length
                                              for m in metrics) * (args.length-1) * cache.shared_registration
+    if share_board:
+        # Count all timed epochs. Unique rows exclude padding, while projected
+        # rows include the dummy row for each minibatch. Staging is paid once.
+        if not cache.board_rows_projected:
+            raise RuntimeError('Shared board projection was requested but never used')
+        report.update(board_rows_live=cache.board_rows_live * len(metrics),
+                      board_rows_unique=cache.board_rows_unique * len(metrics),
+                      board_rows_projected=cache.board_rows_projected)
+        if all('padding' in m for m in metrics):
+            allocated = sum(m['padding']['board']['allocated'] for m in metrics)
+            report['board_rows_saved'] = allocated - cache.board_rows_projected
     outputs = probe(model, cache, sequences)
     def vector(values):
         return torch.cat([v.detach().flatten() for v in values]).cpu()

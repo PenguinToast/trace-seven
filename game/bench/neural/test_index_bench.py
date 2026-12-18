@@ -102,14 +102,60 @@ class UpdateRangeTest(unittest.TestCase):
         self.assertEqual(events, ['trace7-update', 'pop'])
 
     def test_isolated_cuda_arm_only(self):
-        self.assertEqual(index_bench.arguments(['run']).repeat, 2)
+        default = index_bench.arguments(['run'])
+        self.assertEqual(default.repeat, 2)
+        self.assertFalse(set(default.arms) & index_bench.BOARD.keys())
         argv = ['run', '--device', 'cuda', '--nvtx-update']
         self.assertEqual(index_bench.arguments(argv).nvtx_update, 'dense')
         self.assertEqual(index_bench.arguments(argv + ['select']).nvtx_update, 'select')
+        self.assertEqual(index_bench.arguments(argv + ['board-padding']).nvtx_update, 'board-padding')
         for flags in [['--device', 'cpu'], ['--profile-batches', '2'], ['--repeat', '0'],
                       ['--arms', 'select'], ['--require-exact']]:
             with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
                 index_bench.arguments(argv + flags)
+
+    def test_board_arms_time_staging_once_and_profile_the_same_updates(self):
+        net, opt = learner()
+        initial = index_bench.state_digest(net, opt)
+        args = SimpleNamespace(length=2, batch=4, entropy=.003, kl_penalty=.2, belief_mode='none',
+                               device='cpu', seed=17, epochs=2, profile=True)
+        data = (net, opt, [seat(0), seat(1)], args)
+        opts = index_bench.arguments(['run', '--arms', 'board', 'board-padding',
+                                      '--repeat', '1', '--profile-batches', '1'])
+        records, reads = [], []
+        forward = type(net).forward
+
+        def observe(model, *a, **kw):
+            if kw.get('board_layout') is not None:
+                reads.append(model._index_mode)
+            return forward(model, *a, **kw)
+
+        @contextmanager
+        def trace(*_):
+            yield [dict(cpu={})]
+
+        with patch.object(index_bench, 'capture', return_value=data), \
+                patch.object(index_bench, 'emit', side_effect=lambda **kw: records.append(kw)), \
+                patch.object(index_bench, 'profile_steps', trace), patch.object(type(net), 'forward', observe):
+            index_bench.benchmark(opts)
+        self.assertEqual(initial, index_bench.state_digest(net, opt))
+        self.assertEqual(net._index_mode, 'dense')
+        # Six updates per trial. Cold, reversed warm, then the profiled pass.
+        order = ['dense'] * 6 + ['padding'] * 6
+        self.assertEqual(reads, order + order[::-1] + order)
+        warm = {r['arm']: r for r in records if r.get('cold') is False}
+        summary, = [r for r in records if 'warm_seconds' in r]
+        for arm in ('dense', 'board', 'board-padding'):
+            row = warm[arm]
+            self.assertEqual(summary['warm_seconds'][arm], row['seconds'])
+            self.assertEqual(summary['warm_prep_s'][arm], row['prep_s'])
+            self.assertEqual(summary['warm_updates_s'][arm], sum(row['epochs_s']))
+            self.assertGreaterEqual(row['seconds'], row['prep_s'] + sum(row['epochs_s']))
+            if arm != 'dense':
+                # Two linked rows stay per-step, both registrations collapse per block.
+                self.assertEqual((row['board_rows_live'], row['board_rows_unique']), (80, 64))
+                self.assertEqual(row['board_rows_projected'], 64 + 6)
+                self.assertEqual(row['board_rows_saved'], 96 - 70)
 
 
 if __name__ == '__main__':

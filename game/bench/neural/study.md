@@ -3101,3 +3101,141 @@ matched every recorded digest, outcome and step count. Scratch had
 432 games and 332,810 steps. Imitation had 432 games and 315,104 steps.
 These are replays of accepted games. The running E111b comparison
 continues with its frozen simulator and TypeScript recovery.
+
+### E114 · Clock A Scratch
+
+The uncertainty clock lost transfer wins in both seats. Each arm
+started from the same compact 6-pass transfer of Scratch at 245,760
+and trained for eight matched rounds of 432 games. The first accepted
+actions, referee results and baseline credit matched. On the treatment
+trajectories the clock changed the sign of 20.8% of Runner advantages
+and raised their RMS from 0.103 to 0.195. Peak epoch KL rose from
+0.000719 to 0.000792 and peak clipping from 0.51% to 0.58%.
+
+Recomputed from 144 matched `clock-a-dev` deals per opponent at
+temperature 0.6, with identical controls and no caps. Each cell gives
+control → uncertainty wins and the paired change in percentage points
+with a deal-clustered 95% interval. Transfer combines Medium, Guarded
+and Past. The intervals cover deal variation for one training seed.
+
+| Opponent | Corp | Runner |
+| --- | --- | --- |
+| Medium | 82 → 77, −3.47 [−10.28, +3.33] | 64 → 55, −6.25 [−15.56, +3.06] |
+| Guarded | 108 → 98, −6.94 [−13.82, −0.07] | 80 → 74, −4.17 [−11.62, +3.28] |
+| Past | 89 → 86, −2.08 [−10.38, +6.22] | 84 → 85, +0.69 [−8.26, +9.65] |
+| Transfer /432 | 279 → 261, −4.17 [−8.38, +0.05] | 228 → 214, −3.24 [−8.32, +1.84] |
+| Hard | 50 → 56, +4.17 [−3.53, +11.86] | 42 → 40, −1.39 [−9.11, +6.33] |
+| All four /576 | 329 → 317, −2.08 [−5.78, +1.61] | 270 → 254, −2.78 [−7.07, +1.52] |
+
+One RTX 4090 took 256.58 s for control and 262.18 s for uncertainty,
+including startup. Together that is **47,967 accepted games/h** and
+4,630 voluntary decisions/s. Mean seconds per 432-game round were
+8.48 native sampling, 1.63 remaining audit, 0.02 recovery, 1.24 credit,
+0.85 staging, 19.81 for two PPO epochs and 0.03 saving. At the same
+decision density, 100,000 games/h requires 15.55 s per round including
+startup amortization, or 9,651 voluntary decisions/s (2.08×).
+PPO alone exceeded that time budget.
+
+Including both development panels (144.67 and 102.87 s), about 97 s
+from receipt of the final log to archive publication and 5 s of other
+overhead, the job took 868.35 s, **28,656 accepted games/h** (3.49×
+to target). Two earlier backups overlapped the job. One control game
+needed recovery. `trial_replay.py` verified all 6,912 accepted games
+from archive SHA-256
+`af0942e4d7c2846548b01d3049f2dd3754bb0cd0ddb3a0558db84f6af78c900d`.
+E113b Linux matched all 16 transcripts, 5,333,674 steps and 2,728,736
+policy observations.
+
+### E114 · Clock A Imitation
+
+Transfer rose by six Corp wins and twelve Runner wins, with eight of
+the Runner gains against Past. Corp lost nine wins against Hard.
+Every paired interval includes zero. The gains reverse direction
+from Scratch, so keep the standard clock pending replication.
+
+Both arms started from Imitation at 131,072 transferred to compact
+6-pass. The eight-round schedule, development deals, controls and
+interval calculation were the same as for Scratch. There were no
+caps. First-round actions, referee results and baseline credit matched
+across arms. On the treatment trajectories the clock changed the sign
+of 25.8% of Runner advantages and raised their RMS from 0.105 to 0.237.
+Peak epoch KL rose from 0.000770 to 0.000822 and peak clipping from
+0.80% to 0.88%.
+
+| Opponent | Corp | Runner |
+| --- | --- | --- |
+| Medium | 84 → 88, +2.78 [−4.94, +10.49] | 63 → 66, +2.08 [−7.07, +11.24] |
+| Guarded | 103 → 107, +2.78 [−5.17, +10.73] | 84 → 85, +0.69 [−7.61, +9.00] |
+| Past | 90 → 88, −1.39 [−10.65, +7.87] | 73 → 81, +5.56 [−4.25, +15.36] |
+| Transfer /432 | 277 → 283, +1.39 [−4.26, +7.03] | 220 → 232, +2.78 [−2.19, +7.74] |
+| Hard | 54 → 45, −6.25 [−15.15, +2.65] | 38 → 40, +1.39 [−6.33, +9.11] |
+| All four /576 | 331 → 328, −0.52 [−5.31, +4.27] | 258 → 272, +2.43 [−1.92, +6.79] |
+
+The same RTX 4090 took 277.03 s for control and 286.42 s for uncertainty,
+or **44,162 accepted games/h** and 5,045 voluntary decisions/s combined.
+Mean seconds per round were 9.40 native sampling, 1.40 remaining audit,
+1.49 credit, 1.02 staging, 21.52 for two PPO epochs and 0.03 saving.
+At this decision density, 100,000 games/h requires 11,424 voluntary
+decisions/s (2.26×). Including evaluation (102.28 and 102.18 s), about
+84 s from final log receipt to archive publication and 7 s of other
+overhead, the job took 858.25 s, **28,993 accepted games/h** (3.45×
+to target). Two earlier backups overlapped the job.
+All 6,912 games passed the referee without recovery. Archive SHA-256
+`63720939145dfb4b109952e39edbf5822ac7679355d3019ae9411c895b6c907a`.
+Independent TypeScript replay verified the same 6,912 games. The
+[updated Rust release](../rust/README.md#e115--ordered-reactions-during-derez)
+matched all 5,266,278 steps and 3,204,686 policy observations and
+also matched the entire accepted Scratch archive.
+
+### E115 · Scratch allocation
+
+Pause new Imitation training at Clock A. Keep the archived weights and
+evaluation-only Past rival. The histories differ in budget and recipe.
+The next [Scratch studies](architecture.md) measure how quickly
+teacher-free self-play improves general play at fixed training cost.
+Use concurrent identical Scratch padding benchmarks for the new host,
+then run independent Critic B and C replications. Each GPU runs both
+gradient shares on its own seed. Separate new algorithm results from
+the effect of the hardware move.
+
+### E115 · Repeated board projections
+
+On the 3,456 Clock A Scratch control games, 95,704,812 of 124,475,141
+live board rows per pass (76.89%) repeated within a single seat's
+16-step history block. Both endpoints of a link stayed distinct.
+Across both epochs, this removes 60.33% of the original 317,254,224
+allocated rows before counting any avoided padding. In the first
+round the inverse map reconstructed all 38,193,440 allocated slots
+and their original links from 6,795,228 projections including dummy
+rows. The 4,187,130 action pointers to duplicate rows in the full
+pass still require their exact original slots.
+
+The first timing check used the [board benchmark](README.md#measuring-repeated-board-processing)
+on CPU with eight newly audited games from Native C2 Scratch, two epochs,
+one warmup and one repeat in reverse order. There were 2,874 voluntary
+decisions. Unrelated CPU work overlapped this diagnostic.
+
+| Mode | Warm staging + PPO (s) | Dense time / mode time |
+| --- | ---: | ---: |
+| Dense | 14.213 | 1.00 |
+| Catalogue padding | 14.982 | 0.95 |
+| Registration prefix | 14.425 | 0.99 |
+| Board reuse | 10.894 | 1.30 |
+| Board reuse + padding | 11.105 | 1.28 |
+
+Board reuse projected 149,834 of 881,072 allocated rows across both
+passes. The maximum absolute FP32 changes were 2.42e−7 in parameters,
+3.03e−9 in optimizer state and 7.75e−7 in fixed probe outputs. Padding
+alone reproduced the original update exactly. Check BF16 on the target
+GPU, staging on complete rounds and strength on fresh paired deals
+before changing the training path.
+
+For the first 432 Clock A Scratch control games, the optional Rust
+layout builder matched every NumPy boundary, retained source and inverse
+index across 14,614,760 live rows, of which it retained 3,397,447.
+Single-thread CPU medians from three alternating warm trials after
+a cold pair were 2.291 → 0.395 s for building the layout and
+3.087 → 1.102 s for all resident staging. This test used accepted actions,
+recorded board data, placeholder targets and 16-wide placeholder histories.
+It measures CPU assembly only. The Linux library built for the paired
+GPU test passed a separate block and pointer check.

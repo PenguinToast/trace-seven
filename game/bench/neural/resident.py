@@ -43,7 +43,7 @@ def registration_width(board, info, sequences):
 class Schedule:
     """One index transfer per frozen sequence of PPO batches, no change to shapes."""
     def __init__(self, cache, chunks):
-        if cache._counts is not None or getattr(cache, 'shared_registration', 0):
+        if cache._counts is not None or getattr(cache, 'shared_registration', 0) or cache.share_board:
             raise ValueError('Preloaded batches require ordinary Resident layout')
         self.cache = cache
         self.chunks = tuple(tuple(c) for c in chunks)
@@ -73,7 +73,7 @@ class Schedule:
 
 class Resident:
     def __init__(self, sequences, spec, length, device, *, beliefs=True, pack_readout=False,
-                 share_registration=False):
+                 share_registration=False, share_board=False):
         if not sequences or length < 1 or len({id(s) for s in sequences}) != len(sequences):
             raise ValueError('Expected distinct seat trajectories and a positive block length')
         self.device, self.length = torch.device(device), length
@@ -81,6 +81,10 @@ class Resident:
         self.index = {}
         self.shapes = []
         width_b, width_a = (spec['dimensions'][k] for k in ('board', 'actions'))
+        self.share_board = share_board
+        self.board_rows_projected = 0
+        if share_board and (beliefs or share_registration or spec['version'] != 2 or width_b != 32):
+            raise ValueError('Board sharing requires version two without beliefs or registration sharing')
         size = sum(len(seq.rows) for seq in sequences)
         blocks = sum((len(s.rows)+length-1)//length for s in sequences)
         indices = np.empty((blocks, length), dtype=np.int64)
@@ -137,6 +141,11 @@ class Resident:
             if spec['version'] != 2 or width_b != 32:
                 raise ValueError('Registration sharing needs version two boards')
             self.shared_registration = registration_width(board, info, sequences)
+        if share_board:
+            from board_layout import BoardLayout
+            self._layout = BoardLayout(board, info, indices, self.device)
+            self.board_rows_live = len(board) - 1
+            self.board_rows_unique = len(self._layout.sources) - 1
         self.board = transfer(board)
         del board
         self.actions = table(actions, width_a)
@@ -150,6 +159,16 @@ class Resident:
         self.bpos = torch.arange(max(s[0] for s in self.shapes), device=self.device)
         self.apos = torch.arange(max(s[1] for s in self.shapes), device=self.device)
         self.valid = transfer((np.arange(length) < np.array([s[3] for s in self.shapes])[:, None]))
+
+    def board_layout(self, blocks, width):
+        if not self.share_board:
+            return None
+        ids = [self.index[id(s), start] for s, start in blocks]
+        if not ids or width != max(self.shapes[i][0] for i in ids):
+            raise ValueError('Expected the dense board width for this minibatch')
+        packed, inverse = self._layout.gather(self, ids, width)
+        self.board_rows_projected += packed.size(1)
+        return packed, inverse
 
     def readout_layout(self, blocks, width):
         if self._counts is None:

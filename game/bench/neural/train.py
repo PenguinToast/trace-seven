@@ -24,7 +24,7 @@ import hazard as flatline
 import milestones
 from inference import RolloutGraphs
 from learning import Sequence, credit, dataset, designs, epoch, main_advantage, main_credit, pump_advantage
-from model import Policy, checkpoint_profile, checkpoint_version, load, save, schema
+from model import Policy, add_layout_options, checkpoint_profile, checkpoint_version, layout_options, load, save, schema
 from progress import add_progress, advantage_rms, ordinary_stats, score_weight
 from opportunities import opportunity_stats
 from workers import WorkerPool
@@ -403,8 +403,9 @@ def main(args, eval_pool=None):
     checkpoint = None
     if args.checkpoint:
         net, checkpoint = load(args.checkpoint, evaluation_schema(args, spec), device)
+        layout_options(args, net.config)
     else:
-        net = Policy(spec, args.width, args.depth, mechanics=args.version == 2).to(device)
+        net = Policy(spec, args.width, args.depth, mechanics=args.version == 2, **layout_options(args)).to(device)
     if args.mode != 'eval':
         net.configure_actions(args.server_context, args.kind_balance)
     step = checkpoint['step'] if checkpoint else 0
@@ -542,6 +543,7 @@ def arguments(argv=None):
             p.add_argument('--length', type=positive, default=16)
             p.add_argument('--width', type=positive, default=256)
             p.add_argument('--depth', type=positive, default=4)
+            add_layout_options(p)
             p.add_argument('--route-features', action='store_true',
                            help='learn a bounded Runner logit adjustment from visible ICE and breaker types')
             p.add_argument('--server-context', action='store_true', help='link advances, scoring and rezzing to their server')

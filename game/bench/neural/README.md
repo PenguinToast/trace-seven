@@ -520,6 +520,69 @@ disconnects the critic from shared features while its head continues learning.
 The normal share of one leaves old schedules unchanged. This training option
 has no inference setting.
 
+For independent repeats keep the original full v2 recipe and use a new
+`--deals` namespace and `--training-seed` per pair. The latter selects
+training randomness, including the initial weights for a new lineage.
+A fork retains the parent's weights and optimizer. The original default
+of 17 preserves existing manifests. The evaluation seed stays at 17.
+Use 144 fresh paired development deals per seed, opponents and seats.
+
+| Scratch pair | Training seed | Games per arm | Start | Shared critic gradient |
+| --- | ---: | ---: | ---: | --- |
+| critic-a | 17 | 8,192 | 245,760 | 1 or 0.25 |
+| critic-b | 29 | 8,192 | 245,760 | 1 or 0.25 |
+| critic-c | 43 | 8,192 | 245,760 | 1 or 0.25 |
+
+Run `python -B bench/neural/critic_replicates.py --scratch-only ATTEMPT_A ATTEMPT_BC`
+on the two local result directories. Add `--json` for the full records.
+The report checks completion receipts, input identity, training assignments,
+the first rollout and paired evaluations. Read each interval conditional
+on its training seed and inspect the range across seeds. The default
+mode expects both lineages for historical studies.
+
+### Measuring repeated board processing
+
+Use a verified compact 6-pass replay directory to measure repeated
+work. `board_reuse.py` checks the accepted actions and referee hashes,
+counts identical unlinked rows inside each seat's 16-step block and
+recreates the batch padding for both PPO epochs. The tool takes no
+model weights. The benchmark then measures training on a new audited
+rollout. It discards all updates.
+
+```sh
+python -B bench/neural/board_reuse.py .neural/e114-clock-s/control --rounds 8 --exe EXE
+python -B bench/neural/index_bench.py .neural/native-c2/scratch --exe EXE --runtime BUN --games 128 --epochs 2 --device cuda --repeat 2 --arms padding shared board board-padding
+```
+
+`board` shares piece and attention key/value projections only within
+a seat block. Every word of the projected input row has to match.
+Keep both ends of any link distinct. Restore the original slot order
+for action and prior-move pointers, and restore every copy before
+attention. Cache indices alone. Recompute the transforms after every
+optimizer step. `board-padding` combines this layout with catalogue
+padding. Both require unshared registration staging, dense action
+readout and no belief supervision. Neither changes the default learner.
+Inspect the timing split, repeated state digests, maximum weight, moment
+and fixed-probe differences. A changed gradient reduction order requires
+a separate learning comparison before adoption.
+
+The default builder uses NumPy. To time the equivalent Rust builder,
+compile it locally with a trusted Rust toolchain.
+
+```sh
+rustc --edition 2024 --crate-type cdylib -O -C codegen-units=1 --out-dir .neural bench/rust/board_pack.rs
+```
+
+Add `--board-library .neural/board_pack.dll` on Windows or
+`--board-library .neural/libboard_pack.so` on Linux. This sets
+`TRACE7_BOARD_LIBRARY` for this benchmark process. The adapter loads
+executable code, so use only a trusted build. A missing or invalid
+explicit library stops the run. Without a path the Python implementation
+remains in use. Both paths compare complete rows within one block,
+preserve first-occurrence order and rewrite links only in the packed copy.
+
+### Runner diagnostics
+
 To inspect the Runner's first move at a known break cost, run the
 [matched price experiments](study.md#how-does-the-runner-respond-to-the-break-price).
 `price_probe.py` uses constructed starts. `price_policy.py` checks the saved
@@ -530,6 +593,16 @@ the unmodified games to count similar attacks. All four tools are offline
 diagnostics and write no training trajectories.
 
 ### Cost per million accepted games
+
+The goal is **100,000 accepted games per hour per GPU**. At 432 games
+per round the complete training budget is 15.552 seconds, including
+rollout, independent verification, recovery, credit, staging, both
+optimizer epochs and saves. Report startup, development evaluation
+and transfer overhead separately and include them in a second job
+rate. During simultaneous runs measure each GPU and the combined
+accepted count over common wall time. Compare voluntary decisions
+per second as well as games per hour. See the
+[Scratch experiment plan](architecture.md) for the strength checks.
 
 Start with [the measured training budget and reuse experiment](study.md#how-much-training-fits-in-a-day).
 For completed `native_trial.py` runs use
@@ -584,6 +657,12 @@ referee decisions, epoch metrics, saved parameters, optimizer state and
 continuation data apart from the treatment flag. Its ratios divide total
 baseline time by queued time for PPO, whole training iterations and
 process wall time. Comparisons between files happen outside these times.
+
+Use `--catalogue-padding` with a new directory to compare dense and
+padded catalogue lookup in the same order, holding submission fixed.
+For a concurrent host test run the same Scratch workload once on each
+GPU. Match parent, deals and both epochs. Keep the two timing reports
+separate and count the shared deals once for any learning claim.
 
 ### Rechecking completed cloud trials
 

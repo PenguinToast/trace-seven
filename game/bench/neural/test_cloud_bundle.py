@@ -37,6 +37,7 @@ class CloudBundleTests(unittest.TestCase):
         names = set(files)
         for name in ('bench/neural/native.py', 'bench/neural/native_resume.py', 'bench/neural/native_audit.py',
                      'bench/neural/native_forward.py', 'bench/neural/native_cohorts.py', 'bench/neural/resident.py',
+                     'bench/neural/board_layout.py',
                      'bench/neural/sim.ts', 'bench/rust/audit.ts', 'bench/rust/policy.ts', 'bench/rust/tensor.ts',
                      'bench/rust/Cargo.toml', 'bench/rust/Cargo.lock', 'bench/rust/preview.json',
                      'bench/rust/reactions_registry.json', 'engine/reactions.ts', 'data/cards.json', 'data/decks.json'):
