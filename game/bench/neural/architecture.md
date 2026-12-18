@@ -229,8 +229,34 @@ three larger arms to Base, Copy to Split and Split to Wide bank.
 Keep the relative effect of copying separate from the effect of
 splitting. See [E122](study.md#e122--expanding-a-trained-scratch-policy).
 
-For subsequent depth trials, the in-memory helper can also append
-residual blocks with zero output projections, remapping the old
-optimizer history and leaving new block histories empty. Check
-`latent_fork.drift` on identical seat-visible inputs first. The league
-CLI in this experiment changes latent count only.
+## Depth at fixed width and token count
+
+Use the full v2 teacher-free Scratch checkpoint at 245,760 games and
+the same league schedule as the latent trial. Run seeds 109 and 113
+on fresh development namespaces `depth-a` and `depth-b`. Each seed
+has three arms of 4,096 games, each with four 1,024-game updates.
+Use two PPO epochs, width 192, eight queries and critic share 1.
+Measure both seats against the four development opponents on 144
+openings each, with one fixed set of controls per seed. Share the
+pre-training panel using `--initial-panels BASE`.
+
+| Arm | Additional scale.py options | Reads of the board and menu |
+| --- | --- | --- |
+| Original | none | Blocks 1 and 3 |
+| Five blocks with two reads | `--fork-depth two-read` | Blocks 1 and 3 |
+| Five alternating blocks | `--fork-depth alternating` | Blocks 1, 3 and 5 |
+
+For each seed, run `fork_curve.py BASE FORK --lane scratch --json`
+against both expanded models. Compare the two five-block models
+directly to isolate the third read. Use the training seed to initialize
+the extra layers. Both new blocks start as identities with zero output
+projections in the attention and feed-forward branches. Remap all 104
+AdamW histories by parameter name. The 28 added parameter tensors
+start without optimizer history. A resumed model must have the expected
+layout, lineage, parent digest, game count and expansion record.
+Mixed treatments, an altered initialization seed between layouts or
+different pre-update trajectories invalidate the paired comparison.
+
+See [E125](study.md#e125--depth-at-fixed-width-and-token-count)
+for the CPU preflight. The comparison tests growing a trained policy.
+Keep fresh random starts as a separate question.

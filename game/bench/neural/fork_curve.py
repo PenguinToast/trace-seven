@@ -21,7 +21,8 @@ from scorecard import FINAL, SIDES, TRANSFER, digest as is_digest, evaluate, loa
 
 TREATMENTS = {'scratch': dict(archive_lag=0, terminal_mix=None, critic_share=1., runner_barrier=0., past_corp_temperature=1., scratch_style=0.,
                                scratch_hazard='none', scratch_gae=.8, scratch_milestones='none',
-                               scratch_routes=False, latent_fork=None, separate_value_context=False, scratch_ice=0., scratch_pump_gae=False, scratch_main_credit=None),
+                               scratch_routes=False, latent_fork=None, depth_fork=None, separate_value_context=False,
+                               scratch_ice=0., scratch_pump_gae=False, scratch_main_credit=None),
               'imitation': dict(archive_lag=0, terminal_mix=None, critic_share=1., runner_barrier=0., past_corp_temperature=1., imitation_lr_scale=1.,
                                  imitation_hazard='none', imitation_gae=.8, imitation_milestones='none',
                                  imitation_routes=False, imitation_ice=0., imitation_pump_gae=False, imitation_main_credit=None)}
@@ -141,10 +142,27 @@ def validate_latent_fork(plan):
     return plan
 
 
-def latent_setting(fixed):
-    if 'latent_fork' not in fixed:
-        return None
-    plan = validate_latent_fork(fixed['latent_fork'])
+EXPANSIONS = ('latent_fork', 'depth_fork')
+
+
+def expansion(row):
+    """Normalize a single architecture change, including in a saved checkpoint."""
+    active = [key for key in EXPANSIONS if key in row]
+    if not active:
+        return None, None
+    if len(active) != 1:
+        raise ValueError('Change latent count or depth separately')
+    key, = active
+    if key == 'depth_fork':
+        from depth_fork import validate_depth_fork
+        return key, validate_depth_fork(row[key])
+    return key, validate_latent_fork(row[key])
+
+
+def architecture_setting(fixed):
+    key, plan = expansion(fixed)
+    if not plan:
+        return key, plan
     anchor = fixed.get('anchor', {})
     cfg = fixed.get('config', {})
     if (fixed.get('lane') != 'scratch' or fixed.get('ready_ms') is not None
@@ -152,25 +170,30 @@ def latent_setting(fixed):
             or plan['parent'] != anchor.get('models', {}).get('scratch')
             or not cfg or cfg.get('latent_tokens', 8) != 8
             or set(cfg) - {'width', 'depth', 'mechanics', 'latent_tokens', 'depth_layout'}
-            or any(fixed.get(k, v) != v for k, v in TREATMENTS['scratch'].items() if k != 'latent_fork')):
-        raise ValueError('Expected a synchronous Scratch latent fork from the pinned eight-token parent')
-    return plan
+            or any(fixed.get(k, v) != v for k, v in TREATMENTS['scratch'].items() if k != key)):
+        raise ValueError(f'Expected a synchronous Scratch {key} from the pinned eight-token parent')
+    if key == 'depth_fork':
+        from depth_fork import depth_config
+        depth_config(cfg, plan)
+    return key, plan
 
 
 def checkpoint_config(fixed, step):
     """Only post-anchor checkpoints acquire the new architecture."""
     cfg = fixed['config']
-    plan = latent_setting(fixed)
-    active = plan if plan and step['start'] >= plan['at'] else None
-    if ('latent_fork' in step) != bool(active) or active and (
-            validate_latent_fork(step['latent_fork']) != active or step['lane'] != 'scratch'
-            or step.get('route_features') or critic_setting(step) != 1.):
-        raise ValueError('Unexpected latent fork in the training schedule')
+    key, plan = architecture_setting(fixed)
+    active = plan and step['start'] >= plan['at']
+    if expansion(step) != ((key, plan) if active else (None, None)) or active and (
+            step['lane'] != 'scratch' or step.get('route_features') or critic_setting(step) != 1.):
+        raise ValueError('Unexpected latent or depth fork in the training schedule')
     split = context_setting(fixed) and step['start'] >= fixed['anchor']['games']
     if step.get('separate_value_context', False) is not split or (split and (
             step['lane'] != 'scratch' or step.get('route_features') or critic_setting(step) != 1.)):
         raise ValueError('Unexpected value context in the training schedule')
     if active:
+        if key == 'depth_fork':
+            from depth_fork import depth_config
+            return depth_config(cfg, plan)
         return dict(cfg, latent_tokens=plan['tokens'])
     if split:
         return dict(cfg, separate_value_context=True)
@@ -178,7 +201,7 @@ def checkpoint_config(fixed, step):
 
 
 def common(fixed):
-    latent_setting(fixed)
+    architecture_setting(fixed)
     context_setting(fixed)
     critic_setting(fixed)
     barrier_setting(fixed)
@@ -248,7 +271,7 @@ def history(root, plan, lane, *, archive=None, verify_context=False):
         previous = archive['inputs'][f'{lane}-{first:06d}.pt']['step']
         hashes = {}
     split = context_setting(fixed)
-    latent = latent_setting(fixed)
+    setting = architecture_setting(fixed)
     if verify_context:
         import torch
         opponents = {first: panels[first], first - block: fixed['anchor']['past'][lane]}
@@ -266,19 +289,17 @@ def history(root, plan, lane, *, archive=None, verify_context=False):
             raise ValueError(f'Unverified or incomplete training block {file}')
         if any(row.get('separate_value_context', False) is not split for row in (step, record)):
             raise ValueError(f'Unexpected value context setting in {file}')
-        if any(('latent_fork' in row) != bool(latent) or latent and
-               validate_latent_fork(row['latent_fork']) != latent for row in (step, record)):
-            raise ValueError(f'Unexpected latent setting in {file}')
+        if any(expansion(row) != setting for row in (step, record)):
+            raise ValueError(f'Unexpected latent or depth setting in {file}')
         if verify_context:
             state = torch.load(file, map_location='cpu', weights_only=True, mmap=True)
             if (state['config'] != checkpoint_config(fixed, step)
                     or state['schema']['version'] != 2 or 'profile' in state['schema']
                     or state['metadata'].get('teacher_free') is not True or state['metadata'].get('games') != end
-                    or ('latent_fork' in state['metadata']) != bool(latent)
-                    or latent and validate_latent_fork(state['metadata']['latent_fork']) != latent
+                    or expansion(state['metadata']) != setting
                     or critic_setting(state['metadata']) != 1. or not state.get('optimizer')
                     or record.get('past_sha256') != opponents[past]):
-                kind = 'latent' if latent else 'value context'
+                kind = setting[0].removesuffix('_fork') if setting[0] else 'value context'
                 raise ValueError(f'Unverified Scratch {kind} checkpoint or past opponent in {file}')
             del state
             opponents[end] = record['sha256']
@@ -336,7 +357,7 @@ def history(root, plan, lane, *, archive=None, verify_context=False):
                 or (step.get('hazard', 'none') != 'none' and step.get('milestones', 'none') != 'none')
                 or step['lr'] != rate or step.get('past_style', 0.) != style):
             raise ValueError(f'Incorrect treatment in {file}')
-        schedule = {k: v for k, v in step.items() if k not in ('separate_value_context', 'latent_fork')}
+        schedule = {k: v for k, v in step.items() if k not in ('separate_value_context', *EXPANSIONS)}
         protocol.append((dict(schedule, past=start - block, lr=0., past_style=0., hazard='none', milestones='none', gae=.8,
                               pump_gae=False, main_credit=None, route_features=False, past_ice_style=0.,
                               terminal_mix=None, critic_share=1., runner_barrier=0., past_corp_temperature=1.), assignments))
@@ -400,14 +421,17 @@ def compare(base, fork, lane=None):
         controls = [{k: v for k, v in fixed.items() if k != 'separate_value_context'} for fixed in (a, b)]
         if controls[0] != controls[1] or 'archive' in a or 'archive' in b:
             raise ValueError('Vary only the Scratch value context on the normal league schedule')
-    if latent_setting(a) != latent_setting(b):
-        controls = [{k: v for k, v in fixed.items() if k != 'latent_fork'} for fixed in (a, b)]
+    if architecture_setting(a) != architecture_setting(b):
+        key = architecture_setting(a)[0] or architecture_setting(b)[0]
+        controls = [{k: v for k, v in fixed.items() if k != key} for fixed in (a, b)]
         if controls[0] != controls[1] or 'archive' in a or 'archive' in b:
-            raise ValueError('Vary only the Scratch latent fork')
-        if all('latent_fork' in f for f in (a, b)):
-            changes = {k for k, v in a['latent_fork'].items() if b['latent_fork'][k] != v}
-            if changes not in ({'tokens'}, {'fraction'}):
+            raise ValueError(f'Vary only the Scratch {key}')
+        if key in a and key in b:
+            changes = {k for k, v in a[key].items() if b[key][k] != v}
+            if key == 'latent_fork' and changes not in ({'tokens'}, {'fraction'}):
                 raise ValueError('Vary token count or split fraction with a fixed split seed')
+            if key == 'depth_fork' and changes != {'layout'}:
+                raise ValueError('Vary only the extra board read with a fixed depth seed')
         verify_context = True
     if terminal_setting(a) != terminal_setting(b):
         controls = [{k: v for k, v in fixed.items() if k != 'terminal_mix'} for fixed in (a, b)]
@@ -471,12 +495,15 @@ def compare(base, fork, lane=None):
             if opponents[0] != opponents[1]:
                 raise ValueError('Frozen Corp checkpoints differ between arms')
             report['lanes'][learner]['opponents'] = opponents[0]
-        if key == 'latent_fork':
+        if key in EXPANSIONS:
             # A changed latent count can change BF16 reductions before PPO.
             # With equal counts the split acts only after the first update.
             first_pair = [rollouts(root, p, learner, verify_context=True)[0]
                           for root, p in zip(roots, plans)]
-            if before and after and before['tokens'] == after['tokens'] and first_pair[0] != first_pair[1]:
+            if key == 'depth_fork' and first_pair[0] != first_pair[1]:
+                raise ValueError('Initial rollout changed before updating the identity blocks')
+            if (key == 'latent_fork' and before and after and before['tokens'] == after['tokens']
+                    and first_pair[0] != first_pair[1]):
                 raise ValueError('Initial rollout changed before splitting latent queries')
             report['lanes'][learner]['initial_rollouts'] = first_pair
             report['lanes'][learner]['same_initial_rollout'] = first_pair[0] == first_pair[1]

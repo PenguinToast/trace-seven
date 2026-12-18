@@ -66,10 +66,32 @@ class LatentScaleTest(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 list(scale.schedule(80, 16, latent_fork=self.plan, **dict(dict(lane='scratch', at=48), **change)))
 
+    def test_depth_keeps_assignments_and_opponents_and_rejects_mixed_studies(self):
+        argv = ['out', '--imitation', 'seed', '--rival', 'other', '--deals', 'matched', '--fork-depth', 'two-read']
+        self.assertEqual(scale.arguments(argv).fork_depth, 'two-read')
+        for opts in (['--fork-latents', '16'], ['--split-fraction', '.1']):
+            with self.assertRaises(SystemExit), redirect_stderr(StringIO()):
+                scale.arguments(argv + opts)
+        plan = dict(at=48, parent=self.plan['parent'], depth=5, layout='two-read', seed=109)
+        fixed = dict(lane='scratch', anchor=dict(games=48, models=dict(scratch=plan['parent'])),
+                     config=dict(width=192, depth=3, mechanics=True), games=8, training='matched', depth_fork=plan)
+        control = list(scale.schedule(80, 16, lane='scratch', at=48))
+        trial = list(scale.schedule(80, 16, lane='scratch', at=48, depth_fork=plan))
+        self.assertEqual(trial, control[:3] + [dict(step, depth_fork=plan) for step in control[3:]])
+        for first, second in zip(control, trial, strict=True):
+            self.assertEqual(scale.assignments(fixed, first), scale.assignments(fixed, second))
+            cfg = scale.checkpoint_config(fixed, second)
+            self.assertEqual(cfg['depth'], 3 if first['start'] < 48 else 5)
+        for change in (dict(latent_fork=self.plan), dict(separate_value_context=True), dict(critic_share=.25)):
+            with self.assertRaises(ValueError):
+                list(scale.schedule(80, 16, lane='scratch', at=48, depth_fork=plan, **change))
+        with self.assertRaises(ValueError):
+            scale.checkpoint_config(fixed, control[-1])
+
     def test_real_optimizer_splits_once_then_restores_exact_child_and_moments(self):
         original, parent = load(self.parent, SPEC, 'cpu')
         before = torch.get_rng_state()
-        train.latent_learner(self.options(), SPEC, 'cpu')
+        train.expanded_learner(self.options(), SPEC, 'cpu')
         self.assertTrue(torch.equal(before, torch.get_rng_state()))
         saved = []
 
@@ -110,11 +132,11 @@ class LatentScaleTest(unittest.TestCase):
             split.assert_not_called()
         for change in (dict(plan=dict(self.plan, parent='0'*64)), dict(start=64), dict(start=32)):
             with self.subTest(change=change), self.assertRaises(ValueError):
-                train.latent_learner(self.options(**change), SPEC, 'cpu')
+                train.expanded_learner(self.options(**change), SPEC, 'cpu')
         args = self.options()
         args.reset_optimizer = True
         with self.assertRaises(ValueError):
-            train.latent_learner(args, SPEC, 'cpu')
+            train.expanded_learner(args, SPEC, 'cpu')
         untrusted = torch.load(self.past, map_location='cpu', weights_only=True)
         untrusted['metadata']['teacher_free'] = False
         torch.save(untrusted, self.past)

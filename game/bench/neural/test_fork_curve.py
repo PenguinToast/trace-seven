@@ -297,14 +297,19 @@ class ForkTest(unittest.TestCase):
     def architecture_pair(self, settings, *, prefix='ctx'):
         import torch
         control = read(self.base / 'experiment.json')['fixed']
-        control.update(lane='scratch', config=dict(width=32, depth=1, mechanics=True))
+        control.update(lane='scratch', config=dict(width=192, depth=3, mechanics=True))
         roots = [self.base.parent / (prefix + str(i)) for i in range(2)]
         for split, root in enumerate(roots):
             root.mkdir()
             setting = settings[split]
             plan = setting.get('latent_fork')
             config = dict(control['config'], **(dict(latent_tokens=plan['tokens']) if plan else setting))
-            metadata = dict(teacher_free=True, **(setting if plan else {}))
+            depth = setting.get('depth_fork')
+            if depth:
+                config = dict(control['config'], depth=5)
+                if depth['layout'] == 'two-read':
+                    config['depth_layout'] = 'two-read'
+            metadata = dict(teacher_free=True, **(setting if plan or depth else {}))
             fixed = dict(control, **setting)
             steps = [dict(s, **setting) for s in list(schedule(32, 8, lane='scratch', at=16))[2:]]
             write(root / 'experiment.json', dict(fixed=fixed, steps=steps))
@@ -324,6 +329,30 @@ class ForkTest(unittest.TestCase):
                 if step['evaluate']:
                     self.panel(root, fixed, 'scratch', end, digest(checkpoint), False)
         return roots
+
+    def test_depth_pairs_bind_the_seed_layout_opponent_and_pre_update_rollout(self):
+        plan = dict(at=16, parent=self.anchor['models']['scratch'], depth=5, seed=109, layout='two-read')
+        arms = [dict(depth_fork=plan), dict(depth_fork=dict(plan, layout='alternating'))]
+        for i, pair in enumerate(([{}, arms[0]], [{}, arms[1]], arms)):
+            roots = self.architecture_pair(pair, prefix=f'depth-{i}')
+            comparison = compare(*roots)['lanes']['scratch']
+            self.assertEqual((comparison['treatment'], comparison['same_initial_rollout']), ('depth_fork', True))
+        log = roots[1] / 'scratch-000024.log'
+        original = log.read_text()
+        log.write_text(original.replace('a'*64, 'e'*64))
+        with self.assertRaisesRegex(ValueError, 'Initial rollout'):
+            compare(*roots)
+        log.write_text(original)
+        cp = log.with_suffix('.pt')
+        cp.write_bytes((roots[0] / cp.name).read_bytes())
+        record = cp.with_suffix('.json')
+        write(record, dict(read(record), sha256=digest(cp)))
+        with self.assertRaisesRegex(ValueError, 'depth checkpoint'):
+            compare(*roots)
+        arms[1]['depth_fork']['seed'] = 113
+        roots = self.architecture_pair(arms, prefix='seed')
+        with self.assertRaisesRegex(ValueError, 'fixed depth seed'):
+            compare(*roots)
 
     def test_latent_split_requires_identical_pre_update_rollouts_and_pinned_metadata(self):
         plan = dict(at=16, parent=self.anchor['models']['scratch'], tokens=16, seed=29, fraction=0.)

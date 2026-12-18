@@ -3622,3 +3622,19 @@ Registration sharing changed the FP32 probe by at most 0.002110
 and shared board processing by 0.001510. No live policy or training
 default changed. The same games and repeated passes provide no new
 strength evidence. See [the replay procedure](README.md#measuring-repeated-board-processing).
+
+### E125 · Depth at fixed width and token count
+
+Both [five-block variants](architecture.md#depth-at-fixed-width-and-token-count)
+have 3,500,035 parameters, up 34.1% from 2,610,307. On the 245,760-game
+Scratch parent, logits, value, belief predictions and recurrent state
+matched exactly on six synthetic CPU observations from the two seats.
+The three models then played the same four full v2 league games using
+`depth-check-126`, seed 109, a single Bun worker, four slots and the
+243,712-game past policy. The three rollout hashes agreed on all
+945 voluntary decisions. Each model trained on them for two epochs.
+The two-read child resumed for another four games with 583 voluntary
+decisions. All 132 AdamW slots were present in the expanded checkpoints.
+
+These checks establish the starting behavior on a small sample. Keep
+the three-block baseline pending the two paired development runs.
