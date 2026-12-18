@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { playbackBoard } from '../engine/playbackBoard.ts'
 import { playerName, type Snapshot, type WatchTarget } from '../protocol.ts'
 import type { View } from '../types.ts'
-import { matchBacks, matchViewing, publicFullViewing, seatView, type Head, type Match, type Seat } from './model.ts'
+import { matchCosmetics, matchViewing, publicFullViewing, seatView, type Head, type Match, type Seat } from './model.ts'
 import { spectatorChatEnabled } from './chat.ts'
 import { check, identifier, type Fields } from './validation.ts'
 
@@ -61,7 +61,7 @@ export function observerSnapshot(m: Match, head: Head, view: View): Snapshot {
   const name = (seat: Seat) => seat.owner === 'AI' ? seat.name : playerName(seat)
   return {
     spectator: { corp: name(m.seats.corp), runner: name(m.seats.runner) },
-    cardBacks: matchBacks(m),
+    ...matchCosmetics(m),
     step: head.rev,
     recordedAt: head.recordedAt,
     view: readOnly(view),

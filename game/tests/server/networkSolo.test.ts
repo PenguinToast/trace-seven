@@ -33,7 +33,8 @@ test(
     const { peer, restart, db } = await localServer(t)
     let a = await peer('a')
     const flags = { contact: 'beto', route: 'conduit', custody: 'decoy', body: 'clinic', tape: 'commission' }
-    const match = await a.send('solo', { side: 'corp', chapter: 10, runId: 'campaign', flags, level: 1, cardBack: 'Koi' })
+    const cardAnimations = { hedge_fund: 'Bull market' }
+    const match = await a.send('solo', { side: 'corp', chapter: 10, runId: 'campaign', flags, level: 1, cardBack: 'Koi', cardAnimations })
     await session(match).move(a, 'concede')
     await restart()
     a = await peer('a')
@@ -44,8 +45,13 @@ test(
     assert.equal(getChapter(archived.chapter!, archived.storyFlags).side, 'corp')
     const stats = await a.send('replay', { match, perspective: 'corp', formatVersion: playbackVersion, stats: true })
     assert.deepEqual(stats.opponentClicks, { basicDraw: 0, basicCredit: 0 })
+    assert.deepEqual(stats.cardAnimations, { corp: cardAnimations })
+    await assert.rejects(a.send('rematch', { match, cardAnimations: { hedge_fund: '/custom.webp' } }), /card animation/)
     const replay = await a.send('rematch', { match, cardBack: 'Orbit' })
-    const { brief: practice, cardBacks } = await session(replay).watch(a)
+    const { brief: practice, cardBacks, cardAnimations: inherited } = await session(replay).watch(a)
+    assert.deepEqual(inherited, { corp: cardAnimations })
+    const reset = await a.send('rematch', { match, cardAnimations: {} })
+    assert.equal((await session(reset).watch(a)).cardAnimations, undefined)
     assert.deepEqual(cardBacks, { corp: 'Orbit', runner: 'Classic' })
     assert.deepEqual(practice.storyFlags, flags)
     assert.equal(practice.campaign, campaignId)
@@ -55,6 +61,7 @@ test(
     const tape = await a.send('replay', { match, perspective: 'omni' })
     assert.equal(tape.views[0].mission.id, 'seal')
     assert.deepEqual(tape.cardBacks, { corp: 'Koi', runner: 'Classic' })
+    assert.deepEqual(tape.cardAnimations, { corp: cardAnimations })
     const early = await a.send('solo', { side: 'corp', chapter: 4, runId: 'practice', flags, level: 0 })
     assert.deepEqual((await session(early).watch(a)).brief.storyFlags, { contact: 'beto', route: 'conduit' })
 
@@ -63,10 +70,13 @@ test(
     delete stored.campaign
     delete stored.storyFlags
     delete stored.seats.corp.cardBack
+    delete stored.seats.corp.cardAnimations
     await db.query('UPDATE matches SET data=$2 WHERE id=$1', [match, JSON.stringify(stored)])
     const { brief: legacy, cardBacks: legacyBacks } = await session(match).watch(a)
     assert.deepEqual(legacyBacks, { corp: 'Classic', runner: 'Classic' })
-    assert.deepEqual((await a.send('replay', { match, perspective: 'corp' })).cardBacks, legacyBacks)
+    const oldTape = await a.send('replay', { match, perspective: 'corp' })
+    assert.deepEqual(oldTape.cardBacks, legacyBacks)
+    assert.equal(oldTape.cardAnimations, undefined)
     assert.ok(retiredChapter(legacy))
     assert.deepEqual(legacy.storyFlags, { address: 'seal', route: 'conduit', custody: 'decoy' })
   },

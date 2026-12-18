@@ -331,7 +331,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       const fromHand = pending && play?.side === v.side && play.uid === pending.uid && play.zone === 'hand'
       const busy = !!(publicEvents || awards.length || hits.length || dealing || trash.length || transfers.length || discards.length || shuffles.length || reveals.length)
       plays.update(p, v, individual, positions.current, busy, cardArt, fromHand ? pending.drop : undefined,
-        frame.matPool?.batches.length === 1 ? frame.matPool.batches[0] : undefined)
+        frame.matPool?.batches.length === 1 ? frame.matPool.batches[0] : undefined, snap.cardAnimations)
       if (play) flight.current = undefined
     }
     const arriving = new Map(installs.map(e => [e.uid, e]))

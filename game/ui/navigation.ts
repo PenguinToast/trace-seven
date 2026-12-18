@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PuzzleVisit } from './puzzleLibrary.ts'
 import type { Deck } from '../catalog.ts'
 import type { Side } from '../types.ts'
-import { matchErrors, type Brief, type CardBack, type MatchHistoryPage, type WatchTarget } from '../protocol.ts'
+import type { Appearance } from '../appearance.ts'
+import { matchErrors, type Brief, type MatchHistoryPage, type WatchTarget } from '../protocol.ts'
 import type { Flags } from '../story/index.ts'
 import type { Collection, Heist, heistEdition, Prep, Security } from '../heist/model.ts'
 import { pendingLesson, type Exercise } from '../story/course.ts'
@@ -58,7 +59,7 @@ function context(route: Route): ReturnContext {
   return { archive, puzzles, fromBriefing: route.fromBriefing, fromHistory: route.fromHistory, fromProfile: route.fromProfile }
 }
 
-export function useNavigation(conn: Connection, cardBack: CardBack) {
+export function useNavigation(conn: Connection, { cardBack, cardAnimations }: Pick<Appearance, 'cardBack' | 'cardAnimations'>) {
   const [route, setRoute] = useState(browserRoute)
   const current = useRef(route)
   const [privateMatch, signIn] = useState<string>()
@@ -220,13 +221,13 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
     }
   }
   function solo(setup: Solo, fromBriefing = false) {
-    return deal(() => rpc<string>('solo', { ...setup, cardBack }), fromBriefing)
+    return deal(() => rpc<string>('solo', { ...setup, cardBack, cardAnimations }), fromBriefing)
   }
   function playPuzzle(puzzle: string, visit?: PuzzleVisit, puzzleKey?: string) {
-    return deal(() => rpc<string>('solo', { puzzle, puzzleKey, cardBack }), false, visit)
+    return deal(() => rpc<string>('solo', { puzzle, puzzleKey, cardBack, cardAnimations }), false, visit)
   }
   function soloRematch(b: Brief) {
-    return deal(() => boardCommand<string>(b, 'rematch', { cardBack }))
+    return deal(() => boardCommand<string>(b, 'rematch', { cardBack, cardAnimations }))
   }
   function startLesson({ key, side }: Exercise) {
     const active = pendingLesson(games, key)

@@ -39,7 +39,7 @@ function App({ account }: { account: SessionControl }) {
   const conn = useConnection(account)
   const language = useLanguage()
   const profile = useProfile(account, conn, language)
-  const nav = useNavigation(conn, profile.cardBack)
+  const nav = useNavigation(conn, profile)
   useHostActivity(conn)
   const { cardStyles, heist } = profile
   const { animateArt } = useMotionPreferences()
@@ -148,7 +148,7 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
       {page === 'practice' && <Practice workshop={() => go('deck')} all={all} initial={deck} solo={solo} online={conn.online} />}
       {page === 'safehouse' && <HeistHome match={heist} frame={frame} />}
       {page === 'heist' && <HeistScreen key={heist?.id ?? profile.heist.attempts} match={heist} frame={frame} />}
-      {page === 'lobby' && <Lobby {...{ conn, all, nav, backs }} target={room} autoShareReplay={profile.autoShareReplay} />}
+      {page === 'lobby' && <Lobby {...{ conn, all, nav, backs, profile }} target={room} autoShareReplay={profile.autoShareReplay} />}
       {page === 'deck' && (
         <Editor
           room={room ? conn.lobby.rooms.find(r => r.id === room) : undefined}

@@ -1,6 +1,7 @@
 import { validCollection } from '../../heist/model.ts'
 import { cards, formats } from '../../catalog.ts'
 import { grantStyles, validCardStyles } from '../../cardStyles.ts'
+import { isCardAnimations } from '../../cardAnimations.ts'
 import { isCardBack } from '../../protocol.ts'
 import { isBanner, isPlaymat, isPortrait } from '../../appearance.ts'
 import { isGameTipId, seenTips } from '../../gameTips.ts'
@@ -87,11 +88,11 @@ export function claimProfileTip(id: unknown, saved: string) {
 // Serialize only client-owned fields safe to render on a second device.
 export function serializeProfile(data: unknown, previous?: string) {
   if (!isRecord(data)) throw new AccountError(400, 'Missing save data.')
-  // A tab opened before card backs synced can omit the selection when
-  // saving a deck. Switching back to Classic is always an explicit choice.
+  // Older tabs can omit cosmetics when saving a deck. Resetting a
+  // design is explicit (Classic for backs, an empty map for animations).
   const old = previous ? JSON.parse(previous) : {}
   const { custom, campaign, cardBack = old.cardBack, heist = old.heist, cardStyles = old.cardStyles } = data
-  const { portrait = old.portrait, banner = old.banner, playmat = old.playmat } = data
+  const { cardAnimations = old.cardAnimations, portrait = old.portrait, banner = old.banner, playmat = old.playmat } = data
   if ((portrait !== undefined && !isPortrait(portrait)) ||
       (banner !== undefined && !isBanner(banner)) ||
       (playmat !== undefined && !isPlaymat(playmat)))
@@ -100,6 +101,8 @@ export function serializeProfile(data: unknown, previous?: string) {
     throw new AccountError(400, 'Invalid heist progress.')
   if (cardBack !== undefined && !isCardBack(cardBack))
     throw new AccountError(400, 'Unknown card back.')
+  if (cardAnimations !== undefined && !isCardAnimations(cardAnimations))
+    throw new AccountError(400, 'Unknown card animation.')
   if (cardStyles !== undefined && !validCardStyles(cardStyles))
     throw new AccountError(400, 'Invalid card styles.')
   if (custom !== undefined) {
@@ -117,6 +120,6 @@ export function serializeProfile(data: unknown, previous?: string) {
   const owned = cardStyles && validCardStyles(old.cardStyles) ? grantStyles(cardStyles, old.cardStyles.unlocked) : cardStyles
   // Keep IDs saved by a newer server even if this release doesn't know them.
   const tips = [...new Set([...(old.seenTips ?? []), ...seenTips(data.seenTips)])].sort()
-  return encode({ custom, campaign, cardBack, portrait, banner, playmat, heist, cardStyles: owned,
+  return encode({ custom, campaign, cardBack, cardAnimations, portrait, banner, playmat, heist, cardStyles: owned,
     ...(tips.length && { seenTips: tips }) })
 }

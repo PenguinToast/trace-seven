@@ -18,7 +18,7 @@ import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
 import type { MatchStore, MatchOptions } from './matchStore.ts'
 import { id, matchChoices, priorChoices, skirmishBot, type Match, type PracticeMatch, type Seat } from './model.ts'
-import { check, cleanDeck, identifier, isRecord, selectCardBack, selectSide, type Fields } from './validation.ts'
+import { check, cleanDeck, identifier, isRecord, selectCardAnimations, selectCardBack, selectSide, type Fields } from './validation.ts'
 
 export { skirmishBot }
 
@@ -159,6 +159,7 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
 
 export async function startSolo(store: MatchStore, quota: Limits, player: Seat, p: Fields) {
   player.cardBack = selectCardBack(p.cardBack)
+  player.cardAnimations = selectCardAnimations(p.cardAnimations)
   if (p.heist !== undefined) return startHeist(store, quota, player, p.heist)
   if (p.puzzle !== undefined) return startPuzzle(store, quota, player, p.puzzle, p.puzzleKey)
 
@@ -218,14 +219,15 @@ export async function startSolo(store: MatchStore, quota: Limits, player: Seat, 
   return { match, value: match.id }
 }
 
-export async function soloRematch(store: MatchStore, quota: Limits, m: Match, side: Side, player: Seat, cardBack: unknown) {
+export async function soloRematch(store: MatchStore, quota: Limits, m: Match, side: Side, player: Seat, p: Fields) {
   check(!m.heist, 'Continue from the heist briefing.')
   // Replays keep the original lists. A retry of an old six-point chapter
   // needs the current lists to match its opening position and win condition.
   const seats = { ...m.seats }
   // A player may have registered since this game was dealt.
   seats[side] = { ...seats[side], account: player.account, name: player.account ? player.name : seats[side].name }
-  if (cardBack !== undefined) seats[side].cardBack = selectCardBack(cardBack)
+  if (p.cardBack !== undefined) seats[side].cardBack = selectCardBack(p.cardBack)
+  if (p.cardAnimations !== undefined) seats[side].cardAnimations = selectCardAnimations(p.cardAnimations)
   const storyFlags = matchChoices(m)
   const c = m.campaign === campaignId && m.chapter ? getChapter(m.chapter, storyFlags) : undefined
   if (c && seats.corp.deck?.format === 'starter') {

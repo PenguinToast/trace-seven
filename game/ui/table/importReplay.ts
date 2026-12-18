@@ -4,7 +4,7 @@ import { restoreDecisions, restoreView, stripViewMessages } from '../../engine/r
 import { english, recordedMessage } from '../../engine/messages.ts'
 import { legacyEnvelope, object, positionBudget, text, view } from '../../engine/replayBoard.ts'
 import {
-  compactReplayVersion, defaultCardBack, isCardBack, maxReplayBytes, playbackVersion, replayFormatVersion,
+  compactReplayVersion, defaultCardBack, isCardBack, maxReplayBytes, playbackVersion, replayFormatVersion, tableAnimations,
   type CompactTape, type PlaybackTape, type Tape,
 } from '../../protocol.ts'
 import { checkReplayVersion, expandReplay, type ReplayFile } from './replayFile.ts'
@@ -45,6 +45,9 @@ export function readLegacy(data: unknown): Tape {
   if (!compact && tape.decisionMessages) tape.decisionMessages = tape.decisionMessages.map(recordedMessage)
   promoteDecisions(tape, true)
   tape.formatVersion = replayFormatVersion
+  const cardAnimations = tableAnimations(tape.cardAnimations)
+  if (cardAnimations) tape.cardAnimations = cardAnimations
+  else delete tape.cardAnimations
   if (tape.cardBacks) {
     for (const side of ['corp', 'runner'] as const) {
       if (!isCardBack(tape.cardBacks[side])) tape.cardBacks[side] = defaultCardBack

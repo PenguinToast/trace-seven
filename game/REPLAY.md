@@ -62,7 +62,9 @@ The rewind picker can supply already verified positions to a recent log on the s
 | `decisions` | Turn, phase and AI memory references. A discarded step can keep its caption here after its frame is cleared. | History index, rewind and AI recovery |
 | Replay RPC and download | Plain or gzipped version 3 JSON with one authorized perspective, an opening board and a sequence of moves and board changes | Read-only playback without a rules engine or the original action menus |
 
-The optional `cardBacks` object contains the public design names for `corp` and `runner` from the match seats. Every perspective uses the same pair. The server stores no images or per-card cosmetic data. A missing or unknown design displays as Classic.
+The optional `cardBacks` object contains the public design names for `corp` and `runner` from the match seats. Every perspective uses the same pair. A missing or unknown back displays as Classic.
+
+The optional `cardAnimations` header maps each seat to public choices from the [design catalog](cardAnimations.ts). Ready and solo requests accept only valid card and design pairs. A seat publishes its selections independently of its deck or hand. Every perspective uses the playing side and card ID from the public play event. Imported files discard unknown choices. Older recordings and cards without a choice keep the standard reveal. Neither header contains images or card instance IDs.
 
 [The writer](server/matchStore.ts) inserts the [v3 payload](server/boardStorage.ts) once at each decision boundary. Automatic actions can resolve within a step. Accepting the next move leaves its parent untouched. A branch after rewind points at the restored revision even when there is a gap in the database sequence.
 
@@ -287,7 +289,7 @@ Choose **Export replay** beside a finished game in Match history, or **Moves →
 
 **Match history → Import replay** opens a file locally with the same board, sounds, controls and log. The recording stays in memory while open. It is never uploaded, added to account history or executed as engine inputs. Flip a Both recording to see the table from the opposite seat. A one-seat file cannot reveal the other seat’s private view. Files are editable and cannot prove a match result.
 
-The [v3 format](protocol.ts) pairs each play with its visible result. The header stores `formatVersion`, `version`, `perspective`, `branch` and optional `cardBacks` once. Each entry in `steps` contains `move`, `board` and an optional `recordedAt`. The optional `reportedMove` cursor locates a reported step in admin playback.
+The [v3 format](protocol.ts) pairs each play with its visible result. The header stores `formatVersion`, `version`, `perspective`, `branch` and optional `cardBacks` and `cardAnimations` once. Each entry in `steps` contains `move`, `board` and an optional `recordedAt`. The optional `reportedMove` cursor locates a reported step in admin playback.
 
 The server stores `recordedAt` in the checksummed position at append time, in Unix milliseconds rounded down to the second. It stays outside the engine and follows the original step through reconnects, rewinds, log pages and replay exports. The log shows the same time for captions produced by one move. Timing preferences and opponent decisions with no visible board change have no timestamp in playback. Missing times stay unknown, including in older files and matches started before recording began.
 

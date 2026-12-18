@@ -1,7 +1,8 @@
 import { cardName, english, joinMessages, msg, type Message } from '../engine/messages.ts'
 import { DatabaseError } from 'pg'
 import { cards, formats, deckIssues, type Deck } from '../catalog.ts'
-import { isCardBack } from '../protocol.ts'
+import { isCardAnimations } from '../cardAnimations.ts'
+import { isCardBack, seatAnimations } from '../protocol.ts'
 import { supported } from '../registry.ts'
 import type { Side } from '../types.ts'
 import { publicOrigin } from './network.ts'
@@ -45,6 +46,11 @@ export function selectSide(s: unknown): Side {
 export function selectCardBack(value: unknown) {
   check(value === undefined || isCardBack(value), 'Unknown card back')
   return value
+}
+
+export function selectCardAnimations(value: unknown) {
+  check(value === undefined || isCardAnimations(value), 'Unknown card animation.')
+  return seatAnimations(value)
 }
 
 // Values persisted in JSON must survive PostgreSQL field extraction. Public

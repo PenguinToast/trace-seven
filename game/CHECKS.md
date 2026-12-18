@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Choosing card animations · December 18, 2026
+
+- Opened guest Settings, all five Personalize sections and the waiting room on all [68 emulated layouts](#responsive-ui-checks). Tried all four designs and the standard reveal. Checked Preview, switching cards, reduced motion during playback, Reset, Save, Cancel, Escape, restored focus, rotation, keyboard and mixed input. Checked guest reload and blocked storage, account persistence, changing sides and the absence of the room editor for ready and unseated players.
+- Rechecked narrow screens after grouping Save and Cancel and tall phones after enlarging the preview. In landscape at 844×390 and 933×392, scrolling brought the room button above the bottom safe area. A desktop Chromium timeout passed on retry. Checked all 12 languages in all three editors at 320×568 and 568×320 and in guest Settings and Personalize at 390×844 in Chromium and WebKit.
+- In a live room at 1440×900, the Corp chose Vault lock and the Runner chose Bull market. Sent the Corp’s Hedge Fund play over the socket and matched the visible Vault lock paths in both seats and the public spectator view. Stepped through the Runner’s replay and checked the same paths. Used disposable accounts and headless Chromium. Physical devices and screen readers remain untested.
+
 ## Playing with custom reveals · December 18, 2026
 
 Compared the artwork, keyframes and width of each implemented design against its preview. All four matched. With each seat viewing the same public play, exercised 1,496 plays across the [68 responsive configurations](#responsive-ui-checks) in Chromium and WebKit. All 544 custom reveals showed the playing seat's choice even when the other seat preferred a different design. Missing, invalid and opponent-only choices and an unrelated card all kept the standard reveal.

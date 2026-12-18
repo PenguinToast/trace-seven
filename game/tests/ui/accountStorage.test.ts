@@ -81,7 +81,7 @@ test('passwordless signup claims guest saves without a recovery key, while an ex
   assert(!sameAccount(account, { ...account, accountId: 'another' }))
 })
 
-test('Guest styles transfer only after an account claims exactly the submitted selection', t => {
+test('Guest styles and animations transfer only after an account claims exactly the submitted selections', t => {
   Object.defineProperty(globalThis, 'window', { configurable: true, value: {
     localStorage: browserStorage(), sessionStorage: browserStorage(),
   } })
@@ -90,17 +90,24 @@ test('Guest styles transfer only after an account claims exactly the submitted s
   assert.equal(guestSignup().data.cardStyles, undefined)
   const cardStyles = { unlocked: ['overdrive_probe'], equipped: ['overdrive_probe'] }
   local.set('cardStyles', JSON.stringify(cardStyles))
+  const cardAnimations = { hedge_fund: 'Vault lock' } as const
+  local.set('cardAnimations', JSON.stringify({ ...cardAnimations, sure_gamble: 'Vault lock', deck: 'private' }))
   const submitted = guestSignup()
   assert.deepEqual(submitted.data.cardStyles, cardStyles)
-  const account = { user: 'Player', accountId: 'new', version: 1, data: { cardStyles } }
+  assert.deepEqual(submitted.data.cardAnimations, cardAnimations)
+  const account = { user: 'Player', accountId: 'new', version: 1, data: { cardStyles, cardAnimations } }
   assert.deepEqual(moveGuestSaves({ ...account, data: {} }, submitted), { retainedGuestData: true })
   assert.deepEqual(guestSignup().data.cardStyles, cardStyles)
+  assert.deepEqual(guestSignup().data.cardAnimations, cardAnimations)
   const edited = { ...cardStyles, equipped: [] }
   local.set('cardStyles', JSON.stringify(edited))
+  local.set('cardAnimations', '{}')
   moveGuestSaves(account, submitted)
   assert.deepEqual(guestSignup().data.cardStyles, edited)
-  moveGuestSaves({ ...account, data: { cardStyles: edited } }, guestSignup())
+  assert.deepEqual(guestSignup().data.cardAnimations, {})
+  moveGuestSaves({ ...account, data: { cardStyles: edited, cardAnimations: {} } }, guestSignup())
   assert.equal(local.get('cardStyles'), null)
+  assert.equal(local.get('cardAnimations'), null)
 })
 
 test('guest bootstrap serializes first visits across tabs before opening their connections', async t => {

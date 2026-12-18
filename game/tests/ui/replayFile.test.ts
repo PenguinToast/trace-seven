@@ -636,11 +636,12 @@ test('A replay preserves an identity return from Archives without linking the fa
   assert.deepEqual(result.views[1].corp.identityAbility, undefined)
 })
 
-test('JSON and gzip downloads preserve the recorded perspective, damage, and both card backs across rules changes', async () => {
+test('JSON and gzip downloads preserve the recorded perspective, damage and both seats’ card cosmetics across rules changes', async () => {
   assert.equal(replayOptions.formatVersion, playbackVersion)
   for (const p of ['corp', 'runner', 'omni'] as const) {
+    const cardAnimations = { corp: { hedge_fund: 'Vault lock' }, runner: { sure_gamble: 'Chip toss' } }
     const raw = JSON.stringify({
-      ...flatline(p), decisionMessages: [msg('Opening deal'), joinMessages([msg('corp'), msg('Fire subroutines')])],
+      ...flatline(p), cardAnimations, decisionMessages: [msg('Opening deal'), joinMessages([msg('corp'), msg('Fire subroutines')])],
     })
     const previous = await openReplay({ encoding: 'gzip', data: gzipSync(raw).toString('base64') })
     assert.equal(previous.gzip, undefined)
@@ -656,6 +657,7 @@ test('JSON and gzip downloads preserve the recorded perspective, damage, and bot
       const { tape: restored } = await importReplay(file)
       assert.deepEqual(restored, tape)
       assert.deepEqual(restored.cardBacks, previous.tape.cardBacks)
+      assert.deepEqual(restored.cardAnimations, cardAnimations)
       assert.equal(restored.perspective, p)
       assert.deepEqual(restored.views[1].flatline, previous.tape.views[1].flatline)
       assert.equal(restored.views[1].flatline?.kind, 'damage')
@@ -819,11 +821,14 @@ test('future replay metadata is ignored by both readers and absent from JSON and
   const message = msg('Play {0}', slot)
   tape.views[0].log = [english(message)]
   tape.views[0].logMessages = [{ kind: 'other', raw: english(message), message }]
+  tape.cardAnimations = { runner: { sure_gamble: 'High cards' } }
   const file = JSON.parse(await replayJSON(tape).text())
   const newer = structuredClone(file)
+  newer.cardAnimations.corp = { hedge_fund: 'High cards' }
+  newer.cardAnimations.runner.hedge_fund = 'https://example.org/unknown'
   const [opening, step] = newer.steps
   const saved = opening.board.logMessages[0]
-  for (const field of [newer, newer.cardBacks, opening, opening.board.corp.identity, step.move,
+  for (const field of [newer, newer.cardBacks, newer.cardAnimations, newer.cardAnimations.runner, opening, opening.board.corp.identity, step.move,
     ...step.move.targets, saved, saved.message, saved.message.args[0], saved.message.args[0].args])
     field.futureDetail = { secret: 'private' }
   const bytes = gzipSync(JSON.stringify(newer))
