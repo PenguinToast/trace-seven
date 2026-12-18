@@ -124,6 +124,10 @@ def harness_for(job):
             flag in args for flag in ('--catalogue', '--rate', '--uncertainty-gae', '--heads', '--link-order', '--bounded-order')):
         if not job['outputs'] or args[1] != job['outputs'][0]:
             raise ValueError('Expected the training directory first for native checkpoints')
+        if '--rate-halves' in args:
+            if '--rate' not in args or args[-1] != '--rate-halves':
+                raise ValueError('Midpoint scoring requires a rate comparison')
+            return 'queue_rate_halves.py'
         if '--bounded-order' in args:
             return 'queue_robust.py'
         if '--link-order' in args:
@@ -330,10 +334,14 @@ def plan_inputs(root):
     harnesses = {harness_for(job) for job in plan['jobs']}
     if any(harnesses):
         payload.append(here / 'queue_native.py')
+    if 'queue_rate_halves.py' in harnesses:
+        harnesses.add('queue_rate.py')
     if harnesses.intersection({'queue_catalogue.py', 'queue_rate.py', 'queue_uncertainty.py', 'queue_heads.py', 'queue_links.py', 'queue_robust.py'}):
         payload.append(here / 'queue_catalogue.py')
     if 'queue_rate.py' in harnesses:
         payload.append(here / 'queue_rate.py')
+    if 'queue_rate_halves.py' in harnesses:
+        payload.append(here / 'queue_rate_halves.py')
     if 'queue_uncertainty.py' in harnesses:
         payload.append(here / 'queue_uncertainty.py')
     if 'queue_robust.py' in harnesses:

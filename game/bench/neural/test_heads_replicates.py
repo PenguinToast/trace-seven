@@ -64,6 +64,19 @@ class EvidenceTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'output'):
             heads.read_archive(path, job, write_tar(path, contents))
 
+    def test_only_the_extended_workload_can_use_the_larger_member_limit(self):
+        path = self.attempt / 'rate-d.tar.gz'
+        job = dict(name='rate-d', outputs=['.neural/rate-d', '.neural/rate-d-controls'])
+        large = b'x' * ((8 << 20) + 1)
+        files = {'reports/rate-d.log': b'done', '.neural/rate-d/workload.json': large}
+        sha = write_tar(path, files)
+        with self.assertRaisesRegex(ValueError, 'Oversized metrics'):
+            heads.read_archive(path, job, sha)
+        self.assertEqual(heads.read_archive(path, job, sha, extended=True)[0]['workload.json'], large)
+        files['.neural/rate-d/extra.json'] = large
+        with self.assertRaisesRegex(ValueError, 'Oversized metrics'):
+            heads.read_archive(path, job, write_tar(path, files), extended=True)
+
     def test_frozen_plan_rejects_changes_to_seed_or_job_inputs(self):
         jobs = dict(jobs=[dict(name='heads-b', args=['--seed', '71'])], inputs=heads.digest(b'inputs'))
         data = [jobs, [['heads-b']], {'path': 'pinned'}]
@@ -111,6 +124,22 @@ class ComparisonTest(unittest.TestCase):
         for overrides in [dict(full=True), dict(reference=heads.HEADS.reference)]:
             with self.assertRaisesRegex(ValueError, 'development protocol'):
                 self.panel('b', study=heads.RATE, name='direct', **overrides)
+
+    def test_long_rate_uses_the_halfway_policy_and_excludes_past_from_the_primary_measure(self):
+        old, new = self.panel('a'), self.panel('b', improved=True)
+        new[1][0].winners['past', 'net'] = old[1][0].winners['past', 'net']
+        panels = {'full': new, 'control-mid': old, 'higher-mid': old, 'control': old, 'higher': new}
+        rows = {(pair['before'], pair['after'], row['opponent']): row
+                for pair in heads.rate_curve(panels) for row in pair['rows'] if row['seat'] == 'runner'}
+        field = rows['higher-mid', 'higher', 'medium+guarded']
+        self.assertEqual((field['games'], field['after'] - field['before']), (24, 2))
+        self.assertAlmostEqual(field['delta'], 1/12)
+        self.assertAlmostEqual(rows['control', 'higher', 'transfer']['delta'], 2/36)
+        self.assertEqual(rows['full', 'higher', 'medium+guarded']['delta'], 0)
+        self.assertEqual(rows['control-mid', 'higher-mid', 'medium+guarded']['delta'], 0)
+        panels['higher-mid'] = (dict(old[0], deals='unmatched'), old[1])
+        with self.assertRaisesRegex(ValueError, 'Changed controls'):
+            heads.rate_curve(panels)
 
     def test_transfer_collapses_three_correlated_wins_to_one_deal(self):
         old, new = self.panel('a'), self.panel('b', improved=True)

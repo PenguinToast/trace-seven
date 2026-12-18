@@ -62,7 +62,15 @@ RATE = Study(
     '13d254477a75899dffea522d99faa7c707afe70c667491288c13ec6db3b9235d',
     '857395124926b7c76d2f0638149562fc14249b60471be36aa2f438d8e22fc5a2',
     'd342a7b0cce4ae616d62062117a40f4e652e84e9d9ef39bafe51124c6a18d0a5')
-STUDIES = {s.root: s for s in (HEADS, RATE)}
+RATE_LONG = Study(
+    'cloud-rate-e236', 'rate', {'rate-d': 337, 'rate-e': 347}, 32, RATE.exe, RATE.arms,
+    '624f3fbc254bdec802a0d931d344d80a1f19be2f0615aaf27888ca25777feb9f',
+    '28229acc02de428ede467fbbb78dbbae4b8a98d70924a79f5054f7ea2f70e172', RATE.reference)
+LONG_WORKLOADS = {
+    'rate-d': 'd2d290a57c574c00ab876837146fbdb654494d16c4f853ec14f16ade93f2d072',
+    'rate-e': '3389fcdeef5617b1fb571689709b9c1aa14bd301311ed282eab0e42d18c5ceee',
+}
+STUDIES = {s.root: s for s in (HEADS, RATE, RATE_LONG)}
 PROFILE = 'manual-compact-6-pass'
 GAMES = 144
 
@@ -110,12 +118,13 @@ def receipts(controller, attempt, *, study=None):
     return result
 
 
-def read_archive(path, job, expected, *, cache_hashes=None):
+def read_archive(path, job, expected, *, cache_hashes=None, extended=False):
     """Bounded regular GNU/PAX members. Retain only small local evidence."""
     prefix = job['outputs'][0] + '/'
     hashes, files, seen = {}, {}, set()
-    # Rate has 32 optimizer checkpoints plus the anchor and all transcripts.
-    remaining = 128 << 20
+    # The longer Rate pair has 64 optimizer checkpoints and a 13 MB schedule.
+    archive_limit = (2560 if extended else 1280) << 20
+    remaining = (256 if extended else 128) << 20
     source = {}
     with archive._input(path, source=source) as stream:
         require(source['source_sha256'] == expected, 'Wrong terminal archive digest')
@@ -129,7 +138,7 @@ def read_archive(path, job, expected, *, cache_hashes=None):
             entry, _ = archive._header(stream, block)
             path = entry.name
             require(path not in seen and len(seen) < 2048 and entry.size <= 64 << 20
-                    and stream.tell() + entry.size <= 1280 << 20 and (
+                    and stream.tell() + entry.size <= archive_limit and (
                         path == f"reports/{job['name']}.log" or (
                             path.startswith((prefix, job['outputs'][1] + '/'))
                             and re.fullmatch(r'\.neural/(?:[\w-][.\w-]*/)*[\w-][.\w-]*\.(pt|jsonl?|log)', path))),
@@ -138,7 +147,8 @@ def read_archive(path, job, expected, *, cache_hashes=None):
             key = path.removeprefix(prefix)
             if path.startswith(prefix) and not key.endswith('.pt'):
                 remaining -= entry.size
-                require(entry.size <= 8 << 20 and remaining >= 0, 'Oversized metrics')
+                limit = 16 if extended and key == 'workload.json' else 8
+                require(entry.size <= limit << 20 and remaining >= 0, 'Oversized metrics')
                 files[key] = archive._read(stream, entry.size)
                 hashes[key] = digest(files[key])
             else:
@@ -305,7 +315,7 @@ def panel(files, name, checkpoint, past, deals, study=HEADS, *, profile=PROFILE,
     return {k: v for k, v in settings.items() if k not in ('profiles', 'checkpoint')}, games
 
 
-def compare(before, after):
+def compare(before, after, *, field=False):
     require(before[0] == after[0], 'Changed controls or settings')
     old, new = before[1], after[1]
     for a, b in zip(old, new, strict=True):
@@ -313,8 +323,11 @@ def compare(before, after):
                 and all(a.winners[k] == b.winners[k] for k in a.winners if 'net' not in k),
                 'Unmatched deal or baseline')
     for seat in SIDES:
-        for group in (*TRANSFER, 'transfer', 'hard'):
-            rivals = TRANSFER if group == 'transfer' else (group,)
+        groups = {k: (k,) for k in TRANSFER}
+        groups.update(transfer=TRANSFER, hard=('hard',))
+        if field:
+            groups['medium+guarded'] = ('medium', 'guarded')
+        for group, rivals in groups.items():
             x, y = (paired(games, seat, rivals) for games in (old, new))
             yield dict(seat=seat, opponent=group, games=x['games'], before=x['wins'], after=y['wins'],
                        **difference(new, old, seat, rivals))
@@ -342,18 +355,32 @@ def efficiency(panels, training, seat, group, study=HEADS):
     return dict(hard_control=before['hard_wins'], since_direct=rates, families=sensitivity)
 
 
+def rate_curve(panels):
+    """Keep endpoint, parent and within-arm gains paired on each opening."""
+    pairs = [('control-mid', 'higher-mid'), ('control', 'higher')]
+    for arm in ('control', 'higher'):
+        pairs.extend([('full', arm + '-mid'), ('full', arm), (arm + '-mid', arm)])
+    return [dict(before=a, after=b, rows=list(compare(panels[a], panels[b], field=True)))
+            for a, b in pairs]
+
+
 def trial(attempt, job, pins, sha):
     name, args = job['name'], job['args']
     protocol = STUDIES[attempt.parent.name]
     seed = protocol.seeds[name]
     arms, n, treatment = protocol.arms, protocol.rounds, protocol.treatment
-    files, hashes = read_archive(attempt / (name + '.tar.gz'), job, sha)
+    longer = protocol == RATE_LONG
+    cache = {} if longer else None
+    files, hashes = read_archive(attempt / (name + '.tar.gz'), job, sha, cache_hashes=cache, extended=longer)
     queue, exp, study = (json.loads(files[k + '.json']) for k in ('queue', 'experiment', 'study'))
     initial, schedule = hashes['scratch.pt'], hashes['workload.json']
     frozen = {k: pins[args[args.index('--' + k) + 1]] for k in ('scratch', 'past', 'exe')}
     checkpoints = dict(full=frozen['scratch'], direct=initial,
                        **{arm: hashes[f'{arm}/{n-1:04d}.pt'] for arm in arms})
     arguments = exp['arguments']
+    if longer:
+        require(args[-1] == '--rate-halves' and schedule == LONG_WORKLOADS[name], 'Changed long Rate workload')
+        args = args[:-1]  # The queue wrapper alone consumes the midpoint flag.
     if protocol.key == 'rate':
         expected = dict(directory=args[1], exe=protocol.exe, runtime='bun', iterations=n, slots=384,
                         games=GAMES, parallel=144, workers=12, device='cuda', control_cache=job['outputs'][1],
@@ -380,8 +407,8 @@ def trial(attempt, job, pins, sha):
     runs = {arm: training(files, hashes, queue, arm, study['performance'][arm], rounds, seed, protocol)
             for arm in arms}
     require(runs['control'][1:] == runs[treatment][1:], name + ' unmatched opening rollout or settings')
-    panels = {k: panel(files, k if k not in arms else k + '-after', h, queue['past'], name + '-dev', protocol)
-              for k, h in checkpoints.items()}
+    panels = {k: panel(files, k if k not in arms else k + '-after', h, queue['past'], name + '-dev',
+                       protocol, cache_hashes=cache) for k, h in checkpoints.items()}
     changes = [dict(before=a, treatment=b, rows=list(compare(panels[a], panels[b])))
                for i, b in enumerate(panels) for a in list(panels)[:i]]
     require(study['comparisons'] == changes, name + ' contrasts differ from raw paired outcomes')
@@ -390,6 +417,16 @@ def trial(attempt, job, pins, sha):
                  pp=100*r['delta'], paired95_pp=[100*x for x in r['paired95']] if r['paired95'] else None)
             for initial, r in zip(changes[0]['rows'], changes[-1]['rows'], strict=True)]
     trained = {k: v[0] for k, v in runs.items()}
+    extra = {}
+    if longer:
+        for arm in arms:
+            label = arm + '-mid'
+            sha_mid = hashes[f'{arm}/0015.pt']
+            require(sha_mid not in (*checkpoints.values(), queue['past']), 'Repeated midpoint')
+            checkpoints[label] = sha_mid
+            panels[label] = panel(files, label, sha_mid, queue['past'], name + '-dev',
+                                  protocol, cache_hashes=cache)
+        extra['curve'] = rate_curve(panels)
     games = {k: v[1] for k, v in panels.items()}
     for row in rows:
         row.update(efficiency(games, trained, row['seat'], row['opponent'], protocol))
@@ -401,7 +438,7 @@ def trial(attempt, job, pins, sha):
                 workload=schedule, opening=runs['control'][2]['rollout'], checkpoints=checkpoints,
                 past=queue['past'], training=trained,
                 capped_nonwins={k: sum(len(d.capped) for d in games) for k, (_, games) in panels.items()},
-                rows=rows)
+                rows=rows, **extra)
 
 
 def report(attempt, controller):
@@ -437,6 +474,14 @@ def display(result):
             print(f"  {r['seat']:7} {r['opponent']:9} {r['games']:6} {r['full']:5} {r['direct']:6}"
                   f" {r['control']:7} {r[treatment]:9}"
                   f" {r['hard_control']:5}   {r['pp']:+.2f} {interval}")
+        for change in run.get('curve', []):
+            print('  Medium + Guarded', change['before'], 'to', change['after'])
+            for r in change['rows']:
+                if r['opponent'] == 'medium+guarded':
+                    ci = r['paired95']
+                    bounds = f'[{100*ci[0]:+.2f}, {100*ci[1]:+.2f}]' if ci else 'inconclusive'
+                    print(f"  {r['seat']:7} {r['before']} to {r['after']} of {r['games']} "
+                          f"{100*r['delta']:+.2f} pp {bounds}")
         print('  Learning since direct transfer in pp per 1,000 games and per training GPU-hour')
         for r in run['rows']:
             if r['opponent'] in ('transfer', 'hard'):

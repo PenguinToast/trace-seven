@@ -8463,3 +8463,54 @@ five minutes. A 32-round recovery point and the terminal archive had
 nearly identical sizes in each job. Further transfer work should
 explore reusing verified ranges while retaining the last recovery
 point throughout evaluation.
+
+### E236 · Can Scratch learn beyond the initial compact transfer?
+
+Register Rate D and E before training. In E230 the higher rate
+gained 15 and 14 Runner wins over control across Medium and Guarded
+(148 vs 133 and 144 vs 130 out of 288). Adding Past, the same policies
+were only seven wins above and one win below the original full parent
+out of 432. The gap between two training rates can reflect how quickly
+each recovers from the initial conversion.
+
+Reuse the E173c package byte for byte. Start each arm with the same
+teacher-free 245,760-game Scratch policy converted to compact 6.
+Compare 3e−6 with 1e−5 over **32 updates of 432 games per arm**.
+Keep both PPO passes and the independent TS checks before learning.
+D uses training seed 337 and E uses 347. The two schedules passed
+the frozen trainer's CPU validation. All 32 rotations match across
+seeds, cover 613 prints per round and have distinct chance names.
+The first 16 rotations match Rate B. No new Imitation training.
+The frozen Imitation rival participates only in evaluation.
+
+Score both arms after 6,912 and 13,824 games on the same fresh
+144-opening grid within each seed. Use different grids across seeds.
+Run the extra halfway panels from committed weights after both endpoints
+to keep training order and timing intact. The four opponent groups share
+isolated control references within each grid. Read back the cached
+controls, match the initial training trajectories and check every ready
+record before interpreting any learning curves.
+
+Primary measures are Runner wins over Medium and Guarded together
+at the endpoint versus control and versus the original full parent,
+separately for each seed. Also report each opponent, all three transfer
+rivals, Hard separately, both seats, change from halfway, family
+sensitivity and gain per training hour. Look for improvement against
+both references across both seeds without a consistent cost to Corp.
+Use paired intervals by opening. Keep confirmation sealed.
+
+From `game/` with the archived B/C inputs available locally, create
+the new plan once. Omit `--prepare` to verify it without writing.
+Neither command contacts Vast.
+
+```sh
+python -B bench/neural/rate_extension.py --prepare
+python -B bench/neural/rate_extension.py
+python -B bench/neural/heads_replicates.py ATTEMPT --controller ATTEMPT/campaign.log --json
+```
+
+The longer reader admits the 13,279,065-byte workload only under the
+extended limits, binds both workload hashes and retains the older
+bounds for historical trials. Rechecked both E230 archives against
+their original verified digests, including all four cached controls
+per seed. The earlier and pending experiment signatures are unchanged.
