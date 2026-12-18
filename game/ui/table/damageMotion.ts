@@ -3,7 +3,7 @@ import { motionCard, motionText } from './motionText.ts'
 import { cards } from '../../catalog.ts'
 import type { DamageHit, Face, View } from '../../types.ts'
 import type { Artwork } from '../cards/artwork.ts'
-import type { CardLoss } from './cardLoss.ts'
+import { damageCut, sharedDamageCut, type CardLoss } from './cardLoss.ts'
 import { duration } from '../animationSpeed.ts'
 import { kineticTiming, orbitalHit } from './kineticStrike.ts'
 import { receiptPrint, spotlight } from './receiptAccent.ts'
@@ -151,17 +151,21 @@ export function animateDamage(hits: DamageHit[], previous: View, view: View, pos
         visibleBox(table.querySelector('.pilot.runner [data-pile=hand]')) ?? runnerBox(table)
       if (grip) {
         const origin = center(grip)
-        // Pull the departing backs below the damage receipt together.
-        const y = Math.min(mat.bottom - 45, mat.top + header + 45)
-        const raised = hidden && fan && origin.y < y ? { x: origin.x, y } : undefined
+        // A Grip counter can sit against the screen edge, outside the
+        // mat. Bring the shared cut inside and clear of the damage label.
+        const room = Math.min(160, mat.width * .55)
+        const margin = room * .8
+        const x = Math.max(mat.left + margin, Math.min(mat.right - margin, origin.x))
+        const y = Math.min(mat.bottom - 45, Math.max(mat.top + header + 45, origin.y))
+        const raised = hidden && (x !== origin.x || y !== origin.y) ? { x, y } : undefined
         if (faces?.length === 1 && count === 1 && area.height >= 92) {
           strike(last, origin, 0)
-          arrival = revealLoss(flight, scene, origin, faces[0], 150)
+          arrival = revealLoss(flight, scene, origin, faces[0], 150, sharedDamageCut(hits))
           revealed = true
         } else {
           strike(last, raised ?? origin, 0)
-          if (hidden) arrival = shred(flight, origin, heap, hidden, Math.min(160, mat.width * .55),
-            raised ? 52 : 128, 0, 'runner', raised, sleeves)
+          if (hidden) arrival = shred(flight, origin, heap, hidden, room,
+            raised ? 52 : 128, 0, 'runner', raised, sleeves, sharedDamageCut(hits))
         }
       }
     }
@@ -171,7 +175,7 @@ export function animateDamage(hits: DamageHit[], previous: View, view: View, pos
       strike(hit, { x, y: top + width * .3 }, delay)
       const raised = new DOMRect(x - width / 2, top, width, width * 1.4)
       const landing = sever(flight, raised, heap, departingArt(slot), 'runner',
-        delay + 118, count > 1, { slot, ms: 145 })
+        delay + 118, count > 1, { slot, ms: 145 }, damageCut(hit))
       arrival = Math.max(arrival, landing)
       const glow = part('damageLoss', { x, y }, hit)
       glow.style.width = width + 'px'

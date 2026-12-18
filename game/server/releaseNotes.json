@@ -1300,5 +1300,12 @@
     "changes": [
       "In My profile → Achievements, preview new animations for Deep Dive and Orbital Superiority. Earn them with a winning double steal or a last-minute flatline."
     ]
+  },
+  {
+    "id": "damage-and-sabotage-cuts",
+    "title": "Damage and sabotage",
+    "changes": [
+      "At the table, cards now split differently when trashed by net damage, meat damage or sabotage. One cut crosses a fan of face-down cards."
+    ]
   }
 ]

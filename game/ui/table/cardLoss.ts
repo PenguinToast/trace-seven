@@ -30,3 +30,15 @@ export function rdLosses(event: SabotageEvent | TrashEvent, side: Side): CardLos
 export function gripLosses(hits: readonly DamageHit[]): CardLoss[] {
   return hits.flatMap(hit => hit.lost.map(({ id }) => ({ id, facedown: false })))
 }
+
+export function damageCut({ type }: DamageHit) {
+  return type === 'net' || type === 'meat' ? type : undefined
+}
+
+// An anonymous fan has one blade. Use only the current loss receipts,
+// without assigning public titles to specific sleeves or earlier hits.
+export function sharedDamageCut(hits: readonly DamageHit[]) {
+  const first = hits.find(hit => hit.lost.length)
+  if (first && hits.every(hit => !hit.lost.length || hit.type === first.type))
+    return damageCut(first)
+}

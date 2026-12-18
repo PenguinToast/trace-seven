@@ -11,7 +11,7 @@ import { midX, midY, previousFace } from './motionElements.ts'
 import { trackReceipt, type FlightMat } from './motionLifecycle.ts'
 import { motionCard, motionText } from './motionText.ts'
 import { pilePath, receiptArea } from './pileAnchor.ts'
-import { sever } from './trashCut.ts'
+import { sever, type CutCause } from './trashCut.ts'
 import './lossMotion.css'
 
 type Spot = { x: number; y: number }
@@ -51,7 +51,7 @@ function fade({ fx }: CardFlight, el: Element, start: number, span: number) {
 }
 
 export function revealLoss(
-  batch: CardFlight, { side, mat, end, art }: Scene, source: Spot, loss: CardLoss, start: number,
+  batch: CardFlight, { side, mat, end, art }: Scene, source: Spot, loss: CardLoss, start: number, cause?: CutCause,
 ) {
   const { layer, fx } = batch
   // Damage reserves a strip above the card for the amount and source.
@@ -103,7 +103,7 @@ export function revealLoss(
   const cut = part(layer, 'lossCut', 0, 0)
   fx(cut, [{ opacity: 0 }, { opacity: 1 }], read, start, 'steps(1, end)')
   const image = (loss.facedown ? back : face).cloneNode(true) as HTMLElement
-  return sever({ ...batch, layer: cut }, box, end, image, side, start + read, false)
+  return sever({ ...batch, layer: cut }, box, end, image, side, start + read, false, undefined, cause)
 }
 
 // When there's empty space between the task and tools on a short landscape
