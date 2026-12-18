@@ -165,6 +165,28 @@ class WidthMeasureTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'opening outcomes'):
             w.compare(a, different)
 
+    def test_efficiency_tracks_shared_start_opening_clusters_and_family_dependence(self):
+        _, a = self.trial(self.base)
+        _, b = self.trial(self.wide)
+        # All three rivals flip on the same 12 openings and one Corp
+        # family accounts for the full difference at equal games.
+        rivals = w.GROUPS['transfer']
+        result = w.efficiency(a, b, 'corp', rivals, 3600, 3600)
+        self.assertAlmostEqual(result['difference_pp_per_training_hour'], 100/12)
+        self.assertAlmostEqual(result['paired95_pp_per_training_hour'][1],
+                               100/12 + 100 * 1.95996398454 * (11/(144*143))**.5)
+        self.assertEqual(result['omit_family_pp']['corp']['dev-corp-5'], 0)
+        self.assertAlmostEqual(result['omit_family_pp']['runner']['dev-runner-4'], 100/12)
+        # 36 added wins per rival over two hours vs 24 over one.
+        slower = w.efficiency(a, b, 'corp', rivals, 3600, 7200)
+        self.assertAlmostEqual(slower['difference_pp_per_training_hour'], -100/24)
+        self.assertEqual(slower['omit_family_pp'], result['omit_family_pp'])
+        with self.assertRaisesRegex(ValueError, 'clocks'):
+            w.efficiency(a, b, 'corp', rivals, 0, 3600)
+        b['final'].reverse()
+        with self.assertRaisesRegex(ValueError, 'Unmatched openings'):
+            w.efficiency(a, b, 'corp', rivals, 3600, 3600)
+
     def test_checkpoint_chain_and_restart_rejections(self):
         name, recipe, files = deepcopy(self.base)
         root, log = '.neural/' + name, 'reports/' + name + '.log'

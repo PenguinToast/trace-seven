@@ -198,6 +198,48 @@ def trial(attempt: Path, name: str, sha: str, recipe: dict, reference: str, *, p
     return report, dict(common=common, field=field, opening=opening, initial=initial, final=final)
 
 
+def efficiency(a, b, seat, rivals, baseline_s, fork_s):
+    """Average gain per training hour from a matched start on one complete dev grid.
+
+    Use one contrast per opening, keeping all rivals together. Condition on
+    the observed clocks and training seeds. Dropping a whole row or column
+    tests sensitivity to a single family, without assigning it a p-value.
+    """
+    from scorecard import Z
+
+    require(all(math.isfinite(v) and v > 0 for v in (baseline_s, fork_s)), 'Invalid training clocks')
+    keys = [(('net', r) if seat == 'corp' else (r, 'net')) for r in rivals]
+    controls = [(('hard', r) if seat == 'corp' else (r, 'hard')) for r in rivals]
+    rates, gains, grid = [], [], []
+    panels = (a['initial'], b['initial'], a['final'], b['final'])
+    for deals in zip(*panels, strict=True):
+        original = deals[0]
+        require(all((d.labels, d.identities, d.lists) == (original.labels, original.identities, original.lists)
+                    and all(d.winners[k] == original.winners[k] for k in controls) for d in deals[1:])
+                and all(original.winners[k] == deals[1].winners[k] for k in keys), 'Unmatched openings')
+        start, _, left, right = (sum(d.winners[k] == seat for k in keys) for d in deals)
+        rates.append((right - start) * (3600 / fork_s) - (left - start) * (3600 / baseline_s))
+        gains.append(right - left)
+        grid.append(original.families)
+
+    n = len(grid)
+    families = [sorted({pair[i] for pair in grid}) for i in range(2)]
+    require(n == len(set(grid)) == 144 and all(len(group) == 12 for group in families),
+            'Expected the entire 12 by 12 development grid')
+    scale = 100 / len(keys)
+    mean = math.fsum(rates) / n
+    half = Z * math.sqrt(math.fsum((v - mean)**2 for v in rates) / (n * (n - 1)))
+    deleted = {}
+    for i, group in enumerate(families):
+        deleted[SIDES[i]] = {
+            family: scale * sum(v for pair, v in zip(grid, gains) if pair[i] != family) / (n - 12)
+            for family in group
+        }
+    return dict(difference_pp_per_training_hour=mean * scale,
+                paired95_pp_per_training_hour=[(mean-half) * scale, (mean+half) * scale],
+                omit_family_pp=deleted)
+
+
 def compare(before_tuple, after_tuple):
     before, a = before_tuple
     after, b = after_tuple
@@ -216,6 +258,8 @@ def compare(before_tuple, after_tuple):
             start, left, right = [paired(pop, seat, rivals) for pop in (a['initial'], a['final'], b['final'])]
             rows.append(dict(seat=seat, group=group, games=left['games'], initial=start['wins'],
                              baseline=left['wins'], fork=right['wins'], hard_control=left['hard_wins'],
-                             **change(b['final'], a['final'], seat, rivals)))
+                             **change(b['final'], a['final'], seat, rivals),
+                             **efficiency(a, b, seat, rivals, before['training']['wall_s'],
+                                          after['training']['wall_s'])))
     return dict(seed=before['seed'], training_seed=before['training_seed'], baseline=192, fork=256,
                 same_initial_rollout=True, same_initial_outcomes=True, rows=rows)

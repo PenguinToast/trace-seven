@@ -331,6 +331,21 @@ games and also measure the cost of each gain in GPU time. This
 comparison includes the change in recurrent capacity that comes with
 width. Four short training curves cannot establish the final ceiling.
 
+The [two completed pairs](study.md#e203--compare-width-from-a-common-initial-policy)
+favor keeping width 192 for routine work. At 32,768 games, width 256
+helped Runner results against Hard on both seeds. It cost more time
+and Runner results against the wider field fell in both pairs. Treat
+the Hard result as a reason to check transfer at later checkpoints.
+Avoid combining width with another change until the extra capacity
+demonstrates a broader benefit.
+
+For each complete pair, `width_replicates.py` reports the difference
+in gains per training hour with a paired interval conditional on
+the observed clocks. The separate `omit_family_pp` values recompute
+the equal-game win difference after removing each family in turn.
+They describe sensitivity across the development grid. Each seed
+still counts as one training replicate.
+
 ## How far can a later loss train earlier memory?
 
 The policy already carries a private GRU state through a whole game

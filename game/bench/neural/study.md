@@ -7091,3 +7091,174 @@ warm time in seconds including preparation.
 Neither variant saved time against padding on these two small CPU
 captures. Keep the existing trainer unchanged. A GPU win would
 still need a complete audited run to establish games per hour.
+
+### E201 · Measure compact 9 projections in Rust and the referee
+
+Use E195's accepted choices from rotations 9 and 10. Both rules
+engines must match all 864 deals, 657,793 steps and 338,638 policy
+rows. In Rust, index immutable subroutine effects and reuse the
+visible-row buffer. Recompute live effects and seat-dependent
+positions. Skip extra menu copies only when the acting view has
+no prompt or synthetic access. Keep the compact 8 memory record.
+In Bun, reuse the projected view only if there is no prompt focus.
+Check the links against the original rows before reduction.
+
+The timing builds were `profile-e195c` and
+`ef74481b3501ca9665f2a86a4c2605a701404361f0bc39ef013b36b2a26b80f8`.
+With `TRACE7_POLICY_THREADS=1`, reverse the four-run order between
+rotations. Python driving and checking the Rust wire averaged
+2.916 → 2.697 s per tape (−7.5%, with individual reductions of
+0.7% and 13%). Feeding the same recorded answer streams to
+`shadow-policy` with the output discarded averaged 1.201 → 1.079 s
+(−10.2%, eight replays per build including both orders on both tapes).
+The untimed verification compared the actual returned data.
+
+Use [the independent audit crossover](../rust/README.md#measure-the-independent-typescript-audit).
+Warm each of four Bun workers on six games, alternate order within
+each tape and reverse it on the next pass. Both passes matched all
+digests, outcomes, steps and passes. Summed replay worker time fell
+from 354.848 to 329.730 s (−7.08%). These clocks overlap during
+training. Do not add the reductions or apply them to games per hour.
+
+### E202 · Locate a set-aside access without changing seat history
+
+A random varied game stopped at deal 78, step 309. Both E201 timing
+builds rejected the same unsupported prompt. Khusyuk had set aside
+an Urtica Cipher. Compact 9 needed the marked public card in Corp's
+other area, while compact 8 retained its synthetic access face.
+Locate the chosen physical slot within the visible set-aside group
+after earlier public cards. Never guess from the print. Preserve
+explicit tools and the older action history. Reject stale addresses.
+
+Independently, the E201 binary required one recovery in a fresh
+432-game v9-pass Scratch rotation. Deal 241 stopped at step 200 with
+Shipment from Vladisibirsk in the third public slot. The corrected
+binary replayed all 1,296 archived games across the three rotations
+without a stop or mismatch, including that recovery (988,864 steps,
+506,153 policy rows). The binary SHA-256 was
+`36494fa4d1152beadfbb13a3a0a616339650cc0391b6771aa9605b7a69abf95d`.
+
+```sh
+bun bench/rust/oracle.ts --mode random --pool varied --seed current-index-a-varied --limit 6000 --games 128 --tensors --current-links | EXE verify -
+bun bench/rust/oracle.ts --mode random --pool standard --seed current-index-a-standard --limit 6000 --games 128 --tensors --current-links | EXE verify -
+```
+
+Both random suites completed on the corrected build. The varied
+suite matched 78,609 tensors and menus and Standard matched 82,623.
+The original witness matched all 690 steps under both compact 8
+and compact 9. These tests sample card interactions and leave the
+locked training runs unchanged.
+
+Run the E195 v9-pass Scratch transfer with `native_coverage.py`,
+`--scratch-only --deals current-201-fresh --rotations 11 12 --seed 263`.
+All 613 prints appeared in registered lists in each rotation.
+Rotation 11 now completed all 432 games directly. It reproduced
+the E201 schedule, moves, accepted referee evidence and rollout
+hash. The behavior hash differed after removing recovery and its
+single-game inference batches. A second direct run of rotation 11
+matched both hashes exactly, including the float32 behavior data.
+Treat the two versions as different training conditions. On rotation
+12 the verifier disputed one observation (E204). Overall 863/864
+games completed directly. The independent replay supplied the
+remaining accepted game. No optimizer steps were taken.
+
+### E203 · Compare width from a common initial policy
+
+Read all four E157 terminal archives using the E197 command without
+`--partial`. Both orders completed. Check each arm's original rollout,
+neutral evaluation outcomes, training assignments, controls, weights
+and timings before comparing widths. Both independent seeds had
+matched starts and distinct initialized weights. There were no
+incomplete games or capped panel results. The 32,768 training games
+per arm include 6,302 practice games in A and 6,135 in B. Each
+endpoint faced four rivals on 144 fresh paired development openings
+per seat with fixed controls. No confirmation openings were used.
+
+| Seed | Width | Parameters | GPU min | Choices | Training games/h |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 173 | 192 | 2,610,307 | 32.45 | 3,261,574 | 60,597 |
+| 173 | 256 | 4,496,211 | 35.31 | 3,371,002 | 55,674 |
+| 179 | 192 | 2,610,307 | 30.75 | 3,155,139 | 63,937 |
+| 179 | 256 | 4,496,211 | 35.19 | 3,370,598 | 55,877 |
+
+Both GPUs were in training during 1,778 polls, averaging 38.8%
+and 38.2% busy. Peak memory use was 23,490 and 23,062 MiB. These
+full v2 Bun clocks exclude evaluation and transfers. Keep them
+separate from the audited manual Rust throughput target.
+
+Entries below show wins with width 192 → 256. Transfer counts
+wins over Medium, Guarded and Past combined. All other columns
+use 144 games each. The Hard control is Hard in the same seat
+against Hard on the same openings.
+
+| Seed, seat | Hard | Hard control | Medium | Guarded | Past | Transfer /432 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 173 Corp | 6 → 7 | 85 | 29 → 26 | 14 → 13 | 23 → 18 | 66 → 57 |
+| 173 Runner | 7 → 12 | 59 | 10 → 14 | 25 → 22 | 19 → 14 | 54 → 50 |
+| 179 Corp | 6 → 7 | 86 | 18 → 24 | 3 → 12 | 24 → 25 | 45 → 61 |
+| 179 Runner | 8 → 15 | 58 | 19 → 14 | 28 → 24 | 21 → 19 | 68 → 57 |
+
+For each opening, take each model's change from the shared start
+divided by its measured GPU hours, then subtract 192 from 256.
+Keep repeated rivals together. Use a paired normal interval with
+sample variance across 144 openings, conditional on seed and wall
+times. The last column gives the range of the equal-game effect
+when omitting each Corp or Runner family in turn.
+
+| Seed, seat | Field | Change pp [95%] | Extra gain pp/h [95%] | Omit one family pp |
+| --- | --- | ---: | ---: | ---: |
+| 173 Corp | Hard | +0.69 [−3.83, 5.22] | +0.66 [−7.35, 8.67] | −0.76 to 2.27 |
+| 173 Runner | Hard | +3.47 [−1.79, 8.73] | +5.38 [−3.79, 14.54] | +2.27 to 5.30 |
+| 179 Corp | Hard | +0.69 [−3.83, 5.22] | +0.16 [−8.10, 8.42] | −0.76 to 2.27 |
+| 179 Runner | Hard | +4.86 [−0.71, 10.44] | +7.61 [−2.53, 17.74] | +3.79 to 6.06 |
+| 173 Corp | Transfer | −2.08 [−6.22, 2.05] | −5.45 [−12.81, 1.90] | −3.03 to −1.01 |
+| 173 Runner | Transfer | −0.93 [−4.89, 3.04] | −3.03 [−10.07, 4.00] | −2.27 to 0.00 |
+| 179 Corp | Transfer | +3.70 [−0.57, 7.98] | +4.32 [−3.41, 12.06] | +2.78 to 5.30 |
+| 179 Runner | Transfer | −2.55 [−5.96, 0.87] | −7.13 [−13.35, −0.91] | −3.54 to −1.52 |
+
+Keep width 192 for routine experiments. Width 256 took 8.8% and
+14.4% longer. The direction of the Runner gain against Hard repeated
+and survived every single-family omission. Both Runner transfer
+changes went the other way. All eight equal-game intervals above
+include zero. The per-hour difference in one cell is exploratory
+given multiple comparisons. These are early learning rates, with
+only two independent seeds. They cannot rank converged models or
+predict performance after scaling. Compare longer independently
+replicated runs if later evidence favors added capacity.
+
+### E204 · Keep the parent encounter during an interrupted install
+
+In E202 rotation 12, the Rust and TypeScript executions of the
+original moves on deal 260 ended with the same winner after 1,213
+steps. Their policy digests differed. Reject the whole trajectory
+and rerun with the independent referee. Both Bun projections agreed
+on both sets of choices. The new game ended after 1,251 steps with
+a Runner win. The first action difference was policy index 435,
+at step 1097. Keep both transcripts for the differential test.
+
+The expanded states and views first differed on the run phase at
+that same step. Event Horizon left play, Ob triggered an install
+and the Runner was deciding whether to use Lago Paranoá Shelter.
+The Rust view had advanced to movement. The active installation
+still belonged to the encounter. Read its saved timing point during
+child prompts, including a nested draw. Leave the ordinary transition
+to movement intact once the window returns.
+
+The revised binary
+`f1ebc1959536e4a0c0c015d6c932183ea86300193941fab586e46aab3e6925bc`
+passed both expanded trajectories with no tensor differences.
+Separately, replay all 432 games with each version of the deal.
+The two tapes matched their own referee evidence over 170,553
+and 170,564 policy rows. Running `native_replay.py` over all four
+accepted rotations from E195 and E202 reproduced 1,728/1,728 games,
+1,326,294 steps and 676,717 policy rows. No stops or mismatches.
+
+Finally rerun `native_coverage.py` with the same E202 settings and
+`--rotations 12` alone. The corrected build generated 432/432 games
+directly, 337,430 steps and 149,943 voluntary choices. No games
+stopped or required replacement. Every choice and referee record
+matched the accepted rotation, including the Runner win in deal 260.
+The rollout hash matched. As in rotation 11, the behavior hash
+changed between the repaired and direct versions. This checks
+rules and observations on the measured games. It gives no guarantee
+of byte-identical updates after a replay or exhaustive card coverage.
