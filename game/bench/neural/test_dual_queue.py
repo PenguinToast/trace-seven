@@ -79,6 +79,38 @@ class DualQueueTest(unittest.TestCase):
             wait.assert_called_once_with(self.receipt, root)
             auth.assert_not_called()
 
+    def test_sequence_pins_every_queue_and_requires_the_original_idle_lease(self):
+        base = q.HERE.parents[1] / '.neural'
+        roots = [base / 'board-test', base / 'heads-test']
+        idle = self.receipt.with_suffix('.idle')
+        with patch.object(q, 'plan', side_effect=lambda p: ([], p.name, [])), patch.object(q, 'run') as run:
+            with self.assertRaises(ValueError):
+                q.sequence([roots[0], roots[0]], None, self.receipt)
+            run.assert_not_called()
+            with self.assertRaisesRegex(RuntimeError, 'handoff'):
+                q.sequence(roots, None, self.receipt)
+            self.assertEqual(run.call_count, 1)
+            idle.touch()
+            run.reset_mock()
+            q.sequence(roots, None, self.receipt)
+            self.assertEqual([c.args[0] for c in run.call_args_list], roots)
+            for root, call in zip(roots, run.call_args_list, strict=True):
+                self.assertEqual(call.kwargs, dict(ceiling=0., reuse=self.receipt, wait_idle=True, expected=root.name))
+            run.reset_mock()
+            run.side_effect = lambda *a, **kw: self.receipt.write_text('{"gpus":2,"id":99}')
+            with self.assertRaisesRegex(RuntimeError, 'original'):
+                q.sequence(roots, None, self.receipt)
+            self.assertEqual(run.call_count, 1)
+
+    def test_edited_followup_plan_rejected_before_credentials_or_wait(self):
+        root = q.HERE.parents[1] / '.neural' / 'heads-test'
+        with patch.object(q, 'plan', return_value=([], 'changed', [])), \
+                patch.object(q.queue, 'wait_for_idle') as wait, patch.object(q, 'credentials') as auth:
+            with self.assertRaisesRegex(ValueError, 'sequence'):
+                q.run(root, None, ceiling=0, reuse=self.receipt, wait_idle=True, expected='original')
+            wait.assert_not_called()
+            auth.assert_not_called()
+
     def run_lanes(self, failures=None, follow=False, setup_failure=False):
         # Both first jobs must enter snapshot_job together. A serial dispatcher
         # fails the bounded barrier instead of passing on sequential mock calls.

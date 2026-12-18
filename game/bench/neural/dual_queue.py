@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import sys
 import tempfile
 import threading
 import time
@@ -266,7 +267,21 @@ def parallel(connection, receipt, root, folder, groups, key, payload, pending, s
         raise next((e for e in failures if not isinstance(e, lease.JobFailed)), failures[0])
 
 
-def run(root, tools, *, ceiling, migrate_from=None, reuse=None, follow=False, restore_only=False, wait_idle=False):
+def sequence(roots, tools, receipt):
+    """One waiter per lease. Advance only after both lanes have handed back a healthy worker."""
+    if (not roots or len(set(roots)) != len(roots)
+            or any(root.parent != HERE.parents[1] / '.neural' for root in roots)):
+        raise ValueError('Expected distinct local queues')
+    original = receipt.read_bytes()
+    pinned = [(root, plan(root)[1]) for root in roots]
+    for i, (root, key) in enumerate(pinned):
+        if receipt.read_bytes() != original or (i and not receipt.with_suffix('.idle').is_file()):
+            raise RuntimeError('Missing clean handoff on the original dual worker')
+        run(root, tools, ceiling=0., reuse=receipt, wait_idle=True, expected=key)
+
+
+def run(root, tools, *, ceiling, migrate_from=None, reuse=None, follow=False, restore_only=False,
+        wait_idle=False, expected=None):
     if root.parent != HERE.parents[1] / '.neural':
         raise ValueError('Expected a local queue inside game/.neural')
     if (migrate_from and reuse or follow and not reuse or restore_only and (reuse or migrate_from)
@@ -274,6 +289,8 @@ def run(root, tools, *, ceiling, migrate_from=None, reuse=None, follow=False, re
             or not (reuse or restore_only) and not 0 < ceiling <= 1.):
         raise ValueError('Invalid dual launch or recovery settings')
     groups, key, payload = plan(root)
+    if expected is not None and key != expected:
+        raise ValueError('Queue changed since the sequence was prepared')
     print('dual plan', root.name, key, flush=True)
     if migrate_from:
         # Wait without acquiring a second contract or interrupting a job.
@@ -317,8 +334,15 @@ if __name__ == '__main__':
     mode.add_argument('--restore', action='store_true', help='Read recovery points without acquiring a worker')
     p.add_argument('--follow', action='store_true', help='Inspect first, then follow interrupted detached jobs')
     p.add_argument('--wait-idle', action='store_true', help='Wait for a clean dual handoff on --reuse-lease')
+    p.add_argument('--then', type=Path, action='append', help='Run another pinned dual queue on the same idle lease')
     p.add_argument('--max-hourly', type=float, default=0.)
     a = p.parse_args()
+    if a.then:
+        if not a.reuse_lease or not a.wait_idle or a.follow or a.max_hourly:
+            p.error('--then requires --reuse-lease --wait-idle without --follow or a new hourly limit')
+        sequence([r.resolve(strict=True) for r in [a.root, *a.then]],
+                 a.ssm_tools.resolve(strict=True), a.reuse_lease.resolve(strict=True))
+        sys.exit(0)
     run(a.root.resolve(strict=True), a.ssm_tools.resolve(strict=True), ceiling=a.max_hourly,
         migrate_from=a.migrate_from.resolve(strict=True) if a.migrate_from else None,
         reuse=a.reuse_lease.resolve(strict=True) if a.reuse_lease else None, follow=a.follow,

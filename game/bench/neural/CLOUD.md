@@ -354,6 +354,14 @@ and follows the existing reports. It cannot start duplicate jobs on
 an ambiguous exit. Use `--restore` alone to verify R2 results without
 acquiring or claiming any worker.
 
+To queue several experiments behind the active one, start a single
+waiter with `--reuse-lease $dualReceipt --wait-idle` and append
+`--then .neural/cloud-heads-e117` after the first queue's arguments.
+Repeat `--then` in execution order. The operator pins every plan before
+waiting. Each queue must finish both lanes and return the original worker
+with a clean idle ticket. Changed inputs, a repair or an uncertain
+interruption stop the sequence. This mode cannot acquire a new rental.
+
 The earlier single-worker driver also supports `--wait-idle` with
 `--reuse-lease` for a new queue on the same project host. It never
 consumes an interrupted or repair ticket in this mode.
