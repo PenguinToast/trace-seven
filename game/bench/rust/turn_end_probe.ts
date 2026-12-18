@@ -25,6 +25,7 @@ const deals = {
   flip: { index: 7, identity: hoshiko, runner: [act, 'rd'] },
   upkeep: { index: 13, identity: hoshiko, runner: [poemu, fueno, taka], late: [act] },
   scarring: { index: 354, identity: hoshiko, runner: [maemi, 'bling'], late: [act, 'hq', 'hq'] },
+  bling: { index: 734, identity: hoshiko, runner: [poemu], late: ['bling', 'gachapon'], slot: 'gachapon' },
   win: { index: 1358, identity: hoshiko, runner: [...centrals, ...centrals, ...centrals], slot: weapon },
   income: { index: 4, identity: hoshiko, runner: [corridor, 'rd'], slot: corridor,
     corp: ['spin_doctor', 'superconducting_hub', 'regolith_mining_license'] },
@@ -60,6 +61,7 @@ export function* plans(): Generator<Plan> {
     yield { name: 'tagged', turn: 4, order: [i], accept: [taka] }
     yield { name: 'tagged', turn: 5, order: [2 * i, i], accept: [taka] }
   }
+  for (const order of [[1], [2, 1]]) yield { name: 'bling', turn: 4, order, accept: ['bling'], trash: 'bling' }
 }
 
 function decks(plan: Plan): [Deck, Deck] {
@@ -112,6 +114,8 @@ export function probe(plan: Plan) {
       const first = actions[0]
       if (turn === plan.turn && first.trigger === 'turnEnd' && first.pickPurpose === 'order') pick = plan.order[order++]
       else if (focus?.id === reality) pick = actions.findIndex(a => a.mode === plan.reward)
+      // Leave all three credits on Poemu so its upkeep competes with Bling.
+      else if (focus?.id === poemu && typeof first.mode === 'number') pick = actions.findIndex(a => a.mode === 0)
       else if (focus?.id === poemu) pick = actions.findIndex(a => a.id === plan.trash)
       else if (first.answer !== undefined) pick = actions.findIndex(a => a.answer === !!(focus?.id && plan.accept?.includes(focus.id)))
       else if (first.pickPurpose === 'order' || first.pickPurpose === 'discard') pick = 0

@@ -1882,3 +1882,19 @@ step counts and forced passes for all 6,912 games. The separate
 differential suite passed 1,008 scenarios and 72,608 decisions. All
 369 registered listeners matched and fired. Keep independent replay
 enabled on new games. Neither build replaces a running experiment.
+
+### Companion upkeep and hosted events
+
+When Paladin Poemu trashes Bling, the hardware enters the heap before
+its hosted events. Losing the host cancels its pending turn-end trigger.
+If Bling resolves first, the events reach the heap before the hardware.
+Neither order triggers Steelskin Scarring from the host. Both orders
+matched TypeScript in `turn_end_probe.ts` cases 25 and 26. A Rust test
+also checks that a memory shortfall interrupts upkeep and the next
+Companion resumes after the Runner frees enough memory.
+
+The original Heads B attention round 4 deal 290 choices had stopped
+at step 507. Rust now matches the recovered 512-step TypeScript prefix
+through all 240 recorded policy choices. The previously accepted
+trajectory took a different branch, so its completed replay is separate
+evidence.

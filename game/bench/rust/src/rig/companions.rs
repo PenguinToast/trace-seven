@@ -125,10 +125,17 @@ pub(super) fn resolve(g: &mut Game, slot: usize, a: Action) -> Result<(), &'stat
         "paladin_poemu" => {
             let target = a.rig.unwrap();
             let p = &g.rig.pieces[target];
-            // remove_source archives Cupellation's borrowed Corp card
-            // faceup. It is neither a separate install nor a Runner trash.
+            // Shared removal moves the host first, then its uninstalled
+            // children by game rule. Bling's events go to the heap without
+            // a grip-trash receipt. Cupellation's Corp card returns faceup.
+            let hosted = match card(p.id).id.as_str() {
+                "bling" => g.rig.bling.as_slice(),
+                "cupellation" => p.cupellation.as_slice(),
+                _ => &[],
+            };
             if !g.rig.nested.held(target).is_empty()
-                || g.rig.faceup_hosted(p) != p.cupellation.as_slice()
+                || !p.extra_hosts.is_empty()
+                || g.rig.faceup_hosted(p) != hosted
             {
                 return Err("Unsupported Companion trash with hosted cards");
             }
@@ -371,6 +378,33 @@ mod tests {
         assert_eq!(g.discard[RUNNER], [id("cupellation").unwrap()]);
         assert_eq!(g.rig.pieces.len(), 1);
         assert_eq!((g.active, g.phase), (Side::Corp, Phase::Start));
+    }
+
+    #[test]
+    fn poemu_trashing_bling_drops_its_contents_then_checks_memory_before_upkeep_resumes() {
+        let mut g = installed(&["paladin_poemu", "trickster_taka", "bling"]);
+        g.deal.runner.deck.clear();
+        for name in ["cezve", "shibboleth", "shibboleth", "revolver", "revolver"] {
+            crate::rig::place(&mut g, id(name).unwrap(), 0, None).unwrap();
+        }
+        let event = id("steelskin_scarring").unwrap();
+        let other = id("sure_gamble").unwrap();
+        g.rig.bling.extend([event, other]);
+        g.rig.pieces[0].credit = 3;
+        g.rig.pieces[1].credit = 3;
+        assert_eq!((g.rig.memory(), g.rig.max_memory()), (5, 5));
+        crate::rig::test_turn_end(&mut g).unwrap();
+        pick(&mut g, |a| a.trigger == Some("turnEnd") && a.rig == Some(0));
+        pick(&mut g, |a| a.purpose == Some("trash") && a.rig == Some(2));
+        assert_eq!(g.discard[RUNNER], [id("bling").unwrap(), event, other]);
+        assert!(g.rig.bling.is_empty());
+        assert_eq!(g.rig.first_event_trash, Some(g.serial));
+        assert_eq!((g.rig.memory(), g.rig.max_memory()), (5, 4));
+        pick(&mut g, |a| a.id == id("cezve").ok());
+        assert_eq!(crate::rig::focus_id(&g), id("trickster_taka").ok());
+        pick(&mut g, |a| a.answer == Some(false));
+        assert_eq!((g.active, g.phase), (Side::Corp, Phase::Start));
+        assert_eq!(g.discard[RUNNER].len(), 5);
     }
 
     #[test]

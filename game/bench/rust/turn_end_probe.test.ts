@@ -67,6 +67,17 @@ test('Poemu removes the trashed listener and remaining sources follow their inst
   assert.equal(kept.last.view.runner.hand.length, 5)
 })
 
+test('Poemu can trash Bling before or after its hosted event expires', () => {
+  const trash = sample('bling', p => p.order[0] === 1)
+  const expire = sample('bling', p => p.order[0] === 2)
+  assert.deepEqual(trash.orders[0].tensor, expire.orders[0].tensor)
+  assert.deepEqual(trash.orders[0].actions.map(a => a.id), [hoshiko, 'paladin_poemu', 'bling'])
+  assert.deepEqual(trash.focused, [undefined, 'paladin_poemu'])
+  assert.deepEqual(expire.focused, [undefined, undefined, 'paladin_poemu'])
+  assert.deepEqual(trash.last.state.runner.discard, ['bling', 'steelskin_scarring'])
+  assert.deepEqual(expire.last.state.runner.discard, ['steelskin_scarring', 'bling'])
+})
+
 test('Steelskin interrupts Maemi, then the earlier Class Act trigger still draws four', () => {
   const { choices, orders, focused, last } = sample('scarring', p => !!p.accept?.includes('steelskin_scarring'))
   assert.deepEqual(focused, [undefined, 'mystic_maemi', 'steelskin_scarring', act, undefined, undefined])

@@ -3883,3 +3883,31 @@ The verified terminal SHA-256 digests are
 `250008e45bd2747624f7585d8b8d20710e03e08be1588655fc0d974debb28d81`
 and `541da656e10476fad1fd510e7db59b69fcfb6c3afb0bc298c7c9828fbed065a7`.
 Recompute with `heads_replicates.py`. Both panels are development only.
+
+### E132 · Replay both attention replications on Windows and Linux
+
+Heads B Attention round 4, deal 290 stopped when Paladin Poemu trashed
+Bling with a hosted event at step 507. Removing the host must also
+empty it, dismiss its pending expiry and resolve a memory shortfall
+before the next upkeep. See [Companion upkeep and hosted events](../rust/README.md#companion-upkeep-and-hosted-events)
+for both orderings.
+
+The 240 original choices first differed from the accepted recovery
+at zero-based decision 113. Replaying the accepted trajectory alone
+misses the bug. Expand the original prefix in TypeScript and check
+through the stop. The new Windows build matched all 512 steps, menus
+and tensors and 368 chance samples. The tape ends there and remains
+incomplete. Do not count it as a completed game.
+
+Regenerate the two attention schedules from the trusted inputs and
+recheck the accepted trajectories against TypeScript. Together with
+E130's controls, both new Rust releases matched all 13,824 games,
+including the two recovered trajectories. Each replay checked
+5,522,950 observations and 10,790,701 rule steps without a mismatch
+or unsupported step. Counts include common opening trajectories.
+No training results were replaced and no additional games were learned.
+
+| Release | SHA-256 |
+| --- | --- |
+| Windows | `cd29cf22dbb0f06efed6512569c46743ea5a34dcedbf5a702e32b130e2eb7020` |
+| Linux x86-64 musl | `62c606a80b9a96d44814682dfdf1ba18e4c0961b55b612f5b5407a04a006fe47` |
