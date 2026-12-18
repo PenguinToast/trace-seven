@@ -40,6 +40,7 @@
 !game/data/languages/*.json
 !game/bench/*.ts
 !game/bench/neural/*.ts
+!game/bench/rust/*.ts
 !game/bench/worlds2026/*.json
 !game/index.html
 !game/public/privacy.html
