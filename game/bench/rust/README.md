@@ -1982,3 +1982,12 @@ their original values. A proposed target must match the TypeScript
 projection in all three destination fields. Existing print and source
 differences are scored separately. The offline diagnostic leaves the
 network input format and the live simulator untouched.
+
+With `--oracle --links --destinations`, the TypeScript trace
+labels every target difference with its projected role and whether
+the development treatment actually supplied it. Rust predicts
+first. The optional `targets.destinations` report groups gaps by
+which implementations supplied the address, the role and the
+projected zone. Empty maps mean that seat had no target gaps.
+[Run the complete comparison](../neural/study.md#e184--compare-individual-destinations-against-the-projected-menu)
+to reconcile the counts with every archived step and sparse edit.

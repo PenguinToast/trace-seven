@@ -60,6 +60,23 @@ test('Action labels follow the exact copy and take coordinates from the target b
   ])
 })
 
+test('Destination labels distinguish a restored server, an abstention and an existing address', () => {
+  const v = runnerView()
+  v.phase = 'action'
+  v.focus = undefined
+  v.accessing = undefined
+  v.runner.hand = [{ uid: 'event', id: 'bravado' }]
+  v.actions = [
+    option({ kind: 'play', card: 'event', runTargets: ['hq'] }),
+    option({ runTargets: ['rd'] }),
+    option({ kind: 'play', card: 'event', server: 'hq', runTargets: ['rd'] }),
+  ]
+  assert.throws(() => focusPath(v, opponent, false, true), /requires --links/)
+  const { destinations, ...ordinary } = focusPath(v, opponent, true, true)
+  assert.deepEqual(ordinary, focusPath(v, opponent, true))
+  assert.deepEqual(destinations, [[0, 'soleRun', true], [1, 'soleRun', false]])
+})
+
 test('No inferred card from a hidden hand, an access placeholder, or another visible copy of an R&D focus', () => {
   const v = runnerView()
   v.corp.hand = [{ uid: 'hidden-0' }, { uid: 'seen', id: 'spin_doctor' }]

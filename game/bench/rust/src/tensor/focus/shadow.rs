@@ -260,6 +260,8 @@ pub(super) struct Report {
     regressed: usize,
     wrong_patch: usize,
     residual: BTreeMap<&'static str, usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    destinations: Option<BTreeMap<String, usize>>,
 }
 
 impl Report {
@@ -275,6 +277,13 @@ impl Report {
         if links.len() != rows.len() || rows.len() != e.choices.len() {
             return Err("Misaligned focus link count");
         }
+        let mut tags = match (patch, &label.destinations) {
+            (Patch::Target, Some(tags)) => {
+                self.destinations.get_or_insert_default();
+                tags.iter()
+            }
+            _ => [].iter(),
+        };
         let mut first_wrong = None;
         let before = self.before.options;
         let after = self.after.options;
@@ -302,6 +311,44 @@ impl Report {
             }
             let old = link(&e.choices[i]);
             let new = link(&rows[i]);
+            let valid_target = old[2] == 0 && new[..2] == old[..2] && new[2..] == expected[2..];
+            // Score only after prediction. Consume exactly one ordered tag
+            // per changed target, including targets neither pilot restores.
+            if old[2] != target
+                && let Some(counts) = &mut self.destinations
+            {
+                let &(index, role, applied) = tags.next().ok_or("Missing destination tag")?;
+                // location() validated this address above. A detached row
+                // can occupy the same slot as a synthetic compact access.
+                let zone = match target as usize {
+                    0 => 0,
+                    n if n <= prefix => e.board[n - 1][1],
+                    _ => 18,
+                };
+                let valid_role = match role {
+                    "none" => zone == 0,
+                    "server" | "soleRun" => zone == 14,
+                    "target" | "subject" | "quotedIce" | "subIndex" | "dynamicIce" => {
+                        matches!(zone, 3..=13 | 15..=18)
+                    }
+                    _ => false,
+                };
+                if index != i
+                    || !valid_role
+                    || applied && (label.seat != "runner" || role != "soleRun" || old[2] != 0)
+                {
+                    return Err("Inconsistent destination tag");
+                }
+                let category = match (applied, valid_target) {
+                    (true, true) => "both",
+                    (true, false) => "ts_only",
+                    (false, true) => "rust_only",
+                    (false, false) => "neither",
+                };
+                *counts
+                    .entry(format!("{category}/{role}/{zone}"))
+                    .or_default() += 1;
+            }
             self.before.record(old, expected);
             self.after.record(new, expected);
             if old != new {
@@ -321,9 +368,7 @@ impl Report {
                     }
                     // Existing source differences stay in the totals. An
                     // edited target must also give exact TS coordinates.
-                    Patch::Target => {
-                        old[2] != 0 || new[..2] != old[..2] || new[2..] != expected[2..]
-                    }
+                    Patch::Target => !valid_target,
                 };
                 if wrong {
                     self.wrong_patch += 1;
@@ -358,6 +403,9 @@ impl Report {
                 *self.residual.entry(cause).or_default() += 1;
             }
         }
+        if tags.next().is_some() {
+            return Err("Extra destination tag");
+        }
         self.options += links.len();
         self.before.menus += usize::from(self.before.options != before);
         self.after.menus += usize::from(self.after.options != after);
@@ -369,6 +417,79 @@ impl Report {
 mod tests {
     use super::*;
     use crate::{catalog::id, menu::test_game, tensor::ACTION};
+
+    #[test]
+    fn destination_labels_cover_every_target_gap_without_guiding_the_prediction() {
+        let mut e = Encoder::default();
+        let mut server = [0; 32];
+        server[1..3].copy_from_slice(&[14, 2]);
+        e.board.push(server);
+        e.choices.resize(5, [0; ACTION]);
+        let mut rows = e.choices.clone();
+        for i in [0, 2] {
+            rows[i][3] = 1;
+            rows[i][24] = 2;
+        }
+        let mut label = Label {
+            seed: "test/0",
+            deal: 0,
+            step: 0,
+            seat: "runner",
+            row: 2,
+            zone: 18,
+            site: 0,
+            position: 0,
+            path: Some("focus"),
+            id: None,
+            fallback: vec![],
+            links: Some(vec![
+                [0, 0, 1, 2, 0],
+                [0, 0, 1, 2, 0],
+                [0, 0, 1, 2, 0],
+                [0, 0, 2, 0, 0],
+                [0; 5],
+            ]),
+            destinations: Some(vec![
+                (0, "soleRun", true),
+                (1, "soleRun", true),
+                (2, "soleRun", false),
+                (3, "subject", false),
+            ]),
+        };
+        let score = |label: &Label<'_>| {
+            let mut report = Report::default();
+            report.check(&e, &rows, 1, label, Patch::Target)?;
+            Ok::<_, &'static str>(report)
+        };
+        let report = score(&label).unwrap();
+        assert_eq!(report.patched, 2);
+        assert_eq!(
+            json!(report.destinations),
+            json!({
+                "both/soleRun/14": 1, "ts_only/soleRun/14": 1,
+                "rust_only/soleRun/14": 1, "neither/subject/18": 1
+            })
+        );
+        label.seat = "corp";
+        assert!(score(&label).is_err());
+        label.seat = "runner";
+        for invalid in [
+            (2, "subject", false),
+            (3, "soleRun", true),
+            (3, "subject", true),
+        ] {
+            label.destinations.as_mut().unwrap()[3] = invalid;
+            assert!(score(&label).is_err());
+        }
+        label.destinations.as_mut().unwrap().pop();
+        assert!(score(&label).is_err());
+        label
+            .destinations
+            .as_mut()
+            .unwrap()
+            .extend([(3, "subject", false), (4, "none", false)]);
+        assert!(score(&label).is_err());
+    }
 
     #[test]
     fn quote_a_sole_destination_after_event_cost_and_never_offer_a_deliberate_cost() {

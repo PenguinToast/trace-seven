@@ -181,6 +181,8 @@ struct Label<'a> {
     id: Option<&'a str>,
     fallback: Vec<usize>,
     links: Option<Vec<shadow::Link>>,
+    #[serde(borrow)]
+    destinations: Option<Vec<(usize, &'a str, bool)>>,
 }
 
 #[derive(Default, Serialize)]
@@ -223,6 +225,7 @@ pub(crate) struct Probe {
     seats: [Seat; 2],
     first_wrong: Option<Value>,
     with_links: Option<bool>,
+    with_destinations: Option<bool>,
 }
 
 impl Probe {
@@ -251,6 +254,13 @@ impl Probe {
             None
         };
         let target = Label::deserialize(label).map_err(|_| "Missing or invalid focusTrace")?;
+        let tagged = label.get("destinations").is_some();
+        if tagged != target.destinations.is_some()
+            || tagged && !enabled
+            || *self.with_destinations.get_or_insert(tagged) != tagged
+        {
+            return Err("Invalid or mixed destination traces");
+        }
         if target.seed != seed
             || target.step != step
             || target.seat != g.side.name()
@@ -460,6 +470,18 @@ mod tests {
         assert_eq!(report["passed"], true);
         assert_eq!(report["corp"]["links"]["repaired"], n);
         assert_eq!(report["corp"]["links"]["after"]["options"], 0);
+        assert!(report["corp"]["targets"].get("destinations").is_none());
+
+        let mut tagged = label.clone();
+        tagged["destinations"] = json!([]);
+        let mut probe = Probe::default();
+        score(&mut probe, &tagged).unwrap();
+        assert!(score(&mut probe, &label).is_err());
+        let report = probe.finish(&json!({}));
+        assert_eq!(report["corp"]["targets"]["destinations"], json!({}));
+        assert!(report["corp"]["links"].get("destinations").is_none());
+        tagged.as_object_mut().unwrap().remove("links");
+        assert!(score(&mut Probe::default(), &tagged).is_err());
 
         // Even with the correct physical focus, a reference naming a
         // different explicit source for the last option catches an override.

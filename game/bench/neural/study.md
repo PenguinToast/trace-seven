@@ -6261,3 +6261,50 @@ Check actual phase overlap throughout. An offset can decay after
 a single long verification or evaluation. Keep the scheduled
 learning-rate comparison unchanged. The PPO clock alone still
 exceeds the total target budget in E160.
+
+### E183 · Show the Runner the only quoted server
+
+At revision `babc41cb`, repeat the two
+[compact panels](README.md#replay-all-accepted-manual-games) immediately
+above the replay instructions. Use Bun 1.4.4, CPU with two threads,
+144 openings on a balanced 12 by 12 development grid and all four
+opponents. Keep manual timing and the compact 8-pass bypass fixed.
+Use the same public lists in each seat. No training or search.
+All 104 model entries were identical to the full teacher-free
+245,760-game Scratch parent. The new option only supplies the
+address, site and position of a single server absent from the
+current Runner menu for an eligible play or ability. History still
+uses the ordinary selected row. This first trial excludes dynamic
+abilities, including the resource actions identified in E184.
+
+### E184 · Compare individual destinations against the projected menu
+
+Run `python -B bench/neural/focus_suite.py .neural/ts-129-heads-b/control --exe EXE --round 2 --workers 2 --destinations`
+and repeat for C and rounds 3 and 4. Use the Windows release
+`c52b563f107de91e182afc9d03e7451d53e67b8803baeea44f2344f444b824b7`.
+The reference uses the acting seat's projected UID and legal menu.
+The TS treatment is exactly the E183 code. Independently, Rust
+predicts changes using its own state before reading the labels.
+Require full sparse coverage of every target difference. Reject
+wrong edits or changes to existing addresses.
+
+| Round | Steps | Runner options | Target gaps | Both restore | Rust only | Neither |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 655,674 | 1,087,496 | 8,416 | 8,363 | 13 | 40 |
+| 3 | 682,573 | 1,127,511 | 8,163 | 8,104 | 19 | 40 |
+| 4 | 676,809 | 1,130,278 | 8,880 | 8,815 | 14 | 51 |
+
+All 2,592 games completed. No target differed on the 3,082,166
+Corp options. Every one of the 25,282 TS changes matched Rust in all
+three destination fields. Another 46 Rust proposals matched the
+sole quoted server but the TS switch abstained. Inspection of
+all 13 such round 2 cases found a dynamic resource action with
+one run destination. In 131 options both approaches omitted the
+ice now present in Archives, zone 7. All round 2 examples were pumps
+during encounter or movement. Physical identity must survive the
+trash and any subsequent removal from Archives. A matching print
+alone does not identify a copy.
+
+These counts measure encoding coverage. They say nothing directly
+about game wins. The original compact replay, including skipped
+steps and the original chosen actions, still passed independently.
