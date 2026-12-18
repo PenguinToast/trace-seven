@@ -10062,3 +10062,46 @@ actions and checkpoint tensor storage from E269 and E288. This
 catches common drift even if all four new runs match each other.
 Both prior reports including device load reproduced in full.
 The preflight and queue entry do not establish a GPU speedup.
+
+### E290 · Start verifying a game before its last decision
+
+The production training interface still submits whole games. In this
+offline trial, `incrementalAuditor` retains each Match, both seats'
+previous decisions, run history, pending view, step and pass counts,
+and rolling digest across consecutive chunks of one deal. Offsets
+count policy choices. A prefix only acknowledges its new offset.
+Only a sealed terminal can emit a result. Reject gaps, overlaps,
+extra choices after a win, premature seals and reuse after any error.
+An empty final seal handles the last exact multiple of the chunk
+size. This API shares the projection and hashing implementation
+with the original whole-game and diagnostic entry points.
+
+From `game/` run Bun 1.4.4 with `--no-env-file --no-install
+bench/rust/bench_chunked_audit.ts --games 36 --repeat 2` followed
+by `.neural/actor-e272/segment-a/0000.json` through `0003.json`
+in order. The benchmark reconstructs the original slot refill
+schedule for all four rounds, 1,728 games, 694,124 decisions and
+5,869 dispatches. Eligibility is the fraction of decisions whose
+choices could already have been sent to the independent verifier.
+It does not measure when they were actually checked.
+
+| Submission | Requests | Eligible at 50% | At 75% | At 90% | Warm s | Peak sampled MiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Whole game | 1,728 | 6.61% | 27.14% | 55.05% | 49.69 | 278 |
+| Every 64 | 11,711 | 42.71% | 69.87% | 87.71% | 49.27 | 282 |
+| Every 128 | 6,294 | 30.44% | 63.45% | 86.16% | 47.24 | 277 |
+
+Timing uses 36 stratified games per round. Each of two repetitions
+replayed the same 144 games, 116,350 steps and 59,109 choices per
+mode. Check every result against the archived deal, winner, counts
+and digest. All matched, including interleaved games. Results are
+in `.neural/chunks-e290/typed.jsonl`. The individual trials varied
+from 4.64 to 8.37 s. No speedup is established. The test excludes
+IPC, actor contention, recovery and learning.
+
+Try 128 choices first in a transport experiment. Require bounded
+per-referee queues and in-order delivery within a deal, invalidate
+unfinished cursors on retirement, and retain whole-game verification
+of every replacement. Validate the workload generation at open and
+seal. Compare total accepted throughput under concurrent training.
+Additional CPU work early in rollout may erase the shorter wait.

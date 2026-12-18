@@ -36,7 +36,7 @@ class TranscriptMismatch extends Error {
 
 /** Check the registrations once per worker, then replay each global deal
  * independently. No batches, seeds or referee state enter the policy bytes. */
-export function auditor(spec: Workload, mode: 'audit' | 'reference' = 'audit') {
+function prepare(spec: Workload, mode: 'audit' | 'reference') {
   if (!spec || typeof spec.seed !== 'string' || !spec.seed ||
       !Number.isSafeInteger(spec.games) || spec.games < 1 || spec.games > 0xffffffff ||
       !Array.isArray(spec.pairs) || !spec.pairs.length ||
@@ -52,10 +52,7 @@ export function auditor(spec: Workload, mode: 'audit' | 'reference' = 'audit') {
   // The benchmark can run the original independent projections with the
   // same validation, transcript, packing and hash. Never set from a workload.
   const project = mode === 'reference' ? policyObservation : auditObservation
-  return ({ deal, choices, complete }: Request) => {
-    if (!Number.isSafeInteger(deal) || deal < 0 || deal >= spec.games) throw Error('Invalid audit deal')
-    if (typeof complete !== 'boolean' || !Array.isArray(choices) || choices.length > limit)
-      throw Error('Invalid audit transcript for deal ' + deal)
+  return (deal: number) => {
     const [corp, runner] = spec.pairs[deal % spec.pairs.length]
     const game = new Match(spec.seed + '/' + deal, corp, runner, undefined, undefined, false,
       corp.format === runner.format ? corp.format : undefined, timing, 'headless')
@@ -64,33 +61,83 @@ export function auditor(spec: Workload, mode: 'audit' | 'reference' = 'audit') {
     const hash = createHash('sha256')
     const word = Buffer.allocUnsafe(4)
     let steps = 0, passes = 0, view: View | undefined
-    for (const choice of choices) {
-      if (game.winner) throw new TranscriptMismatch('Extra choice after terminal for deal ' + deal, steps)
-      if (steps >= limit) throw Error('Audit step limit for deal ' + deal)
-      const side = game.actingSeat, v = view ?? game.project(side)
-      if (!Number.isSafeInteger(choice) || choice < 0) throw Error('Invalid audit choice for deal ' + deal)
-      if (choice >= v.actions.length)
-        throw new TranscriptMismatch('Invalid audit choice for deal ' + deal + ' at step ' + steps, steps)
-      const row = project(v, side === 'corp' ? runner.cards : corp.cards, previous[side], spec, history)
-      const packed = words(row)
-      const bytes = Buffer.from(packed.buffer, packed.byteOffset, packed.byteLength)
-      word.writeUInt32LE(bytes.length)
-      hash.update(word)
-      hash.update(bigEndian ? bytes.swap16() : bytes)
-      word.writeUInt32LE(choice)
-      hash.update(word)
-      previous[side] = (row.historyActions ?? row.actions)[choice]
-      game.apply(side, v.actions[choice].key)
-      steps++
-      if (spec.forced_passes) {
-        const next = forcedPasses(game, steps)
-        steps += next.passes
-        passes += next.passes
-        view = next.view
+    function apply(choices: readonly number[]) {
+      for (const choice of choices) {
+        if (game.winner) throw new TranscriptMismatch('Extra choice after terminal for deal ' + deal, steps)
+        if (steps >= limit) throw Error('Audit step limit for deal ' + deal)
+        const side = game.actingSeat, v = view ?? game.project(side)
+        if (!Number.isSafeInteger(choice) || choice < 0) throw Error('Invalid audit choice for deal ' + deal)
+        if (choice >= v.actions.length)
+          throw new TranscriptMismatch('Invalid audit choice for deal ' + deal + ' at step ' + steps, steps)
+        const row = project(v, side === 'corp' ? runner.cards : corp.cards, previous[side], spec, history)
+        const packed = words(row)
+        const bytes = Buffer.from(packed.buffer, packed.byteOffset, packed.byteLength)
+        word.writeUInt32LE(bytes.length)
+        hash.update(word)
+        hash.update(bigEndian ? bytes.swap16() : bytes)
+        word.writeUInt32LE(choice)
+        hash.update(word)
+        previous[side] = (row.historyActions ?? row.actions)[choice]
+        game.apply(side, v.actions[choice].key)
+        steps++
+        if (spec.forced_passes) {
+          const next = forcedPasses(game, steps)
+          steps += next.passes
+          passes += next.passes
+          view = next.view
+        }
       }
     }
-    if (complete && !game.winner) throw new TranscriptMismatch('Incomplete audit game ' + deal, steps)
-    return { deal, digest: hash.digest('hex'), steps, passes, winner: game.winner ?? null }
+    function finish(complete: boolean) {
+      if (complete && !game.winner) throw new TranscriptMismatch('Incomplete audit game ' + deal, steps)
+      return { deal, digest: hash.digest('hex'), steps, passes, winner: game.winner ?? null }
+    }
+    return { apply, finish }
+  }
+}
+
+function checkDeal(spec: Workload, deal: number) {
+  if (!Number.isSafeInteger(deal) || deal < 0 || deal >= spec.games) throw Error('Invalid audit deal')
+}
+
+function checkTranscript(deal: number, choices: readonly number[], complete: boolean) {
+  if (typeof complete !== 'boolean' || !Array.isArray(choices) || choices.length > limit)
+    throw Error('Invalid audit transcript for deal ' + deal)
+}
+
+/** A whole-game replay, or a one-shot diagnostic digest for complete=false. */
+export function auditor(spec: Workload, mode: 'audit' | 'reference' = 'audit') {
+  const start = prepare(spec, mode)
+  return ({ deal, choices, complete }: Request) => {
+    checkDeal(spec, deal)
+    checkTranscript(deal, choices, complete)
+    const replay = start(deal)
+    replay.apply(choices)
+    return replay.finish(complete)
+  }
+}
+
+/** Offline experiments only. Offsets count encoded decisions, excluding
+ * automatic passes. A prefix acknowledges only its new offset, even at a
+ * terminal. A later empty seal is allowed. Errors invalidate the cursor. */
+export function incrementalAuditor(spec: Workload, mode: 'audit' | 'reference' = 'audit') {
+  const start = prepare(spec, mode)
+  return function open(deal: number) {
+    checkDeal(spec, deal)
+    const replay = start(deal)
+    let expected = 0, closed = false
+    return function advance(offset: number, choices: readonly number[], complete: boolean) {
+      if (closed) throw Error('Closed replay')
+      closed = true
+      if (offset !== expected) throw Error('Noncontiguous replay')
+      checkTranscript(deal, choices, complete)
+      if ((!choices.length && !complete) || offset + choices.length > limit) throw Error('Invalid chunk size')
+      replay.apply(choices)
+      if (complete) return replay.finish(true)
+      expected += choices.length
+      closed = false
+      return { deal, offset: expected }
+    }
   }
 }
 
