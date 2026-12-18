@@ -10,6 +10,10 @@ sharing. Use --arms padding links links-padding --require-exact to bound the
 message sources while keeping dense projections and original destination order.
 Use --arms links-padding incidence-padding to replace the bounded scatters by
 one incidence matrix product. This can change rounding, especially in BF16.
+Use --arms links-padding prefix-padding --require-exact to omit send and
+receive projections before the first source or destination in each batch.
+Reducing the number of rows can change weight-gradient rounding. The
+exactness gate rejects even a reproducible small difference.
 Only the dense FP32 probe and the timed updates' results determine exactness.
 Speedup includes staging. Warm reports also split staging and updates.
 Use --arms pass-six --epochs 2 for a scheduling comparison on the same blocks.
@@ -29,7 +33,7 @@ import os
 from pathlib import Path
 from statistics import median
 import sys
-from types import MethodType
+from types import MethodType, SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
@@ -41,15 +45,16 @@ from learning import PASS_SIX, epoch
 from model import INDEX_MODES
 from pack_bench import capture, emit, trial
 from ppo_bench import profile_steps, state_digest
-from resident import Resident
+from resident import Resident, link_ranges
 
 SHARED = {'shared': 'dense', 'shared-embedding': 'embedding', 'shared-padding': 'padding'}
 BOARD = {'board': 'dense', 'board-padding': 'padding'}
 PACK = {'readout': 'dense', 'moves': 'dense', 'readout-padding': 'padding', 'moves-padding': 'padding'}
 LINKS = {'links': 'dense', 'links-padding': 'padding'}
 INCIDENCE = 'incidence-padding'
+PREFIX = 'prefix-padding'
 ORDER = {PASS_SIX: 'dense', 'pass-six-padding': 'padding'}
-INDEX_BY_ARM = {**SHARED, **BOARD, **PACK, **LINKS, **ORDER, INCIDENCE: 'padding'}
+INDEX_BY_ARM = {**SHARED, **BOARD, **PACK, **LINKS, **ORDER, INCIDENCE: 'padding', PREFIX: 'padding'}
 
 
 def configure_arm(net, arm):
@@ -57,7 +62,7 @@ def configure_arm(net, arm):
     net.configure_indexing(INDEX_BY_ARM.get(arm, arm))
     net.configure_move_packing(arm in ('moves', 'moves-padding'))
     layout = dict(share_registration=arm in SHARED, share_board=arm in BOARD, pack_readout=arm in PACK)
-    if arm in LINKS or arm == INCIDENCE:
+    if arm in LINKS or arm in (INCIDENCE, PREFIX):
         layout['bound_links'] = True
     return layout
 
@@ -84,10 +89,65 @@ def incidence_members(net, pieces, board, offsets=None, prefix=0, link_bounds=No
     return net.local_norm(pieces + net.receive(inbox))
 
 
+class PrefixLinks:
+    """Resident's CPU source intervals plus a lower bound on both ends of every edge."""
+    def __init__(self, board, info, indices):
+        self.ranges = link_ranges(board, info, indices)  # validates both one-based channels
+        sources, fields = np.nonzero(board[:, 20:22])
+        rows = np.searchsorted(info[:, 0], sources, side='right') - 1
+        first = np.full(len(info), len(board), dtype=np.int64)
+        np.minimum.at(first, rows, board[sources, 20 + fields] - 1)
+        self.live = np.minimum(first[indices].min(1), self.ranges[:, :, 0].min(1))
+
+    def __getitem__(self, ids):
+        return self.ranges[ids]
+
+
+def prefix_members(net, pieces, board, offsets=None, prefix=0, link_bounds=None):
+    if not torch.is_grad_enabled() and link_bounds is None:
+        return type(net)._members(net, pieces, board, offsets, prefix)
+    if (not net.training or not torch.is_grad_enabled() or offsets is not None or prefix
+            or net.receive.bias is not None or link_bounds is None or len(link_bounds) != 2
+            or not isinstance(link_bounds[0], int) or not 0 <= link_bounds[0] < board.size(1)):
+        raise ValueError('Prefix requires bounded dense PPO links and bias-free receive')
+    skip, bounds = link_bounds
+    if not skip:
+        return type(net)._members(net, pieces, board, link_bounds=bounds)
+    # Only an empty channel's (0, 1) dummy can precede the proved suffix.
+    # Keep a zero send even in an entirely empty minibatch for AdamW.
+    suffix = tuple((0, 1) if (lo, hi) == (0, 1) else (lo - skip, hi - skip) for lo, hi in bounds)
+    # Reuse Policy's scatter order and one-based offset handling. Zero input
+    # through a bias-free receive contributes nothing to the prefix. Rejoin
+    # before the one dense norm to preserve its parameter reduction order.
+    layers = SimpleNamespace(send=net.send, receive=net.receive,
+                             local_norm=lambda x: net.local_norm(torch.cat((pieces[:, :skip], x), 1)))
+    return type(net)._members(layers, pieces[:, skip:].contiguous(), board[:, skip:], None, skip, suffix)
+
+
+@contextmanager
 def routing(net, arm):
     # deepcopy in trial/replay rebinds the method to each independent model.
-    return (patch.object(net, '_members', MethodType(incidence_members, net))
-            if arm == INCIDENCE else nullcontext())
+    if arm == PREFIX:
+        counts = dict(member_rows_dense=0, member_rows_skipped=0)
+        original = Resident.link_bounds
+
+        def bounded(cache, blocks, width):
+            bounds = original(cache, blocks, width)
+            ids = [cache.index[id(s), start] for s, start in blocks]
+            skip = min(width - 1, int(cache._links.live[ids].min()))
+            n = len(ids) * cache.length
+            counts['member_rows_dense'] += n * width
+            counts['member_rows_skipped'] += n * skip
+            return skip, bounds
+
+        with patch('resident.link_ranges', PrefixLinks), patch.object(Resident, 'link_bounds', bounded), \
+                patch.object(net, '_members', MethodType(prefix_members, net)):
+            yield counts
+    elif arm == INCIDENCE:
+        with patch.object(net, '_members', MethodType(incidence_members, net)):
+            yield {}
+    else:
+        yield {}
 
 
 def arm_data(data, arm):
@@ -203,20 +263,21 @@ def benchmark(opts):
         arms = ['dense', *opts.arms]
         expected, times = {}, {}
         paired = 'pass-six-padding' in arms
-        incidence = INCIDENCE in arms
+        check_vectors = INCIDENCE in arms or PREFIX in arms
         digests = {}
         controls = {}
         for i in range(opts.repeat + 1):
             for arm in (arms if i % 2 == 0 else reversed(arms)):
                 layout = configure_arm(net, arm)
                 # All arms skip unused beliefs and run the same dense FP32 probe.
-                with routing(net, arm):
+                with routing(net, arm) as counts:
                     report, vectors = trial(*arm_data(data, arm), 'skip', **layout)
+                report.update(counts)
                 report['arm'] = arm
                 key = report['state_sha256'], report['metrics']
                 if key != expected.setdefault(arm, key):
                     raise RuntimeError(f'Inconsistent repeated trial for {arm}')
-                if incidence:
+                if check_vectors:
                     hashes = {k + '_sha256': hashlib.sha256(v.contiguous().numpy()).hexdigest()
                               for k, v in zip(('parameter', 'optimizer', 'probe'), vectors, strict=True)}
                     if hashes != digests.setdefault(arm, hashes):
@@ -275,7 +336,7 @@ def arguments(argv=None):
     parser.add_argument('--audit-workers', type=positive)
     parser.add_argument('--epochs', type=positive)
     parser.add_argument('--repeat', type=int, help='Warm repeats after one cold pass (default 2)')
-    parser.add_argument('--arms', nargs='+', choices=(*INDEX_MODES[1:], *SHARED, *BOARD, *PACK, *LINKS, *ORDER, INCIDENCE),
+    parser.add_argument('--arms', nargs='+', choices=(*INDEX_MODES[1:], *INDEX_BY_ARM),
                         help='Alternatives to compare against the automatic dense baseline')
     parser.add_argument('--board-library', type=Path,
                         help='Use this trusted local Rust board packer for the board arms only')
@@ -291,8 +352,9 @@ def arguments(argv=None):
         opts.repeat = 2
     if opts.arms is None:
         opts.arms = INDEX_MODES[1:]
-    if INCIDENCE in opts.arms and set(opts.arms) != {'links-padding', INCIDENCE}:
-        parser.error('Compare incidence-padding with links-padding on the original schedule only')
+    for arm in (INCIDENCE, PREFIX):
+        if arm in opts.arms and set(opts.arms) != {'links-padding', arm}:
+            parser.error(f'Compare {arm} with links-padding on the original schedule only')
     if 'pass-six-padding' in opts.arms and not {'padding', PASS_SIX}.issubset(opts.arms):
         parser.error('Include both padding and pass-six for the two scheduling controls')
     if ORDER.keys() & set(opts.arms) and opts.require_exact:

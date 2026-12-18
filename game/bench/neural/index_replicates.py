@@ -1,0 +1,287 @@
+"""Verify terminal index_bench timings offline, without extracting or executing packages.
+
+From game/, pass .neural/cloud-links-e127/attempt-... --controller .neural/cloud-links-e127/after9.log
+and optionally --json. Each device tests a DIFFERENT Scratch capture. The two
+warm repeats reuse that capture. Gains include staging and exclude generation,
+the worker's rules audit and its final dense probe. No gameplay comparison.
+"""
+import argparse
+import hashlib
+import json
+import math
+from pathlib import Path
+import re
+from statistics import median
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from dual_report import digest, require
+from selfplay_cost import positive
+import snapshot_delta as archive
+
+
+# Canonical [jobs, lanes, files] pin and dual launch signature. The latter
+# binds the job command, input tar digest, worker packer, GPU map and sampler.
+STUDIES = {
+    'cloud-links-e127': ('0238ce63ead3540663f060228917f2498f4daeb2a519fe7182664c1d9f327bfb',
+                         'facc74386abb09772bcee547c3f74c2e0189de1778d746117497f4f22a786c19'),
+    'cloud-moves-e121': ('dfff4880477f65cac8971d79233937cef1d07a3c34030901078f814753b9167c',
+                         '10287634678f01d73f009ec6b0ab20de0aa988a8eb9fdb961583098971203649'),
+    'cloud-bands-e133': ('91aa41ba3009455ef65ce10722afba996445d204acd47065a593ea8edc36c1a1',
+                         'bcf01b657799c389167994b49c5009fe3cc2b741df1596f43665ae63781a8c58'),
+    'cloud-incidence-e140': ('c0881cb5240cc9b5adda825c9da7a4c44c5db50c864b712291a70076323e2121',
+                             '272deb62cb9c317700733ec6ee785e812426c723d4bd3f3e62c5a6a5c1ec02fa'),
+}
+# The earlier Moves receipts on these exact two workloads give a separate
+# comparison for the capture and trained dense control, excluding clocks.
+MOVES = [
+    ('8c77a7e79668b9bc427e6cf0a3374764b81f2e07fb15850bdd82dc0cb1b165d2',
+     'cf621bccb4c9db2db73ad9591fd3d40a231ac813f6c81836e95cc114edf7f35d'),
+    ('5892e428b888a932aa74b059385dda5cf6dae72e86a1ecec71ec53528607c435',
+     '1617869124a0b6cde85a12dad5a4ba82408a4c85398f043f02d3c189687742b6'),
+]
+VECTOR = ('parameter', 'optimizer', 'probe')
+SOURCE = '.neural/native-c2/scratch'
+
+
+def fingerprint(obj):
+    return digest(json.dumps(obj, sort_keys=True, separators=(',', ':'), allow_nan=False).encode())
+
+
+def plan(root):
+    require(root.name in STUDIES, 'Unknown index trial')
+    jobs, lanes, files = [json.loads((root / (s + '.json')).read_bytes()) for s in ('jobs', 'lanes', 'files')]
+    pin, launch = STUDIES[root.name]
+    require(fingerprint([jobs, lanes, files]) == pin, 'Changed index trial plan or inputs')
+    with (root / 'inputs.tar.gz').open('rb') as stream:
+        require(hashlib.file_digest(stream, 'sha256').hexdigest() == jobs['inputs'], 'Changed input archive')
+    return jobs['jobs'], files, launch
+
+
+def receipts(controller, attempt, launch, names):
+    # after9 includes unrelated Windows-encoded console output before the
+    # ASCII launch. Never relax checks on the actual receipt fields.
+    result, devices = {}, {}
+    active = pinned = False
+    for line in controller.read_text(encoding='utf-8-sig', errors='replace').splitlines():
+        fields = line.split()
+        if line.startswith('dual plan '):
+            active = False
+            pinned = fields == ['dual', 'plan', attempt.parent.name, launch]
+        elif line.startswith('attempt '):
+            active = re.split(r'[/\\]', line.strip())[-1] == attempt.name
+            if active:
+                require(pinned, 'Wrong index launch')
+        elif active:
+            for slot, job in re.findall(r'device (\d+) (\S+)', line):
+                if job in names:
+                    require(int(slot) == names.index(job), 'Wrong device')
+                    devices[job] = int(slot)
+            if len(fields) >= 2 and fields[0] in names and fields[1] == 'completed':
+                name = fields[0]
+                require(len(fields) == 6 and name not in result and int(fields[2]) > 0
+                        and fields[3] == '0' and re.fullmatch('[0-9a-f]{64}', fields[4])
+                        and positive(float(fields[5])), 'Invalid or duplicate receipt')
+                result[name] = fields[4]
+    require(set(result) == set(names) == set(devices), 'Missing device or terminal receipt for this attempt')
+    return result
+
+
+def records(attempt, name, sha):
+    """The worker declares no artifacts beyond one plain report log."""
+    path = attempt / (name + '.tar.gz')
+    require(path.stat().st_size <= 1 << 20, 'Oversized snapshot')
+    with archive._input(path, stamp=dict(size=path.stat().st_size, sha256=sha)) as stream:
+        member, _ = archive._header(stream, archive._read(stream, 512))
+        require(member.name == f'reports/{name}.log' and 0 < member.size <= 1 << 20, 'Unexpected log')
+        data = archive._read(stream, member.size)
+        end = stream.read(10753)
+        require(not any(end) and 1024 <= len(end) <= 10752 and stream.tell() % 10240 == 0,
+                'Additional members or invalid trailer')
+    return [json.loads(line) for line in data.splitlines()]
+
+
+def sha256(value):
+    return isinstance(value, str) and re.fullmatch('[a-f0-9]{64}', value)
+
+
+def capture(header, slot, checkpoint):
+    arena, audit, graphs, rollout, source = header
+    arena = arena['arena']
+    require(source == dict(checkpoint=checkpoint, profile='manual-compact-6-pass', iteration=slot,
+                           games=432, batch=1024, epochs=2, device='cuda', bf16=True, seed=17,
+                           length=16, lr=3e-6, initial_state=source['initial_state'])
+            and sha256(source['initial_state']), 'Unexpected capture protocol or checkpoint')
+    require(audit['verified'] == 432 and audit['streamed'] is True and audit['disputed'] == []
+            and audit['replayed'] == [] and graphs['oom'] == 0, 'Incomplete, repaired or disputed capture')
+    # capture() replays the chosen iteration as round zero of a one-round run.
+    require(rollout['iteration'] == 0 and rollout['teacher_free'] is True
+            and arena['games'] == rollout['games'] == 432 and arena['parallel'] == 384
+            and 0 < rollout['decisions'] <= arena['neural_steps'] <= arena['steps']
+            and arena['steps'] == arena['neural_steps'] + rollout['forced_passes']
+            and 0 <= rollout['corp_wins'] <= 432
+            and all(sha256(rollout[k]) for k in ('behavior_sha256', 'rollout_sha256')),
+            'Invalid Scratch rollout')
+    evidence = {k: v for k, v in rollout.items() if k != 'decisions_per_second'}
+    return dict(**source, **{k: v for k, v in evidence.items() if k not in source},
+                rows=arena['neural_steps'], verified=audit['verified'],
+                matches_moves_capture=fingerprint([source, evidence]) == MOVES[slot][0])
+
+
+def trial(record, source, incidence):
+    epochs, prep, elapsed = record['epochs_s'], record['prep_s'], record['seconds']
+    require(len(epochs) == len(record['metrics']) == 2 and all(map(positive, [*epochs, prep, elapsed]))
+            and 0 <= elapsed - (prep + sum(epochs)) <= .05 and positive(record['peak_mib'])
+            and math.isclose(record['rows_s'], 2 * source['rows'] / elapsed)
+            and math.isclose(record['choices_s'], 2 * source['decisions'] / elapsed), 'Inconsistent timing')
+    delta = record['max_abs_delta']
+    require(sha256(record['state_sha256']) and set(delta) == set(VECTOR)
+            and all(type(v) in (int, float) and math.isfinite(v) and v >= 0 for v in delta.values()),
+            'Invalid numerical evidence')
+    for m in record['metrics']:
+        require(m['steps'] == source['rows'] and m['choices'] == source['decisions']
+                and set(m['padding']) == {'steps', 'board', 'actions'}
+                and all(type(m[k]) in (int, float) and math.isfinite(m[k]) for k in
+                        ('policy_loss', 'value_mse', 'entropy', 'change_loss', 'behavior_kl', 'clip_fraction'))
+                and m['padding']['steps']['live'] == m['steps']
+                and all(0 < x['live'] <= x['allocated'] and x['multiple'] == round(x['allocated'] / x['live'], 3)
+                        for x in m['padding'].values()), 'Changed epoch population')
+    key = [record['state_sha256'], record['metrics']]
+    if incidence:
+        vectors = [record[k + '_sha256'] for k in VECTOR]
+        require(all(map(sha256, vectors)), 'Missing incidence hashes')
+        key += vectors
+    return key
+
+
+def benchmark(rows, slot, checkpoint, arms):
+    require(len(rows) == 6 + 3 * len(arms), 'Incomplete benchmark or extra trials')
+    source = capture(rows[:5], slot, checkpoint)
+    incidence = 'incidence-padding' in arms
+    bands = 'pass-six-padding' in arms
+    by_arm = {arm: [] for arm in arms}
+    expected = {}
+    order = [*arms, *reversed(arms), *arms]
+    for i, (arm, r) in enumerate(zip(order, rows[5:-1], strict=True)):
+        require(r['arm'] == arm and r['cold'] is (i < len(arms)), 'Changed cold or warm order')
+        key = trial(r, source, incidence)
+        require(key == expected.setdefault(arm, key), 'Non-repeatable trained result')
+        require(r['exact'] is (key == expected['dense']), 'Inconsistent exactness claim')
+        delta = r['max_abs_delta']
+        if key[0] == expected['dense'][0]:
+            require(delta['parameter'] == delta['optimizer'] == 0, 'Conflicting trained state and drift')
+        if incidence:
+            for k, h, ref in zip(VECTOR, key[2:], expected['dense'][2:], strict=True):
+                require(h != ref or delta[k] == 0, 'Conflicting vector hash and drift')
+        if bands:
+            group = 'pass-six' if arm.startswith('pass-six') else 'dense'
+            require(r['verified_order'] == group and key == expected[group]
+                    and (not by_arm[group] or delta == by_arm[group][0]['max_abs_delta']),
+                    'Changed within-schedule control')
+        for m, dense in zip(key[1], expected['dense'][1], strict=True):
+            require(all(v['live'] == m['padding'][k]['live'] for k, v in dense['padding'].items())
+                    and (arm.startswith('pass-six') or dense['padding'] == m['padding']),
+                    'Changed live rows or unexpected minibatch layout')
+        by_arm[arm].append(r)
+    source['matches_moves_dense'] = fingerprint(expected['dense'][:2]) == MOVES[slot][1]
+    source['dense_state'] = expected['dense'][0]
+    reference = 'links-padding' if incidence else 'padding'
+    times = {a: median(r['seconds'] for r in trials[1:]) for a, trials in by_arm.items()}
+    summary = dict(warm_seconds=times, speedup={a: times['dense']/t for a, t in times.items()},
+                   exact={a: t[0]['exact'] for a, t in by_arm.items()},
+                   warm_prep_s={a: median(r['prep_s'] for r in t[1:]) for a, t in by_arm.items()},
+                   warm_updates_s={a: median(sum(r['epochs_s']) for r in t[1:]) for a, t in by_arm.items()})
+    if bands:
+        summary['padding_speedup'] = {a: times[a] / times[b] for a, b in (
+            ('dense', 'padding'), ('pass-six', 'pass-six-padding'))}
+    require(rows[-1] == summary, 'Wrong warm summary')
+    results = {}
+    for arm, trials in by_arm.items():
+        deltas = {k: max(t['max_abs_delta'][k] for t in trials) for k in VECTOR}
+        if arm in ('dense', 'padding'):
+            require(trials[0]['exact'] and not any(deltas.values()), 'Dense or padding control drift')
+        ratio = times[reference] / times[arm]
+        result = dict(seconds=times[arm], prep_s=summary['warm_prep_s'][arm],
+                      updates_s=summary['warm_updates_s'][arm], speedup=ratio,
+                      seconds_saved=times[reference] - times[arm],
+                      time_saved_pct=100 * (1 - 1 / ratio), throughput_gain_pct=100 * (ratio - 1),
+                      paired_speedups=[a['seconds']/b['seconds'] for a, b in
+                                       zip(by_arm[reference][1:], trials[1:], strict=True)],
+                      warm_seconds=[r['seconds'] for r in trials[1:]],
+                      state_and_metrics_equal_dense=expected[arm][:2] == expected['dense'][:2],
+                      state_and_metrics_equal_reference=expected[arm][:2] == expected[reference][:2],
+                      probe_hash_equal_reference=(expected[arm][-1] == expected[reference][-1] if incidence else None),
+                      max_abs_delta_vs_dense=deltas, state=expected[arm][0])
+        if arm in ('links', 'links-padding', 'incidence-padding'):
+            layout = link_counts(trials)
+            result.update(layout)
+        results[arm] = result
+    for arm in ('links', 'incidence-padding'):
+        if arm not in results:
+            continue
+        require(all(results[arm][k] == results['links-padding'][k] for k in
+                    ('host_link_rows', 'server_link_rows', 'link_elements', 'dense_link_elements')),
+                'Changed message population')
+    return dict(slot=slot, source=source, reference=reference, arms=results)
+
+
+def link_counts(trials):
+    first = trials[0]
+    counts = {k: first[k] for k in ('host_link_rows', 'server_link_rows', 'link_elements', 'dense_link_elements')}
+    slots = sum(m['padding']['board']['allocated'] for m in first['metrics'])
+    # The model comes from a checkpoint. The fresh-init CLI width does not
+    # establish its dimensions. Check both counters imply one integral width.
+    width, remainder = divmod(counts['dense_link_elements'], 2 * slots)
+    require(all(all(r[k] == v for k, v in counts.items()) for r in trials)
+            and all(type(v) is int and v > 0 for v in counts.values())
+            and not remainder and counts['link_elements'] == width * (counts['host_link_rows'] + counts['server_link_rows'])
+            and max(counts['host_link_rows'], counts['server_link_rows']) <= slots,
+            'Inconsistent bounded link counts')
+    return counts
+
+
+def report(attempt, controller):
+    jobs, files, launch = plan(attempt.parent)
+    names = [job['name'] for job in jobs]
+    hashes = receipts(controller, attempt, launch, names)
+    devices = []
+    for slot, job in enumerate(jobs):
+        name, args = job['name'], job['args']
+        checkpoint = files[SOURCE + ('/0000.pt' if slot else '.pt')]
+        arms = ['dense', *args[args.index('--arms')+1:]]
+        result = benchmark(records(attempt, name, hashes[name]), slot, checkpoint, arms)
+        devices.append(dict(job=name, archive_sha256=hashes[name], schedule_sha256=files[f'{SOURCE}/{slot:04d}.json'],
+                            **result))
+    return dict(attempt=attempt.name, devices=devices)
+
+
+def display(result):
+    print('Separate Scratch captures. Timed staging and two epochs. Worker audit counts, no action tapes.')
+    for device in result['devices']:
+        src = device['source']
+        print(f"Slot {device['slot']} {device['job']} vs {device['reference']}, {src['verified']} verified. "
+              f"Matches Moves capture/dense: {src['matches_moves_capture']}/{src['matches_moves_dense']}")
+        for arm, r in device['arms'].items():
+            detail = ''
+            if 'link_elements' in r:
+                detail = f", link element ratio {r['link_elements']/r['dense_link_elements']:.2%}"
+            if r['probe_hash_equal_reference'] is not None:
+                detail += f", probe hash equal {device['reference']} {r['probe_hash_equal_reference']}"
+            print(f"  {arm:20} {r['seconds']:7.3f}s ({r['prep_s']:.3f} prep + {r['updates_s']:.3f} updates) "
+                  f"{r['time_saved_pct']:+6.2f}% time saved, {r['throughput_gain_pct']:+6.2f}% throughput, "
+                  f"warm ratios {r['paired_speedups'][0]:.3f}/{r['paired_speedups'][1]:.3f}, "
+                  f"state+metrics equal dense {r['state_and_metrics_equal_dense']}, "
+                  f"max drift vs dense {r['max_abs_delta_vs_dense']}{detail}")
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('attempt', type=Path)
+    parser.add_argument('--controller', required=True, type=Path)
+    parser.add_argument('--json', action='store_true')
+    args = parser.parse_args()
+    result = report(args.attempt, args.controller)
+    if args.json:
+        print(json.dumps(result, allow_nan=False, indent=2))
+    else:
+        display(result)

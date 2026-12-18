@@ -4858,3 +4858,64 @@ verification took 48.27 and 51.09 s. Reducing those costs together
 is necessary. Next measure the independent effects of bounded links,
 credit overlap and recurrent batching. Preserve both PPO passes.
 Physical timing alone cannot justify relaxing independent verification.
+
+### E151 · Do shorter link ranges justify changing the learner?
+
+The E127 run used two independent Scratch captures on the same
+dual 4090 worker. Each lane regenerated 432 Native C2 games from
+its own initial checkpoint and seed schedule. The worker reported
+432 TS verifications per lane, no repairs, disputes or graph OOMs.
+Use the following offline check from `game/` with the corresponding
+controller log. It reads one size-limited text member per archive,
+checks the plan and receipt hashes and recomputes the warm summaries.
+
+```sh
+python -B bench/neural/index_replicates.py .neural/cloud-links-e127/attempt-db202f4750344eeabf300e70acb8a1ea --controller .neural/cloud-links-e127/after9.log
+```
+
+Both the rollout evidence and trained dense controls match the
+corresponding earlier Moves captures. The archives contain no action
+tapes for an additional independent replay. Each clock below includes
+staging and two BF16 PPO passes at length 16 and batch 1,024. It
+excludes generation, verification and the final FP32 probe. Discard
+the first run per arm and take the mean of two warm runs, with order
+reversed between repeats. Compare within a slot.
+
+| Slot | Dense s | Bounds s | Padding s | Padding + bounds s | Routed elements retained | Throughput change from padding |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 26.764 | 26.380 | 21.734 | 21.047 | 49.26% | +3.26% |
+| 1 | 27.362 | 27.462 | 22.597 | 22.991 | 48.94% | −1.71% |
+
+All 24 trials reproduced the dense state and training metrics for
+their own capture. Maximum reported parameter, optimizer and probe
+drift was zero. Adding bounds to padding cost 0.410 and 0.379 extra
+seconds of staging. Update time changed from 20.389 to 19.292 s
+on slot 0 and 21.130 to 21.145 on slot 1. The paired warm throughput
+ratios were 0.991 and 1.078 on slot 0, 0.993 and 0.973 on slot 1.
+Only one of the four repeats sped up. Keep padding alone for the
+next integrated comparison. There were 159 overlapping polls out
+of 176, zero errors and mean GPU busy fractions of 63.7% and 62.1%
+on those polls. Those measurements include different phases.
+
+#### Skip the projections too
+
+An isolated `prefix-padding` benchmark computes the earliest source
+or destination of either message channel across each minibatch.
+Skip the preceding rows in both projections. Preserve every address
+and destination, including collisions, then pad the zero delta before
+normalization. With no links, retain one row so both projections still
+participate in backward. The original dense path handles the probe.
+
+```sh
+python -B bench/neural/index_bench.py .neural/native-c2/scratch --iteration 0 --device cpu --exe EXE --runtime BUN_EXE --games 4 --audit-workers 1 --epochs 2 --repeat 1 --arms links-padding prefix-padding --require-exact
+```
+
+This strict check **rejected** the new arm on four audited Scratch
+games, 1,757 rows and 1,589 voluntary choices per pass. It skipped
+157,888 of 545,696 message rows (28.9%). Rounded metrics agreed and
+the repeats reproduced themselves. Maximum absolute differences
+were 1.60e−7 in parameters, 9.31e−10 in AdamW and 4.77e−7 on the
+probe. Changing matrix dimensions can change gradient summation.
+One warm CPU trial cannot establish accelerator speed. Leave this
+out of training. The more consequential opportunity is still reducing
+the cost of processing live and padded board rows through attention.
