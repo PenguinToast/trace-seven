@@ -40,6 +40,41 @@ function historyView() {
   return decisionView(game, { phase: 'action', side: 'runner', options: basics(game, 'runner', []) })
 }
 
+test('Only missing single-server plays and abilities receive the v2 destination in this menu', () => {
+  const v = historyView(), other = decks['starter-corp'].cards
+  v.servers[3].id = 'remote7'
+  v.servers[0].ice = [{ uid: 'ice', id: 'palisade' }]
+  v.runner.hand = [{ uid: 'event', id: 'bravado' }]
+  v.rig = [{ uid: 'program', id: 'conduit' }]
+  v.focus = { uid: 'away', id: 'sure_gamble' }
+  const option: View['actions'][number] = { key: 'play', kind: 'play', card: 'event', label: 'Play', runTargets: ['remote7'] }
+  v.actions = [
+    option,
+    { ...option, kind: 'ability', card: 'program', runTargets: ['rd'] },
+    { ...option, kind: 'choice' },
+    { ...option, runTargets: [] },
+    { ...option, runTargets: ['remote7', 'rd'] },
+    { ...option, runTargets: ['remote1'] },
+    { ...option, target: 'ice' },
+    { ...option, triggerSubject: 'away' },
+    { ...option, server: 'hq' },
+    { ...option, fixedServer: 'archives' },
+  ]
+  const base = accessRow(v), full = encode(v, other, {})
+  const { historyActions, ...current } = observation(v, other, undefined, true, true, true, new RunHistory(), false, true, true)
+  assert.deepEqual(historyActions, base.actions)
+  const expected = structuredClone(base)
+  for (const i of [0, 1]) {
+    assert.equal(base.actions[i][3], 0)
+    for (const k of [3, 24, 25]) expected.actions[i][k] = full.actions[i][k]
+    const target = current.board[current.actions[i][3] - 1]
+    assert.equal(target[1], 14)
+    assert.equal(v.servers[target[2] - 1].id, v.actions[i].runTargets![0])
+  }
+  assert.deepEqual(current, expected)
+  assert.throws(() => observation(v, other, undefined, true, true, true, new RunHistory(), false, false, true))
+})
+
 test('Runner history counts observed target changes and reaches, never Corp observations', () => {
   const v = historyView(), history = new RunHistory(), list = decks['starter-corp'].cards
   const observe = (server?: string, phase = 'initiation') => {

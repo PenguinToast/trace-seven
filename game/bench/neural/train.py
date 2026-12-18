@@ -128,7 +128,10 @@ def arena_config(args):
 def evaluation_schema(args, base):
     """Only the challenger gets a compact schema. The opponent always keeps its full inputs."""
     facts = getattr(args, 'pass_facts', False)
+    destinations = getattr(args, 'runner_destinations', False)
     if not getattr(args, 'compact', False):
+        if destinations:
+            raise ValueError('--runner-destinations requires --compact')
         if facts:
             raise ValueError('--pass-facts requires --compact')
         return base
@@ -136,6 +139,9 @@ def evaluation_schema(args, base):
             or not args.manual or args.selective or args.search or args.refine_worlds or args.routes or args.decks):
         raise ValueError('Compact policies require cached manual development games without selective breaks or search')
     profile = checkpoint_profile(args.checkpoint)
+    if destinations:
+        from scorecard import validate_runner_destinations
+        validate_runner_destinations({'net': profile}, vars(args))
     if facts and profile != 'manual-compact-8-pass':
         raise ValueError('--pass-facts needs the compact 8-pass checkpoint')
     if not profile:
@@ -188,6 +194,11 @@ def compare(networks, args, frozen, pool=None):
         if frozen['refinement'] and any('net' in (j['corp'], j['runner']) for j in group):
             ref = dict(frozen['refinement'], model=str(args.generator.resolve()) if args.generator else None)
             settings = dict(config, refinement=ref)
+        if getattr(args, 'runner_destinations', False) and any('net' in (j['corp'], j['runner']) for j in group):
+            # Leave the cache key and every scripted or Past control batch unchanged.
+            if not all('net' in (j['corp'], j['runner']) for j in group):
+                raise ValueError('Runner destinations need isolated challenger batches')
+            settings = dict(settings, runnerDestinations=True)
         if getattr(args, 'pass_facts', False) and any('net' in (j['corp'], j['runner']) for j in group):
             if profiles != {'net': 'manual-compact-8-pass'} or not all(
                     'net' in (j['corp'], j['runner']) for j in group):
@@ -229,6 +240,8 @@ def compare(networks, args, frozen, pool=None):
             meta['profiles'] = profiles
         if getattr(args, 'pass_facts', False):
             meta['pass_facts'] = True
+        if getattr(args, 'runner_destinations', False):
+            meta['runner_destinations'] = True
         if config.get('runAudit'):
             meta['run_audit'] = True
         with args.results.open('x', encoding='utf8') as f:
@@ -810,6 +823,8 @@ def arguments(argv=None):
                 p.add_argument('--run-audit', action='store_true', help='export development run diagnostics')
                 p.add_argument('--pass-facts', action='store_true', default=argparse.SUPPRESS,
                                help='keep the last Continue and run facts without a GRU step on compact 8-pass')
+                p.add_argument('--runner-destinations', action='store_true', default=argparse.SUPPRESS,
+                               help='evaluate visible Runner destinations on a compact 8 or 8-pass challenger')
                 p.add_argument('--compact', action='store_true',
                                help='evaluate a compact challenger with --manual and cached development controls')
                 p.add_argument('--search', type=positive, default=0, help='hybrid pilot with N sampled worlds')

@@ -116,6 +116,49 @@ test('explicit Continue records change only the compact challenger on manual dev
   assert.throws(() => setup({ ...cfg, profiles: undefined }), /Pass facts/)
 })
 
+test('a single-server event changes the Runner challenger menu but leaves the next history row intact', () => {
+  for (const net of ['manual-compact-8', 'manual-compact-8-pass'] as const) {
+    const cfg = { ...config, pool: 'dev', profiles: { net }, runnerDestinations: true, maxSteps: 80 } as const
+    const job = { index: 2, corp: 'past', runner: 'net' } as const
+    const start = setup(cfg), { game, lists } = start(job.index)
+    const stream = play(start, job, cfg.maxSteps)
+    const history = new RunHistory()
+    let request = stream.next(), previous: number[] | undefined, played = false, resumed = false
+    for (let step = 0; step < cfg.maxSteps; step++) {
+      const v = game.project(game.actingSeat)
+      if (v.side === 'runner' && net.endsWith('-pass') && v.actions.length === 1 && v.actions[0].kind === 'continue') {
+        game.apply(v.side, v.actions[0].key)
+        continue
+      }
+      assert.ok(!request.done && 'row' in request.value)
+      let pick = economy(v, 0)
+      if (v.side === 'runner') {
+        const base = observation(v, lists.runner, previous, true, true, true, history, false, true)
+        const actions = structuredClone(base.actions)
+        const full = encode(v, lists.runner, {}, previous)
+        if (played) resumed = true
+        v.actions.forEach((a, i) => {
+          if (a.runTargets?.length !== 1 || actions[i][3] || (a.kind !== 'play' && a.kind !== 'ability')) return
+          assert.equal(full.board[full.actions[i][3] - 1][1], 14)
+          for (const k of [3, 24, 25]) actions[i][k] = full.actions[i][k]
+          pick = i
+          played = true
+        })
+        assert.deepEqual(request.value.row, Buffer.from(words({ ...base, actions }).buffer))
+        previous = base.actions[pick]
+      }
+      game.apply(v.side, v.actions[pick].key)
+      request = stream.next(pick)
+    }
+    assert.ok(request.done && resumed)
+    check(cfg, { index: 2, corp: 'net', runner: 'past' },
+      { corp: net.endsWith('-pass') ? '8-pass' : '8', runner: 'full' })
+    for (const extra of [{ pool: 'confirm' as const }, { profiles: undefined }, { passFacts: true },
+      { profiles: { net: 'manual-compact-6' as const } }, { profiles: { net, past: net } }])
+      assert.throws(() => setup({ ...cfg, ...extra }))
+  }
+})
+
 test('manual evaluation can mix compact policies with independent ice features and pass histories', () => {
   const counters = check({ ...config, profiles: { net: 'manual-compact-3-pass', past: 'manual-compact-2' } },
     { index: 0, corp: 'net', runner: 'past' }, { corp: '3-pass', runner: '2' })

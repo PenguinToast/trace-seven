@@ -33,7 +33,8 @@ export function forcedPasses(game: Match, steps: number) {
   return { passes, view: undefined }
 }
 
-export function compact(v: View, opponent: Readonly<Record<string, number>>, previous?: readonly number[]) {
+export function compact(v: View, opponent: Readonly<Record<string, number>>, previous?: readonly number[],
+  destinations?: number[]) {
   const { state, board, actions } = encode({ ...v, focus: undefined }, opponent, {}, previous)
   // Exclude prompt text, inferred history, extra facts and previews. Keep
   // identities and ordered face rows, including the two registered lists.
@@ -64,6 +65,13 @@ export function compact(v: View, opponent: Readonly<Record<string, number>>, pre
   }
   actions.forEach((row, i) => {
     const a = v.actions[i]
+    // Save just v2's resolved address before dropping indirect links. A
+    // higher-priority target can also name a detached focus omitted above.
+    if (destinations && !row[4] && (a.kind === 'play' || a.kind === 'ability') && a.runTargets?.length === 1 &&
+        !a.target && !a.triggerSubject && !a.breakQuote && a.subIndex === undefined && !a.breakCount && !a.dynamic) {
+      const site = faces[row[3] - 1]
+      if (site?.[1] === 14 && v.servers[site[2] - 1]?.id === a.runTargets[0]) destinations[i] = row[3]
+    }
     if (a.access && access) {
       row[0] = faces[access - 1][0]
       row[2] = access
@@ -176,8 +184,10 @@ function accessLinks(v: View, { board, actions }: ReturnType<typeof compact>) {
 
 export function observation(v: View, opponent: Readonly<Record<string, number>>, previous?: readonly number[],
   liveIce = false, subroutines = false, useCaptions = false, history?: RunHistory, useCorpText = false,
-  useAccessLinks = false) {
-  const row = compact(v, opponent, previous)
+  useAccessLinks = false, useRunnerDestinations = false): ReturnType<typeof compact> & { historyActions?: number[][] } {
+  if (useRunnerDestinations && !useAccessLinks) throw Error('Runner destinations require compact 8')
+  const destinations: number[] | undefined = useRunnerDestinations && v.side === 'runner' ? [] : undefined
+  const row = compact(v, opponent, previous, destinations)
   if (subroutines && !liveIce) throw Error('Subroutine observations require live ice')
   if (useCaptions && !subroutines) throw Error('Caption observations require subroutine rows')
   if (history && !useCaptions) throw Error('Run history requires captions')
@@ -188,6 +198,20 @@ export function observation(v: View, opponent: Readonly<Record<string, number>>,
   history?.observe(v, row)
   if (useCorpText) corpText(v, row)
   if (useAccessLinks) accessLinks(v, row)
+  // Development ablation of the current menu only. Keep ordinary compact 8
+  // coordinates for the next zone-22 history row, even for the chosen run.
+  if (destinations?.length) {
+    const actions = row.actions.slice()
+    destinations.forEach((address, i) => {
+      if (actions[i][3]) return
+      const target = row.board[address - 1]
+      actions[i] = actions[i].slice()
+      actions[i][3] = address
+      actions[i][24] = target[2]
+      actions[i][25] = target[3]
+    })
+    return { ...row, actions, historyActions: row.actions }
+  }
   return row
 }
 

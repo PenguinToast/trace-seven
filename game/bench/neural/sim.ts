@@ -56,6 +56,7 @@ type Options = {
   timingProbe?: Probe
   profiles?: Pilots<Profile>
   passFacts?: boolean
+  runnerDestinations?: boolean
   refinement?: { count: number; proposals: number; limit: number; model?: string }
   hiddenFolder?: string; proposals?: number
   training?: boolean; persistent?: boolean; handicap?: number
@@ -178,6 +179,10 @@ export function setup(config: Options) {
   if (config.passFacts !== undefined && (config.passFacts !== true || config.pool !== 'dev' ||
     config.profiles?.net !== 'manual-compact-8-pass' || profiles?.past || config.timingProbe || config.decks))
     throw Error('Pass facts require compact 8-pass challenger on development deals')
+  if (config.runnerDestinations !== undefined && (config.runnerDestinations !== true || config.pool !== 'dev' ||
+    (config.profiles?.net !== ACCESS_PROFILE && config.profiles?.net !== `${ACCESS_PROFILE}-pass`) ||
+    profiles?.past || config.passFacts || config.timingProbe || config.decks))
+    throw Error('Runner destinations require an isolated compact 8 challenger on development deals')
   if (config.eventProbe && (!config.runAudit || config.version !== 2 || config.binary || config.manual ||
       profiles || config.registrationPrefix || config.routes))
     throw Error('Run-event probes require ordinary development JSON with run audit')
@@ -248,7 +253,8 @@ export function setup(config: Options) {
       previous, encode, schema, schedule, selective: config.selective, routes: !!config.routes,
       tutorial: !!tutorial, training: config.training, eventProbe: config.eventProbe,
       hiddenFolder: config.hiddenFolder, proposals: config.proposals ?? 8,
-      refinement, sampler, probe, profiles, passFacts: config.passFacts, registrationPrefix: config.registrationPrefix,
+      refinement, sampler, probe, profiles, passFacts: config.passFacts, runnerDestinations: config.runnerDestinations,
+      registrationPrefix: config.registrationPrefix,
       exercise: exercise && { variant: config.breakerProbe!, guard: exercise.guard, breaker: exercise.breaker,
         ...(exercise.required !== undefined && { required: exercise.required }),
         turn: game.turn, offered: false, played: false, attacked: false, ready: false, broke: false, stole: false,
@@ -339,7 +345,8 @@ const refinementStats = () => ({ windows: 0, searched: 0, changed: 0, proposals:
 
 export function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count = 0, supervise = false): Generator<Request, End, number | number[]> {
   const { game, deal, lists, corp, runner, previous, encode, schema, schedule, selective, routes, training,
-    hiddenFolder, proposals, refinement, sampler, probe, profiles, passFacts, registrationPrefix, exercise, tutorial, eventProbe } =
+    hiddenFolder, proposals, refinement, sampler, probe, profiles, passFacts, runnerDestinations,
+    registrationPrefix, exercise, tutorial, eventProbe } =
     start(job.index, job.practice)
   if (tutorial && (!job.practice || job.corp !== 'net' || job.runner !== 'net'))
     throw Error('Breaker training requires self-play on practice jobs')
@@ -393,9 +400,10 @@ export function* play(start: ReturnType<typeof setup>, job: Job, limit: number, 
         if (collection || stats) updateAges(x, ages[side])
       }
       const menu: ReturnType<typeof options> = selective ? options(v) : v
-      const obs = prefix ? suffix(menu, memory[side], previous[side], prefix.length)
+      const obs: ReturnType<typeof observation> = prefix ? suffix(menu, memory[side], previous[side], prefix.length)
         : mode?.compact ? observation(menu, list, previous[side], mode.liveIce, mode.subroutines, mode.captions,
-          mode.runHistory ? history : undefined, mode.corpText, mode.accessLinks) : encode(menu, list, memory[side], previous[side])
+          mode.runHistory ? history : undefined, mode.corpText, mode.accessLinks,
+          runnerDestinations && pilot === 'net' && side === 'runner') : encode(menu, list, memory[side], previous[side])
       const data = pack(schema.dimensions, obs, -1, supervise && pilot === 'net' ? game : undefined, prefix)
       const end = data.length - 2 * (obs.board.length + (prefix?.length ?? 0))
       if (supervise && pilot === 'net') {
@@ -500,7 +508,7 @@ export function* play(start: ReturnType<typeof setup>, job: Job, limit: number, 
           if (action.access === 'steal') exercise.stole = true
         }
       }
-      previous[side] = obs.actions[index]
+      previous[side] = (obs.historyActions ?? obs.actions)[index]
       if (x) rememberAction(x, action, memory[side])
       events?.selected(side, action, pilot === 'net' && menu.actions.length > 1,
         v.phase === 'action' && v.active === side && !v.run)

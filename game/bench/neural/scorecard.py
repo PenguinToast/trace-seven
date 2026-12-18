@@ -42,6 +42,13 @@ def digest(value, size=64):
     return isinstance(value, str) and re.fullmatch(f'[a-f0-9]{{{size}}}', value)
 
 
+def validate_runner_destinations(profiles, options):
+    """Additional restrictions beyond the cached, manual compact development protocol."""
+    if (profiles not in ({'net': 'manual-compact-8'}, {'net': 'manual-compact-8-pass'})
+            or any(options.get(k) for k in ('pass_facts', 'run_audit', 'ensemble', 'generator'))):
+        raise ValueError('--runner-destinations requires an isolated compact 8 or 8-pass challenger')
+
+
 def load(rows, start, games, final):
     """One seed prefix and index define a cluster shared by every player and seat."""
     settings, deals, list_ids, labels = {}, {}, {}, {}
@@ -88,6 +95,11 @@ def load(rows, start, games, final):
             if row['pass_facts'] is not True or current.get('profiles') != {'net': 'manual-compact-8-pass'}:
                 raise ValueError('Expected compact 8-pass development diagnostics')
             current['pass_facts'] = True
+        if 'runner_destinations' in row:
+            if row['runner_destinations'] is not True:
+                raise ValueError('Invalid Runner destination setting')
+            validate_runner_destinations(current.get('profiles'), row)
+            current['runner_destinations'] = True
         if not settings:
             settings = current
             if not digest(current['checkpoint']) or not digest(current['reference']):

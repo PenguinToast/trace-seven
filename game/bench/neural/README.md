@@ -219,6 +219,22 @@ four control groups remain reusable across the two arms. The flag is
 limited to cached development evaluation. Do not assume this study
 establishes a speedup for native training.
 
+To isolate the server named by a single public run quote, use the
+same CPU settings as above. With compact 8 or 8-pass the optional
+`--runner-destinations` panel flag restores missing server addresses
+and coordinates on the current Runner play or ability. Keep the
+chosen row in its original form for subsequent action history.
+No controller selects a move. Existing targets take precedence.
+The flag is restricted to cached manual development evaluation
+without pass facts, run audits or search. Leave the compact training
+profile and the opponent untouched.
+
+```sh
+python -B bench/neural/panel.py .neural/destinations-e183/base --checkpoint .neural/access-a136/scratch-v8-pass.pt --past .neural/long-d/imitation-049152.pt --games 144 --workers 8 --parallel 96 --runtime bun --control-cache .neural/destinations-e183/controls --deals destinations-a183-dev --temperature 0.6 --sample --manual --binary --profile --headless --deterministic --compact
+python -B bench/neural/panel.py .neural/destinations-e183/runner --checkpoint .neural/access-a136/scratch-v8-pass.pt --past .neural/long-d/imitation-049152.pt --games 144 --workers 8 --parallel 96 --runtime bun --control-cache .neural/destinations-e183/controls --deals destinations-a183-dev --temperature 0.6 --sample --manual --binary --profile --headless --deterministic --compact --runner-destinations
+python -B bench/neural/curve.py .neural/destinations-e183/runner --against .neural/destinations-e183/base --families
+```
+
 For a fresh frozen-policy coverage run, follow [E141](study.md#e141--first-pass-coverage-with-the-frozen-access-profile). `native_coverage.py` accepts `--scratch-only` in place of the second checkpoint and checks the full registration pool per rotation. Specify a full path to the runtime binary. The script measures first-pass Rust stops and disputes separately from final audited completions and refuses optimizer updates.
 
 After a rule correction, check accepted replacement games with [recoveries.ts](../rust/README.md#replaying-recovered-games). Always keep the original training record and its binary. A later match on the corrected engine does not retroactively change the measured training rate or how often the original run needed a retry.
