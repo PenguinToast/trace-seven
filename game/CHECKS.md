@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Soundtrack picker and action cues · December 18, 2026
+
+The Settings walkthrough and the two-player match walkthrough each passed all 68 [responsive configurations](#responsive-ui-checks) in Chromium and WebKit. Checked guest and signed-in settings, all three pieces, Cycle all, volume at zero, mute, reload, keyboard, taps, and rotation on ordinary touch layouts. At 320×568, checked all 12 translations and recovery from an unknown saved choice in both browsers. The picker now leaves space for the bottom safe area on short landscape phones. In play, the Runner switched from Night Transit to Daybreak during an encounter, then boosted and broke the ice. Checked the Corp's reduced-motion cues, both results and natural decay. Where the browser used an OS picker, automation selected the native option directly. Physical devices, OS menus and speaker latency remain untested.
+
+Rendered the entire cycle in both browser engines. The tempo changed from 94 to 104 to 82 BPM and returned to 94 after 8 minutes 18 seconds, with no silent 100 ms interval or clipping. Manual changes during playback also passed. At desktop defaults the complete home arrangements measured −30.7, −31.3 and −31.6 LUFS respectively. Compared the new action sounds in isolation and during play, including repeated gains and payments and a successful run followed by access. For damage, tags and runs stopped by ice, compared full stereo with mono filtered to 360 Hz–5 kHz. Each new cue carried more energy in that band with a lower overall peak.
+
+The build, release history and language checks passed. A public guest account test reported a broken pipe during the first full suite. All 3,219 tests passed on a fresh run. Verified the served JavaScript and CSS against the local build.
+
 ## Match audio and Story narration · December 18, 2026
 
 Compared the previous and new synth in Chromium at 48 kHz using the same action times, noise seed and desktop levels. Listened to the rezzed ice passage, boost and break, both outcomes, reduced motion and a run ending in an agenda steal. The full example measured −29.2 LUFS before and −28.8 LUFS after. The new mix peaked at −13.0 dBTP at default levels and −5.0 dBTP with both sliders at maximum.

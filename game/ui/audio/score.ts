@@ -1,63 +1,33 @@
 import { instruments } from './instruments.ts'
+import { coda, tracks, type Track } from './music.ts'
 
 export type Scene = 'home' | 'story' | 'table' | 'run' | 'ice' | 'result'
+export type Soundtrack = 'cycle' | Track
 
-// A two-bar change at 94 BPM. Chords are MIDI pitches, low bass then
-// three sustained voices. Keys enter on numbered eighth notes (0–15).
-const eighth = 30 / 94
-const amAdd9 = [33, 48, 52, 59], dAdd9 = [38, 54, 57, 64], cMaj7 = [36, 52, 55, 59]
-const gAdd9 = [31, 50, 57, 59], em7 = [40, 50, 55, 59], bm7 = [35, 50, 54, 57]
-const dSus2 = [38, 50, 57, 64], aSus2 = [33, 52, 57, 59]
+export function nextTrack(last: string | null): Track {
+  return last === 'theme' ? 'transit' : last === 'transit' ? 'daybreak' : 'theme'
+}
 
-type Change = [chord: number[], keys: Partial<Record<number, number>>]
-const theme: Change[] = [
-  [amAdd9, { 1: 64, 4: 71, 6: 69, 13: 64 }],
-  [dAdd9,  { 1: 66, 7: 62 }],
-  [cMaj7,  { 1: 64, 4: 71, 6: 72, 13: 74 }],
-  [em7,    { 0: 71, 7: 67, 10: 62 }],
-]
-const answer: Change[] = [
-  [amAdd9, { 1: 64, 4: 71, 6: 69, 11: 76, 14: 74 }],
-  [gAdd9,  { 1: 71, 7: 69, 10: 67 }],
-  [bm7,    { 3: 62, 5: 66, 7: 69, 13: 66 }],
-  [dSus2,  { 0: 64 }],
-]
-const bridge: Change[] = [
-  [cMaj7,  { 0: 67, 7: 64, 9: 59, 14: 62 }],
-  [gAdd9,  { 4: 69, 7: 67, 10: 59 }],
-  [dAdd9,  { 0: 66, 6: 64, 11: 57 }],
-  [em7,    { 3: 62, 6: 64, 12: 67 }],
-]
-const rise: Change[] = [
-  [dAdd9,  { 0: 69, 5: 76, 9: 74, 13: 69 }],
-  [em7,    { 1: 71, 10: 67, 13: 74 }],
-  [cMaj7,  { 1: 79, 7: 76, 11: 71, 14: 67 }],
-  [amAdd9, { 0: 69, 10: 64 }],
-]
-const coda: Change[] = [
-  [aSus2,  { 4: 64, 9: 71 }],
-  [amAdd9, { 0: 69 }],
-  [dSus2,  { 4: 57, 9: 64 }],
-  [aSus2,  {}],
-]
-const score = [theme, answer, bridge, rise, coda, theme, rise, answer]
 const patterns = [
   [0, 1, 2, 0, 3, 1, 0, 2],
   [0, 3, 2, 0, 1, 2, 3, 1],
   [0, 2, 3, 1, 2, 1, 0, 3],
 ]
+const picking = [0, 1, 2, 3, 1, 3, 2, 1, 0, 2, 3, 2, 3, 1, 2, 3]
 
-// Keep one clock through all scene changes. Alter the rhythm immediately,
-// but let the harmony finish its phrase so short runs don't restart the tune.
-export function createScore(ctx: BaseAudioContext, out: AudioNode) {
+// Runs and encounters change the groove on the next eighth. The chord,
+// tempo and position in the piece survive scene changes.
+export function createScore(ctx: BaseAudioContext, out: AudioNode, opening: () => Track = () => 'theme') {
   let band: ReturnType<typeof instruments> | undefined
+  let track: Track | undefined
   let next = 0, step = 0
-  let change = theme[0]
+  let change = coda[0]
 
-  function arrange(scene: Scene, at: number) {
-    const { pad, key, pulse, drive, beat, hat } = band!
+  function arrange(scene: Scene, song: Track, eighth: number, at: number) {
+    const { pad, key, pulse, drive, beat, hat, backbeat, pick } = band!
+    const { phrases, rest } = tracks[song]
     const part = Math.floor(step / 64), bar = Math.floor(step / 16) % 4
-    const phrase = score[part % score.length]
+    const phrase = phrases[part % phrases.length]
     const i = step % 16, n = step % 8
     if (!i) {
       change = scene === 'result' ? coda[bar] : phrase[bar]
@@ -65,33 +35,64 @@ export function createScore(ctx: BaseAudioContext, out: AudioNode) {
     }
     const [chord, keys] = change
     const note = keys[i]
-    // Let the melody drop out for whole passages during long matches.
-    if (note && scene !== 'run' && scene !== 'ice' && (scene !== 'table' || part % 3 === 0)) {
-      const accent = i < 2 ? 1 : i > 10 ? 0.66 : 0.86
-      key(at, note, accent * (scene === 'home' ? 1 : 0.72))
+    const home = scene === 'home', running = scene === 'run'
+    const night = song === 'transit', day = song === 'daybreak'
+    const swing = night && n % 2 ? .038 : 0
+    // Leave the lead out for whole passages at the table.
+    if (note && !running && scene !== 'ice' && (scene !== 'table' || part % 3 === 0)) {
+      const accent = i < 2 ? 1 : i > 10 ? .66 : .86
+      key(at + swing, note, accent * (home ? 1 : .72))
     }
     if (scene === 'result' || scene === 'story') return
 
-    const pattern = patterns[part % patterns.length]
-    const voice = pattern[n]
+    const voice = day ? picking[i] : patterns[part % patterns.length][n]
     const pitch = chord[voice] + (voice === 0 ? 12 : 0)
+    const root = chord[0] + 12
     if (scene === 'ice') {
-      // A dry, syncopated bass against fragments of the run arpeggio.
-      // Short notes leave room for the break and drop out as the ice passes.
-      const root = chord[0] + 12, accent = n === 0 || n === 3 || n === 6
-      drive(at, root + (n === 6 ? 12 : 0), accent ? 1 : 0.53)
-      if (n === 2 || n === 5 || i === 15) drive(at + eighth / 2, root, 0.46)
-      if (n === 1 || n === 4 || n === 7) pulse(at, pitch + 12, n === 7 ? 0.32 : 0.41, true)
-      if (!n || n === 4 || i === 11) beat(at, n ? 0.77 : 1)
-      if (n % 2) hat(at + 0.012, n === 3 ? 0.45 : 0.8)
-    } else if (scene === 'run') {
+      // Keep the dry bass as a recognizable warning in every piece.
+      const accent = n === 0 || n === 3 || n === 6
+      drive(at, root + (n === 6 ? 12 : 0), accent ? 1 : .53)
+      if (n === 2 || n === 5 || i === 15) drive(at + eighth / 2, root, .46)
+      if (n === 1 || n === 4 || n === 7) pulse(at, pitch + 12, n === 7 ? .32 : .41, true)
+      if (!n || n === 4 || i === 11) beat(at, n ? .77 : 1)
+      if (n % 2) hat(at + .012, n === 3 ? .45 : .8)
+      return
+    }
+    if (!running && phrase === rest) return
+
+    if (night) {
+      // Half-time, with a swung bass pickup before the backbeat.
+      if (!n || n === 3 || i === 13 || (running && n === 7))
+        pulse(at + swing, root + (n === 3 ? 12 : 0), (n ? .53 : .84) * (running ? 1 : .76), false)
+      if (running || home) {
+        if (!n || i === 11 || (running && n === 6)) beat(at + swing, running ? .86 : .53)
+        if (n === 4) backbeat(at + .02, running ? .84 : .52)
+        if (n % 2) hat(at + swing, running ? .54 : .29)
+      }
+      if (running && n !== 0 && n !== 3) pulse(at + swing, pitch, n % 2 ? .5 : .73, true)
+      if (running && n === 6) pulse(at + eighth / 2, pitch + 12, .39, true)
+    } else if (day) {
+      // Fingerpicked strings beneath the sustained lead. Double the
+      // high notes on a run and bring in a light two-and-four backbeat.
+      if (running || n === 0 || n === 2 || n === 5 || (home && n === 7)) {
+        const high = i === 5 || i === 13 || (n === 7 && bar % 2 === 0)
+        const accent = !n ? 1 : n === 7 ? .39 : high ? .48 : .71
+        pick(at, pitch + (high ? 12 : 0), accent * (running ? .96 : home ? .79 : .62))
+      }
+      if (running) {
+        if (!n || n === 3 || i === 12) beat(at, n ? .64 : .88)
+        if (n === 2 || n === 6) backbeat(at, .62)
+        if (n % 2) hat(at + .016, n === 5 ? .46 : .31)
+        if (n === 1 || n === 5) pick(at + eighth / 2, chord[1] + 12, .32)
+      }
+    } else if (running) {
       pulse(at, pitch, n % 3 === 0 ? 1 : 0.58, true)
       if (!n || n === 4 || i === 11) beat(at, n ? 0.68 : 1)
       if (n % 2) hat(at + 0.018, n === 3 ? 0.45 : 0.8)
       if (i === 6 || i === 15) pulse(at + eighth / 2, pitch + 12, 0.4, true)
-    } else if (phrase !== coda) {
+    } else {
       if (!n || n === 3 || n === 6) pulse(at, pitch, n ? 0.34 : 0.57, false)
-      if (scene === 'home' && part % 3 !== 2) {
+      if (home && part % 3 !== 2) {
         if (!n || i === 11) beat(at, 0.5)
         if (n === 4) hat(at + 0.024, 0.54)
       }
@@ -99,9 +100,10 @@ export function createScore(ctx: BaseAudioContext, out: AudioNode) {
   }
 
   return {
-    tick(scene: Scene) {
-      if (!band) band = instruments(ctx, out, eighth)
+    tick(scene: Scene, choice: Soundtrack = 'cycle') {
       const now = ctx.currentTime
+      if (!track) track = choice === 'cycle' ? opening() : choice
+      let eighth = 30 / tracks[track].bpm
       // Skip late beats without doubling the pad or skipping a chord change.
       if (step % 16 && next < now) {
         const missed = Math.min(16 - step % 16, Math.floor((now - next) / eighth))
@@ -110,12 +112,23 @@ export function createScore(ctx: BaseAudioContext, out: AudioNode) {
       }
       next = Math.max(next, now + 0.015)
       if (next < now + 0.2) {
-        arrange(scene, next)
+        const ended = step > 0 && step % (tracks[track].phrases.length * 64) === 0
+        const wanted = choice === 'cycle' ? (ended ? nextTrack(track) : track) : choice
+        if (wanted !== track) {
+          // Bridge to the new tempo on the same downbeat. The outgoing
+          // pad decays under the new one. Manual picks get a quicker fade.
+          band?.stop(choice === 'cycle' ? 1.45 : .54)
+          band = undefined
+          track = wanted
+          eighth = 30 / tracks[track].bpm
+          step = 0
+        }
+        band ??= instruments(ctx, out, eighth, track)
+        arrange(scene, track, eighth, next)
         step++
         next += eighth
       }
-      // Wake once per eighth, with time for the main thread to get busy.
-      // Always measure from the audio clock so late timers don't accumulate.
+      // Wake once per eighth and measure from the audio clock.
       return (next - now - 0.15) * 1000
     },
     stop() {

@@ -1,6 +1,8 @@
-// A small synth shared by the arrangements. Only the keys and pluck
-// feed the tape delays. Low bass and drum stay centered and dry.
-export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: number) {
+import type { Track } from './music.ts'
+
+// Only pitched leads and picked notes feed the tape delays.
+// Low bass and drums stay centered and dry.
+export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: number, track: Track) {
   const master = ctx.createGain()
   master.gain.value = 1.19
   master.connect(out)
@@ -29,9 +31,12 @@ export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: numbe
       { disableNormalization: true })
   }
   const bass = wave(1, 0.39, 0.19, 0.06)
-  const string = wave(1, 0.38, 0.24, 0.13, 0.1, 0.08, 0.03, 0.06, 0.02)
-  // The opening chord has no keys. Build their wavetables on the first note.
+  const string = track === 'transit' ? wave(1, .11, -.38, -.03, .14, .01, -.055)
+    : track === 'daybreak' ? wave(.92, .47, .14, .16, .04, .05)
+    : wave(1, 0.38, 0.24, 0.13, 0.1, 0.08, 0.03, 0.06, 0.02)
+  // Only build the extra wavetables when a part first uses them.
   let felt: PeriodicWave | undefined, tine: PeriodicWave | undefined
+  let wood: PeriodicWave | undefined, reed: PeriodicWave | undefined
   const pluck = wave(1, -0.44, 0.22, -0.27, 0.19, -0.16, 0.11, -0.12, 0.1, -0.08)
   let grit: PeriodicWave | undefined, sweep: BiquadFilterNode | undefined
 
@@ -74,7 +79,8 @@ export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: numbe
   return {
     pad(at: number, chord: number[], level: number) {
       const length = eighth * 16
-      start(tone(bass, chord[0]), master, at, 0.083 * level, 0.31, length, length + 1)
+      const low = track === 'theme' ? .083 : track === 'transit' ? .072 : .076
+      start(tone(bass, chord[0]), master, at, low * level, 0.31, length, length + 1)
       for (let i = 1; i < chord.length; i++) {
         space.forEach(({ pan }, j) => {
           const drift = (j ? 1 : -1) * (7 - i)
@@ -87,6 +93,24 @@ export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: numbe
       }
     },
     key(at: number, pitch: number, level: number) {
+      if (track === 'transit') {
+        // A hollow mallet, with an inharmonic strike that damps quickly.
+        felt ??= wave(1, .05, -.26, .05, .051)
+        start(tone(felt, pitch), melody, at, .092 * level, .009, .14, 2.8)
+        start(tone(bass, pitch + 31.58), melody, at, .024 * level, .005, 0, .57)
+        return
+      }
+      if (track === 'daybreak') {
+        // A slow reed attack with a small scoop and delayed vibrato.
+        reed ??= wave(.91, .24, .33, .06, .12, .027, .03)
+        const lead = tone(reed, pitch)
+        lead.detune.setValueAtTime(-24, at)
+        lead.detune.linearRampToValueAtTime(0, at + .18)
+        for (let j = 0; j < 14; j++)
+          lead.detune.linearRampToValueAtTime((j % 2 ? -1 : 1) * Math.min(11, j * 3), at + .31 + j * .108)
+        start(lead, melody, at, .056 * level, .19, .48, 2.85)
+        return
+      }
       felt ??= wave(1, 0.16, -0.07, 0.022)
       tine ??= wave(0, 0.68, 0.05, 0.52, 0, 0, 0.33, 0, -0.2, 0, 0.09)
       start(tone(felt, pitch), melody, at, 0.084 * level, 0.027, 0.29, 4.3)
@@ -95,6 +119,21 @@ export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: numbe
     pulse(at: number, pitch: number, level: number, bright: boolean) {
       const osc = tone(bright ? pluck : bass, pitch)
       start(osc, melody, at, 0.085 * level, 0.015, 0.09, bright ? 0.79 : 1.7)
+    },
+    pick(at: number, pitch: number, level: number) {
+      // A round body with a separate, faster-decaying string attack.
+      wood ??= wave(.8, -.53, .25, .13, -.06)
+      start(tone(wood, pitch), melody, at, .077 * level, .012, .092, 2.1)
+      start(tone(pluck, pitch + 12.08), melody, at, .026 * level, .005, 0, .42)
+    },
+    backbeat(at: number, level: number) {
+      const tap = ctx.createOscillator()
+      tap.frequency.setValueAtTime(390, at)
+      tap.frequency.exponentialRampToValueAtTime(176, at + .036)
+      start(tap, master, at, .054 * level, .003, 0, .15)
+      const brushHit = ctx.createBufferSource()
+      brushHit.buffer = noise
+      start(brushHit, brush, at + .012, .093 * level, .008, .039, .25)
     },
     drive(at: number, pitch: number, level: number) {
       grit ??= wave(0.75, -0.51, 0.48, -0.1, 0.31, -0.22, 0.24, -0.19, 0.18, -0.09, 0.13)
@@ -118,11 +157,11 @@ export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: numbe
       source.buffer = noise
       start(source, brush, at, 0.046 * level, 0.021, 0, 0.26)
     },
-    stop() {
+    stop(release = .04) {
       const now = ctx.currentTime
       master.gain.setValueAtTime(master.gain.value, now)
-      master.gain.linearRampToValueAtTime(0, now + 0.04)
-      for (const source of sources) source.stop(now + 0.04)
+      master.gain.linearRampToValueAtTime(0, now + release)
+      for (const source of sources) source.stop(now + release)
       // Break the feedback loops. The buffered echoes fade with the notes.
       for (const { echo, tape } of space) echo.disconnect(tape)
     },

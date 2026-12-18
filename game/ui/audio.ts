@@ -8,12 +8,13 @@ import { alertLimiter, incomingChat, type MultiplayerAlert } from './audio/alert
 import { createEffects, type BreakSound, type Cue } from './audio/effects.ts'
 import type { MatchSound } from './audio/match.ts'
 import { createMix } from './audio/mix.ts'
-import { createScore, type Scene } from './audio/score.ts'
+import { createScore, nextTrack, type Scene, type Soundtrack } from './audio/score.ts'
 import { tableSounds } from './audio/table.ts'
 import { touchDevice } from './device.ts'
-import { useStored } from './storage.ts'
+import { local, useStored } from './storage.ts'
 
 let scene: Scene = 'home'
+let soundtrack: Soundtrack = 'cycle'
 let replayScene: Scene | undefined
 let pendingBreak: { view: View; count?: number } | undefined
 let scoreLevel = 0, fxLevel = 0
@@ -38,7 +39,13 @@ const alertsEnabled = () => fxLevel > 0 && (!document.hidden || backgroundAlerts
 
 function createEngine(ctx: AudioContext) {
   const mix = createMix(ctx)
-  const score = createScore(ctx, mix.music)
+  // Rotate the opener on the first audible cycle in a new page, never
+  // for an effects-only session, a tab switch, or an audio interruption.
+  const score = createScore(ctx, mix.music, () => {
+    const opening = nextTrack(local.get('lastOpening'))
+    local.set('lastOpening', opening)
+    return opening
+  })
   const fx = createEffects(ctx, mix.effects, rest)
   let timer: number | undefined, silence: number | undefined
   let sleeping = false
@@ -75,7 +82,7 @@ function createEngine(ctx: AudioContext) {
     fx.stop(keepAlerts)
   }
   function tick() {
-    timer = window.setTimeout(tick, score.tick(replayScene ?? scene))
+    timer = window.setTimeout(tick, score.tick(replayScene ?? scene, soundtrack))
   }
   function sync() {
     const live = !document.hidden && unlocked()
@@ -205,17 +212,24 @@ function arrangement(page: string, snap?: Snapshot): Scene {
   return snap?.brief.winner ? 'result' : tableScene(snap?.view)
 }
 
+function soundtrackChoice(value: unknown): Soundtrack {
+  return value === 'theme' || value === 'transit' || value === 'daybreak' ? value : 'cycle'
+}
+
 export function useAudioSettings(page: string, snap?: Snapshot) {
   const currentScene = arrangement(page, snap)
   const [muted, mute] = useStored('muted', false)
   const [voices, setVoices] = useStored('voices', 0.85)
   const [defaultMusic] = useState(() => touchDevice() ? 0 : 0.27)
   const [music, setMusic] = useStored('music', defaultMusic)
+  const [savedTrack, setTrack] = useStored<Soundtrack>('soundtrack', 'cycle')
+  const track = soundtrackChoice(savedTrack)
   const [effects, setEffects] = useStored('effects', 0.55)
   const [buttons, setButtons] = useStored('buttonSounds', true)
   const [alerts, setAlerts] = useStored('backgroundAlerts', true)
   const prepared = useRef<Promise<void> | undefined>(undefined)
   useLayoutEffect(() => { scene = currentScene }, [currentScene])
+  useLayoutEffect(() => { soundtrack = track }, [track])
   useLayoutEffect(() => {
     clicks = buttons
     backgroundAlerts = alerts
@@ -274,6 +288,7 @@ export function useAudioSettings(page: string, snap?: Snapshot) {
     }
   }, [])
   return { muted, mute, music, setMusic, effects, setEffects, buttons, setButtons, alerts, setAlerts,
+    soundtrack: track, setSoundtrack: (value: string) => setTrack(soundtrackChoice(value)),
     voices, setVoices, voiceLevel: muted ? 0 : voices }
 }
 

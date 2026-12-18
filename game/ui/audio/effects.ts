@@ -200,15 +200,23 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode, onQuiet: ()
         latch(.16, .12)
         break
       case 'stop':
-        latch(0)
-        tone(.008, 119, .2, .54, 74)
-        tone(.078, 231, .14, .24)
-        tone(.078, 220, .12, .24)
+        // A bolt slides, then slams shut. The short metallic ring
+        // carries the second impact on speakers that lose the low thud.
+        latch(0, .14)
+        noise(.012, 1440, .27, .14, 2340, .088)
+        tone(.103, 119, .18, .54, 74, .022)
+        tone(.105, 231, .135, .34)
+        tone(.117, 440, .094, .29)
+        tone(.109, 1071, .07, .22)
+        noise(.107, 2890, .15, .105, 530)
         break
       case 'access':
-        noise(0, 2100, .17, .24, 510, .06)
-        glass(.016, 494, .115, .21)
-        glass(.098, 988, .085, .29)
+        // A swipe, two scan pulses and a lower reply. Leave room for
+        // the rising chime when success and access arrive together.
+        noise(0, 920, .12, .22, 3000, .065)
+        tone(.09, 1174, .081, .08)
+        tone(.14, 1174, .068, .07)
+        tone(.21, 880, .104, .18)
         break
       case 'rez':
         noise(0, 360, .3, .27, 2160, .11)
@@ -235,10 +243,12 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode, onQuiet: ()
         glass(.09, 1110, .07, .35, .23)
         break
       case 'damage':
-        tone(0, 131, .28, .67, 65)
-        noise(0, 800, .42, .61, 160)
-        tone(.045, 310, .115, .34, 156)
-        noise(.084, 1720, .2, .15, 520)
+        // One hit with a ragged tear as cards leave the grip.
+        tone(0, 131, .22, .67, 65)
+        noise(0, 1100, .38, .49, 190)
+        tone(.037, 441, .122, .31, 305)
+        tone(.049, 484, .094, .34, 270)
+        for (const t of [.068, .113, .194]) noise(t, 2310, .26, .17, 428)
         break
       case 'score':
       case 'steal': {
@@ -254,9 +264,17 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode, onQuiet: ()
       }
       case 'credit':
       case 'spend': {
+        // A credit rings free. Spending catches it with a dull knock.
+        // Vary the spacing and resonance while keeping the pitches fixed.
         const gain = cue === 'credit'
-        glass(0, gain ? 660 : 494, .115, .19)
-        glass(.051, gain ? 990 : 330, .125, .32)
+        const strike = Math.random()
+        const gap = .032 + strike * .032
+        const knock = gain ? 0 : gap
+        const ring = gain ? gap : 0
+        noise(knock, 3400, .19, .08, 1100, .002)
+        tone(knock, 330, .11, gain ? .12 : .21, gain ? 310 : 220, .003)
+        tone(ring, 1320, gain ? .068 : .058, gain ? .28 + .1 * strike : .13, 1320, .003)
+        tone(ring, 2130, .042 - .02 * strike, .2, 2080, .002)
         break
       }
       case 'advance':
@@ -272,9 +290,11 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode, onQuiet: ()
         tone(.012, 392, .13, .23)
         break
       case 'tag':
-        for (const t of [0, .14]) {
-          tone(t, 349, .164, .31)
-          tone(t, 330, .09, .29)
+        // Two short pulses and a longer one as the pitches lock together.
+        for (const t of [0, .09, .205]) {
+          const length = t === .205 ? .43 : .16
+          tone(t, 660, .128, length, 660, .008)
+          tone(t, 698, .089, length, 654, .013)
         }
         break
       case 'clear':
