@@ -159,6 +159,25 @@ class FollowTest(unittest.TestCase):
         self.assertFalse((self.folder / 'claimed.json').exists())
         self.deploy.assert_not_called()
 
+    def test_use_older_checked_actor_inputs_after_an_unrelated_training_plan(self):
+        earlier = self.earlier()
+        earlier.parent.joinpath('inputs.tar.gz').write_bytes(b'prior')
+        middle = self.root.parent / 'cloud-middle' / ('attempt-' + 'd'*32)
+        middle.mkdir(parents=True)
+        for left, right in ((earlier, middle), (middle, self.folder)):
+            record = follow.selection(right, self.receipt, self.key, 77)
+            record['after'] = follow.predecessor(right, self.receipt, 77, left)
+            d.lease._save_marker(right / 'selection.json', record)
+        def bases():
+            return follow.staging_bases(self.folder, self.receipt, 77, middle)
+        self.assertEqual(bases(), [(middle.parent, self.key), (earlier.parent, self.key)])
+        with (earlier / 'selection.json').open('ab') as out:
+            out.write(b' ')
+        with self.assertRaisesRegex(RuntimeError, 'Earlier input plan changed'):
+            bases()
+        earlier.parent.joinpath('inputs.tar.gz').unlink()
+        self.assertEqual(bases(), [(middle.parent, self.key)])
+
     def test_reject_wrong_host_prior_data_or_plan_change_before_claim(self):
         with self.assertRaisesRegex(RuntimeError, 'lease'):
             follow.run(*self.call[:3], 99, self.call[-1])

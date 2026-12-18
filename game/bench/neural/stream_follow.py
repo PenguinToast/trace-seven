@@ -76,6 +76,36 @@ def wait_turn(folder, receipt, instance, earlier):
     return d.lease._owner(claimed, claimed.read_bytes())
 
 
+def staging_bases(folder, receipt, instance, after):
+    """Use up to four pinned earlier packages, newest first. Never read training outputs."""
+    bases = []
+    if not after:
+        return bases
+    prior = json.loads((folder / 'selection.json').read_bytes())['after']
+    check(prior == predecessor(folder, receipt, instance, after), 'Prior inputs changed')
+    while True:
+        bases.append((after.parent, prior['plan']))
+        if len(bases) >= 4:
+            break
+        raw = (after / 'selection.json').read_bytes()
+        check(sha256(raw).hexdigest() == prior['sha256'], 'Earlier input selection changed')
+        prior = json.loads(raw).get('after')
+        if not prior:
+            break
+        # More distant ancestors are optional. A removed cache should
+        # not make an otherwise independent later experiment unusable.
+        if (not re.fullmatch(r'cloud-[a-z0-9-]+', prior.get('project', ''))
+                or not re.fullmatch(r'attempt-[0-9a-f]{32}', prior.get('attempt', ''))):
+            break
+        candidate = folder.parent.parent / prior['project'] / prior['attempt']
+        if (candidate.resolve() != candidate or not (candidate / 'selection.json').is_file()
+                or not (candidate.parent / 'inputs.tar.gz').is_file()):
+            break
+        check(prior == predecessor(after, receipt, instance, candidate), 'Earlier input plan changed')
+        after = candidate
+    return bases
+
+
 def acquire(folder, receipt, key, instance, tools, *, after=None):
     identity = selection(folder, receipt, key, instance)
     if after:
@@ -179,11 +209,7 @@ def run(folder, receipt, key, instance, tools, *, after=None):
                     d.execute(ssh, f'test ! -e {directory} && test ! -L {directory}')
             if not retry:
                 d.lease._save_marker(staging, target)
-            bases = []
-            if after:
-                prior = json.loads((folder / 'selection.json').read_bytes())['after']
-                check(prior == predecessor(folder, receipt, instance, after), 'Prior inputs changed')
-                bases.append((after.parent, prior['plan']))
+            bases = staging_bases(folder, receipt, instance, after)
             ssh, seed = d.stage_inputs(connect, ssh, root, key, True, budget, bases=bases)
             flags = []
             for (job,) in plan:

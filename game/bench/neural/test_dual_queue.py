@@ -143,11 +143,12 @@ class DualQueueTest(unittest.TestCase):
         _, key, _ = self.fixture()
         ssh, budget = MagicMock(), MagicMock()
         with patch.object(q, 'execute', side_effect=['', 'verified']) as check, \
-                patch.object(q, 'workspace'), patch.object(q, 'stage') as upload:
+                patch.object(q, 'workspace') as rotate, patch.object(q, 'stage') as upload:
             link, seed = q.stage_inputs(None, ssh, self.root, key, True, budget)
         self.assertIs(link, ssh)
         self.assertEqual(seed.sha256, q.digest(self.root / 'inputs.tar.gz'))
         self.assertIn(seed.sha256 + '  inputs.tar.gz', check.call_args.args[1])
+        rotate.assert_not_called()
         upload.assert_not_called()
         budget.reserve.assert_not_called()
 

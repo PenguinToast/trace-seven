@@ -1056,8 +1056,8 @@ successor ignores any earlier idle tickets until its predecessor has
 claimed the lease. The final claim checks the owner's path and digest
 under the lease lock, even if the idle ticket bytes repeat. Use the
 same arguments on restart. Only one successor should name each attempt.
-On an ordered handoff, the successor can reuse files from the prior
-verified input bundle. An already staged exact archive skips the
+On an ordered handoff, the successor can reuse files from up to four
+earlier verified input bundles. An already staged exact archive skips the
 transfer and its duplicate reservation. Partial uploads still go
 through prefix verification.
 
