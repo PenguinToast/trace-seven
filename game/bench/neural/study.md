@@ -6132,3 +6132,42 @@ the native throughput target. The 428 simultaneous training polls
 showed 35.8% and 36.0% GPU activity and mean use of 12.37 of 30.72
 CPU cores, with throttling in 1.69% of measured periods. They cover
 different phases on the two devices. Confirmation remains sealed.
+
+### E180 · Replicate the destination check on round 3
+
+Repeat [E178](#e178--what-does-the-runner-target) unchanged on round
+3 with the same verifier and Scratch checkpoint. Use `--round 3`
+in both commands and `--games 24` in the second. The new tapes have
+432 games per seed. They matched TypeScript on 682,573 steps with
+zero incorrect edits and no regressions.
+
+| Seat | Options | Divergent tuples | Repaired by source | Repaired by target | Unresolved |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | 1,051,408 | 28,119 | 25,659 | 0 | 2,460 |
+| Runner | 1,127,511 | 26,315 | 16,612 | 8,123 | 1,580 |
+
+Of the 8,163 missing targets, 40 were unresolved. The matching
+19 and 21 abstention counts per archive across the two rounds
+do not identify a cause. Investigate by role and projected zone.
+
+Score 38,694 prompts in the first 24 games per archive. Preserve
+both recurrent states and all recorded actions as in E178.
+
+| Seat | Input | Disagreements B | C | Combined | Mean KL |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Corp | Compact 8 | 201 | 177 | 378 / 4,992 | .15079 |
+| Corp | Rust sources | 192 | 144 | 336 / 4,992 | .14235 |
+| Corp | Projected current links | 188 | 139 | 327 / 4,992 | .13194 |
+| Runner | Compact 8 | 265 | 234 | 499 / 12,617 | .06098 |
+| Runner | Rust sources | 236 | 207 | 443 / 12,617 | .05133 |
+| Runner | Rust targets | 237 | 203 | 440 / 12,617 | .04546 |
+| Runner | Both | 208 | 177 | 385 / 12,617 | .03581 |
+| Runner | Projected current links | 206 | 178 | 384 / 12,617 | .03379 |
+
+Runner improved on both tapes with either source or destination.
+The two repairs together removed 114 of the 115 net disagreements
+removed by the broader projected treatment. Corp moved in the
+opposite direction from round 2. Across both samples the Runner
+disagreement count fell from 658 to 511 of 18,416 choices.
+The same frozen parent and related training schedules make these
+diagnostics correlated. Keep the active training profile fixed.
