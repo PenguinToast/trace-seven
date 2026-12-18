@@ -3966,3 +3966,83 @@ their own final model, optimizer, metrics and probe with and without
 padding on cold and reversed warm trials. The two schedules differed
 from one another on each round. These small batches test the controls.
 GPU timing for the combined treatment is pending.
+
+### E134 · Which inputs account for the loss during conversion?
+
+Use the first 12 training games from round zero of Heads B and C
+after the E132 audit. Those rounds precede the first update. The
+two treatments share them, so count each opening once per seed.
+There are 11 distinct Corp and seven Runner identities per seed.
+Freeze the 245,760-game full Scratch model. Follow the recorded legal
+moves regardless of its predictions. Compute every representation
+from the acting seat's projection and registered lists. Rebuild each
+seat's recurrent history separately for each variant. The full
+reference always consumes every timing prompt.
+
+**How often did the most likely move differ from the full model?**
+Each entry counts voluntary choices. The full model reproduced itself
+exactly. KL uses the full distribution as reference at temperature 0.6.
+
+| Compact 6 with changes shown | Corp / 2,174 | Corp KL | Runner / 5,919 | Runner KL |
+| --- | ---: | ---: | ---: | ---: |
+| Skip sole Continue | 200 (9.20%) | .12605 | 326 (5.51%) | .10831 |
+| Restore visible board and links | 197 (9.06%) | .11476 | 162 (2.74%) | .02655 |
+| Restore text | 169 (7.77%) | .10450 | 296 (5.00%) | .10060 |
+| Restore run history | 200 (9.20%) | .12606 | 273 (4.61%) | .08943 |
+| Restore global state fields | 196 (9.02%) | .12104 | 328 (5.54%) | .10887 |
+| Restore action preview | 193 (8.88%) | .11770 | 324 (5.47%) | .10830 |
+| Process all prompts | 114 (5.24%) | .07070 | 244 (4.12%) | .09529 |
+| All prompts and full board links | 96 (4.42%) | .05436 | 40 (0.68%) | .00854 |
+| All prompts and full text | 66 (3.04%) | .05109 | 215 (3.63%) | .08748 |
+
+The first six rows bypass a sole Continue. Each restoration changes
+one group relative to the first row. With bypass, the board change
+reduced Runner disagreement from 5.42% to 2.65% on B and from 5.58%
+to 2.81% on C. Corp changed from 8.08% to 7.26% and from 10.12%
+to 10.54%. The board treatment includes visible facts, remembered
+cards and the matching action pointers together. It does not isolate
+one cause. Processing every prompt also updates the previous action
+and observable history. It increases input rows from 9,143 to 18,319.
+
+First isolate which visible board facts and links matter with bypass
+retained. Separately test the cost of passing timing information to
+the next observation. The sample contains correlated choices from 24
+games. No new moves were played or weights updated. Check win rates
+on fresh development games and measure audited cost before selecting
+an encoder. Keep the full model as a control.
+
+To reproduce from `game/`, use the independently verified E132
+round-zero schedules and choices in the two control folders below.
+The schedules must carry `forced_passes` and `run_history` even when
+the model under test processes every prompt.
+
+```python
+from pathlib import Path
+from types import SimpleNamespace
+import sys
+import torch
+
+sys.path.insert(0, "bench/neural")
+import restore as r
+
+torch.set_num_threads(2)
+torch.use_deterministic_algorithms(True)
+source = Path(".neural/long-f/scratch-245760.pt")
+assert r.digest(source) == "783c9547ac8eafcfa077464874a8cbbf86975a57f4d29304b3f552dabb74de29"
+net, _ = r.load(source, r.schema(2, "bun"), "cpu")
+net.eval().requires_grad_(False)
+with torch.inference_mode():
+    for seed in ("b", "c"):
+        trace = Path(f".neural/ts-129-heads-{seed}/control")
+        for bypass in (True, False):
+            opts = SimpleNamespace(trace=trace, games=12, runtime="bun", forced_passes=bypass,
+                                   live_ice=True, captions=True, run_history=True)
+            histories, counts = r.prepare(net, r.replay(opts), bypass)
+            groups = ["compact", "text", "board_links"]
+            if bypass:
+                groups = ["full", *groups, "state", "preview", "run_history"]
+            for group in groups:
+                score = r.epoch(net, (r.restored(h, group) for h in histories))
+                assert all(score[k]["decisions"] == v["voluntary"] for k, v in counts.items())
+                print(seed, bypass, group, score)
+```
