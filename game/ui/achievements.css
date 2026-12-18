@@ -78,6 +78,41 @@ button.achievement:is(:hover,:focus-visible) { border-color: var(--state); backg
 [data-state=Locked] .printCrop { filter: saturate(.68); }
 .printList button:is(:hover,:focus-visible) .printCrop { filter: none; }
 
+.achievement + .statTip {
+  width: 328px; padding: 0; border-color: #7095ac; overflow: auto; overscroll-behavior: contain;
+  box-shadow: 0 4px 18px #020711b0;
+}
+.rewardTip { display: block; overflow-wrap: anywhere; }
+.rewardTipHeading {
+  display: grid; grid-template-columns: 54px minmax(0,1fr) auto; align-items: center; gap: 10px;
+  padding-right: 12px; background: linear-gradient(105deg,#24445a,#102537);
+  font: 15px/1.14 cond; color: #c2d9e8;
+}
+.rewardTipHeading b { display: block; font: 20px/1.18 cond; color: white; }
+.rewardTipHeading .rewardMark { font: 15px/1.15 cond; }
+.rewardTipHeading:lang(ru) { row-gap: 0; }
+.rewardTipHeading:lang(ru) .printCrop { grid-row: 1 / span 2; }
+.rewardTipHeading:lang(ru) > span:nth-child(2) { display: contents; }
+.rewardTipHeading:lang(ru) b { grid-area: 2 / 2 / 3 / -1; font-size: 17px; }
+.rewardTip.runner .printCrop img { width: 185%; top: -30%; left: -48%; }
+.rewardTip.corp .printCrop img { width: 205%; top: -33%; left: -52%; }
+.rewardTipRule { display: block; padding: 10px 12px; text-wrap: pretty; }
+.rewardTipCondition {
+  display: flex; gap: 8px; align-items: center; padding: 8px 12px; font: 15px/1.18 bar;
+  color: #ffdc9e; background: #211f19; border-top: 1px solid #574932; text-wrap: balance;
+}
+.rewardTipCondition .glyph { flex: none; width: 17px; }
+.printList .rewardTipCondition { color: #ade8ec; background: #102b36; border-color: #275465; }
+@media (max-height: 430px), (vertical-viewport-segments: 2) {
+  .rewardTipHeading { grid-template-columns: 43px minmax(0,1fr) auto; }
+  .rewardTipHeading b { font-size: 17px; }
+  .rewardTipRule, .rewardTipCondition { padding-block: 5px; }
+}
+@media (max-height: 350px) and (max-width: 680px) {
+  .achievement + .statTip { width: 442px; }
+  .rewardTipRule, .rewardTipCondition { font: 15px/1.16 bar; padding-block: 4px; }
+}
+
 dialog[open]:has(> div > :is(.rewardDetail,.printDetail)) { width: min(770px, 96vw); container-type: inline-size; }
 .rewardDetail, .printDetail { overflow-wrap: anywhere; }
 .rewardDetail {
