@@ -6,7 +6,7 @@ import { decisionView } from '../../tests/ai/pilot.ts'
 import { fixture, put } from '../../tests/rulings/rigCases.ts'
 import type { Action, View } from '../../types.ts'
 import { inspectLinks, linkedObservation } from './link_probe.ts'
-import { RunHistory, policyMagic, policyObservation, words } from './tensor.ts'
+import { RunHistory, auditObservation, policyMagic, policyObservation, words } from './tensor.ts'
 
 const opponent = decks['starter-corp'].cards
 const option = (terms: Partial<Action>): Action => ({ key: 'ignored', label: 'Ignored', kind: 'choice', ...terms })
@@ -160,4 +160,35 @@ test('Compact 9 links only the current menu and advances the compact 8 observati
   assert.deepEqual(carry.slice(4, 6), [0, 0])
   assert.throws(() => policyObservation(v, opponent, undefined, profile), /require compact 8/)
   assert.throws(() => policyMagic({ ...profile, access_links: false }), /Invalid observation profile/)
+})
+
+test('Compact 9 audit preserves focus transitions, original choice history and physical address checks', () => {
+  const profile = { live_ice: true, subroutines: true, captions: true, run_history: true,
+    access_links: true, current_links: true }
+  const v = position()
+  const audit = new RunHistory(), reference = new RunHistory()
+  let previous: number[] | undefined
+  function compare() {
+    const expected = policyObservation(v, opponent, previous, profile, reference)
+    const actual = auditObservation(v, opponent, previous, profile, audit)
+    assert.deepEqual(actual, expected)
+    previous = actual.historyActions![0]
+    return actual
+  }
+  v.focus = undefined
+  v.actions = [option({ card: 'child', target: 'b' })]
+  const first = compare()
+  assert.ok(first.actions[0][3] > 0)
+  assert.equal(previous![3], 0)
+  v.phase = 'access'
+  v.accessing = { id: 'spin_doctor', from: 'rd', index: 1 }
+  v.focus = { uid: 'revealed', id: 'spin_doctor' }
+  v.actions = [option({ access: 'leave' })]
+  assert.equal(compare().board.filter(b => b[1] === 18).length, 1)
+  v.focus = undefined
+  assert.equal(compare().actions[0][2], 0)
+  assert.ok(previous![2] > 0)
+  // Nothing cached from the earlier menu may legitimize a duplicate handle.
+  v.rig.push({ uid: 'child', id: 'cleaver' })
+  assert.throws(() => auditObservation(v, opponent, previous, profile, audit), /Duplicate projected handle/)
 })

@@ -10,8 +10,7 @@ impl Encoder {
     pub(super) fn access_face(&self, g: &Game, board: &[Face]) -> Option<usize> {
         let run = g.run.as_ref()?;
         let slot = run.slot?;
-        if g.effect.aside_access
-            || run.stolen_focus.is_some()
+        if run.stolen_focus.is_some()
             || run.access_encounter.is_some()
             || crate::reactions::access_trash(g).is_some()
             || crate::reactions::ordering(g)
@@ -20,17 +19,28 @@ impl Encoder {
         {
             return None;
         }
-        if run.root {
+        let (zone, slot) = if g.effect.aside_access {
+            // Khusyuk and Deep Dive select a physical card within the
+            // public set-aside suffix of other_cards, before later reveals.
+            if run.root || slot >= g.effect.aside.len() {
+                return None;
+            }
+            let offset = crate::run::other_cards(g, Side::Corp)
+                .count()
+                .checked_sub(g.effect.aside.len())?;
+            (11, offset + slot)
+        } else if run.root {
             let (server, _) = self.site(run.access_server());
             let position = i16::try_from(slot + 1).ok()?;
             return board
                 .iter()
                 .position(|row| row[1] == 16 && row[2] == server && row[3] == position);
-        }
-        let zone = match run.access_server() {
-            "hq" => 5,
-            "archives" => 7,
-            _ => return None,
+        } else {
+            match run.access_server() {
+                "hq" => (5, slot),
+                "archives" => (7, slot),
+                _ => return None,
+            }
         };
         // Hidden cards keep their own rows. Count every slot, then check
         // visibility against the already projected synthetic access face.
@@ -60,6 +70,10 @@ impl Encoder {
             || self.choices.len() != menu.len()
         {
             return Err("Invalid compact access frame");
+        }
+        // Compact 8 and its history only relink HQ, Archives and roots.
+        if g.effect.aside_access {
+            return Ok(());
         }
         let n = words[0] as usize;
         let (faces, tail) = words[52..].split_at_mut(n * 32);

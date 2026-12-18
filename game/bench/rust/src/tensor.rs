@@ -201,10 +201,17 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         Phase::Toll => "approach-server",
         Phase::Identity => crate::identity::run_phase(g),
         _ if g.identity.ob.is_some() => crate::identity::run_phase(g),
-        // Trashing the encountered ice changes the run immediately. The
-        // paid window and its nested prompts still resume at EncounterIce.
+        // A paid window normally projects movement after its ice leaves.
+        // An intervening install and its child prompts still belong to
+        // the original timing point until the install window returns.
         Phase::RigChoice | Phase::Program => match crate::rig::choice_phase(g) {
-            "encounter-ice" if run.encounter.is_none() => "movement",
+            "encounter-ice"
+                if run.encounter.is_none()
+                    && !crate::reactions::install_parent(g)
+                        .is_some_and(|p| p.run_phase() == "encounter-ice") =>
+            {
+                "movement"
+            }
             phase => phase,
         },
         Phase::Trigger => crate::rig::trigger_phase(g),
@@ -282,6 +289,7 @@ pub fn registrations(lists: &[Deck; 2]) -> Vec<[i16; 32]> {
 pub struct Encoder {
     legacy_replay: bool,
     board: Vec<Face>,
+    facts: Vec<Face>,
     rig_rows: Vec<i16>,
     servers: Vec<(&'static str, i16)>,
     pub choices: Vec<Choice>,
@@ -328,7 +336,7 @@ impl Encoder {
         if self.legacy_replay || self.choices.len() != menu.len() {
             return Err("Incompatible live action rows");
         }
-        crate::live::with_subroutines(game, menu, words)?;
+        crate::live::append_subroutines(game, menu, words, &mut self.facts)?;
         if captions {
             crate::captions::captions(game, menu, words)?;
         }

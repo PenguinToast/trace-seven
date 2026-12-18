@@ -9,7 +9,8 @@ import { type Deck, validate } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { canPair } from '../../lists.ts'
 import type { Side, View } from '../../types.ts'
-import { RunHistory, policyObservation, forcedPasses, words, POLICY_LIMIT, validProfile, type PolicyProfile } from './tensor.ts'
+import { RunHistory, auditObservation, policyObservation, forcedPasses, words, POLICY_LIMIT, validProfile,
+  type PolicyProfile } from './tensor.ts'
 
 export type Workload = PolicyProfile & {
   seed: string
@@ -35,7 +36,7 @@ class TranscriptMismatch extends Error {
 
 /** Check the registrations once per worker, then replay each global deal
  * independently. No batches, seeds or referee state enter the policy bytes. */
-export function auditor(spec: Workload) {
+export function auditor(spec: Workload, mode: 'audit' | 'reference' = 'audit') {
   if (!spec || typeof spec.seed !== 'string' || !spec.seed ||
       !Number.isSafeInteger(spec.games) || spec.games < 1 || spec.games > 0xffffffff ||
       !Array.isArray(spec.pairs) || !spec.pairs.length ||
@@ -48,6 +49,9 @@ export function auditor(spec: Workload) {
       throw Error('Invalid audit registration pair')
   }
 
+  // The benchmark can run the original independent projections with the
+  // same validation, transcript, packing and hash. Never set from a workload.
+  const project = mode === 'reference' ? policyObservation : auditObservation
   return ({ deal, choices, complete }: Request) => {
     if (!Number.isSafeInteger(deal) || deal < 0 || deal >= spec.games) throw Error('Invalid audit deal')
     if (typeof complete !== 'boolean' || !Array.isArray(choices) || choices.length > limit)
@@ -67,7 +71,7 @@ export function auditor(spec: Workload) {
       if (!Number.isSafeInteger(choice) || choice < 0) throw Error('Invalid audit choice for deal ' + deal)
       if (choice >= v.actions.length)
         throw new TranscriptMismatch('Invalid audit choice for deal ' + deal + ' at step ' + steps, steps)
-      const row = policyObservation(v, side === 'corp' ? runner.cards : corp.cards, previous[side], spec, history)
+      const row = project(v, side === 'corp' ? runner.cards : corp.cards, previous[side], spec, history)
       const packed = words(row)
       const bytes = Buffer.from(packed.buffer, packed.byteOffset, packed.byteLength)
       word.writeUInt32LE(bytes.length)

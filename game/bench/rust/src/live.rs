@@ -10,9 +10,10 @@ type Face = [i16; 32];
 type Choice = [i16; tensor::ACTION];
 // End (including conditional), damage, tag, credit loss, trash, no steal.
 type Effect = [i16; 6];
+type Preview = (Effect, [i16; 3]);
 
 #[derive(Deserialize)]
-struct Previews {
+struct Printed {
     ice: HashMap<String, Vec<Effect>>,
     before: Effect,
     after: Effect,
@@ -22,8 +23,43 @@ struct Previews {
     details: HashMap<String, Vec<[i16; 3]>>,
 }
 
-static PREVIEW: LazyLock<Previews> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../preview.json")).unwrap());
+struct Previews {
+    ice: Vec<Option<Vec<Preview>>>,
+    before: Preview,
+    after: Preview,
+    granted: Preview,
+    replacement: Preview,
+}
+
+// Resolve public print names and sparse details once. Dynamic rows and
+// changes to a settled subroutine still come from the live encounter.
+static PREVIEW: LazyLock<Previews> = LazyLock::new(|| {
+    let p: Printed = serde_json::from_str(include_str!("../preview.json")).unwrap();
+    let preview = |name: &str, index: usize, effect| {
+        (
+            effect,
+            p.details.get(name).map_or([0; 3], |rows| rows[index]),
+        )
+    };
+    let mut ice = vec![None; crate::catalog::count() + 1];
+    for (name, effects) in p.ice {
+        let id = crate::catalog::id(&name).expect("printed ice preview");
+        ice[id as usize] = Some(
+            effects
+                .into_iter()
+                .enumerate()
+                .map(|(i, fx)| preview(&name, i, fx))
+                .collect(),
+        );
+    }
+    Previews {
+        ice,
+        before: preview("@before", 0, p.before),
+        after: preview("@after", 0, p.after),
+        granted: preview("@granted", 0, p.granted),
+        replacement: preview("@replacement", 0, p.replacement),
+    }
+});
 
 // Use installed pieces only. A hosted *uninstalled* card may be a visible
 // program with the same print as a breaker elsewhere on the table.
@@ -118,14 +154,16 @@ fn ice(
         });
         (count + extra, 0, after, 0, false, false)
     };
-    let base = PREVIEW.ice.get(name).ok_or("Missing public ice preview")?;
+    let base = PREVIEW.ice[p.id as usize]
+        .as_deref()
+        .ok_or("Missing public ice preview")?;
     let mask = |i: u8| {
         encounter::SubMask::from(1u8)
             .checked_shl(u32::from(i))
             .unwrap_or(0)
     };
     let settled = |i: u8| spent & mask(i) != 0;
-    let effect = |i: u8| -> Result<(Effect, &str, usize), &'static str> {
+    let effect = |i: u8| -> Result<Preview, &'static str> {
         let (no_end, replacement) = if let Some(e) = encounter.filter(|_| settled(i)) {
             (
                 e.settled_no_end & mask(i) != 0,
@@ -134,14 +172,14 @@ fn ice(
         } else {
             (no_end, replacement)
         };
-        let (mut fx, source, index) = if replacement {
-            (PREVIEW.replacement, "@replacement", 0)
+        let (mut fx, details) = if replacement {
+            PREVIEW.replacement
         } else if i < before {
-            (PREVIEW.before, "@before", 0)
+            PREVIEW.before
         } else if i >= count - after {
-            (PREVIEW.after, "@after", 0)
+            PREVIEW.after
         } else if name == "starlit_knight" && usize::from(i - before) >= base.len() {
-            (PREVIEW.granted, "@granted", 0)
+            PREVIEW.granted
         } else {
             // Envelopment's last arrow always trashes itself. Counters add
             // conditional or unconditional ends before it, never after it.
@@ -151,16 +189,12 @@ fn ice(
                 "envelopment" => 0,
                 _ => usize::from(i - before),
             };
-            (
-                *base.get(index).ok_or("Unknown public ice row")?,
-                name,
-                index,
-            )
+            *base.get(index).ok_or("Unknown public ice row")?
         };
         if no_end {
             fx[0] = 0;
         }
-        Ok((fx, source, index))
+        Ok((fx, details))
     };
     row[13] = 0;
     row[14] = 0;
@@ -168,7 +202,7 @@ fn ice(
         if facts.is_none() && settled(i) {
             continue;
         }
-        let (fx, source, index) = effect(i)?;
+        let (fx, [core, bounce, self_trash]) = effect(i)?;
         if !settled(i) {
             row[13] += 1;
             row[14] += fx[0];
@@ -183,10 +217,6 @@ fn ice(
                 } else {
                     i - before >= c.printed.rows
                 };
-            let [core, bounce, self_trash] = PREVIEW
-                .details
-                .get(source)
-                .map_or([0; 3], |rows| rows[index]);
             let mut fact = [0; 32];
             fact[..18].copy_from_slice(&[
                 row[0],
@@ -219,7 +249,7 @@ fn ice(
                 if i >= count || settled(i) {
                     return Err("Unavailable compact subroutine");
                 }
-                let (fx, _, _) = effect(i)?;
+                let (fx, _) = effect(i)?;
                 row[21] = fx[0];
                 row[26..31].copy_from_slice(&fx[1..]);
             }
@@ -243,8 +273,17 @@ pub fn with_subroutines(
     menu: &[Action],
     words: &mut Vec<i16>,
 ) -> Result<(), &'static str> {
-    let mut facts = Vec::new();
-    fill(game, menu, words, Some(&mut facts))?;
+    append_subroutines(game, menu, words, &mut Vec::new())
+}
+
+pub(crate) fn append_subroutines(
+    game: &Game,
+    menu: &[Action],
+    words: &mut Vec<i16>,
+    facts: &mut Vec<Face>,
+) -> Result<(), &'static str> {
+    facts.clear();
+    fill(game, menu, words, Some(facts))?;
     if !facts.is_empty() {
         let n = words[0] as usize;
         words[0] = i16::try_from(n + facts.len()).map_err(|_| "Too many subroutine facts")?;
@@ -397,6 +436,29 @@ mod tests {
             assert_eq!(fact[21], parent[21]);
         }
         extra.to_vec()
+    }
+
+    #[test]
+    fn reused_encoder_never_carries_arrow_details_into_a_hidden_or_different_board() {
+        let mut e = Encoder::default();
+        let mut words = vec![];
+        for (name, rezzed) in [("bloop", true), ("envelopment", false), ("palisade", true)] {
+            let mut g = game(name, &[]);
+            g.servers.sites[0].ice[0].rezzed = rezzed;
+            let actions = menu(&g);
+            words.clear();
+            e.encode(&g, &[], &actions, None, &mut words);
+            e.with_subroutines(&g, &actions, &mut words, true).unwrap();
+            let facts = words[START..START + words[0] as usize * 32]
+                .as_chunks::<32>()
+                .0
+                .iter()
+                .filter(|row| row[1] == 24)
+                .copied()
+                .collect::<Vec<_>>();
+            assert_eq!(facts.is_empty(), !rezzed);
+            assert_eq!(facts, subroutines(&g, None));
+        }
     }
 
     #[test]

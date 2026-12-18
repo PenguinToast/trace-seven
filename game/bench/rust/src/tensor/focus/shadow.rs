@@ -25,9 +25,7 @@ impl Encoder {
             return Ok(rows);
         }
         for (row, a) in rows.iter_mut().zip(menu) {
-            // A tool names its own physical source, even though compact 8
-            // still points to the synthetic card being accessed.
-            if !matches!(a.access, Some("trash" | "ability")) || a.id.is_some() {
+            if a.access.is_none() || a.id.is_some() {
                 continue;
             }
             let Some(old) = (row[2] as usize)
@@ -39,20 +37,34 @@ impl Encoder {
             if old[1] != 18 || old[0] <= 0 || Some(old[0]) != seen.map(|id| id as i16) {
                 continue;
             }
-            let tool = match (a.access_rig, a.access_event) {
-                (Some(i), false) => g.rig.pieces.get(i).map(|p| (Source::Rig(i), p.id)),
-                (None, true) => g.resolving.map(|id| (Source::Playing, id)),
-                _ => None,
+            // Tools have their own source. Basic set-aside accesses keep
+            // compact 8's placeholder until this current-menu projection.
+            let slot = match (a.access, a.access_rig, a.access_event) {
+                (Some("trash" | "ability"), Some(i), false) => g
+                    .rig
+                    .pieces
+                    .get(i)
+                    .and_then(|p| self.locate(g, Source::Rig(i), p.id)),
+                (Some("trash" | "ability"), None, true) => g
+                    .resolving
+                    .and_then(|id| self.locate(g, Source::Playing, id)),
+                (Some("leave" | "trash" | "steal"), None, false) if g.effect.aside_access => focus,
+                _ => continue,
             };
-            let Some(slot) = tool.and_then(|(src, id)| self.locate(g, src, id)) else {
+            let Some(slot) = slot else {
                 continue;
             };
             let face = &self.board[slot - 1];
-            if !matches!(face[1], 12 | 13 | 17) || face[0] <= 0 {
+            let valid = if a.access_rig.is_some() || a.access_event {
+                matches!(face[1], 12 | 13 | 17)
+            } else {
+                face[1] == 11 && face[0] == old[0]
+            };
+            if !valid || face[0] <= 0 {
                 continue;
             }
             row[0] = face[0];
-            row[2] = i16::try_from(slot).map_err(|_| "Invalid access tool slot")?;
+            row[2] = i16::try_from(slot).map_err(|_| "Invalid access source slot")?;
             if row[3] == 0 {
                 row[24..26].copy_from_slice(&face[2..4]);
             }
@@ -101,11 +113,19 @@ impl Encoder {
             return Err("Misaligned legal target menu");
         }
         let mut rows = self.choices.clone();
-        let ice = if g.side == Side::Runner {
-            self.visible_ice(g, words)
-        } else {
-            None
-        };
+        self.fill_targets(g, menu, words, &mut rows);
+        Ok(rows)
+    }
+
+    pub(super) fn fill_targets(
+        &self,
+        g: &Game,
+        menu: &[Action],
+        words: &[i16],
+        rows: &mut [Choice],
+    ) {
+        // Only scan the packed board if an option needs a current ICE.
+        let mut ice = None;
         for (row, a) in rows.iter_mut().zip(menu) {
             if row[3] != 0 {
                 continue;
@@ -118,7 +138,7 @@ impl Encoder {
                 || a.break_count.is_some_and(|n| n > 0)
                 || matches!(a.dynamic, Some("pump" | "auto-pump-and-break"))
             {
-                ice
+                *ice.get_or_insert_with(|| self.visible_ice(g, words))
             } else if g.phase == Phase::Action && g.run.is_none() {
                 self.only_run_target(g, a, row)
             } else {
@@ -129,7 +149,6 @@ impl Encoder {
                 row[24..26].copy_from_slice(&self.board[slot as usize - 1][2..4]);
             }
         }
-        Ok(rows)
     }
 
     // The legal ordering menu already discloses the subject. Follow its

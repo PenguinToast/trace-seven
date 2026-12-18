@@ -2044,3 +2044,33 @@ bun bench/rust/oracle.ts --mode random --pool varied --seed random-e195c-varied 
 Use the [training and replay checks](../neural/README.md#train-and-verify-compact-9)
 to cover packed rollouts, the independent audit and the two checkpoint
 profiles on fixed accepted choices.
+
+Rust indexes immutable printed subroutine effects by card ID once. Each
+encoder reuses a buffer for visible subroutine rows and clears it before
+every observation. It recomputes the live effects and physical addresses
+for that seat, including which rows have already fired or been broken.
+Without a prompt or access placeholder, compact 9 fills destinations
+directly in the outgoing menu and leaves the history copy untouched.
+
+### Measure the independent TypeScript audit
+
+From `game/`, pass complete workloads with their adjacent `.choices.json`
+and `.audit.json` files. This reads the tapes without running Rust or
+changing the training data.
+
+```sh
+bun bench/rust/audit_speed.ts --workers 4 --repeat 2 --warmup 6 .neural/coverage-e195c/scratch/0000.json .neural/coverage-e195c/scratch/0001.json
+```
+
+Each worker warms both paths on six games, alternates which goes first
+on each deal, and reverses that order on the second pass. Every replay
+must match the archived digest, step and pass counts, deal and winner.
+The reference builds two projections for compact 9. When no prompt has
+focus, the audit reduces a copy of the same encoded view and checks
+the links against the original rows. Focused prompts still use both
+projections. Older profiles use the same code in both arms.
+
+`workerSeconds` sums the individual replay durations across workers for
+each pass. Startup, warmup and training are excluded. CPU contention
+can change the timings, so use a quiet machine, compare both orders
+and measure end-to-end throughput separately.

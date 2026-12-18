@@ -62,7 +62,11 @@ export function forcedPasses(game: Match, steps: number) {
 
 export function compact(v: View, opponent: Readonly<Record<string, number>>, previous?: readonly number[],
   destinations?: number[]) {
-  const { state, board, actions } = encode({ ...v, focus: undefined }, opponent, {}, previous)
+  return reduce(v, encode({ ...v, focus: undefined }, opponent, {}, previous), previous, destinations)
+}
+
+function reduce(v: View, { state, board, actions }: ReturnType<typeof encode>, previous?: readonly number[],
+  destinations?: number[]) {
   // Exclude prompt text, inferred history, extra facts and previews. Keep
   // identities and ordered face rows, including the two registered lists.
   state.fill(0, 28, 38)
@@ -216,6 +220,12 @@ export function observation(v: View, opponent: Readonly<Record<string, number>>,
   if (useRunnerDestinations && !useAccessLinks) throw Error('Runner destinations require compact 8')
   const destinations: number[] | undefined = useRunnerDestinations && v.side === 'runner' ? [] : undefined
   const row = compact(v, opponent, previous, destinations)
+  return complete(v, row, liveIce, subroutines, useCaptions, history, useCorpText, useAccessLinks, destinations)
+}
+
+function complete(v: View, row: ReturnType<typeof compact>, liveIce: boolean, subroutines: boolean,
+  useCaptions: boolean, history: RunHistory | undefined, useCorpText: boolean, useAccessLinks: boolean,
+  destinations?: number[]) {
   if (subroutines && !liveIce) throw Error('Subroutine observations require live ice')
   if (useCaptions && !subroutines) throw Error('Caption observations require subroutine rows')
   if (history && !useCaptions) throw Error('Run history requires captions')
@@ -315,6 +325,10 @@ function paths(v: View, board: number[][]) {
 export function inspectLinks(v: View, opponent: List, previous?: readonly number[], history = new RunHistory()) {
   const base = observation(v, opponent, previous, true, true, true, history, false, true)
   const full = encode(v, opponent, {}, previous)
+  return projectedLinks(v, base, full)
+}
+
+function projectedLinks(v: View, base: ReturnType<typeof compact>, full: ReturnType<typeof encode>) {
   const { prefix, focus, resolve } = paths(v, full.board)
   const board = base.board.slice(0, prefix).map((b, i) => {
     const face = full.board[i]
@@ -358,6 +372,24 @@ export function policyObservation(v: View, opponent: List, previous: readonly nu
   }
   return observation(v, opponent, previous, profile.live_ice, profile.subroutines, profile.captions, history,
     profile.corp_text, profile.access_links)
+}
+
+/** With no prompt focus, compact 8 and the full reference start from exactly
+ * the same acting-seat projection. Reduce a private copy and retain the
+ * original v2 rows for all layout, marker and action address checks. Never
+ * share across decisions. A present focus can affect action resolution even
+ * when its face is already on the board, so keep the independent projections. */
+export function auditObservation(v: View, opponent: List, previous: readonly number[] | undefined,
+  profile: PolicyProfile, history?: RunHistory): ReturnType<typeof observation> {
+  if (!profile.current_links || v.focus !== undefined)
+    return policyObservation(v, opponent, previous, profile, history)
+  if (!history || !validProfile(profile)) throw Error('Current links require compact 8')
+  const full = encode(v, opponent, {}, previous)
+  const compact = reduce(v, { state: full.state, board: full.board.map(b => b.slice()),
+    actions: full.actions.map(a => a.slice()) }, previous)
+  const base = complete(v, compact, true, true, true, history, false, true)
+  const { row } = projectedLinks(v, base, full)
+  return { ...row, historyActions: base.actions }
 }
 
 export function words({ state, board, actions }: ReturnType<typeof compact>) {

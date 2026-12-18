@@ -2558,7 +2558,7 @@ mod tests {
         }
     }
 
-    fn ob_install_with_shelter(class_act: bool) -> Game {
+    fn ob_install_with_shelter(class_act: bool, timing: Phase) -> Game {
         let mut g = approach(false);
         g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
         let target = id("anthill_excavation_contract").unwrap();
@@ -2582,6 +2582,12 @@ mod tests {
         }
         g.servers.installed_count = count;
         pass(&mut g);
+        if timing == Phase::EncounterIce {
+            pass(&mut g);
+            pass(&mut g);
+            assert!(g.run.as_ref().unwrap().encounter.is_some());
+        }
+        assert_eq!(g.phase, timing);
         for select in [
             (|a: &Action| a.kind == "ability" && a.id == id("event_horizon").ok())
                 as fn(&Action) -> bool,
@@ -2592,15 +2598,37 @@ mod tests {
             g.apply(menu(&g).into_iter().find(select).unwrap()).unwrap();
         }
         assert_eq!((g.side, g.phase), (Side::Runner, Phase::RigChoice));
-        assert_eq!(crate::rig::choice_phase(&g), "approach-ice");
+        assert_eq!(crate::rig::choice_phase(&g), timing.name());
         assert!(g.run.is_some() && crate::reactions::current(&g, "install"));
+        let run = g.run.as_ref().unwrap();
+        assert!(run.encounter.is_none());
+        assert_eq!(crate::tensor::run_phase(&g, run), timing.name());
         assert!(!g.servers.get(("remote1", false, 0)).unwrap().rezzed);
         g
     }
 
     #[test]
     fn ob_install_waits_for_shelters_class_act_selection_before_the_free_rez() {
-        let mut g = ob_install_with_shelter(true);
+        check_ob_install_draw(Phase::ApproachIce);
+    }
+
+    #[test]
+    fn install_keeps_encounter_timing_through_shelter_and_its_nested_draw() {
+        check_ob_install_draw(Phase::EncounterIce);
+    }
+
+    fn check_ob_install_draw(timing: Phase) {
+        let mut g = ob_install_with_shelter(true, timing);
+        let mut decline = g.clone();
+        decline
+            .apply(
+                menu(&decline)
+                    .into_iter()
+                    .find(|a| a.answer == Some(false))
+                    .unwrap(),
+            )
+            .unwrap();
+        assert!(decline.run.is_none() && crate::reactions::install_parent(&decline).is_none());
         let site = ("remote1", false, 0);
         let mill = id("sure_gamble").unwrap();
         let draw = id("mayfly").unwrap();
@@ -2617,7 +2645,11 @@ mod tests {
         assert_eq!(g.discard[1].last(), Some(&mill));
         assert_eq!(g.deal.runner.hand.len(), hand);
         assert_eq!((g.side, g.phase), (Side::Runner, Phase::RigChoice));
-        assert_eq!(crate::rig::choice_phase(&g), "approach-ice");
+        assert_eq!(crate::rig::choice_phase(&g), timing.name());
+        assert_eq!(
+            crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            timing.name()
+        );
         assert!(crate::reactions::resolving(&g, "install"));
         assert!(crate::reactions::current(&g, "beforeDraw"));
         assert!(!g.servers.get(site).unwrap().rezzed);
@@ -2638,7 +2670,7 @@ mod tests {
 
     #[test]
     fn ob_waits_for_runner_install_reactions_before_rez_and_ending_the_run() {
-        let g = ob_install_with_shelter(false);
+        let g = ob_install_with_shelter(false, Phase::ApproachIce);
         let site = ("remote1", false, 0);
         let target = id("anthill_excavation_contract").unwrap();
         let options = menu(&g);

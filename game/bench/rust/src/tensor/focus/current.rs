@@ -148,6 +148,23 @@ impl Encoder {
             return Err("Invalid current link board");
         }
         let seen = crate::verify::PromptView::project(g).id();
+        // Without a prompt or placeholder there can be no source, marker
+        // or face edits. Write destinations straight into the wire copy,
+        // keeping the compact 8 choices intact for the next observation.
+        if seen.is_none() && synthetic == 0 {
+            let (packed, words) = words[..labels].split_at_mut(actions);
+            let rows = words.as_chunks_mut::<ACTION>().0;
+            self.fill_targets(g, menu, packed, rows);
+            for row in rows {
+                if row[2] as usize > prefix {
+                    return Err("Invalid current action source");
+                }
+                if row[3] as usize > prefix {
+                    return Err("Invalid current action target");
+                }
+            }
+            return Ok(());
+        }
         let physical = self.resolve(g, seen);
         let sources = self.shadow_sources(g, menu, seen, physical)?;
         let targets = self.shadow_targets(g, menu, words)?;
@@ -323,6 +340,41 @@ mod tests {
     }
 
     #[test]
+    fn prompt_free_wire_resolves_a_run_destination_only_for_the_current_menu() {
+        let g = test_game(Side::Runner, &["trick_shot"], 4, 20);
+        let (mut e, menu, mut words) = compact_eight(&g, Some([0; ACTION]));
+        let i = menu.iter().position(|a| a.kind == "play").unwrap();
+        let start = 52 + words[0] as usize * 32 + i * ACTION;
+        let old = e.choices.clone();
+        assert_eq!(old[i][3], 0);
+        let mut expected = words.clone();
+        let (server, slot) = e.site("rd");
+        assert!(slot > 0);
+        expected[start + 3] = slot;
+        expected[start + 24..start + 26].copy_from_slice(&[server, 0]);
+        e.current_links(&g, &menu, &mut words).unwrap();
+        assert_eq!(words, expected);
+        assert_eq!(e.choices, old);
+
+        // A malformed link into the history row must still be rejected,
+        // even when the option in the frame agrees with the encoder.
+        for column in [2, 3] {
+            let mut frame = words.clone();
+            e.choices[i] = old[i];
+            e.choices[i][column] = frame[0];
+            frame[start..start + ACTION].copy_from_slice(&e.choices[i]);
+            assert_eq!(
+                e.current_links(&g, &menu, &mut frame),
+                Err(if column == 2 {
+                    "Invalid current action source"
+                } else {
+                    "Invalid current action target"
+                })
+            );
+        }
+    }
+
+    #[test]
     fn current_links_add_a_deck_prompt_but_remember_the_unlinked_selection() {
         let mut g = test_game(Side::Corp, &["palisade"], 3, 8);
         let ice = id("palisade").unwrap();
@@ -397,6 +449,60 @@ mod tests {
             e.current_links(&g, &menu, &mut invalid),
             Err("Misaligned current link frame")
         );
+    }
+
+    #[test]
+    fn set_aside_access_targets_the_selected_copy_but_tools_keep_their_own_source() {
+        let mut g = test_game(Side::Runner, &[], 4, 8);
+        let asset = id("urtica_cipher").unwrap();
+        let tool = id("gourmand").unwrap();
+        crate::rig::place(&mut g, tool, 0, None).unwrap();
+        g.resolving = Some(id("khusyuk").unwrap());
+        g.phase = Phase::Access;
+        g.servers.removed.push(asset);
+        g.effect.aside = vec![asset, asset];
+        g.effect.aside_access = true;
+        g.revealed = Some(asset);
+        let r = g.run.get_or_insert_default();
+        r.server = "rd";
+        r.slot = Some(1);
+
+        let (e, menu, mut words) = compact_eight(&g, None);
+        let slots: Vec<_> = e
+            .board
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| b[1] == 11)
+            .map(|(i, _)| i + 1)
+            .collect();
+        assert_eq!(slots.len(), 4); // removal, two set aside, later reveal
+        let old = e.choices.clone();
+        assert!(old.iter().all(|a| e.board[a[2] as usize - 1][1] == 18));
+        assert!(menu.iter().any(|a| a.access_rig.is_some()));
+        assert!(menu.iter().any(|a| a.access == Some("leave")));
+        assert!(
+            menu.iter()
+                .any(|a| a.access == Some("trash") && a.access_rig.is_none())
+        );
+        e.current_links(&g, &menu, &mut words).unwrap();
+        let start = 52 + 32 * words[0] as usize;
+        for slot in &slots {
+            assert_eq!(
+                words[52 + (slot - 1) * 32 + 15],
+                i16::from(*slot == slots[2])
+            );
+        }
+        for (a, row) in menu.iter().zip(words[start..].chunks_exact(ACTION)) {
+            if a.access_rig.is_some() {
+                assert_eq!((row[0], row[2]), (tool as i16, e.rig_rows[0]));
+            } else {
+                assert_eq!((row[0], row[2]), (asset as i16, slots[2] as i16));
+            }
+        }
+        assert_eq!(e.choices, old);
+        // A stale set-aside slot must not resolve to an identical later reveal.
+        g.run.as_mut().unwrap().slot = Some(2);
+        assert_eq!(e.resolve(&g, Some(asset)), None);
     }
 
     #[test]
