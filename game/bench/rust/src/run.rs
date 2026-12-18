@@ -26,8 +26,6 @@ pub struct Run {
     // Unrezzed passes do not consume S-Dobrado's first or second encounter.
     pub(crate) encounters: usize,
     pub(crate) free_agendas: Vec<CardId>,
-    // Cards removed during a run are placed after its resolving event.
-    pub(crate) event_slot: Option<usize>,
     // The public run balance includes event credits. Track the temporary
     // bad-publicity portion separately for manual allocation.
     pub credits: i16,
@@ -416,16 +414,13 @@ fn removals(g: &Game, side: Side) -> (&[CardId], &[CardId]) {
 }
 
 pub(crate) fn event_slot(g: &Game) -> usize {
-    g.run
-        .as_ref()
-        .and_then(|r| r.event_slot)
-        .unwrap_or_else(|| {
-            removals(g, Side::Runner)
-                .0
-                .iter()
-                .filter(|&&id| card(id).side == Side::Runner)
-                .count()
-        })
+    g.delayed.event_slot.unwrap_or_else(|| {
+        removals(g, Side::Runner)
+            .0
+            .iter()
+            .filter(|&&id| card(id).side == Side::Runner)
+            .count()
+    })
 }
 
 pub(crate) fn other_cards(g: &Game, side: Side) -> impl Iterator<Item = CardId> + '_ {
@@ -557,7 +552,6 @@ fn start(
     g.run = Some(Run {
         server,
         position,
-        event_slot: g.resolving.map(|_| event_slot(g)),
         retry_ice: parent
             .as_ref()
             .and_then(|r| if free { r.last_ice } else { None }),

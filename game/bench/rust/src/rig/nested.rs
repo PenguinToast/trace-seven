@@ -369,7 +369,7 @@ pub(super) fn paid(g: &mut Game, slot: usize) -> Result<(), &'static str> {
         offer(g, Choice::Madani(slot));
         return Ok(());
     }
-    if g.resolving.is_some() && g.run.as_ref().is_none_or(|r| r.event_slot.is_none()) {
+    if g.resolving.is_some() && (g.run.is_none() || g.delayed.event_slot.is_none()) {
         return Err("Unsupported Gachapon removal order outside a live run event");
     }
     let id = g.rig.pieces[slot].id;

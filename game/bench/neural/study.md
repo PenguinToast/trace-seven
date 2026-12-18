@@ -5812,3 +5812,43 @@ They have separate caches, round checkpoints and R2 namespaces.
 The launch fingerprint is
 `857395124926b7c76d2f0638149562fc14249b60471be36aa2f438d8e22fc5a2`.
 No new Imitation training or confirmation games are part of this study.
+
+### E174 · Compare every legal option to the acting seat's projection
+
+Rebuild each 12-game batch from 0 through 420 in round 1 of the
+Heads B and C control archives. Their 432 matchups are paired
+across seeds. Round 0 was used for earlier diagnostics. The
+`focus` command first verifies the underlying game, complete menus
+and compact 8 tensors. It then checks proposed action tuples against
+`--links` labels computed independently from the projected view
+before selecting a move. The extra columns are print, source,
+target, server and position. Preserve explicit sources and targets.
+Only fill an empty source from a resolved physical address with a
+visible print. Do not infer identity by matching a print to a copy.
+
+```sh
+bun bench/rust/focus_trace.ts .neural/ts-129-heads-b/control --round 1 --start 0 --games 12 --oracle --links > trace.jsonl
+EXE focus trace.jsonl
+```
+
+Keep the privileged tape temporary. Compare every option, including
+ones never chosen. The initial run failed two underlying state or
+view checks. The Runner event order and hosted ice projection fixes
+are in [the Rust notes](../rust/README.md#physical-card-order-and-hosted-ice).
+Regenerating all 72 batches reproduced every input hash and all
+70 previously passing summaries. All 864 games now matched across
+669,756 steps. No caps or rejected prefixes were dropped.
+
+| Seat | Options | Different before | Repaired | Still different | Menus before → after | Wrong changes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp | 1,030,249 | 29,316 | 26,935 | 2,381 | 14,916 → 937 | 0 |
+| Runner | 1,100,080 | 26,315 | 16,609 | 9,706 | 15,473 → 7,663 | 0 |
+
+The resolver located 39,634 of 40,552 physical prompt sources.
+It abstained on 918 physical and 6,585 detached prompts. Residual
+Corp differences split into 1,418 unresolved and 963 detached.
+Runner had 8,053 target or coordinate gaps, 989 detached, 490
+unresolved and 174 explicit source or print differences.
+The proposed changes affect copies of the actions only. No policy,
+memory or existing profile changed. The source recovery rate cannot
+establish how often the policy would change its move.

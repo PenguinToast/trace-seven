@@ -139,16 +139,6 @@ impl Prompt {
         if matches!(self.step, Step::MerciaSite(_)) {
             return json!({"id":card(self.id).id});
         }
-        if matches!(self.step, Step::SwapIce) {
-            let site = self.site.unwrap();
-            let mut face = g
-                .servers
-                .get(site)
-                .unwrap()
-                .projection(site.0.starts_with("remote"), None);
-            crate::rig::hosts::attach(g, site, &mut face, &mut g.rig.projection());
-            return face;
-        }
         if let Step::Humanoid(q) = self.step {
             return humanoid::focus(g, self, q);
         }
@@ -188,6 +178,10 @@ impl Prompt {
             }
         }
         if let Some(site) = self.site {
+            if site.1 {
+                // Installed ice includes its hosted programs and live modifiers.
+                return crate::encounter::standalone_focus(g, site);
+            }
             g.servers
                 .get(site)
                 .unwrap()
@@ -4245,6 +4239,33 @@ mod tests {
         }
         assert_eq!(g.servers.sites.len(), 3);
         assert_eq!(g.archives_public, [true]);
+    }
+
+    #[test]
+    fn turn_start_ice_focus_shows_only_its_own_hosts_and_live_strength() {
+        let mut g = test_game(Side::Corp, &["descent", "rime"], 3, 12);
+        for i in 0..2 {
+            g.phase = Phase::Action;
+            answer(&mut g, |a| a.kind == "play" && a.server == Some("hq"));
+            if i == 1 {
+                answer(&mut g, |a| a.mode == Some("decline"));
+            }
+            g.servers.sites[0].ice[i].rezzed = true;
+        }
+        let entangler = id("physarum_entangler").unwrap();
+        crate::rig::place(&mut g, entangler, 0, Some(("hq", true, 0))).unwrap();
+        crate::rig::place(&mut g, id("botulus").unwrap(), 0, Some(("hq", true, 1))).unwrap();
+        g.phase = Phase::Start;
+        pick(&mut g, "continue");
+        pick(&mut g, "continue");
+        let focus = g.servers.prompt.unwrap().focus(&g);
+        assert_eq!(focus["id"], "descent");
+        assert_eq!(focus["strength"], 2); // Rime on the same server.
+        assert_eq!(focus["hosted"], json!([{"id":"physarum_entangler"}]));
+
+        answer(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.discard[1], [entangler]);
+        assert_eq!(g.rig.pieces[0].host, Some(("hq", true, 0)));
     }
 
     #[test]

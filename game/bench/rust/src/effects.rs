@@ -30,6 +30,9 @@ pub(crate) struct Delayed {
     // eligibility for Sudden Commandment's first-mandate bonus.
     pub(crate) operation_parents: Vec<(CardId, bool)>,
     pub(crate) commandment_slot: Option<usize>,
+    // A Runner event enters play once, before payment. Later removals
+    // follow it through all runs, breaches and choices made by that play.
+    pub(crate) event_slot: Option<usize>,
     // Awaiting the post-discard play window. A parent remains suspended
     // until the child has resolved that window, including any trash via Nuvem.
     pub(crate) completed_operation: Option<CardId>,
@@ -353,6 +356,7 @@ pub fn play(g: &mut Game, slot: usize, id: CardId) -> Result<(), &'static str> {
     g.resolving = Some(id);
     g.phase = Phase::Effect;
     if g.side == Side::Runner {
+        g.delayed.event_slot = Some(crate::run::event_slot(g));
         g.deal.runner.hand.remove(slot);
         return pay_event(g, id, None);
     }
@@ -514,6 +518,7 @@ pub(crate) fn after_income(g: &mut Game) -> Result<(), &'static str> {
 
 pub fn finish(g: &mut Game) {
     g.effect = Pending::default();
+    g.delayed.event_slot = None;
     if let Some(id) = g.resolving.take() {
         if card(id).side.is_corp() {
             g.delayed.completed_operation = Some(id);
@@ -1864,6 +1869,32 @@ mod tests {
         g.bad_pub = 1;
         play_first(&mut g);
         g
+    }
+
+    #[test]
+    fn trick_shot_keeps_its_play_area_slot_through_the_second_run() {
+        let mut g = two_run_event("trick_shot");
+        let event = id("trick_shot").unwrap();
+        // Ansel 2.0 removes a card from the heap during the first run.
+        // A second copy of the event would also be a legal removal.
+        for removed in [id("tread_lightly").unwrap(), event] {
+            g.discard[1].push(removed);
+            let from_heap = crate::rig::remove_heap(&mut g, 0);
+            g.servers.removed.push(from_heap);
+        }
+        let other = |g: &Game| crate::run::other_cards(g, Side::Runner).collect::<Vec<_>>();
+        let expected = [event, id("tread_lightly").unwrap(), event];
+        assert_eq!(other(&g), expected);
+        crate::run::finish(&mut g);
+        pick(&mut g, |a| a.answer == Some(true));
+        pick(&mut g, |a| a.mode == Some("remote1"));
+        assert_eq!(g.run.as_ref().unwrap().server, "remote1");
+        assert_eq!(other(&g), expected);
+        assert_eq!(crate::run::event_slot(&g), 0);
+        crate::run::finish(&mut g);
+        assert!(g.run.is_none() && g.resolving.is_none());
+        assert_eq!(other(&g), expected[1..]);
+        assert_eq!(crate::run::event_slot(&g), 2);
     }
 
     #[test]

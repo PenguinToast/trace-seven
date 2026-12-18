@@ -2,6 +2,8 @@
  * bun bench/rust/focus_trace.ts .neural/ts-129-heads-b/control --start 72 --games 12
  * Default output contains only the sidecar. --oracle embeds the same fields
  * in a privileged expanded trace, including the original compact 8 tensor.
+ * --links adds [print, source, target, site, position] for every option.
+ * --round 1 selects 0001.json and 0001.choices.json in the same directory.
  */
 import { once } from 'node:events'
 import { readFileSync } from 'node:fs'
@@ -15,19 +17,29 @@ import { trace } from './oracle.ts'
 import { POLICY_LIMIT } from './tensor.ts'
 
 const prints = Object.keys(cards).sort()
+type Focus = {
+  seat: View['side']; zone: number; row: number; path: string | null; site: number; position: number
+  id: string | null; fallback: number[]; links?: [number, number, number, number, number][]
+}
 
 /** The projected UID is resolved before looking up the row's visible print.
  * Row 0 means no focus. A detached focus occupies the slot after zone 17,
  * regardless of whether the compact tensor has a synthetic access there.
  * Previous actions and other facts cannot affect these one-based addresses.
  */
-export function focusPath(v: View, opponent: Readonly<Record<string, number>>) {
+export function focusPath(v: View, opponent: Readonly<Record<string, number>>, withLinks = false): Focus {
   if (v.side !== v.decision || !v.decklist || !v.actions.length || v.corp.deckOrder || v.runner.deckOrder)
     throw Error('Expected an acting seat projection')
   const fallback: number[] = []
   const seat = v.side
-  if (!v.focus) return { seat, zone: 0, row: 0, path: null, site: 0, position: 0, id: null, fallback }
+  const absent = { seat, zone: 0, row: 0, path: null, site: 0, position: 0, id: null, fallback }
+  if (!v.focus && !withLinks) return absent
   const { focus, links, row } = inspectLinks(v, opponent)
+  // inspectLinks independently checks these visible UID-derived addresses
+  // against full v2. Never write labels into the actual compact observation.
+  const labels: Pick<Focus, 'links'> = withLinks
+    ? { links: row.actions.map(a => [a[0], a[2], a[3], a[24], a[25]]) } : {}
+  if (!v.focus) return { ...absent, ...labels }
   if (!focus) throw Error('Unresolved projected focus')
   const b = row.board[focus.slot - 1]
   if (b[15] !== 1 || b[1] !== focus.zone) throw Error('Misaligned focus row')
@@ -37,16 +49,17 @@ export function focusPath(v: View, opponent: Readonly<Record<string, number>>) {
     if (link.source.role === 'focus') fallback.push(i)
   }
   return { seat, zone: b[1], row: focus.slot, path: focus.path, site: b[2], position: b[3],
-    id: prints[b[0] - 1] ?? null, fallback }
+    id: prints[b[0] - 1] ?? null, fallback, ...labels }
 }
 
-type Frame = ReturnType<typeof focusPath> & { seed: string; deal: number; step: number }
+type Frame = Focus & { seed: string; deal: number; step: number }
 
 /** Every decision has a row, including skipped Continues. The sidecar is
  * computed in the policy callback before the recorded choice is consumed.
  * Never use state, chance, the chosen action or another viewer for a link.
  */
-export function* focusTrace(work: Workload, choices: number[][], start: number, games: number, oracle = false) {
+export function* focusTrace(work: Workload, choices: number[][], start: number, games: number,
+  oracle = false, withLinks = false) {
   auditor(work) // Validate the original registrations, without replaying twice.
   if (!Array.isArray(choices) || choices.length !== work.games || !Number.isSafeInteger(start) ||
       !Number.isSafeInteger(games) || start < 0 || games < 1 || start + games > work.games)
@@ -62,7 +75,7 @@ export function* focusTrace(work: Workload, choices: number[][], start: number, 
     let step = 0, index = 0
     const policy = (v: View) => {
       const opponent = pair[v.side === 'corp' ? 1 : 0].cards
-      pending = { seed, deal, step, ...focusPath(v, opponent) }
+      pending = { seed, deal, step, ...focusPath(v, opponent, withLinks) }
       if (work.forced_passes && step > 0 && v.actions.length === 1 && v.actions[0].kind === 'continue') return 0
       const pick = picks[index++]
       if (!Number.isSafeInteger(pick) || !v.actions[pick]) throw Error('Invalid choice at ' + seed + '/' + step)
@@ -87,11 +100,14 @@ export function* focusTrace(work: Workload, choices: number[][], start: number, 
 if (import.meta.main) {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: {
     start: { type: 'string', default: '0' }, games: { type: 'string', default: '1' }, oracle: { type: 'boolean' },
+    round: { type: 'string', default: '0' }, links: { type: 'boolean' },
   } })
   if (positionals.length !== 1) throw Error('Expected a control archive directory')
+  if (!values.round || !/^\d{1,4}$/.test(values.round)) throw Error('Expected a round number from 0 through 9999')
+  const number = values.round.padStart(4, '0')
   const load = (name: string) => JSON.parse(readFileSync(join(positionals[0], name), 'utf8'))
-  for (const frame of focusTrace(load('0000.json'), load('0000.choices.json'),
-    Number(values.start), Number(values.games), values.oracle)) {
+  for (const frame of focusTrace(load(number + '.json'), load(number + '.choices.json'),
+    Number(values.start), Number(values.games), values.oracle, values.links)) {
     if (!process.stdout.write(JSON.stringify(frame) + '\n')) await once(process.stdout, 'drain')
   }
 }

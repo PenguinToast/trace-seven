@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
+mod shadow;
+
 pub(crate) enum Source {
     Identity(Side),
     Playing,
@@ -178,6 +180,7 @@ struct Label<'a> {
     path: Option<&'a str>,
     id: Option<&'a str>,
     fallback: Vec<usize>,
+    links: Option<Vec<shadow::Link>>,
 }
 
 #[derive(Default, Serialize)]
@@ -209,12 +212,15 @@ struct Seat {
     fallback_options: Counts,
     by_zone: BTreeMap<i16, Counts>,
     unresolved: BTreeMap<String, usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    links: Option<shadow::Report>,
 }
 
 #[derive(Default)]
 pub(crate) struct Probe {
     seats: [Seat; 2],
     first_wrong: Option<Value>,
+    with_links: Option<bool>,
 }
 
 impl Probe {
@@ -228,6 +234,15 @@ impl Probe {
         label: &Value,
     ) -> Result<(), &'static str> {
         let predicted = encoder.resolve(g, seen);
+        // The presence of --links enables a separate copy of the compact
+        // actions. No label, choice or future observation enters this copy.
+        let enabled = label.get("links").is_some();
+        if *self.with_links.get_or_insert(enabled) != enabled {
+            return Err("Mixed linked and unlinked focus traces");
+        }
+        let shadow = enabled
+            .then(|| encoder.shadow_choices(predicted))
+            .transpose()?;
         let target = Label::deserialize(label).map_err(|_| "Missing or invalid focusTrace")?;
         if target.seed != seed
             || target.step != step
@@ -247,6 +262,13 @@ impl Probe {
         }
         let seat = &mut self.seats[g.side as usize];
         seat.steps += 1;
+        let prefix = encoder.board.iter().take_while(|f| f[1] <= 17).count();
+        if let Some(rows) = shadow {
+            let report = seat.links.get_or_insert_default();
+            if let Some(wrong) = report.check(encoder, &rows, prefix, &target)? {
+                self.first_wrong.get_or_insert(wrong);
+            }
+        }
         if target.row == 0 {
             if seen.is_some()
                 || target.zone != 0
@@ -261,7 +283,6 @@ impl Probe {
             seat.no_focus += 1;
             return Ok(());
         }
-        let prefix = encoder.board.iter().take_while(|f| f[1] <= 17).count();
         if target.zone == 18 {
             // Detached faces are represented only by the full policy. They
             // remain unknown here, even if a compact synthetic slot exists.
@@ -373,6 +394,48 @@ mod tests {
                 .is_err()
         );
         assert_eq!(probe.finish(&json!({}))["passed"], false);
+    }
+
+    #[test]
+    fn linked_replay_checks_all_options_against_an_independent_reference() {
+        let mut g = test_game(Side::Corp, &["predictive_planogram"], 3, 8);
+        let operation = id("predictive_planogram").unwrap();
+        g.servers.removed.push(operation);
+        let mut menu = Vec::new();
+        g.actions(&mut menu);
+        g.apply(*menu.iter().find(|a| a.kind == "play").unwrap())
+            .unwrap();
+        let e = encode(&g);
+        let slot = e.board.iter().rposition(|b| b[1] == 11).unwrap() + 1;
+        let n = e.choices.len();
+        assert!(n >= 2 && e.choices.iter().all(|a| a[2] == 0));
+        let mut label = json!({"seed":"linked/72","deal":72,"step":0,"seat":"corp",
+            "zone":11,"site":0,"position":0,"row":slot,"path":"corp.other.1","id":"predictive_planogram",
+            "fallback":(0..n).collect::<Vec<_>>(), "links":vec![[operation as usize,slot,0,0,0];n]});
+        let mut probe = Probe::default();
+        let score = |probe: &mut Probe, label: &Value| {
+            probe.observe(&g, &e, Some(operation), "linked/72", 0, label)
+        };
+        score(&mut probe, &label).unwrap();
+        let report = probe.finish(&json!({}));
+        assert_eq!(report["passed"], true);
+        assert_eq!(report["corp"]["links"]["repaired"], n);
+        assert_eq!(report["corp"]["links"]["after"]["options"], 0);
+
+        // Even with the correct physical focus, a reference naming a
+        // different explicit source for the last option catches an override.
+        label["fallback"].as_array_mut().unwrap().pop();
+        label["links"][n - 1][1] = json!(slot - 1);
+        let mut probe = Probe::default();
+        score(&mut probe, &label).unwrap();
+        let report = probe.finish(&json!({}));
+        assert_eq!(report["passed"], false);
+        assert_eq!(report["firstWrong"]["option"], n - 1);
+        assert_eq!(report["firstWrong"]["predicted"][1], slot);
+        assert_eq!(report["corp"]["links"]["wrong_patch"], 1);
+
+        label["links"].as_array_mut().unwrap().pop();
+        assert!(score(&mut Probe::default(), &label).is_err());
     }
 
     #[test]

@@ -1929,3 +1929,36 @@ Check `passed`, game and step coverage, `firstWrong` and both seats'
 `wrong` and `unknown` counts. A correct replay with unknown addresses
 still has a gap in coverage. This command cannot change the observations
 used by training.
+
+### Physical card order and hosted ice
+
+Keep a Runner event's original play-area slot on its resolving
+effect. A second run or breach may follow a removal during the
+first run. Recomputing the slot at run start misplaced the original
+event behind that removal in Heads C round 1 deal 226 at step 944.
+For installed ice prompts, use the shared standalone projection to
+include hosted cards and strength modifiers. Deal 257 at step 59
+was missing a hosted Runner program. Both failures reproduced
+before the changes and passed through the end of the game afterward.
+The tests cover duplicate copies and programs on neighboring ice.
+
+The [linked action audit](../neural/study.md#e174--compare-every-legal-option-to-the-acting-seats-projection)
+adds optional `--round N` and `--links` to `focus_trace.ts`. With
+`--oracle --links`, `trace7-sim focus FILE` scores the five action
+fields on copied compact 8 menus. The report includes unresolved
+differences by seat and sparse edits for the frozen-policy probe.
+An edit records the deal, step, menu size, option index, original
+tuple and predicted tuple. A wrong patch fails the report. A
+successful report permits explicitly counted abstentions and
+unrelated uncorrected fields.
+
+The Windows release passed 864 linked game tapes and another 128
+Standard and 128 varied random games with seeds
+`e174-regression-standard` and `e174-regression-varied`. All
+172,403 random menus and tensors matched. The static Linux build
+`b8cff0c955f8b19707e8d6ad9a229f8a75883369b30580b8ce1467beded2e57b`
+also replayed all 13,824 compact 6 Pass controls and direct-attention
+games from Heads B and C, matching 5,522,950 policy observations and
+ordered choices over 10,790,701 steps, skipped passes and winners.
+The latter check does not cover every detail of an omniscient
+state or a seat's verbose projection.

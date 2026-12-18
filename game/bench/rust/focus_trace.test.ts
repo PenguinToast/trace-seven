@@ -40,6 +40,26 @@ test('The focused copy is independent of other identical prints and fallback exc
   assert.equal(moved.path, 'remote1.root.0')
 })
 
+test('Action labels follow the exact copy and take coordinates from the target before the source', () => {
+  const v = runnerView()
+  v.actions.push(option({ card: 'duplicate', target: 'accessed' }),
+    option({ triggerSubject: 'duplicate', server: 'rd' }), option({ server: 'rd' }))
+  const board = observation(v, opponent).board
+  const slot = board.findIndex(b => b[1] === 16 && b[3] === 2) + 1
+  const rd = board.findIndex(b => b[1] === 14 && b[2] === 2) + 1
+  const print = board[slot - 1][0]
+  assert.ok(print && rd)
+  assert.deepEqual(focusPath(v, opponent, true).links, [
+    [print, slot, 0, 4, 2], [print, slot - 1, slot, 4, 2],
+    [print, slot, slot - 1, 4, 1], [print, slot, rd, 2, 0],
+  ])
+  v.focus = undefined
+  assert.deepEqual(focusPath(v, opponent, true).links, [
+    [0, 0, 0, 0, 0], [print, slot - 1, slot, 4, 2],
+    [0, 0, slot - 1, 4, 1], [0, 0, rd, 2, 0],
+  ])
+})
+
 test('No inferred card from a hidden hand, an access placeholder, or another visible copy of an R&D focus', () => {
   const v = runnerView()
   v.corp.hand = [{ uid: 'hidden-0' }, { uid: 'seen', id: 'spin_doctor' }]
@@ -49,6 +69,7 @@ test('No inferred card from a hidden hand, an access placeholder, or another vis
   const prefix = observation(v, opponent).board.filter(b => b[1] <= 17).length
   assert.deepEqual(first, { seat: 'runner', zone: 18, path: 'focus', row: prefix + 1,
     site: 0, position: 0, id: 'spin_doctor', fallback: [0] })
+  assert.deepEqual(focusPath(v, opponent, true).links?.[0].slice(1), [prefix + 1, 0, 0, 0])
   v.focus.uid = 'different-handle'
   assert.deepEqual(focusPath(v, opponent), first)
   v.focus = undefined
@@ -88,16 +109,32 @@ test('A skipped-pass transcript expands exactly once per step and inline focus m
   const sidecar = [...focusTrace(work, choices, deal, 1)]
   assert.equal(sidecar.length, steps)
   assert.ok(steps > choices[deal].length)
+  const labelled = [...focusTrace(work, choices, deal, 1, false, true)]
+  const inline = focusTrace(work, choices, deal, 1, true, true)
+  assert.equal(labelled.length, steps)
   for (const row of focusTrace(work, choices, deal, 1, true)) {
     assert.ok('type' in row)
+    const enriched = inline.next().value
+    assert.ok(enriched && 'type' in enriched)
     if (row.type === 'game') assert.equal(row.tensorProfile, 'manual-compact-8')
-    if (row.type !== 'step') continue
+    if (row.type !== 'step') {
+      assert.deepEqual(enriched, row)
+      continue
+    }
+    assert.equal(enriched.type, 'step')
+    assert.deepEqual(enriched.focusTrace, labelled[row.step])
+    assert.equal(enriched.focusTrace.links?.length, row.actions.length)
+    // The verifier labels must never change chosen actions, hidden-state
+    // reference fields, compact inputs or the subsequent previous action.
+    const { links, ...original } = enriched.focusTrace
+    assert.deepEqual({ ...enriched, focusTrace: original }, row)
     assert.deepEqual(row.focusTrace, sidecar[row.step])
     assert.deepEqual([row.focusTrace.seed, row.focusTrace.deal, row.focusTrace.step, row.focusTrace.seat],
       [work.seed + '/1', 1, row.step, row.side])
     assert.deepEqual(Object.keys(row.focusTrace).sort(),
       ['deal', 'fallback', 'id', 'path', 'position', 'row', 'seat', 'seed', 'site', 'step', 'zone'])
   }
+  assert.ok(inline.next().done)
   choices[deal].push(0)
   assert.throws(() => [...focusTrace(work, choices, deal, 1)], /trailing choices/)
 })
