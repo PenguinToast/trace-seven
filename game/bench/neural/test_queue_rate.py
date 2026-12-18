@@ -15,6 +15,7 @@ import native
 import queue_pack
 import queue_rate
 import queue_heads
+import queue_links
 import queue_native
 import test_queue_catalogue
 from test_belief_loss import SPEC
@@ -57,6 +58,56 @@ class RateTest(unittest.TestCase):
         self.args[self.args.index('--rate')] = '--heads'
         self.args.extend(['--training-seed', '71'])
         self.recover('attention', {'control': {}, 'attention': {'action_attention_lr': 3e-4}}, 71)
+
+    def test_link_pair_survives_partial_recovery_and_reversed_order(self):
+        self.shim = queue_links
+        self.args.remove('--run-history')
+        i = self.args.index('--rate')
+        self.args[i:i+2] = ['--link-order', 'current-first']
+        self.args.extend(['--training-seed', '277', '--overlap-credit', '--catalogue-padding'])
+        self.enterContext(patch.multiple(self.shim, TRIAL=queue_native.digest(self.script),
+                                         WORKER=queue_native.digest(self.script.with_name('native.py'))))
+
+        def run():
+            self.shim.main([str(self.script), *self.args])
+
+        write = queue_native.receipt
+
+        def stop(file, data):
+            write(file, data)
+            if file.parent.name == 'access' and file.name == '0000.ready.json':
+                raise InterruptedError()
+
+        with patch.object(queue_native, 'receipt', side_effect=stop), self.assertRaises(InterruptedError):
+            run()
+        self.assertEqual(len(self.seen), 3)
+        Path('reports').mkdir()
+        Path('reports/example.log').write_text('interrupted')
+        job = dict(name='example', args=[self.script.as_posix(), *self.args], outputs=[str(self.out)])
+        self.assertEqual(cloud_queue.harness_for(job), 'queue_links.py')
+        self.assertEqual(queue_pack.snapshot(job, False, 0)['count'], 3)
+        self.out.rename('interrupted')
+        with tarfile.open('snapshot.tar.gz') as tar:
+            tar.extractall(filter='data')
+        self.panels.reset_mock()
+        run()
+        self.assertEqual(len(self.seen), 4)
+        self.assertEqual([(p.args[1], p.args[3]) for p in self.panels.call_args_list],
+                         [('full', 'full'), ('current-before', 'v9-pass'), ('access-before', 'v8-pass'),
+                          ('current-after', 'v9-pass'), ('access-after', 'v8-pass')])
+        report = queue_native.read(self.out / 'study.json')
+        self.assertEqual(len(report['comparisons']), 8)
+        for arm in ('access', 'current'):
+            saved = queue_native.read(self.out / arm / 'args.json')
+            self.assertTrue(saved['access_links'])
+            self.assertEqual(saved.get('current_links', False), arm == 'current')
+            self.assertEqual(report['performance'][arm]['timing_segments'], 1 if arm == 'current' else 2)
+        self.out.rename('resumed')
+        self.args[i+1] = 'access-first'
+        run()
+        plain = queue_native.read(self.out / 'study.json')
+        self.assertEqual(plain['order'], ['access', 'current'])
+        self.assertEqual(report['checkpoints'], plain['checkpoints'])
 
     def recover(self, arm, treatments, seed):
         self.enterContext(patch.multiple(self.shim, TRIAL=queue_native.digest(self.script),
@@ -135,4 +186,5 @@ class PayloadTest(unittest.TestCase):
             self.assertEqual(payload('--reuse'), old)
             self.assertEqual(payload('--catalogue'), [*old, 'queue_catalogue.py'])
             self.assertEqual(payload('--rate'), [*old, 'queue_catalogue.py', 'queue_rate.py'])
+            self.assertEqual(payload('--link-order'), [*old, 'queue_catalogue.py', 'queue_links.py'])
             self.assertEqual(payload('--heads'), [*old, 'queue_catalogue.py', 'queue_heads.py'])

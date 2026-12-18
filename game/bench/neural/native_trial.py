@@ -22,6 +22,8 @@ MARGIN = .05
 
 
 def trial_lanes(args):
+    if getattr(args, 'link_order', None):
+        return ('scratch',)
     lane = (args.study or args.adapt or args.reuse
             or getattr(args, 'catalogue', None) or getattr(args, 'rate', None)
             or getattr(args, 'uncertainty_gae', None) or getattr(args, 'heads', None))
@@ -350,6 +352,69 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
     (root / 'study.json').write_text(json.dumps(report, indent=2, allow_nan=False), encoding='utf8')
 
 
+LINK_ARMS = {'access': 'v8-pass', 'current': 'v9-pass'}
+
+
+def link_forks(args, base, opts, rounds, launch, verify, plan):
+    """Compare two representations from the same full weights and a fresh optimizer per arm."""
+    root = args.directory
+    order = list(LINK_ARMS)
+    if args.link_order == 'current-first':
+        order.reverse()
+    runs, panels, hashes = {}, {}, {}
+
+    def evaluate(name, weights, profile):
+        verify()
+        hashes[name] = digest(weights)
+        panels[name] = evaluate_candidate(args, name, weights, profile)
+        verify()
+        if digest(weights) != hashes[name]:
+            raise ValueError('Changed link candidate during evaluation')
+
+    evaluate('full', args.scratch, 'full')
+    for arm in order:
+        evaluate(arm + '-before', root / (arm + '.pt'), LINK_ARMS[arm])
+
+    common = None
+    for arm in order:
+        folder = root / arm
+        cmd = opts.copy()
+        cmd[cmd.index(root / 'scratch')] = folder
+        cmd[cmd.index('--checkpoint') + 1] = root / (arm + '.pt')
+        cmd.append('--' + arm + '-links')
+        runs[arm] = launch(folder, cmd, rounds)
+        saved = json.loads((folder / 'args.json').read_bytes())
+        key = ARMS[LINK_ARMS[arm]]
+        after = folder / f'{len(rounds)-1:04d}.pt'
+        model, state = load(after, dict(base, profile=key), 'cpu')
+        meta = state['metadata']
+        if (saved['checkpoint_sha256'] != plan['transferred'][arm] or saved['workload_sha256'] != plan['workload']
+                or saved['profile'] != key or meta['profile'] != key or saved['seed'] != args.training_seed
+                or not saved['access_links'] or saved.get('current_links', False) is not (arm == 'current')
+                or meta['teacher_free'] is not True or meta['games'] != runs[arm]['games']
+                or meta['source'] != str(root / (arm + '.pt')) or not all(torch.isfinite(p).all() for p in model.parameters())):
+            raise ValueError('Wrong observation profile, schedule, ancestry or link checkpoint')
+        training = {k: v for k, v in saved.items()
+                    if k not in ('output', 'checkpoint', 'checkpoint_sha256', 'profile', 'current_links')}
+        if common is not None and training != common:
+            raise ValueError('Unmatched link training settings')
+        common = training
+        runs[arm]['epoch2'] = rate_diagnostics(folder, saved, state, RATES['scratch'], len(rounds))
+        del model, state
+        print(json.dumps(dict(arm=arm, **runs[arm]), allow_nan=False), flush=True)
+        evaluate(arm + '-after', after, LINK_ARMS[arm])
+
+    # Menus can differ on the first decision, so pair the *assignments*
+    # and the referee settings, never require identical actions or results.
+    pairs = [('full', name + suffix) for name in LINK_ARMS for suffix in ('-before', '-after')]
+    pairs += [(name + '-before', name + '-after') for name in LINK_ARMS]
+    pairs += [('access' + suffix, 'current' + suffix) for suffix in ('-before', '-after')]
+    changes = [dict(before=a, treatment=b, rows=list(contrast(panels[a], panels[b]))) for a, b in pairs]
+    report = dict(lane='scratch', order=order, workload=plan['workload'], profiles=LINK_ARMS,
+                  checkpoints=hashes, performance=runs, comparisons=changes)
+    (root / 'study.json').write_text(json.dumps(report, indent=2, allow_nan=False), encoding='utf8')
+
+
 def run(args):
     torch.set_num_threads(2)
     root = args.directory
@@ -363,7 +428,10 @@ def run(args):
     arm = ('v9-pass' if current else 'v8-pass' if links else 'v7-pass' if args.corp_text
            else 'v6-pass' if history else 'v5-pass')
     base = schema(2, args.runtime)
-    if args.adapt or any(getattr(args, mode, None) for mode in ('rate', 'heads', 'uncertainty_gae')):
+    paired_links = getattr(args, 'link_order', None)
+    if paired_links:
+        arm = 'paired-links'
+    if paired_links or args.adapt or any(getattr(args, mode, None) for mode in ('rate', 'heads', 'uncertainty_gae')):
         load(args.past, base, 'cpu')  # Reject compact or incompatible controls before training.
     command = [*sim_command(args.runtime)[:-1], SCRIPT.with_name('policy_probe.ts'), '--seed', args.seed,
                '--rounds', str(args.iterations), '--shards', '1', '--shard', '0']
@@ -381,14 +449,16 @@ def run(args):
                 or any(digest(path) != sha for path, sha in pinned.items())):
             raise ValueError('A frozen input changed during the trial')
 
-    for lane in lanes:
-        initial = root / (lane + '.pt')
-        transfer(getattr(args, lane), initial, base, ARMS[arm], lane == 'scratch')
+    starts = LINK_ARMS if paired_links else {lane: arm for lane in lanes}
+    for name, profile in starts.items():
+        lane = 'scratch' if paired_links else name
+        initial = root / (name + '.pt')
+        transfer(getattr(args, lane), initial, base, ARMS[profile], lane == 'scratch')
         pinned[initial] = digest(initial)
         if pinned[initial] == frozen['past']:
             raise ValueError('The transferred policy cannot serve as Past')
     verify()
-    plan['transferred'] = {lane: pinned[root / (lane + '.pt')] for lane in lanes}
+    plan['transferred'] = {name: pinned[root / (name + '.pt')] for name in starts}
     (root / 'experiment.json').write_text(json.dumps(plan, default=str, indent=2), encoding='utf8')
     if args.validate:
         print('Validated', ', '.join(lanes), 'and', sum(r['games'] for r in rounds), 'registrations per lane')
@@ -440,8 +510,12 @@ def run(args):
             for field in ('persistent_audit', 'overlap_credit', 'catalogue_padding'):
                 if saved.get(field, False) is not ('--' + field.replace('_', '-') in command):
                     raise ValueError(f'Unexpected {field.replace("_", " ")} setting')
+            if paired_links:
+                return summary(output, workload, lane, elapsed, True, False, True, '--current-links' in command)
             return summary(output, workload, lane, elapsed, history, args.corp_text, links, current)
 
+        if paired_links:
+            return link_forks(args, base, opts, rounds, launch, verify, plan)
         if learning_arms(args):
             return learning_forks(args, lane, opts, rounds, launch, verify, arm, base)
 
@@ -539,6 +613,8 @@ def arguments(argv=None):
     p.add_argument('--catalogue-padding', action='store_true', default=argparse.SUPPRESS,
                    help='Skip padding gradients in both PPO passes of every training arm')
     comparison = p.add_mutually_exclusive_group()
+    comparison.add_argument('--link-order', choices=('access-first', 'current-first'), default=argparse.SUPPRESS,
+                            help='Pair compact 8 and 9 Scratch transfers with equal audited PPO budgets')
     comparison.add_argument('--heads', choices=('scratch',), default=argparse.SUPPRESS,
                             help='Replicate direct action attention against ordinary Scratch PPO')
     comparison.add_argument('--uncertainty-gae', choices=tuple(RATES), default=argparse.SUPPRESS,
@@ -585,6 +661,10 @@ def arguments(argv=None):
     args = p.parse_args(argv)
     if getattr(args, 'catalogue_padding', False) and getattr(args, 'catalogue', None):
         p.error('Keep the dense versus embedding catalogue comparison unchanged')
+    if getattr(args, 'link_order', None):
+        if (args.imitation or args.corp_text or args.run_history or not getattr(args, 'training_seed', None)
+                or getattr(args, 'current_links', False) or getattr(args, 'access_links', False)):
+            p.error('Link pairs require a training seed and select both Scratch profiles automatically')
     if getattr(args, 'current_links', False):
         args.access_links = True
     if getattr(args, 'access_links', False) and (args.corp_text or getattr(args, 'heads', None)):

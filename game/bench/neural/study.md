@@ -7262,3 +7262,76 @@ The rollout hash matched. As in rotation 11, the behavior hash
 changed between the repaired and direct versions. This checks
 rules and observations on the measured games. It gives no guarantee
 of byte-identical updates after a replay or exhaustive card coverage.
+
+### E205 · Verify the interrupted-install repair on Linux
+
+Cross-built the E204 simulator for the training host from f40aa933.
+The static Linux executable (SHA-256
+`0a1ef0fd73439dba4104f39b83f02068937b81abd1a8feed1a4b650bc6664123`)
+and Windows release produced the same records across the two E202
+accepted rotations, 864 games, 668,501 steps and 338,079 policy rows.
+Also replayed the earlier disputed tape (432 games, 337,392 steps)
+and E141 v8-pass (432 games, 350,298 steps). The two disputed
+observations now agree with the TypeScript referee on both builds.
+Count overlapping replay sets separately. Retain independent verification
+on every rollout. Local build manifest and parity driver in
+`.neural/linux-e205`. Keep the previous frozen studies intact.
+
+### E206 · Group catalogue gradients by destination
+
+CPU feasibility check in `.neural/derivative206`. For a 432-game
+Clock A rollout the board padded to 6,901,738 slots per pass, 47.2%
+live. Build a reverse list of all source positions per embedding ID
+and sum upstream derivatives with embedding bags. This avoids an
+estimated 23.78 GB of cumulative FP32 temporary writes and reads
+over both passes relative to E200. The reverse lists cost 126 MB
+and about 0.36 s to build after gathering IDs. These are traffic
+estimates, not savings in peak VRAM or measurements of GPU bandwidth.
+
+Replayed native-c2 with `bench.py 0 4 2 padding actions reverse`
+and `bench.py 1 2 2 padding segment reverse`. All 18 CPU trials matched
+including gradients before clipping and restored optimizer state.
+Four-game warm staging plus PPO took 8.28 s with padding vs 8.26 s
+with reverse lists. Two-game restored runs took 4.12 vs 4.10 s.
+No clear speedup. Revisit on CUDA only if E200 shows a material
+reduction cost. Watch summation order and the long zero-ID group.
+Discard the sparse text projection, which changed gradients for
+a small fraction of the work.
+
+### E207 · Measure concentration of policy updates
+
+On E195c rotation zero, measure each voluntary decision at behavior
+policy before PPO. On 48 sampled games, the final ten decisions
+accounted for 58.2% of Corp and 54.6% of Runner squared logit
+gradient norms, despite only 10.0% and 3.9% of decisions respectively.
+For advantage A and policy p this quantity is
+`A² (1 - 2 p[chosen] + sum(p²))`. Check this finding on a different
+64 games by using the actual final policy layer inputs h, measuring
+`A² ||h[chosen] - sum(p h)||²`. The top 1% of decisions contributed
+51.6% and 61.8% of the squared norms. These sums omit cancellation
+between decisions. Large contributions might carry useful information.
+E209 tests the effect of changing weights on play.
+
+### E208 · Compare public access history with current card links
+
+Run `native_trial.py --link-order access-first --training-seed 277`
+and reverse with `--link-order current-first --training-seed 281`.
+Each pair transfers Scratch 245,760 independently to v8-pass and
+v9-pass, with the same optimizer reset. Both encode access history.
+Only v9 projects the acting seat's five current action fields, prompt
+marker and visible detached face into the observation.
+No assumption of identical opening actions. Compare endpoint wins
+and paired changes from the respective starting policies. Report
+both seats and Hard separately from Medium, Guarded and frozen Past.
+Use 144 development openings per seed, shared controls within each
+suite, 16 updates of 432 games per arm and two PPO passes. Both
+schedules cover all 613 printed card IDs. Past
+is confined to evaluation. The reserved confirmation suite stays closed.
+
+Local CPU smoke with Bun, packed inputs and persistent verification
+completed four games per arm in two updates, 3,806 and 2,997 steps,
+no disputes or replays. Tested interrupted restoration in the second
+arm and order reversal. The pinned `queue_links.py` launcher uses
+the E205 binary and checks both frozen worker scripts. Two full
+pairs (27,648 games) queued after E200 on the same supervised lease.
+Smoke scores are unsuitable for comparing strength.

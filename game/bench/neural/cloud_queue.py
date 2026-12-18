@@ -115,9 +115,11 @@ def contents(path, job):
 def harness_for(job):
     args = job['args']
     if args[0].endswith('/native_trial.py') and any(
-            flag in args for flag in ('--catalogue', '--rate', '--uncertainty-gae', '--heads')):
+            flag in args for flag in ('--catalogue', '--rate', '--uncertainty-gae', '--heads', '--link-order')):
         if not job['outputs'] or args[1] != job['outputs'][0]:
             raise ValueError('Expected the training directory first for native checkpoints')
+        if '--link-order' in args:
+            return 'queue_links.py'
         if '--heads' in args:
             return 'queue_heads.py'
         if '--uncertainty-gae' in args:
@@ -272,12 +274,14 @@ def plan_inputs(root):
     harnesses = {harness_for(job) for job in plan['jobs']}
     if any(harnesses):
         payload.append(here / 'queue_native.py')
-    if harnesses.intersection({'queue_catalogue.py', 'queue_rate.py', 'queue_uncertainty.py', 'queue_heads.py'}):
+    if harnesses.intersection({'queue_catalogue.py', 'queue_rate.py', 'queue_uncertainty.py', 'queue_heads.py', 'queue_links.py'}):
         payload.append(here / 'queue_catalogue.py')
     if 'queue_rate.py' in harnesses:
         payload.append(here / 'queue_rate.py')
     if 'queue_uncertainty.py' in harnesses:
         payload.append(here / 'queue_uncertainty.py')
+    if 'queue_links.py' in harnesses:
+        payload.append(here / 'queue_links.py')
     if 'queue_heads.py' in harnesses:
         payload.append(here / 'queue_heads.py')
     signature = hashlib.sha256()
