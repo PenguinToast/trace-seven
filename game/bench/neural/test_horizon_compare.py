@@ -1,11 +1,13 @@
 """Offline checks of per-opening uncertainty and dual command clocks."""
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import sys
 import unittest
 from unittest.mock import call, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from critic_throughput import METRICS
 import horizon_compare as reader
 from scorecard import Deal, FINAL
 
@@ -47,6 +49,25 @@ def reports():
 
 
 class HorizonComparisonTests(unittest.TestCase):
+    def test_load_excludes_panels_and_command_edges_on_either_device(self):
+        _, cd = reports()
+        ids = ['A', 'B']
+        rows = [dict(start_unix=100., devices=ids, interval=2., gated=True),
+                dict(identity={uid: dict(uuid=uid) for uid in ids})]
+        # Five-second offset and two-second margins leave one shared second
+        # per overlapping block pair. High readings outside must be skipped.
+        for t in (7, 9, 12, 17, 19, 22, 27):
+            value = 25 if t in (7, 12, 17) else 100
+            rows.append(dict(t=t, gpu={uid: dict.fromkeys(METRICS, value) for uid in ids},
+                             busy=[True, True], container=dict(usage_usec=t*1_000_000)))
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'load.jsonl'
+            path.write_text(''.join(json.dumps(row)+'\n' for row in rows))
+            data = reader.simultaneous_load(path, cd['trials'])
+            self.assertEqual(data['samples'], 3)
+            self.assertEqual([d['util_pct']['mean'] for d in data['gpu']], [25, 25])
+            self.assertEqual(data['both_ge80_fraction'], 0)
+
     def test_use_complete_replication_and_cluster_transfer_rivals(self):
         with patch.object(reader.horizon, 'report', side_effect=reports()) as verify:
             result = reader.report('b', 'cd', 'old', 'new')

@@ -1,7 +1,7 @@
 """Compare the completed E188 Horizon B run with the C/D replication.
 
 From game/:
-  python -B bench/neural/horizon_compare.py B_ATTEMPT CD_ATTEMPT --b-controller B_LOG --cd-controller CD_LOG [--json]
+  python -B bench/neural/horizon_compare.py B_ATTEMPT CD_ATTEMPT --b-controller B_LOG --cd-controller CD_LOG [--load] [--json]
 
 The verifier recomputes each final-minus-parent difference on that seed's
 144 openings. Three transfer rivals share each opening. Intermediate panels,
@@ -18,7 +18,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import horizon_replicates as horizon
-from critic_throughput import _intersection
+from critic_throughput import _intersection, joint_load
 from dual_report import require
 
 
@@ -108,11 +108,24 @@ def compare(b, cd):
                 endpoints=endpoints, across_seeds=spread, concurrent_cd=concurrent(*cd['trials']))
 
 
-def report(b_attempt, cd_attempt, b_controller, cd_controller):
+def simultaneous_load(path, trials):
+    """A different window per block prevents bridging a panel or a command gap."""
+    jobs = [dict(name=f"{t['seed']}-{i}", slot=slot, blocks=[block])
+            for slot, t in enumerate(trials) for i, block in enumerate(t['training']['blocks'])]
+    data = joint_load(path, jobs)
+    require(data['samples'] > 0, 'No simultaneous training polls')
+    return data
+
+
+def report(b_attempt, cd_attempt, b_controller, cd_controller, *, load=False):
     # A stopped before training. Only the historical run may lack a sibling.
     b = horizon.report(b_attempt, b_controller, partial=True)
     cd = horizon.report(cd_attempt, cd_controller)
-    return compare(b, cd)
+    result = compare(b, cd)
+    if load:
+        # C and D were checked against their pinned lane order above.
+        result['simultaneous_load'] = simultaneous_load(cd_attempt / 'load.jsonl', cd['trials'])
+    return result
 
 
 def display(data):
@@ -134,6 +147,11 @@ def display(data):
         print(f"  {r['seat']:6} {r['group']:8} C/D mean {r['cd_mean_pp']:+.2f}, "
               f"B/C/D mean {r['mean_pp']:+.2f}, SD {r['sd_pp']:.2f}, "
               f"range [{r['min_pp']:+.2f}, {r['max_pp']:+.2f}]")
+    if 'simultaneous_load' in data:
+        load = data['simultaneous_load']
+        c, d = (gpu['util_pct']['mean'] for gpu in load['gpu'])
+        print(f"Simultaneous training polls {load['samples']}, average GPU activity C {c:.1f}%, D {d:.1f}%, "
+              f"both at least 80% in {load['both_ge80_fraction']:.1%}")
     pair = data['concurrent_cd']
     print(f"C/D {pair['games']} games, overlapping training commands {pair['both_training_s']:.1f}s")
     for title, key in [('training union', 'union'), ('first to last training', 'first_to_last'),
@@ -148,9 +166,11 @@ if __name__ == '__main__':
     parser.add_argument('cd_attempt', type=Path)
     parser.add_argument('--b-controller', type=Path, required=True)
     parser.add_argument('--cd-controller', type=Path, required=True)
+    parser.add_argument('--load', action='store_true',
+                        help='align the separate C/D monitor with the verified training commands')
     parser.add_argument('--json', action='store_true')
     args = parser.parse_args()
-    result = report(args.b_attempt, args.cd_attempt, args.b_controller, args.cd_controller)
+    result = report(args.b_attempt, args.cd_attempt, args.b_controller, args.cd_controller, load=args.load)
     if args.json:
         print(json.dumps(result, indent=2, allow_nan=False))
     else:

@@ -6505,3 +6505,301 @@ forced the controls to run. Two small CPU panels on two openings
 ran 16 challenger games each. The first played all 14 controls
 and the second reused every one with identical outcome records.
 This was a wiring check, with no strength inference.
+
+### E190 · Verify complete action references and the acting prompt
+
+Rust now tracks the address of a selected listener through a move,
+separately from eligibility of the other listeners. A paid ability
+can keep an address across a child window even when there is no
+parent reaction. Store the selected score slot and remaining counter
+count for scored abilities. Rebase discarded sources, distinguish
+host and child, and follow the public departed ice through approach,
+encounter and movement. Clear the link on loss of that copy. Do not
+pick an identical card by print.
+
+The independent TypeScript reference uses the acting projection.
+Rust proposes a menu before reading those labels. Check all five
+fields on every action, the visible marker on every prompt and the
+entire detached face when it exists. A facedown Archives row can be
+addressable but must retain its zero design ID. A synthetic face
+can occupy the right row number and still fail. The original policy
+and its seat-local history stay on compact 8.
+
+```sh
+python -B bench/neural/focus_suite.py .neural/ts-129-heads-b/control --exe bench/rust/target/release/trace7-sim --round 0 --current --destinations --require-exact
+```
+
+Repeat with Heads B and C on rounds 0 through 7. Each file
+has 432 archived training trajectories. Keep the input hashes.
+Omit `--require-exact` to report uncovered cases. Wrong edits
+always abort, including a previously correct option damaged by
+a new rule. This is an offline check on sampled positions. It
+does not establish full rules coverage or a speed gain.
+
+Round 1 initially missed 51 markers even after restoring every
+differing menu option. Of these, 47 were paid scored abilities.
+Fresh rounds 6 and 7 exposed additional missed sources in damage
+prevention, rez choices, advancement tolls and choosing an ice
+subroutine. The second run also caught the anonymous Archives
+case. On the first combined replay of round 0 the C archive still
+had three missing markers and four unresolved option tuples.
+
+The same Warm Reception issue recurred in round 3. Where the
+selected listener paid by replacing itself, move its selected
+address to Archives without changing pending listeners. For ice
+that left the server, check the approached instance and require an
+uninterrupted public link to its current slot. Reuse that test
+for both the detached subroutine and the breaker's destination.
+
+| Round | Decisions | Options | Different options resolved | Detached faces |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 669,753 | 2,119,670 | 53,322 | 6,904 |
+| 1 | 669,756 | 2,130,329 | 55,631 | 6,585 |
+| 2 | 655,674 | 2,081,712 | 54,522 | 6,732 |
+| 3 | 682,573 | 2,178,919 | 54,434 | 6,415 |
+| 4 | 676,809 | 2,166,820 | 56,003 | 6,430 |
+| 5 | 682,586 | 2,192,212 | 56,656 | 6,947 |
+| 6 | 692,170 | 2,213,089 | 55,100 | 6,518 |
+| 7 | 672,636 | 2,146,957 | 56,512 | 6,236 |
+| All | 5,401,957 | 17,229,708 | 442,180 | 52,767 |
+
+The first clean set used release SHA-256
+`894c10544a215ed4257ef4cc126b4966a167ce7da5dd4b98ea1d8b23f707b556`
+for 14 files and
+`8537e0042db5e335a23d404f852940eb5f037977e57fc9d6feccf20ba72dc530`
+for C round 0 and B round 3.
+
+One final release replayed all 16 files after sharing the public
+ice lookup between paid windows and detached subroutines. Its
+SHA-256 was
+`564df227bb9b113d3f82f5fb1d6315ba3752e05beba841562a58aff4f691d395`.
+Verified all three input hashes and the trace digest for every
+file and required exact coverage by seat. Corp matched 2,496,655
+menus with 228,135 repaired options. Runner matched 2,905,302
+menus with 214,045 repaired options. All 6,912 games passed with
+no missing markers, wrong edits or unresolved options. Keep the
+independent TypeScript referee for new trajectories.
+
+Separately, run `oracle.ts --mode random --pool standard --seed
+e190-regression-standard --limit 6000 --games 128 --access-links`
+through the native `verify` command and repeat with `varied` in
+both the pool and seed. Standard game 5, step 80 exposed a rules
+mismatch. Light the Fire! blanked an installed Blood in the Water
+during the run. Native projection retained the intrinsic adjustment,
+showing a requirement of one instead of zero. Limit blanking to
+the affected server and preserve own and opposing visibility.
+The corrected runs matched all 88,975 Standard and 77,807 varied
+steps, including 166,782 tensor checks across 256 complete games.
+
+### E191 · Do complete current links help a frozen network?
+
+On CPU, use [the matched development commands](README.md#compare-current-action-references-on-a-frozen-policy)
+and compare with `curve.py .neural/current-e191/linked --against
+.neural/current-e191/base --families`. The challenger was the
+245,760-game Scratch parent loaded as compact 8-pass, identical
+weights in both arms. The frozen Past was the reserved 49,152-game
+Imitation checkpoint. Keep the two ancestries separate. Bun, eight
+workers, 96 slots, deterministic sampling at temperature 0.6,
+full manual timing and 6,000 steps. These are the same 144 balanced
+openings as E183, a diagnostic on the development field.
+
+Change only the challenger's current prompt and options in the
+acting projection. Retain the old prior-action encoding. Each arm
+played 1,152 challenger games. Baseline generated all 1,008 controls
+and treatment reused every one, including both seats against Past.
+All 1,008 control outcome records matched. No game hit the limit.
+Paired 95% intervals in percentage points use the opening as the
+unit. The individual opponents each have 144 games per seat.
+
+| Rival | Corp wins | Corp change | Runner wins | Runner change |
+| --- | ---: | --- | ---: | --- |
+| Hard | 44 → 48 | +2.78 [−4.69, 10.24] | 47 → 42 | −3.47 [−9.07, 2.13] |
+| Medium | 87 → 86 | −0.69 [−8.54, 7.15] | 58 → 56 | −1.39 [−7.79, 5.01] |
+| Guarded | 101 → 98 | −2.08 [−10.16, 5.99] | 83 → 87 | +2.78 [−3.31, 8.87] |
+| Past | 73 → 73 | 0 [−7.73, 7.73] | 77 → 81 | +2.78 [−4.69, 10.24] |
+| Transfer / 432 | 261 → 257 | −0.93 [−5.74, 3.89] | 218 → 224 | +1.39 [−2.41, 5.19] |
+
+Matched Hard won 80 and 64 against itself and 356 and 289
+on transfer. The four added Corp wins against Hard disappear
+when removing the fourth Corp family. Runner transfer improved
+in seven own families, with six net wins in the tenth alone.
+Keep the current profile unchanged. The effect of learning with
+the corrected references is still open. The Rust diagnostic is
+independent of this TypeScript sensitivity test.
+
+### E192 · Reuse registered card projections during inference
+
+Run `registration_cache.py` with a frozen compact 6-pass policy,
+the recorded manual choices and a compatible replay executable.
+This CPU FP32 test uses one thread and deterministic operations.
+Cache the first 24 canonical registration rows by design, owner
+and multiplicity. Reuse normalized rows and the key and value
+projections in each board read. Keep every original pointer, mask
+and summation shape. Reject inbound board references, unsupported
+layouts, training mode, mixed precision and stale model versions.
+Rebuild after weight writes, including direct storage changes.
+
+```sh
+python -B bench/neural/registration_cache.py .neural/cloud-a/scratch/initial.pt .neural/e114-clock-s/control/0000.json --exe .neural/progress-e112b.exe --repeat 4 --join out
+```
+
+Repeat with `--join cat`. All 432 games passed original replay.
+One real batch for each of 15 padded shapes had identical logits,
+values and recurrent output under both variants, using seeded
+nonzero histories. Weight the median forward time per shape by
+its frequency across 1,129 frames. These represent 163,345 of
+164,493 rows, including 145,217 voluntary decisions. Exclude six
+dynamic fallback frames. Each variant has its own dense reference.
+
+| Method | Dense s | Cached s | Speedup |
+| --- | ---: | ---: | ---: |
+| Concatenate projected rows | 368.30 | 368.43 | 1.000× |
+| Write directly to a shared buffer | 393.03 | 378.70 | 1.038× |
+
+These are shape-weighted estimates. The second method needed
+144 MiB of scratch and 13.47 MiB of cached data, with one 13.45 ms
+refresh. The small improvement only affects inference. Defer
+GPU work on this isolated optimization until a profile supports
+it. Training, simulator and data movement are outside this timer.
+
+### E193 · Replicate the longer Scratch baseline
+
+The two new seeds each ran eight 2,048-game blocks from the
+245,760-game parent to 262,144 using the same full v2 recipe as
+[E188](#e188--does-more-full-profile-scratch-training-transfer).
+Check the terminal receipts, archived weights, rollout histories,
+rival and training schedules before comparing the endpoints.
+
+```sh
+python -B bench/neural/horizon_compare.py .neural/cloud-horizon-e149/attempt-401d58b4e2384e3eac33f85c30a92a43 .neural/cloud-horizon-e181/attempt-8d04571d3df540ad96b52da847519eee --b-controller .neural/cloud-credit-e129/after14.log --cd-controller .neural/cloud-horizon-e181/after20.log --load --json
+```
+
+C (227) and D (229) each used their own 144 development openings,
+one per family pair. Each opening was repeated within a seed across
+checkpoints and opponents. All five panels completed on each run.
+Use the last against the first. Each entry below shows parent wins
+→ final wins, with the matched Hard control in parentheses.
+
+| Seed and seat | Hard | Medium | Guarded | Past | Transfer / 432 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| C Corp | 68 → 61 (87) | 88 → 95 (119) | 106 → 105 (110) | 92 → 93 (95) | 286 → 293 (324) |
+| C Runner | 47 → 49 (57) | 76 → 86 (86) | 79 → 77 (104) | 91 → 104 (102) | 246 → 267 (292) |
+| D Corp | 55 → 59 (92) | 93 → 97 (111) | 97 → 106 (114) | 99 → 102 (95) | 289 → 305 (320) |
+| D Runner | 47 → 58 (52) | 64 → 70 (83) | 88 → 88 (105) | 92 → 100 (89) | 244 → 258 (277) |
+
+Paired changes in percentage points with 95% intervals by opening.
+The last column is the descriptive mean and sample SD over B, C
+and D. This spread includes both training and development deal
+variation. All three runs share an ancestor. Avoid a pooled interval.
+
+| Seat and field | C | D | B/C/D mean ± SD |
+| --- | --- | --- | --- |
+| Corp vs Hard | −4.86 [−13.99, 4.27] | +2.78 [−7.06, 12.62] | +0.93 ± 5.12 |
+| Runner vs Hard | +1.39 [−7.87, 10.65] | +7.64 [−0.80, 16.08] | +5.32 ± 3.43 |
+| Corp transfer | +1.62 [−3.78, 7.02] | +3.70 [−1.37, 8.78] | +1.93 ± 1.64 |
+| Runner transfer | +4.86 [−1.07, 10.80] | +3.24 [−2.20, 8.68] | +2.47 ± 2.86 |
+
+Runner transfer improved in 9 of 12 own families for C and 7 of
+12 for D. Dropping any one own or opposing family left a positive
+change on both runs. Medium and Past supplied the gains. Guarded
+was flat or slightly worse. Corp vs Hard fell on C even when
+dropping any single family and rose on D. The Hard control won
+87 and 92 as Corp on these deals. Runner was six wins above the
+Hard control on D and eight below it on C. More play looks
+promising for Runner. No seat has reliable evidence for the 70%
+target or a reason to open confirmation. Keep the predeclared
+architecture comparisons and preserve the shared parent.
+
+The seat advantage varies with the deals. Relative to Hard playing
+the same seat against Hard, final Scratch had 14, 26 and 33 fewer
+Corp wins in B, C and D, respectively. Runner was 14 below, eight
+below and six above. Against the other three rivals, Scratch
+trailed the corresponding Hard controls on all three panels in
+both seats. The Corp gaps were 45, 31 and 15 wins out of 432.
+The Runner gaps were 40, 25 and 19. Each seed is a separate fork
+and set of openings. Their order carries no learning trend.
+
+| Seed | Voluntary decisions | Training s | Games/h | Decisions/s | Games/h with panels |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| C | 2,290,786 | 1,199.80 | 49,160 | 1,909 | 36,208 |
+| D | 2,254,030 | 1,193.02 | 49,440 | 1,889 | 35,988 |
+
+Both GPUs ran training commands concurrently for 1,181.95 of
+1,210.87 seconds with either training. Aggregate throughput across
+the union was 97,422 games/h. Including intervening evaluation
+gaps gives 81,710. Including every panel gives 71,974. Exclude
+setup and off-host backup. Rollout took 691 and 689 seconds, PPO
+462 and 456. Keep these full v2 measurements separate from the
+100,000 per GPU manual Rust target with independent verification.
+
+On these particular workloads, 100,000 games/h allows 589.824
+seconds per 16,384 games. Rollout alone took 691.23 and 689.25
+seconds. Even subtracting all recorded PPO time with every other
+duration fixed would leave 79,934 and 80,075 games/h. Improving
+PPO alone cannot reach the goal here. Measure simulation, batching
+and inference together on the independently audited workload before
+deciding which optimization to scale. These arithmetic limits
+assume unchanged rollout times and exclude evaluation.
+
+With `--load` intersect the separate local monitor with both
+verified command clocks. Exclude one sampling interval at each
+block boundary, breaks and polls without two active slots.
+On 569 simultaneous samples, C and D averaged 36.53% and 36.24%
+device activity. The 95th percentile was 87% for each. Both
+reached at least 80% together on 27 polls and never reached
+90% together. Peak memory in those samples was 13,966 and 15,856
+MiB. Average power was 112 and 138 W. The container used 12.66
+CPU cores on average against a 30.72 quota. Throttling occurred
+in 2.27% of observed CPU periods. The monitor is outside the
+terminal archive digests. Sampling cannot measure achieved FLOPs
+or attribute idle time to specific pipeline stages.
+
+Verified terminal archive SHA-256 digests for C and D, respectively.
+
+```text
+80e6361d49c83c141a3791bec81069db2d9266e08d2e5f105a1a3093568ac235
+48a01e3eb99f236b39ee7eda89b8c9e0c80de81db9cedba90035477424938d4f
+```
+
+### E194 · Check catalogue padding under belief supervision
+
+Horizon C and D spent 918.34 of 2,392.82 training seconds in
+PPO (38.4%). E150 distributed reads from the computed catalogue
+for padded rows in a separate manual workload. With belief
+supervision enabled, the ordinary model deliberately uses the dense
+path. Arbitrary derivatives on padded belief scores can affect
+parameters. This separate CPU experiment checks the narrower
+case of BCE applied only to known targets.
+
+```sh
+python -B -m unittest discover -s bench/neural -p test_belief_padding.py -v
+python -B bench/neural/belief_padding_probe.py .neural/long-f/scratch-245760.pt
+```
+
+At each dense Resident gather, check zone and action kind
+against physical counts, pointers against board bounds and
+the selected index against the legal menu size. Require ignored
+belief labels on padding and invalid tails. Leave genuine
+design zero rows alone, including hidden cards and actions
+without a printed source. Reuse the existing detached catalogue
+rows for physical padding only. Read the same belief head on the
+shared features and keep targets outside the policy.
+
+The synthetic checks exercised duplicates, singleton menus,
+three repeated tail rows, positive and negative labels, reversed
+block order, practice-only updates and malformed batches. In the
+real-data probe use the 245,760-game Scratch weights and AdamW
+state for both arms. Four complete Standard self-play games on
+Bun, seed `belief-padding-194`, yielded eight seat histories with
+911 decisions and 763 voluntary choices. Two FP32 passes at
+length 16 and up to 256 steps per minibatch produced eight
+exactly matched updates. Check outputs, training metrics,
+gradients before and after clipping, weights and optimizer state
+at every step. No checkpoints were written. Rollout row SHA-256
+was `3370e7195888b2f9c62efadf2c724f5c2ef16e7f162395549eb8fab6985e476f`.
+
+This verifies the masked loss on a small CPU sample. It gives
+no GPU timing estimate. Before enabling the change, compare
+two consecutive representative blocks on each GPU, reverse
+order, check all artifacts again under the actual precision
+and include staging and rollout in the speed decision.
