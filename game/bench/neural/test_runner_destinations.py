@@ -46,7 +46,7 @@ class RunnerDestinationsTest(unittest.TestCase):
     def play(self, config, group, networks, sample, pool):
         live = {'net' in (j['corp'], j['runner']) for j in group}
         self.assertEqual(len(live), 1)
-        self.calls.append((live.pop(), config.get('runnerDestinations')))
+        self.calls.append((live.pop(), {k: config[k] for k in ('runnerDestinations', 'currentLinks') if k in config}))
         return [dict(i=i, winner='runner', reason='points', steps=9, corp='corp', runner='runner',
                      lists=[f'{job["index"]:016x}', 'a'*16],
                      schedule=[f'dev-corp-{job["index"]+1}-a', 'dev-runner-1-b'])
@@ -63,14 +63,26 @@ class RunnerDestinationsTest(unittest.TestCase):
             baseline = self.args('off' + suffix, '--control-cache', str(self.root / self.profile))
             self.calls.clear()
             self.assertEqual(panel.run(treatment), 0)
-            self.assertEqual(self.calls, [(False, None), (True, True)] * 4)
+            self.assertEqual(self.calls, [(False, {}), (True, {'runnerDestinations': True})] * 4)
             self.calls.clear()
             self.assertEqual(panel.run(baseline), 0)
-            self.assertEqual(self.calls, [(True, None)] * 4)
+            self.assertEqual(self.calls, [(True, {})] * 4)
             paired = compare_panels(treatment.directory, baseline.directory)
             self.assertEqual(paired['treatment'], 'runner_destinations')
             self.assertIs(paired['before'], False)
             self.assertIs(paired['after'], True)
+            self.calls.clear()
+            links = self.args('links' + suffix, '--current-links', '--control-cache', str(self.root / self.profile))
+            self.assertEqual(panel.run(links), 0)
+            self.assertEqual(self.calls, [(True, {'currentLinks': True})] * 4)
+            paired = compare_panels(links.directory, baseline.directory)
+            self.assertEqual(paired['treatment'], 'current_links')
+            self.assertIs(paired['before'], False)
+            self.assertIs(paired['after'], True)
+            with self.assertRaisesRegex(ValueError, 'Vary only'):
+                compare_panels(links.directory, treatment.directory)
+            with self.assertRaisesRegex(ValueError, 'Vary only'):
+                compare_panels(links.directory, links.directory)
             for path in treatment.directory.glob('*.jsonl'):
                 rows = [dict(json.loads(line), checkpoint='9'*64) for line in path.read_text().splitlines()]
                 path.write_text(''.join(json.dumps(row)+'\n' for row in rows))
@@ -78,29 +90,47 @@ class RunnerDestinationsTest(unittest.TestCase):
                 compare_panels(treatment.directory, baseline.directory)
 
     def test_refuses_incompatible_panel_and_standalone_eval_before_play(self):
+        for treatment in ('--runner-destinations', '--current-links'):
+            self.reject_combinations(treatment)
+
+    def reject_combinations(self, treatment):
         for extra in (('--pass-facts',), ('--run-audit',), ('--confirm',), ('--search', '2'), ('--selective',)):
-            args = self.args('invalid', '--runner-destinations', *extra)
+            args = self.args('invalid', treatment, *extra)
             with self.subTest(extra=extra), self.assertRaises(ValueError):
                 panel.run(args)
             self.assertFalse(args.directory.exists())
         self.assertFalse(self.calls)
-        common = ['eval', '--runner-destinations', '--checkpoint', str(self.net), '--manual', '--pool', 'dev']
+        common = ['eval', treatment, '--checkpoint', str(self.net), '--manual', '--pool', 'dev']
         for flags in (['--compact'], ['--control-cache', 'cache'],
                       ['--compact', '--control-cache', 'cache', '--pass-facts'],
                       ['--compact', '--control-cache', 'cache', '--run-audit']):
             with self.subTest(flags=flags), self.assertRaises(ValueError):
                 train.evaluation_schema(train.arguments(common + flags), dict(version=2))
 
+    def test_current_links_requires_a_single_supported_compact_treatment(self):
+        for profile, flags in [('manual-compact-7', []), (self.profile, ['--runner-destinations'])]:
+            self.profile = profile
+            args = self.args('invalid', '--current-links', *flags)
+            with self.assertRaisesRegex(ValueError, 'isolated'):
+                panel.run(args)
+            self.assertFalse(args.directory.exists())
+            with self.assertRaisesRegex(ValueError, 'isolated'):
+                train.evaluation_schema(train.arguments(['eval', '--current-links', '--compact', '--manual',
+                    '--checkpoint', str(self.net), '--pool', 'dev', '--control-cache', 'cache', *flags]),
+                    dict(version=2))
+
     def test_treatment_metadata_must_be_uniform_and_verified(self):
-        rows = [dict(r, manual=True, profiles={'net': self.profile}, runner_destinations=True)
-                for r in fixtures(2, cached=True)]
-        for flags in (dict(pass_facts=True), dict(runner_destinations=1), dict(split_controls=False),
-                      dict(profiles={'net': 'manual-compact-7-pass'}), dict(pool='confirm')):
-            with self.subTest(flags=flags), self.assertRaises(ValueError):
-                evaluate(dict(row, **flags) for row in rows)
-        del rows[-1]['runner_destinations']
-        with self.assertRaisesRegex(ValueError, 'Mixed settings'):
-            evaluate(rows)
+        for key in ('runner_destinations', 'current_links'):
+            rows = [dict(r, manual=True, profiles={'net': self.profile}, **{key: True})
+                    for r in fixtures(2, cached=True)]
+            for flags in (dict(pass_facts=True), {key: 1}, dict(split_controls=False),
+                          dict(runner_destinations=True, current_links=True),
+                          dict(profiles={'net': 'manual-compact-7-pass'}), dict(pool='confirm')):
+                with self.subTest(flags=flags), self.assertRaises(ValueError):
+                    evaluate(dict(row, **flags) for row in rows)
+            del rows[-1][key]
+            with self.assertRaisesRegex(ValueError, 'Mixed settings'):
+                evaluate(rows)
 
 
 if __name__ == '__main__':

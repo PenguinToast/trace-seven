@@ -934,3 +934,24 @@ job's outputs. The operator selects `queue_uncertainty.py`, which checks
 both script hashes and resumes at audited round boundaries. Preserve
 source bytes when copying the frozen scripts. On recovery each arm
 reruns its development panel using the same control cache.
+
+### Compare current action references on a frozen policy
+
+Use `panel.py --compact --manual` with a compact 8 or 8-pass checkpoint
+on development deals. Repeat with `--current-links` in a separate output
+directory and share the control cache. Keep the original worktree,
+runtime, thread settings, sampling parameters, open lists and seeds fixed.
+
+```sh
+python -B bench/neural/panel.py .neural/current-e191/linked --checkpoint .neural/access-a136/scratch-v8-pass.pt --past .neural/long-d/imitation-049152.pt --control-cache .neural/current-e191/controls --games 144 --deals destinations-a183-dev --workers 8 --parallel 96 --runtime bun --temperature 0.6 --sample --manual --binary --profile --headless --deterministic --compact --current-links
+```
+
+Use the same command without the last flag and with output `base` for
+the reference. The treatment changes both challenger seats. For the
+current choice it uses the visible prompt marker, detached face if
+needed, and exact copy and destination links from the seat projection.
+The selected action enters the next observation in its original compact
+form. Keep the frozen rival and all scripted controls unchanged. Use
+`curve.compare_panels(linked, base)` to pair outcomes by opening.
+This measures sensitivity to input changes at fixed weights. Learning
+from the new representation needs its own matched training experiment.

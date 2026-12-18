@@ -23,7 +23,7 @@ def reference_hash():
     for pattern in ('*.ts', 'ai/**/*.ts', 'engine/**/*.ts', 'heist/**/*.ts',
                     'puzzles/**/*.ts', 'story/**/*.ts', 'data/**/*.json', 'bench/guarded.ts',
                     'bench/neural/*.ts', 'bench/rust/tensor.ts', 'bench/rust/live.ts',
-                    'bench/rust/captions.ts', 'bench/rust/corp_text.ts',
+                    'bench/rust/captions.ts', 'bench/rust/corp_text.ts', 'bench/rust/link_probe.ts', 'bench/rust/audit.ts',
                     'bench/rust/preview.json', 'bench/neural/arena.py', 'bench/neural/native_forward.py',
                     'bench/neural/model.py', 'bench/neural/ensemble.py', 'bench/neural/relations.py',
                     'bench/neural/recent.py',

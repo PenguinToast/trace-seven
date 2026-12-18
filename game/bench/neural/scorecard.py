@@ -23,6 +23,7 @@ ROTATION = 24 * 24
 CONFIRM_SHA256 = 'e912d7064f685694cba58da45b2b731a491a472862671c77eb207d1fa6f5e179'
 Z = NormalDist().inv_cdf(.975)
 SETTINGS = ('checkpoint', 'reference', 'version', 'search', 'pool', 'deals', 'seed', 'sample', 'manual')
+LINK_TREATMENTS = ('runner_destinations', 'current_links')
 
 
 @dataclass
@@ -42,11 +43,12 @@ def digest(value, size=64):
     return isinstance(value, str) and re.fullmatch(f'[a-f0-9]{{{size}}}', value)
 
 
-def validate_runner_destinations(profiles, options):
+def validate_links(profiles, options):
     """Additional restrictions beyond the cached, manual compact development protocol."""
-    if (profiles not in ({'net': 'manual-compact-8'}, {'net': 'manual-compact-8-pass'})
+    if (sum(options.get(k) is True for k in LINK_TREATMENTS) != 1
+            or profiles not in ({'net': 'manual-compact-8'}, {'net': 'manual-compact-8-pass'})
             or any(options.get(k) for k in ('pass_facts', 'run_audit', 'ensemble', 'generator'))):
-        raise ValueError('--runner-destinations requires an isolated compact 8 or 8-pass challenger')
+        raise ValueError('Use one of --runner-destinations or --current-links on an isolated compact 8 or 8-pass challenger')
 
 
 def load(rows, start, games, final):
@@ -95,11 +97,12 @@ def load(rows, start, games, final):
             if row['pass_facts'] is not True or current.get('profiles') != {'net': 'manual-compact-8-pass'}:
                 raise ValueError('Expected compact 8-pass development diagnostics')
             current['pass_facts'] = True
-        if 'runner_destinations' in row:
-            if row['runner_destinations'] is not True:
-                raise ValueError('Invalid Runner destination setting')
-            validate_runner_destinations(current.get('profiles'), row)
-            current['runner_destinations'] = True
+        for key in LINK_TREATMENTS:
+            if key in row:
+                if row[key] is not True:
+                    raise ValueError('Invalid link treatment setting')
+                validate_links(current.get('profiles'), row)
+                current[key] = True
         if not settings:
             settings = current
             if not digest(current['checkpoint']) or not digest(current['reference']):

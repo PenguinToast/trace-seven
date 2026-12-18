@@ -6,6 +6,7 @@ import { cards, decks } from '../../catalog.ts'
 import { policyRoll } from '../../policyRoll.ts'
 import type { Side } from '../../types.ts'
 import { economy } from '../rust/oracle.ts'
+import { inspectLinks } from '../rust/link_probe.ts'
 import { RunHistory, observation, words } from '../rust/tensor.ts'
 import { encode } from './encode2.ts'
 import { play, setup } from './sim.ts'
@@ -56,6 +57,7 @@ function check(options: Parameters<typeof setup>[0], job: Parameters<typeof play
   const previous: Partial<Record<Side, number[]>> = {}
   const memory: Record<Side, Memory> = { corp: {}, runner: {} }
   const history = new RunHistory()
+  let changedChoice = false, resumed = false
   let prompts = 0, choices = 0, passes = 0, live = 0, visits = 0, redirects = 0
   for (let step = 0; step < options.maxSteps; step++) {
     const side = game.actingSeat, v = game.project(side), list = lists[side], mode = expected[side]
@@ -78,7 +80,8 @@ function check(options: Parameters<typeof setup>[0], job: Parameters<typeof play
     assert.equal(reply.value.side, side)
     const x = mode === 'full' && observeDecision(v, 'hard', memory[side], list)
     const version = Number(mode.split('-')[0])
-    const row = x ? encode(v, list, memory[side], previous[side])
+    const linked = options.currentLinks && job[side] === 'net' ? inspectLinks(v, list, previous[side], history) : undefined
+    const row = linked ? linked.row : x ? encode(v, list, memory[side], previous[side])
       : observation(v, list, previous[side], version >= 3, version >= 4, version >= 5,
         version >= 6 ? history : undefined, version === 7, version === 8)
     assert.ok(reply.value.row.equals(Buffer.from(words(row).buffer)), 'Wrong input at step ' + step)
@@ -91,7 +94,13 @@ function check(options: Parameters<typeof setup>[0], job: Parameters<typeof play
       (!leaveHqOpen && a.kind === 'play' && a.server === 'hq' && a.id && cards[a.id].type === 'ice' && v.corp.clicks === 3) ||
       (a.kind === 'run' && a.server === 'hq' && v.runner.clicks === 4) || a.kind === 'rez')
     const i = pick < 0 ? economy(v, 0) : pick
-    previous[side] = row.actions[i]
+    if (linked) {
+      // At least one chosen action must differ in a column copied to the
+      // next history fact. Compare the entire packed prompt on return.
+      if (changedChoice) resumed = true
+      changedChoice = [0, 24, 25].some(k => row.actions[i][k] !== linked.base.actions[i][k])
+    }
+    previous[side] = (linked?.base ?? row).actions[i]
     if (x) rememberAction(x, v.actions[i], memory[side])
     game.apply(side, v.actions[i].key)
     reply = stream.next(i)
@@ -99,8 +108,24 @@ function check(options: Parameters<typeof setup>[0], job: Parameters<typeof play
   assert.ok(reply.done)
   assert.equal(reply.value.steps, options.maxSteps)
   assert.deepEqual(reply.value.timing, options.timingProbe ? { prompts, choices, passes } : undefined)
-  return { live, passes, visits, redirects }
+  return { live, passes, visits, redirects, resumed }
 }
+
+test('current links score both challenger seats while preserving compact history and full Past', () => {
+  for (const net of ['manual-compact-8', 'manual-compact-8-pass'] as const) {
+    const cfg = { ...config, pool: 'dev', profiles: { net }, currentLinks: true, maxSteps: 96 } as const
+    const mode = net.endsWith('-pass') ? '8-pass' : '8'
+    const corp = check(cfg, { index: 0, corp: 'net', runner: 'past' }, { corp: mode, runner: 'full' })
+    const runner = check(cfg, { index: 0, corp: 'past', runner: 'net' }, { corp: 'full', runner: mode })
+    assert.ok(corp.resumed && runner.resumed)
+    assert.equal(corp.passes + runner.passes > 0, mode === '8-pass')
+    for (const extra of [{ pool: 'confirm' as const }, { profiles: undefined }, { passFacts: true },
+      { runnerDestinations: true }, { runAudit: true }, { training: true }, { manual: false },
+      { profiles: { net: 'manual-compact-7' as const } }, { profiles: { net, past: net } }])
+      assert.throws(() => setup({ ...cfg, ...extra }))
+    assert.throws(() => play(setup(cfg), { index: 0, corp: 'net', runner: 'net' }, 1).next(), /one unsupervised/)
+  }
+})
 
 test('explicit Continue records change only the compact challenger on manual development deals', () => {
   const cfg = { ...config, pool: 'dev', passFacts: true, maxSteps: 140,

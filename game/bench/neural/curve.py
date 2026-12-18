@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from scorecard import FINAL, SIDES, TRANSFER, load, paired, read_rows
+from scorecard import FINAL, LINK_TREATMENTS, SIDES, TRANSFER, load, paired, read_rows
 
 
 def difference(current, earlier, seat, opponents):
@@ -42,11 +42,11 @@ def matched_panels(current, earlier):
     settings, new = extract(current)
     baseline, old = extract(earlier)
     changed = [k for k in settings.keys() | baseline.keys() if settings.get(k) != baseline.get(k)]
-    if 'runner_destinations' in settings or 'runner_destinations' in baseline:
-        if changed != ['runner_destinations']:
-            raise ValueError('Vary only Runner destinations on the same checkpoint')
-        settings.setdefault('runner_destinations', False)
-        baseline.setdefault('runner_destinations', False)
+    if any(k in settings or k in baseline for k in LINK_TREATMENTS):
+        if len(changed) != 1 or changed[0] not in LINK_TREATMENTS:
+            raise ValueError('Vary only one link treatment on the same checkpoint')
+        settings.setdefault(changed[0], False)
+        baseline.setdefault(changed[0], False)
     elif len(changed) != 1 or changed[0] not in ('checkpoint', 'temperature', 'refinement', 'pass_facts'):
         raise ValueError('Vary only checkpoint, challenger temperature, refinement or pass facts')
     if changed[0] == 'pass_facts':

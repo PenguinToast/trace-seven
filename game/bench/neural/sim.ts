@@ -15,6 +15,7 @@ import * as first from './encode.ts'
 import * as second from './encode2.ts'
 import { COMPACT_PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, HISTORY_PROFILE, CORP_PROFILE, ACCESS_PROFILE,
   RunHistory, observation } from '../rust/tensor.ts'
+import { inspectLinks } from '../rust/link_probe.ts'
 import { matchups, type Pool } from './decks.ts'
 import { attack, counters, plan, type Search } from './planning.ts'
 import { breakerLesson, curriculum, openingHandicap } from './curriculum.ts'
@@ -57,6 +58,7 @@ type Options = {
   profiles?: Pilots<Profile>
   passFacts?: boolean
   runnerDestinations?: boolean
+  currentLinks?: boolean
   refinement?: { count: number; proposals: number; limit: number; model?: string }
   hiddenFolder?: string; proposals?: number
   training?: boolean; persistent?: boolean; handicap?: number
@@ -183,6 +185,10 @@ export function setup(config: Options) {
     (config.profiles?.net !== ACCESS_PROFILE && config.profiles?.net !== `${ACCESS_PROFILE}-pass`) ||
     profiles?.past || config.passFacts || config.timingProbe || config.decks))
     throw Error('Runner destinations require an isolated compact 8 challenger on development deals')
+  if (config.currentLinks !== undefined && (config.currentLinks !== true || config.pool !== 'dev' ||
+    !profiles?.net?.accessLinks || profiles.past || config.passFacts || config.runnerDestinations ||
+    config.runAudit || config.timingProbe || config.decks))
+    throw Error('Current links require an isolated compact 8 challenger on development deals')
   if (config.eventProbe && (!config.runAudit || config.version !== 2 || config.binary || config.manual ||
       profiles || config.registrationPrefix || config.routes))
     throw Error('Run-event probes require ordinary development JSON with run audit')
@@ -254,7 +260,7 @@ export function setup(config: Options) {
       tutorial: !!tutorial, training: config.training, eventProbe: config.eventProbe,
       hiddenFolder: config.hiddenFolder, proposals: config.proposals ?? 8,
       refinement, sampler, probe, profiles, passFacts: config.passFacts, runnerDestinations: config.runnerDestinations,
-      registrationPrefix: config.registrationPrefix,
+      currentLinks: config.currentLinks, registrationPrefix: config.registrationPrefix,
       exercise: exercise && { variant: config.breakerProbe!, guard: exercise.guard, breaker: exercise.breaker,
         ...(exercise.required !== undefined && { required: exercise.required }),
         turn: game.turn, offered: false, played: false, attacked: false, ready: false, broke: false, stole: false,
@@ -346,8 +352,10 @@ const refinementStats = () => ({ windows: 0, searched: 0, changed: 0, proposals:
 export function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count = 0, supervise = false): Generator<Request, End, number | number[]> {
   const { game, deal, lists, corp, runner, previous, encode, schema, schedule, selective, routes, training,
     hiddenFolder, proposals, refinement, sampler, probe, profiles, passFacts, runnerDestinations,
-    registrationPrefix, exercise, tutorial, eventProbe } =
+    currentLinks, registrationPrefix, exercise, tutorial, eventProbe } =
     start(job.index, job.practice)
+  if (currentLinks && (count || supervise || (job.corp === 'net') === (job.runner === 'net')))
+    throw Error('Current links require one unsupervised challenger without search')
   if (tutorial && (!job.practice || job.corp !== 'net' || job.runner !== 'net'))
     throw Error('Breaker training requires self-play on practice jobs')
   if (exercise && (job.practice || job.corp !== 'net' || job.runner !== 'net'))
@@ -400,7 +408,11 @@ export function* play(start: ReturnType<typeof setup>, job: Job, limit: number, 
         if (collection || stats) updateAges(x, ages[side])
       }
       const menu: ReturnType<typeof options> = selective ? options(v) : v
-      const obs: ReturnType<typeof observation> = prefix ? suffix(menu, memory[side], previous[side], prefix.length)
+      // One projection and one RunHistory update. Keep the original compact
+      // choice for zone 22 even when a linked current action is selected.
+      const linked = currentLinks && pilot === 'net' ? inspectLinks(v, list, previous[side], history) : undefined
+      const obs: ReturnType<typeof observation> = linked ? { ...linked.row, historyActions: linked.base.actions }
+        : prefix ? suffix(menu, memory[side], previous[side], prefix.length)
         : mode?.compact ? observation(menu, list, previous[side], mode.liveIce, mode.subroutines, mode.captions,
           mode.runHistory ? history : undefined, mode.corpText, mode.accessLinks,
           runnerDestinations && pilot === 'net' && side === 'runner') : encode(menu, list, memory[side], previous[side])

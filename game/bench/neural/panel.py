@@ -9,7 +9,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from collect import positive
-from scorecard import FINAL, ROTATION, evaluate, read_rows, validate_runner_destinations
+from scorecard import FINAL, ROTATION, evaluate, read_rows, validate_links
 
 
 def digest(file):
@@ -56,8 +56,9 @@ def run(args):
     if facts and profiles != {'net': 'manual-compact-8-pass'}:
         raise ValueError('--pass-facts requires the compact 8-pass challenger')
     destinations = getattr(args, 'runner_destinations', False)
-    if destinations:
-        validate_runner_destinations(profiles, vars(args))
+    links = getattr(args, 'current_links', False)
+    if destinations or links:
+        validate_links(profiles, vars(args))
     checkpoint = digest(args.checkpoint)
     frozen = digest(args.past)
     if checkpoint == frozen:
@@ -104,6 +105,8 @@ def run(args):
         common.append('--pass-facts')
     if destinations:
         common.append('--runner-destinations')
+    if links:
+        common.append('--current-links')
     (folder / 'plan.json').write_text(json.dumps(plan, indent=2), encoding='utf8')
     files = []
     # Run independent styles before revealing the Hard comparison. Do not
@@ -123,6 +126,7 @@ def run(args):
     if (report['settings']['checkpoint'] != identity['checkpoint'] or report['settings']['past'] != frozen
             or report['settings'].get('pass_facts', False) != facts
             or report['settings'].get('runner_destinations', False) != destinations
+            or report['settings'].get('current_links', False) != links
             or report['settings'].get('profiles') != profiles or report['settings'].get('run_audit', False) != audit):
         raise ValueError('A pilot changed relative to the original plan')
     (folder / 'report.json').write_text(json.dumps(report, indent=2, allow_nan=False), encoding='utf8')
@@ -161,6 +165,8 @@ def arguments(argv=None):
                         help='retain explicit observations while bypassing Continue on compact 8-pass')
     parser.add_argument('--runner-destinations', action='store_true',
                         help='evaluate visible Runner destinations on a compact 8 or 8-pass challenger')
+    parser.add_argument('--current-links', action='store_true',
+                        help='link current actions and focus for both compact 8 challenger seats, keeping compact history')
     parser.add_argument('--compact', action='store_true',
                         help='evaluate a compact challenger on manual development deals against full-v2 Past')
     for name in ('routes', 'sample', 'manual', 'selective', 'binary', 'profile', 'headless', 'deterministic'):
