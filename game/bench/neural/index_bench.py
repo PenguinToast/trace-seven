@@ -256,7 +256,7 @@ def update_range(cache, optimizer, device):
     report['total_updates'] = completed
 
 
-def replay(data, *, batches=None, nvtx=False, share_registration=False, share_board=False,
+def replay(data, *, batches=None, nvtx=False, observer=None, share_registration=False, share_board=False,
            pack_readout=False, bound_links=False, prefill=None):
     """Restore the same initial weights, moments and block order on each pass."""
     net, opt, sequences, args = data
@@ -266,9 +266,12 @@ def replay(data, *, batches=None, nvtx=False, share_registration=False, share_bo
                      share_registration=share_registration, share_board=share_board,
                      pack_readout=pack_readout, bound_links=bound_links)
     rng = np.random.default_rng(args.seed)
+    if observer is not None and (nvtx or batches):
+        raise ValueError('Use an independent replay for the update clock')
     if nvtx and batches:
         raise ValueError('Cannot combine NVTX and torch.profiler')
-    scope = (update_range(cache, opt, net.device) if nvtx else
+    scope = (observer(net, opt, cache) if observer is not None else
+             update_range(cache, opt, net.device) if nvtx else
              profile_steps(opt, net.device, batches) if batches else nullcontext())
     with scope as report, ppo_prefill(prefill):
         metrics = [epoch(net, opt, sequences, args, rng, rl=True, resident=cache)

@@ -7667,3 +7667,88 @@ phase (19.485 s) exceeded the full 15.552 s budget for 432 games at
 100,000 games/h per GPU. These timings exclude collection, verification,
 credit and saving. Repeated passes over a frozen capture do not add
 accepted training games or establish playing strength.
+
+### E217 · Where the padded learner spends time
+
+Freeze E200's original two independent Native C2 Scratch captures,
+changing only the profiling harness. Use iteration 1 on the second
+device. Keep collection, independent verification, staging and
+checkpoint publication outside the learner clock.
+
+```sh
+python -B bench/neural/ppo_clock.py .neural/native-c2/scratch --iteration 0 --device cuda --exe .neural/progress-e116b --runtime bun --audit-workers 12 --profile-batches 12
+```
+
+Run both epochs unobserved to establish a reference, time them on a
+second clone, and clock each update on a third. Reject a change in
+learned state, AdamW or metrics. On the fourth clone trace twelve
+optimizer steps after three warm-up steps and repeat the equality
+check. The first capture starts with fresh AdamW, the second restores
+moments. Compare each with its own E216 digest.
+
+The clock uses markers on one CUDA stream without synchronizing at
+each boundary. Time from gather to the first block includes board and
+move projections. Memory starts at the GRU and ends at action readout.
+Loss starts on return from the model. Measure both catalogue indexing
+nodes in backward and remove their spans from the other backward time.
+Report time between optimizer steps and the next gather separately.
+Marker intervals can include host gaps. Check instrumented versus plain
+wall time before interpreting small effects.
+
+Earlier operator summaries could mix framework attribution and the
+same kernels as separate entries. Keep these two views independent.
+Use the union of CUDA activity within observed profiler steps for
+busy time. If kernels are unavailable, keep the event clock and
+report the missing timeline. Never infer compute utilization from
+a sum of overlapping device operations.
+
+The CPU check used the E136 executable, one audit worker, six games
+and two profiled steps per capture. The shorter five-game second
+capture had too few updates for the requested trace. Both frozen
+six-game runs reproduced the working source rollouts, weights,
+optimizer and metrics. Kineto reported no local GPU with CUDA
+hidden. These are CPU protocol tests.
+
+| Capture | Steps per pass | Voluntary | Updates | Board slots | Action slots | Plain s | Clocked s | State prefix |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| 0 | 2,588 | 2,288 | 6 | 772,864 | 172,032 | 12.056 | 12.443 | d8f736144c8e |
+| 1 | 2,169 | 1,915 | 6 | 570,704 | 137,056 | 8.874 | 8.552 | 256dbcbb60fe |
+
+Queued the two full GPU captures after Bounded on the existing
+worker. Plan `4f46dc0da6bf63cbb385275bfb2f1a448166e944a4d71e39819e4b0ff56ddbbe`.
+Local reconstruction from Catalogue reused 603 of 606 members and
+matched all 105,832,471 compressed bytes. These repeated updates
+do not contribute games to either training lineage.
+
+### E218 · Can we isolate the busiest card embedding cheaply?
+
+Replay three 432-game archives on CPU using the local
+`.neural/zero217/counts.py` diagnostic. Across the two passes,
+design zero had the most physical reads on the board and menu
+in all 358 and 372 minibatches of the two archived Native C2
+Scratch rounds and all 334 Clock A batches. These archives
+differ from fresh policy captures. Include repeated short tails.
+
+Try redirecting zero in backward to the existing dummy destinations,
+then sum only its ordered source gradients directly. On Clock A
+this needs 20.72 MB of offsets and reads 3.98 GB of derivatives
+again, compared with a 23.78 GB gathered intermediate in E206.
+It still needs the ordered sum. Many zeros in the input are real
+hidden cards and cannot be dropped.
+
+Run `.neural/zero217/proof.py --games 4 --repeat 6` with one CPU
+thread and CUDA hidden. Check fresh independently verified games
+from both starting states, including restored moments. Both trials
+matched the reference gradients before and after clipping, optimizer
+updates, FP32 probes and final state. Seconds below are converted
+to milliseconds and summed across eight lookups per capture, using
+six repetitions in alternating orders.
+
+| Capture | Steps per pass | Gathered zero sum | Direct zero sum | Original full backward lookup | Redirect plus direct | Extra setup |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 1,757 | 24.94 | 7.46 | 69.81 | 81.17 | 2.11 |
+| 1 | 1,558 | 21.90 | 6.50 | 51.94 | 59.91 | 1.50 |
+
+The isolated sum sped up but the full operation took longer on CPU.
+Keep the padded learner. Use E217 to establish the size of the GPU
+bottleneck before investing in a custom reduction.

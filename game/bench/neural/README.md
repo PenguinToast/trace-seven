@@ -280,6 +280,14 @@ This reconstructs behavior probabilities, values and memory in CPU FP32 at the f
 
 Run `python -B bench/neural/index_bench.py .neural/native-b/scratch --iteration 2 --device cuda --repeat 2`. Optionally add `--profile-batches 8` to profile separate replays. The default arms compare row indexing on host and server links, action pointers, or both with the existing expanded indices. They disable unused beliefs and keep a dense action readout. Check training metrics, parameter and optimizer hashes and FP32 probe differences alongside warm wall times. Use `--require-exact` for strict equality after running all arms. Normal training and inference retain their existing implementation.
 
+For a breakdown of the padded learner, use
+[the two-pass PPO clock](study.md#e217--where-the-padded-learner-spends-time).
+The clock measures elapsed time on the training stream. On a separate
+replay, `--profile-batches` ranks self time attributed to CPU operators
+(`cpu` and `device`) separately from raw device events (`cuda_events`).
+Do not add the two device estimates. Check `timeline.status` before using
+its CUDA busy fraction. A missing trace is no evidence of idle hardware.
+
 ### Checking rollout packing during training
 
 For a matched comparison of live sampled rollouts, start the two policies from the same full checkpoints used for a native trial.

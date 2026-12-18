@@ -9,6 +9,7 @@ from pathlib import Path
 import random
 from statistics import median
 import sys
+from tempfile import TemporaryDirectory
 import time
 
 import torch
@@ -44,19 +45,41 @@ def state_digest(model, optimizer):
     return digest.hexdigest()
 
 
+def operator_times(averages):
+    """Keep CPU attribution and physical device events in separate rankings.
+
+    The CUDA time on an aten row can describe the same work as a kernel
+    row. Neither sum estimates elapsed time when streams overlap.
+    """
+    ops = [op for op in averages if not op.key.startswith('ProfilerStep')]
+
+    def ranked(kind, attribute):
+        times = [(getattr(op, attribute), op.key, op.count) for op in ops
+                 if op.device_type == kind and getattr(op, attribute) > 0]
+        return dict(total_ms=round(sum(t for t, _, _ in times) / 1000, 2),
+                    operators=[dict(name=name, calls=n, self_ms=round(t / 1000, 3))
+                               for t, name, n in sorted(times, reverse=True)[:15]])
+
+    kind = torch.autograd.DeviceType
+    return dict(cpu=ranked(kind.CPU, 'self_cpu_time_total'),
+                device=ranked(kind.CPU, 'self_device_time_total'),
+                cuda_events=ranked(kind.CUDA, 'self_device_time_total'))
+
+
 @contextmanager
 def profile_steps(optimizer, device, count):
     """Trace a separate trial. Keep expensive tracing out of throughput numbers."""
     completed = 0
     reports = []
     def report(trace):
-        ops = [op for op in trace.key_averages() if not op.key.startswith('ProfilerStep')]
-        def ranked(attribute):
-            times = [(getattr(op, attribute), op.key, op.count) for op in ops if getattr(op, attribute) > 0]
-            return dict(total_ms=round(sum(t for t, _, _ in times) / 1000, 2),
-                        operators=[dict(name=name, calls=n, self_ms=round(t / 1000, 3))
-                                   for t, name, n in sorted(times, reverse=True)[:15]])
-        reports.append(dict(cpu=ranked('self_cpu_time_total'), device=ranked('self_device_time_total')))
+        result = operator_times(trace.key_averages())
+        if device.type == 'cuda':
+            from timeline import summarize
+            with TemporaryDirectory() as folder:
+                path = Path(folder) / 'ppo.json'
+                trace.export_chrome_trace(str(path))
+                result['timeline'] = summarize(json.loads(path.read_bytes()))
+        reports.append(result)
     activities = [torch.profiler.ProfilerActivity.CPU]
     if device.type == 'cuda':
         activities.append(torch.profiler.ProfilerActivity.CUDA)
