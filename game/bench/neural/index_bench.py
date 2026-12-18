@@ -2,7 +2,9 @@
 
 From game/, run e.g. python -B bench/neural/index_bench.py .neural/native-b/scratch
 --iteration 2 --device cuda --repeat 2. Each trial starts at the same checkpoint
-and AdamW state. The readout stays dense and unused belief targets stay off.
+and AdamW state. Unused belief targets stay off. By default the readout
+stays dense. Use --arms padding readout-padding moves-padding to isolate
+the effect of moving the packing boundary from the readout to the inputs.
 Use --arms padding board board-padding to compare per-block board projection
 sharing. Speedup includes staging. Warm reports also split staging and updates.
 Use --arms pass-six --epochs 2 for a scheduling comparison on the same blocks.
@@ -35,12 +37,15 @@ from resident import Resident
 
 SHARED = {'shared': 'dense', 'shared-embedding': 'embedding', 'shared-padding': 'padding'}
 BOARD = {'board': 'dense', 'board-padding': 'padding'}
+PACK = {'readout': 'dense', 'moves': 'dense', 'readout-padding': 'padding', 'moves-padding': 'padding'}
+INDEX_BY_ARM = {**SHARED, **BOARD, **PACK, PASS_SIX: 'dense'}
 
 
 def configure_arm(net, arm):
     """Apply identical indexing and Resident options to timed and profiled replays."""
-    net.configure_indexing('dense' if arm == PASS_SIX else BOARD.get(arm, SHARED.get(arm, arm)))
-    return dict(share_registration=arm in SHARED, share_board=arm in BOARD)
+    net.configure_indexing(INDEX_BY_ARM.get(arm, arm))
+    net.configure_move_packing(arm in ('moves', 'moves-padding'))
+    return dict(share_registration=arm in SHARED, share_board=arm in BOARD, pack_readout=arm in PACK)
 
 
 def arm_data(data, arm):
@@ -109,13 +114,13 @@ def update_range(cache, optimizer, device):
     report['total_updates'] = completed
 
 
-def replay(data, *, batches=None, nvtx=False, share_registration=False, share_board=False):
+def replay(data, *, batches=None, nvtx=False, share_registration=False, share_board=False, pack_readout=False):
     """Restore the same initial weights, moments and block order on each pass."""
     net, opt, sequences, args = data
     net, opt = deepcopy((net, opt))
     net.history.flatten_parameters()
     cache = Resident(sequences, net.spec, args.length, net.device, beliefs=False,
-                     share_registration=share_registration, share_board=share_board)
+                     share_registration=share_registration, share_board=share_board, pack_readout=pack_readout)
     rng = np.random.default_rng(args.seed)
     if nvtx and batches:
         raise ValueError('Cannot combine NVTX and torch.profiler')
@@ -127,10 +132,9 @@ def replay(data, *, batches=None, nvtx=False, share_registration=False, share_bo
     return (state_digest(net, opt), metrics), report
 
 
-def profile(data, batches, expected, share_registration=False, share_board=False):
+def profile(data, batches, expected, **layout):
     """Separate from timing. Reject any trace changing the trained result."""
-    actual, reports = replay(data, batches=batches, share_registration=share_registration,
-                             share_board=share_board)
+    actual, reports = replay(data, batches=batches, **layout)
     if actual != expected:
         raise RuntimeError('Profiling changed the training result')
     return reports[0]
@@ -157,8 +161,7 @@ def benchmark(opts):
         for i in range(opts.repeat + 1):
             for arm in (arms if i % 2 == 0 else reversed(arms)):
                 layout = configure_arm(net, arm)
-                # pack_bench's skip arm uses Resident with beliefs=False,
-                # pack_readout=False and a fixed dense FP32 probe at the end.
+                # All arms skip unused beliefs and run the same dense FP32 probe.
                 report, vectors = trial(*arm_data(data, arm), 'skip', **layout)
                 report['arm'] = arm
                 key = report['state_sha256'], report['metrics']
@@ -176,7 +179,7 @@ def benchmark(opts):
         elapsed = {k: median(r['seconds'] for r in v) for k, v in times.items()}
         exact = {k: v == expected['dense'] for k, v in expected.items()}
         split = {}
-        if BOARD.keys() & times.keys() or PASS_SIX in times:
+        if (BOARD.keys() | PACK.keys()) & times.keys() or PASS_SIX in times:
             split['warm_prep_s'] = {k: median(r['prep_s'] for r in v) for k, v in times.items()}
             split['warm_updates_s'] = {k: median(sum(r['epochs_s']) for r in v) for k, v in times.items()}
         emit(warm_seconds=elapsed, speedup={k: elapsed['dense'] / t for k, t in elapsed.items()},
@@ -190,6 +193,7 @@ def benchmark(opts):
             raise RuntimeError('Indexing changed model, optimizer or training metrics')
     finally:
         net.configure_indexing('dense')
+        net.configure_move_packing(False)
 
 
 def arguments(argv=None):
@@ -203,13 +207,13 @@ def arguments(argv=None):
     parser.add_argument('--audit-workers', type=positive)
     parser.add_argument('--epochs', type=positive)
     parser.add_argument('--repeat', type=int, help='Warm repeats after one cold pass (default 2)')
-    parser.add_argument('--arms', nargs='+', choices=(*INDEX_MODES[1:], *SHARED, *BOARD, PASS_SIX),
+    parser.add_argument('--arms', nargs='+', choices=(*INDEX_MODES[1:], *SHARED, *BOARD, *PACK, PASS_SIX),
                         help='Alternatives to compare against the automatic dense baseline')
     parser.add_argument('--board-library', type=Path,
                         help='Use this trusted local Rust board packer for the board arms only')
     parser.add_argument('--require-exact', action='store_true')
     parser.add_argument('--profile-batches', type=positive, help='Trace extra updates outside timing')
-    parser.add_argument('--nvtx-update', nargs='?', const='dense', choices=(*INDEX_MODES, *BOARD),
+    parser.add_argument('--nvtx-update', nargs='?', const='dense', choices=(*INDEX_MODES, *BOARD, *PACK),
                         help='Only replay this arm twice, marking update four on the second pass')
     opts = parser.parse_args(argv)
     if opts.nvtx_update and (opts.device != 'cuda' or opts.profile_batches or opts.arms

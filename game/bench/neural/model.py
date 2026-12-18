@@ -217,6 +217,7 @@ class Policy(nn.Module):
         self.spec = spec
         self.linked = spec['version'] == 2
         self._index_mode = 'dense'
+        self._pack_moves = False
         self.configure_actions(server_context, kind_balance)
         self._catalog = None
         table = card_features(spec['cardIds'])
@@ -333,6 +334,40 @@ class Policy(nn.Module):
             raise ValueError('Member indexing requires version two links')
         self._index_mode = mode
 
+    def configure_move_packing(self, enabled=False):
+        """PPO experiment using Resident's legal readout slots. Runtime only."""
+        if type(enabled) is not bool or (enabled and not self.linked):
+            raise ValueError('Move packing requires a boolean and version two links')
+        self._pack_moves = enabled
+
+    def _packed_moves(self, board, actions, address, designs, index):
+        # The host layout includes singletons and repeated tail observations.
+        # Index the strided menus directly, without a dense contiguous copy
+        # or a device-to-host count of legal rows.
+        n, width = actions.shape[:2]
+        owner = torch.div(index, width, rounding_mode='floor')
+        slot = index.remainder(width)
+        rows = actions[owner, slot]
+        source = rows[:, 2].long()
+        target = (self.destinations(board, actions)[owner, slot] if self.config.get('server_context')
+                  else rows[:, 3].long())
+        # Reject bad local pointers before adding offsets. Slot zero is the
+        # separate null vector already prepended to each observation.
+        stride = address.size(1)
+        local = torch.stack((source, target))
+        invalid = (local < 0) | (local >= stride)
+        offsets = (local + owner * stride).masked_fill_(invalid, n * stride)
+        pair = address.flatten(0, 1).index_select(0, offsets.flatten())
+        src, dst = pair.view(2, -1, self.width).unbind(0)
+        # Use the same catalogue indexing (including padding-mode bounds
+        # checks) as the dense menu. A legal move may have no design ID.
+        moves = (designs(rows[None]).squeeze(0) + self.kind(rows[:, 1])
+                 + self.option(rows[:, 4:].float().asinh()))
+        moves = moves + self.source(src) + self.target(dst)
+        # Restore every original position before masked attention and GRU.
+        dense = moves.new_zeros((n * width, self.width))
+        return dense.index_copy_(0, index, moves).view(n, width, self.width)
+
     def _members(self, pieces, board, offsets=None, prefix=0):
         # Pool every attachment into its host, every server's members into
         # that server. The message includes both identity and ordered position.
@@ -358,7 +393,11 @@ class Policy(nn.Module):
         # positions explicitly. A zero pointer is a missing source or target.
         side = state[:, :1].long()
         n = state.shape[0]
-        mode = self._index_mode if self.training and torch.is_grad_enabled() else 'dense'
+        training = self.training and torch.is_grad_enabled()
+        mode = self._index_mode if training else 'dense'
+        pack_moves = self._pack_moves and training
+        if pack_moves and readout_layout is None:
+            raise ValueError('Move packing requires a legal readout layout')
         if mode in ('members', 'lookup', 'both'):
             batch = torch.arange(n, device=board.device)[:, None]
         cards = self._catalog
@@ -439,15 +478,19 @@ class Policy(nn.Module):
             return address.gather(1, index.unsqueeze(-1).expand(-1, -1, self.width))
 
         legal = actions[:, :, 1] != 0
-        moves = designs(actions) + self.kind(actions[:, :, 1]) + self.option(actions[:, :, 4:].float().asinh())
-        source = lookup(actions[:, :, 2].long())
-        target = lookup(self.destinations(board, actions))
+        if pack_moves:
+            moves = self._packed_moves(board, actions, address, designs, readout_layout[0])
+        else:
+            moves = designs(actions) + self.kind(actions[:, :, 1]) + self.option(actions[:, :, 4:].float().asinh())
+            source = lookup(actions[:, :, 2].long())
+            target = lookup(self.destinations(board, actions))
         z = self.queries + self.state(state.float().asinh())[:, None]
         if self.linked:
             # Bind a candidate to its actual server or piece before both
             # recurrent encoding and value estimation. Keep the two phases
             # of a run (active window and traversal) separate.
-            moves = moves + self.source(source) + self.target(target)
+            if not pack_moves:
+                moves = moves + self.source(source) + self.target(target)
             prior = board[:, :, 1] == 22
             chosen = (prior * board[:, :, 3]).sum(1)
             last = prior[:, None].float() @ pieces

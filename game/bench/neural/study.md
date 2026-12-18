@@ -3443,3 +3443,30 @@ This excludes earlier partial downloads, the reference setup, protocol
 overhead and R2 traffic. Fresh training weights still transfer in full.
 The first critic replication had already started on C while B waited
 for its archive. Compare GPU-hour efficiency with that start lag visible.
+
+### E121 · Legal move packing
+
+Replay the first eight accepted Scratch games from each of Native C2
+rounds 0 and 1. Verify all 16 against the rules engine, retain two PPO
+epochs and compare against the same recorded round start, minibatches
+and optimizer. All arms bypass the unused auxiliary head. The first
+two columns of times use dense action processing. The last two skip
+padded slots at the readout alone or at encoding and readout together,
+both with catalogue padding. Each time is one warm CPU replay after
+one cold replay in reverse order. Units are seconds including staging.
+
+| Round | Choices once | Real / allocated move slots over two passes | Dense | Catalogue | Readout | Both |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 2,874 | 34,716 / 178,208 | 13.857 | 13.939 | 11.922 | 11.492 |
+| 1 | 2,927 | 36,252 / 210,528 | 13.515 | 13.484 | 11.781 | 11.624 |
+
+Packing both stages took 17.6% and 13.8% less time than catalogue
+padding alone. Most of that gain was already present at the readout.
+Catalogue padding reproduced the dense result exactly. Both packed
+layouts were repeatable within each arm, with maximum absolute changes
+against dense of 4.07e-7 in parameters, 9.32e-10 in optimizer state and
+5.97e-7 on the FP32 probe (upper bounds rounded up). These tiny CPU
+samples check the implementation. They cannot establish a GPU speedup,
+end-to-end throughput or strength. The [GPU protocol](README.md#legal-move-packing-during-ppo)
+uses the full 432 games in each round. Keep normal inference and
+training defaults unchanged.

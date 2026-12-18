@@ -227,7 +227,7 @@ This reconstructs behavior probabilities, values and memory in CPU FP32 at the f
 
 ### Testing row indexing in PPO
 
-Run `python -B bench/neural/index_bench.py .neural/native-b/scratch --iteration 2 --device cuda --repeat 2` and repeat on Imitation. Optionally add `--profile-batches 8` to profile separate replays. The benchmark compares row indexing on host and server links, action pointers, or both with the existing expanded indices. All arms disable unused beliefs and keep a dense action readout. Check training metrics, parameter and optimizer hashes and FP32 probe differences alongside warm wall times. Use `--require-exact` for strict equality after running all arms. Normal training and inference retain their existing implementation.
+Run `python -B bench/neural/index_bench.py .neural/native-b/scratch --iteration 2 --device cuda --repeat 2`. Optionally add `--profile-batches 8` to profile separate replays. The default arms compare row indexing on host and server links, action pointers, or both with the existing expanded indices. They disable unused beliefs and keep a dense action readout. Check training metrics, parameter and optimizer hashes and FP32 probe differences alongside warm wall times. Use `--require-exact` for strict equality after running all arms. Normal training and inference retain their existing implementation.
 
 ### Checking rollout packing during training
 
@@ -323,6 +323,27 @@ python -B bench/neural/index_bench.py .neural/native-c2/scratch --games 128 --de
 * The first command replays identical PPO batches with their original shapes, with board and menu padding rounded to multiples of 16 and 8, and with graph replay at those same rounded shapes. All arms handle the remaining shapes and partial batches with the original update. The comparison times setup separately from the replay loop, which includes gathering, refreshing static inputs, clipping, nonfinite checks and AdamW. Graph replay must reproduce every padded minibatch metric, the final weight and optimizer digest and a fixed FP32 probe. Padding alone may change these. The catalogue is fitted to this batch for timing. Use `ppo_shapes.py` for prospective coverage.
 * The second command isolates retrieval of design vectors for board rows and actions with `embedding` and `index_select`. The existing `members`, `lookup` and `both` variants target links between rows. All retain gradients through hidden-design index zero. The default training path is unchanged.
 * For a CPU check run the graph command with `--device cpu --games 12 --epochs 2 --slots 2`. It compares the two eager paths. Run `test_ppo_graph.py` via unittest discovery on CUDA to exercise two captured shapes, an ordinary tail and reused shapes after the optimizer changes the weights.
+
+### Legal move packing during PPO
+
+To reproduce [E121](study.md#e121--legal-move-packing), run each recorded
+iteration with its own verified starting weights and AdamW state.
+
+```sh
+python -B bench/neural/index_bench.py .neural/native-c2/scratch --iteration 0 --exe EXE --runtime BUN --device cuda --epochs 2 --repeat 2 --audit-workers 12 --arms padding readout-padding moves-padding
+```
+
+Repeat with `--iteration 1`. The benchmark always includes dense. Compare
+against `padding` to isolate skipping invalid slots in the final action
+readout (`readout-padding`) and in both move encoding and readout
+(`moves-padding`). Use `readout` and `moves` to disable catalogue padding.
+The learner takes the real menu lengths from the host, retains forced
+actions and repeated sequence tails, and restores the original positions
+before attention. The two counts cover all batches across all epochs.
+`omitted_readout_rows` counts invalid slots, never discarded legal moves.
+Check the warm setup and update times separately. Different matrix sizes
+can change reduction order. Record numerical drift even if the rounded
+training metrics match.
 
 ### PPO catalogue padding
 

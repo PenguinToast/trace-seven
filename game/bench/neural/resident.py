@@ -153,6 +153,7 @@ class Resident:
         # Keep counts on the host so the gather never synchronizes CUDA to
         # discover a ragged output size. Include repeated short-tail rows.
         self._counts = info[indices, 3] if pack_readout else None
+        self.packed_action_rows = self.dense_action_slots = 0
         self.info, self.targets, self.states = map(transfer, (info, targets, states))
         self.rows = transfer(indices)
         self.hidden = transfer(np.stack(hidden))
@@ -175,7 +176,11 @@ class Resident:
             return None
         ids = [self.index[id(s), start] for s, start in blocks]
         counts = self._counts[ids].ravel()
+        if width < counts.max():
+            raise ValueError('Readout width would omit a legal move')
         index = np.flatnonzero(np.arange(width) < counts[:, None])
+        self.packed_action_rows += len(index)
+        self.dense_action_slots += len(counts) * width
         # The recorded choice is local to each real menu. Prefix offsets
         # keep even singletons available for the next-state prediction.
         starts = np.cumsum(counts) - counts

@@ -250,6 +250,47 @@ class UpdateRangeTest(unittest.TestCase):
                 self.assertEqual(row['board_rows_projected'], 64 + 6)
                 self.assertEqual(row['board_rows_saved'], 96 - 70)
 
+    def test_move_packing_applies_to_both_passes_and_keeps_dense_validation(self):
+        net, opt = learner()
+        initial = index_bench.state_digest(net, opt)
+        args = SimpleNamespace(length=2, batch=4, entropy=.003, kl_penalty=.2, belief_mode='none',
+                               device='cpu', seed=17, epochs=2, profile=True)
+        data = (net, opt, [seat(0), seat(1)], args)
+        arms = ['padding', 'readout-padding', 'moves-padding']
+        opts = index_bench.arguments(['run', '--arms', *arms, '--repeat', '1', '--profile-batches', '1'])
+        records, calls = [], []
+        forward = type(net)._packed_moves
+
+        def observe(model, *a, **kw):
+            self.assertTrue(torch.is_grad_enabled())
+            self.assertEqual(model._index_mode, 'padding')
+            calls.append(True)
+            return forward(model, *a, **kw)
+
+        @contextmanager
+        def trace(*_):
+            yield [dict(cpu={})]
+
+        with patch.object(index_bench, 'capture', return_value=data), \
+                patch.object(index_bench, 'emit', side_effect=lambda **kw: records.append(kw)), \
+                patch.object(index_bench, 'profile_steps', trace), patch.object(type(net), '_packed_moves', observe):
+            index_bench.benchmark(opts)
+        self.assertEqual(initial, index_bench.state_digest(net, opt))
+        self.assertFalse(net._pack_moves)
+        self.assertEqual(net._index_mode, 'dense')
+        self.assertEqual(len(calls), 3 * 2 * 3)  # cold, warm, profile × two epochs × three minibatches
+        warm = {r['arm']: r for r in records if r.get('cold') is False}
+        self.assertNotIn('readout_rows', warm['padding'])
+        for arm in ('readout-padding', 'moves-padding'):
+            row = warm[arm]
+            # Menus of size 2, 3, 2, 1, 3 plus the repeated final step per seat.
+            self.assertEqual(row['readout_rows'], 2 * 2 * (2 + 3 + 2 + 1 + 3 + 3))
+            self.assertEqual(row['dense_action_slots'], sum(
+                m['padding']['actions']['allocated'] for m in row['metrics']))
+            self.assertGreater(row['omitted_readout_rows'], 0)
+            self.assertEqual([(m['steps'], m['choices']) for m in row['metrics']], [(10, 8)] * 2)
+            self.assertLess(row['max_abs_delta']['probe'], 1e-4)
+
 
 if __name__ == '__main__':
     unittest.main()

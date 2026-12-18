@@ -132,7 +132,8 @@ def probe(net, cache, sequences):
         return torch.cat((logits.softmax(1).flatten(), value)).cpu()
 
 
-def trial(net, initial_opt, sequences, args, arm, *, share_registration=False, share_board=False):
+def trial(net, initial_opt, sequences, args, arm, *, share_registration=False, share_board=False,
+          pack_readout=False):
     model, opt = deepcopy((net, initial_opt))
     # deepcopy separates cuDNN's recurrent parameter buffers. Rebuild the
     # normal training layout before the clock starts for every arm.
@@ -154,7 +155,7 @@ def trial(net, initial_opt, sequences, args, arm, *, share_registration=False, s
         torch.cuda.reset_peak_memory_stats()
     start = clock()
     cache = Resident(sequences, model.spec, args.length, model.device,
-                     beliefs=arm == 'baseline', pack_readout=arm == 'packed',
+                     beliefs=arm == 'baseline', pack_readout=pack_readout or arm == 'packed',
                      share_registration=share_registration, share_board=share_board)
     prep = clock()-start
     times, metrics = [], []
@@ -168,6 +169,12 @@ def trial(net, initial_opt, sequences, args, arm, *, share_registration=False, s
                   choices_s=sum(m['choices'] for m in metrics)/seconds,
                   peak_mib=torch.cuda.max_memory_allocated()//2**20 if cuda else None,
                   state_sha256=state_digest(model, opt))
+    if pack_readout or arm == 'packed':
+        if not cache.packed_action_rows:
+            raise RuntimeError('Move readout packing was requested but never used')
+        report.update(readout_rows=cache.packed_action_rows,
+                      dense_action_slots=cache.dense_action_slots,
+                      omitted_readout_rows=cache.dense_action_slots - cache.packed_action_rows)
     if share_registration:
         report['shared_registration'] = cache.shared_registration
         # Count per allocated PPO board, including padded tail steps.
