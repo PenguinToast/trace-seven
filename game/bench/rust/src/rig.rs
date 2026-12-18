@@ -94,6 +94,17 @@ impl RigTarget {
     }
 }
 
+/// Keep the owner of the install through host, memory and payment prompts.
+/// A successful-run ability does not belong to a run event that happens to
+/// be resolving at the same time.
+#[derive(Clone, Copy, Debug)]
+enum InstallRequest {
+    Click(usize),
+    Event(CardId),
+    Ability,
+    Success,
+}
+
 #[derive(Clone, Debug)]
 struct PendingProgram {
     id: CardId,
@@ -101,7 +112,7 @@ struct PendingProgram {
     resume: Phase,
     cost: i16,
     discount: i16,
-    from_effect: bool,
+    request: InstallRequest,
     host: Option<crate::servers::Site>,
     // The incoming card enters the play area before replacement costs.
     // Later removals belong after it, even during a paused payment.
@@ -177,7 +188,6 @@ pub struct Rig {
     stargate: Option<usize>,
     tool: Option<breach_tools::Prompt>,
     last_purge: Option<u32>,
-    tree_install: bool,
     pub(crate) run_click: Option<u32>,
     conduit_at_end: Option<usize>,
     pub(crate) lampades: Option<usize>,
@@ -238,7 +248,6 @@ pub struct Rig {
     // Bankhar marks a public server on the current turn, never a hidden ice.
     pub(crate) bankhar: Option<(u32, &'static str)>,
     resource_choice: Option<usize>,
-    pub(crate) borrowed_tag: bool,
     untag: Option<untag::Removal>,
     pub successful_centrals: u8,
     attempted_centrals: u8,
@@ -728,26 +737,23 @@ pub fn install(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if g.clicks[RUNNER] == 0 || !can_install(g, id) || a.credit_cost != Some(cost) {
         return Err("Unaffordable or stale Runner install");
     }
-    begin_install(g, id, Some(slot), 0)
+    begin_install(g, id, InstallRequest::Click(slot), 0)
 }
 
 /// The caller has removed this card from grip/heap, but the event stays
 /// resolving through any program replacement choices.
 pub fn install_from_effect(g: &mut Game, id: CardId, discount: i16) -> Result<(), &'static str> {
-    if g.rig.pending.is_some()
-        || g.resolving.is_none()
-        || g.side != Side::Runner
-        || !can_install_discount(g, id, discount)
-    {
+    let event = g.resolving.ok_or("Missing Runner install event")?;
+    if g.rig.pending.is_some() || g.side != Side::Runner || !can_install_discount(g, id, discount) {
         return Err("Invalid discounted Runner install");
     }
-    begin_install(g, id, None, discount)
+    begin_install(g, id, InstallRequest::Event(event), discount)
 }
 
 fn begin_install(
     g: &mut Game,
     id: CardId,
-    slot: Option<usize>,
+    request: InstallRequest,
     discount: i16,
 ) -> Result<(), &'static str> {
     let c = card(id);
@@ -906,7 +912,7 @@ fn begin_install(
     if c.id == "time_bomb" && (g.active != Side::Runner || g.rig.successful_centrals == 0) {
         return Err("Time Bomb requires a successful central run");
     }
-    if let Some(i) = slot {
+    if let InstallRequest::Click(i) = request {
         g.deal.runner.hand.remove(i);
         g.clicks[RUNNER] -= 1;
     }
@@ -918,7 +924,7 @@ fn begin_install(
         resume: g.phase,
         cost,
         discount,
-        from_effect: slot.is_none() && g.rig.offer.is_none(),
+        request,
         removed_before: g.servers.removed.len(),
         host: None,
         trash: Vec::new(),
@@ -936,7 +942,7 @@ fn begin_install(
             && g.rig.installs.is_empty()
             && g.rig.nested.resume().is_none()
             && !event_install(g)
-            && !g.rig.tree_install
+            && !matches!(request, InstallRequest::Success)
             && !g
                 .resolving
                 .is_some_and(|id| card(id).id == "privileged_access")
@@ -989,7 +995,7 @@ fn fund_install(g: &mut Game, pending: PendingProgram, n: Option<i16>) -> Result
 fn finish_paid_install(g: &mut Game, pending: PendingProgram) -> Result<(), &'static str> {
     g.phase = pending.resume;
     place_paid(g, pending.id, pending.credit, pending.host)?;
-    install::paid(g, pending.id, pending.cost, pending.from_effect)
+    install::paid(g, pending.id, pending.cost, pending.request)
 }
 
 fn finish_event(g: &mut Game) -> Result<(), &'static str> {
@@ -2937,12 +2943,16 @@ pub fn basic_draw(g: &mut Game) -> usize {
     )
 }
 
+pub(crate) fn install_phase(g: &Game) -> Option<&'static str> {
+    g.rig.installs.last().map(|frame| frame.phase)
+}
+
 pub fn choice_phase(g: &Game) -> &'static str {
     if let Some(stop) = g.rig.pending_stop {
         return stop.phase();
     }
-    if let Some(frame) = g.rig.installs.last() {
-        return frame.phase;
+    if let Some(phase) = install_phase(g) {
+        return phase;
     }
     if let Some(pending) = g.rig.spree {
         return pending.resume.name();
@@ -2959,7 +2969,12 @@ pub fn choice_phase(g: &Game) -> &'static str {
     if let Some(tool) = &g.rig.tool {
         return tool.phase();
     }
-    if g.rig.tree_install {
+    if g.rig
+        .pending
+        .as_ref()
+        .is_some_and(|p| matches!(p.request, InstallRequest::Success))
+        || g.rig.nested.search_memory()
+    {
         return "success";
     }
     if let Some(q) = g.rig.upkeep_choice {
@@ -3048,15 +3063,6 @@ pub fn trigger_phase(g: &Game) -> &'static str {
     } else {
         "success"
     }
-}
-
-pub(crate) fn after_borrowed(g: &mut Game) -> Result<(), &'static str> {
-    if !g.rig.installs.is_empty() {
-        g.phase = Phase::Trigger;
-        return resume_triggers(g);
-    }
-    g.phase = Phase::Response;
-    Ok(())
 }
 
 pub(crate) fn resume_triggers(g: &mut Game) -> Result<(), &'static str> {
@@ -6367,7 +6373,7 @@ mod tests {
             assert_eq!((branch.phase, branch.side), (Phase::Response, Side::Runner));
             assert_eq!(branch.tags, 1);
             assert_eq!(branch.rig.bling, [gamble]);
-            assert!(!branch.rig.borrowed_tag);
+            assert!(!crate::reactions::resolving(&branch, "tag"));
             assert!(branch.rig.installs.is_empty());
         }
     }
@@ -6389,7 +6395,7 @@ mod tests {
             (g.phase, g.side, g.tags, g.clicks[1]),
             (Phase::Response, Side::Runner, 1, 3)
         );
-        assert!(!g.rig.borrowed_tag);
+        assert!(!crate::reactions::resolving(&g, "tag"));
     }
 
     #[test]

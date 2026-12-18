@@ -244,6 +244,11 @@ pub(crate) fn dewi_success(g: &mut Game) {
 }
 
 pub fn run_phase(g: &Game) -> &'static str {
+    if crate::reactions::current(g, "tag")
+        && let Some(phase) = crate::rig::install_phase(g)
+    {
+        return phase;
+    }
     if g.effect.sync_tag {
         return "initiation";
     }
@@ -415,10 +420,6 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
         g.phase = Phase::Initiation;
         g.side = Side::Runner;
         return Ok(());
-    }
-    if std::mem::take(&mut g.rig.borrowed_tag) {
-        g.side = Side::Runner;
-        return crate::rig::after_borrowed(g);
     }
     if std::mem::take(&mut g.identity.witch_tags) {
         g.side = Side::Corp;

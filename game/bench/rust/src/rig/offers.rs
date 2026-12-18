@@ -40,7 +40,7 @@ pub(crate) fn jeitinho(g: &mut Game, slot: usize) -> Result<(), &'static str> {
         resume: Phase::EncounterIce,
         zone: Source::Jeitinho,
     });
-    super::begin_install(g, source, None, 0)
+    super::begin_install(g, source, super::InstallRequest::Ability, 0)
 }
 
 pub(crate) fn activate_identity(g: &mut Game, a: Action) -> Result<(), &'static str> {
@@ -404,7 +404,7 @@ impl Offer {
             Source::Artist(_) => 1,
             _ => 0,
         };
-        super::begin_install(g, id, None, discount)
+        super::begin_install(g, id, super::InstallRequest::Ability, discount)
     }
 
     pub(super) fn complete(

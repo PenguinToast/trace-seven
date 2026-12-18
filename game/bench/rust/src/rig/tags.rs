@@ -82,13 +82,14 @@ pub(crate) fn take(g: &mut Game, count: u8, privileged: bool) -> Result<bool, &'
     // Callers carry on synchronously if there is no decision. A lone
     // Sebastião still matches and fires even with an empty grip.
     let suspended = reality || privileged || can_install(g);
-    // A rez interrupt already stores the precise timing point and owner.
-    // Restore that frame after both sides (including any install) resolve
-    // so the next rez listener runs before the agenda or run can continue.
-    let mut window = if suspended && reactions::interrupt_parent(g, "rez").is_none() {
-        Window::new("tag", Phase::RigChoice, crate::identity::after_tag)
-    } else {
+    // Save the immediate owner before a tag listener can install another
+    // card. An install resumes its own remaining queue, even in a run.
+    let mut window = if !suspended || reactions::interrupt_parent(g, "rez").is_some() {
         Window::nested(g, "tag", Phase::RigChoice, |_| Ok(()))
+    } else if reactions::current(g, "install") && !g.rig.installs.is_empty() {
+        Window::new("tag", Phase::RigChoice, super::install::resume)
+    } else {
+        Window::new("tag", Phase::RigChoice, crate::identity::after_tag)
     };
     if identity {
         window.push(Source::identity(g, Side::Runner), "tag", fire);
@@ -218,6 +219,9 @@ impl Pending {
         }
     }
     pub(super) fn phase(self, g: &Game) -> &'static str {
+        if let Some(frame) = g.rig.installs.last() {
+            return frame.phase;
+        }
         if g.effect.sync_tag {
             return "initiation";
         }

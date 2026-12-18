@@ -12,7 +12,7 @@ enum Parent {
     Event(CardId),
     Offer(offers::Offer, Option<tags::Pending>),
     Paid(Phase),
-    Tree,
+    Success,
     Muse(RigTarget),
     #[cfg(test)]
     Fixture(Phase, Side),
@@ -53,7 +53,18 @@ pub(super) fn target(g: &Game) -> Result<Option<usize>> {
     Ok(frame(g)?.target.slot(g))
 }
 
-fn parent(g: &mut Game, from_effect: bool) -> Result<Parent> {
+fn parent(g: &mut Game, request: InstallRequest) -> Result<Parent> {
+    match request {
+        InstallRequest::Click(_) => return Ok(Parent::Action),
+        InstallRequest::Event(id) => return Ok(Parent::Event(id)),
+        InstallRequest::Success => {
+            if !reactions::current(g, "success") {
+                return Err("Missing successful run install window");
+            }
+            return Ok(Parent::Success);
+        }
+        InstallRequest::Ability => {}
+    }
     if let Some(offer) = g.rig.offer.take() {
         let tag = if offer.connection() {
             Some(g.rig.tag.take().ok_or("Missing connection install")?)
@@ -70,23 +81,17 @@ fn parent(g: &mut Game, from_effect: bool) -> Result<Parent> {
         }
         return Ok(Parent::Muse(outer.target));
     }
-    if g.rig.tree_install {
-        return Ok(Parent::Tree);
-    }
     if let Some(phase) = g.rig.nested.resume() {
         return Ok(Parent::Paid(phase));
     }
-    if from_effect {
-        return Ok(Parent::Event(g.resolving.ok_or("Missing install event")?));
-    }
-    Ok(Parent::Action)
+    Err("Missing Runner install ability")
 }
 
-pub(super) fn paid(g: &mut Game, id: CardId, paid: i16, from_effect: bool) -> Result {
+pub(super) fn paid(g: &mut Game, id: CardId, paid: i16, request: InstallRequest) -> Result {
     let topan = offers::via_topan(g);
     let mut phase = choice_phase(g);
-    let parent = parent(g, from_effect)?;
-    if matches!(parent, Parent::Event(_) | Parent::Tree) && g.run.is_some() {
+    let parent = parent(g, request)?;
+    if matches!(parent, Parent::Event(_) | Parent::Success) && g.run.is_some() {
         phase = "success";
     }
     collect(g, id, paid, topan, phase, parent)
@@ -276,7 +281,7 @@ fn printed(g: &mut Game, a: Action) -> Result {
             "gamedragon_pro" => nested::dragon(g, i, false),
             "borrowed_goods" => {
                 if g.tags == 0 && crate::identity::take_tag(g)? {
-                    g.rig.borrowed_tag = true;
+                    return Ok(());
                 }
             }
             "valentina_ferreira_carvalho" => {
@@ -388,7 +393,7 @@ fn finish(g: &mut Game) -> Result {
                 return Err("Missing paid install continuation");
             }
         }
-        Parent::Tree => return breach_tools::resume(g),
+        Parent::Success => return breach_tools::resume(g),
         Parent::Muse(source) => {
             if frame(g)?.target != source {
                 return Err("Stale Muse install");

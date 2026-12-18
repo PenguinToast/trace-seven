@@ -264,7 +264,6 @@ impl Prompt {
                 };
                 trash_source(g, i);
                 if g.rig.memory() > g.rig.max_memory() {
-                    g.rig.tree_install = true;
                     return nested::tree_memory(g, search);
                 }
                 search.resume(g)
@@ -275,18 +274,8 @@ impl Prompt {
                 let Some(id) = picked else {
                     return resume(g);
                 };
-                if matches!(
-                    card(id).id.as_str(),
-                    "boomerang"
-                        | "read_write_share"
-                        | "borrowed_goods"
-                        | "valentina_ferreira_carvalho"
-                ) {
-                    return Err("Unsupported nested World Tree install prompt");
-                }
-                g.rig.tree_install = true;
                 g.phase = Phase::Trigger;
-                begin_install(g, id, None, 3)
+                begin_install(g, id, InstallRequest::Success, 3)
             }
         }
     }
@@ -314,8 +303,9 @@ impl TreeSearch {
 }
 
 pub(super) fn resume(g: &mut Game) -> Result<(), &'static str> {
-    g.rig.tree_install = false;
-    g.phase = Phase::Trigger;
+    if !crate::reactions::current(g, "success") {
+        return Err("Missing successful run window");
+    }
     resume_triggers(g)
 }
 
@@ -882,7 +872,7 @@ mod tests {
             assert_eq!(menu[0].id, Some(diamond));
             b.apply(menu[0]).unwrap();
             assert_eq!(b.rig.max_memory(), 5);
-            assert!(b.success && b.run.is_none() && !b.rig.tree_install);
+            assert!(b.success && b.run.is_none() && b.rig.installs.is_empty());
         }
     }
 
@@ -935,6 +925,41 @@ mod tests {
     }
 
     #[test]
+    fn a_tag_during_a_replacement_install_precedes_the_remaining_success_listeners() {
+        let mut g = test_game(Side::Runner, &["leech", "simulchip", "world_tree"], 4, 20);
+        g.identities[0] = id("nbn_reality_plus").unwrap();
+        for _ in 0..3 {
+            play(&mut g);
+        }
+        g.deal.runner.deck = vec![id("borrowed_goods").unwrap()];
+        g.deal.corp.deck = vec![id("hedge_fund").unwrap(); 3];
+        run(&mut g, "rd");
+        pick(&mut g, |a| {
+            a.trigger == Some("success") && a.id == id("world_tree").ok()
+        });
+        pick(&mut g, |a| a.purpose == Some("trash") && a.rig == Some(1));
+        pick(&mut g, |a| a.stack_slot == Some(0));
+        assert_eq!((g.tags, g.side, g.phase), (1, Side::Corp, Phase::Identity));
+        assert_eq!(
+            crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            "success"
+        );
+        assert_eq!(g.rig.pieces[0].virus.unwrap_or(0), 0);
+        for mode in ["gain", "draw"] {
+            let mut branch = g.clone();
+            pick(&mut branch, |a| a.mode == Some(mode));
+            assert_eq!(branch.rig.pieces[0].virus, Some(1));
+            assert_eq!(
+                branch.deal.corp.deck.len(),
+                if mode == "gain" { 3 } else { 1 }
+            );
+            assert!(branch.rig.installs.is_empty());
+            assert!(!crate::reactions::resolving(&branch, "success"));
+            assert_eq!((branch.side, branch.phase), (Side::Runner, Phase::Access));
+        }
+    }
+
+    #[test]
     fn world_tree_finishes_muse_and_its_hosted_install_before_access() {
         let mut g = test_game(Side::Runner, &["mayfly", "world_tree"], 4, 20);
         play(&mut g);
@@ -947,7 +972,7 @@ mod tests {
         pick(&mut g, |a| a.purpose == Some("trash") && a.rig == Some(0));
         pick(&mut g, |a| a.id == Some(muse));
         pick(&mut g, |a| a.mode == Some("decline"));
-        assert!(g.rig.tree_install && g.rig.nested.active());
+        assert!(!g.rig.installs.is_empty() && g.rig.nested.active());
         for search in [false, true] {
             let mut branch = g.clone();
             // Empty grip or install an actual program from the stack.
@@ -958,7 +983,7 @@ mod tests {
                 assert_eq!(branch.rig.nested.child(1), Some(2));
                 assert_eq!(branch.rig.pieces[2].power, Some(4));
             }
-            assert!(!branch.rig.tree_install && !branch.rig.nested.active());
+            assert!(branch.rig.installs.is_empty() && !branch.rig.nested.active());
             assert_eq!(branch.phase, Phase::Access);
             pick(&mut branch, |a| a.access == Some("leave"));
             assert!(branch.success && branch.run.is_none());
