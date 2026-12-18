@@ -8687,3 +8687,45 @@ That is 51,552 → 49,210 and 49,526 → 48,015 games/h per GPU.
 Times exclude development panels. The baseline always ran first
 and paid the cold control cost. Do not credit that difference to
 the architecture. Confirmation remains sealed.
+
+### E241 · How much time can larger actor batches recover?
+
+E199b finished on both 4090s. Reproduce from `game/` with
+`python -B bench/neural/dual_pair_report.py ATTEMPT --controller ATTEMPT/campaign.log --json --load`.
+Use `.neural/cloud-actor-e199b/attempt-2dc9a1a975644ff6a68873e59cbd9bd9`.
+Each of the four processes repeated the same 1,728 games with
+612,965 voluntary decisions. All actions, independent audits, both
+PPO passes and all four checkpoints matched. No repairs. The reader
+also checks the increments of the cumulative graph counters against
+each round's primary and repair batches. All four had 17 captures,
+5,821 replays including the capture calls and 48 dynamic fallbacks.
+
+| Slot and order | Primary collection s | Audit wait s | PPO s | Warm games/h | Process s | Process games/h | Voluntary/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 stock first | 43.01 | 13.26 | 67.72 | 45,465 | 144.07 | 43,178 | 4,255 |
+| 0 skip fill second | 53.52 | 17.53 | 64.68 | 41,945 | 157.17 | 39,579 | 3,900 |
+| 1 skip fill first | 54.47 | 7.01 | 64.80 | 47,401 | 140.61 | 44,241 | 4,359 |
+| 1 stock second | 72.25 | 5.89 | 63.04 | 42,603 | 154.74 | 40,203 | 3,961 |
+
+Warm covers updates 1–3. Process includes startup, all updates and
+saves. The second process was slower on both devices, with much of
+the change outside inference. Summed times were 298.81 s stock and
+297.79 s skipping fill. Keep ordinary initialization. This repeat
+provides no new evidence of playing strength.
+
+Of 5,869 calls, 3,355 had fewer than 64 rows. Separate the 20
+first or capture calls, which include six of the small batches.
+The other 3,349 small calls consumed 7.28, 11.12, 5.01 and 9.60 s
+in table order. Sum read, packing, inference and recording once.
+Inference includes overlapping hashes and synchronous readback.
+Exclude the terminal read with no policy call. This totals 3.6–7.1%
+of process time in small calls outside setup. Eliminating those
+costs alone would leave both the main collection and PPO bottlenecks.
+
+During 14 simultaneous collection samples the container averaged
+25.18 cores with no recorded quota throttling. During 33 simultaneous
+PPO samples it averaged 2.09 cores. GPU busy time with a known phase
+and the other process running averaged 33% and 24% in collection
+and 84% and 86% in PPO. For 100,000 games/h the whole process has
+62.208 s. PPO alone exceeded that on both devices. Prioritize the
+E217 learner profile and retain the four independent update boundaries.

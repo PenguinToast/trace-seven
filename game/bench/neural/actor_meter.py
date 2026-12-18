@@ -102,3 +102,59 @@ def compare(first, second):
     for name, group in first['bands'].items():
         if any(group[k] != second['bands'][name][k] for k in COUNTS):
             raise ValueError('Actor comparison changed transfers or graph captures')
+
+
+def graph_activity(records, rounds):
+    """Reconcile cumulative CUDA counters with every rollout, including repairs.
+
+    Capturing a new shape also replays it on that same call. Repair calls
+    share the cache but do not belong to the primary actor's width bands.
+    """
+    previous = Counter()
+    result = []
+    arenas = []
+    primary = snapshot = None
+    for row in records:
+        if 'arena' in row:
+            calls = row['arena']['batches']
+            if snapshot is not None or type(calls) is not int or calls <= 0:
+                raise ValueError('Unexpected CUDA batch count or order')
+            arenas.append(calls)
+        if 'actor' in row:
+            if len(arenas) != 1 or primary is not None or snapshot is not None:
+                raise ValueError('Missing or duplicate primary arena')
+            primary = row['actor']['bands']['first_or_capture']['captures']
+        if 'graphs' in row:
+            if (primary is None or snapshot is not None or row['oom'] != 0
+                    or any(type(row[k]) is not int or row[k] < previous[k]
+                           for k in ('graphs', 'replays', 'dynamic'))):
+                raise ValueError('Invalid cumulative graph counters')
+            current = Counter({k: row[k] for k in ('graphs', 'replays', 'dynamic')})
+            new = current - previous
+            repairs = sum(arenas[1:])
+            if (new['replays'] + new['dynamic'] != sum(arenas)
+                    or not primary <= new['graphs'] <= min(new['replays'], primary + repairs)):
+                raise ValueError('CUDA activity differs from rollout batches')
+            snapshot = dict(captures=new['graphs'], replays=new['replays'], dynamic=new['dynamic'],
+                            repair_batches=repairs)
+            previous = current
+        if 'iteration' in row:
+            if snapshot is None or row['iteration'] != len(result):
+                raise ValueError('Missing graph activity for update')
+            result.append(snapshot)
+            arenas = []
+            primary = snapshot = None
+    if arenas or len(result) != rounds:
+        raise ValueError('Incomplete graph activity')
+    return result
+
+
+def batch_cost(bands):
+    """Disjoint primary call costs. Hashing overlaps the inference timer."""
+    costs = {k: Counter() for k in ('first_or_capture', 'below64', 'at_least64')}
+    for name, band in bands.items():
+        key = name if name == 'first_or_capture' else 'below64' if BANDS[name][0] < 64 else 'at_least64'
+        costs[key].update(band)
+    for group in costs.values():
+        group['timed_s'] = math.fsum(group[k] for k in TIMERS if k != 'overlap_work_s')
+    return costs

@@ -246,9 +246,13 @@ def arm(files, i, mode, row, hashes, args, pins, rounds):
         from selfplay_cost import check_epochs, cost
         cost(row, *check_epochs(log, 2), 2)
         if actor:
-            from actor_meter import measurements
+            from actor_meter import batch_cost, graph_activity, measurements
             result['actor'] = measurements(log, mode, ROUNDS)
             require(result['actor'] == row['actor'], 'Changed actor measurements')
+            result['batch_cost'] = batch_cost(result['actor']['bands'])
+            result['graph_activity'] = graph_activity(log, ROUNDS)
+            for proof, counts in zip(evidence, result['graph_activity'], strict=True):
+                proof['graph_activity'] = counts
             # The submission only aggregates speculative timing on credit
             # comparisons. Both collection modes use the overlap schedule.
             row = dict(row, early_credit_s=sum(t['early_credit_s'] for t in times),
@@ -370,6 +374,10 @@ def render(data):
             if 'phases' in result:
                 lines.append('  audit wait {audit_s:.2f}s   credit {credit_s:.2f}s   early {early_credit_s:.2f}s'
                              '   reused {reused_rounds}/4'.format(**result['phases']))
+            if 'batch_cost' in result:
+                for band, r in result['batch_cost'].items():
+                    lines.append(f"  {band:16s} {r['batches']:,} calls, {r['neural_steps']:,} rows, "
+                                 f"{r['timed_s']:.3f}s timed, {r['inference_s']:.3f}s inference incl. sync")
         if 'stock_over_actor' in device:
             label, key = 'Stock/actor', 'stock_over_actor'
             lines.append(f"  primary collection ratio {device[key]['native']:.3f}")

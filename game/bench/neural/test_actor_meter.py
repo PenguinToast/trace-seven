@@ -9,7 +9,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import actor_bench
-from actor_meter import TIMERS, Meter, measurements, compare
+from actor_meter import TIMERS, Meter, batch_cost, graph_activity, measurements, compare
 
 
 class ActorTest(unittest.TestCase):
@@ -62,6 +62,28 @@ class ActorTest(unittest.TestCase):
                 rows = rows[:2] + rows
             with self.assertRaises(ValueError):
                 measurements(rows, 'stock', 1)
+
+    def test_disjoint_batch_cost_excludes_nested_overlap_and_separates_capture(self):
+        bands = measurements(self.report('stock'), 'stock', 1)['bands']
+        costs = batch_cost(bands)
+        self.assertEqual([c['batches'] for c in costs.values()], [2, 3, 2])
+        self.assertEqual(costs['below64']['neural_steps'], 72)
+        self.assertEqual(sum(c['timed_s'] for c in costs.values()), 7.)
+
+    def test_graph_replays_include_captures_and_repairs_across_updates(self):
+        rows = self.report('stock') * 2
+        rows[2] = rows[7] = dict(arena=dict(batches=2))
+        rows[3] = dict(graphs=2, replays=8, dynamic=1, oom=0)
+        rows[8] = dict(graphs=3, replays=17, dynamic=1, oom=0)
+        rows[9] = dict(iteration=1)
+        self.assertEqual(graph_activity(rows, 2), [
+            dict(captures=2, replays=8, dynamic=1, repair_batches=2),
+            dict(captures=1, replays=9, dynamic=0, repair_batches=2)])
+        for change in (dict(graphs=2), dict(graphs=6), dict(dynamic=2), dict(dynamic=0, replays=18)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                graph_activity(rows[:8] + [dict(rows[8], **change), rows[9]], 2)
+        with self.assertRaises(ValueError):
+            graph_activity(rows[:8] + rows[9:], 2)
 
     def test_actor_failure_restores_memory_setting_and_policy_before_recovery(self):
         stock = actor_bench.arena._decide
