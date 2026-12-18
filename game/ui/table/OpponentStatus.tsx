@@ -67,7 +67,7 @@ export function OpponentStatus({ view: v, phase, paused, name, offline, watching
         )}
       </span>
       <div>
-        <strong>{heading}</strong>
+        <strong title={paused ? undefined : name}>{heading}</strong>
         {((!watching && !queued) || paused || offline) && <span data-preview={paused || offline ? undefined : resolving ? cards[resolving].art : card?.art}>
           {name && !paused && !offline && decision + ' · '}{detail}
         </span>}

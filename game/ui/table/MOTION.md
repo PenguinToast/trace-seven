@@ -12,6 +12,8 @@ Resolve a shared card size on the row inside its sizing container. [`--card-heig
 
 Avoid wildcard descendants of `:has()`, including nested rules, negative selectors and rules on other screens in the same stylesheet. Chromium can combine their invalidation rules. A change in one card can then force it to recalculate styles across the desk. Prefer a property set on the subject, a named child or an attribute derived from the condition that renders the control.
 
+Scope a changing CSS variable to the smallest subtree that uses it. Only the far row cares how much room the opponent's hand reserves. The fan owns its remaining dimensions. See [what happened when a fan grew by five pixels](../../bench/gachapon.md).
+
 The table owns a permanent `.tableEffects` parent with `display: contents`. Use `appendEffect` for transient, out-of-flow siblings such as held cards and credit trails. The damage readout shares this parent and still uses the arena’s grid cell. Removing one effect keeps the arena and decision panel out of the affected sibling list. Keep temporary colors on their individual cues. The end of the game can tint the result at table level.
 
 Keep hit areas stable. Move a live pointer with a transform relative to its ring and fade transient highlights with opacity. Let the browser release those layers when motion ends. Trace a real sequence of moves and check layout, paint and compositing before adding layer hints.
@@ -81,6 +83,7 @@ PERF_ACTION=payout PERF_TRACE=/tmp/payout.json ./with-bun ./postgres run node --
 PERF_ACTION=advance PERF_TRACE=/tmp/advance.json ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
 PERF_ACTION=damage PERF_TRACE=/tmp/hit.json ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
 PERF_ACTION=recap PERF_TRACE=/tmp/recap.json ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
+PERF_ACTION=discard PERF_BUSY=1 PERF_TRACE=/tmp/discard.json ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
 PERF_BUSY=1 PERF_ACTION=inspect ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
 PERF_BUSY=1 PERF_WEBGPU=1 PERF_ACTION=encounter PERF_INSTALL_MS=225 PERF_END_MS=1220 ./with-bun ./postgres run node --experimental-strip-types --test bench/play.mjs
 ```
@@ -105,18 +108,60 @@ Use [motionLifecycle.ts](motionLifecycle.ts) for Web Animations on the board. Re
 | --- | --- | --- |
 | A beam, caption or transient highlight | `clearFlight` | Clears immediately |
 | A card already on its way to a pile or score area | `finishDeparture` | Speeds up from its current frame |
-| A card trashed from R&D or lost to damage in the Corp view | [`readLosses`](lossMotion.ts) | Keeps its reading time while the same space is available. A new receipt or prompt takes priority. |
+| A public reveal or a facedown discard spread | `trackReceipt` | Speeds up on input. Keeps its reading time through automatic moves while the same space is available. A new receipt or prompt takes priority. |
 | A card landing in a hand | `trackArrivals` in [handOrigins.ts](handOrigins.ts) | Speeds up while preserving a possible departure |
 | A card waiting for a decision | `trackFlight` with `input: 'keep'` | Keeps moving until confirmation or natural completion |
 | Two surfaces turning inside the same fan | `trackLocalMotion` | Continues through input and scrolling |
 
 For viewport effects, pass the elements whose scrolling would invalidate the coordinates. Use `afterBoardScroll` to wait for a pan and `prepareFlight` when the destination must stay hidden until takeoff. A pending flight can be canceled before it has painted. A local effect must move with its container.
 
+For a batch of zone transfers, mark the table as preparing only if at least one card enters a hand. The fan might mount mid-flight and needs to hide the incoming sleeve. Transfers between piles can wait for the same pan without marking anything.
+
+Keep a settled hand slot's top and bottom crop as distances. [A carried play](handPickup.ts) slides the clipping edges apart using transforms, keeping the card's coordinates unchanged. If the source is caught mid-flight with a painted clip path, preserve that exact crop instead. Other flights can request the CSS inset with `handClip`.
+
 [Retarget an automatic pan](focus.ts) when the mat’s measured layout height shrinks. A moving hand can briefly inflate the scroll range. Aiming past its resting position lets the browser clamp the scroll on every frame of the glide, which interrupts flights starting during that glide. Use the bottom measured for the board update, without reading geometry during the pan.
 
 When a flight uses the mat itself as an anchor, the browser can adjust the scroll position as a hand closes a gap. Allow a queued event at the original position or a shift up by at most one pixel if the vertical scroll range shrank. Measure from takeoff so several small scrolls can’t accumulate. Horizontal scrolling still clears the flight. Check this by confirming sabotage with the Corp hand scrolled fully into view on a short phone.
 
+When keeping the bottom of the hand in view, skip scroll writes of one pixel or less. Otherwise, rounding a hand offset can dispatch a scroll on a stationary board and dismiss a receipt. Keep this tolerance at the source of the write so deliberate scrolling still interrupts the flight.
+
+Call `measureFlightMat` with the other takeoff measurements. Pass the result to `trackReceipt` or as an anchor to `finishDeparture`. This avoids reading layout just after overlay insertion on a board at its scroll origin. If the board is already scrolled, the tracker needs the range after the hand starts moving so it can distinguish a clamp from player input.
+
 `trackFlight` owns all animations in the batch. It cleans up on completion or cancellation of the longest animation, or an explicit `end`. Use `startTogether` when two surfaces have to match frame for frame. `input: 'finish'` accelerates a running batch without seeking it. Supply `advance` only if you can check that the destination remains valid. Use `groupFlights` to keep ownership of effects still finishing across revisions.
+
+### Show a public group
+
+Read a faceup set-aside, Stack trash, removal from a deck or set-aside pile, or multi-card reveal from the [new events for this viewer](publicPileBatches.ts). For a set-aside, use the typed card list in that event's own caption. Keep order and duplicates. Never fill gaps from the other hand, a private search, the final pile or an unconfirmed selection. Keep the old flight for a recording without the necessary public references. Single reveals, damage, R&D trashes and end-of-turn discards have separate presentations.
+
+Share the group between the [chooser](../cards/CardChooser.tsx) and the [mat](PublicPool.tsx). If the actions cover the whole group in order, the action cards also serve as the reveal. Otherwise, offer an inspect-only list alongside the actions. The other seat gets the same printings without action buttons or pending selections. Suppress the individual flights for the exact events shown. Preserve adjacent transfers, other trashes and the full log.
+
+The mat grid fits the space between the player counters and the action panel. A CSS animation gives each page of up to six cards a reading interval. For Stack trashes, [the exit](poolTrash.ts) measures that page and the Heap once at the end of the interval. It copies the displayed faces and captions into the normal [trash cut](trashCut.ts). Advance after one shared impact, without announcing another change to the count. Keep the short red mark on choices so players can still inspect or install them. For removals, violet shutters meet at the end of the reading interval. With reduced motion the stationary page clock handles both outcomes.
+
+Keep the mat through a quick install or resolution while the space is free. Append confirmed removals from the set-aside pile so a fast shuffle doesn't cut off the offer. Input, a competing receipt, a change of perspective or a rewind can interrupt it. Cancel the outgoing flight with its page. A new chooser only describes its own step.
+
+Replay autoplay waits for the visible pages through the last confirmed trash or removal. Allow time for the reading clock and the following flight, with a deadline even if an animation stalls. Dismissal and manual navigation can end the wait.
+
+Use the source projected with each event or its own caption. Split groups when the source changes. A hidden or shared cause gets no thumbnail or name. A matching play flies into the group header, which keeps the source visible through the last page. Leave room on a short mat for a separate play caption only when it identifies a different card. Keep both pile names and the arrow together. Let the header take its natural height and divide the remaining space between card rows. A [breach replacement](runBridge.ts) can draw a trail in the same step. Mount it inside the table's effect layer so it passes behind the card names.
+
+If an install also resolves the source into the discard pile named on a visible grid, [pulse the pile](playLanding.ts). Keep the full landing when the grid is gone, when more than one play lands there or when the copy, side or destination differs. Otherwise a second flight can trigger layout and repaint throughout the install.
+
+### Show end-of-turn discards
+
+The discard benchmark watches three consecutive Runner turns as Corp. Compare the first discard with the next two. Each “Public discard” sample includes a 200 ms wait after the spread layer disappears. To compare launch CPU in DevTools, count the same number of board layer updates on both builds. Stopping when the cards appear can charge one build for an extra update.
+
+As Corp, you see an anonymous sleeve leave the Grip before the discarded card turns faceup in the [spread](opponentDiscard.ts). As Runner, you see a fan of Corp sleeves and the number going to Archives. Gather cards intact and pulse the destination. Reserve the cut and sparks for trashing. The discarding player keeps the [flight from their picker](discardMotion.ts).
+
+Use each confirmed hand-to-pile transfer once, in selection order. It carries the public Runner printing. Its original Grip slot stays private. A discard trigger can install that card before the count reaches the log, so reading the top of the Heap could reveal a different card. Older tapes without those public printings keep their existing count-only flight.
+
+For HQ trashes, `launchHandFlight` replaces the departing sleeve immediately on a settled grid and holds it through any pan. End-of-turn discards already update most of the board, so even on desktop give the turn update a chance to paint first. Damage waits for its readout to mount.
+
+On narrow mats, split public discards into pages so names stay legible. On shallow mats, give the caption one line inside the mat and let the cards return behind the player panels. Keep the discard verb, total and destination visible. For a hidden batch, show the exact count with at most five sleeves. Reduced motion shows stationary pages.
+
+Keep the public artwork paintable under the opaque sleeve and hide the sleeve when it turns edge-on. Check both sides of a flip in Chromium and WebKit. An animation that relies on backface culling can look correct at rest while showing a mirrored surface in flight. A hidden HQ discard should never have a face under its sleeve.
+
+During the reading pause, use a flat copy at the final size so enlarging a small moving texture doesn’t soften the print. Start its clock with the flight so the two surfaces meet at the same pose.
+
+See the [discard checks and frame measurements](../../bench/discard-results.md) for how the spread fits on short boards and what to compare when changing its timing or rendering.
 
 ## Move the same card twice
 
@@ -142,6 +187,10 @@ For a [counter](counterCircuit.ts), keep the permanent number and the running ta
 Use the [shared beam](beam.ts) for straight or bent paths between distant anchors. Measure the endpoints once. Scale and translate short strips along the path and scale the fixed-size access ring. Animating the radius or dashes of a viewport-sized SVG can cause layout or paint on every frame.
 
 Lay out the [decision panel](panelMotion.ts) and its neighbors at their final sizes. In the bottom-anchored sidebar, translate the live panel from its previous top edge. Its stationary slot clips the bottom at the controls and passes pointer input through the empty space above the moving panel. Keep the shorter entrance where the hand or pinned totals share the scrollport. Never keep a copy of a replaced decision alive.
+
+Size the stacked [opponent bar](decisions.css) to its contents. Keep the opponent's name at the leading edge. Respond replaces the waiting light beside the log and fades in with the updated activity. The button works immediately and disappears when the window closes. When the text wraps, glide the bar from the previous edge with the tools fixed below it. This slot shares space with the board, so it still needs the compact layout's scroll and hand adjustments.
+
+If a public group stays on screen through the next decision, either the counters or the bar can change the mat's bounds. Recenter the page with the same glide. Keep its size if there's more room so the crop and captions stay put. Respect the CSS height limit if space gets tighter. Fit each new page and each new viewport independently.
 
 Start the panel and adjacent feeds together. Keep the log header still, the divider with the top of chat and the composer with the bottom. Anchor older entries to the top and the latest entries to the bottom. Preserve the reader’s saved position if the resized scrollport temporarily clamps it. On a press, hold the moving surfaces together. Keep an ongoing slide when a sidebar update leaves its destination unchanged. Refit on resize or fold even if the menu is unchanged. Discard obsolete coordinates for the mat independently.
 

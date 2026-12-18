@@ -1,0 +1,273 @@
+/* Like the damage cue, this out-of-flow grid child follows the mat on
+   stacked, hinged and scrolling boards. Never borrow space from the HUD. */
+.publicPool {
+  position: absolute;
+  grid-area: 1 / 2 / 2 / 3;
+  inset: 0;
+  contain: strict;
+  container-type: size;
+  pointer-events: none;
+  /* Above the active run trail and pointer, below inspection. */
+  z-index: 10;
+  display: grid;
+  place-items: center;
+}
+@container style(--panel-layout: stacked) {
+  .publicPool { margin-block:auto; max-height:var(--read-height, none); }
+}
+@media (max-width:1080px), (max-height:650px), (orientation:portrait),
+       (horizontal-viewport-segments:2), (vertical-viewport-segments:2) {
+  .publicPool { grid-area: arena; }
+}
+:is(.publicPool, .pickPublic) section, .poolTitle {
+  --pool: #73f5d7;
+}
+:is(.publicPool, .pickPublic) [data-destination=discard], .poolTitle[data-destination=discard], .poolTrash { --pool: #ff917f; }
+:is(.publicPool, .pickPublic) [data-destination=removed], .poolTitle[data-destination=removed] { --pool: #c7acff; }
+:is(.publicPool, .pickPublic) [data-destination=reveal], .poolTitle[data-destination=reveal] { --pool: #87d6ff; }
+.poolTitle {
+  display: flex;
+  align-items: center;
+  gap: .5em;
+  color: var(--pool);
+  font: 17px/1.08 cond, system-ui;
+}
+.poolTitle .poolSource {
+  flex:none;
+  width:2.25em;
+  height:2.45em;
+  object-fit:cover;
+  object-position:center 22%;
+  border-radius:4px;
+}
+.poolHeading { min-width:0; }
+.poolName { color:#f4f9ff; font-size:1.18em; margin-bottom:2px; overflow-wrap:anywhere; }
+.poolMeta { display:flex; align-items:center; flex-wrap:wrap; gap:.15em .52em; }
+.poolRoute {
+  display:inline-flex;
+  align-items:center;
+  gap:.24em;
+  white-space:nowrap;
+  border-left:1px solid #405666;
+  padding-left:.58em;
+}
+.poolRoute, .poolPage { color:#cee0ec; font-size:.94em; }
+.poolPage { margin-left:auto; white-space:nowrap; }
+.poolTitle .glyph { width:1em; height:1em; }
+.publicPool section {
+  display:grid;
+  grid-template-rows:auto minmax(0,1fr);
+  --caption-space: 0px;
+  max-height:calc(98cqh - var(--caption-space));
+  margin-top: var(--caption-space);
+  --cols: min(3, var(--count));
+  width: min(calc(170px * var(--cols)), 98cqw);
+  padding: 11px;
+  background: #081824f7;
+  border: 1px solid color-mix(in srgb, var(--pool) 48%, #122938);
+  border-top: 2px solid var(--pool);
+  box-shadow: 0 12px 32px #0008;
+  border-radius: 9px;
+  animation: poolHold calc(var(--pool-span) * var(--play-duration,1)) linear both;
+}
+.publicPool [data-count="1"] { min-width: min(275px, 98cqw); animation-name:poolSingle; }
+.publicPool section[data-destination=discard] {
+  --exit:310ms;
+  animation-name:poolRead;
+  animation-duration:calc((var(--pool-span) - var(--exit)) * var(--play-duration,1));
+}
+.publicPool section[data-destination=discard][data-count="1"] { --exit:250ms; }
+.publicPool [data-count="4"] { --cols: 2; }
+@container (min-width:580px) {
+  .publicPool [data-count="4"] { --cols: 4; }
+}
+.publicPool .poolTitle { margin-bottom:9px; }
+.poolItems { display:grid; grid-template-columns: repeat(var(--cols), minmax(0,1fr)); gap:6px; }
+.publicPool .poolItems { min-height:0; grid-auto-rows:minmax(0,1fr); }
+.poolItem {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  font: 17px/1.04 cond, "Arial Narrow", system-ui;
+  text-align: center;
+  overflow-wrap: anywhere;
+  color: #f4f9ff;
+  border-radius: 6px;
+  animation: poolDeal calc(165ms * var(--play-duration,1)) cubic-bezier(.14,.76,.3,1)
+    calc(var(--index) * 24ms * var(--play-duration,1)) backwards;
+}
+:is(.publicPool, .poolTrash) .poolItem {
+  display:grid;
+  place-items:end center;
+  background:#112838;
+  min-height:0;
+  max-height:100%;
+}
+.publicPool .poolItem {
+  height:min(219px, (98cqw - 38px) / var(--cols) * 1.38);
+}
+:is(.publicPool, .poolTrash) .poolItem > * { grid-area: 1 / 1; }
+:is(.publicPool, .poolTrash) .poolItem img {
+  width:100%;
+  height:100%;
+  min-height:0;
+  object-fit:cover;
+  object-position:center 27%;
+}
+:is(.publicPool, .poolTrash) .poolItem span {
+  position:relative;
+  width:100%;
+  background:#0d1e2ff2;
+  border-top:1px solid var(--pool);
+  text-wrap:balance;
+  padding:var(--caption-padding, 6px 3px);
+}
+/* The outgoing halves keep the exact crop and caption outside the mat's
+   size container. Choices stay intact and clickable in the open prompt. */
+.trashFlight.poolTrash { z-index:10; }
+.poolTrash .poolItem { position:absolute; inset:0; font-size:inherit; line-height:inherit; animation:none; }
+.pickPublic [data-destination=discard] .poolItem::after, [data-pool-cut] .choiceFace::after {
+  content:'';
+  position:absolute;
+  top:36%;
+  left:-12%;
+  width:124%;
+  height:2px;
+  rotate:-17deg;
+  transform-origin:left;
+  background:#fff;
+  box-shadow:0 0 7px 2px #ff6556;
+  opacity:0;
+  pointer-events:none;
+  animation: poolCut calc(300ms * var(--play-duration,1)) ease-out
+    calc((130ms + var(--index,0) * 24ms) * var(--play-duration,1));
+}
+/* Stage both violet edges just outside the clipped tile during the
+   reading beat. Only their position changes as the shutters close. */
+.publicPool [data-destination=removed] .poolItem::before,
+.publicPool [data-destination=removed] .poolItem::after {
+  content:'';
+  position:absolute;
+  inset:0 0 50%;
+  z-index:1;
+  background:linear-gradient(#132337, #292746 80%, #675191);
+  border-bottom:2px solid #dfd1ff;
+  opacity:0;
+  animation:poolClose calc(230ms * var(--play-duration,1)) cubic-bezier(.54,0,.26,1)
+    calc((var(--pool-span) - 310ms) * var(--play-duration,1)) both;
+}
+.publicPool [data-destination=removed] .poolItem::after {
+  inset:50% 0 0;
+  rotate:180deg;
+}
+@keyframes poolClose {
+  from { opacity:1; transform:translateY(calc(-100% - 1px)); }
+  to { opacity:1; transform:none; }
+}
+@keyframes poolDeal { from { opacity:0; transform:translateY(11px) scale(.96); } }
+@keyframes poolCut {
+  0% { opacity:1; transform:scaleX(0); }
+  34% { opacity:1; transform:none; }
+  58% { opacity:.86; }
+  100% { opacity:0; transform:translateX(100%) scaleX(0); }
+}
+@keyframes poolHold { 0%,100% { opacity:0; } 5%,93% { opacity:1; } }
+@keyframes poolRead { 0% { opacity:0; } 6%,100% { opacity:1; } }
+@keyframes poolSingle { 0%,100% { opacity:0; } 5%,77% { opacity:1; } }
+@keyframes poolStill { from, to { opacity:1; } }
+/* .still disables CSS animations globally. Retain only the motionless
+   page clock so the rest of the group appears and the mat clears. */
+.still .publicPool section {
+  animation:poolStill calc(var(--pool-span) * var(--play-duration,1)) linear !important;
+}
+
+/* The chooser puts an inspect-only index above the unchanged actions. */
+.pickPublic {
+  max-height: min(26dvh, 180px);
+  min-height: 56px;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  flex-shrink:0;
+}
+.pickPublic .poolItems { --cols:3; gap:4px; margin-top:5px; }
+.pickPublic .poolTitle { font-size:16px; }
+.pickPublic button.poolItem {
+  display:flex;
+  align-items:center;
+  justify-content:flex-start;
+  gap:5px;
+  padding:0 5px 0 0;
+  min-height:36px;
+  text-align:left;
+  background:#162c3d;
+  font:15px/1.04 cond, "Arial Narrow", system-ui;
+}
+.pickPublic .poolItem img { width:34px; height:36px; object-fit:cover; object-position:50% 20%; }
+.pickPublic .poolItem::after { width:50px; left:-8px; }
+.pickPublic .poolItem:is(:hover,:focus-visible) { background:#254357; }
+.pickSheet:has(.poolTitle) { gap:6px; }
+.pickSheet:has(.poolTitle) .pickSources { flex:none; }
+@media (max-width:550px) {
+  .pickPublic .poolItems { --cols:2; }
+}
+@media (max-width:539px) and (max-height:730px), (min-height:481px) and (max-height:699px) {
+  dialog[open]:has(.poolTitle) { padding:9px; }
+  .pickSheet:has(.poolTitle) {
+    gap:5px;
+    max-height:calc(min(94dvh, var(--dialog-height)) - 22px);
+    .pickSummary { display:flex; flex-direction:column; gap:5px; overflow-y:auto; }
+    .pickSummary > * { flex:none; }
+    .pickList { min-height:min(26dvh, 145px); --choice-height:114px; --choice-fit:cover; }
+  }
+}
+/* Fit pairs of tracks to the available pane. Four choices get one
+   row or two equal rows, including when the dialog shares a fold. */
+.pickSheet .pickFaces[data-pool-cut="4"] {
+  grid-template-columns:repeat(auto-fit, minmax(92px,1fr) minmax(92px,1fr));
+  @media (max-width:539px) and (orientation:portrait) {
+    --choice-height:clamp(114px, 19dvh, 145px);
+    min-height:min(44dvh, 278px);
+  }
+  @media (min-width:540px) and (max-height:480px), (vertical-viewport-segments:2) {
+    --choice-height:clamp(108px, 33dvh, 136px);
+  }
+}
+@media (max-width:539px) and (max-height:730px) {
+  .pickSheet:has(.pickFaces[data-pool-cut="4"]) {
+    gap:4px;
+    .pickSummary { gap:2px; }
+  }
+}
+@media (max-width:539px) and (max-height:730px), (min-width:540px) and (max-height:480px), (vertical-viewport-segments:2) {
+  .pickPublic .poolItems { --cols:2; gap:3px; }
+  .pickPublic button.poolItem { min-height:29px; }
+  .pickPublic .poolItem img { width:25px; height:29px; }
+}
+@media(min-width:540px) and (max-height:480px), (vertical-viewport-segments:2) {
+  .pickSheet:has(.pickPublic) { grid-template-rows:minmax(0,1fr) auto auto; }
+  .pickSheet:has(.pickPublic) .pickList { grid-area:1 / 1; --choice-height:clamp(114px, 36dvh, 164px); }
+  .pickSheet:has(.pickPublic) .pickSummary { grid-area:1 / 2 / 3; }
+  .pickSheet:has(.pickPublic) .pickFooter { grid-area:3 / 2; }
+  .pickPublic { grid-area:2 / 1 / 4; max-height:min(40dvh, 140px); }
+}
+/* A compact play caption shares the top of the mat. Keep the space
+   through its fade so the group stays put as the source leaves. */
+@container (max-height:565px) {
+  .publicPool[data-play] section { --caption-space:34px; }
+}
+@container (max-height:290px) {
+  .publicPool section { padding:5px; }
+  .publicPool .poolTitle { font-size:16px; margin-bottom:5px; }
+  .publicPool .poolItems { gap:3px; }
+  .publicPool .poolItem { font-size:15px; height:145px; }
+  .publicPool .poolItem span { padding:3px 2px; }
+}
+/* A landscape phone with safe insets can leave just 156px of mat.
+   Give two rows room for three-line titles, even with a play above. */
+@container (max-height:205px) {
+  .publicPool section { padding:3px; }
+  .publicPool .poolTitle { font-size:15px; margin-bottom:3px; }
+  .publicPool .poolSource { width:2em; height:2em; }
+  .publicPool .poolName { font-size:1em; margin:0; }
+  .publicPool .poolItem span { padding:1px 2px; font-size:clamp(13px, 8.4cqh, 15px); line-height:1; }
+}

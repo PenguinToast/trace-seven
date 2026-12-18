@@ -38,7 +38,7 @@ export async function writeReceipt(db: Client, owner: string, id: string, hash: 
 export async function sweepTransient(db: Client) {
   await db.query("DELETE FROM lobby_messages WHERE created_at <= now() - interval '24 hours'")
   let more = false
-  for (const table of ['receipts', 'sessions', 'email_verifications', 'account_attempts']) {
+  for (const table of ['receipts', 'sessions', 'email_verifications', 'account_attempts', 'join_push_devices', 'join_push_deliveries']) {
     const expired = table === 'receipts' ? "created_at <= now() - interval '1 hour'" : 'expires <= now()'
     const { rowCount } = await db.query(`DELETE FROM ${table} WHERE ctid IN
       (SELECT ctid FROM ${table} WHERE ${expired} LIMIT 512 FOR UPDATE SKIP LOCKED)`)

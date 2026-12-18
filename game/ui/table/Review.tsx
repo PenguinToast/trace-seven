@@ -198,7 +198,13 @@ export function ReviewControls({ b, online, review, log, references }: {
     // Let longer effects (including an event landing after its reveal)
     // finish. Ignore decorative loops and bound the wait for interrupted
     // effects. Pause and manual navigation never wait for an animation.
-    const deadline = performance.now() + duration(1700) + 260
+    const start = performance.now()
+    const deadline = start + duration(1700) + 260
+    // The public group has a CSS reading interval before any flight.
+    // Allow up to one full six-card read and exit per confirmed page.
+    const pool = () => document.querySelector<HTMLElement>('.publicPool[data-exit-pages]')
+    const pages = Number(pool()?.dataset.exitPages ?? 0)
+    const poolDeadline = start + pages * (duration(2600) + 260)
     // Leave time to read the damage source and losses after the cards land.
     const views = playback?.tape.views
     const hit = playback?.forward && views && boardEvents(views[index - 1], views[index]).some(e => e.kind === 'damage')
@@ -206,7 +212,8 @@ export function ReviewControls({ b, online, review, log, references }: {
     let timer = setTimeout(next, hold)
     function next() {
       if (document.hidden || document.querySelector('dialog[open]')) return play(false)
-      if (performance.now() < deadline && playingBoardMotion()) {
+      const now = performance.now()
+      if ((now < poolDeadline && pool()) || (now < deadline && playingBoardMotion())) {
         timer = setTimeout(next, 65)
       } else seek(index + 1, true)
     }

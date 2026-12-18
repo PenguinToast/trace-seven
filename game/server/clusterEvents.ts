@@ -58,6 +58,9 @@ export async function clusterEvents(game: pg.Client, onChange: (change: Change) 
   }
   return {
     audience,
+    // Single-statement background jobs can share the autocommit listener.
+    // Never open a transaction here (it would stall LISTEN and presence).
+    background: { query: listener.query.bind(listener) },
     async join(connection: object, owner: string) {
       if (leases.has(connection)) throw Error('Connection already has a presence lease')
       // PostgreSQL counts repeated acquisitions by the same session. Balance

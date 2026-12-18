@@ -4,17 +4,14 @@ import { Glyph } from './icons.tsx'
 import { mediaUrl } from '../mediaUrl.ts'
 import { Modal } from './shared.tsx'
 import { local } from './storage.ts'
+import { mobilePlatform, standalone } from './device.ts'
 
 const dismissed = 'homeScreenTipDismissed'
 
 function mobileBrowser() {
-  // iPadOS can request desktop sites. Touch or a narrow window alone also
-  // matches laptops, so require a mobile platform in a browser tab.
-  if (!isSecureContext || !matchMedia('(display-mode: browser)').matches ||
-      (navigator as Navigator & { standalone?: boolean }).standalone) return
-  if (/iPhone|iPad|iPod/.test(navigator.userAgent) ||
-      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'ios'
-  if (/Android/.test(navigator.userAgent) && navigator.maxTouchPoints > 0) return 'android'
+  if (!isSecureContext || !matchMedia('(display-mode: browser)').matches || standalone()) return
+  const platform = mobilePlatform()
+  if (platform === 'ios' || (platform === 'android' && navigator.maxTouchPoints > 0)) return platform
 }
 
 export function HomeScreenTip({ guestGames, canRegister }: { guestGames: boolean; canRegister: boolean }) {

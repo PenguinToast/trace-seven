@@ -399,7 +399,9 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .statusLight i {
-    animation: waitingDot 1.5s ease-in-out var(--cue-repeats, 3);
+    /* Hold the neutral pose until the prompt leaves. Releasing each
+       5px dot separately repaints the decision panel three times. */
+    animation: waitingDot 1.5s ease-in-out var(--cue-repeats, 3) forwards;
   }
   .statusLight i:nth-child(2) { animation-delay: 0.18s; }
   .statusLight i:nth-child(3) { animation-delay: 0.36s; }
@@ -413,6 +415,52 @@
   .opponentStatus { gap: 9px; }
   .opponentTask .row:has(.respondNow) .statusLight { display: none; }
 }
+/* On the bottom bar, let Respond replace the waiting light beside the
+   log. The name keeps its leading edge and the button is live at once. */
+@container style(--panel-layout: stacked) {
+  .desk .task.opponentTask { min-height: 0; }
+  .opponentTask .opponentStatus { flex: 1; }
+  .opponentStatus .statusLight { order: 1; margin-inline-start: auto; }
+  /* A bare waiting row scrolls inside the task. Allow it to travel
+     above the desk as wrapped text contracts, just like the sidebar. */
+  .tablePage .table .desk[data-opponent-bar] {
+    overflow: clip visible;
+    > .decisionSlot {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      contain: layout;
+      clip-path: inset(-100vh 0 0);
+      background: #0d1c2b;
+    }
+    /* Align with the first two lines even when the detail wraps. */
+    .opponentTask > .row > .compactLog { flex: none; align-self: flex-start; margin-top: 4px; }
+    .respondNow { align-self: flex-start; margin-top: 2px; }
+    .statusLight { align-self: flex-start; margin-top: 3px; }
+    /* Wrap the key inside its button so it stays above the toolbar. */
+    .row:has(> .respondNow) { flex-wrap: nowrap; }
+    .respondNow[data-keycap] { order: 0; flex: none; flex-wrap: wrap; max-width: 45%; }
+    .opponentStatus > div { min-width: 0; overflow-wrap: anywhere; }
+    /* The shortcut guide takes several lines on a short phone. Keep
+       the activity readable even with a very long player name. */
+    @media (max-height: 650px) {
+      .row:has(> .compactLog[data-keycap]) .opponentStatus strong[title] {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .opponentTask :is(.statusLight, .respondNow) {
+      animation: responseIn 180ms ease-out;
+    }
+    .opponentTask .row:has(.respondNow) .opponentStatus strong + span {
+      animation: decisionIn 180ms ease-out;
+    }
+  }
+}
+@keyframes responseIn { from { opacity: .15; } }
 .task .windowPlay {
   display: grid;
   justify-content: start;

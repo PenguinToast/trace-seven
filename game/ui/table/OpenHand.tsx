@@ -32,9 +32,10 @@ type Props = {
   slots?: number
   access?: Face[]
   fan?: RefObject<HTMLDivElement | null>
+  style?: CSSProperties
 }
 
-export function OpenHand({ controls, compact, slots, access, fan }: Props) {
+export function OpenHand({ controls, compact, slots, access, fan, style }: Props) {
   const { title, t, translate } = useLanguage()
   const faceArt = useFaceArt()
   const { v, inspect } = controls
@@ -90,7 +91,7 @@ export function OpenHand({ controls, compact, slots, access, fan }: Props) {
   </>
   if (slots) return <div role="group" aria-label={heading} className="opponentHand" data-side={opponent}
     data-hand={mixed ? 'mixed' : 'open'} data-private-hq={access && true} data-hq-access={access && true} ref={fan}
-    style={access && { '--intervals': Math.max(1, count - 1) } as CSSProperties}>{row}</div>
+    style={access ? { ...style, '--intervals': Math.max(1, count - 1) } as CSSProperties : style}>{row}</div>
   return <section className="openHand" aria-label={t('Open hand')}>
     {button}
     <div>{row}</div>

@@ -1,0 +1,78 @@
+.opponentDiscard {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  contain: strict;
+  font: 19px/1.06 cond;
+  color: #f4f9ff;
+}
+.opponentDiscard > *, .discardPage > *, .discardSheet, .discardTitle { position: absolute; }
+.discardTint {
+  border-radius: 12px;
+  background: radial-gradient(ellipse farthest-side, #081321ca 25%, #08132166 80%, #08132122);
+}
+.discardHeading, .discardTitle {
+  box-sizing: border-box;
+  text-align: center;
+  background: #0d1b2ced;
+  border-radius: 5px;
+}
+.discardHeading {
+  translate: -50% -50%;
+  width: max-content;
+  border: 1px solid color-mix(in srgb, var(--light) 52%, transparent);
+  padding: 5px 9px;
+}
+.discardHeading .pilePath {
+  color: var(--light);
+  font-size: .93em;
+  margin-inline-start: .5em;
+  display: inline-block;
+}
+.opponentDiscard[data-compact] .discardHeading {
+  font-size: 16px;
+  padding: 1px 7px;
+  white-space: nowrap;
+}
+.opponentDiscard[data-compact] .pilePath { margin-inline-start: .2em; }
+.discardNames { z-index: 1; }
+.discardTitle {
+  /* A long title can grow over its own printing, keeping controls clear. */
+  translate: -50% min(0px, var(--name-space) - 100%);
+  padding: 4px;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.opponentDiscard[data-compact=tiny] .discardTitle {
+  /* Keep long names below the illustration, including scripts that
+     need a fallback for Barlow Condensed. */
+  font-family: cond, "Arial Narrow", "Liberation Sans Narrow", system-ui, sans-serif;
+  font-stretch: ultra-condensed;
+  font-size: 15px;
+  padding: 2px 1px;
+  text-wrap: pretty;
+  hyphens: auto;
+}
+.discardSheet, .discardRest {
+  translate: -50% -50%;
+  aspect-ratio: .715;
+}
+.discardSheet { perspective: 620px; }
+:is(.discardSheet, .discardRest) > :is(.cardart, .cardback) {
+  position: absolute;
+  inset: 0;
+  animation: none;
+  border-radius: 6%;
+  box-shadow: 0 6px 11px #030918a8;
+}
+/* Keep the public print paintable beneath its opaque sleeve from takeoff.
+   Hiding both reverse sides caused partial frames at the edge of the turn.
+   Let the print cast a single shadow throughout the flip. */
+.opponentDiscard[data-side="runner"] .discardSheet > .cardback {
+  z-index: 1;
+  box-shadow: none;
+}
+@media (max-width: 850px), (max-height: 480px) {
+  .opponentDiscard { font-size: 17px; }
+}

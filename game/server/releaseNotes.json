@@ -1166,5 +1166,41 @@
     "changes": [
       "During a run, the highlight on facedown ice no longer reveals whether the Corp swapped the same card back in."
     ]
+  },
+  {
+    "id": "opponent-turn-discards",
+    "title": "End-of-turn discards",
+    "changes": [
+      "When your opponent discards at the end of their turn, the cards now fan out. You see the Runner’s discards faceup and the Corp’s facedown."
+    ]
+  },
+  {
+    "id": "public-cards-on-table",
+    "title": "Public cards",
+    "changes": [
+      "When an effect sets cards aside faceup or trashes cards from the stack, both players now see those cards on the table, even the ones the Runner can’t install."
+    ]
+  },
+  {
+    "id": "public-room-open-seat",
+    "title": "Browse while you wait",
+    "changes": [
+      "When you host a public multiplayer room, staying connected keeps your open seat visible in the lobby for 12 hours after your last activity anywhere in Trace Seven."
+    ]
+  },
+  {
+    "id": "set-aside-removals",
+    "title": "Removed from game",
+    "changes": [
+      "After a player chooses which faceup cards to keep, the table shows both players which cards were removed from the game."
+    ]
+  },
+  {
+    "id": "mobile-opponent-alerts",
+    "title": "Opponent alerts",
+    "changes": [
+      "On your phone, turn on Settings → Opponent alerts to get a notification when someone joins your multiplayer room. Tap it to return, even if Trace Seven is closed.",
+      "In the multiplayer lobby, Mobile marks an offline host with phone alerts on. Their open seat stays listed for up to 12 hours after their last activity."
+    ]
   }
 ]

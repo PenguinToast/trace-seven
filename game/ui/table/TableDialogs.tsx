@@ -256,7 +256,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
       )}
       {picking && picks && !covered && (
         <CardChooser key={pickerKey} choices={picks} view={v} keyboard={keyboard}
-          revealed={revealed} cardBacks={snap.cardBacks}
+          revealed={revealed} pools={changes.pools} cardBacks={snap.cardBacks}
           signature={signature}
           feedback={<>
             <QueuedOrder board={controls.board} />

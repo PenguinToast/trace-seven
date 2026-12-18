@@ -1,7 +1,7 @@
 import type { BreachReplacement, Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { boardFlash, midX, midY, visibleBox } from './motionElements.ts'
-import { afterBoardScroll } from './motionLifecycle.ts'
+import { afterBoardScroll, appendEffect } from './motionLifecycle.ts'
 import { runCard, runLight, runStop } from './runLight.ts'
 
 export const bridgeLaunch = 190
@@ -27,6 +27,9 @@ export function animateBridge(table: HTMLElement, effect: BreachReplacement, vie
         ?? runCard(table, effect.source.uid)?.box
     if (!end) return
     const light = runLight('runBridge')
+    // A breach replacement can reveal cards as it draws the route. Keep
+    // its viewport coordinates and let the cards cover the moving streak.
+    if (table.querySelector('.publicPool')) appendEffect(table, light.svg)
     const x = midX(end), y = midY(end)
     if (source) {
       const a = midX(source), b = midY(source)

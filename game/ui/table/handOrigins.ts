@@ -24,7 +24,8 @@ const fanKey = (side: Side) => 'opponent-hand/' + side
 // A bounding box includes rotation and only the clickable part of an
 // edge card. Keep the printed width and tilt with that frame's position.
 export type HandSlot = ReturnType<typeof handPose> & {
-  box: DOMRect; surface: HTMLElement; clip: string; back: boolean
+  box: DOMRect; surface: HTMLElement; back: boolean
+  clip: { top: number; bottom: number } | string
   turn?: number // Degrees around the printing's vertical axis, if caught mid-flip.
 }
 const fanPose = new WeakMap<DOMRect, HandSlot>()
@@ -122,7 +123,7 @@ export function arrivingBacks(table: Element, side: Side, kind: 'draw' | 'transf
 
 function rememberSlot(card: HTMLElement, box: DOMRect, top: number, bottom: number): HandSlot {
   const surface = card.querySelector<HTMLElement>('img, .cardback')!
-  const clip = `inset(${Math.max(0, top)}px 0 ${Math.max(0, innerHeight - bottom)}px)`
+  const clip = { top: Math.max(0, top), bottom: Math.max(0, innerHeight - bottom) }
   return { box, surface, clip, back: surface.matches('.cardback'), ...handPose(card) }
 }
 

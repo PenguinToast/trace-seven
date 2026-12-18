@@ -5,13 +5,13 @@ import { pipeline } from './pipeline.ts'
 import { WebSocket } from 'ws'
 import { annotateStep, authQueueWait, traceException, traceOwner, traceStep, traceSync } from './tracing.ts'
 import { accountOperation } from './accounts/operations.ts'
-import { digest, hashNewPassword, secret, verifyPassword, verifyRecoveryCode } from './accounts/credentials.ts'
+import { digest, hashNewPassword, secret, storageId, verifyPassword, verifyRecoveryCode } from './accounts/credentials.ts'
 import { AccountError as Invalid, readBody, tokenOK, username } from './accounts/input.ts'
 import { createEmailProof, emailAddress, emailVerification, readEmailProof, sendVerification } from './accounts/email.ts'
 import { googleProviders, type GoogleIdentity } from './accounts/google.ts'
 import { claimProfileTip, replayPreference, serializeProfile } from './accounts/profile.ts'
 import { identifier, isRecord } from './validation.ts'
-import { accountSchema, adminSchema, attemptSchema, emailSchema, replaySharingSchema, roomDefaultsSchema, sessionSignInSchema, timingDefaultsSchema } from './schema.ts'
+import { accountSchema, adminSchema, attemptSchema, emailSchema, joinPushSchema, replaySharingSchema, roomDefaultsSchema, sessionSignInSchema, timingDefaultsSchema } from './schema.ts'
 import { authClusterSchema } from './authClusterSchema.ts'
 import { clusterChannel } from './clusterEvents.ts'
 import { accountOrigin, clientNetwork, publicOrigin } from './network.ts'
@@ -85,7 +85,6 @@ function googleLinkChallenge(account: Account & { admin?: boolean }, google: Goo
   return account.password ? 'password' : 'unavailable'
 }
 
-const storageId = (owner: string) => digest('storage\0' + owner)
 function accountIdentity(account: Pick<Account, 'owner' | 'username'>) {
   return { user: account.username, accountId: storageId(account.owner) }
 }
@@ -130,6 +129,8 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
   if (!verifiedSchema && !(await game.query(
     "SELECT 1 FROM pg_attribute WHERE attrelid='accounts'::regclass AND attname='room_defaults' AND NOT attisdropped",
   )).rowCount) await game.query(roomDefaultsSchema)
+  if (!verifiedSchema && !(await game.query("SELECT to_regclass('join_push_deliveries') IS NOT NULL AS ready")).rows[0].ready)
+    await game.query(joinPushSchema)
   if (!verifiedSchema && !(await game.query(
     "SELECT 1 FROM pg_attribute WHERE attrelid='sessions'::regclass AND attname='signed_in_at' AND NOT attisdropped",
   )).rowCount) await game.query(sessionSignInSchema)

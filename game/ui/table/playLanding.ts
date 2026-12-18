@@ -3,12 +3,22 @@ import { type Artwork } from '../cards/artwork.ts'
 import type { Face, Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { boardFlash, midX, midY, previousFace, svgNS, trace } from './motionElements.ts'
-import { finishDeparture } from './motionLifecycle.ts'
-import { pileCaption, pileDestination } from './pileAnchor.ts'
+import { finishDeparture, trackFlight } from './motionLifecycle.ts'
+import { pileAnchor, pileCaption, pileDestination } from './pileAnchor.ts'
 import { discardName, extraPiles } from './piles.ts'
 
 type Start = { box?: DOMRect; face: Face }
 type End = ReturnType<typeof pileDestination>
+
+function arrivalPulse(el: Element, side: Side, removed: boolean, delay = 0) {
+  const color = removed ? '#d0b1ff' : side === 'corp' ? '#baace9' : '#73f5d7'
+  return boardFlash(el, { color, style: 'halo', ms: 365, delay, peak: .18 })
+}
+
+export function pulseDiscard(table: Element, side: Side) {
+  const target = pileAnchor(table, side, 'discard')
+  if (target) return trackFlight([arrivalPulse(target.el, side, false)], () => {}, [target.el], { input: 'finish' })
+}
 
 function fly(
   layer: HTMLElement, svg: SVGSVGElement, moves: Animation[],
@@ -82,10 +92,7 @@ export function landCards(table: Element, side: Side, zone: 'discard' | 'removed
     fly(layer, svg, moves, start, face, side, end, removed, cardArt)
   }
   const arrival = shown.length ? (removed ? 325 : 282) : 0
-  if (end.el) {
-    const color = removed ? '#d0b1ff' : side === 'corp' ? '#baace9' : '#73f5d7'
-    moves.push(boardFlash(end.el, { color, style: 'halo', ms: 365, delay: arrival, peak: .18 }))
-  }
+  if (end.el) moves.push(arrivalPulse(end.el, side, removed, arrival))
   const title = removed ? extraPiles.removed.title : discardName(side)
   const badge = pileCaption(layer, end, origins.length > 1 ? msg('{0} ×{1}', msg(title), origins.length) : msg(title))
   const labelStart = end.el ? arrival : 0

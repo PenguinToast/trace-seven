@@ -362,7 +362,10 @@ export class Transcript {
     const from = destination === 'hand' ? this.zoneOf(card) : zone
     if (from !== 'hand' && from !== 'discard' && from !== 'deck' && from !== 'aside') return
     const move: TransferEvent = { kind: 'transfer', side, from, destination }
-    if (from === 'hand') move.handUid = card.uid
+    if (from === 'hand') {
+      move.handUid = card.uid
+      if (side === 'runner' && destination === 'discard') move.id = card.id
+    }
     if (destination === 'hand') {
       const revealed = reveal?.card === card && reveal.event === this.seats.omni.events.at(-1)
       if (from === 'discard') return this.recover(card, nextUid, source, revealed)

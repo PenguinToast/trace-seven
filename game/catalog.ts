@@ -131,9 +131,10 @@ export const cardAlias = (text: string): Message => msg('@card', text)
 // Keep explicit IDs for current system forms and for constructed cards
 // whose titles can still mean a system in a resumed game.
 const sharedTitles = new Set([...heistCards.map(c => c.title), ...formerSystemTitles.values()])
+export const requiresCardId = (title: string) => sharedTitles.has(title)
 export function cardName(card: NamedCard): Message {
   const { title, id, face } = 'card' in card ? activePrint(card) : card
-  if (!sharedTitles.has(title)) return msg('@card', title)
+  if (!requiresCardId(title)) return msg('@card', title)
   const message = named('@card', { 0: title, id, ...(face && { face }) })
   if (!cardReference(message)) throw Error('Invalid public card reference')
   return message

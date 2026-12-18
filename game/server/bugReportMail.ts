@@ -1,5 +1,6 @@
 import pg from 'pg'
 import { definitelyRejectedReport, type BugReportMail } from './accounts/mailTransport.ts'
+import { deliveryWorker, deliveryPollMs } from './deliveryWorker.ts'
 import { report } from './validation.ts'
 
 type Delivery = (mail: BugReportMail) => Promise<void>
@@ -45,30 +46,18 @@ export async function deliverNextReport(db: Pick<pg.Client, 'query'>, deliver: D
 export function startReportMail(deliver: Delivery) {
   // The external request and queue queries must never occupy the gameplay
   // connection or keep a report submission's transaction open.
-  const pollMs = 30_000
   const pool = new pg.Pool({
     connectionString: process.env.DATABASE_URL, max: 1, application_name: 'trace7-report-mail',
     // Keep the one connection across quiet polls, including timer drift.
-    idleTimeoutMillis: 3 * pollMs,
+    idleTimeoutMillis: 3 * deliveryPollMs,
     connectionTimeoutMillis: 5_000, statement_timeout: 15_000, lock_timeout: 5_000,
   })
   pool.on('error', report)
-  let running: Promise<void> | undefined
-  let stopping = false
-  async function drain() {
-    while (!stopping && await deliverNextReport(pool, deliver)) { /* Claim the next due report. */ }
-  }
-  function wake() {
-    if (!stopping && !running) running = drain().catch(report).finally(() => { running = undefined })
-  }
-  const timer = setInterval(wake, pollMs).unref()
-  wake()
+  const worker = deliveryWorker(() => deliverNextReport(pool, deliver))
   return {
-    wake,
+    wake: worker.wake,
     async close() {
-      stopping = true
-      clearInterval(timer)
-      await running
+      await worker.close()
       await pool.end()
     },
   }

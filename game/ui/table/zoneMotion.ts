@@ -9,7 +9,7 @@ import { cardFlight, handLanding, handSlot, pose, type CardFlight, type Landing 
 import { sleeveLanding } from './drawMotion.ts'
 import { departingArt, holdHand, liftHand } from './handPickup.ts'
 import { boardFlash, midX, midY, previousFace, visibleBox } from './motionElements.ts'
-import { prepareFlight } from './motionLifecycle.ts'
+import { afterBoardScroll } from './motionLifecycle.ts'
 import { arrivingBacks, takeHandSlot, trackArrivals, type HandSlot } from './handOrigins.ts'
 import { pileCaption, pileDestination } from './pileAnchor.ts'
 import { pileName, type PileZone } from './piles.ts'
@@ -92,7 +92,7 @@ export function animateZoneMoves(events: ZoneMove[], reveals: RevealedCard[], be
   const linked = reveals.some(r => r.move && r.move.side !== after.side)
   const ready = linked ? () => !table.querySelector('.opponentFan')?.parentElement
     ?.getAnimations({ subtree: true }).some(a => a.id === 'boardMotion' && a.playState === 'running') : undefined
-  return prepareFlight(table, () => {
+  return afterBoardScroll(table, () => {
     const mat = arena.getBoundingClientRect()
     const shift = scrollTop - arena.scrollTop
     const old = events.some(e => e.uid) ? cardLocations(before) : undefined
@@ -172,5 +172,5 @@ export function animateZoneMoves(events: ZoneMove[], reveals: RevealedCard[], be
     }
     if (moves.length) return trackArrivals(layer, moves, landings)
     layer.remove()
-  }, ready, holdHand([...outgoing.values()]))
+  }, { ready, prepare: events.some(e => e.destination === 'hand'), hold: holdHand([...outgoing.values()]) })
 }

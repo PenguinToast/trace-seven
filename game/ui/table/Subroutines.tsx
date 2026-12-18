@@ -190,7 +190,7 @@ type Prices = ReturnType<typeof useBreakPrices>
 // The text keeps its intrinsic width even while the info icon is showing.
 function CostHelp({ entries }: { entries: Prices['entries'] }) {
   const { t, text } = useLanguage()
-  const label = '↑ ' + t('Strength') + ' + ' + t('Break')
+  const label = t('Strength') + ' + ' + t('Break')
   const slot = useRef<HTMLSpanElement>(null)
   const caption = useRef<HTMLSpanElement>(null)
   useLayoutEffect(() => {
@@ -203,7 +203,7 @@ function CostHelp({ entries }: { entries: Prices['entries'] }) {
     return () => observer.disconnect()
   }, [])
   return <span className="costSlot" ref={slot}>
-    <Readout className="bare costHelp" localizedLabel label={label} help={<>
+    <Readout className="bare costHelp" localizedLabel label={'↑ ' + label} heading={label} help={<>
       {entries.map(({ a, name, price, payment, math }) => (
         <span className="costDetail" key={a.key}>
           <b>{name}</b>
@@ -272,7 +272,7 @@ function BreakButtons({ controls, prices, keyboard, disabled, full }: ButtonProp
             </span>
             {multi && payment && typeof payment.boost === 'number' && typeof payment.breaks === 'number'
               ? <span className="breakSum" style={spare > 0 ? { paddingInline: spare / 2 + 'ch' } : undefined}>
-                  <span className="breakMath">↑{payment.boost}<span>+</span>{payment.breaks}<span>=</span></span>
+                  <span className="breakMath">{payment.boost}<span>+</span>{payment.breaks}<span>=</span></span>
                   <strong><TotalPrice payment={payment} /></strong>
                 </span>
               : <strong className={multi && payment ? 'boostFirst' : undefined}>

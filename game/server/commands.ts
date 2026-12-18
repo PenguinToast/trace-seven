@@ -13,7 +13,8 @@ import {
   type ArchiveOperation, type ArchiveReply,
 } from './archiveCommands.ts'
 import type { MatchStore } from './matchStore.ts'
-import { allowsRoomViewing, isWatchInvite, rewindRestriction, guidedLesson, roomActivityMinute, roomInfo, seat, seatOwners, snapshot, type Head, type Match, type RoomProfile, type Seat } from './model.ts'
+import { allowsRoomViewing, isWatchInvite, rewindRestriction, guidedLesson, roomActivityMinute, roomInfo, seat, seatOwners, snapshot, type Head, type Match, type RoomPresence, type RoomProfile, type Seat } from './model.ts'
+import { joinPushSettings, queueJoinPush } from './joinPush.ts'
 import { changeRoom, openRoom, postRoomChat, readRoomDefaults, voteRematch } from './rooms.ts'
 import type { GameUpdates } from './clusterEvents.ts'
 import { appendChat, chatLines, spectatorChatEnabled } from './chat.ts'
@@ -53,6 +54,7 @@ const operations = {
   solo: { ...write, cost: 20 }, abandonHeist: write,
   room: lobby, inspect: read, join: lobby, leave: lobby, deck: lobby, ready: lobby, switch: lobby,
   roomActive: lobby, roomDefaults: read,
+  joinPushStatus: read, setJoinPush: { ...write, cost: 20 },
   followLobby: { ...read, cost: 5 }, lobbyChat: { ...write, cost: 5 }, roomChat: lobby,
   followSpectators: { ...read, cost: 5 }, spectatorChat: { ...write, cost: 5 },
   watch: read, replayLink: read, setReplayLink: write, puzzleSolution: { ...read, cost: 20 },
@@ -175,7 +177,7 @@ async function decide(
   return { match: m, value: m.revision, rooms, activityOnly: rooms && !statusChanged, reopened: finished && !m.winner }
 }
 
-type Reply = GameUpdates & ArchiveReply
+type Reply = GameUpdates & ArchiveReply & { pushQueued?: boolean }
 
 export type PlayerConnection = {
   connectionId?: string
@@ -194,13 +196,15 @@ type CommandContext = {
   reportBug: (owner: string, fields: Fields) => Promise<string>
   postLobbyChat: (owner: string, value: unknown) => Promise<number>
   schedule: (m: Match, head: Head) => void
+  pushPublicKey: string
+  roomPresence: (owners: string[]) => Promise<RoomPresence>
   present: (owners: string[]) => Promise<Set<string>>
   spectatorNames: (id: string) => string[] | undefined
 }
 
 // A subscription belongs to one socket. It never grants seat permissions.
 export async function handleCommand(
-  context: CommandContext, op: LiveOperation, p: Fields, connection: PlayerConnection,
+  context: CommandContext, op: LiveOperation, p: Fields, connection: PlayerConnection, session?: string,
 ): Promise<Reply> {
   // Like watch, this affects only the connected client. No match revision,
   // database receipt or notification is needed.
@@ -298,6 +302,13 @@ export async function handleCommand(
       await store.save(m)
       return { match: m }
     }
+    case 'joinPushStatus':
+    case 'setJoinPush': {
+      const status = await joinPushSettings(context.db, op, owner, session, p)
+      // No lobby broadcast for a private settings change. Presence checks
+      // also cover devices lost to expiry, logout or a shared-device transfer.
+      return { value: { publicKey: context.pushPublicKey, ...status } }
+    }
     case 'roomDefaults':
       return { value: await readRoomDefaults(context.db, owner) }
     case 'room':
@@ -349,8 +360,8 @@ export async function handleCommand(
       if (watchOnly) check(!side && allowsRoomViewing(room, p.room), roomUnavailable)
       check(!room.match || side || (op === 'inspect' && allowsRoomViewing(room, p.room)), roomUnavailable)
       if (op === 'inspect') {
-        const online = await context.present(seatOwners([room]))
-        const value = roomInfo(room, who => online.has(who), owner, context.spectatorNames(room.match ?? room.id), profiles, p.room)
+        const presence = await context.roomPresence(seatOwners([room]))
+        const value = roomInfo(room, presence, owner, context.spectatorNames(room.match ?? room.id), profiles, p.room)
         // Exchange only an authorized viewer's address for a deal-specific
         // public-card key. The full-information key stays with the seats.
         if (room.match) {
@@ -365,7 +376,10 @@ export async function handleCommand(
         if (p.watch === true) connection.inspectedRoom = !room.match && !side ? p.room : undefined
         return { value }
       }
-      return changeRoom(store, quota, room, player, op, p)
+      const waiting = op === 'join' && (room.seats.corp ?? room.seats.runner)
+      const result = await changeRoom(store, quota, room, player, op, p)
+      if (waiting) return { ...result, pushQueued: await queueJoinPush(context.db, room.id, waiting.owner, owner) }
+      return result
     }
   }
 
