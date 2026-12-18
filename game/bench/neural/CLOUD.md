@@ -455,6 +455,41 @@ overlap summary covers all samples received so far for the specified
 attempt, so read the original telemetry for a followed job.
 The four repetitions per device use the same 432 openings.
 
+### Multi-update catalogue comparison
+
+For the extension of E119, generate the workload once with the same
+frozen TypeScript schedule as the original benchmark. Preserve card
+order when copying registrations. Run the two commands concurrently
+on separate devices in isolated worker directories. Use Scratch
+at 245,760 games as the full v2 parent. The GPU controller masks
+one distinct device per job.
+
+```sh
+bun bench/rust/policy_probe.ts --seed padding-d --rounds 4 --shards 1 --shard 0 > workload.json
+python -B bench/neural/submission_bench.py workload.json .neural/padding-d-scratch --lane scratch --checkpoint .neural/long-f/scratch-245760.pt --transfer --exe EXE --runtime bun --device cuda --threads 6 --workers 12 --parallel 384 --catalogue-padding --pair dense-first --seed 53
+python -B bench/neural/submission_bench.py workload.json .neural/padding-e-scratch --lane scratch --checkpoint .neural/long-f/scratch-245760.pt --transfer --exe EXE --runtime bun --device cuda --threads 6 --workers 12 --parallel 384 --catalogue-padding --pair padding-first --seed 53
+```
+
+One process per arm advances four rounds with two PPO passes each.
+Do not restart the parent or shuffle generator between rounds.
+The defaults without `--pair` remain four processes in ABBA order
+and seed 17. For the new trial the two slots reverse the order so
+each mode has one first launch. Keep 1,728 unique deals separate from
+the four executions. Each round covers all 613 prints across the lists.
+
+The worker checks accepted trajectories, repairs, audit decisions,
+both epoch metrics and exact optimizer, model and continuation state
+at every update. Only the treatment metadata may differ. Both reports
+include per-round checkpoint digests. The worker saves a complete job
+to the operator after both arms pass. An interruption can require a
+full replay of this short timing job. It does not advance a promoted
+policy or supersede any recovery checkpoint.
+
+A four-game CPU smoke run in two successive rounds used the padded
+arm first. All 2,447 steps and 1,293 voluntary choices agreed, with
+zero recoveries. This verifies the reverse comparison order on short
+real trajectories. GPU repeatability and speed need separate evidence.
+
 ### Dual-GPU telemetry
 
 For a standalone measurement, run `gpu_load.py` in the same Linux container as both jobs. Supply the

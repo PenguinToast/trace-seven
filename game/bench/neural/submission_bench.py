@@ -1,4 +1,8 @@
-"""Time two matched audited PPO pairs, reversing the order in the second pair."""
+"""Time audited PPO in ABBA order or as one ordered dense/padding pair.
+
+Each process trains through the entire workload. The numeric seed controls
+sampling and optimizer shuffles independently of the workload's deal seeds.
+"""
 import argparse
 import json
 import os
@@ -63,6 +67,14 @@ def phase_totals(stats, times):
 
 def benchmark(args):
     torch.set_num_threads(2)
+    pair = getattr(args, 'pair', None)
+    padding = getattr(args, 'catalogue_padding', False)
+    seed = getattr(args, 'seed', 17)
+    order = (False, True, True, False)
+    if pair:
+        if not padding:
+            raise ValueError('--pair requires --catalogue-padding')
+        order = (False, True) if pair == 'dense-first' else (True, False)
     root = args.output
     raw = json.loads(args.workload.read_bytes())
     rounds = schedules(raw, len(raw['rounds']), args.parallel)
@@ -74,7 +86,7 @@ def benchmark(args):
              '--audit-workers', args.workers, '--stream-audit', '--persistent-audit',
              '--repair-mismatches', '--captions', '--run-history', '--forced-passes',
              '--packed-rollout', '--defer-hashes', '--resident', '--resumable',
-             '--parallel', args.parallel, '--iterations', len(rounds), '--seed', 17,
+             '--parallel', args.parallel, '--iterations', len(rounds), '--seed', seed,
              '--lr', RATES[args.lane], '--kl-penalty', .2, '--entropy', .003,
              '--length', 16, '--batch', 1024, '--epochs', 2, '--device', args.device]
     if args.device == 'cuda':
@@ -83,8 +95,7 @@ def benchmark(args):
         flags.append('--transfer')
     env = dict(os.environ, TRACE7_POLICY_THREADS=str(args.threads))
     results = []
-    padding = getattr(args, 'catalogue_padding', False)
-    for i, treated in enumerate((False, True, True, False)):
+    for i, treated in enumerate(order):
         folder = root / str(i)
         cmd = [*command, folder, *flags]
         if treated:
@@ -101,33 +112,43 @@ def benchmark(args):
         times = [r for r in rows if 'total_s' in r]
         if len(metrics) != 2 * len(rounds) or any(len(r['epochs_s']) != 2 for r in times):
             raise ValueError('Incomplete epochs')
+        if pair:
+            from selfplay_cost import check_epochs, cost
+            cost(stats, *check_epochs(rows, 2), 2)
         if any(not (folder / f'{j:04d}.choices.json').is_file() for j in range(len(rounds))):
             raise ValueError('Missing accepted choices')
         if i == 0:
             reference = metrics
         else:
-            check_prefix(root / '0', folder, len(rounds), identical_updates=False)
+            # The comparison strips treatment flags only from the candidate.
+            base, candidate = (folder, root / '0') if order[0] else (root / '0', folder)
+            check_prefix(base, candidate, len(rounds), identical_updates=False)
             if reference != metrics:
                 raise ValueError('Changed PPO metrics')
             for j in range(len(rounds)):
                 name = f'{j:04d}.pt'
-                check_update(root / '0' / name, folder / name, treated and not padding,
-                             catalogue_padding=treated and padding)
+                check_update(base / name, candidate / name, treated and not padding,
+                             catalogue_padding=padding and (treated or order[0]))
         stats.update(queued=treated and not padding, **phase_totals(stats, times))
         if padding:
             stats['catalogue_padding'] = treated
         results.append(stats)
         print(json.dumps(stats, allow_nan=False), flush=True)
-    ratios = {key: (results[0][key]+results[3][key]) / (results[1][key]+results[2][key])
+    ratios = {key: sum(r[key] for r, active in zip(results, order) if not active)
+              / sum(r[key] for r, active in zip(results, order) if active)
               for key in ('wall_s', 'iterations_s', 'ppo_s')}
     comparison = {'baseline_over_padding' if padding else 'baseline_over_queued': ratios}
     report = dict(lane=args.lane, device=args.device, workload=pinned[0], parent=pinned[1],
                   simulator=pinned[2], games_per_run=results[0]['games'], runs=results, **comparison)
+    if pair:
+        report.update(pair=pair, seed=seed, iterations=len(rounds),
+                      checkpoints=[[digest(root / str(i) / f'{j:04d}.pt') for j in range(len(rounds))]
+                                   for i in range(len(order))])
     (root / 'comparison.json').write_text(json.dumps(report, allow_nan=False, indent=2))
     print(json.dumps(comparison, allow_nan=False))
 
 
-if __name__ == '__main__':
+def arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('workload', type=Path)
     parser.add_argument('output', type=Path)
@@ -137,9 +158,21 @@ if __name__ == '__main__':
     parser.add_argument('--transfer', action='store_true')
     parser.add_argument('--catalogue-padding', action='store_true',
                         help='Compare dense against padded catalogue lookup instead of queued PPO')
+    parser.add_argument('--pair', choices=('dense-first', 'padding-first'),
+                        help='Run one ordered pair with --catalogue-padding instead of ABBA')
+    parser.add_argument('--seed', type=positive, default=17, help='Positive training seed for both modes')
     parser.add_argument('--runtime', default='bun')
     parser.add_argument('--device', choices=('cpu', 'cuda'), default='cpu')
     parser.add_argument('--threads', type=positive, default=6)
     parser.add_argument('--workers', type=positive, default=12)
     parser.add_argument('--parallel', type=positive, default=384)
-    benchmark(parser.parse_args())
+    args = parser.parse_args(argv)
+    if args.pair and not args.catalogue_padding:
+        parser.error('--pair requires --catalogue-padding')
+    if args.seed >= 2**64:
+        parser.error('--seed exceeds the unsigned 64-bit Torch seed range')
+    return args
+
+
+if __name__ == '__main__':
+    benchmark(arguments())
