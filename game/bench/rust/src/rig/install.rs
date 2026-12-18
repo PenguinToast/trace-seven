@@ -13,14 +13,14 @@ enum Parent {
     Offer(offers::Offer, Option<tags::Pending>),
     Paid(Phase),
     Tree,
-    Muse(Source),
+    Muse(RigTarget),
     #[cfg(test)]
     Fixture(Phase, Side),
 }
 
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Frame {
-    target: Source,
+    target: RigTarget,
     muse: bool,
     intrinsic: bool,
     virus: Option<u16>,
@@ -32,10 +32,13 @@ pub(super) struct Frame {
 
 // A hosted Hush is visible before it starts suppressing its host.
 pub(super) fn pending(g: &Game, slot: usize) -> bool {
+    let Some(piece) = g.rig.pieces.get(slot) else {
+        return false;
+    };
     g.rig
         .installs
         .iter()
-        .any(|frame| frame.intrinsic && Some(frame.target) == Source::rig(g, slot).ok())
+        .any(|frame| frame.intrinsic && frame.target == piece.target())
 }
 
 fn frame(g: &Game) -> Result<Frame> {
@@ -47,7 +50,7 @@ fn frame(g: &Game) -> Result<Frame> {
 }
 
 pub(super) fn target(g: &Game) -> Result<Option<usize>> {
-    Ok(frame(g)?.target.resolve(g).and_then(|a| a.rig))
+    Ok(frame(g)?.target.slot(g))
 }
 
 fn parent(g: &mut Game, from_effect: bool) -> Result<Parent> {
@@ -121,7 +124,7 @@ fn collect(
         programs::matches(id, "companion") && g.rig.companion.replace(g.serial) != Some(g.serial);
 
     let slot = g.rig.pieces.len() - 1;
-    let target = Source::rig(g, slot)?;
+    let target = g.rig.pieces[slot].target();
     let intrinsic = triggers(id).install;
     let entering = &mut g.rig.pieces[slot];
     // Recurring credits are already on the card at placement. Other
@@ -145,7 +148,7 @@ fn collect(
     }
     let mut w = Window::new("install", Phase::Trigger, finish);
     if intrinsic {
-        w.push(target, "install", printed);
+        w.push(Source::rig(g, slot)?, "install", printed);
     }
     let az = az_applies(g, id);
     let identity_name = crate::identity::text(g, Side::Runner);
@@ -236,7 +239,7 @@ fn identity(g: &mut Game, a: Action) -> Result {
 fn printed(g: &mut Game, a: Action) -> Result {
     let i = a.rig.ok_or("Missing entering card")?;
     let saved = frame(g)?;
-    if !saved.intrinsic || saved.target != Source::rig(g, i)? {
+    if !saved.intrinsic || saved.target.slot(g) != Some(i) {
         return Err("Stale Runner install trigger");
     }
     g.rig.installs.last_mut().unwrap().intrinsic = false;
@@ -366,6 +369,11 @@ fn finish(g: &mut Game) -> Result {
             if event_install(g) {
                 return crate::effects::after_run_mode(g);
             }
+            // Only this frame's own event receives the installation, after
+            // all of its nested installs and memory checks have finished.
+            if matches!(card(id).id.as_str(), "rigging_up" | "beta_build") {
+                g.effect.installed = Some(finished.target);
+            }
             finish_event(g)?;
         }
         Parent::Offer(offer, tag) => {
@@ -373,7 +381,7 @@ fn finish(g: &mut Game) -> Result {
                 return Err("Unresolved install child");
             }
             g.rig.tag = tag;
-            return offer.complete(g);
+            return offer.complete(g, Some(finished.target));
         }
         Parent::Paid(phase) => {
             if g.rig.nested.resume() != Some(phase) || !nested::after_install(g)? {
@@ -464,6 +472,25 @@ mod tests {
             assert_eq!((b.phase, b.resolving), (Phase::Response, None));
             assert_eq!(b.rig.pieces[0].power, Some(5));
         }
+    }
+
+    #[test]
+    fn blanking_an_installation_invalidates_its_listener_but_preserves_it_as_a_target() {
+        let mut g = test_game(Side::Runner, &[], 4, 15);
+        let daily = id("daily_casts").unwrap();
+        place(&mut g, daily, 8, None).unwrap();
+        place(&mut g, daily, 8, None).unwrap();
+        let source = Source::rig(&g, 1).unwrap();
+        let target = g.rig.pieces[1].target();
+        assert_eq!(source.resolve(&g).unwrap().rig, Some(1));
+        mute(&mut g, 1).unwrap();
+        trash_source(&mut g, 0);
+        assert!(source.resolve(&g).is_none());
+        assert_eq!(target.slot(&g), Some(0));
+        trash_source(&mut g, 0);
+        place(&mut g, daily, 8, None).unwrap();
+        assert!(source.resolve(&g).is_none());
+        assert!(target.slot(&g).is_none());
     }
 
     #[test]

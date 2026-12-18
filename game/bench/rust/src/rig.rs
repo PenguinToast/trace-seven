@@ -76,6 +76,24 @@ pub struct Installed {
     pub(crate) boomerang: Option<u32>,
 }
 
+/// An installation, independent of its current slot or printed abilities.
+/// Both matched sources and inert targets follow this copy through removals.
+/// Only sources must still be active when their listener fires.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct RigTarget(pub(crate) u32);
+
+impl Installed {
+    pub(crate) fn target(&self) -> RigTarget {
+        RigTarget(self.instance)
+    }
+}
+
+impl RigTarget {
+    pub(crate) fn slot(self, g: &Game) -> Option<usize> {
+        g.rig.pieces.iter().position(|p| p.target() == self)
+    }
+}
+
 #[derive(Clone, Debug)]
 struct PendingProgram {
     id: CardId,
@@ -153,7 +171,6 @@ pub struct Rig {
     offer: Option<offers::Offer>,
     tag: Option<tags::Pending>,
     arissana_used: Option<u32>,
-    temporary_program: Option<usize>,
     pub(crate) run_source: Option<usize>,
     resource_toll: Option<&'static str>,
     pub(crate) eru_cost: bool,
@@ -1084,19 +1101,9 @@ fn place_paid(
         e.bonus += hosts::contribution(g.rig.pieces.last().unwrap(), e.site);
     }
     g.rig.nested.installed(g.rig.pieces.len() - 1);
-    // Only publish a placement to its direct owner. An install inside
-    // an already matched reaction (e.g. Muse) belongs to that ability.
-    if g.resolving
-        .is_some_and(|id| matches!(card(id).id.as_str(), "rigging_up" | "beta_build"))
-        && g.run.is_none()
-        && g.rig.installs.is_empty()
-    {
-        g.effect.installed = Some(g.rig.pieces.len() - 1);
-    }
     if crate::reactions::triggers(id).on_before_draw.is_some() {
         g.deal.class_act = true;
     }
-    offers::placed(g, id);
     Ok(())
 }
 
@@ -2801,7 +2808,7 @@ fn trash_destination(g: &mut Game, i: usize) {
         g.servers.removed.push(id);
     } else {
         g.reactions
-            .selected_rig_to_heap(g.rig.pieces[i].instance, g.discard[RUNNER].len());
+            .selected_rig_to_heap(g.rig.pieces[i].target(), g.discard[RUNNER].len());
         g.discard[RUNNER].push(id);
     }
 }
@@ -2909,8 +2916,6 @@ pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
     g.rig.lampades = g.rig.lampades.and_then(remaining);
     g.rig.hosting_access = g.rig.hosting_access.and_then(remaining);
     g.rig.sole_breaker = g.rig.sole_breaker.and_then(remaining);
-    g.rig.temporary_program = g.rig.temporary_program.and_then(remaining);
-    g.effect.installed = g.effect.installed.and_then(remaining);
     if let Some(e) = g.run.as_mut().and_then(|r| r.encounter.as_mut())
         && i < e.boosts.len()
     {

@@ -102,7 +102,7 @@ pub(super) enum Ability {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Activation {
     pub(crate) phase: super::Phase,
-    instance: u32,
+    target: super::RigTarget,
     ability: Ability,
 }
 
@@ -110,7 +110,7 @@ impl Activation {
     pub(super) fn begin(g: &mut Game, slot: usize, ability: Ability) -> Result<(), &'static str> {
         let pending = Self {
             phase: g.phase,
-            instance: g.rig.pieces[slot].instance,
+            target: g.rig.pieces[slot].target(),
             ability,
         };
         pending.pay(g, slot, None)
@@ -143,12 +143,7 @@ impl Activation {
     pub(crate) fn resume(self, g: &mut Game) -> Result<(), &'static str> {
         g.phase = self.phase;
         g.side = super::Side::Runner;
-        let slot = g
-            .rig
-            .pieces
-            .iter()
-            .position(|p| p.instance == self.instance)
-            .ok_or("Missing paid ability source")?;
+        let slot = self.target.slot(g).ok_or("Missing paid ability source")?;
         match self.ability {
             Ability::Search => super::offers::search(g, slot),
             Ability::Power => {

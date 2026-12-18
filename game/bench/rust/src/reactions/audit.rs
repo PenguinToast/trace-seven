@@ -67,7 +67,7 @@ mod tests {
         let mut w = Window::new("steal", Phase::Trigger, finish);
         let absent = |n| Source {
             id: id("nanuq").unwrap(),
-            origin: super::super::Origin::Rig(n),
+            origin: super::super::Origin::Rig(crate::rig::RigTarget(n)),
         };
         w.push(absent(1), "steal", inert);
         w.push(

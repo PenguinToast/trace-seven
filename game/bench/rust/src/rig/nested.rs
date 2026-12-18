@@ -1079,7 +1079,7 @@ pub(super) fn resume(g: &mut Game, start: bool) -> Result<(), &'static str> {
     g.phase = Phase::Response;
     if !after_install(g)? {
         if let Some(offer) = g.rig.offer {
-            return offer.complete(g);
+            return offer.complete(g, None);
         }
         if g.resolving.is_some() {
             if event_install(g) {
@@ -1467,6 +1467,39 @@ mod tests {
     }
 
     #[test]
+    fn arissana_does_not_trash_the_same_program_reinstalled_by_simulchip() {
+        let mut g = test_game(Side::Runner, &["simulchip", "mayfly"], 4, 15);
+        let identity = id("arissana_rocha_nahu_street_artist").unwrap();
+        g.identities[RUNNER] = identity;
+        install_first(&mut g);
+        pass(&mut g);
+        pass(&mut g);
+        pick(&mut g, |a| a.kind == "run");
+        pick(&mut g, |a| a.id == Some(identity));
+        pick(&mut g, |a| a.hand == Some(0));
+        let original = g.rig.pieces[1].target();
+        pick(&mut g, |a| a.kind == "ability" && a.rig == Some(0));
+        pick(&mut g, |a| a.purpose == Some("trash") && a.rig == Some(1));
+        pick(&mut g, |a| a.heap == Some(0));
+        assert!(original.slot(&g).is_none());
+        assert_eq!(g.rig.pieces[0].id, id("mayfly").unwrap());
+        let replacement = g.rig.pieces[0].target();
+        #[cfg(feature = "listener-audit")]
+        {
+            g.listener_tape = Some(Vec::new());
+        }
+        crate::run::finish(&mut g);
+        assert_eq!(replacement.slot(&g), Some(0));
+        assert_eq!(g.discard[RUNNER], [id("simulchip").unwrap()]);
+        #[cfg(feature = "listener-audit")]
+        assert!(
+            g.listener_tape
+                .unwrap()
+                .contains(&"fire:runEnd:arissana_rocha_nahu_street_artist".to_string())
+        );
+    }
+
+    #[test]
     fn arissana_tracks_muse_when_its_child_replaces_an_earlier_program() {
         let mut g = test_game(Side::Runner, &["cupellation", "muse", "propeller"], 4, 15);
         g.identities[RUNNER] = id("arissana_rocha_nahu_street_artist").unwrap();
@@ -1483,7 +1516,8 @@ mod tests {
         assert!(g.run.as_ref().unwrap().deferred.is_empty());
         pick(&mut g, |a| a.rig == Some(0));
         assert_eq!(g.phase, Phase::Initiation);
-        assert_eq!(g.rig.temporary_program, Some(0));
+        assert!(matches!(g.run.as_ref().unwrap().deferred.as_slice(),
+            [run_end::Deferred::Temporary(_, target)] if target.slot(&g) == Some(0)));
         assert_eq!(g.rig.nested.child(0), Some(1));
         crate::run::finish(&mut g);
         assert!(g.rig.pieces.is_empty());

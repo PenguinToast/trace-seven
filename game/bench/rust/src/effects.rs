@@ -74,7 +74,7 @@ pub(crate) struct Pending {
     pub(crate) success_tag: Option<SuccessTag>,
     pub(crate) again: bool,
     pub(crate) pool_locked: bool,
-    pub(crate) installed: Option<usize>,
+    pub(crate) installed: Option<crate::rig::RigTarget>,
     pub(crate) revealed: Vec<CardId>,
     depth_modes: u8,
     expend: Option<CardId>,

@@ -258,7 +258,7 @@ impl Prompt {
                 // still check their physical sources when the window resumes.
                 let source = &g.rig.pieces[slot];
                 let search = TreeSearch {
-                    instance: source.instance,
+                    target: source.target(),
                     id: source.id,
                     kind: card(g.rig.pieces[i].id).kind,
                 };
@@ -296,7 +296,7 @@ impl Prompt {
 // The matched ability still searches for the original target's type.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct TreeSearch {
-    instance: u32,
+    target: RigTarget,
     id: CardId,
     kind: Kind,
 }
@@ -305,11 +305,7 @@ impl TreeSearch {
     pub(super) fn resume(self, g: &mut Game) -> Result<(), &'static str> {
         let prompt = Prompt::Search {
             id: self.id,
-            slot: g
-                .rig
-                .pieces
-                .iter()
-                .position(|p| p.instance == self.instance),
+            slot: self.target.slot(g),
             kind: self.kind,
         };
         prompt.open(g);

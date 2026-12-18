@@ -5,6 +5,7 @@
 use crate::catalog::{Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase, TriggerSubject};
+use crate::rig::RigTarget;
 use crate::servers::Site;
 use std::num::NonZeroU32;
 
@@ -130,7 +131,7 @@ type TrashFinish = fn(&mut Game, CardId, bool) -> Result;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Origin {
     Identity,
-    Rig(u32),
+    Rig(RigTarget),
     Board {
         site: Site,
         instance: u32,
@@ -202,7 +203,7 @@ impl Source {
         let p = g.rig.pieces.get(slot).ok_or("Missing rig source")?;
         Ok(Self {
             id: p.id,
-            origin: Origin::Rig(p.instance),
+            origin: Origin::Rig(p.target()),
         })
     }
 
@@ -302,13 +303,9 @@ impl Source {
                     return None;
                 }
             }
-            Origin::Rig(instance) => {
-                let i = g
-                    .rig
-                    .pieces
-                    .iter()
-                    .position(|p| p.instance == instance && p.id == self.id)?;
-                if crate::rig::muted(g, i) {
+            Origin::Rig(target) => {
+                let i = target.slot(g)?;
+                if g.rig.pieces[i].id != self.id || crate::rig::muted(g, i) {
                     return None;
                 }
                 a.rig = Some(i);
@@ -1000,13 +997,13 @@ impl Stack {
     // Losing a host or resolving a memory prompt can trash the selected
     // source of an interrupted ability. Only selected occurrences follow
     // the physical copy. Pending abilities still require a live installation.
-    pub(crate) fn selected_rig_to_heap(&mut self, instance: u32, slot: usize) {
-        if instance == 0 {
+    pub(crate) fn selected_rig_to_heap(&mut self, target: RigTarget, slot: usize) {
+        if target.0 == 0 {
             return;
         }
         for frame in &mut self.0 {
             if let Some(origin) = frame.state.selected_origin()
-                && matches!(*origin, Origin::Rig(i) if i == instance)
+                && matches!(*origin, Origin::Rig(i) if i == target)
             {
                 *origin = Origin::Heap(slot);
             }
@@ -1453,10 +1450,10 @@ pub(crate) fn running_delayed_heap(g: &Game) -> Option<usize> {
 /// when a neighbor moved or multiple copies of this print are installed.
 pub(crate) fn running_rig(g: &Game) -> Option<usize> {
     let frame = g.reactions.0.last()?;
-    let Origin::Rig(instance) = frame.state.selection()?.origin else {
+    let Origin::Rig(target) = frame.state.selection()?.origin else {
         return None;
     };
-    g.rig.pieces.iter().position(|p| p.instance == instance)
+    target.slot(g)
 }
 
 /// Only the listener currently requesting a choice can supply a scored

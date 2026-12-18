@@ -10,7 +10,7 @@ type Result<T = ()> = std::result::Result<T, &'static str>;
 /// not still be active, and their current public path can disappear.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Deferred {
-    Temporary(CardId),
+    Temporary(CardId, RigTarget),
     ReturnCopy(CardId, Option<usize>),
 }
 
@@ -66,7 +66,7 @@ pub(crate) fn begin(g: &mut Game) -> Result {
     }
     for &deferred in &run.deferred {
         let source = match deferred {
-            Deferred::Temporary(id) if triggers(id).on_run_end == Some(Arissana) => {
+            Deferred::Temporary(id, _) if triggers(id).on_run_end == Some(Arissana) => {
                 Source::retained(id)
             }
             Deferred::ReturnCopy(id, slot) if triggers(id).on_run_end == Some(Boomerang) => {
@@ -109,7 +109,17 @@ fn resolve(g: &mut Game, a: Action) -> Result {
             return Ok(());
         }
         Arissana => {
-            if let Some(slot) = g.rig.temporary_program.take() {
+            // Once per turn. The delayed source survives even if the
+            // original installation no longer exists when it fires.
+            let target = run
+                .deferred
+                .iter()
+                .find_map(|d| match d {
+                    Deferred::Temporary(_, target) => Some(*target),
+                    Deferred::ReturnCopy(..) => None,
+                })
+                .ok_or("Missing temporary install")?;
+            if let Some(slot) = target.slot(g) {
                 trash_source(g, slot);
             }
         }
@@ -163,9 +173,9 @@ fn resolve(g: &mut Game, a: Action) -> Result {
             }
         }
         BetaBuild => {
-            // The event still fires if the program left play. remove_source
-            // rebases (or clears) the marked slot through earlier reactions.
-            if let Some(i) = g.effect.installed.take()
+            // An installation that left play cannot pass its mark to a
+            // new copy in the same slot. The event itself still fires.
+            if let Some(i) = g.effect.installed.take().and_then(|target| target.slot(g))
                 && let Some(id) = hosts::uninstall(g, i)
             {
                 g.deal.runner.deck.insert(0, id);
@@ -266,11 +276,11 @@ mod tests {
         g.identities[1] = arissana;
         place(&mut g, mayfly, 0, None).unwrap();
         g.rig.pieces[0].trash_at_run_end = true;
-        g.rig.temporary_program = Some(0);
+        let target = g.rig.pieces[0].target();
         g.resolving = Some(event);
         let r = g.run.get_or_insert_default();
         r.server = "hq";
-        r.deferred.push(Deferred::Temporary(arissana));
+        r.deferred.push(Deferred::Temporary(arissana, target));
         crate::run::finish(&mut g);
         let mut menu = vec![];
         g.actions(&mut menu);

@@ -167,7 +167,7 @@ fn one_or_more_trashes_match_the_first_receipt_per_physical_copy() {
     let mut w = Window::new("damage", Phase::Damage, finish);
     let source = |instance| Source {
         id: id("buffer_drive").unwrap(),
-        origin: Origin::Rig(instance),
+        origin: Origin::Rig(RigTarget(instance)),
     };
     for i in 0..3 {
         for copy in 1..=2 {

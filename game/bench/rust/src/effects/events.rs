@@ -436,8 +436,8 @@ pub(crate) fn next_privileged(g: &mut Game) -> Result<(), &'static str> {
 pub(crate) fn after_rigging(g: &mut Game) {
     if g.effect
         .installed
-        .and_then(|i| g.rig.pieces.get(i))
-        .is_some_and(|p| p.power.unwrap_or(0) > 0)
+        .and_then(|target| target.slot(g))
+        .is_some_and(|i| g.rig.pieces[i].power.unwrap_or(0) > 0)
     {
         g.phase = Phase::Effect;
         g.effect.mode = Some("charge");
@@ -850,7 +850,12 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
         }
         "rigging_up" if g.effect.mode == Some("charge") => {
             if a.answer.ok_or("Missing charge decision")? {
-                let p = &mut g.rig.pieces[g.effect.installed.ok_or("Missing charge target")?];
+                let i = g
+                    .effect
+                    .installed
+                    .and_then(|target| target.slot(g))
+                    .ok_or("Missing charge target")?;
+                let p = &mut g.rig.pieces[i];
                 let n = p.power.as_mut().ok_or("Missing power counter")?;
                 *n = n.checked_add(1).ok_or("Power overflow")?;
             }

@@ -1,37 +1,21 @@
 //! Runner installs that suspend priority or the end of the discard phase.
 //! The origin survives a host choice and the entire program review.
-use super::{Action, CardId, Game, Kind, Phase, RUNNER, Side, card};
-
-#[derive(Clone, Copy, Debug)]
-struct Live {
-    slot: usize,
-    instance: u32,
-}
-
-impl Live {
-    fn at(g: &Game, slot: usize) -> Self {
-        Self {
-            slot,
-            instance: g.rig.pieces[slot].instance,
-        }
-    }
-}
+use super::{Action, CardId, Game, Kind, Phase, RUNNER, RigTarget, Side, card};
 
 #[derive(Clone, Copy, Debug)]
 enum Source {
     Grip,
-    ArissanaPlaced,
     Discarded(usize),
-    TrashProgram(Live),
+    TrashProgram(RigTarget),
     Heap(Option<usize>),
     Stack(Option<usize>),
     Topan,
     Connection,
     Pantograph,
     Jeitinho,
-    Masterwork(Live),
+    Masterwork(RigTarget),
     Barry,
-    Artist(Live),
+    Artist(RigTarget),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -74,20 +58,6 @@ pub(crate) fn activate_identity(g: &mut Game, a: Action) -> Result<(), &'static 
     };
     offer.begin(g);
     Ok(())
-}
-
-/// Bind the physical install before its own triggers can install a child.
-/// Removing earlier programs rebases temporary_program in remove_source.
-/// If the original leaves play, a later install must not inherit its mark.
-pub(super) fn placed(g: &mut Game, id: CardId) {
-    if let Some(offer) = &mut g.rig.offer
-        && matches!(offer.zone, Source::Grip)
-    {
-        offer.zone = Source::ArissanaPlaced;
-        if !super::programs::matches(id, "trojan") {
-            g.rig.temporary_program = Some(g.rig.pieces.len() - 1);
-        }
-    }
 }
 
 pub(crate) fn discarded(g: &mut Game, start: usize) {
@@ -151,7 +121,7 @@ pub(super) fn artist(g: &mut Game, slot: usize) -> Result<(), &'static str> {
     Offer {
         source: g.rig.pieces[slot].id,
         resume: Phase::Response,
-        zone: Source::Artist(Live::at(g, slot)),
+        zone: Source::Artist(g.rig.pieces[slot].target()),
     }
     .begin(g);
     Ok(())
@@ -161,7 +131,7 @@ pub(super) fn masterwork(g: &mut Game, slot: usize) {
     Offer {
         source: g.rig.pieces[slot].id,
         resume: Phase::Initiation,
-        zone: Source::Masterwork(Live::at(g, slot)),
+        zone: Source::Masterwork(g.rig.pieces[slot].target()),
     }
     .begin(g);
 }
@@ -206,7 +176,7 @@ pub(super) fn simulchip(g: &mut Game, slot: usize) {
     let offer = Offer {
         source: g.rig.pieces[slot].id,
         resume: g.phase,
-        zone: Source::TrashProgram(Live::at(g, slot)),
+        zone: Source::TrashProgram(g.rig.pieces[slot].target()),
     };
     if g.rig.trashed_program == Some(g.serial) {
         offer.pay_hardware(g, slot);
@@ -236,17 +206,20 @@ impl Offer {
         }
     }
 
+    fn live_slot(self, g: &Game) -> Option<usize> {
+        match self.zone {
+            Source::TrashProgram(target) | Source::Artist(target) | Source::Masterwork(target) => {
+                target.slot(g)
+            }
+            _ => None,
+        }
+    }
+
     pub(super) fn focus_source(self, g: &Game) -> Option<crate::tensor::focus::Source> {
         use crate::tensor::focus::Source as Focus;
         match self.zone {
             Source::Heap(slot) | Source::Stack(slot) => slot.map(Focus::Heap),
-            Source::TrashProgram(live) | Source::Artist(live) | Source::Masterwork(live) => g
-                .rig
-                .pieces
-                .iter()
-                .position(|p| p.instance == live.instance)
-                .map(Focus::Rig),
-            _ => None,
+            _ => self.live_slot(g).map(Focus::Rig),
         }
     }
 
@@ -255,13 +228,9 @@ impl Offer {
     }
 
     pub(super) fn focus(self, g: &Game) -> serde_json::Value {
-        match self.zone {
-            // A live source still shows the counters on this installation.
-            // Simulchip transitions to Heap after paying its trash cost.
-            Source::TrashProgram(live) | Source::Artist(live) | Source::Masterwork(live) => {
-                super::credits::installed_focus(g, live.slot)
-            }
-            _ => serde_json::json!({"id":card(self.source).id}),
+        match self.live_slot(g) {
+            Some(i) => super::credits::installed_focus(g, i),
+            None => serde_json::json!({"id":card(self.source).id}),
         }
     }
     fn begin(self, g: &mut Game) {
@@ -395,17 +364,13 @@ impl Offer {
         if g.side != Side::Runner || !menu.contains(&a) {
             return Err("Invalid Runner installation choice");
         }
-        if let Source::TrashProgram(Live { slot, .. }) = self.zone {
+        if let Source::TrashProgram(target) = self.zone {
             let i = a.rig.unwrap();
-            // Trashing Muse also removes its hosted program. Track the
-            // chosen hardware across both removals, even with duplicates.
-            let child = g.rig.nested.child(i);
-            let removed = usize::from(i < slot) + usize::from(child.is_some_and(|j| j < slot));
+            // The cost can remove a host and its children in one action.
             super::trash_source(g, i);
-            let hardware = slot.checked_sub(removed).ok_or("Missing Simulchip")?;
-            if g.rig.pieces.get(hardware).map(|p| p.id) != Some(self.source) {
-                return Err("Missing Simulchip after program trash");
-            }
+            let hardware = target
+                .slot(g)
+                .ok_or("Missing Simulchip after program trash")?;
             self.pay_hardware(g, hardware);
             return Ok(());
         }
@@ -414,7 +379,7 @@ impl Offer {
                 self.zone,
                 Source::Connection | Source::Pantograph | Source::Masterwork(_) | Source::Barry
             ) {
-                return self.complete(g);
+                return self.complete(g, None);
             }
             if matches!(self.zone, Source::Stack(_)) {
                 crate::effects::shuffle_stack(g);
@@ -442,16 +407,26 @@ impl Offer {
         super::begin_install(g, id, None, discount)
     }
 
-    pub(super) fn complete(self, g: &mut Game) -> Result<(), &'static str> {
+    pub(super) fn complete(
+        self,
+        g: &mut Game,
+        installed: Option<RigTarget>,
+    ) -> Result<(), &'static str> {
         if g.phase == Phase::Trigger || g.phase == Phase::Effect {
             return Err("Unsupported additional trigger after interrupted install");
         }
-        if matches!(self.zone, Source::ArissanaPlaced) && g.rig.temporary_program.is_some() {
+        // Arissana marks its own surviving non-Trojan installation. A
+        // second run can start before this run's delayed ability resolves.
+        if matches!(self.zone, Source::Grip)
+            && let Some(target) = installed
+            && let Some(i) = target.slot(g)
+            && !super::programs::matches(g.rig.pieces[i].id, "trojan")
+        {
             g.run
                 .as_mut()
                 .ok_or("Missing temporary install run")?
                 .deferred
-                .push(super::run_end::Deferred::Temporary(g.identities[RUNNER]));
+                .push(super::run_end::Deferred::Temporary(self.source, target));
         }
         g.rig.offer = None;
         if matches!(self.zone, Source::Jeitinho) && g.winner.is_none() {
