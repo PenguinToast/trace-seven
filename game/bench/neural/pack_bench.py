@@ -6,7 +6,6 @@ restore the preceding AdamW moments, restarting the block shuffle seed equally
 for all arms. This is a timing harness, not a continuation of the saved run.
 """
 import argparse
-from contextlib import contextmanager
 from copy import deepcopy
 import hashlib
 import json
@@ -25,6 +24,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import native
+from benchmark_prefill import prefill as ppo_prefill
 from collect import positive
 from learning import epoch
 from resident import Resident
@@ -131,29 +131,6 @@ def probe(net, cache, sequences):
     with torch.no_grad():
         logits, value, *_ = net(*inputs, hidden, compute_belief=False)
         return torch.cat((logits.softmax(1).flatten(), value)).cpu()
-
-
-@contextmanager
-def ppo_prefill(enabled):
-    """Disposable, single-process benchmark only. Never relax algorithm selection.
-
-    Only the known-value prefill of uninitialized allocations changes. Leave
-    staging and FP32 validation outside this process-global switch.
-    """
-    if enabled is None:
-        yield
-        return
-    settings = torch.utils.deterministic
-    original = settings.fill_uninitialized_memory
-    if not original or not torch.are_deterministic_algorithms_enabled() or torch.is_deterministic_algorithms_warn_only_enabled():
-        raise RuntimeError('Require strict deterministic algorithms and stock memory prefill')
-    try:
-        settings.fill_uninitialized_memory = enabled
-        if settings.fill_uninitialized_memory is not enabled:
-            raise RuntimeError('Unable to configure PPO memory prefill')
-        yield
-    finally:
-        settings.fill_uninitialized_memory = original
 
 
 def trial(net, initial_opt, sequences, args, arm, *, share_registration=False, share_board=False,
