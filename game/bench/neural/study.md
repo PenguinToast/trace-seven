@@ -5202,3 +5202,43 @@ finished all six scheduled games in three blocks of two. The assignment
 digests matched between arms in every block. Each third block used its
 own verified game-two model as the lag opponent and its own game-four
 model as the parent. These tests do not measure GPU learning speed.
+
+### E158 · Which physical card does the prompt refer to?
+
+Replay the two Heads control traces from step zero using the original
+action indices. Compare compact 8 against the seat-visible action and
+focus links from E153. Resolve the exact projected copy, including a
+separate focus row when that copy is off the board. Never use print
+identity to choose between copies. Leave all other compact features
+and the previous choice supplied to both projections fixed. The
+diagnostic keeps its own linked history per acting seat.
+
+```sh
+bun test bench/rust/link_probe.test.ts
+bun bench/rust/link_probe.ts --start 24 --games 48 .neural/ts-129-heads-b/control .neural/ts-129-heads-c/control
+```
+
+Repeat with `--forced-passes` to bypass lone Continue prompts. The
+first two exploratory samples used 12 games per seed at offsets zero
+and 12. Of 1,198 and 1,749 changed action rows, 1,018 and 1,313
+respectively lacked their visible focus as the source. The table uses
+only the next 96 games, 48 per seed. It includes every timing prompt.
+
+| Acting seat | Options | Changed rows | Changed chosen rows | Missing focus as source | Changed voluntary menus | Focus-only menus |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp | 118,303 | 3,197 | 1,286 | 3,197 | 1,695 / 10,244 | 209 |
+| Runner | 132,834 | 3,304 | 913 | 2,185 | 1,942 / 25,809 | 2,405 |
+
+Of those 5,382 missing sources, 1,713 involved a visible duplicate.
+The Runner also had two existing sources redirected to focus, 20
+access-tool links, 1,090 single-server run targets and seven dynamic
+targets for ice now in Archives. All 377 quoted ice targets matched.
+No trigger subject appeared naturally. Explicit tests exercise target
+precedence, detached focus, duplicate cards, a moved ice and history.
+
+Bypassing forced Continue preserved every changed-option count.
+The number of menus carrying changed previous-choice features went
+from 1,224 to 1,219 as Corp and 870 to 868 as Runner. Prioritize
+physical focus resolution separately from the synthetic access
+placeholder. Measure the resulting player on fresh openings before
+changing a default. No learner, policy or deployed encoder changed.
