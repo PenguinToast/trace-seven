@@ -82,6 +82,8 @@ Only `run` rents. It reads back both latest bundles, skips finished
 schedules, searches both GPU models and chooses the lowest hourly price
 with 24 GB disk, at least eight effective CPU threads, 24 GB host RAM,
 direct SSH, CUDA 12.8 and sufficient advertised remaining duration.
+For runs over an hour it also requires reported reliability of 98% or
+higher, after several interruptions during setup.
 For interruptible offers the controller bids one tick over the advertised
 minimum by default. Set `--cushion 0.01` for a wider margin or
 `--market on-demand` for longer uninterrupted comparisons. Transfer is
