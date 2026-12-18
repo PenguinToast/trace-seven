@@ -15,11 +15,19 @@ mod registry;
 pub(crate) mod score;
 pub(crate) mod steal;
 pub(crate) use registry::{
-    Install, InstallZone, Rez, RezSource, RunStart, ScoreListener, Steal, on_install, on_rez,
-    triggers, validate_sources,
+    Install, InstallZone, PassIce, Rez, RezSource, RunStart, ScoreListener, Steal, on_install,
+    on_rez, triggers, validate_sources,
 };
 #[cfg(test)]
 mod tests;
+
+/// Shared by the private tape writer and its oracle parser.
+pub(crate) fn listener_event(event: &str) -> bool {
+    matches!(
+        event,
+        "runStart" | "passIce" | "install" | "rez" | "steal" | "score"
+    )
+}
 
 type Result<T = ()> = std::result::Result<T, &'static str>;
 pub(crate) type Handler = fn(&mut Game, Action) -> Result;

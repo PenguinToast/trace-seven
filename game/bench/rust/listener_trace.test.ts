@@ -54,6 +54,14 @@ test('An automatic singleton and both sides of a grouped rez are private, with i
   assert.throws(() => listenerCounts(plain), /version 2/)
 })
 
+test('Passing the only ice matches Sipa even without a swap, before Pichacao and the Corp effect', () => {
+  const rows = read('pass_probe.ts', 9)
+  const sipa = 'passIce:sipa', click = 'passIce:pichacao', swap = 'passIce:tatu_bola'
+  assert.deepEqual(rows.flatMap(r => r.type !== 'game' && r.listeners?.length ? [r.listeners] : []), [
+    ['match', swap, sipa, click], ['fire:' + sipa, 'fire:' + click], ['fire:' + swap],
+  ])
+})
+
 test('Tucana fires after recovery, while the intervening intrinsic Basalt Spire stays off the tape', () => {
   const rows = read('steal_order_probe.ts', 92)
   assert.deepEqual(rows.flatMap(r => r.type !== 'game' && r.listeners?.length ? [r.listeners] : []), [

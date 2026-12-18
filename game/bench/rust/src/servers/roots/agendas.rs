@@ -89,13 +89,15 @@ pub(crate) fn match_pass(
     g: &mut Game,
     w: &mut crate::reactions::Window,
 ) -> Result<(), &'static str> {
-    use crate::reactions::{Source, triggers};
+    use crate::reactions::{PassIce, Source, triggers};
     g.identity
         .agendas
         .sisyphus
         .retain(|&(_, used)| used == g.serial);
     for (slot, &id) in g.scored[0].iter().enumerate() {
-        if triggers(id).on_pass_ice && !g.identity.agendas.sisyphus.contains(&(slot, g.serial)) {
+        if triggers(id).on_pass_ice == Some(PassIce::Sisyphus)
+            && !g.identity.agendas.sisyphus.contains(&(slot, g.serial))
+        {
             w.push(Source::corp_score(g, slot)?, "passIce", offer_repeat);
         }
     }

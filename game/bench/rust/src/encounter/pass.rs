@@ -1,7 +1,7 @@
 //! Every pass (including unrezzed, replacement and bypassed ice) shares
 //! one event. Forced encounters return to that event without a new pass.
 use super::*;
-use crate::reactions::{self as windows, Source, Window, triggers};
+use crate::reactions::{self as windows, PassIce, Source, Window, triggers};
 
 pub(crate) fn begin(g: &mut Game, site: Site) -> Result<(), &'static str> {
     let mut w = Window::new("passIce", Phase::IceRez, movement);
@@ -20,13 +20,13 @@ pub(crate) fn begin(g: &mut Game, site: Site) -> Result<(), &'static str> {
     // regardless of installation order. No target is checked at match time.
     if outer {
         for (i, q) in g.rig.active(g.serial) {
-            if triggers(q.id).on_pass_ice && card(q.id).id == "sipa" {
+            if triggers(q.id).on_pass_ice == Some(PassIce::Sipa) {
                 w.push(Source::rig(g, i)?, "passIce", crate::rig::outer_pass);
             }
         }
     }
     for (i, q) in g.rig.active(g.serial) {
-        if q.host == Some(site) && triggers(q.id).on_pass_ice && card(q.id).id == "pichacao" {
+        if q.host == Some(site) && triggers(q.id).on_pass_ice == Some(PassIce::Pichacao) {
             // The click prompt stays in IceRez. The frame owns its instance.
             w.push(Source::rig(g, i)?, "passIce", |_, _| Ok(()));
         }
@@ -34,9 +34,9 @@ pub(crate) fn begin(g: &mut Game, site: Site) -> Result<(), &'static str> {
     // Hush and derez suppress ice text, but a rezzed bypass still counts
     // for Sisyphus even when Capybara derezzed the ice during that bypass.
     if p.rezzed
-        && triggers(p.id).on_pass_ice
+        && let Some(listener) = triggers(p.id).on_pass_ice
         && !crate::rig::hosts::attached(g, site, "hush")
-        && (card(p.id).id != "virtual_service_agent"
+        && (listener != PassIce::VirtualServiceAgent
             || e.is_some_and(|e| e.count > 0 && !e.first_by_decoder))
     {
         w.push(Source::installed(g, site)?, "passIce", ice);
@@ -61,23 +61,26 @@ fn movement(g: &mut Game) -> Result<(), &'static str> {
 }
 
 fn ice(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    let id = a.id.ok_or("Missing pass ability")?;
-    match card(id).id.as_str() {
-        "congratulations" => g.credits[0] += 1,
-        "vertigo" => {
+    use PassIce::*;
+    let listener =
+        a.id.and_then(|id| triggers(id).on_pass_ice)
+            .ok_or("Missing pass ability")?;
+    match listener {
+        Congratulations => g.credits[0] += 1,
+        Vertigo => {
             if g.clicks[1] == 0 {
                 g.run.as_mut().unwrap().access_lock = true;
             }
         }
-        "phoneutria" if g.deal.runner.hand.len() < 4 => {}
-        "phoneutria" | "virtual_service_agent" => {
+        Phoneutria if g.deal.runner.hand.len() < 4 => {}
+        Phoneutria | VirtualServiceAgent => {
             g.phase = Phase::Movement;
             if crate::identity::take_tag(g)? {
                 current_mut(g).pending = Pending::PassTag;
                 return Ok(());
             }
         }
-        "tatu_bola" => {
+        TatuBola => {
             if g.deal
                 .corp
                 .hand
@@ -87,7 +90,7 @@ fn ice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return ask(g, Pending::Printed(printed::Prompt::Swap));
             }
         }
-        _ => return Err("Unknown pass instruction"),
+        Pichacao | Sipa | Sisyphus => return Err("Expected passed ice source"),
     }
     windows::resume(g)
 }

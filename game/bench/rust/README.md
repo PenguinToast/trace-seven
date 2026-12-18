@@ -1219,3 +1219,26 @@ prefix comparisons. The original move lists were unavailable.
 All 582 reaction scenarios also matched, including 689 listener
 windows. Reproduce the focused state tests with `cargo test --manifest-path
 bench/rust/Cargo.toml --lib` and filters `ballista`, `poetri` and `cybersand`.
+
+### E99 · Additional rez costs and passing ice
+
+The first 384-game development run stopped once on
+`e99-fresh-standard/145`. The Corp now chooses a liability before
+allocating Mahkota credits and pays the chosen cost once funding
+finishes. Bloop defers derezzing its target through the split.
+Biawak's forfeiture changes the price before the credit allocation.
+The original 1,780-step game and five alternative 711-step prefixes
+matched their TypeScript menus and inputs.
+
+The generated registry now checks the eight conditional `passIce`
+listeners and the optional audit compares both matching and firing.
+That brings the checked total to 86 of 369 registrations in six event
+families. The reaction suite reports counts by print. All eight prints
+fired in the 582 scenarios, with 50 pass triggers and 711 total listener
+windows. Identical copies still share a print label.
+
+Repeat the E98 listener commands with seeds `e99-fresh-standard` and
+`e99-fresh-varied` and 192 games each. After the fixes these development
+cases matched 384/384 complete games, 250,947 decisions and 806
+listener windows. These cases informed fixes. Use new seeds for the
+next independent measurement.

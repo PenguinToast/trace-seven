@@ -4,7 +4,7 @@
 use super::{Pending, Side, card, registry};
 
 fn tracked(p: &Pending) -> bool {
-    matches!(p.event, "runStart" | "install" | "rez" | "steal" | "score")
+    super::listener_event(p.event)
         && !registry::ability(p.source.id, p.event)
             .expect("Window::prepare checked every entry")
             .intrinsic

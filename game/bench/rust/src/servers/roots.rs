@@ -1,6 +1,7 @@
 //! Root rez, paid windows and interruptible Corp card choices. A new card
 //! can have a safe install, rez or prompt while a later trigger still stops.
 use super::{Installed, Site};
+use crate::approach::RezCost;
 use crate::catalog::{Kind, Side, card};
 use crate::corp::score_ice;
 use crate::corp::yagi;
@@ -24,7 +25,7 @@ pub(crate) use utility::{corp_trash, reduced_service, vovo_discount};
 #[derive(Clone, Copy, Debug)]
 enum Step {
     AgendaRun(agendas::Choice),
-    Mahkota(Site, i16),
+    Mahkota(Site, i16, RezCost),
     Contest(contests::State),
     Nanisivik,
     Detached(detached::Choice),
@@ -361,7 +362,7 @@ fn reveal(g: &mut Game, site: Site, fee: i16) -> Result<(), &'static str> {
     let id = g.servers.get(site).unwrap().id;
     let c = card(id);
     if c.kind == Kind::Asset && fee > 0 && grid_funds(g, site.0) > 0 {
-        return mahkota(g, site, fee);
+        return mahkota(g, site, fee, RezCost::Normal);
     }
     reveal_paid(g, site, fee, AfterRez::Priority)
 }
@@ -371,7 +372,12 @@ fn split(g: &Game, source: Site, fee: i16) -> std::ops::RangeInclusive<i16> {
     (fee - g.credits[0]).max(0)..=limit
 }
 
-pub(crate) fn mahkota(g: &mut Game, target: Site, fee: i16) -> Result<(), &'static str> {
+pub(crate) fn mahkota(
+    g: &mut Game,
+    target: Site,
+    fee: i16,
+    extra: RezCost,
+) -> Result<(), &'static str> {
     let mut grids = sources(g).filter(|(site, p)| {
         site.0 == target.0 && card(p.id).id == "mahkota_langit_grid" && p.credit > 0
     });
@@ -386,14 +392,14 @@ pub(crate) fn mahkota(g: &mut Game, target: Site, fee: i16) -> Result<(), &'stat
         return Err("Cannot afford Mahkota rez");
     }
     if range.start() == range.end() {
-        return pay_grid(g, source, target, fee, *range.start());
+        return pay_grid(g, source, target, fee, *range.start(), extra);
     }
     Prompt {
         id,
         site: Some(source),
         first: None,
         resume: g.phase,
-        step: Step::Mahkota(target, fee),
+        step: Step::Mahkota(target, fee, extra),
     }
     .open(g);
     Ok(())
@@ -405,11 +411,12 @@ fn pay_grid(
     target: Site,
     fee: i16,
     n: i16,
+    extra: RezCost,
 ) -> Result<(), &'static str> {
     g.servers.get_mut(source).unwrap().credit -= n as u8;
     if target.1 {
         g.credits[0] -= fee - n;
-        crate::approach::finish_rez(g, target, true)
+        crate::approach::finish_rez(g, target, extra)
     } else {
         reveal_paid(g, target, fee - n, AfterRez::Priority)
     }
@@ -1499,7 +1506,7 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
         Step::Contest(s) => return s.choices(g, out),
         Step::Nanisivik => return nanisivik::choices(g, p, out),
         Step::Detached(q) => return q.options(g, out),
-        Step::Mahkota(_, fee) => {
+        Step::Mahkota(_, fee, _) => {
             out.extend(split(g, p.site.unwrap(), fee).rev().map(|n| Action {
                 kind: "choice",
                 contribution: Some(n),
@@ -1949,9 +1956,16 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         Step::Nanisivik => return nanisivik::answer(g, p, a),
         Step::Detached(q) => return q.answer(g, p, a),
-        Step::Mahkota(target, fee) => {
+        Step::Mahkota(target, fee, extra) => {
             p.restore(g);
-            return pay_grid(g, p.site.unwrap(), target, fee, a.contribution.unwrap());
+            return pay_grid(
+                g,
+                p.site.unwrap(),
+                target,
+                fee,
+                a.contribution.unwrap(),
+                extra,
+            );
         }
         Step::Sacrifice => {
             p.restore(g);

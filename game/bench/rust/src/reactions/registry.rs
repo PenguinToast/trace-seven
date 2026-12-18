@@ -172,6 +172,17 @@ macro_rules! listeners {
     };
 }
 
+listeners! { PassIce, register_pass_ice, on_pass_ice, "passIce";
+    Congratulations => ("congratulations", Corp, Ice, true),
+    Phoneutria => ("phoneutria", Corp, Ice, true),
+    Pichacao => ("pichacao", Runner, Program, true),
+    Sipa => ("sipa", Runner, Program, true),
+    Sisyphus => ("sisyphus_protocol", Corp, Agenda, true),
+    TatuBola => ("tatu_bola", Corp, Ice, true),
+    Vertigo => ("vertigo", Corp, Ice, true),
+    VirtualServiceAgent => ("virtual_service_agent", Corp, Ice, true),
+}
+
 listeners! { RunStart, register_run_start, run_start, "runStart";
     Padma => ("captain_padma_isbister_intrepid_explorer", Runner, Identity, true),
     Front => ("front_company", Corp, Asset, true),
@@ -357,7 +368,7 @@ pub(crate) struct Triggers {
     pub on_run_end: bool,
     pub on_success: bool,
     pub on_breach: bool,
-    pub on_pass_ice: bool,
+    pub on_pass_ice: Option<PassIce>,
 }
 
 struct Index {
@@ -397,8 +408,8 @@ static INDEX: LazyLock<Index> = LazyLock::new(|| {
     mark(&rules.on["runEnd"], |t| t.on_run_end = true);
     mark(&rules.on["success"], |t| t.on_success = true);
     mark(&rules.on["breach"], |t| t.on_breach = true);
-    mark(&rules.on["passIce"], |t| t.on_pass_ice = true);
     let abilities = register_run_start(&rules, &mut index)
+        .and_then(|()| register_pass_ice(&rules, &mut index))
         .and_then(|()| register_install(&rules, &mut index))
         .and_then(|()| register_rez(&rules, &mut index))
         .and_then(|()| register_steal(&rules, &mut index))
@@ -542,6 +553,24 @@ mod tests {
             .unwrap()
             .retain(|id| id != "keiko");
         assert!(check(&missing).unwrap_err().contains("keiko"));
+    }
+
+    #[test]
+    fn pass_ice_checks_each_print_and_its_matching_condition() {
+        let check = |rules: &Rules| {
+            register_pass_ice(rules, &mut vec![Triggers::default(); rules.count + 1])
+        };
+        check(&snapshot()).unwrap();
+        let mut added = snapshot();
+        added.on.get_mut("passIce").unwrap().push("anemone".into());
+        assert!(check(&added).unwrap_err().contains("anemone"));
+        let mut missing = snapshot();
+        missing
+            .when
+            .get_mut("passIce")
+            .unwrap()
+            .retain(|id| id != "sipa");
+        assert!(check(&missing).unwrap_err().contains("sipa"));
     }
 
     #[test]
