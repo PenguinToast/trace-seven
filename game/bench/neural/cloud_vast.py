@@ -63,6 +63,7 @@ def eligible(offers, hours, *, market='bid'):
     for o in offers:
         if (o['gpu_name'] not in GPUS or o['num_gpus'] != 1 or o['direct_port_count'] < 1
                 or o['cpu_cores_effective'] < 8 or o['cpu_ram'] < 24000 or o['cuda_max_good'] < 12.8
+                or hours > 1 and o.get('reliability2', 0) < .98
                 or o['duration'] < hours * 3600 or o['cpu_arch'] not in ('amd64', 'x86_64')
                 or o['verification'] != 'verified' or not 0 <= o['storage_total_cost'] <= o['dph_total']
                 or market == 'bid' and (not 0 < o['min_bid'] <= o['dph_total']
@@ -377,8 +378,9 @@ def connect(vast, lease):
             if status != last:
                 print('instance', status, flush=True)
                 last = status
-            if (status in ('stopped', 'offline', 'exited')
-                    or item.get('intended_status') == 'stopped' and item.get('cur_state') == 'stopped'):
+            # During image startup the daemon can briefly report offline.
+            # Wait for direct SSH unless the contract has been stopped.
+            if item.get('intended_status') == 'stopped' and item.get('cur_state') == 'stopped':
                 raise RuntimeError('Instance unavailable')
             if not attached:
                 vast.call('POST', path, dict(ssh_key=key.get_name() + ' ' + key.get_base64()))

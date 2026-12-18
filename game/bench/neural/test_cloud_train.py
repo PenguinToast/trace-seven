@@ -82,6 +82,8 @@ class Controller(unittest.TestCase):
         offers = api.offers(24, 1)
         self.assertEqual([o['id'] for o in offers], [8, 7])
         self.assertEqual(api.call.call_args.args[2]['type'], 'bid')
+        reliable = dict(base, reliability2=.99)
+        self.assertEqual(list(v.eligible([reliable, dict(base, reliability2=.91)], 2)), [reliable])
         api.call.return_value = dict(new_contract=77)
         self.assertEqual(api.rent(offers[0], 24, c.IMAGE, 'label'), 77)
         args = api.call.call_args.args
