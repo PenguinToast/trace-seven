@@ -5,7 +5,7 @@ import type { Review } from './table/Review.tsx'
 import { boardEvents } from '../logEvents.ts'
 import { mediaUrl } from '../mediaUrl.ts'
 import { alertLimiter, incomingChat, type MultiplayerAlert } from './audio/alerts.ts'
-import { createEffects, type Cue } from './audio/effects.ts'
+import { createEffects, type BreakSound, type Cue } from './audio/effects.ts'
 import type { MatchSound } from './audio/match.ts'
 import { createMix } from './audio/mix.ts'
 import { createScore, type Scene } from './audio/score.ts'
@@ -15,6 +15,7 @@ import { useStored } from './storage.ts'
 
 let scene: Scene = 'home'
 let replayScene: Scene | undefined
+let pendingBreak: { view: View; count?: number } | undefined
 let scoreLevel = 0, fxLevel = 0
 let clicks = true, speaking = false, backgroundAlerts = true
 let engine: ReturnType<typeof createEngine> | undefined
@@ -62,12 +63,16 @@ function createEngine(ctx: AudioContext) {
       void ctx.suspend().catch(() => { sleeping = false })
     }, 250)
   }
-  function play(sound: Cue | MatchSound, count?: number, delay?: number) {
+  function play(sound: Cue | MatchSound | BreakSound, count?: number, delay?: number) {
     if (!unlocked()) return
     void wake()?.catch(() => {})
     // The Web Audio clock stands still until resume, so a whole group of
     // cues can be scheduled together and cancelled immediately if skipped.
     return fx.play(sound, count, delay)
+  }
+  function stopEffects(keepAlerts = false) {
+    pendingBreak = undefined
+    fx.stop(keepAlerts)
   }
   function tick() {
     timer = window.setTimeout(tick, score.tick(replayScene ?? scene))
@@ -88,7 +93,7 @@ function createEngine(ctx: AudioContext) {
     }
     // Hide the board immediately, including already-scheduled notes.
     // Only playAlert() can schedule anything else in a background tab.
-    if (!live || !fxLevel) fx.stop(alerts)
+    if (!live || !fxLevel) stopEffects(alerts)
     rest()
   }
   ctx.onstatechange = () => {
@@ -98,7 +103,7 @@ function createEngine(ctx: AudioContext) {
   }
   if (speaking) mix.speaking(true)
   sync()
-  return { ctx, mix, fx, sync, unlocked, wake, play }
+  return { ctx, mix, fx, sync, unlocked, wake, play, stopEffects }
 }
 
 // Some browsers unlock on touch release, others on a mouse or keyboard
@@ -143,6 +148,15 @@ export function cue(key: Cue, count?: number, delay?: number) {
   if (fxLevel && !document.hidden) engine?.play(key, count, delay)
 }
 
+// The board waits for a pan before it knows which end of the signal is
+// visible. Only that exact, audible forward move may supply the impact.
+export function playBreakSound(view: View, sound: BreakSound) {
+  if (pendingBreak?.view !== view) return
+  const { count } = pendingBreak
+  pendingBreak = undefined
+  if (fxLevel && !document.hidden) return engine?.play(sound, count)
+}
+
 let allowAlert = alertLimiter()
 export async function playAlert(signal: MultiplayerAlert) {
   if (!engine || !alertsEnabled()) return
@@ -177,7 +191,12 @@ export function duckForSpeech(active: boolean) {
 function tableScene(view?: View): Scene {
   if (view?.winner) return 'result'
   const run = view?.run
-  return run && run.traversal !== null && run.phase !== 'run-end' ? 'run' : 'table'
+  if (!run || run.traversal === null || run.phase === 'run-end') return 'table'
+  // A forced encounter can point at ice on another server. Use only
+  // the current, publicly rezzed face, including when playing a tape.
+  if ((run.phase === 'approach-ice' || run.phase === 'encounter-ice') &&
+      view.servers.some(s => s.ice.some(f => f.uid === run.ice && f.rezzed))) return 'ice'
+  return 'run'
 }
 
 function arrangement(page: string, snap?: Snapshot): Scene {
@@ -264,7 +283,7 @@ export function useTableAudio(snap: Snapshot, review?: Review, cinematicResults 
   const view = review?.shown ?? snap.view
   const previous = useRef({ snap, view, playback })
   useLayoutEffect(() => () => {
-    engine?.fx.stop()
+    engine?.stopEffects()
     replayScene = undefined
   }, [reviewing, playback?.tape, playback?.segment, view.side, snap.perspective])
   useLayoutEffect(() => {
@@ -276,7 +295,7 @@ export function useTableAudio(snap: Snapshot, review?: Review, cinematicResults 
       void playAlert('chat')
     }
     if (b.branch !== old.snap.brief.branch) {
-      engine?.fx.stop()
+      engine?.stopEffects()
       cue('rewind')
       return
     }
@@ -292,11 +311,15 @@ export function useTableAudio(snap: Snapshot, review?: Review, cinematicResults 
     if (!forward || !fxLevel || snap.perspective !== old.snap.perspective) return
     const sounds = tableSounds(old.view, view, boardEvents(old.view, view))
     // Fade the previous move's notes when fast playback would layer cues.
-    if (playback && sounds.length) engine?.fx.stop()
+    if (playback && sounds.length) engine?.stopEffects()
     for (const sound of sounds) {
       // The live result supplies its own cadence, synchronized to its
       // entrance. Tape playback and other boards retain the old fanfare.
       if (cinematicResults && !playback && (sound.cue === 'win' || sound.cue === 'loss')) continue
+      if (sound.cue === 'break' && !view.winner && !document.documentElement.classList.contains('still')) {
+        if (!document.hidden && engine?.unlocked()) pendingBreak = { view, count: sound.count }
+        continue
+      }
       cue(sound.cue, sound.count, sound.delay)
     }
   }, [snap, reviewing, playback, view, cinematicResults])

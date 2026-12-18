@@ -35,9 +35,12 @@ export function animateBreak(hit: SubroutineBreak, moves: Animation[], delay: nu
   })
   const edge = panel?.getBoundingClientRect().left ?? 0
 
+  const iceAt = delay + (start ? 82 : 0)
+  const rowAt = delay + (start ? 86 : 0)
+  const impactMs = duration(target ? iceAt : rows.length ? rowAt : start ? delay : 0)
   if (start) animateHalo(source!, '#73f5d7', delay, moves)
-  if (target) animateHalo(ice!, '#73f5d7', delay + (start ? 82 : 0), moves)
-  if (!(start && target) && !rows.length) return
+  if (target) animateHalo(ice!, '#73f5d7', iceAt, moves)
+  if (!(start && target) && !rows.length) return impactMs
 
   const svg = document.createElementNS(svgNS, 'svg')
   svg.classList.add('breakSignal')
@@ -46,7 +49,7 @@ export function animateBreak(hit: SubroutineBreak, moves: Animation[], delay: nu
   if (start && target) tether(svg, moves, start, target, 175, delay)
   rows.forEach(({ row, mark, badge, box }, i) => {
     const x = midX(badge), y = midY(badge)
-    const offset = delay + (start ? 86 : 0) + Math.min(i, 4) * 27
+    const offset = rowAt + Math.min(i, 4) * 27
     if (target) {
       const gutter = Math.max(4, edge - 6)
       // Run along the edge of the ice bank, clear of neighboring cards.
@@ -65,4 +68,5 @@ export function animateBreak(hit: SubroutineBreak, moves: Animation[], delay: nu
   })
 
   clearOnInteraction(moves.at(-1)!, () => svg.remove())
+  return impactMs
 }

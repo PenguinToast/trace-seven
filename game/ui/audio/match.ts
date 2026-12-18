@@ -25,8 +25,9 @@ export function matchSound({ style, beat, durationMs }: MatchSound, { tone, nois
       noise(0, 1400, .17, .11, 3200)
       tone(.025, 330, .105, .15)
     } else {
-      glass(0, win ? 440 : 330, .116, .15)
-      tone(.056, win ? 660 : 220, .13, .16)
+      glass(0, 330, .1, .16)
+      tone(.066, win ? 494 : 262, .104, .16)
+      glass(.137, win ? 880 : 220, .128, .32)
     }
     return
   }
@@ -62,22 +63,23 @@ export function matchSound({ style, beat, durationMs }: MatchSound, { tone, nois
     return
   }
 
-  // Keep the first third clear for the decisive damage, steal or score
-  // cue. Resolve as the result lands. Defeat falls one fifth, without a
-  // harsh buzzer interrupting the campaign's spoken reaction.
-  const reveal = .37 * length
-  const a = win ? 330 : 494
-  const b = win ? 494 : 330
-  if (cut) {
-    noise(reveal - .073, 750, .128, .27, win ? 2250 : 340, .072)
-    tone(reveal, 110, .145, .56 * length, 110, .042)
-    glass(reveal, a, .11, .36 * length, -.29)
-    glass(reveal + .112 * length, b, .114, .4 * length, .26)
-    tone(reveal + .235 * length, win ? 660 : 220, .098, .365 * length, win ? 660 : 220, .048)
+  // Leave space for the decisive action, even at Quick. The opening
+  // theme's E–B–A rises an octave for victory or falls E–C–A for defeat.
+  // Land the last note during the reveal and let the chord ring out.
+  const reveal = Math.max(Math.min(.66, .54 * length), .37 * length)
+  const span = Math.min(.66, (length - reveal) * .76)
+  const land = reveal + span
+  if (cut) noise(Math.max(0, reveal - .073), 750, .128, .27, win ? 2250 : 340, .072)
+  tone(reveal, 110, .156, span + 1.18, 110, .064)
+  glass(reveal, 330, .144, .89, -.29)
+  if (win) {
+    glass(reveal + .38 * span, 494, .134, .72, .26)
+    tone(land, 440, .136, 1.32, 440, .056, -.24)
+    glass(land, 880, .087, 1.18, .27)
+    tone(land, 661, .066, 1.46, 661, .124, .11)
   } else {
-    noise(reveal, 1480, .111, .095, 600)
-    tone(reveal, 158, .127, .25, 110, .014)
-    glass(reveal + .024, a, .122, .26, -.23)
-    glass(reveal + .13, b, .117, .36, .23)
+    glass(reveal + .47 * span, 262, .13, .86, .26)
+    tone(land, 220, .163, 1.46, 220, .089)
+    tone(land, 329, .087, 1.16, 329, .14, -.22)
   }
 }
