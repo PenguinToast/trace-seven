@@ -118,6 +118,14 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
     if run.redirected {
         return "movement";
     }
+    // A Corp installation inside a subroutine keeps the encounter open
+    // through ordering and intrinsic prompts, including a facedown reveal.
+    if (g.phase == Phase::Identity || crate::reactions::ordering(g))
+        && crate::reactions::current(g, "install")
+        && let Some(parent) = crate::reactions::install_parent(g)
+    {
+        return parent.run_phase();
+    }
     if run.other_root.is_some()
         || g.effect.aside_access
         || g.servers.prompt.is_some_and(|p| p.successful())

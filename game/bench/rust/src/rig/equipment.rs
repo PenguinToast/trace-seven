@@ -85,27 +85,40 @@ pub fn played(g: &mut Game, id: CardId) -> Result<(), &'static str> {
     let first = g.rig.first_event.replace(g.serial) != Some(g.serial);
     let run = programs::matches(id, "run");
     let first_run = run && g.rig.first_run_event.replace(g.serial) != Some(g.serial);
-    let mut triggers = 0;
-    for i in 0..g.rig.pieces.len() {
-        if super::muted(g, i) {
+    use crate::reactions::{self, Played, Source, Window, triggers};
+    // Payment and the event ordinal belong to its announcement. A manual
+    // order can pause here, before the event starts choosing its targets.
+    let mut w = Window::nested(g, "played", Phase::Trigger, crate::effects::after_played);
+    for (i, p) in g.rig.active(g.serial) {
+        let Some(rule) = triggers(p.id).on_played else {
             continue;
+        };
+        let eligible = match rule {
+            Played::Touchstone => first,
+            Played::Debbie => run,
+            Played::Swift => first_run,
+            Played::Nebula => return Err("Unexpected played listener in rig"),
+        };
+        if eligible {
+            w.push(Source::rig(g, i)?, "played", |g, a| {
+                let p = &mut g.rig.pieces[a.rig.ok_or("Missing played source")?];
+                match triggers(p.id).on_played {
+                    Some(Played::Touchstone) => {
+                        p.credit += 1;
+                        p.used = Some(g.serial);
+                    }
+                    Some(Played::Debbie) => p.credit += 1,
+                    Some(Played::Swift) => g.clicks[RUNNER] += 1,
+                    _ => return Err("Unexpected played source"),
+                }
+                reactions::resume(g)
+            });
         }
-        let p = &mut g.rig.pieces[i];
-        match card(p.id).id.as_str() {
-            "touchstone" if first => {
-                p.credit += 1;
-                p.used = Some(g.serial);
-            }
-            "debbie_downtown_moreira" if run => p.credit += 1,
-            "swift" if first_run => g.clicks[RUNNER] += 1,
-            _ => continue,
-        }
-        triggers += 1;
     }
-    if triggers > 1 {
-        return Err("Unsupported simultaneous played-event triggers");
+    if w.is_empty() {
+        return crate::effects::after_played(g);
     }
-    Ok(())
+    w.start(g)
 }
 
 pub fn before_action(g: &mut Game, a: Action) -> Result<(), &'static str> {

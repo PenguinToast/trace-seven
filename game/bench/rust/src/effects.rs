@@ -340,21 +340,22 @@ pub fn play(g: &mut Game, slot: usize, id: CardId) -> Result<(), &'static str> {
         g.servers.double_turn = Some(g.serial);
     }
     g.deal.corp.hand.remove(slot);
-    if c.side.is_corp() && card(g.identities[0]).id == "nebula_talent_management_making_stars" {
-        // The first operation refunds its click at play, before any prompt.
-        crate::identity::operation(g);
-    }
+    crate::identity::played_operation(g)?;
     start_effect(g, name)
 }
 
 fn pay_event(g: &mut Game, id: CardId, contribution: Option<i16>) -> Result<(), &'static str> {
     use crate::rig::credits::{self, Purpose};
-    let c = card(id);
     let cost = crate::rig::event_price(g, id).ok_or("Unknown event price")?;
     if !credits::pay(g, Purpose::Play, cost, contribution)? {
         return Ok(());
     }
-    crate::rig::played(g, id)?;
+    crate::rig::played(g, id)
+}
+
+pub(crate) fn after_played(g: &mut Game) -> Result<(), &'static str> {
+    let id = g.resolving.ok_or("Missing announced event")?;
+    let c = card(id);
     if matches!(
         c.id.as_str(),
         "transfer_of_wealth" | "tailgate" | "eye_for_an_eye"
@@ -482,7 +483,6 @@ pub(crate) fn after_income(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub fn finish(g: &mut Game) {
-    let expended = g.effect.expend.is_some();
     g.effect = Pending::default();
     let operation = g.resolving.is_some_and(|id| card(id).side.is_corp());
     let terminal = g.resolving.is_some_and(|id| {
@@ -522,16 +522,12 @@ pub fn finish(g: &mut Game) {
             g.discard[1].push(id);
             // A resolved event normally gets trashed by the game. An event
             // removed from play or shuffled back never reaches this branch.
-            if g.rig.first_event_trash.replace(g.serial) != Some(g.serial)
-                && g.rig.pieces.iter().any(|p| card(p.id).id == "aniccam")
-            {
-                g.rig.aniccam_due = true;
-            }
+            crate::rig::event_trashed(g);
         }
     }
     g.side = g.active;
     g.phase = Phase::Response;
-    if operation || (expended && card(g.identities[0]).id == "nuvem_sa_law_of_the_land") {
+    if operation {
         crate::identity::operation(g);
     }
     if let Some((id, first)) = g.delayed.operation_parents.pop() {

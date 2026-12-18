@@ -2,6 +2,7 @@
 import { parseArgs } from 'node:util'
 import { readFileSync } from 'node:fs'
 import { registrationCoverage, type PreventionCounts } from './listener_trace.ts'
+import { check as action } from './action_probe107.ts'
 import { check as run_start } from './run_start_probe.ts'
 import { check as run_end } from './run_end_probe.ts'
 import { check as turn } from './turn_probe.ts'
@@ -11,6 +12,8 @@ import { check as install_listener } from './install_listener_probe.ts'
 import { check as success } from './success_probe.ts'
 import { check as nested } from './nested_probe.ts'
 import { check as breach } from './breach_probe.ts'
+import { check as access } from './access_probe107.ts'
+import { check as replacement } from './replacement_probe.ts'
 import { check as forced } from './forced_probe.ts'
 import { check as score_order } from './score_order_probe.ts'
 import { check as score_listener } from './score_listener_probe.ts'
@@ -36,10 +39,11 @@ import { listenerCounts, orderCoverage, reactionCases } from './reaction_check.t
 import { barrierPlans, labBarrier } from './rez_order_probe.ts'
 
 const suites = {
+  action,
   run_start, run_end, turn, turn_start, turn_end, install_listener, success, nested, breach, forced,
   score_order, score_listener, steal_order, steal_listener, entry, encounter, breaks, exit, approach_server, pass, rez_window, shared_rez,
   ob_window, access_encounter, damage_window, core_damage, corp_install, prevention,
-  operation_rez, tags,
+  operation_rez, tags, access, replacement,
   lab_barrier: reactionCases(barrierPlans, ({ before, branch }) => labBarrier(before, branch, true).rows),
 }
 

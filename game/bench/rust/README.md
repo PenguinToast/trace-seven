@@ -1554,3 +1554,68 @@ Run 512 games for each of `standard` and `varied`, seed
 Use the same flags as above without `--start`. After the repair,
 both sets completed with zero mismatches or stops. The combined
 checks covered 678,036 states and 13,666 listener windows.
+
+### E107 · Replacements, access and action timing
+
+Match the whole breach replacement window before asking the Runner to
+order it. Snapshot each eligible physical card in rig order, followed by
+the resolving run event. Declining consumes just that copy's offer.
+Accepting replaces the instruction, including its ordinary continuation
+and all remaining offers. A redirect to R&D goes directly to breach
+listeners without another success or replacement window.
+
+The shared reaction stack also orders simultaneous action and play
+effects. It retains the selected Archives entry across Heliamphora
+offers and the interrupted access across draw choices. After one host
+takes the card, the remaining matched copies cannot take its neighbor.
+An access listener checks the public condition at the occurrence.
+The accessed card's intrinsic text remains separate.
+
+Run the three new probes individually with the listener build or use
+`reaction_suite.ts` for the aggregate. The first integrated build
+matched 896 cases, 66,821 decisions and 2,150 recorded listener windows.
+All 335 audited registrations matched and fired. This extends coverage
+by nine breach replacements, seven access listeners and nine action
+and play listeners. The remaining 34 registrations include 15 trash
+listeners. A listener firing in a probe does not certify every interaction.
+The Heliamphora and Flagship combination still stops for the referee.
+
+```sh
+for probe in replacement_probe access_probe107 action_probe107; do
+  bun --preload ./bench/rust/listener_preload.ts bench/rust/$probe.ts --listeners --verify EXE
+done
+bun --preload ./bench/rust/listener_preload.ts bench/rust/oracle.ts --mode random --pool varied --seed e107-fresh-varied --games 1 --start 201 --corp-text --listeners | EXE verify -
+```
+
+For a full random pass use 512 games without `--start` on each of
+`standard` and `varied`, ending the seed with the pool name. The first
+pass exposed three gaps. The following cases also exercise the
+continuations beyond the original mismatch.
+
+| Pool and index | First affected step | Behavior |
+| --- | ---: | --- |
+| standard 95 | 269 | Returning Madani to grip trashes the uninstalled programs it held. |
+| varied 201 | 1,010 | An agenda installed by Ansel keeps the encounter open through its reveal and advancement. |
+| varied 496 | 1,104 | Trashing a revealed copy of Envelopment in Archives moves that copy to the end faceup. |
+
+The neural [E107 audit](../neural/study.md#e107--reaction-coverage-and-credit-assignment)
+also exercises a host returned before an attachment, a sacrifice
+offered during an agenda's install and rez, a hosted event reaching
+the heap, and run-end timing. Rezzing ice during run end no longer
+satisfies the attacked-server condition. An ordinary rez during
+the attack still does.
+
+E107d passed 896 scenarios (66,821 decisions), firing 335 of 369
+registered listeners, up from 310. Fifteen of the 34 unobserved
+listeners concern trash. Heliamphora plus Flagship remains an
+explicit stop. Fresh 512-game standard and 512-game varied suites
+matched all 651,806 ordered menus and policy tensors, 652,830 states
+and 14,285 listener windows. Historical fixed-action replay matched
+51,408 accepted games (43,350,756 steps and 22,654,440 policy inputs).
+Windows covered 29,376 games and Linux covered 22,032. The build
+digests are recorded below for use with the archived schedules.
+
+| Platform | E107d executable SHA-256 |
+| --- | --- |
+| Windows | `a12192dc82711208a2506e09595c353089483e4cd2849ca3692cb52a90d1c29c` |
+| Linux | `bac6a21daaa82a9ed0f34110d934eafe4c2c771bea1d2fbaf9b49f407362b6f0` |

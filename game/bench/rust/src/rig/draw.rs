@@ -196,6 +196,10 @@ pub(super) fn run_phase(g: &Game, selection: Selection) -> &'static str {
             phase: Phase::Effect,
             ..
         } => crate::effects::run_phase(g),
+        Resume::Then {
+            phase: Phase::SelectAccess | Phase::AccessChoice,
+            ..
+        } => "breach",
         Resume::Window(phase) | Resume::Then { phase, .. } => phase.name(),
         Resume::Gourmand(_) => "breach",
         _ => "success",

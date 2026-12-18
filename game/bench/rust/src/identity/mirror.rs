@@ -2,6 +2,7 @@
 //! an optional install, a paid window or a suspended operation.
 use crate::catalog::{Kind, Side, card};
 use crate::game::{Action, Game, Phase};
+use crate::reactions::{self, ActionListener, Source, Window, triggers};
 
 pub(super) const ID: &str = "mirrormorph_endless_iteration";
 
@@ -45,6 +46,7 @@ pub(crate) struct Tracker {
     // Wage Workers counts repeats even when rezzed between two actions.
     repeated: Vec<Class>,
     pay_repeat: bool,
+    expend: bool,
     pending: bool,
     distinct: bool,
 }
@@ -64,6 +66,7 @@ pub(crate) fn begin(g: &mut Game, a: Action) {
         == 2;
     g.identity.mirror.repeated.push(key);
     g.identity.mirror.pay_repeat = third;
+    g.identity.mirror.expend = a.kind == "expend";
     if super::corp(g) != ID {
         return;
     }
@@ -78,28 +81,56 @@ pub(crate) fn begin(g: &mut Game, a: Action) {
     }
 }
 
-pub(crate) fn finish(g: &mut Game) {
-    if g.side != Side::Corp || g.winner.is_some() {
-        return;
-    }
-    // Check which copies survived the entire action, including replacement.
-    if matches!(g.phase, Phase::Response | Phase::Discard | Phase::End)
-        && std::mem::take(&mut g.identity.mirror.pay_repeat)
+pub(crate) fn finish(g: &mut Game) -> Result<(), &'static str> {
+    if g.side != Side::Corp
+        || g.winner.is_some()
+        || !matches!(g.phase, Phase::Response | Phase::Discard | Phase::End)
     {
-        g.clicks[0] += crate::servers::roots::sources(g)
-            .filter(|(_, p)| card(p.id).id == "wage_workers")
-            .count() as u8;
+        return Ok(());
     }
-    if !g.identity.mirror.pending {
-        return;
+    let tracker = &mut g.identity.mirror;
+    let third = std::mem::take(&mut tracker.pay_repeat);
+    let expend = std::mem::take(&mut tracker.expend);
+    let distinct = std::mem::take(&mut tracker.pending);
+    if !(third || expend || distinct) {
+        return Ok(());
     }
-    match g.phase {
-        Phase::Response if !g.delayed.terminal => g.phase = Phase::Identity,
-        // Terminal operation, even if another click was available.
-        Phase::Response | Phase::Discard | Phase::End => g.credits[0] += 1,
-        _ => return,
+    // Match only after the whole action (including any play listener).
+    // Identity precedes rezzed roots. Different expend cards count as
+    // repeats, so the third can offer Nuvem and Wage Workers together.
+    let mut w = Window::nested(g, "action", Phase::Trigger, |_| Ok(()));
+    if let Some(source) = Source::active_identity(g, Side::Corp) {
+        match triggers(g.identities[0]).on_action {
+            Some(ActionListener::Nuvem) if expend => w.push(source, "action", super::nuvem),
+            Some(ActionListener::Mirror)
+                if distinct && g.phase == Phase::Response && !g.delayed.terminal =>
+            {
+                w.push(source, "action", |g, _| {
+                    g.phase = Phase::Identity;
+                    Ok(())
+                });
+            }
+            Some(ActionListener::Mirror) if distinct => w.push(source, "action", |g, _| {
+                g.credits[0] += 1;
+                reactions::resume(g)
+            }),
+            _ => {}
+        }
     }
-    g.identity.mirror.pending = false;
+    if third {
+        for (site, p) in crate::servers::roots::sources(g) {
+            if triggers(p.id).on_action == Some(ActionListener::Workers) {
+                w.push(Source::installed(g, site)?, "action", |g, _| {
+                    g.clicks[0] += 1;
+                    reactions::resume(g)
+                });
+            }
+        }
+    }
+    if w.is_empty() {
+        return Ok(());
+    }
+    w.start(g)
 }
 
 pub(crate) fn restrict(g: &Game, menu: &mut Vec<Action>) {
@@ -110,6 +141,11 @@ pub(crate) fn restrict(g: &Game, menu: &mut Vec<Action>) {
 }
 
 pub(super) fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if !matches!(a.mode, Some("action" | "gain")) {
+        return Err("Invalid Mirrormorph bonus");
+    }
+    // The third distinct action cannot also be a third repeat.
+    reactions::resume(g)?;
     if a.mode == Some("action") {
         g.identity.mirror.distinct = true;
         g.clicks[0] += 1;
@@ -122,8 +158,6 @@ pub(super) fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
         // The Corp was allowed to ask for the action even if none was left.
         g.clicks[0] -= 1;
         g.identity.mirror.distinct = false;
-    } else if a.mode != Some("gain") {
-        return Err("Invalid Mirrormorph bonus");
     }
     g.credits[0] += 1;
     g.phase = Phase::Response;

@@ -4631,6 +4631,32 @@ mod tests {
     }
 
     #[test]
+    fn archive_install_keeps_the_encounter_open_until_the_reveal_finishes() {
+        let mut g = encounter("ansel_2_0", &[]);
+        g.archive(id("stoke_the_embers").unwrap(), true);
+        current_mut(&mut g).broken = 3;
+        fire(&mut g);
+        select(&mut g, |a| a.archives == Some(0));
+        select(&mut g, |a| a.server == Some("new"));
+        assert_eq!(g.phase, Phase::Identity);
+        assert_eq!(
+            crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            "encounter-ice"
+        );
+        let mut declined = g.clone();
+        select(&mut declined, |a| a.answer == Some(false));
+        assert!(declined.run.is_none());
+        select(&mut g, |a| a.answer == Some(true));
+        assert_eq!(
+            crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            "encounter-ice"
+        );
+        select(&mut g, |a| a.site == Some(("hq", true, 0)));
+        assert!(g.run.is_none());
+        assert_eq!(g.servers.sites[0].ice[0].advancement, 1);
+    }
+
+    #[test]
     fn ansel_charges_for_surviving_ice_and_rebases_encounter_and_hosts() {
         let mut g = encounter("ansel_1_0", &[]);
         let mut inner = g.servers.sites[0].ice[0].clone();

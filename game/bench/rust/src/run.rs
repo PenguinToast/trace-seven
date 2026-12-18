@@ -54,6 +54,9 @@ pub struct Run {
     pub(crate) breached_target: bool,
     // One hosting replacement per physical Heliamphora in this breach.
     pub(crate) helia_used: Vec<usize>,
+    // Pending candidate, consumed on hosting. The other matched copies
+    // can still be ordered but cannot access or host its replacement.
+    pub(crate) archive_candidate: Option<usize>,
     pub(crate) fire: Option<(CardId, Option<usize>)>,
     // A useSource run keeps its printed listener even if its initiating
     // card has left the rig. The live slot still follows the original copy.
@@ -750,14 +753,6 @@ pub(crate) fn choose_without_host(g: &mut Game, index: usize) -> Result<(), &'st
             r.central = 0;
         }
     }
-    if !r.root
-        && r.server == "archives"
-        && g.resolving.is_some_and(|e| card(e).id == "charm_offensive")
-        && matches!(card(id).kind, Kind::Ice | Kind::Asset | Kind::Upgrade)
-        && !r.charm.contains(&id)
-    {
-        r.charm.push(id);
-    }
     r.index += 1;
     g.identity.accessed = true;
     g.phase = Phase::Access;
@@ -916,36 +911,25 @@ fn after_success(g: &mut Game) -> Result<(), &'static str> {
         finish(g);
         return Ok(());
     }
-    if crate::rig::breach_tools::replace(g)? {
-        return Ok(());
-    }
-    after_cataloguer(g)
+    crate::rig::replacement::begin(g)
 }
 
-pub(crate) fn after_cataloguer(g: &mut Game) -> Result<(), &'static str> {
-    if crate::rig::replacement::begin(g)? || crate::effects::before_breach(g)? {
-        return Ok(());
-    }
-    if g.resolving
-        .is_some_and(|id| card(id).id == "pinhole_threading")
+pub(crate) fn pinhole(g: &mut Game) -> Result<(), &'static str> {
+    // The replacement still consumes the breach when Adrian Seis
+    // restricts access to itself. No card in another root is eligible.
+    let run = g.run.as_ref().unwrap();
+    let server = run.server;
+    if run.adrian != Some(true)
+        && g.servers
+            .iter()
+            .any(|s| s.id != server && !s.root.is_empty())
     {
-        // The replacement still consumes the breach when Adrian Seis
-        // restricts access to itself. No card in another root is eligible.
-        let run = g.run.as_ref().unwrap();
-        let server = run.server;
-        if run.adrian != Some(true)
-            && g.servers
-                .iter()
-                .any(|s| s.id != server && !s.root.is_empty())
-        {
-            g.phase = Phase::Effect;
-            return Ok(());
-        }
-        // Replacement cancels this breach even when no other root exists.
-        finish(g);
+        g.phase = Phase::Effect;
         return Ok(());
     }
-    crate::effects::breach::begin(g)
+    // Replacement cancels this breach even when no other root exists.
+    finish(g);
+    Ok(())
 }
 
 pub(crate) fn pinhole_targets(g: &Game, out: &mut Vec<Action>) {
@@ -1046,18 +1030,17 @@ fn standalone_breach(g: &mut Game, server: &'static str) -> Result<(), &'static 
 pub(crate) fn begin_access(g: &mut Game) -> Result<(), &'static str> {
     let run = g.run.as_mut().unwrap();
     run.breached_target |= run.access_server() == run.server;
-    if crate::rig::tags::access(g) {
-        return Ok(());
-    }
-    access_counted(g)
+    crate::rig::tags::access(g)
 }
 
 pub(crate) fn access_counted(g: &mut Game) -> Result<(), &'static str> {
+    use crate::reactions::{self, ArchivesFlipped, Source, Window, triggers};
     let mut n = g.run.as_ref().unwrap().central_count(g);
     let r = g.run.as_mut().unwrap();
     if matches!(r.access_server(), "hq" | "rd") {
         n += std::mem::take(&mut g.rig.next_main);
     }
+    let mut flipped = 0;
     r.hidden.clear();
     r.deferred_hq = 0;
     r.accessed_hq.clear();
@@ -1065,11 +1048,8 @@ pub(crate) fn access_counted(g: &mut Game) -> Result<(), &'static str> {
         "hq" => r.hidden.extend(0..g.deal.corp.hand.len()),
         "rd" => r.hidden.extend(0..g.deal.corp.deck.len().min(n)),
         "archives" => {
-            let flipped = g.archives_public.iter().filter(|&&public| !public).count();
+            flipped = g.archives_public.iter().filter(|&&public| !public).count();
             g.archives_public.fill(true);
-            if flipped >= 2 && g.rig.active_count(g.serial, "nurse_hanh") > 0 {
-                g.deal.draw(false, 2)?;
-            }
             r.remaining.extend(0..g.discard[0].len());
         }
         _ => {}
@@ -1087,6 +1067,17 @@ pub(crate) fn access_counted(g: &mut Game) -> Result<(), &'static str> {
             r.deferred_hq = n - r.central;
         }
         r.total = r.remaining.len() + r.roots.len() + r.central;
+    }
+    if flipped >= 2 {
+        let mut w = Window::new("archivesFlipped", Phase::SelectAccess, next);
+        for (i, p) in g.rig.active(g.serial) {
+            if triggers(p.id).on_flipped == Some(ArchivesFlipped::Nurse) {
+                w.push(Source::rig(g, i)?, "archivesFlipped", |g, _| {
+                    crate::rig::draw::then(g, 2, Phase::SelectAccess, reactions::resume)
+                });
+            }
+        }
+        return w.start(g);
     }
     next(g)
 }
@@ -1750,11 +1741,7 @@ pub(crate) fn finish_trash_effects(
 }
 
 pub(crate) fn after_trash(g: &mut Game, id: CardId) -> Result<(), &'static str> {
-    crate::identity::access_trash(g)?;
-    if crate::identity::ordering_trash(g) {
-        return pause_trash(g, id);
-    }
-    next(g)
+    crate::identity::access_trash(g, id)
 }
 
 fn pause_trash(g: &mut Game, id: CardId) -> Result<(), &'static str> {
@@ -2070,6 +2057,39 @@ mod tests {
     }
 
     #[test]
+    fn nanisivik_retrashes_only_the_revealed_envelopment_before_breach() {
+        let mut g = test_game(Side::Corp, &["nanisivik_grid", "hedge_fund"], 3, 12);
+        pick(&mut g, |a| a.kind == "play" && a.server == Some("hq"));
+        g.servers.sites[0].root[0].rezzed = true;
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        let ice = id("envelopment").unwrap();
+        let hedge = id("hedge_fund").unwrap();
+        g.archive(ice, false);
+        g.archive(hedge, false);
+        g.archive(ice, false);
+        g.servers.added_archives = None;
+        g.side = Side::Runner;
+        g.active = Side::Runner;
+        g.phase = Phase::ApproachServer;
+        g.run = Some(Run {
+            server: "hq",
+            ..Default::default()
+        });
+        breach(&mut g).unwrap();
+        pick(&mut g, |a| a.archives == Some(0));
+        assert_eq!(g.archives_public, [true, false, false]);
+        pick(&mut g, |a| {
+            a.purpose == Some("fireSub") && a.contribution == Some(0)
+        });
+        assert_eq!(g.discard[0], [hedge, ice, ice]);
+        assert_eq!(g.archives_public, [false, false, true]);
+        assert_eq!(g.servers.added_archives, Some(g.serial));
+        let run = g.run.as_ref().unwrap();
+        assert!(run.successful && run.fired_subroutine);
+        assert!(g.identity.ob.is_none());
+    }
+
+    #[test]
     fn pinhole_replaces_breach_even_when_adrian_excludes_all_other_roots() {
         let mut g = test_game(Side::Corp, &["manegarm_skunkworks"], 3, 12);
         pick(&mut g, |a| a.kind == "play" && a.server == Some("hq"));
@@ -2085,12 +2105,12 @@ mod tests {
         });
         let mut tied = g.clone();
         tied.run.as_mut().unwrap().adrian = Some(false);
-        after_cataloguer(&mut tied).unwrap();
+        after_success(&mut tied).unwrap();
         assert_eq!(tied.phase, Phase::Effect);
         let mut rows = vec![];
         tied.actions(&mut rows);
         assert_eq!(rows[0].site, Some(("hq", false, 0)));
-        after_cataloguer(&mut g).unwrap();
+        after_success(&mut g).unwrap();
         assert!(g.run.is_none());
         assert!(!g.servers.sites[0].root[0].seen);
     }

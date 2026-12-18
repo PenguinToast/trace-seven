@@ -2629,3 +2629,96 @@ took 22.070 s (103,036 inputs/s) and the follow-up took 22.112 s
 (102,841 inputs/s). Throughput changed by −0.19% overall and −0.14%
 at the median pair. This measures fixed-action CPU replay. The next
 test for savings is fresh audited games per hour including any recovery.
+
+### E107 · Reaction coverage and credit assignment
+
+**Critic A.** Scale the value gradient into the shared network by
+one quarter, keeping the value head's own training intact. Each pair
+started with identical trajectories. Scratch started at 245,760 games
+and trained for another 8,192 per arm. Imitation started at 131,072
+and trained for 2,048 per arm. Transfer combines Medium, Guarded and
+the frozen Past rival on 144 common development openings. Report Hard
+separately. Changes are in percentage points and intervals are paired
+by opening.
+
+| Lineage | Seat | Opponent | Control | Quarter | Change (95% interval) |
+| --- | --- | --- | ---: | ---: | ---: |
+| Scratch | Corp | Transfer | 301/432 | 286/432 | −3.5 (−8.4 to +1.5) |
+| Scratch | Runner | Transfer | 267/432 | 280/432 | +3.0 (−2.4 to +8.4) |
+| Scratch | Corp | Hard | 60/144 | 62/144 | +1.4 (−7.9 to +10.6) |
+| Scratch | Runner | Hard | 53/144 | 63/144 | +6.9 (−2.6 to +16.5) |
+| Imitation | Corp | Transfer | 275/432 | 274/432 | −0.2 (−4.1 to +3.7) |
+| Imitation | Runner | Transfer | 260/432 | 267/432 | +1.6 (−3.3 to +6.5) |
+| Imitation | Corp | Hard | 62/144 | 54/144 | −5.6 (−12.2 to +1.1) |
+| Imitation | Runner | Hard | 49/144 | 47/144 | −1.4 (−8.1 to +5.3) |
+
+Retain full critic sharing. The Runner transfer estimate is positive
+in both branches, but Corp moves the other way. The largest Hard
+gain does not repeat in Imitation. Every interval crosses zero.
+The different budgets also preclude a direct comparison of learning
+rates across the two branches.
+
+**Clock A.** The [actor credit experiment](README.md#credit-across-nearly-forced-decisions)
+uses the frozen distribution over legal choices to vary how far future
+results propagate. Reconstruct the first Native C2 round in FP32 with
+`seat_grad.frozen_sample`, 12 archived games per branch and seed 17.
+Among Runner decisions outside the main action phase, a single option
+had probability at least 99% on 16.3% of 2,078 Scratch decisions and
+78.7% of 2,075 Imitation decisions. Exclude forced prompts.
+
+For each main action, measure the coefficient on the next main action
+or terminal result after multiplying through intervening decisions.
+For spans of at least five voluntary choices including the first,
+the mean coefficient rose from 0.168 to 0.567 for Scratch (173 spans)
+and 0.142 to 0.775 for Imitation (161 spans). The RMS of raw Runner
+advantages also rose from 0.099 to 0.156 and from 0.104 to 0.186.
+That makes higher variance and larger policy updates important risks.
+These are within-trajectory diagnostics on a small sample.
+
+The CPU integration test used the first and last games from two
+rounds of `clock-e107-smoke` and a two-opening development panel.
+Both Scratch arms agreed on the first accepted rollout, baseline
+credit and recurrent state. The second rollout diverged after the
+first update. All eight games passed the independent referee directly.
+Synthetic interruption tests reproduced uninterrupted checkpoint
+hashes in both lineages after restoring the partial archive.
+
+The staged Linux jobs use 3,456 games per arm and the same schedule
+in both branches. Input SHA-256 is
+`8e721fc5a051da65243f2733ab65d7ef908fc379abd299cb02711ceb61297d30`.
+The validated schedule digest is
+`927bf99f9d673e36c4839d963575a0a1d54f47ec2a12667923df4fa48d33e3e4`.
+Compare seat-specific transfer gains per training hour and per
+voluntary decision on common deals, checking each opponent, KL and
+clipping. Require replication before scaling. Keep both branches'
+weights separate. The CPU check says nothing about playing strength.
+
+**Fresh audit.** Repeat E105 with compact 6, the same full parents,
+`--deals audit-e107 --rotations 107 --seed 2629` and the E106 follow-up
+binary. The two 432-game schedules cover all 613 prints. Scratch ran
+429 games directly and recovered two explicit stops and one mismatch.
+Imitation ran 431 directly and recovered one mismatch. TypeScript
+verified all 674,721 steps and 373,266 policy inputs, including the
+four replacement transcripts. Keep the independent audit enabled.
+
+| Lane | Deal | Original difference |
+| --- | ---: | --- |
+| Scratch | 243 | A breaker omitted its attachment in the payment focus. Returning it later stopped the run. |
+| Scratch | 394 | A sacrifice offer interrupted a rez during an agenda search. |
+| Scratch | 412 | A facedown event trashed with its host failed to trigger the first event draw. |
+| Imitation | 372 | A rez during run end purged counters after the attack had ended. |
+
+Replayed both frozen policies with E107d on CPU, using the same deal
+schedules and action RNG. Both completed 432/432 directly. All 864
+choice sequences and TypeScript audit records matched the earlier
+accepted results exactly, including the four recovered games. Combined
+with the historical regression suite this supports moving this build
+into a new comparison. It does not establish exhaustive rules coverage.
+
+**Simulator cost.** Four worker threads, one warmup per build, alternating
+order across twelve matched 432-game blocks from native-b, both lanes,
+rounds 0 through 5. E106j took 22.08 s and E107d took 22.28 s for
+2,274,017 inputs and 4,382,497 steps each (102,992 vs 102,066 inputs/s,
+235 vs 233 games/s). Median paired speed ratio 0.992. A repeat during
+the CPU audit gave 0.998. Treat speed as essentially unchanged. This
+times fixed-action replay only and excludes inference, audit and PPO.

@@ -15,12 +15,13 @@ mod registry;
 pub(crate) mod score;
 pub(crate) mod steal;
 pub(crate) use registry::{
-    ActionEnd, ApproachIce, ApproachServer, BeforeApproach, BeforeDamage, BeforeDraw,
-    BeforeEncounter, Breach, BreakListener, Bypass, DamageListener, EncounterEnd,
-    EncounterListener, Fire, FullBreak, IceBreakClick, Install, InstallZone, PassIce, Purge,
-    RemoveTag, Rez, RezSource, RunEnd, RunStart, ScoreListener, StartSource, Steal, Success,
-    SuccessSource, Tag, TurnEnd, TurnStart, on_install, on_rez, success_at, triggers,
-    turn_start_at, validate_sources,
+    AccessCount, AccessListener, AccessTrash, ActionEnd, ActionListener, ApproachIce,
+    ApproachServer, ArchivesFlipped, BeforeApproach, BeforeArchivesAccess, BeforeDamage,
+    BeforeDraw, BeforeEncounter, Breach, BreakListener, Bypass, DamageListener, EncounterEnd,
+    EncounterListener, Fire, FullBreak, IceBreakClick, Install, InstallZone, PassIce, Play, Played,
+    Purge, RemoveTag, ReplaceBreach, Rez, RezSource, RunEnd, RunStart, ScoreListener, StartSource,
+    Steal, Success, SuccessSource, Tag, TurnEnd, TurnStart, on_install, on_rez, success_at,
+    triggers, turn_start_at, validate_sources,
 };
 #[cfg(test)]
 mod tests;
@@ -40,8 +41,17 @@ pub(crate) fn listener_event(event: &str) -> bool {
             | "rez"
             | "steal"
             | "score"
+            | "access"
+            | "accessCount"
+            | "accessTrash"
+            | "archivesFlipped"
+            | "beforeArchivesAccess"
             | "breach"
+            | "replaceBreach"
             | "success"
+            | "action"
+            | "play"
+            | "played"
             | "actionEnd"
             | "damage"
             | "tag"
@@ -1137,6 +1147,21 @@ pub(crate) fn removals_done(g: &mut Game) -> Result {
     let depth = g.reactions.0.len();
     dispatch(g, frame)?;
     unwind(g, depth)
+}
+
+/// A replacement takes over the original instruction. Drop its normal
+/// continuation and unresolved siblings together, leaving any parent intact.
+/// A declined offer instead resumes this window like any other listener.
+pub(crate) fn replace(g: &mut Game, event: &str) -> Result {
+    if !g.reactions.0.last().is_some_and(|frame| {
+        frame.window.event == event
+            && matches!(frame.state, FrameState::Resolving(_))
+            && matches!(frame.window.after, Continuation::Return(_))
+    }) {
+        return Err("Missing replacement window");
+    }
+    g.reactions.0.pop();
+    Ok(())
 }
 
 pub(crate) fn resume(g: &mut Game) -> Result {

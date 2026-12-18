@@ -143,6 +143,28 @@ fn register<T: Copy>(
             when.swap_remove(i);
         }
     }
+    // Access predicates also gate intrinsic text on the accessed card.
+    // Those are dispatched separately, never as printed observers.
+    if event == "access" {
+        for name in [
+            "angelique_garza_correa",
+            "behold",
+            "byte",
+            "cerebral_overwriter",
+            "chekist_scion",
+            "ganked",
+            "mr_hendrik",
+            "urtica_cipher",
+        ] {
+            let Some(i) = when
+                .iter()
+                .position(|s| s == name && rules.access.contains(s))
+            else {
+                return Err(format!("Missing intrinsic access condition for {name}"));
+            };
+            when.swap_remove(i);
+        }
+    }
     for &(name, side, kind, conditional, listener) in sources {
         let id = catalog::id(name)?;
         let card = catalog::card(id);
@@ -251,6 +273,28 @@ listeners! { BeforeDraw, register_before_draw, on_before_draw, "beforeDraw";
     ClassAct => ("the_class_act", Runner, Resource, true),
 }
 
+listeners! { AccessListener, register_access, on_access, "access";
+    Bangun => ("bangun_when_disaster_strikes", Corp, Identity, true),
+    Charm => ("charm_offensive", Runner, Event, true),
+}
+
+listeners! { AccessCount, register_access_count, on_access_count, "accessCount";
+    PrettyMary => ("pretty_mary_da_silva", Runner, Resource, true),
+}
+
+listeners! { AccessTrash, register_access_trash, on_access_trash, "accessTrash";
+    Audrey => ("audrey_v2", Runner, Program, false),
+    Loup => ("rene_loup_arcemont_party_animal", Runner, Identity, true),
+}
+
+listeners! { ArchivesFlipped, register_flipped, on_flipped, "archivesFlipped";
+    Nurse => ("nurse_hanh", Runner, Resource, true),
+}
+
+listeners! { BeforeArchivesAccess, register_before_archives, before_archives, "beforeArchivesAccess";
+    Heliamphora => ("heliamphora", Runner, Program, true),
+}
+
 listeners! { Breach, register_breach, on_breach, "breach";
     Cupellation => ("cupellation", Runner, Program, true),
     Devadatta => ("devadatta_drone", Runner, Program, true),
@@ -260,6 +304,18 @@ listeners! { Breach, register_breach, on_breach, "breach";
     Rotary => ("rotary", Runner, Hardware, true),
     Twinning => ("the_twinning", Runner, Resource, true),
     Wake => ("wake_implant_v2a_jrj", Runner, Hardware, true),
+}
+
+listeners! { ReplaceBreach, register_replacements, on_replace_breach, "replaceBreach";
+    Beatriz => ("beatriz_friere_gonzalez", Runner, Resource, true),
+    Burner => ("burner", Runner, Event, true),
+    Cataloguer => ("cataloguer", Runner, Hardware, true),
+    Chastushka => ("chastushka", Runner, Event, true),
+    Eru => ("eru_ayase_pessoa", Runner, Resource, true),
+    Khusyuk => ("khusyuk", Runner, Event, true),
+    Pinhole => ("pinhole_threading", Runner, Event, false),
+    Privileged => ("privileged_access", Runner, Event, true),
+    Stargate => ("stargate", Runner, Program, true),
 }
 
 listeners! { RunEnd, register_end_listeners, on_run_end, "runEnd";
@@ -400,6 +456,24 @@ pub(crate) fn success_at(
     Ok(Some(rule))
 }
 
+listeners! { ActionListener, register_action, on_action, "action";
+    Juli => ("juli_moreira_lee", Runner, Resource, true),
+    Mirror => ("mirrormorph_endless_iteration", Corp, Identity, true),
+    Nuvem => ("nuvem_sa_law_of_the_land", Corp, Identity, true),
+    Workers => ("wage_workers", Corp, Asset, true),
+}
+
+listeners! { Play, register_play, on_play, "play";
+    Nuvem => ("nuvem_sa_law_of_the_land", Corp, Identity, true),
+}
+
+listeners! { Played, register_played, on_played, "played";
+    Debbie => ("debbie_downtown_moreira", Runner, Resource, true),
+    Nebula => (crate::identity::NEBULA, Corp, Identity, true),
+    Swift => ("swift", Runner, Hardware, true),
+    Touchstone => ("touchstone", Runner, Hardware, true),
+}
+
 listeners! { ActionEnd, register_action_end, on_action_end, "actionEnd";
     Cacophony => ("cacophony", Runner, Resource, true),
     Melies => (crate::identity::MELIES, Corp, Identity, true),
@@ -448,7 +522,10 @@ fn register_turn_end_and_purge(rules: &Rules, index: &mut [Triggers]) -> Result<
     // A new retained or discard listener needs a corresponding collector.
     for (id, events) in rules.persistent.iter().chain(&rules.discard) {
         for event in events {
-            if matches!(event.as_str(), "actionEnd" | "purge" | "turnEnd") {
+            if matches!(
+                event.as_str(),
+                "action" | "play" | "played" | "actionEnd" | "purge" | "turnEnd"
+            ) {
                 return Err(format!("Unexpected {event} source lifetime for {id}"));
             }
         }
@@ -835,11 +912,20 @@ pub(crate) struct Triggers {
     pub stolen_active: bool,
     pub on_steal: Option<Steal>,
     on_turn_start: Option<TurnStart>,
+    pub on_action: Option<ActionListener>,
+    pub on_play: Option<Play>,
+    pub on_played: Option<Played>,
     pub on_action_end: Option<ActionEnd>,
     pub on_purge: Option<Purge>,
     pub on_turn_end: Option<TurnEnd>,
     pub on_run_end: Option<RunEnd>,
     on_success: Option<Success>,
+    pub on_replace_breach: Option<ReplaceBreach>,
+    pub on_access: Option<AccessListener>,
+    pub on_access_count: Option<AccessCount>,
+    pub on_access_trash: Option<AccessTrash>,
+    pub on_flipped: Option<ArchivesFlipped>,
+    pub before_archives: Option<BeforeArchivesAccess>,
     pub on_breach: Option<Breach>,
     pub on_tag: Option<Tag>,
     pub on_remove_tag: Option<RemoveTag>,
@@ -876,7 +962,13 @@ static INDEX: LazyLock<Index> = LazyLock::new(|| {
         .and_then(|()| register_damage(&rules, &mut index))
         .and_then(|()| register_tag(&rules, &mut index))
         .and_then(|()| register_remove_tag(&rules, &mut index))
+        .and_then(|()| register_access(&rules, &mut index))
+        .and_then(|()| register_access_count(&rules, &mut index))
+        .and_then(|()| register_access_trash(&rules, &mut index))
+        .and_then(|()| register_flipped(&rules, &mut index))
+        .and_then(|()| register_before_archives(&rules, &mut index))
         .and_then(|()| register_breach(&rules, &mut index))
+        .and_then(|()| register_replacements(&rules, &mut index))
         .and_then(|()| register_run_end(&rules, &mut index))
         .and_then(|()| register_pass_ice(&rules, &mut index))
         .and_then(|()| register_install(&rules, &mut index))
@@ -894,6 +986,9 @@ static INDEX: LazyLock<Index> = LazyLock::new(|| {
         .and_then(|()| register_approach_server(&rules, &mut index))
         .and_then(|()| register_encounter_end(&rules, &mut index))
         .and_then(|()| register_turn_start(&rules, &mut index))
+        .and_then(|()| register_action(&rules, &mut index))
+        .and_then(|()| register_play(&rules, &mut index))
+        .and_then(|()| register_played(&rules, &mut index))
         .and_then(|()| register_turn_end_and_purge(&rules, &mut index))
         .and_then(|()| register_prevention(&rules, &mut index))
         .and_then(|()| rules.abilities());
@@ -951,6 +1046,25 @@ mod tests {
             .unwrap()
             .push("runStart".into());
         assert!(rules.abilities().unwrap_err().contains("runStart"));
+    }
+
+    #[test]
+    fn access_intrinsics_are_checked_but_never_registered_as_observers() {
+        let check = |r: &Rules| register_access(r, &mut vec![Triggers::default(); r.count + 1]);
+        let intrinsic = triggers(catalog::id("ganked").unwrap());
+        assert!(intrinsic.on_access.is_none());
+        for missing in ["charm_offensive", "ganked"] {
+            let mut rules = snapshot();
+            rules
+                .when
+                .get_mut("access")
+                .unwrap()
+                .retain(|id| id != missing);
+            assert!(check(&rules).unwrap_err().contains(missing));
+        }
+        let mut extra = snapshot();
+        extra.when.get_mut("access").unwrap().push("esca".into());
+        assert!(check(&extra).unwrap_err().contains("esca"));
     }
 
     #[test]

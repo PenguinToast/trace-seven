@@ -10,18 +10,8 @@ pub(super) enum Prompt {
     },
     Archives {
         host: usize,
-        index: usize,
-        remaining: Vec<usize>,
     },
-    ArchivesOrder {
-        index: Option<usize>,
-        slots: Vec<usize>,
-    },
-    Order(Vec<usize>),
-    Reorder {
-        slot: usize,
-        remaining: Vec<usize>,
-    },
+    Reorder(usize),
     Arrange {
         id: CardId,
         slot: Option<usize>,
@@ -43,7 +33,7 @@ impl Prompt {
     }
 
     pub(super) fn phase(&self) -> &'static str {
-        if matches!(self, Self::Archives { .. } | Self::ArchivesOrder { .. }) {
+        if matches!(self, Self::Archives { .. }) {
             "breach"
         } else {
             "success"
@@ -53,8 +43,7 @@ impl Prompt {
     fn slot(&self) -> Option<usize> {
         match self {
             Self::Archives { host, .. } => Some(*host),
-            Self::Order(_) | Self::ArchivesOrder { .. } => None,
-            Self::Reorder { slot, .. } | Self::Trade(slot) | Self::Swap { slot, .. } => Some(*slot),
+            Self::Reorder(slot) | Self::Trade(slot) | Self::Swap { slot, .. } => Some(*slot),
             Self::Arrange { slot, .. } | Self::Search { slot, .. } => *slot,
         }
     }
@@ -98,21 +87,7 @@ impl Prompt {
                     ..choice
                 });
             }
-            Self::Order(slots) | Self::ArchivesOrder { slots, .. } => {
-                let trigger = if matches!(self, Self::Order(_)) {
-                    "replaceBreach"
-                } else {
-                    "beforeArchivesAccess"
-                };
-                out.extend(slots.iter().map(|&i| Action {
-                    id: Some(g.rig.pieces[i].id),
-                    rig: Some(i),
-                    purpose: Some("order"),
-                    trigger: Some(trigger),
-                    ..choice
-                }));
-            }
-            Self::Archives { .. } | Self::Reorder { .. } => {
+            Self::Archives { .. } | Self::Reorder(_) => {
                 out.extend([true, false].map(|answer| Action {
                     answer: Some(answer),
                     ..choice
@@ -206,29 +181,15 @@ impl Prompt {
                 crate::approach::swap_ice(g, first, site);
                 resume(g)
             }
-            Self::ArchivesOrder { index, mut slots } => {
-                let host = a.rig.unwrap();
-                slots.retain(|&i| i != host);
-                if let Some(index) = index {
-                    Self::Archives {
-                        host,
-                        index,
-                        remaining: slots,
-                    }
-                    .open(g);
-                    return Ok(());
-                }
-                offer_archives(g, None, slots)
-            }
-            Self::Archives {
-                host,
-                index,
-                remaining,
-            } => {
+            Self::Archives { host } => {
                 if a.answer != Some(true) {
-                    return offer_archives(g, Some(index), remaining);
+                    return crate::reactions::resume(g);
                 }
                 let r = g.run.as_mut().unwrap();
+                let index = r
+                    .archive_candidate
+                    .take()
+                    .ok_or("Missing Archives candidate")?;
                 let i = r.remaining.remove(index - r.roots.len());
                 if !g
                     .reactions
@@ -244,18 +205,13 @@ impl Prompt {
                 // A replaced card never became an access. Neither the index
                 // nor first-access effects advance when this happens.
                 r.total = r.total.saturating_sub(1);
-                offer_archives(g, None, remaining)
+                crate::reactions::resume(g)
             }
-            Self::Order(mut remaining) => {
-                let slot = a.rig.unwrap();
-                remaining.retain(|&i| i != slot);
-                Self::Reorder { slot, remaining }.open(g);
-                Ok(())
-            }
-            Self::Reorder { slot, remaining } => {
+            Self::Reorder(slot) => {
                 if a.answer != Some(true) {
-                    return offer_cataloguers(g, remaining);
+                    return crate::reactions::resume(g);
                 }
+                replacement::commit(g)?;
                 let id = g.rig.pieces[slot].id;
                 let slot = deplete(g, slot)?;
                 if g.deal.corp.deck.len() > 1 {
@@ -387,86 +343,43 @@ pub(crate) fn host(g: &mut Game, index: usize) -> Result<bool, &'static str> {
     if r.access_server() != "archives" || index < r.roots.len() {
         return Ok(false);
     }
-    let slots: Vec<_> = g
-        .rig
-        .pieces
-        .iter()
-        .enumerate()
-        .filter_map(|(i, p)| {
-            (card(p.id).id == "heliamphora" && !r.helia_used.contains(&i)).then_some(i)
-        })
-        .collect();
-    if slots.is_empty() {
+    use crate::reactions::{self, BeforeArchivesAccess, Source, Window, triggers};
+    let mut w = Window::new("beforeArchivesAccess", Phase::SelectAccess, |g| {
+        if let Some(index) = g.run.as_mut().unwrap().archive_candidate.take() {
+            crate::run::choose_without_host(g, index)
+        } else {
+            crate::run::next(g)
+        }
+    });
+    for (i, p) in g.rig.active(g.serial) {
+        if triggers(p.id).before_archives == Some(BeforeArchivesAccess::Heliamphora)
+            && !r.helia_used.contains(&i)
+        {
+            w.push(Source::rig(g, i)?, "beforeArchivesAccess", |g, _| {
+                // Remaining matched copies still resolve if an earlier copy
+                // hosted the target, but cannot host the card now in its slot.
+                if g.run.as_ref().unwrap().archive_candidate.is_none() {
+                    return reactions::resume(g);
+                }
+                let host = reactions::running_rig(g).ok_or("Missing Heliamphora")?;
+                Prompt::Archives { host }.open(g);
+                Ok(())
+            });
+        }
+    }
+    if w.is_empty() {
         return Ok(false);
     }
     if r.flagship.is_some() {
         return Err("Unsupported Heliamphora with Flagship");
     }
-    offer_archives(g, Some(index), slots)?;
+    g.run.as_mut().unwrap().archive_candidate = Some(index);
+    w.start(g)?;
     Ok(true)
 }
 
-// Manual timing still orders the remaining matched copies after one hosts
-// the target. Their instructions no longer apply once it leaves Archives.
-fn offer_archives(
-    g: &mut Game,
-    index: Option<usize>,
-    slots: Vec<usize>,
-) -> Result<(), &'static str> {
-    match (index, slots.as_slice()) {
-        (Some(index), []) => return crate::run::choose_without_host(g, index),
-        (Some(index), &[host]) => Prompt::Archives {
-            host,
-            index,
-            remaining: Vec::new(),
-        },
-        (None, [] | [_]) => return crate::run::next(g),
-        _ => Prompt::ArchivesOrder { index, slots },
-    }
-    .open(g);
-    Ok(())
-}
-
-pub(crate) fn replace(g: &mut Game) -> Result<bool, &'static str> {
-    if g.run.as_ref().unwrap().server != "rd" {
-        return Ok(false);
-    }
-    let slots: Vec<_> = g
-        .rig
-        .pieces
-        .iter()
-        .enumerate()
-        .filter_map(|(i, p)| {
-            (card(p.id).id == "cataloguer" && p.power.unwrap_or(0) > 0).then_some(i)
-        })
-        .collect();
-    if slots.is_empty() {
-        return Ok(false);
-    }
-    if g.rig
-        .run_source
-        .is_some_and(|j| card(g.rig.pieces[j].id).id == "stargate")
-        || g.resolving
-            .is_some_and(|id| matches!(card(id).id.as_str(), "khusyuk" | "pinhole_threading"))
-    {
-        return Err("Unsupported simultaneous Cataloguer replacement choices");
-    }
-    offer_cataloguers(g, slots)?;
-    Ok(true)
-}
-
-// Declining consumes one physical copy's offer. Once any copy replaces the
-// breach, the remaining copies are no longer eligible, even if it trashed itself.
-fn offer_cataloguers(g: &mut Game, slots: Vec<usize>) -> Result<(), &'static str> {
-    match slots.as_slice() {
-        [] => return crate::run::after_cataloguer(g),
-        &[slot] => Prompt::Reorder {
-            slot,
-            remaining: Vec::new(),
-        },
-        _ => Prompt::Order(slots),
-    }
-    .open(g);
+pub(super) fn reorder(g: &mut Game, slot: usize) -> Result<(), &'static str> {
+    Prompt::Reorder(slot).open(g);
     Ok(())
 }
 

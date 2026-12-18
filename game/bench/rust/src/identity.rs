@@ -19,7 +19,6 @@ const HYOUBU: &str = "hyoubu_institute_absolute_clarity";
 const VIC: &str = "virtual_intelligence_p_i_you_can_call_me_vic";
 pub(crate) const ZAHYA: &str = "zahya_sadeghi_versatile_smuggler";
 pub(crate) const DEWI: &str = "dewi_subrotoputri_pedagogical_dhalang";
-const RENE: &str = "rene_loup_arcemont_party_animal";
 const MERCURY: &str = "mercury_chrome_libertador";
 const MUSLIHAT: &str = "muslihat_multifarious_marketeer";
 pub(crate) const LAT: &str = "lat_ethical_freelancer";
@@ -50,9 +49,7 @@ pub struct Abilities {
     campus_recover: bool,
     editorial: Option<editorial::Pending>,
     pub(crate) agendas: crate::corp::agendas::State,
-    // None identifies Loup, Some(i) is an installed trigger source.
-    access_order: Vec<Option<usize>>,
-    before_access_trash: bool,
+    trash_order: Vec<usize>,
     pub(crate) ob: Option<ob::Offer>,
     // Install-and-rez can be nested inside an Excavator trigger outside a run.
     pub(crate) ob_rez: Option<ob::Offer>,
@@ -72,6 +69,7 @@ pub struct Abilities {
     runner_used: Option<u32>,
     pub(crate) corp_used: Option<u32>,
     played_operation: Option<u32>,
+    play_pending: bool,
     pub mark: Option<&'static str>,
     resume: Option<Phase>,
     pub flipped: bool,
@@ -274,16 +272,54 @@ pub(crate) fn corp_trash_rd(g: &mut Game, slot: usize) {
     }
 }
 
-pub fn operation(g: &mut Game) {
-    if corp(g) == NEBULA && g.identity.played_operation != Some(g.serial) {
-        g.identity.played_operation = Some(g.serial);
-        if g.identity.flipped {
+/// The played window happens on announcement, before any card text. It
+/// counts every operation even while Nebula is still on its opening face.
+pub(crate) fn played_operation(g: &mut Game) -> Result<(), &'static str> {
+    use crate::reactions::{self, Played, Source, Window, triggers};
+    if g.identity.played_operation.replace(g.serial) == Some(g.serial) || !g.identity.flipped {
+        return Ok(());
+    }
+    if triggers(g.identities[0]).on_played == Some(Played::Nebula)
+        && let Some(source) = Source::active_identity(g, Side::Corp)
+    {
+        let mut w = Window::nested(g, "played", Phase::Trigger, |_| Ok(()));
+        w.push(source, "played", |g, _| {
             g.clicks[0] += 1;
-        }
+            reactions::resume(g)
+        });
+        return w.start(g);
     }
-    if corp(g) == NUVEM && !g.deal.corp.deck.is_empty() {
-        g.phase = Phase::Identity;
+    Ok(())
+}
+
+/// The play window belongs to the *completed* operation (including one
+/// played without a click). Start it before completing the parent action.
+pub fn operation(g: &mut Game) {
+    use crate::reactions::{Play, triggers};
+    if triggers(g.identities[0]).on_play == Some(Play::Nuvem) && !corp(g).is_empty() {
+        g.identity.play_pending = true;
     }
+}
+
+pub(crate) fn after_play(g: &mut Game) -> Result<(), &'static str> {
+    use crate::reactions::{Source, Window};
+    if !std::mem::take(&mut g.identity.play_pending) || g.winner.is_some() {
+        return Ok(());
+    }
+    if g.phase != Phase::Response {
+        return Err("Unsupported nested play continuation");
+    }
+    let mut w = Window::nested(g, "play", Phase::Trigger, |_| Ok(()));
+    w.push(Source::identity(g, Side::Corp), "play", nuvem);
+    w.start(g)
+}
+
+fn nuvem(g: &mut Game, _: Action) -> Result<(), &'static str> {
+    if g.deal.corp.deck.is_empty() {
+        return crate::reactions::resume(g);
+    }
+    g.phase = Phase::Identity;
+    Ok(())
 }
 
 pub(crate) fn action_end(g: &Game, w: &mut crate::reactions::Window) -> Result<(), &'static str> {
@@ -499,10 +535,7 @@ pub(crate) fn begin_trash(g: &mut Game, can_pause: bool) -> Result<(), &'static 
         if !can_pause || corp(g) == top::ID || ordering_trash(g) {
             return Err("Unsupported nested Runner trash order");
         }
-        g.identity.before_access_trash = true;
-        g.identity
-            .access_order
-            .extend(waiting.into_iter().map(Some));
+        g.identity.trash_order = waiting;
     }
     if top::power(g) {
         g.identity.power += 1;
@@ -510,54 +543,54 @@ pub(crate) fn begin_trash(g: &mut Game, can_pause: bool) -> Result<(), &'static 
     Ok(())
 }
 
-fn resolve_trash(g: &mut Game, slot: Option<usize>) -> Result<(), &'static str> {
-    if g.identity.before_access_trash {
-        crate::rig::tags::resolve_trash(g, slot.unwrap());
-    } else if let Some(i) = slot {
-        *g.rig.pieces[i].virus.get_or_insert(0) += 1;
-    } else {
-        g.identity.runner_used = Some(g.serial);
-        g.credits[1] += 1;
-        g.deal.draw(false, 1)?;
-    }
-    Ok(())
-}
-
 pub(crate) fn ordering_trash(g: &Game) -> bool {
-    !g.identity.access_order.is_empty()
+    !g.identity.trash_order.is_empty()
 }
 
 fn trash_choices(g: &Game) -> impl Iterator<Item = Action> + '_ {
-    g.identity.access_order.iter().map(|&rig| Action {
+    g.identity.trash_order.iter().map(|&rig| Action {
         kind: "choice",
         purpose: Some("order"),
-        trigger: Some(if g.identity.before_access_trash {
-            "trash"
-        } else {
-            "accessTrash"
-        }),
-        id: Some(rig.map_or(g.identities[1], |i| g.rig.pieces[i].id)),
-        rig,
+        trigger: Some("trash"),
+        id: Some(g.rig.pieces[rig].id),
+        rig: Some(rig),
         ..Default::default()
     })
 }
 
-/// The separate accessTrash event fires once all ordinary trash reactions
-/// have finished. In particular, the Corp can still be ordering those.
-pub(crate) fn access_trash(g: &mut Game) -> Result<(), &'static str> {
-    if runner(g) == RENE && g.identity.runner_used != Some(g.serial) {
-        g.identity.access_order.push(None);
-    }
-    for (i, p) in g.rig.pieces.iter().enumerate() {
-        if card(p.id).id == "audrey_v2" {
-            g.identity.access_order.push(Some(i));
+/// This is a distinct receipt, after ordinary trash and any tool reward.
+/// Keep the accessed face through a nested first-draw selection.
+pub(crate) fn access_trash(g: &mut Game, id: CardId) -> Result<(), &'static str> {
+    use crate::reactions::{self, AccessTrash, Source, Window, triggers};
+    let mut w = Window::new("accessTrash", Phase::AccessChoice, crate::run::next);
+    if triggers(g.identities[1]).on_access_trash == Some(AccessTrash::Loup)
+        && g.identity.runner_used != Some(g.serial)
+    {
+        // Access trash is a turn flag, even if Direct Access hid the identity.
+        g.identity.runner_used = Some(g.serial);
+        if let Some(source) = Source::active_identity(g, Side::Runner) {
+            w.push(source, "accessTrash", |g, _| {
+                g.credits[1] += 1;
+                crate::rig::draw::then(g, 1, Phase::AccessChoice, reactions::resume)
+            });
         }
     }
-    if g.identity.access_order.len() == 1 {
-        let slot = g.identity.access_order.pop().unwrap();
-        resolve_trash(g, slot)?;
+    for (i, p) in g.rig.active(g.serial) {
+        if triggers(p.id).on_access_trash == Some(AccessTrash::Audrey) {
+            w.push(Source::rig(g, i)?, "accessTrash", |g, _| {
+                let i = reactions::running_rig(g).ok_or("Missing Audrey source")?;
+                *g.rig.pieces[i].virus.get_or_insert(0) += 1;
+                reactions::resume(g)
+            });
+        }
     }
-    Ok(())
+    if w.is_empty() {
+        return crate::run::next(g);
+    }
+    let r = g.run.as_mut().ok_or("Missing access for trash rewards")?;
+    r.slot = None;
+    r.stolen_focus = Some(id);
+    w.start(g)
 }
 
 /// All Corp reveals share Hyoubu's once-per-turn payout, including card
@@ -831,17 +864,14 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         let i = trash_choices(g)
             .position(|opt| opt == a)
             .ok_or("Invalid access trash order")?;
-        let slot = g.identity.access_order.remove(i);
-        resolve_trash(g, slot)?;
-        if g.identity.access_order.len() == 1 {
-            let last = g.identity.access_order.pop().unwrap();
-            resolve_trash(g, last)?;
-            if std::mem::take(&mut g.identity.before_access_trash) {
-                let id = g.run.as_ref().unwrap().stolen_focus.unwrap();
-                g.phase = Phase::Access;
-                return crate::run::after_trash(g, id);
-            }
-            return crate::run::next(g);
+        let slot = g.identity.trash_order.remove(i);
+        crate::rig::tags::resolve_trash(g, slot);
+        if g.identity.trash_order.len() == 1 {
+            let last = g.identity.trash_order.pop().unwrap();
+            crate::rig::tags::resolve_trash(g, last);
+            let id = g.run.as_ref().unwrap().stolen_focus.unwrap();
+            g.phase = Phase::Access;
+            return crate::run::after_trash(g, id);
         }
         return Ok(());
     }
@@ -953,7 +983,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         if a.answer.ok_or("Missing Nuvem response")? {
             corp_trash_rd(g, 0);
         }
-        g.phase = Phase::Response;
+        return crate::reactions::resume(g);
     } else if corp(g) == REALITY {
         match a.mode {
             Some("gain") => g.credits[0] += 2,

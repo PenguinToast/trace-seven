@@ -412,6 +412,9 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
                 Some("beforeArchivesAccess") => 15,
                 Some("break") => 16,
                 Some("fullBreak") => 17,
+                Some("action") => 18,
+                Some("played") => 19,
+                Some("replaceBreach") => 20,
                 _ => unreachable!(),
             },
         ]);

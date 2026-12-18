@@ -603,6 +603,7 @@ impl Game {
             if self.credits[0] < cost {
                 return Err("Unaffordable Petty Cash");
             }
+            crate::identity::played_operation(self)?;
             // The Archives ability spends a click. The replay refunds it.
             self.discard[0].remove(slot);
             self.reactions
@@ -659,6 +660,7 @@ impl Game {
             return Err("Unaffordable play");
         }
         if self.side.is_corp() {
+            crate::identity::played_operation(self)?;
             self.deal.corp.hand.remove(slot);
             if gain > 0 && crate::corp::zwicky(self) {
                 crate::effects::begin_income(self, id, cost, gain, false);
@@ -694,17 +696,21 @@ impl Game {
         self.rig.inspected = [None; 2];
         self.resolve_action(a)?;
         if std::mem::take(&mut self.rig.aniccam_due) && self.winner.is_none() {
-            if self.phase != Phase::Response || self.side != Side::Runner {
-                return Err("Unsupported nested Aniccam draw");
+            if self.phase == Phase::Response && self.side == Side::Runner {
+                crate::rig::draw(self, 1, false)?;
+            } else {
+                // Preserve the pending instruction and its owner. Deal::draw
+                // still rejects an unframed Class Act interrupt.
+                self.deal.draw(false, 1)?;
             }
-            crate::rig::draw(self, 1, false)?;
         }
         if let Some(reason) = self.run.as_ref().and_then(|r| r.interrupt) {
             return Err(reason);
         }
         crate::reactions::returned(self)?;
         crate::rig::resources::after_install(self)?;
-        crate::rig::after_resource_action(self);
+        crate::rig::after_resource_action(self)?;
+        crate::identity::after_play(self)?;
         crate::reactions::effect_returned(self)?;
         // A play reaction such as Nuvem can pause before the click loss.
         // Complete the action itself before offering actionEnd triggers.
@@ -713,8 +719,8 @@ impl Game {
         if terminal {
             self.clicks[0] = 0;
         }
-        crate::identity::mirror::finish(self);
-        if terminal {
+        crate::identity::mirror::finish(self)?;
+        if terminal && self.phase == Phase::Response {
             self.delayed.terminal = false;
             self.finish_actions()?;
         }

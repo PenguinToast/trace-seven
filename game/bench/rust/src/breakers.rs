@@ -201,11 +201,7 @@ pub fn focus(g: &Game) -> Value {
             | PendingBreak::Pelangi(i)
             | PendingBreak::Exchange(i)
             | PendingBreak::Bypass(i),
-        ) => {
-            let mut rig = g.rig.projection();
-            projection(g, &mut rig);
-            rig[i].take()
-        }
+        ) => crate::rig::credits::installed_focus(g, i),
         Some(PendingBreak::Select {
             trashed: Some(id), ..
         }) => {

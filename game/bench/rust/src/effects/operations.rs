@@ -375,9 +375,7 @@ impl TagEffect {
             }
             Self::Recover(x) => {
                 g.phase = Phase::Effect;
-                if card(g.identities[0]).id == "nebula_talent_management_making_stars" {
-                    crate::identity::operation(g);
-                }
+                crate::identity::played_operation(g)?;
                 g.effect.credits = x;
                 return installs::offer(g, "ip_enforcement");
             }

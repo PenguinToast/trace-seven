@@ -75,15 +75,28 @@ pub(super) fn answer(g: &mut Game, p: Prompt, a: Action) -> Result<(), &'static 
         if super::detached::supports(name, row as u8) {
             return super::detached::start(g, p.id, row as u8, Phase::ApproachServer);
         }
-        let end = if (name, row) == ("whitespace", 1) {
-            g.run.as_mut().unwrap().fired_subroutine = true;
-            g.credits[1] <= 6
-        } else {
-            Arrow::printed(name, row as u8)
-                .ok_or("Unsupported Nanisivik Grid subroutine")?
-                .fire(g)
-        };
-        if end {
+        if (name, row) == ("envelopment", 0) {
+            // In Archives there is no power, so only the self-trash row
+            // remains. Even a discard-to-discard trash moves the revealed
+            // copy to the end. It was neither installed nor rezzed.
+            let i = p.first.ok_or("Missing archived ice")?;
+            if g.discard[0].get(i) != Some(&p.id) || g.archives_public.get(i) != Some(&true) {
+                return Err("Missing revealed ice in Archives");
+            }
+            g.run
+                .as_mut()
+                .ok_or("Missing standalone run")?
+                .fired_subroutine = true;
+            g.reactions
+                .remove_archive(&mut g.archives_public, g.run.as_mut(), i);
+            g.discard[0].remove(i);
+            g.archive(p.id, true);
+            return super::detached::finish(g, p.resume);
+        }
+        if Arrow::printed(name, row as u8)
+            .ok_or("Unsupported Nanisivik Grid subroutine")?
+            .fire(g)
+        {
             return crate::rig::Stop::Toll.attempt(g);
         }
         crate::encounter::complete_fire(g)?;

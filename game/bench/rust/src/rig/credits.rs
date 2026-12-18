@@ -515,6 +515,8 @@ pub(crate) fn focus_id(
 pub(crate) fn installed_focus(g: &Game, i: usize) -> serde_json::Value {
     let mut rig = g.rig.visible_rig(g);
     crate::breakers::projection(g, &mut rig);
+    g.rig.nested.project_held(&mut rig, g.side.is_corp());
+    g.rig.nested.project_children(i, &mut rig);
     rig[i].take()
 }
 

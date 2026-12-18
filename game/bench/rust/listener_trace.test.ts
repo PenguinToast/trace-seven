@@ -35,6 +35,27 @@ function readCases(file: string) {
   return cases
 }
 
+test('Played listeners precede the run and an action refund can wait for a trash decision', () => {
+  const cases = readCases('action_probe107.ts')
+  const fires = (i: number) => cases[i].flatMap(r => r.type === 'game' ? [] : r.listeners ?? [])
+    .filter(s => s.startsWith('fire:played:'))
+  const three = ['fire:played:debbie_downtown_moreira', 'fire:played:swift', 'fire:played:touchstone']
+  assert.deepEqual(fires(0), three)
+  assert.deepEqual(fires(1), three.toReversed())
+  assert.equal(listenerCounts(cases[2]).fired['action:juli_moreira_lee'], 1)
+  assert.equal(listenerCounts(cases[2]).fired['action:mirrormorph_endless_iteration'], 1)
+  assert.deepEqual(fires(3), ['fire:played:nebula_talent_management_making_stars'])
+  for (const i of [0, 1]) {
+    const steps = cases[4 + i].filter(r => r.type === 'step')
+    const order = steps.findIndex(r => r.listeners?.includes('action:wage_workers'))
+    assert.ok(order >= 0)
+    assert.equal(listenerCounts(cases[4 + i]).fired['play:nuvem_sa_law_of_the_land'], 1)
+    assert.equal(steps[order + 1].state.corp.clicks, i)
+    assert.equal(steps[order + 2].state.corp.clicks, 1)
+    assert.equal(steps[order + 2].phase, 'response')
+  }
+})
+
 test('Break batches and completed arrows preserve trigger order and count physical activations', () => {
   const cases = readCases('break_probe.ts')
   const tape = (i: number) => cases[i].flatMap(r => r.type === 'game' ? [] : r.listeners ?? [])

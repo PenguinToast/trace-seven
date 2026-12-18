@@ -108,7 +108,9 @@ pub(super) fn offer(g: &mut Game, site: Site) -> Result<(), &'static str> {
     if available(g, site) {
         if ((card(g.servers.get(site).unwrap().id).id == "hakarl_1_0"
             && crate::reactions::ob_rez(g).is_none())
-            || (g.run.is_none() && g.phase == Phase::Effect))
+            // A search can install and rez ice in an agenda window.
+            // The rez frame owns the return, also when the offer is declined.
+            || (g.run.is_none() && matches!(g.phase, Phase::Effect | Phase::Agenda)))
             && interrupt_instruction(g, site)?
         {
             return Ok(());

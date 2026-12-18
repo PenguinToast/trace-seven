@@ -361,26 +361,21 @@ fn resume(g: &mut Game) -> Result<(), &'static str> {
     rig::resume_triggers(g)
 }
 
-pub(crate) fn before_breach(g: &mut Game) -> Result<bool, &'static str> {
-    match g.resolving.map(|id| card(id).id.as_str()) {
-        Some("chastushka") => {
-            sabotage(g, 4)?;
-            return Ok(true);
+pub(crate) fn before_breach(
+    g: &mut Game,
+    rule: crate::reactions::ReplaceBreach,
+) -> Result<(), &'static str> {
+    use crate::reactions::ReplaceBreach::*;
+    match rule {
+        Chastushka => sabotage(g, 4)?,
+        Burner => selection::burner(g),
+        Khusyuk => g.phase = Phase::Effect,
+        Privileged => {
+            crate::rig::tags::privileged(g)?;
         }
-        Some("burner") if g.run.as_ref().unwrap().server == "hq" => {
-            selection::burner(g);
-            return Ok(true);
-        }
-        Some("khusyuk") if g.run.as_ref().unwrap().server == "rd" => {
-            g.phase = Phase::Effect;
-            return Ok(true);
-        }
-        Some("privileged_access") if g.run.as_ref().unwrap().server == "archives" => {
-            return crate::rig::tags::privileged(g);
-        }
-        _ => {}
+        _ => return Err("Unexpected breach event"),
     }
-    Ok(false)
+    Ok(())
 }
 
 pub(crate) fn after_success_tag(g: &mut Game, tag: SuccessTag) -> Result<(), &'static str> {

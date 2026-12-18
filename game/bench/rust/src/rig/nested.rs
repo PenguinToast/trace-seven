@@ -162,13 +162,26 @@ impl State {
         }
     }
 
-    pub(super) fn project_muse(&self, rig: &mut Value, pending: Option<CardId>) {
-        for &(host, child) in &self.links {
+    // A later attachment can itself be on a program installed on Muse.
+    // Fold the subtree from the leaves, independent of installation order.
+    pub(super) fn project_children(&self, host: usize, rig: &mut Value) {
+        for child in self.children(host) {
+            self.project_children(child, rig);
             let nested = rig[child].take();
             if let Some(row) = rig[host]["hosted"].as_array_mut() {
                 row.push(nested)
             } else {
                 rig[host]["hosted"] = json!([nested]);
+            }
+        }
+    }
+
+    pub(super) fn project_muse(&self, rig: &mut Value, pending: Option<CardId>) {
+        if !self.links.is_empty() {
+            for host in 0..rig.as_array().unwrap().len() {
+                if self.parent(host).is_none() {
+                    self.project_children(host, rig);
+                }
             }
         }
         if let (Some(host), Some(id)) = (self.attaching, pending) {
@@ -1197,6 +1210,16 @@ mod tests {
         pick(&mut g, |a| a.rig == Some(1));
         assert_eq!(crate::breakers::strength(&g, 1), strength + 1);
         assert_eq!(super::hosts::path(&g, 0), "rig.0.hosted.0");
+        assert_eq!(
+            super::credits::installed_focus(&g, 1)["hosted"][0]["id"],
+            "gamedragon_pro"
+        );
+        let mut bounce = g.clone();
+        super::hosts::return_from_ice(&mut bounce, 1).unwrap();
+        assert_eq!(bounce.deal.runner.hand, [id("unity").unwrap()]);
+        assert_eq!(bounce.discard[RUNNER], [id("gamedragon_pro").unwrap()]);
+        assert_eq!(bounce.rig.pieces[0].id, id("mayfly").unwrap());
+        assert!(bounce.rig.nested.links.is_empty());
         trash_source(&mut g, 1);
         assert_eq!(g.rig.pieces.len(), 1);
         assert_eq!(g.rig.pieces[0].id, id("mayfly").unwrap());

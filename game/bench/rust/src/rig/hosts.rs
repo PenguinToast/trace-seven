@@ -226,13 +226,11 @@ pub(crate) fn return_from_ice(g: &mut Game, i: usize) -> Result<(), &'static str
     let p = &g.rig.pieces[i];
     if (p.host.is_some() && !required(p.id))
         || !p.extra_hosts.is_empty()
-        || card(p.id).id == "madani" && !g.rig.madani.is_empty()
-        // A program on Muse remains installed. It can return alone, or
-        // it trashes (including its attachments) when the host returns.
+        // Installed children (Muse programs and GameDRAGON attachments)
+        // are removed recursively by remove_source. An installed program
+        // can also return from Muse without removing its parent.
         || g.rig.nested.parent(i).is_some_and(|h| card(g.rig.pieces[h].id).id != "muse")
-        || g.rig.nested.children(i).any(|c| card(p.id).id != "muse" ||
-            g.rig.pieces[c].host.is_some() || g.rig.nested.child(c).is_some())
-        || !g.rig.nested.held(i).is_empty()
+        || g.rig.nested.children(i).any(|c| g.rig.pieces[c].host.is_some())
     {
         return Err("Unsupported hosted cards on F2P return");
     }

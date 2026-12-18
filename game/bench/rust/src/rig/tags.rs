@@ -188,23 +188,28 @@ pub(crate) fn pay_trash(g: &mut Game, i: usize) -> Result<(), &'static str> {
     Ok(())
 }
 
-pub(crate) fn access(g: &mut Game) -> bool {
+pub(crate) fn access(g: &mut Game) -> Result<(), &'static str> {
+    use crate::reactions::AccessCount;
     let r = g.run.as_ref().unwrap();
-    if r.access_server() == "rd"
-        && r.central_count(g) > 1
-        && let Some(i) = g
-            .rig
-            .pieces
-            .iter()
-            .position(|p| card(p.id).id == "pretty_mary_da_silva")
-        && !super::muted(g, i)
-    {
-        g.rig.tag = Some(Pending::Mary(i));
-        g.side = Side::Runner;
-        g.phase = Phase::RigChoice;
-        return true;
+    if r.access_server() != "rd" || r.central_count(g) + g.rig.next_main <= 1 {
+        return crate::run::access_counted(g);
     }
-    false
+    let mut w = Window::new(
+        "accessCount",
+        Phase::SelectAccess,
+        crate::run::access_counted,
+    );
+    for (i, p) in g.rig.active(g.serial) {
+        if triggers(p.id).on_access_count == Some(AccessCount::PrettyMary) {
+            w.push(Source::rig(g, i)?, "accessCount", |g, _| {
+                let slot = reactions::running_rig(g).ok_or("Missing access count source")?;
+                g.rig.tag = Some(Pending::Mary(slot));
+                g.phase = Phase::RigChoice;
+                Ok(())
+            });
+        }
+    }
+    w.start(g)
 }
 
 impl Pending {
@@ -347,7 +352,7 @@ impl Pending {
                 if a.answer == Some(true) {
                     g.run.as_mut().unwrap().central += 1;
                 }
-                return crate::run::access_counted(g);
+                return crate::reactions::resume(g);
             }
             _ => return Err("Missing tag install"),
         }

@@ -25,15 +25,66 @@ pub(crate) fn on_access(g: &mut Game, id: CardId) -> Result<(), &'static str> {
             .unwrap()
     });
     let archived = !r.root && r.access_server() == "archives";
-    if root.is_some_and(|p| p.faceup())
-        && crate::identity::text(g, Side::Corp) == crate::identity::BANGUN
+    use crate::reactions::{self, AccessListener, Source, Window, triggers};
+    // The waiver above bypasses all on-access text. These observers have
+    // disjoint subjects. Bangun sees installed agendas, Charm sees Archives.
+    if card(id).kind == Kind::Agenda
+        && root.is_some_and(|p| p.faceup())
+        && triggers(g.identities[0]).on_access == Some(AccessListener::Bangun)
+        && let Some(source) = Source::active_identity(g, Side::Corp)
     {
-        crate::encounter::reactions::meat(g, 2, crate::encounter::Resume::Bangun)?;
-        if g.winner.is_none() && g.phase != Phase::Damage {
-            tags(g, 1)?;
-        }
-        return Ok(());
+        let mut w = Window::interrupt(g, "access", Phase::AccessChoice, |_| Ok(()));
+        w.push(source, "access", |g, _| {
+            crate::encounter::reactions::meat(g, 2, crate::encounter::Resume::Bangun)?;
+            if g.winner.is_none() && g.phase != Phase::Damage {
+                tags(g, 1)?;
+            }
+            Ok(())
+        });
+        return w.start(g);
     }
+    if archived
+        && g.resolving.is_some_and(|e| triggers(e).on_access == Some(AccessListener::Charm))
+        && matches!(card(id).kind, Kind::Ice | Kind::Asset | Kind::Upgrade)
+        && !r.charm.contains(&id)
+        // Public match only: unrezzed cards reveal which row they occupy,
+        // never the actual title. Rezzed cards must match by title.
+        && g.servers.iter().any(|s| {
+            [(true, &s.ice), (false, &s.root)].into_iter().any(|(ice,row)| {
+                row.iter().any(|p| if p.rezzed { p.id == id } else { ice == (card(id).kind == Kind::Ice) })
+            })
+        })
+    {
+        let mut w = Window::nested(g, "access", Phase::AccessChoice, |g| {
+            let id = g
+                .run
+                .as_ref()
+                .and_then(|r| r.focused(g))
+                .ok_or("Missing Charm target")?;
+            intrinsic_access(g, id)
+        });
+        w.push(Source::event(g)?, "access", |g, _| {
+            let id = g
+                .run
+                .as_ref()
+                .and_then(|r| r.focused(g))
+                .ok_or("Missing Charm target")?;
+            g.run.as_mut().unwrap().charm.push(id);
+            reactions::resume(g)
+        });
+        return w.start(g);
+    }
+    intrinsic_access(g, id)
+}
+
+fn intrinsic_access(g: &mut Game, id: CardId) -> Result<(), &'static str> {
+    let r = g.run.as_ref().unwrap();
+    let root = r.root.then(|| {
+        g.servers
+            .get((r.access_server(), false, r.slot.unwrap()))
+            .unwrap()
+    });
+    let archived = !r.root && r.access_server() == "archives";
     match card(id).id.as_str() {
         "angelique_garza_correa" if root.is_some_and(|p| p.rezzed) && g.credits[0] >= 2 => {
             ask_corp(g);
@@ -2429,6 +2480,26 @@ mod tests {
             assert_eq!(branch.rig.pieces[0].power, Some(1));
             assert_eq!(branch.rig.pieces[2].virus, Some(2));
         }
+    }
+
+    #[test]
+    fn direct_access_consumes_loups_first_access_trash_without_a_reward() {
+        let mut g = test_game(Side::Runner, &[], 4, 12);
+        g.identities[1] = id("rene_loup_arcemont_party_animal").unwrap();
+        g.resolving = id("direct_access").ok();
+        begin(&mut g, &["nico_campaign", "nico_campaign", "hedge_fund"]);
+        let trash = menu(&g)
+            .into_iter()
+            .find(|a| a.access == Some("trash"))
+            .unwrap();
+        g.apply(trash).unwrap();
+        assert!(g.deal.runner.hand.is_empty());
+        assert!(g.identity.runner_used_this_turn(g.serial));
+        // Text returns before the next access trash this turn.
+        g.resolving = None;
+        g.apply(trash).unwrap();
+        assert!(g.deal.runner.hand.is_empty());
+        assert_eq!(g.credits[1], 12 - 2 * trash.credit_cost.unwrap());
     }
 
     #[test]

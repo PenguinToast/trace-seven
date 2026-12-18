@@ -1835,22 +1835,34 @@ pub fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     Ok(())
 }
 
-pub(crate) fn after_resource_action(g: &mut Game) {
-    if g.phase != Phase::Response || g.run.is_some() || g.resolving.is_some() {
-        return;
-    }
-    if std::mem::take(&mut g.rig.pending_resource)
-        && let Some((i, _)) = g.rig.pieces.iter().enumerate().find(|(i, p)| {
-            card(p.id).id == "juli_moreira_lee" && !muted(g, *i) && p.power.unwrap_or(0) > 0
-        })
+pub(crate) fn after_resource_action(g: &mut Game) -> Result<(), &'static str> {
+    use crate::reactions::{self, ActionListener, Source, Window, triggers};
+    if g.phase != Phase::Response
+        || g.run.is_some()
+        || g.resolving.is_some()
+        || !std::mem::take(&mut g.rig.pending_resource)
     {
-        g.clicks[RUNNER] += 1;
-        let n = g.rig.pieces[i].power.as_mut().unwrap();
-        *n -= 1;
-        if *n == 0 {
-            trash_source(g, i);
+        return Ok(());
+    }
+    let mut w = Window::nested(g, "action", Phase::Trigger, |_| Ok(()));
+    for (i, p) in g.rig.active(g.serial) {
+        if triggers(p.id).on_action == Some(ActionListener::Juli) && p.power.unwrap_or(0) > 0 {
+            w.push(Source::rig(g, i)?, "action", |g, a| {
+                let i = a.rig.ok_or("Missing Juli source")?;
+                g.clicks[RUNNER] += 1;
+                let n = g.rig.pieces[i].power.as_mut().unwrap();
+                *n -= 1;
+                if *n == 0 {
+                    trash_source(g, i);
+                }
+                reactions::resume(g)
+            });
         }
     }
+    if w.is_empty() {
+        return Ok(());
+    }
+    w.start(g)
 }
 
 fn activate_source(g: &mut Game, a: Action) -> Result<(), &'static str> {
@@ -2620,6 +2632,16 @@ pub(crate) fn remove_heap(g: &mut Game, i: usize) -> CardId {
     g.discard[RUNNER].remove(i)
 }
 
+pub(crate) fn event_trashed(g: &mut Game) {
+    if g.rig.first_event_trash.replace(g.serial) != Some(g.serial)
+        && g.rig
+            .active(g.serial)
+            .any(|(_, p)| card(p.id).id == "aniccam")
+    {
+        g.rig.aniccam_due = true;
+    }
+}
+
 pub(crate) fn trash_source(g: &mut Game, i: usize) {
     trash_destination(g, i);
     remove_source(g, i);
@@ -2695,7 +2717,14 @@ pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
     }
     adjust_encounter(g, piece.id, -1);
     g.discard[RUNNER].extend(std::iter::repeat_n(piece.id, usize::from(piece.copies)));
-    g.discard[RUNNER].extend(g.rig.nested.remove(i));
+    // Trash the uninstalled cards still held by the departing host.
+    // A paid shuffle detaches them before paying the host's trash cost.
+    for held in g.rig.nested.remove(i) {
+        g.discard[RUNNER].push(held);
+        if card(held).kind == Kind::Event {
+            event_trashed(g);
+        }
+    }
     for child in piece.extra_hosts {
         if card(child).side.is_corp() {
             g.archive(child, true);
@@ -4435,6 +4464,17 @@ mod tests {
         for _ in 0..2 {
             g.apply(action(&g, "continue")).unwrap();
         }
+        // A return only moves the console to grip. The same host-loss
+        // rule trashes the children without counting installed programs.
+        let mut returned = g.clone();
+        hosts::return_from_ice(&mut returned, 0).unwrap();
+        assert_eq!(
+            returned.discard[RUNNER],
+            ["muse", "cleaver"].map(|n| id(n).unwrap())
+        );
+        assert_eq!(returned.deal.runner.hand, [id("madani").unwrap(); 2]);
+        assert!(returned.rig.madani.is_empty());
+        assert_eq!(returned.rig.trashed_program, None);
         play(&mut g, "play");
         assert!(g.rig.madani.is_empty());
         assert_eq!(g.rig.projection(), json!([{"id":"madani"}]));

@@ -195,7 +195,13 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
         g.servers.get_mut(site).unwrap().extra.lycian_types = 0;
         return open_ice_prompt(g, site, true);
     }
-    if !g.run.as_ref().is_some_and(|r| r.server == site.0) {
+    // The attacked-server condition uses duringRun. The run is still
+    // retained for run-end reactions, but is no longer an attack.
+    if !g
+        .run
+        .as_ref()
+        .is_some_and(|r| !r.ended && !r.standalone && r.server == site.0)
+    {
         return Ok(());
     }
     // Send a Message holds the breach open while the Corp resolves
@@ -229,10 +235,7 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
             }
         }
         "ablative_barrier"
-            if g.run
-                .as_ref()
-                .is_some_and(|r| !r.ended && r.server == site.0)
-                && g.points.iter().any(|&x| x >= 3)
+            if g.points.iter().any(|&x| x >= 3)
                 && g.deal.corp.hand.iter().chain(&g.discard[0]).any(|&id| {
                     card(id).kind != crate::catalog::Kind::Agenda
                         && crate::servers::can_install(g, id)
@@ -1808,6 +1811,20 @@ mod tests {
             }
             assert_eq!(g.phase, Phase::Movement);
             assert_eq!(g.credits[0] - before, 2 + i16::from(returned));
+        }
+    }
+
+    #[test]
+    fn run_end_rez_no_longer_meets_the_attacked_server_condition() {
+        let mut g = approach(false);
+        let site = ("rd", true, 1);
+        g.servers.sites[1].ice[1] = installed("flyswatter");
+        g.rig.pieces[0].virus = Some(2);
+        for (ended, expected) in [(true, 2), (false, 0)] {
+            let mut branch = g.clone();
+            branch.run.as_mut().unwrap().ended = ended;
+            on_rez(&mut branch, site).unwrap();
+            assert_eq!(branch.rig.pieces[0].virus, Some(expected));
         }
     }
 
