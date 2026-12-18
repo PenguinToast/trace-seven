@@ -8000,3 +8000,41 @@ replayed all 32 candidate games. Warm plan-to-report wall time was
 work in flight. Do not extrapolate from these timings. Measure both
 directions on the same warm cache under simultaneous GPU load,
 verifying parity and peak memory, before changing any scheduled run.
+
+### E225 · Verify live learning-rate trials from completed backups
+
+Read Rate B and C before either trial reaches the final panel.
+
+```sh
+python -B bench/neural/rate_progress.py .neural/cloud-rate-e173c/attempt-... --controller .neural/cloud-pointers-e164/after25.log
+```
+
+Use only the latest matching backup receipt per seed. Pin the
+launch, files and worker settings, check each contiguous saved
+iteration against its actual schedule, action counts, replay and
+audit receipts, PPO samples, timings and recovery state. Require
+the same initial trajectory within each learning-rate pair as soon
+as both arms appear. The two seeds share weights and registrations,
+with independent actions and deals. A new archive visible before
+its receipt fails closed. Recheck after upload. No unpickling or
+second simulation here. This depends on the worker's original
+independent TypeScript verification. Use `heads_replicates.py`
+for final endpoint and paired playing-strength results.
+
+First two committed rounds per concurrent RTX 4090, control rate
+3e−6, 432 games per round, both PPO passes, 384 slots and 12
+referees per GPU. Each row includes worker startup, rollout and
+verification, credit, staging, updates and saves. Panels, backup
+transfers and downtime are separate. Round two ends the measured
+prefix. No repairs or disputes in these 1,728 games.
+
+| GPU | Steps | Wall s | Rollout s | PPO s | Accepted games/h | Voluntary choices/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| B | 663,745 | 71.34 | 21.65 | 39.19 | 43,602 | 4,071 |
+| C | 676,407 | 71.74 | 23.11 | 39.21 | 43,355 | 4,193 |
+
+These are early training rates. A budget of 31.104 seconds for
+864 games would meet 100,000 games/hour. PPO alone takes over
+39 seconds. Even making rollout free would miss the target.
+The next systems experiments must address learning and rollout
+together. Keep both passes and every referee check.
