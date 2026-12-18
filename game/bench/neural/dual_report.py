@@ -32,9 +32,12 @@ def receipts(path, attempt, names):
         if not current:
             continue
         fields = line.split()
-        if len(fields) >= 3 and fields[0] == 'device' and fields[2] in names:
-            require(int(fields[1]) == names.index(fields[2]), 'Device lane mismatch')
-            starts.add(fields[2])
+        # Both launch threads can finish their text before either writes
+        # its newline. The second device label then follows a timestamp.
+        for slot, job in re.findall(r'(?<![^0-9\s])device (\S+) (\S+)', line):
+            if job in names:
+                require(int(slot) == names.index(job), 'Device lane mismatch')
+                starts.add(job)
         if len(fields) >= 2 and fields[0] == 'following' and fields[1] in names:
             following.add(fields[1])
         if len(fields) >= 2 and fields[0] in names and fields[1] == 'completed':

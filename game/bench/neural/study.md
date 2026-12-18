@@ -4628,3 +4628,125 @@ and 23 against Hard (-15.97). The live CPU arena took 417.2 seconds.
 The candidate processed 302,847 rows against scripted opponents.
 The archived field `v8_all_minus_bypass` uses probabilities and the
 same 144 openings as E145. These five arms are one development study.
+
+### E147 · Complete four-way query expansion
+
+**Keep eight latent tokens for subsequent trials.** Training 32 queries
+for another 4,096 games failed to improve both seats consistently on
+either Hard or transfer. On 103 the larger model gained eight transfer
+wins as Runner but lost 13 as Corp. On 107 it lost 18 in each seat.
+Every transfer interval for Wide versus Base includes zero.
+The three transfer opponents contribute 432 games clustered by
+opening. Inspect both seeds. This tests a short expansion of a trained
+model. Starting a larger network from random weights remains open.
+
+Use the [E122 reader](architecture.md) on the E142 attempt with
+`--load --json` and without `--partial`. All 18 terminal archives and
+10 paired comparisons passed their checks. No capped games. E142
+and E144 contain the earlier arms. The 32-query model uses the same
+1% split as the 16-query Split arm. The initial rollout digests differ
+from the 8- and 16-query models on both seeds. Treat these results
+as effects of the entire expansion procedure, including any numerical
+differences. Intervals below are nominal paired 95% in points.
+
+| Seed | Seat | Rival | Base 8 | Split 16 | Wide 32 | Wide minus Base | Wide minus Split |
+| --- | --- | --- | ---: | ---: | ---: | --- | --- |
+| 103 | Corp | Medium | 88 | 87 | 86 | -1.39 [-10.45, +7.67] | -0.69 [-10.82, +9.43] |
+| 103 | Corp | Guarded | 110 | 101 | 99 | -7.64 [-14.89, -0.39] | -1.39 [-9.11, +6.33] |
+| 103 | Corp | Past | 98 | 95 | 98 | +0.00 [-7.73, +7.73] | +2.08 [-7.47, +11.64] |
+| 103 | Corp | Transfer | 296 | 283 | 283 | -3.01 [-7.82, +1.81] | +0.00 [-5.46, +5.46] |
+| 103 | Corp | Hard | 55 | 60 | 57 | +1.39 [-7.25, +10.02] | -2.08 [-11.24, +7.07] |
+| 103 | Runner | Medium | 73 | 76 | 67 | -4.17 [-13.41, +5.07] | -6.25 [-16.33, +3.83] |
+| 103 | Runner | Guarded | 77 | 75 | 84 | +4.86 [-4.47, +14.19] | +6.25 [-2.85, +15.35] |
+| 103 | Runner | Past | 93 | 91 | 100 | +4.86 [-5.24, +14.96] | +6.25 [-3.83, +16.33] |
+| 103 | Runner | Transfer | 243 | 242 | 251 | +1.85 [-3.86, +7.57] | +2.08 [-3.83, +7.99] |
+| 103 | Runner | Hard | 44 | 41 | 45 | +0.69 [-8.05, +9.44] | +2.78 [-6.27, +11.83] |
+| 107 | Corp | Medium | 93 | 94 | 88 | -3.47 [-12.82, +5.87] | -4.17 [-13.60, +5.27] |
+| 107 | Corp | Guarded | 106 | 101 | 106 | +0.00 [-8.42, +8.42] | +3.47 [-5.04, +11.98] |
+| 107 | Corp | Past | 103 | 96 | 90 | -9.03 [-17.65, -0.41] | -4.17 [-13.41, +5.07] |
+| 107 | Corp | Transfer | 302 | 291 | 284 | -4.17 [-9.15, +0.82] | -1.62 [-7.02, +3.78] |
+| 107 | Corp | Hard | 68 | 57 | 60 | -5.56 [-14.57, +3.46] | +2.08 [-7.47, +11.64] |
+| 107 | Runner | Medium | 80 | 82 | 74 | -4.17 [-13.60, +5.27] | -5.56 [-14.36, +3.25] |
+| 107 | Runner | Guarded | 84 | 87 | 84 | +0.00 [-8.64, +8.64] | -2.08 [-9.17, +5.01] |
+| 107 | Runner | Past | 105 | 98 | 93 | -8.33 [-18.09, +1.42] | -3.47 [-13.02, +6.07] |
+| 107 | Runner | Transfer | 269 | 267 | 251 | -4.17 [-9.06, +0.73] | -3.70 [-8.22, +0.81] |
+| 107 | Runner | Hard | 56 | 49 | 49 | -4.86 [-14.58, +4.86] | +0.00 [-8.85, +8.85] |
+
+**Wall time.** Both RTX 4090s ran all four arms in sequence, each
+with two PPO epochs and full v2 observations on selective timing.
+All eight Runner transfer scores were below their respective parent.
+For example, on seed 107 Base went from 271 to 269 and Wide from
+271 to 251. Increasing the query count did not fix that decline.
+Check the league and the balance between seats over a longer horizon.
+
+| Seed | Arm | Games/h | Choices/s | Rollout s | PPO s | Training s | Transfer gain per training hour, Corp / Runner (pp) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 103 | Base | 49,454 | 1,920 | 174.59 | 112.12 | 298.17 | +36.3 / -39.1 |
+| 103 | Copy | 50,407 | 1,943 | 169.69 | 111.50 | 292.53 | -2.8 / -19.9 |
+| 103 | Split | 48,455 | 1,865 | 176.48 | 116.25 | 304.31 | +0.0 / -41.1 |
+| 103 | Wide | 48,320 | 1,864 | 175.90 | 117.41 | 305.17 | +0.0 / -16.4 |
+| 107 | Base | 50,101 | 1,933 | 172.85 | 109.64 | 294.32 | +31.1 / -5.7 |
+| 107 | Copy | 51,180 | 1,972 | 166.50 | 110.31 | 288.11 | +14.5 / -55.0 |
+| 107 | Split | 49,819 | 1,936 | 173.87 | 110.82 | 295.98 | +0.0 / -11.3 |
+| 107 | Wide | 50,468 | 1,937 | 170.76 | 110.33 | 292.17 | -20.0 / -57.0 |
+
+The hourly gains normalize short, noisy changes. Do not extrapolate.
+Games/h includes both training processes, initialization and saves.
+Across 16,384 games per GPU, seeds 103 and 107 achieved 49,144 and
+50,387 games/h and 1,897 and 1,944 voluntary learner choices/s.
+Rollouts took 58.1% and 58.4% of those envelopes. PPO took 38.1%
+and 37.7%. From the first device dispatch to that lane's last paired
+receipt on the controller, wall time was 1,897.0 and 1,864.0 seconds.
+That includes panels, comparisons and overlapping backups, giving
+31,092 and 31,644 games/h. Initial machine setup is outside both.
+These selective-timing experiments cannot establish the independent
+verification target of 100,000 full-timing games/h per GPU.
+
+**Load.** Use the worker's clock for sampled utilization. The separate
+telemetry log has 960 samples at two-second intervals and zero errors.
+Over each lane's own training windows, mean busy time was 37.10%
+and 36.33% on 601 and 586 polls. Peak sampled memory was 14,756 and
+13,240 MiB. The 550 polls inside both windows after dropping the
+boundary intervals gave 34.96% and 37.94%. Only 4.36% of those polls
+had both devices at least 80% busy. During that overlap the container
+used 12.70 of its 30.72 CPU cores on average. The joint statistic
+drops different phases from each lane and reverses the apparent
+ordering. These are poll averages. They do not measure achieved FLOPs
+or identify the cause of the idle time.
+
+### E148 · How often does the baseline lose Runner strength?
+
+Return to the seven unmodified full v2 control arms in E123, E136
+and E147. Count each seed once. The four variants in each Latents
+trial share a parent, schedule and evaluation grid. Treating them as
+four independent replications overstates the evidence for a trend.
+Reread the complete local archives with `critic_replicates.py`
+(`--scratch-only`), `context_replicates.py` and `latent_replicates.py`.
+The parent and reserved rival hashes match across the seven controls.
+All seven training seeds, deal namespaces and sets of training
+assignments are distinct.
+
+Counts are changes in wins from the parent on each control's own
+development grid. Hard uses 144 per seat. Transfer combines Medium,
+Guarded and Past for 432 games per seat. Each cell compares the
+same openings before and after training.
+
+| Study | Seed | Games | Corp transfer | Corp Hard | Runner Medium | Runner Guarded | Runner Past | Runner transfer | Runner Hard |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| context-a | 97 | 4,096 | -2 | +4 | -4 | +7 | +7 | +10 | -6 |
+| context-b | 101 | 4,096 | +0 | -6 | -11 | +1 | -2 | -12 | +5 |
+| latents-a | 103 | 4,096 | +13 | +4 | +0 | -2 | -12 | -14 | -4 |
+| latents-b | 107 | 4,096 | +11 | +15 | +1 | -10 | +7 | -2 | +3 |
+| critic-a | 17 | 8,192 | +10 | -2 | +6 | -7 | +4 | +3 | -1 |
+| critic-b | 29 | 8,192 | +11 | +1 | +6 | +19 | -4 | +21 | -6 |
+| critic-c | 43 | 8,192 | +1 | -5 | +2 | -4 | -5 | -7 | +5 |
+
+At 4,096 games Runner transfer fell on three of four seeds. Its
+largest loss across the four was against Medium (14 net lost wins).
+At 8,192 it rose on two of three seeds, with a net gain of 14 against
+Medium. Hard Runner fell by two net wins in each set. Corp transfer
+added 22 net wins in each set. The sets have different seeds,
+evaluation grids and sample counts. They cannot estimate the effect
+of doubling training length. All started at the same 245,760-game
+policy, so these observations cannot establish long-run behavior or
+variation across independently initialized networks.

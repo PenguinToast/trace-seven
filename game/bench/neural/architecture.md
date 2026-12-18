@@ -397,3 +397,51 @@ Assess both seats on fresh development deals against Medium, Guarded
 and Past, with Hard reported separately. Compare gains over the parent
 per 4,096 games and per training hour. Use only full v2 checkpoints.
 See [E143](study.md#e143--server-and-breaker-attention).
+
+## Checking the depth and relation trials
+
+From `game/` with the research Python environment, run the preflight
+on `.neural/cloud-depth-e125` or `.neural/cloud-relations-e143b`.
+After a run, pass the actual attempt directory and the corresponding
+controller log.
+
+```sh
+python -B bench/neural/structure_replicates.py QUEUE --preflight
+python -B bench/neural/structure_replicates.py ATTEMPT --controller LOG --json
+```
+
+The preflight validates the pinned input manifest and archive, planned
+configurations and four assignments per arm. It passed for both queues.
+The default report requires all 12 terminal receipts for one study.
+During training `--partial` verifies the completed prefix per device and
+waits for each paired worker before reporting that comparison. It checks
+the full experiment record, all 144 family pairs, identical initial
+trajectories and separate seeds. The local reader treats weights as
+opaque bytes. Verification of the model configuration and optimizer
+presence depends on the pinned paired worker. Compare the two seeds
+separately before interpreting the descriptive mean.
+
+## Training load across the two devices
+
+Add `--load --json` to a complete Latents, Depth or Relations report
+to match `load.jsonl` to the remote trainer launch times. The operator
+needs the training Python environment for the readers. Directory names
+and input fingerprints are fixed per trial. Device slots follow sorted
+GPU UUIDs and may be in reverse order from the physical GPU indices.
+Use only telemetry saved under the same attempt as the verified trials.
+The monitor log sits outside the terminal archive digests.
+
+* `load.by_slot` includes every usable poll in that lane's half-open
+  training windows with its own activity flag. The other lane may be
+  evaluating, starting or finishing independently.
+* `load.simultaneous` includes only polls within both training windows
+  and both activity flags. Omit one sampling interval on both edges
+  of each window. `load.same_arm` applies that filter separately for
+  each matching pair of architectures.
+* Compare the games, choices and elapsed time over the whole training
+  windows. The subset of simultaneous polls can miss different phases
+  on each GPU. Utilization on that subset cannot establish the rate
+  of games finished in parallel. See [E147](study.md#e147--complete-four-way-query-expansion).
+* For paired benchmarks, parse both device assignments even when the
+  controller wrote them on one line. Keep restored jobs distinct from
+  freshly started jobs when interpreting timing.

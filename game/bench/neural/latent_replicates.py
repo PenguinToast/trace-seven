@@ -2,7 +2,7 @@
 
 From game/ run
 python -B bench/neural/latent_replicates.py .neural/cloud-latents-e122/attempt-...
-    --controller .neural/cloud-board-e116/after7.log [--partial] [--json]
+    --controller .neural/cloud-board-e116/after7.log [--partial] [--load] [--json]
 
 By default require all 18 terminal receipts. Partial mode reports the complete
 prefix of each device's jobs, with contrasts only after their own paired
@@ -199,17 +199,46 @@ def report(attempt, controller, *, partial=False):
     return data
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('attempt', type=Path)
-    parser.add_argument('--controller', type=Path, required=True)
-    parser.add_argument('--partial', action='store_true', help='Verify completed prefixes during a live experiment')
-    parser.add_argument('--json', action='store_true')
-    args = parser.parse_args()
-    data = report(args.attempt, args.controller, partial=args.partial)
-    if args.json:
+def training_load(attempt, data):
+    """Only combine verified remote training windows from the same dual attempt."""
+    from critic_throughput import joint_load, slot_load
+
+    lanes = read(attempt.parent / 'lanes.json')
+    require(data['complete'] and data['attempt'] == attempt.name and len(data['trials']) == len(lanes) == 2
+            and set(data['archives']) == {name for lane in lanes for name in lane},
+            'Training load requires both completed lanes from this attempt')
+    jobs, by_arm = [], {}
+    for slot, (t, lane) in enumerate(zip(data['trials'], lanes)):
+        names = [f"{t['seed']}-scratch-{k}" for k in t['training']]
+        require(names == [n for n in lane if '-scratch-' in n], 'Mismatched device assignment')
+        previous = 0
+        for name, (arm, v) in zip(names, t['training'].items()):
+            blocks = v['blocks']
+            for b in blocks:
+                require(previous <= b['start'] < b['end'], 'Overlapping training windows on a single GPU')
+                previous = b['end']
+            j = dict(slot=slot, name=name, blocks=blocks)
+            jobs.append(j)
+            by_arm.setdefault(arm, []).append(j)
+    path = attempt / 'load.jsonl'
+    require(all(len(pair) == 2 for pair in by_arm.values()), 'Different arm sets across devices')
+    total = joint_load(path, jobs)
+    require(total['sampled_s'] > 0, 'Missing simultaneous training samples')
+    return dict(simultaneous=total, by_slot=[slot_load(path, jobs, i) for i in range(2)],
+                same_arm={arm: joint_load(path, pair) for arm, pair in by_arm.items()})
+
+
+def display(data, as_json):
+    if as_json:
         print(json.dumps(data, allow_nan=False))
         return
+    if 'load' in data:
+        stats = data['load']['simultaneous']
+        print('Full training windows by slot, polls and mean GPU busy percentages',
+              [(v['samples'], round(v['gpu']['util_pct']['mean'], 1)) for v in data['load']['by_slot']])
+        print('Joint training polls', stats['samples'], 'mean GPU busy percentages',
+              [round(g['util_pct']['mean'], 1) for g in stats['gpu']],
+              'mean CPU cores', stats['container']['mean_cpu_cores'])
     print(CHECKS)
     print('Complete' if data['complete'] else f"Partial, {len(data['pending'])} jobs pending. No selection.")
     for t in data['trials']:
@@ -226,6 +255,22 @@ def main():
                 ci = r['paired95_pp']
                 bounds = f'[{ci[0]:+.1f}, {ci[1]:+.1f}]' if ci else 'inconclusive'
                 print(f"  {pair['fork']}-{pair['baseline']} {r['pp']:+.1f} {bounds}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('attempt', type=Path)
+    parser.add_argument('--controller', type=Path, required=True)
+    parser.add_argument('--partial', action='store_true', help='Verify completed prefixes during a live experiment')
+    parser.add_argument('--json', action='store_true')
+    parser.add_argument('--load', action='store_true', help='Intersect both training clocks with local GPU samples')
+    args = parser.parse_args()
+    if args.load and args.partial:
+        parser.error('Load summaries require complete results')
+    data = report(args.attempt, args.controller, partial=args.partial)
+    if args.load:
+        data['load'] = training_load(args.attempt, data)
+    display(data, args.json)
 
 
 if __name__ == '__main__':

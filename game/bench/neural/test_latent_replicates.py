@@ -26,6 +26,45 @@ class LatentTest(unittest.TestCase):
         return ''.join(f"{seed}-{job} completed 1 {2 if job.startswith('scratch') else 0} {'a'*64} 2.0\n"
                        for seed in latent.SEEDS for job in latent.JOBS[:count])
 
+    def test_training_load_excludes_panels_and_respects_physical_lanes(self):
+        from gpu_load import METRICS
+
+        self.attempt.mkdir()
+        lanes, trials = [], []
+        for i, seed in enumerate(latent.SEEDS):
+            lanes.append([seed + '-scratch-base', seed + '-scratch-wide'])
+            def window(start):
+                return dict(blocks=[dict(start=start, end=start+6)])
+            trials.append(dict(seed=seed, training=dict(base=window(101+i), wide=window(112))))
+        (self.attempt.parent / 'lanes.json').write_text(json.dumps(lanes))
+        data = dict(complete=True, trials=trials, attempt=self.attempt.name,
+                    archives={name: 'a'*64 for lane in lanes for name in lane})
+        ids = ['a', 'b']
+        rows = [dict(gated=True, interval=1, start_unix=100, devices=ids),
+                dict(identity={uid: dict(uuid=uid) for uid in ids})]
+        for t in range(1, 20):
+            # Lane B still trains at t=7 while lane A has moved on to evaluation.
+            # Keep that observation only in B's own window.
+            rows.append(dict(t=t, busy=[t != 7, True], container={},
+                             gpu={uid: dict.fromkeys(METRICS, 100 if 7 <= t < 12 else 20+i)
+                                  for i, uid in enumerate(ids)}))
+        (self.attempt / 'load.jsonl').write_text(''.join(json.dumps(r)+'\n' for r in rows))
+        stats = latent.training_load(self.attempt, data)
+        both = stats['simultaneous']
+        self.assertEqual((both['samples'], both['sampled_s']), (7, 5))
+        self.assertEqual([g['util_pct']['mean'] for g in both['gpu']], [20, 21])
+        self.assertEqual([r['samples'] for r in stats['same_arm'].values()], [3, 4])
+        a, b = stats['by_slot']
+        self.assertEqual((a['samples'], b['samples']), (12, 12))
+        self.assertEqual(a['gpu']['util_pct']['mean'], 20)
+        self.assertAlmostEqual(b['gpu']['util_pct']['mean'], (21 * 11 + 100) / 12)
+        for invalid in (dict(complete=False), dict(trials=trials[::-1]), dict(attempt='unrelated')):
+            with self.assertRaises(ValueError):
+                latent.training_load(self.attempt, dict(data, **invalid))
+        trials[0]['training']['wide']['blocks'][0]['start'] = 106
+        with self.assertRaisesRegex(ValueError, 'Overlapping'):
+            latent.training_load(self.attempt, data)
+
     def test_attempt_bound_prefix_with_interleaved_device_lines_and_pending_backups(self):
         text = (self.launch + self.receipts(2)
                 + f"latents-a-pair-base-copy backed up 1 0 {'e'*64} 4.0\n"

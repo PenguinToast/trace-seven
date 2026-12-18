@@ -234,6 +234,17 @@ def overlap(jobs):
 
 def joint_load(path, jobs):
     """Intersect worker time with both training envelopes. Leave gaps in place."""
+    return _timed_load(path, jobs, None)
+
+
+def slot_load(path, jobs, slot):
+    """Use the entire half-open trainer windows on one GPU, regardless of the other."""
+    if slot not in (0, 1):
+        raise ValueError('Expected a dual GPU slot')
+    return _timed_load(path, [j for j in jobs if j['slot'] == slot], slot)
+
+
+def _timed_load(path, jobs, slot):
     with path.open(encoding='utf8') as f:
         header = json.loads(next(f))
         rows = [json.loads(line) for line in f if line.endswith('\n')]
@@ -256,11 +267,13 @@ def joint_load(path, jobs):
             raise ValueError('Nonmonotone device samples')
         previous = t
         # The sampler records elapsed time since just before writing start_unix.
-        # Keep both boundary polls out of the measurements.
+        # Keep boundary polls out of the simultaneous measurements only.
         when = start + t
-        inside = [j for j in jobs if j['blocks'][0]['start'] + interval <= when
-                  < j['blocks'][-1]['end'] - interval]
-        if len(inside) != 2 or {j['slot'] for j in inside} != {0, 1} or 'error' in row:
+        margin = interval if slot is None else 0
+        inside = [j for j in jobs if j['blocks'][0]['start'] + margin <= when
+                  < j['blocks'][-1]['end'] - margin]
+        expected = {0, 1} if slot is None else {slot}
+        if len(inside) != len(expected) or {j['slot'] for j in inside} != expected or 'error' in row:
             samples.append({})
             continue
         pair = tuple(j['name'] for j in inside)
@@ -272,7 +285,11 @@ def joint_load(path, jobs):
                 or any(set(r) != set(METRICS) or type(r['util_pct']) not in (int, float)
                        or not 0 <= r['util_pct'] <= 100 for r in row['gpu'].values())):
             raise ValueError('Invalid simultaneous GPU readings')
-        samples.append(row)
+        samples.append(row if slot is None or row['busy'][slot] else {})
+    if slot is not None:
+        device = ids[slot]
+        stats = _aggregate(samples, [device], interval, False)
+        return dict(slot=slot, samples=stats['samples'], sampled_s=stats['sampled_s'], gpu=stats['gpu'][device])
     summary = _aggregate(samples, ids, interval, True)
     # A slot is assigned by sorted device UUID, independently of nvidia-smi index.
     summary['gpu'] = [summary['gpu'][uid] for uid in ids]

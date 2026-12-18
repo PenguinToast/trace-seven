@@ -104,6 +104,18 @@ class DualReportTest(unittest.TestCase):
         self.assertIn('5/20 polls', report.render(result))
         self.assertEqual(result['telemetry']['overlap'], overlap)
 
+    def test_both_device_assignments_survive_a_shared_launch_line(self):
+        self.pack()
+        lines = self.log.read_text().splitlines()
+        launches = [r for r in lines if r.startswith('device ')]
+        rest = [r for r in lines if not r.startswith('device ')]
+        self.log.write_text('\n'.join(rest + [''.join(reversed(launches))]))
+        data = report.report(self.attempt, self.log)
+        self.assertTrue(all(d['started_here'] for d in data['devices']))
+        self.log.write_text(self.log.read_text().replace('100device 0', '100device 1'))
+        with self.assertRaisesRegex(ValueError, 'Device lane mismatch'):
+            report.report(self.attempt, self.log)
+
     def test_must_match_both_terminal_receipts_in_this_attempt(self):
         self.pack()
         lines = self.log.read_text()
