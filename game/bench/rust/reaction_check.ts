@@ -4,10 +4,27 @@ import { parseArgs } from 'node:util'
 import type { trace } from './oracle.ts'
 
 type Row = ReturnType<typeof trace> extends Generator<infer T> ? T : never
-type Options = { verify?: string; index?: number; quiet?: boolean }
+type Options = { verify?: string; index?: number; quiet?: boolean; onMatch?: (rows: Row[]) => void }
+
+// Count only sources offered together to the same player in a real menu.
+// Two physical copies are a distinct pair even when their print IDs agree.
+export function orderCoverage(event: string) {
+  const pairs = new Set<string>()
+  return {
+    onMatch(rows: Row[]) {
+      for (const r of rows) {
+        if (r.type !== 'step' || r.actions[0]?.pickPurpose !== 'order') continue
+        const ids = r.actions.flatMap(a => a.trigger === event && a.id ? [a.id] : []).sort()
+        for (let i = 0; i < ids.length; i++)
+          for (let j = i + 1; j < ids.length; j++) pairs.add(ids[i] + '+' + ids[j])
+      }
+    },
+    pairs: () => [...pairs].sort(),
+  }
+}
 
 export function reactionCases<P extends object>(cases: readonly P[], probe: (plan: P) => Row[], canFinish = false) {
-  return ({ verify, index: only, quiet }: Options) => {
+  return ({ verify, index: only, quiet, onMatch }: Options) => {
     if (!cases.length || (only !== undefined && !cases[only])) throw Error('Unknown or empty reaction case')
     let matched = 0, total = 0, decisions = 0
     for (const [index, plan] of cases.entries()) {
@@ -31,6 +48,7 @@ export function reactionCases<P extends object>(cases: readonly P[], probe: (pla
       if (!quiet || !ok) console.log(JSON.stringify({ index, ...plan, steps, ...(canFinish && { terminal }),
         matched: ok, prefix: r.prefixSteps, first: r.firstUnsupported ?? r.ruleFailures[0] ?? r.tensorFailures[0] }))
       if (!ok) process.exitCode = 1
+      else onMatch?.(rows)
       matched += Number(ok)
       total++
       decisions += steps

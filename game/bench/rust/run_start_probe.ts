@@ -6,14 +6,14 @@
  * node --experimental-strip-types bench/rust/run_start_probe.ts [--case N] [--verify EXE]
  * Cases are zero-based. Default stdout is private referee JSONL.
  */
-import { spawnSync } from 'node:child_process'
-import { parseArgs } from 'node:util'
+import { reactionCases, runCases } from './reaction_check.ts'
 import { validate, type Deck } from '../../catalog.ts'
 import { canPair } from '../../lists.ts'
 import { trace } from './oracle.ts'
 
 const front = 'front_company', tier = 'tiered_subscription', sync = 'sync_rerouting', tributary = 'tributary'
 const hustle = 'side_hustle', knick = 'knickknack_obrian', master = 'masterwork_v37', loop = 'prognostic_q_loop'
+const act = 'the_class_act'
 const corp: Deck = {
   name: 'Run start', format: 'open', side: 'corp', identity: 'epiphany_analytica_nations_undivided',
   cards: {
@@ -31,6 +31,8 @@ const runner: Deck = {
   },
 }
 const assets = [front, tier, sync]
+const drawing: Deck = { ...runner, cards: Object.fromEntries(Object.entries(runner.cards)
+  .map(([id, copies]) => [id === knick ? act : id, copies])) }
 const deals = {
   remove: { index: 391, corp: assets, runner: [knick, hustle, 'credit', 'archives'] },
   copies: { index: 19, corp: [tier, tier, sync], runner: [knick, hustle, loop, 'hq'] },
@@ -42,6 +44,8 @@ const deals = {
   install: { index: 298, corp: assets, runner: [master, 'credit', 'credit', 'archives'] },
   derez: { index: 558, corp: [tributary, tier, 'credit', sync, 'credit', 'credit'],
     runner: ['credit', 'credit', 'credit', 'hq', hustle, 'window_of_opportunity'], ice: 'hq' },
+  cash: { index: 341, corp: [tier, tier, ...Array<string>(7).fill('credit')],
+    runner: [hustle, 'credit', 'credit', 'archives', act, 'archives', 'archives', 'archives', loop, 'archives'] },
 }
 type Plan = {
   name: keyof typeof deals
@@ -74,18 +78,23 @@ export function* plans(): Generator<Plan> {
     for (const j of [0, 1]) yield { name: 'derez', runner: [i], corp: [j], pay: i === 0 }
     for (const trash of [hustle, loop]) yield { name: 'copies', runner: [0], corp: [i, 0], trash, preview: i === 0 }
   }
+  // The fifth run cashes out Side Hustle. Ordering determines whether
+  // Q-Loop sees the top of the stack before or after the first draw.
+  for (const i of [0, 1]) yield { name: 'cash', corp: [0], runner: [i], preview: true }
 }
 
 export function probe(plan: Plan) {
-  if (!canPair(corp, runner) || validate(corp).length || validate(runner).length)
+  const list = plan.name === 'cash' ? drawing : runner
+  if (!canPair(corp, list) || validate(corp).length || validate(list).length)
     throw Error('Invalid run-start registrations')
   const deal = deals[plan.name], ice = 'ice' in deal ? deal.ice : undefined
-  const spec = { seed: 'e78run', index: deal.index, mode: 'policy' as const, limit: 100 }
+  const targetTurn = plan.name === 'cash' ? 3 : ice ? 2 : 1
+  const spec = { seed: 'e78run', index: deal.index, mode: 'policy' as const, limit: plan.name === 'cash' ? 240 : 100 }
   const picks: number[] = []
   let corpPlay = 0, runnerPlay = 0, corpOrder = 0, runnerOrder = 0
   // A removed listener or a newly affordable payment changes the number of
   // prompts. Locate priority first, then encode exactly that legal prefix.
-  const game = trace([corp, runner], spec, ({ actions, phase, side, turn, focus }) => {
+  const game = trace([corp, list], spec, ({ actions, phase, side, turn, focus }) => {
     const find = (kind: string) => actions.findIndex(a => a.kind === kind)
     let pick: number
     if (actions.length === 1) pick = 0
@@ -101,7 +110,8 @@ export function probe(plan: Plan) {
       }
     } else if (phase === 'choice') {
       const answer = (yes = false) => actions.findIndex(a => a.answer === yes)
-      if (actions[0].pickPurpose === 'order')
+      if (plan.name === 'cash' && (turn < targetTurn || actions[0].pickPurpose === 'discard')) pick = 0
+      else if (actions[0].pickPurpose === 'order')
         pick = side === 'corp' ? plan.corp[corpOrder++] : (plan.runner ?? [])[runnerOrder++]
       else if (focus?.id === knick && plan.trash) pick = actions.findIndex(a => a.id === plan.trash)
       else if (focus?.id === master && plan.install) pick = actions.findIndex(a => a.id === loop)
@@ -112,7 +122,8 @@ export function probe(plan: Plan) {
       else if (focus?.id === 'steelskin_scarring') pick = answer(plan.draw)
       else if (focus?.id === loop && actions[0].answer !== undefined) pick = answer(plan.preview)
       else pick = actions.findIndex(a => a.answer === false || a.mode === 'decline')
-    } else if (phase === 'access') pick = actions.findIndex(a => a.access === 'leave')
+    } else if (phase === 'discard' && plan.name === 'cash') pick = 0
+    else if (phase === 'access') pick = actions.findIndex(a => a.access === 'leave')
     else {
       // Keep Front Company unrezzed until turn two so the first run can
       // approach the protecting Tributary before the tested Archives run.
@@ -123,34 +134,15 @@ export function probe(plan: Plan) {
     return pick
   })
   for (const row of game) {
-    if (row.type !== 'step' || row.phase !== 'initiation' || row.view.turn !== (ice ? 2 : 1)) continue
+    if (row.type !== 'step' || row.phase !== 'initiation' || row.view.turn !== targetTurn) continue
     if (row.side !== 'runner' || corpOrder !== plan.corp.length || runnerOrder !== (plan.runner?.length ?? 0))
       throw Error('Unexpected run-start order or priority')
     let i = 0
-    return Array.from(trace([corp, runner], { ...spec, limit: picks.length, tensors: true,
+    return Array.from(trace([corp, list], { ...spec, limit: picks.length, tensors: true,
       liveIce: true, subroutines: true, captions: true, runHistory: true, corpText: true }, () => picks[i++]))
   }
   throw Error('Run-start triggers did not return to initiation')
 }
 
-if (import.meta.main) {
-  const { values } = parseArgs({ options: { case: { type: 'string' }, verify: { type: 'string' } } })
-  const cases = [...plans()]
-  if (values.case !== undefined && !cases[Number(values.case)]) throw Error('Unknown run-start case')
-  for (const [index, plan] of cases.entries()) {
-    if (values.case !== undefined && index !== Number(values.case)) continue
-    const rows = probe(plan)
-    const input = rows.map(row => JSON.stringify(row) + '\n').join('')
-    if (!values.verify) { process.stdout.write(input); continue }
-    const result = spawnSync(values.verify, ['verify', '-'], { input, encoding: 'utf8', windowsHide: true })
-    if (result.error) throw result.error
-    if (!result.stdout) throw Error('Verifier failed: ' + result.stderr)
-    const r = JSON.parse(result.stdout), steps = rows.length - 2
-    const matched = result.status === 1 && r.passed === false && r.games === 1 && r.truncated === 1 &&
-      r.prefixSteps === steps && r.checkedTensors === steps && r.differentTensors === 0 &&
-      r.mismatched === 0 && r.unsupported === 0
-    console.log(JSON.stringify({ index, ...plan, steps, matched, prefix: r.prefixSteps,
-      first: r.firstUnsupported ?? r.ruleFailures[0] ?? r.tensorFailures[0] }))
-    if (!matched) process.exitCode = 1
-  }
-}
+export const check = reactionCases([...plans()], probe)
+if (import.meta.main) runCases(check)

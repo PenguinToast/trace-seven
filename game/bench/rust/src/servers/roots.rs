@@ -1323,14 +1323,15 @@ pub(crate) fn run_start(
     g: &mut Game,
     w: &mut crate::reactions::Window,
 ) -> Result<(), &'static str> {
+    use crate::reactions::{RunStart::*, triggers};
     let first = g.servers.first_run.replace(g.serial) != Some(g.serial);
     let archives = g.run.as_ref().is_some_and(|r| r.server == "archives")
         && g.servers.first_archives.replace(g.serial) != Some(g.serial);
     if first || archives {
         for (site, id) in installed(g) {
-            match card(id).id.as_str() {
-                "front_company" if archives => (),
-                "tributary" | "tiered_subscription" if first => (),
+            match triggers(id).run_start {
+                Some(Front) if archives => (),
+                Some(Tributary | Tiered) if first => (),
                 _ => continue,
             }
             let source = Source::installed(g, site)?;
@@ -1343,9 +1344,10 @@ pub(crate) fn run_start(
 }
 
 fn start_source(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    use crate::reactions::{RunStart::*, triggers};
     let id = a.id.ok_or("Missing run-start source")?;
-    match card(id).id.as_str() {
-        "tributary" => {
+    match triggers(id).run_start {
+        Some(Tributary) => {
             Prompt {
                 id,
                 site: a.site,
@@ -1355,7 +1357,7 @@ fn start_source(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
             .open(g);
         }
-        "front_company" => {
+        Some(Front) => {
             let site = a.site.ok_or("Missing Front Company")?;
             if g.servers.iter().any(|s| s.id == site.0 && s.ice.is_empty()) {
                 crate::encounter::take(
@@ -1367,12 +1369,12 @@ fn start_source(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 )?;
             }
         }
-        "tiered_subscription" => g.credits[0] += 1,
-        "stegodon_mk_iv" => stegodon(g, a.corp_score.ok_or("Missing Stegodon")?),
-        "lightning_laboratory" => {
+        Some(Tiered) => g.credits[0] += 1,
+        Some(Stegodon) => stegodon(g, a.corp_score.ok_or("Missing Stegodon")?),
+        Some(Laboratory) => {
             return agendas::start(g, a.corp_score.ok_or("Missing Laboratory")?);
         }
-        "sync_rerouting" => return crate::run::sync_start(g),
+        Some(Sync) => return crate::run::sync_start(g),
         _ => return Err("Unknown run-start listener"),
     }
     Ok(())

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { plans, probe } from './run_start_probe.ts'
+import { orderCoverage } from './reaction_check.ts'
 
 type Plan = Parameters<typeof probe>[0]
 const cases = [...plans()]
@@ -14,6 +15,26 @@ function sample(name: Plan['name'], pick: (p: Plan) => boolean) {
 }
 const tier = 'tiered_subscription', front = 'front_company', sync = 'sync_rerouting'
 const loop = 'prognostic_q_loop', hustle = 'side_hustle'
+
+test('Side Hustle first draw interrupts the chosen run-start order before either Corp payout', () => {
+  const coverage = orderCoverage('runStart')
+  for (const first of [0, 1]) {
+    const { choices, orders, last } = sample('cash', p => p.runner![0] === first)
+    coverage.onMatch(choices)
+    assert.deepEqual(orders.map(r => r.actions.map(a => a.id)), [[hustle, loop], [tier, tier]])
+    const prompts = choices.filter(r => r.step > orders[0].step && r.step < orders[1].step)
+    assert.deepEqual(prompts.map(r => r.view.focus && 'id' in r.view.focus && r.view.focus.id),
+      first ? [loop, 'the_class_act'] : ['the_class_act', loop])
+    const draw = prompts[first], preview = prompts[1 - first]
+    assert.equal(draw.view.runner.credits, 6)
+    assert.equal(orders[1].view.runner.hand.length, draw.view.runner.hand.length + 1)
+    assert.equal(last.view.corp.credits, orders[1].view.corp.credits + 2)
+    const stack = preview.state.runner.deck
+    assert.ok(Array.isArray(stack))
+    assert.deepEqual(stack.slice(0, 2), first ? ['red_team', 'masterwork_v37'] : ['marjanah', 'carmen'])
+  }
+  assert.deepEqual(coverage.pairs(), [loop + '+' + hustle, tier + '+' + tier])
+})
 
 test('Runner trash resolves before the Corp and makes the SYNC payment affordable', () => {
   for (const remove of [false, true]) {

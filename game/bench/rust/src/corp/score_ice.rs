@@ -2,7 +2,7 @@
 use crate::catalog::{Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
-use crate::reactions::{Source, Window};
+use crate::reactions::{RunStart, Source, Window, triggers};
 
 pub(crate) fn available(g: &Game) -> bool {
     let Some(run) = &g.run else {
@@ -76,9 +76,12 @@ pub(crate) fn collect(
 ) -> Result<(), &'static str> {
     let state = &g.identity.agendas;
     for (slot, &id) in g.scored[0].iter().enumerate() {
-        if (stegodon(id) && !state.stegodon.contains(&(slot, g.serial)))
-            || state.lab.contains(&(slot, None))
-        {
+        let active = match triggers(id).run_start {
+            Some(RunStart::Stegodon) => !state.stegodon.contains(&(slot, g.serial)),
+            Some(RunStart::Laboratory) => state.lab.contains(&(slot, None)),
+            _ => false,
+        };
+        if active {
             w.push(Source::corp_score(g, slot)?, "runStart", handler);
         }
     }
@@ -87,7 +90,7 @@ pub(crate) fn collect(
     if let Some(id) = g
         .delayed
         .lockdown
-        .filter(|&id| card(id).id == "sync_rerouting")
+        .filter(|&id| triggers(id).run_start == Some(RunStart::Sync))
     {
         w.push(Source::lockdown(id), "runStart", handler);
     }
