@@ -88,7 +88,7 @@ def _launch(directory, fixed, step, launch, log):
     require(launch['command'][1:] == flags, 'Unexpected Width trainer command')
 
 
-def _training(root, directory, experiment, hashes, runs, summaries):
+def _training(root, directory, experiment, hashes, runs, summaries, phases=None):
     fixed = experiment['fixed']
     parameters = PARAMETERS[fixed['config']['width']]
     blocks, schedules = [], []
@@ -115,6 +115,9 @@ def _training(root, directory, experiment, hashes, runs, summaries):
                 and record['scheduled'] == BLOCK and 0 <= record['incomplete'] <= .005 * BLOCK
                 and math.isfinite(record['max_kl']), 'Unmatched block metrics, assignments or checkpoint ancestry')
         block = _block(logs, record, launch['time'], following['time'], fixed['games'])
+        if phases is not None:
+            from width_phases import windows
+            phases.extend(windows(logs, block))
         prior += 2 * block['choices']
         blocks.append(block)
         schedules.extend(record['assignments'])
@@ -163,7 +166,7 @@ def _panel(root, directory, fixed, reference, launch, n, checkpoint):
     return field, games, control_checksum(reference, rows)
 
 
-def trial(attempt: Path, name: str, sha: str, recipe: dict, reference: str):
+def trial(attempt: Path, name: str, sha: str, recipe: dict, reference: str, *, phases=None):
     require(re.fullmatch(r'width-[ab]-scratch-w(192|256)', name), 'Unknown Width job')
     root, checkpoints, log = snapshot(attempt, name, sha, max_checkpoints=17, max_mib=1200,
                                       metrics_mib=64, checkpoint_mib=64)
@@ -176,7 +179,7 @@ def trial(attempt: Path, name: str, sha: str, recipe: dict, reference: str):
     width = fixed['config']['width']
     require(len(set(hashes.values())) == len(files) and not set(hashes.values()) & {fixed['imitation'], fixed['rival']},
             'Repeated or foreign learner checkpoint')
-    training = _training(root, directory, experiment, hashes, runs, summaries)
+    training = _training(root, directory, experiment, hashes, runs, summaries, phases)
     field, initial, opening = _panel(root, directory, fixed, reference, runs[0], 0, hashes[0])
     other, final, _ = _panel(root, directory, fixed, reference, runs[-1], END, hashes[END])
     require(other == field, 'Development lineup or control results changed')

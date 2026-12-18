@@ -109,14 +109,15 @@ def receipts(controller, attempt, partial):
     return hashes, pending
 
 
-def report(attempt, controller, partial=False):
+def report(attempt, controller, partial=False, *, load=False):
     configs = recipes(attempt.parent)
     hashes, pending = receipts(controller, attempt, partial)
-    completed, first, pairs = {}, {}, []
+    completed, first, pairs, measured = {}, {}, [], {}
     for name, config in configs.items():
         if name not in hashes:
             continue
-        result = trial(attempt, name, hashes[name], config, REFERENCE)
+        result = trial(attempt, name, hashes[name], config, REFERENCE,
+                       phases=measured.setdefault(name, []) if load else None)
         seed, width = result[0]['seed'], result[0]['width']
         completed[seed, width] = result
         first.setdefault(seed, result[0]['training'])
@@ -127,8 +128,13 @@ def report(attempt, controller, partial=False):
     for seed in SEEDS:
         if (seed, 192) in completed and (seed, 256) in completed:
             pairs.append(compare(completed[seed, 192], completed[seed, 256]))
-    return dict(queue=QUEUE, launch=LAUNCH, attempt=attempt.name, archives=hashes,
+    data = dict(queue=QUEUE, launch=LAUNCH, attempt=attempt.name, archives=hashes,
                 pending=pending, complete=not pending, trials=[r for r, _ in completed.values()], pairs=pairs)
+    if load:
+        from width_phases import simultaneous
+        slots = {job: i for i, lane in enumerate(design()[1]) for job in lane}
+        data['load'] = simultaneous(attempt / 'load.jsonl', slots, data['trials'], measured)
+    return data
 
 
 def main():
@@ -138,10 +144,13 @@ def main():
     mode.add_argument('--controller', type=Path)
     mode.add_argument('--preflight', action='store_true')
     parser.add_argument('--partial', action='store_true')
+    parser.add_argument('--load', action='store_true', help='classify simultaneous rollout and PPO polls')
     args = parser.parse_args()
+    if args.load and args.preflight:
+        parser.error('Monitor samples need terminal archives and a controller log')
     if args.partial and args.preflight:
         parser.error('Partial reports need a controller log')
-    result = preflight(args.path) if args.preflight else report(args.path, args.controller, args.partial)
+    result = preflight(args.path) if args.preflight else report(args.path, args.controller, args.partial, load=args.load)
     print(json.dumps(result, allow_nan=False))
 
 

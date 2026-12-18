@@ -6803,3 +6803,148 @@ no GPU timing estimate. Before enabling the change, compare
 two consecutive representative blocks on each GPU, reverse
 order, check all artifacts again under the actual precision
 and include staging and rollout in the speed decision.
+
+### E195 · Train with projected current references
+
+Compact 9 puts the acting seat's current five action fields, prompt
+marker and visible detached face on the training wire. Keep compact 8
+history after the choice. The shadow verifier derives the same inputs
+from TypeScript independently of Rust. Bind the profile to training,
+recovery, resume and evaluation. Preserve older checkpoints and locked
+runs. The new path is opt-in and requires independent verification for
+native PPO.
+
+Transfer the teacher-free 245,760-game Scratch model into v8-pass and
+v9-pass with the same weights and no optimizer transfer. On eight
+development deals (`profile-current-195-dev`, sampled at 0.6, four Bun
+workers, 32 slots), compare v8-pass with the explicit E191 switch to
+v9-pass from metadata. Both seats played Hard, Medium, Guarded and Past.
+All 64 challenger records and 56 fixed control records agreed after
+excluding the profile, checkpoint and intervention identifiers. These
+paths are supposed to agree. This gives no evidence about strength.
+
+Run the two-update CPU example in the README. The four training games
+comprised 1,797 steps, 846 decisions and 744 voluntary choices. No
+replacements. Train with two PPO passes and repeat the second update
+using the first checkpoint and its SHA-256. The 405 tensor storages,
+metadata, RNG and optimizer state agreed exactly after reload. The
+serialized files can have different hashes. Resuming under v8 failed
+before creating an output. This exercise used Rust build
+`2e52ee9b38f4bdd895b9811e1ba6f027fbaacacb98f5a8a6c685497deb4c9266`.
+
+On the first 432 fresh games that build retired one game. At step 293
+of deal 336 in `current-195-fresh/9/0`, The World Tree left play with
+its host. The following search still needed the physical source in the
+heap. Track a selected rig card through removal, including child
+windows and memory enforcement. Rebase on earlier heap removals and
+invalidate on removal of the tracked copy. Replay all 436 games on the
+corrected build. They completed directly in 329,975 steps with 169,372
+policy rows. The new build SHA-256 was
+`0cdd68dd4ceebb39bcf3e651beca71f5378b9b86f1efbc758234337572571adb`.
+
+With the frozen v9-pass transfer, run `native_coverage.py` with
+`--scratch-only --deals current-195-fresh --rotations 9 10 --seed 251`.
+Both rotations completed directly. TypeScript verified all 864 games,
+657,793 steps and 298,597 decisions. Rotation 9 reproduced every accepted
+choice and digest including the recovered game. The registrations cover
+all 613 prints. Some registered cards never reached play. Independently,
+128 random Standard games and 128 varied games with the current tensor
+oracle matched across 86,436 and 77,598 steps respectively.
+
+For a fixed-action cost check use `current_replay.py` on the
+Heads B control round 0 and Heads C control round 7. First reproduce
+each original compact 6 audit. Then hold its decisions, automatic
+passes, chance and outcomes fixed. Verify both new profiles independently
+in Bun before timing two warm repetitions in alternating order.
+
+| Tape | Steps | Rows | Rust 8 s | Rust 9 s | TS audit 8 / 9 s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| B | 339,060 | 172,437 | 1.663, 1.771 | 1.684, 1.737 | 12.36 / 15.02 |
+| C | 337,877 | 175,583 | 2.003, 2.021 | 2.128, 2.202 | 13.51 / 16.71 |
+
+Every game changed its observation digest between profiles. All repeats
+matched the corresponding new digest. These local runs used six Rust
+threads and eight audit workers with other CPU activity. They exclude
+inference and learning. Check the referee cost in overlapping rollout
+before scaling. The strength experiment still needs matched training
+from identical weights with both seats on fresh development openings.
+
+### E196 · Measure padding and genuine zero-design gradients
+
+Replay the Clock A control's first 432 verified games on CPU. Use
+the real sequence order for two PPO passes (seed 17, length 16,
+1,024 rows per learner batch). Across 164,493 policy rows and 334
+minibatches, count all allocated reads including repeated tails, and
+identify the ones that can contribute a gradient.
+
+```sh
+python -B bench/neural/catalogue_backward.py .neural/e114-clock-s/control/0000.json --exe .neural/progress-e112b.exe --proof .neural/cloud-a/scratch/initial.pt
+```
+
+| Lookup | Allocated | Live | Eligible to skip | Live design zero |
+| --- | ---: | ---: | ---: | ---: |
+| Board | 38,193,440 | 29,229,520 | 23.47% | 4,340,558 |
+| Action | 7,081,120 | 1,737,714 | 75.46% | 655,560 |
+
+After E150 dispersion no dummy index was the longest reduction.
+Summing the longest lengths over minibatches gives 4,512,958 board
+and 666,694 action reads before compaction. After compaction design
+zero is always longest. It includes hidden cards and moves without a
+printed source. The compact FP32 gradients alone would occupy 23.78 GB
+cumulatively. Any savings need to cover selection and movement costs.
+
+On deal 0 (350 decisions), recompute recurrent state and log
+probabilities in FP32. With fresh AdamW, all 8,628 live zero board
+reads and 1,378 live zero action reads received gradients over two
+passes. Both simple compaction and a stable-order segment sum for
+design zero reproduced gradients, parameters, optimizer and metrics
+exactly. A separate mask-and-expand path changed the gradients by up
+to 9.55e-9 and AdamW state by 7.57e-10. Drop that variant from the
+exactness trial. Test the other two on CUDA with precomputed indices
+before any rollout. This is a diagnostic only.
+
+### E197 · Locate idle GPU time during simultaneous Width training
+
+Read the first two terminal archives of the locked E157 crossover.
+Widths and seeds differ here. Defer any strength comparison until
+the other two trials finish. These are full v2 Bun games with
+curriculum practice and two PPO passes. Keep them separate from
+the manual Rust target with independent verification.
+
+```sh
+python -B bench/neural/width_replicates.py .neural/cloud-width-e157/attempt-08bd27590e854ae2a5a18b4633687e77 --controller .neural/cloud-horizon-e181/after20.log --partial --load
+```
+
+Both slots finished 32,768 games. The clock includes startup,
+rollout, staging, learning and saves across 16 training launches.
+Exclude evaluation and archive transfers. The report without
+the new load section is unchanged.
+
+| Slot, width, seed | Practice | Choices | Wall s | Rollout s | PPO s | Choices/s | Games/h |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0, 192, 173 | 6,302 | 3,261,574 | 1,946.73 | 1,093.67 | 761.62 | 1,675 | 60,597 |
+| 1, 256, 179 | 6,135 | 3,370,598 | 2,111.14 | 1,171.72 | 836.42 | 1,597 | 55,877 |
+
+Of 912 simultaneous in-training polls, 394 can be assigned to
+both phases after allowing for rounding, all unmeasured time in
+each launch and the monitor interval. Leave 518 unassigned.
+Average GPU busy across all 912 was 35.2% and 40.4%, respectively.
+Compute mean container CPU from contiguous counter intervals only.
+The quota was 30.72 cores.
+
+| Slot 0 / slot 1 | Polls | GPU 0 busy | GPU 1 busy | CPU cores |
+| --- | ---: | ---: | ---: | ---: |
+| Rollout / rollout | 167 | 17.7% | 20.4% | 20.87 |
+| Rollout / PPO | 87 | 17.3% | 77.9% | 11.95 |
+| PPO / rollout | 79 | 73.3% | 22.5% | 11.46 |
+| PPO / PPO | 61 | 74.9% | 79.4% | 2.50 |
+
+Each device remains much less busy during rollout even while
+the other is updating. In simultaneous rollout, just 0.07% of
+measured CPU quota periods throttled. The conservative phase
+sample can underrepresent short phases and transitions. Activity
+measures time with kernels running. It cannot identify which
+kernels or host operations limit throughput. Prioritize a
+timeline of ready rows, actor and verifier work, transfers and
+inference gaps under the audited manual workload. Continue to
+measure end-to-end wall and matched learning quality.

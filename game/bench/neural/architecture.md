@@ -555,3 +555,21 @@ in E193 include zero. Keep the two decisions separate. A faster
 PPO implementation still needs independent rules checks, and an
 architecture needs evidence of better learning per game or per
 GPU-hour.
+
+## Separating rollout and learning in Width
+
+Use `width_replicates.py ATTEMPT --controller LOG --load`. With
+`--partial`, require at least one completed and verified trial on
+each slot. The simultaneous results use only those terminal trials.
+Slot order follows sorted GPU UUIDs. Keep the monitor file with its
+attempt. The archive hashes cover the training evidence separately.
+
+For each launch, the pinned trainer logs rollout, staging plus PPO
+and save in order. Subtract half of the reporting unit from every
+duration to bound rounding. Find the latest possible start of a
+phase by working back from launch completion, and the earliest
+possible end by working forward from launch start. Sample only
+inside the overlap with an extra monitor interval at both ends
+on both slots. Preserve unclassified polls in the total. See
+[E197](study.md#e197--locate-idle-gpu-time-during-simultaneous-width-training)
+for the first partial measurement.
