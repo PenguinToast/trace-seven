@@ -79,7 +79,10 @@ class PassSixTest(unittest.TestCase):
         self.assertNotIn('pass-six', index_bench.arguments(['run']).arms)
         with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
             index_bench.arguments(['run', '--arms', 'pass-six', '--require-exact'])
-        opts = index_bench.arguments(['run', '--arms', 'pass-six', '--repeat', '1', '--profile-batches', '1'])
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            index_bench.arguments(['run', '--arms', 'pass-six', 'pass-six-padding'])
+        opts = index_bench.arguments(['run', '--arms', 'pass-six-padding', 'padding', 'pass-six',
+                                      '--repeat', '1', '--profile-batches', '1'])
         net, opt = learner()
         initial = index_bench.state_digest(net, opt)
         seqs = [seat(i % 2) for i in range(3)]
@@ -107,15 +110,36 @@ class PassSixTest(unittest.TestCase):
             index_bench.benchmark(opts)
         self.assertIs(args.bucket, True)
         self.assertEqual(index_bench.state_digest(net, opt), initial)
-        # Cold, reversed warm and profiling, two arms, two epochs, five updates.
-        self.assertEqual(steps, [True] * (3 * 2 * 2 * 5))
+        # Cold, reversed warm and profiling, four arms, two epochs, five updates.
+        self.assertEqual(steps, [True] * (3 * 4 * 2 * 5))
         warm = {r['arm']: r for r in records if r.get('cold') is False}
         self.assertNotEqual(warm['dense']['state_sha256'], warm['pass-six']['state_sha256'])
+        summary, = [r for r in records if 'padding_speedup' in r]
+        for original, padded in [('dense', 'padding'), ('pass-six', 'pass-six-padding')]:
+            for field in ('verified_order', 'state_sha256', 'metrics', 'max_abs_delta'):
+                self.assertEqual(warm[original][field], warm[padded][field])
+            self.assertEqual(warm[padded]['verified_order'], original)
+            self.assertEqual(summary['padding_speedup'][original], warm[original]['seconds'] / warm[padded]['seconds'])
         for arm in ('dense', 'pass-six'):
             self.assertEqual([(m['steps'], m['choices']) for m in warm[arm]['metrics']], [(15, 12)] * 2)
             self.assertNotEqual(warm[arm]['state_sha256'], initial)
         self.assertLess(sum(m['padding']['actions']['allocated'] for m in warm['pass-six']['metrics']),
                         sum(m['padding']['actions']['allocated'] for m in warm['dense']['metrics']))
+
+    def test_padding_rejects_probe_drift_even_with_matching_state_and_metrics(self):
+        opts = index_bench.arguments(['run', '--arms', 'padding', 'pass-six', 'pass-six-padding', '--repeat', '0'])
+        net, opt = learner()
+        args = SimpleNamespace(length=2, batch=4, bucket=True)
+        original = torch.zeros(1)
+
+        def trial(net, opt, sequences, config, *args, **kwargs):
+            drift = config.bucket == 'pass-six' and net._index_mode == 'padding'
+            return dict(state_sha256='constant', metrics=[]), (original, original, original + int(drift))
+
+        with patch.object(index_bench, 'capture', return_value=(net, opt, [], args)), \
+                patch.object(index_bench, 'emit'), patch.object(index_bench, 'trial', trial), \
+                self.assertRaisesRegex(RuntimeError, 'probe within pass-six'):
+            index_bench.benchmark(opts)
 
 
 class UpdateRangeTest(unittest.TestCase):

@@ -10,6 +10,8 @@ sharing. Use --arms padding links links-padding --require-exact to bound the
 message sources while keeping dense projections and original destination order.
 Speedup includes staging. Warm reports also split staging and updates.
 Use --arms pass-six --epochs 2 for a scheduling comparison on the same blocks.
+Use --arms padding pass-six pass-six-padding to require catalogue padding to
+preserve the update and the FP32 probe separately within each schedule.
 Grouping changes the learning trajectory, so compare timing and padding here
 and measure playing strength separately.
 For an isolated Nsight Compute pass, replace --repeat with --nvtx-update dense
@@ -41,7 +43,8 @@ SHARED = {'shared': 'dense', 'shared-embedding': 'embedding', 'shared-padding': 
 BOARD = {'board': 'dense', 'board-padding': 'padding'}
 PACK = {'readout': 'dense', 'moves': 'dense', 'readout-padding': 'padding', 'moves-padding': 'padding'}
 LINKS = {'links': 'dense', 'links-padding': 'padding'}
-INDEX_BY_ARM = {**SHARED, **BOARD, **PACK, **LINKS, PASS_SIX: 'dense'}
+ORDER = {PASS_SIX: 'dense', 'pass-six-padding': 'padding'}
+INDEX_BY_ARM = {**SHARED, **BOARD, **PACK, **LINKS, **ORDER}
 
 
 def configure_arm(net, arm):
@@ -56,7 +59,7 @@ def configure_arm(net, arm):
 
 def arm_data(data, arm):
     """Keep the archived configuration intact across reversed repeats and profiling."""
-    if arm != PASS_SIX:
+    if arm not in ORDER:
         return data
     net, opt, sequences, args = data
     if args.bucket is not True or args.batch // args.length < 2:
@@ -166,6 +169,8 @@ def benchmark(opts):
             return
         arms = ['dense', *opts.arms]
         expected, times = {}, {}
+        paired = 'pass-six-padding' in arms
+        controls = {}
         for i in range(opts.repeat + 1):
             for arm in (arms if i % 2 == 0 else reversed(arms)):
                 layout = configure_arm(net, arm)
@@ -181,15 +186,26 @@ def benchmark(opts):
                          zip(('parameter', 'optimizer', 'probe'), reference, vectors, strict=True)}
                 if not all(map(math.isfinite, delta.values())):
                     raise RuntimeError('Nonfinite state or fixed probe')
+                if paired and arm in ('dense', 'padding', *ORDER):
+                    # The user may list the padded arm first. Compare all
+                    # repetitions to the first result for this order only.
+                    group = PASS_SIX if arm in ORDER else 'dense'
+                    first, prior = controls.setdefault(group, (key, vectors))
+                    if key != first or not all(torch.equal(a, b) for a, b in zip(prior, vectors, strict=True)):
+                        raise RuntimeError(f'Catalogue padding changed state, metrics or probe within {group}')
+                    report['verified_order'] = group
                 emit(cold=i == 0, exact=key == expected['dense'], max_abs_delta=delta, **report)
                 if i:
                     times.setdefault(arm, []).append(report)
         elapsed = {k: median(r['seconds'] for r in v) for k, v in times.items()}
         exact = {k: v == expected['dense'] for k, v in expected.items()}
         split = {}
-        if (BOARD.keys() | PACK.keys() | LINKS.keys()) & times.keys() or PASS_SIX in times:
+        if (BOARD.keys() | PACK.keys() | LINKS.keys() | ORDER.keys()) & times.keys():
             split['warm_prep_s'] = {k: median(r['prep_s'] for r in v) for k, v in times.items()}
             split['warm_updates_s'] = {k: median(sum(r['epochs_s']) for r in v) for k, v in times.items()}
+        if paired and elapsed:
+            split['padding_speedup'] = {'dense': elapsed['dense'] / elapsed['padding'],
+                                        PASS_SIX: elapsed[PASS_SIX] / elapsed['pass-six-padding']}
         emit(warm_seconds=elapsed, speedup={k: elapsed['dense'] / t for k, t in elapsed.items()},
              exact=exact, **split)
         if opts.profile_batches:
@@ -215,7 +231,7 @@ def arguments(argv=None):
     parser.add_argument('--audit-workers', type=positive)
     parser.add_argument('--epochs', type=positive)
     parser.add_argument('--repeat', type=int, help='Warm repeats after one cold pass (default 2)')
-    parser.add_argument('--arms', nargs='+', choices=(*INDEX_MODES[1:], *SHARED, *BOARD, *PACK, *LINKS, PASS_SIX),
+    parser.add_argument('--arms', nargs='+', choices=(*INDEX_MODES[1:], *SHARED, *BOARD, *PACK, *LINKS, *ORDER),
                         help='Alternatives to compare against the automatic dense baseline')
     parser.add_argument('--board-library', type=Path,
                         help='Use this trusted local Rust board packer for the board arms only')
@@ -231,7 +247,9 @@ def arguments(argv=None):
         opts.repeat = 2
     if opts.arms is None:
         opts.arms = INDEX_MODES[1:]
-    if PASS_SIX in opts.arms and opts.require_exact:
+    if 'pass-six-padding' in opts.arms and not {'padding', PASS_SIX}.issubset(opts.arms):
+        parser.error('Include both padding and pass-six for the two scheduling controls')
+    if ORDER.keys() & set(opts.arms) and opts.require_exact:
         parser.error('pass-six changes optimizer batch order and cannot use --require-exact')
     if opts.board_library and not (opts.nvtx_update in BOARD or not opts.nvtx_update and BOARD.keys() & set(opts.arms)):
         parser.error('--board-library needs a board arm')

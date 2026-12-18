@@ -3911,3 +3911,58 @@ No training results were replaced and no additional games were learned.
 | --- | --- |
 | Windows | `cd29cf22dbb0f06efed6512569c46743ea5a34dcedbf5a702e32b130e2eb7020` |
 | Linux x86-64 musl | `62c606a80b9a96d44814682dfdf1ba18e4c0961b55b612f5b5407a04a006fe47` |
+
+### E133 · Recurrent block order on two 4090s
+
+The pass-wide schedule from E118 saved 14.6% and 13.0% of warm
+staging and update time. It changed the trained model in each round.
+Keep the original order for all learning comparisons until a matched
+strength test supports changing it.
+
+Replayed Native C2 Scratch rounds 0 and 1 concurrently, one device
+per round. The original model, moments, chosen actions and behavior
+digests matched E126. The TypeScript referee verified 432 games on
+each device without recovery. Dense reproduced E126's trained state.
+Each schedule reproduced its own trained state and both epochs'
+reported metrics on one cold and two warm trials. The table uses
+median warm seconds in reverse and forward order, including setup.
+
+| Round | Schedule | Board slots | Action slots | Setup s | PPO s | Total s | Peak MiB |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | Original | 42,892,032 | 7,630,400 | 1.429 | 25.585 | 27.013 | 4,337 |
+| 0 | Pass-wide | 37,168,896 | 6,396,480 | 1.411 | 21.662 | 23.073 | 4,262 |
+| 1 | Original | 44,453,728 | 8,112,416 | 1.492 | 26.021 | 27.513 | 7,050 |
+| 1 | Pass-wide | 38,968,160 | 7,002,400 | 1.492 | 22.456 | 23.949 | 7,002 |
+
+Both passes together used the same number of live rows. The maximum
+absolute changes on the fixed FP32 probe were 0.02248 and 0.04011,
+substantially larger than E126's changes. Neither schedule met the
+15.552 seconds available for a whole 432-game round at 100k games/h.
+These timings exclude self-play. No resulting weights were kept.
+The two terminal report SHA-256 digests were
+`a905e241a5d04f389a14a9ff7dc233c81ae691e6e60711282ba06cbfe3bb3d8f`
+and `a23da2ced9c2769cf0a7a689054127106d8bbf97a22975fe2646b18db12244ee`.
+
+The timings were close to catalogue padding on the original order
+in E126. Test whether their savings overlap by running both changes
+on the same GPU in the same trials.
+
+```sh
+python -B bench/neural/index_bench.py .neural/native-c2/scratch --iteration 0 \
+  --device cuda --exe .neural/progress-e116b --runtime bun --audit-workers 12 \
+  --epochs 2 --repeat 2 --arms padding pass-six pass-six-padding
+```
+
+Repeat at iteration 1 on the second device. `exact` continues to compare
+each update to the original dense schedule. `verified_order` checks
+that within one schedule, padding preserves the model, AdamW state,
+reported metrics and fixed probe across all trials. `padding_speedup`
+divides the unpadded median time by the padded median within each
+schedule. A change in scheduling alone may change the learned policy.
+Do not use `--require-exact` across schedules.
+
+On CPU with eight audited games per round, both schedules reproduced
+their own final model, optimizer, metrics and probe with and without
+padding on cold and reversed warm trials. The two schedules differed
+from one another on each round. These small batches test the controls.
+GPU timing for the combined treatment is pending.

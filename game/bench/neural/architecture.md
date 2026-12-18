@@ -159,7 +159,8 @@ A two-round CPU smoke run on separate deals completed both arms, four
 audited games each and all four evaluation panels. The recovery test
 also reproduced an uninterrupted attention checkpoint after restoring
 the second AdamW group from a partial archive. These checks establish
-the experiment setup only. GPU and strength results remain open.
+the experiment setup only. See [E131](study.md#e131--action-attention-replications-on-scratch)
+for the completed GPU comparison and the loss during conversion.
 
 After both terminal R2 readbacks, run the following from `game/`.
 Use the local controller log covering the named attempt.
