@@ -9287,3 +9287,149 @@ Using the updated Windows build, the same command matched all
 all 12 recoveries. No unsupported cases, mismatches or regressions.
 The report excluding replay was identical to E262 for both builds.
 Neither local executable replaced the pinned cloud simulator.
+
+### E264 · Higher rates recovered Runner strength sooner, then tied
+
+E236 finished with two separate Scratch seeds and four matched
+two-pass arms. Read both seventh-generation receipts with the E236
+command. Every candidate played every scheduled game. No evaluation
+caps, new teacher data or confirmation deals. Compare within each
+144-opening development grid. Medium and Guarded share the openings,
+so pair on the deal across opponents. Intervals below are paired 95%
+intervals in percentage points for each seed separately.
+
+| Runner vs Medium + Guarded | Full | Converted | 3e-6 halfway → end | 1e-5 halfway → end | Higher minus control at end | Higher minus full at end |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| D, 337 | 137 | 113 | 131 → 149 | 141 → 144 | −1.74 [−7.72, +4.25] | +2.43 [−4.14, +9.00] |
+| E, 347 | 143 | 119 | 137 → 139 | 144 → 144 | +1.74 [−5.65, +9.12] | +0.35 [−6.38, +7.07] |
+
+Each entry is wins out of 288. At 6,912 games the higher rate gained
+3.47 and 2.43 points over control. After another 6,912 games it gained
+just three more wins on D and none on E. Control added 18 and two.
+Both endpoint totals were 288/576, eight wins above the parent across
+the two grids. The higher rate gained 8.14 and 1.14 points per training
+hour over Full, versus 13.50 and −4.59 for control. The signs versus
+control change with the seed. Dropping one opposing family at a time
+gave [−3.41, −0.38] on D and [−1.52, +4.55] on E. The higher rate beat
+Full on seven of 12 own families in each grid. Its leave-one-own-family-out
+range was [+0.38, +4.17] on D and [−1.14, +1.89] on E.
+
+Endpoint wins out of 144. Each tuple gives Full / 3e-6 / 1e-5 / matched
+Hard control, playing in the indicated seat. Past is frozen Imitation.
+
+| Seed and seat | Medium | Guarded | Past | Hard |
+| --- | --- | --- | --- | --- |
+| D Runner | 57 / 74 / 64 / 93 | 80 / 75 / 80 / 108 | 88 / 86 / 90 / 110 | 44 / 37 / 44 / 68 |
+| E Runner | 69 / 68 / 69 / 85 | 74 / 71 / 75 / 101 | 89 / 95 / 95 / 95 | 31 / 32 / 41 / 58 |
+| D Corp | 93 / 84 / 77 / 106 | 103 / 105 / 113 / 134 | 75 / 95 / 92 / 102 | 42 / 57 / 52 / 76 |
+| E Corp | 91 / 96 / 90 / 114 | 108 / 110 / 119 / 135 | 79 / 85 / 86 / 105 | 49 / 57 / 57 / 86 |
+
+On the three transfer rivals, higher minus control was −1 and +5 wins
+for Runner, −2 and +4 for Corp out of 432 per seed. Against Hard the
+Runner gain was +7 and +9 wins, with Corp at −5 and zero. Keep the
+current default. Both conversion recovery and evaluation against Hard
+alone would overstate the evidence for scaling the higher rate.
+
+| GPU and arm | Full training seconds | Accepted games/h | Voluntary decisions/s | Recovered |
+| --- | ---: | ---: | ---: | ---: |
+| D control | 1,111.48 | 44,775 | 4,589 | 3 |
+| D higher | 1,074.66 | 46,309 | 4,655 | 3 |
+| E control | 1,090.39 | 45,641 | 4,685 | 4 |
+| E higher | 1,099.68 | 45,255 | 4,743 | 5 |
+
+The terminal training clocks include startup beyond the update spans
+reported in the progress tables. Across the four arms epochs took
+2,235 of 4,376 seconds and collection with verification took 1,664.
+The two concurrent jobs each took about 3,202 seconds through final
+freeze including evaluation and packaging, about 31,100 training games
+per GPU-hour at this panel frequency. The two GPU activity counters
+averaged about 42% and 41% during concurrent sampling. Peak memory
+was 22,057 and 23,361 MiB. These counters include the evaluation
+panels and cannot establish instruction throughput. The operator
+verified all 14 generations, retaining the latest three for each job.
+
+### E265 · Keep both registered lists and recurrent state on device
+
+The offline actor benchmark replays the accepted dispatch order from
+fixed actions. Each seat gets its own recurrent slot. Cache the public
+registration prefix on first sight, check every subsequent prefix and
+pack the remaining features and all available moves into a single host
+buffer. Reconstruct the exact padded inputs on device. Dynamic shapes
+retain the original path. Keep the existing synchronous behavior record
+including history so differences can be checked before any PPO test.
+
+From `game/` run this with the local E114 data and a PyTorch interpreter.
+
+```sh
+python -B bench/neural/actor_compact.py .neural/e114-clock-s/control/0000.json --exe .neural/progress-e112b.exe --checkpoint .neural/cloud-a/scratch/initial.pt --layout-only
+```
+
+All 432 games replayed (320,968 steps, 164,493 policy rows in 1,135
+dispatches). All 163,345 graph-compatible inputs matched exactly.
+1,148 rows took the unchanged dynamic path. Logical upload volume
+fell from 1,797,252,752 to 604,334,288 bytes including 2,318,144 bytes
+of setup. Packing and populating on CPU took 0.865 + 1.102 seconds
+versus 0.449 + 1.711. Replacing the last flag with
+`--games 4 --repeat 2` checked 1,434 FP32 actor rows across 659
+dispatches. All six behavior hashes agreed including all eight final
+histories. The two warm trials summed to 10.180 vs 10.119 seconds and
+the winner changed with order. No CPU speed claim. Test CUDA separately.
+
+### E266 · Follow one physical installation through delayed effects
+
+Give each effect an installation target that survives slot renumbering
+and expires on removal. Keep targeting separate from listening. A muted
+listener stops reacting while its physical target still exists. Resolve
+nested effects against their own successful install. A second install
+of the same print cannot inherit the effect of a removed copy. Apply
+this to the run-end Arissana and Beta Build paths, Simulchip, World
+Tree and the affected credit reactions.
+
+The Rust suites passed 1,078 tests normally and 1,081 under listener
+audit. All 127 TS comparisons matched through 7,776 steps. These
+include both orders of the Arissana and Mayfly decisions and both
+Nanuq orders. The new Arissana prefixes also passed on E263.
+
+Repeat the E263 archive command using the final E236 receipts and
+the E266 release simulator. All 55,296 accepted games matched across
+44,681,417 steps and 23,488,310 policy rows, including all 15 recovered
+games. No unsupported transitions, mismatches or regressions. The
+four-worker replay took 98.08 seconds locally. This checks accepted
+transcripts only. Keep the independent TS verifier before PPO and
+the original binaries in all locked comparisons.
+
+### E267 · Overlap the backup of one pair with the next pair
+
+The two E236 final snapshots were 1.859 and 1.860 GB. Both were
+frozen within a second of each other. The last receipt followed about
+337 seconds later. Both E245 jobs started within 72 seconds of that
+receipt. SSH setup and the previous plan's upload were both on the
+critical path at this boundary.
+
+Use the [paired stream](CLOUD.md) for E245, E243, E248, E253, E254
+and E255 on the retained replacement. Keep the original selections,
+job hashes, per-plan measurements, device order and resource limits.
+Within this sequence, each new pair can start once both prior terminal
+snapshots are frozen on the worker and journaled on the operator.
+Transfers and readback can continue during the next jobs. Preserve
+the single shared outbox, bound pending work and drain before returning
+the lease. A failure stops the other lane at its next safe boundary.
+The next controller watches the head attempt, which owns the claim.
+
+### E268 · Paired CUDA measurement of the compact actor
+
+Use `python -B bench/neural/actor_plan.py --check` to verify the
+packaged E217 model sources and original native-c2 transcripts. Both
+Linux simulator replays matched all 432 games per slot. The workloads
+cover 176,688 and 183,615 rows with zero and three recoveries. The
+full CPU layout checks found 26 and six dynamic dispatches. These are
+fixed historical actions. Neither policy gets to alter its trajectory.
+
+Run one cold pair and two warm pairs with opposing orders across the
+devices. Read both terminal receipts with
+`python -B bench/neural/actor_results.py ATTEMPT`. Require identical
+behavior digests including recurrent history and all fallback counts.
+Each device holds both actors across 17 graph buckets. Check memory
+feasibility on the worker. Time inference including synchronous readback.
+Exclude simulator, audit, sampling and PPO. Only consider a training
+experiment if the benchmark saves time at identical behavior.
