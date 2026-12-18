@@ -85,7 +85,7 @@ class Cohorts(Manual):
         proc = stack.enter_context(subprocess.Popen(
             [self.exe, 'replay-policy', workload, seeds], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env))
         stack.callback(_stop, proc)
-        flags = {k: spec.get(k, False) for k in ('live_ice', 'subroutines', 'captions', 'run_history', 'corp_text')}
+        flags = {k: spec.get(k, False) for k in ('live_ice', 'subroutines', 'captions', 'run_history', 'corp_text', 'access_links')}
         return Driver(proc, jobs, part['parallel'], part['forced_passes'], shadow=True, **flags,
                       on_complete=self.audit.submit if self.audit is not None else None,
                       defer_hashes=self.defer_hashes)

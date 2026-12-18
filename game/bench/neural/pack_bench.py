@@ -1,4 +1,4 @@
-"""Compare three Resident PPO paths on one newly audited compact 5–7 pass rollout.
+"""Compare three Resident PPO paths on one newly audited compact 5–8 pass rollout.
 
 Run from game/ with a native output folder containing args.json and 0000.json.
 No optimizer update escapes a trial and no model is written. For later rounds
@@ -39,22 +39,21 @@ def archived_round(run, iteration, games=None):
     args = SimpleNamespace(**json.loads((run / 'args.json').read_bytes()))
     path = run / f'{iteration:04d}.json'
     schedule = json.loads(path.read_bytes())
-    # Version 5 predates both switches. Version 7 can be requested with
-    # --corp-text alone, which implies history even when the CLI flag is off.
-    flags = ('corp_text', 'run_history', 'captions', 'subroutines', 'live_ice', 'forced_passes')
+    # Both branches from v6 imply history even when the CLI flag is off.
+    flags = ('access_links', 'corp_text', 'run_history', 'captions', 'subroutines', 'live_ice', 'forced_passes')
     if any(type(getattr(args, k, False)) is not bool for k in flags):
         raise ValueError('Invalid compact profile flags')
     args.corp_text = getattr(args, 'corp_text', False)
-    args.run_history = getattr(args, 'run_history', False) or args.corp_text
-    expected = (native.CORP_PROFILE if args.corp_text else native.HISTORY_PROFILE
-                if args.run_history else native.TEXT_PROFILE) + '-pass'
-    worker = dict(corp_text=args.corp_text, run_history=args.run_history, captions=True,
+    links = getattr(args, 'access_links', False)
+    args.run_history = getattr(args, 'run_history', False) or args.corp_text or links
+    worker = dict(corp_text=args.corp_text, access_links=links, run_history=args.run_history, captions=True,
                   subroutines=True, live_ice=True, forced_passes=True)
+    expected = native.manual_profile(**worker)
     if (args.profile != expected or not (args.captions or args.run_history) or not args.forced_passes
             or any(schedule.get(k, False) is not v for k, v in worker.items())
             or args.belief_mode != 'none' or args.transfer or args.reference or not args.audit_workers
             or not args.stream_audit or not args.repair_mismatches):
-        raise ValueError('Use an audited compact 5–7 pass native run with matching checkpoint and schedule')
+        raise ValueError('Use an audited compact 5–8 pass native run with matching checkpoint and schedule')
     if games is not None:
         if not 0 < games <= schedule['games']:
             raise ValueError('Invalid game count for this workload')

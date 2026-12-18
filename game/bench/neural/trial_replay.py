@@ -39,7 +39,9 @@ def schedules(trial, runtime):
         spec.update(forced_passes=True, live_ice=True, subroutines=True, captions=True)
         if trial.corp_text:
             spec['corp_text'] = True
-        if trial.corp_text or trial.run_history:
+        if getattr(trial, 'access_links', False):
+            spec['access_links'] = True
+        if trial.corp_text or trial.run_history or spec.get('access_links'):
             spec['run_history'] = True
         spec.update(mode='policy', warmup=0)
     return rounds

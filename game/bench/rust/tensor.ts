@@ -15,6 +15,7 @@ export const SUB_PROFILE = 'manual-compact-4'
 export const TEXT_PROFILE = 'manual-compact-5'
 export const HISTORY_PROFILE = 'manual-compact-6'
 export const CORP_PROFILE = 'manual-compact-7'
+export const ACCESS_PROFILE = 'manual-compact-8'
 export const POLICY_MAGIC = 0x37545003
 // Long manual games can repeatedly access an entire Archives. Match the
 // transport and audit limits in src/policy.rs and neural/native_audit.py.
@@ -145,17 +146,48 @@ export class RunHistory {
   }
 }
 
+// The synthetic access remains in the board even when we can link a basic
+// choice to its physical source. A matching print alone never names a copy.
+function accessLinks(v: View, { board, actions }: ReturnType<typeof compact>) {
+  if (v.side !== 'runner' || v.phase !== 'access' || !v.accessing?.id) return
+  const uid = v.focus?.uid
+  if (!uid) return
+  // Hand and discard faces have zero position. Walk only their top-level
+  // rows, skipping any hosted children and all registration entries.
+  let hand = 0, discard = 0
+  const source = board.findIndex(b => {
+    const face = b[1] === 5 ? v.corp.hand[hand++] : b[1] === 7 ? v.corp.discard[discard++]
+      : b[1] === 16 ? v.servers[b[2] - 1].root[b[3] - 1] : undefined
+    return face?.uid === uid
+  })
+  if (source < 0 || !board[source][0]) return
+  actions.forEach((row, i) => {
+    const a = v.actions[i]
+    if (a.accessUid !== undefined || a.accessSource !== undefined ||
+        (a.access !== 'steal' && a.access !== 'trash' && a.access !== 'leave')) return
+    const access = board[row[2] - 1]
+    if (access?.[1] !== 18 || access[0] !== board[source][0]) return
+    row[2] = source + 1
+    const target = board[(row[3] || row[2]) - 1]
+    row[24] = target[2]
+    row[25] = target[3]
+  })
+}
+
 export function observation(v: View, opponent: Readonly<Record<string, number>>, previous?: readonly number[],
-  liveIce = false, subroutines = false, useCaptions = false, history?: RunHistory, useCorpText = false) {
+  liveIce = false, subroutines = false, useCaptions = false, history?: RunHistory, useCorpText = false,
+  useAccessLinks = false) {
   const row = compact(v, opponent, previous)
   if (subroutines && !liveIce) throw Error('Subroutine observations require live ice')
   if (useCaptions && !subroutines) throw Error('Caption observations require subroutine rows')
   if (history && !useCaptions) throw Error('Run history requires captions')
   if (useCorpText && !history) throw Error('Corp text requires run history')
+  if (useAccessLinks && (!history || useCorpText)) throw Error('Access links require run history without Corp text')
   if (liveIce) enrich(v, row, subroutines)
   if (useCaptions) captions(v, row)
   history?.observe(v, row)
   if (useCorpText) corpText(v, row)
+  if (useAccessLinks) accessLinks(v, row)
   return row
 }
 

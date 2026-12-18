@@ -129,6 +129,9 @@ test('replay requires one complete manual policy trace per scheduled game', () =
   assert.throws(() => replay({ ...manual, corp_text: true }, bypassed, 1).next(), /requires run history/)
   const corp = replay({ ...enriched, corp_text: true }, bypassed, 1).next().value
   assert.ok(corp && corp.type === 'game' && corp.tensorProfile === 'manual-compact-7')
+  const access = replay({ ...enriched, access_links: true }, bypassed, 1).next().value
+  assert.ok(access && access.type === 'game' && access.tensorProfile === 'manual-compact-8')
+  assert.throws(() => replay({ ...enriched, access_links: true, corp_text: true }, bypassed, 1).next(), /without Corp text/)
   assert.throws(() => [...replay(manual, bypassed, 2)], /Invalid replay deal/)
   assert.throws(() => play(choices, true), /extra choices|invalid action/)
   assert.throws(() => play([bypassed[0], bypassed[1].slice(0, -1)], true), /Missing or invalid/)

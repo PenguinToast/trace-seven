@@ -96,7 +96,7 @@ def adaptation(lane, arm, panels, hashes, deals, past):
                 comparisons=comparisons, screen=noninferiority(comparisons[-1]['rows']))
 
 
-def summary(folder, rounds, lane, elapsed, run_history=False, corp_text=False):
+def summary(folder, rounds, lane, elapsed, run_history=False, corp_text=False, access_links=False):
     """Count each accepted game once. Include every retry and audit in elapsed time."""
     records = [json.loads(line) for line in folder.with_suffix('.log').read_bytes().splitlines()]
     updates = [r for r in records if 'iteration' in r]
@@ -114,6 +114,7 @@ def summary(folder, rounds, lane, elapsed, run_history=False, corp_text=False):
         if (not audit['streamed'] or not snapshot['forced_passes'] or not snapshot['captions']
                 or snapshot.get('run_history', False) is not run_history
                 or snapshot.get('corp_text', False) is not corp_text
+                or snapshot.get('access_links', False) is not access_links
                 or any(snapshot[k] != v for k, v in spec.items())
                 or record['iteration'] != i or record['games'] != n
                 or record['teacher_free'] is not (lane == 'scratch')
@@ -353,8 +354,9 @@ def run(args):
     frozen = {k: digest(getattr(args, k)) for k in (*lanes, 'past', 'exe')}
     if any(frozen[lane] == frozen['past'] for lane in lanes):
         raise ValueError('Reserve a distinct frozen Past opponent, separate from the full parent')
-    history = args.run_history or args.corp_text
-    arm = 'v7-pass' if args.corp_text else 'v6-pass' if history else 'v5-pass'
+    links = getattr(args, 'access_links', False)
+    history = args.run_history or args.corp_text or links
+    arm = 'v8-pass' if links else 'v7-pass' if args.corp_text else 'v6-pass' if history else 'v5-pass'
     base = schema(2, args.runtime)
     if args.adapt or any(getattr(args, mode, None) for mode in ('rate', 'heads', 'uncertainty_gae')):
         load(args.past, base, 'cpu')  # Reject compact or incompatible controls before training.
@@ -408,7 +410,9 @@ def run(args):
             opts.append('--defer-hashes')
         if args.packed_rollout:
             opts.append('--packed-rollout')
-        if args.corp_text:
+        if links:
+            opts.append('--access-links')
+        elif args.corp_text:
             opts.append('--corp-text')
         elif history:
             opts.append('--run-history')
@@ -426,7 +430,7 @@ def run(args):
                 saved = json.loads((output / 'args.json').read_bytes())
                 if saved.get('persistent_audit', False) is not ('--persistent-audit' in command):
                     raise ValueError('Unexpected persistent audit setting')
-            return summary(output, workload, lane, elapsed, history, args.corp_text)
+            return summary(output, workload, lane, elapsed, history, args.corp_text, links)
 
         if learning_arms(args):
             return learning_forks(args, lane, opts, rounds, launch, verify, arm, base)
@@ -545,6 +549,8 @@ def arguments(argv=None):
                    help='Repeat this prefix from initialization with dense staging and require exact parity')
     p.add_argument('--packed-rollout', action='store_true', help='Use packed staging for every self-play attempt')
     p.add_argument('--corp-text', action='store_true', help='Use compact 7 with extra Corp captions')
+    p.add_argument('--access-links', action='store_true', default=argparse.SUPPRESS,
+                   help='Use compact 8 with projected Runner access sources')
     p.add_argument('--run-history', action='store_true',
                    help='Use compact 6 for training and both matched evaluation checkpoints')
     p.add_argument('--seed', required=True, help='Training deal prefix')
@@ -561,6 +567,8 @@ def arguments(argv=None):
     p.add_argument('--device', choices=('cuda', 'cpu'), default='cuda')
     p.add_argument('--validate', action='store_true', help='Only prepare and verify the initial policies')
     args = p.parse_args(argv)
+    if getattr(args, 'access_links', False) and (args.corp_text or getattr(args, 'heads', None)):
+        p.error('Access links are separate from Corp text and the locked Heads studies')
     if getattr(args, 'heads', None) and (not args.run_history or args.corp_text):
         p.error('Use --run-history without --corp-text for the compact 6 Heads replication')
     if args.reuse and args.iterations % 4:

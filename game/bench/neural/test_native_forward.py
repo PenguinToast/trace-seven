@@ -46,7 +46,8 @@ def manual(net, packed, frames, *, retry=False, record_menu=False, defer_hashes=
     jobs = [dict(index=i, corp='net', runner='net') for i in ids]
     settings = dict(seed='sampled', parallel=min(2, len(ids)), maxSteps=POLICY_LIMIT)
     spec = dict(settings, games=len(ids), live_ice=True, subroutines=True, captions=True,
-                run_history=version >= 6, corp_text=version >= 7, forced_passes=forced)
+                run_history=version >= 6, corp_text=version == 7, access_links=version == 8,
+                forced_passes=forced)
     if retry:
         spec['ordinals'] = ids
     file = Mock()
@@ -174,9 +175,9 @@ class NativeForwardTest(unittest.TestCase):
             ([(0, 'corp', 4, 2)], []),
             ([], [(0, 1, 4)]),
         ]
-        for profile in ('manual-compact-5-pass', 'manual-compact-6', 'manual-compact-7'):
+        for profile in ('manual-compact-5-pass', 'manual-compact-6', 'manual-compact-7', 'manual-compact-8-pass'):
             net = Policy(dict(SPEC, profile=profile), width=16, depth=1)
-            keep_menu = profile.endswith('7')
+            keep_menu = profile.endswith(('7', '8-pass'))
             for packed, defer, pinned in ((False, False, False), (True, False, False), (True, True, False),
                                           (True, False, True), (True, True, True)):
                 options = dict(record_menu=keep_menu, defer_hashes=defer, pinned_readback=pinned)

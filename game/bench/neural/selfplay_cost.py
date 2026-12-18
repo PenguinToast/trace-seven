@@ -118,8 +118,10 @@ def report(root):
                 or settings['checkpoint_sha256'] != digest(root/(lane+'.pt'))
                 or any(not (folder/f'{i:04d}.pt').is_file() for i in range(len(rounds)))):
             raise ValueError('Missing checkpoint or mismatched training inputs')
+        links = args.get('access_links', False)
         stats = summary(folder, rounds, lane, saved['wall_s'],
-                        args.get('run_history', False) or args.get('corp_text', False), args.get('corp_text', False))
+                        args.get('run_history', False) or args.get('corp_text', False) or links,
+                        args.get('corp_text', False), links)
         if any(k not in saved or not isclose(saved[k], v) for k, v in stats.items()):
             raise ValueError('Timing or accepted game count changed')
         updates, timings = check_epochs(records(folder), settings['epochs'])

@@ -9,7 +9,7 @@ import numpy as np
 import torch
 
 from collect import sim_command
-from model import COMPACT_PROFILES, CORP_PROFILE, HISTORY_PROFILE, TEXT_PROFILE, Policy, batch_rows
+from model import COMPACT_PROFILES, TEXT_PROFILE, Policy, batch_rows, history_profile
 from wire import words
 from workers import WorkerPool, rollout
 
@@ -391,7 +391,11 @@ def play(config: dict, jobs: list[dict], networks: dict[str, Policy], sample: bo
         from native_forward import Forward
         stats['readback_bytes'] = 0
         spec = getattr(simulator, 'spec', {})
-        profile = CORP_PROFILE if spec.get('corp_text') else HISTORY_PROFILE if spec.get('run_history') else TEXT_PROFILE
+        profile = history_profile(spec.get('corp_text', False), spec.get('access_links', False))
+        if not spec.get('run_history'):
+            if spec.get('corp_text') or spec.get('access_links'):
+                raise ValueError('Packed profile requires run history')
+            profile = TEXT_PROFILE
         if spec.get('forced_passes'):
             profile += '-pass'
         if (not record or not sample or set(networks) != {'net'} or not spec.get('captions')

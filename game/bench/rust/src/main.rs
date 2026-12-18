@@ -38,6 +38,8 @@ struct Workload {
     #[serde(default)]
     corp_text: bool,
     #[serde(default)]
+    access_links: bool,
+    #[serde(default)]
     forced_passes: bool,
     games: usize,
     warmup: usize,
@@ -180,6 +182,9 @@ impl Workload {
         }
         if self.corp_text && !self.run_history {
             return Err("Corp text requires run history".into());
+        }
+        if self.access_links && (!self.run_history || self.corp_text) {
+            return Err("Access links require run history and exclude Corp text".into());
         }
         if self.run_history && !self.captions {
             return Err("Run history requires caption observations".into());
@@ -460,6 +465,21 @@ mod tests {
     }
 
     #[test]
+    fn access_links_require_compact_six_and_exclude_corp_text() {
+        let mut spec = schedule();
+        assert!(!spec.access_links);
+        spec.live_ice = true;
+        spec.subroutines = true;
+        spec.captions = true;
+        spec.access_links = true;
+        assert!(spec.provisional_pairs().is_err());
+        spec.run_history = true;
+        assert!(spec.provisional_pairs().is_ok());
+        spec.corp_text = true;
+        assert!(spec.provisional_pairs().is_err());
+    }
+
+    #[test]
     fn policy_uneven_shards_preserve_refill_order_and_every_wire_byte() {
         let mut spec = schedule();
         assert!(spec.pairs().is_err());
@@ -480,10 +500,13 @@ mod tests {
             (6, true),
             (7, false),
             (7, true),
+            (8, false),
+            (8, true),
         ] {
             let (live, subs) = (version >= 3, version >= 4);
             spec.run_history = version >= 6;
-            spec.corp_text = version >= 7;
+            spec.corp_text = version == 7;
+            spec.access_links = version == 8;
             spec.captions = version >= 5;
             spec.subroutines = subs;
             spec.live_ice = live;

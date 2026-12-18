@@ -51,11 +51,12 @@ def check(plan_path, workload, checkpoint, step):
     if 'rounds' not in schedule:
         raise ValueError('Expected scheduled rounds')
     rounds = native.schedules(schedule, args.iterations, args.parallel)
-    history = args.run_history or args.corp_text
+    links = getattr(args, 'access_links', False)
+    history = args.run_history or args.corp_text or links
     captions = args.captions or history
     subs = args.subroutines or captions
     spec = native.manual_schema('./bun', args.forced_passes, args.live_ice or subs,
-                                subs, captions, history, args.corp_text)
+                                subs, captions, history, args.corp_text, links)
     args.device = 'cpu'
     if step == 0:
         data = checkpoint.read_bytes()

@@ -190,6 +190,15 @@ Use `python -B bench/neural/pack_bench.py .neural/native-b/scratch --iteration 2
 
 Use `profile_trial.py --corp-text` to compare compact 6 and 7 on fixed deals. Both omit automatic Continue from memory. Compact 7 includes the Runner history fields and adds four families of Corp prompts and action descriptions. The compact encoder derives these from information visible to the Corp. Check the unchanged Runner against identical opponents before retraining. The same flag selects the new profile in `native_trial.py`, `native.py`, `timing.py`, `distill.py` and `input_probe.py`. The model still takes both registered decks. A complete two-round CPU smoke run can use the native trial command above with `--corp-text --smoke --device cpu --iterations 2 --workers 2 --games 2 --parallel 2`.
 
+Use `--access-links` for the independent compact 8 experiment. It starts from compact 6, retains the access row and links basic Runner access actions to a matching face already visible on the board. It cannot be combined with `--corp-text`. In the frozen comparison only the challenger changes inputs. The reference pilots, lists, manual timing and deal schedule stay fixed. Omit the Imitation training checkpoint. Past is a separate frozen evaluation rival.
+
+```sh
+python -B bench/neural/profile_trial.py .neural/access-a136 --access-links --scratch .neural/long-f/scratch-245760.pt --past .neural/long-d/imitation-049152.pt --runtime bun --deals access-a136-dev --games 48 --workers 6 --parallel 96
+python -B bench/neural/native_trial.py .neural/links-smoke-136 --access-links --adapt scratch --scratch .neural/long-f/scratch-245760.pt --past .neural/long-d/imitation-049152.pt --exe EXE --runtime bun --persistent-audit --packed-rollout --defer-hashes --seed access-smoke-136 --deals access-smoke-136-dev --workers 2 --threads 2 --iterations 2 --smoke --games 2 --parallel 4 --device cpu
+```
+
+`native.py` and `input_probe.py` accept the same profile flag. On recorded decisions, compare the actual compact 8 encoder to compact 6 in separate runs, using the `compact` group of the recurrent diagnostic in E134. The `access_links` restoration group in E135 is a broader counterfactual that copies reference addresses. It cannot substitute for running the encoder.
+
 After a rule correction, check accepted replacement games with [recoveries.ts](../rust/README.md#replaying-recovered-games). Always keep the original training record and its binary. A later match on the corrected engine does not retroactively change the measured training rate or how often the original run needed a retry.
 
 ### Replay all accepted manual games

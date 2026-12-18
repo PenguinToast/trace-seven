@@ -44,11 +44,11 @@ function run(script: string, workload: Workload, input: Buffer | string, args: s
   }
 }
 
-for (const version of [2, 6, 7]) for (const forced of [false, true]) {
+for (const version of [2, 6, 7, 8]) for (const forced of [false, true]) {
   test('accepted transcript matches policy wire for compact-' + version + ' with forced pass bypass ' + forced, () => {
     const spec = { ...work, games: 1, forced_passes: forced,
       ...(version >= 6 && { live_ice: true, subroutines: true, captions: true, run_history: true }),
-      ...(version >= 7 && { corp_text: true }) }
+      ...(version === 7 && { corp_text: true }), ...(version === 8 && { access_links: true }) }
     const choices: number[] = []
     let steps = 0
     for (const row of trace(work.pairs[0], { seed: work.seed, index: 0, mode: 'runs', limit: 6000 })) {
@@ -84,7 +84,7 @@ for (const version of [2, 6, 7]) for (const forced of [false, true]) {
     const expected = { deal: 0, digest: hash.digest('hex'), steps, passes, winner }
     assert.deepEqual(check({ deal: 0, choices, complete: true }), expected)
     if (version >= 6) {
-      const old = auditor({ ...spec, run_history: false, corp_text: false })({ deal: 0, choices, complete: true })
+      const old = auditor({ ...spec, run_history: false, corp_text: false, access_links: false })({ deal: 0, choices, complete: true })
       assert.notEqual(old.digest, expected.digest)
     }
     assert.deepEqual(check({ deal: 0, choices, complete: false }), expected)
@@ -169,4 +169,8 @@ test('reject malformed or illegal transcripts and bind the chosen index even on 
   assert.throws(() => auditor({ ...work, pairs: [[work.pairs[0][0], work.pairs[1][1]]] }), /registration/)
   assert.throws(() => auditor({ ...work, run_history: true }), /Invalid audit workload/)
   assert.throws(() => auditor({ ...work, corp_text: true }), /Invalid audit workload/)
+  assert.throws(() => auditor({ ...work, access_links: true }), /Invalid audit workload/)
+  const history = { ...work, run_history: true, captions: true, live_ice: true, subroutines: true }
+  assert.throws(() => auditor({ ...history, access_links: true, corp_text: true }), /Invalid audit workload/)
+  assert.throws(() => auditor({ ...history, access_links: 1 as never }), /Invalid audit workload/)
 })

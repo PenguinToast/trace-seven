@@ -236,19 +236,23 @@ class ManualTests(unittest.TestCase):
 
     def test_history_and_caption_only_frames_cannot_be_interchanged(self):
         packet = frame([(0, observation(0)), (1, observation(1))])
-        for expected in (12, 16, 20):
-            for sent in (12, 16, 20):
+        for expected in (12, 16, 20, 24):
+            for sent in (12, 16, 20, 24):
                 magic = POLICY_MAGIC + sent
                 d = driver(HEADER.pack(magic, len(packet)-16, 2, 0) + packet[16:])
                 d.live_ice = d.subroutines = d.captions = True
                 d.run_history = expected >= 16
-                d.corp_text = expected >= 20
+                d.corp_text = expected == 20
+                d.access_links = expected == 24
                 if expected == sent:
                     self.assertEqual(len(d.receive(0)['batch']), 2)
                 else:
                     self.assertRaises(ValueError, d.receive, 0)
         self.assertRaises(ValueError, Driver, None, [], 1, run_history=True)
         self.assertRaises(ValueError, Driver, None, [], 1, corp_text=True)
+        self.assertRaises(ValueError, Driver, None, [], 1, access_links=True)
+        self.assertRaises(ValueError, Driver, None, [], 1, live_ice=True, subroutines=True, captions=True,
+                          run_history=True, corp_text=True, access_links=True)
 
     def test_count_only_non_bypassed_steps_in_trace(self):
         first = frame([(0, observation(0)), (1, observation(1))])

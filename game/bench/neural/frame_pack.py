@@ -193,10 +193,8 @@ def benchmark(args):
     torch.set_num_interop_threads(1)
     os.environ['TRACE7_POLICY_THREADS'] = '1'
     spec = json.loads(args.workload.read_bytes())
-    features = ('live_ice', 'subroutines', 'captions', 'run_history', 'corp_text')
-    profile = 'manual-compact-' + str(2 + sum(spec.get(f, False) for f in features))
-    if spec['forced_passes']:
-        profile += '-pass'
+    features = ('live_ice', 'subroutines', 'captions', 'run_history', 'corp_text', 'access_links')
+    profile = native.manual_profile(spec['forced_passes'], **{k: spec.get(k, False) for k in features})
     rust = FramePacker(args.library, spec['games'], len(json.loads(CATALOG.read_bytes())),
                        profile=profile, shadow=True)
     model = SimpleNamespace(width=1, device=torch.device('cpu'), spec={'dimensions': _DIMS})

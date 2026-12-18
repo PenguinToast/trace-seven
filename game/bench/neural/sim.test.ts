@@ -47,7 +47,7 @@ test('Run event audit leaves both pilots and all normal observations unchanged',
 // Follow the same legal game in a separate referee, remembering only the
 // requests each recurrent pilot actually receives. Install and run into ice.
 function check(options: Parameters<typeof setup>[0], job: Parameters<typeof play>[1],
-  expected: Record<Side, 'hard' | 'full' | `${2 | 3 | 4 | 5 | 6 | 7}${'' | '-pass'}`>) {
+  expected: Record<Side, 'hard' | 'full' | `${2 | 3 | 4 | 5 | 6 | 7 | 8}${'' | '-pass'}`>, leaveHqOpen = false) {
   const start = setup(options)
   const { game, lists, deal, corp } = start(job.index)
   assert.equal(corp.identity, decks[options.timingProbe ? 'built' : 'starter-corp'].identity)
@@ -56,7 +56,7 @@ function check(options: Parameters<typeof setup>[0], job: Parameters<typeof play
   const previous: Partial<Record<Side, number[]>> = {}
   const memory: Record<Side, Memory> = { corp: {}, runner: {} }
   const history = new RunHistory()
-  let prompts = 0, choices = 0, passes = 0, live = 0, visits = 0
+  let prompts = 0, choices = 0, passes = 0, live = 0, visits = 0, redirects = 0
   for (let step = 0; step < options.maxSteps; step++) {
     const side = game.actingSeat, v = game.project(side), list = lists[side], mode = expected[side]
     if (mode === 'hard') {
@@ -77,12 +77,15 @@ function check(options: Parameters<typeof setup>[0], job: Parameters<typeof play
     const version = Number(mode.split('-')[0])
     const row = x ? encode(v, list, memory[side], previous[side])
       : observation(v, list, previous[side], version >= 3, version >= 4, version >= 5,
-        version >= 6 ? history : undefined, version >= 7)
+        version >= 6 ? history : undefined, version === 7, version === 8)
     assert.ok(reply.value.row.equals(Buffer.from(words(row).buffer)), 'Wrong input at step ' + step)
     if (version >= 3 && row.board.some(r => r[1] === 15 && r[16])) live++
     if (version >= 6 && row.board.some(r => r[1] === 14 && r[16])) visits++
+    if (version === 8 && side === 'runner' && v.phase === 'access' && row.actions.some((r, i) =>
+      v.actions[i].access && v.actions[i].accessUid === undefined && v.actions[i].accessSource === undefined &&
+      [5, 7, 16].includes(row.board[r[2] - 1]?.[1]))) redirects++
     const pick = v.actions.findIndex(a =>
-      (a.kind === 'play' && a.server === 'hq' && a.id && cards[a.id].type === 'ice' && v.corp.clicks === 3) ||
+      (!leaveHqOpen && a.kind === 'play' && a.server === 'hq' && a.id && cards[a.id].type === 'ice' && v.corp.clicks === 3) ||
       (a.kind === 'run' && a.server === 'hq' && v.runner.clicks === 4) || a.kind === 'rez')
     const i = pick < 0 ? economy(v, 0) : pick
     previous[side] = row.actions[i]
@@ -93,7 +96,7 @@ function check(options: Parameters<typeof setup>[0], job: Parameters<typeof play
   assert.ok(reply.done)
   assert.equal(reply.value.steps, options.maxSteps)
   assert.deepEqual(reply.value.timing, options.timingProbe ? { prompts, choices, passes } : undefined)
-  return { live, passes, visits }
+  return { live, passes, visits, redirects }
 }
 
 test('manual evaluation can mix compact policies with independent ice features and pass histories', () => {
@@ -126,6 +129,12 @@ test('compact-7 keeps the compact-6 Runner history through automatic passes', ()
   assert.ok(counters.passes > 0 && counters.visits > 0)
 })
 
+test('access links use compact 6 history without compact 7 captions', () => {
+  const counters = check({ ...config, maxSteps: 144, profiles: { net: 'manual-compact-8-pass' } },
+    { index: 0, corp: 'net', runner: 'net' }, { corp: '8-pass', runner: '8-pass' }, true)
+  assert.ok(counters.passes > 0 && counters.visits > 0 && counters.redirects > 0)
+})
+
 test('omitted pilots keep full observations and scripted Hard still acts on its own windows', () => {
   const counters = check({ ...config, profiles: { past: 'manual-compact-3' } },
     { index: 0, corp: 'net', runner: 'past' }, { corp: 'full', runner: '3' })
@@ -144,7 +153,7 @@ test('Gateway timing uses the requested student observations and counts skipped 
 
 test('invalid pilot names, incompatible profiles and unsupported compact training fail before play', () => {
   const profiles = { net: 'manual-compact-3' } as const
-  for (const bad of ['{"hard":"manual-compact-2"}', '{"past":"manual-compact-8"}', '{"net":null}', 'null', '[]'])
+  for (const bad of ['{"hard":"manual-compact-2"}', '{"past":"manual-compact-9"}', '{"net":null}', 'null', '[]'])
     assert.throws(() => setup({ ...config, profiles: JSON.parse(bad) }), /profile/)
   for (const extra of [{ version: 1 }, { manual: false }, { selective: true }, { registrationPrefix: true },
     { search: 1 }, { training: true }, { supervise: true }])

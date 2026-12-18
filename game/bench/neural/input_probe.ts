@@ -11,11 +11,13 @@ import { RunHistory, observation, POLICY_LIMIT, words } from '../rust/tensor.ts'
 import { encode } from './encode2.ts'
 
 const [workload, choices, amount, ...flags] = process.argv.slice(2)
-const allowed = ['--forced-passes', '--live-ice', '--subroutines', '--captions', '--run-history', '--corp-text']
+const allowed = ['--forced-passes', '--live-ice', '--subroutines', '--captions', '--run-history', '--corp-text', '--access-links']
 if (new Set(flags).size !== flags.length || flags.some(f => !allowed.includes(f)))
   throw Error('Invalid replay profile')
 const forcedPasses = flags.includes('--forced-passes'), corpText = flags.includes('--corp-text')
-const runHistory = corpText || flags.includes('--run-history')
+const accessLinks = flags.includes('--access-links')
+if (corpText && accessLinks) throw Error('Access links and Corp text are separate profiles')
+const runHistory = corpText || accessLinks || flags.includes('--run-history')
 const captions = runHistory || flags.includes('--captions')
 const subroutines = captions || flags.includes('--subroutines')
 const liveIce = subroutines || flags.includes('--live-ice')
@@ -45,7 +47,8 @@ for (let i = 0; i < n; i++) {
     // Keep paired frames aligned even for skipped menus. They must not
     // update the student's run counts, root ages or previous action.
     const bypass = forcedPasses && solePass
-    const reduced = observation(v, list, small[side], liveIce, subroutines, captions, bypass ? undefined : history, !bypass && corpText)
+    const reduced = observation(v, list, small[side], liveIce, subroutines, captions, bypass ? undefined : history,
+      !bypass && corpText, !bypass && accessLinks)
     const skip = spec.forced_passes && solePass
     const j = skip ? 0 : trace[i][picked++]
     if (!Number.isInteger(j) || !v.actions[j]) throw Error('Invalid replay index')

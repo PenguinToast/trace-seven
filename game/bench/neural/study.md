@@ -4155,3 +4155,132 @@ attempt `f92899d206e446388d533c1ecaf2c696` and the E116 operator's
 reader verifies all six archived receipts, checkpoint hashes, schedule,
 settings, rollout digests and controls, then scores the underlying
 games without loading remote weights. Confirmation stays sealed.
+
+### E137 · Keep the access card linked to the Runner's choice
+
+Compact 8 starts from compact 6. When the Runner sees the exact copy
+in HQ, Archives or a server root, a basic steal, trash or leave can
+now point to its face on the board. Retain the synthetic access row,
+including as a fallback. No tool actions, hidden copy matches or
+R&D positions are inferred. No change to the menu or reward. The
+Runner's next encoded prompt remembers the action actually encoded.
+This is separate from the Corp captions in compact 7.
+
+**Frozen trajectories.** Repeat E134 with `bypass=True`, add
+`access_links=True` to the replay options and use only the
+`compact` group. Disagreements on the 5,919 Runner choices fell from
+326 (5.51%) to 268 (4.53%). Mean KL fell from .10831 to .06599,
+a 39% reduction against the full policy. The Corp stayed at 200/2,174
+and .12605. These are actual model inputs. The more permissive E135
+substitution had given .06096 Runner KL.
+
+**Development games.** Use the [profile and native commands](README.md)
+with the same teacher-free full v2 weights for all three challengers.
+Sample at 0.6 with manual timing and both registrations open on 48
+fresh `access-a136-dev` openings. Bypass a sole Continue in both
+compact profiles. Reuse all 336 controls including Past and run all
+384 candidate games in every panel. All control outcomes, including
+lengths, matched exactly. No stalls. The reference fingerprint was
+`c6e1fc2bfc2c6fff1c570492eb67031f3d4d1b2daafe2bac8fd2970ad5b54ab9`.
+The later HQ integration test changes the code fingerprint because
+it includes test files. Do not force reuse across fingerprints.
+
+| Seat | Rival | Hard control | Full | Compact 6 | Compact 8 | 8 minus 6, paired 95% (pp) |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| Corp | Medium | 34 | 26 | 27 | 27 | Same outcomes |
+| Corp | Guarded | 39 | 33 | 35 | 35 | Same outcomes |
+| Corp | Past | 40 | 29 | 28 | 28 | Same outcomes |
+| Corp | Transfer / 144 | 113 | 88 | 90 | 90 | Same outcomes |
+| Corp | Hard | 34 | 20 | 11 | 11 | Same outcomes |
+| Runner | Medium | 26 | 21 | 20 | 23 | +6.25 [-4.52, +17.02] |
+| Runner | Guarded | 36 | 22 | 24 | 25 | +2.08 [-7.12, +11.29] |
+| Runner | Past | 28 | 21 | 26 | 27 | +2.08 [-10.28, +14.45] |
+| Runner | Transfer / 144 | 90 | 64 | 70 | 75 | +3.47 [-3.61, +10.55] |
+| Runner | Hard | 14 | 12 | 10 | 12 | +4.17 [-4.00, +12.33] |
+
+All 192 compact Corp games had unchanged winners and lengths. Of 192
+Runner games, 115 changed length and 25 changed winner, with 16 gains
+and nine losses. Results favor testing on a larger grid. Every Runner
+interval still covers zero. Against Hard the new Runner only tied
+the full parent. Both compact Corp variants lost nine wins against
+the full parent (paired difference -18.75 pp, interval -36.88 to
+-0.62). This small pilot does not justify switching training profiles.
+Check the Corp loss on fresh development deals and isolate sole
+Continue bypass from input compression. No confirmation games.
+
+### E138 · Verify the access profile in both simulators
+
+Keep the E132 action sequences fixed across two Heads seeds and both
+arms. First replay compact 6 with the new Windows release against the
+original evidence. All 13,824 passed, including both previously recovered
+games. For compact 8, retain all registration schedules and choices.
+Regenerate TypeScript evidence independently. Verify that winners, deal
+numbers, steps and bypass counts agree with the old evidence. The
+observation digest changed for 13,695 games, as expected for a new
+representation. Replaying these fixed actions measures parity only.
+
+| Release | SHA-256 | Games | Inputs | Steps |
+| --- | --- | ---: | ---: | ---: |
+| Windows | `e6feb8ab8028b519a9133231cdb90cdb9fcb7035cfa1c62276d052e01459f0bb` | 13,824 | 5,522,950 | 10,790,701 |
+| Static Linux x86-64 in WSL | `5cddc6a9c853a70fa94ada54c344cc34d145e2ebde3954d0e57a7be0fe1f39c7` | 13,824 | 5,522,950 | 10,790,701 |
+
+Both matched the same 32 batches of 432 games. For reproduction
+on the E132 archives, use the following from `game/` for each
+four-digit round file `source` and a new output path `dest` with
+the same basename. Use Bun on PATH. Keep the diagnostic evidence
+separate from accepted training data.
+
+```python
+import json, subprocess, sys
+from pathlib import Path
+
+sys.path.insert(0, "bench/neural")
+from native_audit import _schedule, _can_replace
+from native_replay import replay
+
+def access_replay(source: Path, dest: Path, exe: Path):
+    spec = json.loads(source.read_bytes())
+    assert spec["run_history"] and spec["forced_passes"] and not spec.get("corp_text")
+    choices = source.with_suffix(".choices.json").read_bytes()
+    old = json.loads(source.with_suffix(".audit.json").read_bytes())
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with dest.open("x") as f:
+        json.dump(dict(spec, access_links=True), f)
+    dest.with_suffix(".choices.json").write_bytes(choices)
+    _, n, _, cmd = _schedule(dest, "bun", 1)
+    requests = "".join(json.dumps(dict(deal=i, choices=x, complete=True)) + "\n"
+                       for i, x in enumerate(json.loads(choices)))
+    raw = subprocess.check_output(cmd, input=requests.encode())
+    rows = [json.loads(s) for s in raw.splitlines()]
+    assert n == len(rows) == len(old["checked"]) == 432
+    for i, (a, b) in enumerate(zip(old["checked"], rows, strict=True)):
+        assert _can_replace(i, b) and "digest" in b
+        assert dict(b, digest=a["digest"]) == a
+    evidence = dict(checked=rows, replayed=old["replayed"], disputed=old["disputed"])
+    dest.with_suffix(".audit.json").write_text(json.dumps(evidence))
+    assert replay(dest, exe)["complete"] == n
+```
+
+The recorded run sharded the same requests across seven TS processes.
+A separate CPU training smoke test used the first and last games
+of two new 432-game schedules. All four games finished with 3,702
+steps and 1,802 decisions. Both two-pass PPO updates passed the
+independent verifier before learning. No retries or disputes. Do not
+use smoke timings as GPU or strength evidence.
+
+Fresh randomized games also passed with the independent TypeScript
+oracle. See the [compact 8 commands](../rust/README.md) for seeds
+and flags. The ordinary release and the listener-audit build agreed
+on all reports after removing the optional listener counters.
+
+| Pool | Games | Steps, menus and observations | States | Chance samples |
+| --- | ---: | ---: | ---: | ---: |
+| Standard | 96 | 61,516 | 61,612 | 19,463 |
+| Varied | 96 | 63,238 | 63,334 | 18,877 |
+
+No mismatches, unsupported cases or truncations. The audit build
+(`016c27004da3a53b5bb64dca624693a5bf04eececfbdd1c9fc31efda2fbfc30f`)
+checked 2,959 reaction windows, 3,297 matches and 3,293 firings across
+186 distinct registrations. Neither this sample nor the archived
+replays prove coverage of every card combination. Keep the independent
+referee on all updates.

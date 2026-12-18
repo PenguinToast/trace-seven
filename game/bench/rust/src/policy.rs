@@ -152,7 +152,9 @@ impl<'a> Session<'a> {
                 + u32::from(spec.subroutines)
                 + u32::from(spec.captions)
                 + u32::from(spec.run_history)
-                + u32::from(spec.corp_text))
+                + u32::from(spec.corp_text)
+                // Compact 8 branches from 6 and skips the Corp text profile.
+                + 2 * u32::from(spec.access_links))
             + 2 * u32::from(self.provisional)
             + u32::from(spec.forced_passes);
         let terminal = if spec.forced_passes { 4 } else { 3 };
@@ -333,6 +335,9 @@ impl<'a> Session<'a> {
         }
         if let Some(history) = &mut row.history {
             history.observe(g, &mut row.words)?;
+        }
+        if self.spec.access_links {
+            encoder.access_links(g, &row.menu, &mut row.words)?;
         }
         std::mem::swap(&mut row.actions, &mut encoder.choices);
         Ok(())

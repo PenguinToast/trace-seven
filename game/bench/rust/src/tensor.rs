@@ -4,6 +4,7 @@ use crate::catalog::{Deck, Kind, Side, card};
 use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
 
+mod access;
 mod history;
 pub use history::RunHistory;
 
@@ -14,6 +15,7 @@ pub(crate) const SUB_PROFILE: &str = "manual-compact-4";
 pub(crate) const TEXT_PROFILE: &str = "manual-compact-5";
 pub(crate) const HISTORY_PROFILE: &str = "manual-compact-6";
 pub(crate) const CORP_PROFILE: &str = "manual-compact-7";
+pub(crate) const ACCESS_PROFILE: &str = "manual-compact-8";
 pub(crate) const LEGACY_PROFILE: &str = "manual-compact-1";
 const PHASES: &[&str] = &[
     "mulligan",

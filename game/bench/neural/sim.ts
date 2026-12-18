@@ -13,7 +13,7 @@ import type { Side } from '../../types.ts'
 import { choose as historical } from '../guarded.ts'
 import * as first from './encode.ts'
 import * as second from './encode2.ts'
-import { COMPACT_PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, HISTORY_PROFILE, CORP_PROFILE,
+import { COMPACT_PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, HISTORY_PROFILE, CORP_PROFILE, ACCESS_PROFILE,
   RunHistory, observation } from '../rust/tensor.ts'
 import { matchups, type Pool } from './decks.ts'
 import { attack, counters, plan, type Search } from './planning.ts'
@@ -41,9 +41,9 @@ function encoder(version = 1) {
 
 type BreakerVariant = 'open' | 'grip' | 'installed' | 'committed'
 type Probe = { compact: boolean; forcedPasses: boolean; liveIce?: boolean; subroutines?: boolean;
-  captions?: boolean; runHistory?: boolean; corpText?: boolean }
+  captions?: boolean; runHistory?: boolean; corpText?: boolean; accessLinks?: boolean }
 type Base = typeof COMPACT_PROFILE | typeof LIVE_PROFILE | typeof SUB_PROFILE | typeof TEXT_PROFILE
-  | typeof HISTORY_PROFILE | typeof CORP_PROFILE
+  | typeof HISTORY_PROFILE | typeof CORP_PROFILE | typeof ACCESS_PROFILE
 type Profile = Base | `${Base}-pass`
 type Pilots<T> = Partial<Record<'net' | 'past', T>>
 type Options = {
@@ -140,7 +140,9 @@ function pilotProfiles(config: Options) {
       (probe.subroutines !== undefined && typeof probe.subroutines !== 'boolean') || (probe.subroutines && !probe.liveIce) ||
       (probe.captions !== undefined && typeof probe.captions !== 'boolean') || (probe.captions && !probe.subroutines) ||
       (probe.runHistory !== undefined && typeof probe.runHistory !== 'boolean') || (probe.runHistory && !probe.captions) ||
-      (probe.corpText !== undefined && typeof probe.corpText !== 'boolean') || (probe.corpText && !probe.runHistory)))
+      (probe.corpText !== undefined && typeof probe.corpText !== 'boolean') || (probe.corpText && !probe.runHistory) ||
+      (probe.accessLinks !== undefined && typeof probe.accessLinks !== 'boolean') ||
+      (probe.accessLinks && (!probe.runHistory || probe.corpText))))
     throw Error('Invalid timing probe')
   if (profiles === undefined) return
   if (!profiles || typeof profiles !== 'object' || Array.isArray(profiles)) throw Error('Invalid pilot profiles')
@@ -150,16 +152,17 @@ function pilotProfiles(config: Options) {
     const forcedPasses = profile.endsWith('-pass')
     const base = forcedPasses ? profile.slice(0, -5) : profile
     if (base !== COMPACT_PROFILE && base !== LIVE_PROFILE && base !== SUB_PROFILE && base !== TEXT_PROFILE &&
-        base !== HISTORY_PROFILE && base !== CORP_PROFILE)
+        base !== HISTORY_PROFILE && base !== CORP_PROFILE && base !== ACCESS_PROFILE)
       throw Error('Unknown compact profile')
-    const corpText = base === CORP_PROFILE, runHistory = base === HISTORY_PROFILE || corpText
+    const corpText = base === CORP_PROFILE, accessLinks = base === ACCESS_PROFILE
+    const runHistory = base === HISTORY_PROFILE || corpText || accessLinks
     const captions = base === TEXT_PROFILE || runHistory
     const subroutines = base === SUB_PROFILE || captions, liveIce = base === LIVE_PROFILE || subroutines
     if (probe && (!probe.compact || probe.forcedPasses !== forcedPasses || !!probe.liveIce !== liveIce ||
         !!probe.subroutines !== subroutines || !!probe.captions !== captions || !!probe.runHistory !== runHistory ||
-        !!probe.corpText !== corpText))
+        !!probe.corpText !== corpText || !!probe.accessLinks !== accessLinks))
       throw Error('Timing probe disagrees with compact profile')
-    modes[pilot] = { compact: true, forcedPasses, liveIce, subroutines, captions, runHistory, corpText }
+    modes[pilot] = { compact: true, forcedPasses, liveIce, subroutines, captions, runHistory, corpText, accessLinks }
   }
   if (!modes.net && !modes.past) return
   if (config.version !== 2 || config.manual !== true || config.selective || config.file || config.training ||
@@ -384,7 +387,7 @@ export function* play(start: ReturnType<typeof setup>, job: Job, limit: number, 
       const menu: ReturnType<typeof options> = selective ? options(v) : v
       const obs = prefix ? suffix(menu, memory[side], previous[side], prefix.length)
         : mode?.compact ? observation(menu, list, previous[side], mode.liveIce, mode.subroutines, mode.captions,
-          mode.runHistory ? history : undefined, mode.corpText) : encode(menu, list, memory[side], previous[side])
+          mode.runHistory ? history : undefined, mode.corpText, mode.accessLinks) : encode(menu, list, memory[side], previous[side])
       const data = pack(schema.dimensions, obs, -1, supervise && pilot === 'net' ? game : undefined, prefix)
       const end = data.length - 2 * (obs.board.length + (prefix?.length ?? 0))
       if (supervise && pilot === 'net') {

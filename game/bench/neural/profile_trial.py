@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import panel
 from collect import positive
 from curve import difference
-from model import CORP_PROFILE, HISTORY_PROFILE, PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, load, schema
+from model import ACCESS_PROFILE, CORP_PROFILE, HISTORY_PROFILE, PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, load, schema
 from scorecard import FINAL, SIDES, TRANSFER, paired, read_rows, load as read_panel
 
 
@@ -20,7 +20,8 @@ ARMS = {'full': None, 'v2': PROFILE, 'v3': LIVE_PROFILE,
         'v4': SUB_PROFILE, 'v4-pass': SUB_PROFILE + '-pass',
         'v5': TEXT_PROFILE, 'v5-pass': TEXT_PROFILE + '-pass',
         'v6': HISTORY_PROFILE, 'v6-pass': HISTORY_PROFILE + '-pass',
-        'v7': CORP_PROFILE, 'v7-pass': CORP_PROFILE + '-pass'}
+        'v7': CORP_PROFILE, 'v7-pass': CORP_PROFILE + '-pass',
+        'v8': ACCESS_PROFILE, 'v8-pass': ACCESS_PROFILE + '-pass'}
 PAIRS = (('v2', 'full'), ('v3', 'v2'), ('v3-pass', 'v2-pass'), ('v3-pass', 'v3'), ('v3-pass', 'full'))
 
 
@@ -101,9 +102,12 @@ def run(args):
     base = schema(2, args.runtime)
     root = args.directory
     root.mkdir(parents=True, exist_ok=False)
-    lanes = ('scratch', 'imitation')
+    access = getattr(args, 'access_links', False)
+    lanes = ('scratch',) if access else ('scratch', 'imitation')
     frozen = {key: panel.digest(getattr(args, key)) for key in (*lanes, 'past')}
-    if args.corp_text:
+    if access:
+        pairs = (('v6-pass', 'full'), ('v8-pass', 'v6-pass'), ('v8-pass', 'full'))
+    elif args.corp_text:
         pairs = (('v7-pass', 'v6-pass'),)
     elif args.run_history:
         pairs = (('v6-pass', 'v5-pass'),)
@@ -144,14 +148,17 @@ def run(args):
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('directory', type=Path)
-    for role in ('scratch', 'imitation', 'past'):
+    for role in ('scratch', 'past'):
         p.add_argument('--' + role, type=Path, required=True)
+    p.add_argument('--imitation', type=Path, default=argparse.SUPPRESS)
     p.add_argument('--runtime', default='node')
     p.add_argument('--deals', required=True)
     mode = p.add_mutually_exclusive_group()
     mode.add_argument('--subroutines', action='store_true', help='Compare v4 against v3 and full')
     mode.add_argument('--captions', action='store_true', help='Compare v5 against v4 and full')
     mode.add_argument('--corp-text', action='store_true', help='Compare v7 and v6 with sole Continue bypass')
+    mode.add_argument('--access-links', action='store_true', default=argparse.SUPPRESS,
+                      help='Compare Scratch v8 and v6 with the full parent on manual development games')
     mode.add_argument('--run-history', action='store_true',
                       help='Compare compact 6 with compact 5 holding forced Continue bypass fixed')
     mode.add_argument('--native-transfer', action='store_true',
@@ -159,4 +166,7 @@ if __name__ == '__main__':
     p.add_argument('--games', type=positive, default=24)
     p.add_argument('--workers', type=positive, default=3)
     p.add_argument('--parallel', type=positive, default=96)
-    run(p.parse_args())
+    options = p.parse_args()
+    if getattr(options, 'access_links', False) == hasattr(options, 'imitation'):
+        p.error('Supply --imitation for the historical two-lane studies only, omit it with --access-links')
+    run(options)

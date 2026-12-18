@@ -131,7 +131,7 @@ def measure(path, exe, rng):
     spec = json.loads(path.read_bytes())
     flags = ('live_ice', 'subroutines', 'captions', 'run_history', 'forced_passes')
     if (spec.get('mode') != 'policy' or any(spec.get(k) is not True for k in flags)
-            or spec.get('corp_text', False) is not False):
+            or any(spec.get(k, False) is not False for k in ('corp_text', 'access_links'))):
         raise ValueError('Expected a compact 6-pass policy transcript')
     meter = Measure()
     proof = replay(path, exe, observe=meter.observe)

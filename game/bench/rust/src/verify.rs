@@ -5,8 +5,8 @@ use crate::catalog::{Registration, Side, card};
 use crate::deal::{CardId, Chance};
 use crate::game::{Action, Game, Phase, TriggerSubject};
 use crate::tensor::{
-    ACTION, CORP_PROFILE, Encoder, HISTORY_PROFILE, LEGACY_PROFILE, LIVE_PROFILE, PROFILE,
-    RunHistory, SUB_PROFILE, TEXT_PROFILE, registrations,
+    ACCESS_PROFILE, ACTION, CORP_PROFILE, Encoder, HISTORY_PROFILE, LEGACY_PROFILE, LIVE_PROFILE,
+    PROFILE, RunHistory, SUB_PROFILE, TEXT_PROFILE, registrations,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -687,6 +687,9 @@ fn tensor_profile(header: &Value) -> Result<Option<&'static str>, &'static str> 
         (Some(Value::Bool(true)), Some(profile)) if profile == CORP_PROFILE => {
             Ok(Some(CORP_PROFILE))
         }
+        (Some(Value::Bool(true)), Some(profile)) if profile == ACCESS_PROFILE => {
+            Ok(Some(ACCESS_PROFILE))
+        }
         (Some(Value::Bool(true)), Some(profile)) if profile == HISTORY_PROFILE => {
             Ok(Some(HISTORY_PROFILE))
         }
@@ -739,6 +742,7 @@ struct TensorReplay {
     captions: bool,
     history: Option<RunHistory>,
     corp_text: bool,
+    access_links: bool,
     encoder: Encoder,
     lists: Vec<[i16; FACE]>,
     previous: [Option<[i16; ACTION]>; 2],
@@ -774,6 +778,9 @@ impl TensorReplay {
         }
         if let Some(history) = &mut self.history {
             history.observe(g, &mut self.native)?;
+        }
+        if self.access_links {
+            self.encoder.access_links(g, actions, &mut self.native)?;
         }
         // Like the policy wire, remember the native selection for this seat.
         // No expected words or referee fields enter the next observation.
@@ -932,16 +939,25 @@ impl Replay {
             tensors: profile.map(|profile| TensorReplay {
                 live_ice: matches!(
                     profile,
-                    LIVE_PROFILE | SUB_PROFILE | TEXT_PROFILE | HISTORY_PROFILE | CORP_PROFILE
+                    LIVE_PROFILE
+                        | SUB_PROFILE
+                        | TEXT_PROFILE
+                        | HISTORY_PROFILE
+                        | CORP_PROFILE
+                        | ACCESS_PROFILE
                 ),
                 subroutines: matches!(
                     profile,
-                    SUB_PROFILE | TEXT_PROFILE | HISTORY_PROFILE | CORP_PROFILE
+                    SUB_PROFILE | TEXT_PROFILE | HISTORY_PROFILE | CORP_PROFILE | ACCESS_PROFILE
                 ),
-                captions: matches!(profile, TEXT_PROFILE | HISTORY_PROFILE | CORP_PROFILE),
-                history: matches!(profile, HISTORY_PROFILE | CORP_PROFILE)
+                captions: matches!(
+                    profile,
+                    TEXT_PROFILE | HISTORY_PROFILE | CORP_PROFILE | ACCESS_PROFILE
+                ),
+                history: matches!(profile, HISTORY_PROFILE | CORP_PROFILE | ACCESS_PROFILE)
                     .then(RunHistory::default),
                 corp_text: profile == CORP_PROFILE,
+                access_links: profile == ACCESS_PROFILE,
                 encoder: Encoder::for_replay(profile),
                 lists: registrations(&[corp, runner]),
                 ..TensorReplay::default()
@@ -1282,6 +1298,10 @@ mod tests {
         assert_eq!(
             tensor_profile(&json!({"tensors":true,"tensorProfile":"manual-compact-6"})),
             Ok(Some(HISTORY_PROFILE))
+        );
+        assert_eq!(
+            tensor_profile(&json!({"tensors":true,"tensorProfile":"manual-compact-8"})),
+            Ok(Some(ACCESS_PROFILE))
         );
         assert!(
             tensor_profile(&json!({"tensors":true,"tensorProfile":"manual-compact-9"})).is_err()

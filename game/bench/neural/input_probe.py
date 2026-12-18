@@ -77,6 +77,8 @@ def paired_rows(args):
         command.append('--run-history')
     if getattr(args, 'corp_text', False):
         command.append('--corp-text')
+    if getattr(args, 'access_links', False):
+        command.append('--access-links')
     seats = set()
     with subprocess.Popen(command, stdout=subprocess.PIPE) as child:
         try:
@@ -224,7 +226,9 @@ if __name__ == '__main__':
     p.add_argument('--games', type=int, default=12)
     p.add_argument('--runtime', default='node')
     p.add_argument('--live-ice', action='store_true', help='Compare full inputs against compact v3')
-    p.add_argument('--corp-text', action='store_true', help='Compare full inputs against compact v7')
+    profiles = p.add_mutually_exclusive_group()
+    profiles.add_argument('--corp-text', action='store_true', help='Compare full inputs against compact v7')
+    profiles.add_argument('--access-links', action='store_true', help='Compare full inputs against compact v8')
     p.add_argument('--run-history', action='store_true', help='Compare full inputs against compact v6')
     p.add_argument('--captions', action='store_true', help='Compare full inputs against compact v5')
     p.add_argument('--subroutines', action='store_true',

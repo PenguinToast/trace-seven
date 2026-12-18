@@ -25,7 +25,7 @@ from inference import RolloutGraphs
 from learning import (DEFAULT_MECHANICS_WEIGHT, Sequence, check_mechanics_weight, credit, epoch,
                       pump_advantage, uncertainty_summary)
 from model import (CORP_PROFILE, HISTORY_PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, PROFILE,
-                   Policy, add_layout_options, layout_options, schema, save, load)
+                   Policy, add_layout_options, history_profile, layout_options, schema, save, load)
 
 
 SEATS = ('corp', 'runner')
@@ -44,7 +44,7 @@ def read(pipe, size):
 
 class Driver:
     def __init__(self, process, jobs, width, forced_passes=False, *, shadow=False, audit=False, live_ice=False, subroutines=False, captions=False,
-                 run_history=False, corp_text=False, on_complete=None, defer_hashes=False, keep_frame=False):
+                 run_history=False, corp_text=False, access_links=False, on_complete=None, defer_hashes=False, keep_frame=False):
         self.keep_frame = keep_frame
         self.frame = None
         self.on_complete = on_complete
@@ -53,6 +53,9 @@ class Driver:
         self.captions = captions
         self.run_history = run_history
         self.corp_text = corp_text
+        self.access_links = access_links
+        if access_links and (corp_text or not run_history):
+            raise ValueError('Access links require history without Corp text')
         if corp_text and not run_history:
             raise ValueError('Corp text requires history')
         if run_history and not captions:
@@ -76,7 +79,9 @@ class Driver:
         source = self.process.stdout
         header = read(source, HEADER.size)
         magic, size, n, done = HEADER.unpack(header)
-        if (magic != POLICY_MAGIC + 4*(self.live_ice + self.subroutines + self.captions + self.run_history + self.corp_text) + 2*self.shadow + self.forced_passes or size > 2**29 or done > len(self.active)
+        offset = 24 if self.access_links else 4 * (
+            self.live_ice + self.subroutines + self.captions + self.run_history + self.corp_text)
+        if (magic != POLICY_MAGIC + offset + 2*self.shadow + self.forced_passes or size > 2**29 or done > len(self.active)
                 or n != min(self.width, self.remaining[0] - done)):
             raise ValueError('Invalid manual policy header')
         buf = bytes(read(source, size))
@@ -184,7 +189,8 @@ class Manual:
         self.digests = None
         self.workload = workload
         self.spec = json.loads(workload.read_bytes())
-        if (any(type(self.spec.get(k, False)) is not bool for k in ('live_ice', 'subroutines', 'captions', 'run_history', 'corp_text'))
+        if (any(type(self.spec.get(k, False)) is not bool for k in ('live_ice', 'subroutines', 'captions', 'run_history', 'corp_text', 'access_links'))
+                or self.spec.get('access_links') and (not self.spec.get('run_history') or self.spec.get('corp_text'))
                 or self.spec.get('corp_text') and not self.spec.get('run_history')
                 or self.spec.get('run_history') and not self.spec.get('captions')
                 or self.spec.get('captions') and not self.spec.get('subroutines')
@@ -212,6 +218,7 @@ class Manual:
                             shadow=self.shadow, audit=self.retry is not None, live_ice=self.spec.get('live_ice', False),
                             subroutines=self.spec.get('subroutines', False), captions=self.spec.get('captions', False),
                             run_history=self.spec.get('run_history', False), corp_text=self.spec.get('corp_text', False),
+                            access_links=self.spec.get('access_links', False),
                             on_complete=self.audit.submit if self.audit else None, defer_hashes=self.defer_hashes)
             try:
                 yield driver
@@ -241,7 +248,12 @@ class Manual:
                     proc.kill()
 
 
-def manual_schema(runtime, forced_passes, live_ice=False, subroutines=False, captions=False, run_history=False, corp_text=False):
+def manual_profile(forced_passes, live_ice=False, subroutines=False, captions=False, run_history=False,
+                   corp_text=False, access_links=False):
+    if any(type(f) is not bool for f in (forced_passes, live_ice, subroutines, captions, run_history, corp_text, access_links)):
+        raise ValueError('Expected boolean manual profile flags')
+    if access_links and not run_history:
+        raise ValueError('Access links require history')
     if corp_text and not run_history:
         raise ValueError('Corp text requires history')
     if run_history and not captions:
@@ -250,9 +262,15 @@ def manual_schema(runtime, forced_passes, live_ice=False, subroutines=False, cap
         raise ValueError('Caption observations require subroutine rows')
     if subroutines and not live_ice:
         raise ValueError('Subroutine observations require live ice')
-    profile = (CORP_PROFILE if corp_text else HISTORY_PROFILE if run_history else TEXT_PROFILE if captions else SUB_PROFILE if subroutines
+    profile = (history_profile(corp_text, access_links) if run_history else TEXT_PROFILE if captions else SUB_PROFILE if subroutines
                else LIVE_PROFILE if live_ice else PROFILE)
-    return dict(schema(2, runtime), profile=profile + ('-pass' if forced_passes else ''))
+    return profile + ('-pass' if forced_passes else '')
+
+
+def manual_schema(runtime, forced_passes, live_ice=False, subroutines=False, captions=False, run_history=False,
+                  corp_text=False, access_links=False):
+    profile = manual_profile(forced_passes, live_ice, subroutines, captions, run_history, corp_text, access_links)
+    return dict(schema(2, runtime), profile=profile)
 
 
 def initialize(args, spec, device):
@@ -391,7 +409,8 @@ def _train(args, audit_session):
         raise ValueError('Use CUDA for bfloat16')
     rng = np.random.default_rng(args.seed)
     corp_text = getattr(args, 'corp_text', False)
-    run_history = args.run_history or corp_text
+    access_links = getattr(args, 'access_links', False)
+    run_history = args.run_history or corp_text or access_links
     captions = args.captions or run_history
     packed_rollout = getattr(args, 'packed_rollout', False)
     pinned_readback = getattr(args, 'pinned_readback', False)
@@ -410,7 +429,7 @@ def _train(args, audit_session):
         raise ValueError('Packed rollouts require compact v5 or later')
     subroutines = args.subroutines or captions
     live_ice = args.live_ice or subroutines
-    spec = manual_schema(args.runtime, args.forced_passes, live_ice, subroutines, captions, run_history, corp_text)
+    spec = manual_schema(args.runtime, args.forced_passes, live_ice, subroutines, captions, run_history, corp_text, access_links)
     raw = args.workload.read_bytes()
     rounds = schedules(json.loads(raw), args.iterations, args.parallel)
     resume = getattr(args, 'resume', None)
@@ -469,6 +488,10 @@ def _train(args, audit_session):
             info['corp_text'] = True
         elif info.get('corp_text'):
             raise ValueError('Corp caption workload requires --corp-text')
+        if access_links:
+            info['access_links'] = True
+        elif info.get('access_links'):
+            raise ValueError('Access link workload requires --access-links')
         if run_history:
             info['run_history'] = True
         elif info.get('run_history'):
@@ -694,6 +717,8 @@ def arguments(argv=None):
     p.add_argument('--subroutines', action='store_true',
                    help='Use compact v4 with all v3 features and visible subroutine rows')
     p.add_argument('--corp-text', action='store_true', help='Use compact 7 with extra Corp captions')
+    p.add_argument('--access-links', action='store_true', default=argparse.SUPPRESS,
+                   help='Use compact 8 with projected access sources and compact 6 history')
     p.add_argument('--run-history', action='store_true',
                    help='Use compact v6 with observed Runner history, including the v5 features')
     p.add_argument('--captions', action='store_true',
@@ -751,6 +776,8 @@ def arguments(argv=None):
                    help='Weight for predicting next-observation changes during PPO (default 0.2, zero disables)')
     p.set_defaults(profile=True, bucket=True, belief_mode='none')
     opt = p.parse_args(argv)
+    if getattr(opt, 'access_links', False) and opt.corp_text:
+        p.error('Use --access-links or --corp-text separately')
     if hasattr(opt, 'resume') != hasattr(opt, 'resume_sha256'):
         p.error('Use --resume with --resume-sha256')
     if hasattr(opt, 'resume') and (opt.checkpoint or opt.transfer):

@@ -21,6 +21,7 @@ export type Workload = {
   captions?: boolean
   run_history?: boolean
   corp_text?: boolean
+  access_links?: boolean
 }
 
 export type Request = { deal: number; choices: number[]; complete: boolean }
@@ -46,6 +47,8 @@ export function auditor(spec: Workload) {
       !Number.isSafeInteger(spec.games) || spec.games < 1 || spec.games > 0xffffffff ||
       !Array.isArray(spec.pairs) || !spec.pairs.length ||
       (spec.live_ice !== undefined && typeof spec.live_ice !== 'boolean') ||
+      (spec.access_links !== undefined && typeof spec.access_links !== 'boolean') ||
+      (spec.access_links && (!spec.run_history || spec.corp_text)) ||
       (spec.corp_text !== undefined && typeof spec.corp_text !== 'boolean') || (spec.corp_text && !spec.run_history) ||
       (spec.run_history !== undefined && typeof spec.run_history !== 'boolean') || (spec.run_history && !spec.captions) ||
       (spec.captions !== undefined && typeof spec.captions !== 'boolean') || (spec.captions && !spec.subroutines) ||
@@ -79,7 +82,7 @@ export function auditor(spec: Workload) {
       if (choice >= v.actions.length)
         throw new TranscriptMismatch('Invalid audit choice for deal ' + deal + ' at step ' + steps, steps)
       const row = observation(v, side === 'corp' ? runner.cards : corp.cards, previous[side],
-        spec.live_ice, spec.subroutines, spec.captions, history, spec.corp_text)
+        spec.live_ice, spec.subroutines, spec.captions, history, spec.corp_text, spec.access_links)
       const packed = words(row)
       const bytes = Buffer.from(packed.buffer, packed.byteOffset, packed.byteLength)
       word.writeUInt32LE(bytes.length)

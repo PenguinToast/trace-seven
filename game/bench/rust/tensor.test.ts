@@ -95,3 +95,82 @@ test('Runner roots age only across consecutive action observations of the same p
   assert.deepEqual(row, previous)
   assert.throws(() => observation(v, list, undefined, true, true, false, history), /requires captions/)
 })
+
+function accessView(): View {
+  const v = historyView()
+  const id = 'spin_doctor'
+  v.phase = 'access'
+  v.accessing = { id, from: 'remote1', index: 1 }
+  v.focus = { uid: 'accessed', id }
+  v.actions = [
+    { key: 'trash', kind: 'choice', label: 'Trash', access: 'trash' },
+    { key: 'leave', kind: 'choice', label: 'Leave', access: 'leave' },
+  ]
+  v.corp.hand = [{ uid: 'in-hq', id }, { uid: 'hidden-1' }]
+  v.corp.discard = [{ uid: 'archived', id }]
+  v.servers[3].root = [{ uid: 'first', id }, { uid: 'accessed', seenId: id }]
+  return v
+}
+
+const accessRow = (v: View, links = true, previous?: number[]) =>
+  observation(v, decks['starter-corp'].cards, previous, true, true, true, new RunHistory(), false, links)
+
+test('Access links bind only basic choices to the focused copy and carry its position into seat history', () => {
+  const v = accessView()
+  v.actions.push(
+    { ...v.actions[0], key: 'tool', accessUid: 'tool' },
+    { ...v.actions[0], key: 'source', accessSource: 'carnivore' },
+    { ...v.actions[0], key: 'ability', access: 'ability' },
+    { ...v.actions[1], key: 'destination', server: 'hq' },
+  )
+  const base = accessRow(v, false), linked = accessRow(v)
+  const access = base.board.findIndex(r => r[1] === 18) + 1
+  const root = base.board.findIndex(r => r[1] === 16 && r[3] === 2) + 1
+  assert.ok(root && access)
+  assert.deepEqual(base.actions.map(a => a[2]), Array(6).fill(access))
+  for (const i of [0, 1, 5]) {
+    const row = base.actions[i]
+    row[2] = root
+    // An explicit destination still takes precedence over the new source.
+    row.splice(24, 2, ...(i === 5 ? [1, 0] : [4, 2]))
+  }
+  assert.deepEqual(linked, base)
+  const previous = accessRow(v, true, linked.actions[1]).board.find(r => r[1] === 22)!
+  assert.deepEqual(previous.slice(4, 6), [4, 2])
+  assert.deepEqual(previous.slice(20, 22), [0, 0])
+})
+
+test('HQ and Archives identify an exposed agenda even after hosted children and duplicate prints', () => {
+  for (const from of ['hq', 'archives']) {
+    const v = accessView()
+    const id = 'offworld_office'
+    v.accessing = { id, from, index: 1 }
+    v.focus = { uid: 'agenda', id }
+    v.actions = [{ key: 'steal', kind: 'choice', label: 'Steal', access: 'steal' }]
+    const pile = from === 'hq' ? v.corp.hand : v.corp.discard
+    pile.push({ uid: 'copy', id, hosted: [{ uid: 'child', id }] }, v.focus)
+    const linked = accessRow(v), expected = encode(v, decks['starter-corp'].cards, {})
+    const source = linked.actions[0][2]
+    assert.equal(source, expected.actions[0][2])
+    assert.equal(linked.board[source - 1][1], from === 'hq' ? 5 : 7)
+    assert.equal(linked.board[source - 2][1], 17)
+    assert.deepEqual(linked.actions[0].slice(24, 26), [0, 0])
+    assert.ok(linked.board.some(r => r[1] === 18))
+  }
+})
+
+test('Access links preserve compact 6 for hidden, missing, mismatched and unrelated sources', () => {
+  const v = accessView()
+  const same = (view: View) => assert.deepEqual(accessRow(view), accessRow(view, false))
+  same({ ...v, phase: 'choice' })
+  same({ ...v, side: 'corp', decision: 'corp' })
+  same({ ...v, focus: undefined })
+  same({ ...v, focus: { ...v.focus!, uid: 'hidden-1' } })
+  same({ ...v, focus: { ...v.focus!, uid: 'in-deck' }, accessing: { ...v.accessing!, from: 'rd' } })
+  v.servers[3].root[1] = { uid: 'accessed' }
+  same(v)
+  v.servers[3].root[1] = { uid: 'accessed', id: 'palisade' }
+  same(v)
+  assert.throws(() => observation(v, {}, undefined, true, true, true, undefined, false, true), /require run history/)
+  assert.throws(() => observation(v, {}, undefined, true, true, true, new RunHistory(), true, true), /without Corp text/)
+})

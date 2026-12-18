@@ -12,7 +12,7 @@ import { trace } from './oracle.ts'
 import { POLICY_LIMIT } from './tensor.ts'
 
 type Schedule = { seed: string; games: number; parallel: number; pairs: [Deck, Deck][]; forced_passes?: boolean;
-  live_ice?: boolean; subroutines?: boolean; captions?: boolean; run_history?: boolean; corp_text?: boolean }
+  live_ice?: boolean; subroutines?: boolean; captions?: boolean; run_history?: boolean; corp_text?: boolean; access_links?: boolean }
 
 export function schedule(seed: string, perPool: number): Schedule {
   if (!seed || !Number.isSafeInteger(perPool) || perPool < 1) throw Error('Invalid policy schedule')
@@ -55,6 +55,9 @@ export function* replay(work: Schedule, choices: number[][], deal?: number, pref
       (deal === undefined || !Number.isSafeInteger(prefixSteps) || prefixSteps < 1 || prefixSteps > POLICY_LIMIT))
     throw Error('A diagnostic prefix requires a single deal and a valid rule step count')
   const { seed, games, pairs } = work
+  if ((work.access_links !== undefined && typeof work.access_links !== 'boolean') ||
+      (work.access_links && (!work.run_history || work.corp_text)))
+    throw Error('Access links require run history without Corp text')
   if ((work.corp_text !== undefined && typeof work.corp_text !== 'boolean') || (work.corp_text && !work.run_history))
     throw Error('Corp text requires run history')
   if ((work.run_history !== undefined && typeof work.run_history !== 'boolean') ||
@@ -72,7 +75,7 @@ export function* replay(work: Schedule, choices: number[][], deal?: number, pref
     let i = 0, step = 0
     const options = { seed, index, mode: 'policy' as const, limit: prefixSteps ?? POLICY_LIMIT, tensors: true,
       liveIce: work.live_ice, subroutines: work.subroutines, captions: work.captions,
-      runHistory: work.run_history, corpText: work.corp_text, listeners }
+      runHistory: work.run_history, corpText: work.corp_text, accessLinks: work.access_links, listeners }
     for (const row of trace(pairs[index], options, view => {
       const current = step++
       if (work.forced_passes && current > 0 && view.actions.length === 1 && view.actions[0].kind === 'continue') return 0

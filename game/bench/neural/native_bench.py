@@ -113,7 +113,7 @@ def run(args):
     spec = json.loads(args.file.read_bytes())
     profile = manual_schema(args.runtime, spec['forced_passes'], spec.get('live_ice', False),
                             spec.get('subroutines', False), spec.get('captions', False), spec.get('run_history', False),
-                            spec.get('corp_text', False))
+                            spec.get('corp_text', False), spec.get('access_links', False))
     model, teacher_free = initialize(args, profile, args.device)
     model.eval()
     choices = json.loads(args.file.with_suffix('.choices.json').read_bytes())

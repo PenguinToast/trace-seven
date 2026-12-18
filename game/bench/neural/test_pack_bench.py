@@ -30,6 +30,9 @@ def archive(root, version):
         schedule.update(run_history=True)
     if version == 7:
         schedule.update(corp_text=True)
+    if version == 8:
+        args.update(access_links=True)
+        schedule.update(access_links=True)
     return args, schedule
 
 
@@ -40,7 +43,7 @@ def write(root, args, schedule):
 
 class ArchiveProfileTest(unittest.TestCase):
     def test_capture_retains_old_captions_runner_history_and_implied_corp_history(self):
-        for version in (5, 6, 7):
+        for version in (5, 6, 7, 8):
             with self.subTest(version=version), TemporaryDirectory() as folder:
                 root = Path(folder)
                 args, schedule = archive(root, version)
@@ -58,7 +61,8 @@ class ArchiveProfileTest(unittest.TestCase):
                     self.assertEqual((config.run_history, config.corp_text), (version >= 6, version == 7))
                     with patch.object(native, 'schema', return_value={'version': 2}):
                         spec = native.manual_schema(config.runtime, config.forced_passes,
-                                                    True, True, True, config.run_history, config.corp_text)
+                                                    True, True, True, config.run_history, config.corp_text,
+                                                    getattr(config, 'access_links', False))
                     self.assertEqual(spec['profile'], args['profile'])
                     config.output.mkdir()
                     (config.output / '0000.audit.json').write_bytes(b'{}')
@@ -85,6 +89,10 @@ class ArchiveProfileTest(unittest.TestCase):
                 (7, {}, dict(run_history=False)),
                 (7, dict(corp_text='yes'), {}),
                 (7, dict(repair_mismatches=False), {}),
+                (8, dict(corp_text=True), {}),
+                (8, {}, dict(access_links=False)),
+                (8, {}, dict(run_history=False)),
+                (8, {}, dict(corp_text=True)),
             ):
                 args, schedule = archive(root, version)
                 write(root, args | flags, schedule | worker)
