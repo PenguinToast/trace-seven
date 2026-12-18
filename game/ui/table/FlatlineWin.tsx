@@ -4,8 +4,8 @@ import { useCardArt } from '../cards/artwork.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { finaleMs } from './boundaryPolicy.ts'
 import { cardFlight } from './cardFlight.ts'
-import { drawAccent } from './playAccent.ts'
-import { polarNight } from './polarNight.ts'
+import { drawAccent, type PlayAccent } from './playAccent.ts'
+import { playDesign } from './playDesigns.ts'
 import type { VictoryView } from './VictoryStage.tsx'
 import './flatlineWin.css'
 
@@ -13,15 +13,15 @@ const beat = 'M0 92H122q9 0 14-9t15 5l5 4h24l5 12 11-53 7 72 12-31h21q14-25 26 0
 
 // A lethal play has no separate card flight. Light the source illustration
 // as the pulse peaks, then let it die down before the receipt appears.
-function PolarHit({ art }: { art: string }) {
+function FatalPrint({ art, accent }: { art: string; accent: PlayAccent }) {
   const print = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const { fx, layer, moves } = cardFlight('fatalGlow')
     const ms = finaleMs('flatline')
-    drawAccent(polarNight(), layer, (el, frames) => fx(el, frames, ms * .54, ms * .12))
+    drawAccent(accent, layer, (el, frames) => fx(el, frames, ms * .54, ms * .12))
     print.current!.append(layer)
     return () => { for (const move of moves) move.cancel(); layer.remove() }
-  }, [])
+  }, [accent])
   return <div className="fatalPrint" ref={print}><img src={art} alt="" /></div>
 }
 
@@ -32,12 +32,14 @@ export function FlatlineWin({ view, choices }: VictoryView) {
   // Never infer a source from earlier hits, hands, or the final board.
   const id = view.flatline?.kind === 'damage' && view.flatline.source
   const source = id && Object.hasOwn(cards, id) ? cards[id] : undefined
+  const accent = id === 'end_of_the_line' || id === 'measured_response'
+    ? playDesign(id, choices?.corp?.[id]) : undefined
   return <>
     <div className="fatalWash" />
     <div className="victoryHero fatalMonitor">
-      {source && <div className="fatalSource">
-        {id === 'end_of_the_line' && choices?.corp?.end_of_the_line === 'Polar night'
-          ? <PolarHit art={art(source.art)} />
+      {source && <div className="fatalSource" data-blast={!!accent && id === 'measured_response' || undefined}>
+        {accent
+          ? <FatalPrint art={art(source.art)} accent={accent} />
           : <img src={art(source.art)} alt="" />}
         <b>{title(source)}</b>
       </div>}

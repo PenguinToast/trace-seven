@@ -8,6 +8,7 @@ import { picketLine } from './picketLine.ts'
 import { switchblade } from './switchblade.ts'
 import { polarNight } from './polarNight.ts'
 import { shatteredGlass } from './shatteredGlass.ts'
+import { blastRadius } from './blastRadius.ts'
 
 const gold = '#ffc568', ivory = '#fff2be', mint = '#87ffe0', ice = '#a5deff', navy = '#091627'
 
@@ -128,6 +129,7 @@ const designs: Record<CardAnimation, () => PlayAccent> = {
   Switchblade: switchblade,
   'Polar night': polarNight,
   'Shattered glass': shatteredGlass,
+  'Blast radius': blastRadius,
   'High cards': design(1.84, () => [...pair(s => playingCard(s, true)), ...pair(s => playingCard(s, false))]),
   'Chip toss': design(1.84, () => [...pair(chip), ...pair(glint)]),
   'Bull market': design(1.84, () => [...pair(s => market(s, false)), ...pair(s => market(s, true))]),

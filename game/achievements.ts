@@ -11,9 +11,10 @@ const centrals = ['hq', 'rd', 'archives']
 type Play = {
   before: View; grip: number; credits: number; lastClick: boolean; secondFund: boolean
 }
+type RewardMatch = PracticeMatch & Pick<Match, 'hedgeTurns' | 'responseTurns' | 'revision' | 'runId'>
 type Goal = { id: string; title: string; description: string } & (
   { met: (play: Play) => boolean } |
-  { win: WinCondition; qualifies?: (result: View) => boolean } |
+  { win: WinCondition; qualifies?: (result: View, match: RewardMatch) => boolean } |
   { sabotageRD: true; finish: WinCondition; reminder: string }
 )
 
@@ -85,6 +86,13 @@ export const animationGoals = {
     description: 'Trash at least 1 card from R&D with {card}’s sabotage. Win the same Skirmish or multiplayer match by exhausting R&D.',
     sabotageRD: true, finish: 'exhaustion', reminder: 'Win by exhausting R&D to unlock',
   },
+  'Blast radius': {
+    id: 'no_refunds', title: 'No refunds',
+    description: 'In Skirmish or multiplayer, make the Runner pay 8 credits to stop {card}, then flatline them with it that turn.',
+    win: 'flatline',
+    qualifies: ({ flatline, active, turn }, match) => flatline?.kind === 'damage' && flatline.source === 'measured_response' &&
+      active === 'corp' && match.responseTurns?.at(-1)?.turn === turn,
+  },
 } as const satisfies Record<CardAnimation, Goal>
 
 export const animationAchievements = animatedCards.flatMap(card =>
@@ -105,7 +113,7 @@ export function eligibleAnimations(choices: CardAnimations, earned: readonly str
 
 // Only the writer evaluates new public plays. A later board can still carry
 // the same event in its rolling log, with different balances and hand sizes.
-export function earnedAchievements(m: PracticeMatch & Pick<Match, 'hedgeTurns' | 'revision' | 'runId'>, before: View, after: Frame): Partial<Record<Side, string[]>> | undefined {
+export function earnedAchievements(m: RewardMatch, before: View, after: Frame): Partial<Record<Side, string[]>> | undefined {
   if (m.runId === 'lessons' || m.lesson || m.chapter || m.puzzle || m.heist) return
   let earned: Partial<Record<Side, string[]>> | undefined
   const view = after[before.side]
@@ -115,10 +123,15 @@ export function earnedAchievements(m: PracticeMatch & Pick<Match, 'hedgeTurns' |
   if (side && !before.winner && m.seats[side].owner !== 'AI') {
     const wins = animationAchievements.filter(a =>
       'win' in a && a.win === view.winCondition && cards[a.card].side === side &&
-      (!('qualifies' in a) || a.qualifies(after[side])))
+      (!('qualifies' in a) || a.qualifies(after[side], m)))
     if (wins.length) earned = { [side]: wins.map(a => a.id) }
   }
   for (const e of boardEvents(before, view)) {
+    // This receipt exists only after Measured Response's eight-credit
+    // payment resolves, including when the Runner draws on other banks.
+    if (e.kind === 'prevent' && e.id === 'measured_response' && e.side === 'runner' &&
+        before.active === 'corp' && m.seats.corp.owner !== 'AI' && m.responseTurns?.at(-1)?.turn !== before.turn)
+      (m.responseTurns ??= []).push({ turn: before.turn, rev: m.revision })
     if (e.kind === 'sabotage' && e.rd && e.source && isAnimatedCard(e.source) && m.seats.runner.owner !== 'AI') {
       for (const design of cardAnimations[e.source]) {
         const goal = animationGoals[design]

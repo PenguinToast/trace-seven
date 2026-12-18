@@ -42,6 +42,15 @@ function animationStatus(profile: PlayerProfile, goal: AnimationAchievement) {
   return status(profile.rewards.includes(goal.id), profile.cardAnimations[goal.card] === goal.design)
 }
 
+function animationHelp(goal: AnimationAchievement) {
+  if (goal.design === 'Blast radius')
+    return 'In new matches, players and spectators see the flyby when the Runner can pay. The blast only appears if {card} does damage.'
+  const { type } = cards[goal.card]
+  if (type === 'asset') return 'Players and spectators see this when you rez {card} in new matches.'
+  if (type === 'hardware') return 'Players and spectators see this when you install {card} faceup in new matches.'
+  return 'Players and spectators see this when you play {card} in new matches.'
+}
+
 function Reward({ goal, profile, notice, state, open, select }: {
   goal: AnimationAchievement; profile: PlayerProfile; notice?: boolean
   state: Status; open: boolean; select: (key?: string) => void
@@ -76,12 +85,7 @@ function Reward({ goal, profile, notice, state, open, select }: {
           <header>
             <div className="settingName">
               <h3>{design}</h3>
-              {canEquip && <SettingsHelp id={info} label={design}
-                help={t(print.type === 'asset'
-                  ? 'Players and spectators see this when you rez {card} in new matches.'
-                  : print.type === 'hardware'
-                  ? 'Players and spectators see this when you install {card} faceup in new matches.'
-                  : 'Players and spectators see this when you play {card} in new matches.', { card: name })} />}
+              {canEquip && <SettingsHelp id={info} label={design} help={t(animationHelp(goal), { card: name })} />}
             </div>
             <span role="status"><Mark state={state} /></span>
           </header>

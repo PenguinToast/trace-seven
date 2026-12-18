@@ -17,7 +17,7 @@ const corp = decks['starter-corp'], runner = decks['starter-runner']
 const cardAnimations = { hedge_fund: 'Bull market', sure_gamble: 'Chip toss' }
 
 // Finish the opening turns with a real Archives breach. The Corp enters
-// turn two down four agenda points, with both Hedge Funds still in HQ.
+// turn two down four agenda points, with the operations still in HQ.
 async function runnerLead(store: MatchStore, match: string) {
   await store.write(async () => {
     const m = await store.get('matches', match)
@@ -165,6 +165,70 @@ test('Burn after reading needs a failed draw on the sabotage branch, not an empt
   })
   assert.deepEqual(await unlocked(), choice)
   assert.equal(await selectCardAnimations(db, seats.corp.owner, choice), undefined)
+})
+
+test('No refunds requires resolved payment on the lethal branch and survives a cold reload', async t => {
+  const { db } = await testDB(t)
+  await initializeDatabase(db, (await db.query('SELECT current_user AS role')).rows[0].role)
+  let store = matchStore(db)
+  const id = 'measured_response'
+  const seats = {
+    corp: { ...peerSeat('Corp'), deck: { ...corp, cards: { ...corp.cards, [id]: 3 } } },
+    runner: { ...peerSeat('Runner'), deck: runner },
+  }
+  const { id: match } = await store.create(seats, 'No refunds', {
+    seed: 'response', setup: { corp: { ...setup.corp, hand: [id, id, id, 'palisade'], credits: 12 } },
+  })
+  await runnerLead(store, match)
+  let m = await store.get('matches', match)
+  const choice = { [id]: 'Blast radius' }
+  const unlocked = () => selectCardAnimations(db, seats.corp.owner, choice)
+  async function act(pay?: boolean) {
+    const { frame } = await store.head(m)
+    const v = frame[frame.corp.decision]
+    const action = v.actions.find(a => pay === undefined ? a.kind === 'play' && a.id === id : a.answer === pay)
+    assert(action, v.phase)
+    await store.move(m, v.side, action.key)
+  }
+  await store.write(async () => {
+    await act()
+    const target = m.head
+    await act(true)
+    assert.equal((await store.head(m)).frame.runner.runner.credits, 0)
+    await store.requestRewind(m, 'runner', target)
+    await act(false)
+    await act()
+    await act(false)
+    assert.equal(m.winCondition, 'flatline')
+    assert.equal(await unlocked(), undefined)
+    await store.requestRewind(m, 'runner', target)
+    await act(true)
+    assert.equal(await unlocked(), undefined)
+  })
+  store = matchStore(db)
+  m = await store.get('matches', match)
+  await store.write(async () => {
+    await act()
+    assert.equal((await store.head(m)).frame.runner.runner.hand.length, 1)
+    const lastClick = m.head
+    // Delay the lethal copy by one turn, with a new successful run.
+    for (const kind of ['credit', 'end-turn', 'run', 'continue', 'credit', 'credit', 'credit', 'end-turn']) {
+      const { frame } = await store.head(m)
+      const v = frame[frame.corp.decision]
+      const action = v.actions.find(a => a.kind === kind && (kind !== 'run' || a.server === 'archives'))
+      assert(action, kind + ': ' + v.actions.map(a => a.kind).join(', '))
+      await store.move(m, v.side, action.key)
+    }
+    await act()
+    assert.equal(m.winCondition, 'flatline')
+    assert.equal(await unlocked(), undefined)
+    await store.requestRewind(m, 'corp', lastClick)
+    await act()
+    assert.equal(m.winCondition, 'flatline')
+    assert.deepEqual(m.rewards, { corp: ['no_refunds'] })
+  })
+  assert.deepEqual(await unlocked(), choice)
+  assert.equal(await selectCardAnimations(db, seats.runner.owner, choice), undefined)
 })
 
 test('A guest keeps rewards after expiry but can personalize new deals only after signup', async t => {

@@ -1286,5 +1286,12 @@
       "Wins with Jeitinho, by flatline or by exhausting R&D now have their own animations at the table. You can skip them, and no unlock is needed.",
       "In My profile → Achievements, preview three new card animations and see how to earn them. In Personalize, search by card name or filter by side or unlocked rewards."
     ]
+  },
+  {
+    "id": "measured-response-blast-radius",
+    "title": "Blast radius",
+    "changes": [
+      "Earn Blast radius, a new Measured Response animation for both the play and the flatline. Preview it and see the challenge in My profile → Achievements."
+    ]
   }
 ]

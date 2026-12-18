@@ -130,6 +130,7 @@ dialog[open] > div > .animationPanel { grid-area: auto; }
 .animationActions > div { display: flex; align-items: center; gap: 6px; }
 .animationActions .animationReset {
   margin-right: auto; flex: 1 1 min-content; max-width: max-content; text-align: left; text-wrap: balance;
+  overflow-wrap: normal;
 }
 dialog h2.appearanceHeading {
   display: flex; align-items: center; gap: 2px; font-family: cond, sans-serif;
@@ -173,12 +174,13 @@ dialog h2.appearanceHeading {
   .animationPreview button { font-size: 1rem; padding: 4px 8px; }
 }
 @container animations (max-width: 350px) {
-  .animationSwitch:is(:not([data-compact]),:lang(ru)) .animationThumb { display: none; }
+  .animationSwitch:not([data-compact],:lang(ru)) .animationCurrent > small { display: none; }
+  .animationSwitch:lang(ru) .animationThumb { display: none; }
   .animationPreview button .glyph { display: none; }
 }
 @container animations (max-width: 320px) {
   .animationCurrent .animationThumb { display: none; }
-  .animationSwitch:is(:not([data-compact]),:lang(ru)) .animationCurrent > small { display: none; }
+  .animationSwitch:lang(ru) .animationCurrent > small { display: none; }
   .animationSwitch:lang(ru) [aria-haspopup] { padding-inline: 4px; }
 }
 @media (max-width: 480px) {
