@@ -71,16 +71,18 @@ function Reward({ goal, profile, notice, state, open, select }: {
         <h2><Badge id={goal.id} />{title}</h2>
         <Preview id={goal.card} name={goal.design} />
         <div className="rewardInfo">
-          <div role="status"><Mark state={state} /></div>
-          <h3>{design}</h3>
-          {(!notice || state === 'Locked') && <p>{challenge} {win}</p>}
+          <header>
+            <h3>{design}</h3>
+            <span role="status"><Mark state={state} /></span>
+          </header>
           {state !== 'Locked' && (profile.canPersonalize ? <>
-            <p>{t('Players and spectators see this when you play {card} in new matches.', { card: card(print).title })}</p>
             <button className={equipped ? 'bare' : 'primary'} onClick={() =>
               profile.setAppearance({ cardAnimations: { [goal.card]: equipped ? undefined : goal.design } })}>
               {t(equipped ? 'Use standard reveal' : 'Equip')}
             </button>
+            <p>{t('Players and spectators see this when you play {card} in new matches.', { card: name })}</p>
           </> : <p>{t('Create an account to equip your rewards.')}</p>)}
+          {(!notice || state === 'Locked') && <p className="rewardChallenge">{challenge} <span>{win}</span></p>}
         </div>
       </section>
     </Modal>, document.body)}
