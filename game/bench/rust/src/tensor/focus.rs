@@ -39,6 +39,9 @@ fn source(g: &Game, visible: CardId) -> Option<Source> {
     if card(visible).kind == Kind::Identity {
         return Some(Source::Identity(card(visible).side));
     }
+    if crate::run::trash::trend(g).is_some() {
+        return crate::reactions::running_source(g);
+    }
     match g.phase {
         Phase::Access | Phase::AccessChoice if g.servers.prompt.is_none() => {
             let r = g.run.as_ref()?;
@@ -46,7 +49,7 @@ fn source(g: &Game, visible: CardId) -> Option<Source> {
                 Some(Source::Rig(i))
             } else if let Some(i) = r.vaporframe {
                 Some(Source::Hq(i))
-            } else if r.trend.is_some() || crate::reactions::access_trash(g).is_some() {
+            } else if crate::reactions::access_trash(g).is_some() {
                 crate::reactions::running_source(g)
             } else {
                 Some(Source::Access)

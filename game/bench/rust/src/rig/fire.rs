@@ -69,30 +69,10 @@ pub(super) fn launch(g: &mut Game, a: Action) -> Result<(), &'static str> {
 
 pub(super) fn burn(g: &mut Game) -> Result<(), &'static str> {
     let r = g.run.as_mut().ok_or("Missing Light the Fire run")?;
-    let server = r.server;
-    let count = std::mem::take(&mut r.roots).len();
-    if count == 0 {
-        return Ok(());
+    if r.access_lock {
+        // Ansel prevents the trash itself. The roots are still accessed.
+        return crate::reactions::resume(g);
     }
-    // Do not collapse simultaneous trash reactions into a fixed order.
-    if crate::servers::roots::active(g, None, "hostile_architecture")
-        || crate::servers::roots::active(g, None, "storgotic_resonator")
-        || g.servers
-            .iter()
-            .filter(|s| s.id == server)
-            .flat_map(|s| &s.root)
-            .any(|p| {
-                p.rezzed
-                    && matches!(
-                        card(p.id).id.as_str(),
-                        "nanoetching_matrix" | "vaporframe_fabricator" | "calvin_b4l3y"
-                    )
-            })
-    {
-        return Err("Unsupported additional Light the Fire trash reactions");
-    }
-    for _ in 0..count {
-        crate::servers::roots::trash_installed(g, (server, false, 0));
-    }
-    crate::identity::runner_trash(g)
+    let targets = r.roots.drain(..).map(|i| (r.server, false, i)).collect();
+    crate::run::trash::batch(g, targets, crate::reactions::resume)
 }

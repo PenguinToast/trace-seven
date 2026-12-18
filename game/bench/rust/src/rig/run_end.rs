@@ -150,12 +150,9 @@ fn resolve(g: &mut Game, a: Action) -> Result {
             return Ok(());
         }
         Charm => {
-            if g.servers.iter().any(|s| {
-                s.ice
-                    .iter()
-                    .chain(&s.root)
-                    .any(|p| p.rezzed && run.charm.contains(&p.id))
-            }) {
+            if crate::servers::roots::installed(g)
+                .any(|(site, _)| crate::run::trash::charm_target(g, site))
+            {
                 g.phase = Phase::Effect;
                 return Ok(());
             }

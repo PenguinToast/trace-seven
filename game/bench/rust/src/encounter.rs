@@ -265,9 +265,6 @@ pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
     use crate::tensor::focus::Source;
     let run = g.run.as_ref()?;
     let e = run.encounter.as_ref()?;
-    if run.trend.is_some() {
-        return None;
-    }
     let incoming = |hand: Option<usize>, archive: Option<usize>| {
         hand.map(Source::Hq)
             .or_else(|| archive.map(Source::Archive))
@@ -304,7 +301,7 @@ pub fn focus(g: &Game) -> Value {
     if crate::reactions::ordering(g) {
         return Value::Null;
     }
-    if let Some(agenda) = g.run.as_ref().and_then(|r| r.trend) {
+    if let Some(agenda) = crate::run::trash::trend(g) {
         return json!({"id": card(agenda).id, "advancement": crate::servers::requirement(g, agenda)});
     }
     let e = current(g);
@@ -737,9 +734,6 @@ fn subtype(id: CardId, name: &str) -> bool {
 
 pub fn options(g: &Game, out: &mut Vec<Action>) {
     if g.phase == Phase::EncounterChoice {
-        if g.run.as_ref().unwrap().trend.is_some() {
-            return crate::run::yes_no(out);
-        }
         if let Pending::Printed(p) = current(g).pending {
             return p.options(g, out);
         }
@@ -2228,9 +2222,6 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
 }
 
 fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    if g.run.as_ref().unwrap().trend.is_some() {
-        return crate::run::answer_trend(g, a);
-    }
     if matches!(current(g).pending, Pending::Bypass(_)) {
         return bypass::choose(g, a);
     }

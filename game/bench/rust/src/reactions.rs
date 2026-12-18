@@ -1095,6 +1095,17 @@ impl Stack {
                 current = r.suspended.as_deref_mut();
             }
         }
+        // A Yákov payout can refer to another card in the same batch.
+        // Losing the label must not remove the listener itself.
+        for frame in &mut self.0 {
+            for p in &mut frame.window.pending {
+                if let Some(Subject::Label(TriggerSubject::Archive(i))) = p.subject {
+                    p.subject = (i != slot).then(|| {
+                        Subject::Label(TriggerSubject::Archive(i - usize::from(i > slot)))
+                    });
+                }
+            }
+        }
         self.rebase(slot, |source| match source {
             Origin::Archives(i) | Origin::RemovedRoot(i) => Some(i),
             _ => None,
@@ -1417,6 +1428,18 @@ pub(crate) fn running_rig(g: &Game) -> Option<usize> {
         return None;
     };
     g.rig.pieces.iter().position(|p| p.instance == instance)
+}
+
+/// Only the listener currently requesting a choice can supply a scored
+/// source. A suspended agenda in a parent frame must not claim that prompt.
+pub(crate) fn running_corp_score(g: &Game) -> Option<CardId> {
+    let FrameState::Resolving(s) = g.reactions.0.last()?.state else {
+        return None;
+    };
+    let Origin::CorpScore(i) = s.origin else {
+        return None;
+    };
+    g.scored[0].get(i).copied()
 }
 
 /// Physical origin of the selected listener, for prompts that focus that

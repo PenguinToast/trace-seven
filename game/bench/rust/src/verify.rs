@@ -483,6 +483,7 @@ impl Checks<'_> {
                 "trigger":action.trigger,
                 "triggerSubject":action.trigger_subject.map(|subject| match subject {
                     TriggerSubject::Server(site) => server_path(site),
+                    TriggerSubject::Archive(i) => format!("corp.discard.{i}"),
                     TriggerSubject::Heap(i) => format!("runner.discard.{i}"),
                 }),
                 "mode":action.contribution.map_or_else(||json!(action.mode),|n|json!(n)),
@@ -555,11 +556,6 @@ impl PromptView {
                 let selected = g.deal.corp.hand[hand];
                 focus = json!({"id":print(selected)});
                 if let Some(n) = crate::servers::requirement(g, selected) {
-                    focus["advancement"] = json!(n);
-                }
-            } else if let Some(agenda) = r.trend {
-                focus = json!({"id":print(agenda)});
-                if let Some(n) = crate::servers::requirement(g, agenda) {
                     focus["advancement"] = json!(n);
                 }
             } else if r.stolen_focus.is_some() {
@@ -671,6 +667,9 @@ impl PromptView {
         }
         if crate::reactions::ordering(g) {
             focus = Value::Null;
+        } else if let Some(agenda) = crate::run::trash::trend(g) {
+            focus =
+                json!({"id":print(agenda), "advancement":crate::servers::requirement(g, agenda)});
         }
         Self { focus, accessing }
     }

@@ -1,6 +1,7 @@
-//! Runner trash during an access or encounter. Reserve first-use triggers when matching and
+//! Runner trash during an access, encounter or effect. Reserve first-use triggers when matching and
 //! resolve in the chosen order, even when the printed ability has no effect.
 use super::{Action, CardId, Game, Phase, Side, card};
+use crate::game::TriggerSubject;
 use crate::reactions::{self, Source, Trash, Window, triggers};
 use crate::servers::{Site, roots};
 
@@ -16,16 +17,19 @@ pub(crate) struct Listeners {
 impl Listeners {
     pub(crate) fn collect(g: &mut Game, target: Site) -> Result<Self, &'static str> {
         let first = g.servers.installed_trash.replace(g.serial) != Some(g.serial);
+        Self::snapshot(g, target.0, Some(target), first)
+    }
+
+    fn snapshot(
+        g: &Game,
+        server: &str,
+        removing: Option<Site>,
+        first: bool,
+    ) -> Result<Self, &'static str> {
         let mut listeners = Self::default();
         for (site, p) in roots::sources(g) {
-            let matches = match triggers(p.id).on_trash {
-                Some(Trash::Hostile) => first,
-                Some(Trash::Yakov) => target.0 == site.0,
-                None | Some(Trash::Resonator) => false,
-                _ => return Err("Unsupported root trash listener"),
-            };
-            if matches {
-                if site == target {
+            if matches_root(p.id, site.0, server, first)? {
+                if Some(site) == removing {
                     listeners.retained = true;
                 } else {
                     listeners.active.push(Source::installed(g, site)?);
@@ -65,6 +69,124 @@ impl Listeners {
         self.append(g, id, &mut w)?;
         w.start(g)
     }
+}
+
+fn matches_root(id: CardId, server: &str, target: &str, first: bool) -> Result<bool, &'static str> {
+    Ok(match triggers(id).on_trash {
+        Some(Trash::Hostile) => first,
+        Some(Trash::Yakov) => server == target,
+        // Storgotic Resonator only sees a trash by the Corp.
+        None | Some(Trash::Resonator) => false,
+        _ => return Err("Unsupported root trash listener"),
+    })
+}
+
+pub(super) fn grip_cost(g: &Game, site: Site) -> usize {
+    if g.servers.get(site).is_some_and(|p| {
+        p.rezzed && card(p.id).id == "daniela_jorge_inacio" && !crate::rig::fire::blank(g, site.0)
+    }) {
+        2
+    } else {
+        0
+    }
+}
+
+pub(super) fn pay_grip(g: &mut Game, count: usize) {
+    for _ in 0..count {
+        let n = g.deal.runner.hand.len();
+        if let Some(trace) = &mut g.samples {
+            trace.push(n);
+        }
+        let i = g.deal.chance.random(n);
+        g.deal.runner.deck.push(g.deal.runner.hand.remove(i));
+    }
+}
+
+fn allowed(g: &Game, site: Site) -> bool {
+    g.servers.get(site).is_some_and(|p| {
+        !p.rezzed || card(p.id).id != "kessleroid" || crate::rig::hosts::suppressed(g, site)
+    }) && grip_cost(g, site) <= g.deal.runner.hand.len()
+}
+
+pub(crate) fn charm_target(g: &Game, site: Site) -> bool {
+    g.servers.get(site).is_some_and(|p| {
+        p.rezzed && g.run.as_ref().is_some_and(|r| r.charm.contains(&p.id)) && allowed(g, site)
+    })
+}
+
+/// Match.trashBatch moves every direct target before either player can act.
+/// Each receipt sees surviving sources, then all the removed roots which
+/// saw their own trash, in removal order. Window deduplicates oncePerTrash
+/// sources, while Yákov still earns a separate payout per eligible card.
+pub(crate) fn batch(
+    g: &mut Game,
+    mut targets: Vec<Site>,
+    finish: fn(&mut Game) -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
+    // Chain Reaction selects installed cards before checking trash costs.
+    // An unaffordable or prohibited card remains installed, even if a later
+    // removal in the same server changes its slot.
+    for (i, &site) in targets.iter().enumerate() {
+        if g.servers.get(site).is_none() || targets[..i].contains(&site) {
+            return Err("Invalid Runner trash batch");
+        }
+    }
+    targets.retain(|&site| {
+        if !allowed(g, site) {
+            return false;
+        }
+        pay_grip(g, grip_cost(g, site));
+        true
+    });
+    if targets.is_empty() {
+        return finish(g);
+    }
+    let first = g.servers.installed_trash.replace(g.serial) != Some(g.serial);
+    let start = g.discard[0].len();
+    let mut retained = Vec::new();
+    for i in 0..targets.len() {
+        let site = targets[i];
+        let p = g.servers.get(site).ok_or("Missing trash target")?;
+        if g.rig.pieces.iter().any(|q| q.host == Some(site)) {
+            return Err("Unsupported hosted cards in Runner trash batch");
+        }
+        let active = !site.1 && p.rezzed && !crate::rig::fire::blank(g, site.0);
+        if active && triggers(p.id).trash {
+            return Err("Unsupported active printed trash payout outside access");
+        }
+        let keep = active && matches_root(p.id, site.0, site.0, first)?;
+        let old = roots::archive_installed(g, site);
+        if keep {
+            retained.push((site.0, old.id, Source::removed_root(g, old.id)?));
+        }
+        for later in &mut targets[i + 1..] {
+            if (later.0, later.1) == (site.0, site.1) && later.2 > site.2 {
+                later.2 -= 1;
+            }
+        }
+    }
+    let mut w = Window::new("trash", Phase::Trigger, finish);
+    for (i, (server, ice, _)) in targets.into_iter().enumerate() {
+        let slot = start + i;
+        let id = g.discard[0][slot];
+        if triggers(id).trash && (ice || !crate::rig::fire::blank(g, server)) {
+            w.push(Source::archive(g, slot)?, "trash", inert);
+        }
+        if i == 0 {
+            runner_listeners(g, &mut w)?;
+        }
+        // Corp visibility of facedown Archives is not a public subject.
+        let target = g.archives_public[slot].then_some(TriggerSubject::Archive(slot));
+        for source in Listeners::snapshot(g, server, None, first)?.active {
+            w.push_for(source, "trash", target, installed);
+        }
+        for &(origin, print, source) in &retained {
+            if matches_root(print, origin, server, first)? {
+                w.push_for(source, "trash", target, installed);
+            }
+        }
+    }
+    w.start(g)
 }
 
 /// Reserve once-per-turn flags while matching. Apply the rewards only when
@@ -144,22 +266,49 @@ fn installed(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 g.delayed.next_clicks += 1;
                 return reactions::resume(g);
             }
-            g.run.as_mut().ok_or("Missing trash run")?.trend = a.id;
             g.side = Side::Runner;
             return Ok(());
         }
         Some(Trash::Hostile) => {}
         _ => return Err("Unsupported installed trash effect"),
     }
-    let phase = if g.phase == Phase::EncounterChoice {
-        "encounter-ice"
-    } else {
-        "breach"
+    let phase = match g.phase {
+        Phase::EncounterChoice => "encounter-ice",
+        Phase::Trigger if g.run.as_ref().is_some_and(|r| r.ended) => "run-end",
+        Phase::Trigger if g.run.is_some() => "success",
+        Phase::Trigger => "action",
+        _ => "breach",
     };
     g.side = Side::Runner;
     crate::encounter::reactions::meat(g, 2, crate::encounter::Resume::Reaction(phase))?;
     if g.winner.is_some() || g.phase == Phase::Damage {
         return Ok(());
+    }
+    reactions::resume(g)
+}
+
+// The offer belongs to the selected scored copy. It may be made during
+// access, encounter, success, run-end, or a Runner event outside a run.
+pub(crate) fn trend(g: &Game) -> Option<CardId> {
+    if !matches!(
+        g.phase,
+        Phase::Trigger | Phase::EncounterChoice | Phase::AccessChoice
+    ) || !reactions::current(g, "trash")
+    {
+        return None;
+    }
+    let id = reactions::running_corp_score(g)?;
+    (triggers(id).on_trash == Some(Trash::Trend)).then_some(id)
+}
+
+pub(crate) fn answer_trend(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if g.side != Side::Runner || a.kind != "choice" {
+        return Err("Invalid Aggressive Trendsetting choice");
+    }
+    if a.answer.ok_or("Missing Aggressive Trendsetting answer")? {
+        g.clicks[1] = g.clicks[1].checked_sub(1).ok_or("Missing Runner click")?;
+    } else {
+        g.delayed.next_clicks += 1;
     }
     reactions::resume(g)
 }
@@ -181,13 +330,8 @@ mod tests {
         rows
     }
 
-    fn accessing_yakov() -> Game {
-        let mut g = test_game(
-            Side::Corp,
-            &["yakov_erikovich_avdakov", "hostile_architecture"],
-            3,
-            20,
-        );
+    fn installed_cards(cards: &[&str]) -> Game {
+        let mut g = test_game(Side::Corp, cards, 3, 20);
         for server in ["rd", "new"] {
             for kind in ["play", "rez", "continue", "continue"] {
                 let a = menu(&g)
@@ -201,6 +345,11 @@ mod tests {
         g.side = Side::Runner;
         g.credits[1] = 10;
         g.deal.runner.hand = vec![id("steelskin_scarring").unwrap(), id("cleaver").unwrap()];
+        g
+    }
+
+    fn accessing_yakov() -> Game {
+        let mut g = installed_cards(&["yakov_erikovich_avdakov", "hostile_architecture"]);
         g.run = Some(Run {
             server: "rd",
             roots: vec![0],
@@ -208,6 +357,47 @@ mod tests {
         });
         super::super::begin_access(&mut g).unwrap();
         g
+    }
+
+    #[test]
+    fn one_trend_offer_per_batch_without_a_run_and_resume_after_the_answer() {
+        let mut g = installed_cards(&["daniela_jorge_inacio", "regolith_mining_license"]);
+        let trend_id = id("aggressive_trendsetting").unwrap();
+        g.scored[0].push(trend_id);
+        g.phase = Phase::Effect;
+        g.clicks[1] = 1;
+        let deck = g.deal.runner.deck.len();
+        for pay in [false, true] {
+            let mut branch = g.clone();
+            if !pay {
+                branch.deal.runner.hand.pop();
+            }
+            batch(
+                &mut branch,
+                vec![("rd", false, 0), ("remote1", false, 0)],
+                |g| {
+                    g.phase = Phase::Response;
+                    Ok(())
+                },
+            )
+            .unwrap();
+            assert_eq!(branch.discard[0].len(), 1 + usize::from(pay));
+            assert_eq!(branch.deal.runner.deck.len(), deck + 2 * usize::from(pay));
+            assert_eq!(trend(&branch), Some(trend_id));
+            assert_eq!(menu(&branch).len(), 2);
+            for deny in [false, true] {
+                let mut end = branch.clone();
+                let answer = menu(&end)
+                    .into_iter()
+                    .find(|a| a.answer == Some(deny))
+                    .unwrap();
+                end.apply(answer).unwrap();
+                assert_eq!(end.phase, Phase::Response);
+                assert_eq!(end.clicks[1], u8::from(!deny));
+                assert_eq!(end.delayed.next_clicks, i8::from(!deny));
+                assert!(trend(&end).is_none());
+            }
+        }
     }
 
     #[test]

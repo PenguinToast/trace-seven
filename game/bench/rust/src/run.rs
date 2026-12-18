@@ -134,7 +134,6 @@ pub struct Run {
     pub(crate) accessed_hq: Vec<(usize, CardId)>,
     pub(crate) stolen: bool,
     pub(crate) stolen_focus: Option<CardId>,
-    pub(crate) trend: Option<CardId>,
     // CR 7.4.6a. The Runner chooses without seeing the new root card.
     pub(crate) include_root: Option<std::num::NonZeroU32>,
     // HQ card chosen for Vaporframe. The accessed card remains in Archives.
@@ -249,19 +248,11 @@ impl Run {
 
     pub(crate) fn trash_grip(&self, g: &Game) -> usize {
         if self.root
-            && self.slot.is_some_and(|i| {
-                let site = (self.access_server(), false, i);
-                g.servers.get(site).is_some_and(|p| {
-                    p.rezzed
-                        && card(p.id).id == "daniela_jorge_inacio"
-                        && !crate::rig::fire::blank(g, site.0)
-                })
-            })
+            && let Some(i) = self.slot
         {
-            2
-        } else {
-            0
+            return trash::grip_cost(g, (self.access_server(), false, i));
         }
+        0
     }
 
     pub(crate) fn cannot_steal_or_trash(&self, id: CardId) -> bool {
@@ -1489,20 +1480,14 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
         if count > g.deal.runner.hand.len() {
             return Err("Cannot afford access grip cost");
         }
-        for _ in 0..count {
-            let n = g.deal.runner.hand.len();
-            if let Some(trace) = &mut g.samples {
-                trace.push(n);
-            }
-            let i = g.deal.chance.random(n);
-            g.deal.runner.deck.push(g.deal.runner.hand.remove(i));
-        }
+        trash::pay_grip(g, count);
         if action.access_event {
             g.effect.eye = true;
             g.phase = Phase::AccessChoice;
             return Ok(());
         }
     }
+    let r = g.run.as_ref().unwrap();
     if !carnivore
         && let Some(k) = tool
         && card(g.rig.pieces[k].id).id == "carnivore"
@@ -1655,21 +1640,6 @@ pub(crate) fn yes_no(out: &mut Vec<Action>) {
         answer: Some(answer),
         ..Action::default()
     }));
-}
-
-pub(crate) fn answer_trend(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    if g.side != Side::Runner || a.kind != "choice" {
-        return Err("Invalid Aggressive Trendsetting choice");
-    }
-    let deny = a.answer.ok_or("Missing Aggressive Trendsetting answer")?;
-    let r = g.run.as_mut().ok_or("Missing trash run")?;
-    r.trend.take().ok_or("Missing trash continuation")?;
-    if deny {
-        g.clicks[1] = g.clicks[1].checked_sub(1).ok_or("Missing Runner click")?;
-    } else {
-        g.delayed.next_clicks += 1;
-    }
-    crate::reactions::resume(g)
 }
 
 pub(crate) fn finish_trash_effects(

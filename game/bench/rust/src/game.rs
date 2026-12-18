@@ -101,6 +101,7 @@ impl Phase {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TriggerSubject {
     Server(crate::servers::Site),
+    Archive(usize),
     Heap(usize),
 }
 
@@ -312,6 +313,9 @@ impl Game {
         out.clear();
         if crate::reactions::ordering(self) {
             return crate::reactions::options(self, out);
+        }
+        if crate::run::trash::trend(self).is_some() {
+            return crate::run::yes_no(out);
         }
         let player = self.side as usize;
         match self.phase {
@@ -744,6 +748,9 @@ impl Game {
         crate::rig::before_action(self, a)?;
         if crate::reactions::ordering(self) {
             return crate::reactions::choose(self, a);
+        }
+        if crate::run::trash::trend(self).is_some() {
+            return crate::run::trash::answer_trend(self, a);
         }
         let corp = self.side.is_corp();
         let seat = self.side as usize;

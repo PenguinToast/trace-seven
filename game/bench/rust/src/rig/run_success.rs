@@ -82,8 +82,7 @@ pub(crate) fn success(g: &mut Game, server: &str, window: &mut Window) -> Result
             return Err("Missing Light the Fire success source");
         }
         window.push(Source::delayed_heap(id, heap), "success", |g, _| {
-            fire::burn(g)?;
-            reactions::resume(g)
+            fire::burn(g)
         });
     }
     Ok(())

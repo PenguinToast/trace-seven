@@ -155,13 +155,16 @@ impl Encoder {
     // exact current path, including duplicate copies and hosted children.
     // It is distinct from the listener in the source column.
     fn visible_subject(&self, subject: TriggerSubject) -> Option<i16> {
-        let (i, row) = match subject {
-            TriggerSubject::Heap(slot) => self
-                .board
+        let discard = |zone, slot| {
+            self.board
                 .iter()
                 .enumerate()
-                .filter(|(_, f)| f[1] == 8)
-                .nth(slot)?,
+                .filter(|(_, f)| f[1] == zone)
+                .nth(slot)
+        };
+        let (i, row) = match subject {
+            TriggerSubject::Heap(slot) => discard(8, slot)?,
+            TriggerSubject::Archive(slot) => discard(7, slot)?,
             TriggerSubject::Server((key, is_ice, offset)) => {
                 let server = self.site(key).0;
                 let pos = i16::try_from(offset.checked_add(1)?).ok()?;

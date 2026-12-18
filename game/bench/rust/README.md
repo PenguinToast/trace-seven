@@ -2074,3 +2074,28 @@ projections. Older profiles use the same code in both arms.
 each pass. Startup, warmup and training are excluded. CPU contention
 can change the timings, so use a quiet machine, compare both orders
 and measure end-to-end throughput separately.
+
+### Runner trash outside access
+
+From `game/`, build with `cargo build --locked --manifest-path bench/rust/Cargo.toml --features listener-audit`.
+Use the resulting simulator path in both commands.
+
+```sh
+bun --no-env-file --no-install test bench/rust/trash_batch_probe.test.ts
+bun --no-env-file --no-install --preload ./bench/rust/listener_preload.ts bench/rust/trash_batch_probe.ts --listeners --verify bench/rust/target/debug/trace7-sim
+bun --no-env-file --no-install --preload ./bench/rust/listener_preload.ts bench/rust/reaction_suite.ts --listeners --verify bench/rust/target/debug/trace7-sim
+```
+
+Chain Reaction, Charm Offensive and Light the Fire! use the same
+trash window. Apply costs before moving the batch, preserve surviving
+listeners and eligible removed sources, and distinguish each public
+Archives subject. Never identify facedown targets in ordering menus.
+Damage and Aggressive Trendsetting suspend the window until the
+Runner answers. Resume the interrupted effect when both players finish.
+
+The focused suite covers 12 cases and 582 decisions. Previously ten
+stopped and two disagreed with the oracle. The expanded suite matched
+1,022 scenarios and 73,493 decisions with all 369 registered listener
+IDs matched and fired, including 66 alternate orders. This measures
+scenario coverage. Hosted removals and active printed trash payouts
+outside access still take the guarded recovery path.

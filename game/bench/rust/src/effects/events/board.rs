@@ -38,7 +38,7 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
             for (i, p) in pile.iter().enumerate() {
                 let site = (s.id, ice, i);
                 if g.effect.sites.contains(&site)
-                    || charm && (!p.rezzed || !g.run.as_ref().unwrap().charm.contains(&p.id))
+                    || charm && !crate::run::trash::charm_target(g, site)
                 {
                     continue;
                 }
@@ -55,32 +55,14 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
     }
 }
 
-fn trash(g: &mut Game, site: crate::servers::Site) -> Result<(), &'static str> {
-    let target = g.servers.get(site).ok_or("Missing installed target")?;
-    if target.rezzed
-        && matches!(
-            card(target.id).id.as_str(),
-            "vaporframe_fabricator" | "nanoetching_matrix" | "calvin_b4l3y"
-        )
-    {
-        return Err("Unsupported rezzed asset trash event");
+fn after_chain(g: &mut Game) -> Result<(), &'static str> {
+    if g.rig.pieces.is_empty() {
+        finish(g);
+    } else {
+        g.phase = Phase::Effect;
+        g.side = Side::Corp;
     }
-    if g.rig.pieces.iter().any(|p| p.host == Some(site))
-        || g.servers.iter().any(|s| {
-            s.root.iter().any(|p| {
-                p.rezzed
-                    && matches!(
-                        card(p.id).id.as_str(),
-                        "hostile_architecture" | "storgotic_resonator"
-                    )
-            })
-        })
-    // The Runner trashes this card. Ob requires a Corp trash.
-    {
-        return Err("Unsupported installed trash trigger from event");
-    }
-    crate::servers::roots::trash_installed(g, site);
-    crate::identity::runner_trash(g)
+    Ok(())
 }
 
 pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'static str> {
@@ -105,7 +87,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
         }
         "charm_offensive" => {
             if let Some(site) = a.site {
-                trash(g, site)?;
+                return crate::run::trash::batch(g, vec![site], crate::reactions::resume);
             }
             crate::run::finish(g);
             return Ok(());
@@ -120,16 +102,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                 return Ok(());
             }
             let first = g.effect.sites.pop().unwrap();
-            let mut next = site;
-            if next.0 == first.0 && next.1 == first.1 && next.2 > first.2 {
-                next.2 -= 1;
-            }
-            trash(g, first)?;
-            trash(g, next)?;
-            if !g.rig.pieces.is_empty() {
-                g.side = Side::Corp;
-                return Ok(());
-            }
+            return crate::run::trash::batch(g, vec![first, site], after_chain);
         }
     }
     finish(g);

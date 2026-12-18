@@ -312,9 +312,6 @@ fn finish_reward(g: &mut Game) -> Result<(), &'static str> {
 
 pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let r = g.run.as_ref().unwrap();
-    if r.trend.is_some() {
-        return super::answer_trend(g, a);
-    }
     if r.include_root.is_some() {
         return crate::servers::include_root(
             g,
@@ -472,7 +469,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
 
 pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
     let r = g.run.as_ref().unwrap();
-    if r.include_root.is_some() || r.trend.is_some() {
+    if r.include_root.is_some() {
         return super::yes_no(out);
     }
     let name = r.focused(g).map(|id| card(id).id.as_str());
