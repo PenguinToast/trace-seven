@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arena import play
 from native_audit import POLICY_LIMIT, audit_games, replace_games, retire_disputes
 from inference import RolloutGraphs
-from learning import (DEFAULT_MECHANICS_WEIGHT, Sequence, check_mechanics_weight, credit, epoch,
+from learning import (DEFAULT_MECHANICS_WEIGHT, Sequence, check_mechanics_weight, credit, decision_critic, epoch,
                       pump_advantage, uncertainty_summary)
 from model import (CORP_PROFILE, HISTORY_PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, PROFILE,
                    Policy, add_layout_options, history_profile, layout_options, schema, save, load)
@@ -360,16 +360,19 @@ def check_queued_state(model, opt):
         raise RuntimeError('Nonfinite queued PPO model or optimizer state')
 
 
-def _prepare_credit(results, trajectories, games, uncertainty, pump_spec, *, robust=False, gru_width=None):
+def _prepare_credit(results, trajectories, games, uncertainty, pump_spec, *, robust=False, gru_width=None,
+                    focus=False):
     """Pure CPU work. Do not modify rollout data, stage tensors or publish evidence here."""
     if robust and (uncertainty or pump_spec is not None):
         raise ValueError('Robust actor requires standard GAE')
+    if focus and (robust or uncertainty or pump_spec is not None or gru_width is not None):
+        raise ValueError('Decision critic requires ordinary actor credit and history')
     sequences, masks = [], []
     digest = hashlib.sha256(json.dumps(results, sort_keys=True).encode())
     clocks, standard = [], []
     decisions = 0
     for t in trajectories:
-        saved = [item[1:4] if uncertainty else item[1:] for item in t]
+        saved = [item[1:4] if uncertainty or focus else item[1:] for item in t]
         seq = Sequence([item[0] for item in t], int(t[-1][0][3]), saved)
         for row in seq.rows:
             digest.update(row)
@@ -391,11 +394,14 @@ def _prepare_credit(results, trajectories, games, uncertainty, pump_spec, *, rob
         clock_info['robust_actor'] = bound_actor(sequences)
     elif uncertainty:
         clock_info['uncertainty_gae'] = uncertainty_summary(clocks)
+    elif focus:
+        menus = ([item[4] for item in t] for t in trajectories)
+        clock_info['decision_critic'] = decision_critic(sequences, menus)
 
     # Preserve the original PPO input digest and separately hash the actual
     # transformed inputs, after any rollout-wide treatment has run.
     behavior = hashlib.sha256()
-    baseline = hashlib.sha256() if robust or uncertainty or gru_width is not None else None
+    baseline = hashlib.sha256() if robust or uncertainty or gru_width is not None or focus else None
     for i, seq in enumerate(sequences):
         logp, values, history = zip(*seq.behavior, strict=True)
         header = len(seq.rows).to_bytes(4, 'little')
@@ -417,12 +423,19 @@ def _prepare_credit(results, trajectories, games, uncertainty, pump_spec, *, rob
         if baseline is not None:
             baseline.update(np.asarray(standard[i] if standard else seq.advantages, dtype='<f4'))
         behavior.update(np.asarray(seq.advantages, dtype='<f4'))
+        if focus:
+            behavior.update(np.asarray(seq.value_weights, dtype='<f4'))
     if baseline is not None:
         clock_info['baseline_behavior_sha256'] = baseline.hexdigest()
     return sequences, masks, digest, behavior, decisions, clock_info
 
 
 def _check_robust_actor(args):
+    if getattr(args, 'decision_critic', False) and (
+            args.epochs != 2 or args.audit_workers <= 0 or args.reference or args.pump_gae
+            or getattr(args, 'uncertainty_gae', False) or getattr(args, 'robust_actor', False)
+            or hasattr(args, 'recent_seed')):
+        raise ValueError('--decision-critic requires two audited epochs and ordinary credit and history')
     if getattr(args, 'robust_actor', False) and (
             args.epochs <= 0 or args.audit_workers <= 0 or args.reference
             or args.pump_gae or getattr(args, 'uncertainty_gae', False)):
@@ -518,6 +531,11 @@ def _train(args, audit_session):
     robust = getattr(args, 'robust_actor', False)
     if robust:
         treatment['robust_actor'] = True
+    focus = getattr(args, 'decision_critic', False)
+    if focus:
+        if not teacher_free:
+            raise ValueError('Decision critic requires teacher-free Scratch')
+        treatment['decision_critic'] = True
     queued = getattr(args, 'queued_ppo', False)
     if queued:
         treatment['queued_ppo'] = True
@@ -600,7 +618,8 @@ def _train(args, audit_session):
             # the primary provisional rollout may use independent Rust shards.
             primary = dict(settings, workers=2, groups=2) if split else settings
             results, trajectories = play(primary, jobs, {'net': model}, sample=True, record=True,
-                                         simulator=sim, graphs=graphs, packed_rollout=packed_rollout, record_menu=uncertainty,
+                                         simulator=sim, graphs=graphs, packed_rollout=packed_rollout,
+                                         record_menu=uncertainty or focus,
                                          pinned_readback=pinned_readback, pipeline=pipeline)
             choices = file.with_suffix('.choices.json')
             choices.write_text(json.dumps(sim.trace), encoding='utf8')
@@ -623,7 +642,7 @@ def _train(args, audit_session):
                     recovered, fresh = play(dict(settings, parallel=width), [jobs[j] for j in ids],
                                             {'net': model}, sample=True, record=True, simulator=retry, graphs=graphs,
                                             packed_rollout=packed_rollout, pinned_readback=pinned_readback,
-                                            record_menu=uncertainty)
+                                            record_menu=uncertainty or focus)
                     return recovered, fresh, retry
 
                 pending = retired if getattr(args, 'joint_recovery', False) else []
@@ -672,7 +691,7 @@ def _train(args, audit_session):
                     # Locally invalid trajectories may still be replaced.
                     try:
                         prepared = _prepare_credit(results, trajectories, len(jobs), uncertainty, pump_spec,
-                                                   robust=robust, gru_width=gru_width)
+                                                   robust=robust, gru_width=gru_width, focus=focus)
                     except (IndexError, ValueError, RuntimeError):
                         # Always run the independent audit. A surviving error
                         # fails the normal path before any optimizer step.
@@ -702,7 +721,7 @@ def _train(args, audit_session):
                                   dynamic=graph.fallback, peak_MiB=torch.cuda.max_memory_allocated() // 2**20)), flush=True)
         if prepared is None:
             prepared = _prepare_credit(results, trajectories, len(jobs), uncertainty, pump_spec,
-                                       robust=robust, gru_width=gru_width)
+                                       robust=robust, gru_width=gru_width, focus=focus)
         sequences, masks, digest, behavior, decisions, clock_info = prepared
         del prepared, trajectories
         if masks:
@@ -784,6 +803,9 @@ def arguments(argv=None):
                    help='Apply fractional actor credit decay using frozen policy probabilities')
     p.add_argument('--robust-actor', action='store_true', default=argparse.SUPPRESS,
                    help='Clip voluntary actor advantages at +/-0.25, then restore L1 per seat')
+    p.add_argument('--decision-critic', action='store_true', default=argparse.SUPPRESS,
+                   help='Weight critic errors by .25 on menus with maximum behavior probability above .99, '
+                        'then restore unit mean per seat')
     p.add_argument('--pump-gae', action='store_true',
                    help='Keep full actor credit across Runner pump-only menus outside encounters')
     p.add_argument('--live-ice', action='store_true',

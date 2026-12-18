@@ -117,7 +117,8 @@ class Resident:
         blocks = sum((len(s.rows)+length-1)//length for s in sequences)
         indices = np.empty((blocks, length), dtype=np.int64)
         info = np.empty((size, 6), dtype=np.int64)
-        targets = np.empty((size, 4), dtype=np.float32)
+        weighted = getattr(sequences[0], 'value_weights', None) is not None
+        targets = np.empty((size, 5 if weighted else 4), dtype=np.float32)
         states = np.empty((size+1, STATE), dtype=np.int16)
         states[-1] = 0
         boards, actions, labels, hidden = [], [], [], []
@@ -158,6 +159,10 @@ class Resident:
             dst = targets[pos:pos+n]
             dst[:, 0], dst[:, 1] = seq.returns, 1.
             dst[:, 2], dst[:, 3] = [item[0] for item in seq.behavior], seq.advantages
+            if weighted != (getattr(seq, 'value_weights', None) is not None):
+                raise ValueError('Mixed critic weights in rollout')
+            if weighted:
+                dst[:, 4] = seq.value_weights
             pos += n
         def transfer(arr):
             return torch.from_numpy(arr).to(self.device)

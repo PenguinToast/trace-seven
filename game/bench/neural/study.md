@@ -8729,3 +8729,81 @@ and the other process running averaged 33% and 24% in collection
 and 84% and 86% in PPO. For 100,000 games/h the whole process has
 62.208 s. PPO alone exceeded that on both devices. Prioritize the
 E217 learner profile and retain the four independent update boundaries.
+
+### E242 · Resume rez after a nested tag
+
+The [Rust regressions](../rust/README.md#e242--tags-during-a-free-rez)
+exercise both paid and free rez, both players' tag reactions and later
+listeners. Fourteen independent TypeScript checks of prefixes with
+shared openings matched 984 menus and tensors and 998 state and listener
+checks. Ten prefixes stopped on the earlier build. The wider reaction
+suite passed 1,022 scenarios and 73,493 steps. No frozen package changed.
+
+### E243 · Which decisions should train the value estimate?
+
+In a teacher-free Scratch rollout the Runner often sees successive
+timing prompts with one effectively certain action. Test whether the
+value estimate learns more at other prompts. Keep every observation,
+forced step, recurrent state, action, GAE target and actor advantage.
+On each real row use the logged distribution before sampling. Weight
+the value error by 0.25 when the largest probability exceeds 0.99,
+otherwise 1. Multiply by N/(N − 0.75Q) separately for each seat over
+the entire accepted rollout, where Q of N rows passed the threshold.
+Freeze this mask for both passes. Keep the original minibatch
+denominator, value coefficient, raw MSE and optimizer. Log Brier errors
+by seat and subset. Outcomes enter the diagnostic only after assigning
+the weights. This differs from reducing the whole critic's contribution
+to shared layers.
+
+Reconstructed FP32 gradients from E195c on CPU with two threads.
+Run `python -B bench/neural/critic_focus.py --games 32 --runtime BUN`
+from `game/`. Seed 17 permutation positions 112 through 143 follow the
+earlier sample. Replayed the 32 complete accepted games against TS.
+Measured 13,362 prompts, 11,841 voluntary, over 14 batches and
+2,068,464 shared parameters before clipping and AdamW.
+
+| Seat | Forced | Other >99% | Total rows | Actor norm | Ordinary critic norm | Weighted norm | Critic cosine |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp | 451 | 664 | 3,765 | .02664 | .04351 | .04534 | .984 |
+| Runner | 1,070 | 3,628 | 9,597 | .02142 | .05046 | .04848 | .945 |
+
+Actor alignment with its own critic went from .0333 to .0372 for
+Corp and .0019 to .0123 for Runner. Runner alignment with the joint
+critic fell from .0501 to .0417. Splitting by deal gave mixed signs.
+A second reconstruction reproduced the numerical report. This is
+enough change to test, with no evidence of better play yet.
+
+A separate two-update CPU check using four games per round and real
+Rust and TS matched all 1,406 initial voluntary choices and the original
+credit digest. Both arms ran without repair. The focused arm hashes
+the actual weights separately and requires its original recipe on
+resume. Both orders recovered byte-identical checkpoints after
+simulated interruption in the worker tests.
+
+Register two fresh compact 9 pairs with seeds 353 and 359. Use
+`native_trial.py --decision-critic-order control-first` for A and
+`focused-first` for B, both with `--current-links`. Use the same
+245,760-game teacher-free parent, 3e−6 rate, two passes and 16 × 432
+games per arm as E209. Within a pair reuse the exact initial deals,
+then let actions diverge. Pair the 144 fresh openings per seed
+across the full parent, direct conversion and both trained policies.
+Measure Runner transfer against Medium and Guarded together first,
+then Corp, individual opponents, Past and Hard separately. Compare
+paired opening intervals, seat costs, seed variation, and wins gained
+per training hour. Use only development openings. Require repeated
+transfer gains before considering a default change.
+
+Run `python -B bench/neural/focus_plan.py --check` to revalidate the
+frozen plan. Without `--check` it builds a fresh package from the E209
+archive and refuses overwrites. The Windows CPU preflight and pinned
+Linux Bun agreed on both complete schedules. The two-game package
+check used 1,721 steps and 782 voluntary choices per arm. Both passes
+saw 906 rows and the initial baseline credit matched. The bundled
+Linux Rust simulator and Bun replayed both tapes without dispute.
+
+Read completed pairs with
+`python -B bench/neural/bounded_replicates.py ATTEMPT --controller ATTEMPT/campaign.log --json`.
+The control does not log the additional menus. The reader checks the
+focused arm's per-seat counts and reports row-weighted Brier scores
+from the worker. The archived tapes alone cannot reconstruct those
+scores. The original E209 report still has the same digest.

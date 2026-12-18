@@ -1,11 +1,14 @@
-"""Verify both E209 terminal archives offline without loading worker code or checkpoints.
+"""Verify E209 or E243 terminal archives offline without loading worker code or checkpoints.
 
 From game/ run python -B bench/neural/bounded_replicates.py .neural/cloud-bounded-e209/attempt-...
     --controller PATH/TO/dual.log [--json]
+Use .neural/cloud-focus-e243/attempt-... and its controller log for E243.
 
 The launch, archive receipts and pinned worker attest the raw credit digest.
 Advantages are not saved individually. Check the reported scale, sign, counts
 and rounded moments and compare the raw first update with its matched control.
+E243's worker reports pre-update Brier scores only in the focused arm. The
+reader checks normalization, row coverage and bounds, not the unsaved menus.
 """
 import argparse
 import json
@@ -32,21 +35,35 @@ BOUNDED = heads.Study(
     'd43ee98ee972287637deef9b7e84902a68941ef8063fd4bbdea744daebe54389',
     '00007825f75b7ade73985b0f16a8497e9833119f47c9fe0c2f51ac27122fed4e',
     LINKS.reference)
+FOCUS = heads.Study(
+    'cloud-focus-e243', 'focus', {'focus-a': 353, 'focus-b': 359}, 16, '.neural/progress-e205',
+    {'control': {}, 'focused': {'decision_critic': True}},
+    'ecd0863a4738271b5c71013e8666fd9aba4f0d0886cedd02e40b0f115e001cf1',
+    '12070db52fadf151e38d446ab861b3513d397adc811aa789b8cb823c492d6c08',
+    LINKS.reference)
+FOCUS_WORKLOADS = {
+    'focus-a': '4ea8e8b855660c81559a4d11df91940bbae7fb62b1285b414ada3e2266fa09f8',
+    'focus-b': 'e0089c31cf04d7d2253fb12bd1c2cce6cb490c33b34be0fc253f1bcc7eda5aff',
+}
 PROFILE = profile('current')
 
 
-def provenance(job, pins, files, hashes):
+def provenance(job, pins, files, hashes, *, protocol=None):
+    protocol = protocol or BOUNDED
     name, argv = job['name'], job['args']
     queue, exp, study = (json.loads(files[k + '.json']) for k in ('queue', 'experiment', 'study'))
-    order = list(BOUNDED.arms) if name == 'bounded-a' else list(reversed(BOUNDED.arms))
+    order = list(protocol.arms) if name == next(iter(protocol.seeds)) else list(reversed(protocol.arms))
+    flag = 'decision_critic_order' if protocol.key == 'focus' else 'bounded_order'
     inputs = {k: argv[argv.index('--' + k) + 1] for k in ('scratch', 'past', 'exe')}
     frozen = {k: pins[path] for k, path in inputs.items()}
     initial, workload = hashes['scratch.pt'], hashes['workload.json']
-    n = BOUNDED.rounds
+    if protocol.key == 'focus':
+        require(workload == FOCUS_WORKLOADS[name], name + ' changed training schedule')
+    n = protocol.rounds
     checkpoints = dict(full=frozen['scratch'], direct=initial,
                        **{a: hashes[f'{a}/{n-1:04d}.pt'] for a in order})
     args = dict(directory=argv[1], **inputs, runtime='bun', control_cache=job['outputs'][1],
-                seed=name, deals=name+'-dev', training_seed=BOUNDED.seeds[name], bounded_order=order[0]+'-first',
+                seed=name, deals=name+'-dev', training_seed=protocol.seeds[name], **{flag: order[0]+'-first'},
                 current_links=True, access_links=True, iterations=n, games=144, parallel=144, workers=12,
                 threads=6, slots=384, device='cuda', overlap_credit=True, persistent_audit=True,
                 packed_rollout=True, defer_hashes=True, catalogue_padding=True, smoke=False, validate=False,
@@ -59,22 +76,23 @@ def provenance(job, pins, files, hashes):
                             transferred={'scratch': initial}, workload=workload)
             and study['initial'] == initial and study['lane'] == 'scratch' and study['workload'] == workload
             and study['checkpoints'] == checkpoints and len(set(checkpoints.values()) | {queue['past']}) == 5
-            and study['treatments'] == BOUNDED.arms and list(study['treatments']) == order
-            and study['performance'].keys() == BOUNDED.arms.keys()
+            and study['treatments'] == protocol.arms and list(study['treatments']) == order
+            and study['performance'].keys() == protocol.arms.keys()
             and {k for k in hashes if k.endswith('.ready.json')} ==
             {f'{a}/{i:04d}.ready.json' for a in order for i in range(n)}, name + ' provenance')
     return queue, study, args, order
 
 
-def worker(queue, hashes, arm, seed):
+def worker(queue, hashes, arm, seed, *, protocol=None):
     """Check command and saved config against one recipe, including the placement of the sole extra flag."""
+    protocol = protocol or BOUNDED
     root = queue['args'][0]
-    settings = dict(checkpoint=root+'/scratch.pt', runtime='bun', exe=BOUNDED.exe, captions=True,
+    settings = dict(checkpoint=root+'/scratch.pt', runtime='bun', exe=protocol.exe, captions=True,
                     forced_passes=True, stream_audit=True, repair_mismatches=True, audit_workers=12,
-                    parallel=384, iterations=BOUNDED.rounds, lr=3e-6, kl_penalty=.2, entropy=.003, length=16,
+                    parallel=384, iterations=protocol.rounds, lr=3e-6, kl_penalty=.2, entropy=.003, length=16,
                     batch=1024, seed=seed, epochs=2, resident=True, device='cuda', persistent_audit=True,
                     overlap_credit=True, catalogue_padding=True, defer_hashes=True, packed_rollout=True,
-                    current_links=True, bf16=True, cuda_graphs=True, compact_graphs=True, **BOUNDED.arms[arm])
+                    current_links=True, bf16=True, cuda_graphs=True, compact_graphs=True, **protocol.arms[arm])
     cmd = [root+'/workload.json', root+'/'+arm]
     for key, value in settings.items():
         cmd.append('--' + key.replace('_', '-'))
@@ -121,8 +139,37 @@ def standard_digest(update, arm):
     return raw
 
 
-def training(files, hashes, queue, arm, perf, rounds, seed):
-    identity, settings = worker(queue, hashes, arm, seed)
+def focus_digest(update, arm, epochs):
+    """Validate the pre-action mask accounting against both actual PPO passes."""
+    require(arm in FOCUS.arms and 'robust_actor' not in update, 'Unexpected actor treatment')
+    if arm == 'control':
+        require('decision_critic' not in update, 'Contaminated control')
+        return standard_digest(update, arm)
+    raw = update['baseline_behavior_sha256']
+    sides = update['decision_critic']
+    require(re.fullmatch('[0-9a-f]{64}', raw) and raw != update['behavior_sha256']
+            and set(sides) == set(SIDES), 'Invalid decision critic baseline or seats')
+    for seat, row in sides.items():
+        n, q = row['rows'], row['quiet']
+        require(set(row) == {'rows', 'quiet', 'scale', 'quiet_brier', 'other_brier'}
+                and type(n) is int and type(q) is int and 0 <= q <= n and n >= update['games']
+                and type(row['scale']) in (int, float) and row['scale'] == n / (n - .75*q),
+                seat + ' invalid critic normalization')
+        for count, metric in ((q, 'quiet_brier'), (n-q, 'other_brier')):
+            score = row[metric]
+            require((type(score) in (int, float) and 0 <= score <= 1) if count else score is None,
+                    seat + ' invalid ' + metric)
+    total = sum(r['rows'] for r in sides.values())
+    # Every singleton menu is quiet. The remaining rows must be voluntary.
+    require([e['steps'] for e in epochs] == [total, total]
+            and total - sum(r['quiet'] for r in sides.values()) <= update['decisions'],
+            'Inconsistent decision critic row coverage')
+    return raw
+
+
+def training(files, hashes, queue, arm, perf, rounds, seed, *, protocol=None):
+    protocol = protocol or BOUNDED
+    identity, settings = worker(queue, hashes, arm, seed, protocol=protocol)
     require(json.loads(files[arm+'/args.json']) == settings, arm + ' training settings')
     logs, counts, second, segments = [], [], [], set()
     wall = 0.
@@ -147,10 +194,12 @@ def training(files, hashes, queue, arm, perf, rounds, seed):
         if stats['disputed']:
             extra.update(('.disputed.json', '.disputes.json', '.referee.json'))
         require(recovery.keys() == extra, key + ' incomplete or stale recovery evidence')
-        raw = standard_digest(update, arm)
+        raw = focus_digest(update, arm, epochs) if protocol.key == 'focus' else standard_digest(update, arm)
         if i == 0:
             proof.pop('epochs')
             opening = dict(proof, behavior=raw, decisions=stats['decisions'], recovery=recovery)
+            if protocol.key == 'focus':
+                opening['schedule'] = hashes[key+'.json']
         timer = logs[-1]
         require(wall < row['wall_s'] <= perf['wall_s'] and 0 <= timer['early_credit_s'] <= timer['credit_s']
                 and type(timer['reused_credit']) is bool
@@ -172,17 +221,32 @@ def training(files, hashes, queue, arm, perf, rounds, seed):
                     for k in ('native_s', 'audit_s', 'recovery_s')), arm + ' inconsistent metrics')
     if arm == 'bounded':
         stats['actor'] = [r['robust_actor'] for r in updates]
+    if arm == 'focused':
+        stats['critic'] = [r['decision_critic'] for r in updates]
+        stats['by_seat'] = {seat: critic_summary([d[seat] for d in stats['critic']]) for seat in SIDES}
     return dict(stats, segments=len(segments), epoch2=second, replayed=perf['replayed'], disputed=perf['disputed'],
                 reused_credit_rounds=sum(t['reused_credit'] for t in times)), opening
 
 
-def panels(files, cache, study, args, past):
+def critic_summary(rows):
+    """Aggregate each Brier score by its own row count across training updates."""
+    n = sum(r['rows'] for r in rows)
+    q = sum(r['quiet'] for r in rows)
+    def mean(metric, count):
+        return sum((r[metric] or 0.) * count(r) for r in rows) / sum(map(count, rows))
+    return dict(rows=n, quiet=q, quiet_fraction=q/n,
+                quiet_brier=mean('quiet_brier', lambda r: r['quiet']) if q else None,
+                other_brier=mean('other_brier', lambda r: r['rows']-r['quiet']) if n > q else None)
+
+
+def panels(files, cache, study, args, past, *, protocol=None):
+    protocol = protocol or BOUNDED
     require(len(cache) == len(FINAL), 'Expected four shared control caches')
     evaluated = {}
     for arm, sha in study['checkpoints'].items():
-        name = arm+'-after' if arm in BOUNDED.arms else arm
+        name = arm+'-after' if arm in protocol.arms else arm
         path = args['scratch'] if arm == 'full' else args['directory'] + '/' + (
-            'scratch.pt' if arm == 'direct' else f'{arm}/{BOUNDED.rounds-1:04d}.pt')
+            'scratch.pt' if arm == 'direct' else f'{arm}/{protocol.rounds-1:04d}.pt')
         cmd = ['--pool', 'dev', '--checkpoint', path, '--games', '144', '--deals', args['deals'],
                '--workers', '12', '--parallel', '144', '--baseline', 'hard', '--runtime', 'bun',
                '--groups', '1', '--control-cache', args['control_cache'], '--temperature', '0.6',
@@ -193,49 +257,52 @@ def panels(files, cache, study, args, past):
             cmd.append('--compact')
             plan['profiles'] = {'net': PROFILE}
         require(json.loads(files[name+'/plan.json']) == plan, name + ' changed evaluation command')
-        evaluated[arm] = heads.panel(files, name, sha, past, args['deals'], BOUNDED,
+        evaluated[arm] = heads.panel(files, name, sha, past, args['deals'], protocol,
                                      profile=PROFILE, cache_hashes=cache)
     return evaluated
 
 
-def results(evaluated, runs, order, recorded):
-    # Trial B trains bounded first. The endpoint contrast remains bounded minus control.
-    pairs = [('full', 'direct'), *((a, b) for b in order for a in ('full', 'direct')), ('control', 'bounded')]
+def results(evaluated, runs, order, recorded, *, protocol=None):
+    # Trial B reverses execution order, never the direction of the endpoint contrast.
+    protocol = protocol or BOUNDED
+    pairs = [('full', 'direct'), *((a, b) for b in order for a in ('full', 'direct')), ('control', protocol.treatment)]
     contrasts = [dict(before=a, treatment=b, rows=list(heads.compare(evaluated[a], evaluated[b]))) for a, b in pairs]
     require(contrasts == recorded, 'Changed development contrasts')
     games = {k: p[1] for k, p in evaluated.items()}
     for start, end in zip(contrasts[0]['rows'], contrasts[-1]['rows'], strict=True):
         seat, rival = end['seat'], end['opponent']
         yield dict(seat=seat, opponent=rival, games=end['games'], full=start['before'], direct=start['after'],
-                   control=end['before'], bounded=end['after'], **points(end),
-                   **heads.efficiency(games, runs, seat, rival, BOUNDED))
+                   control=end['before'], **{protocol.treatment: end['after']}, **points(end),
+                   **heads.efficiency(games, runs, seat, rival, protocol))
 
 
-def trial(attempt, job, pins, sha):
+def trial(attempt, job, pins, sha, *, protocol=None):
+    protocol = protocol or BOUNDED
     name, cache = job['name'], {}
     files, hashes = heads.read_archive(attempt / (name+'.tar.gz'), job, sha, cache_hashes=cache)
-    queue, study, args, order = provenance(job, pins, files, hashes)
-    rounds = heads.workload(files['workload.json'], name, BOUNDED, links='current')
+    queue, study, args, order = provenance(job, pins, files, hashes, protocol=protocol)
+    rounds = heads.workload(files['workload.json'], name, protocol, links='current')
     ordered = json.dumps([r['pairs'] for r in rounds], separators=(',', ':')).encode()
     require(digest(ordered) == REGISTRATIONS, 'Changed registration order')
     runs, opening = {}, {}
     for arm in order:
         runs[arm], opening[arm] = training(files, hashes, queue, arm, study['performance'][arm],
-                                           rounds, args['training_seed'])
-    require(opening['control'] == opening['bounded'], 'Unmatched initial rollout, recovery or standard credit')
-    evaluated = panels(files, cache, study, args, queue['past'])
+                                           rounds, args['training_seed'], protocol=protocol)
+    require(opening['control'] == opening[protocol.treatment], 'Unmatched initial rollout, recovery or standard credit')
+    evaluated = panels(files, cache, study, args, queue['past'], protocol=protocol)
     return dict(name=name, seed=args['training_seed'], deals=args['deals'], archive=sha, device=queue['device'],
                 order=order, checkpoints=study['checkpoints'], workload=study['workload'], past=queue['past'],
                 controls=evaluated['full'][0]['controls'], training=runs,
                 opening={k: opening['control'][k] for k in ('rollout', 'behavior', 'actions')},
                 capped_nonwins={k: sum(len(d.capped) for d in games) for k, (_, games) in evaluated.items()},
-                rows=list(results(evaluated, runs, order, study['comparisons'])))
+                rows=list(results(evaluated, runs, order, study['comparisons'], protocol=protocol)))
 
 
 def report(attempt, controller):
-    jobs, pins = heads.plan(attempt.parent, study=BOUNDED)
-    hashes = heads.receipts(controller, attempt, study=BOUNDED)
-    a, b = [trial(attempt, j, pins, hashes[j['name']]) for j in jobs]
+    protocol = FOCUS if attempt.parent.name == FOCUS.root else BOUNDED
+    jobs, pins = heads.plan(attempt.parent, study=protocol)
+    hashes = heads.receipts(controller, attempt, study=protocol)
+    a, b = [trial(attempt, j, pins, hashes[j['name']], protocol=protocol) for j in jobs]
     require(a['checkpoints']['direct'] == b['checkpoints']['direct'] and a['workload'] != b['workload']
             and a['opening']['rollout'] != b['opening']['rollout'] and a['order'] == b['order'][::-1]
             and all(a['controls'][k] != b['controls'][k] for k in FINAL),
@@ -248,23 +315,29 @@ def report(attempt, controller):
 
 
 def display(result):
-    print('Bounded minus control. Paired 95% intervals in pp condition on each training seed.')
+    arm_name = 'focused' if 'focused' in result['repeats'][0]['training'] else 'bounded'
+    print(f'{arm_name.title()} minus control. Paired 95% intervals in pp condition on each training seed.')
     for run in result['repeats']:
         print(run['name'], run['seed'], run['device'], 'capped nonwins', run['capped_nonwins'])
         for arm, stats in run['training'].items():
             print(f"  {arm:7} {stats['games']} games, {stats['games_per_hour']:,.0f}/h,"
                   f" {stats['replayed']} recovered, {stats['disputed']} disputed")
         for seat in SIDES:
+            if arm_name == 'focused':
+                row = run['training']['focused']['by_seat'][seat]
+                print(f"  {seat} quiet {row['quiet']}/{row['rows']} ({row['quiet_fraction']:.2%}), "
+                      f"quiet/other forecast Brier {row['quiet_brier']}/{row['other_brier']}")
+                continue
             rows = [d[seat] for d in run['training']['bounded']['actor']]
             count = sum(r['clipped'] for r in rows)
             n = sum(r['decisions'] for r in rows)
             print(f'  {seat} clipped {count}/{n} ({count/n:.2%})')
-        print('  Seat    Rival     Games Full Direct Control Bounded    Diff  Paired interval')
+        print(f'  Seat    Rival     Games Full Direct Control {arm_name.title()}    Diff  Paired interval')
         for r in run['rows']:
             ci = r['paired95_pp']
             bounds = f'[{ci[0]:+.2f}, {ci[1]:+.2f}]' if ci else 'inconclusive'
             print(f"  {r['seat']:7} {r['opponent']:9} {r['games']:4} {r['full']:4} {r['direct']:6}"
-                  f" {r['control']:7} {r['bounded']:7} {r['pp']:+7.2f}  {bounds}")
+                  f" {r['control']:7} {r[arm_name]:7} {r['pp']:+7.2f}  {bounds}")
     print('Equal-seed mean and range in pp. No pooled interval.')
     for r in result['summary']:
         lo, hi = r['range_pp']

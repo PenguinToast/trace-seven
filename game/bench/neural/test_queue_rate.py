@@ -15,10 +15,12 @@ import native
 import queue_pack
 import queue_rate
 import queue_heads
+import queue_focus
 import queue_links
 import queue_robust
 import queue_native
 import test_queue_catalogue
+import test_uncertainty
 from test_belief_loss import SPEC
 
 
@@ -78,6 +80,28 @@ class RateTest(unittest.TestCase):
         self.assertEqual(other['checkpoints'], report['checkpoints'])
         self.assertEqual(other['comparisons'][-1], report['comparisons'][-1])
 
+    def recover_focus(self, first, second):
+        self.shim = queue_focus
+        self.args.remove('--run-history')
+        i = self.args.index('--rate')
+        self.args[i:i+2] = ['--decision-critic-order', first + '-first']
+        self.args.extend(['--training-seed', '353', '--current-links', '--overlap-credit', '--catalogue-padding'])
+        # The focused worker requests the full pre-action menu for both seats.
+        with patch('arena.play', side_effect=test_uncertainty.TrialTests.play.__get__(self)):
+            self.recover(second, {'control': {}, 'focused': {'decision_critic': True}}, 353, first=first)
+        study = queue_native.read(self.out / 'study.json')
+        self.assertEqual(list(study['treatments']), [first, second])
+        self.assertEqual(study['comparisons'][-1], dict(before='control', treatment='focused', rows=[]))
+        self.assertNotEqual(study['checkpoints']['control'], study['checkpoints']['focused'])
+        self.assertTrue(queue_native.read(self.out / 'focused' / 'args.json')['decision_critic'])
+        self.assertNotIn('decision_critic', queue_native.read(self.out / 'control' / 'args.json'))
+
+    def test_interrupted_focused_critic_retains_audited_weights(self):
+        self.recover_focus('control', 'focused')
+
+    def test_interrupted_control_after_focused_critic_preserves_order(self):
+        self.recover_focus('focused', 'control')
+
     def test_link_pair_survives_partial_recovery_and_reversed_order(self):
         self.shim = queue_links
         self.args.remove('--run-history')
@@ -128,7 +152,7 @@ class RateTest(unittest.TestCase):
         self.assertEqual(plain['order'], ['access', 'current'])
         self.assertEqual(report['checkpoints'], plain['checkpoints'])
 
-    def recover(self, arm, treatments, seed):
+    def recover(self, arm, treatments, seed, *, first='control'):
         self.enterContext(patch.multiple(self.shim, TRIAL=queue_native.digest(self.script),
                                          WORKER=queue_native.digest(self.script.with_name('native.py'))))
 
@@ -158,11 +182,11 @@ class RateTest(unittest.TestCase):
         run()
         self.assertEqual(len(self.seen), 4)
         self.assertEqual([p.args[1] for p in self.panels.call_args_list],
-                         ['full', 'direct', 'control-after', arm + '-after'])
+                         ['full', 'direct', first + '-after', arm + '-after'])
         study = queue_native.read(self.out / 'study.json')
         self.assertEqual(study['treatments'], treatments)
         self.assertEqual(len(study['comparisons']), 6)
-        for name, segments in [('control', 1), (arm, 2)]:
+        for name, segments in [(first, 1), (arm, 2)]:
             result = study['performance'][name]
             self.assertEqual(result['timing_segments'], segments)
             self.assertEqual([r['iteration'] for r in result['epoch2']], [0, 1])
@@ -206,5 +230,6 @@ class PayloadTest(unittest.TestCase):
             self.assertEqual(payload('--catalogue'), [*old, 'queue_catalogue.py'])
             self.assertEqual(payload('--rate'), [*old, 'queue_catalogue.py', 'queue_rate.py'])
             self.assertEqual(payload('--bounded-order'), [*old, 'queue_catalogue.py', 'queue_robust.py'])
+            self.assertEqual(payload('--decision-critic-order'), [*old, 'queue_catalogue.py', 'queue_focus.py'])
             self.assertEqual(payload('--link-order'), [*old, 'queue_catalogue.py', 'queue_links.py'])
             self.assertEqual(payload('--heads'), [*old, 'queue_catalogue.py', 'queue_heads.py'])

@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import time
@@ -22,7 +23,7 @@ MARGIN = .05
 
 
 def trial_lanes(args):
-    if getattr(args, 'link_order', None) or getattr(args, 'bounded_order', None):
+    if any(getattr(args, k, None) for k in ('link_order', 'bounded_order', 'decision_critic_order')):
         return ('scratch',)
     lane = (args.study or args.adapt or args.reuse
             or getattr(args, 'catalogue', None) or getattr(args, 'rate', None)
@@ -32,6 +33,9 @@ def trial_lanes(args):
 
 def learning_arms(args):
     """Training treatments in comparison order, excluding equivalent scheduling mirrors."""
+    if getattr(args, 'decision_critic_order', None):
+        arms = {'control': {}, 'focused': {'decision_critic': True}}
+        return dict(reversed(arms.items())) if args.decision_critic_order == 'focused-first' else arms
     if getattr(args, 'bounded_order', None):
         arms = {'control': {}, 'bounded': {'robust_actor': True}}
         return dict(reversed(arms.items())) if args.bounded_order == 'bounded-first' else arms
@@ -214,6 +218,34 @@ def rate_diagnostics(folder, saved, state, rate, count, attention_rate=None):
     return [dict(iteration=i, **{key: e[key] for key in keys}) for i, e in enumerate(epochs[1::2])]
 
 
+def check_decision_credit(folder, focused):
+    """Check that both epochs used the same population as the frozen weights."""
+    logs = records(folder)
+    epochs = [r['ppo'] for r in logs if 'ppo' in r]
+    for i, row in enumerate(r for r in logs if 'iteration' in r):
+        if not focused:
+            if 'decision_critic' in row or 'baseline_behavior_sha256' in row:
+                raise ValueError('Unexpected treatment in critic control')
+            continue
+        seats = row.get('decision_critic', {})
+        raw = row.get('baseline_behavior_sha256', '')
+        if (set(seats) != set(SIDES) or not re.fullmatch('[0-9a-f]{64}', raw)
+                or not re.fullmatch('[0-9a-f]{64}', row['behavior_sha256']) or raw == row['behavior_sha256']):
+            raise ValueError('Missing decision critic evidence')
+        for side in seats.values():
+            n, q = side['rows'], side['quiet']
+            if (type(n) is not int or type(q) is not int or not 0 <= q <= n or n < row['games']
+                    or side['scale'] != n / (n - .75 * q)):
+                raise ValueError('Invalid seat weight normalization')
+            for count, metric in ((q, 'quiet_brier'), (n - q, 'other_brier')):
+                score = side[metric]
+                if not (type(score) in (int, float) and 0 <= score <= 1 if count else score is None):
+                    raise ValueError('Invalid decision critic forecast diagnostics')
+        expected = sum(s['rows'] for s in seats.values())
+        if [e['steps'] for e in epochs[2*i:2*i+2]] != [expected, expected]:
+            raise ValueError('Decision critic counts differ from PPO rows')
+
+
 def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
     """Change only one learning setting from the same transferred policy."""
     root = args.directory
@@ -225,8 +257,9 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
     budget = {}
     catalogue = getattr(args, 'catalogue', None)
     mirrors = catalogue and getattr(args, 'persistent_audit', False)
-    bounded = getattr(args, 'bounded_order', None)
-    tracked = bounded or getattr(args, 'rate', None) or getattr(args, 'heads', None)
+    focus = getattr(args, 'decision_critic_order', None)
+    ordered = 'focused' if focus else 'bounded' if getattr(args, 'bounded_order', None) else None
+    tracked = ordered or getattr(args, 'rate', None) or getattr(args, 'heads', None)
     settings_by_arm = {}
     if tracked:
         hashes = dict(full=digest(args.scratch), direct=anchor)
@@ -286,6 +319,13 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
         if tracked:
             if saved['seed'] != getattr(args, 'training_seed', 17):
                 raise ValueError('Changed training seed')
+            if focus:
+                if (lane != 'scratch' or arm != 'v9-pass' or saved['profile'] != ARMS[arm]
+                        or meta['profile'] != ARMS[arm] or meta['source'] != str(initial)
+                        or any(s.get('decision_critic') is not treatment.get('decision_critic')
+                               for s in (saved, meta))):
+                    raise ValueError('Wrong decision critic treatment or parent')
+                check_decision_credit(folder, name == 'focused')
             stats[name]['epoch2'] = rate_diagnostics(folder, saved, state, treatment.get('lr', RATES[lane]),
                                                      len(rounds), treatment.get('action_attention_lr'))
             hashes[name] = digest(after)
@@ -301,12 +341,12 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
                              and all(torch.equal(v, weights[k]) for k, v in control.items()))
         del model, state
         settings = {k: v for k, v in saved.items() if k != 'output'}
-        if bounded:
+        if ordered:
             settings_by_arm[name] = settings
             if len(settings_by_arm) == 2:
-                if settings_by_arm['bounded'] != dict(settings_by_arm['control'], robust_actor=True):
-                    raise ValueError('Unrelated bounded actor settings changed')
-                check_prefix(root / 'bounded', root / 'control', 1, identical_updates=False, standard_credit=True)
+                if settings_by_arm[ordered] != dict(settings_by_arm['control'], **arms[ordered]):
+                    raise ValueError('Unrelated learning or sampling settings changed')
+                check_prefix(root / ordered, root / 'control', 1, identical_updates=False, standard_credit=True)
         elif name == 'control':
             reference = settings
         else:
@@ -346,14 +386,14 @@ def learning_forks(args, lane, opts, rounds, launch, verify, arm, base):
             else:
                 changes.append(dict(before='early', treatment=name,
                                     rows=list(contrast(panels['early'], panels[name]))))
-        if not bounded and name != 'control':
+        if not ordered and name != 'control':
             changes.append(dict(treatment=name, rows=list(contrast(panels['control'], panels[name])),
                                 **({'before': 'control'} if args.reuse or tracked else {})))
             print(json.dumps(changes[-1], allow_nan=False), flush=True)
         print(json.dumps(dict(arm=name, **stats[name])), flush=True)
-    if bounded:
-        changes.append(dict(before='control', treatment='bounded',
-                            rows=list(contrast(panels['control'], panels['bounded']))))
+    if ordered:
+        changes.append(dict(before='control', treatment=ordered,
+                            rows=list(contrast(panels['control'], panels[ordered]))))
         print(json.dumps(changes[-1], allow_nan=False), flush=True)
     report = dict(lane=lane, initial=anchor, workload=schedule, treatments=arms.copy(), performance=stats, comparisons=changes)
     if tracked:
@@ -448,7 +488,8 @@ def run(args):
     paired_links = getattr(args, 'link_order', None)
     if paired_links:
         arm = 'paired-links'
-    if paired_links or args.adapt or any(getattr(args, mode, None) for mode in ('rate', 'heads', 'uncertainty_gae', 'bounded_order')):
+    if paired_links or args.adapt or any(getattr(args, mode, None) for mode in (
+            'rate', 'heads', 'uncertainty_gae', 'bounded_order', 'decision_critic_order')):
         load(args.past, base, 'cpu')  # Reject compact or incompatible controls before training.
     command = [*sim_command(args.runtime)[:-1], SCRIPT.with_name('policy_probe.ts'), '--seed', args.seed,
                '--rounds', str(args.iterations), '--shards', '1', '--shard', '0']
@@ -630,6 +671,8 @@ def arguments(argv=None):
     p.add_argument('--catalogue-padding', action='store_true', default=argparse.SUPPRESS,
                    help='Skip padding gradients in both PPO passes of every training arm')
     comparison = p.add_mutually_exclusive_group()
+    comparison.add_argument('--decision-critic-order', choices=('control-first', 'focused-first'), default=argparse.SUPPRESS,
+                            help='Compare standard and decision-weighted value loss on compact 9 Scratch')
     comparison.add_argument('--bounded-order', choices=('control-first', 'bounded-first'), default=argparse.SUPPRESS,
                             help='Compare standard and seat-rescaled bounded actor credit on compact 9 Scratch')
     comparison.add_argument('--link-order', choices=('access-first', 'current-first'), default=argparse.SUPPRESS,
@@ -687,6 +730,9 @@ def arguments(argv=None):
     if getattr(args, 'bounded_order', None):
         if (args.imitation or not getattr(args, 'current_links', False) or not getattr(args, 'training_seed', None)):
             p.error('Bounded actor pairs require --current-links and --training-seed on Scratch')
+    if getattr(args, 'decision_critic_order', None):
+        if args.imitation or not getattr(args, 'current_links', False) or not getattr(args, 'training_seed', None):
+            p.error('Decision critic pairs require --current-links and --training-seed on Scratch')
     if getattr(args, 'current_links', False):
         args.access_links = True
     if getattr(args, 'access_links', False) and (args.corp_text or getattr(args, 'heads', None)):

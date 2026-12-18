@@ -1,4 +1,4 @@
-"""Offline E209 evidence and paired endpoint regressions."""
+"""Offline E209 and E243 evidence and paired endpoint regressions."""
 from copy import deepcopy
 from dataclasses import replace
 import json
@@ -23,6 +23,10 @@ def update(arm):
                     standard_rms=(.265625/2)**.5, actor_rms=(.078125/2)**.5*5/3)
         u.update(baseline_behavior_sha256=u['behavior_sha256'], behavior_sha256='c'*64,
                  robust_actor=dict(corp=side, runner=side.copy()))
+    elif arm == 'focused':
+        side = dict(rows=432, quiet=108, scale=432 / 351, quiet_brier=.15, other_brier=.24)
+        u.update(baseline_behavior_sha256=u['behavior_sha256'], behavior_sha256='c'*64,
+                 decision_critic=dict(corp=side, runner=dict(side, quiet=216, scale=432 / 270)))
     return u
 
 
@@ -61,12 +65,18 @@ class EvidenceTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bounded.standard_digest(dict(row, baseline_behavior_sha256=raw), 'bounded')
 
-    def run_arm(self, arm, *, changed=None, recovery=False, reuse=False):
+    def run_arm(self, arm, *, changed=None, recovery=False, reuse=False, protocol=None, bad_audit=False):
         q = dict(args=['.neural/bounded-b'], torch='test', worker='worker')
         key = arm+'/0000'
         hashes = {'scratch.pt': 'initial', 'workload.json': 'work', 'experiment.json': 'exp', key+'.pt': 'final'}
-        identity, config = bounded.worker(q, hashes, arm, 293)
+        identity, config = bounded.worker(q, hashes, arm, 293, protocol=protocol)
         self.assertEqual(identity['args'].count('--robust-actor'), int(arm == 'bounded'))
+        self.assertEqual(identity['args'].count('--decision-critic'), int(arm == 'focused'))
+        if arm == 'focused':
+            self.assertEqual(identity['args'][-1], '--decision-critic')
+            self.assertIs(config['decision_critic'], True)
+        else:
+            self.assertNotIn('decision_critic', config)
         self.assertEqual(config['profile'], 'manual-compact-9-pass')
         self.assertIn('--current-links', identity['args'])
         self.assertNotIn('--run-history', identity['args'])
@@ -77,6 +87,8 @@ class EvidenceTests(unittest.TestCase):
         verified = dict(streamed=True, replayed=[3] if recovery else [], disputed=[],
                         native_s=1., audit_s=.5, recovery_s=.3)
         rows = [dict(deal=i, winner='corp', steps=3, passes=1, digest='a'*64) for i in range(432)]
+        if bad_audit:
+            rows[-1] = rows[0]
         audit = dict(verified, checked=rows)
         epoch = dict(behavior_kl=.01, clip_fraction=.005, entropy=.45, choices=800)
         ppo = dict(epoch, steps=864, value_mse=.1, change_loss=.04, policy_loss=.02)
@@ -99,7 +111,45 @@ class EvidenceTests(unittest.TestCase):
         files[key+'.ready.json'] = json.dumps(dict(
             identity=identity, files=expected, log=log, cpu=[1], cuda=[2], segment=5., wall_s=11.,
             shuffle=dict(bit_generator='PCG64', has_uint32=0, uinteger=0, state=dict(inc=1, state=1))))
-        return bounded.training(files, hashes, q, arm, perf, [spec], 293)
+        return bounded.training(files, hashes, q, arm, perf, [spec], 293, protocol=protocol)
+
+    def test_critic_raw_behavior_matches_control_with_complete_audits_and_both_seats(self):
+        protocol = replace(bounded.FOCUS, rounds=1)
+        _, control = self.run_arm('control', protocol=protocol)
+        stats, focused = self.run_arm('focused', protocol=protocol)
+        self.assertEqual(control, focused)
+        self.assertEqual(stats['by_seat']['corp']['quiet_fraction'], .25)
+        self.assertEqual(stats['by_seat']['runner']['quiet_fraction'], .5)
+        self.assertNotEqual(control, self.run_arm('focused', protocol=protocol,
+                                                changed={'baseline_behavior_sha256': 'd'*64})[1])
+        with self.assertRaisesRegex(ValueError, 'incomplete audit'):
+            self.run_arm('focused', protocol=protocol, bad_audit=True)
+        with self.assertRaisesRegex(ValueError, 'Contaminated'):
+            self.run_arm('control', protocol=protocol, changed={'decision_critic': {}})
+
+    def test_critic_rejects_bad_population_scale_brier_and_untransformed_digest(self):
+        def check(row, steps=864):
+            return bounded.focus_digest(row, 'focused', [{'steps': 864}, {'steps': steps}])
+        row = update('focused')
+        for fields in [dict(rows=431), dict(quiet=432), dict(scale=1.), dict(quiet_brier=True),
+                       dict(other_brier=float('nan')), dict(quiet_brier=None), dict(other_brier=1.01)]:
+            changed = deepcopy(row)
+            changed['decision_critic']['runner'].update(fields)
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                check(changed)
+        with self.assertRaisesRegex(ValueError, 'baseline'):
+            check(dict(row, baseline_behavior_sha256=row['behavior_sha256']))
+        with self.assertRaisesRegex(ValueError, 'coverage'):
+            check(row, 863)
+        with self.assertRaisesRegex(ValueError, 'coverage'):
+            check(dict(row, decisions=500))  # 540 rows have non-quiet menus.
+        corp = row['decision_critic']['corp']
+        corp.update(quiet=0, scale=1., quiet_brier=None)
+        self.assertEqual(check(row), row['baseline_behavior_sha256'])
+        pooled = bounded.critic_summary([corp, row['decision_critic']['runner']])
+        self.assertAlmostEqual(pooled['quiet_brier'], .15)
+        self.assertAlmostEqual(pooled['other_brier'], .24)
+        self.assertIsNone(bounded.critic_summary([corp])['quiet_brier'])
 
     def test_match_raw_credit_including_repairs_and_reject_stale_speculation(self):
         with patch.object(bounded, 'BOUNDED', replace(bounded.BOUNDED, rounds=1)):
@@ -117,33 +167,43 @@ class EvidenceTests(unittest.TestCase):
 
 class PanelTests(unittest.TestCase):
     def test_bounded_first_still_subtracts_control_and_clusters_transfer(self):
+        self.check_panel(bounded.BOUNDED, ['bounded', 'control'])
+
+    def test_both_orders_keep_the_same_focused_minus_control_contrast(self):
+        first = self.check_panel(bounded.FOCUS, ['control', 'focused'])
+        other = self.check_panel(bounded.FOCUS, ['focused', 'control'])
+        self.assertEqual(first, other)
+
+    def check_panel(self, protocol, order):
+        treatment = protocol.treatment
         def grid(arm):
             rows = []
             for i in range(144):
                 wins = {}
                 for rival in (*TRANSFER, 'hard'):
                     wins[rival, 'hard'] = wins['hard', rival] = 'corp'
-                    wins[rival, 'net'] = 'runner' if arm == 'bounded' and i == 0 and rival in TRANSFER else 'corp'
+                    wins[rival, 'net'] = 'runner' if arm == treatment and i == 0 and rival in TRANSFER else 'corp'
                     wins['net', rival] = 'corp'
                 rows.append(Deal((), (), (f'c{i//12}-a', f'r{i%12}-a'), wins))
             return {}, rows
 
-        evaluated = {k: grid(k) for k in ('full', 'direct', 'bounded', 'control')}
-        runs = {arm: dict(games=6912, wall_s=3600) for arm in bounded.BOUNDED.arms}
-        pairs = [('full', 'direct'), ('full', 'bounded'), ('direct', 'bounded'),
-                 ('full', 'control'), ('direct', 'control'), ('control', 'bounded')]
+        evaluated = {k: grid(k) for k in ('full', 'direct', *order)}
+        runs = {arm: dict(games=6912, wall_s=3600) for arm in protocol.arms}
+        pairs = [('full', 'direct'), ('full', order[0]), ('direct', order[0]),
+                 ('full', order[1]), ('direct', order[1]), ('control', treatment)]
         changes = [dict(before=a, treatment=b, rows=list(bounded.heads.compare(evaluated[a], evaluated[b])))
                    for a, b in pairs]
         result = {(r['seat'], r['opponent']): r for r in
-                  bounded.results(evaluated, runs, ['bounded', 'control'], changes)}
+                  bounded.results(evaluated, runs, order, changes, protocol=protocol)}
         group = result['runner', 'transfer']
-        self.assertEqual((group['games'], group['control'], group['bounded']), (432, 0, 3))
+        self.assertEqual((group['games'], group['control'], group[treatment]), (432, 0, 3))
         self.assertAlmostEqual(group['pp'], 100/144)
         self.assertEqual(group['paired95_pp'], result['runner', 'medium']['paired95_pp'])
         self.assertEqual(result['runner', 'hard']['pp'], 0.)
         self.assertEqual(result['corp', 'transfer']['pp'], 0.)
         with self.assertRaisesRegex(ValueError, 'contrasts'):
-            list(bounded.results(evaluated, runs, ['control', 'bounded'], changes))
+            list(bounded.results(evaluated, runs, order[::-1], changes, protocol=protocol))
+        return result
 
 
 if __name__ == '__main__':

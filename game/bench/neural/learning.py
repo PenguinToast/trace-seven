@@ -35,6 +35,7 @@ class Sequence:
     advantages: np.ndarray | None = None
     hazard: np.ndarray | None = None
     milestones: np.ndarray | None = None
+    value_weights: np.ndarray | None = None
 
 
 def designs(sequence, spec=None):
@@ -132,13 +133,8 @@ def pump_window(row, dims):
     return found
 
 
-def uncertainty_ticks(seq, menus):
-    """Fractional decisions from the frozen behavior distribution, before sampling.
-
-    Twice the probability of two independent policy draws disagreeing, capped
-    at one. A balanced binary choice costs one decision, a forced move zero.
-    Neither the realized choice nor the result determines this clock.
-    """
+def _behavior_menus(seq, menus):
+    """Verify the complete pre-action log probabilities before using the distribution."""
     n = len(seq.rows)
     counts = np.fromiter((r[1] for r in seq.rows), dtype=np.int64)
     if (not n or len(menus) != n or (counts < 1).any()
@@ -154,7 +150,46 @@ def uncertainty_ticks(seq, menus):
     norm = np.add.reduceat(p, offsets)
     if not np.allclose(norm, 1., rtol=0., atol=1e-5):
         raise ValueError('Unnormalized behavior policy')
+    return p, offsets, norm
+
+
+def uncertainty_ticks(seq, menus):
+    """Fractional decisions from the frozen behavior distribution, before sampling.
+
+    Twice the probability of two independent policy draws disagreeing, capped
+    at one. A balanced binary choice costs one decision, a forced move zero.
+    Neither the realized choice nor the result determines this clock.
+    """
+    p, offsets, norm = _behavior_menus(seq, menus)
     return np.clip(2 * (1 - np.add.reduceat(p*p, offsets) / norm**2), 0., 1.)
+
+
+def decision_critic(sequences, menus):
+    """Freeze critic weights for both passes, normalizing once per seat across deals."""
+    groups = ([], [])
+    for seq, logp in zip(sequences, menus, strict=True):
+        p, offsets, norm = _behavior_menus(seq, logp)
+        side = seq.rows[0][4]
+        if side not in (0, 1) or any(row[4] != side for row in seq.rows) or seq.value_weights is not None:
+            raise ValueError('Expected unweighted histories from one seat')
+        quiet = np.maximum.reduceat(p, offsets) / norm > .99
+        groups[side].append((seq, quiet))
+    if not groups[0] or len(groups[0]) != len(groups[1]):
+        raise ValueError('Expected both seats of every game')
+    report = {}
+    for name, group in zip(('corp', 'runner'), groups, strict=True):
+        mask = np.concatenate([m for _, m in group])
+        scale = len(mask) / (len(mask) - .75 * int(mask.sum()))
+        for seq, quiet in group:
+            seq.value_weights = (np.where(quiet, .25, 1.) * scale).astype(np.float32)
+        # Only these diagnostics use outcomes. The mask and weights above
+        # depend solely on the frozen policy and each real menu.
+        errors = np.concatenate([np.array([v[1] for v in seq.behavior]) - seq.result for seq, _ in group])
+        def brier(subset):
+            return float(np.mean(errors[subset]**2)/4) if subset.any() else None
+        report[name] = dict(rows=len(mask), quiet=int(mask.sum()), scale=scale,
+                            quiet_brier=brier(mask), other_brier=brier(~mask))
+    return report
 
 
 def credit(seq, actor_lambda, value_lambda, *, pump_spec=None, log_menus=None):
@@ -348,7 +383,8 @@ def _host_batch(net, blocks, length, rl, beliefs):
     n = len(blocks) * length
     rows, memories, following = [], [], []
     # value target, real step, behavior log probability, frozen advantage
-    targets = np.zeros((n, 4), dtype=np.float32)
+    weighted = rl and getattr(blocks[0][0], 'value_weights', None) is not None
+    targets = np.zeros((n, 5 if weighted else 4), dtype=np.float32)
     for j, (seq, start) in enumerate(blocks):
         part = seq.rows[start:start + length]
         rows.extend(part)
@@ -365,6 +401,10 @@ def _host_batch(net, blocks, length, rl, beliefs):
             dst[:, 0] = seq.returns[start:start+length]
             dst[:, 2] = [item[0] for item in behavior]
             dst[:, 3] = seq.advantages[start:start+length]
+            if weighted != (getattr(seq, 'value_weights', None) is not None):
+                raise ValueError('Mixed critic weights in batch')
+            if weighted:
+                dst[:, 4] = seq.value_weights[start:start+length]
     hidden = (torch.as_tensor(np.stack(memories), device=device) if rl
               else torch.zeros(len(blocks), state_width(net), device=device))
     state, board, actions = batch_rows(rows, device, net.spec)
@@ -449,7 +489,8 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
         slots['steps'] += n
         slots['board'] += n * board.size(1)
         slots['actions'] += n * actions.size(1)
-    y, valid, old_logp, advantage = targets.unbind(1)
+    weighted = targets.size(1) == 5
+    y, valid, old_logp, advantage = (targets[:, :4] if weighted else targets).unbind(1)
     active = valid * (actions[:, :, 1].count_nonzero(dim=1) > 1)
     choices = active.sum().clamp_min(1)
     effect_loss = torch.zeros((), device=device)
@@ -474,7 +515,8 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
             effect_loss = (error * valid_effects).sum() / valid_effects.sum().clamp_min(1)
         logp = logits.log_softmax(1)
         selected = logp.gather(1, answer[:, None]).squeeze(1)
-        critic = ((value - y).square() * valid).sum() / valid.sum()
+        error = (value - y).square() * valid
+        critic = error.sum() / valid.sum()
         entropy = -(logp.exp() * logp.masked_fill(~logp.isfinite(), 0.)).sum(1)
         drift = clipped = torch.zeros((), device=device)
         if rl:
@@ -484,7 +526,10 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
             clipped = (((ratio - 1.).abs() > .2) * active).sum()
             surrogate = torch.minimum(ratio * advantage, ratio.clamp(.8, 1.2) * advantage)
             policy = -((surrogate + bonus * entropy) * active).sum() / choices
-            loss = policy + .25 * critic + kl_penalty * drift / choices
+            # Keep value_mse comparable. Only the trained value objective
+            # uses the optional fifth target column. Padding has no loss.
+            objective = (error * targets[:, 4]).sum() / valid.sum() if weighted else critic
+            loss = policy + .25 * objective + kl_penalty * drift / choices
             if runner_barrier:
                 barrier, stats = runner_exploration(state, actions, logp, active, net.kind.num_embeddings)
                 loss = loss + runner_barrier * barrier / choices
