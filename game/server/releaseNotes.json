@@ -1247,5 +1247,12 @@
     "changes": [
       "Daybreak and Low Orbit now have their own melodies. In Settings → Audio, choose Daybreak for a laid-back beat or Low Orbit for a pulsing bass riff."
     ]
+  },
+  {
+    "id": "card-play-animations",
+    "title": "Card animations",
+    "changes": [
+      "In Personalize (Settings for guests), preview and choose the animation both players see when you play Sure Gamble or Hedge Fund."
+    ]
   }
 ]

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { Client } from 'pg'
 import { msg } from '../engine/messages.ts'
 import { decks, fixedList, formats, validate } from '../catalog.ts'
@@ -7,7 +8,7 @@ import type { Limits } from './limits.ts'
 import type { MatchStore } from './matchStore.ts'
 import { id, newWatchInvite, roomActivityMinute, roomViewing, seat, seatOwners, type Match, type Room, type Seat } from './model.ts'
 import { appendChat } from './chat.ts'
-import { check, cleanDeck, plain, selectCardBack, selectSide, type Fields } from './validation.ts'
+import { check, cleanDeck, plain, selectCardAnimations, selectCardBack, selectSide, type Fields } from './validation.ts'
 
 function newSeat(player: Seat, side: Side, format: string): Seat {
   const deck = fixedList(format) ? cleanDeck(decks[format + '-' + side], side, format) : undefined
@@ -116,7 +117,10 @@ async function setReady(store: MatchStore, quota: Limits, room: Room, side: Side
   // A waiting table (or a rematch) can outlive a ban-list update.
   if (ready) cleanDeck(us.deck, side, room.format)
   const cardBack = ready ? selectCardBack(p.cardBack) : undefined
-  check(!ready || !us.ready || us.cardBack !== cardBack || us.viewingConsent !== consent, 'You are already ready.')
+  const cardAnimations = ready ? selectCardAnimations(p.cardAnimations) : undefined
+  check(!ready || !us.ready || us.cardBack !== cardBack || us.viewingConsent !== consent ||
+    !isDeepStrictEqual(us.cardAnimations, cardAnimations), 'You are already ready.')
+  us.cardAnimations = cardAnimations
   us.cardBack = cardBack
   us.ready = ready
   us.viewingConsent = ready ? consent : undefined

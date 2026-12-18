@@ -76,7 +76,7 @@ function Player({ frame, file }: Props) {
   useReplayAddress(route, review.playback)
   const snap: Snapshot = {
     brief, view: review.shown!, undo: false, perspective: tape.perspective,
-    cardBacks: tape.cardBacks, spectator: { corp: '', runner: '' },
+    cardBacks: tape.cardBacks, cardAnimations: tape.cardAnimations, spectator: { corp: '', runner: '' },
   }
   useLayoutEffect(() => { window.scrollTo(0, 0) }, [])
   useTableAudio(snap, review)

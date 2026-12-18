@@ -476,7 +476,8 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
             data = traceSync('auth.profile', () => claimProfileTip(p.claimTip, signed.profile))
           } else data = traceSync('auth.profile', () => serializeProfile(p.data, signed.profile))
           const autoShareReplay = claim ? signed.auto_share_replay : replayPreference(p.data, signed.auto_share_replay)
-          const preferences = { autoShareReplay, ...(p.confirmArtwork === true && { artworkSaved: true }) }
+          const preferences = { autoShareReplay, ...(p.confirmArtwork === true && { artworkSaved: true }),
+            ...(isRecord(p.data) && p.data.cardAnimations !== undefined && { cardAnimationsSaved: true }) }
           if (data === signed.profile && autoShareReplay === signed.auto_share_replay)
             return claim ? { claimed: false } : { version: signed.version, ...preferences }
           if (publicOrigin && !saveBytes(signed.owner, Buffer.byteLength(data)))

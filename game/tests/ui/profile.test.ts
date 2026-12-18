@@ -113,3 +113,21 @@ test('Profile artwork merges per choice, including edits from tabs that predate 
   assert.equal(conflict.data.portrait, 'Vault')
   assert.equal(conflict.data.banner, 'Dawn')
 })
+
+test('Animation sync keeps independent edits and distinguishes a reset from an older client', () => {
+  const base = { user: 'player', version: 1, data: { cardAnimations: { sure_gamble: 'Chip toss' } } } as const
+  const remote = { ...base, version: 2, data: { cardAnimations: {
+    sure_gamble: 'Chip toss', hedge_fund: 'Vault lock',
+  } } } as const
+  const reset = { base, data: { cardAnimations: {} } }
+  const result = reconcile(reset, remote)
+  assert.deepEqual(result.conflicts, [])
+  assert.deepEqual(result.data.cardAnimations, { hedge_fund: 'Vault lock' })
+  assert.deepEqual(reconcile({ base, data: {} }, remote).data.cardAnimations, remote.data.cardAnimations)
+
+  const other = { ...remote, data: { cardAnimations: { ...remote.data.cardAnimations, sure_gamble: 'High cards' } } } as const
+  const conflict = reconcile(reset, other, true)
+  assert.deepEqual(conflict.conflicts, [{ local: 'Sure Gamble · Standard reveal', remote: 'Sure Gamble · High cards' }])
+  assert.deepEqual(conflict.data.cardAnimations, { hedge_fund: 'Vault lock' })
+  assert.deepEqual(reconcile(reset, other).data.cardAnimations, other.data.cardAnimations)
+})

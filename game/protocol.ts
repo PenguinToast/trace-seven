@@ -1,4 +1,5 @@
 import type { BasicClicks, PlaybackMove } from './engine/playbackMove.ts'
+import { sanitizeCardAnimations, type CardAnimations } from './cardAnimations.ts'
 import type { MovePlan, View, Side, MissionId } from './types.ts'
 import type { Deck } from './catalog.ts'
 import type { Flags } from './story/index.ts'
@@ -39,6 +40,20 @@ export type CardBack = typeof cardBacks[number]
 export const defaultCardBack = cardBacks[0]
 export const isCardBack = (value: unknown): value is CardBack => cardBacks.some(back => back === value)
 export type TableBacks = Record<Side, CardBack>
+export type TableAnimations = Partial<Record<Side, CardAnimations>>
+
+// Old and future recordings may omit designs or name ones we don't know.
+// Project the same fixed catalog for every seat, independent of the deck.
+export function seatAnimations(input: unknown): CardAnimations | undefined {
+  if (input === undefined) return
+  const choices = sanitizeCardAnimations(input)
+  return Object.keys(choices).length ? choices : undefined
+}
+export function tableAnimations(input?: TableAnimations): TableAnimations | undefined {
+  const corp = seatAnimations(input?.corp), runner = seatAnimations(input?.runner)
+  if (corp || runner) return { ...(corp && { corp }), ...(runner && { runner }) }
+}
+
 // Expanded playback model and compatibility replies for older clients.
 export const replayFormatVersion = 1
 // Legacy compressed snapshots and the private recovery envelope.
@@ -57,6 +72,7 @@ export type PlaybackTape = {
   perspective: Side | 'omni'
   branch: number
   cardBacks?: TableBacks
+  cardAnimations?: TableAnimations
   reportedMove?: number
   steps: { board: unknown; move: PlaybackMove; recordedAt?: number }[]
 }
@@ -77,6 +93,7 @@ export type Tape = {
   perspective: Side | 'omni'
   branch: number
   cardBacks?: TableBacks
+  cardAnimations?: TableAnimations
 }
 export type CompactTape = Omit<Tape, 'moves' | 'recordedAt' | 'opponentClicks' | 'decisions' | 'formatVersion' | 'decisionMessages' | 'views'> & {
   formatVersion: typeof compactReplayVersion
@@ -90,6 +107,7 @@ export type ReplayLink = { key: string; perspective: Tape['perspective']; guests
 export const replaySignIn = 'Sign in to watch this replay.'
 export type SeatInfo = {
   name: string; account?: boolean; ready: boolean; online: boolean; cardBack?: CardBack
+  cardAnimations?: CardAnimations
   /** This disconnected waiting player opted in to alerts on a current session. */
   mobile?: boolean
   /** Public profile links only. */
@@ -316,6 +334,7 @@ export type Snapshot = {
   /** Admin observers use a separate read-only feed and log. */
   admin?: true
   cardBacks?: TableBacks
+  cardAnimations?: TableAnimations
   /** Current account artwork on live multiplayer boards. Never part of a recording. */
   portraits?: Partial<Record<Side, string>>
   botTier?: number

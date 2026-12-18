@@ -1,4 +1,5 @@
 import { cards } from './catalog.ts'
+import type { CardAnimations } from './cardAnimations.ts'
 import type { CardBack } from './protocol.ts'
 
 export const sleeveArt = {
@@ -67,7 +68,7 @@ export type Banner = keyof typeof banners
 export const playmats = { Default: '/cel-relay.webp', Plain: null, ...banners } as const
 export type Playmat = keyof typeof playmats
 export type ProfileArt = { portrait: string; banner: Banner }
-export type Appearance = ProfileArt & { playmat: Playmat; cardBack: CardBack }
+export type Appearance = ProfileArt & { playmat: Playmat; cardBack: CardBack; cardAnimations: CardAnimations }
 
 export const portraitCards = Object.values(cards).filter(c => c.type === 'identity')
 const portraits = new Set([...Object.keys(characterPortraits), ...Object.keys(illustrations), ...portraitCards.map(c => c.id)])

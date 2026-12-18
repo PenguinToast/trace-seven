@@ -16,6 +16,7 @@ import { useMotionPreferences } from './motionPreferences.tsx'
 import { OpponentHandSettings } from './opponentHandPreference.tsx'
 import { SettingsHelp } from './SettingsHelp.tsx'
 import { AudioSettings } from './audio/Settings.tsx'
+import { AnimationSettings } from './cards/AnimationPicker.tsx'
 import { CardBackSettings, type BackChoice } from './cards/CardBackSettings.tsx'
 import { PlaymatSettings } from './account/Personalize.tsx'
 import type { PlayerProfile } from './account/player.tsx'
@@ -272,6 +273,7 @@ export function Settings({ audio, animation, guestBacks, profile, report, childr
       </div>
       {guestBacks && <>
         <CardBackSettings {...guestBacks} />
+        <AnimationSettings profile={profile} status={guestBacks.status} />
         <PlaymatSettings profile={profile} status={guestBacks.status} />
       </>}
       <fieldset className="playSpeed" aria-label={t('Animation speed')} aria-describedby="speed-note">

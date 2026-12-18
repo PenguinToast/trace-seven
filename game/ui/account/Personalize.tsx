@@ -5,6 +5,8 @@ import { banners, characterPortraits, corpPortraits, illustrations, isCharacterP
 import { cards } from '../../catalog.ts'
 import { mediaUrl } from '../../mediaUrl.ts'
 import type { Side } from '../../types.ts'
+import { AnimationPicker, animationSummary } from '../cards/AnimationPicker.tsx'
+import { animatedCards } from '../../cardAnimations.ts'
 import { BackGallery } from '../cards/CardBackSettings.tsx'
 import { Sleeve } from '../cards/Sleeve.tsx'
 import { useCardArt } from '../cards/artwork.ts'
@@ -210,14 +212,17 @@ export function Personalize({ name, profile, close }: { name: string; profile: P
   // Only write edited fields. Other settings can change in another tab while this editor is open.
   const [edits, set] = useState<Partial<Appearance>>({})
   const patch = (change: Partial<Appearance>) => set(prev => ({ ...prev, ...change }))
-  const saved = { ...profile.art, cardBack: profile.cardBack, playmat: profile.playmat }
-  const design = { ...saved, ...edits }
-  const changed = (Object.keys(edits) as (keyof Appearance)[]).some(k => design[k] !== saved[k])
+  const saved = { ...profile.art, cardBack: profile.cardBack, cardAnimations: profile.cardAnimations, playmat: profile.playmat }
+  const design = { ...saved, ...edits, cardAnimations: { ...saved.cardAnimations, ...edits.cardAnimations } }
+  const changed = (Object.keys(edits) as (keyof Appearance)[]).some(k => k === 'cardAnimations'
+    ? animatedCards.some(id => design.cardAnimations[id] !== saved.cardAnimations[id])
+    : design[k] !== saved[k])
   const options = [
     ['portrait', t('Portrait'), portraitLabel(design.portrait), <span className="pcPortrait"><Portrait name={design.portrait} /></span>],
     ['banner', t('Banner'), t(design.banner), <span className="pcMatThumb" style={playmatStyle(design.banner, true)} />],
     ['cardBack', t('Card back'), t(design.cardBack), <Sleeve side={side} back={design.cardBack} />],
     ['playmat', t('Playmat'), t(design.playmat), <span className="pcMatThumb" style={playmatStyle(design.playmat, true)} />],
+    ['cardAnimations', t('Card animations'), t(animationSummary(design.cardAnimations)), <span className="pcPlayThumb"><Glyph name="play" /></span>],
   ] as const
   return <section className="pcArtEditor" aria-label={t('Personalize')}>
     <ChoiceGroup className="pcToolbar" value={tab} role="group" aria-label={t('Personalize')}>
@@ -239,7 +244,8 @@ export function Personalize({ name, profile, close }: { name: string; profile: P
           ? <PortraitPicker current={design.portrait} select={portrait => patch({ portrait })} />
           : <Landscapes options={banners} label={t('Banner')} current={design.banner} select={banner => patch({ banner })} />}
       </div>
-    </div> : <div className="pcTableLayout">
+    </div> : tab === 'cardAnimations' ? <AnimationPicker current={design.cardAnimations} side={side}
+      select={change => patch({ cardAnimations: { ...edits.cardAnimations, ...change } })} /> : <div className="pcTableLayout">
       <TablePreview side={side} pick={setSide} design={design} />
       <div className="pcGalleries" key={tab}>
         <section className="pcArtGroup">

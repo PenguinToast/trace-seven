@@ -180,7 +180,7 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
       <Table
         key={playback?.tape.perspective}
         snap={playback ? { ...snap, view: shown, perspective: playback.tape.perspective,
-          cardBacks: playback.tape.cardBacks } : snap}
+          cardBacks: playback.tape.cardBacks, cardAnimations: playback.tape.cardAnimations } : snap}
         navigation={{
           warning, report: () => nav.open('report'),
           afterAbandon: b.heist ? () => nav.go('heist') : undefined,

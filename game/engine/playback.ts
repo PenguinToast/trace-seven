@@ -1,5 +1,5 @@
 import { ReplayReadError } from './messageError.ts'
-import { isCardBack, maxReplayBytes, playbackVersion, replayFormatVersion, validRecordedAt, type PlaybackTape, type Tape } from '../protocol.ts'
+import { tableAnimations, isCardBack, maxReplayBytes, playbackVersion, replayFormatVersion, validRecordedAt, type PlaybackTape, type Tape } from '../protocol.ts'
 import type { View } from '../types.ts'
 import { winLabels } from '../outcomes.ts'
 import { english, joinMessages, msg, type Message } from './messages.ts'
@@ -44,7 +44,7 @@ function importedMove(tape: Tape, i: number): PlaybackMove {
   return { kind: 'legacy', actor: tape.views[i - 1].decision, message }
 }
 
-type Header = Pick<PlaybackTape, 'version' | 'perspective' | 'branch' | 'cardBacks'>
+type Header = Pick<PlaybackTape, 'version' | 'perspective' | 'branch' | 'cardBacks' | 'cardAnimations'>
 
 export function playbackWriter(header: Header, tooLarge = () => new Error('Replay exceeds 32 MiB.')) {
   return writer(header, tooLarge, board => utf8.encode(boardJSON(board)).byteLength)
@@ -56,8 +56,9 @@ export function archivePlaybackWriter(header: Header, tooLarge: () => Error) {
 }
 
 // Request boards lazily so timing-only revisions cost no projection work.
-function writer({ version, perspective, branch, cardBacks }: Header, tooLarge: () => Error, size: (board: Board) => number) {
-  const tape: PlaybackTape = { formatVersion: playbackVersion, version, perspective, branch, cardBacks, steps: [] }
+function writer({ version, perspective, branch, cardBacks, cardAnimations }: Header, tooLarge: () => Error, size: (board: Board) => number) {
+  const tape: PlaybackTape = { formatVersion: playbackVersion, version, perspective, branch, cardBacks,
+    cardAnimations: tableAnimations(cardAnimations), steps: [] }
   let previous: Board | undefined
   // Leave space for the RPC envelope and optional report cursor.
   let bytes = 1024 + utf8.encode(JSON.stringify(tape)).byteLength
@@ -110,6 +111,7 @@ export function restorePlayback(file: PlaybackTape, validateBoard: (board: unkno
       !Number.isSafeInteger(branch) || branch < 0 || branch > 1_000_000 ||
       !Array.isArray(steps) || !steps.length || steps.length > 30_000 ||
       (reportedMove !== undefined && (!Number.isSafeInteger(reportedMove) || reportedMove < 0 || reportedMove >= steps.length)) ||
+      (file.cardAnimations !== undefined && !object(file.cardAnimations)) ||
       (cardBacks !== undefined && (!object(cardBacks) || !isCardBack(cardBacks.corp) || !isCardBack(cardBacks.runner))))
     throw Error('This file is missing a valid replay header.')
   const views: View[] = [], moves: PlaybackMove[] = [], decisionMessages: Message[] = []
@@ -155,6 +157,7 @@ export function restorePlayback(file: PlaybackTape, validateBoard: (board: unkno
   return { formatVersion: replayFormatVersion, version, perspective, branch,
     ...(steps.some(step => step.recordedAt !== undefined) && { recordedAt: steps.map(step => step.recordedAt ?? null) }),
     ...(opponentClicks && { opponentClicks: { basicDraw: opponentClicks.basicDraw, basicCredit: opponentClicks.basicCredit } }),
+    cardAnimations: tableAnimations(file.cardAnimations),
     cardBacks: cardBacks && { corp: cardBacks.corp, runner: cardBacks.runner },
     ...(reportedMove !== undefined && { reportedMove }), moves, views, decisionMessages, decisions: decisionMessages.map(english) }
 }

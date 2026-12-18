@@ -7,8 +7,9 @@ import type { Memory } from '../ai.ts'
 import type { Adaptation, Skill } from '../ai/adaptive.ts'
 import type { Action, Side, Face, Frame, MissionSetup, View } from '../types.ts'
 import { canPrepare } from '../engine/timing.ts'
-import { defaultCardBack, isCardBack, rival, sides, retiredChapter, guestExpired, openExpired, replayExpired, rewindBlock } from '../protocol.ts'
-import type { BoardPlan, Brief, CardBack, RoomInfo, SeatInfo, HistoryPoint, ReplayLink, Rewind, Snapshot, TableBacks } from '../protocol.ts'
+import type { CardAnimations } from '../cardAnimations.ts'
+import { seatAnimations, tableAnimations, defaultCardBack, isCardBack, rival, sides, retiredChapter, guestExpired, openExpired, replayExpired, rewindBlock } from '../protocol.ts'
+import type { BoardPlan, Brief, CardBack, RoomInfo, SeatInfo, HistoryPoint, ReplayLink, Rewind, Snapshot } from '../protocol.ts'
 import { getChapter, type Flags } from '../story/index.ts'
 import { lessons } from '../story/lessons.ts'
 import { profile as corpProfile } from '../heist/corp.ts'
@@ -24,6 +25,7 @@ export type Seat = {
   owner: string; name: string; account?: boolean; ready: boolean; deck?: Deck
   namesTable?: true
   cardBack?: CardBack
+  cardAnimations?: CardAnimations
   viewingConsent?: RoomConsent | `livePointers:${RoomConsent | 'off'}`
 }
 export type Room = {
@@ -183,8 +185,12 @@ export function seat(m: Match | Room, o: string) {
 function seatBack(s: Seat) {
   return isCardBack(s.cardBack) ? s.cardBack : defaultCardBack
 }
-export function matchBacks(m: Match): TableBacks {
-  return { corp: seatBack(m.seats.corp), runner: seatBack(m.seats.runner) }
+export function matchCosmetics(m: Match) {
+  const { corp, runner } = m.seats
+  return {
+    cardBacks: { corp: seatBack(corp), runner: seatBack(runner) },
+    cardAnimations: tableAnimations({ corp: corp.cardAnimations, runner: runner.cardAnimations }),
+  }
 }
 export function scopedPoint(point: RecordedPoint, s: Side): HistoryPoint {
   const { rev, side, turn, phase } = point
@@ -465,7 +471,8 @@ export function roomInfo(r: Room, { online, mobile }: RoomPresence, owner?: stri
         return [s, { name: v.name, account: v.account, ready: v.ready, online: connected,
           mobile: (!r.match && !connected && mobile.has(v.owner)) || undefined,
           profileKey: profile?.profileKey, portrait: owner !== undefined && !r.match ? profile?.portrait : undefined,
-          cardBack: v.ready ? seatBack(v) : undefined }]
+          cardBack: v.ready ? seatBack(v) : undefined,
+          cardAnimations: v.ready ? seatAnimations(v.cardAnimations) : undefined }]
       }),
   )
   return {
@@ -571,7 +578,7 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string, viewe
   }
   return {
     brief: result,
-    cardBacks: matchBacks(m),
+    ...matchCosmetics(m),
     botTier: m.adaptive?.tier,
     ...matchViewing(m),
     spectatorNames: m.spectators ? viewers : undefined,

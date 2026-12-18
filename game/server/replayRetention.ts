@@ -53,8 +53,8 @@ async function removeRecording(db: Client, m: Match, expiredRooms: string[]) {
     expiredRooms.push(m.room)
 }
 
-function player({ owner, name, account, cardBack }: Seat): Seat {
-  return { owner, name, account, cardBack, ready: false }
+function player({ owner, name, account, cardBack, cardAnimations }: Seat): Seat {
+  return { owner, name, account, cardBack, cardAnimations, ready: false }
 }
 
 // Keep the same history and progression fields as the lobby. Recovery
