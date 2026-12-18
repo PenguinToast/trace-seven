@@ -60,6 +60,25 @@ class DualQueueTest(unittest.TestCase):
             with patch.object(q, 'execute', return_value=listing), self.assertRaises(RuntimeError):
                 q.devices(None, 'RTX 4090')
 
+    def test_next_dual_queue_requires_unchanged_plan_and_known_dual_worker(self):
+        with patch.object(q, 'HERE', self.root.parent / 'bench/neural'), \
+                patch.object(q, 'plan', return_value=([], 'first', [])) as plan, \
+                patch.object(q.queue, 'wait_for_idle') as wait, patch.object(q, 'credentials') as auth:
+            root = self.root.parent / '.neural' / 'next'
+            for params in ({}, dict(follow=True, reuse=self.receipt)):
+                with self.assertRaisesRegex(ValueError, 'settings'):
+                    q.run(root, None, ceiling=.85, wait_idle=True, **params)
+            self.receipt.write_text('{"gpus":1}')
+            with self.assertRaisesRegex(ValueError, 'dual worker'):
+                q.run(root, None, ceiling=0, reuse=self.receipt, wait_idle=True)
+            wait.assert_not_called()
+            self.receipt.write_text('{"gpus":2}')
+            plan.side_effect = [([], 'first', []), ([], 'changed', [])]
+            with self.assertRaisesRegex(ValueError, 'Queue changed'):
+                q.run(root, None, ceiling=0, reuse=self.receipt, wait_idle=True)
+            wait.assert_called_once_with(self.receipt, root)
+            auth.assert_not_called()
+
     def run_lanes(self, failures=None, follow=False, setup_failure=False):
         # Both first jobs must enter snapshot_job together. A serial dispatcher
         # fails the bounded barrier instead of passing on sequential mock calls.

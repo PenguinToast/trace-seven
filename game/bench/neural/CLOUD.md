@@ -358,6 +358,20 @@ The earlier single-worker driver also supports `--wait-idle` with
 `--reuse-lease` for a new queue on the same project host. It never
 consumes an interrupted or repair ticket in this mode.
 
+For a second dual plan, pass the new queue directory and
+`--reuse-lease $dualReceipt --wait-idle` to `dual_queue.py`. The
+waiting controller checks the plan again after the clean handoff.
+It cannot purchase another machine. Use `--follow` only for a
+separately inspected interrupted job.
+
+For E115 compare both devices after the two benchmark receipts arrive.
+Run `python -B bench/neural/dual_report.py ATTEMPT --controller LOG`
+where LOG is the supervisor's standard output for that attempt.
+The reader checks archive digests, workload, actions, referee results,
+policy behavior and repeated updates before comparing time. Its GPU
+overlap summary covers all samples received so far for that attempt.
+The four repetitions per device use the same 432 openings.
+
 ### Dual-GPU telemetry
 
 For a standalone measurement, run `gpu_load.py` in the same Linux container as both jobs. Supply the

@@ -266,10 +266,11 @@ def parallel(connection, receipt, root, folder, groups, key, payload, pending, s
         raise next((e for e in failures if not isinstance(e, lease.JobFailed)), failures[0])
 
 
-def run(root, tools, *, ceiling, migrate_from=None, reuse=None, follow=False, restore_only=False):
+def run(root, tools, *, ceiling, migrate_from=None, reuse=None, follow=False, restore_only=False, wait_idle=False):
     if root.parent != HERE.parents[1] / '.neural':
         raise ValueError('Expected a local queue inside game/.neural')
     if (migrate_from and reuse or follow and not reuse or restore_only and (reuse or migrate_from)
+            or wait_idle and (not reuse or follow)
             or not (reuse or restore_only) and not 0 < ceiling <= 1.):
         raise ValueError('Invalid dual launch or recovery settings')
     groups, key, payload = plan(root)
@@ -277,6 +278,12 @@ def run(root, tools, *, ceiling, migrate_from=None, reuse=None, follow=False, re
     if migrate_from:
         # Wait without acquiring a second contract or interrupting a job.
         queue.wait_for_idle(migrate_from, root)
+    if wait_idle:
+        if json.loads(reuse.read_bytes()).get('gpus', 1) != 2:
+            raise ValueError('Expected a dual worker for the next queue')
+        queue.wait_for_idle(reuse, root)
+        if plan(root)[1] != key:
+            raise ValueError('Queue changed while waiting for the dual worker')
     store_secret, = credentials(tools, ['r2-checkpoints'])
     store = archives(root.name, store_secret)['scratch']
     print('R2 bytes', check_archive_usage(store), flush=True)
@@ -309,9 +316,10 @@ if __name__ == '__main__':
     mode.add_argument('--new', action='store_true', help='Start only if no project rental exists')
     mode.add_argument('--restore', action='store_true', help='Read recovery points without acquiring a worker')
     p.add_argument('--follow', action='store_true', help='Inspect first, then follow interrupted detached jobs')
+    p.add_argument('--wait-idle', action='store_true', help='Wait for a clean dual handoff on --reuse-lease')
     p.add_argument('--max-hourly', type=float, default=0.)
     a = p.parse_args()
     run(a.root.resolve(strict=True), a.ssm_tools.resolve(strict=True), ceiling=a.max_hourly,
         migrate_from=a.migrate_from.resolve(strict=True) if a.migrate_from else None,
         reuse=a.reuse_lease.resolve(strict=True) if a.reuse_lease else None, follow=a.follow,
-        restore_only=a.restore)
+        restore_only=a.restore, wait_idle=a.wait_idle)
