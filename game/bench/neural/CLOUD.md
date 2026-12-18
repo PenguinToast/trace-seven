@@ -490,6 +490,16 @@ arm first. All 2,447 steps and 1,293 voluntary choices agreed, with
 zero recoveries. This verifies the reverse comparison order on short
 real trajectories. GPU repeatability and speed need separate evidence.
 
+On the operator run
+`python -B bench/neural/dual_pair_report.py ATTEMPT --controller LOG --json`
+using that attempt's controller transcript. The reader checks the
+archived schedule in registration order, the local receipt digests,
+each epoch and all rounds' tensor storage bytes. It never unpickles
+remote weights. Typed parameter mappings and scalar continuation state
+are checked on the worker. Compare first iteration, remaining iterations
+pooled by elapsed time, and full process time separately. Inspect
+telemetry for overlap before interpreting a concurrent rate.
+
 ### Dual-GPU telemetry
 
 For a standalone measurement, run `gpu_load.py` in the same Linux container as both jobs. Supply the
