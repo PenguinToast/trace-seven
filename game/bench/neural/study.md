@@ -4519,3 +4519,112 @@ and 11 Corp transfer wins and one and two Runner transfer wins. The
 eight-token comparison also changes tensor shape and first trajectories.
 The two 16-token arms provide no replicated improvement across seats.
 Wait for the separate 32-token results before assessing expansion.
+
+### E145 · Replication on 144 access openings
+
+**Keep the full v2 strength reference.** Access links recovered 13
+of the 56 missing Runner transfer wins in this panel. The estimate
+remains uncertain. Processing all forced prompts with compact 6
+still lost 45 Runner and 36 Corp transfer wins against Full.
+
+Run from `game/` on the four completed E139 arms. Use `--partial` to
+inspect progress without publishing comparisons from unfinished arms.
+
+```sh
+python -B bench/neural/access_trial_report.py .neural/access-b139 --continue-arm .neural/continue-b139a
+```
+
+All 104 state entries matched before evaluation, with the same
+teacher-free Scratch weights at 245,760 games. The reader checks
+their archived digests, the frozen rival, panel settings, control
+results and deal schedule without deserializing weights. Each of
+144 family pairs has one opening. Match by seed, index, identities
+and registered lists. Starting hands are not recorded. Each candidate
+played 1,152 games with no caps. Full generated 1,008 isolated
+controls. The next three arms each reused all 1,008. The reference
+fingerprint was `b6eb32abbe758deadd500080720f33a1814c550bdcc255e5ce38945f72fe1b5a`.
+
+Each seat played 144 games against each opponent. Transfer combines
+Medium, Guarded and Past with uncertainty clustered on the opening.
+Hard control uses Hard in the candidate seat. Both profiles marked
+Pass bypass only a sole Continue. Changes are paired percentage
+points with nominal 95% intervals. Read this separately from the
+48-opening pilot in E137.
+
+| Seat | Rival | Hard control | Full | 6 all | 6 Pass | 8 Pass | 8 Pass minus 6 Pass | 8 Pass minus Full |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- |
+| Corp | Medium | 105 | 83 | 77 | 83 | 83 | Unchanged | +0.00 [-9.85, +9.85] |
+| Corp | Guarded | 127 | 103 | 94 | 92 | 92 | Unchanged | -7.64 [-16.08, +0.80] |
+| Corp | Past | 108 | 86 | 65 | 72 | 72 | Unchanged | -9.72 [-19.25, -0.20] |
+| Corp | Transfer | 340 | 272 | 236 | 247 | 247 | Unchanged | -5.79 [-11.45, -0.13] |
+| Corp | Hard | 79 | 51 | 47 | 41 | 41 | Unchanged | -6.94 [-16.54, +2.65] |
+| Runner | Medium | 88 | 73 | 57 | 51 | 62 | +7.64 [+0.65, +14.62] | -7.64 [-17.87, +2.60] |
+| Runner | Guarded | 113 | 88 | 79 | 77 | 76 | -0.69 [-7.24, +5.85] | -8.33 [-17.29, +0.62] |
+| Runner | Past | 103 | 94 | 74 | 71 | 74 | +2.08 [-5.51, +9.68] | -13.89 [-23.07, -4.70] |
+| Runner | Transfer | 304 | 255 | 210 | 199 | 212 | +3.01 [-0.90, +6.92] | -9.95 [-15.75, -4.16] |
+| Runner | Hard | 65 | 51 | 27 | 38 | 39 | +0.69 [-6.13, +7.52] | -8.33 [-17.89, +1.23] |
+
+Bypassing Continue on compact 6 gave Corp +2.55 points in transfer
+[-3.00, +8.09] and Runner -2.55 [-8.01, +2.92]. Against Hard the
+respective changes were -4.17 and +7.64 points. Both intervals
+included zero. The Runner gain from the access link was concentrated
+against Medium (+11 wins), with -1 against Guarded and +3 against Past.
+All 576 Corp winners matched between the two Pass profiles.
+
+Against Full, 8 Pass lost Runner transfer wins in eight of 12 Runner
+families. Omitting any one family on either side left a Runner deficit
+of 7.8 to 11.9 points. Six of 12 Corp families lost transfer wins.
+These are exploratory counts with only 12 opposing openings per family.
+
+| Input | Live CPU arena seconds | Live games/s | Candidate rows against scripted opponents | Skipped Continue vs Past |
+| --- | ---: | ---: | ---: | ---: |
+| Full | 454.9 | 2.53 | 300,051 | 0 |
+| 6 all | 476.4 | 2.42 | 300,410 | 0 |
+| 6 Pass | 330.8 | 3.48 | 160,594 | 47,117 |
+| 8 Pass | 341.3 | 3.38 | 164,480 | 47,280 |
+
+The live times exclude the controls. Past includes inference for both
+pilots. Other jobs overlapped these CPU sessions, and game lengths
+differ. Measure GPU training throughput separately.
+
+### E146 · Do the links and forced prompts interact?
+
+After inspecting E145, complete the two-by-two comparison with an
+exploratory fifth arm on the same grid. Compact 8 now processes all
+prompts. Estimate the effect of processing all prompts with 8 minus
+the same effect with 6 on each deal. Compare against the earlier
+full baseline and keep both seats and Hard separate. Reuse only
+the control set specific to these openings. No confirmation games.
+
+```sh
+python -B bench/neural/access_trial_report.py .neural/access-b139 --continue-arm .neural/continue-b139a --access-continue-arm .neural/continue-e146
+```
+
+The fifth panel reused all 1,008 controls and played all 1,152 live games
+with zero caps. All 104 model tensors matched the Full checkpoint.
+The original four-arm comparisons were unchanged. With all prompts,
+access links left the winner unchanged in all 576 Corp games.
+
+| Runner | 6 all | 8 all | Full | 8 all minus 6 all, paired 95% (pp) |
+| --- | ---: | ---: | ---: | --- |
+| Medium | 57 | 66 | 73 | +6.25 [+0.71, +11.79] |
+| Guarded | 79 | 87 | 88 | +5.56 [-0.17, +11.28] |
+| Past | 74 | 83 | 94 | +6.25 [-1.29, +13.79] |
+| Transfer | 210 | 236 | 255 | +6.02 [+2.40, +9.64] |
+| Hard | 27 | 28 | 51 | +0.69 [-4.94, +6.32] |
+
+Processing every prompt changed Runner transfer by +5.56 points
+with the links and +2.55 without. The paired interaction was +3.01
+[-1.93, +7.95]. Against Hard the two prompt effects were both
+-7.64 points, interaction 0.00 [-8.85, +8.85]. Both Corp interactions
+were zero. This leaves the interaction uncertain even though restoring
+links with all prompts improved Runner transfer against all three
+opponents. Keep this information available when training a new
+representation. Full remains the reference.
+
+Against Full, 8 all lost 36 Corp transfer wins (-8.33 points)
+and four against Hard (-2.78). Runner lost 19 in transfer (-4.40)
+and 23 against Hard (-15.97). The live CPU arena took 417.2 seconds.
+The candidate processed 302,847 rows against scripted opponents.
+The archived field `v8_all_minus_bypass` uses probabilities and the
+same 144 openings as E145. These five arms are one development study.
