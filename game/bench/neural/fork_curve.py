@@ -19,10 +19,10 @@ from panel import digest
 from scorecard import FINAL, SIDES, TRANSFER, digest as is_digest, evaluate, load, paired, read_rows
 
 
-TREATMENTS = {'scratch': dict(archive_lag=0, terminal_mix=None, runner_barrier=0., past_corp_temperature=1., scratch_style=0.,
+TREATMENTS = {'scratch': dict(archive_lag=0, terminal_mix=None, critic_share=1., runner_barrier=0., past_corp_temperature=1., scratch_style=0.,
                                scratch_hazard='none', scratch_gae=.8, scratch_milestones='none',
                                scratch_routes=False, scratch_ice=0., scratch_pump_gae=False, scratch_main_credit=None),
-              'imitation': dict(archive_lag=0, terminal_mix=None, runner_barrier=0., past_corp_temperature=1., imitation_lr_scale=1.,
+              'imitation': dict(archive_lag=0, terminal_mix=None, critic_share=1., runner_barrier=0., past_corp_temperature=1., imitation_lr_scale=1.,
                                  imitation_hazard='none', imitation_gae=.8, imitation_milestones='none',
                                  imitation_routes=False, imitation_ice=0., imitation_pump_gae=False, imitation_main_credit=None)}
 
@@ -74,6 +74,21 @@ def terminal_log(records, mix):
     return out
 
 
+def critic_setting(row):
+    share = row.get('critic_share', 1.)
+    if type(share) not in (float, int) or not 0 <= share <= 1:
+        raise ValueError('Expected a finite critic gradient share in [0, 1]')
+    return share
+
+
+def critic_log(records, share):
+    meta = [r for r in records if 'teacher_free' in r]
+    games = [r for r in records if 'ordinary_finishes' in r]
+    if ((share != 1. and (len(meta) != 1 or meta[0].get('used_critic_share') is not True or not games))
+            or any(critic_setting(r) != share for r in meta + games)):
+        raise ValueError('Unexpected critic gradient share in training log')
+
+
 def barrier_setting(row):
     value = row.get('runner_barrier', 0.)
     if type(value) not in (float, int) or not math.isfinite(value) or value < 0:
@@ -105,6 +120,7 @@ def barrier_log(records, coefficient):
 
 
 def common(fixed):
+    critic_setting(fixed)
     barrier_setting(fixed)
     past_temperature(fixed)
     if ('archive_lag' in fixed) != ('archive' in fixed):
@@ -234,13 +250,14 @@ def history(root, plan, lane, *, archive=None):
                 or len(record.get('pump_advantage', [])) != (len(assignments) if pumps else 0)
                 or any(past_temperature(row) != past_temperature(fixed) for row in (step, record))
                 or any(barrier_setting(row) != barrier for row in (step, record))
+                or any(critic_setting(row) != critic_setting(fixed) for row in (step, record))
                 or bool(record.get('runner_exploration')) != bool(barrier)
                 or (step.get('hazard', 'none') != 'none' and step.get('milestones', 'none') != 'none')
                 or step['lr'] != rate or step.get('past_style', 0.) != style):
             raise ValueError(f'Incorrect treatment in {file}')
         protocol.append((dict(step, past=start - block, lr=0., past_style=0., hazard='none', milestones='none', gae=.8,
                               pump_gae=False, main_credit=None, route_features=False, past_ice_style=0.,
-                              terminal_mix=None, runner_barrier=0., past_corp_temperature=1.), assignments))
+                              terminal_mix=None, critic_share=1., runner_barrier=0., past_corp_temperature=1.), assignments))
         if step['evaluate']:
             panels[end] = record['sha256']
         start = end
@@ -272,6 +289,10 @@ def rollouts(root, plan, learner):
         if (record.get('critic', []) != targets or
                 (targets and [r['schedule'] for r in records if 'ordinary_finishes' in r] != record['assignments'])):
             raise ValueError('Terminal diagnostics or assignments differ from training log')
+        share = critic_setting(plan['fixed'])
+        critic_log(records, share)
+        if share != 1. and [r.get('schedule') for r in records if 'ordinary_finishes' in r] != record['assignments']:
+            raise ValueError('Critic training log differs from scheduled assignments')
         diagnostics = barrier_log(records, barrier_setting(plan['fixed']))
         if diagnostics and [r.get('schedule') for r in records if 'ordinary_finishes' in r] != record['assignments']:
             raise ValueError('Runner barrier training log differs from scheduled assignments')
@@ -295,6 +316,10 @@ def compare(base, fork, lane=None):
         controls = [{k: v for k, v in fixed.items() if k != 'terminal_mix'} for fixed in (a, b)]
         if None in (terminal_setting(a), terminal_setting(b)) or controls[0] != controls[1]:
             raise ValueError('Vary only the terminal mixture and log both arms including zero')
+    if critic_setting(a) != critic_setting(b):
+        controls = [{k: v for k, v in fixed.items() if k != 'critic_share'} for fixed in (a, b)]
+        if controls[0] != controls[1]:
+            raise ValueError('Vary only the critic gradient share')
     if barrier_setting(a) != barrier_setting(b):
         controls = [{k: v for k, v in fixed.items() if k not in ('runner_barrier', 'lane')} for fixed in (a, b)]
         if controls[0] != controls[1]:
@@ -371,7 +396,7 @@ def compare(base, fork, lane=None):
             if initial[0] != initial[1]:
                 raise ValueError('Actor advantages or pre-action diagnostics changed before the first update')
             report['lanes'][learner]['initial_actor'] = initial[0]['actor_sha256']
-        if key in ('runner_barrier', 'terminal_mix') or key.endswith(('_gae', '_milestones', '_routes', '_main_credit')):
+        if key in ('runner_barrier', 'terminal_mix', 'critic_share') or key.endswith(('_gae', '_milestones', '_routes', '_main_credit')):
             # These are first applied after a complete rollout. Only later games
             # may change when this is the sole training intervention.
             initial_hashes = [rollouts(root, p, learner)[0] for root, p in zip(roots, plans)]

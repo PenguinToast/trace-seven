@@ -110,18 +110,21 @@ def counts(blocks, length):
     return np.array([voluntary, real, following, main])
 
 
-def losses(net, blocks, length, denominator, entropy_bonus, kl_penalty, mechanics_weight=DEFAULT_MECHANICS_WEIGHT):
-    """Additive contributions to learning.update(..., rl=True, beliefs=False).
+def losses(net, blocks, length, denominator, entropy_bonus, kl_penalty,
+           mechanics_weight=DEFAULT_MECHANICS_WEIGHT, label_count=None):
+    """Additive contributions to learning.update(..., rl=True).
 
     Microbatches retain the whole logical batch's denominators. Main uses the
     main_credit definition. Other includes all other voluntary windows.
     """
-    inputs, hidden, targets, answer, after, effects, _ = _host_batch(net, blocks, length, True, False)
+    inputs, hidden, targets, answer, after, effects, labels = _host_batch(
+        net, blocks, length, True, label_count is not None)
     state, _, actions = inputs
     y, valid, old_logp, advantage = targets.unbind(1)
     active = valid * (actions[:, :, 1].count_nonzero(dim=1) > 1)
     choices, real, following, _ = denominator
-    logits, value, _, _, prediction = net(*inputs, hidden=hidden, selected=answer, compute_belief=False)
+    logits, value, belief, _, prediction = net(*inputs, hidden=hidden, selected=answer,
+                                              compute_belief=labels is not None)
     logp = logits.log_softmax(1)
     selected = logp.gather(1, answer[:, None]).squeeze(1)
     entropy = -(logp.exp() * logp.masked_fill(~logp.isfinite(), 0.)).sum(1)
@@ -132,10 +135,19 @@ def losses(net, blocks, length, denominator, entropy_bonus, kl_penalty, mechanic
     main = (state[:, 0] == state[:, 1]) & (state[:, 3] == 2)
     delta = (after - state)[:, CHANGES].float().asinh()
     error = F.smooth_l1_loss(prediction, delta, reduction='none').mean(1)
-    return (actor[main].sum() / max(1, choices),
-            actor[~main].sum() / max(1, choices),
-            .25 * ((value - y).square() * valid).sum() / real,
-            mechanics_weight * (error * effects).sum() / max(1, following))
+    parts = (actor[main].sum() / max(1, choices),
+             actor[~main].sum() / max(1, choices),
+             .25 * ((value - y).square() * valid).sum() / real,
+             mechanics_weight * (error * effects).sum() / max(1, following))
+    if label_count is None:
+        return parts
+    # The logical PPO batch can contain both labelled and unlabelled seats.
+    # A slice with no labels contributes zero even when another slice has many.
+    auxiliary = value.sum() * 0.
+    if labels is not None:
+        errors = F.binary_cross_entropy_with_logits(belief, labels.clamp_min(0), reduction='none')
+        auxiliary = .2 * (errors * (labels >= 0)).sum() / label_count
+    return (*parts, auxiliary)
 
 
 def trunk(net):
@@ -145,7 +157,7 @@ def trunk(net):
             if not k.startswith(('policy.', 'value.', 'belief.', 'effects.'))]
 
 
-def gradients(net, games, halves, args, micro_blocks):
+def gradients(net, games, halves, args, micro_blocks, *, beliefs=False, observe=None):
     """Return [seat,half,component,parameter] before clipping, Adam or any update."""
     sequences, groups = [], {}
     for i, pair in sorted(games.items()):
@@ -157,11 +169,16 @@ def gradients(net, games, halves, args, micro_blocks):
     weight = getattr(args, 'mechanics_weight', DEFAULT_MECHANICS_WEIGHT)
     check_mechanics_weight(weight, net)
     params = trunk(net)
-    grad = torch.zeros(2, 2, 4, sum(p.numel() for p in params))
+    grad = torch.zeros(2, 2, 4 + int(beliefs), sum(p.numel() for p in params))
     totals = np.zeros((2, 2, 4), dtype=np.int64)
     chunks = batches(sequences, args.length, args.batch, np.random.default_rng(args.seed), bucket=args.bucket)
     for n, blocks in enumerate(chunks, 1):
+        previous = grad.sum((0, 1)) if observe else None
         denominator = counts(blocks, args.length)
+        label_count = None
+        if beliefs:
+            label_count = sum(np.count_nonzero(row[-int(row[0]):] >= 0)
+                              for seq, start in blocks for row in seq.rows[start:start+args.length])
         split = defaultdict(list)
         for block in blocks:
             split[groups[id(block[0])]].append(block)
@@ -169,14 +186,16 @@ def gradients(net, games, halves, args, micro_blocks):
             totals[key] += counts(group, args.length)
             for start in range(0, len(group), micro_blocks):
                 terms = losses(net, group[start:start+micro_blocks], args.length, denominator,
-                               args.entropy, args.kl_penalty, weight)
+                               args.entropy, args.kl_penalty, weight, label_count)
                 for j, loss in enumerate(terms):
-                    partial = torch.autograd.grad(loss, params, allow_unused=True, retain_graph=j < 3)
+                    partial = torch.autograd.grad(loss, params, allow_unused=True, retain_graph=j+1 < len(terms))
                     offset = 0
                     for p, g in zip(params, partial, strict=True):
                         if g is not None:
                             grad[key][j, offset:offset+p.numel()].add_(g.flatten())
                         offset += p.numel()
+        if observe:
+            observe(grad.sum((0, 1)) - previous)
     if not torch.isfinite(grad).all():
         raise ValueError('Nonfinite gradient')
     # Each logical PPO batch has equal weight, including the final partial one.

@@ -294,6 +294,50 @@ class ForkTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Unverified or incomplete training block'):
             compare(self.base, other)
 
+    def test_critic_share_changes_only_learning_after_first_rollout(self):
+        steps = list(schedule(32, 8))
+        self.assertEqual(steps, list(schedule(32, 8, critic_share=1.)))
+        self.assertEqual(list(schedule(32, 8, critic_share=.25)), [dict(s, critic_share=.25) for s in steps])
+        for bad in (-.01, 1.01, float('nan'), True):
+            with self.assertRaises(ValueError):
+                list(schedule(32, 8, critic_share=bad))
+        other = self.base.parent / 'critic'
+        self.study(other, False)
+        plan = read(other / 'experiment.json')
+        plan['fixed']['critic_share'] = .25
+        for step in plan['steps']:
+            step['critic_share'] = .25
+            for directory in (self.base, other):
+                path = directory / f"{step['lane']}-{step['end']:06d}.json"
+                block = read(path)
+                block['log'] = path.stem + '.log'
+                treatment = directory == other
+                setting = dict(critic_share=.25) if treatment else {}
+                block.update(setting)
+                log = [dict(teacher_free=step['lane'] == 'scratch', used_critic_share=treatment, **setting)]
+                for i, deal in enumerate(block['assignments']):
+                    log.append(dict(schedule=deal, ordinary_finishes={},
+                                    rollout_sha256='d'*64 if not i else ('e' if treatment else 'f')*64, **setting))
+                write(path, block)
+                (directory / block['log']).write_text('\n'.join(map(json.dumps, log)))
+        write(other / 'experiment.json', plan)
+        report = compare(self.base, other)
+        for lane in LANES:
+            trial = report['lanes'][lane]
+            self.assertEqual((trial['treatment'], trial['before'], trial['after'], trial['initial_rollout']),
+                             ('critic_share', 1., .25, 'd'*64))
+        path = other / 'scratch-000024.log'
+        records = list(map(json.loads, path.read_text().splitlines()))
+        for i, change, message in [(0, dict(used_critic_share=False), 'gradient share'),
+                                   (1, dict(rollout_sha256='b'*64), 'Initial rollout'),
+                                   (2, dict(critic_share=1.), 'gradient share'),
+                                   (2, dict(schedule='f'*64), 'assignments')]:
+            changed = records.copy()
+            changed[i] = dict(records[i], **change)
+            path.write_text('\n'.join(map(json.dumps, changed)))
+            with self.assertRaisesRegex(ValueError, message):
+                compare(self.base, other)
+
     def test_runner_barrier_matches_first_rollouts_and_checks_both_lanes_and_every_epoch(self):
         other = self.base.parent / 'barrier'
         self.study(other, False)

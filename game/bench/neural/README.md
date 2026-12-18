@@ -457,3 +457,22 @@ python -B bench/neural/native_trial.py .neural/adapt-a --scratch .neural/long-f/
 Use `--adapt imitation --imitation FULL` to run the other lineage separately. Supply only the parent for the chosen lane. The frozen evaluation rival stays outside training. Each scheduled round must cover all 613 printed designs. The direct copy gets exactly the parent's weights and a new optimizer. Train both seats against themselves and require the TypeScript audit before each update. Use `--validate` and a fresh directory for a preflight, or add `--smoke --device cpu --iterations 2 --games 2 --parallel 2 --workers 2 --threads 2` to the base options for a small integration check.
 
 The full v2 parent, direct compact copy and adapted compact checkpoint each play the same manual development panel. Compact policies omit automatic sole Continue from memory. No policy uses selective break plans in this comparison. The three paired effects in `adaptation.json` separate conversion, learning and overall change. For the last effect, check whether the lower 95% bound on transfer exceeds −5 percentage points independently in both seats. The screen is exploratory. A missing or degenerate interval is inconclusive. A pass only merits more study, and Hard results remain separate. The original `comparisons.json` still measures direct to adapted only.
+
+### Testing the critic's influence on shared features
+
+`full_grad.py CHECKPOINT OUT --games 48 --runtime BUN --deals full-grad-a`
+takes a verified full v2 checkpoint with a shared belief head, plays fresh
+self-play on CPU and measures each loss gradient without taking an optimizer
+step. Keep both seats of a deal together in the disjoint-half diagnostic.
+The [measurement and paired preflight](study.md#how-much-does-the-critic-steer-the-shared-network)
+use the actual masked PPO denominator and include the auxiliary losses.
+
+For a matched learning experiment, use the same deterministic `scale.py`
+fork twice, omitting `--critic-share` for the control and adding
+`--critic-share .25 --initial-panels CONTROL` for the second directory.
+Use the same anchor, optimizer history, training assignments, rival, runtime
+and isolated control cache. Run `fork_curve.py CONTROL TREATMENT` to verify
+the initial rollout hash and compare development curves. A share of zero
+disconnects the critic from shared features while its head continues learning.
+The normal share of one leaves old schedules unchanged. This training option
+has no inference setting.
