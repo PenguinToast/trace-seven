@@ -75,7 +75,8 @@ pub(super) fn after_cost(g: &mut Game, name: &str) -> Result<(), &'static str> {
     let mut actions = Vec::new();
     options(g, name, &mut actions);
     if actions.is_empty() {
-        if name == "simulation_reset" {
+        // Both operations still shuffle R&D when the first pick has no targets.
+        if matches!(name, "simulation_reset" | "secure_and_protect") {
             shuffle(g);
         }
         finish(g);

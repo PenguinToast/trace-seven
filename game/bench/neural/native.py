@@ -45,10 +45,11 @@ def read(pipe, size):
 class Driver:
     def __init__(self, process, jobs, width, forced_passes=False, *, shadow=False, audit=False, live_ice=False, subroutines=False, captions=False,
                  run_history=False, corp_text=False, access_links=False, current_links=False,
-                 on_complete=None, defer_hashes=False, keep_frame=False):
+                 on_complete=None, chunks=None, defer_hashes=False, keep_frame=False):
         self.keep_frame = keep_frame
         self.frame = None
         self.on_complete = on_complete
+        self.chunks = chunks
         self.live_ice = live_ice
         self.subroutines = subroutines
         self.captions = captions
@@ -175,6 +176,11 @@ class Driver:
                 self.hashes[deal].update(int(answer).to_bytes(4, 'little'))
         self.process.stdin.write(np.asarray(answers, dtype='<u4').tobytes())
         self.process.stdin.flush()
+        if self.chunks is not None:
+            for deal, _ in self.pending:
+                trace = self.trace[deal]
+                if len(trace) % self.chunks.chunk_size == 0:
+                    self.chunks.progress(self.jobs[deal]['index'], trace)
         self.pending.clear()
 
 
@@ -225,6 +231,7 @@ class Manual:
                             run_history=self.spec.get('run_history', False), corp_text=self.spec.get('corp_text', False),
                             access_links=self.spec.get('access_links', False),
                             current_links=self.spec.get('current_links', False),
+                            chunks=self.audit if getattr(self.audit, 'chunk_size', None) else None,
                             on_complete=self.audit.submit if self.audit else None, defer_hashes=self.defer_hashes)
             try:
                 yield driver
@@ -474,6 +481,10 @@ def run(args):
         raise ValueError('Compact 9 native updates require independent TypeScript verification')
     if getattr(args, 'overlap_credit', False) and not (args.stream_audit and args.audit_workers):
         raise ValueError('Overlapping credit requires a streaming audit')
+    if hasattr(args, 'audit_chunk') and not (
+            getattr(args, 'persistent_audit', False) and getattr(args, 'joint_recovery', False)
+            and args.repair_mismatches and 1 <= args.audit_chunk <= POLICY_LIMIT):
+        raise ValueError('Chunked replay requires persistent workers and joint mismatch recovery')
     if getattr(args, 'persistent_audit', False):
         if not (args.stream_audit and args.audit_workers):
             raise ValueError('Persistent workers require a streaming audit')
@@ -616,9 +627,13 @@ def _train(args, audit_session):
         cpu_start = process_time()
         start = perf_counter()
         if args.stream_audit:
-            from native_audit import StreamAudit
-            verifier = StreamAudit(file, args.runtime, args.audit_workers,
-                                   report_mismatch=args.repair_mismatches, session=audit_session)
+            from native_audit import ChunkAudit, StreamAudit
+            if hasattr(args, 'audit_chunk'):
+                verifier = ChunkAudit(file, args.runtime, args.audit_workers, chunk_size=args.audit_chunk,
+                                      report_mismatch=True, session=audit_session)
+            else:
+                verifier = StreamAudit(file, args.runtime, args.audit_workers,
+                                       report_mismatch=args.repair_mismatches, session=audit_session)
         else:
             verifier = nullcontext()
         prepared = None
@@ -821,6 +836,8 @@ def arguments(argv=None):
                    help='Prepare CPU credit while the streaming audit drains. Discard it on repair.')
     p.add_argument('--persistent-audit', action='store_true', default=argparse.SUPPRESS,
                    help='Reuse referee processes across separately verified updates. Requires --stream-audit')
+    p.add_argument('--audit-chunk', type=int, default=argparse.SUPPRESS,
+                   help='Replay every N choices. Requires persistent audit and joint recovery')
     p.add_argument('--repair-mismatches', action='store_true',
                    help='Replace disputed native games from turn zero and verify again before PPO')
     p.add_argument('--joint-recovery', action='store_true',

@@ -108,6 +108,42 @@ fn simulation_reset_shuffles_even_if_hq_is_empty_or_the_corp_declines() {
 }
 
 #[test]
+fn secure_and_protect_shuffles_once_after_an_empty_declined_or_successful_search() {
+    let ice = id("palisade").unwrap();
+    for (has_ice, take) in [(false, false), (true, false), (true, true)] {
+        let mut g = test_game(Side::Corp, &["secure_and_protect"], 3, 10);
+        g.deal.corp.deck = ["hedge_fund", "spin_doctor", "offworld_office"]
+            .map(|s| id(s).unwrap())
+            .to_vec();
+        if has_ice {
+            g.deal.corp.deck.insert(1, ice);
+        }
+        let mut expected = g.deal.corp.deck.clone();
+        if take {
+            expected.remove(1);
+        }
+        g.deal.chance.clone().shuffle(&mut expected);
+        g.samples = Some(vec![]);
+        first(&mut g);
+        if has_ice {
+            assert!(g.samples.as_ref().unwrap().is_empty());
+            if take {
+                choose(&mut g, |a| a.stack_slot == Some(1));
+                assert_eq!(g.deal.corp.deck, expected);
+                choose(&mut g, |a| a.server == Some("hq"));
+                assert_eq!(g.servers.get(("hq", true, 0)).unwrap().id, ice);
+            } else {
+                choose(&mut g, |a| a.mode == Some("decline"));
+            }
+        }
+        assert_eq!(g.phase, Phase::Response);
+        assert_eq!(g.deal.corp.deck, expected);
+        let samples: Vec<_> = (2..=expected.len()).rev().collect();
+        assert_eq!(g.samples.unwrap(), samples);
+    }
+}
+
+#[test]
 fn enforcement_resumes_after_synapse_without_repeating_the_payment() {
     let mut g = test_game(Side::Corp, &["ip_enforcement", "palisade"], 3, 10);
     g.identities[0] = id("synapse_global_faster_than_thought").unwrap();

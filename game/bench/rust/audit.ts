@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, readSync, writeFileSync } from 'node:fs'
 import { endianness } from 'node:os'
+import { isAbsolute } from 'node:path'
 import { StringDecoder } from 'node:string_decoder'
 import { type Deck, validate } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
@@ -141,33 +142,103 @@ export function incrementalAuditor(spec: Workload, mode: 'audit' | 'reference' =
   }
 }
 
+/** One --chunks worker owns a subset of deals in this generation. Only a
+ * completed stream counts at seal. Never expose a disagreement mid-game. */
+export function chunkRound(spec: Workload, generation: number, report = false) {
+  if (!Number.isSafeInteger(generation) || generation < 1) throw Error('Invalid audit generation')
+  const open = incrementalAuditor(spec)
+  type State = ReturnType<typeof open> | { mismatch: number }
+  const live = new Map<number, { offset: number; state: State }>()
+  const closed = new Set<number>()
+  let checked = 0, sealed = false
+  function accept(request: Record<string, unknown>) {
+    const { deal, choices, complete } = request
+    if (sealed || request.generation !== generation || typeof deal !== 'number')
+      throw Error('Invalid audit chunk')
+    checkDeal(spec, deal)
+    if (closed.has(deal)) throw Error('Closed audit deal')
+    const previous = live.get(deal)
+    const offset = previous?.offset ?? 0
+    if (request.offset !== offset) throw Error('Noncontiguous replay')
+    if ('retire' in request) {
+      if (request.retire !== true || !previous || Object.keys(request).length !== 4)
+        throw Error('Invalid audit retirement')
+      live.delete(deal)
+      closed.add(deal)
+      return { retired: deal, offset }
+    }
+    // Validate the entire chunk before applying any move. A legal-menu
+    // disagreement must not hide a malformed later move or a framing error.
+    if (Object.keys(request).length !== 5 || typeof complete !== 'boolean' || !Array.isArray(choices) ||
+        (!choices.length && (!complete || !previous)) || offset + choices.length > limit ||
+        choices.some(choice => !Number.isSafeInteger(choice) || choice < 0))
+      throw Error('Invalid audit transcript for deal ' + deal)
+    let state = previous?.state ?? open(deal)
+    let result: ReturnType<ReturnType<typeof open>> | undefined
+    if (typeof state === 'function') {
+      try {
+        result = state(offset, choices, complete)
+      } catch (error) {
+        if (!report || !(error instanceof TranscriptMismatch)) throw error
+        state = { mismatch: error.step }
+      }
+    }
+    if (!complete) {
+      const next = offset + choices.length
+      live.set(deal, { offset: next, state })
+      return { deal, offset: next }
+    }
+    live.delete(deal)
+    closed.add(deal)
+    checked++
+    if (typeof state !== 'function') return { deal, mismatch: state.mismatch }
+    if (!result || !('digest' in result) || !result.winner) throw Error('Missing audit receipt')
+    return result
+  }
+  function seal() {
+    if (sealed || live.size) throw Error('Invalid audit closing')
+    sealed = true
+    return checked
+  }
+  return { accept, seal }
+}
+
 if (import.meta.main) {
   const report = process.argv.length === 4 && process.argv[3] === '--report-mismatch'
-  if (!report && process.argv.length !== 3) throw Error('Expected audit.ts WORKLOAD.json|--persistent [--report-mismatch]')
-  const persistent = process.argv[2] === '--persistent'
-  const load = (raw: Buffer) => auditor(JSON.parse(raw.toString('utf8').replace(/^\uFEFF/, '')))
+  if (!report && process.argv.length !== 3) throw Error('Expected audit.ts WORKLOAD.json|--persistent|--chunks [--report-mismatch]')
+  const chunked = process.argv[2] === '--chunks'
+  const persistent = chunked || process.argv[2] === '--persistent'
+  const load = (raw: Buffer): Workload => JSON.parse(raw.toString('utf8').replace(/^\uFEFF/, ''))
   const reply = (value: unknown) => writeFileSync(1, JSON.stringify(value) + '\n')
-  let check = persistent ? undefined : load(readFileSync(process.argv[2]))
+  let check = persistent ? undefined : auditor(load(readFileSync(process.argv[2])))
+  let chunks: ReturnType<typeof chunkRound> | undefined
   let generation = 0, checked = 0
   const answer = (line: string) => {
     const request = JSON.parse(line)
+    if (chunked && (!request || typeof request !== 'object' || Array.isArray(request))) throw Error('Invalid audit message')
     // Keep JIT-compiled code across rounds. No Match, history or schedule
     // may cross the boundary. Revalidate all lists on every load.
     if (persistent && 'workload' in request) {
-      if (check || typeof request.workload !== 'string' || request.open !== generation + 1 ||
+      if (check || chunks || typeof request.workload !== 'string' || (chunked && !isAbsolute(request.workload)) ||
+          request.open !== generation + 1 ||
           Object.keys(request).length !== 2) throw Error('Invalid audit opening')
       const raw = readFileSync(request.workload)
-      check = load(raw)
+      if (chunked) chunks = chunkRound(load(raw), generation + 1, report)
+      else check = auditor(load(raw))
       checked = 0
       generation++
       return reply({ opened: generation, schedule: createHash('sha256').update(raw).digest('hex') })
     }
-    if (!check) throw Error('Missing audit workload')
+    if (!check && !chunks) throw Error('Missing audit workload')
     if (persistent && 'seal' in request) {
       if (request.seal !== generation || Object.keys(request).length !== 1) throw Error('Invalid audit closing')
+      if (chunks) checked = chunks.seal()
+      chunks = undefined
       check = undefined
       return reply({ sealed: generation, checked })
     }
+    if (chunks) return reply(chunks.accept(request))
+    if (!check) throw Error('Missing audit workload')
     if (persistent && request.complete !== true) throw Error('Expected complete game')
     try {
       reply(check(request))
@@ -189,5 +260,5 @@ if (import.meta.main) {
   }
   rest += decoder.end()
   if (rest) answer(rest)
-  if (persistent && check) throw Error('Unsealed audit')
+  if (persistent && (check || chunks)) throw Error('Unsealed audit')
 }

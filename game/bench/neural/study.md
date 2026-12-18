@@ -10193,3 +10193,211 @@ panels. The first panel alone took 120.54 s and 123.43 s up to
 the first training launch. Keep these TypeScript full-profile rates
 separate from the audited native compact throughput series.
 Wait for matched treatments at equal games and compare training cost.
+
+### E293 · Send policy decisions to the independent referee during play
+
+Use `native.py --audit-workers 4 --stream-audit --persistent-audit
+--repair-mismatches --joint-recovery --audit-chunk 128` for the
+experimental transport. Omit the last option to keep the usual
+whole-game queue. The choice of transport is portable when resuming
+from a verified update. Preserve the same recovery settings and
+learning recipe. Existing plans keep their original inputs.
+
+Count sampled choices, excluding forced passes. A deal stays on the
+same child through terminal or retirement, including when Rust runs
+two cohorts. Limit each pipe to one active request and its queue to
+64 outstanding packets. Keep an immutable copy of the choices sent
+and compare it to the complete submitted tape. A completed deal may
+need an empty final packet. Require acknowledgements at the exact
+offsets and a matching schedule digest and generation. Invalidate the
+batch on any missing prefix, malformed response or unsettled cursor.
+
+Only a terminal returns evidence. A divergent cursor remembers the
+first mismatch, continues checking the framing and reveals the
+disagreement at terminal. Abandon incomplete games explicitly.
+Recover both seats together from the original deal, then independently
+verify the entire replacement. Check the counts at seal and verify all
+results before admitting any trajectory to an optimizer update.
+
+Run `python -B bench/neural/bench_chunk_audit.py --runtime bun
+--workers 4 --rate 12000` followed by the four E290 schedules in
+order. This uses real persistent pipes, an unpaced warmup per mode
+on the first schedule and reversed order on alternating rounds. The
+clock for offering work follows cumulative policy rows in slot order
+at a synthetic rate. After backpressure it catches up to that clock.
+Compare total time including submission stalls. Draining the queues
+alone misses the cost of a blocked actor. All games must reproduce
+the archived receipts exactly. This replay excludes GPU work.
+
+### E294 · Preserve an empty search's shuffle and its chance sequence
+
+In Rate E higher 0006/127, Secure and Protect paid its cost with
+16 cards in R&D and no ice. TypeScript shuffled and advanced the
+random draw count from 179 to 194 at step 788. Rust finished the
+operation early. The first invalid recorded choice came much later.
+Use the same shuffle path as Simulation Reset on an empty search.
+Check the no-target, declined and installed cases separately.
+
+E291 reproduced one failure among 15 E236 recovery entries on each
+of compact 6 and 9. Two entries used the same opening and actions.
+E294 matched all 15 on both profiles, on Windows and Linux. For
+each profile the totals were 18,327 legal menus and projections,
+18,342 states including terminals, 10,720 automatic passes and
+7,607 policy choices. Seven tapes were complete. For five retired
+and three invalid tapes retain the recorded prefix and continue
+with deterministic legal TS choices. In all, 5,950 choices came
+from the originals. The repaired example used 507 original choices
+and finished on step 1,369. Re-encoding the same games under compact
+9 checks addressing without adding independent openings.
+
+Reproduce from `.neural/gap-e294/` using the archived extraction,
+wire and verification scripts. Check both ordinary and listener
+audit builds. The Linux executable under `.neural/linux-e294/`
+has SHA-256
+`d65d97de64ddcb68bbed575bd2836604b7c3e56d22137c992cf9f1edfce7466d`.
+The source manifest has SHA-256
+`66e3d689ba979c12d1514d3c65f05230314808eca587f13a8406e15cce83583b`.
+That build also matched the E291 wire hashes on 1,296 accepted
+games covering 512,824 decisions and 1,018,799 steps. Keep the
+existing frozen plans intact. These checks address known failures
+and a regression sample. Keep the independent verifier active.
+
+### E295 · The 16,384-game Recent controls end close to the parent
+
+Both E253 full v2 reference arms completed on the replacement.
+Run `base_terminal_e295.py` from the attempt under `cloud-recent-e253`
+with the game directory as the working directory. Verify terminal
+receipts, pinned plans, learner metadata, all eight checkpoint
+digests, 16 rollout hashes, commands and ordered launch times per
+seed. Reconcile the E292 prefix. Compare all five development panels
+against identical controls on each seed's 144 paired openings.
+The E and F deals differ. Only the reference arms are scored here.
+
+| Wins on E and F combined | Parent | 4,096 | 8,192 | 12,288 | 16,384 | Hard control |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp vs Hard /288 | 113 | 113 | 127 | 117 | 115 | 164 |
+| Runner vs Hard /288 | 88 | 101 | 89 | 99 | 91 | 124 |
+| Corp vs Medium and Guarded /576 | 398 | 406 | 411 | 415 | 420 | 464 |
+| Runner vs Medium and Guarded /576 | 304 | 329 | 299 | 301 | 310 | 392 |
+| Corp vs Past /288 | 189 | 175 | 185 | 190 | 191 | 214 |
+| Runner vs Past /288 | 186 | 186 | 196 | 182 | 183 | 185 |
+
+| Seat and opponent | E parent → final | Paired 95% change, pp | F parent → final | Paired 95% change, pp |
+| --- | ---: | ---: | ---: | ---: |
+| Corp vs Hard | 54 → 51 | −11.64 to +7.47 | 59 → 64 | −6.64 to +13.59 |
+| Runner vs Hard | 46 → 42 | −12.03 to +6.47 | 42 → 49 | −4.27 to +13.99 |
+| Corp vs Medium | 99 → 110 | −1.44 to +16.72 | 94 → 95 | −9.25 to +10.64 |
+| Runner vs Medium | 64 → 69 | −6.07 to +13.02 | 78 → 74 | −11.62 to +6.06 |
+| Corp vs Guarded | 106 → 107 | −7.83 to +9.22 | 99 → 108 | −2.44 to +14.94 |
+| Runner vs Guarded | 75 → 81 | −4.23 to +12.56 | 87 → 86 | −8.77 to +7.39 |
+| Corp vs Past | 95 → 94 | −8.30 to +6.91 | 94 → 97 | −8.22 to +12.39 |
+| Runner vs Past | 92 → 91 | −9.86 to +8.47 | 94 → 92 | −11.97 to +9.19 |
+
+Endpoint intervals condition on each training seed. Across Medium,
+Guarded and Past, Corp gained 11 and 13 wins per 432. Runner gained
+10 and lost 7. At 12,288 the Runner change against Medium and Guarded
+was +18/288 on E and −21/288 on F. The final changes were +11 and −5.
+The intermediate peaks give an optimistic picture of sustained gains.
+Keep both complete reference curves for comparison with Recent and
+leave confirmation sealed.
+
+Training excluding evaluation took 1,274.26 and 1,272.01 seconds
+at 46,288 and 46,369 games per GPU-hour. These use the full TypeScript
+profile. Compare compact audited throughput separately. Both GPUs
+started their next job 3.10 and 2.37 seconds after the corresponding
+base snapshot froze. Direct uploads and operator verification of
+the two approximately 231 MB archives finished 47.33 and 49.33
+seconds after freezing. Both terminal receipts were checked.
+
+### E296 · Trade recent detail for longer turn coverage at the same state size
+
+A run can generate enough prompts to displace all eight prior
+observations in Recent. Test a second selection rule while keeping
+the same weights and eight 32-word FP32 records per seat. Keep
+the newest four prompts and the last observation of each of the
+four latest distinct turn numbers in the older prefix. The newest
+older record can share a turn with the recent four. Use the raw
+visible turn counter, which advances at Corp start. One turn number
+can therefore include both players' turns. Store observations only.
+Compute keys and values again under the current parameters.
+
+The standalone `turn_memory.TurnMemory` uses a separate kind so a
+future fork must distinguish the selection rule explicitly. It
+is outside the current learner registry. To check this module run
+`python -B bench/neural/test_turn_memory.py --archive` from `game/`
+with the Scratch 245,760 parent and the Heads B/C target tapes.
+Use a nonzero readout and compare full histories, blocks of 16 and
+individual steps. Test future perturbations, seat isolation and
+gradients separately. Across 24 games with 10,663 Corp and 12,461
+Runner expanded prompts, FP32 histories matched exactly, the largest
+FP32 residual difference was 8.35e−7 and BF16 residuals matched
+exactly. These checks use the same recorded actions and contexts.
+
+A single-thread CPU timing of the module alone used six warmups and
+30 alternating pairs. Median forward time for 432 single steps rose
+from 6.90 to 7.84 ms. Forward and backward on 64 sequences of length
+16 rose from 12.24 to 14.32 ms. Other local work was active. Measure
+the complete cost on CUDA before deciding whether to scale. The risk
+is losing older details within a long run. Compare against ordinary
+Recent and the GRU using the same openings and credit rule on fresh
+training seeds. Require transfer across both seats. This exercise
+does not establish a strength gain.
+
+### E297 · Verify chunked learning and measure the whole queue
+
+On the four E290 rounds all 1,728 games and 694,124 policy choices
+per mode reproduced the original TS receipts. The E293 command used
+four Bun workers per mode and one unpaced warmup apiece. Raw results
+are in `.neural/bench-e293.log`. Time starts after opening each
+schedule and includes submission, waiting and final verification.
+
+| Mode | Packets | Submit s | Drain s | Total s |
+| --- | ---: | ---: | ---: | ---: |
+| Whole | 1,728 | 57.86 | 256.35 | 314.21 |
+| Every 128 | 6,294 | 274.65 | 30.68 | 305.34 |
+
+The four paired whole/chunk time ratios were 1.173, 1.011, 0.759
+and 1.285. The queues hit backpressure at a synthetic 12,000
+choices/s. Of the 225.67 s saved at drain, 216.79 s moved into
+submission. The 2.9% pooled throughput difference is small relative
+to the variation. Local builds and tests overlapped the comparison.
+Retain whole games by default. Try earlier dispatch only in a paired
+training comparison that includes actor stalls, independent replay,
+recovery, both passes, saving and impact on the second GPU.
+
+Reproduce the CPU learning check from `game/` using
+`python -B bench/neural/native.py .neural/e199-2.json OUT` with
+the following common arguments.
+
+```text
+--exe .neural/gap-e290/win291.exe --runtime bun --audit-workers 2
+--stream-audit --repair-mismatches --joint-recovery --run-history
+--forced-passes --seed 53 --iterations 2 --parallel 2 --epochs 2
+--device cpu --defer-hashes --packed-rollout --batch 1024
+--lr 3e-6 --resident --entropy .003 --kl-penalty .2
+--persistent-audit --overlap-credit --catalogue-padding
+```
+
+Use a single CPU thread, the local frame and board libraries and
+`--resumable --transfer --checkpoint .neural/long-f/scratch-245760.pt`
+for each fresh arm. Add `--audit-chunk 128` only to the treatment.
+Restart a third arm with just the common arguments and `--resume`
+pointing to the first chunked checkpoint plus its trusted
+`--resume-sha256`. Outputs under `.neural/ipc-e293/` use `stock`,
+`prefix` and `resume` respectively.
+
+Across two rounds there were four accepted games, 2,447 steps,
+1,454 policy rows, 1,293 voluntary choices and no repairs. Actions
+and audit receipts matched E289. Both fresh checkpoints were
+byte-identical across modes at each update. Restarting under the
+ordinary verifier reproduced all actions and receipts of the second
+round. The restarted checkpoint file differed in serialization.
+All tensor storage bytes, recursively compared metadata, parameters,
+optimizer and restart state matched exactly after loading.
+
+The live E253 comparison separately passed the initial matching
+check in `recent_replicates.py`. Use the first treatment receipts
+recorded in `first-treatment-e297.json`. The two independent
+teacher-free seeds each matched their reference arm on the first
+1,024 games' rollout digest, seat counts, rounded Brier errors and
+advantage RMS. Wait for treatment panels to assess strength.

@@ -87,6 +87,7 @@ class Cohorts(Manual):
         stack.callback(_stop, proc)
         flags = {k: spec.get(k, False) for k in ('live_ice', 'subroutines', 'captions', 'run_history', 'corp_text', 'access_links', 'current_links')}
         return Driver(proc, jobs, part['parallel'], part['forced_passes'], shadow=True, **flags,
+                      chunks=self.audit if getattr(self.audit, 'chunk_size', None) else None,
                       on_complete=self.audit.submit if self.audit is not None else None,
                       defer_hashes=self.defer_hashes)
 

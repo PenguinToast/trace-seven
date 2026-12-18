@@ -1,4 +1,5 @@
 """Accept compact trajectories only after a complete independent TS replay."""
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, suppress
 import errno
@@ -285,16 +286,26 @@ class StreamAudit:
         finally:
             self._available.put(proc)
 
-    def submit(self, deal, choices):
+    def _check_deal(self, deal):
         if self._pool is None or self._sealed:
             raise RuntimeError('Expected an active streaming audit')
         if type(deal) is not int or not 0 <= deal < self.n or deal in self._sent:
             raise ValueError('Duplicate or unknown replay deal')
+
+    def submit(self, deal, choices):
+        self._check_deal(deal)
         frozen = tuple(choices)
         if not frozen or any(type(i) is not int or i < 0 for i in frozen):
             raise ValueError('Invalid replay choices')
+        future = self._dispatch(deal, frozen)
         self._sent[deal] = frozen
-        self._pool.submit(self._replay, deal, frozen).add_done_callback(self._done.put)
+        future.add_done_callback(self._done.put)
+
+    def _dispatch(self, deal, frozen):
+        return self._pool.submit(self._replay, deal, frozen)
+
+    def _drain_prefixes(self, retired):
+        """Whole-game workers never saw any part of a retired deal."""
 
     def finish(self, results, choices, digests, *, repair=None, retired=()):
         """Optionally replace entire disputed games, then require fresh strict evidence."""
@@ -312,6 +323,7 @@ class StreamAudit:
         _complete(self.n, results, choices, digests, retired=pending)
         if self._sent.keys() != set(range(self.n)) - pending:
             raise ValueError('Missing submitted replay')
+        self._drain_prefixes(pending)
         disputed = {}
         rows = [None] * self.n
         for _ in self._sent:
@@ -352,3 +364,77 @@ class StreamAudit:
                 _verify(i, row, results[i], digests[i])
         self._finished = True
         return rows
+
+
+class ChunkAudit(StreamAudit):
+    """Replay consecutive prefixes on a fixed child. Only whole receipts count."""
+
+    def __init__(self, file, runtime, workers, *, chunk_size, session, report_mismatch=False):
+        if session is None or type(chunk_size) is not int or not 1 <= chunk_size <= POLICY_LIMIT:
+            raise ValueError('Expected persistent workers and a positive replay chunk size')
+        super().__init__(file, runtime, workers, report_mismatch=report_mismatch, session=session)
+        self.command[self.command.index('--persistent')] = '--chunks'
+        self.chunk_size = chunk_size
+        self._prefixes = {}
+        self._lanes = {}
+
+    def _part(self, proc, request):
+        reply = _exchange(proc, request)
+        deal = request['deal']
+        if request.get('complete'):
+            self._counts[proc] += 1
+            return deal, reply
+        if request.get('retire'):
+            expected = dict(retired=deal, offset=request['offset'])
+        else:
+            expected = dict(deal=deal, offset=request['offset'] + len(request['choices']))
+        if reply != expected or any(type(v) is not int for v in reply.values()):
+            raise ValueError('Wrong replay prefix acknowledgement')
+
+    def _enqueue(self, deal, offset, **part):
+        # The actor owns these queues. A child owns all live cursors for its
+        # deals, with at most one request on each pipe at any instant.
+        proc = self._processes[deal % self.width]
+        if proc not in self._lanes:
+            pool = ThreadPoolExecutor(max_workers=1)
+            self._resources.callback(pool.shutdown, cancel_futures=True)
+            self._lanes[proc] = pool, deque()
+        pool, pending = self._lanes[proc]
+        # Bound the unsent work, including short games and terminal frames.
+        while pending and (len(pending) >= 64 or pending[0].done()):
+            pending[0].result(timeout=120)
+            pending.popleft()
+        request = dict(generation=self._generation, deal=deal, offset=offset, **part)
+        future = pool.submit(self._part, proc, request)
+        pending.append(future)
+        return future
+
+    def progress(self, deal, trace):
+        self._check_deal(deal)
+        prefix = self._prefixes.setdefault(deal, [])
+        offset = len(prefix)
+        if len(trace) != offset + self.chunk_size or len(trace) > POLICY_LIMIT:
+            raise ValueError('Out-of-order replay prefix')
+        chunk = tuple(trace[offset:])
+        if any(type(i) is not int or i < 0 for i in chunk):
+            raise ValueError('Invalid replay prefix')
+        self._enqueue(deal, offset, choices=chunk, complete=False)
+        prefix.extend(chunk)
+
+    def _dispatch(self, deal, frozen):
+        prefix = self._prefixes.get(deal, ())
+        offset = len(prefix)
+        if frozen[:offset] != tuple(prefix):
+            raise ValueError('Replay prefix changed before completion')
+        future = self._enqueue(deal, offset, choices=frozen[offset:], complete=True)
+        self._prefixes.pop(deal, None)
+        return future
+
+    def _drain_prefixes(self, retired):
+        for deal, prefix in self._prefixes.items():
+            if deal not in retired:
+                raise ValueError('Unfinished replay prefix')
+            self._enqueue(deal, len(prefix), retire=True)
+        for _, pending in self._lanes.values():
+            for future in pending:
+                future.result(timeout=120)

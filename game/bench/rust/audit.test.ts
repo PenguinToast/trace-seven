@@ -8,7 +8,7 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { decks } from '../../catalog.ts'
 import type { Side } from '../../types.ts'
-import { auditor, type Workload } from './audit.ts'
+import { auditor, chunkRound, type Workload } from './audit.ts'
 import { trace } from './oracle.ts'
 import { inspectLinks, POLICY_MAGIC, RunHistory, words } from './tensor.ts'
 
@@ -88,6 +88,16 @@ for (const version of [2, 6, 7, 8, 9]) for (const forced of [false, true]) {
     const check = auditor(spec)
     const expected = { deal: 0, digest: hash.digest('hex'), steps, passes, winner }
     assert.deepEqual(check({ deal: 0, choices, complete: true }), expected)
+    const round = chunkRound(spec, 1)
+    const head = { generation: 1, deal: 0 }
+    let at = 0
+    while (at + 64 < choices.length) {
+      assert.deepEqual(round.accept({ ...head, offset: at, choices: choices.slice(at, at + 64), complete: false }),
+        { deal: 0, offset: at + 64 })
+      at += 64
+    }
+    assert.deepEqual(round.accept({ ...head, offset: at, choices: choices.slice(at), complete: true }), expected)
+    assert.equal(round.seal(), 1)
     if (version >= 6) {
       const old = auditor({ ...spec, run_history: false, corp_text: false, access_links: false, current_links: false })
       assert.notEqual(old({ deal: 0, choices, complete: true }).digest, expected.digest)
@@ -181,6 +191,96 @@ test('report disputed legal prefixes without accepting them as whole games', () 
   const input = [[0], [2]].map(choices => JSON.stringify({ deal: 1, choices, complete: true })).join('\n')
   const replies = run('audit.ts', work, input, ['--report-mismatch']).toString().trimEnd().split('\n')
   assert.deepEqual(replies.map(line => JSON.parse(line)), [{ deal: 1, mismatch: 1 }, { deal: 1, mismatch: 0 }])
+})
+
+function chunks(requests: (workload: string) => unknown[], report = true) {
+  const dir = mkdtempSync(join(tmpdir(), 'trace7-chunks-'))
+  const workload = join(dir, 'work.json')
+  writeFileSync(workload, JSON.stringify(work))
+  try {
+    const flags = 'bun' in process.versions ? [] : ['--experimental-strip-types']
+    const cmd = fileURLToPath(new URL('audit.ts', import.meta.url))
+    const input = [{ open: 1, workload }, ...requests(workload)].map(r => JSON.stringify(r)).join('\r\n')
+    const args = report ? ['--report-mismatch'] : []
+    const result = spawnSync(process.execPath, [...flags, cmd, '--chunks', ...args],
+      { input, windowsHide: true, encoding: 'utf8' })
+    if (result.error) throw result.error
+    return result
+  } finally {
+    unlinkSync(workload)
+    rmdirSync(dir)
+  }
+}
+
+test('chunk workers isolate deals, acknowledge disputed prefixes and reset at the next generation', () => {
+  const choices: number[] = []
+  for (const row of trace(work.pairs[0], { seed: work.seed, index: 0, mode: 'runs', limit: 6000 }))
+    if (row.type === 'step') choices.push(row.choice)
+  const schedule = createHash('sha256').update(JSON.stringify(work)).digest('hex')
+  const expected = auditor(work)({ deal: 0, choices, complete: true })
+  const first = { generation: 1, offset: 0, complete: false }
+  const result = chunks(workload => [
+    { ...first, deal: 0, choices: choices.slice(0, 1) },
+    { ...first, deal: 1, choices: [2] }, // mismatch at the first decision
+    { ...first, deal: 2, choices: [0] },
+    { ...first, deal: 3, choices: [2] },
+    { ...first, deal: 1, offset: 1, choices: [1, 0] },
+    { ...first, deal: 0, offset: 1, choices: choices.slice(1) },
+    { generation: 1, deal: 2, offset: 1, retire: true },
+    { generation: 1, deal: 3, offset: 1, retire: true },
+    { generation: 1, deal: 1, offset: 3, choices: [], complete: true },
+    { generation: 1, deal: 0, offset: choices.length, choices: [], complete: true },
+    { seal: 1 }, { open: 2, workload },
+    { generation: 2, deal: 0, offset: 0, choices, complete: true },
+    { seal: 2 },
+  ])
+  assert.equal(result.status, 0, result.stderr)
+  assert.deepEqual(result.stdout.trim().split('\n').map(line => JSON.parse(line)), [
+    { opened: 1, schedule }, ...[0, 1, 2, 3].map(deal => ({ deal, offset: 1 })),
+    { deal: 1, offset: 3 }, { deal: 0, offset: choices.length },
+    { retired: 2, offset: 1 }, { retired: 3, offset: 1 },
+    { deal: 1, mismatch: 0 }, expected, { sealed: 1, checked: 2 },
+    { opened: 2, schedule }, expected, { sealed: 2, checked: 1 },
+  ])
+})
+
+test('chunk workers reject outstanding prefixes at seal and EOF, and require opt-in for disputes', () => {
+  const head = { generation: 1, deal: 0, offset: 0, choices: [0], complete: false }
+  for (const [result, message] of [
+    [chunks(() => [head, { seal: 1 }]), /Invalid audit closing/],
+    [chunks(() => [head]), /Unsealed audit/],
+    [chunks(() => [{ ...head, choices: [2] }], false), /Invalid audit choice/],
+  ] as const) {
+    assert.notEqual(result.status, 0)
+    assert.match(result.stderr, message)
+  }
+})
+
+test('chunk offsets, envelope and choice bounds stay strict after a discrepancy', () => {
+  const bad = { generation: 1, deal: 0, offset: 0, choices: [2], complete: false }
+  const retire = { generation: 1, deal: 0, offset: 1, retire: true }
+  const attempt = chunkRound(work, 1, true)
+  assert.throws(() => attempt.accept({ ...retire, offset: 0 }), /retirement/)
+  assert.throws(() => attempt.accept({ ...bad, choices: [2, -1] }), /transcript/)
+  assert.throws(() => attempt.accept({ ...bad, choices: [], complete: true }), /transcript/)
+  for (const invalid of [
+    { generation: 2 }, { generation: true }, { deal: work.games }, { deal: false }, { offset: 0 }, { offset: 2 },
+    { digest: 'untrusted' }, { winner: 'corp' }, { retire: true }, { complete: 1 }, { choices: [] },
+    { choices: [false] }, { choices: [-1] }, { choices: [0.5] }, { choices: Array(24_000).fill(0) },
+  ]) {
+    const round = chunkRound(work, 1, true)
+    assert.deepEqual(round.accept(bad), { deal: 0, offset: 1 })
+    assert.throws(() => round.accept({ ...bad, offset: 1, ...invalid }))
+  }
+  for (const last of [retire, { ...bad, offset: 1, complete: true }]) {
+    const round = chunkRound(work, 1, true)
+    round.accept(bad)
+    round.accept(last)
+    assert.throws(() => round.accept(last), /Closed audit deal/)
+    assert.throws(() => round.accept(bad), /Closed audit deal/)
+    assert.equal(round.seal(), last === retire ? 0 : 1)
+    assert.throws(() => round.accept({ ...bad, deal: 1 }), /Invalid audit chunk/)
+  }
 })
 
 test('reject malformed or illegal transcripts and bind the chosen index even on the last action', () => {
