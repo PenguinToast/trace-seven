@@ -1950,6 +1950,49 @@ mod tests {
     }
 
     #[test]
+    fn nanisivik_reveal_tracks_only_the_selected_copy_through_subroutine_choices() {
+        use crate::tensor::focus::Source;
+        let mut g = test_game(Side::Corp, &["nanisivik_grid", "hedge_fund"], 3, 12);
+        pick(&mut g, |a| a.kind == "play" && a.server == Some("hq"));
+        g.servers.sites[0].root[0].rezzed = true;
+        g.side = Side::Runner;
+        g.active = Side::Runner;
+        g.credits[1] = 5;
+        crate::rig::place(&mut g, id("marjanah").unwrap(), 0, None).unwrap();
+        g.phase = Phase::ApproachServer;
+        g.run = Some(Run {
+            server: "hq",
+            ..Default::default()
+        });
+        let ice = id("event_horizon").unwrap();
+        for seen in [true, false, true] {
+            g.archive(ice, seen);
+        }
+        breach(&mut g).unwrap();
+        pick(&mut g, |a| a.archives == Some(1));
+        let focus = |g: &Game| g.servers.prompt.unwrap().focus_source(g);
+        assert_eq!(focus(&g), Some(Source::Archive(1)));
+        pick(&mut g, |a| a.contribution == Some(0));
+        assert_eq!(g.side, Side::Runner);
+        assert_eq!(focus(&g), Some(Source::Archive(1)));
+        pick(&mut g, |a| a.mode == Some("resolve"));
+        assert_eq!(g.side, Side::Corp);
+        assert_eq!(focus(&g), Some(Source::Archive(1)));
+        let mut shifted = g.clone();
+        for expected in [Some(Source::Archive(0)), None] {
+            shifted
+                .reactions
+                .remove_archive(&mut shifted.archives_public, shifted.run.as_mut(), 0);
+            shifted.discard[0].remove(0);
+            assert_eq!(focus(&shifted), expected);
+        }
+        pick(&mut g, |a| a.rig == Some(0));
+        assert_eq!(g.discard[1], [id("marjanah").unwrap()]);
+        assert!(g.run.as_ref().unwrap().successful);
+        assert_eq!(crate::reactions::target_archive(&g, ice), None);
+    }
+
+    #[test]
     fn nanisivik_retrashes_only_the_revealed_envelopment_before_breach() {
         let mut g = test_game(Side::Corp, &["nanisivik_grid", "hedge_fund"], 3, 12);
         pick(&mut g, |a| a.kind == "play" && a.server == Some("hq"));

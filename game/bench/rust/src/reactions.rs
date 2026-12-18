@@ -837,7 +837,15 @@ struct Selection {
     // The pending occurrence is consumed before its first choice. Keep the
     // physical address through child windows, without rematching by print.
     origin: Origin,
-    target: Option<NonZeroU32>,
+    target: Option<Target>,
+}
+
+// Menu labels are transient. A resolving handler may instead need the
+// exact installed copy it matched, or a card it has since turned faceup.
+#[derive(Debug, Clone, Copy)]
+enum Target {
+    Installed(NonZeroU32),
+    Archives(usize),
 }
 
 impl FrameState {
@@ -1082,8 +1090,8 @@ impl Stack {
             p.slot -= usize::from(p.slot > slot);
             true
         });
+        let rebase = |i: usize| (i != slot).then_some(i - usize::from(i > slot));
         if let Some(run) = run {
-            let rebase = |i: usize| (i != slot).then_some(i - usize::from(i > slot));
             for grid in &mut run.persistent {
                 grid.archive = grid.archive.and_then(rebase);
             }
@@ -1100,10 +1108,13 @@ impl Stack {
         for frame in &mut self.0 {
             for p in &mut frame.window.pending {
                 if let Some(Subject::Label(TriggerSubject::Archive(i))) = p.subject {
-                    p.subject = (i != slot).then(|| {
-                        Subject::Label(TriggerSubject::Archive(i - usize::from(i > slot)))
-                    });
+                    p.subject = rebase(i).map(|i| Subject::Label(TriggerSubject::Archive(i)));
                 }
+            }
+            if let FrameState::Resolving(s) | FrameState::WaitingForEffect(s, _) = &mut frame.state
+                && let Some(Target::Archives(i)) = s.target
+            {
+                s.target = rebase(i).map(Target::Archives);
             }
         }
         self.rebase(slot, |source| match source {
@@ -1415,14 +1426,13 @@ fn fire(g: &mut Game, mut frame: Frame, selected: usize, mut a: Action) -> Resul
         g.phase = phase;
         g.side = side;
     }
-    let target = match p.subject {
-        Some(Subject::Installed(instance)) => Some(instance),
-        _ => None,
-    };
     a.stack_slot = None;
     frame.state = FrameState::Resolving(Selection {
         origin: p.source.origin,
-        target,
+        target: match p.subject {
+            Some(Subject::Installed(instance)) => Some(Target::Installed(instance)),
+            _ => None,
+        },
     });
     g.reactions.0.push(frame);
     (p.run)(g, a)
@@ -1510,7 +1520,33 @@ pub(crate) fn agenda_source(g: &Game) -> Option<crate::tensor::focus::Source> {
 /// instruction has moved or derezzed the installation.
 pub(crate) fn target_site(g: &Game) -> Option<Site> {
     let frame = g.reactions.0.last()?;
-    installed_site(g, frame.state.selection()?.target?)
+    let Target::Installed(instance) = frame.state.selection()?.target? else {
+        return None;
+    };
+    installed_site(g, instance)
+}
+
+/// A resolving listener can reveal its target after ordering. Keep the
+/// listener's own origin distinct and follow only this public Archives copy.
+pub(crate) fn reveal_target(g: &mut Game, slot: usize) -> Result {
+    let Some(FrameState::Resolving(s)) = g.reactions.0.last_mut().map(|f| &mut f.state) else {
+        return Err("Missing reveal window");
+    };
+    if s.target.is_some() || g.archives_public.get(slot) != Some(&true) {
+        return Err("Invalid revealed Archives target");
+    }
+    s.target = Some(Target::Archives(slot));
+    Ok(())
+}
+
+pub(crate) fn target_archive(g: &Game, id: CardId) -> Option<usize> {
+    let FrameState::Resolving(s) = g.reactions.0.last()?.state else {
+        return None;
+    };
+    let Target::Archives(i) = s.target? else {
+        return None;
+    };
+    (g.archives_public.get(i) == Some(&true) && g.discard[0].get(i) == Some(&id)).then_some(i)
 }
 
 // Match engine/reactions.ts windowClosed. An end request suppresses

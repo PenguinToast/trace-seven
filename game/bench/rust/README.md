@@ -2191,3 +2191,23 @@ checked Barry installing or declining before Envelopment loads counters
 or the Corp chooses Lycian subtypes. Across the four games and four
 prefixes, 3,169 menus and tensors and 3,177 state and listener checks
 matched TypeScript. Only the provisional game used generated follow-ups.
+
+### E247 · Run timing and revealed Archives targets
+
+Ob records the visible run timing before the Corp pays a trash cost.
+If an earlier action displaced the ice, the search and install show
+movement while the original priority window remains open. A cost that
+itself removes the ice keeps its original timing. Nanisivik Grid keeps
+the exact revealed Archives copy on the resolving reaction through the
+subroutine's choices. Removing a neighbor shifts that address. Removing
+the card clears it, even if the next card has the same title.
+
+Rate C higher round 9 deal 137 previously disagreed at step 1,198.
+The original 1,227 steps now match. Links B current round 4 deal 386
+used all 553 provisional choices, then the deterministic continuation
+above. The first subroutine prompt at step 894 previously lacked a
+compact 9 address. All 1,575 steps now match. Including both accepted
+replacement games, TypeScript and Rust agreed across 4,861 menus and
+tensors and 4,865 state and listener checks.
+
+From `game/`, run `cargo test --offline --locked --manifest-path bench/rust/Cargo.toml --features listener-audit --lib -- ob_after_crew ob_snapshots_approach nanisivik_reveal`.

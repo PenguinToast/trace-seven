@@ -3935,6 +3935,46 @@ mod tests {
     }
 
     #[test]
+    fn ob_after_crew_displacement_keeps_movement_through_search_and_install() {
+        let mut g = equipped("palisade", &["arruaceiras_crew"]);
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        let mut inner = g.servers.sites[0].ice[0].clone();
+        inner.id = id("event_horizon").unwrap();
+        inner.instance = 2;
+        g.servers.installed_count = 2;
+        g.servers.sites[0].ice.insert(0, inner);
+        let replacement = id("afshar").unwrap();
+        g.deal.corp.deck = vec![replacement, id("hedge_fund").unwrap()];
+        let mut g = begin(g);
+        select(&mut g, |a| a.ability_mode == Some("weaken"));
+        select(&mut g, |a| a.ability_mode == Some("trash"));
+        pass(&mut g);
+        assert_eq!(g.phase, Phase::EncounterIce);
+        assert!(g.run.as_ref().unwrap().encounter.is_none());
+        select(&mut g, |a| {
+            a.kind == "ability" && a.site == Some(("hq", true, 0))
+        });
+        assert_eq!(g.identity.ob.unwrap().resume, Phase::EncounterIce);
+        let mut declined = g.clone();
+        select(&mut declined, |a| a.answer == Some(false));
+        assert!(declined.run.is_none());
+        for choose in [
+            (|a: &Action| a.answer == Some(true)) as fn(&Action) -> bool,
+            |a| a.kind == "select",
+            |a| a.server == Some("rd"),
+        ] {
+            assert_eq!(
+                crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+                "movement"
+            );
+            select(&mut g, choose);
+        }
+        assert!(g.run.is_none());
+        let installed = &g.servers.sites[1].ice[0];
+        assert!(installed.rezzed && installed.id == replacement);
+    }
+
+    #[test]
     fn crew_trash_closes_priority_without_firing_or_passing_the_ice() {
         let mut g = begin(equipped("palisade", &["arruaceiras_crew"]));
         let pool = g.credits[1];

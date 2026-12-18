@@ -27,7 +27,7 @@ pub(super) fn offer(g: &mut Game, site: Site) -> Result<(), &'static str> {
 }
 
 pub(super) fn choices(g: &Game, p: Prompt, out: &mut Vec<Action>) {
-    if p.first.is_some() {
+    if p.site.is_none() {
         out.extend((0..card(p.id).printed.rows).map(|n| Action {
             kind: "choice",
             contribution: Some(i16::from(n)),
@@ -57,9 +57,9 @@ pub(super) fn answer(g: &mut Game, p: Prompt, a: Action) -> Result<(), &'static 
         crate::identity::reveal(g);
         g.archives_public[i] = true;
         if card(id).printed.rows > 0 {
+            crate::reactions::reveal_target(g, i)?;
             Prompt {
                 site: None,
-                first: Some(i),
                 id,
                 ..p
             }
@@ -67,6 +67,8 @@ pub(super) fn answer(g: &mut Game, p: Prompt, a: Action) -> Result<(), &'static 
             return Ok(());
         }
     } else if let Some(row) = a.contribution {
+        let i =
+            crate::reactions::target_archive(g, p.id).ok_or("Missing revealed ice in Archives")?;
         let name = card(p.id).id.as_str();
         crate::encounter::begin_fire(g)?;
         if g.resolving.is_some_and(|id| card(id).id == "take_a_dive") {
@@ -79,10 +81,6 @@ pub(super) fn answer(g: &mut Game, p: Prompt, a: Action) -> Result<(), &'static 
             // In Archives there is no power, so only the self-trash row
             // remains. Even a discard-to-discard trash moves the revealed
             // copy to the end. It was neither installed nor rezzed.
-            let i = p.first.ok_or("Missing archived ice")?;
-            if g.discard[0].get(i) != Some(&p.id) || g.archives_public.get(i) != Some(&true) {
-                return Err("Missing revealed ice in Archives");
-            }
             g.run
                 .as_mut()
                 .ok_or("Missing standalone run")?

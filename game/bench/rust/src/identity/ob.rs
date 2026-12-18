@@ -30,6 +30,9 @@ pub(crate) enum After {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Offer {
     pub(crate) resume: Phase,
+    // A displaced paid window still resumes at its original priority.
+    // Only a displacement that predates the cost changes its public timing.
+    movement: bool,
     trigger: CardId,
     after: After,
     searching: bool,
@@ -45,6 +48,7 @@ impl Offer {
         match self.after {
             After::Lamplighter => "breach",
             _ if self.resume == Phase::AccessChoice => "breach",
+            _ if self.movement => "movement",
             _ => self.resume.name(),
         }
     }
@@ -57,6 +61,11 @@ pub(crate) fn available(g: &Game) -> bool {
 fn offer(g: &Game, trigger: CardId, after: After) -> Offer {
     Offer {
         resume: g.phase,
+        movement: match g.phase {
+            Phase::EncounterIce => g.run.as_ref().is_some_and(|r| r.encounter.is_none()),
+            Phase::ApproachIce => crate::approach::vacant(g),
+            _ => false,
+        },
         trigger,
         after,
         searching: false,
@@ -91,20 +100,34 @@ pub(crate) fn lamplighter(g: &mut Game, _: Action) -> Result<(), &'static str> {
     crate::reactions::resume(g)
 }
 
-// Match all effects on this trash receipt before anybody resolves.
-// The receipt owns the instruction that follows these reactions.
-// In particular Yákov can leave play during the replacement card's rez.
-// A returned installation belongs to the caller's synchronous path.
-// Otherwise the order or Ob question owns the saved continuation.
+// Capture the offer before paying a cost that can change the run position.
+pub(crate) fn prepare_trash(g: &Game, site: Site, after: After) -> Result<Offer, &'static str> {
+    let trigger = g.servers.get(site).ok_or("Missing Ob trash target")?.id;
+    Ok(offer(g, trigger, after))
+}
+
 pub(crate) fn trash(
     g: &mut Game,
     site: Site,
     after: After,
 ) -> Result<Option<servers::Installed>, &'static str> {
+    trash_prepared(g, site, prepare_trash(g, site, after)?)
+}
+
+// Match all effects on this trash receipt before anybody resolves.
+// The receipt owns the instruction that follows these reactions.
+// In particular Yákov can leave play during the replacement card's rez.
+// A returned installation belongs to the caller's synchronous path.
+// Otherwise the order or Ob question owns the saved continuation.
+pub(crate) fn trash_prepared(
+    g: &mut Game,
+    site: Site,
+    receipt: Offer,
+) -> Result<Option<servers::Installed>, &'static str> {
     use crate::reactions::{self, Source, Window};
     let (old, yakov) = servers::roots::trash_for_ob(g, site);
     // An accessed card that trashes itself is revealed even if unrezzed.
-    if matches!(after, After::AccessEncounter(_)) {
+    if matches!(receipt.after, After::AccessEncounter(_)) {
         *g.archives_public
             .last_mut()
             .ok_or("Missing access receipt")? = true;
@@ -116,7 +139,7 @@ pub(crate) fn trash(
         pay_yakov(g, yakov)?;
         return Ok(Some(old));
     }
-    let mut w = Window::ob_trash(offer(g, trigger, after));
+    let mut w = Window::ob_trash(receipt);
     let archived = || {
         Source::archive(
             g,

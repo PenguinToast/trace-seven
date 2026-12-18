@@ -654,11 +654,6 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
             // other cards to Archives or remove an earlier copy.
             g.reactions.paid_to_archives(g.discard[0].len());
         }
-        if g.phase == Phase::ApproachIce && location(g) == Some(site) {
-            // Already passed ice can move into this slot. It does not
-            // become the newly approached ice if the Runner pays to stay.
-            g.run.as_mut().unwrap().vacated = true;
-        }
         AfterTrash::Mic(g.phase)
     } else {
         AfterTrash::End
@@ -2585,6 +2580,44 @@ mod tests {
         pass(&mut g);
         assert_eq!(g.phase, Phase::Movement);
         assert_eq!(g.run.unwrap().passed_ice, 0);
+    }
+
+    #[test]
+    fn ob_snapshots_approach_before_mic_then_movement_on_the_next_trash() {
+        let mut g = approach(false);
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        for (slot, name) in ["event_horizon", "m_i_c"].into_iter().enumerate() {
+            let mut ice = installed(name);
+            ice.rezzed = true;
+            ice.instance = 10 + slot as u32;
+            g.servers.sites[1].ice[slot] = ice;
+        }
+        pass(&mut g);
+        for (name, expected) in [("m_i_c", "approach-ice"), ("event_horizon", "movement")] {
+            let ability = menu(&g)
+                .into_iter()
+                .find(|a| a.id == id(name).ok())
+                .unwrap();
+            g.apply(ability).unwrap();
+            assert_eq!(g.identity.ob.unwrap().resume, Phase::ApproachIce);
+            assert_eq!(
+                crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+                expected
+            );
+            let decline = menu(&g)
+                .into_iter()
+                .find(|a| a.answer == Some(false))
+                .unwrap();
+            g.apply(decline).unwrap();
+            if name == "m_i_c" {
+                let pay = menu(&g)
+                    .into_iter()
+                    .find(|a| a.click_cost == Some(1))
+                    .unwrap();
+                g.apply(pay).unwrap();
+            }
+        }
+        assert!(g.run.is_none());
     }
 
     #[test]
