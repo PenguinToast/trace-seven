@@ -1,4 +1,4 @@
-"""Read only committed training prefixes of E173 Rate B/C, even during evaluation.
+"""Read only committed training prefixes of E173 Rate B/C or E236 Rate D/E, even during evaluation.
 
 From game/: python -B bench/neural/rate_progress.py .neural/cloud-rate-e173c/attempt-...
     --controller .neural/cloud-pointers-e164/after25.log
@@ -7,7 +7,8 @@ Trust the pinned worker and local backup receipts. Check transcripts against the
 stored audit and PPO counts, without re-simulating, reading model internals, or
 using uncommitted log tails. The last marker's worker clock includes startup
 and accepted segments, excluding downtime, lost work, teardown and panels.
-Use heads_replicates.py for terminal comparisons and strength.
+For D/E supply the attempt and its campaign.log. Use heads_replicates.py for
+terminal comparisons and strength.
 """
 import argparse
 import json
@@ -26,16 +27,23 @@ from heads_replicates import RATE
 from selfplay_cost import check_epochs, cost
 
 
+def study(attempt):
+    protocol = heads.STUDIES.get(attempt.parent.name)
+    require(protocol in (RATE, heads.RATE_LONG), 'Expected a registered Rate study')
+    return protocol
+
+
 def receipts(controller, attempt):
-    require(attempt.parent.name == RATE.root and re.fullmatch(r'attempt-[0-9a-f]{32}', attempt.name),
-            'Expected the Rate B/C attempt directory')
+    protocol = study(attempt)
+    require(attempt.parent.name == protocol.root and re.fullmatch(r'attempt-[0-9a-f]{32}', attempt.name),
+            'Expected a Rate attempt directory')
     pinned = active = found = False
     latest = {}
     for line in launches(controller):
         fields = line.split()
         if line.startswith('dual plan '):
             active = False
-            pinned = fields == ['dual', 'plan', RATE.root, RATE.launch]
+            pinned = fields == ['dual', 'plan', protocol.root, protocol.launch]
         elif line.startswith('attempt '):
             active = re.split(r'[/\\]', line[8:].strip())[-1] == attempt.name
             if active:
@@ -43,9 +51,9 @@ def receipts(controller, attempt):
                 found = True
         elif active:
             for slot, job in re.findall(r'device (\d+) (\S+)', line):
-                if job in RATE.seeds:
-                    require(int(slot) == list(RATE.seeds).index(job), 'Wrong GPU assignment')
-            if not fields or fields[0] not in RATE.seeds:
+                if job in protocol.seeds:
+                    require(int(slot) == list(protocol.seeds).index(job), 'Wrong GPU assignment')
+            if not fields or fields[0] not in protocol.seeds:
                 continue
             name, *parts = fields
             terminal = parts[:1] == ['completed']
@@ -55,9 +63,9 @@ def receipts(controller, attempt):
             step, count = int(step), int(count)
             # A restored terminal object may announce zero *new* markers.
             if terminal and count == 0:
-                count = 2 * RATE.rounds
+                count = 2 * protocol.rounds
             previous = latest.get(name, {})
-            require(0 < count <= 2 * RATE.rounds and (not terminal or count == 2 * RATE.rounds)
+            require(0 < count <= 2 * protocol.rounds and (not terminal or count == 2 * protocol.rounds)
                     and step > previous.get('step', 0) and count >= previous.get('count', 0)
                     and not previous.get('terminal') and re.fullmatch('[a-f0-9]{64}', sha),
                     'Inconsistent Rate receipt')
@@ -66,19 +74,19 @@ def receipts(controller, attempt):
     return latest
 
 
-def committed(hashes, count):
-    keys = [f'{arm}/{i:04d}.ready.json' for arm in RATE.arms for i in range(RATE.rounds)]
+def committed(hashes, count, *, protocol=RATE):
+    keys = [f'{arm}/{i:04d}.ready.json' for arm in protocol.arms for i in range(protocol.rounds)]
     require(0 < count <= len(keys) and {k for k in hashes if k.endswith('.ready.json')} == set(keys[:count]),
             'Noncontiguous or unreceipted training prefix')
-    return {arm: min(RATE.rounds, count - j * RATE.rounds) for j, arm in enumerate(RATE.arms)
-            if j * RATE.rounds < count}
+    return {arm: min(protocol.rounds, count - j * protocol.rounds) for j, arm in enumerate(protocol.arms)
+            if j * protocol.rounds < count}
 
 
-def worker(queue, hashes, arm, seed):
+def worker(queue, hashes, arm, seed, *, protocol=RATE):
     root = queue['args'][0]
-    settings = dict(checkpoint=root+'/scratch.pt', runtime='bun', exe=RATE.exe, captions=True,
+    settings = dict(checkpoint=root+'/scratch.pt', runtime='bun', exe=protocol.exe, captions=True,
                     forced_passes=True, stream_audit=True, repair_mismatches=True, audit_workers=12,
-                    parallel=384, iterations=RATE.rounds, lr=RATE.arms[arm]['lr'], kl_penalty=.2, entropy=.003,
+                    parallel=384, iterations=protocol.rounds, lr=protocol.arms[arm]['lr'], kl_penalty=.2, entropy=.003,
                     length=16, batch=1024, seed=seed, epochs=2, resident=True, device='cuda',
                     persistent_audit=True, overlap_credit=True, catalogue_padding=True, defer_hashes=True,
                     packed_rollout=True, run_history=True, bf16=True, cuda_graphs=True, compact_graphs=True)
@@ -97,8 +105,8 @@ def worker(queue, hashes, arm, seed):
     return identity, settings
 
 
-def prefix(files, hashes, queue, arm, seed, rounds):
-    identity, settings = worker(queue, hashes, arm, seed)
+def prefix(files, hashes, queue, arm, seed, rounds, *, protocol=RATE):
+    identity, settings = worker(queue, hashes, arm, seed, protocol=protocol)
     require(json.loads(files[arm+'/args.json']) == settings, arm + ' worker settings')
     rows, logs, segments = [], [], set()
     wall = 0.
@@ -150,13 +158,18 @@ def prefix(files, hashes, queue, arm, seed, rounds):
     return dict(stats, **totals, lr=settings['lr'], segments=len(segments), opening=opening, rounds=rows)
 
 
-def trial(path, job, pins, receipt):
+def trial(path, job, pins, receipt, *, protocol=RATE):
     name, argv = job['name'], job['args']
-    files, hashes = heads.read_archive(path, job, receipt['sha256'])
-    counts = committed(hashes, receipt['count'])
+    longer = protocol == heads.RATE_LONG
+    files, hashes = heads.read_archive(path, job, receipt['sha256'], extended=longer)
+    if longer:
+        require(argv[-1] == '--rate-halves' and hashes['workload.json'] == heads.LONG_WORKLOADS[name],
+                name + ' changed extended workload or scoring schedule')
+        argv = argv[:-1]  # The launcher consumes this flag before the training process.
+    counts = committed(hashes, receipt['count'], protocol=protocol)
     queue, exp = (json.loads(files[k+'.json']) for k in ('queue', 'experiment'))
     frozen = {k: pins[argv[argv.index('--'+k)+1]] for k in ('scratch', 'past', 'exe')}
-    args, seed = exp['arguments'], RATE.seeds[name]
+    args, seed = exp['arguments'], protocol.seeds[name]
     require(queue['args'] == argv[1:] and queue['trial'] == pins[argv[0]]
             and queue['worker'] == pins[argv[0].replace('native_trial.py', 'native.py')]
             and (queue['parent'], queue['past'], queue['simulator']) == tuple(frozen.values())
@@ -164,25 +177,26 @@ def trial(path, job, pins, receipt):
             and exp['transferred'] == {'scratch': hashes['scratch.pt']} and exp['workload'] == hashes['workload.json']
             and len({queue['parent'], hashes['scratch.pt'], queue['past']}) == 3
             and args['training_seed'] == seed and args['seed'] == name and args['deals'] == name+'-dev'
-            and args['rate'] == 'scratch' and args['iterations'] == RATE.rounds and args['threads'] == 6
+            and args['rate'] == 'scratch' and args['iterations'] == protocol.rounds and args['threads'] == 6
             and args['workers'] == 12 and args['slots'] == 384 and not args['smoke'], name + ' provenance')
-    rounds = heads.workload(files['workload.json'], name, RATE)
-    arms = {k: prefix(files, hashes, queue, k, seed, rounds[:n]) for k, n in counts.items()}
+    rounds = heads.workload(files['workload.json'], name, protocol)
+    arms = {k: prefix(files, hashes, queue, k, seed, rounds[:n], protocol=protocol) for k, n in counts.items()}
     require(len({v['opening'] for v in arms.values()}) == 1, name + ' unmatched first rollout')
     return dict(receipt=receipt, initial=hashes['scratch.pt'], arms=arms,
                 registrations=digest(json.dumps([r['pairs'] for r in rounds]).encode()))
 
 
 def report(attempt, controller):
-    jobs, pins = heads.plan(attempt.parent, study=RATE)
+    protocol = study(attempt)
+    jobs, pins = heads.plan(attempt.parent, study=protocol)
     marks = receipts(controller, attempt)
-    trials = {j['name']: trial(attempt/(j['name']+'.tar.gz'), j, pins, marks[j['name']])
+    trials = {j['name']: trial(attempt/(j['name']+'.tar.gz'), j, pins, marks[j['name']], protocol=protocol)
               for j in jobs if j['name'] in marks}
     require(len({(t['initial'], t['registrations']) for t in trials.values()}) <= 1,
             'Different parents or registrations')
     require(len({t['arms']['control']['opening'] for t in trials.values()}) == len(trials),
             'Unexpected duplicate opening across training seeds')
-    return dict(attempt=attempt.name, trials=trials, awaiting=sorted(RATE.seeds.keys()-marks.keys()))
+    return dict(attempt=attempt.name, trials=trials, awaiting=sorted(protocol.seeds.keys()-marks.keys()))
 
 
 if __name__ == '__main__':

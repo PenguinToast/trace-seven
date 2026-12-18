@@ -8930,3 +8930,32 @@ reconstructed all 125,248,002 bytes of E248 with a 43,767-byte
 delta and an exact compressed digest. This excludes the standalone
 reconstruction helper. Verified cache hits skip both a new network
 reservation and an extra on-disk copy of the archive.
+
+### E249 · Check Rate D and E while training
+
+Run `python -B bench/neural/rate_progress.py ATTEMPT --controller
+ATTEMPT/campaign.log` against the local E236 attempt. Identify the
+schedule from the registered root. Require the matching launch,
+extended workload digest, trainer arguments, GPU, monotone backup
+receipt and exact committed prefix. The first higher-rate checkpoint
+requires all 32 control updates. Cross-check the stored independent
+audit, ordered tapes, repairs, resume record and both PPO epochs
+before reporting. This reader neither loads the checkpoint nor
+repeats the audit. Use E236's terminal analysis for strength.
+
+The two first-generation receipts covered two updates each on the
+replacement pair. Both were 3e−6 controls. Worker seconds include
+startup, independent verification, repair and saves through the last
+committed update. Exclude panels, transfer, downtime and orchestration.
+
+| Seed | Games | Voluntary decisions | Repaired | Worker s | PPO s | Games/h | Decisions/s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| D 337 | 864 | 298,728 | 0 | 71.05 | 35.07 | 43,778 | 4,205 |
+| E 347 | 864 | 300,788 | 1 | 73.43 | 33.37 | 42,360 | 4,096 |
+
+The first 69.57 and 69.68 MB snapshots went from seal to verified
+R2 receipt in 30.78 and 39.46 seconds respectively, with both
+complete 45.81 seconds after the earlier seal. This includes local
+verification. These short prefixes describe throughput during
+training. Sustained rental utilization and the effect of changing
+the learning rate remain open. Inspect the full trial before drawing conclusions.

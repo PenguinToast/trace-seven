@@ -9,6 +9,30 @@ import rate_progress as progress
 
 
 class RateProgress(unittest.TestCase):
+    def test_long_study_requires_its_own_launch_and_all_32_control_rounds(self):
+        study = progress.heads.RATE_LONG
+        attempt = Path(study.root) / ('attempt-' + 'a'*32)
+        lines = [f'dual plan {study.root} {study.launch}', 'attempt ' + str(attempt),
+                 'device 1 rate-e 1', 'rate-e backed up 1 33 ' + 'c'*64 + ' 2']
+        with patch.object(progress, 'launches', return_value=lines):
+            latest = progress.receipts(None, attempt)
+            self.assertEqual(latest['rate-e']['count'], 33)
+            lines[0] = f'dual plan {study.root} {progress.RATE.launch}'
+            with self.assertRaisesRegex(ValueError, 'launch'):
+                progress.receipts(None, attempt)
+        marks = {f'control/{i:04d}.ready.json' for i in range(32)} | {'higher/0000.ready.json'}
+        self.assertEqual(progress.committed(marks, 33, protocol=study), {'control': 32, 'higher': 1})
+        with self.assertRaisesRegex(ValueError, 'prefix'):
+            progress.committed(marks, 33)
+        with self.assertRaisesRegex(ValueError, 'prefix'):
+            progress.committed(marks - {'control/0031.ready.json'}, 32, protocol=study)
+
+    def test_long_reader_binds_schedule_before_consuming_any_markers(self):
+        job = dict(name='rate-d', args=['trial', '--rate-halves'])
+        with patch.object(progress.heads, 'read_archive', return_value=({}, {'workload.json': 'a'*64})):
+            with self.assertRaisesRegex(ValueError, 'extended workload'):
+                progress.trial(None, job, {}, {'sha256': 'b'*64}, protocol=progress.heads.RATE_LONG)
+
     def test_only_this_launch_and_newest_monotone_backups(self):
         attempt = Path(progress.RATE.root) / ('attempt-' + 'a'*32)
         plan = f'dual plan {progress.RATE.root} {progress.RATE.launch}'
