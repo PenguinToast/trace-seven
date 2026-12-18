@@ -4471,3 +4471,51 @@ and results. It cannot establish identical distributions or gradients.
 Separate CPU tests check neutral initial predictions, local addresses,
 padding and resume rejections. These are preflight results. GPU time,
 numerical agreement on the cloud workload and strength remain open.
+
+### E144 · Does breaking symmetry help 16 tokens?
+
+For both seeds the two 16-token policies had the same first rollout
+hash. Split applied a centered perturbation of 1% of the original
+query norm after the first optimizer step. Copy kept identical
+starting queries. The E122 reader verified 12 of 18 terminal receipts,
+including both within-shape comparisons, with no capped games.
+Each policy trained for 4,096 games with two passes per update.
+Changes compare Split to Copy within each seed. Each individual
+rival contributes 144 openings per seat. Transfer groups 432 games
+by opening for paired intervals.
+
+| Seed | Seat | Rival | 8 tokens | Copy | Split | Split minus Copy, paired 95% (pp) |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| 103 | Corp | Medium | 88 | 84 | 87 | +2.08 [-7.47, +11.64] |
+| 103 | Corp | Guarded | 110 | 102 | 101 | -0.69 [-9.44, +8.05] |
+| 103 | Corp | Past | 98 | 96 | 95 | -0.69 [-9.65, +8.26] |
+| 103 | Corp | Transfer | 296 | 282 | 283 | +0.23 [-5.10, +5.56] |
+| 103 | Corp | Hard | 55 | 51 | 60 | +6.25 [-1.77, +14.27] |
+| 103 | Runner | Medium | 73 | 67 | 76 | +6.25 [-3.45, +15.95] |
+| 103 | Runner | Guarded | 77 | 84 | 75 | -6.25 [-15.15, +2.65] |
+| 103 | Runner | Past | 93 | 99 | 91 | -5.56 [-14.77, +3.66] |
+| 103 | Runner | Transfer | 243 | 250 | 242 | -1.85 [-7.42, +3.72] |
+| 103 | Runner | Hard | 44 | 46 | 41 | -3.47 [-11.98, +5.04] |
+| 107 | Corp | Medium | 93 | 96 | 94 | -1.39 [-11.24, +8.46] |
+| 107 | Corp | Guarded | 106 | 102 | 101 | -0.69 [-10.25, +8.87] |
+| 107 | Corp | Past | 103 | 98 | 96 | -1.39 [-10.65, +7.87] |
+| 107 | Corp | Transfer | 302 | 296 | 291 | -1.16 [-7.28, +4.96] |
+| 107 | Corp | Hard | 68 | 72 | 57 | -10.42 [-20.02, -0.81] |
+| 107 | Runner | Medium | 80 | 72 | 82 | +6.94 [-1.83, +15.72] |
+| 107 | Runner | Guarded | 84 | 85 | 87 | +1.39 [-7.67, +10.45] |
+| 107 | Runner | Past | 105 | 95 | 98 | +2.08 [-6.44, +10.61] |
+| 107 | Runner | Transfer | 269 | 252 | 267 | +3.47 [-1.42, +8.36] |
+| 107 | Runner | Hard | 56 | 47 | 49 | +1.39 [-7.67, +10.45] |
+
+Copy trained at 50,407 and 51,180 games per hour, Split at 48,455
+and 49,819, including process startup and saves but excluding evaluation.
+These are full v2 development runs with selective timing. There is no
+isolated estimate of the cost of the one-time perturbation here.
+
+Corp against Hard gained nine wins on seed 103 and lost 15 on seed 107.
+The latter nominal interval excludes zero, with many comparisons and
+opposite signs across seeds. Relative to eight tokens, Split lost 13
+and 11 Corp transfer wins and one and two Runner transfer wins. The
+eight-token comparison also changes tensor shape and first trajectories.
+The two 16-token arms provide no replicated improvement across seats.
+Wait for the separate 32-token results before assessing expansion.
