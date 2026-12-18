@@ -11,12 +11,15 @@ from copy import deepcopy
 import re
 
 
+RELATION_MODES = ('server', 'breaker', 'designs', 'copies')
+
+
 def validate_relation_fork(plan):
     if (type(plan) is not dict or set(plan) != {'at', 'parent', 'seed', 'mode'}
             or type(plan['at']) is not int or plan['at'] <= 0
             or type(plan['parent']) is not str or not re.fullmatch('[0-9a-f]{64}', plan['parent'])
             or type(plan['seed']) is not int or not 0 <= plan['seed'] < 2**63
-            or type(plan['mode']) is not str or plan['mode'] not in ('server', 'breaker')):
+            or type(plan['mode']) is not str or plan['mode'] not in RELATION_MODES):
         raise ValueError('Invalid relation fork specification')
     return plan
 

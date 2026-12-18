@@ -23,7 +23,8 @@ class StructureTest(unittest.TestCase):
     def test_all_six_configurations_and_frozen_opponents_for_each_seed(self):
         base = dict(width=192, depth=3, mechanics=True)
         configs = dict(base=base, extra=dict(base, depth=5, depth_layout='two-read'), read=dict(base, depth=5),
-                       server=dict(base, relation_attention='server'), breaker=dict(base, relation_attention='breaker'))
+                       server=dict(base, relation_attention='server'), breaker=dict(base, relation_attention='breaker'),
+                       designs=dict(base, relation_attention='designs'), copies=dict(base, relation_attention='copies'))
         schedules = {}
         for study in report.STUDIES.values():
             for seed in study.seeds:
@@ -49,7 +50,7 @@ class StructureTest(unittest.TestCase):
                             report.protocol(study, PINS, seed, arm, bad)
                         with self.assertRaises(ValueError):
                             report.protocol(study, dict(PINS, **{report.PARENT: 'a'*64}), seed, arm, experiment)
-        self.assertEqual(len({h for v in schedules.values() for h in v}), 16)
+        self.assertEqual(len({h for v in schedules.values() for h in v}), 24)
 
     def test_expanded_log_rejects_unmodified_counts_and_missing_resume_metadata(self):
         for study in report.STUDIES.values():

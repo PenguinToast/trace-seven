@@ -105,7 +105,7 @@ class ScaleTest(unittest.TestCase):
         fixed = dict(training='relationships', games=64, lane='scratch', training_seed=151,
                      config=cfg, anchor=anchor)
         base = list(schedule(512, 128, lane='scratch', at=256))
-        for mode in ('server', 'breaker'):
+        for mode in ('server', 'breaker', 'designs', 'copies'):
             plan = dict(at=256, parent='7'*64, seed=151, mode=mode)
             arm = dict(fixed, relation_fork=plan)
             expanded = list(schedule(512, 128, lane='scratch', at=256, relation_fork=plan))

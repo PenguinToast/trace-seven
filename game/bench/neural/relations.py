@@ -6,6 +6,38 @@ from torch import nn
 from torch.nn import functional as F
 
 
+class RegisteredDeckContext(nn.Module):
+    """Mix the two public registrations before the policy reads the current decision.
+
+    Each row is one design. The embeddings already contain the visible copy
+    count. The two modes vary only the weight assigned to that row when
+    pooling. Corp and Runner always occupy different halves of the input.
+    """
+
+    def __init__(self, width, kind):
+        super().__init__()
+        if kind not in ('designs', 'copies'):
+            raise ValueError('Unknown registered deck weighting')
+        self.kind = kind
+        self.mix = nn.Linear(2 * width, 32, bias=False)
+        self.out = nn.Linear(32, width, bias=False)
+        nn.init.zeros_(self.out.weight)
+
+    def pool(self, pieces, board):
+        # Read the whole restored board. The shared prefix can stop midway
+        # through the second list when the minibatch has different decks.
+        zones = board[:, :, 1]
+        weight = torch.stack((zones == 1, zones == 2), dim=1).float()
+        if self.kind == 'copies':
+            weight = weight * board[:, None, :, 4]
+        weight = weight / weight.sum(-1, keepdim=True).clamp_min(1)
+        return torch.bmm(weight.to(pieces.dtype), pieces)
+
+    def forward(self, pieces, board):
+        merged = self.pool(pieces, board).flatten(1)
+        return self.out(F.gelu(self.mix(merged))).unsqueeze(1)
+
+
 class RelationAttention(nn.Module):
     """A single small attention head over each observation's public links."""
 

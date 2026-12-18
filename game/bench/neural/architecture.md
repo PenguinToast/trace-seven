@@ -414,10 +414,40 @@ and Past, with Hard reported separately. Compare gains over the parent
 per 4,096 games and per training hour. Use only full v2 checkpoints.
 See [E143](study.md#e143--server-and-breaker-attention).
 
+## Explicit context from both registered lists
+
+Use the depth schedule for a three-way teacher-free comparison. Hold
+the normal board rows, card embeddings, recurrent memory, legal action
+set, shared losses and optimizer history fixed. The original network
+already reads the registration and copy counts. This trial asks if a
+dedicated summary helps it use that information.
+
+| Arm | Additional scale.py arguments | Weight for each design |
+| --- | --- | --- |
+| Base | none | No additional summary |
+| Designs | `--fork-relation designs` | Equal within each side |
+| Copies | `--fork-relation copies` | Printed count divided by registered deck size |
+
+Pool the projected registration rows separately for Corp and Runner.
+Concatenate the two means in that fixed order, project to 32 features,
+apply GELU and project back to width 192. Add that vector to every
+latent before the first board read. Never pool live cards, prior actions,
+observed accesses, deck order or belief labels into these means. The
+second projection starts at zero. Each treatment adds 18,432 parameters.
+Only the relative weighting changes between Designs and Copies. Count
+is still an input feature of every registered row in both treatments.
+
+For each of `decks-a` (seed 181) and `decks-b` (seed 191) run 4,096
+games per arm from the ordinary 245,760-game Scratch parent. Compare
+all three pairs at equal games and per hour on the same fresh 144
+development openings per seed. Keep the four-opponent evaluation and
+the 70% per-seat confirmation gate unchanged.
+
 ## Checking the depth and relation trials
 
 From `game/` with the research Python environment, run the preflight
-on `.neural/cloud-depth-e125` or `.neural/cloud-relations-e143b`.
+on `.neural/cloud-depth-e125`, `.neural/cloud-relations-e143b` or
+`.neural/cloud-decks-e162`.
 After a run, pass the actual attempt directory and the corresponding
 controller log.
 
@@ -427,7 +457,7 @@ python -B bench/neural/structure_replicates.py ATTEMPT --controller LOG --json
 ```
 
 The preflight validates the pinned input manifest and archive, planned
-configurations and four assignments per arm. It passed for both queues.
+configurations and four assignments per arm. It passed for all three queues.
 The default report requires all 12 terminal receipts for one study.
 During training `--partial` verifies the completed prefix per device and
 waits for each paired worker before reporting that comparison. It checks

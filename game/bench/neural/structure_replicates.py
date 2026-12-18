@@ -68,6 +68,13 @@ STUDIES = {
         'ee1f8af368556d51262a3c022e344057e08af2ebbfdf1fc1c8c2cf647fe65d82',
         '1cafec5f943f433d6c4a35e613bca7f97868f9083e94f3ef54825b90a2fc1b67',
         '429b4961c0a48eda84f9fd269f93f30f053e5cac089b70afb36af5017fcb77a5'),
+    'cloud-decks-e162': Study(
+        'relation_fork', {'decks-a': 181, 'decks-b': 191},
+        dict(designs=dict(mode='designs'), copies=dict(mode='copies')), 2628739,
+        '6f425d13584074915fc7602aacf26c3683cfec5bb8cc9cdb3d9f56054d92ffab',
+        '76e6e2294b4091406f36ff6a1178e42b0b40c9e4d0f15fcf73b2f75f25a05f74',
+        'e57e37dea65e8e21150116e1a36972466ac1d54dee846bd5b86c472366758dd6',
+        'c1f54457969b8682e1125307a529ce34cadcf4827c1cfbee041e84803cffc535'),
 }
 PARENT = '.neural/long-f/scratch-245760.pt'
 RIVAL = '.neural/long-d/imitation-049152.pt'

@@ -275,7 +275,7 @@ class Policy(nn.Module):
 
     def enable_relation_attention(self, kind):
         """Append a neutral local board read without changing the parent's RNG or parameter order."""
-        from relations import RelationAttention
+        from relations import RegisteredDeckContext, RelationAttention
         if not self.linked:
             raise ValueError('Relation attention requires version two observations')
         if self.relation is not None:
@@ -283,7 +283,10 @@ class Policy(nn.Module):
                 raise ValueError('Cannot change an existing relation attention mode')
             return
         with torch.random.fork_rng(devices=[]):
-            head = RelationAttention(self.width, kind, self.spec['cardIds'], CATALOG)
+            if kind in ('designs', 'copies'):
+                head = RegisteredDeckContext(self.width, kind)
+            else:
+                head = RelationAttention(self.width, kind, self.spec['cardIds'], CATALOG)
         self.relation = head.to(self.queries).train(self.training)
         self.config['relation_attention'] = kind
 
@@ -514,7 +517,10 @@ class Policy(nn.Module):
             pieces = pieces.squeeze(0).index_select(0, inverse).view(n, board.size(1), self.width)
         if shared is not None:
             pieces = _prepend(shared, pieces)
-        if self.relation is not None:
+        deck = None
+        if self.relation is not None and self.relation.kind in ('designs', 'copies'):
+            deck = self.relation(pieces, board)
+        elif self.relation is not None:
             # Only the restored board has local links and one row per copy.
             # A reused projection can acquire different neighbours on every
             # step, so the backbone must read the expanded results too.
@@ -550,6 +556,8 @@ class Policy(nn.Module):
             last = prior[:, None].float() @ pieces
             timing = self.phase(state[:, 3]) + self.phase(state[:, 4] + 32) + self.phase(state[:, 24] + 64)
             z = z + .4 * timing[:, None] + self.prior(last + self.kind(chosen)[:, None])
+        if deck is not None:
+            z = z + deck
         normalized_moves = self.input_norm(moves)
         options = normalized_moves if board_kv is not None else torch.cat([live_pieces, normalized_moves], 1)
         valid = torch.cat([board[:, :, 1] != 0, legal], 1)
