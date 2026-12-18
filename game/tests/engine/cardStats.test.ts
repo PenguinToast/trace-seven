@@ -100,7 +100,8 @@ test('Direct Access suppresses both identities while Pelangi points to its own s
   step(g, 'play', event)
   const suppression = g.project('runner').statChanges!.filter(s => s.stat === 'suppression')
   assert.deepEqual(suppression.map(s => s.uid), [g.corp.identity.uid, g.runner.identity.uid])
-  for (const s of suppression) assert.deepEqual(s.cause, { kind: 'card', id: event.id, uid: event.uid })
+  const playAt = g.project('runner').events!.find(e => e.kind === 'play' && e.uid === event.uid)!.at
+  for (const s of suppression) assert.deepEqual(s.cause, { kind: 'card', id: event.id, uid: event.uid, playAt })
   g.apply('runner', g.project('runner').actions.find(a => a.mode === 'hq')!.key)
   step(g, 'ability', pelangi)
   g.apply('runner', g.project('runner').actions.find(a => a.label === 'sentry')!.key)

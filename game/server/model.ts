@@ -66,6 +66,7 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   rewardCandidates?: { side: Side; id: string; rev: number }[]
   hedgeTurns?: { turn: number; rev: number }[]
   responseTurns?: { turn: number; rev: number }[]
+  diveSteals?: { playAt: number; rev: number }[]
   // Game activity is independent of the current branch and its recording.
   lastActiveAt?: number
   scorecards?: Scorecards

@@ -562,16 +562,14 @@ export function defineSearch<D extends { g: Game }>(id: string, side: Side,
   }, revealCard)
 }
 
-export function* setAsideAccess(g: Game, n: number, deepDive?: Piece): Flow {
+export function* setAsideAccess(g: Game, n: number, secondAccess?: Piece): Flow {
   const set = g.corp.deck.slice(0, n)
   for (const q of set) {
     g.move(q, 'other')
     q.marks.setAsideRD = 1
   }
   if (set.length) g.report({ kind: 'aside', side: set[0].owner, from: 'deck' }, L.event(L.msg('Set aside faceup'), L.list(set)))
-  // Only Deep Dive offers a second access. Keep its resolving copy for
-  // attribution on both accesses, including when resuming a saved choice.
-  const data = { g, set, secondAccess: deepDive }
+  const data = { g, set, secondAccess }
   if (g.run?.flags.onlyAccess) return yield* offerSecond(data)
   return yield* firstSetAside(data)
 }
@@ -584,8 +582,7 @@ const firstSetAside = ask({ choose: 'access-set-aside', ordinal: 1 }, ({ g, set,
   }),
   function* (data, q?: Piece): Flow {
     if (!q) return yield* offerSecond(data)
-    const scope = data.secondAccess && { deepDive: data.secondAccess }
-    return yield* aside.resolve({ ...data, first: q, clicksSpent: 0 }, data.g.access(q, scope))
+    return yield* aside.resolve({ ...data, first: q, clicksSpent: 0 }, data.g.access(q))
   })
 
 const aside = mechanic('set-aside-access', function* ({ clicksSpent, ...cards }: SetAside & { clicksSpent: 0 | 1 }): Flow {
@@ -604,12 +601,10 @@ const secondSetAside = ask({ choose: 'access-set-aside', ordinal: 2 }, ({ g, set
   function* (data, extra?: Piece): Flow {
     if (!extra) return yield* shuffleBack(data)
     data.g.spendClicks(R, 1, data.secondAccess!)
-    return yield* aside.resolve({ ...data, clicksSpent: 1 }, data.g.access(extra, { deepDive: data.secondAccess! }))
+    return yield* aside.resolve({ ...data, clicksSpent: 1 }, data.g.access(extra))
   })
 
-function* shuffleBack({ g, set, secondAccess }: SetAside): Flow {
-  // Replaying the same copy must start at zero steals.
-  if (secondAccess) delete g.flags['diveSteals:' + secondAccess.uid]
+function* shuffleBack({ g, set }: SetAside): Flow {
   const rest = set.filter((t) => t.zone === 'other')
   if (rest.length) {
     for (const t of rest) g.move(t, 'deck')

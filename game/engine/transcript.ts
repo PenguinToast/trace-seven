@@ -201,11 +201,21 @@ export class Transcript {
     this.basicCost = undefined
   }
 
+  // Older saves have no play anchor. Only a matching copy that is still
+  // resolving can borrow the ordinal of its play in each viewer's window.
+  restorePlay(p: Piece) {
+    if (!p.marks.resolving || p.playEntry) return
+    const entry = { corp: 0, runner: 0, omni: 0, spectator: 0 }
+    for (const h of this.histories)
+      entry[h.viewer] = h.events.findLast(e => e.kind === 'play' && e.uid === p.uid && e.id === p.id)?.at ?? 0
+    p.playEntry = entry
+  }
+
   playNote(p: Piece, note: L.Message) {
     const text = L.source(p, note)
     for (const history of this.histories) {
-      const play = p.marks.resolving && history.events.findLast(e => e.kind === 'play' && e.uid === p.uid && e.id === p.id)
-      history.push(play ? { ...text, playAt: play.at } : text)
+      const playAt = p.playEntry?.[history.viewer]
+      history.push(playAt ? { ...text, playAt } : text)
     }
   }
 

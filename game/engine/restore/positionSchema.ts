@@ -44,6 +44,8 @@ export function list<T>(item: Codec<T>): Codec<T[]> {
   }
 }
 
+export const logRef = shape({ corp: count, runner: count, omni: count, spectator: count })
+
 export function dictionary<T>(item: Codec<T>): Codec<Record<string, T>> {
   function convert(values: unknown, method: 'read' | 'write') {
     record(values)

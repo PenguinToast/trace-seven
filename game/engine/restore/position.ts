@@ -21,7 +21,7 @@ import { PositionLinks } from './positionLinks.ts'
 import { prepared, responsePass, responseRequest } from './positionTiming.ts'
 import { currentAction, turnFlags } from './positionActions.ts'
 import {
-  type Codec, type Data, type Wire, expect, single, record, shape, stateRecord, list, string, count, integer, flags, bool, side,
+  type Codec, type Data, type Wire, expect, single, record, shape, stateRecord, logRef, list, string, count, integer, flags, bool, side,
   literal, component, byName, both, handle, orderedSet, dictionary, damage, textOr, either,
 } from './positionSchema.ts'
 
@@ -166,7 +166,7 @@ function run(links: PositionLinks) {
     movementChoice: either(v => v?.state === 'open', shape({ state: literal('open') }),
       shape({ state: literal('queued', 'interrupted'), choice: literal('continue', 'jack-out') }, { id: string })),
     lastEncountered: marks,
-    preventEnd: string, source: piece, publicSource: handle,
+    preventEnd: string, source: piece, publicSource: handle, startEntry: logRef, playEntry: logRef,
     replacement: shape({ server: string, source: handle }, { target: string, total: count }),
   })
   return { core, related }
@@ -228,9 +228,9 @@ function position(game: Game, boards: Boards, links: PositionLinks, context?: Re
       { event: literal(...Object.values(nextEvents).flat()), key: string, changed: yes,
         amount: count, interruptedBy: piece, prompt: single(validMessageData, 'question') })),
     turnPasses: shape({}, { corp: pass, runner: pass }),
-    accessing: shape({ piece, access }, { audience: literal('runner'), deepDive: piece }), accessedRoot: string,
+    accessing: stateRecord({ piece, access }, { audience: literal('runner') }), accessedRoot: string,
     mission, heist: job(game, links, context), objective: puzzle, turnOrders: byName(list(links.orderSource)),
-    agendaWin: shape({ source: string, previous: integer }, { from: string, deepDive: literal(1, 2) }),
+    agendaWin: shape({ source: string, previous: integer }, { from: string, entry: logRef, deepDive: literal(1, 2) }),
     incoming: shape({ type: damage, amount: count }, { id: string, audience: literal('corp', 'runner', 'omni', 'spectator') }),
     failedDraw: count,
   })
@@ -297,6 +297,7 @@ export function loadPosition(game: Game, root: Position, boards: Boards, links: 
   // while restoring the transcript, before another action can run.
   Object.assign(game, { resources: new Resources(game) })
   Object.assign(game, position(game, boards, links, context).read(fields))
+  for (const side of sides) for (const p of game[side].other) game.transcript.restorePlay(p)
   const intent = game.priorityIntent
   if (intent && intent.window !== 'movement') {
     // A resumed old game keeps its timing version, but subsequent saves

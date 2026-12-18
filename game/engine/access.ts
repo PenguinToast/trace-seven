@@ -3,6 +3,7 @@ import { cards } from '../catalog.ts'
 import { cardName, english, joinMessages, labeled, msg, serverName, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
 import { promptFields, hintFields, choiceValue, sourcePiece, registry, type Decision, type Flow, type Site, type Piece, type Option } from './api.ts'
+import type { ActionOrigin } from './logOrigin.ts'
 import type { Access, Match } from './match.ts'
 import type { View } from '../types.ts'
 import { poolAfter } from './payments.ts'
@@ -72,7 +73,7 @@ function independentAccess(g: Match, p: Piece, observers: Piece[]) {
   return (typeof hint === 'function' ? hint(g, p, p) : hint) === 'dormant'
 }
 
-export function* breachCards(g: Match, server: string, followUp = false): Flow {
+export function* breachCards(g: Match, server: string, followUp = false, origin?: ActionOrigin): Flow {
   const r = g.run!,
     site = g.servers.find((s) => s.id === server)
   if (!site) return
@@ -86,10 +87,10 @@ export function* breachCards(g: Match, server: string, followUp = false): Flow {
     r.extra += mainBonus
     delete g.flags.nextMainAccess
   }
-  return yield* breachTiming.resolve({ g, site, event: 'breach' }, g.emit('breach'))
+  return yield* breachTiming.resolve({ g, site, origin, event: 'breach' }, g.emit('breach'))
 }
 
-type Breaching = { g: Match; site: Site }
+type Breaching = { g: Match; site: Site; origin?: ActionOrigin }
 type Breach = Breaching & {
   remaining: number; start: number; visited: Set<string>; priorAccess?: PriorAccess
   // A breach already in progress on release 183 can require individual accesses.
@@ -100,8 +101,8 @@ type BreachProgress = (Breaching & { event: 'breach' | 'accessCount' }) | Breach
 
 const breachTiming = mechanic('breach', function* (data: BreachProgress): Flow {
   if ('visited' in data) return yield* nextAccess(data)
-  const { g, site, event } = data
-  if (event === 'breach') return yield* breachTiming.resolve({ g, site, event: 'accessCount' }, g.emit('accessCount'))
+  const { g, site, event, origin } = data
+  if (event === 'breach') return yield* breachTiming.resolve({ g, site, origin, event: 'accessCount' }, g.emit('accessCount'))
   const server = site.id
   const r = g.run!
   // Explicit grants already have receipts. Passive allowances only apply
@@ -111,7 +112,7 @@ const breachTiming = mechanic('breach', function* (data: BreachProgress): Flow {
       g.log(L.run(L.extraAccess(amount), ...(label ? [label] : g.resources.attribution(source))))
   })
   const start = r.accessed
-  const breach: Breach = { g, site, remaining: n, start, visited: new Set() }
+  const breach: Breach = { g, site, origin, remaining: n, start, visited: new Set() }
   if (server === 'archives') {
     g.flags.archivesFlipped = g.corp.discard.filter((c) => !c.faceup).length
     for (const p of g.corp.discard) g.transcript.turnFace(p, true, { rule: 'breach-archives' })
@@ -178,7 +179,7 @@ function* nextAccess(breach: Breach): Flow {
   const { visible, hidden, independent, automatic, total } = order
   // Keep the uninteresting cards available until all other accesses
   // finish. An earlier choice can enable a tool or change a steal cost.
-  if (!hidden.length && !visible.length) return yield* remainingArchives({ g, server, remaining: automatic, count: automatic.length })
+  if (!hidden.length && !visible.length) return yield* remainingArchives({ g, server, origin: breach.origin, remaining: automatic, count: automatic.length })
   // Only the count is public. A private R&D access (or an order
   // choice before it) must never project a card to the other seat.
   if (r.replacement?.target === server && r.replacement.total !== total)
@@ -197,7 +198,7 @@ function* nextAccess(breach: Breach): Flow {
   return yield* takeAccess(order, 0)
 }
 
-type ArchivesBatch = { g: Match; server: string; remaining: Piece[]; count: number }
+type ArchivesBatch = { g: Match; server: string; origin?: ActionOrigin; remaining: Piece[]; count: number }
 function* remainingArchives(batch: ArchivesBatch): Flow {
   const { g, server, remaining, count } = batch
   while (remaining.length) {
@@ -618,7 +619,8 @@ const access = mechanic('access', function* (data: AccessProgress): Flow {
   if ('event' in data)
     return yield* complete(data, { kind: 'trashed', tool: data.tool?.id, paid })
   if (data.method === 'steal') {
-    if (!data.paid) return yield* access.resolve({ ...data, paid: true }, g.agenda(p, 'runner'))
+    if (!data.paid) return yield* access.resolve({ ...data, paid: true },
+      g.agenda(p, 'runner', false, data.step?.breach.origin ?? data.batch?.origin))
     return yield* complete(data, { kind: 'stolen', paid })
   }
   if (data.method === 'trash') {

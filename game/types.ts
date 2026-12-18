@@ -489,7 +489,7 @@ export type SeatEvent = PlayEvent | DamageHit | DrawEvent | TrashEvent | Sabotag
 // Captions and silent effects carry their immediate cause. An attached
 // receipt inherits the cause at its ordinal. Old recordings may lack it.
 export type CardCause =
-  | { kind: 'card'; id: string; uid?: string; face?: number }
+  | { kind: 'card'; id: string; uid?: string; face?: number; playAt?: number }
   | { kind: 'hidden' }
 export type EffectCause = CardCause
   | { kind: 'sources'; sources: CardCause[] }
@@ -725,8 +725,9 @@ export type View = {
   manualWindows?: boolean
   stops?: import('./engine/timing.ts').Policies
   window?: import('./engine/timing.ts').Stop
-  // deepDive counts steals by the single event that earned the winning points.
-  agendaWin?: { source: string; from?: string; previous: number; deepDive?: 1 | 2 }
+  // Local ordinal of the decisive award. Older recordings may only have
+  // the agenda and, briefly, a Deep Dive count.
+  agendaWin?: { source: string; from?: string; previous: number; at?: number; deepDive?: 1 | 2 }
   failedDraw?: number
   winner?: Side
   winCondition?: import('./outcomes.ts').WinCondition

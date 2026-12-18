@@ -8,7 +8,7 @@ import { serverLabel } from '../state.ts'
 import { verifyMatchedAbility } from '../reactions.ts'
 import { installedSource } from '../resources.ts'
 import {
-  type Codec, type Data, type Wire, expect, record, shape, stateRecord, list, string, count, integer, flags, bool, side, literal, component, textOr,
+  type Codec, type Data, type Wire, expect, record, shape, stateRecord, logRef, list, string, count, integer, flags, bool, side, literal, component, textOr,
 } from './positionSchema.ts'
 
 const arrow: Codec<readonly [string, string | number]> = {
@@ -27,7 +27,7 @@ const arrow: Codec<readonly [string, string | number]> = {
 const card = stateRecord({
   id: string, owner: side, zone: string, rezzed: bool, faceup: bool, installed: integer,
   counters: textOr(flags), marks: textOr(flags),
-}, { server: string, host: string, uid: string })
+}, { server: string, host: string, uid: string, playEntry: logRef })
 export type SavedCard = Wire<typeof card>
 
 // Live pieces are named by their current handle. A pre-trash snapshot can
@@ -92,7 +92,7 @@ export class PositionLinks {
       const counters = this.counterOwners.get(p.counters)
       result[key] = card.write({
         id: p.id, uid: p.uid !== key ? p.uid : undefined, host, owner: p.owner, zone: p.zone, server: p.server,
-        rezzed: p.rezzed, faceup: p.faceup, installed: p.installed,
+        rezzed: p.rezzed, faceup: p.faceup, installed: p.installed, playEntry: p.playEntry,
         counters: counters === key ? p.counters : counters, marks: marks === key ? p.marks : marks,
       })
     }
@@ -111,6 +111,7 @@ export class PositionLinks {
     }
     for (const [key, value] of Object.entries(data)) {
       const piece = this.copies.get(key)!
+      if (value.playEntry) piece.playEntry = value.playEntry
       if (value.host !== undefined) piece.host = this.piece.read(value.host)
       for (const field of ['marks', 'counters'] as const) {
         const owner = value[field]

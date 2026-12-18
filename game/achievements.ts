@@ -1,6 +1,7 @@
 import { animatedCards, cardAnimations, isAnimatedCard, type CardAnimation, type CardAnimations } from './cardAnimations.ts'
 import { cards } from './catalog.ts'
 import { boardEvents } from './engine/logWindow.ts'
+import { playOwner } from './engine/recordedLinks.ts'
 import { visitRig } from './engine/visitRig.ts'
 import type { WinCondition } from './outcomes.ts'
 import type { Match, PracticeMatch } from './server/model.ts'
@@ -11,7 +12,7 @@ const centrals = ['hq', 'rd', 'archives']
 type Play = {
   before: View; grip: number; credits: number; lastClick: boolean; secondFund: boolean
 }
-type RewardMatch = PracticeMatch & Pick<Match, 'hedgeTurns' | 'responseTurns' | 'revision' | 'runId'>
+type RewardMatch = PracticeMatch & Pick<Match, 'hedgeTurns' | 'responseTurns' | 'diveSteals' | 'revision' | 'runId'>
 type Goal = { id: string; title: string; description: string } & (
   { met: (play: Play) => boolean } |
   { win: WinCondition; qualifies?: (result: View, match: RewardMatch) => boolean } |
@@ -97,7 +98,12 @@ export const animationGoals = {
     id: 'double_dip', title: 'Double dip',
     description: 'In Skirmish or multiplayer, steal 2 agendas with one play of {card} and win on the second steal.',
     win: 'points',
-    qualifies: ({ agendaWin }) => agendaWin?.deepDive === 2,
+    qualifies: (result, match) => {
+      const at = result.agendaWin?.at
+      if (at === undefined) return result.agendaWin?.deepDive === 2
+      const play = playOwner(result, at, 'deep_dive')
+      return play !== undefined && !!match.diveSteals?.some(s => s.playAt === play)
+    },
   },
   'Kinetic strike': {
     id: 'ground_control', title: 'Ground control',
@@ -124,12 +130,27 @@ export function eligibleAnimations(choices: CardAnimations, earned: readonly str
     .map(a => [a.card, a.design]))
 }
 
+// Ordinals are local to a viewer. Use the Runner's cursor even if the
+// Corp answered a question during the access. Replaying a copy gives it
+// a new play ordinal. Only an earlier steal by that exact play counts.
+function recordDiveSteals(m: RewardMatch, runner: View, since?: number) {
+  if (since === undefined || since === runner.logCount || m.seats.runner.owner === 'AI') return
+  for (const e of runner.events ?? []) {
+    if (e.kind !== 'steal' || e.side !== 'runner' || e.at <= since || e.at === runner.agendaWin?.at) continue
+    const playAt = playOwner(runner, e.at, 'deep_dive')
+    if (playAt !== undefined && !m.diveSteals?.some(s => s.playAt === playAt))
+      (m.diveSteals ??= []).push({ playAt, rev: m.revision })
+  }
+}
+
 // Only the writer evaluates new public plays. A later board can still carry
 // the same event in its rolling log, with different balances and hand sizes.
-export function earnedAchievements(m: RewardMatch, before: View, after: Frame): Partial<Record<Side, string[]>> | undefined {
+export function earnedAchievements(m: RewardMatch, before: View, after: Frame,
+  runnerSince = before.side === 'runner' ? before.logCount : undefined): Partial<Record<Side, string[]>> | undefined {
   if (m.runId === 'lessons' || m.lesson || m.chapter || m.puzzle || m.heist) return
   let earned: Partial<Record<Side, string[]>> | undefined
   const view = after[before.side]
+  recordDiveSteals(m, after.runner, runnerSince)
   // Win conditions and damage receipts come from the rules. A matching
   // card on the board or in the historical log is insufficient.
   const side = view.winner

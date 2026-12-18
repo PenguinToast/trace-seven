@@ -11,10 +11,17 @@ type Window = Pick<View, 'logMessages' | 'logCount'>
 
 // Only the explicitly owned caption in this viewer's window is usable.
 // A silent event has its own cause even when it shares a caption's cursor.
-function captionCause(view: Window, at: number) {
+export function captionCause(view: Window, at: number) {
   const { logMessages, logCount } = view
   if (logMessages && logCount !== undefined)
     return logMessages[at - logCount + logMessages.length - 1]?.cause
+}
+
+// Match the source print and its specific play, even after the play
+// itself has left the rolling log. An activated ability has no playAt.
+export function playOwner(view: Window, at: number, id: string) {
+  const cause = captionCause(view, at)
+  return cause?.kind === 'card' && cause.id === id ? cause.playAt : undefined
 }
 
 export function trashOwner(view: Window, e: Extract<BoardEvent, { kind: 'trash' }>) {

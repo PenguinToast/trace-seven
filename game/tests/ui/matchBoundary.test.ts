@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { msg } from '../../engine/messages.ts'
 import { planHeist, nextHeist, starterSignature } from '../../heist/model.ts'
 import { campaignId } from '../../protocol.ts'
 import { boundaryStyle, finaleFor, resultUsesPoints } from '../../ui/table/boundaryPolicy.ts'
@@ -17,7 +18,30 @@ test('A public finale requires the actual outcome and the side entitled to that 
     assert.equal(finaleFor({ ...recording, winCondition }), undefined)
 })
 
-test('An equipped winning dive can end on either access, but a normal steal keeps the points result', () => {
+test('Undertow follows only the play that granted the winning steal in this viewer’s log', () => {
+  const runner = { deep_dive: 'Undertow' } as const
+  const steal = { kind: 'score', raw: 'Steal', message: msg('Steal') } as const
+  const cause = { kind: 'card', id: 'deep_dive', uid: 'event1', playAt: 8 } as const
+  const win = {
+    winner: 'runner' as const, winCondition: 'points' as const,
+    agendaWin: { source: 'send_a_message', from: 'rd', previous: 6, at: 12 },
+    logCount: 13, logMessages: [{ ...steal, cause }, { kind: 'result' as const, raw: 'Win', message: msg('Win') }],
+  }
+  assert.equal(finaleFor(win, { runner }), 'deep_dive')
+  assert.equal(finaleFor(win), undefined)
+  assert.equal(finaleFor(win, { corp: runner }), undefined)
+  assert.equal(finaleFor({ ...win, winner: 'corp' }, { runner }), undefined)
+  assert.equal(finaleFor({ ...win, winCondition: 'wrongGoal' }, { runner }), undefined)
+  // An earlier dive or a stale legacy count cannot override the linked steal.
+  const agendaWin = { ...win.agendaWin, at: 13, deepDive: 1 as const }
+  for (const other of [undefined, { ...cause, id: 'jailbreak' }, { ...cause, playAt: undefined }]) {
+    const logMessages = [{ ...steal, cause }, { ...steal, cause: other }]
+    assert.equal(finaleFor({ ...win, agendaWin, logMessages }, { runner }), undefined)
+  }
+  assert.equal(finaleFor({ ...win, agendaWin, logMessages: [] }, { runner }), undefined)
+})
+
+test('Older replays with a Deep Dive count keep Undertow on either winning access', () => {
   const runner = { deep_dive: 'Undertow' } as const
   const win = { winner: 'runner', winCondition: 'points' } as const
   const agenda = { source: 'send_a_message', from: 'rd', previous: 6 }
@@ -25,9 +49,6 @@ test('An equipped winning dive can end on either access, but a normal steal keep
   for (const deepDive of [1, 2] as const) {
     const result = { ...win, agendaWin: { ...agenda, deepDive } }
     assert.equal(finaleFor(result, { runner }), 'deep_dive')
-    assert.equal(finaleFor(result), undefined)
-    assert.equal(finaleFor(result, { corp: runner }), undefined)
-    assert.equal(finaleFor({ ...result, winCondition: 'wrongGoal' }, { runner }), undefined)
   }
 })
 

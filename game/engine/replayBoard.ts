@@ -10,7 +10,7 @@ import { recordedToken as token, validEffectCause } from './effectCause.ts'
 import { trashOwner } from './recordedLinks.ts'
 import { english, readMessageData, validMessageData } from './messages.ts'
 import { playbackVersion, replayFormatVersion, type Tape } from '../protocol.ts'
-import type { Action, BoardEvent, BoardReceipt, Face, Player, ResourceChange, StatChange, View } from '../types.ts'
+import type { Action, BoardEvent, BoardReceipt, EffectCause, Face, Player, ResourceChange, StatChange, View } from '../types.ts'
 
 // Files contain projected boards only. Validate before passing them to the
 // renderer, including optional fields used only by an animation or inspector.
@@ -317,7 +317,7 @@ const viewShape = shape({
   } satisfies Fields<ResourceChange> & { via: Rule }))),
   clickChanges: opt(list(shape({ side, before: pips, amount: pips, source: opt(shape({ uid: token, id: card })) }))),
   advancements: opt(list(shape({ uid: token, amount: count, source: opt((v, budget) => v === 'pool' || placement(v, budget)) }))),
-  cascades: opt(list(cascade)), agendaWin: opt(shape({ source: card, from: opt(token), previous: integer, deepDive: opt(v => v === 1 || v === 2) })),
+  cascades: opt(list(cascade)), agendaWin: opt(shape({ source: card, from: opt(token), previous: integer, at: opt(ordinal), deepDive: opt(v => v === 1 || v === 2) })),
   failedDraw: opt(count), winner: opt(side), winCondition: opt(oneOf(...Object.keys(winLabels))), reason: opt(text),
   flatline: opt(byKind({
     damage: shape({ kind: token, ...damage, grip: count, tags: count }),
@@ -327,16 +327,27 @@ const viewShape = shape({
 
 // Captioned events and owned resource changes borrow their caption's cause.
 // Silent events follow their ordinal and may refer to that same line.
-function validCauses({ logMessages, logCount, events, resources, statChanges }: View) {
+function validCauses({ logMessages, logCount, events, resources, statChanges, agendaWin, winner }: View) {
   const end = logCount ?? 0
   const start = end - (logMessages?.length ?? 0)
+  if (agendaWin?.at !== undefined && (agendaWin.at > end || !events?.some(e =>
+      e.at === agendaWin.at && (e.kind === 'score' || e.kind === 'steal') && e.side === winner && e.id === agendaWin.source))) return false
+  const linked = (cause: EffectCause, through: number): boolean => {
+    if (cause.kind === 'entry') return cause.at <= through
+    if (cause.kind === 'sources') return cause.sources.every(source => linked(source, through))
+    if (cause.kind !== 'card' || cause.playAt === undefined) return true
+    // The owner may have expired. If still visible it must be the
+    // announced play of this copy, not an adjacent private action.
+    return cause.playAt <= through && (cause.playAt <= start || !!events?.some(e =>
+      e.at === cause.playAt && e.kind === 'play' && e.id === cause.id && e.uid === cause.uid))
+  }
   return !logMessages?.some(({ cause }, i) => cause !== undefined &&
-      (!validEffectCause(cause) || (cause.kind === 'entry' && cause.at > start + i))) &&
+      (!validEffectCause(cause) || !linked(cause, start + i))) &&
     !events?.some(({ cause, offset, at }) => cause &&
-      (!offset || at > end || (cause.kind === 'entry' && cause.at > at))) &&
-    !statChanges?.some(({ cause }) => cause.kind === 'entry' && cause.at > end) &&
+      (!offset || at > end || !linked(cause, at))) &&
+    !statChanges?.some(({ cause }) => !linked(cause, end)) &&
     !resources?.some(({ cause, owner }) => cause &&
-      (typeof owner === 'number' || (cause.kind === 'entry' && cause.at > end)))
+      (typeof owner === 'number' || !linked(cause, end)))
 }
 
 // A resumed instruction may belong to a line before the rolling window.
