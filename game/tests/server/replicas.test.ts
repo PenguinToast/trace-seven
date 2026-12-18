@@ -37,6 +37,8 @@ test('disconnect during start authorization still commits once ahead of a retry 
   const pilot = await left.peer('pilot')
   const { connectionId } = JSON.parse(String((await once(pilot.ws, 'message'))[0]))
   const retry = await right.signed('pilot', pilot.cookie)
+  // Let the replacement finish its startup receipt sweep before we lock the table.
+  await retry.send('roomDefaults')
   const body = { ...deal, connectionId }
   const id = 'start-in-flight'
   // Reproduce a socket closing after authorization has begun but before

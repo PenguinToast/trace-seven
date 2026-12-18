@@ -12,6 +12,9 @@ test('a retiring replica drains its accepted request while the replacement serve
   const player = await left.peer('pilot')
   const { cookie } = player
   const returning = await right.signed('pilot', cookie)
+  // Opening a socket can precede the startup receipt sweep. Drain both
+  // gameplay queues before taking the lock so it pauses only our request.
+  await Promise.all([player.send('roomDefaults'), returning.send('roomDefaults')])
   const table = { side: 'runner', format: 'starter' }
   const closed = once(player.ws, 'close')
   let created: Promise<string>
