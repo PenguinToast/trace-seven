@@ -1,4 +1,4 @@
-"""Read only committed training prefixes of E173 Rate B/C or E236 Rate D/E, even during evaluation.
+"""Read only committed training prefixes of E173, E236 and E243, even during evaluation.
 
 From game/: python -B bench/neural/rate_progress.py .neural/cloud-rate-e173c/attempt-...
     --controller .neural/cloud-pointers-e164/after25.log
@@ -7,8 +7,8 @@ Trust the pinned worker and local backup receipts. Check transcripts against the
 stored audit and PPO counts, without re-simulating, reading model internals, or
 using uncommitted log tails. The last marker's worker clock includes startup
 and accepted segments, excluding downtime, lost work, teardown and panels.
-For D/E supply the attempt and its campaign.log. Use heads_replicates.py for
-terminal comparisons and strength. Add --replay EXE --workers 4 to compare
+For D/E and Focus supply the attempt and its campaign.log. Use heads_replicates.py for
+terminal Rate comparisons and bounded_replicates.py for Focus strength. Add --replay EXE --workers 4 to compare
 a trusted local simulator against every accepted transcript in the receipts.
 This requires the native training Python environment. No new TS audit is run.
 """
@@ -22,6 +22,7 @@ from tempfile import TemporaryDirectory
 from time import perf_counter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bounded_replicates as critic
 import check_handoff
 import heads_replicates as heads
 from controller_log import launches
@@ -32,15 +33,17 @@ from selfplay_cost import check_epochs, cost
 
 
 def study(attempt):
+    if attempt.parent.name == critic.FOCUS.root:
+        return critic.FOCUS
     protocol = heads.STUDIES.get(attempt.parent.name)
-    require(protocol in (RATE, heads.RATE_LONG), 'Expected a registered Rate study')
+    require(protocol in (RATE, heads.RATE_LONG), 'Expected a registered Rate or Focus study')
     return protocol
 
 
 def receipts(controller, attempt):
     protocol = study(attempt)
     require(attempt.parent.name == protocol.root and re.fullmatch(r'attempt-[0-9a-f]{32}', attempt.name),
-            'Expected a Rate attempt directory')
+            'Expected a training attempt directory')
     pinned = active = found = False
     latest = {}
     for line in launches(controller):
@@ -51,7 +54,7 @@ def receipts(controller, attempt):
         elif line.startswith('attempt '):
             active = re.split(r'[/\\]', line[8:].strip())[-1] == attempt.name
             if active:
-                require(pinned, 'Unexpected Rate launch')
+                require(pinned, 'Unexpected study launch')
                 found = True
         elif active:
             for slot, job in re.findall(r'device (\d+) (\S+)', line):
@@ -72,17 +75,20 @@ def receipts(controller, attempt):
             require(0 < count <= 2 * protocol.rounds and (not terminal or count == 2 * protocol.rounds)
                     and step > previous.get('step', 0) and count >= previous.get('count', 0)
                     and not previous.get('terminal') and re.fullmatch('[a-f0-9]{64}', sha),
-                    'Inconsistent Rate receipt')
+                    'Inconsistent training receipt')
             latest[name] = dict(step=step, count=count, sha256=sha, terminal=terminal)
     require(found, 'Missing pinned attempt')
     return latest
 
 
-def committed(hashes, count, *, protocol=RATE):
-    keys = [f'{arm}/{i:04d}.ready.json' for arm in protocol.arms for i in range(protocol.rounds)]
+def committed(hashes, count, *, protocol=RATE, order=None):
+    if order is None:
+        order = list(protocol.arms)
+    require(sorted(order) == sorted(protocol.arms), 'Wrong training arms')
+    keys = [f'{arm}/{i:04d}.ready.json' for arm in order for i in range(protocol.rounds)]
     require(0 < count <= len(keys) and {k for k in hashes if k.endswith('.ready.json')} == set(keys[:count]),
             'Noncontiguous or unreceipted training prefix')
-    return {arm: min(protocol.rounds, count - j * protocol.rounds) for j, arm in enumerate(protocol.arms)
+    return {arm: min(protocol.rounds, count - j * protocol.rounds) for j, arm in enumerate(order)
             if j * protocol.rounds < count}
 
 
@@ -110,7 +116,9 @@ def worker(queue, hashes, arm, seed, *, protocol=RATE):
 
 
 def prefix(files, hashes, queue, arm, seed, rounds, *, protocol=RATE):
-    identity, settings = worker(queue, hashes, arm, seed, protocol=protocol)
+    focus = protocol == critic.FOCUS
+    recipe = critic.worker if focus else worker
+    identity, settings = recipe(queue, hashes, arm, seed, protocol=protocol)
     require(json.loads(files[arm+'/args.json']) == settings, arm + ' worker settings')
     rows, logs, segments = [], [], set()
     wall = 0.
@@ -143,10 +151,14 @@ def prefix(files, hashes, queue, arm, seed, rounds, *, protocol=RATE):
                 and all(math.isfinite(e[k]) for e in epochs for k in (
                     'behavior_kl', 'clip_fraction', 'entropy', 'policy_loss', 'value_mse', 'change_loss')),
                 key + ' invalid worker metrics')
+        if focus:
+            raw_behavior = critic.focus_digest(update, arm, epochs)
         if not i:
-            proof.pop('epochs')
-            opening = digest(json.dumps(dict(proof, decisions=counts['decisions'], recovery=recovery),
-                                        sort_keys=True).encode())
+            match = dict(proof, decisions=counts['decisions'], recovery=recovery)
+            match.pop('epochs')
+            if focus:
+                match.update(behavior=raw_behavior, schedule=hashes[key+'.json'])
+            opening = digest(json.dumps(match, sort_keys=True).encode())
         wall = marker['wall_s']
         segments.add(marker['segment'])
         logs.extend(log)
@@ -154,6 +166,8 @@ def prefix(files, hashes, queue, arm, seed, rounds, *, protocol=RATE):
                          native_s=verified['native_s'], audit_s=verified['audit_s'], recovery_s=verified['recovery_s'],
                          reuse=t['reused_credit'], epoch2=epochs[1], checkpoint=hashes[key+'.pt'],
                          actions=proof['actions'], rollout=proof['rollout'], behavior=proof['behavior']))
+        if focus and arm == 'focused':
+            rows[-1].update(decision_critic=update['decision_critic'], baseline_behavior=raw_behavior)
     updates, timers = check_epochs(logs, 2)
     stats = cost(dict(wall_s=wall, games=432*len(rows), decisions=sum(r['decisions'] for r in rows),
                       iterations_s=sum(t['total_s'] for t in timers)), updates, timers, 2)
@@ -170,20 +184,28 @@ def trial(path, job, pins, receipt, *, protocol=RATE, transcripts=None):
         require(argv[-1] == '--rate-halves' and hashes['workload.json'] == heads.LONG_WORKLOADS[name],
                 name + ' changed extended workload or scoring schedule')
         argv = argv[:-1]  # The launcher consumes this flag before the training process.
-    counts = committed(hashes, receipt['count'], protocol=protocol)
-    queue, exp = (json.loads(files[k+'.json']) for k in ('queue', 'experiment'))
-    frozen = {k: pins[argv[argv.index('--'+k)+1]] for k in ('scratch', 'past', 'exe')}
-    args, seed = exp['arguments'], protocol.seeds[name]
-    require(queue['args'] == argv[1:] and queue['trial'] == pins[argv[0]]
-            and queue['worker'] == pins[argv[0].replace('native_trial.py', 'native.py')]
-            and (queue['parent'], queue['past'], queue['simulator']) == tuple(frozen.values())
-            and exp['frozen'] == frozen and exp['arm'] == 'v6-pass' and exp['rates'] == {'scratch': 3e-6}
-            and exp['transferred'] == {'scratch': hashes['scratch.pt']} and exp['workload'] == hashes['workload.json']
-            and len({queue['parent'], hashes['scratch.pt'], queue['past']}) == 3
-            and args['training_seed'] == seed and args['seed'] == name and args['deals'] == name+'-dev'
-            and args['rate'] == 'scratch' and args['iterations'] == protocol.rounds and args['threads'] == 6
-            and args['workers'] == 12 and args['slots'] == 384 and not args['smoke'], name + ' provenance')
-    rounds = heads.workload(files['workload.json'], name, protocol)
+    if protocol == critic.FOCUS:
+        queue, args, order = critic.training_inputs(job, pins, files, hashes, protocol)
+        seed = args['training_seed']
+        counts = committed(hashes, receipt['count'], protocol=protocol, order=order)
+        rounds = heads.workload(files['workload.json'], name, protocol, links='current')
+        ordered = json.dumps([r['pairs'] for r in rounds], separators=(',', ':')).encode()
+        require(digest(ordered) == critic.REGISTRATIONS, 'Changed registration order')
+    else:
+        counts = committed(hashes, receipt['count'], protocol=protocol)
+        queue, exp = (json.loads(files[k+'.json']) for k in ('queue', 'experiment'))
+        frozen = {k: pins[argv[argv.index('--'+k)+1]] for k in ('scratch', 'past', 'exe')}
+        args, seed = exp['arguments'], protocol.seeds[name]
+        require(queue['args'] == argv[1:] and queue['trial'] == pins[argv[0]]
+                and queue['worker'] == pins[argv[0].replace('native_trial.py', 'native.py')]
+                and (queue['parent'], queue['past'], queue['simulator']) == tuple(frozen.values())
+                and exp['frozen'] == frozen and exp['arm'] == 'v6-pass' and exp['rates'] == {'scratch': 3e-6}
+                and exp['transferred'] == {'scratch': hashes['scratch.pt']} and exp['workload'] == hashes['workload.json']
+                and len({queue['parent'], hashes['scratch.pt'], queue['past']}) == 3
+                and args['training_seed'] == seed and args['seed'] == name and args['deals'] == name+'-dev'
+                and args['rate'] == 'scratch' and args['iterations'] == protocol.rounds and args['threads'] == 6
+                and args['workers'] == 12 and args['slots'] == 384 and not args['smoke'], name + ' provenance')
+        rounds = heads.workload(files['workload.json'], name, protocol)
     arms = {k: prefix(files, hashes, queue, k, seed, rounds[:n], protocol=protocol) for k, n in counts.items()}
     require(len({v['opening'] for v in arms.values()}) == 1, name + ' unmatched first rollout')
     if transcripts is not None:
@@ -204,7 +226,7 @@ def report(attempt, controller, *, transcripts=None):
               for j in jobs if j['name'] in marks}
     require(len({(t['initial'], t['registrations']) for t in trials.values()}) <= 1,
             'Different parents or registrations')
-    require(len({t['arms']['control']['opening'] for t in trials.values()}) == len(trials),
+    require(len({next(iter(t['arms'].values()))['opening'] for t in trials.values()}) == len(trials),
             'Unexpected duplicate opening across training seeds')
     return dict(attempt=attempt.name, trials=trials, awaiting=sorted(protocol.seeds.keys()-marks.keys()))
 

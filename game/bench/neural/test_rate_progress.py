@@ -88,6 +88,45 @@ class RateProgress(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'launch'):
             read()
 
+    def test_critic_second_seed_starts_with_treatment_and_keeps_original_order(self):
+        protocol = progress.critic.FOCUS
+        second = ['focused', 'control']
+        keys = {f'focused/{i:04d}.ready.json' for i in range(16)}
+        self.assertEqual(progress.committed(keys, 16, protocol=protocol, order=second), {'focused': 16})
+        keys.add('control/0000.ready.json')
+        self.assertEqual(progress.committed(keys, 17, protocol=protocol, order=second),
+                         {'focused': 16, 'control': 1})
+        with self.assertRaisesRegex(ValueError, 'prefix'):
+            progress.committed(keys, 17, protocol=protocol)
+        with self.assertRaisesRegex(ValueError, 'arms'):
+            progress.committed(keys, 17, protocol=protocol, order=['focused', 'focused'])
+
+    def test_only_approved_focus_pair_and_initial_raw_behavior_match(self):
+        protocol = progress.critic.FOCUS
+        attempt = Path(protocol.root) / ('attempt-' + 'a'*32)
+        job = dict(name='focus-b', args=['trial'])
+        marks = {'focus-b': dict(count=1, sha256='d'*64)}
+        inputs = (dict(), dict(training_seed=359), ['focused', 'control'])
+        hashes = {'scratch.pt': 's'*64, 'focused/0000.ready.json': 'm'*64}
+        with (patch.object(progress.heads, 'plan', return_value=([job], {})),
+              patch.object(progress, 'receipts', return_value=marks),
+              patch.object(progress.heads, 'read_archive', return_value=({'workload.json': b'{}'}, hashes)),
+              patch.object(progress.critic, 'training_inputs', return_value=inputs),
+              patch.object(progress.heads, 'workload', return_value=[dict(pairs=[[1, 2]])]*16),
+              patch.object(progress.critic, 'REGISTRATIONS', progress.digest(json.dumps([[[1,2]]]*16,
+                                                                                       separators=(',', ':')).encode())),
+              patch.object(progress, 'prefix', return_value=dict(opening='raw')) as read):
+            result = progress.report(attempt, None)
+            self.assertEqual(result['awaiting'], ['focus-a'])
+            self.assertEqual(list(result['trials']['focus-b']['arms']), ['focused'])
+            self.assertEqual(read.call_args.args[3:5], ('focused', 359))
+            hashes.update({f'focused/{i:04d}.ready.json': 'm'*64 for i in range(1, 16)})
+            hashes['control/0000.ready.json'] = 'n'*64
+            marks['focus-b']['count'] = 17
+            read.side_effect = [dict(opening='raw'), dict(opening='wrong')]
+            with self.assertRaisesRegex(ValueError, 'unmatched first rollout'):
+                progress.report(attempt, None)
+
     def test_higher_requires_all_control_rounds(self):
         marks = {f'control/{i:04d}.ready.json' for i in range(16)} | {'higher/0000.ready.json'}
         self.assertEqual(progress.committed(marks, 17), {'control': 16, 'higher': 1})

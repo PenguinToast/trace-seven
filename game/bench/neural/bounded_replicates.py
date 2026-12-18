@@ -48,10 +48,10 @@ FOCUS_WORKLOADS = {
 PROFILE = profile('current')
 
 
-def provenance(job, pins, files, hashes, *, protocol=None):
-    protocol = protocol or BOUNDED
+def training_inputs(job, pins, files, hashes, protocol):
+    """Common immutable inputs, independent of panel and training completion."""
     name, argv = job['name'], job['args']
-    queue, exp, study = (json.loads(files[k + '.json']) for k in ('queue', 'experiment', 'study'))
+    queue, exp = (json.loads(files[k + '.json']) for k in ('queue', 'experiment'))
     order = list(protocol.arms) if name == next(iter(protocol.seeds)) else list(reversed(protocol.arms))
     flag = 'decision_critic_order' if protocol.key == 'focus' else 'bounded_order'
     inputs = {k: argv[argv.index('--' + k) + 1] for k in ('scratch', 'past', 'exe')}
@@ -60,8 +60,6 @@ def provenance(job, pins, files, hashes, *, protocol=None):
     if protocol.key == 'focus':
         require(workload == FOCUS_WORKLOADS[name], name + ' changed training schedule')
     n = protocol.rounds
-    checkpoints = dict(full=frozen['scratch'], direct=initial,
-                       **{a: hashes[f'{a}/{n-1:04d}.pt'] for a in order})
     args = dict(directory=argv[1], **inputs, runtime='bun', control_cache=job['outputs'][1],
                 seed=name, deals=name+'-dev', training_seed=protocol.seeds[name], **{flag: order[0]+'-first'},
                 current_links=True, access_links=True, iterations=n, games=144, parallel=144, workers=12,
@@ -74,7 +72,19 @@ def provenance(job, pins, files, hashes, *, protocol=None):
             and queue['trial'] == pins[argv[0]] and (queue['parent'], queue['past'], queue['simulator']) == tuple(frozen.values())
             and exp == dict(arguments=args, frozen=frozen, arm='v9-pass', rates={'scratch': 3e-6},
                             transferred={'scratch': initial}, workload=workload)
-            and study['initial'] == initial and study['lane'] == 'scratch' and study['workload'] == workload
+            and len({queue['parent'], initial, queue['past']}) == 3, name + ' provenance')
+    return queue, args, order
+
+
+def provenance(job, pins, files, hashes, *, protocol=None):
+    protocol = protocol or BOUNDED
+    queue, args, order = training_inputs(job, pins, files, hashes, protocol)
+    name, n = job['name'], protocol.rounds
+    initial, workload = hashes['scratch.pt'], hashes['workload.json']
+    study = json.loads(files['study.json'])
+    checkpoints = dict(full=queue['parent'], direct=initial,
+                       **{a: hashes[f'{a}/{n-1:04d}.pt'] for a in order})
+    require(study['initial'] == initial and study['lane'] == 'scratch' and study['workload'] == workload
             and study['checkpoints'] == checkpoints and len(set(checkpoints.values()) | {queue['past']}) == 5
             and study['treatments'] == protocol.arms and list(study['treatments']) == order
             and study['performance'].keys() == protocol.arms.keys()
