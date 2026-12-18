@@ -16,11 +16,6 @@ import { useMotionPreferences } from './motionPreferences.tsx'
 import { OpponentHandSettings } from './opponentHandPreference.tsx'
 import { SettingsHelp } from './SettingsHelp.tsx'
 import { AudioSettings } from './audio/Settings.tsx'
-import { Achievements } from './achievements.tsx'
-import { AnimationSettings } from './cards/AnimationPicker.tsx'
-import { CardBackSettings, type BackChoice } from './cards/CardBackSettings.tsx'
-import { PlaymatSettings } from './account/Personalize.tsx'
-import type { PlayerProfile } from './account/player.tsx'
 import type { useAudioSettings } from './audio.ts'
 import { PrintedRules } from './cards/PrintedRules.tsx'
 import { richText } from './richText.tsx'
@@ -255,13 +250,11 @@ export function Details({ card: c, face, actions, children }: { card?: Card; fac
     </div>
   )
 }
-export function Settings({ audio, animation, guestBacks, profile, report, children }: {
+export function Settings({ audio, animation, report, children }: {
   children?: ReactNode
   report: ReactNode
   audio: ReturnType<typeof useAudioSettings>
   animation: ReturnType<typeof useAnimationSpeed>
-  guestBacks?: BackChoice
-  profile: PlayerProfile
 }) {
   const { t } = useLanguage()
   const { reduce, setReduced, animateArt, setAmbient, systemReduced } = useMotionPreferences()
@@ -272,12 +265,6 @@ export function Settings({ audio, animation, guestBacks, profile, report, childr
         <LocaleSettings />
         <OpponentHandSettings />
       </div>
-      <Achievements profile={profile} />
-      {guestBacks && <>
-        <CardBackSettings {...guestBacks} />
-        <AnimationSettings profile={profile} status={guestBacks.status} />
-        <PlaymatSettings profile={profile} status={guestBacks.status} />
-      </>}
       <fieldset className="playSpeed" aria-label={t('Animation speed')} aria-describedby="speed-note">
         <legend><span className="settingName">
           {t('Animation speed')}

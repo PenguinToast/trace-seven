@@ -14,22 +14,22 @@ type Goal = { id: string; title: string; description: string; met: (play: Play) 
 export const animationGoals = {
   'High cards': {
     id: 'full_house', title: 'Full house',
-    description: 'Win after playing {card} with exactly 2 agendas in your score area. First make successful runs on HQ, R&D and Archives that turn.',
+    description: 'Run HQ, R&D and Archives successfully in one turn. Then play {card} that turn with exactly 2 agendas in your score area.',
     met: play => play.runnerAgendas === 2 && centrals.every(id => play.centralRuns?.includes(id)),
   },
   'Chip toss': {
     id: 'all_in', title: 'All in',
-    description: 'Win after playing {card} as the last card in your grip, on your last click, with exactly 5 credits.',
+    description: 'Play {card} on your last click with exactly 5 credits and no other cards in your grip.',
     met: play => play.grip === 1 && play.lastClick && play.credits === 5,
   },
   'Bull market': {
     id: 'bull_run', title: 'Bull run',
-    description: 'Win after playing {card} twice in one turn. Be at least 3 agenda points behind on the second play.',
+    description: 'Play {card} twice in one turn. Trail by at least 3 agenda points on the second play.',
     met: play => play.secondFund && play.runnerLead >= 3,
   },
   'Vault lock': {
     id: 'triple_lock', title: 'Triple lock',
-    description: 'Win after playing {card} with rezzed ice protecting HQ, R&D and Archives.',
+    description: 'Play {card} with rezzed ice protecting HQ, R&D and Archives.',
     met: play => centrals.every(id => play.servers.some(s => s.id === id && s.ice.some(ice => ice.rezzed))),
   },
 } as const satisfies Record<CardAnimation, Goal>

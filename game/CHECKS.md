@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Achievements in My profile · December 18, 2026
+
+- All [68 emulated layouts](#responsive-ui-checks) passed in headless Chromium and WebKit. Opened Achievements alongside Personalize, visited both profile tabs, returned with Back, reloaded and checked visitor privacy. Exercised the four previews, reduced motion, equip and restore, card forms, bulk art changes and the waiting room. Removed cosmetic controls from guest and account Settings. Guest profile links required sign-in. Preexisting guest selections stayed inactive.
+- Used prepared matches for a Bull run win as both an account and a guest. Only the account could equip it. Checked a guest Security IV debrief and Overdrive inspection. The vertical fold at 951×585 in Chromium needed a retry when a new build arrived. WebKit at 375×667 and 667×375 missed a transient notice. All three passed on retry. After aligning the badge with the name, rechecked the result and Equip action on all 68 layouts.
+- Checked keyboard focus, Escape, an interrupted save followed by retry and reload, and the updated [profile artwork walkthrough](tests/audit/playerArt.mjs) in desktop Chromium. All 144 translated profile checks passed on touch at 320×568, 568×320 and 390×844 in both browsers with locked and earned rewards. Guest prompts and live awards were exercised in English. Physical devices and screen readers remain untested.
+
 ## Achievements · December 18, 2026
 
 - Walked through guest Settings, My profile, Personalize, the waiting room, the Safehouse and the match result across all [68 emulated layouts](#responsive-ui-checks) in headless Chromium and WebKit. Checked locked previews, all four goals, Save, Cancel, Reset, Escape, focus return, rotation, reduced motion, account sync, guest reload and blocked storage. Verified that visitor views omit achievements. Checked counts, old prints, all four forms of a Heist card, individual equip and restore, and bulk changes.

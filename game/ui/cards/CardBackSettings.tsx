@@ -31,18 +31,3 @@ export function BackGallery({ current, select, status, side }: BackChoice & { si
     </fieldset>
   )
 }
-
-export function CardBackSettings(choice: BackChoice) {
-  const { t } = useLanguage()
-  return (
-    <details className="backSettings">
-      <summary>
-        <Sleeve back={choice.current} />
-        {t('Your card back')}
-        <span className="backName">{t(choice.current)}</span>
-        <Glyph name="chevron" />
-      </summary>
-      <BackGallery {...choice} />
-    </details>
-  )
-}

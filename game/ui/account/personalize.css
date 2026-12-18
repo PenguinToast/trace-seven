@@ -97,7 +97,6 @@
 .pcArtChoices:has(+ .pcPortraits) { justify-content: center; margin-bottom: 4px; }
 .pcLandscapes { display: grid; gap: 8px; grid-template-columns: repeat(3,minmax(0,1fr)); }
 .pcProfileLayout .pcLandscapes { grid-template-columns: repeat(4,minmax(0,1fr)); }
-.pcMatSettings .pcLandscapes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .pcLandscapes button {
   position: relative; isolation: isolate; overflow: hidden;
   clip-path: var(--clip); min-height: 78px; padding: 25px 6px 6px;
@@ -171,7 +170,6 @@ dialog[open]:has(.pcFullMat) { width: min(1440px, 96vw); }
   background: #071520; color: #ffdf84; font: .94rem cond; box-shadow: inset 0 0 0 1px #ffdf8470;
 }
 .pcMatThumb { width: 38px; min-width: 38px; height: 28px; background: #04121f var(--playmat-art) center / cover; border: 1px solid var(--line); }
-.pcMatSettings fieldset { min-inline-size: 0; }
 @container playercard (max-width: 939px) {
   .pcArtEditor {
     grid-template: "tabs" auto "gallery" minmax(0,1fr) "actions" auto / minmax(0,1fr);

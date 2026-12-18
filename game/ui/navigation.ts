@@ -8,7 +8,7 @@ import type { Flags } from '../story/index.ts'
 import type { Collection, Heist, heistEdition, Prep, Security } from '../heist/model.ts'
 import { pendingLesson, type Exercise } from '../story/course.ts'
 import { boardCommand, rpc, type Connection } from './client.ts'
-import type { Menu, PuzzlePage } from '../routes.ts'
+import type { AchievementTab, Menu, PuzzlePage } from '../routes.ts'
 import type { AdminRequest } from '../admin.ts'
 import type { AdminTable } from './routeUrl.ts'
 import { readRoute, routeUrl, spectatorRoute, type Route, type ReturnContext, type ArchivePosition, type ReplayStart } from './routeUrl.ts'
@@ -49,7 +49,8 @@ function address() {
 
 function context(route: Route): ReturnContext {
   const { archive, puzzles } = route
-  if (route.page === 'profile') return { profileBack: route.profileBack }
+  if (route.page === 'profile') return route.achievementTab
+    ? { achievementDepth: route.achievementDepth } : { profileBack: route.profileBack }
   if (route.page === 'admin') {
     const state: ReturnContext | undefined = routeUrl(route) === address() ? history.state : undefined
     return { adminRow: state?.adminRow, fromDashboard: state?.fromDashboard, userList: state?.userList,
@@ -135,6 +136,18 @@ export function useNavigation(conn: Connection, { cardBack, cardAnimations }: Pi
       profileBack: page === 'profile' && !replace && !route.fromProfile && route.page !== 'file',
       puzzlePage: page === 'puzzles' && route.puzzles?.section ? { section: route.puzzles.section } : undefined,
       puzzles: page === 'puzzles' ? route.puzzles : undefined }, replace)
+  }
+  // Browser Back traverses tabs. The page's Back button goes straight
+  // to the profile, where the original return context is still intact.
+  function browseAchievements(achievementTab: AchievementTab) {
+    if (route.page !== 'profile' || route.playerKey !== undefined || route.achievementTab === achievementTab) return
+    const depth = route.achievementTab ? route.achievementDepth : 0
+    navigate({ page: 'profile', achievementTab, achievementDepth: depth === undefined ? undefined : depth + 1 })
+  }
+  function leaveAchievements() {
+    const depth = route.page === 'profile' && route.achievementDepth
+    if (depth && depth < history.length) history.go(-depth)
+    else go('profile', true)
   }
   function browsePuzzles(puzzlePage?: PuzzlePage, replace = false) {
     if (current.current === route) navigate({ page: 'puzzles', puzzlePage }, replace)
@@ -277,7 +290,7 @@ export function useNavigation(conn: Connection, { cardBack, cardAnimations }: Pi
     }
   }, [following, conn.closed])
 
-  return { route, privateMatch, popup, open, games, go, browseAdmin, returnToAdmin, returnToUsers, debrief, planWith, planAs, room, watch, enterMatch, review, browseArchive, historyGames: conn.lobby.games, historyPage, historyMatch, profileMatch, historyFile, spectate, solo, playPuzzle, browsePuzzles, soloRematch, startLesson }
+  return { route, privateMatch, popup, open, games, go, browseAchievements, leaveAchievements, browseAdmin, returnToAdmin, returnToUsers, debrief, planWith, planAs, room, watch, enterMatch, review, browseArchive, historyGames: conn.lobby.games, historyPage, historyMatch, profileMatch, historyFile, spectate, solo, playPuzzle, browsePuzzles, soloRematch, startLesson }
 }
 
 export type Navigation = ReturnType<typeof useNavigation>

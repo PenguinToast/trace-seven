@@ -2,10 +2,14 @@ import { useEffect, useId, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { animationAchievements, type AnimationAchievement } from '../achievements.ts'
 import { cards } from '../catalog.ts'
-import { systemIds } from '../heist/systems.ts'
+import { overdriveId } from '../heist/overdrive.ts'
+import { systemIds, systems, type System } from '../heist/systems.ts'
 import type { PlayerProfile } from './account/player.tsx'
-import { AnimationDialog } from './cards/AnimationPicker.tsx'
-import { CardGallery, collectedArt } from './heistArt.tsx'
+import type { SessionFrame } from './Frame.tsx'
+import { ChoiceGroup } from './ChoiceGroup.tsx'
+import { Portrait, playmatStyle } from './account/Personalize.tsx'
+import { Preview, RevealSample } from './cards/AnimationPicker.tsx'
+import { CardGallery, collectedArt, EquipPrints, variant } from './heistArt.tsx'
 import { Glyph } from './icons.tsx'
 import { useLanguage } from './i18n/language.tsx'
 import { Modal } from './shared.tsx'
@@ -26,63 +30,138 @@ function Badge({ id }: { id: AnimationAchievement['id'] }) {
   </svg>
 }
 
+type Status = 'Locked' | 'Unlocked' | 'Equipped'
+function status(owned: boolean, equipped: boolean): Status {
+  return !owned ? 'Locked' : equipped ? 'Equipped' : 'Unlocked'
+}
+
+function Mark({ state }: { state: Status }) {
+  const { t } = useLanguage()
+  return <span className="rewardMark" data-state={state}>
+    <Glyph name={state === 'Locked' ? 'lock' : state === 'Equipped' ? 'check' : 'trophy'} />{t(state)}
+  </span>
+}
+
 function Reward({ goal, profile, compact }: {
   goal: AnimationAchievement; profile: PlayerProfile; compact?: boolean
 }) {
   const { t, card } = useLanguage()
   const [open, show] = useState(false)
   const info = useId()
-  const earned = profile.rewards.includes(goal.id)
+  const owned = profile.rewards.includes(goal.id)
+  const equipped = profile.cardAnimations[goal.card] === goal.design
+  const state = status(owned, equipped)
   const print = cards[goal.card]
+  const rule = t(goal.description, { card: card(print).title })
   return <>
-    <button className={'achievement ' + print.side} data-earned={earned || undefined}
+    <button className={'achievement ' + print.side} data-state={state}
       aria-label={t(goal.title)} aria-describedby={info} aria-haspopup="dialog"
       onClick={e => { e.currentTarget.focus({ preventScroll: true }); show(true) }}>
-      <Badge id={goal.id} />
-      <span id={info}>
-        <strong>{t(goal.title)}</strong>
-        {!compact && <span>{t(goal.description, { card: card(print).title })}</span>}
+      {!compact && <span className="rewardArt"><RevealSample id={goal.card} name={goal.design} /></span>}
+      <span className="rewardCopy" id={info}>
+        <span className="rewardHeading"><Badge id={goal.id} /><strong>{t(goal.title)}</strong></span>
+        {!compact && <span>{rule}</span>}
         <span className="achievementReward">
-          <Glyph name={earned ? 'check' : 'lock'} />
-          {t(goal.design)} · {t(earned ? 'Unlocked' : 'Locked')} <Glyph name="chevron" />
+          <span>{t(goal.design)}</span><Mark state={state} /><Glyph name="chevron" />
         </span>
       </span>
     </button>
-    {open && createPortal(<AnimationDialog profile={profile} initial={goal} close={() => show(false)} />, document.body)}
-  </>
-}
-
-export function Achievements({ profile }: { profile: PlayerProfile }) {
-  const { t } = useLanguage()
-  const [tab, select] = useState<'animations' | 'heist'>()
-  const animations = animationAchievements.filter(goal => profile.rewards.includes(goal.id)).length
-  const art = collectedArt(profile.cardStyles).length
-  const total = animationAchievements.length + systemIds.length
-  return <>
-    <button className="achievementOpen" aria-label={t('Achievements')} aria-haspopup="dialog"
-      onClick={e => { e.currentTarget.focus({ preventScroll: true }); select('animations') }}>
-      <Glyph name="trophy" />{t('Achievements')} <span>{animations + art}/{total}</span>
-    </button>
-    {tab && createPortal(<Modal label={t('Achievements')} close={() => select(undefined)}>
-      <section className="achievements">
-        <h2>{t('Achievements')}</h2>
-        <div className="achievementTabs" role="group" aria-label={t('Achievements')}>
-          <button aria-label={t('Card animations')} aria-pressed={tab === 'animations'} onClick={() => select('animations')}>
-            {t('Card animations')} <b>{animations}/{animationAchievements.length}</b>
-          </button>
-          <button aria-label={t('Heist')} aria-pressed={tab === 'heist'} onClick={() => select('heist')}>
-            {t('Heist')} · {t('Overdrive')} <b>{art}/{systemIds.length}</b>
-          </button>
+    {open && createPortal(<Modal label={t(goal.title)} close={() => show(false)}>
+      <section className={'rewardDetail ' + print.side}>
+        <h2><Badge id={goal.id} />{t(goal.title)}</h2>
+        <Preview id={goal.card} name={goal.design} />
+        <div className="rewardInfo">
+          <div role="status"><Mark state={state} /></div>
+          <h3>{t(goal.design)}</h3>
+          {!owned ? <p>{rule} {t('Win the same match to unlock.')}</p>
+            : profile.canPersonalize ? <>
+            <p>{t('Players and spectators see this when you play {card} in new matches.', { card: card(print).title })}</p>
+            <button className={equipped ? 'bare' : 'primary'} onClick={() =>
+              profile.setAppearance({ cardAnimations: { [goal.card]: equipped ? undefined : goal.design } })}>
+              {t(equipped ? 'Use standard reveal' : 'Equip')}
+            </button>
+          </> : <p>{t('Create an account to equip your rewards.')}</p>}
         </div>
-        {tab === 'animations' ? <>
-          <p>{t('Earn these in Skirmish or multiplayer. Unlocks last across games.')}</p>
-          <div className="achievementList">
-            {animationAchievements.map(goal => <Reward key={goal.id} goal={goal} profile={profile} />)}
-          </div>
-        </> : <CardGallery choice={profile} />}
       </section>
     </Modal>, document.body)}
   </>
+}
+
+function PrintRewards({ profile }: { profile: PlayerProfile }) {
+  const { t } = useLanguage()
+  const [opened, open] = useState<System>()
+  const owned = collectedArt(profile.cardStyles)
+  const ordered = [...owned, ...systemIds.filter(s => !owned.includes(s))]
+  return <>
+    <div className="printList">
+      {ordered.map(system => {
+        const id = overdriveId(system)
+        const state = status(profile.cardStyles.unlocked.includes(id), profile.cardStyles.equipped.includes(id))
+        const title = t(systems[system].name)
+        return <button key={system} data-state={state} aria-haspopup="dialog" aria-label={title + ' · ' + t(state)}
+          onClick={e => { e.currentTarget.focus({ preventScroll: true }); open(system) }}>
+          <span className="printCrop"><img loading="lazy" alt="" src={variant(system, 'agenda')} /></span>
+          <strong>{title}</strong>
+          <Mark state={state} />
+        </button>
+      })}
+    </div>
+    {opened && createPortal(<Modal label={t(systems[opened].name)} close={() => open(undefined)}>
+      <section className="printDetail">
+        <h2>{t(systems[opened].name)}</h2>
+        <CardGallery choice={profile} fixed={opened} />
+      </section>
+    </Modal>, document.body)}
+  </>
+}
+
+function progress(profile: PlayerProfile) {
+  const animations = animationAchievements.filter(goal => profile.rewards.includes(goal.id)).length
+  const art = collectedArt(profile.cardStyles).length
+  return { animations, art, earned: animations + art, total: animationAchievements.length + systemIds.length }
+}
+
+export function AchievementLink({ frame: { profile, nav } }: { frame: SessionFrame }) {
+  const { t } = useLanguage()
+  const { earned, total } = progress(profile)
+  return <button data-pc="achievements" className="achievementOpen" aria-label={t('Achievements')}
+    onClick={() => nav.browseAchievements('animations')}>
+    <Glyph name="trophy" />{t('Achievements')} <span>{earned}/{total}</span>
+  </button>
+}
+
+export function Achievements({ frame: { profile, nav, conn }, heist }: { frame: SessionFrame; heist: boolean }) {
+  const { t } = useLanguage()
+  const { animations, art, earned, total } = progress(profile)
+  const { banner, portrait } = profile.art
+  return <section className="achievements">
+    <header className="pcBanner achievementBanner" data-scene={banner} style={playmatStyle(banner)}>
+      <div className="pcFrame"><div className="pcPortrait"><Portrait name={portrait} /></div></div>
+      <div><span translate="no">@{conn.user}</span><h1>{t('Achievements')}</h1></div>
+      <div className="achievementTotal" role="meter" aria-label={t('Unlocked')} aria-valuemin={0} aria-valuemax={total} aria-valuenow={earned}>
+        <Glyph name="trophy" /><b>{earned}</b><span>/{total}</span>
+        <div aria-hidden="true">{Array.from({ length: total }, (_, i) => <i key={i} data-earned={i < earned || undefined} />)}</div>
+      </div>
+    </header>
+    <ChoiceGroup className="achievementTabs pcModes" value={heist} role="group" aria-label={t('Achievements')}>
+      <button aria-label={t('Card animations')} aria-pressed={!heist} onClick={() => nav.browseAchievements('animations')}>
+        {t('Card animations')} <b>{animations}/{animationAchievements.length}</b>
+      </button>
+      <button aria-label={t('Heist')} aria-pressed={heist} onClick={() => nav.browseAchievements('heist')}>
+        {t('Heist')} · {t('Overdrive')} <b>{art}/{systemIds.length}</b>
+      </button>
+    </ChoiceGroup>
+    <section className="pcBody">
+      <div className="rewardGuide">
+        <p>{t(heist ? 'Win the Security IV finale to earn Overdrive art for each system you bring as hardware. Without hardware, you earn the print for the site you skipped.'
+          : 'Complete a challenge in Skirmish or multiplayer, then win that match.')}</p>
+        {heist && <EquipPrints choice={profile} />}
+      </div>
+      {heist ? <PrintRewards profile={profile} /> : <div className="achievementList">
+        {animationAchievements.map(goal => <Reward key={goal.id} goal={goal} profile={profile} />)}
+      </div>}
+    </section>
+  </section>
 }
 
 export function AchievementAwards({ profile, ids }: { profile: PlayerProfile; ids: string[] }) {

@@ -149,20 +149,6 @@ function PlaymatGallery({ current, select }: { current: Playmat; select: (name: 
   </>
 }
 
-export function PlaymatSettings({ profile, status }: { profile: PlayerProfile; status: string }) {
-  const { t } = useLanguage()
-  return <details className="backSettings pcMatSettings">
-    <summary>
-      <span className="pcMatThumb" style={playmatStyle(profile.playmat, true)} />
-      {t('Your playmat')}<span className="backName">{t(profile.playmat)}</span><Glyph name="chevron" />
-    </summary>
-    <fieldset className="backPicker">
-      <PlaymatGallery current={profile.playmat} select={playmat => profile.setAppearance({ playmat })} />
-      <small role="status">{status}</small>
-    </fieldset>
-  </details>
-}
-
 function TablePreview({ side, pick, design }: { side: Side; pick: (side: Side) => void; design: Appearance }) {
   const { t } = useLanguage()
   const [zoom, setZoom] = useState(false)
