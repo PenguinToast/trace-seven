@@ -8364,3 +8364,36 @@ Past came with weaker gains against Guarded in both seeds. Most of
 the Runner lead in seed 277 was already present before updates.
 These runs give no reproducible reason to prefer v9 on playing strength.
 Preserve the locked recipes for follow-on trials. Confirmation stays sealed.
+
+### E234 · Where could PPO reuse exact CUDA graph shapes?
+
+Run `python -B bench/neural/ppo_shapes.py .neural/native-c2/scratch --exe .neural/progress-e116b/release/trace7-sim.exe --exact-stages --capacities 1 4 8 16` on Windows.
+Also replayed E208 Links A access with the E205 Windows simulator.
+For that run use an isolated directory containing `access.log`,
+`access/args.json` and the sixteen numbered workload, choices and
+audit JSON files from the verified E233 rescue. Use `access` as the
+lane. No model objects are loaded. Both sets reproduced the recorded
+actions, outcomes, observation digests, shuffle and live and allocated
+slot totals for every epoch. No unsupported games were skipped.
+
+Fit the most common full-batch shapes on the first round of each run
+only. Leave short batches eager. Hold eight shapes per module with
+no extra padding. The whole model depends on both board and menu
+width. Each dense cross-attention sees their concatenated length.
+The middle self-attention block and GRU with context have separate
+parameters but each needs just one shape for full batches. The ordinary
+readout attends over a fixed latent bank and varies with menu width.
+The last column weights readout coverage by allocated action slots.
+
+| Scratch workload | Remaining batches | Whole | Cross | Fixed | Readout | Readout slots |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Native C2, seven rounds | 2,648 | 10.6% | 13.0% | 99.5% | 91.2% | 77.3% |
+| Links A access, fifteen rounds | 5,546 | 11.1% | 13.8% | 99.5% | 88.7% | 77.1% |
+
+These are independent shape coverage estimates. Graphs for multiple
+modules require separate captures and buffers. Coverage alone says
+nothing about time saved or gradient parity. Check the E217 timeline
+for launch gaps at these boundaries. If substantial, try the fixed
+modules first, then the eight common readout widths. Time graph setup,
+copies, misses and replay across multiple updates. Compare all model,
+optimizer and metric digests before changing the training path.

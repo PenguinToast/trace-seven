@@ -102,13 +102,52 @@ def estimate(rounds, full, slots, board, actions):
                 action_extra=extra_a/before_a, tail_batches=sum(n != full for n, _, _ in held))
 
 
+def exact_stages(rounds, full, slots):
+    """Estimate shape reuse at graph boundaries of the dense linked policy.
+
+    One slot is one exact shape for *one* module. The two cross-attention
+    blocks have different parameters, as do latent self-attention and the
+    recurrent context. Each needs its own capture. Keep partial batches eager.
+    This is a shape ceiling, independent of strides, capture safety and cost.
+    """
+    if (type(full) is not int or full <= 0 or type(slots) is not int or slots <= 0
+            or len(rounds) < 2 or not all(rounds)):
+        raise ValueError('Expected a fit round, scoring rounds and a positive graph capacity')
+    for group in rounds:
+        for n, b, a in group:
+            if any(type(x) is not int or x <= 0 for x in (n, b, a)) or n > full:
+                raise ValueError('Invalid minibatch shape')
+    held = [s for group in rounds[1:] for s in group]
+    stages = {}
+    for name, key in (
+        ('whole', lambda n, b, a: (n, b, a)),
+        ('cross', lambda n, b, a: (n, b + a)),
+        ('fixed', lambda n, b, a: (n,)),
+        ('readout', lambda n, b, a: (n, a)),
+    ):
+        fit = Counter(key(*s) for s in rounds[0] if s[0] == full)
+        plan = sorted(fit, key=lambda k: (-fit[k], k))[:slots]
+        selected = set(plan)
+        matches = [s for s in held if key(*s) in selected]
+        stages[name] = dict(plan=plan, fit_shapes=len(fit), hits=len(matches),
+                            fraction=len(matches)/len(held),
+                            menu_fraction=sum(n*a for n, _, a in matches)/sum(n*a for n, _, a in held))
+    return dict(slots_per_module=slots, batches=len(held), tail_batches=sum(n != full for n, _, _ in held),
+                stages=stages)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('lane', type=Path)
     parser.add_argument('--exe', required=True, type=Path)
     parser.add_argument('--capacities', nargs='+', type=positive, default=[8, 16, 32])
+    parser.add_argument('--exact-stages', action='store_true',
+                        help='Estimate exact per-module shape coverage on the dense unpadded graph path')
     args = parser.parse_args()
     data, batch_size = unpack(args.lane, args.exe)
     for size in args.capacities:
+        if args.exact_stages:
+            print(json.dumps(exact_stages(data, batch_size, size), allow_nan=False))
+            continue
         for b, a in ((1, 1), (4, 4), (8, 4), (8, 8), (16, 8)):
             print(json.dumps(estimate(data, batch_size, size, b, a), allow_nan=False))

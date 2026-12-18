@@ -1,7 +1,7 @@
 import unittest
 from types import SimpleNamespace
 
-from ppo_shapes import estimate, verify
+from ppo_shapes import estimate, exact_stages, verify
 
 
 class ShapeTests(unittest.TestCase):
@@ -14,6 +14,22 @@ class ShapeTests(unittest.TestCase):
         self.assertAlmostEqual(row['board_extra'], 12 / 110)
         self.assertAlmostEqual(row['action_extra'], 4 / 58)
         self.assertEqual(estimate([train, future], 4, 3, 1, 1)['board_extra'], 0)
+
+    def test_exact_graph_boundaries_use_only_fit_shapes_and_skip_tails(self):
+        fit = [(4, 8, 2), (4, 8, 2), (4, 5, 3)]
+        held = [(4, 8, 2), (4, 7, 3), (4, 9, 2), (2, 8, 2), (4, 9, 4)]
+        first = exact_stages([fit, held], 4, 1)
+        rows = first['stages']
+        self.assertEqual((first['batches'], first['tail_batches']), (5, 1))
+        self.assertEqual(rows['whole']['hits'], 1)
+        self.assertEqual(rows['cross']['hits'], 2)
+        self.assertEqual(rows['fixed']['hits'], 4)
+        self.assertEqual(rows['readout']['hits'], 2)
+        self.assertAlmostEqual(rows['readout']['menu_fraction'], 16/48)
+        future = exact_stages([fit, held, [(4, 9, 4)] * 100], 4, 1)['stages']
+        self.assertEqual([v['plan'] for v in rows.values()], [v['plan'] for v in future.values()])
+        with self.assertRaises(ValueError):
+            exact_stages([fit, [(5, 7, 1)]], 4, 1)
 
     def test_uneven_last_block_must_match_archived_allocation_and_real_sizes(self):
         a = SimpleNamespace(rows=[(3, 4), (4, 1), (6, 2)])
