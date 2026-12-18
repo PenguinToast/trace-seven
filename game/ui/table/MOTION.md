@@ -129,6 +129,30 @@ Call `measureFlightMat` with the other takeoff measurements. Pass the result to 
 
 `trackFlight` owns all animations in the batch. It cleans up on completion or cancellation of the longest animation, or an explicit `end`. Use `startTogether` when two surfaces have to match frame for frame. `input: 'finish'` accelerates a running batch without seeking it. Supply `advance` only if you can check that the destination remains valid. Use `groupFlights` to keep ownership of effects still finishing across revisions.
 
+### Give a played card a distinctive reveal
+
+Register a [PlayAccent](playAccent.ts) in `accents` under the canonical ID in the viewer's public `play` event. Keep the data at module scope. Alternate printings and translated titles get the same effect. No hand inspection, render subscription or preload is needed. The registry starts empty. Only an ordinary full-face play looks up a design. A compact caption, public group, run relay or lockdown dock keeps its own presentation.
+
+Use up to four layers of static SVG paths behind the print. The print spans x = −50 to 50 and y = −70 to 70. A percentage translation uses the print as its reference box. Keep the painted paths within the height of the print and declare the total horizontal span (including travel) in card widths. The reveal skips an effect that would exceed the measured mat width. Keep paths simple and use solid colors. Avoid filters, font glyphs and external resources.
+
+Use only transform and opacity keyframes, with transparent endpoints. Offsets 0 and 1 correspond to `cardReveal.face` and `cardReveal.release`. The flight applies speed and owns interruption and cleanup. Leave card movement, captions, counters, decisions and the destination to their existing owners. To animate a different kind of event, first identify its public source and the flight that already owns that moment.
+
+For example, two ticks can share one layer if they move together.
+
+```ts
+const ticks: PlayAccent = {
+  width: 1.4,
+  layers: [{
+    art: [{ d: 'M-68 0h14M54 0h14', fill: 'none', stroke: '#73f5d7', width: 2 }],
+    frames: [
+      { transform: 'scaleX(.7)', opacity: 0, easing: 'ease-out' },
+      { transform: 'scaleX(1)', opacity: 1 },
+      { transform: 'scaleX(1)', opacity: 0 },
+    ],
+  }],
+}
+```
+
 ### Show a public group
 
 Read a faceup set-aside, Stack trash, removal from a deck or set-aside pile, or multi-card reveal from the [new events for this viewer](publicPileBatches.ts). For a set-aside, use the typed card list in that event's own caption. Keep order and duplicates. Never fill gaps from the other hand, a private search, the final pile or an unconfirmed selection. Keep the old flight for a recording without the necessary public references. Single reveals, damage, R&D trashes and end-of-turn discards have separate presentations.

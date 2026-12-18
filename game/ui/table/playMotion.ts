@@ -16,6 +16,7 @@ import type { PublicPileBatch } from './publicPileBatches.ts'
 import { isAward } from './agendaFeedback.ts'
 import { relayArrival, relayBox } from './runUplink.ts'
 import { dockLockdown } from './lockdownMotion.ts'
+import { accentPlay } from './playAccent.ts'
 import './playMotion.css'
 
 type Play = Extract<BoardEvent, { kind: 'play' }>
@@ -102,6 +103,7 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
   // A run event lands in the ribbon and leaves its effect readable.
   // Rise from the Runner side so the live server controls stay clear.
   const relay = !compact && relayBox(table, play.uid)
+  let matWidth = 0
   if (relay) {
     tile.dataset.relay = ''
     tile.style.left = midX(relay) + 'px'
@@ -112,6 +114,7 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
     // The mat can occupy only one corner of a landscape phone. Keep
     // the held card and caption clear of the next decision and seats.
     const mat = table.querySelector('.arena')!.getBoundingClientRect()
+    matWidth = mat.width
     tile.style.left = midX(mat) + 'px'
     tile.style.top = midY(mat) + 'px'
     tile.style.maxWidth = mat.width * .96 + 'px'
@@ -165,6 +168,7 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
     turnOver(flight, image, lifted?.back ? departingArt(lifted) : previousFace(play.side), relay ? .65 : 1)
   if ((hidden || lifted) && !tile.hasAttribute('data-compact'))
     fx(title, [{ opacity: 0 }, { opacity: 1 }], 105, hidden ? cardReveal.edge : 100)
+  if (image && !relay && !docked) accentPlay(play.id, card, flight, box.width, matWidth)
   if (!relay && !docked) moves.push(tile.animate([{}, { opacity: 0, transform: 'translateY(-12px) scale(.93)' }],
     { delay: duration(holdTime), duration: duration(250), easing: 'ease', fill: 'forwards' }))
   const stop = trackFlight(moves, () => {
@@ -193,10 +197,10 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
       fitFlash(tile)
       // A simultaneous install or counter can reserve the center in a
       // later layout effect of this same frame. Hand off before takeoff.
-      if (lifted && !pickup && hold.pending && tile.hasAttribute('data-compact')) {
+      if (hold.pending && tile.hasAttribute('data-compact') && card.childElementCount) {
         for (const move of card.getAnimations({ subtree: true })) move.cancel()
         card.replaceChildren()
-        pickup = carry(table, lifted, title.getBoundingClientRect(), play, cardArt)
+        if (lifted) pickup = carry(table, lifted, title.getBoundingClientRect(), play, cardArt)
       }
     },
     stop() {

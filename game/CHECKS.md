@@ -1,5 +1,15 @@
 # Trace Seven · Beta test results
 
+## Card-specific play reveals · December 18, 2026
+
+Tested a scratch build with two designs each for Sure Gamble and Hedge Fund. The game ships with the registry empty. Both seats saw the full card with all four designs and with no design across the [68 responsive configurations](#responsive-ui-checks). Creative Commission kept the ordinary reveal. All 952 plays passed checks for concealed hands, flip timing, readable captions, pointer access, fit at nine sampled poses and cleanup. Reduced motion suppressed the reveal in every configuration.
+
+At 390×844 in both browsers, checked a run relay, a lockdown dock, insufficient width, faster playback on input, another copy replacing the current play, a branch rewind and enabling reduced motion mid-flight. Forced a caption-only reveal after takeoff preparation. All four layers canceled with or without a hand slot. These checks used the real table with projected game states. Physical phones and other printings remain untested.
+
+Profiled real opponent plays at Quick with static art at 1440×900 and 2× pixel density in background Chrome for Testing 149 on an M3 Max with Metal compositing and rasterization. Excluded one warm-up per design and card, then rotated through all six orders. All 96 added animations composited. During the 544 ms from full face to release, no interval exceeded 16.7 ms with effects (0/1,413) or without (0/751). Neither group had partial or dropped frames in that window.
+
+Median registration took 0.134 ms with effects and 0.013 ms without. Neither forced layout. Both had five layouts in the median board update and one during the hold. Chrome sampled four additional elements each tick. Median main-thread time over the hold rose from 17.1 to 25.0 ms, partly in style and pre-paint. Takeoff still had partial and dropped frames in both groups. One 25 ms gap occurred during the later Archives landing. These are offscreen compositor measurements.
+
 ## Short glass sound for ice breaks · December 18, 2026
 
 Compared the game with the selected Relay boost and Splinter break at 75% glass. At 48 kHz, single and grouped breaks matched the preview within 0.00000012 of full scale, alone and over Trace Seven. Listened to both and to a live recording of three subroutines breaking. The last glass tones fade within 151 ms of the last crack.
