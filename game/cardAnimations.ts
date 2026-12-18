@@ -6,6 +6,9 @@ export const cardAnimations = {
   vulture_fund: ['Carrion wings'],
   creative_commission: ['Spray paint'],
   wildcat_strike: ['Picket line'],
+  jeitinho: ['Switchblade'],
+  end_of_the_line: ['Polar night'],
+  chastushka: ['Shattered glass'],
 } as const
 
 export type AnimatedCard = keyof typeof cardAnimations

@@ -1,5 +1,5 @@
 import type { Client } from 'pg'
-import { earnedAchievements, eligibleAnimations } from '../achievements.ts'
+import { earnedAchievements, eligibleAnimations, qualifiesAtFinish } from '../achievements.ts'
 import { isCardAnimations } from '../cardAnimations.ts'
 import { overdriveRewards } from '../heist/overdrive.ts'
 import { seatAnimations, sides } from '../protocol.ts'
@@ -40,7 +40,8 @@ export async function recordRewards(db: Client, m: Match, before: View, after: F
   const side = m.winner
   if (!side || m.seats[side].owner === 'AI') return
   const earned = m.heist ? overdriveRewards(m)
-    : m.rewardCandidates?.filter(goal => goal.side === side).map(goal => goal.id)
+    : m.rewardCandidates?.filter(goal => goal.side === side && qualifiesAtFinish(goal.id, after[side].winCondition))
+      .map(goal => goal.id)
   const prior = m.rewards?.[side] ?? []
   const ids = earned?.filter(id => !prior.includes(id))
   if (!ids?.length) return

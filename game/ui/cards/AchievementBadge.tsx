@@ -9,6 +9,9 @@ const marks: Record<AnimationAchievement['id'], string> = {
   junk_bonds: 'M15 22l11 11 6-5 15 15m-9 0h9v-9 M35 22l5-3 5 3 M18 32v10m7-3v3m7-7v7',
   full_palette: 'M23 29l4-6h10l4 6v18H23z M23 29h18M29 23v-6h6v6 M40 18l5-3m-5 5 7 2 M32 34q-7 8 0 9 7-1 0-9z',
   nothing_to_lose: 'M16 23l29-6 4 18-29 6z M32 39l2 10 5-1-2-10 M31 24l1 5m1 4v.3',
+  hat_trick: 'M25 34L46 17l-3 11-12 12z M25 34l-9 8 6 6 9-8 M28 37l11-10 M16 24l5 5m0-10 5 5m0-10 5 5',
+  cold_calculation: 'M16 29v-7h7m18 0h7v7m0 6v7h-7m-18 0h-7v-7 M14 32h11l3-8 5 15 4-7h13',
+  burn_after_reading: 'M20 17h24v13l-9 3 2-7-17 8z M20 41l11-6-2 6 15-6v12H20z M25 23h10 M13 31l4 3m30-4 5 3',
 }
 
 export function Badge({ id }: { id: AnimationAchievement['id'] }) {

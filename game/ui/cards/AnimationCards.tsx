@@ -65,11 +65,19 @@ export function AnimationCards({ id, pick, current, rewards }: {
 
   const index = entries.findIndex(e => e.k === id)
   const needle = normalize(search)
-  const visible = open ? entries.filter(e => e.text.includes(needle) &&
-    (filter === 'all' || e.side === filter || (filter === 'unlocked' && e.earned > 0))) : []
-  const step = (offset: number) => pick(entries[(index + entries.length + offset) % entries.length].k)
+  const inFilter = (e: typeof entries[number]) =>
+    filter === 'all' || e.side === filter || (filter === 'unlocked' && e.earned > 0)
+  const visible = open ? entries.filter(e => e.text.includes(needle) && inFilter(e)) : []
+  function step(offset: number) {
+    const next = entries[(index + entries.length + offset) % entries.length]
+    // The arrows move through the full catalog. Reopening the picker
+    // should still show that card after stepping outside a search.
+    if (!next.text.includes(needle)) find('')
+    if (!inFilter(next)) narrow('all')
+    pick(next.k)
+  }
   return <>
-    <div className="animationSwitch" data-compact={compact || undefined}>
+    <div className="animationSwitch" data-compact={entries.length < 10 || undefined}>
       <button aria-label={t('Previous card')} onClick={() => step(-1)}><Glyph name="previous" /></button>
       <button aria-label={t('Choose a card')} aria-describedby={group} aria-haspopup="dialog" aria-expanded={open}
         onClick={e => { e.currentTarget.focus({ preventScroll: true }); show(true) }}>
@@ -82,7 +90,7 @@ export function AnimationCards({ id, pick, current, rewards }: {
     </div>
     {open && <Modal menu label={t('Choose a card')} close={() => show(false)}>
       <section className="animationLibrary" data-compact={compact || undefined}
-        style={{ '--cards': entries.length } as CSSProperties}>
+        style={{ '--cards': entries.length, '--pairs': Math.ceil(entries.length / 2) } as CSSProperties}>
         <h2>{t('Choose a card')} {!compact && <small role="status">{visible.length}/{entries.length}</small>}</h2>
         {!compact && <>
           <input type="search" ref={field} aria-label={t('Search cards')} placeholder={t('Search cards')} value={search}

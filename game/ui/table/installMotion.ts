@@ -6,6 +6,8 @@ import { appendEffect, prepareFlight, trackFlight } from './motionLifecycle.ts'
 import { pileDestination } from './pileAnchor.ts'
 import { type HandSlot } from './handOrigins.ts'
 import { departingArt, holdHand, liftHand } from './handPickup.ts'
+import { drawAccent } from './playAccent.ts'
+import { playDesign } from './playDesigns.ts'
 import './installMotion.css'
 
 // Launch from a known slot on this mat or the same public pile anchor as
@@ -22,7 +24,7 @@ function origin(table: Element, event: InstallEvent, hand?: DOMRect): Origin | u
     return pileDestination(table, event.side, mat, event.zone)
 }
 
-export function animateInstall(card: HTMLElement, event: InstallEvent, hand?: DOMRect, slot?: HandSlot) {
+export function animateInstall(card: HTMLElement, event: InstallEvent, hand?: DOMRect, slot?: HandSlot, design?: string) {
   const art = card.querySelector<HTMLElement>(':scope > :is(.cardart, .cardback)')
   if (!art) return
   // The install replaces the ordinary new-card flip. The button and
@@ -41,7 +43,7 @@ export function animateInstall(card: HTMLElement, event: InstallEvent, hand?: DO
       return exitHand(card, end, event.side, () => art.cloneNode(true) as HTMLElement, slot)
     const table = card.closest('.table')!
     const start = slot ? { x: midX(slot.box), y: midY(slot.box), width: slot.width } : origin(table, event, hand)
-    return land(card, art, event, end, start, slot)
+    return land(card, art, event, end, start, slot, design)
   }, undefined, slot && holdHand([slot]))
 }
 
@@ -102,7 +104,7 @@ export function exitHand(target: HTMLElement, end: DOMRect, side: Side, destinat
   return trackFlight(batch.moves, () => batch.layer.remove(), [target], { input: 'finish' })
 }
 
-function land(card: HTMLElement, art: HTMLElement, event: InstallEvent, end: DOMRect, start?: Origin, slot?: HandSlot) {
+function land(card: HTMLElement, art: HTMLElement, event: InstallEvent, end: DOMRect, start?: Origin, slot?: HandSlot, design?: string) {
   // All Corp roots behave alike. Orientation follows the public board
   // slot, never a hidden card's identity or type.
   const ice = event.side === 'corp' && !!card.closest('.icebank')
@@ -188,10 +190,20 @@ function land(card: HTMLElement, art: HTMLElement, event: InstallEvent, end: DOM
   const color = event.side === 'corp' ? '#ffb879' : '#73f5d7'
   const glow = boardFlash(card, { color, style: 'rim', ms: 230, delay: landing - 36, peak: .24, easing: 'ease-out' })
   moves.push(glow)
+  // On the landed print only. Keep the controls' normal arrival time
+  // and the same input, reframe and cancellation rules as the trip.
+  const accent = !build && event.id && design && art.matches('.cardart') && playDesign(event.id, design)
+  if (accent && accent.inset) {
+    wire = document.createElement('span')
+    wire.className = 'installAccent'
+    wire.setAttribute('aria-hidden', 'true')
+    art.after(wire)
+    drawAccent(accent, wire, (el, frames, ms) => fx(el, frames, ms, landing, 'linear'))
+  }
   return trackFlight(moves, () => {
     arrival.onfinish = null
     delete card.dataset.installing
     layer.remove()
     wire?.remove()
-  }, [card], { end: glow, input: 'finish' })
+  }, [card], { end: moves.at(-1), input: 'finish' })
 }

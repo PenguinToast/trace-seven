@@ -1278,5 +1278,13 @@
       "At the table, winning with Superdeep Borehole now triggers a victory animation, even on your first win.",
       "In Personalize, Back now lets you save your changes, discard them or keep editing."
     ]
+  },
+  {
+    "id": "new-victory-animations",
+    "title": "New victory animations",
+    "changes": [
+      "Wins with Jeitinho, by flatline or by exhausting R&D now have their own animations at the table. You can skip them, and no unlock is needed.",
+      "In My profile → Achievements, preview three new card animations and see how to earn them. In Personalize, search by card name or filter by side or unlocked rewards."
+    ]
   }
 ]

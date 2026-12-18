@@ -132,7 +132,7 @@ export function Table(match: TableProps) {
       <span hidden data-motion-backs>
         {sides.map(side => <Sleeve key={side} side={side} back={board.cardBacks?.[side]} />)}
       </span>
-      {(!match.boundary || review) && <VictoryPulse view={v} timeline={motion.timeline} />}
+      {(!match.boundary || review) && <VictoryPulse view={v} choices={match.snap.cardAnimations} timeline={motion.timeline} />}
       <div className="tableEffects" data-motion-layer>
         {!covered && <DamageFeedback impact={impact} />}
         {!covered && matPool && <PublicPool key={motion.timeline + '/' + matPool.step}

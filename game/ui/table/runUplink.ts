@@ -20,8 +20,9 @@ function origin(table: Element, start: RunStart) {
   // left play or scrolled offscreen can launch from the ribbon instead.
   const relay = relayBox(table, start.sourceUid)
   if (relay) return relay
-  const play = start.sourceUid && table.querySelector(
-    '.flash[data-compact][data-play-uid="' + CSS.escape(start.sourceUid) + '"]')
+  const play = start.sourceUid && table.querySelector<HTMLElement>(
+    '.flash:is([data-compact],[data-relay])[data-play-uid="' + CSS.escape(start.sourceUid) + '"]')
+  if (play && play.dataset.relay) return new DOMRect(play.offsetLeft, play.offsetTop, 0, 0)
   return (play && visibleBox(play)) || runnerBox(table)
 }
 
@@ -44,8 +45,8 @@ export function animateRunStep(viewer: Side, start?: RunStart, bypassed?: string
     if (!visibleBox(target, new DOMRect(x - 1, y - 1, 2, 2)))
       return bypassed ? animateDetour(rail, bypassed) : undefined
     const from = origin(table, start)
-    const arriving = table.querySelector<HTMLElement>('.flash[data-relay]')?.dataset.playUid
-    const launch = arriving && arriving === start.sourceUid ? relayArrival : 0
+    const arriving = table.querySelector<HTMLElement>('.flash[data-relay]')?.dataset
+    const launch = arriving?.playUid && arriving.playUid === start.sourceUid ? relayArrival + Number(arriving.relay) : 0
 
     let curve: Curve | undefined
     if (from) {

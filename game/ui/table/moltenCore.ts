@@ -40,11 +40,25 @@ function piston(): Layer {
 }
 
 function fracture(): Layer {
-  const slit = 'translateX(6%) scaleX(.04)'
+  const slit = 'translate(6%,-7%) scale(.04)'
   const fault = 'M-21-7l5 1 8-6 4 2 10-1 7 4 4-2 5 3 13-1'
+  // Basalt shelves shear along the fault. Carry the orange seam out
+  // past the print, with cold, broken faces above and reflected heat below.
+  const seam = 'M-75-12L-66-14-58-6-49-8-36 0-29-3 M41-5L49-2 59-16 63-15 62-21 78-23'
   return {
     background: 'radial-gradient(ellipse 39% 8% at 56% 44%, #ff992a, #fc3006b0 48%, transparent)',
     art: [
+      ink('M-94-9L-80-19-64-24-52-13-36-2-26-3-36 4-51-2-60 3-68-8-77-7-80-11Z M39-6L47-8 54-29 72-30 94-44 80-18 68-15 68-11 62-10 50 3Z', '#130b13'),
+      ink('M-94-13L-76-24-70-20-74-16-80-19Z M-73-29L-61-33-50-16-57-11-65-20Z M51-15L54-30 66-38 61-25Z M65-27L76-42 92-46 76-26Z', '#222330'),
+      ink('M-94-13L-76-24-72-21-78-22Z M-73-29L-61-33-54-22-62-30Z M53-24L54-30 66-38 59-31Z M65-27L76-42 92-46 77-39Z', '#505061'),
+      ink('M-66-23L-63-29-55-19-62-24Z M74-27L87-42 78-36Z M54-20L60-28 55-26Z', '#533638'),
+      line(seam, '#c3231270', 5),
+      ink('M-80-16L-75-10-66-13-59-3-50-6-36 1-51-3-60 1-67-11-75-9Z M51-2L58-14 64-14 63-19 79-23 76-20 65-17 67-12 60-11Z', '#971f12'),
+      line(seam, '#ff5319', 1.9),
+      ink('M-94-9L-79-17-73-11-76-11-80-15Z M76-23L83-31 82-32 93-43 84-32 85-30 78-22Z', '#ff4914'),
+      ink('M-76-12L-66-16-58-8-49-9-36 0-49-6-59-5-67-13Z M42-5L49-3 59-18 62-16 61-22 77-23 64-20 65-13 60-14 50 0Z', '#ff9a31'),
+      ink('M-67-14L-58-7-48-8-58-5Z M49-2L59-16 63-15 62-21 72-22 63-20 64-14 60-15Z', '#ffe586'),
+      ink('M-68-14L-71-24-69-30-75-43-67-29-70-23-65-14Z M62-14L73-5 81-7 88 3 80-5 72-3Z', '#ff4316'),
       ink('M-33 1L-20-9-17-7-9-15-2-11 6-11 18-10 24-7 34-9 42-4 30-6 24-4 15-5 11-6 8-4 6-7-4-8-9-10-12-6-19-5Z', '#220e14'),
       line(fault, '#ff3706', 1.65),
       ink('M-20-8L-28-3-30-3-37 2-29-2-27-2-20-6Z M34-8L39-5 42-5 45-2 41-4 38-4 34-6Z', '#fe3c0e'),
@@ -75,4 +89,4 @@ function cinders(): Layer {
   }
 }
 
-export const moltenCore = design(1, () => [pressure(), piston(), fracture(), cinders()], true)
+export const moltenCore = design(1.88, () => [pressure(), piston(), fracture(), cinders()], true)

@@ -5,9 +5,18 @@ import { retiredChapter, type Brief } from '../../protocol.ts'
 export type BoundaryStyle = 'handshake' | 'crosscut'
 export type Moment = 'opening' | 'result'
 
-export const boreholeWinMs = 1760
-export const boreholeWin = (result: Pick<Brief, 'winner' | 'winCondition'>) =>
-  result.winner === 'corp' && result.winCondition === 'superdeep_borehole'
+const finales = {
+  superdeep_borehole: 'corp', jeitinho: 'runner', flatline: 'corp', exhaustion: 'runner',
+} as const satisfies Partial<Record<WinCondition, NonNullable<Brief['winner']>>>
+export type Finale = keyof typeof finales
+export const finaleMs = (id: Finale) => id === 'jeitinho' ? 2100 : 1760
+
+// Titles and the cards on the board aren't evidence of how a game ended.
+export function finaleFor({ winner, winCondition }: Pick<Brief, 'winner' | 'winCondition'>): Finale | undefined {
+  if (!winner || !winCondition || !Object.hasOwn(finales, winCondition)) return
+  const id = winCondition as Finale
+  if (finales[id] === winner) return id
+}
 
 // Chapters can also end by the ordinary points rule. For objective finishes,
 // distinguish a point threshold from scoring a card or visiting a server.

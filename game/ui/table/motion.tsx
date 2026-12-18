@@ -1,4 +1,5 @@
 import type { RigOrder } from './rigOrder.ts'
+import { finaleFor } from './boundaryPolicy.ts'
 import type { BoardControls } from './useTableControls.ts'
 import type { OpponentFit } from './OpponentHand.tsx'
 import { observeResize } from './observeLayout.ts'
@@ -8,6 +9,7 @@ import { useMotionPreferences } from '../motionPreferences.tsx'
 import { advanceFlight, groupFlights, stopBoardAnimations, type FlightStop } from './motionLifecycle.ts'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { Action } from '../../types.ts'
+import { isAnimatedCard } from '../../cardAnimations.ts'
 import type { BoardPlan, Snapshot } from '../../protocol.ts'
 import { rival } from '../../protocol.ts'
 import { handPicks } from '../cards/pickMotion.ts'
@@ -137,7 +139,10 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const { view: p, step: previousStep } = prev.current
     if (p !== v) origins.current = positions.current
     const rewound = branch.current !== timeline
-    const events = rewound || p === v || p.winner ? [] : boardEvents(p, v)
+    // The victory scene owns the last move. Don't start a second score
+    // flight or damage readout over it or measure destinations beneath it.
+    const finale = !reduce && finaleFor(v)
+    const events = rewound || p === v || p.winner || finale ? [] : boardEvents(p, v)
     const awards = events.filter(isAward)
     const hits = events.filter(e => e.kind === 'damage')
     const showPile = !v.winner && !awards.length && !hits.length
@@ -293,7 +298,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       const slips = spread ? discards.filter(d => d.side !== far) : discards
       if (!still && slips.length) pileFlights.add(animateDiscards(slips, p, positions.current, picker, cardArt))
     }
-    if (document.documentElement.classList.contains('still')) {
+    if (finale || document.documentElement.classList.contains('still')) {
       if (archived.length) showTrash()
       showDiscards(true)
       if (grip) showDamage()
@@ -397,7 +402,12 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
         // The incoming Runner card can spend a decision off the mat
         // while its host or memory payment is chosen.
         const { box, slot } = installOrigin(key, old)
-        const stop = animateInstall(el, install, box, slot)
+        // Even if this view knows private cards, only a new faceup
+        // install on the Runner's rig can show that seat's design.
+        const design = install.side === 'runner' && install.id && isAnimatedCard(install.id) &&
+          v.rig.some(f => f.uid === key && f.id === install.id && !f.facedown)
+          ? snap.cardAnimations?.runner?.[install.id] : undefined
+        const stop = animateInstall(el, install, box, slot, design)
         if (stop) {
           landings.push(stop)
           continue

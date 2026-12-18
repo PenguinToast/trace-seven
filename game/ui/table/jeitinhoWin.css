@@ -1,0 +1,146 @@
+.victoryStage[data-finale=jeitinho] {
+  background: linear-gradient(105deg, #42beeb, #ffffe4 45% 58%, #ee8a4c);
+}
+/* The diagonal stays fixed in each pane. Split the city by moving the
+   two painted surfaces in opposite directions along the blade's path. */
+.jeitinhoUpper, .jeitinhoLower {
+  position: absolute;
+  inset: -6%;
+  background: radial-gradient(ellipse 68% 78%, #2d9294, #134453 50%, #091d2e 77%, #040712);
+  animation: jeitinhoSplit var(--end-time) ease-out both;
+}
+.jeitinhoUpper {
+  --slide: 1;
+  clip-path: polygon(0 0, 100% 0, 100% 39.25%, 0 61.25%);
+}
+.jeitinhoLower {
+  --slide: -1;
+  clip-path: polygon(0 61%, 100% 39%, 100% 100%, 0 100%);
+}
+.jeitinhoGlass, .jeitinhoStroke, .jeitinhoEdge {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  animation: jeitinhoShards var(--end-time) cubic-bezier(.15,.78,.27,1) both;
+}
+.jeitinhoStroke { animation: jeitinhoStroke var(--end-time) linear both; }
+.jeitinhoEdge { animation: jeitinhoEdge var(--end-time) linear both; }
+.jeitinhoScore {
+  --fan: min(104%, 25cqw);
+  height: min(46cqh, 54cqw, 345px);
+  aspect-ratio: 5 / 7;
+  color: #e6ffff;
+}
+.jeitinhoScore img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  border-radius: 5%;
+  box-shadow: 0 0 0 1px #80f4ed, 0 8px 24px #020513, 0 0 28px #7dfff85c;
+}
+.jeitinhoFirst { animation: jeitinhoFirst var(--end-time) ease-out both; }
+.jeitinhoSecond { animation: jeitinhoSecond var(--end-time) ease-out both; }
+.jeitinhoThird { animation: jeitinhoThird var(--end-time) ease-out both; }
+.jeitinhoBlade {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 186%;
+  translate: -50% -50%;
+  overflow: visible;
+  animation: jeitinhoBlade var(--end-time) linear both;
+}
+.jeitinhoScore .victoryCaption {
+  display: block;
+  position: absolute;
+  left: 50%;
+  top: calc(100% + min(4cqh, 27px));
+  transform: translateX(-50%);
+  width: min(75cqw, 400px);
+  padding: .23em 0;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+  text-shadow: 0 1px 8px #041321;
+  background: linear-gradient(90deg, transparent, #051222ce 32% 68%, transparent);
+}
+.jeitinhoScore .victoryCaption span {
+  display: flex;
+  justify-content: center;
+  margin-top: .24em;
+}
+.jeitinhoScore i {
+  width: 1.3em;
+  height: .6em;
+  background: linear-gradient(150deg, #4be5ee, #fffeee 69%);
+  clip-path: polygon(5% 100%, 35% 29%, 95% 0, 62% 76%);
+  animation: jeitinhoOne var(--end-time) linear both;
+}
+.jeitinhoScore i:nth-child(2) { animation-name: jeitinhoTwo; }
+.jeitinhoScore i:last-child { animation-name: jeitinhoThree; }
+@keyframes jeitinhoOne { 0%, 13% { opacity: .16; } 16%, 100% { opacity: 1; } }
+@keyframes jeitinhoTwo { 0%, 25% { opacity: .16; } 28%, 100% { opacity: 1; } }
+@keyframes jeitinhoThree { 0%, 41% { opacity: .16; } 45%, 100% { opacity: 1; } }
+
+@keyframes jeitinhoFirst {
+  0%, 11% { opacity: 0; transform: translate(-39%, -22%) scale(.91) rotate(-14deg); }
+  15% { opacity: 1; transform: translate(-17%, 2%) scale(.9) rotate(-3deg); }
+  27%, 38% { opacity: 1; transform: translate(-50%, -3%) scale(.86) rotate(-10deg); }
+  49%, 100% { opacity: .86; transform: translate(calc(-1 * var(--fan)), 4%) scale(.8) rotate(-12deg); }
+}
+@keyframes jeitinhoSecond {
+  0%, 23% { opacity: 0; transform: translate(47%, -24%) scale(1.03) rotate(14deg); }
+  27% { opacity: 1; transform: translate(24%, 2%) scale(.96) rotate(2deg); }
+  38% { opacity: 1; transform: translate(49%, -3%) scale(.86) rotate(9deg); }
+  49%, 100% { opacity: .86; transform: translate(var(--fan), -4%) scale(.8) rotate(12deg); }
+}
+@keyframes jeitinhoThird {
+  0%, 40% { opacity: 0; transform: translateY(-8%) scale(1.29); }
+  44% { opacity: 1; transform: scale(.97); }
+  54%, 100% { opacity: 1; transform: scale(1.04); }
+}
+@keyframes jeitinhoBlade {
+  0%, 4% { opacity: 0; transform: translate(-35cqw, -26cqh) rotate(-28deg) scale(.66); }
+  9% { opacity: .96; transform: translate(-21cqw, -16cqh) rotate(5deg) scale(.71); animation-timing-function: ease-in; }
+  13% { opacity: 1; transform: translate(1cqw, 1cqh) rotate(36deg) scale(.76); }
+  17% { opacity: 0; transform: translate(37cqw, 21cqh) rotate(81deg) scale(.66); }
+  18% { opacity: 0; transform: translate(39cqw, -28cqh) rotate(201deg) scale(.83); }
+  22% { opacity: 1; transform: translate(25cqw, -16cqh) rotate(184deg) scale(.91); animation-timing-function: ease-in; }
+  25% { opacity: 1; transform: translate(3cqw, 1cqh) rotate(146deg) scale(.93); }
+  29% { opacity: 0; transform: translate(-38cqw, 21cqh) rotate(100deg) scale(.87); }
+  30% { opacity: 0; transform: translate(-41cqw, 8cqh) rotate(-62deg); }
+  36% { opacity: 1; transform: translate(-31cqw, 7cqh) rotate(-49deg); animation-timing-function: ease-in; }
+  40% { opacity: 1; transform: translate(-8cqw, 1.8cqh) rotate(-19deg) scale(1.14); }
+  45% { opacity: .93; transform: translate(47cqw, -10.3cqh) rotate(0) scale(1.04); }
+  51%, 100% { opacity: 0; transform: translate(76cqw, -16.7cqh) rotate(22deg); }
+}
+@keyframes jeitinhoStroke {
+  0%, 9% { opacity: 0; transform: translate(-37%, -33%) scale(.28); }
+  14% { opacity: .91; transform: none; }
+  19% { opacity: 0; transform: translate(11%, 7%); }
+  21% { opacity: 0; transform: translate(37%, -33%) scale(-.28, .28); }
+  26% { opacity: 1; transform: scale(-1.13, 1.13); }
+  33%, 100% { opacity: 0; transform: translate(-11%, 7%) scale(-1.13, 1.13); }
+}
+@keyframes jeitinhoEdge {
+  0%, 37% { opacity: 0; transform: translate(-47%, 10.34%) scale(.14); }
+  40% { opacity: .94; transform: translate(-22%, 4.84%) scale(.62); }
+  44% { opacity: 1; transform: none; }
+  51% { opacity: .4; transform: none; }
+  64%, 100% { opacity: 0; transform: none; }
+}
+@keyframes jeitinhoSplit {
+  0% { transform: scale(1.05); }
+  12%, 24%, 33%, 41% { transform: none; }
+  14% { transform: translate(.9%, .5%); }
+  26% { transform: translate(-1.2%, .7%); }
+  45% { transform: translate(calc(3.7% * var(--slide)), calc(-1.9% * var(--slide))); }
+  57% { transform: translate(calc(4.25% * var(--slide)), calc(-1.54% * var(--slide))); }
+  88%, 100% { transform: translate(calc(5% * var(--slide)), calc(-1.7% * var(--slide))); }
+}
+@keyframes jeitinhoShards {
+  0%, 40% { opacity: 0; transform: scale(.28); }
+  46% { opacity: 1; transform: scale(.93); }
+  60% { opacity: .45; transform: scale(1.19); }
+  81%, 100% { opacity: 0; transform: scale(1.37); }
+}
