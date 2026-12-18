@@ -14,7 +14,7 @@ pub(crate) const BANGUN: &str = "bangun_when_disaster_strikes";
 const PRAVDIVOST: &str = "pravdivost_consulting_political_solutions";
 const PRECISION: &str = "haas_bioroid_precision_design";
 pub(crate) const RESTORING: &str = "jinteki_restoring_humanity";
-const EARTH: &str = "earth_station_sea_headquarters";
+pub(crate) const EARTH: &str = "earth_station_sea_headquarters";
 const HYOUBU: &str = "hyoubu_institute_absolute_clarity";
 const VIC: &str = "virtual_intelligence_p_i_you_can_call_me_vic";
 pub(crate) const ZAHYA: &str = "zahya_sadeghi_versatile_smuggler";
@@ -34,6 +34,7 @@ const SYNAPSE: &str = "synapse_global_faster_than_thought";
 
 #[derive(Debug, Clone)]
 pub(crate) enum BreachTag {
+    Moved(Option<CardId>),
     Plaza {
         card: CardId,
         draw: bool,
@@ -175,6 +176,19 @@ pub fn focus(g: &Game) -> crate::deal::CardId {
     }
 }
 
+/// Project the visible side of the identity before resolving a flip prompt.
+pub(crate) fn focus_face(g: &Game, id: crate::deal::CardId) -> Option<u8> {
+    match card(id).id.as_str() {
+        MELIES => Some(match g.identity.campus {
+            Some("rd") => 2,
+            Some("archives") => 3,
+            _ => 1,
+        }),
+        DEWI if g.identity.dewi_back => Some(1),
+        _ => None,
+    }
+}
+
 pub(crate) fn match_breach(g: &Game, w: &mut crate::reactions::Window) {
     use crate::reactions::{Breach, Source, triggers};
     if triggers(g.identities[1]).on_breach == Some(Breach::Mercury)
@@ -210,7 +224,7 @@ pub fn run_phase(g: &Game) -> &'static str {
     if g.effect.sync_tag {
         return "initiation";
     }
-    if crate::reactions::current(g, "breach") {
+    if crate::reactions::resolving(g, "breach") {
         return "breach";
     }
     if g.effect.success_tag.is_some() {
@@ -304,41 +318,12 @@ pub fn take_tag(g: &mut Game) -> Result<bool, &'static str> {
 /// Becoming tagged is checked before the whole packet. A reaction sees
 /// every tag from the packet, and fires at most once for that packet.
 pub(crate) fn take_tags(g: &mut Game, count: u8) -> Result<bool, &'static str> {
-    let install = crate::rig::tags::eligible(g);
-    let reality = first_tag(g);
-    let was_tagged = g.tags > 0;
-    g.tags = g.tags.checked_add(count).ok_or("Too many tags")?;
-    crate::rig::tags::refresh_capacitor(g, was_tagged);
-    if install && crate::rig::tags::interrupt(g, reality)? {
-        return Ok(true);
-    }
-    if reality {
-        ask_reality(g);
-    }
-    Ok(reality)
+    crate::rig::tags::take(g, count, false)
 }
 
-/// The two tags arrive together, after the last access. All earlier
-/// Runner triggers have drained before this Corp run-end ability.
-pub(crate) fn amaze_tags(g: &mut Game) -> bool {
-    end_tags(g, 2)
-}
-
-pub(crate) fn end_tags(g: &mut Game, count: u8) -> bool {
-    let reality = first_tag(g);
-    let install = crate::rig::tags::eligible(g);
+pub(crate) fn end_tags(g: &mut Game, count: u8) -> Result<bool, &'static str> {
     g.run.as_mut().unwrap().ending_tags = true;
-    let was_tagged = g.tags > 0;
-    g.tags += count;
-    crate::rig::tags::refresh_capacitor(g, was_tagged);
-    if install {
-        crate::rig::tags::end_install(g, reality);
-        return true;
-    }
-    if reality {
-        ask_reality(g);
-    }
-    reality
+    take_tags(g, count)
 }
 
 pub(crate) fn ask_reality(g: &mut Game) {
@@ -420,6 +405,25 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
         g.side = Side::Runner;
         g.phase = Phase::Access;
         return match pending {
+            BreachTag::Moved(source) => {
+                // The trap still finishes, but it cannot be trashed from HQ.
+                if source.is_some_and(|id| card(id).id == "byte")
+                    && crate::encounter::take(
+                        g,
+                        3,
+                        false,
+                        Side::Corp,
+                        crate::encounter::Resume::Access,
+                    )?
+                {
+                    g.run.as_mut().unwrap().stolen_focus = source;
+                    return Ok(());
+                }
+                if g.winner.is_none() {
+                    crate::run::next(g)?;
+                }
+                Ok(())
+            }
             BreachTag::Plaza { card, draw, power } => {
                 g.identity.power += u8::from(power);
                 crate::run::finish_trash_effects(g, card, draw)
@@ -858,9 +862,6 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             return crate::reactions::resume(g);
         }
         g.phase = Phase::Response;
-        if crate::corp::agendas::research::free(g) {
-            return crate::corp::agendas::after_install(g);
-        }
         return Ok(());
     }
     if let Some(stage) = g.identity.top.take() {
@@ -967,34 +968,13 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     && (g.identity.access_reality || r.stolen_focus.is_some())
                     && r.central_draw(hand..g.deal.corp.hand.len(), g.deal.corp.deck.len())
                 {
-                    // The trap still finishes, but it cannot be trashed from HQ.
                     g.identity.access_reality = false;
-                    g.phase = Phase::Access;
-                    g.side = Side::Runner;
-                    if source.is_some_and(|id| card(id).id == "byte")
-                        && crate::encounter::take(
-                            g,
-                            3,
-                            false,
-                            Side::Corp,
-                            crate::encounter::Resume::Access,
-                        )?
-                    {
-                        g.run.as_mut().unwrap().stolen_focus = source;
-                        return Ok(());
-                    }
-                    if g.winner.is_none() {
-                        crate::run::next(g)?;
-                    }
-                    return Ok(());
+                    g.identity.breach_tag = Some(BreachTag::Moved(source));
                 }
             }
             _ => return Err("Missing Reality Plus reward"),
         }
-        if crate::rig::tags::after_reality(g) {
-            return Ok(());
-        }
-        return after_tag(g);
+        return crate::reactions::resume(g);
     } else {
         if let Some(i) = a.archives {
             g.deal.corp.hand.push(g.discard[0].remove(i));
@@ -1091,12 +1071,14 @@ mod tests {
         g.run.insert(Default::default()).server = "hq";
         crate::run::breach(&mut g).unwrap();
         assert_eq!(g.phase, Phase::Identity);
+        assert_eq!(focus_face(&g, focus(&g)), Some(1));
         let flip = actions(&g)
             .into_iter()
             .find(|a| a.answer == Some(true))
             .unwrap();
         g.apply(flip).unwrap();
         assert!(!g.identity.dewi_pending && !g.identity.dewi_back);
+        assert_eq!(focus_face(&g, g.identities[1]), None);
         assert_eq!(g.phase, Phase::RigChoice);
         assert!(g.deal.runner.hand.is_empty());
         assert!(crate::reactions::resolving(&g, "success"));

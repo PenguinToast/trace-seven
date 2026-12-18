@@ -1565,8 +1565,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
             ("colossus", 0) if g.servers.get(current(g).site).unwrap().advancement >= 3 => {
                 // First-tag effects check the original tag count and react to
                 // the whole batch before another subroutine can fire.
-                let reacting = crate::identity::take_tag(g)?;
-                g.tags += 1;
+                let reacting = crate::identity::take_tags(g, 2)?;
                 if reacting {
                     return Ok(());
                 }

@@ -56,7 +56,7 @@ impl Stop {
                 g.side = side;
                 Ok(())
             }
-            Self::Toll => crate::run::breach(g),
+            Self::Toll => crate::reactions::resume(g),
             Self::Nested => Err("Unsupported nested run resumption"),
         }
     }

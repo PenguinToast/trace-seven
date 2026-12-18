@@ -36,7 +36,6 @@ pub(crate) struct State {
     runner: Option<usize>,
     question: Option<order::Question>,
     install: Option<Pick>,
-    pub(crate) stoke_install: bool,
     search: Option<search::Step>,
     azef: Option<Site>,
     kimberlite: Option<i16>,
@@ -134,8 +133,27 @@ pub(crate) fn powers(g: &Game) -> bool {
     matches!(g.identity.agendas.install, Some(Pick::Powers(..)))
 }
 
-pub(crate) fn hybrid_install(g: &Game) -> bool {
-    matches!(g.identity.agendas.install, Some(Pick::Hybrid(Some(_))))
+// An install may itself start another install. Keep its caller on the
+// reaction frame and let only the original physical card receive a free rez.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Placement {
+    Score,
+    Dividend { revealed: bool },
+    Research,
+}
+
+impl Placement {
+    pub(crate) fn resume(
+        self,
+        g: &mut Game,
+        instance: std::num::NonZeroU32,
+    ) -> Result<(), &'static str> {
+        match self {
+            Self::Score => after_install(g),
+            Self::Dividend { .. } => dividends::finish(g),
+            Self::Research => research::installed(g, instance),
+        }
+    }
 }
 
 impl Pick {
@@ -277,43 +295,25 @@ impl Pick {
                 g.run.as_mut().unwrap().include_root = include;
                 (slot, None)
             }
-            Pick::Hybrid(slot) => {
-                let identity = card(g.identities[0]).id.as_str();
-                if (identity == crate::identity::BANGUN && card(target).kind == Kind::Agenda)
-                    || (identity == "a_teia_ip_recovery"
-                        && card(target).id == "stoke_the_embers"
-                        && a.server
-                            .is_some_and(|s| s == "new" || s.starts_with("remote")))
-                {
-                    return Err("Unsupported Hybrid Release install trigger");
-                }
-                (None, slot)
-            }
+            Pick::Hybrid(slot) => (None, slot),
         };
-        // Both The Powers That Be and Hybrid Release can install Stoke
-        // from Archives. Preserve the origin across any replacement menu;
-        // after placement this slot may already refer to a different card.
-        g.identity.agendas.stoke_install =
-            archives.is_some() && card(target).id == "stoke_the_embers";
         g.phase = Phase::Effect;
-        servers::install(
-            g,
-            Action {
-                id: Some(target),
-                stack_slot: if let Pick::Top(i) = self { i } else { None },
-                hand,
-                archives,
-                ..a
-            },
-        )?;
+        let install = Action {
+            id: Some(target),
+            stack_slot: if let Pick::Top(i) = self { i } else { None },
+            hand,
+            archives,
+            ..a
+        };
+        if !matches!(self, Pick::Poetri(_)) {
+            return servers::agenda_install(g, install, Placement::Score);
+        }
+        servers::install(g, install)?;
         after_install(g)
     }
 }
 
 pub(crate) fn after_install(g: &mut Game) -> Result<(), &'static str> {
-    if g.identity.agendas.dividend.is_some() {
-        return dividends::finish(g);
-    }
     if g.identity.agendas.research.is_some() {
         return research::after_install(g);
     }
@@ -331,37 +331,8 @@ pub(crate) fn after_install(g: &mut Game) -> Result<(), &'static str> {
         g.phase = Phase::AccessChoice;
         return Ok(());
     }
-    // The Archives copy has already moved. Leave the score queue suspended
-    // through A Teia's offer and any replacement on the second install.
-    if hybrid_install(g) && card(g.identities[0]).id == "a_teia_ip_recovery" {
-        if crate::rig::resources::waits(g) {
-            return Err("Unsupported Shelter during A Teia Hybrid Release");
-        }
-        if g.phase == Phase::Teia {
-            return Ok(());
-        }
-    }
     if !matches!(g.phase, Phase::Effect | Phase::Agenda | Phase::Response) {
         return Err("Unsupported nested agenda install trigger");
-    }
-    if g.identity.agendas.stoke_install {
-        let site = roots::installed(g)
-            .find(|&(site, id)| {
-                card(id).id == "stoke_the_embers"
-                    && g.servers.get(site).unwrap().instance == g.servers.installed_count
-            })
-            .map(|(site, _)| site)
-            .ok_or("Missing newly installed Stoke the Embers")?;
-        g.identity.top = Some(crate::identity::top::Stage::Reveal(site));
-        g.phase = Phase::Identity;
-        return Ok(());
-    }
-    // Preserve both the agenda and the unresolved score queue. The first
-    // root installation interrupts The Powers That Be before the next
-    // score trigger, even when the Runner declines Shelter.
-    if powers(g) && crate::rig::resources::waits(g) {
-        g.phase = Phase::Response;
-        return Ok(());
     }
     let (_, resume) = g
         .servers
@@ -1096,7 +1067,10 @@ mod tests {
         choose(&mut empty, |a| a.server == Some("new"));
         choose(&mut g, |a| a.server == Some("new"));
         assert_eq!(g.phase, Phase::Teia);
-        assert!(hybrid_install(&g));
+        assert!(matches!(
+            g.identity.agendas.install,
+            Some(Pick::Hybrid(Some(_)))
+        ));
         assert!(g.discard[0].is_empty());
         let mut decline = g.clone();
         choose(&mut decline, |a| a.mode == Some("decline"));
@@ -1115,11 +1089,11 @@ mod tests {
             a.hand == Some(1) && a.fixed_server == Some("remote1")
         });
         assert_eq!(g.phase, Phase::Replace);
-        assert!(hybrid_install(&g));
+        assert!(crate::reactions::current(&g, "install"));
         choose(&mut g, |a| a.mode == Some("decline"));
         assert_eq!(g.servers.sites[3].ice.len(), 2);
         for done in [empty, decline, agenda, g] {
-            assert!(!hybrid_install(&done));
+            assert!(done.identity.agendas.install.is_none());
             assert!(done.servers.agenda_id().is_none());
             assert_eq!(done.phase, Phase::Response);
             assert_eq!((done.clicks[0], done.credits[0]), budget);

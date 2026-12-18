@@ -2383,3 +2383,77 @@ percentage points, before any adjustment for multiple comparisons.
 Past accounts for 19 of Scratch Runner's 22 added wins. Neither lane
 improved reliably against Hard. This short comparison tests scheduling
 and gives no reason to select a stronger policy.
+
+### E105 · Measure fresh recoveries separately from replay
+
+Two CPU samples used frozen policies, 432 games per lane, both registered
+lists and full timing. Each schedule included all 613 printed designs,
+including currently banned cards. Registration counts a card even if
+neither player drew it. No gradients, policy selection or confirmation
+games were involved.
+
+| Audit | Policy | Direct / 432 | Explicit stops | Disputes on completed games |
+| --- | --- | ---: | ---: | ---: |
+| E104 | Native C2 Scratch 0007 | 431 | 1 | 0 |
+| E104 | Native C2 Imitation 0007 | 430 | 1 | 1 |
+| E105 | Long F Scratch 245,760 | 431 | 1 | 0 |
+| E105 | Long E Imitation 131,072 | 432 | 0 | 0 |
+
+To reproduce, follow [fresh coverage](#measuring-fresh-native-coverage)
+with the following arguments. E104 used the E104 Windows release and
+E105 used the intermediate build after the first round of repairs.
+For E105 use the two `native_trial.py --run-history --validate` compact
+6 copies from the original full parents. The transfer checks policy
+tensor equality and teacher-free ancestry. The deals and policies
+changed together, so these counts cannot isolate an improvement rate.
+
+| Audit | Deals | Rotation | Sampling seed | Windows SHA-256 |
+| --- | --- | ---: | ---: | --- |
+| E104 | audit-e104 | 104 | 2626 | `831b947f4f4e6894de3d7a5334c122dc80cf42441bd0da5368ba0f9ef0e5e151` |
+| E105 | audit-e105 | 105 | 2627 | `1820e7081f44708dee545d9814b860d4f82c6a3d192363cde0ef7c990b6b8131` |
+
+The E104 lanes encountered the same interrupted install at different
+steps of deal 420. The extra Imitation dispute was a net damage prompt
+following meat damage. E105 Scratch stopped on deal 312 when Direct
+Access suppressed the Corp's identity. The independent TypeScript
+referee supplied the replacement games in each sample.
+
+We also replayed the two primary Duet A rounds in each lane. Regenerate
+the registration schedule with `policy_probe.ts --seed duet-a --rounds 2
+--shards 1 --shard 0`, set 384 parallel games and use the compact 6
+pass profile. The operator compared the schedule and choices against
+its own TypeScript engine, including the ordered legal moves, observable
+inputs, forced passes and outcome. Each of the 1,728 accepted games
+agreed with the worker. The alternating mirrors are duplicates and
+excluded from the count.
+
+After the fixes, the release builds matched all 35,856 accepted
+trajectories across 29,953,150 steps and 16,008,930 policy inputs.
+These replays include the choices accepted after TypeScript recovery.
+Only the original fresh samples estimate the frequency of recovery.
+
+| Release | Replay inputs | Games | SHA-256 |
+| --- | --- | ---: | --- |
+| Windows | 21 local lane directories from E100 | 29,376 | `3e6e81cf84317db3d6697be5cf6c0aa0c0f5012fb55b2159c03fa9f21ca7b8dd` |
+| Linux under WSL | Seven Cloud A rounds, four Duet A rounds, both fresh audits | 6,480 | `9e00372d0a9997d9eddc5e9e3dcbf3570a223021d75877f0115ea10684466cde` |
+
+The separate [listener and random checks](../rust/README.md#e105--server-approach-tags-and-agenda-installs)
+compare the expanded state and chance traces too. Catalogue C has the
+new Linux executable staged for 1,728 games per arm in each lane.
+Both starting policies matched the E105 audit inputs byte for byte.
+This is a prepared experiment. The current cloud queue retains the
+versions and schedules it started with.
+
+Repeating the E100 paired replay on Windows kept the cost effectively
+flat. Both builds matched the same 5,184 games, 4,382,497 steps and
+2,274,017 policy inputs. We alternated the first build by round and
+lane after warming both on Scratch round 7.
+
+| Build | Replay seconds | Inputs/s | Games/s |
+| --- | ---: | ---: | ---: |
+| E104 | 21.913 | 103,777 | 236.6 |
+| E105 | 21.853 | 104,062 | 237.2 |
+
+The aggregate change was +0.27%, with a median of +0.19% over twelve
+paired rounds. These are fixed-action replays. Measure potential savings
+from fewer recoveries in live training with inference, auditing and PPO.

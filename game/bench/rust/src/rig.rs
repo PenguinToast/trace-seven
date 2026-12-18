@@ -944,7 +944,7 @@ fn finish_paid_install(g: &mut Game, pending: PendingProgram) -> Result<(), &'st
     install::paid(g, pending.id, pending.cost, pending.from_effect)
 }
 
-fn finish_event(g: &mut Game) {
+fn finish_event(g: &mut Game) -> Result<(), &'static str> {
     if g.winner.is_none() {
         if let Some(name) = g.resolving.map(|id| card(id).id.as_str())
             && matches!(
@@ -952,10 +952,12 @@ fn finish_event(g: &mut Game) {
                 "beta_build" | "window_of_opportunity" | "spark_of_inspiration"
             )
         {
-            return crate::effects::after_setup(g, name);
+            crate::effects::after_setup(g, name);
+            return Ok(());
         }
         if g.resolving.is_some_and(|id| card(id).id == "scrounge") {
-            return crate::effects::after_scrounge(g);
+            crate::effects::after_scrounge(g);
+            return Ok(());
         }
         if g.resolving
             .is_some_and(|id| card(id).id == "privileged_access")
@@ -963,7 +965,8 @@ fn finish_event(g: &mut Game) {
             return crate::effects::next_privileged(g);
         }
         if g.resolving.is_some_and(|id| card(id).id == "rigging_up") {
-            return crate::effects::after_rigging(g);
+            crate::effects::after_rigging(g);
+            return Ok(());
         }
         if g.run.is_some() {
             crate::run::finish(g);
@@ -971,6 +974,7 @@ fn finish_event(g: &mut Game) {
             crate::effects::finish(g);
         }
     }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -2838,6 +2842,14 @@ pub fn choice_phase(g: &Game) -> &'static str {
     }
     if let Some(resume) = g.rig.nested.resume() {
         return resume.name();
+    }
+    if crate::reactions::current(g, "tag")
+        && matches!(
+            g.effect.success_tag,
+            Some(crate::effects::SuccessTag::Privileged)
+        )
+    {
+        return "success";
     }
     if let Some(tag) = g.rig.tag {
         return tag.phase(g);
@@ -7147,12 +7159,12 @@ mod tests {
         mute(&mut g, 0).unwrap();
         mute(&mut g, 1).unwrap();
         let before = g.credits[RUNNER];
-        tags::removed(&mut g);
+        untag::resolve(&mut g, untag::Resume::Window(Phase::Response)).unwrap();
         assert_eq!(g.credits[RUNNER], before);
         assert_eq!(basic_draw(&mut g), 1);
         assert_eq!(g.rig.basic_draw, Some(g.serial));
         g.serial += 2;
-        tags::removed(&mut g);
+        untag::resolve(&mut g, untag::Resume::Window(Phase::Response)).unwrap();
         assert_eq!(g.credits[RUNNER], before + 1);
         assert_eq!(basic_draw(&mut g), 2);
     }

@@ -809,6 +809,54 @@ fn backroom_pays_a_tag_and_wins_without_becoming_a_scored_agenda_trigger() {
 }
 
 #[test]
+fn prana_only_intercepts_net_damage_even_after_a_payment_or_tag_removal_choice() {
+    let setup = |op| {
+        let mut g = test_game(Side::Corp, &["prana_condenser", op, "palisade"], 3, 20);
+        choose(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+        choose(&mut g, |a| a.kind == "rez");
+        for _ in 0..2 {
+            choose(&mut g, |a| a.kind == "continue");
+        }
+        g.tags = 1;
+        g.success = true;
+        g.points[1] = 4;
+        g.deal.runner.hand = vec![id("sure_gamble").unwrap(); 5];
+        g
+    };
+    for (op, credits, synapse) in [
+        ("measured_response", 2, false),
+        ("measured_response", 8, false),
+        ("end_of_the_line", 2, false),
+        ("end_of_the_line", 2, true),
+    ] {
+        let mut g = setup(op);
+        g.credits[1] = credits;
+        if synapse {
+            g.identities[0] = id("synapse_global_faster_than_thought").unwrap();
+        }
+        first(&mut g);
+        if credits == 8 {
+            assert_eq!(g.side, Side::Runner);
+            choose(&mut g, |a| a.answer == Some(false));
+        } else if synapse {
+            choose(&mut g, |a| a.mode == Some("decline"));
+        }
+        assert_eq!((g.phase, g.side), (Phase::Response, Side::Corp));
+        assert_eq!(g.deal.runner.hand.len(), 1);
+        assert_eq!(g.discard[1].len(), 4);
+        assert_eq!(g.discard[0], [id(op).unwrap()]);
+    }
+
+    let mut net = setup("mindscaping");
+    first(&mut net);
+    choose(&mut net, |a| a.mode == Some(DAMAGE));
+    assert_eq!((net.phase, net.side), (Phase::Damage, Side::Corp));
+    choose(&mut net, |a| a.answer == Some(true));
+    assert_eq!(net.deal.runner.hand.len(), 5);
+    assert_eq!(net.servers.sites[3].root[0].power, 1);
+}
+
+#[test]
 fn measured_response_allows_preventing_a_flatline_at_exactly_eight_credits() {
     let mut g = test_game(Side::Corp, &["measured_response"], 1, 5);
     g.success = true;

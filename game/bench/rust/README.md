@@ -1392,3 +1392,62 @@ For the random check, run the commands above without `--pick` or
 matched the referee on 240,868 ordered menus and policy inputs and
 241,252 states including terminal states. These are development
 regressions after fixing a failing deal in the varied set.
+
+### E105 · Server approach, tags and agenda installs
+
+The server approach window collects the attacked server's active
+listeners before checking the cost or private targets of each effect.
+An ability can still appear in the ordering menu if resolving it does
+nothing. Track the first approach separately for each server. A change
+of position can leave other effects waiting. Trashing cards from HQ to
+end a run also uses the shared trash order before the parent can finish.
+
+Treat taking or removing several tags together as one event. Match
+both sides before either makes a choice. Keep the original handler
+suspended during a Connection install, and keep Corp and Runner
+removals separate. Capacitor's encounter bonus follows the transition
+between zero and positive tags, including changes made to pay a cost.
+
+The [agenda continuation](src/corp/agendas.rs) uses the same
+[install window](src/servers/installs.rs) as a basic placement. The
+caller travels with the replacement prompt. A free rez follows the
+original physical card through additional installations, including
+another copy of the same design. A revealed card stays known from the
+moment it enters play. The separate inclusion choice during a Poétri
+breach and Tucana's split discount still have their own continuations.
+
+For a detailed trace, run `approach_server_probe.ts` or `tag_probe.ts`
+with the same preload and verification arguments as `reaction_suite.ts`.
+The following development transcripts exercise the transitions in
+ordinary play. The deal numbers are zero-based.
+
+| Source | Lane | Round | Deal | What to check |
+| --- | --- | ---: | ---: | --- |
+| Duet A | Scratch | 1 | 211 | Both Corp trash choices appear while paying Anoetic Void |
+| Duet A | Imitation | 1 | 145 | End-of-turn placement survives the replacement prompt and Runner response |
+| Duet A | Both | 1 | 422 | Free rez resumes after installed-card reactions |
+| Audit E104 | Both | 0 | 420 | A score listener installs into an existing remote with Tranquility Home Grid |
+| Audit E104 | Imitation | 0 | 111 | Meat damage does not open a net damage prevention choice |
+| Audit E105 | Scratch | 0 | 312 | Direct Access suspends Earth Station's toll and remote limit |
+
+The random development checks use seeds `e105-fresh-standard` and
+`e105-fresh-varied` with 192 games each. For a single failure, set
+`--games 1 --start N` on the corresponding oracle command. Standard
+95 allocates the activation credit before choosing a hosted card at
+Paule's Café. Standard 145 flatlines during a paid pump at initiation.
+Varied 105 projects the current face of Dewi on the flip prompt.
+
+Keep the independent verifier enabled. If restoring an identity's
+text leaves too many remote servers, the simulator stops for recovery.
+Other examples include simultaneous spend reactions during Café funding
+and nested Synapse installs. Do not treat a passing sample as a rule
+implementation for those paths.
+
+After the repairs the 384 development replays matched 260,294 ordered
+menus and policy inputs, 260,678 states and 75,619 random samples.
+The 854 targeted scenarios checked 64,673 decisions, 2,034 reaction
+windows and 14 prevention windows. All 298 tracked registrations
+fired, leaving 71 of the 369 printed registrations outside the private
+trace. Both orders matched for 221 distinguishable pairs. Nine pairs
+shared a name. These counts measure event coverage, independently of
+the [frozen policy samples](../neural/study.md#e105--measure-fresh-recoveries-separately-from-replay).

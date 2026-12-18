@@ -50,7 +50,7 @@ fn finish(g: &mut Game, resume: Phase) -> Result<(), &'static str> {
     g.side = Side::Runner;
     match resume {
         Phase::EncounterIce => crate::encounter::after_removal(g),
-        Phase::ApproachServer => crate::run::breach(g),
+        Phase::ApproachServer => crate::reactions::resume(g),
         _ => Err("Missing standalone continuation"),
     }
 }

@@ -227,6 +227,7 @@ enum Origin {
 #[derive(Debug, Clone, Copy)]
 enum Caller {
     Ordinary,
+    Agenda(crate::corp::agendas::Placement),
     Encounter,
     Eminent,
     Operation,
@@ -386,6 +387,12 @@ impl Servers {
         self.pending
             .as_ref()
             .is_some_and(|p| matches!(p.caller, Caller::Teia))
+    }
+
+    pub(crate) fn agenda_replacing(&self) -> bool {
+        self.pending
+            .as_ref()
+            .is_some_and(|p| matches!(p.caller, Caller::Agenda(_)))
     }
 
     // Only one agenda can occupy a remote. Tracking its server keeps the
@@ -795,13 +802,25 @@ fn ice_price(
     .then_some(fee)
 }
 
-fn can_create(g: &Game) -> bool {
-    let limit = match card(g.identities[0]).id.as_str() {
-        "earth_station_sea_headquarters" => 1,
+fn remote_limit(identity: &str) -> usize {
+    match identity {
+        crate::identity::EARTH => 1,
         "a_teia_ip_recovery" => 2,
         _ => usize::MAX,
-    };
-    g.servers.sites.len() - 3 < limit
+    }
+}
+
+fn can_create(g: &Game) -> bool {
+    g.servers.sites.len() - 3 < remote_limit(crate::identity::corp(g))
+}
+
+// Use the restored text here. The shuffle prompt itself still has both
+// identities blanked, so checking the live modifier would miss overflow.
+pub(crate) fn check_unblank(g: &Game) -> Result<(), &'static str> {
+    if g.servers.sites.len() - 3 > remote_limit(&card(g.identities[0]).id) {
+        return Err("Unsupported choice of remotes to keep after unblanking");
+    }
+    Ok(())
 }
 
 fn location(c: &Card, server: &str) -> bool {
@@ -850,6 +869,14 @@ pub fn install(g: &mut Game, a: Action) -> Result<(), &'static str> {
     install_from_pile(g, a, Caller::Ordinary)
 }
 
+pub(crate) fn agenda_install(
+    g: &mut Game,
+    a: Action,
+    parent: crate::corp::agendas::Placement,
+) -> Result<(), &'static str> {
+    install_from_pile(g, a, Caller::Agenda(parent))
+}
+
 pub(crate) fn encounter_install(g: &mut Game, a: Action) -> Result<(), &'static str> {
     install_from_pile(g, a, Caller::Encounter)
 }
@@ -878,7 +905,8 @@ fn install_from_pile(g: &mut Game, a: Action, caller: Caller) -> Result<(), &'st
         && g.resolving
             .is_some_and(|id| card(id).id == "reanimation_protocol");
     let eminent = matches!(caller, Caller::Eminent);
-    let windowed = effect || subroutine || eminent || matches!(caller, Caller::Epiphany);
+    let windowed =
+        effect || subroutine || eminent || matches!(caller, Caller::Epiphany | Caller::Agenda(_));
     let archives_operation = g.phase == Phase::Effect
         && g.resolving.is_some_and(|id| {
             matches!(
@@ -1224,9 +1252,9 @@ fn place(g: &mut Game, pending: Pending) -> Result<(), &'static str> {
         Origin::Rd(slot) => {
             g.deal.corp.deck.remove(slot);
             g.phase = Phase::Response;
-            // Epiphany queues the printed reveal with the other install
+            // Shared placement queues the printed reveal with the other
             // listeners after all replacement and funding choices are done.
-            if !matches!(pending.caller, Caller::Epiphany)
+            if !matches!(pending.caller, Caller::Epiphany | Caller::Agenda(_))
                 && card(pending.id).id == "stoke_the_embers"
             {
                 g.identity.top = Some(crate::identity::top::Stage::Reveal((
@@ -1281,7 +1309,13 @@ fn place(g: &mut Game, pending: Pending) -> Result<(), &'static str> {
         power: 0,
         extra: Default::default(),
         serial: g.serial,
-        seen: faceup || seen_hq || g.identity.synapse.is_some(),
+        seen: faceup
+            || seen_hq
+            || g.identity.synapse.is_some()
+            || matches!(
+                pending.caller,
+                Caller::Agenda(crate::corp::agendas::Placement::Dividend { revealed: true })
+            ),
     });
     let server = s.id;
     let placed = (server, pending.ice, row.len() - 1);
@@ -1301,6 +1335,10 @@ fn place(g: &mut Game, pending: Pending) -> Result<(), &'static str> {
         return crate::reactions::resume(g);
     }
     let after = match pending.caller {
+        Caller::Agenda(parent) => Some(AfterInstall::Agenda(
+            parent,
+            std::num::NonZeroU32::new(g.servers.installed_count).ok_or("Missing agenda install")?,
+        )),
         Caller::Encounter => Some(AfterInstall::Encounter),
         Caller::Eminent => Some(AfterInstall::Eminent(
             std::num::NonZeroU32::new(g.servers.installed_count).ok_or("Missing installation")?,
@@ -1511,9 +1549,6 @@ fn resume_teia(g: &mut Game) -> Result<(), &'static str> {
         return reactions::resume(g);
     }
     g.phase = Phase::Response;
-    if crate::corp::agendas::hybrid_install(g) {
-        return crate::corp::agendas::after_install(g);
-    }
     Ok(())
 }
 
@@ -1882,6 +1917,14 @@ mod tests {
         assert_eq!(g.discard[0], [id("tranquility_home_grid").unwrap()]);
         assert_eq!(g.servers.sites[3].root[0].id, id("la_costa_grid").unwrap());
         assert_eq!(installs(&g, 0).len(), 1);
+        g.resolving = Some(id("direct_access").unwrap());
+        assert!(check_unblank(&g).is_ok());
+        let extra = installs(&g, 0)
+            .into_iter()
+            .find(|a| a.server == Some("new"))
+            .unwrap();
+        install(&mut g, extra).unwrap();
+        assert!(check_unblank(&g).is_err());
     }
 
     #[test]

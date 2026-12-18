@@ -383,12 +383,8 @@ impl Checks<'_> {
             {
                 let id = crate::identity::focus(g);
                 focus = json!({"id": print(id)});
-                if card(id).id == crate::identity::MELIES {
-                    focus["face"] = json!(match g.identity.campus {
-                        Some("rd") => 2,
-                        Some("archives") => 3,
-                        _ => 1,
-                    });
+                if let Some(face) = crate::identity::focus_face(g, id) {
+                    focus["face"] = json!(face);
                 }
                 if let Some(n) = crate::servers::requirement(g, id) {
                     focus["advancement"] = json!(n);

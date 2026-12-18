@@ -2,7 +2,6 @@
 use super::*;
 use crate::encounter::psi::Bid;
 const SEIS: &str = "adrian_seis";
-const NISEI: &str = "letheia_nisei";
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum State {
@@ -15,29 +14,6 @@ impl Prompt {
     pub(crate) fn success_psi(self) -> bool {
         matches!(self.step, Step::Contest(_)) && card(self.id).id == SEIS
     }
-}
-
-pub(crate) fn approach_psi(g: &mut Game) -> Result<bool, &'static str> {
-    if std::mem::replace(&mut g.run.as_mut().unwrap().approached, true) {
-        return Ok(false);
-    }
-    let server = g.run.as_ref().unwrap().server;
-    let mut sources = sources(g).filter(|(site, p)| site.0 == server && card(p.id).id == NISEI);
-    let Some((site, p)) = sources.next() else {
-        return Ok(false);
-    };
-    if sources.next().is_some()
-        || active(g, Some(server), "anoetic_void")
-        || active(g, Some(server), "manegarm_skunkworks")
-        || active(g, Some(server), "nanisivik_grid")
-        || active(g, Some(server), "cayambe_grid")
-    {
-        return Err("Unsupported simultaneous root psi triggers");
-    }
-    let id = p.id;
-    drop(sources);
-    open(g, site, id);
-    Ok(true)
 }
 
 pub(super) fn open(g: &mut Game, site: Site, id: CardId) {
@@ -140,13 +116,8 @@ impl State {
                 if a.answer == Some(true) {
                     g.run.as_mut().unwrap().withdrawal = true;
                     crate::run::finish(g);
-                } else if !crate::run::finish_if_vanished(g) {
-                    // With no ice left this is still the same approach-server
-                    // window. Do not insert a movement window or fire it twice.
-                    if g.run.as_ref().unwrap().position == 0 {
-                        return crate::run::breach(g);
-                    }
-                    crate::approach::start(g);
+                } else {
+                    return crate::reactions::resume(g);
                 }
                 return Ok(());
             }
@@ -154,6 +125,6 @@ impl State {
         }
         p.restore(g);
         g.side = Side::Runner;
-        crate::run::breach(g)
+        crate::reactions::resume(g)
     }
 }

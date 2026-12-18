@@ -245,22 +245,21 @@ impl Search {
             }
             Step::Place(id, slot) => {
                 g.phase = Phase::Effect;
-                servers::install(
-                    g,
-                    Action {
-                        id: Some(id),
-                        stack_slot: slot,
-                        ..a
-                    },
-                )?;
-                if self.source.is_some() {
-                    let dest = match a.server.unwrap() {
-                        "new" => g.servers.sites.last().unwrap().id,
-                        s => s,
-                    };
-                    self.step = Step::Discount(id, dest);
-                    g.identity.agendas.research = Some(self);
+                let install = Action {
+                    id: Some(id),
+                    stack_slot: slot,
+                    ..a
+                };
+                if self.source.is_none() {
+                    return servers::agenda_install(g, install, Placement::Research);
                 }
+                servers::install(g, install)?;
+                let dest = match a.server.unwrap() {
+                    "new" => g.servers.sites.last().unwrap().id,
+                    s => s,
+                };
+                self.step = Step::Discount(id, dest);
+                g.identity.agendas.research = Some(self);
                 return after_install(g);
             }
             Step::Discount(id, dest) => {
@@ -330,24 +329,23 @@ fn rez(g: &mut Game, site: Site, id: CardId) -> Result<(), &'static str> {
 }
 
 pub(super) fn after_install(g: &mut Game) -> Result<(), &'static str> {
-    // Both Bangun's orientation and a retained Tranquility Home Grid
-    // resolve after placement but before the free rez or reveal.
-    if g.phase == Phase::Replace
-        || (g.phase == Phase::Identity && g.identity.bangun.is_some() && free(g))
-        || (g.phase == Phase::RootChoice && g.servers.prompt.is_some_and(|p| p.agenda_install()))
-    {
+    // Tucana divides the discount after replacements, before placement.
+    if g.phase == Phase::Replace {
         return Ok(());
     }
-    if !matches!(g.phase, Phase::Effect | Phase::Response) || crate::rig::resources::waits(g) {
-        return Err("Unsupported search installation triggers");
+    if !ice_discount(g) || !matches!(g.phase, Phase::Effect | Phase::Response) {
+        return Err("Missing Tucana discount");
     }
     g.phase = Phase::Agenda;
-    if ice_discount(g) {
-        return Ok(());
-    }
-    let (site, id) = roots::installed(g)
-        .find(|(site, _)| g.servers.get(*site).unwrap().instance == g.servers.installed_count)
-        .ok_or("Missing free install")?;
+    Ok(())
+}
+
+pub(super) fn installed(g: &mut Game, instance: std::num::NonZeroU32) -> Result<(), &'static str> {
+    let Some(site) = crate::reactions::installed_site(g, instance) else {
+        return finish(g);
+    };
+    let id = g.servers.get(site).unwrap().id;
+    g.phase = Phase::Agenda;
     rez(g, site, id)
 }
 
@@ -479,6 +477,29 @@ mod tests {
             assert_eq!((b.side, b.phase), (Side::Corp, Phase::Agenda));
             assert_eq!(super::super::focus(&b)["id"], "the_basalt_spire");
         }
+    }
+
+    #[test]
+    fn architect_rezzes_its_own_copy_after_teia_installs_another_copy() {
+        let print = "regolith_mining_license";
+        let mut g = board(&["architect_deployment_test"], print);
+        g.identities[0] = id("a_teia_ip_recovery").unwrap();
+        g.serial += 2;
+        g.deal.corp.hand.push(id(print).unwrap());
+        g.servers.sites[3].root[0].advancement = 4;
+        choose(&mut g, |a| a.kind == "score");
+        choose(&mut g, |a| a.stack_slot == Some(0));
+        choose(&mut g, |a| a.server == Some("new"));
+        assert_eq!(g.phase, Phase::Teia);
+        assert!(!g.servers.get(("remote2", false, 0)).unwrap().rezzed);
+        choose(&mut g, |a| a.hand == Some(0));
+        let original = g.servers.get(("remote2", false, 0)).unwrap();
+        let bonus = g.servers.get(("remote3", false, 0)).unwrap();
+        assert_eq!(original.id, bonus.id);
+        assert!(original.rezzed && !bonus.rezzed);
+        assert_eq!((original.credit, bonus.credit), (15, 0));
+        assert!(g.servers.agenda_id().is_none());
+        assert_eq!((g.side, g.phase), (Side::Corp, Phase::Response));
     }
 
     #[test]

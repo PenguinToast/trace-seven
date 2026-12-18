@@ -46,7 +46,6 @@ pub(crate) fn redirect(g: &mut Game, slot: usize) -> Result<(), &'static str> {
     run.server = "archives";
     run.position = g.servers.sites[2].ice.len();
     run.redirected = true;
-    run.approached = false;
     g.passed = false;
     Ok(())
 }

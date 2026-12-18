@@ -204,7 +204,7 @@ pub(super) fn resolve(g: &mut Game, stage: Stage, a: Action) -> Result<(), &'sta
             }
         }
         Stage::Advance(_) => {
-            if g.identity.agendas.stoke_install && crate::corp::zwicky(g) {
+            if crate::corp::zwicky(g) {
                 return Err("Unsupported Zwicky draw during Stoke installation");
             }
             let amount = if let Some(slot) = a.rig {
@@ -229,8 +229,5 @@ fn after_stoke(g: &mut Game) -> Result<(), &'static str> {
         return crate::reactions::resume(g);
     }
     g.phase = Phase::Response;
-    if std::mem::take(&mut g.identity.agendas.stoke_install) {
-        return crate::corp::agendas::after_install(g);
-    }
     Ok(())
 }

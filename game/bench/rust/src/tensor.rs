@@ -159,11 +159,7 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         Phase::ApproachIce if crate::approach::vacant(g) => "movement",
         _ if g.servers.rez_resume == Some(Phase::Initiation) => "initiation",
         _ if g.servers.rez_offer.is_some() && g.phase != Phase::Agenda => "approach-ice",
-        Phase::BreakerFunding => match crate::breakers::funding_phase(g) {
-            Phase::EncounterIce if run.encounter.is_none() => "movement",
-            Phase::ApproachIce if crate::approach::vacant(g) => "movement",
-            phase => phase.name(),
-        },
+        Phase::BreakerFunding => crate::breakers::funding_window(g, run),
         // Ob can install under Tranquility after paying a trash cost.
         // The original encounter is suspended until that cost resolves,
         // even when its ICE is no longer installed.

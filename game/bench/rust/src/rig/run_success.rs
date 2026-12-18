@@ -218,7 +218,7 @@ pub(crate) fn test_success(g: &mut Game, server: &str) -> Result {
     let mut w = Window::new("success", Phase::Trigger, |_| Ok(()));
     success(g, server, &mut w)?;
     w.start(g)?;
-    if !reactions::current(g, "success") {
+    if !reactions::resolving(g, "success") {
         g.phase = phase;
     }
     Ok(())

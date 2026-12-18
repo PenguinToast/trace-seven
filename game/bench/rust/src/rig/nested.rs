@@ -22,6 +22,7 @@ enum Choice {
     ReturnCopy(CardId),
     Madani(usize),
     Cafe(usize),
+    CafePayment(usize, i16),
     Brew(usize, i16),
     ChestType,
     Revealed(CardId),
@@ -306,6 +307,36 @@ pub(super) fn reveal(g: &mut Game, slot: usize) -> Result<(), &'static str> {
     Ok(())
 }
 
+// The discount is fixed before choosing funding. Resolve the hosted menu
+// only after payment, since emptying an account can shift the Cafe's slot.
+fn pay_cafe(
+    g: &mut Game,
+    slot: usize,
+    discount: i16,
+    amount: Option<i16>,
+) -> Result<(), &'static str> {
+    let source = &g.rig.pieces[slot];
+    let instance = source.instance;
+    if !credits::pay(g, credits::Purpose::activation(source.id), 1, amount)? {
+        offer(g, Choice::CafePayment(slot, discount));
+        return Ok(());
+    }
+    if g.rig.shackleton.is_some() || !g.rig.spend_order.is_empty() {
+        return Err("Unsupported simultaneous spend triggers on Cafe activation");
+    }
+    let slot = g
+        .rig
+        .pieces
+        .iter()
+        .position(|p| p.instance == instance)
+        .ok_or("Missing paid Cafe")?;
+    offer(g, Choice::Brew(slot, discount));
+    if no_targets(g) {
+        end_paid(g);
+    }
+    Ok(())
+}
+
 pub(super) fn paid(g: &mut Game, slot: usize) -> Result<(), &'static str> {
     if g.rig.nested.resume.is_some() || g.rig.offer.is_some() {
         return Err("Unsupported recursive Runner paid install");
@@ -322,20 +353,7 @@ pub(super) fn paid(g: &mut Game, slot: usize) -> Result<(), &'static str> {
         } else {
             0
         };
-        if !credits::pay(g, credits::Purpose::activation(source), 1, None)?
-            || g.rig.shackleton.is_some()
-            || !g.rig.spend_order.is_empty()
-        {
-            return Err("Unsupported Cafe activation payment choice");
-        }
-        if g.rig.pieces.get(slot).is_none_or(|p| p.id != source) {
-            return Err("Unsupported Cafe source displacement");
-        }
-        offer(g, Choice::Brew(slot, discount));
-        if no_targets(g) {
-            end_paid(g);
-        }
-        return Ok(());
+        return pay_cafe(g, slot, discount, None);
     }
     if card(source).id == "the_wizards_chest" {
         if g.resolving.is_some() {
@@ -370,6 +388,10 @@ pub(super) fn paid(g: &mut Game, slot: usize) -> Result<(), &'static str> {
 
 pub(super) fn focus_id(g: &Game) -> Option<CardId> {
     let n = &g.rig.nested;
+    if let Some(Choice::CafePayment(..)) = n.choice {
+        // Activation has no hosted target until funding completes.
+        return credits::focus_id(g, None);
+    }
     if let Some(Choice::ReturnCopy(id) | Choice::Revealed(id)) = n.choice {
         return Some(id);
     }
@@ -378,6 +400,9 @@ pub(super) fn focus_id(g: &Game) -> Option<CardId> {
 
 pub(super) fn focus(g: &Game) -> Value {
     let n = &g.rig.nested;
+    if let Some(Choice::CafePayment(..)) = n.choice {
+        return credits::focus(g, || Value::Null);
+    }
     if let Some(i) = n.focus() {
         let mut faces = g.rig.projection();
         n.project_held(&mut faces, false);
@@ -650,6 +675,11 @@ pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
                 }
             }
         }
+        Choice::CafePayment(..) => out.extend(credits::choices(g).map(|n| Action {
+            kind: "choice",
+            contribution: Some(n),
+            ..Default::default()
+        })),
         Choice::Brew(slot, discount) => {
             for (j, &id) in g.rig.pieces[slot].extra_hosts.iter().enumerate() {
                 if let Some(a) = install(g, id, discount) {
@@ -973,6 +1003,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             g.phase = Phase::Response;
             return Ok(());
         }
+        Choice::CafePayment(slot, d) => return pay_cafe(g, slot, d, a.contribution),
         Choice::Brew(slot, d) => {
             let p = &mut g.rig.pieces[slot];
             p.used = Some(g.serial);
@@ -1054,7 +1085,7 @@ pub(super) fn resume(g: &mut Game, start: bool) -> Result<(), &'static str> {
             if event_install(g) {
                 return crate::effects::after_run_mode(g);
             }
-            finish_event(g);
+            finish_event(g)?;
         }
     }
     Ok(())
@@ -1586,6 +1617,42 @@ mod tests {
             pick(&mut g, |a| a.answer == Some(true));
             assert_eq!(g.phase, Phase::Response);
             assert_eq!(g.rig.pieces[1].credit, amount);
+        }
+    }
+
+    #[test]
+    fn cafe_activation_allocates_run_credit_before_the_hosted_install() {
+        let mut g = test_game(Side::Runner, &["paules_cafe", "revolver"], 4, 20);
+        install_first(&mut g);
+        pass(&mut g);
+        pass(&mut g);
+        pick(&mut g, |a| a.ability_mode == Some("host"));
+        pick(&mut g, |a| a.hand == Some(0));
+        pass(&mut g);
+        pass(&mut g);
+        g.bad_pub = 1;
+        g.credits[1] = 4;
+        pick(&mut g, |a| a.kind == "run" && a.server == Some("rd"));
+        pick(&mut g, |a| a.ability_mode == Some("install"));
+        assert_eq!(
+            menu(&g).iter().map(|a| a.contribution).collect::<Vec<_>>(),
+            [Some(1), Some(0)]
+        );
+        assert_eq!(focus_id(&g), None);
+        assert_eq!(focus(&g), Value::Null);
+        for n in [1, 0] {
+            let mut branch = g.clone();
+            pick(&mut branch, |a| a.contribution == Some(n));
+            assert_eq!(branch.credits[1], 3 + n);
+            assert_eq!(branch.run.as_ref().unwrap().credits, 1 - n);
+            assert_ne!(branch.rig.pieces[0].used, Some(branch.serial));
+            pick(&mut branch, |a| a.rig_hosted == Some(0));
+            if n == 0 {
+                pick(&mut branch, |a| a.contribution == Some(1));
+            }
+            assert_eq!(branch.phase, Phase::Initiation);
+            assert_eq!(branch.rig.pieces[1].id, id("revolver").unwrap());
+            assert_eq!(branch.credits[1], 2);
         }
     }
 

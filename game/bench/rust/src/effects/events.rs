@@ -173,6 +173,7 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
                 "weyland_consortium_built_to_last"
                     | "leo_construction_labor_solutions"
                     | crate::identity::BANGUN
+                    | crate::identity::EARTH
                     | "the_zwicky_group_invisible_hands"
                     | "editorial_division_ad_nihilum"
                     | "ob_superheavy_logistics_extract_export_excel"
@@ -384,13 +385,7 @@ pub(crate) fn before_breach(g: &mut Game) -> Result<bool, &'static str> {
             return Ok(true);
         }
         Some("privileged_access") if g.run.as_ref().unwrap().server == "archives" => {
-            if crate::rig::tags::privileged(g)? {
-                return Ok(true);
-            }
-            // The Runner's tag trigger resolves before the Corp's reward.
-            g.tags += 1;
-            begin_privileged(g);
-            return Ok(true);
+            return crate::rig::tags::privileged(g);
         }
         _ => {}
     }
@@ -413,32 +408,35 @@ pub(crate) fn after_success_tag(g: &mut Game, tag: SuccessTag) -> Result<(), &'s
 const PROGRAM: &str = "install-a-program";
 const RESOURCE: &str = "install-a-resource";
 
-pub(crate) fn begin_privileged(g: &mut Game) {
+pub(crate) fn begin_privileged(g: &mut Game) -> Result<(), &'static str> {
     g.phase = Phase::Effect;
     if g.points.iter().any(|&n| n >= 3) {
         g.modes_left = 2;
     } else {
         g.modes_left = 1;
-        privileged_mode(g, RESOURCE);
+        privileged_mode(g, RESOURCE)?;
     }
+    Ok(())
 }
 
-fn privileged_mode(g: &mut Game, mode: &'static str) {
+fn privileged_mode(g: &mut Game, mode: &'static str) -> Result<(), &'static str> {
     g.effect.mode = Some(mode);
     let mut targets = vec![];
     installs(g, "privileged_access", &mut targets);
     if targets.is_empty() {
-        next_privileged(g);
+        return next_privileged(g);
     }
+    Ok(())
 }
 
-pub(crate) fn next_privileged(g: &mut Game) {
+pub(crate) fn next_privileged(g: &mut Game) -> Result<(), &'static str> {
     g.effect.first_mode = g.effect.mode.take();
     g.phase = Phase::Effect;
     g.modes_left -= 1;
-    if g.modes_left == 0 && !rig::tags::last_connection(g) {
-        finish_privileged(g);
+    if g.modes_left == 0 {
+        return crate::reactions::resume(g);
     }
+    Ok(())
 }
 
 pub(crate) fn after_rigging(g: &mut Game) {
@@ -451,15 +449,6 @@ pub(crate) fn after_rigging(g: &mut Game) {
         g.effect.mode = Some("charge");
     } else {
         finish(g)
-    }
-}
-
-pub(crate) fn finish_privileged(g: &mut Game) {
-    if card(g.identities[0]).id == "nbn_reality_plus" && g.identity.corp_used != Some(g.serial) {
-        g.effect.success_tag = Some(SuccessTag::Privileged);
-        crate::identity::ask_reality(g);
-    } else {
-        crate::run::finish(g)
     }
 }
 
@@ -871,12 +860,10 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                 .mode
                 .filter(|m| matches!(*m, PROGRAM | RESOURCE) && Some(*m) != g.effect.first_mode)
                 .ok_or("Invalid Privileged Access mode")?;
-            privileged_mode(g, mode);
-            return Ok(());
+            return privileged_mode(g, mode);
         }
         "privileged_access" if a.mode == Some("decline") => {
-            next_privileged(g);
-            return Ok(());
+            return next_privileged(g);
         }
         "the_price" | "rigging_up" | "privileged_access" if a.mode != Some("decline") => {
             return install(g, name, a);
@@ -901,6 +888,31 @@ mod tests {
             .find(|a| legal(a))
             .unwrap_or_else(|| panic!("No matching {:?} action among {actions:?}", g.phase));
         g.apply(*action).unwrap();
+    }
+
+    #[test]
+    fn direct_access_suspends_the_toll_and_does_not_flip_earth_on_success() {
+        let mut g = test_game(Side::Runner, &["direct_access"], 4, 5);
+        g.identities = [
+            id(crate::identity::EARTH).unwrap(),
+            id("mercury_chrome_libertador").unwrap(),
+        ];
+        g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+        g.identity.flipped = true;
+        pick(&mut g, |a| a.kind == "play");
+        pick(&mut g, |a| a.mode == Some("hq"));
+        for _ in 0..12 {
+            if g.phase == Phase::Access {
+                break;
+            }
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        pick(&mut g, |a| a.access == Some("leave"));
+        assert_eq!(crate::identity::corp(&g), "");
+        assert_eq!(crate::identity::run_cost(&g, "remote1"), 0);
+        pick(&mut g, |a| a.answer == Some(false));
+        assert!(g.identity.flipped);
+        assert_eq!(crate::identity::run_cost(&g, "remote1"), 6);
     }
 
     #[test]

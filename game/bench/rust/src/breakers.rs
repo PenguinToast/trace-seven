@@ -110,6 +110,16 @@ pub fn funding_phase(g: &Game) -> Phase {
     }
 }
 
+// The paid window can outlive its ice. Snapshot its run timing before
+// a damage choice replaces the funding prompt or ends the game.
+pub(crate) fn funding_window(g: &Game, run: &crate::run::Run) -> &'static str {
+    match funding_phase(g) {
+        Phase::EncounterIce if run.encounter.is_none() => "movement",
+        Phase::ApproachIce if crate::approach::vacant(g) => "movement",
+        phase => phase.name(),
+    }
+}
+
 pub fn pass_ice(g: &mut Game) {
     clear_ice(g, false);
 }
@@ -960,6 +970,14 @@ fn tool_break(g: &mut Game, slot: usize, id: CardId, batch: u16) -> Result<(), &
     after_break(g, id)
 }
 
+pub(crate) fn paid_breaker(g: &mut Game) -> Result<(), &'static str> {
+    let Some(PendingBreak::Fund(p)) = g.rig.pending_break.take() else {
+        return Err("Missing paid breaker");
+    };
+    g.side = Side::Runner;
+    pay(g, p, None, true)
+}
+
 pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let mut valid = false;
     choices(g, |candidate| valid |= candidate == a);
@@ -1040,17 +1058,18 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return crate::reactions::resume(g);
             }
             PendingBreak::Fund(mut p) => {
-                let mut paid = !g.rig.spend_order.is_empty();
+                let paid = !g.rig.spend_order.is_empty();
                 if let Some(site) = g.rig.shackleton.take() {
-                    paid = true;
-                    g.side = Side::Runner;
                     if a.answer == Some(true) {
+                        let phase =
+                            funding_window(g, g.run.as_ref().ok_or("Missing Shackleton run")?);
                         g.servers.get_mut(site).unwrap().extra.shackleton = Some(g.serial);
-                        encounter::damage(g, 4)?;
-                        if g.winner.is_some() {
+                        encounter::reactions::meat(g, 4, encounter::Resume::PaidBreaker(phase))?;
+                        if g.winner.is_some() || g.damage.is_some() {
                             return Ok(());
                         }
                     }
+                    return paid_breaker(g);
                 } else if paid {
                     let id = g.rig.pieces[p.slot].id;
                     let ordinal = g.rig.pieces[..p.slot].iter().filter(|q| q.id == id).count();
@@ -1935,6 +1954,73 @@ mod tests {
         assert_eq!(g.rig.pieces[0].used, Some(g.serial));
         assert_eq!(g.credits[1], cash);
         assert_eq!(g.run.as_ref().unwrap().credits, 0);
+    }
+
+    #[test]
+    fn shackleton_retains_the_paid_breaker_window_through_flatline_and_damage_receipts() {
+        let mut g = crate::menu::test_game(Side::Corp, &["shackleton_grid"], 3, 12);
+        let grid = menu(&g)
+            .into_iter()
+            .find(|a| a.server == Some("archives"))
+            .unwrap();
+        g.apply(grid).unwrap();
+        g.servers.sites[2].root[0].rezzed = true;
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.phase = Phase::Action;
+        g.clicks[1] = 4;
+        g.credits[1] = 20;
+        g.deal.runner.hand = vec![id("cezve").unwrap(), id("shibboleth").unwrap()];
+        for _ in 0..2 {
+            take(&mut g, "play");
+            if g.phase == Phase::Program {
+                take(&mut g, "choice");
+            }
+            take(&mut g, "continue");
+            take(&mut g, "continue");
+        }
+        g.deal.runner.hand = vec![id("sure_gamble").unwrap(); 3];
+        let run = menu(&g)
+            .into_iter()
+            .find(|a| a.server == Some("archives"))
+            .unwrap();
+        g.apply(run).unwrap();
+        let timing = |g: &Game| crate::tensor::run_phase(g, g.run.as_ref().unwrap());
+        let pump = menu(&g)
+            .into_iter()
+            .find(|a| a.dynamic == Some("pump"))
+            .unwrap();
+        g.apply(pump).unwrap();
+        let spend = menu(&g)
+            .into_iter()
+            .find(|a| a.contribution == Some(2))
+            .unwrap();
+        let pool = g.credits[1];
+        g.apply(spend).unwrap();
+        assert_eq!((g.phase, g.side), (Phase::BreakerFunding, Side::Corp));
+        let yes = menu(&g)
+            .into_iter()
+            .find(|a| a.answer == Some(true))
+            .unwrap();
+        let mut lethal = g.clone();
+        lethal.apply(yes).unwrap();
+        assert_eq!(
+            (lethal.reason, timing(&lethal)),
+            (Some("flatline"), "initiation")
+        );
+        assert_eq!(lethal.deal.runner.hand.len(), 3);
+
+        g.deal.runner.hand.push(id("strike_fund").unwrap());
+        g.apply(yes).unwrap();
+        assert_eq!((g.phase, timing(&g)), (Phase::Damage, "initiation"));
+        let accept = menu(&g)
+            .into_iter()
+            .find(|a| a.answer == Some(true))
+            .unwrap();
+        g.apply(accept).unwrap();
+        assert_eq!((g.phase, g.side), (Phase::Initiation, Side::Runner));
+        assert_eq!((g.credits[1], g.rig.pieces[0].credit), (pool + 2, 0));
+        assert!(g.rig.pending_break.is_none());
     }
 
     #[test]

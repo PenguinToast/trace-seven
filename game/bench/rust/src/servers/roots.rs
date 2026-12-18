@@ -14,11 +14,11 @@ pub(crate) mod agendas;
 mod contests;
 pub(crate) mod detached;
 pub(crate) mod humanoid;
-pub(crate) mod nanisivik;
+mod nanisivik;
 pub(crate) mod rewards;
 pub(crate) mod rez;
 pub(crate) mod utility;
-pub(crate) use contests::{after_letheia, approach_psi};
+pub(crate) use contests::after_letheia;
 use rez::AfterRez;
 pub(crate) use utility::{corp_trash, reduced_service, vovo_discount};
 
@@ -90,6 +90,9 @@ impl Prompt {
     }
 
     pub fn focus(self, g: &Game) -> Value {
+        if matches!(self.step, Step::Cayambe(_)) && g.rig.funding.is_some() {
+            return crate::rig::credits::focus(g, || Value::Null);
+        }
         if let Step::Detached(choice) = self.step
             && let Some(face) = choice.focus(g)
         {
@@ -1085,7 +1088,7 @@ pub(crate) fn tranquility(g: &mut Game, site: Site) {
         AfterGrid::Reaction
     } else if let Some(offer) = g.identity.ob.take() {
         AfterGrid::Ob(offer)
-    } else if crate::corp::agendas::research::free(g) || crate::corp::agendas::poetri_install(g) {
+    } else if crate::corp::agendas::poetri_install(g) {
         AfterGrid::AgendaInstall
     } else {
         AfterGrid::Basic
@@ -1315,16 +1318,42 @@ fn stegodon(g: &mut Game, slot: usize) {
     }
 }
 
-pub(crate) fn cayambe(g: &mut Game) -> Result<(), &'static str> {
+/// Every attacked, active source orders before optional costs or private
+/// Archives targets are tested. Only Letheia depends on the approach count.
+pub(crate) fn approach_server(
+    g: &Game,
+    server: &str,
+    first: bool,
+    window: &mut crate::reactions::Window,
+) -> Result<(), &'static str> {
+    use crate::reactions::{ApproachServer::*, Handler, triggers};
+    for (site, p) in sources(g).filter(|(s, _)| s.0 == server) {
+        let Some(rule) = triggers(p.id).on_approach_server else {
+            continue;
+        };
+        let handler: Handler = match rule {
+            Letheia if !first => continue,
+            Letheia => |g, a| {
+                contests::open(g, a.site.unwrap(), a.id.unwrap());
+                Ok(())
+            },
+            Manegarm => |g, _| {
+                g.side = Side::Runner;
+                g.phase = Phase::Toll;
+                Ok(())
+            },
+            Anoetic => |g, a| anoetic(g, a.site.unwrap()),
+            Nanisivik => |g, a| nanisivik::offer(g, a.site.unwrap()),
+            Cayambe => |g, a| cayambe(g, a.site.unwrap(), a.id.unwrap()),
+        };
+        window.push(Source::installed(g, site)?, "approachServer", handler);
+    }
+    Ok(())
+}
+
+fn cayambe(g: &mut Game, site: Site, id: CardId) -> Result<(), &'static str> {
     use crate::rig::credits::{Purpose, money};
-    let server = g.run.as_ref().ok_or("Missing approach")?.server;
-    let Some((site, id)) = sources(g)
-        .find(|(s, p)| s.0 == server && card(p.id).id == "cayambe_grid")
-        .map(|(s, p)| (s, p.id))
-    else {
-        return Ok(());
-    };
-    let s = g.servers.iter().find(|s| s.id == server).unwrap();
+    let s = g.servers.iter().find(|s| s.id == site.0).unwrap();
     let toll = 2 * s.ice.iter().filter(|p| p.advancement > 0).count() as i16;
     if money(g, Purpose::Other) < toll {
         return crate::rig::Stop::Toll.attempt(g);
@@ -1428,10 +1457,10 @@ fn installed_success(g: &mut Game, a: Action) -> Result<(), &'static str> {
     crate::reactions::resume(g)
 }
 
-pub(crate) fn anoetic(g: &mut Game, site: Site) -> Result<bool, &'static str> {
+fn anoetic(g: &mut Game, site: Site) -> Result<(), &'static str> {
     let id = g.servers.get(site).ok_or("Missing Anoetic Void")?.id;
     if g.deal.corp.hand.len() < 2 || g.credits[0] < 2 {
-        return Ok(false);
+        return crate::reactions::resume(g);
     }
     Prompt {
         id,
@@ -1441,7 +1470,7 @@ pub(crate) fn anoetic(g: &mut Game, site: Site) -> Result<bool, &'static str> {
         first: None,
     }
     .open(g);
-    Ok(true)
+    Ok(())
 }
 
 pub(crate) fn installed(g: &Game) -> impl Iterator<Item = (Site, CardId)> + '_ {
@@ -1680,6 +1709,14 @@ pub(crate) fn choices(g: &Game, out: &mut Vec<Action>) {
                 kind: "choice",
                 contribution: Some(i16::from(n)),
                 ..Action::default()
+            }));
+            return;
+        }
+        Step::Cayambe(_) if g.rig.funding.is_some() => {
+            out.extend(crate::rig::credits::choices(g).map(|n| Action {
+                kind: "choice",
+                contribution: Some(n),
+                ..Default::default()
             }));
             return;
         }
@@ -2137,13 +2174,15 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         Step::Phat => return phat_damage(g, p, a.contribution.unwrap() as u8),
         Step::Cayambe(toll) => {
-            p.restore(g);
             if a.answer == Some(false) {
+                p.restore(g);
                 return crate::rig::Stop::Toll.attempt(g);
-            } else if toll > 0 && !crate::rig::credits::pay_toll(g, toll, None)? {
-                return Err("Unsupported split Cayambe Grid toll");
             }
-            return crate::run::breach(g);
+            if toll > 0 && !crate::rig::credits::pay_toll(g, toll, a.contribution)? {
+                return Ok(());
+            }
+            p.restore(g);
+            return crate::reactions::resume(g);
         }
         Step::Tranquility(after) => {
             p.restore(g);
@@ -2222,7 +2261,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             } else {
                 g.servers.prompt = None;
                 g.side = Side::Runner;
-                crate::run::breach(g)?;
+                crate::reactions::resume(g)?;
             }
         }
         Step::Trash | Step::PayEnd | Step::Recycle => {
@@ -2238,23 +2277,26 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             if matches!(p.step, Step::Recycle) {
                 return shuffle(g, p, index);
             }
-            if (p.first.is_some() || index.is_some())
-                && crate::identity::corp(g) == "au_co_the_gold_standard_in_clones"
-            {
-                // A simultaneous hand trash grants one power for the batch.
-                g.servers.clone_power += 1;
-            }
-            for i in selected(p.first, index) {
-                let id = g.deal.corp.hand.remove(i);
-                g.archive(id, false);
-            }
-            if matches!(p.step, Step::PayEnd) {
-                p.restore(g);
-                g.side = Side::Runner;
-                return crate::rig::Stop::Toll.attempt(g);
-            } else {
-                return recycle(g, p);
-            }
+            // The picks still refer to the original hand. Both Moon Pool
+            // and Anoetic Void finish their instruction after the whole
+            // trash receipt, including printed Archives and identity order.
+            let slots: Vec<_> = p.first.into_iter().chain(index).collect();
+            return crate::reactions::hq::trash(g, &slots, false, |g| {
+                let p = g
+                    .servers
+                    .prompt
+                    .take()
+                    .ok_or("Missing HQ trash continuation")?;
+                match p.step {
+                    Step::PayEnd => {
+                        p.restore(g);
+                        g.side = Side::Runner;
+                        crate::rig::Stop::Toll.attempt(g)
+                    }
+                    Step::Trash => recycle(g, p),
+                    _ => Err("Invalid HQ trash continuation"),
+                }
+            });
         }
         Step::Advance(_) | Step::Edition(_) => {
             if let Some(site) = a.site {
@@ -4371,6 +4413,40 @@ mod tests {
         assert!(g.run.is_none());
         assert_eq!(g.archives_public, [false, false]);
         assert_eq!((g.side, g.phase), (Side::Runner, Phase::Response));
+    }
+
+    #[test]
+    fn anoetic_preserves_hq_receipt_order_before_it_ends_the_run() {
+        let mut g = remote(&["anoetic_void", "byte", "vaporframe_fabricator"]);
+        g.identities[0] = id("au_co_the_gold_standard_in_clones").unwrap();
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.phase = Phase::ApproachServer;
+        g.run = Some(crate::run::Run::default());
+        g.run.as_mut().unwrap().server = "remote1";
+        crate::run::breach(&mut g).unwrap();
+        answer(&mut g, |a| a.answer == Some(true));
+        answer(&mut g, |a| a.hand == Some(1));
+        answer(&mut g, |a| a.hand == Some(0));
+        assert_eq!(g.archives_public, [false, false]);
+        assert_eq!(
+            g.discard[0],
+            [id("vaporframe_fabricator").unwrap(), id("byte").unwrap()]
+        );
+        let menu = options(&g);
+        assert_eq!(menu.len(), 2);
+        assert_eq!(menu[0].archives, Some(0));
+        assert_eq!(menu[1].id, Some(g.identities[0]));
+        assert!(g.run.is_some());
+        assert_eq!(g.servers.clone_power, 0);
+        for a in menu {
+            assert_eq!(a.trigger, Some("trash"));
+            let mut copy = g.clone();
+            copy.apply(a).unwrap();
+            assert_eq!(copy.servers.clone_power, 1);
+            assert!(copy.run.is_none());
+            assert_eq!((copy.side, copy.phase), (Side::Runner, Phase::Response));
+        }
     }
 
     #[test]

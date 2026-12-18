@@ -80,6 +80,19 @@ pub(crate) fn damage(g: &mut Game, n: usize, core: bool) -> Result<(), &'static 
     after_operation_damage(g)
 }
 
+// The net prevention window (Prana Condenser) is not part of a meat
+// instruction. Both types still resolve the same damage/trash receipts.
+pub(crate) fn meat(g: &mut Game, n: usize) -> Result<(), &'static str> {
+    if g.run.is_some() {
+        return Err("Unsupported damaging operation during a run");
+    }
+    crate::encounter::reactions::meat(g, n, crate::encounter::Resume::Operation)?;
+    if g.winner.is_some() || g.damage.is_some() {
+        return Ok(());
+    }
+    after_operation_damage(g)
+}
+
 pub(crate) fn after_operation_damage(g: &mut Game) -> Result<(), &'static str> {
     let id = g.resolving.ok_or("Missing suspended operation")?;
     if card(id).id == "hypoxia" {
@@ -105,8 +118,7 @@ pub(crate) fn after_operation_tag(g: &mut Game) {
 }
 
 fn oppo_tags(g: &mut Game) -> Result<(), &'static str> {
-    let interrupted = crate::identity::take_tag(g)?;
-    g.tags += 1;
+    let interrupted = crate::identity::take_tags(g, 2)?;
     if !interrupted {
         after_operation_tag(g);
     }
@@ -195,7 +207,7 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
                     return Ok(());
                 }
             }
-            return damage(g, 4, false);
+            return meat(g, 4);
         }
         "bigger_picture" => return Ok(()),
         "scapenet" => return contest::trace(g),
@@ -966,7 +978,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             if a.answer == Some(true) {
                 g.credits[1] -= 8;
             } else {
-                return damage(g, 4, false);
+                return meat(g, 4);
             }
         }
         "key_performance_indicators" => return kpi(g, a),

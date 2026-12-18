@@ -374,7 +374,7 @@ fn finish(g: &mut Game) -> Result {
             if event_install(g) {
                 return crate::effects::after_run_mode(g);
             }
-            finish_event(g);
+            finish_event(g)?;
         }
         Parent::Offer(offer, tag) => {
             if g.rig.offer.is_some() || g.rig.tag.is_some() {

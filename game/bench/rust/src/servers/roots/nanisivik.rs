@@ -11,9 +11,9 @@ fn candidates(g: &Game) -> impl Iterator<Item = (usize, CardId)> + '_ {
         .filter_map(|(i, (&id, &seen))| (!seen && card(id).kind == Kind::Ice).then_some((i, id)))
 }
 
-pub(crate) fn offer(g: &mut Game, site: Site) -> Result<bool, &'static str> {
+pub(super) fn offer(g: &mut Game, site: Site) -> Result<(), &'static str> {
     if candidates(g).next().is_none() {
-        return Ok(false);
+        return crate::reactions::resume(g);
     }
     Prompt {
         site: Some(site),
@@ -23,7 +23,7 @@ pub(crate) fn offer(g: &mut Game, site: Site) -> Result<bool, &'static str> {
         first: None,
     }
     .open(g);
-    Ok(true)
+    Ok(())
 }
 
 pub(super) fn choices(g: &Game, p: Prompt, out: &mut Vec<Action>) {
@@ -91,5 +91,5 @@ pub(super) fn answer(g: &mut Game, p: Prompt, a: Action) -> Result<(), &'static 
             return crate::rig::Stop::Toll.attempt(g);
         }
     }
-    crate::run::breach(g)
+    crate::reactions::resume(g)
 }

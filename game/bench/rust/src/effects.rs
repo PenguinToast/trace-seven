@@ -10,9 +10,8 @@ pub(crate) mod operations;
 pub(crate) mod rez;
 pub(crate) use events::{
     after_cost, after_price, after_rigging, after_run_mode, after_scrounge, after_setup,
-    after_success_tag, before_breach, begin_privileged, finish_aside, finish_dive,
-    finish_privileged, kompromat, next_privileged, sabotage_options, sabotage_trash,
-    success_prompt,
+    after_success_tag, before_breach, begin_privileged, finish_aside, finish_dive, kompromat,
+    next_privileged, sabotage_options, sabotage_trash, success_prompt,
 };
 pub(crate) use operations::contest::{operation_options, play_operation};
 pub(crate) use operations::{after_operation_damage, after_operation_tag};
@@ -69,7 +68,6 @@ pub(crate) struct Pending {
     pub(crate) success_tag: Option<SuccessTag>,
     pub(crate) again: bool,
     pub(crate) pool_locked: bool,
-    pub(crate) connection_due: bool,
     pub(crate) installed: Option<usize>,
     pub(crate) revealed: Vec<CardId>,
     depth_modes: u8,

@@ -240,9 +240,6 @@ pub(super) fn resume_install(g: &mut Game) -> Result<(), &'static str> {
     }
     g.side = Side::Corp;
     g.phase = Phase::Response;
-    if crate::corp::agendas::powers(g) {
-        return crate::corp::agendas::after_install(g);
-    }
     if g.servers.warm.is_some() {
         return crate::servers::roots::turn::warm::complete(g);
     }

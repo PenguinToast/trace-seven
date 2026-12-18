@@ -1,16 +1,11 @@
 //! Tagged Runner effects. An install interrupts the source of the tag,
 //! including the middle of a success trigger or an ICE firing sequence.
 use super::{Action, Game, Phase, Side, card, offers, programs};
-const SEBASTIAO: &str = "sebastiao_souza_pessoa_activist_organizer";
+use crate::reactions::{self, Source, Tag, Window, triggers};
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Pending {
-    Order,
-    Privileged,
-    LastConnection,
-    Resume,
-    BeforeReality,
-    AfterReality,
+    Connection,
     Trash(usize, usize),
     Mary(usize),
     Badge(usize),
@@ -29,16 +24,6 @@ pub(crate) fn refresh_capacitor(g: &mut Game, was_tagged: bool) {
         let e = g.run.as_mut().unwrap().encounter.as_mut().unwrap();
         e.bonus += if tagged { 2 } else { -2 };
     }
-}
-
-pub(crate) fn removed(g: &mut Game) {
-    g.credits[1] += g
-        .rig
-        .pieces
-        .iter()
-        .enumerate()
-        .filter(|(i, p)| card(p.id).id == "valentina_ferreira_carvalho" && !super::muted(g, *i))
-        .count() as i16;
 }
 
 /// All first-trash listeners are collected before any of their effects fire.
@@ -73,44 +58,77 @@ pub(crate) fn resolve_trash(g: &mut Game, i: usize) {
     }
 }
 
-pub(crate) fn eligible(g: &Game) -> bool {
-    g.tags == 0
-        && card(g.identities[1]).id == SEBASTIAO
-        && g.deal
-            .runner
-            .hand
-            .iter()
-            .any(|&id| programs::matches(id, "connection") && super::can_install_discount(g, id, 2))
+fn can_install(g: &Game) -> bool {
+    g.deal
+        .runner
+        .hand
+        .iter()
+        .any(|&id| programs::matches(id, "connection") && super::can_install_discount(g, id, 2))
 }
 
-pub(crate) fn interrupt(g: &mut Game, reality: bool) -> Result<bool, &'static str> {
-    if g.rig.tag.is_some() || g.rig.offer.is_some() {
-        return Err("Unsupported nested tag install");
-    }
-    if reality && g.active == Side::Corp {
-        g.rig.tag = Some(Pending::AfterReality);
+/// Match the packet once, before private target availability is considered.
+/// Only a tag paid by Privileged Access itself fires the event, even if
+/// another packet is received while that event is resolving.
+pub(crate) fn take(g: &mut Game, count: u8, privileged: bool) -> Result<bool, &'static str> {
+    if count == 0 {
         return Ok(false);
     }
-    end_install(g, reality);
-    Ok(true)
-}
-
-pub(crate) fn end_install(g: &mut Game, reality: bool) {
-    g.rig.tag = Some(if reality {
-        Pending::BeforeReality
-    } else {
-        Pending::Resume
-    });
-    offers::connection(g);
-}
-
-pub(crate) fn after_reality(g: &mut Game) -> bool {
-    if !matches!(g.rig.tag, Some(Pending::AfterReality)) {
-        return false;
+    let before = g.tags;
+    g.tags = before.checked_add(count).ok_or("Too many tags")?;
+    refresh_capacitor(g, before != 0);
+    let identity = before == 0
+        && triggers(g.identities[1]).on_tag == Some(Tag::Sebastiao)
+        && Source::active_identity(g, Side::Runner).is_some();
+    let reality =
+        triggers(g.identities[0]).on_tag == Some(Tag::Reality) && crate::identity::first_tag(g);
+    if !(identity || reality || privileged) {
+        return Ok(false);
     }
-    g.rig.tag = Some(Pending::Resume);
-    offers::connection(g);
-    true
+    // Callers carry on synchronously if there is no decision. A lone
+    // Sebastião still matches and fires even with an empty grip.
+    let suspended = reality || privileged || can_install(g);
+    let mut window = if suspended {
+        Window::new("tag", Phase::RigChoice, crate::identity::after_tag)
+    } else {
+        Window::nested(g, "tag", Phase::RigChoice, |_| Ok(()))
+    };
+    if identity {
+        window.push(Source::identity(g, Side::Runner), "tag", fire);
+    }
+    if privileged {
+        let event = Source::event(g)?;
+        if g.resolving.and_then(|id| triggers(id).on_tag) != Some(Tag::Privileged) {
+            return Err("Missing tag event");
+        }
+        g.effect.success_tag = Some(crate::effects::SuccessTag::Privileged);
+        window.push(event, "tag", fire);
+    }
+    if reality {
+        window.push(Source::identity(g, Side::Corp), "tag", fire);
+    }
+    window.start(g)?;
+    Ok(suspended)
+}
+
+fn fire(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    match triggers(a.id.ok_or("Missing tag source")?)
+        .on_tag
+        .ok_or("Unknown tag listener")?
+    {
+        Tag::Reality => crate::identity::ask_reality(g),
+        Tag::Sebastiao => {
+            if !can_install(g) {
+                return reactions::resume(g);
+            }
+            if g.rig.tag.is_some() || g.rig.offer.is_some() {
+                return Err("Unsupported nested tag install");
+            }
+            g.rig.tag = Some(Pending::Connection);
+            offers::connection(g);
+        }
+        Tag::Privileged => return crate::effects::begin_privileged(g),
+    }
+    Ok(())
 }
 
 pub(super) fn success(g: &mut Game, tag: crate::effects::SuccessTag) -> Result<(), &'static str> {
@@ -127,50 +145,14 @@ pub(super) fn success(g: &mut Game, tag: crate::effects::SuccessTag) -> Result<(
 }
 
 pub(crate) fn privileged(g: &mut Game) -> Result<bool, &'static str> {
-    // Trigger order is chosen before either optional install inspects a
-    // private zone. Even an empty grip must not make the identity disappear.
-    if g.tags != 0 || card(g.identities[1]).id != SEBASTIAO {
-        return Ok(false);
-    }
-    g.tags += 1;
-    g.rig.tag = Some(Pending::Order);
-    g.side = Side::Runner;
-    g.phase = Phase::RigChoice;
-    Ok(true)
-}
-
-pub(crate) fn last_connection(g: &mut Game) -> bool {
-    if std::mem::take(&mut g.effect.connection_due)
-        && g.deal
-            .runner
-            .hand
-            .iter()
-            .any(|&id| programs::matches(id, "connection") && super::can_install_discount(g, id, 2))
-    {
-        g.rig.tag = Some(Pending::LastConnection);
-        offers::connection(g);
-        return true;
-    }
-    false
+    take(g, 1, true)
 }
 
 pub(super) fn complete(g: &mut Game) -> Result<(), &'static str> {
-    match g.rig.tag.take() {
-        Some(Pending::Privileged) => {
-            crate::effects::begin_privileged(g);
-            Ok(())
-        }
-        Some(Pending::LastConnection) => {
-            crate::effects::finish_privileged(g);
-            Ok(())
-        }
-        Some(Pending::Resume) => crate::identity::after_tag(g),
-        Some(Pending::BeforeReality) => {
-            crate::identity::ask_reality(g);
-            Ok(())
-        }
-        _ => Err("Invalid tag recovery"),
+    if !matches!(g.rig.tag.take(), Some(Pending::Connection)) {
+        return Err("Invalid tag recovery");
     }
+    reactions::resume(g)
 }
 
 pub(super) fn after_valentina(g: &mut Game) -> Result<(), &'static str> {
@@ -179,12 +161,15 @@ pub(super) fn after_valentina(g: &mut Game) -> Result<(), &'static str> {
 
 pub(crate) fn trash_cost(g: &Game, slot: usize) -> usize {
     let id = g.rig.pieces[slot].id;
-    usize::from(card(g.identities[1]).id == SEBASTIAO && programs::matches(id, "connection"))
-        + usize::from(
-            card(id).id == "manuel_lattes_de_moura"
-                && !super::muted(g, slot)
-                && g.points.iter().any(|&n| n >= 3),
-        )
+    usize::from(
+        triggers(g.identities[1]).on_tag == Some(Tag::Sebastiao)
+            && !crate::identity::text(g, Side::Runner).is_empty()
+            && programs::matches(id, "connection"),
+    ) + usize::from(
+        card(id).id == "manuel_lattes_de_moura"
+            && !super::muted(g, slot)
+            && g.points.iter().any(|&n| n >= 3),
+    )
 }
 
 pub(crate) fn pay_trash(g: &mut Game, i: usize) -> Result<(), &'static str> {
@@ -240,7 +225,6 @@ impl Pending {
             {
                 "success"
             }
-            Self::Privileged | Self::LastConnection | Self::Order => "success",
             _ if crate::reactions::resolving(g, "breach") || g.identity.access_reality => "breach",
             _ if g.effect.success_tag.is_some() => "success",
             Self::Mary(_) => "breach",
@@ -298,22 +282,6 @@ impl Pending {
                     out.push(Action {
                         kind: "choice",
                         answer: Some(answer),
-                        ..Default::default()
-                    });
-                }
-            }
-            Self::Order => {
-                for event in [false, true] {
-                    out.push(Action {
-                        kind: "choice",
-                        id: if event {
-                            g.resolving
-                        } else {
-                            Some(g.identities[1])
-                        },
-                        purpose: Some("order"),
-                        trigger: Some("tag"),
-                        other: event.then(|| crate::run::event_slot(g)),
                         ..Default::default()
                     });
                 }
@@ -381,21 +349,54 @@ impl Pending {
                 }
                 return crate::run::access_counted(g);
             }
-            Self::Order => {
-                if a.other.is_some() {
-                    g.effect.connection_due = true;
-                    crate::effects::begin_privileged(g);
-                } else if g.deal.runner.hand.iter().any(|&id| {
-                    programs::matches(id, "connection") && super::can_install_discount(g, id, 2)
-                }) {
-                    g.rig.tag = Some(Self::Privileged);
-                    offers::connection(g);
-                } else {
-                    crate::effects::begin_privileged(g);
-                }
-            }
             _ => return Err("Missing tag install"),
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::catalog::id;
+    use crate::menu::test_game;
+
+    #[test]
+    fn blanked_first_packet_and_no_target_do_not_create_prompts_later() {
+        let mut g = test_game(Side::Runner, &["friend_of_a_friend"], 4, 9);
+        g.identities = [
+            id("nbn_reality_plus").unwrap(),
+            id("sebastiao_souza_pessoa_activist_organizer").unwrap(),
+        ];
+        g.resolving = id("direct_access").ok();
+        assert!(!take(&mut g, 2, false).unwrap());
+        assert_eq!(g.tags, 2);
+        g.resolving = None;
+        assert!(!take(&mut g, 1, false).unwrap());
+        assert_eq!(g.phase, Phase::Action);
+        // Without a connection the legitimate trigger still resolves,
+        // returning to the caller's phase and leaving no pending child.
+        g.deal.runner.hand.clear();
+        g.tags = 0;
+        assert!(!take(&mut g, 1, false).unwrap());
+        assert_eq!((g.phase, g.side), (Phase::Action, Side::Runner));
+        assert!(!reactions::current(&g, "tag"));
+    }
+
+    #[test]
+    fn no_target_synapse_still_consumes_its_first_removal() {
+        use super::super::untag::{self, Resume};
+        let mut g = test_game(Side::Runner, &[], 4, 9);
+        g.identities[0] = id("synapse_global_faster_than_thought").unwrap();
+        g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+        untag::resolve(&mut g, Resume::Window(Phase::Response)).unwrap();
+        assert_eq!((g.phase, g.side), (Phase::Response, Side::Runner));
+        g.deal
+            .corp
+            .hand
+            .push(id("regolith_mining_license").unwrap());
+        untag::resolve(&mut g, Resume::Window(Phase::Action)).unwrap();
+        assert_eq!((g.phase, g.side), (Phase::Action, Side::Runner));
+        assert!(!reactions::current(&g, "removeTag"));
     }
 }

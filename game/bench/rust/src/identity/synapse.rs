@@ -1,13 +1,16 @@
 //! Reveal and install from HQ on the first tag removal by either player.
 //! Keep the exact copy in HQ through server and replacement choices.
 use super::*;
-use crate::{rig::untag, servers};
+use crate::{
+    reactions::{self, RemoveTag, Source, Window, triggers},
+    servers,
+};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Resume {
     Payout,
     Oracle(usize),
-    Runner(untag::Resume),
+    Runner,
     B1001(Phase),
     Liability(u32),
     EndLine,
@@ -23,7 +26,7 @@ pub(crate) struct Offer {
 }
 
 pub(crate) fn first(g: &mut Game) -> bool {
-    first_corp(g, SYNAPSE)
+    triggers(g.identities[0]).on_remove_tag == Some(RemoveTag::Synapse) && first_corp(g, SYNAPSE)
 }
 
 fn candidates(g: &Game) -> impl Iterator<Item = Action> + '_ {
@@ -45,19 +48,50 @@ fn candidates(g: &Game) -> impl Iterator<Item = Action> + '_ {
         })
 }
 
+/// Corp removals are never Runner removals, including a Corp ability
+/// used on a Runner turn. Match the identity even with no legal target.
 pub(crate) fn removed(g: &mut Game, resume: Resume) -> Result<bool, &'static str> {
-    if !first(g) || candidates(g).next().is_none() {
+    crate::rig::tags::refresh_capacitor(g, true);
+    if !first(g) {
         return Ok(false);
     }
+    let mut window = Window::nested(g, "removeTag", Phase::Identity, |_| Ok(()));
+    let ask = candidates(g).next().is_some();
+    if ask {
+        prepare(g, resume)?;
+    }
+    window.push(Source::identity(g, Side::Corp), "removeTag", |g, _| {
+        if g.identity.synapse.is_some() {
+            Ok(())
+        } else {
+            reactions::resume(g)
+        }
+    });
+    window.start(g)?;
+    Ok(ask)
+}
+
+pub(crate) fn collect(g: &mut Game, window: &mut Window) {
+    if first(g) {
+        window.push(Source::identity(g, Side::Corp), "removeTag", |g, _| {
+            if candidates(g).next().is_none() {
+                return reactions::resume(g);
+            }
+            prepare(g, Resume::Runner)?;
+            g.phase = Phase::Identity;
+            Ok(())
+        });
+    }
+}
+
+fn prepare(g: &mut Game, resume: Resume) -> Result<(), &'static str> {
     if (g.run.is_some() && !matches!(resume, Resume::B1001(_) | Resume::Liability(_)))
         || g.identity.synapse.is_some()
     {
         return Err("Unsupported Synapse nested or mid-run install");
     }
-    g.phase = Phase::Identity;
-    g.side = Side::Corp;
     g.identity.synapse = Some(Offer { resume, slot: None });
-    Ok(true)
+    Ok(())
 }
 
 impl Offer {
@@ -133,6 +167,7 @@ impl Offer {
     }
     fn finish(self, g: &mut Game) -> Result<(), &'static str> {
         g.identity.synapse = None;
+        reactions::resume(g)?;
         match self.resume {
             Resume::Oracle(slot) => crate::corp::recover_oracle(g, slot),
             Resume::Payout => {
@@ -140,10 +175,7 @@ impl Offer {
                 g.phase = Phase::Response;
                 Ok(())
             }
-            Resume::Runner(next) => {
-                g.side = Side::Runner;
-                next.finish(g)
-            }
+            Resume::Runner => Ok(()),
             Resume::B1001(phase) => {
                 g.phase = phase;
                 g.side = Side::Runner;
@@ -178,7 +210,7 @@ impl Offer {
             }
             Resume::EndLine => {
                 g.phase = Phase::Effect;
-                crate::effects::operations::damage(g, 4, false)
+                crate::effects::operations::meat(g, 4)
             }
         }
     }

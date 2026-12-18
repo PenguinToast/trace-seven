@@ -191,10 +191,30 @@ listeners! { ApproachIce, register_approach_ice, on_approach_ice, "approachIce";
     Mitra => ("mitra_aman", Corp, Upgrade, true),
 }
 
+listeners! { ApproachServer, register_approach_server, on_approach_server, "approachServer";
+    Anoetic => ("anoetic_void", Corp, Upgrade, true),
+    Cayambe => ("cayambe_grid", Corp, Upgrade, true),
+    Letheia => ("letheia_nisei", Corp, Upgrade, true),
+    Manegarm => ("manegarm_skunkworks", Corp, Upgrade, true),
+    Nanisivik => ("nanisivik_grid", Corp, Upgrade, true),
+}
+
 listeners! { EncounterEnd, register_encounter_end, on_encounter_end, "encounterEnd";
     Cloud => ("cloud_eater", Corp, Ice, true),
     Dragon => ("gamedragon_pro", Runner, Hardware, true),
     Seeker => ("knowledge_seeker", Corp, Ice, true),
+}
+
+listeners! { Tag, register_tag, on_tag, "tag";
+    Reality => ("nbn_reality_plus", Corp, Identity, true),
+    Privileged => ("privileged_access", Runner, Event, true),
+    Sebastiao => ("sebastiao_souza_pessoa_activist_organizer", Runner, Identity, true),
+}
+
+listeners! { RemoveTag, register_remove_tag, on_remove_tag, "removeTag";
+    Amanuensis => ("amanuensis", Runner, Hardware, true),
+    Synapse => ("synapse_global_faster_than_thought", Corp, Identity, true),
+    Valentina => ("valentina_ferreira_carvalho", Runner, Resource, true),
 }
 
 listeners! { DamageListener, register_damage, on_damage, "damage";
@@ -769,6 +789,7 @@ pub(crate) struct Triggers {
     on_rez: Option<Rez>,
     pub on_encounter: Option<EncounterListener>,
     pub on_approach_ice: Option<ApproachIce>,
+    pub on_approach_server: Option<ApproachServer>,
     pub on_encounter_end: Option<EncounterEnd>,
     pub on_before_draw: Option<BeforeDraw>,
     pub on_before_encounter: Option<BeforeEncounter>,
@@ -790,6 +811,8 @@ pub(crate) struct Triggers {
     pub on_run_end: Option<RunEnd>,
     on_success: Option<Success>,
     pub on_breach: Option<Breach>,
+    pub on_tag: Option<Tag>,
+    pub on_remove_tag: Option<RemoveTag>,
     pub on_damage: Option<DamageListener>,
     pub on_pass_ice: Option<PassIce>,
 }
@@ -820,6 +843,8 @@ static INDEX: LazyLock<Index> = LazyLock::new(|| {
     let abilities = register_entry(&rules, &mut index)
         .and_then(|()| register_run_start(&rules, &mut index))
         .and_then(|()| register_damage(&rules, &mut index))
+        .and_then(|()| register_tag(&rules, &mut index))
+        .and_then(|()| register_remove_tag(&rules, &mut index))
         .and_then(|()| register_breach(&rules, &mut index))
         .and_then(|()| register_run_end(&rules, &mut index))
         .and_then(|()| register_pass_ice(&rules, &mut index))
@@ -831,6 +856,7 @@ static INDEX: LazyLock<Index> = LazyLock::new(|| {
         .and_then(|()| register_success(&rules, &mut index))
         .and_then(|()| register_encounter(&rules, &mut index))
         .and_then(|()| register_approach_ice(&rules, &mut index))
+        .and_then(|()| register_approach_server(&rules, &mut index))
         .and_then(|()| register_encounter_end(&rules, &mut index))
         .and_then(|()| register_turn_start(&rules, &mut index))
         .and_then(|()| register_turn_end_and_purge(&rules, &mut index))
@@ -932,6 +958,30 @@ mod tests {
         let campaign = id("nico_campaign");
         assert!(triggers(campaign).rez);
         assert_eq!(on_rez(campaign, Root, false), None);
+    }
+
+    #[test]
+    fn tag_windows_require_each_condition_and_no_extra_sources() {
+        let mut rules = snapshot();
+        let mut index = vec![Triggers::default(); rules.count + 1];
+        register_tag(&rules, &mut index).unwrap();
+        register_remove_tag(&rules, &mut index).unwrap();
+        assert_eq!(
+            index[catalog::id("privileged_access").unwrap() as usize].on_tag,
+            Some(Tag::Privileged)
+        );
+        assert_eq!(
+            index[catalog::id("amanuensis").unwrap() as usize].on_remove_tag,
+            Some(RemoveTag::Amanuensis)
+        );
+        rules.when.get_mut("tag").unwrap().clear();
+        rules
+            .on
+            .get_mut("removeTag")
+            .unwrap()
+            .push("daily_casts".into());
+        assert!(register_tag(&rules, &mut index).is_err());
+        assert!(register_remove_tag(&rules, &mut index).is_err());
     }
 
     #[test]

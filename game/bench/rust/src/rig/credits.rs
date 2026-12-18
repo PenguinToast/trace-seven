@@ -429,9 +429,12 @@ fn current(g: &Game) -> Source {
     plan.accounts[plan.cursor].source
 }
 
-pub(crate) fn focus_id(g: &Game, target: super::CardId) -> Option<super::CardId> {
+pub(crate) fn focus_id(
+    g: &Game,
+    target: impl Into<Option<super::CardId>>,
+) -> Option<super::CardId> {
     match current(g) {
-        Source::Publicity => Some(target),
+        Source::Publicity => target.into(),
         Source::Event | Source::Trash => g.resolving,
         Source::Installed(i) => Some(g.rig.pieces[i].id),
     }

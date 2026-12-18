@@ -108,7 +108,7 @@ fn resolve(g: &mut Game, a: Action) -> Result {
         }
         Amaze => {
             g.side = Side::Runner;
-            if crate::identity::amaze_tags(g) {
+            if crate::identity::end_tags(g, 2)? {
                 return Ok(());
             }
             g.run.as_mut().unwrap().ending_tags = false;
@@ -125,7 +125,7 @@ fn resolve(g: &mut Game, a: Action) -> Result {
         Amelia => *g.rig.pieces[slot()?].power.get_or_insert(0) += 1,
         Hannah => {
             if !run.successful && !run.no_success && g.servers.iter().any(|s| s.id == run.server) {
-                if crate::identity::end_tags(g, 1) {
+                if crate::identity::end_tags(g, 1)? {
                     return Ok(());
                 }
                 g.run.as_mut().unwrap().ending_tags = false;

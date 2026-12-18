@@ -105,7 +105,6 @@ pub struct Run {
     pub(crate) window_target: Option<u32>,
     // Payment is complete while an outside-pool spend trigger is resolving.
     paid_access: bool,
-    approach_order: Vec<crate::servers::Site>,
     pub root: bool,
     // Pinhole Threading accesses one other root without breaching it.
     // Run-end effects and the successful server still use `server`.
@@ -155,7 +154,7 @@ pub struct Run {
     pub(crate) starlit: Vec<(u32, u8)>,
     pub(crate) weakened_ice: Vec<u32>,
     pub(crate) access_lock: bool,
-    pub(crate) approached: bool,
+    approached: Vec<&'static str>,
     pub(crate) adrian: Option<bool>,
     amaze: Option<CardId>,
     pub(crate) ending_tags: bool,
@@ -790,27 +789,6 @@ pub(crate) fn next(g: &mut Game) -> Result<(), &'static str> {
     Ok(())
 }
 
-// Approach-server triggers are ordered before testing the optional price.
-// Consume the selected source even if the Corp cannot pay for Anoetic Void.
-fn approach_effect(g: &mut Game, index: usize) -> Result<bool, &'static str> {
-    let site = g.run.as_mut().unwrap().approach_order.remove(index);
-    g.side = Side::Runner;
-    g.phase = Phase::Toll;
-    match card(g.servers.get(site).ok_or("Missing approach source")?.id)
-        .id
-        .as_str()
-    {
-        "anoetic_void" => crate::servers::roots::anoetic(g, site),
-        "nanisivik_grid" => crate::servers::roots::nanisivik::offer(g, site),
-        "cayambe_grid" => {
-            crate::servers::roots::cayambe(g)?;
-            Ok(true)
-        }
-        "manegarm_skunkworks" => Ok(true),
-        _ => Err("Unknown approach trigger"),
-    }
-}
-
 // Match after the last pass on the original server. Approach-server
 // listeners on the destination wait for the redirect and its payment.
 fn before_approach(g: &mut Game) -> Result<(), &'static str> {
@@ -835,43 +813,33 @@ fn before_approach(g: &mut Game) -> Result<(), &'static str> {
     w.start(g)
 }
 
+// Count approaches per server. A return to the outermost ice changes
+// position, not the already matched siblings in this window.
 pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
+    let r = g.run.as_mut().unwrap();
+    let server = r.server;
+    let first = !r.approached.contains(&server);
+    if first {
+        r.approached.push(server);
+    }
+    let mut w = crate::reactions::Window::nested(g, "approachServer", Phase::Toll, reach_server);
+    crate::servers::roots::approach_server(g, server, first, &mut w)?;
+    if w.is_empty() {
+        return reach_server(g);
+    }
+    w.start(g)
+}
+
+fn reach_server(g: &mut Game) -> Result<(), &'static str> {
+    if finish_if_vanished(g) {
+        return Ok(());
+    }
+    if g.run.as_ref().unwrap().position > 0 {
+        crate::approach::start(g);
+        return Ok(());
+    }
     let server = g.run.as_ref().unwrap().server;
     let blank = crate::rig::fire::blank(g, server);
-    if !blank
-        && !g.run.as_ref().unwrap().approached
-        && g.phase != Phase::Toll
-        && g.phase != Phase::RootChoice
-    {
-        if crate::servers::roots::approach_psi(g)? {
-            return Ok(());
-        }
-        let s = g.servers.iter().find(|s| s.id == server).unwrap();
-        for (i, p) in s.root.iter().enumerate() {
-            if p.rezzed
-                && matches!(
-                    card(p.id).id.as_str(),
-                    "anoetic_void" | "manegarm_skunkworks" | "cayambe_grid" | "nanisivik_grid"
-                )
-            {
-                g.run
-                    .as_mut()
-                    .unwrap()
-                    .approach_order
-                    .push((server, false, i));
-            }
-        }
-    }
-    while !g.run.as_ref().unwrap().approach_order.is_empty() {
-        if g.run.as_ref().unwrap().approach_order.len() > 1 {
-            g.side = Side::Corp;
-            g.phase = Phase::Toll;
-            return Ok(());
-        }
-        if approach_effect(g, 0)? {
-            return Ok(());
-        }
-    }
     let s = g.servers.iter().find(|s| s.id == server).unwrap();
     let r = g.run.as_mut().unwrap();
     r.roots.extend(0..s.root.len());
@@ -1134,16 +1102,6 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
     };
     match g.phase {
         Phase::Toll => {
-            if g.side == Side::Corp {
-                out.extend(r.approach_order.iter().map(|&site| Action {
-                    id: Some(g.servers.get(site).unwrap().id),
-                    site: Some(site),
-                    purpose: Some("order"),
-                    trigger: Some("approachServer"),
-                    ..choice
-                }));
-                return;
-            }
             if g.rig.funding.is_some() {
                 out.extend(crate::rig::credits::choices(g).map(|n| Action {
                     contribution: Some(n),
@@ -1792,25 +1750,11 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         (Phase::AccessChoice, _) => return breach_cards::resolve(g, a),
         (Phase::Toll, "choice") => {
-            if g.side == Side::Corp {
-                let i = g
-                    .run
-                    .as_ref()
-                    .unwrap()
-                    .approach_order
-                    .iter()
-                    .position(|&site| Some(site) == a.site)
-                    .ok_or("Invalid approach choice")?;
-                if approach_effect(g, i)? {
-                    return Ok(());
-                }
-                return breach(g);
-            }
             if g.rig.funding.is_some() {
                 if !crate::rig::credits::pay_toll(g, 5, a.contribution)? {
                     return Ok(());
                 }
-                return breach(g);
+                return crate::reactions::resume(g);
             }
             match a.mode {
                 Some("end") => return crate::rig::Stop::Toll.attempt(g),
@@ -1822,7 +1766,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 }
                 _ => return Err("Invalid toll choice"),
             }
-            return breach(g);
+            return crate::reactions::resume(g);
         }
         (Phase::ApproachIce | Phase::Inward, _)
         | (Phase::Initiation | Phase::ApproachServer, "rez") => {
@@ -2449,16 +2393,24 @@ mod tests {
 
     #[test]
     fn gamenet_counts_only_the_credit_option_of_a_server_toll() {
-        let mut g = test_game(Side::Runner, &[], 4, 5);
+        let mut g = test_game(Side::Corp, &["manegarm_skunkworks"], 3, 5);
+        pick(&mut g, |a| {
+            a.hand == Some(0) && a.server == Some("archives")
+        });
+        g.servers.sites[2].root[0].rezzed = true;
         g.identities[0] = id("gamenet_where_dreams_are_real").unwrap();
         let corp = g.credits[0];
-        g.phase = Phase::Toll;
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.clicks[1] = 4;
+        g.phase = Phase::ApproachServer;
         g.run = Some(Run {
             server: "archives",
             credits: 1,
             publicity: 1,
             ..Default::default()
         });
+        breach(&mut g).unwrap();
         let mut click = g.clone();
         pick(&mut click, |a| a.mode == Some("click"));
         assert_eq!(click.credits, [corp, 5]);

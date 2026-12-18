@@ -1,6 +1,7 @@
-//! A Runner removing tags emits one event, irrespective of the number
-//! removed. Keep this queue separate from a suspended turn-start trigger.
+//! One matched packet irrespective of the number of tags removed. Preserve
+//! the caller through both players' options and any interrupted draw.
 use super::*;
+use crate::reactions::{self, RemoveTag, Source, Window, triggers};
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Resume {
@@ -13,10 +14,6 @@ pub(crate) enum Resume {
 
 impl Resume {
     pub(crate) fn finish(self, g: &mut Game) -> Result<(), &'static str> {
-        use crate::identity::synapse;
-        if synapse::removed(g, synapse::Resume::Runner(self))? {
-            return Ok(());
-        }
         match self {
             Self::Window(window) => g.phase = window,
             Self::Trigger => {
@@ -34,7 +31,6 @@ impl Resume {
 #[derive(Debug, Clone)]
 pub(super) struct Removal {
     resume: Resume,
-    pending: Vec<usize>,
     asking: Option<usize>,
 }
 
@@ -43,32 +39,57 @@ pub(crate) fn resolve(g: &mut Game, resume: Resume) -> Result<(), &'static str> 
         return Err("Nested tag removal");
     }
     tags::refresh_capacitor(g, true);
-    if !g
-        .rig
-        .pieces
-        .iter()
-        .any(|p| card(p.id).id == "amanuensis" && p.power.unwrap_or_default() > 0)
-    {
-        tags::removed(g);
+    let mut window = Window::new("removeTag", Phase::RigChoice, finish);
+    crate::identity::synapse::collect(g, &mut window);
+    for (i, p) in g.rig.pieces.iter().enumerate() {
+        let Some(rule) = triggers(p.id).on_remove_tag else {
+            continue;
+        };
+        if muted(g, i) {
+            continue;
+        }
+        let active = match rule {
+            RemoveTag::Amanuensis => p.power.unwrap_or_default() > 0,
+            RemoveTag::Valentina => true,
+            RemoveTag::Synapse => return Err("Unexpected tag removal source"),
+        };
+        if active {
+            window.push(Source::rig(g, i)?, "removeTag", fire);
+        }
+    }
+    if window.is_empty() {
         return resume.finish(g);
     }
-    let pending = g
-        .rig
-        .pieces
-        .iter()
-        .enumerate()
-        .filter_map(|(i, p)| match card(p.id).id.as_str() {
-            "amanuensis" if p.power.unwrap_or_default() > 0 => Some(i),
-            "valentina_ferreira_carvalho" if !muted(g, i) => Some(i),
-            _ => None,
-        })
-        .collect();
-    Removal {
-        pending,
+    g.rig.untag = Some(Removal {
         resume,
         asking: None,
+    });
+    window.start(g)
+}
+
+fn finish(g: &mut Game) -> Result<(), &'static str> {
+    let pending = g.rig.untag.take().ok_or("Missing tag removal caller")?;
+    g.side = Side::Runner;
+    pending.resume.finish(g)
+}
+
+fn fire(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let slot = a.rig.ok_or("Missing tag removal listener")?;
+    match triggers(g.rig.pieces[slot].id).on_remove_tag {
+        Some(RemoveTag::Valentina) => {
+            g.credits[RUNNER] += 1;
+            reactions::resume(g)
+        }
+        Some(RemoveTag::Amanuensis) => {
+            g.rig
+                .untag
+                .as_mut()
+                .ok_or("Missing tag removal caller")?
+                .asking = Some(slot);
+            Ok(())
+        }
+        _ => Err("Unexpected rig tag removal listener"),
     }
-    .advance(g, None)
 }
 
 impl Removal {
@@ -85,72 +106,44 @@ impl Removal {
         self.asking
     }
 
-    pub(super) fn choices(&self, g: &Game, out: &mut Vec<Action>) {
+    pub(super) fn choices(&self, _g: &Game, out: &mut Vec<Action>) {
         if self.asking.is_some() {
             out.extend([true, false].map(|yes| Action {
                 kind: "choice",
                 answer: Some(yes),
                 ..Default::default()
             }));
-        } else {
-            out.extend(self.pending.iter().map(|&i| Action {
-                kind: "choice",
-                id: Some(g.rig.pieces[i].id),
-                rig: Some(i),
-                purpose: Some("order"),
-                trigger: Some("removeTag"),
-                ..Default::default()
-            }));
         }
-    }
-
-    fn advance(mut self, g: &mut Game, mut picked: Option<usize>) -> Result<(), &'static str> {
-        while !self.pending.is_empty() {
-            if self.pending.len() > 1 && picked.is_none() {
-                break;
-            }
-            let i = self.pending.remove(picked.take().unwrap_or(0));
-            if card(g.rig.pieces[i].id).id == "amanuensis" {
-                self.asking = Some(i);
-                break;
-            }
-            g.credits[RUNNER] += 1;
-        }
-        if self.asking.is_none() && self.pending.is_empty() {
-            return self.resume.finish(g);
-        }
-        g.rig.untag = Some(self);
-        g.phase = Phase::RigChoice;
-        g.side = Side::Runner;
-        Ok(())
     }
 
     pub(super) fn apply(mut self, g: &mut Game, a: Action) -> Result<(), &'static str> {
-        let mut legal = vec![];
-        self.choices(g, &mut legal);
-        let picked = legal
-            .iter()
-            .position(|x| *x == a)
-            .ok_or("Invalid tag removal choice")?;
-        if let Some(i) = self.asking.take() {
-            if a.answer == Some(true) {
-                *g.rig.pieces[i]
-                    .power
-                    .as_mut()
-                    .ok_or("Missing Amanuensis counters")? -= 1;
-                if draw::interrupt(g, 2, draw::Resume::Untag)? {
-                    g.rig.untag = Some(self);
-                    return Ok(());
-                }
-                g.deal.draw(false, 2)?;
-            }
-            self.advance(g, None)
-        } else {
-            self.advance(g, Some(picked))
+        let slot = self.asking.take().ok_or("Missing tag removal offer")?;
+        let yes = a.answer.ok_or("Missing tag removal answer")?;
+        if a != (Action {
+            kind: "choice",
+            answer: Some(yes),
+            ..Default::default()
+        }) || reactions::running_rig(g) != Some(slot)
+        {
+            return Err("Invalid tag removal choice");
         }
+        if yes {
+            let power = g.rig.pieces[slot]
+                .power
+                .as_mut()
+                .ok_or("Missing Amanuensis counters")?;
+            *power = power.checked_sub(1).ok_or("Empty Amanuensis")?;
+            if draw::interrupt(g, 2, draw::Resume::Untag)? {
+                g.rig.untag = Some(self);
+                return Ok(());
+            }
+            g.deal.draw(false, 2)?;
+        }
+        self.after_draw(g)
     }
 
     pub(super) fn after_draw(self, g: &mut Game) -> Result<(), &'static str> {
-        self.advance(g, None)
+        g.rig.untag = Some(self);
+        reactions::resume(g)
     }
 }

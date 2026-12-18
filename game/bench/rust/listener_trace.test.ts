@@ -35,6 +35,19 @@ function readCases(file: string) {
   return cases
 }
 
+test('Tag order matches both owners before either private zone is inspected', () => {
+  const [first, second, , , corp] = readCases('tag_probe.ts')
+  const reality = 'tag:nbn_reality_plus', event = 'tag:privileged_access'
+  const seb = 'tag:sebastiao_souza_pessoa_activist_organizer'
+  const tape = (rows: ReturnType<typeof probe>) => rows.flatMap(r => r.type === 'game' ? [] : r.listeners ?? [])
+    .filter(s => /(^|:)tag:/.test(s))
+  assert.deepEqual(tape(first), [reality, seb, event, 'fire:' + seb, 'fire:' + event, 'fire:' + reality])
+  assert.deepEqual(tape(second), [reality, seb, event, 'fire:' + event, 'fire:' + seb, 'fire:' + reality])
+  const identity = 'removeTag:synapse_global_faster_than_thought'
+  const records = corp.flatMap(r => r.type === 'game' ? [] : r.listeners ?? [])
+  assert.deepEqual(records.filter(s => s.includes('removeTag:')), [identity, 'fire:' + identity])
+})
+
 test('The Corp damage listener waits for the Runner and any resulting sabotage', () => {
   const corp = 'damage:au_co_the_gold_standard_in_clones', runner = 'damage:esa_afontov_eco_insurrectionist'
   for (const index of [0, 1]) {
@@ -235,6 +248,25 @@ test('Approach and encounter end distinguish matching, conditional effects and a
   // The second bypass still fires even though Cloud Eater was rezzed last turn.
   assert.deepEqual(listener(3, 'fire:encounterEnd:cloud_eater').map(([phase]) => phase), ['choice', 'movement'])
   assert.deepEqual(listener(7, dragon), [['movement', ['match', dragon, 'fire:' + dragon]]])
+})
+
+test('Server listeners survive a changed approach position but stop on a real run end', () => {
+  const toll = 'approachServer:manegarm_skunkworks', psi = 'approachServer:letheia_nisei'
+  const nano = 'approachServer:nanisivik_grid', deny = 'approachServer:anoetic_void'
+  const tape = (i: number) => read('approach_server_probe.ts', i)
+    .flatMap(r => r.type !== 'game' && r.listeners?.some(k => k.includes('approachServer:')) ? [r.listeners] : [])
+  // First finish the previous approach after Letheia, then reach the same server again.
+  assert.deepEqual(tape(0), [
+    ['match', psi, toll], ['fire:' + psi], ['fire:' + toll], ['match', toll, 'fire:' + toll],
+  ])
+  assert.deepEqual(tape(1), [['match', psi, toll], ['fire:' + psi]])
+  // An empty Archives and an unaffordable optional cost are still order choices.
+  assert.deepEqual(tape(3), [
+    ['match', nano, deny, toll], ['fire:' + nano], ['fire:' + deny, 'fire:' + toll],
+  ])
+  assert.deepEqual(tape(4), [['match', nano, deny, toll], ['fire:' + toll]])
+  const grid = 'approachServer:cayambe_grid'
+  assert.deepEqual(tape(6), [['match', grid, 'fire:' + grid]])
 })
 
 test('Success snapshots both owners before the Runner acts and skips removed programs', () => {

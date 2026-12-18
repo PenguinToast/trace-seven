@@ -70,16 +70,7 @@ fn ask_corp(g: &mut Game) {
 }
 
 pub(crate) fn tags(g: &mut Game, n: u8) -> Result<(), &'static str> {
-    let install = crate::rig::tags::eligible(g);
-    let reality = crate::identity::first_tag(g);
-    g.tags += n;
-    g.identity.access_reality = install || reality;
-    if install && crate::rig::tags::interrupt(g, reality)? {
-        return Ok(());
-    }
-    if reality {
-        crate::identity::ask_reality(g);
-    }
+    g.identity.access_reality = crate::identity::take_tags(g, n)?;
     Ok(())
 }
 

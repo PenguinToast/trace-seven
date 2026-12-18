@@ -838,6 +838,9 @@ impl Game {
             return crate::run::breach_cards::replace_vaporframe(self, a);
         }
         if self.phase == Phase::Replace && self.servers.agenda_id().is_some() {
+            if self.servers.agenda_replacing() {
+                return crate::servers::replace(self, a);
+            }
             crate::servers::replace(self, a)?;
             return crate::corp::agendas::after_install(self);
         }

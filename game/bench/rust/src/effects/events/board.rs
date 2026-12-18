@@ -88,6 +88,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
     match name {
         "deep_dive" => return dive(g, a),
         "direct_access" => {
+            crate::servers::check_unblank(g)?;
             if a.answer.ok_or("Missing shuffle choice")? {
                 let id = g.resolving.take().ok_or("Missing Direct Access")?;
                 g.deal.runner.deck.insert(0, id);

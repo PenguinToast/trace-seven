@@ -15,10 +15,11 @@ mod registry;
 pub(crate) mod score;
 pub(crate) mod steal;
 pub(crate) use registry::{
-    ActionEnd, ApproachIce, BeforeApproach, BeforeDamage, BeforeDraw, BeforeEncounter, Breach,
-    Bypass, DamageListener, EncounterEnd, EncounterListener, Install, InstallZone, PassIce, Purge,
-    Rez, RezSource, RunEnd, RunStart, ScoreListener, StartSource, Steal, Success, SuccessSource,
-    TurnEnd, TurnStart, on_install, on_rez, success_at, triggers, turn_start_at, validate_sources,
+    ActionEnd, ApproachIce, ApproachServer, BeforeApproach, BeforeDamage, BeforeDraw,
+    BeforeEncounter, Breach, Bypass, DamageListener, EncounterEnd, EncounterListener, Install,
+    InstallZone, PassIce, Purge, RemoveTag, Rez, RezSource, RunEnd, RunStart, ScoreListener,
+    StartSource, Steal, Success, SuccessSource, Tag, TurnEnd, TurnStart, on_install, on_rez,
+    success_at, triggers, turn_start_at, validate_sources,
 };
 #[cfg(test)]
 mod tests;
@@ -42,9 +43,12 @@ pub(crate) fn listener_event(event: &str) -> bool {
             | "success"
             | "actionEnd"
             | "damage"
+            | "tag"
+            | "removeTag"
             | "purge"
             | "encounter"
             | "approachIce"
+            | "approachServer"
             | "encounterEnd"
             | "turnStart"
             | "turnEnd"

@@ -12,6 +12,7 @@ type Result = std::result::Result<(), &'static str>;
 pub(crate) enum AfterInstall {
     Action,
     Bonus,
+    Agenda(crate::corp::agendas::Placement, std::num::NonZeroU32),
     Swap(AfterSwap),
     Operation(std::num::NonZeroU32),
     Eminent(std::num::NonZeroU32),
@@ -33,6 +34,7 @@ impl AfterInstall {
         match self {
             Self::Action
             | Self::Bonus
+            | Self::Agenda(..)
             | Self::Operation(_)
             | Self::Eminent(_)
             | Self::Chain(..) => Phase::Response,
@@ -57,6 +59,7 @@ impl AfterInstall {
         match self {
             Self::Action | Self::Approach => Ok(()),
             Self::Bonus => reactions::resume(g),
+            Self::Agenda(parent, instance) => parent.resume(g, instance),
             Self::Swap(next) => next.resume(g),
             Self::Chain(source, count) => {
                 roots::humanoid::offer(g, source, count);

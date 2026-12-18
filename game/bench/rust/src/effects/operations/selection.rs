@@ -377,8 +377,7 @@ fn targets(g: &mut Game, name: &str, a: Action) -> Result<bool, &'static str> {
             }
         }
     }
-    let interrupted = crate::identity::take_tag(g)?;
-    g.tags += count as u8 - 1;
+    let interrupted = crate::identity::take_tags(g, count as u8)?;
     Ok(interrupted)
 }
 

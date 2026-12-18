@@ -47,29 +47,6 @@ pub(crate) fn fire(g: &mut Game, a: Action) -> Result<(), &'static str> {
 }
 
 pub(super) fn finish(g: &mut Game) -> Result<(), &'static str> {
-    if g.phase == Phase::Replace {
-        return Ok(());
-    }
-    if !matches!(g.phase, Phase::Agenda | Phase::Effect | Phase::Response)
-        || crate::rig::resources::waits(g)
-    {
-        return Err("Unsupported simultaneous dividend install effects");
-    }
-    if free(g)
-        && g.servers
-            .agenda_id()
-            .is_some_and(|id| card(id).id == "off_the_books")
-    {
-        let instance = g.servers.installed_count;
-        let installed = g
-            .servers
-            .sites
-            .iter_mut()
-            .flat_map(|s| s.root.iter_mut().chain(&mut s.ice))
-            .find(|p| p.instance == instance)
-            .ok_or("Missing revealed installation")?;
-        installed.seen = true;
-    }
     g.servers.agenda = None;
     g.identity.agendas.dividend = None;
     g.phase = Phase::End;
@@ -260,11 +237,8 @@ impl Choice {
             Step::Place(i) => {
                 let archives = self.name(g) == "project_ingatan";
                 let id = self.pile(g)[i];
-                if card(id).id == "stoke_the_embers" {
-                    return Err("Unsupported dividend install reveal");
-                }
                 g.phase = Phase::Effect;
-                servers::install(
+                return servers::agenda_install(
                     g,
                     Action {
                         id: Some(id),
@@ -272,8 +246,10 @@ impl Choice {
                         stack_slot: (!archives).then_some(i),
                         ..a
                     },
-                )?;
-                return finish(g);
+                    Placement::Dividend {
+                        revealed: !archives,
+                    },
+                );
             }
         };
         g.identity.agendas.dividend = Some(self);
