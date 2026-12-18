@@ -9,7 +9,7 @@ import { Glyph } from '../icons.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { useMotionPreferences } from '../motionPreferences.tsx'
 import { SettingsHelp } from '../SettingsHelp.tsx'
-import { Modal } from '../shared.tsx'
+import { Modal, dismissMenu } from '../shared.tsx'
 import { accentPlay } from '../table/playAccent.ts'
 import { cardFlight, cardReveal } from '../table/cardFlight.ts'
 import { Badge } from './AchievementBadge.tsx'
@@ -28,11 +28,14 @@ function RevealSample({ id, name, take }: PreviewProps & { take: number }) {
   const { reduce } = useMotionPreferences()
   const art = useCardArt()
   const face = useRef<HTMLSpanElement>(null)
+  const played = useRef(0)
   useLayoutEffect(() => {
     const card = face.current!
     const flight = cardFlight('animationPreview')
     const { peak, peakScale, settle, release, face: reveal } = cardReveal
-    const animate = take > 0 && !reduce
+    // Restoring motion after a preference change must not replay an old click.
+    const animate = take !== played.current && !reduce
+    played.current = take
     if (animate) {
       flight.fx(card, [
         { transform: 'translateY(38%) scale(.64)', opacity: 0, easing: 'ease' },
@@ -51,7 +54,7 @@ function RevealSample({ id, name, take }: PreviewProps & { take: number }) {
       card.querySelectorAll('.playAccent').forEach(el => el.remove())
     }
   }, [id, name, take, reduce])
-  return <span className="animationStage" aria-hidden="true">
+  return <span className="animationStage" data-sample={!take || undefined} aria-hidden="true">
     <span ref={face} className="playFace"><img src={art(cards[id].art)} alt="" /></span>
   </span>
 }
@@ -90,7 +93,7 @@ export function AnimationPicker({ current, select, rewards, side = 'runner', act
     <section className={'animationPicker ' + cards[id].side} aria-label={t('Card animations')}>
       <AnimationCards id={id} current={current} rewards={rewards}
         pick={k => { pick(k); inspectLocked(undefined) }} />
-      <fieldset className="animationOptions" aria-label={card(cards[id]).title}>
+      <fieldset key={id} className="animationOptions" aria-label={card(cards[id]).title}>
         {[undefined, ...cardAnimations[id]].map(option => {
           const title = t(option ?? 'Standard reveal')
           const goal = option && animationGoals[option]
@@ -132,12 +135,12 @@ function AnimationDialog({ profile, side, status, close }: Props & { close: () =
   const actions = <>
     {status && <small role="status">{status}</small>}
     <div>
-      <button className="bare" onClick={close}>{t('Cancel')}</button>
+      <button className="bare" onClick={e => dismissMenu(e.currentTarget, close)}>{t('Cancel')}</button>
       <button className="primary" disabled={animatedCards.every(k => saved[k] === current[k])}
-        onClick={() => { profile.setAppearance({ cardAnimations: edits }); close() }}>{t('Save')}</button>
+        onClick={e => { profile.setAppearance({ cardAnimations: edits }); dismissMenu(e.currentTarget, close) }}>{t('Save')}</button>
     </div>
   </>
-  return <Modal label={t('Card animations')} close={close}>
+  return <Modal menu label={t('Card animations')} close={close}>
     <h2 className="appearanceHeading" aria-label={t('Card animations')}>{t('Card animations')}
       <SettingsHelp id="room-animations" label={t('Card animations')} help={t(animationHelp)} />
     </h2>

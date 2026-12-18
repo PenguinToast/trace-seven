@@ -5,7 +5,7 @@ import { cards } from '../../catalog.ts'
 import { normalize } from '../../searchText.ts'
 import { Glyph } from '../icons.tsx'
 import { useLanguage } from '../i18n/language.tsx'
-import { Modal } from '../shared.tsx'
+import { Modal, dismissMenu } from '../shared.tsx'
 import { useCardArt } from './artwork.ts'
 
 const filters = { all: 'All', runner: 'Runner', corp: 'Corp', unlocked: 'Unlocked' }
@@ -45,6 +45,10 @@ export function AnimationCards({ id, pick, current, rewards }: {
     if (open) list.current?.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'center' })
   }, [open])
   const caption = (k: AnimatedCard) => t(current[k] ?? 'Standard reveal')
+  function select(k: AnimatedCard, control: HTMLElement) {
+    pick(k)
+    if (open) dismissMenu(control, () => show(false))
+  }
   function summary(k: AnimatedCard, title: string) {
     return <>
       <span className="animationThumb"><img loading="lazy" src={art(cards[k].art)} alt="" /></span>
@@ -55,7 +59,7 @@ export function AnimationCards({ id, pick, current, rewards }: {
     const count = earned + '/' + cardAnimations[k].length
     return <button key={k} className={side} aria-pressed={id === k} aria-label={title}
       aria-description={[t(filters[side]), caption(k), t('Unlocked') + ' ' + count].join(' · ')}
-      onClick={() => { pick(k); show(false) }}>
+      onClick={e => select(k, e.currentTarget)}>
       {summary(k, title)}
       {open && <span className="animationCount" data-earned={!!earned}><Glyph name="trophy" />{count}</span>}
     </button>
@@ -80,14 +84,14 @@ export function AnimationCards({ id, pick, current, rewards }: {
       </button>
       <button aria-label={t('Next card')} onClick={() => step(1)}><Glyph name="chevron" /></button>
     </div>
-    {open && <Modal label={t('Choose a card')} close={() => show(false)}>
+    {open && <Modal menu label={t('Choose a card')} close={() => show(false)}>
       <section className="animationLibrary" style={{ '--cards': entries.length } as CSSProperties}>
         <h2>{t('Choose a card')} <small role="status">{visible.length}/{entries.length}</small></h2>
         <input type="search" ref={field} aria-label={t('Search cards')} placeholder={t('Search cards')} value={search}
           onChange={e => find(e.target.value)}
           onKeyDown={e => {
             if (e.nativeEvent.isComposing) return
-            if (e.key === 'Enter' && visible.length === 1) { e.preventDefault(); pick(visible[0].k); show(false) }
+            if (e.key === 'Enter' && visible.length === 1) { e.preventDefault(); select(visible[0].k, e.currentTarget) }
             if (e.key === 'ArrowDown') { e.preventDefault(); list.current?.querySelector('button')?.focus() }
           }} />
         <div className="animationFilters" role="group" aria-label={t('Card animations')}>

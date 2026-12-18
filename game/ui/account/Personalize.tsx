@@ -15,7 +15,7 @@ import { ChoiceGroup } from '../ChoiceGroup.tsx'
 import { Glyph } from '../icons.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { useMotionPreferences } from '../motionPreferences.tsx'
-import { Modal } from '../shared.tsx'
+import { Modal, dismissMenu } from '../shared.tsx'
 import { Readout } from '../table/Readout.tsx'
 import type { PlayerProfile } from './player.tsx'
 import './personalize.css'
@@ -174,7 +174,7 @@ function TablePreview({ side, pick, design }: { side: Side; pick: (side: Side) =
         <Glyph name="launch" /><span>{t('View artwork')}</span>
       </button>}
     </div>
-    {zoom && path && <Modal label={t(mat)} close={() => setZoom(false)}>
+    {zoom && path && <Modal menu label={t(mat)} close={() => setZoom(false)}>
       <div className="pcFullMat">
         <header><h2>{t(mat)}</h2>{caption && <p>{caption}</p>}</header>
         <img src={mediaUrl(path)} alt={caption || t(mat)} />
@@ -221,19 +221,19 @@ function Categories({ options, tab, pick }: {
       <button className="pcSwitch" aria-label={label + ' · ' + title} aria-description={value}
         aria-haspopup="dialog" aria-expanded={choosing}
         onClick={e => { opener.current = e.currentTarget; e.currentTarget.focus({ preventScroll: true }); choose(true) }}>
-        <span className="pcThumb">{thumb}</span>{label}<Glyph name="chevron" />
+        <span className="pcThumb" key={tab}>{thumb}</span>{label}<Glyph name="chevron" />
       </button>
       <Readout className="pcCategoryHelp" label={label} localizedLabel aria-label={t('{0} details', { 0: label })}
         aria-describedby={'pc-' + tab} heading={label + ' · ' + value} help={visibility[tab]}>
         <Glyph name="info" />
       </Readout>
     </div>
-    {choosing && <Modal label={title} close={() => choose(false)}>
+    {choosing && <Modal menu label={title} close={() => choose(false)}>
       <h2>{title}</h2>
       <div className="pcCategories">
         {options.map(([key, label, value, thumb]) =>
           <button key={key} aria-pressed={key === tab} aria-label={label} aria-description={value}
-            onClick={() => { pick(key); choose(false) }}>
+            onClick={e => { pick(key); dismissMenu(e.currentTarget, () => choose(false)) }}>
             <span className="pcThumb">{thumb}</span>
             <span>{label}<small>{value}</small></span>
             {key === tab && <Glyph name="check" />}

@@ -6,16 +6,21 @@ import { readRoute, routeUrl, sharedReplayPath } from '../../ui/routeUrl.ts'
 const origin = 'https://traceseven.example'
 const open = (path: string) => readRoute(new URL(path, origin))
 
-test('a shared profile link never opens owner-only achievements or inherits private return context', () => {
-  const state = { achievementDepth: 2, profileBack: true }
-  for (const path of ['/profile/achievements', '/profile/achievements/heist']) {
+test('a shared profile link never opens an owner panel or inherits private return context', () => {
+  const state = { profileDepth: 1, profileBack: true }
+  for (const path of ['/profile/personalize', '/profile/achievements', '/profile/achievements/heist']) {
     assert.equal(routeUrl(open(path)), path)
+    const tab = readRoute(new URL(path, origin), state)
+    assert(tab.page === 'profile' && tab.profileDepth === 1 && tab.profileBack === undefined)
+    assert.equal(routeUrl(tab), path)
     for (const [key, playerKey] of [['visitor', 'visitor'], ['bad%2Fkey', '']]) {
       const route = readRoute(new URL(path + '#key=' + key, origin), state)
       assert.deepEqual(route, { page: 'profile', playerKey })
       assert.equal(routeUrl(route), '/profile#key=' + playerKey)
     }
   }
+  const legacy = readRoute(new URL('/profile/achievements/heist', origin), { achievementDepth: 2 })
+  assert(legacy.page === 'profile' && legacy.profileDepth === 2)
 })
 
 test('only puzzle play links carry a grant, and only in the fragment', () => {

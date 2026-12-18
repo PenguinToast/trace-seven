@@ -127,6 +127,16 @@ dialog h2.appearanceHeading {
 .animationPicker .animationPreview button:enabled { font-family: cond, sans-serif; }
 .pcArtEditor .animationPicker p { font-family: bar, sans-serif; }
 .animationActions small { order: -1; flex: 100%; color: #ffda8e; }
+/* Only the incoming sample moves. Preview takes over immediately, even
+   when pressed before the sample has settled. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes sampleIn { from { translate: 0 5px; scale: .97; opacity: .5; } }
+  .animationPicker .animationStage[data-sample] .playFace { animation: sampleIn 210ms cubic-bezier(.2,.72,.24,1); }
+  .animationOptions, .animationGoal { animation: pageIn 180ms ease-out; }
+  .animationOptions :is(label,button), .animationPicker > .animationCards button {
+    transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+  }
+}
 @container animations (min-width: 520px) and (max-width: 959px) {
   .animationPicker { grid-template-areas: "cards cards" "choices preview" "reset preview"; gap: 10px; }
   .animationPicker:has(.animationGoal) { grid-template-areas: "cards cards" "choices preview" "goal preview" "reset preview"; }

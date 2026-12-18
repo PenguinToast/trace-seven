@@ -30,11 +30,17 @@ export function ChoiceGroup({ value, children, ...props }: ComponentPropsWithout
       { transform: 'none', opacity: 1, offset: .58 },
       { transform: 'none', opacity: 0 },
     ], { duration: 310, easing: 'cubic-bezier(.28,.72,.3,1)' })
-    light.onfinish = () => { mark.style.display = '' }
-    return () => {
+    // A rotation can replace the whole row with a compact picker. Never
+    // let the old marker extend beyond the new pane, even for one more slide.
+    const clear = () => {
+      window.removeEventListener('resize', clear)
+      light.onfinish = null
       light.cancel()
       mark.style.display = ''
     }
+    window.addEventListener('resize', clear)
+    light.onfinish = clear
+    return clear
   }, [value, reduce])
   return <div {...props} data-choices="" ref={group}>
     {children}
