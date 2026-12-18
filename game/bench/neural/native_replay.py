@@ -7,12 +7,47 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import sys
 from time import perf_counter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from native import Manual, POLICY_LIMIT
-from native_audit import _verify
+from native_audit import _verify, audit_games
+
+
+def cloud_round(path, root, runtime, workers):
+    """Check a downloaded transcript against the operator's schedule and TS.
+
+    Use only the registered lists, seed and profile of the original run.
+    No downloaded Python, simulator or checkpoint is executed here.
+    """
+    from cloud_train import LANES, recipe
+    lane = path.parent.name
+    if lane not in LANES or not re.fullmatch(r'[0-9]{4}\.json', path.name):
+        raise ValueError('Expected a numbered cloud round in its original lane')
+    plan = recipe(root, lane)
+    i = int(path.stem)
+    if i >= plan['rounds'] or json.loads((path.parent / 'plan.json').read_bytes()) != plan:
+        raise ValueError('Unrecognized cloud plan or iteration')
+    source = json.loads((root / lane / 'workload.json').read_bytes())['rounds'][i]
+    flags = plan['flags']
+    expected = dict(source, parallel=int(flags[flags.index('--parallel') + 1]),
+                    forced_passes=True, live_ice=True, subroutines=True, captions=True,
+                    run_history=True, mode='policy', warmup=0)
+    if path.read_bytes() != json.dumps(expected).encode():
+        raise ValueError('Downloaded schedule differs from trusted round')
+    choices = json.loads(path.with_suffix('.choices.json').read_bytes())
+    rows = json.loads(path.with_suffix('.audit.json').read_bytes())['checked']
+    if not isinstance(choices, list) or any(
+            not isinstance(seq, list) or not 0 < len(seq) <= POLICY_LIMIT
+            or any(type(a) is not int or not 0 <= a < 32767 for a in seq) for seq in choices):
+        raise ValueError('Invalid choice transcript')
+    results = [dict(i=j, winner=row['winner'], steps=row['steps'], forced_passes=row['passes'])
+               for j, row in enumerate(rows)]
+    verified = audit_games(path, runtime, workers, results, choices, [r['digest'] for r in rows])
+    if rows != verified:
+        raise ValueError('Downloaded audit differs from local TypeScript replay')
 
 
 def replay(path, exe, *, observe=None):
@@ -75,23 +110,36 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('lanes', type=Path, nargs='+')
     parser.add_argument('--exe', required=True, type=Path)
+    parser.add_argument('--cloud', type=Path,
+                        help='Original cloud run. Pass numbered downloaded round files instead of lane directories.')
+    parser.add_argument('--runtime', default='bun')
+    parser.add_argument('--audit-workers', type=int, default=4)
     args = parser.parse_args()
     if len(set(p.resolve() for p in args.lanes)) != len(args.lanes):
         parser.error('Repeated lane')
     totals = dict(games=0, complete=0, steps=0, rows=0, recovered=0,
                   unsupported=0, mismatched=0, regressions=0, seconds=0.)
+    rounds = []
     for lane in args.lanes:
-        recipe = json.loads((lane/'args.json').read_bytes())
-        # A resumed segment retains global iteration numbers in a fresh directory.
-        start, count = recipe.get('start_iteration', 0), recipe['iterations']
-        if type(start) is not int or type(count) is not int or not 0 <= start < count:
-            raise ValueError('Invalid iteration range')
-        for i in range(start, count):
-            report = replay(lane / f'{i:04d}.json', args.exe)
-            print(json.dumps(report), flush=True)
-            for key in totals:
-                x = report[key]
-                totals[key] += len(x) if isinstance(x, list) else x
+        if args.cloud:
+            rounds.append(lane)
+        else:
+            recipe = json.loads((lane/'args.json').read_bytes())
+            # A resumed segment retains global iteration numbers in a fresh directory.
+            start, count = recipe.get('start_iteration', 0), recipe['iterations']
+            if type(start) is not int or type(count) is not int or not 0 <= start < count:
+                raise ValueError('Invalid iteration range')
+            rounds.extend(lane / f'{i:04d}.json' for i in range(start, count))
+    if args.cloud and len({(p.parent.name, p.name) for p in rounds}) != len(rounds):
+        parser.error('Repeated cloud round')
+    for path in rounds:
+        if args.cloud:
+            cloud_round(path, args.cloud, args.runtime, args.audit_workers)
+        report = replay(path, args.exe)
+        print(json.dumps(report), flush=True)
+        for key in totals:
+            x = report[key]
+            totals[key] += len(x) if isinstance(x, list) else x
     print(json.dumps(dict(exe_sha256=hashlib.sha256(args.exe.read_bytes()).hexdigest(), **totals)))
     if totals['complete'] != totals['games']:
         sys.exit(1)

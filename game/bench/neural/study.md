@@ -2114,3 +2114,69 @@ native experiment uses matched deals for the first two rounds and six
 additional Scratch rounds. Its measure of success is audited GPU training,
 durable recovery and time per update. Use independent development panels
 for strength and reserve the confirmation suite.
+
+### E99 · Cloud A restart and Rust parity
+
+The first three completed Scratch rounds on the same on-demand RTX 4090
+produced 1,296 games and 456,417 voluntary decisions in 121.83 seconds
+(10.64 games/s, 3,746 decisions/s). These are training-loop rates. Rental
+setup, file transfers, the failed fourth rollout and retries are excluded.
+The primary rollouts took 40.27 s, two whole-game TypeScript recoveries
+took 4.83 s, exposed audit waits took 11.04 s and PPO took 60.19 s.
+Eliminating every recovery and exposed wait in that sample would save
+13% of loop time if all other timings stayed fixed. The parallel audit
+also consumes host CPU. Measure that contention independently before
+drawing conclusions about the benefit of a faster verifier.
+
+The fourth rollout stopped when Rust rejected a choice in its own menu.
+We lost the original prefix, then restored the third verified checkpoint
+on a different RTX 4090 with the same workload, Python learner and flags.
+Only the portable simulator changed (E98 to E99a). Feeding the new
+round's indices back into E98 reproduced the exact rejection at deal 272,
+step 708. Expanded TypeScript replay found the first difference at step
+699. The old simulator showed two unfired Ballista modes instead of
+three Runner payment choices. The corrected build matched all 1,800
+actions and compact inputs of this game. The local TypeScript and Rust
+replays also verified the entire round (432 games, 333,135 steps).
+The restart demonstrates recovery across machines. It cannot establish
+bitwise identity with the lost partial rollout.
+
+The repaired build matched all 29,376 archived games and 24,835,912
+steps, including 268 previously recovered games. Of 384 new random games
+using `e99-fresh-standard` and `e99-fresh-varied`, 383 completed in Rust.
+The remaining Standard game stopped on an additional rez cost. There
+were no disagreements in the 249,872 checked menus and policy inputs.
+Cloud A had two separate recovery cases, Poétri during multiaccess and
+Cybersand funding. Development reproductions of these cases use the
+same registered decks. They test selected legal branches independently
+of the original lost trajectories.
+
+Cloud A closed all ten audited updates. Scratch started from Long F
+at 245,760 games and Imitation from Long E at 131,072. The two lanes
+kept separate models, optimizer state and training opponents. They
+shared the first 864 scheduled deals. This was a recovery and throughput
+experiment. We made no strength comparison or confirmation draw.
+
+| Lane | Games | Voluntary decisions | Training seconds | Decisions/s | Games/s | TS replacements |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Scratch | 3,456 | 1,215,857 | 325.47 | 3,736 | 10.62 | 4 |
+| Imitation | 864 | 344,437 | 90.29 | 3,815 | 9.57 | 5 |
+| Combined | 4,320 | 1,560,294 | 415.76 | 3,753 | 10.39 | 9 |
+
+The denominators include completed iterations only, across two hosts.
+Recovery took 16.52 s and exposed audit waits 26.84 s, 10.4% combined.
+PPO epochs took 224.39 s (54%). First eliminate avoidable recoveries
+and measure contention between simulation and the TS referee. Improving
+PPO will also be necessary to scale the entire loop.
+
+For two Imitation games Rust finished but disagreed with TypeScript.
+As with unsupported moves, the trainer discarded both seats before
+replaying a whole game and auditing its replacement. The other seven
+recoveries were explicit stops. Their accepted trajectories are distinct
+from the provisional games. After the restart, the trusted operator
+regenerated and checked 3,024 final trajectories from the registered
+deals with TypeScript, then replayed the same moves in E99f Rust.
+All 2,324,294 steps and 1,254,057 choice rows matched, including all
+seven replacements in this portion. The first 1,296 games had only
+the original worker audits. The two latest checkpoint files round-tripped
+through R2 with identical SHA-256 digests after retention ran.

@@ -33,6 +33,36 @@ def driver(data):
 
 
 class ManualTests(unittest.TestCase):
+    def test_cloud_round_requires_trusted_deals_and_independent_reference(self):
+        from cloud_train import recipe
+        from native_replay import cloud_round
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            origin, out = root / 'scratch', root / 'download' / 'scratch'
+            origin.mkdir()
+            out.mkdir(parents=True)
+            source = dict(seed='alpha', games=432, parallel=128, pairs=[['corp', 'runner']] * 432)
+            (origin / 'workload.json').write_text(json.dumps(dict(rounds=[source])))
+            (origin / 'initial.pt').write_bytes(b'initial')
+            (root / 'source.tar.gz').write_bytes(b'code')
+            (out / 'plan.json').write_text(json.dumps(recipe(root, 'scratch')))
+            path = out / '0000.json'
+            expected = dict(source, parallel=384, forced_passes=True, live_ice=True,
+                            subroutines=True, captions=True, run_history=True, mode='policy', warmup=0)
+            path.write_text(json.dumps(dict(expected, seed='different')))
+            with self.assertRaisesRegex(ValueError, 'schedule'):
+                cloud_round(path, root, 'bun', 1)
+            path.write_text(json.dumps(expected))
+            rows = [dict(deal=i, winner='corp', steps=1, passes=0, digest='a'*64) for i in range(432)]
+            (out / '0000.choices.json').write_text(json.dumps([[0]] * len(rows)))
+            (out / '0000.audit.json').write_text(json.dumps(dict(checked=rows)))
+            with patch('native_replay.audit_games', return_value=rows) as audit:
+                cloud_round(path, root, 'bun', 1)
+                audit.assert_called_once()
+                audit.return_value = [dict(rows[0], winner='runner'), *rows[1:]]
+                with self.assertRaisesRegex(ValueError, 'local TypeScript'):
+                    cloud_round(path, root, 'bun', 1)
+
     def test_deferred_hashes_match_eager_for_reused_slots_with_or_without_early_drain(self):
         corp, runner = observation(0), observation(1)
         wire = b''.join((POLICY_MAGIC + 2).to_bytes(4, 'little') + p[4:] for p in (
