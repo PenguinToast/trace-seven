@@ -1221,6 +1221,25 @@ pub(crate) fn interrupt_parent(g: &Game, event: &str) -> Option<Phase> {
         .and_then(|f| f.window.interrupted.map(|p| p.0))
 }
 
+/// Project the run window throughout a tag packet and its children. Only
+/// an immediate rez -> tag edge relates the two occurrences.
+pub(crate) fn rez_tag_phase(g: &Game) -> Option<&'static str> {
+    let pair = g
+        .reactions
+        .0
+        .windows(2)
+        .rev()
+        .find(|pair| pair[0].window.event == "rez" && pair[1].window.event == "tag")?;
+    let rez = &pair[0].window;
+    if let Continuation::Ob(offer) = rez.after {
+        return Some(offer.run_phase());
+    }
+    Some(match rez.interrupted?.0 {
+        Phase::Agenda | Phase::Access => "breach",
+        phase => phase.name(),
+    })
+}
+
 pub(crate) fn interrupted_phase(g: &Game) -> Option<Phase> {
     let f = g.reactions.0.last()?;
     if !matches!(f.state, FrameState::Selecting) {

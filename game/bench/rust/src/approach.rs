@@ -228,17 +228,12 @@ pub(crate) fn on_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
             return open_ice_prompt(g, site, message);
         }
         "ping" => {
-            let nested = g.phase != Phase::ApproachIce;
-            if crate::identity::take_tag(g)? {
-                // The agenda itself owns this continuation. An approach-ice
-                // prompt here would hide the interrupted breach.
-                if message && g.phase == Phase::Identity {
-                    if let Some(run) = &mut g.run {
-                        run.stolen_focus = g.servers.agenda_id();
-                    }
-                    return Ok(());
-                }
-                if nested {
+            // A framed rez owns the whole packet, regardless of which
+            // player answers first. Only a direct approach needs a marker.
+            let framed = crate::reactions::interrupt_parent(g, "rez").is_some();
+            let approach = g.phase == Phase::ApproachIce;
+            if crate::identity::take_tag(g)? && !framed {
+                if !approach {
                     return Err("Unsupported nested tag bonus on rez");
                 }
                 g.servers.rez_offer = Some(site);
@@ -2123,7 +2118,7 @@ mod tests {
     }
 
     #[test]
-    fn nested_ping_allows_an_already_spent_reality_plus_but_stops_for_a_new_offer() {
+    fn unframed_ping_outside_approach_stops_if_a_decision_needs_a_parent() {
         let mut g = approach(false);
         let site = ("rd", true, 1);
         g.servers.sites[1].ice[1] = installed("ping");

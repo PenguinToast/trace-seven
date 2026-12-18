@@ -326,6 +326,38 @@ mod tests {
     }
 
     #[test]
+    fn laboratory_ping_keeps_initiation_and_resumes_remaining_rez_listeners() {
+        let mut g = ready("lightning_laboratory", "ping", false);
+        g.identities[1] = id("sebastiao_souza_pessoa_activist_organizer").unwrap();
+        g.deal.runner.hand = vec![id("dr_nuka_vrolyck").unwrap()];
+        let mut p = g.servers.sites[0].ice[0].clone();
+        p.id = id("working_prototype").unwrap();
+        p.instance = 2;
+        p.rezzed = true;
+        g.servers.sites[1].root.push(p);
+        g.identity.agendas.lab.push((0, None));
+        play(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        play(&mut g, |a| a.answer == Some(true));
+        play(&mut g, |a| a.kind == "select");
+        play(&mut g, |a| {
+            a.trigger == Some("rez") && a.id == id("ping").ok()
+        });
+        assert_eq!(
+            (g.tags, g.phase, g.side),
+            (1, Phase::RigChoice, Side::Runner)
+        );
+        assert_eq!(
+            crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            "initiation"
+        );
+        assert_eq!(g.servers.sites[1].root[0].power, 0);
+        play(&mut g, |a| a.mode == Some("decline"));
+        assert_eq!((g.phase, g.side), (Phase::Initiation, Side::Runner));
+        assert_eq!(g.servers.sites[1].root[0].power, 1);
+        assert!(!crate::reactions::resolving(&g, "runStart"));
+    }
+
+    #[test]
     fn laboratory_resumes_each_prototype_occurrence_after_an_interrupted_rez() {
         let mut g = ready("lightning_laboratory", "anemone", false);
         g.deal.corp.hand = vec![id("hedge_fund").unwrap()];

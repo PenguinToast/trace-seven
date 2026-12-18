@@ -82,7 +82,10 @@ pub(crate) fn take(g: &mut Game, count: u8, privileged: bool) -> Result<bool, &'
     // Callers carry on synchronously if there is no decision. A lone
     // Sebastião still matches and fires even with an empty grip.
     let suspended = reality || privileged || can_install(g);
-    let mut window = if suspended {
+    // A rez interrupt already stores the precise timing point and owner.
+    // Restore that frame after both sides (including any install) resolve
+    // so the next rez listener runs before the agenda or run can continue.
+    let mut window = if suspended && reactions::interrupt_parent(g, "rez").is_none() {
         Window::new("tag", Phase::RigChoice, crate::identity::after_tag)
     } else {
         Window::nested(g, "tag", Phase::RigChoice, |_| Ok(()))

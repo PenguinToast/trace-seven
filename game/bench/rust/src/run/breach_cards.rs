@@ -1485,6 +1485,52 @@ mod tests {
     }
 
     #[test]
+    fn send_a_message_ping_waits_for_the_runner_then_the_corp_before_resuming_access() {
+        let mut g = rd(&["send_a_message", "hedge_fund"]);
+        g.identities = [
+            id("nbn_reality_plus").unwrap(),
+            id("sebastiao_souza_pessoa_activist_organizer").unwrap(),
+        ];
+        let connection = id("dr_nuka_vrolyck").unwrap();
+        g.deal.runner.hand = vec![connection];
+        g.servers.sites[1].ice.push(unrezzed_ice("ping"));
+        choose(&mut g, 0);
+        choose(&mut g, 0);
+        assert_eq!(
+            (g.tags, g.side, g.phase),
+            (1, Side::Runner, Phase::RigChoice)
+        );
+        assert_eq!(
+            crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            "breach"
+        );
+        assert!(g.servers.rez_offer.is_none());
+        let options = menu(&g);
+        assert_eq!(options.len(), 2);
+        for action in options {
+            let mut b = g.clone();
+            b.apply(action).unwrap();
+            assert_eq!(
+                b.rig.pieces.len(),
+                usize::from(action.id == Some(connection))
+            );
+            assert_eq!((b.side, b.phase), (Side::Corp, Phase::Identity));
+            let run = b.run.as_ref().unwrap();
+            assert_eq!(crate::tensor::run_phase(&b, run), "breach");
+            assert!(run.visible_access(&b).is_none());
+            let gain = menu(&b)
+                .into_iter()
+                .find(|a| a.mode == Some("gain"))
+                .unwrap();
+            b.apply(gain).unwrap();
+            assert_eq!(b.credits[0], g.credits[0] + 2);
+            assert_eq!((b.side, b.phase), (Side::Runner, Phase::Access));
+            assert_eq!(b.run.as_ref().unwrap().focused(&b), id("hedge_fund").ok());
+            assert!(b.servers.agenda.is_none() && !crate::reactions::resolving(&b, "rez"));
+        }
+    }
+
+    #[test]
     fn send_a_message_resumes_the_breach_after_either_reality_plus_reward() {
         let mut g = rd(&["send_a_message"]);
         g.identities[0] = id("nbn_reality_plus").unwrap();

@@ -2154,3 +2154,20 @@ each new non-forced decision and choose `s % actions.length`.
 Check original disputed choices separately. Provisional choices can stop
 early, and any generated continuation tests rules parity only. These
 replay counts do not estimate the repair rate of a new training run.
+
+### E242 · Tags during a free rez
+
+Ping can give a tag when a stolen Send a Message or a scored Lightning
+Laboratory rezzes it. The tag window now restores its parent rez after
+both players finish, including an install by Sebastião. Pending rez
+listeners still run before the breach or run initiation continues.
+An interrupted tag outside approach still requires a real rez frame.
+
+From `game/`, run `cargo test --offline --locked --manifest-path bench/rust/Cargo.toml --features listener-audit ping_`.
+The regressions check a second R&D access and delayed Working Prototype
+power. Separate compact 9 TypeScript checks used Complete Image vs Chisel
+at `e241-ping/80` for both paid and free rez, crossing both install choices
+with both Reality Plus rewards. An Open deal at `e242-lab/13` crossed both
+rez orders with two installation targets and declining. All 14 prefixes
+matched through 984 menus and tensors and 998 state and listener checks.
+The prefixes share openings and test timing only.
