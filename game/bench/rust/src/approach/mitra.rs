@@ -2,6 +2,7 @@
 //! in the same position, without staging an ordinary install or a new approach.
 use super::*;
 use crate::catalog::Kind;
+use crate::reactions::{self, ApproachIce, Source, Window, triggers};
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Prompt {
@@ -13,18 +14,23 @@ pub(super) fn current(g: &Game) -> Option<Prompt> {
     g.run.as_ref()?.mitra
 }
 
-pub(super) fn start(g: &mut Game) -> Phase {
+pub(super) fn start(g: &mut Game) -> Result<(), &'static str> {
     let server = g.run.as_ref().unwrap().server;
-    let source = crate::servers::roots::sources(g)
-        .find(|(site, p)| site.0 == server && card(p.id).id == "mitra_aman")
-        .map(|(site, _)| site);
-    if let Some(site) = source {
-        g.side = Side::Corp;
-        g.run.as_mut().unwrap().mitra = Some(Prompt::Offer(site));
-        Phase::IceRez
-    } else {
-        Phase::ApproachIce
+    let mut w = Window::new("approachIce", Phase::IceRez, |g| {
+        g.phase = Phase::ApproachIce;
+        g.side = Side::Runner;
+        Ok(())
+    });
+    for (site, p) in crate::servers::roots::sources(g) {
+        if site.0 == server && triggers(p.id).on_approach_ice == Some(ApproachIce::Mitra) {
+            w.push(Source::installed(g, site)?, "approachIce", |g, a| {
+                let site = a.site.ok_or("Missing Mitra source")?;
+                g.run.as_mut().unwrap().mitra = Some(Prompt::Offer(site));
+                Ok(())
+            });
+        }
     }
+    w.start(g)
 }
 
 pub(super) fn after_trash(g: &mut Game) -> Result<(), &'static str> {
@@ -39,11 +45,10 @@ pub(super) fn after_trash(g: &mut Game) -> Result<(), &'static str> {
         g.run.as_mut().ok_or("Missing Mitra run")?.mitra = Some(Prompt::Swap);
         g.side = Side::Corp;
         g.phase = Phase::IceRez;
+        Ok(())
     } else {
-        g.side = Side::Runner;
-        g.phase = Phase::ApproachIce;
+        reactions::resume(g)
     }
-    Ok(())
 }
 
 impl Prompt {
@@ -96,7 +101,7 @@ impl Prompt {
                 sacrifice::trash(g, site, AfterTrash::Mitra)
             }
             Self::Swap if a.id.is_some() => swap(g, a),
-            _ => Ok(()),
+            _ => reactions::resume(g),
         }
     }
 }
@@ -135,5 +140,5 @@ fn swap(g: &mut Game, a: Action) -> Result<(), &'static str> {
         serial: g.serial,
         seen: false,
     };
-    crate::servers::after_swap(g, site, crate::servers::AfterSwap::Mitra)
+    crate::servers::after_swap(g, site, a.hand.is_some(), crate::servers::AfterSwap::Mitra)
 }

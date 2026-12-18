@@ -44,16 +44,14 @@ pub(crate) fn action_end(g: &Game, w: &mut Window) -> Result {
         return Ok(());
     }
     for (i, p) in g.rig.active(g.serial) {
-        if !triggers(p.id).on_action_end {
-            continue;
-        }
-        let eligible = match card(p.id).id.as_str() {
-            "underdome_irregulars" => true,
-            "cacophony" => p.power.unwrap_or(0) >= 2,
-            _ => return Err("Unknown Runner action-end condition"),
-        };
-        if eligible {
-            w.push(Source::rig(g, i)?, "actionEnd", action);
+        use crate::reactions::ActionEnd;
+        match triggers(p.id).on_action_end {
+            None => continue,
+            Some(ActionEnd::Cacophony) if p.power.unwrap_or(0) < 2 => continue,
+            Some(ActionEnd::Cacophony | ActionEnd::Underdome) => {
+                w.push(Source::rig(g, i)?, "actionEnd", upkeep::action_end);
+            }
+            _ => return Err("Unexpected Runner action-end listener"),
         }
     }
     Ok(())
@@ -61,14 +59,6 @@ pub(crate) fn action_end(g: &Game, w: &mut Window) -> Result {
 
 fn identity(g: &mut Game, _: Action) -> Result {
     crate::identity::runner_start(g)?;
-    if g.phase == Phase::Trigger {
-        reactions::resume(g)?;
-    }
-    Ok(())
-}
-
-fn action(g: &mut Game, a: Action) -> Result {
-    upkeep::trigger(g, a.rig.ok_or("Missing Runner action-end source")?)?;
     if g.phase == Phase::Trigger {
         reactions::resume(g)?;
     }

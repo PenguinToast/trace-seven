@@ -1,13 +1,13 @@
 //! Baker redirects inside the central server's ice after approach priority
 //! and before the attacked server's successful-run checks.
-use super::{Action, Game, card, credits};
-use crate::reactions::{self, Source, Window};
+use super::{Action, Game, credits};
+use crate::reactions::{self, BeforeApproach, Source, Window, triggers};
 use credits::Purpose::StealthProgram;
 
 pub(crate) fn listen(g: &Game, w: &mut Window) -> Result<(), &'static str> {
     let run = g.run.as_ref().ok_or("Missing approach")?;
     if let Some(id) = run.approach_source {
-        if card(id).id != "baker" {
+        if triggers(id).on_before_approach != Some(BeforeApproach::Baker) {
             return Err("Unknown beforeApproach program");
         }
         if run.server == "archives" && credits::money(g, StealthProgram) >= 1 {

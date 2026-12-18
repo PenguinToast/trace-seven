@@ -151,7 +151,7 @@ pub(crate) fn purge_then(
     g: &mut Game,
     finish: fn(&mut Game) -> Result<(), &'static str>,
 ) -> Result<(), &'static str> {
-    use crate::reactions::{Source, Window, triggers};
+    use crate::reactions::{Purge, Source, Window, triggers};
 
     // Strength is cached through movement. Restore just the contributions
     // from the purged counters, preserving other encounter and run modifiers.
@@ -184,7 +184,7 @@ pub(crate) fn purge_then(
     let mut w = Window::nested(g, "purge", super::Phase::Trigger, finish);
     if g.rig.last_purge.replace(g.serial) != Some(g.serial) {
         for (i, &id) in g.scored[0].iter().enumerate() {
-            if triggers(id).on_purge {
+            if triggers(id).on_purge == Some(Purge::Cyberdex) {
                 w.push(Source::corp_score(g, i)?, "purge", |g, _| {
                     crate::corp::income(g, 4);
                     if g.phase == super::Phase::Agenda {
@@ -196,21 +196,18 @@ pub(crate) fn purge_then(
         }
     }
     for (i, p) in g.rig.active(g.serial) {
-        if triggers(p.id).on_purge {
-            w.push(Source::rig(g, i)?, "purge", purge_listener);
-        }
+        let handler: crate::reactions::Handler = match triggers(p.id).on_purge {
+            None => continue,
+            Some(Purge::Physarum) => |g, a| {
+                super::trash_source(g, a.rig.ok_or("Missing Physarum source")?);
+                crate::reactions::resume(g)
+            },
+            Some(Purge::Heliamphora) => |g, _| super::breach_tools::purge_heliamphora(g),
+            Some(Purge::Cyberdex) => return Err("Unexpected purge agenda in rig"),
+        };
+        w.push(Source::rig(g, i)?, "purge", handler);
     }
     w.start(g)
-}
-
-fn purge_listener(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    let i = a.rig.ok_or("Missing purge listener")?;
-    match card(g.rig.pieces[i].id).id.as_str() {
-        "physarum_entangler" => super::trash_source(g, i),
-        "heliamphora" => return super::breach_tools::purge_heliamphora(g),
-        _ => return Err("Unknown Runner purge listener"),
-    }
-    crate::reactions::resume(g)
 }
 
 pub(crate) fn return_to_grip(g: &mut Game, i: usize) -> Result<(), &'static str> {

@@ -1,10 +1,10 @@
 //! Match the encounter before either owner acts. Each printed or selected
 //! instruction opens its own prevention window.
 use super::*;
-use crate::reactions::{self as windows, Source, Window, triggers};
+use crate::reactions::{
+    self as windows, BeforeEncounter, EncounterListener::*, Source, Window, triggers,
+};
 use crate::rig::{self, credits};
-
-const AIRBLADE: &str = "airbladex_jsrf_ed";
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Prompt {
@@ -14,12 +14,6 @@ pub(super) enum Prompt {
 
 fn threat(g: &Game) -> bool {
     g.points.iter().any(|&n| n >= 4)
-}
-
-pub(super) fn airblades(g: &Game) -> impl Iterator<Item = usize> + '_ {
-    g.rig.pieces.iter().enumerate().filter_map(|(i, p)| {
-        (triggers(p.id).on_before_encounter && p.power.unwrap_or(0) > 0).then_some(i)
-    })
 }
 
 pub(super) fn spend_airblade(g: &mut Game, i: usize, n: u16) -> Result<(), &'static str> {
@@ -54,20 +48,50 @@ pub(super) fn begin(g: &mut Game) -> Result<(), &'static str> {
         w.push(Source::installed(g, site)?, "encounter", before_instruction);
     }
     for (grid, p) in crate::servers::roots::sources(g) {
-        if grid.0 == site.0 && triggers(p.id).on_encounter {
+        if grid.0 == site.0 && triggers(p.id).on_encounter == Some(Zato) {
             w.push(Source::installed(g, grid)?, "encounter", zato::begin);
         }
     }
-    for slot in rig::encounter_start(g, id) {
-        w.push(Source::rig(g, slot)?, "encounter", selected);
+    // Match in physical rig order. Check optional costs in select, after
+    // earlier effects have had a chance to change strength or counters.
+    let run = g.run.as_ref().unwrap();
+    for (i, p) in g.rig.pieces.iter().enumerate() {
+        let Some(rule) = triggers(p.id).on_encounter else {
+            continue;
+        };
+        if rig::muted(g, i) {
+            continue;
+        }
+        let matches = match rule {
+            Alarm => g.rig.run_source == Some(i) && run.encounters == 1,
+            DevilCharm | Malandragem => true,
+            StickAndPoke => g.rig.first_encounter != Some(g.serial),
+            Baklan => run.encounters == 1,
+            Chisel | Physarum => p.host == Some(site),
+            Fransofia => g.credits[0] >= 15,
+            Curupira => rig::programs::ice_type(g, id, "barrier"),
+            Afterimage => p.used != Some(g.serial) && rig::programs::ice_type(g, id, "sentry"),
+            LaserPointer => card(id)
+                .subtypes
+                .iter()
+                .any(|s| matches!(s.as_str(), "ap" | "destroyer" | "observer")),
+            Backstitching => Some(run.server) == g.identity.mark,
+            Backup | Dobrado | Zato => return Err("Invalid rig encounter source"),
+        };
+        if matches {
+            w.push(Source::rig(g, i)?, "encounter", selected);
+        }
     }
     g.rig.first_encounter = Some(g.serial);
-    let run = g.run.as_ref().unwrap();
-    if run.retry_ice == Some(instance)
-        || g.resolving.is_some_and(|id| card(id).id == "s_dobrado")
-            && (run.encounters == 1 || run.encounters == 2 && threat(g))
-    {
-        w.push(Source::event(g)?, "encounter", selected);
+    if let Some(rule) = g.resolving.and_then(|id| triggers(id).on_encounter) {
+        let matches = match rule {
+            Backup => run.retry_ice == Some(instance),
+            Dobrado => run.encounters == 1 || run.encounters == 2 && threat(g),
+            _ => return Err("Invalid encounter event source"),
+        };
+        if matches {
+            w.push(Source::event(g)?, "encounter", selected);
+        }
     }
     w.start(g)
 }
@@ -89,15 +113,24 @@ pub(super) fn interrupt(g: &mut Game, instruction: Instruction) -> Result<(), &'
             None => Ok(()),
         }
     });
-    for i in airblades(g) {
-        w.push(Source::rig(g, i)?, "beforeEncounter", selected);
+    for (i, p) in g.rig.active(g.serial) {
+        if triggers(p.id).on_before_encounter == Some(BeforeEncounter::Airblade)
+            && p.power.unwrap_or(0) > 0
+        {
+            w.push(Source::rig(g, i)?, "beforeEncounter", selected);
+        }
     }
     w.start(g)
 }
 
 fn selected(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    if windows::current(g, "beforeEncounter") && current(g).instruction.is_none() {
-        return windows::resume(g);
+    if windows::current(g, "beforeEncounter") {
+        if current(g).instruction.is_none() {
+            return windows::resume(g);
+        }
+        Prompt::Rig(a.rig.ok_or("Missing encounter prevention source")?)
+            .open(g, Phase::EncounterChoice);
+        return Ok(());
     }
     a.rig.map_or(Prompt::Event, Prompt::Rig).select(g)
 }
@@ -128,9 +161,10 @@ impl Prompt {
             ..Default::default()
         };
         let purpose = match self {
-            Self::Rig(i) => match card(g.rig.pieces[i].id).id.as_str() {
-                AIRBLADE | "devil_charm" => None,
-                "malandragem" => {
+            Self::Rig(_) if windows::current(g, "beforeEncounter") => None,
+            Self::Rig(i) => match triggers(g.rig.pieces[i].id).on_encounter {
+                Some(DevilCharm) => None,
+                Some(Malandragem) => {
                     let mut offer = |mode| {
                         out.push(Action {
                             mode: Some(mode),
@@ -165,17 +199,20 @@ impl Prompt {
 
     fn select(self, g: &mut Game) -> Result<(), &'static str> {
         match self {
-            Self::Event
-                if g.run.as_ref().unwrap().encounters == 1
-                    || g.run.as_ref().unwrap().retry_ice.is_some() =>
-            {
-                return after_bypass(g);
-            }
-            Self::Event if g.clicks[1] == 0 => return priority(g),
+            Self::Event => match g.resolving.and_then(|id| triggers(id).on_encounter) {
+                Some(Backup) => return after_bypass(g),
+                Some(Dobrado) if g.run.as_ref().unwrap().encounters == 1 => return after_bypass(g),
+                Some(Dobrado) if g.clicks[1] == 0 => return priority(g),
+                Some(Dobrado) => {}
+                _ => return Err("Missing encounter event"),
+            },
             Self::Rig(i) => {
                 let p = &g.rig.pieces[i];
-                match card(p.id).id.as_str() {
-                    "stick_and_poke" => {
+                let rule = triggers(p.id)
+                    .on_encounter
+                    .ok_or("Missing encounter listener")?;
+                match rule {
+                    StickAndPoke => {
                         if !rig::hosts::attached(g, current(g).site, "hush") {
                             let e = current_mut(g);
                             if e.count >= MAX_ROWS {
@@ -186,11 +223,11 @@ impl Prompt {
                         }
                         return priority(g);
                     }
-                    "baklan_bochkin" => {
+                    Baklan => {
                         *g.rig.pieces[i].power.get_or_insert(0) += 1;
                         return priority(g);
                     }
-                    "chisel" => {
+                    Chisel => {
                         if strength(current(g)) > 0 {
                             *g.rig.pieces[i].virus.get_or_insert(0) += 1;
                             current_mut(g).bonus -= 1;
@@ -205,8 +242,8 @@ impl Prompt {
                         }
                         return priority(g);
                     }
-                    "afterimage" | "physarum_entangler" => {
-                        let (purpose, cost) = if card(p.id).id == "afterimage" {
+                    Afterimage | Physarum => {
+                        let (purpose, cost) = if rule == Afterimage {
                             (credits::Purpose::StealthProgram, 2)
                         } else {
                             if rig::programs::ice_type(g, current(g).ice, "barrier") {
@@ -221,13 +258,14 @@ impl Prompt {
                         self.open(g, Phase::Break);
                         return Ok(());
                     }
-                    "malandragem" if !can_spend(g, i) && !threat(g) => return priority(g),
-                    "alarm_clock" if g.clicks[1] < 2 => return priority(g),
-                    "curupira" if p.power.unwrap_or(0) < 3 => return priority(g),
-                    _ => {}
+                    Malandragem if !can_spend(g, i) && !threat(g) => return priority(g),
+                    Alarm if g.clicks[1] < 2 => return priority(g),
+                    Curupira if p.power.unwrap_or(0) < 3 => return priority(g),
+                    Alarm | Curupira | Malandragem | DevilCharm | Backstitching | Fransofia
+                    | LaserPointer => {}
+                    Backup | Dobrado | Zato => return Err("Invalid encounter prompt"),
                 }
             }
-            _ => {}
         }
         self.open(g, Phase::EncounterChoice);
         Ok(())
@@ -254,8 +292,11 @@ impl Prompt {
         }
         match self {
             Self::Event => g.clicks[1] -= 1,
-            Self::Rig(i) => match card(g.rig.pieces[i].id).id.as_str() {
-                "devil_charm" => {
+            Self::Rig(i) => match triggers(g.rig.pieces[i].id)
+                .on_encounter
+                .ok_or("Missing encounter listener")?
+            {
+                DevilCharm => {
                     let instance = g.servers.get(current(g).site).unwrap().instance;
                     let id = rig::remove_source(g, i);
                     g.servers.removed.push(id);
@@ -263,10 +304,10 @@ impl Prompt {
                     current_mut(g).bonus -= 6;
                     return priority(g);
                 }
-                "backstitching" | "fransofia_ward" | "laser_pointer" => rig::trash_source(g, i),
-                "alarm_clock" => g.clicks[1] -= 2,
-                "curupira" => *g.rig.pieces[i].power.as_mut().unwrap() -= 3,
-                "malandragem" => {
+                Backstitching | Fransofia | LaserPointer => rig::trash_source(g, i),
+                Alarm => g.clicks[1] -= 2,
+                Curupira => *g.rig.pieces[i].power.as_mut().unwrap() -= 3,
+                Malandragem => {
                     let p = &mut g.rig.pieces[i];
                     if a.mode == Some("spend") {
                         p.used = Some(g.serial);

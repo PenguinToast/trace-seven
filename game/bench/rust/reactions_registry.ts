@@ -49,6 +49,7 @@ export function reactionRegistry() {
     persistent: exceptions(id => registry[id].persistent?.on),
     discard: exceptions(id => registry[id].discardTriggers),
     oncePerTrash: ids.filter(id => registry[id].oncePerTrash),
+    paidPrevention: ids.filter(id => registry[id].paidPrevention),
     on: byEvent('on'),
     when: byEvent('when'),
   }

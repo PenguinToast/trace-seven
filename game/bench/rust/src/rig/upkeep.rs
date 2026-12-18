@@ -90,10 +90,22 @@ pub(super) fn trigger(g: &mut Game, i: usize) -> Result<(), &'static str> {
         "asmund_pudlat" => trash_source(g, i),
         "urban_art_vernissage" if g.rig.pieces.iter().any(trojan) => Choice::Trojan(i).ask(g),
         "jeitinho" => Choice::Score(i).ask(g),
-        "underdome_irregulars" if g.rig.ice_rez == Some(g.serial) => Choice::Reward(i).ask(g),
-        "underdome_irregulars" => trash_source(g, i),
-        "cacophony" => Choice::Sabotage(i).ask(g),
         _ => {}
+    }
+    Ok(())
+}
+
+pub(super) fn action_end(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    use crate::reactions::{ActionEnd, triggers};
+    let i = a.rig.ok_or("Missing Runner action-end source")?;
+    match triggers(g.rig.pieces[i].id).on_action_end {
+        Some(ActionEnd::Underdome) if g.rig.ice_rez == Some(g.serial) => Choice::Reward(i).ask(g),
+        Some(ActionEnd::Underdome) => {
+            trash_source(g, i);
+            return crate::reactions::resume(g);
+        }
+        Some(ActionEnd::Cacophony) => Choice::Sabotage(i).ask(g),
+        _ => return Err("Unexpected Runner action-end listener"),
     }
     Ok(())
 }

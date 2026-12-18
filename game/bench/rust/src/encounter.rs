@@ -7,6 +7,8 @@ use crate::servers::{Installed, Site};
 use serde_json::{Value, json};
 pub(crate) mod bypass;
 mod entry;
+mod exit;
+pub(crate) use exit::encounter_end;
 mod mycoweb;
 pub(crate) mod pass;
 pub(crate) use mycoweb::offer_stavka;
@@ -53,7 +55,7 @@ pub struct Encounter {
     pub(crate) gold_counted: u8,
     sorocaban_spent: bool,
     chosen: Option<Kind>,
-    cloud_offered: bool,
+    pub(crate) ended: bool,
     bypassed: bool,
     outer: Option<Outer>,
     pub reduction: i16,
@@ -509,7 +511,7 @@ fn enter(g: &mut Game, site: Site, outer: Option<Outer>) -> Result<(), &'static 
         gold_counted: 0,
         sorocaban_spent: false,
         chosen: None,
-        cloud_offered: false,
+        ended: false,
         bypassed: false,
         outer,
         reduction: 0,
@@ -1233,7 +1235,7 @@ pub(crate) fn finish_printed(g: &mut Game) -> Result<(), &'static str> {
     current_mut(g).pending = Pending::None;
     g.side = Side::Runner;
     g.phase = Phase::EncounterIce;
-    if current(g).fired == 0 {
+    if current(g).fired == 0 && !current(g).ended {
         priority(g)
     } else {
         resolve(g)
@@ -1289,10 +1291,10 @@ pub(crate) fn resume_install(g: &mut Game) -> Result<(), &'static str> {
     g.side = Side::Runner;
     if g.run.as_ref().unwrap().encounter.is_none() {
         complete_fire(g);
-        // This copy left play, so none of its remaining subroutines fire
-        // and it does not count as a passed piece of ice.
-        g.phase = Phase::Movement;
-        return Ok(());
+        // The install displaced the current ice. Settle the Runner's
+        // encounter effects and expire temporary boosts before movement,
+        // without firing more subroutines or passing a replacement copy.
+        return after_removal(g);
     }
     finish_printed(g)
 }
@@ -1312,7 +1314,7 @@ fn diviner_ends(g: &Game) -> bool {
 pub(crate) fn prevented(g: &mut Game) -> Result<(), &'static str> {
     current_mut(g).pending = Pending::None;
     g.phase = Phase::EncounterIce;
-    if current(g).fired == 0 {
+    if current(g).fired == 0 && !current(g).ended {
         priority(g)
     } else {
         resolve(g)
@@ -1350,6 +1352,11 @@ pub(crate) fn settle(g: &mut Game, i: u8) -> bool {
 }
 
 fn resolve(g: &mut Game) -> Result<(), &'static str> {
+    // A Cloud Eater answer (including nested damage or trash) returns
+    // after the subroutine loop. Never fire unbroken rows after bypass.
+    if crate::reactions::current(g, "encounterEnd") {
+        return crate::reactions::resume(g);
+    }
     complete_fire(g);
     let name = card(current(g).ice).id.as_str();
     for i in 0..current(g).count {
@@ -1736,41 +1743,6 @@ pub(crate) fn after_bypass(g: &mut Game) -> Result<(), &'static str> {
     bypass::begin(g)
 }
 
-pub(crate) fn encounter_end(
-    g: &mut Game,
-    finish: fn(&mut Game) -> Result<(), &'static str>,
-) -> Result<(), &'static str> {
-    use crate::reactions::{Source, Window};
-    let Some(e) = g.run.as_ref().and_then(|r| r.encounter.as_ref()) else {
-        return finish(g);
-    };
-    let site = e.site;
-    if card(e.ice).id != "knowledge_seeker"
-        || !g.servers.get(site).is_some_and(|p| {
-            p.instance == e.instance && p.rezzed && p.extra.virus.unwrap_or(0) >= 3
-        })
-        || crate::rig::hosts::attached(g, site, "hush")
-    {
-        return finish(g);
-    }
-    // The encountered ice stays active throughout any purge and HQ trash
-    // decisions. Derezzing it is the last instruction before movement.
-    let mut w = Window::nested(g, "encounterEnd", Phase::EncounterIce, finish);
-    w.push(Source::installed(g, site)?, "encounterEnd", |g, _| {
-        crate::rig::hosts::purge_then(g, |g| {
-            let e = current(g);
-            let (site, instance) = (e.site, e.instance);
-            if let Some(ice) = g.servers.get_mut(site).filter(|p| p.instance == instance) {
-                ice.derez();
-                ice.seen = true;
-                crate::rig::hosts::saci(g, site);
-            }
-            crate::reactions::resume(g)
-        })
-    });
-    w.start(g)
-}
-
 pub(crate) fn baklan(g: &mut Game, slot: usize, spent: i16) -> Result<(), &'static str> {
     crate::rig::trash_source(g, slot);
     let derez = strength(current(g)) <= spent;
@@ -1810,9 +1782,6 @@ fn finish_baklan(g: &mut Game) -> Result<(), &'static str> {
 }
 
 fn pass_effects(g: &mut Game) -> Result<(), &'static str> {
-    if printed::cloud_eater(g)? {
-        return Ok(());
-    }
     encounter_end(g, after_encounter_end)
 }
 
@@ -2112,6 +2081,11 @@ fn after_chisel(g: &mut Game) -> Result<(), &'static str> {
 // to the enclosing window. A paid Runner trash arrives after both passes.
 // No path passes a removed piece or starts movement during an access.
 pub(crate) fn after_removal(g: &mut Game) -> Result<(), &'static str> {
+    encounter_end(g, after_displaced)
+}
+
+fn after_displaced(g: &mut Game) -> Result<(), &'static str> {
+    g.run.as_mut().unwrap().displaced_boosts.clear();
     if crate::run::finish_if_vanished(g) {
         return Ok(());
     }
@@ -2176,7 +2150,7 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
     }
     // The Cloud Eater end choice can still grant tags when every sub was
     // broken. In that case priority is already over.
-    if current(g).fired == 0 && !current(g).cloud_offered {
+    if current(g).fired == 0 && !current(g).ended {
         g.passed = false;
         return priority(g);
     }
@@ -2389,18 +2363,17 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
     }
     g.side = Side::Runner;
     g.passed = false;
-    g.run.as_mut().unwrap().displaced_boosts.clear();
     if g.run.as_ref().unwrap().redirected {
         g.run.as_mut().unwrap().replacement_ice = None;
-        if g.run.as_ref().unwrap().encounter.is_some() {
-            return encounter_end(g, |g| {
+        return encounter_end(g, |g| {
+            let run = g.run.as_mut().unwrap();
+            run.displaced_boosts.clear();
+            if run.encounter.is_some() {
                 crate::breakers::pass_ice(g);
-                crate::corp::score_ice::restart(g);
-                Ok(())
-            });
-        }
-        crate::corp::score_ice::restart(g);
-        return Ok(());
+            }
+            crate::corp::score_ice::restart(g);
+            Ok(())
+        });
     }
     if g.run.as_ref().unwrap().encounter.is_none() {
         // A trashed ice is never passed. A swap leaves a new physical copy
@@ -5039,6 +5012,34 @@ mod tests {
     }
 
     #[test]
+    fn dragon_retains_both_pumps_when_the_derezzed_ice_leaves_priority() {
+        let mut g = equipped("whitespace", &["euler", "baklan_bochkin"]);
+        g.deal.runner.hand.push(id("gamedragon_pro").unwrap());
+        select(&mut g, |a| a.kind == "play");
+        select(&mut g, |a| a.rig == Some(0));
+        pass(&mut g);
+        pass(&mut g);
+        let mut g = begin(g);
+        let base = crate::breakers::strength(&g, 0);
+        select(&mut g, |a| a.dynamic == Some("pump"));
+        select(&mut g, |a| a.id == id("baklan_bochkin").ok());
+        if g.phase == Phase::RigChoice {
+            g.apply(menu(&g)[0]).unwrap();
+        }
+        assert_eq!(g.phase, Phase::EncounterIce);
+        assert!(g.run.as_ref().unwrap().encounter.is_none());
+        select(&mut g, |a| a.dynamic == Some("pump"));
+        assert_eq!(crate::breakers::strength(&g, 0), base + 2);
+        assert_eq!(g.run.as_ref().unwrap().retained_boost, 0);
+        fire(&mut g);
+        let run = g.run.as_ref().unwrap();
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(run.retained_boost, 2);
+        assert!(run.displaced_boosts.is_empty());
+        assert_eq!(crate::breakers::strength(&g, 0), base + 2);
+    }
+
+    #[test]
     fn baklan_derezzes_the_ice_but_leaves_the_paid_window_open() {
         let mut g = begin(equipped("palisade", &["baklan_bochkin"]));
         assert_eq!(g.rig.pieces[0].power, Some(1));
@@ -5708,7 +5709,9 @@ mod tests {
 
     #[test]
     fn bran_can_replace_itself_from_archives_without_firing_its_remaining_rows() {
-        let mut g = encounter("bran_1_0", &[]);
+        let mut g = begin(equipped("bran_1_0", &["unity"]));
+        let strength = crate::breakers::strength(&g, 0);
+        current_mut(&mut g).boosts = vec![4];
         g.deal.corp.hand = vec![id("hedge_fund").unwrap(), id("whitespace").unwrap()];
         g.archive(id("palisade").unwrap(), false);
         let balance = g.credits[0];
@@ -5735,6 +5738,8 @@ mod tests {
             (Phase::Movement, Side::Runner, balance)
         );
         assert_eq!(g.run.as_ref().unwrap().position, 2);
+        assert!(g.run.as_ref().unwrap().displaced_boosts.is_empty());
+        assert_eq!(crate::breakers::strength(&g, 0), strength);
         assert_eq!(g.discard[0], [id("bran_1_0").unwrap()]);
         assert_eq!(g.archives_public, [true]);
         assert_eq!(pending_id(&g), None);

@@ -194,7 +194,7 @@ export function* trace([corp, runner]: Pair, options: Options, policy?: (v: View
   const { index, mode, limit } = options
   if (mode === 'policy' && !policy) throw Error('Missing policy for replay')
   const listeners = options.listeners || probingListeners
-  if (listeners && !Object.hasOwn(resolveReactions, listenerTape))
+  if (listeners && (!Object.hasOwn(resolveReactions, listenerTape) || !Object.hasOwn(Match, listenerTape)))
     throw Error('--listeners requires --preload ./bench/rust/listener_preload.ts (Node: --import)')
   const tape = listeners ? new ListenerTape() : undefined
   const seed = options.seed + '/' + index

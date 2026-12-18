@@ -45,7 +45,7 @@ pub(crate) use turn::{test_runner_start, test_turn_end};
 pub(crate) mod programs;
 pub use economy::event;
 pub(crate) use economy::finish as finish_draw_event;
-pub use equipment::{before_action, encounter_start, played};
+pub use equipment::{before_action, played};
 
 #[derive(Clone, Debug)]
 pub struct Installed {
@@ -1058,7 +1058,7 @@ fn place_paid(
     {
         g.effect.installed = Some(g.rig.pieces.len() - 1);
     }
-    if c.id == "the_class_act" {
+    if crate::reactions::triggers(id).on_before_draw.is_some() {
         g.deal.class_act = true;
     }
     offers::placed(g, id);
@@ -1403,10 +1403,9 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
             "detente" => p.extra_hosts.len() >= 2,
             "hush" => g.servers.ice_count() > 1,
             "hannah_wheels_pilintra" => {
-                if p.used != Some(g.serial)
-                    && g.servers.iter().any(|s| {
-                        s.id.starts_with("remote") && crate::servers::roots::can_run(g, s.id)
-                    })
+                // Activation requires a remote. Prohibitions apply later,
+                // at the server prompt, after spending and refunding a click.
+                if p.used != Some(g.serial) && g.servers.iter().any(|s| s.id.starts_with("remote"))
                 {
                     out.push(Action {
                         ability_mode: Some("run"),
@@ -2337,12 +2336,18 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
             ..choice
         }));
     } else {
+        let start = out.len();
         for s in g.servers.iter().filter(|s| resource_target(g, s.id)) {
             out.push(Action {
                 mode: Some(s.id),
                 purpose: Some("run"),
                 ..choice
             });
+        }
+        // chooseRunServer supplies a single continuation when every
+        // destination is prohibited. No run or run-end event occurs.
+        if out.len() == start && g.rig.run_source.is_some() {
+            out.push(choice);
         }
     }
 }
@@ -2579,6 +2584,16 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         return crate::run::accepted_toll(g, server);
     }
+    if a == (Action {
+        kind: "choice",
+        ..Action::default()
+    }) && g.rig.run_source.is_some()
+        && !g.servers.iter().any(|s| resource_target(g, s.id))
+    {
+        g.rig.run_source = None;
+        g.phase = Phase::Response;
+        return Ok(());
+    }
     let server = a.mode.ok_or("Missing resource run target")?;
     if a.purpose != Some("run") || !resource_target(g, server) {
         return Err("Invalid resource run target");
@@ -2707,9 +2722,6 @@ pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
         g.archive(id, true);
     }
     let id = piece.id;
-    if card(id).id == "the_class_act" {
-        g.deal.class_act = g.rig.pieces.iter().any(|p| p.id == id);
-    }
     if card(id).id == resources::BANKHAR {
         g.rig.bankhar = None;
     }
@@ -2727,6 +2739,9 @@ pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
         *slot = n;
         true
     });
+    if crate::reactions::triggers(id).on_before_draw.is_some() {
+        draw::refresh(g);
+    }
     g.rig.run_source = g.rig.run_source.and_then(remaining);
     g.rig.lampades = g.rig.lampades.and_then(remaining);
     g.rig.hosting_access = g.rig.hosting_access.and_then(remaining);
@@ -5030,6 +5045,37 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn hannah_spends_her_use_when_front_company_prohibits_all_destinations() {
+        let mut g = game(&["hannah_wheels_pilintra"]);
+        play(&mut g, "play");
+        let mut corp = crate::menu::test_game(Side::Corp, &["front_company"], 3, 7);
+        corp.apply(action(&corp, "play")).unwrap();
+        g.servers = corp.servers;
+        g.servers.sites[3].root[0].rezzed = true;
+        let clicks = g.clicks[RUNNER];
+        let start = action(&g, "ability");
+        assert_eq!(start.ability_mode, Some("run"));
+        g.apply(start).unwrap();
+        let mut targets = Vec::new();
+        g.actions(&mut targets);
+        assert_eq!(
+            targets,
+            [Action {
+                kind: "choice",
+                ..Action::default()
+            }]
+        );
+        g.apply(targets[0]).unwrap();
+        assert_eq!(
+            (g.phase, g.clicks[RUNNER], g.tags),
+            (Phase::Response, clicks, 0)
+        );
+        assert!(g.run.is_none() && g.rig.run_source.is_none());
+        assert!(g.rig.limit_used(&g.rig.pieces[0], g.serial));
+        assert!(!crate::servers::roots::can_run(&g, "remote1"));
     }
 
     #[test]

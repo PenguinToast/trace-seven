@@ -80,46 +80,6 @@ pub(super) fn host(g: &mut Game, a: Action) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// Match on-encounter triggers in rig order. Optional costs are checked
-/// only when the Runner resolves each trigger, after any strength changes.
-pub fn encounter_start(g: &Game, ice: CardId) -> Vec<usize> {
-    let site = g
-        .run
-        .as_ref()
-        .and_then(|r| r.encounter.as_ref())
-        .map(|e| e.site);
-    let tags = &card(ice).subtypes;
-    let mut matches = Vec::new();
-    for (i, p) in g.rig.pieces.iter().enumerate() {
-        if !crate::reactions::triggers(p.id).on_encounter || super::muted(g, i) {
-            continue;
-        }
-        match card(p.id).id.as_str() {
-            "alarm_clock"
-                if g.rig.run_source == Some(i)
-                    && g.run.as_ref().is_some_and(|r| r.encounters == 1) => {}
-            "devil_charm" | "malandragem" => {}
-            "stick_and_poke" if g.rig.first_encounter != Some(g.serial) => {}
-            "baklan_bochkin" if g.run.as_ref().is_some_and(|r| r.encounters == 1) => {}
-            "chisel" | "physarum_entangler" if site.is_some() && p.host == site => {}
-            "fransofia_ward" if g.credits[0] >= 15 => {}
-            "curupira" if programs::ice_type(g, ice, "barrier") => {}
-            "afterimage" if p.used != Some(g.serial) && programs::ice_type(g, ice, "sentry") => {}
-            "laser_pointer"
-                if tags
-                    .iter()
-                    .any(|s| matches!(s.as_str(), "ap" | "destroyer" | "observer")) => {}
-            "backstitching"
-                if g.run
-                    .as_ref()
-                    .is_some_and(|r| Some(r.server) == g.identity.mark) => {}
-            _ => continue,
-        }
-        matches.push(i);
-    }
-    matches
-}
-
 /// A card in the play area is still being paid for until payment completes.
 pub fn played(g: &mut Game, id: CardId) -> Result<(), &'static str> {
     let first = g.rig.first_event.replace(g.serial) != Some(g.serial);

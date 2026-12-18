@@ -15,9 +15,10 @@ mod registry;
 pub(crate) mod score;
 pub(crate) mod steal;
 pub(crate) use registry::{
-    Breach, Install, InstallZone, PassIce, Rez, RezSource, RunEnd, RunStart, ScoreListener,
-    StartSource, Steal, Success, SuccessSource, TurnEnd, TurnStart, on_install, on_rez, success_at,
-    triggers, turn_start_at, validate_sources,
+    ActionEnd, ApproachIce, BeforeApproach, BeforeDamage, BeforeDraw, BeforeEncounter, Breach,
+    Bypass, DamageListener, EncounterEnd, EncounterListener, Install, InstallZone, PassIce, Purge,
+    Rez, RezSource, RunEnd, RunStart, ScoreListener, StartSource, Steal, Success, SuccessSource,
+    TurnEnd, TurnStart, on_install, on_rez, success_at, triggers, turn_start_at, validate_sources,
 };
 #[cfg(test)]
 mod tests;
@@ -26,7 +27,11 @@ mod tests;
 pub(crate) fn listener_event(event: &str) -> bool {
     matches!(
         event,
-        "runEnd"
+        "beforeApproach"
+            | "beforeDraw"
+            | "beforeEncounter"
+            | "bypass"
+            | "runEnd"
             | "runStart"
             | "passIce"
             | "install"
@@ -35,6 +40,12 @@ pub(crate) fn listener_event(event: &str) -> bool {
             | "score"
             | "breach"
             | "success"
+            | "actionEnd"
+            | "damage"
+            | "purge"
+            | "encounter"
+            | "approachIce"
+            | "encounterEnd"
             | "turnStart"
             | "turnEnd"
     )
@@ -112,7 +123,7 @@ impl Source {
 
     // An identity blank at the occurrence never joins the matched queue.
     // Checking liveness at resolution still handles later text loss.
-    fn active_identity(g: &Game, side: Side) -> Option<Self> {
+    pub(crate) fn active_identity(g: &Game, side: Side) -> Option<Self> {
         (!crate::identity::text(g, side).is_empty()).then(|| Self::identity(g, side))
     }
 
@@ -922,6 +933,21 @@ pub(crate) fn suspended_access(g: &Game) -> bool {
             }
         )
     })
+}
+
+/// An install produced by a swap can itself cause another install. The
+/// initiating run window remains visible throughout the whole chain.
+pub(crate) fn swap_phase(g: &Game) -> Option<Phase> {
+    g.reactions
+        .0
+        .iter()
+        .rev()
+        .find_map(|f| match f.window.after {
+            Continuation::Install(parent @ crate::servers::AfterInstall::Swap(_)) => {
+                Some(parent.phase())
+            }
+            _ => None,
+        })
 }
 
 pub(crate) fn install_parent(g: &Game) -> Option<crate::servers::AfterInstall> {

@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
 import { randomChoice, trace, withListeners } from './oracle.ts'
+import type { PreventionCounts } from './listener_trace.ts'
 
 type Row = ReturnType<typeof trace> extends Generator<infer T> ? T : never
 type Options = { verify?: string; index?: number; quiet?: boolean; listeners?: boolean; onMatch?: (rows: Row[]) => void }
@@ -98,18 +99,27 @@ export function listenerCounts(rows: Row[]) {
   if (header?.type !== 'game' || header.version !== 2 || header.listeners !== true)
     throw Error('Expected listener trace version 2')
   const matched: Record<string, number> = {}, fired: Record<string, number> = {}
+  const prevention: PreventionCounts = { windows: 0, eligible: {}, invoked: {} }
   let windows = 0
   for (const row of rows.slice(1)) {
     if (row.type === 'game' || !Array.isArray(row.listeners)) throw Error('Missing listener records')
     for (const name of row.listeners) {
       if (name === 'match') windows++
-      else if (name.startsWith('fire:')) {
+      else if (name === 'prevention') prevention.windows++
+      else if (name.startsWith('beforeDamage:') || name.startsWith('interrupt:beforeDamage:')) {
+        const invoked = name.startsWith('interrupt:')
+        const counter = invoked ? prevention.invoked : prevention.eligible
+        const key = invoked ? name.slice('interrupt:'.length) : name
+        if (!prevention.windows) throw Error('Missing prevention snapshot')
+        counter[key] = (counter[key] ?? 0) + 1
+      } else if (name.startsWith('fire:')) {
         const key = name.slice(5)
         fired[key] = (fired[key] ?? 0) + 1
       } else matched[name] = (matched[name] ?? 0) + 1
     }
   }
-  return { games: 1, rows: rows.length - 1, checked: rows.length - 1, windows, matched, fired }
+  return { games: 1, rows: rows.length - 1, checked: rows.length - 1, windows, matched, fired,
+    ...(prevention.windows && { prevention }) }
 }
 
 export function reactionCases<P extends object>(cases: readonly P[], probe: (plan: P) => Row[], canFinish = false) {

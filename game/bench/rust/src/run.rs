@@ -523,7 +523,7 @@ fn start(
             .rig
             .run_source
             .map(|i| g.rig.pieces[i].id)
-            .filter(|&id| crate::reactions::triggers(id).on_before_approach),
+            .filter(|&id| crate::reactions::triggers(id).on_before_approach.is_some()),
         credits: credits + i16::from(g.bad_pub),
         publicity: i16::from(g.bad_pub),
         ..Run::default()
@@ -814,11 +814,11 @@ fn approach_effect(g: &mut Game, index: usize) -> Result<bool, &'static str> {
 // Match after the last pass on the original server. Approach-server
 // listeners on the destination wait for the redirect and its payment.
 fn before_approach(g: &mut Game) -> Result<(), &'static str> {
-    use crate::reactions::{self, Source, Window, triggers};
+    use crate::reactions::{self, BeforeApproach, Source, Window, triggers};
     let mut w = Window::nested(g, "beforeApproach", Phase::RigChoice, breach);
     crate::rig::baker::listen(g, &mut w)?;
-    if let Some(id) = g.resolving.filter(|&id| triggers(id).on_before_approach) {
-        if card(id).id != "maintenance_access" {
+    if let Some(rule) = g.resolving.and_then(|id| triggers(id).on_before_approach) {
+        if rule != BeforeApproach::MaintenanceAccess {
             return Err("Unknown beforeApproach event");
         }
         w.push(Source::event(g)?, "beforeApproach", |g, _| {

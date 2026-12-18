@@ -26,6 +26,8 @@ const fixtures = {
   lethe: { index: 94, first: [hedge, lethe], runner: ['credit', capy, baklan, bypass] },
   konjin: { index: 16, first: [pay, konjin], runner: [air, 'hq', 'rd'] },
   forced: { index: 33, first: [pay, konjin], runner: [air, chisel, 'hq', 'rd'] },
+  baker: { index: 23, first: [] as string[], runner: ['mantle', 'baker', 'archives'] },
+  maintenance: { index: 2, first: [] as string[], runner: ['maintenance_access'] },
 }
 type Name = keyof typeof fixtures
 function pair(name: Name): [Deck, Deck] {
@@ -40,7 +42,7 @@ function pair(name: Name): [Deck, Deck] {
         .slice(0, 11).map(id => [id, 3])), petty_cash: 2,
     },
   }
-  const played = deal.runner.filter(id => !['hq', 'rd', 'remote1', 'credit', 'draw'].includes(id))
+  const played = deal.runner.filter(id => !['hq', 'rd', 'remote1', 'archives', 'credit', 'draw'].includes(id))
   if (name === 'heap') played.push('jeitinho')
   const base = ['afterimage', 'always_have_a_backup_plan', 'backstitching', 'baker', 'blueberry_diesel',
     'borrowed_goods', 'bravado', 'bukhgalter', 'carmen', 'carpe_diem', 'cats_cradle', 'cezve',
@@ -63,6 +65,7 @@ type Plan = {
   derez?: boolean
   draw?: boolean
   tie?: boolean
+  redirect?: 'stay' | 'hq' | 'rd'
 }
 
 export const plans: Plan[] = [
@@ -86,6 +89,11 @@ export const plans: Plan[] = [
   { name: 'heap', derez: true },
   { name: 'heap', first: 1, derez: true },
   { name: 'heap', first: 1 },
+  // A basic Archives run with Baker and stealth installed is a control.
+  { name: 'baker' },
+  { name: 'baker', redirect: 'stay' },
+  { name: 'baker', redirect: 'rd' },
+  { name: 'maintenance' },
 ]
 
 function destination(name: Name, card: string) {
@@ -110,7 +118,8 @@ export function probe(plan: Plan) {
     else if (phase === 'action') {
       const next = (side === 'corp' ? deal.first[c++] : deal.runner[r++]) ?? 'credit'
       if (next === 'credit' || next === 'draw') i = find(next)
-      else if (['hq', 'rd', 'remote1'].includes(next)) i = actions.findIndex(a => a.kind === 'run' && a.server === next)
+      else if (next === 'archives' && plan.redirect) i = actions.findIndex(a => a.kind === 'ability' && a.id === 'baker')
+      else if (['hq', 'rd', 'remote1', 'archives'].includes(next)) i = actions.findIndex(a => a.kind === 'run' && a.server === next)
       else {
         const dest = destination(plan.name, next)
         i = actions.findIndex(a => a.kind === 'play' && a.id === next && (!dest || a.server === dest))
@@ -118,7 +127,8 @@ export function probe(plan: Plan) {
     } else if (phase === 'choice') {
       if (purpose === 'order') i = plan.first ?? 0
       else if (purpose === 'run') i = actions.findIndex(a => a.mode === 'hq')
-      else if (purpose === 'discard') i = actions.findIndex(a => a.id === 'jeitinho')
+      else if (purpose === 'targetServer' && source === 'baker') i = actions.findIndex(a => a.mode === plan.redirect)
+      else if (purpose === 'discard') i = side === 'corp' ? actions.length - 1 : actions.findIndex(a => a.id === 'jeitinho')
       else if (purpose === 'hostOnIce') {
         const hq = servers.find(s => s.id === 'hq')!.ice[0]
         i = actions.findIndex(a => a.card === hq.uid)

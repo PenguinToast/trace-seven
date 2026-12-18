@@ -2,7 +2,7 @@
 //! reaction order. A conditional interrupt is consumed on prevention.
 //! A paid interrupt can be offered again after the other side acts.
 use super::*;
-use crate::reactions::triggers;
+use crate::reactions::{BeforeDamage, triggers};
 
 type Result<T> = std::result::Result<T, &'static str>;
 
@@ -24,16 +24,17 @@ pub(super) struct Prevention {
 }
 
 fn paid(g: &Game) -> Result<Option<Offer>> {
-    if g.run.as_ref().is_none_or(|run| run.ended) {
+    // A direct access or a standalone breach uses a Run to track accesses,
+    // but does not grant abilities restricted to an actual run.
+    if g.run.as_ref().is_none_or(|run| run.ended || run.standalone) {
         return Ok(None);
     }
     let mut found = None;
     for (slot, piece) in g.rig.active(g.serial) {
-        if !triggers(piece.id).on_before_damage {
-            continue;
-        }
-        if card(piece.id).id != "airbladex_jsrf_ed" {
-            return Err("Unsupported paid damage prevention");
+        match triggers(piece.id).on_before_damage {
+            Some(BeforeDamage::Airblade) => {}
+            Some(BeforeDamage::Condenser) => return Err("Unexpected Runner prevention source"),
+            None => continue,
         }
         if piece.power.unwrap_or(0) > 0 && found.replace(Offer::Airblade(slot)).is_some() {
             return Err("Unsupported order of Runner prevention sources");
@@ -42,15 +43,30 @@ fn paid(g: &Game) -> Result<Option<Offer>> {
     Ok(found)
 }
 
+#[cfg(feature = "listener-audit")]
+impl Offer {
+    fn record(self, g: &mut Game, prefix: &str) {
+        if let Some(tape) = &mut g.listener_tape {
+            let id = match self {
+                Self::Condenser(site) => g.servers.get(site).unwrap().id,
+                Self::Airblade(slot) => g.rig.pieces[slot].id,
+            };
+            tape.push(format!("{prefix}beforeDamage:{}", card(id).id));
+        }
+    }
+}
+
 impl Prevention {
-    pub(super) fn begin(g: &Game, remaining: usize, source: Side) -> Result<Option<Self>> {
+    pub(super) fn begin(g: &mut Game, remaining: usize, source: Side) -> Result<Option<Self>> {
         let mut conditional = None;
         for (site, piece) in crate::servers::roots::sources(g) {
-            if !triggers(piece.id).on_before_damage {
-                continue;
+            match triggers(piece.id).on_before_damage {
+                Some(BeforeDamage::Condenser) => {}
+                Some(BeforeDamage::Airblade) => return Err("Unexpected Corp prevention source"),
+                None => continue,
             }
-            if card(piece.id).id != "prana_condenser" || conditional.replace(site).is_some() {
-                return Err("Unsupported Corp damage prevention source or order");
+            if conditional.replace(site).is_some() {
+                return Err("Unsupported order of Corp prevention sources");
             }
         }
         let runner = paid(g)?;
@@ -60,7 +76,20 @@ impl Prevention {
         } else {
             (corp, runner)
         };
-        Ok(first.or(second).map(|offer| Self {
+        let Some(offer) = first.or(second) else {
+            return Ok(None);
+        };
+        #[cfg(feature = "listener-audit")]
+        if let Some(tape) = &mut g.listener_tape {
+            // Initial eligibility is in active-player order. Invocation
+            // can repeat without another snapshot when priority returns.
+            tape.push("prevention".into());
+            for source in [first, second].into_iter().flatten() {
+                source.record(g, "");
+            }
+            offer.record(g, "interrupt:");
+        }
+        Ok(Some(Self {
             remaining,
             source,
             conditional,
@@ -139,6 +168,8 @@ impl Prevention {
         };
         if let Some(next) = other {
             self.offer = next;
+            #[cfg(feature = "listener-audit")]
+            next.record(g, "interrupt:");
             return Ok(true);
         }
         Ok(false)

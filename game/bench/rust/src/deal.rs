@@ -150,7 +150,7 @@ impl Deal {
 
     pub fn draw(&mut self, corp: bool, n: usize) -> Result<usize, &'static str> {
         if !corp && n > 0 {
-            if self.class_act && !self.runner_drawn && !self.runner.deck.is_empty() {
+            if self.class_act && !self.runner_drawn {
                 return Err("Unsupported Class Act interrupt during another effect");
             }
             self.runner_drawn = true;

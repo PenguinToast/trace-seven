@@ -641,8 +641,12 @@ fn paid(g: &Game, site: Site, p: &Installed) -> Option<Action> {
 pub(crate) fn action_end(g: &Game, w: &mut crate::reactions::Window) -> Result<(), &'static str> {
     use crate::reactions::{Source, triggers};
     for (site, p) in sources(g) {
-        if triggers(p.id).on_action_end {
-            w.push(Source::installed(g, site)?, "actionEnd", mercia);
+        match triggers(p.id).on_action_end {
+            None => continue,
+            Some(crate::reactions::ActionEnd::Mercia) => {
+                w.push(Source::installed(g, site)?, "actionEnd", mercia)
+            }
+            _ => return Err("Unexpected installed Corp action-end listener"),
         }
     }
     Ok(())
@@ -1068,7 +1072,6 @@ pub(crate) mod turn;
 
 #[derive(Debug, Clone, Copy)]
 enum AfterGrid {
-    Yagi(CardId, u8),
     Reaction,
     Basic,
     AgendaInstall,
@@ -1943,17 +1946,10 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                         ..p
                     };
                     if let yagi::Choice::Replace(site) = choice {
-                        return super::after_swap(g, site, super::AfterSwap::Yagi(prompt));
+                        return super::after_swap(g, site, true, super::AfterSwap::Yagi(prompt));
                     }
                     prompt.open(g);
                 }
-                yagi::Next::Grid(site) => Prompt {
-                    id: g.servers.get(site).unwrap().id,
-                    site: Some(site),
-                    step: Step::Tranquility(AfterGrid::Yagi(p.id, left)),
-                    ..p
-                }
-                .open(g),
                 yagi::Next::Done => {}
             }
             return Ok(());
@@ -2171,16 +2167,6 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 match after {
                     AfterGrid::Reaction => return crate::reactions::resume(g),
                     AfterGrid::Basic => {}
-                    AfterGrid::Yagi(id, left) => {
-                        Prompt {
-                            id,
-                            site: None,
-                            step: Step::Yagi(left, yagi::Choice::Jack),
-                            ..p
-                        }
-                        .open(g);
-                        g.side = Side::Runner;
-                    }
                     AfterGrid::AgendaInstall => return crate::corp::agendas::after_install(g),
                     AfterGrid::Ob(offer) => return crate::identity::ob::after_install(g, offer),
                 }

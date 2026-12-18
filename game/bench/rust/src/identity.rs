@@ -24,7 +24,7 @@ const MERCURY: &str = "mercury_chrome_libertador";
 const MUSLIHAT: &str = "muslihat_multifarious_marketeer";
 pub(crate) const LAT: &str = "lat_ethical_freelancer";
 const SABLE: &str = "nyusha_sable_sintashta_symphonic_prodigy";
-const NEBULA: &str = "nebula_talent_management_making_stars";
+pub(crate) const NEBULA: &str = "nebula_talent_management_making_stars";
 const NUVEM: &str = "nuvem_sa_law_of_the_land";
 const REALITY: &str = "nbn_reality_plus";
 pub(crate) const HOSHIKO: &str = "hoshiko_shiro_untold_protagonist";
@@ -272,25 +272,29 @@ pub fn operation(g: &mut Game) {
     }
 }
 
-pub(crate) fn action_end(g: &Game, w: &mut crate::reactions::Window) {
-    use crate::reactions::{Source, triggers};
-    if !triggers(g.identities[0]).on_action_end || g.identity.flipped {
-        return;
+pub(crate) fn action_end(g: &Game, w: &mut crate::reactions::Window) -> Result<(), &'static str> {
+    use crate::reactions::{ActionEnd, Source, triggers};
+    if g.identity.flipped || corp(g).is_empty() {
+        return Ok(());
     }
-    let eligible = match corp(g) {
-        MELIES => g.active == Side::Runner,
-        NEBULA => g.active == Side::Corp && g.identity.played_operation == Some(g.serial),
-        _ => false,
+    let eligible = match triggers(g.identities[0]).on_action_end {
+        None => return Ok(()),
+        Some(ActionEnd::Melies) => g.active == Side::Runner,
+        Some(ActionEnd::Nebula) => {
+            g.active == Side::Corp && g.identity.played_operation == Some(g.serial)
+        }
+        _ => return Err("Unexpected Corp action-end identity"),
     };
     if eligible {
         w.push(Source::identity(g, Side::Corp), "actionEnd", |g, _| {
             g.credits[0] += 1;
-            if corp(g) == NEBULA {
+            if triggers(g.identities[0]).on_action_end == Some(ActionEnd::Nebula) {
                 g.identity.flipped = true;
             }
             crate::reactions::resume(g)
         });
     }
+    Ok(())
 }
 
 pub fn take_tag(g: &mut Game) -> Result<bool, &'static str> {
@@ -1095,7 +1099,8 @@ mod tests {
         assert!(!g.identity.dewi_pending && !g.identity.dewi_back);
         assert_eq!(g.phase, Phase::RigChoice);
         assert!(g.deal.runner.hand.is_empty());
-        assert!(crate::reactions::current(&g, "success"));
+        assert!(crate::reactions::resolving(&g, "success"));
+        assert!(crate::reactions::current(&g, "beforeDraw"));
         let bottom = actions(&g)
             .into_iter()
             .find(|a| a.deck_position == Some(1))

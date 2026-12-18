@@ -15,7 +15,6 @@ pub(crate) enum Choice {
 
 pub(crate) enum Next {
     Choose(Choice),
-    Grid(Site),
     Done,
 }
 
@@ -127,8 +126,8 @@ impl Choice {
                 a.site.ok_or("Missing Yagi-Uda target")?,
             ))),
             Self::Replace(site) => {
-                let grid = swap(g, site, a.hand.ok_or("Missing Yagi-Uda replacement")?)?;
-                Ok(grid.map_or(Next::Choose(Self::Jack), Next::Grid))
+                swap(g, site, a.hand.ok_or("Missing Yagi-Uda replacement")?)?;
+                Ok(Next::Choose(Self::Jack))
             }
             Self::Jack => {
                 if let Some(replacement) = &mut g.run.as_mut().unwrap().replacement_ice {
@@ -146,7 +145,7 @@ impl Choice {
     }
 }
 
-fn swap(g: &mut Game, site: Site, hand: usize) -> Result<Option<Site>, &'static str> {
+fn swap(g: &mut Game, site: Site, hand: usize) -> Result<(), &'static str> {
     let id = g.deal.corp.hand[hand];
     let r = g.run.as_ref().ok_or("Missing run for Yagi-Uda")?;
     let current = r.encounter.as_ref().is_some_and(|e| e.site == site);
@@ -160,11 +159,6 @@ fn swap(g: &mut Game, site: Site, hand: usize) -> Result<Option<Site>, &'static 
         {
             return Err("Unsupported Yagi-Uda change to active encounter");
         }
-    }
-    if card(id).kind == Kind::Agenda
-        && crate::identity::text(g, Side::Corp) == crate::identity::BANGUN
-    {
-        return Err("Unsupported Yagi-Uda Bangun trigger");
     }
     let seen = r.seen_hq(hand, id);
     if current {
@@ -214,18 +208,7 @@ fn swap(g: &mut Game, site: Site, hand: usize) -> Result<Option<Site>, &'static 
     g.deal.corp.hand.remove(hand);
     g.deal.corp.hand.push(old.id);
     g.bad_pub += old.extra.hosted_bad_pub;
-    if site.1 {
-        return Ok(None);
-    }
-    let i = g.servers.iter().position(|s| s.id == site.0).unwrap();
-    let grid = servers::note_root(g, i, id);
-    if grid.is_some() && crate::identity::corp(g) == "a_teia_ip_recovery" {
-        return Err("Unsupported simultaneous Yagi-Uda triggers");
-    }
-    if crate::rig::resources::waits(g) {
-        return Err("Unsupported Shelter before Yagi-Uda jack out");
-    }
-    Ok(grid)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -406,6 +389,57 @@ mod tests {
         let hidden = g.servers.projection(&g, Some(Side::Runner));
         assert!(hidden[0]["ice"][0].get("subs").is_none());
         assert_eq!(r.approached_ice, Some(g.servers.sites[0].ice[0].instance));
+    }
+
+    #[test]
+    fn swap_orders_the_identity_and_grid_before_returning_to_jack_out() {
+        for grid_first in [true, false] {
+            let mut g = scored(4);
+            g.identities[0] = id("a_teia_ip_recovery").unwrap();
+            g.servers.sites.push(Server {
+                id: "remote2",
+                root: vec![
+                    installed("tranquility_home_grid", 2),
+                    installed("nico_campaign", 3),
+                ],
+                ice: Vec::new(),
+            });
+            g.servers.sites.push(Server {
+                id: "remote1",
+                root: vec![installed("la_costa_grid", 4)],
+                ice: Vec::new(),
+            });
+            g.servers.installed_count = 4;
+            g.deal.corp.hand = vec![id("greenmail").unwrap()];
+            run(&mut g, "remote2");
+            select(&mut g, |a| a.corp_score == Some(0));
+            select(&mut g, |a| a.site == Some(("remote2", false, 1)));
+            select(&mut g, |a| a.hand == Some(0));
+            let order = options(&g);
+            assert_eq!(order.len(), 2);
+            assert!(order.iter().all(|a| a.trigger == Some("install")));
+            let grid = id("tranquility_home_grid").unwrap();
+            select(&mut g, |a| (a.id == Some(grid)) == grid_first);
+            for resolve_grid in [grid_first, !grid_first] {
+                assert_eq!(crate::reactions::swap_phase(&g), Some(Phase::Initiation));
+                if resolve_grid {
+                    select(&mut g, |a| a.first_option == Some(true));
+                } else {
+                    assert_eq!(g.phase, Phase::Teia);
+                    // The returned copy can be installed by the identity.
+                    select(&mut g, |a| a.hand == Some(0));
+                    assert_eq!(g.phase, Phase::Replace);
+                    select(&mut g, |a| a.mode == Some("decline"));
+                }
+            }
+            assert_eq!(crate::reactions::swap_phase(&g), None);
+            assert_eq!(g.side, Side::Runner);
+            assert!(options(&g).iter().all(|a| a.purpose == Some("jackOut")));
+            select(&mut g, |a| a.answer == Some(false));
+            assert_eq!(g.phase, Phase::Initiation);
+            assert!(g.deal.corp.hand.is_empty());
+            assert_eq!(g.servers.sites[4].root.len(), 2);
+        }
     }
 
     #[test]

@@ -12,6 +12,7 @@ type Result = std::result::Result<(), &'static str>;
 pub(crate) enum AfterInstall {
     Action,
     Bonus,
+    Swap(AfterSwap),
     Operation(std::num::NonZeroU32),
     Eminent(std::num::NonZeroU32),
     Chain(CardId, u8),
@@ -36,6 +37,7 @@ impl AfterInstall {
             | Self::Eminent(_)
             | Self::Chain(..) => Phase::Response,
             Self::Approach => Phase::ApproachIce,
+            Self::Swap(next) => next.phase(),
             Self::Encounter => Phase::EncounterIce,
             Self::Rez(parent) => parent,
             Self::Ob(offer, _) => offer.resume,
@@ -55,6 +57,7 @@ impl AfterInstall {
         match self {
             Self::Action | Self::Approach => Ok(()),
             Self::Bonus => reactions::resume(g),
+            Self::Swap(next) => next.resume(g),
             Self::Chain(source, count) => {
                 roots::humanoid::offer(g, source, count);
                 Ok(())
@@ -87,10 +90,15 @@ pub(super) fn identity(g: &Game) -> Option<Install> {
         .filter(|_| !crate::identity::corp(g).is_empty())
 }
 
-pub(super) fn placed(g: &mut Game, site: Site, pending: &Pending, after: AfterInstall) -> Result {
+pub(super) fn placed(
+    g: &mut Game,
+    site: Site,
+    server: usize,
+    from_hq: bool,
+    after: AfterInstall,
+) -> Result {
     let mut window = Window::install(after);
-    let id = pending.id;
-    let server = pending.site;
+    let id = g.servers.get(site).ok_or("Missing installation")?.id;
     let bonus = matches!(after, AfterInstall::Bonus);
     // engine/install.ts matches printed text even on a facedown card. In
     // manual timing an inert ability still appears beside other matches.
@@ -98,11 +106,7 @@ pub(super) fn placed(g: &mut Game, site: Site, pending: &Pending, after: AfterIn
         if card(id).id != "stoke_the_embers" {
             return Err("Unsupported intrinsic Corp installation");
         }
-        let printed = if matches!(pending.origin, Origin::Hq(_)) {
-            stoke_from_hq
-        } else {
-            stoke
-        };
+        let printed = if from_hq { stoke_from_hq } else { stoke };
         window.push(Source::entering(g, site)?, "install", printed);
     }
     match identity(g) {

@@ -205,7 +205,12 @@ impl Prompt {
                         seen: false,
                     };
                     g.run.as_mut().unwrap().encounter = None;
-                    return crate::servers::after_swap(g, site, crate::servers::AfterSwap::Tatu);
+                    return crate::servers::after_swap(
+                        g,
+                        site,
+                        true,
+                        crate::servers::AfterSwap::Tatu,
+                    );
                 }
                 return crate::reactions::resume(g);
             }
@@ -238,19 +243,6 @@ fn empty_loot(g: &mut Game) -> Result<(), &'static str> {
     crate::approach::sacrifice::trash(g, current(g).site, crate::approach::AfterTrash::Fired)
 }
 
-pub(super) fn cloud_eater(g: &mut Game) -> Result<bool, &'static str> {
-    let e = current(g);
-    if e.cloud_offered
-        || card(e.ice).id != "cloud_eater"
-        || !g
-            .servers
-            .get(e.site)
-            .is_some_and(|p| p.rezzed && p.extra.cloud_eater_rez == Some(g.serial))
-        || crate::rig::hosts::attached(g, e.site, "hush")
-    {
-        return Ok(false);
-    }
-    current_mut(g).cloud_offered = true;
-    runner(g, Prompt::Cloud)?;
-    Ok(true)
+pub(super) fn cloud_eater(g: &mut Game) -> Result<(), &'static str> {
+    runner(g, Prompt::Cloud)
 }

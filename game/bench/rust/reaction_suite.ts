@@ -1,7 +1,7 @@
 /** All legal manual timing scenarios. Each probe retains its --case N CLI for diagnosis. */
 import { parseArgs } from 'node:util'
 import { readFileSync } from 'node:fs'
-import { registrationCoverage } from './listener_trace.ts'
+import { registrationCoverage, type PreventionCounts } from './listener_trace.ts'
 import { check as run_start } from './run_start_probe.ts'
 import { check as run_end } from './run_end_probe.ts'
 import { check as turn } from './turn_probe.ts'
@@ -17,12 +17,15 @@ import { check as score_listener } from './score_listener_probe.ts'
 import { check as steal_order } from './steal_order_probe.ts'
 import { check as steal_listener } from './steal_listener_probe.ts'
 import { check as shared_rez } from './shared_rez_probe.ts'
+import { check as encounter } from './encounter_probe.ts'
+import { check as exit } from './exit_probe.ts'
 import { check as entry } from './entry_probe.ts'
 import { check as pass } from './pass_probe.ts'
 import { check as rez_window } from './rez_window_probe.ts'
 import { check as ob_window } from './ob_window_probe.ts'
 import { check as access_encounter } from './access_encounter_probe.ts'
 import { check as damage_window } from './damage_window_probe.ts'
+import { check as core_damage } from './core_damage_probe.ts'
 import { check as corp_install } from './corp_install_probe.ts'
 import { check as prevention } from './prevention_probe.ts'
 import { check as operation_rez } from './operation_rez_probe.ts'
@@ -31,8 +34,8 @@ import { barrierPlans, labBarrier } from './rez_order_probe.ts'
 
 const suites = {
   run_start, run_end, turn, turn_start, turn_end, install_listener, success, nested, breach, forced,
-  score_order, score_listener, steal_order, steal_listener, entry, pass, rez_window, shared_rez,
-  ob_window, access_encounter, damage_window, corp_install, prevention,
+  score_order, score_listener, steal_order, steal_listener, entry, encounter, exit, pass, rez_window, shared_rez,
+  ob_window, access_encounter, damage_window, core_damage, corp_install, prevention,
   operation_rez,
   lab_barrier: reactionCases(barrierPlans, ({ before, branch }) => labBarrier(before, branch, true).rows),
 }
@@ -44,6 +47,7 @@ if (import.meta.main) {
   let windows = 0, checked = 0
   const byEvent: Record<string, { matched: number; fired: number }> = {}
   const byPrint: typeof byEvent = {}
+  const prevention: PreventionCounts = { windows: 0, eligible: {}, invoked: {} }
   const options = {
     verify: values.verify, quiet: true, listeners: values.listeners,
     onMatch(rows: Parameters<typeof orders.onMatch>[0]) {
@@ -52,6 +56,12 @@ if (import.meta.main) {
       const counts = listenerCounts(rows)
       windows += counts.windows
       checked += counts.checked
+      if (counts.prevention) {
+        prevention.windows += counts.prevention.windows
+        for (const what of ['eligible', 'invoked'] as const)
+          for (const [key, n] of Object.entries(counts.prevention[what]))
+            prevention[what][key] = (prevention[what][key] ?? 0) + n
+      }
       for (const what of ['matched', 'fired'] as const) {
         for (const [key, n] of Object.entries(counts[what])) {
           const name = key.split(':')[0]
@@ -91,8 +101,8 @@ if (import.meta.main) {
   console.log(JSON.stringify({ orderCoverage: orders.summary() }))
   if (values.listeners) {
     const registry = JSON.parse(readFileSync(new URL('./reactions_registry.json', import.meta.url), 'utf8'))
-    const registrations = registrationCoverage(registry.on, byPrint)
-    console.log(JSON.stringify({ listenerCoverage: { checked, windows, byEvent, byPrint, registrations } }))
+    const registrations = registrationCoverage(registry.on, byPrint, prevention)
+    console.log(JSON.stringify({ listenerCoverage: { checked, windows, byEvent, byPrint, prevention, registrations } }))
     // Catch lost scenarios even if the remaining transcripts still agree.
     if (registrations.unfired.length) {
       console.error('Missing listener firings', registrations.unfired)

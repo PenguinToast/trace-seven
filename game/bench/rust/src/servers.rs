@@ -297,7 +297,6 @@ pub struct Servers {
     payment: Option<Box<funding::Payment>>,
     pub(crate) warm: Option<(u32, CardId, &'static str)>,
     teia: Option<(u32, Teia)>,
-    pub(crate) after_swap: Option<AfterSwap>,
     pub(crate) prompt: Option<roots::Prompt>,
     pub(crate) rez_offer: Option<Site>,
     pub(crate) rez_resume: Option<Phase>,
@@ -349,7 +348,6 @@ impl Default for Servers {
             payment: None,
             warm: None,
             teia: None,
-            after_swap: None,
             prompt: None,
             rez_offer: None,
             rez_resume: None,
@@ -1321,7 +1319,13 @@ fn place(g: &mut Game, pending: Pending) -> Result<(), &'static str> {
             // Never project the card now occupying the original slot.
             g.servers.barrier_source = None;
         }
-        return installs::placed(g, placed, &pending, after);
+        return installs::placed(
+            g,
+            placed,
+            pending.site,
+            matches!(pending.origin, Origin::Hq(_)),
+            after,
+        );
     }
     if installs::identity(g) == Some(reactions::Install::Bangun)
         && card(pending.id).kind == Kind::Agenda
@@ -1460,18 +1464,18 @@ pub(crate) enum AfterSwap {
 }
 
 impl AfterSwap {
-    pub(crate) fn run_phase(self) -> &'static str {
+    fn phase(self) -> Phase {
         match self {
-            Self::Mitra => "approach-ice",
-            Self::Tatu => "movement",
-            Self::Yagi(p) => p.resume.name(),
+            Self::Mitra => Phase::ApproachIce,
+            Self::Tatu => Phase::Movement,
+            Self::Yagi(p) => p.resume,
         }
     }
 
     fn resume(self, g: &mut Game) -> Result<(), &'static str> {
         g.side = Side::Runner;
         match self {
-            Self::Mitra => g.phase = Phase::ApproachIce,
+            Self::Mitra => return crate::reactions::resume(g),
             Self::Tatu => {
                 // The credit gain follows the installation.
                 g.credits[0] += 4;
@@ -1486,43 +1490,29 @@ impl AfterSwap {
     }
 }
 
-pub(crate) fn after_swap(g: &mut Game, site: Site, next: AfterSwap) -> Result<(), &'static str> {
-    let id = g.servers.get(site).ok_or("Missing swapped card")?.id;
-    if site.0.starts_with("remote") && crate::identity::corp(g) == "a_teia_ip_recovery" {
-        if g.servers.after_swap.is_some() {
-            return Err("Nested A Teia installations");
-        }
-        note_remote_install(g, site.0, id, false);
-        if g.phase == Phase::Teia {
-            g.servers.after_swap = Some(next);
-            g.side = Side::Corp;
-            return Ok(());
-        }
-    }
-    next.resume(g)
+pub(crate) fn after_swap(
+    g: &mut Game,
+    site: Site,
+    from_hq: bool,
+    next: AfterSwap,
+) -> Result<(), &'static str> {
+    let index = g
+        .servers
+        .iter()
+        .position(|s| s.id == site.0)
+        .ok_or("Missing swap server")?;
+    // The incoming copy is installed even though no ordinary payment or
+    // replacement took place. Retain the caller through all nested installs.
+    installs::placed(g, site, index, from_hq, AfterInstall::Swap(next))
 }
 
 fn resume_teia(g: &mut Game) -> Result<(), &'static str> {
     if reactions::current(g, "install") {
         return reactions::resume(g);
     }
-    if let Some(next) = g.servers.after_swap.take() {
-        next.resume(g)?;
-    } else {
-        g.phase = Phase::Response;
-        if crate::corp::agendas::hybrid_install(g) {
-            return crate::corp::agendas::after_install(g);
-        }
-    }
-    Ok(())
-}
-
-pub(crate) fn teia_replace(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    replace(g, a)?;
-    if g.phase == Phase::Response {
-        resume_teia(g)?;
-    } else if g.phase != Phase::Replace {
-        return Err("Unsupported reaction to A Teia replacement");
+    g.phase = Phase::Response;
+    if crate::corp::agendas::hybrid_install(g) {
+        return crate::corp::agendas::after_install(g);
     }
     Ok(())
 }
@@ -1576,8 +1566,6 @@ pub(crate) fn teia_resolve(g: &mut Game, a: Action) -> Result<(), &'static str> 
     install_from_pile(g, a, Caller::Teia)?;
     if g.phase == Phase::Teia {
         resume_teia(g)?;
-    } else if g.servers.after_swap.is_some() && g.phase != Phase::Replace {
-        return Err("Unsupported reaction to A Teia bonus install");
     }
     Ok(())
 }

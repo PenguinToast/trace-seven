@@ -1,7 +1,7 @@
 //! Bypass closes the current encounter order. Active installations and
 //! eligible heap copies enter a new window before movement.
 use super::*;
-use crate::reactions::{self as windows, Source, Window, triggers};
+use crate::reactions::{self as windows, Bypass, Source, Window, triggers};
 use crate::rig;
 
 #[derive(Clone, Copy, Debug)]
@@ -16,7 +16,10 @@ pub(super) fn begin(g: &mut Game) -> Result<(), &'static str> {
         pass_effects(g)
     });
     let e = current(g);
-    if triggers(e.ice).on_bypass && !rig::hosts::attached(g, e.site, "hush") {
+    if triggers(e.ice).on_bypass == Some(Bypass::Lethe)
+        && g.servers.get(e.site).is_some_and(|p| p.rezzed)
+        && !rig::hosts::suppressed(g, e.site)
+    {
         w.push(Source::installed(g, e.site)?, "bypass", |g, _| {
             if !crate::identity::take_tag(g)? {
                 windows::resume(g)?;
@@ -25,13 +28,13 @@ pub(super) fn begin(g: &mut Game) -> Result<(), &'static str> {
         });
     }
     for (i, p) in g.rig.active(g.serial) {
-        if triggers(p.id).on_bypass && card(p.id).id == "capybara" {
+        if triggers(p.id).on_bypass == Some(Bypass::Capybara) {
             w.push(Source::rig(g, i)?, "bypass", offer);
         }
     }
     if g.points.iter().any(|&n| n >= 3) {
         for (i, &id) in g.discard[1].iter().enumerate() {
-            if triggers(id).on_bypass && card(id).id == "jeitinho" {
+            if triggers(id).on_bypass == Some(Bypass::Jeitinho) {
                 w.push(Source::heap(g, i)?, "bypass", offer);
             }
         }

@@ -483,13 +483,19 @@ impl Game {
             g.after_action_end();
             Ok(())
         });
-        crate::identity::action_end(self, &mut w);
+        crate::identity::action_end(self, &mut w)?;
         if self.active == Side::Runner {
             crate::rig::action_end(self, &mut w)?;
         } else {
             crate::servers::roots::action_end(self, &mut w)?;
             for &slot in &self.servers.witches {
-                w.push(Source::corp_score(self, slot)?, "actionEnd", |g, _| {
+                let source = Source::corp_score(self, slot)?;
+                if crate::reactions::triggers(self.scored[0][slot]).on_action_end
+                    != Some(crate::reactions::ActionEnd::WitchHunt)
+                {
+                    return Err("Missing scored Witch Hunt");
+                }
+                w.push(source, "actionEnd", |g, _| {
                     use crate::identity::synapse;
                     if g.tags > 0 {
                         g.tags = 0;
@@ -725,8 +731,13 @@ impl Game {
         if self.phase == Phase::Identity {
             return crate::identity::resolve(self, a);
         }
-        if self.phase == Phase::Replace && self.servers.after_swap.is_some() {
-            return crate::servers::teia_replace(self, a);
+        // A bonus install owns its replacement choices even when its
+        // parent interrupted a run. The install window resumes that parent.
+        if self.phase == Phase::Replace
+            && self.servers.teia_replacing()
+            && crate::reactions::current(self, "install")
+        {
+            return crate::servers::replace(self, a);
         }
         if self.phase == Phase::Replace
             && let Some(off) = self.identity.synapse

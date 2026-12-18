@@ -9,6 +9,8 @@ import { reactionCases, runCases } from './reaction_check.ts'
 import { validate, type Deck } from '../../catalog.ts'
 import { canPair } from '../../lists.ts'
 import { trace } from './oracle.ts'
+import { probe as score } from './score_probe.ts'
+import { probe as steal } from './steal_listener_probe.ts'
 
 const mav = 'mavirus'
 const alarm = 'alarm_clock', leech = 'leech', fermenter = 'fermenter', phys = 'physarum_entangler'
@@ -153,5 +155,36 @@ export function probe({ name, order, variant }: Plan) {
   throw Error('Did not reach the next decision for ' + name)
 }
 
-export const check = reactionCases([...plans()], probe)
+// Reuse opening hands and legal choices. Cyberdex purges during its score,
+// Witch Hunt waits for actionEnd, and Daeg can charge Cacophony to exactly
+// two by the end of the Runner's last click. Follow its nested sabotage.
+const extra = [{ id: 'cyberdex_sandbox' }, { id: 'witch_hunt' }, { id: 'cacophony' }]
+function follow(id: string) {
+  const sabotage = id === 'cacophony'
+  const rows = sabotage ? steal({ name: 'first', reverse: true }) : score(id).rows
+  const game = rows[0]
+  if (game.type !== 'game' || !game.seed.endsWith('/' + game.index)) throw Error('Missing opening for ' + id)
+  const picks = rows.filter(r => r.type === 'step').map(r => r.choice)
+  const seed = game.seed.slice(0, game.seed.lastIndexOf('/'))
+  const spec = { seed, index: game.index, mode: 'policy' as const }
+  const pair: [Deck, Deck] = [game.corp, game.runner]
+  let i = 0
+  if (sabotage) {
+    const prefix = picks.length
+    for (const row of trace(pair, { ...spec, limit: prefix + 12 }, ({ actions, focus }) => {
+      if (i < prefix) return picks[i++]
+      const pick = actions.length === 1 ? 0 : focus?.id === id
+        ? actions.findIndex(a => a.answer === true) : actions.findIndex(a => a.pickPurpose === 'trash')
+      picks.push(pick)
+      return pick
+    })) {
+      if (row.type === 'step' && row.step >= prefix && row.phase === 'end-window') break
+    }
+    i = 0
+  }
+  return Array.from(trace(pair, { ...spec, limit: picks.length, tensors: true, liveIce: true,
+    subroutines: true, captions: true, runHistory: true, corpText: true }, () => picks[i++]))
+}
+
+export const check = reactionCases([...plans(), ...extra], p => 'id' in p ? follow(p.id) : probe(p))
 if (import.meta.main) runCases(check)

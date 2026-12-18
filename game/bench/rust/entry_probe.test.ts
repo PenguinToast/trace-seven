@@ -3,7 +3,7 @@ import test from 'node:test'
 import { probe } from './entry_probe.ts'
 
 type Plan = Parameters<typeof probe>[0]
-type Pieces = { id?: string, rezzed?: boolean, counters?: { power?: number, virus?: number } }[]
+type Pieces = { id?: string, rezzed?: boolean, counters?: { power?: number, virus?: number, credit?: number } }[]
 const air = 'airbladex_jsrf_ed', zato = 'zato_city_grid', baklan = 'baklan_bochkin'
 function sample(plan: Plan) {
   const rows = probe(plan).filter(r => r.type === 'step')
@@ -15,6 +15,19 @@ function sample(plan: Plan) {
   const power = (id: string) => rig.find(p => p.id === id)?.counters?.power ?? 0
   return { rows, last, rig, ice, choices, order, focus, power }
 }
+
+test('Baker redirects only its own run and spends stealth only when switching servers', () => {
+  const basic = sample({ name: 'baker' })
+  const stay = sample({ name: 'baker', redirect: 'stay' })
+  const redirect = sample({ name: 'baker', redirect: 'rd' })
+  const target = ({ rows }: typeof basic) => rows.find(r => r.phase === 'access')!.view.accessing!.from
+  const offer = ({ choices }: typeof basic) => choices.find(r => r.actions[0].pickPurpose === 'targetServer')
+  assert.equal(offer(basic), undefined)
+  assert.deepEqual(offer(stay)!.actions.map(a => a.mode), ['stay', 'hq', 'rd'])
+  assert.deepEqual([basic, stay, redirect].map(target), ['archives', 'archives', 'rd'])
+  assert.deepEqual([basic, stay, redirect].map(s => s.rig[0].counters?.credit), [1, 1, 0])
+  assert.equal(target(sample({ name: 'maintenance' })), 'hq')
+})
 
 test('Zero-strength host removal cancels pending listeners and preserves earlier payouts', () => {
   for (const first of [0, 1] as const) {

@@ -23,6 +23,7 @@ struct Rules {
     persistent: BTreeMap<String, Vec<String>>,
     discard: BTreeMap<String, Vec<String>>,
     once_per_trash: Vec<String>,
+    paid_prevention: Vec<String>,
     on: BTreeMap<String, Vec<String>>,
     when: BTreeMap<String, Vec<String>>,
 }
@@ -127,6 +128,20 @@ fn register<T: Copy>(
 ) -> Result<(), String> {
     let mut on = rules.on.get(event).cloned().unwrap_or_default();
     let mut when = rules.when.get(event).cloned().unwrap_or_default();
+    // The TS when.encounter list also gates two printed ice instructions.
+    // They never enter the listener tape. Account for their predicates once
+    // without ignoring a new, duplicated or removed condition.
+    if event == "encounter" {
+        for name in ["jaguarundi", "starlit_knight"] {
+            let Some(i) = when
+                .iter()
+                .position(|s| s == name && rules.encounter.contains(s))
+            else {
+                return Err(format!("Missing intrinsic encounter condition for {name}"));
+            };
+            when.swap_remove(i);
+        }
+    }
     for &(name, side, kind, conditional, listener) in sources {
         let id = catalog::id(name)?;
         let card = catalog::card(id);
@@ -170,6 +185,25 @@ macro_rules! listeners {
             register(rules, index, $event, &sources, |t, rule| t.$field = Some(rule))
         }
     };
+}
+
+listeners! { ApproachIce, register_approach_ice, on_approach_ice, "approachIce";
+    Mitra => ("mitra_aman", Corp, Upgrade, true),
+}
+
+listeners! { EncounterEnd, register_encounter_end, on_encounter_end, "encounterEnd";
+    Cloud => ("cloud_eater", Corp, Ice, true),
+    Dragon => ("gamedragon_pro", Runner, Hardware, true),
+    Seeker => ("knowledge_seeker", Corp, Ice, true),
+}
+
+listeners! { DamageListener, register_damage, on_damage, "damage";
+    Clones => ("au_co_the_gold_standard_in_clones", Corp, Identity, true),
+    Esa => ("esa_afontov_eco_insurrectionist", Runner, Identity, true),
+}
+
+listeners! { BeforeDraw, register_before_draw, on_before_draw, "beforeDraw";
+    ClassAct => ("the_class_act", Runner, Resource, true),
 }
 
 listeners! { Breach, register_breach, on_breach, "breach";
@@ -321,6 +355,21 @@ pub(crate) fn success_at(
     Ok(Some(rule))
 }
 
+listeners! { ActionEnd, register_action_end, on_action_end, "actionEnd";
+    Cacophony => ("cacophony", Runner, Resource, true),
+    Melies => (crate::identity::MELIES, Corp, Identity, true),
+    Mercia => ("mercia_b4ll4rd", Corp, Upgrade, true),
+    Nebula => (crate::identity::NEBULA, Corp, Identity, true),
+    Underdome => ("underdome_irregulars", Runner, Resource, true),
+    WitchHunt => ("witch_hunt", Corp, Agenda, true),
+}
+
+listeners! { Purge, register_purge, on_purge, "purge";
+    Cyberdex => ("cyberdex_sandbox", Corp, Agenda, true),
+    Heliamphora => ("heliamphora", Runner, Program, false),
+    Physarum => ("physarum_entangler", Runner, Program, false),
+}
+
 listeners! { TurnEnd, register_turn_end_listeners, on_turn_end, "turnEnd";
     Adrian => ("adrian_seis", Corp, Upgrade, true),
     Amanuensis => ("amanuensis", Runner, Hardware, true),
@@ -349,15 +398,37 @@ listeners! { TurnEnd, register_turn_end_listeners, on_turn_end, "turnEnd";
     Vovo => ("vovo_ozetti", Corp, Upgrade, true),
 }
 
-fn register_turn_end(rules: &Rules, index: &mut [Triggers]) -> Result<(), String> {
+fn register_turn_end_and_purge(rules: &Rules, index: &mut [Triggers]) -> Result<(), String> {
     // These collectors only visit active sources and scored agendas.
     // A new retained or discard listener needs a corresponding collector.
     for (id, events) in rules.persistent.iter().chain(&rules.discard) {
-        if events.iter().any(|e| e == "turnEnd") {
-            return Err(format!("Unexpected turnEnd source lifetime for {id}"));
+        for event in events {
+            if matches!(event.as_str(), "actionEnd" | "purge" | "turnEnd") {
+                return Err(format!("Unexpected {event} source lifetime for {id}"));
+            }
         }
     }
+    register_action_end(rules, index)?;
+    register_purge(rules, index)?;
     register_turn_end_listeners(rules, index)
+}
+
+listeners! { EncounterListener, register_encounter, on_encounter, "encounter";
+    Afterimage => ("afterimage", Runner, Program, true),
+    Alarm => ("alarm_clock", Runner, Hardware, true),
+    Backup => ("always_have_a_backup_plan", Runner, Event, true),
+    Backstitching => ("backstitching", Runner, Resource, true),
+    Baklan => ("baklan_bochkin", Runner, Resource, true),
+    Chisel => ("chisel", Runner, Program, true),
+    Curupira => ("curupira", Runner, Program, true),
+    DevilCharm => ("devil_charm", Runner, Hardware, false),
+    Fransofia => ("fransofia_ward", Runner, Resource, true),
+    LaserPointer => ("laser_pointer", Runner, Program, true),
+    Malandragem => ("malandragem", Runner, Program, false),
+    Physarum => ("physarum_entangler", Runner, Program, true),
+    Dobrado => ("s_dobrado", Runner, Event, true),
+    StickAndPoke => ("stick_and_poke", Runner, Resource, true),
+    Zato => ("zato_city_grid", Corp, Upgrade, true),
 }
 
 listeners! { TurnStart, register_turn_start, on_turn_start, "turnStart";
@@ -467,6 +538,43 @@ pub(crate) fn turn_start_at(
         return Err("Unexpected turn-start listener source");
     }
     Ok(Some(rule))
+}
+
+fn register_entry(rules: &Rules, index: &mut [Triggers]) -> Result<(), String> {
+    register_before_approach(rules, index)?;
+    register_before_encounter(rules, index)?;
+    register_bypass(rules, index)?;
+    // Only Jeitinho matches from discard. Baker can follow its own run
+    // after removal via useSource, not as a general heap listener.
+    for event in ["beforeApproach", "beforeEncounter", "bypass"] {
+        for name in &rules.on[event] {
+            let listens = |map: &BTreeMap<String, Vec<String>>| {
+                map.get(name)
+                    .is_some_and(|events| events.iter().any(|e| e == event))
+            };
+            let heap = event == "bypass"
+                && index[catalog::id(name)? as usize].on_bypass == Some(Bypass::Jeitinho);
+            if listens(&rules.persistent) || listens(&rules.discard) != heap {
+                return Err(format!("Unexpected {event} source lifetime for {name}"));
+            }
+        }
+    }
+    Ok(())
+}
+
+listeners! { BeforeApproach, register_before_approach, on_before_approach, "beforeApproach";
+    Baker => ("baker", Runner, Program, true),
+    MaintenanceAccess => ("maintenance_access", Runner, Event, false),
+}
+
+listeners! { BeforeEncounter, register_before_encounter, on_before_encounter, "beforeEncounter";
+    Airblade => ("airbladex_jsrf_ed", Runner, Hardware, true),
+}
+
+listeners! { Bypass, register_bypass, on_bypass, "bypass";
+    Capybara => ("capybara", Runner, Hardware, false),
+    Jeitinho => ("jeitinho", Runner, Hardware, true),
+    Lethe => ("lethe", Corp, Ice, true),
 }
 
 listeners! { RunStart, register_run_start, run_start, "runStart";
@@ -603,6 +711,31 @@ listeners! { Steal, register_steal, on_steal, "steal";
     Vera => ("vera_ivanovna_shuyskaya", Corp, Asset, false),
 }
 
+listeners! { BeforeDamage, register_damage_listeners, on_before_damage, "beforeDamage";
+    Airblade => ("airbladex_jsrf_ed", Runner, Hardware, true),
+    Condenser => ("prana_condenser", Corp, Asset, true),
+}
+
+fn register_prevention(rules: &Rules, index: &mut [Triggers]) -> Result<(), String> {
+    register_damage_listeners(rules, index)?;
+    // Alternating priority currently supports one unique source per side.
+    // Only paid sources can become eligible after the initial snapshot.
+    if rules.paid_prevention != ["airbladex_jsrf_ed"] {
+        return Err("Unexpected paid damage prevention sources".into());
+    }
+    for name in &rules.on["beforeDamage"] {
+        if !catalog::card(catalog::id(name)?).unique
+            || [&rules.persistent, &rules.discard].iter().any(|map| {
+                map.get(name)
+                    .is_some_and(|events| events.iter().any(|e| e == "beforeDamage"))
+            })
+        {
+            return Err(format!("Unexpected damage prevention source for {name}"));
+        }
+    }
+    Ok(())
+}
+
 listeners! { ScoreListener, register_score, on_score, "score";
     Daeg => ("daeg_first_net_cat", Runner, Resource, false),
     Djupstad => ("djupstad_grid", Corp, Upgrade, true),
@@ -634,11 +767,14 @@ pub(crate) struct Triggers {
     pub encounter: bool,
     pub rez: bool,
     on_rez: Option<Rez>,
-    pub on_encounter: bool,
-    pub on_before_encounter: bool,
-    pub on_before_damage: bool,
-    pub on_before_approach: bool,
-    pub on_bypass: bool,
+    pub on_encounter: Option<EncounterListener>,
+    pub on_approach_ice: Option<ApproachIce>,
+    pub on_encounter_end: Option<EncounterEnd>,
+    pub on_before_draw: Option<BeforeDraw>,
+    pub on_before_encounter: Option<BeforeEncounter>,
+    pub on_before_damage: Option<BeforeDamage>,
+    pub on_before_approach: Option<BeforeApproach>,
+    pub on_bypass: Option<Bypass>,
     on_install: Option<Install>,
     pub steal: bool,
     pub score: bool,
@@ -648,12 +784,13 @@ pub(crate) struct Triggers {
     pub stolen_active: bool,
     pub on_steal: Option<Steal>,
     on_turn_start: Option<TurnStart>,
-    pub on_action_end: bool,
-    pub on_purge: bool,
+    pub on_action_end: Option<ActionEnd>,
+    pub on_purge: Option<Purge>,
     pub on_turn_end: Option<TurnEnd>,
     pub on_run_end: Option<RunEnd>,
     on_success: Option<Success>,
     pub on_breach: Option<Breach>,
+    pub on_damage: Option<DamageListener>,
     pub on_pass_ice: Option<PassIce>,
 }
 
@@ -675,31 +812,29 @@ static INDEX: LazyLock<Index> = LazyLock::new(|| {
     mark(&rules.install, |t| t.install = true);
     mark(&rules.encounter, |t| t.encounter = true);
     mark(&rules.rez, |t| t.rez = true);
-    mark(&rules.on["encounter"], |t| t.on_encounter = true);
-    mark(&rules.on["beforeEncounter"], |t| {
-        t.on_before_encounter = true
-    });
-    mark(&rules.on["beforeApproach"], |t| t.on_before_approach = true);
-    mark(&rules.on["beforeDamage"], |t| t.on_before_damage = true);
-    mark(&rules.on["bypass"], |t| t.on_bypass = true);
     mark(&rules.steal, |t| t.steal = true);
     mark(&rules.score, |t| t.score = true);
     mark(&rules.trash, |t| t.trash = true);
     mark(&rules.on["trash"], |t| t.on_trash = true);
     mark(&rules.stolen_active, |t| t.stolen_active = true);
-    mark(&rules.on["actionEnd"], |t| t.on_action_end = true);
-    mark(&rules.on["purge"], |t| t.on_purge = true);
-    let abilities = register_run_start(&rules, &mut index)
+    let abilities = register_entry(&rules, &mut index)
+        .and_then(|()| register_run_start(&rules, &mut index))
+        .and_then(|()| register_damage(&rules, &mut index))
         .and_then(|()| register_breach(&rules, &mut index))
         .and_then(|()| register_run_end(&rules, &mut index))
         .and_then(|()| register_pass_ice(&rules, &mut index))
         .and_then(|()| register_install(&rules, &mut index))
+        .and_then(|()| register_before_draw(&rules, &mut index))
         .and_then(|()| register_rez(&rules, &mut index))
         .and_then(|()| register_steal(&rules, &mut index))
         .and_then(|()| register_score(&rules, &mut index))
         .and_then(|()| register_success(&rules, &mut index))
+        .and_then(|()| register_encounter(&rules, &mut index))
+        .and_then(|()| register_approach_ice(&rules, &mut index))
+        .and_then(|()| register_encounter_end(&rules, &mut index))
         .and_then(|()| register_turn_start(&rules, &mut index))
-        .and_then(|()| register_turn_end(&rules, &mut index))
+        .and_then(|()| register_turn_end_and_purge(&rules, &mut index))
+        .and_then(|()| register_prevention(&rules, &mut index))
         .and_then(|()| rules.abilities());
     Index {
         cards: index,
@@ -758,6 +893,31 @@ mod tests {
     }
 
     #[test]
+    fn encounter_predicates_distinguish_listeners_and_printed_ice_instructions() {
+        let check = |r: &Rules| register_encounter(r, &mut vec![Triggers::default(); r.count + 1]);
+        let ice = triggers(catalog::id("jaguarundi").unwrap());
+        assert!(ice.encounter && ice.on_encounter.is_none());
+        let program = triggers(catalog::id("malandragem").unwrap());
+        assert_eq!(program.on_encounter, Some(EncounterListener::Malandragem));
+        for missing in ["afterimage", "jaguarundi"] {
+            let mut rules = snapshot();
+            rules
+                .when
+                .get_mut("encounter")
+                .unwrap()
+                .retain(|id| id != missing);
+            assert!(check(&rules).unwrap_err().contains(missing));
+        }
+        let mut extra = snapshot();
+        extra
+            .when
+            .get_mut("encounter")
+            .unwrap()
+            .push("malandragem".into());
+        assert!(check(&extra).unwrap_err().contains("malandragem"));
+    }
+
+    #[test]
     fn rez_listener_route_is_independent_of_the_cards_own_rez_effect() {
         use RezSource::*;
         let id = |name| catalog::id(name).unwrap();
@@ -772,6 +932,25 @@ mod tests {
         let campaign = id("nico_campaign");
         assert!(triggers(campaign).rez);
         assert_eq!(on_rez(campaign, Root, false), None);
+    }
+
+    #[test]
+    fn damage_prevention_binds_paid_priority_and_conditions() {
+        let check = |r: &Rules| register_prevention(r, &mut vec![Triggers::default(); r.count + 1]);
+        check(&snapshot()).unwrap();
+        let mut changed = snapshot();
+        changed.paid_prevention.clear();
+        assert!(check(&changed).is_err());
+        changed.paid_prevention.push("prana_condenser".into());
+        assert!(check(&changed).is_err());
+        let mut changed = snapshot();
+        changed.when.get_mut("beforeDamage").unwrap().clear();
+        assert!(check(&changed).unwrap_err().contains("condition"));
+        let mut changed = snapshot();
+        changed
+            .discard
+            .insert("prana_condenser".into(), vec!["beforeDamage".into()]);
+        assert!(check(&changed).unwrap_err().contains("prana_condenser"));
     }
 
     #[test]
@@ -842,8 +1021,34 @@ mod tests {
     }
 
     #[test]
+    fn purge_and_action_end_reject_registration_drift() {
+        let check =
+            |r: &Rules| register_turn_end_and_purge(r, &mut vec![Triggers::default(); r.count + 1]);
+        let mut rules = snapshot();
+        rules
+            .when
+            .get_mut("purge")
+            .unwrap()
+            .push("heliamphora".into());
+        assert!(check(&rules).unwrap_err().contains("heliamphora"));
+        let mut rules = snapshot();
+        rules
+            .when
+            .get_mut("actionEnd")
+            .unwrap()
+            .retain(|s| s != "cacophony");
+        assert!(check(&rules).unwrap_err().contains("cacophony"));
+        let mut rules = snapshot();
+        rules
+            .persistent
+            .insert("mercia_b4ll4rd".into(), vec!["actionEnd".into()]);
+        assert!(check(&rules).unwrap_err().contains("mercia_b4ll4rd"));
+    }
+
+    #[test]
     fn turn_end_keeps_unconditional_ice_distinct_from_own_turn_hardware() {
-        let check = |r: &Rules| register_turn_end(r, &mut vec![Triggers::default(); r.count + 1]);
+        let check =
+            |r: &Rules| register_turn_end_and_purge(r, &mut vec![Triggers::default(); r.count + 1]);
         check(&snapshot()).unwrap();
         let mut rules = snapshot();
         let names = rules.when.get_mut("turnEnd").unwrap();
@@ -898,6 +1103,34 @@ mod tests {
             .unwrap()
             .retain(|id| id != "sipa");
         assert!(check(&missing).unwrap_err().contains("sipa"));
+    }
+
+    #[test]
+    fn entry_distinguishes_matching_conditions_from_optional_targets_and_heap_sources() {
+        let check = |r: &Rules| register_entry(r, &mut vec![Triggers::default(); r.count + 1]);
+        check(&snapshot()).unwrap();
+        for (event, print) in [
+            ("beforeApproach", "baker"),
+            ("beforeEncounter", "airbladex_jsrf_ed"),
+        ] {
+            let mut changed = snapshot();
+            changed
+                .when
+                .get_mut(event)
+                .unwrap()
+                .retain(|id| id != print);
+            assert!(check(&changed).unwrap_err().contains(print));
+        }
+        let mut changed = snapshot();
+        changed
+            .when
+            .get_mut("bypass")
+            .unwrap()
+            .push("capybara".into());
+        assert!(check(&changed).unwrap_err().contains("capybara"));
+        let mut changed = snapshot();
+        changed.discard.remove("jeitinho");
+        assert!(check(&changed).unwrap_err().contains("jeitinho"));
     }
 
     #[test]

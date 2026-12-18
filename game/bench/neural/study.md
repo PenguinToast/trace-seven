@@ -2339,3 +2339,47 @@ Both indexing methods produced identical final tensors in CPU FP32
 so only one model played the two-deal development smoke panel.
 This checks scheduling and comparison logic only. BF16 on the GPU
 can produce different policies, as seen on Catalogue B.
+
+### E104 · Encounter timing and Duet A
+
+The [encounter audit](../rust/README.md#e104--shared-timing-for-encounters-swaps-and-interrupted-draws)
+extended private checks from 248 to 287 of the 369 printed listener
+registrations. The Windows training release matched all 29,376 archived
+local games, including 268 previous recoveries. The Linux release matched
+all 3,024 Cloud A games from E100 under WSL, including seven recoveries.
+Together these sets cover 27,160,206 steps and 14,494,121 policy inputs.
+The Linux SHA-256 is
+`f6467f325c60a3b256d17c42be3f0f2492567cfe2bf9040cc184eaf1a73a4a8c`.
+The running GPU queue kept its original simulators.
+
+Duet A compared pipelined and alternating execution on the rented 4090
+using E75s, 384 slots and two rounds of 432 games per lane from the
+131,072-game parents. Both rounds agreed exactly within each pair.
+The comparison includes rollout, credit, staging, PPO and saves.
+
+| Lane | Alternating | Pipelined | Time saved | Pipelined PPO | Pipelined decisions/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Scratch | 96.75 s | 93.40 s | 3.5% | 52.64 s | 3,485 |
+| Imitation | 89.99 s | 86.93 s | 3.4% | 48.54 s | 3,930 |
+
+Including process startup, the pipelined lanes took 97.29 and 90.58
+seconds. The independent verifier recovered five and six games respectively.
+Replaying just these eleven replacements with E104 exposed four cases
+outside the previous regression set. Two search installs and a turn-end
+install need to suspend the parent through all install reactions. A fourth
+case needs both Corp trash triggers while paying to end a run.
+
+Each development panel used the same 144 openings per opponent. Transfer
+combines Medium, Guarded and Past. Intervals describe paired changes in
+percentage points, before any adjustment for multiple comparisons.
+
+| Lane | Seat | Transfer wins before → after / 432 | Paired change (95%) | Hard wins before → after / 144 |
+| --- | --- | --- | --- | --- |
+| Scratch | Corp | 232 → 227 | −1.2 (−5.7 to +3.4) | 28 → 34 |
+| Scratch | Runner | 169 → 191 | +5.1 (+0.2 to +10.0) | 26 → 23 |
+| Imitation | Corp | 242 → 266 | +5.6 (+0.8 to +10.3) | 45 → 46 |
+| Imitation | Runner | 216 → 200 | −3.7 (−8.3 to +0.9) | 37 → 30 |
+
+Past accounts for 19 of Scratch Runner's 22 added wins. Neither lane
+improved reliably against Hard. This short comparison tests scheduling
+and gives no reason to select a stronger policy.

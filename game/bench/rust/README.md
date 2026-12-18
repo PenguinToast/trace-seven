@@ -1333,3 +1333,62 @@ All 2,304 games matched through terminal, including every ordered menu
 and policy tensor. Only the last row used new seeds after the repairs.
 These are random full-timing games. Continue to check the actual policy
 trajectories independently before training.
+
+### E104 · Shared timing for encounters, swaps and interrupted draws
+
+The generated registry now checks the side, printed kind and presence of
+matching conditions for approach, encounter, bypass, damage, first draw,
+action end and purge listeners. A card's printed encounter instruction
+remains separate from its reactions. The private observer tracks which
+sources matched before the first choice and which survived to fire.
+Regenerate private traces when extending the observed events. Ordinary
+policy inputs and the version 1 referee format have no listener data.
+
+Damage prevention uses a priority loop. Both engines record the initial
+eligible sources, then each use or decline. A paid interrupt can return
+after another player acts. A conditional interrupt cannot fire twice.
+Keep these counts separate from queued reactions. The registry checks
+the paid flag. A standalone breach cannot use a run-only interrupt.
+
+A swap now sends the incoming card through the shared installation
+window. The interrupted run keeps its timing during identity and Grid
+choices and any bonus replacement, then resumes the original caller.
+An ice replacement during a subroutine settles temporary breaker boosts
+at encounter end. A previously settled encounter cannot fire its effects
+again when the Runner jacks out during movement.
+
+Useful failures to replay with a `listener-audit` build follow. Include
+the optional last argument on the second command to exercise the Runner
+spending and regaining a click when all remote runs are prohibited. The
+ordinary run restriction still applies after continuing without a run.
+
+```sh
+bun --preload ./bench/rust/listener_preload.ts bench/rust/oracle.ts --mode random --pool standard --seed e103-new-fresh-standard --games 1 --start 142 --corp-text --listeners | EXE verify -
+bun --preload ./bench/rust/listener_preload.ts bench/rust/oracle.ts --mode random --pool varied --seed e104-final-fresh-varied --games 1 --start 76 --corp-text --listeners --pick 150=8 | EXE verify -
+bun --preload ./bench/rust/listener_preload.ts bench/rust/reaction_suite.ts --listeners --verify EXE
+```
+
+The following accepted trajectories caught regressions that short
+scenarios missed. Replay with `policy_probe.ts --workload ROUND.json
+--choices ROUND.choices.json --deal INDEX` and send the output to
+`EXE verify -`. Keep the private workloads outside Git.
+
+| Source | Lane | Round | Deal | Evidence |
+| --- | --- | ---: | ---: | --- |
+| Audit D | Imitation | 1 | 331 | Decline a replacement during a bonus install, return to movement |
+| Cloud A | Imitation | 0 | 355 | Expire four temporary strength after removing ice during installation |
+| Cloud A | Scratch | 6 | 21 | Expire one temporary strength on the correct copy of a breaker |
+
+The E104 audit passed all 837 scenarios. It checked 63,794 choices,
+1,971 queued windows and 14 damage prevention windows. All 287 tracked
+registrations fired at least once across those scenarios. That leaves
+82 of 369 printed registrations outside this check. Of the 222 pairs
+offered together, 213 had distinct names and ran in both orders. Nine
+had duplicate names.
+
+For the random check, run the commands above without `--pick` or
+`--start`, using `--games 192` and each pool's seed
+`e104-final-fresh-standard` or `e104-final-fresh-varied`. All 384 games
+matched the referee on 240,868 ordered menus and policy inputs and
+241,252 states including terminal states. These are development
+regressions after fixing a failing deal in the varied set.

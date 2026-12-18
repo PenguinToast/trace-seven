@@ -1,7 +1,7 @@
 //! Damage suspends the caller until all resulting choices have resolved.
 //! The heap indices refer to cards actually trashed by this damage instance.
 use super::*;
-use crate::reactions::{Source, Window, resume};
+use crate::reactions::{DamageListener, Source, Window, resume, triggers};
 
 const ESA: &str = "esa_afontov_eco_insurrectionist";
 
@@ -291,12 +291,22 @@ fn receipts(
         });
     }
     if let Some(core) = core {
-        if core && !g.delayed.esa && card(g.identities[1]).id == ESA {
+        if core
+            && !g.delayed.esa
+            && triggers(g.identities[1]).on_damage == Some(DamageListener::Esa)
+        {
+            // A first occurrence still counts during Direct Access, but
+            // a blank identity cannot participate in the reaction order.
             g.delayed.esa = true;
-            w.push(Source::identity(g, Side::Runner), "damage", offer);
+            if let Some(esa) = Source::active_identity(g, Side::Runner) {
+                w.push(esa, "damage", offer);
+            }
         }
-        if source == Side::Corp && crate::identity::corp(g) == "au_co_the_gold_standard_in_clones" {
-            w.push(Source::identity(g, Side::Corp), "damage", |g, _| {
+        if source == Side::Corp
+            && triggers(g.identities[0]).on_damage == Some(DamageListener::Clones)
+            && let Some(clones) = Source::active_identity(g, Side::Corp)
+        {
+            w.push(clones, "damage", |g, _| {
                 g.servers.clone_power = g.servers.clone_power.saturating_add(1);
                 resume(g)
             });

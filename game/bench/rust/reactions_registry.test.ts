@@ -12,7 +12,7 @@ test('native reaction metadata matches the generated snapshot and every printed 
   // The native catalog loads cards.json directly and never filters by legality.
   const ids = printed.map(p => p.id).sort()
   assert.equal(data.count, ids.length)
-  for (const key of ['access', 'empty', 'install', 'encounter', 'rez', 'score', 'steal', 'trash', 'stolenActive', 'oncePerTrash'] as const)
+  for (const key of ['access', 'empty', 'install', 'encounter', 'rez', 'score', 'steal', 'trash', 'stolenActive', 'oncePerTrash', 'paidPrevention'] as const)
     assert.deepEqual(data[key], ids.filter(id => !!registry[id][key]))
   for (const id of ids) {
     assert.deepEqual(data.persistent[id] ?? [], [...registry[id].persistent?.on ?? []].sort())

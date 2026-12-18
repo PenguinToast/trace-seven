@@ -636,12 +636,12 @@ pub fn start(g: &mut Game) {
         .and_then(|site| g.servers.get(site))
         .map(|p| p.instance);
     g.run.as_mut().unwrap().approached_ice = approached;
-    g.phase = if approached.is_none() {
+    if approached.is_none() {
         g.run.as_mut().unwrap().position = 0;
-        Phase::Movement
-    } else {
-        mitra::start(g)
-    };
+        g.phase = Phase::Movement;
+    } else if let Err(reason) = mitra::start(g) {
+        g.run.as_mut().unwrap().interrupt = Some(reason);
+    }
 }
 
 /// The run's position counts the just-passed ice through the jack-out choice.
@@ -2489,7 +2489,8 @@ mod tests {
         assert_eq!(g.deal.runner.hand.len(), hand);
         assert_eq!((g.side, g.phase), (Side::Runner, Phase::RigChoice));
         assert_eq!(crate::rig::choice_phase(&g), "approach-ice");
-        assert!(crate::reactions::current(&g, "install"));
+        assert!(crate::reactions::resolving(&g, "install"));
+        assert!(crate::reactions::current(&g, "beforeDraw"));
         assert!(!g.servers.get(site).unwrap().rezzed);
         g.apply(
             menu(&g)

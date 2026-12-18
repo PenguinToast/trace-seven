@@ -29,10 +29,10 @@ fn live(e: &Encounter) -> SubMask {
 }
 
 fn dragon(g: &Game, i: usize) -> bool {
-    g.rig
-        .nested
-        .child(i)
-        .is_some_and(|slot| card(g.rig.pieces[slot].id).id == "gamedragon_pro")
+    g.rig.nested.child(i).is_some_and(|slot| {
+        crate::reactions::triggers(g.rig.pieces[slot].id).on_encounter_end
+            == Some(crate::reactions::EncounterEnd::Dragon)
+    })
 }
 
 pub(crate) fn strength(g: &Game, i: usize) -> i16 {
@@ -115,20 +115,11 @@ pub fn pass_ice(g: &mut Game) {
 }
 
 pub(crate) fn clear_ice(g: &mut Game, displaced: bool) {
-    let retained = current(g)
-        .boosts
-        .iter()
-        .enumerate()
-        .find_map(|(i, &boost)| dragon(g, i).then_some((i, boost)));
-    let r = g.run.as_mut().unwrap();
-    if displaced {
+    // On removal, swap or derez the paid window can outlive its ice.
+    // Retain its temporary boosts until encounterEnd has matched the rig.
+    if displaced || !current(g).ended {
+        let r = g.run.as_mut().unwrap();
         r.displaced_boosts = std::mem::take(&mut r.encounter.as_mut().unwrap().boosts);
-    }
-    if let Some((i, boost)) = retained {
-        r.retained_boost += boost;
-        if displaced {
-            r.displaced_boosts[i] = 0;
-        }
     }
     for p in &mut g.rig.pieces {
         if card(p.id).id == "slap_vandal" {
@@ -762,7 +753,11 @@ fn automatic_break(g: &mut Game, slot: usize, batch: u16) -> Result<(), &'static
 }
 
 pub(crate) fn boost(g: &mut Game, slot: usize, amount: i16) {
-    let boosts = &mut current_mut(g).boosts;
+    let run = g.run.as_mut().unwrap();
+    let boosts = match &mut run.encounter {
+        Some(e) => &mut e.boosts,
+        None => &mut run.displaced_boosts,
+    };
     if boosts.len() <= slot {
         boosts.resize(slot + 1, 0);
     }
@@ -839,7 +834,9 @@ fn pay(
         if !active {
             if p.pumps > 0 && dragon(g, p.slot) {
                 let amount = interface(g, id).ok_or("Missing retained boost")?.boost;
-                if let Some(r) = &mut g.run {
+                if p.phase == Phase::EncounterIce {
+                    boost(g, p.slot, amount);
+                } else if let Some(r) = &mut g.run {
                     r.retained_boost += amount;
                 }
             }

@@ -1,6 +1,6 @@
 /**
  * A three-point Urtica access and a two-point Reaper Function turn start,
- * both with The Prāna Condenser rezzed and Airblade installed.
+ * plus two consecutive Sting accesses with The Prāna Condenser and Airblade.
  * node --experimental-strip-types bench/rust/prevention_probe.ts [--case N] [--verify EXE]
  */
 import assert from 'node:assert/strict'
@@ -35,8 +35,54 @@ for (const initial of [0, 1, 2]) {
   }
 }
 plans.push({ source: ambush, initial: 3 }, { source: reaper, prevent: false }, { source: reaper, prevent: true })
+plans.push({ source: 'cataloguer' })
+
+// Two consecutive Stings. The first is accessed on a run, the next
+// through Cataloguer's click ability. Only the first allows Airblade.
+function outsideRun() {
+  const replace = (deck: Deck, from: string, to: string) => ({ ...deck,
+    cards: Object.fromEntries(Object.entries(deck.cards).map(([k, n]) => [k === from ? to : k, n])) })
+  const corp = replace(pair[0], 'superconducting_hub', 'sting')
+  const runner = replace(pair[1], 'the_twinning', 'cataloguer')
+  assert.ok(canPair(corp, runner) && !validate(corp).length && !validate(runner).length)
+  const spec = { seed: 'e102-priority', index: 1297, mode: 'policy' as const, limit: 48, tensors: true, liveIce: true,
+    subroutines: true, captions: true, runHistory: true, corpText: true }
+  const offers: string[] = []
+  const rows = Array.from(trace([corp, runner], spec, ({ actions, side, phase, focus, runner }) => {
+    const find = (kind: string, id?: string, server?: string) =>
+      actions.findIndex(a => a.kind === kind && (!id || a.id === id) && (!server || a.server === server))
+    if (find('rez', prana) >= 0) return find('rez', prana)
+    if (phase === 'action' && side === 'corp' && find('play', prana, 'new') >= 0) return find('play', prana, 'new')
+    if (phase === 'action' && side === 'runner') {
+      if (runner.clicks === 4) return find('play', blade)
+      if (runner.clicks === 3) return find('play', 'cataloguer')
+      if (runner.clicks === 2) return find('run', undefined, 'rd')
+      return find('ability', 'cataloguer')
+    }
+    if (phase === 'choice') {
+      if (focus?.id === blade || focus?.id === prana) {
+        offers.push(focus.id)
+        return actions.findIndex(a => focus.id === blade ? a.mode === 1 : a.answer === true)
+      }
+      return actions.findIndex(a => a.answer === false || a.mode === 'decline')
+    }
+    if (phase === 'access') return actions.findIndex(a => a.access === 'steal')
+    for (const kind of ['keep', 'continue', 'credit', 'pass', 'end-turn']) {
+      const i = find(kind)
+      if (i >= 0) return i
+    }
+    throw Error('Unexpected Cataloguer setup')
+  }))
+  assert.deepEqual(offers, [blade, prana])
+  const last = rows.at(-2)
+  assert.ok(last?.type === 'step' && last.phase === 'response')
+  assert.deepEqual(last.state.runner.scored, ['sting', 'sting'])
+  assert.equal(last.state.runner.discard.length, 0)
+  return rows
+}
 
 export function probe(plan: Plan) {
+  if (plan.source === 'cataloguer') return outsideRun()
   if (!canPair(...pair) || pair.some(d => validate(d).length)) throw Error('Invalid prevention registration')
   const onRun = plan.source === ambush
   // Include the next normal priority prompt after leaving the accessed card,

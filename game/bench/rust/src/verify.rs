@@ -78,6 +78,15 @@ struct ListenerCoverage {
     windows: usize,
     matched: BTreeMap<String, usize>,
     fired: BTreeMap<String, usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    prevention: Option<PreventionCoverage>,
+}
+
+#[derive(Default, Serialize)]
+struct PreventionCoverage {
+    windows: usize,
+    eligible: BTreeMap<String, usize>,
+    invoked: BTreeMap<String, usize>,
 }
 
 impl ListenerCoverage {
@@ -86,39 +95,72 @@ impl ListenerCoverage {
     fn record(&mut self, value: &Value) -> Result<(), &'static str> {
         self.rows += 1;
         let tape = value.as_array().ok_or("missing listener array")?;
+        // A prevention snapshot belongs to the priority loop, never the
+        // simultaneous queue. Its applications can outnumber the snapshot.
         let mut group = None;
+        let mut empty = false;
         for item in tape {
             let name = item.as_str().ok_or("invalid listener entry")?;
-            if name == "match" {
-                if group == Some(false) {
+            if matches!(name, "match" | "prevention") {
+                if empty {
                     return Err("empty listener group");
                 }
-                group = Some(false);
-                self.windows += 1;
+                group = Some(name);
+                empty = true;
+                if name == "match" {
+                    self.windows += 1;
+                } else {
+                    self.prevention.get_or_insert_default().windows += 1;
+                }
                 continue;
             }
-            let (name, counter) = if let Some(key) = name.strip_prefix("fire:") {
-                if group == Some(false) {
+            let (kind, key) = if let Some(key) = name.strip_prefix("fire:") {
+                ("fire", key)
+            } else if let Some(key) = name.strip_prefix("interrupt:") {
+                ("interrupt", key)
+            } else {
+                (group.ok_or("missing listener group")?, name)
+            };
+            if matches!(kind, "fire" | "interrupt") {
+                if empty {
                     return Err("empty listener group");
                 }
                 group = None;
-                (key, &mut self.fired)
-            } else {
-                if group.is_none() {
-                    return Err("missing listener group");
-                }
-                group = Some(true);
-                (name, &mut self.matched)
-            };
-            if !matches!(name.split_once(':'), Some((event, print))
-                if crate::reactions::listener_event(event)
-                    && !print.is_empty() && !print.contains(':'))
-            {
-                return Err("invalid listener key");
             }
-            *counter.entry(name.to_owned()).or_default() += 1;
+            empty = false;
+            let (event, print) = key.split_once(':').ok_or("invalid listener key")?;
+            let counter = if matches!(kind, "prevention" | "interrupt") {
+                if event != "beforeDamage"
+                    || !crate::catalog::id(print)
+                        .is_ok_and(|id| crate::reactions::triggers(id).on_before_damage.is_some())
+                {
+                    return Err("invalid prevention key");
+                }
+                let p = self
+                    .prevention
+                    .as_mut()
+                    .ok_or("missing prevention snapshot")?;
+                if kind == "interrupt" {
+                    &mut p.invoked
+                } else {
+                    &mut p.eligible
+                }
+            } else {
+                if !crate::reactions::listener_event(event)
+                    || print.is_empty()
+                    || print.contains(':')
+                {
+                    return Err("invalid listener key");
+                }
+                if kind == "fire" {
+                    &mut self.fired
+                } else {
+                    &mut self.matched
+                }
+            };
+            *counter.entry(key.to_owned()).or_default() += 1;
         }
-        if group == Some(false) {
+        if empty {
             return Err("empty listener group");
         }
         Ok(())
@@ -1135,6 +1177,41 @@ pub fn verify<R: BufRead>(input: R) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prevention_snapshot_is_not_a_queue_and_permits_repeated_invocations() {
+        let mut counts = ListenerCoverage::default();
+        counts
+            .record(&json!([
+                "prevention",
+                "beforeDamage:airbladex_jsrf_ed",
+                "beforeDamage:prana_condenser",
+                "interrupt:beforeDamage:airbladex_jsrf_ed"
+            ]))
+            .unwrap();
+        counts
+            .record(&json!(["interrupt:beforeDamage:prana_condenser"]))
+            .unwrap();
+        counts
+            .record(&json!(["interrupt:beforeDamage:airbladex_jsrf_ed"]))
+            .unwrap();
+        assert_eq!(counts.windows, 0);
+        assert!(counts.matched.is_empty() && counts.fired.is_empty());
+        let p = counts.prevention.unwrap();
+        assert_eq!(p.windows, 1);
+        assert_eq!(p.eligible["beforeDamage:airbladex_jsrf_ed"], 1);
+        assert_eq!(p.invoked["beforeDamage:airbladex_jsrf_ed"], 2);
+        for invalid in [
+            json!(["prevention"]),
+            json!(["prevention", "rez:echo"]),
+            json!(["prevention", "beforeDamage:echo"]),
+            json!(["interrupt:beforeDamage:prana_condenser"]),
+            json!(["match", "beforeDamage:prana_condenser"]),
+            json!(["fire:beforeDamage:prana_condenser"]),
+        ] {
+            assert!(ListenerCoverage::default().record(&invalid).is_err());
+        }
+    }
 
     #[test]
     fn listener_groups_can_fire_after_a_choice_but_must_be_declared_and_nonempty() {

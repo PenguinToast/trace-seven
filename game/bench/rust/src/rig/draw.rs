@@ -1,6 +1,7 @@
 //! First-draw interruption and discard-phase-end draws. Only the Runner
 //! receives these choices. The remaining stack order stays in the deal.
-use super::{Action, Game, Phase, Side, card};
+use super::{Action, Game, Phase, Side};
+use crate::reactions::{self, BeforeDraw, Source, Window, triggers};
 
 type Finish = fn(&mut Game) -> Result<(), &'static str>;
 
@@ -43,7 +44,9 @@ impl Selection {
             .deck_position
             .and_then(|n| n.checked_sub(1))
             .ok_or("Missing Class Act selection")?;
-        if pos > self.count
+        if !reactions::current(g, "beforeDraw")
+            || reactions::running_rig(g) != Some(self.slot)
+            || pos > self.count
             || g.side != Side::Runner
             || a.kind != "select"
             || a.purpose != Some("discard")
@@ -55,7 +58,8 @@ impl Selection {
         let id = g.deal.runner.deck.remove(pos);
         g.deal.runner.deck.push(id);
         g.rig.drawing = None;
-        g.deal.runner_drawn = true;
+        reactions::resume(g)?;
+        g.side = Side::Runner;
         g.deal.draw(false, self.count)?;
         match self.resume {
             Resume::Window(window) => g.phase = window,
@@ -95,7 +99,7 @@ impl Selection {
     }
 }
 
-pub(crate) fn damage_draw(g: &Game, count: usize) -> Result<Option<Selection>, &'static str> {
+pub(crate) fn damage_draw(g: &mut Game, count: usize) -> Result<Option<Selection>, &'static str> {
     plan(g, count, Resume::Window(Phase::Damage))
 }
 
@@ -104,34 +108,62 @@ pub(crate) fn damage_draw(g: &Game, count: usize) -> Result<Option<Selection>, &
 pub(crate) fn refresh(g: &mut Game) {
     g.deal.class_act = g
         .rig
-        .pieces
-        .iter()
-        .enumerate()
-        .any(|(i, p)| card(p.id).id == "the_class_act" && !super::muted(g, i));
+        .active(g.serial)
+        .any(|(_, p)| triggers(p.id).on_before_draw.is_some());
 }
 
-fn plan(g: &Game, count: usize, resume: Resume) -> Result<Option<Selection>, &'static str> {
-    if count > 0 && g.deal.class_act && !g.deal.runner_drawn && !g.deal.runner.deck.is_empty() {
-        let slot = g
-            .rig
-            .pieces
-            .iter()
-            .position(|p| card(p.id).id == "the_class_act")
-            .ok_or("Missing Class Act source")?;
-        return Ok(Some(Selection {
-            slot,
-            count,
-            resume,
-        }));
+/// The Class Act is unique. The same interrupt precedes an ordinary draw
+/// and a draw within damage resolution, whose prompt keeps its own phase.
+/// Match even with an empty stack: the first draw is spent without a pick.
+fn plan(g: &mut Game, count: usize, resume: Resume) -> Result<Option<Selection>, &'static str> {
+    if count == 0 || g.deal.runner_drawn || !g.deal.class_act {
+        return Ok(None);
     }
-    Ok(None)
+    let phase = if matches!(resume, Resume::Window(Phase::Damage)) {
+        Phase::Damage
+    } else {
+        Phase::RigChoice
+    };
+    let mut w = Window::nested(g, "beforeDraw", phase, |g| {
+        g.deal.runner_drawn = true;
+        Ok(())
+    });
+    let mut found = false;
+    for (i, p) in g.rig.active(g.serial) {
+        let Some(rule) = triggers(p.id).on_before_draw else {
+            continue;
+        };
+        if found {
+            return Err("Multiple first-draw listeners");
+        }
+        found = true;
+        match rule {
+            BeforeDraw::ClassAct => w.push(Source::rig(g, i)?, "beforeDraw", |g, _| {
+                if g.deal.runner.deck.is_empty() {
+                    return reactions::resume(g);
+                }
+                Ok(())
+            }),
+        }
+    }
+    if !found {
+        return Err("Missing Class Act source");
+    }
+    w.start(g)?;
+    if !reactions::current(g, "beforeDraw") {
+        return Ok(None);
+    }
+    let slot = reactions::running_rig(g).ok_or("Missing first-draw selection")?;
+    Ok(Some(Selection {
+        slot,
+        count,
+        resume,
+    }))
 }
 
 pub(super) fn interrupt(g: &mut Game, count: usize, resume: Resume) -> Result<bool, &'static str> {
     if let Some(selection) = plan(g, count, resume)? {
         g.rig.drawing = Some(selection);
-        g.side = Side::Runner;
-        g.phase = Phase::RigChoice;
         return Ok(true);
     }
     Ok(false)
@@ -283,4 +315,40 @@ fn resolve_end(g: &mut Game, a: Action) -> Result<(), &'static str> {
         crate::reactions::resume(g)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{catalog::id, menu::test_game};
+
+    #[test]
+    fn class_act_consumes_first_draw_even_with_an_empty_stack() {
+        let mut g = test_game(Side::Runner, &[], 4, 5);
+        crate::rig::place(&mut g, id("the_class_act").unwrap(), 0, None).unwrap();
+        g.deal.runner.deck.clear();
+        #[cfg(feature = "listener-audit")]
+        {
+            g.listener_tape = Some(Vec::new());
+        }
+        draw(&mut g, 0, false).unwrap();
+        assert!(!g.deal.runner_drawn);
+        draw(&mut g, 1, false).unwrap();
+        assert!(g.deal.runner_drawn);
+        assert!(!reactions::resolving(&g, "beforeDraw"));
+        assert!(g.rig.drawing.is_none());
+        let card = id("sure_gamble").unwrap();
+        g.deal.runner.deck.push(card);
+        draw(&mut g, 1, false).unwrap();
+        assert_eq!(g.deal.runner.hand, [card]);
+        #[cfg(feature = "listener-audit")]
+        assert_eq!(
+            g.listener_tape.unwrap(),
+            [
+                "match",
+                "beforeDraw:the_class_act",
+                "fire:beforeDraw:the_class_act"
+            ]
+        );
+    }
 }
