@@ -1,5 +1,17 @@
 # Trace Seven · Beta test results
 
+## Daybreak and Low Orbit melodies and grooves · December 18, 2026
+
+Compared Daybreak and Low Orbit with `83bdb076` at equal loudness. Listened to the openings, choruses, stretches without the upper melody, rezzed ice, results and playlist transitions. Also checked mono excerpts with bass and treble reduced. At desktop defaults the complete home pieces measured −30.6 and −30.9 LUFS respectively. The table arrangements measured −31.8 and −31.7 LUFS. With Music and Effects both at maximum, the same scripted run peaked at −4.6 dBTP on each. Speech lowered the Story music by 9.4 dB through a half-second pause.
+
+The melodies, rhythms and ending chords for Trace Seven and Night Transit matched the previous build. The 48 kHz comparison caught an unintended change to one Night Transit note. After restoring it, the full home and table recordings, Story openings and runs with and without effects matched the previous build within 0.00000012 of full scale. Also compared the full Trace Seven run and Story arrangements.
+
+Chromium and WebKit rendered the complete cycle, its return to Trace Seven and two manual switches at 24, 44.1 and 48 kHz, both at home and at rezzed ice. After lengthening the decay of Daybreak’s short chords, all 12 renders passed without clipping or a silent 100 ms interval. In a separate 44.1 kHz test, Daybreak peaked at 39 simultaneous voices and Low Orbit at 49 during play, up from 28 and 29. Both browsers returned to silence after rapid track changes and Stop.
+
+Settings and a two-player match each passed all 68 [responsive configurations](#responsive-ui-checks), including short landscape phones and all iPhone Duo layouts. Checked What’s new, keyboard and touch selection, mute, volume at zero, reload, rotation, safe areas and switching tracks during an encounter. Checked the picker and the new release note in all 12 translations at 320×568. Verified the break timing with and without reduced motion, both results with Effects off, a Story defeat, Skip at Relaxed and Quick with Music off. Walkthroughs used muted output and selected native options directly. Physical devices, OS menus, battery use and speaker or Bluetooth latency remain untested.
+
+The build, language checks, release history and all 3,258 automated tests passed. The restarted game server served the rebuilt JavaScript and CSS.
+
 ## Original theme and electronic variations · December 18, 2026
 
 Compared stereo renders at 48 kHz with the game before the audio revisions (`d4c5102b`). The restored Trace Seven home piece and Story opening matched to within 0.00000012 of full scale. With the earlier fix for clicks at note onset applied to the reference, the complete table, Story and run arrangements matched to the same accuracy. Night Transit also matched the preceding build to that accuracy on its own.

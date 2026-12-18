@@ -1,6 +1,7 @@
 // Two bars to a change. Pitches are MIDI notes (bass, then three
-// upper voices). Keys and replies enter on numbered eighths. A second
-// voicing moves the sustained upper voices on the second downbeat.
+// upper voices). Keys and replies enter on numbered eighths. Half
+// positions mark sixteenths. A second chord changes the harmony
+// for the second bar.
 const amAdd9 = [33, 48, 52, 59], dAdd9 = [38, 54, 57, 64], cMaj7 = [36, 52, 55, 59]
 const gAdd9 = [31, 50, 57, 59], em7 = [40, 50, 55, 59], bm7 = [35, 50, 54, 57]
 const dSus2 = [38, 50, 57, 64], aSus2 = [33, 52, 57, 59]
@@ -88,107 +89,114 @@ const terminus: Change[] = [
   [dSus2,   { 0: 62 }],
 ]
 
-// Daybreak. C♯–G♯–A echoes the opening fifth of Trace Seven.
-// Let the pad follow G♯ up to A, the first minor third.
-const fSharp7Sus2 = [30, 49, 56, 64], fSharpMinor7 = [30, 49, 57, 64]
-const dMaj7 = [38, 54, 57, 61], aOverE = [40, 49, 57, 59], a9OverCSharp = [37, 52, 57, 59]
-const aAdd9 = [33, 49, 52, 59], bmAdd9 = [35, 50, 54, 61]
-const dMaj7OverA = [33, 50, 54, 61], dm6OverA = [33, 50, 53, 59]
-const cSharpMinor7 = [37, 52, 56, 59], cSharpSus4 = [37, 54, 56, 59], cSharp7 = [37, 53, 56, 59]
-const eSus4 = [40, 54, 57, 59], eAdd9 = [40, 54, 56, 59]
+// Daybreak. The short A is a pickup into the slide down to F♯.
+const dMaj7 = [38, 54, 57, 61], gMaj7 = [31, 50, 54, 59], dOverG = [31, 50, 54, 57]
+const dOverFSharp = [30, 50, 57, 64], fSharpMinor7 = [30, 49, 52, 57]
+const bm9 = [35, 50, 54, 61], e9 = [40, 50, 56, 59]
+const a13 = [33, 49, 55, 66], aAdd9 = [33, 49, 52, 59]
+const gOverA = [33, 50, 55, 59], dOverA = [33, 50, 54, 57]
+const dawn = { 1: 71, 2: 69, 2.5: 66, 5.5: 64, 7: 66, 9: 62 }
 const firstLight: Change[] = [
-  [fSharp7Sus2, { 1: 61, 6: 68, 8: 69 }, {}, fSharpMinor7],
-  [dMaj7,       { 2: 64, 11: 61 }],
-  [aOverE,      { 1: 61, 6: 68, 8: 69, 13: 71 }],
-  [bmAdd9,      { 1: 69, 4: 64, 9: 66 }],
+  [dOverG,       dawn, {}, gMaj7],
+  [fSharpMinor7, { 3: 61, 5.5: 64, 7: 66, 10: 61, 11: 59 }, {}, bm9],
+  [dOverG,       { ...dawn, 9: 61, 11.5: 64, 13: 69 }, {}, aAdd9],
+  [dMaj7,        { 2: 66, 3: 64, 3.5: 61, 7: 62 }, {}, dAdd9],
 ]
 const east: Change[] = [
-  [fSharp7Sus2, { 1: 61, 6: 68, 8: 69, 14: 73 }, {}, fSharpMinor7],
-  [dMaj7,       { 2: 76, 6: 73, 10: 69 }, {}, dAdd9],
-  [bmAdd9,      { 1: 61, 6: 66, 8: 64, 13: 62 }],
-  [eSus4,       { 4: 59 }, {}, eAdd9],
+  [gMaj7,       { ...dawn, 12: 59 }, {}, gAdd9],
+  [dOverFSharp, { 3: 57, 5.5: 62, 7: 66, 9: 64 }, {}, em7],
+  [bm7,         { 1: 71, 2: 69, 2.5: 66, 5.5: 64, 7: 66, 9: 73, 11: 71 }, {}, e9],
+  [gOverA,      { 2: 69, 3: 66, 3.5: 64, 7: 66 }, {}, a13],
 ]
 const horizon: Change[] = [
-  [dMaj7,        { 3: 57, 11: 64 }],
-  [cSharpMinor7, { 5: 61, 7: 59 }],
-  [bm7,          { 1: 57, 6: 64, 8: 66 }],
-  [eSus4,        { 2: 69, 7: 68 }, {}, eAdd9],
+  [dMaj7,        { 1: 59, 2: 57, 2.5: 54 }],
+  [fSharpMinor7, { 7: 57, 9: 59 }, {}, bm7],
+  [gMaj7,        { 1: 59, 2: 57, 2.5: 54, 9: 52, 11.5: 54 }, {}, dOverFSharp],
+  [gOverA,       { 1: 57, 11: 64, 13: 66, 15: 67 }, {}, a7],
 ]
-// Bring back E–B–A, this time in A major. Keep a low A through
-// the turn from D major to D minor.
+// Turn the descent around. The bass steps from E up to G,
+// then stays there while the upper chord turns minor.
+const sunlight = { 0: 69, 3: 69, 3.5: 71, 5.5: 74, 9: 73, 10: 71, 10.5: 69, 13.5: 66 }
 const light: Change[] = [
-  [aAdd9,       { 1: 64, 6: 71, 8: 69, 13: 64 }],
-  [dMaj7OverA,  { 2: 66, 9: 65 }, {}, dm6OverA],
-  [aAdd9,       { 1: 64, 6: 71, 8: 73, 14: 68 }],
-  [fSharp7Sus2, { 2: 69, 9: 66 }, {}, fSharpMinor7],
+  [em7,    sunlight, {}, fSharpMinor7],
+  [gMaj7,  { 1: 71, 3: 74, 7.5: 70, 11: 67 }, {}, gm6],
+  [dOverA, { 0: 69, 3: 69, 3.5: 71, 5.5: 76, 9: 74, 11: 71 }, {}, bm7],
+  [gOverA, { 1: 69, 2: 66, 2.5: 64, 5.5: 62, 7: 64, 9: 61 }, {}, a7],
 ]
 const hush: Change[] = [
-  [dAdd9,        { 4: 61 }],
-  [a9OverCSharp, { 6: 64, 8: 61 }],
-  [bm7,          {}],
-  [aOverE,       { 5: 59 }],
+  [bm9,   { 1: 62, 7: 61, 8: 59 }],
+  [am7,   { 6: 60 }, {}, [38, 54, 57, 60]],
+  [gMaj7, { 1: 59, 5.5: 57, 7: 54 }],
+  [gm6,   { 5: 58, 9: 57 }],
 ]
+// Add a harmony below the last chorus.
 const highLight: Change[] = [
-  [dMaj7,        { 1: 69, 6: 76, 8: 78, 13: 73 }, {}, dAdd9],
-  [a9OverCSharp, { 2: 76, 9: 71, 11: 73 }],
-  [bmAdd9,       { 1: 66, 6: 73, 8: 74, 13: 69 }],
-  [cSharpSus4,   { 2: 68 }, {}, cSharp7],
+  [em7,    sunlight, { 3: 64, 3.5: 66, 5.5: 67, 9: 69, 10: 67, 10.5: 66 }, fSharpMinor7],
+  [gMaj7,  { 1: 71, 3: 74, 7: 76, 10: 74, 11.5: 70 }, { 7: 67, 10: 65, 11.5: 62 }, gm6],
+  [dOverA, { 0: 69, 3: 69, 3.5: 71, 5.5: 78, 9: 76, 10: 74, 10.5: 71, 13.5: 74 },
+           { 0: 62, 3: 62, 3.5: 64, 5.5: 69, 9: 73, 10: 71, 10.5: 66 }, bm7],
+  [gOverA, { 1: 76, 2: 74, 2.5: 71, 6: 69, 7: 66, 11: 64 }, {}, a7],
 ]
 const afterglow: Change[] = [
-  [fSharp7Sus2, { 1: 61, 6: 68, 8: 69, 13: 64 }, {}, fSharpMinor7],
-  [dMaj7,       { 2: 61, 10: 57 }],
-  [bm7,         { 4: 54, 7: 61, 9: 59 }],
-  [aSus2,       {}],
+  [gMaj7, dawn, {}, gAdd9],
+  [gm6,   { 1: 70, 2: 69, 2.5: 67, 7: 64, 9: 62 }],
+  [dAdd9, { 5.5: 64, 7: 66, 9: 62 }],
+  [dSus2, {}],
 ]
 
-// Low Orbit. The theme in reverse, A–B–E, in 6/8. Space the
-// notes two and three eighths apart to catch both echoes.
-const lowEm = [28, 52, 55, 59], cOverE = [28, 48, 55, 59]
-const gMaj7 = [31, 50, 54, 59], dOverFSharp = [30, 50, 57, 64]
-const bSus4 = [35, 52, 54, 59], b7 = [35, 51, 54, 57]
-const dOverE = [28, 50, 54, 57], emOpen = [28, 47, 52, 59]
-const bOverDSharp = [39, 47, 54, 59], gOverD = [38, 47, 55, 62]
+// Low Orbit. The bass carries the tune. It jumps an octave, reaches
+// F and bends from E♭ down to D. High notes answer in the gaps.
+const dMinor = [38, 57, 62, 65], ebOverD = [38, 55, 58, 63]
+const gmOverD = [38, 50, 55, 58], ebMaj7 = [39, 50, 55, 58], cMinor7 = [36, 51, 55, 58]
+const am7Flat5 = [33, 51, 55, 60], dOpen = [38, 50, 57, 62]
+const dive = { 0: 38, 1.5: 50, 2: 53, 3: 51, 3.5: 50, 5.5: 38, 7: 38, 8: 45, 10: 48 }
+const slip = { 0: 38, 1.5: 50, 2: 55, 3: 53, 3.5: 51, 5.5: 38, 7: 46, 8: 50, 9.5: 51, 10: 50 }
+const turn = { 0: 34, 1.5: 46, 2: 53, 3: 51, 3.5: 50, 5.5: 34, 7: 34, 8: 41, 10: 45 }
+const reply = { 5: 69, 7: 70, 9.5: 69, 10.5: 65 }
 const orbit: Change[] = [
-  [lowEm,       { 1: 69, 3: 71, 6: 64 }],
-  [cOverE,      { 4: 66, 6: 67 }],
-  [gMaj7,       { 1: 69, 3: 71, 6: 62, 10: 59 }],
-  [dOverFSharp, { 1: 64 }],
+  [dMinor,  reply, dive],
+  [ebOverD, { 6: 67, 10: 63 }, slip],
+  [dMinor,  reply, { ...dive, 10: 41, 11.5: 43 }],
+  [bbMaj7,  { 1: 62, 8.5: 63, 10: 62 }, turn],
 ]
 const drift: Change[] = [
-  [em7,    { 1: 69, 3: 71, 6: 64 }],
-  [cMaj7,  { 1: 74, 6: 71 }],
-  [amAdd9, { 1: 66, 3: 67, 6: 59 }],
-  [bSus4,  { 4: 64, 6: 63 }, {}, b7],
+  [dMinor,  { 0: 65, ...reply }, dive],
+  [ebOverD, { 6: 70, 8: 67, 10: 63 }, slip],
+  [dm7,     { 5: 69, 7: 72, 9.5: 69, 10.5: 65 }, dive],
+  [gmOverD, { 1: 67, 7: 70 }, { 0: 38, 2: 50, 4: 55, 5: 53, 5.5: 50, 7: 46, 10: 43 }],
 ]
-const fall: Change[] = [
-  [em7,          { 0: 64, 7: 59 }],
-  [bOverDSharp,  { 4: 54, 6: 59 }],
-  [gOverD,       { 1: 59, 3: 62, 6: 55 }],
-  [a9OverCSharp, { 0: 57, 7: 59 }],
+const climb = { 0: 31, 1.5: 43, 3: 46, 4: 50, 5.5: 55, 7: 43, 8.5: 46, 10: 43 }
+const climbBack = { 0: 39, 1.5: 46, 3: 51, 5: 53, 5.5: 55, 7: 39, 9.5: 46, 10: 50 }
+const flare: Change[] = [
+  [gm7,      { 2: 74, 5: 75, 7.5: 74, 9: 70 }, climb],
+  [ebMaj7,   { 0: 67, 6: 70, 8.5: 72 }, climbBack],
+  [bbMaj7,   { 2: 74, 5: 75, 7.5: 74, 9: 69 }, turn],
+  [am7Flat5, { 1: 67, 7: 63 }, { 0: 33, 1.5: 45, 3: 48, 5: 55, 5.5: 51, 7: 45, 8.5: 39, 10: 33 }],
 ]
+// Slow the bass figure down as the drums drop out.
 const shadow: Change[] = [
-  [cMaj7,  { 0: 59 }],
-  [dOverE, { 4: 57, 6: 54 }],
-  [emOpen, {}],
-  [emOpen, { 7: 59 }],
+  [dOpen,   { 1: 62 }, { 0: 38, 4: 50, 8: 53 }],
+  [ebOverD, { 6: 67 }, { 0: 51, 4: 50 }],
+  [dOpen,   { 1: 62 }, { 0: 38, 4: 50, 8: 57 }],
+  [bbOverD, { 6: 58 }, { 0: 53, 4: 51, 8: 50 }],
 ]
 const highOrbit: Change[] = [
-  [lowEm,  { 1: 74, 3: 76, 6: 71, 10: 67 }],
-  [cOverE, { 1: 74, 3: 76, 6: 79 }],
-  [dOverE, { 1: 76, 3: 78, 6: 71, 10: 69 }],
-  [lowEm,  { 1: 67, 7: 64 }],
+  [gm7,     { 2: 74, 5: 75, 7.5: 74, 9: 70 }, climb],
+  [ebMaj7,  { 0: 67, 6: 70, 8.5: 75 }, climbBack],
+  [bbMaj7,  { 2: 77, 5: 79, 7.5: 77, 9: 74 }, turn],
+  [cMinor7, { 1: 75, 7: 72, 8: 70, 10: 67 }, { 0: 36, 1.5: 48, 2: 55, 3: 53, 3.5: 51, 7: 43, 10: 48 }],
 ]
-const returnPath: Change[] = [
-  [amAdd9, { 1: 64, 3: 71, 6: 69 }],
-  [em7,    { 4: 66, 6: 67 }],
-  [cMaj7,  { 1: 69, 3: 71, 6: 64 }],
-  [bSus4,  { 1: 66 }, {}, b7],
+const descent: Change[] = [
+  [dMinor,  { 0: 69, 6: 74 }, { ...dive, 7: 53, 8: 57, 10: 53 }],
+  [ebOverD, { 0: 70, 6: 67 }, { ...slip, 7: 51, 8: 55, 9.5: 53, 10: 51 }],
+  [dMinor,  { 1: 65, 6: 62 }, dive],
+  [bbOverD, { 6: 63 }, { 0: 38, 1.5: 50, 2: 53, 3: 51, 3.5: 50, 8: 46 }],
 ]
 const landing: Change[] = [
-  [lowEm,  { 1: 57, 3: 59, 6: 52 }],
-  [cOverE, { 3: 55, 7: 59 }],
-  [dOverE, { 1: 57 }],
-  [emOpen, {}],
+  [dMinor,  { 1: 62 }, { 0: 38, 4: 50, 8: 53 }],
+  [gmOverD, {},        { 0: 51, 4: 50 }],
+  [dOpen,   { 1: 57 }, { 0: 38, 6: 45 }],
+  [aSus4,   {},        { 0: 33 }],
 ]
 
 // The reveal starts with an open fifth so the decisive action and
@@ -231,7 +239,7 @@ export const tracks = {
   },
   orbit: {
     bpm: 90, eighths: 12, dynamics: [.45, .69, .78, .24, .51, 1, .72, .32],
-    phrases: [orbit, drift, fall, shadow, orbit, highOrbit, returnPath, landing], rests: [shadow, landing],
+    phrases: [orbit, drift, flare, shadow, orbit, highOrbit, descent, landing], rests: [shadow, landing],
   },
 }
 export type Track = keyof typeof tracks

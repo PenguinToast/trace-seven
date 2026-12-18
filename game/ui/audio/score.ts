@@ -11,6 +11,165 @@ const patterns = [
   [0, 2, 3, 1, 2, 1, 0, 3],
 ]
 
+type Passage = {
+  band: Band, at: number, scene: Scene, change: Change, i: number, eighth: number,
+  pair: number, lift: number, solo: boolean, quiet: boolean,
+}
+
+// Find the length of a note, including pickups between eighths.
+function noteLength(line: Change[1], i: number, count: number) {
+  let end = i + .5
+  while (end < count && !line[end]) end += .5
+  return end - i
+}
+
+function daybreak({ band, at, scene, change, i, eighth, pair, lift, solo, quiet }: Passage) {
+  const [first, line, harmony, second = first] = change
+  const chord = i < 8 ? first : second
+  const n = i % 8, root = chord[0], half = eighth / 2
+  const ice = scene === 'ice', moving = ice || scene === 'run'
+  const soft = scene === 'story' || (!moving && (quiet || (lift < .34 && pair >= 2)))
+  const full = lift >= .8 || moving
+  const strength = scene === 'table' ? .47 : moving ? .94 : .69 + .25 * lift
+  const { key, comp, riff, beat, clap, hat, drive } = band
+
+  // Sixteenths lean back a little. Bend into the note after a
+  // pickup. When the lead rests, pass that figure to the bass.
+  for (const pos of [i, i + .5]) {
+    const note = line[pos]
+    if (!note) continue
+    const time = pos === i ? at + .02 : at + half + .039
+    const span = eighth * noteLength(line, pos, 16)
+    const prev = line[pos - .5]
+    if (solo) {
+      const accent = prev ? .92 : span < eighth ? .68 : span < 2 * eighth ? .84 : .88
+      const level = scene === 'home' ? 1 : moving ? .57 : .75
+      key(time, note, level * accent, moving ? Math.min(span, eighth * 1.5) : span, prev)
+      const lower = harmony?.[pos]
+      if (lower && !moving) band.harmony(time, lower, level * accent, span)
+    } else if (!soft && i < 6 && pair % 2 === 0) {
+      riff(time, note - 12, prev ? .34 : .26, Math.min(span, eighth * 1.5), prev && prev - 12)
+    }
+  }
+  if (soft) {
+    if (!n) {
+      comp(at, chord, .86, eighth * 7.4)
+      riff(at, root, .42, eighth * 7)
+    }
+    return
+  }
+
+  // Anticipate the second chord by a sixteenth. Leave the
+  // downbeat of that bar clear of the kick.
+  if (!i || i === 7) {
+    const time = i ? at + half + .028 : at
+    const next = i ? second : first
+    comp(time, next, .95, eighth * (full ? 5.75 : i ? 2.64 : 2.26))
+    if (!ice) riff(time, next[0], .78, eighth * (i ? 2.94 : 2.1))
+    beat(time, strength * (i ? 1.02 : 1.13))
+  }
+  if (n === 3) {
+    if (!full) comp(at + .037, chord, .74, eighth * (i < 8 ? 3.62 : pair < 3 ? 1.13 : 4.28))
+    if (!ice) riff(at + .016, root, .66, eighth * 1.64)
+    beat(at + .013, strength * .79)
+    if ((i === 11 && pair === 1) || (i === 3 && full)) beat(at + half + .031, strength * .38)
+  }
+  if (i === 13 && (pair < 3 || full)) comp(at + half + .032, chord, .54, eighth * 1.86)
+  if (lift > .58 && (i === 6 || (i === 9 && !full)) && pair % 2 === 1)
+    comp(at + half + .031, chord, .38, half)
+  if (ice) {
+    drive(at, root, [1, .52, .45, .98, .53, .78, .52, .53][n], n !== 3)
+    if (n !== 3 && n !== 6) drive(at + half + .02, n === 1 || n === 7 ? root + 12 : root, .55, true)
+    if (n === 3 || n === 6 || n === 7) band.pulse(at + half, chord[1] + (n === 7 ? 12 : 0), .61, true)
+    if (n === 5) beat(at + half + .019, strength * .87)
+  } else {
+    if (i === 5 || i === 13) {
+      const time = i === 5 ? at + half + .032 : at + .012
+      const top = i === 5 ? root + 12 : chord[1]
+      if (pair % 2 === 0 && i === 13) {
+        riff(time, top, .45, half)
+        riff(time + half + .01, root + 12, .42, eighth, top)
+      } else riff(time, top, .41, eighth * 1.43)
+      beat(time, strength * .55)
+    }
+    if (full && n === 4) beat(at + half + .032, strength * .61)
+    if (i === 15 && pair < 3) riff(at + .014, root + 12, .28, half)
+    if (moving && n % 2 === 0) band.pulse(at + half, chord[n === 2 ? 3 : 1], .51, true)
+  }
+  const fill = lift > .51 || moving
+  if (n === 2 || n === 6) {
+    if (!full && (lift < .34 || (n === 2 && (!fill || pair % 2 === 1))))
+      band.rim(at + .047, .42 * strength)
+    else if (i !== 14 || pair < 3 || moving) clap(at + .036, strength * (n === 2 ? .51 : .62))
+  }
+  if (fill && i === 12) clap(at + half + .042, strength * .19)
+  if (full && n % 2 === 0) hat(at, (n === 4 ? .72 : .32) * strength)
+  if (n % 2) hat(at + .022, (n === 3 || n === 7 ? .5 : .77) * strength, n === 3)
+  if (i === 4 || i === 9 || (fill && (i === 1 || i === 13))) hat(at + half + .033, .45 * strength)
+  if (i === 7 || i === 11) hat(at + half + .03, .44 * strength, i === 7)
+  if (pair === 1 && fill && (i === 4 || i === 10)) band.rim(at + half, .27 * strength)
+  if (pair === 3 && fill && i === 15) {
+    clap(at + .023, .36 * strength)
+    hat(at + half, .43 * strength)
+  }
+}
+
+function lowOrbit({ band, at, scene, change, i, eighth, pair, lift, solo, quiet }: Passage) {
+  const [chord, line, bass = {}] = change
+  const n = i % 6, low = chord[0], half = eighth / 2
+  const ice = scene === 'ice', moving = ice || scene === 'run'
+  const story = scene === 'story', soft = quiet && !moving
+  const strength = scene === 'table' ? .6 : moving ? 1 : .8 + .17 * lift
+  const { pad, riff, key, beat, tom, hat, drive } = band
+
+  if (!i) pad(at, chord, soft ? .71 : story ? .68 : .53 + .23 * lift, lift)
+  for (const pos of [i, i + .5]) {
+    const time = pos === i ? at : at + half
+    const note = bass[pos]
+    if (note) {
+      const gap = noteLength(bass, pos, 12)
+      const grace = bass[pos - .5]
+      const prev = grace && Math.abs(grace - note) <= 2 ? grace : undefined
+      const level = story ? .49 : ice ? .65 : .77 + .17 * lift
+      const accent = !pos ? 1 : gap < 1 ? .68 : grace ? 1 : .72
+      riff(time, note, level * accent, eighth * Math.min(gap, soft ? 3.7 : 1.7), prev)
+    }
+    const answer = line[pos]
+    if (answer && solo) {
+      const span = eighth * noteLength(line, pos, 12)
+      const level = story ? .55 : moving ? .61 : scene === 'table' ? .64 : .58 + .33 * lift
+      key(time, answer, level * (span > eighth ? 1 : .72), Math.min(span, 1.78))
+    }
+  }
+  if (soft || story) return
+  // Two kicks against the toms on alternating eighths. At the
+  // lift the kick joins the toms for three beats to the bar.
+  const cross = !ice && (lift > .75 || (pair === 2 && i >= 6))
+  if (!n || (cross ? n === 2 || n === 4 : n === 3)) beat(at, (!n ? 1.12 : .85) * strength)
+  if (!cross && (i === 10 || (moving && i === 4))) beat(at + half, .65 * strength)
+  if (n === 2 || n === 4) tom(at, low + (n === 2 ? 19 : 12), (n === 2 ? .51 : .78) * strength)
+  if (n === 1 || n === 4) hat(at + half, .71 * strength, n === 4)
+  if (n === 3) band.backbeat(at + .008, (i === 3 ? .33 : .54) * strength)
+  if (n === 5 || n === 0) hat(at + half, .33 * strength)
+  if (n === 3 && pair % 2 === 1) tom(at + half, low + 24, .44 * strength)
+  if (lift > .55 || moving) {
+    if (n === 2 || n === 5) hat(at, .53 * strength)
+    if (n === 2 || n === 3) hat(at + half, .35 * strength)
+    if (n === 5 && cross) hat(at + half * 1.49, .23 * strength)
+    if (pair % 2 && i === 11) {
+      tom(at, low + 12, .55 * strength)
+      tom(at + half, low + 7, .4 * strength)
+    }
+  }
+  if (ice) {
+    drive(at, low, [.86, .51, .64, .72, .47, .56][n], n !== 3)
+    if (n !== 3) drive(at + half, n === 2 || n === 5 ? low + 12 : low, n === 1 ? .35 : .53, true)
+    if (n === 1 || n === 4 || n === 5) band.pulse(at, chord[1] + 12, n === 5 ? .57 : .36, true)
+  } else if (moving && (n === 0 || n === 2 || n === 5)) {
+    band.pulse(at + half, chord[n === 5 ? 3 : 1], .37, true)
+  }
+}
+
 function arrange(band: Band, scene: Scene, song: Track, step: number, at: number, ending?: Ending) {
   const { phrases, rests, dynamics, eighths, bpm } = tracks[song]
   const eighth = 30 / bpm
@@ -23,22 +182,25 @@ function arrange(band: Band, scene: Scene, song: Track, step: number, at: number
   const lift = ending ? .41 : dynamics[section]
   const [initial, keys, inner, resolve] = change
   const chord = i >= eighths / 2 && resolve ? resolve : initial
+
+  // At the table the accompaniment takes whole phrases by itself.
+  // The newer pieces bring the lead back at their peak.
+  const solo = ending ? Math.floor(finale / ending.changes.length) % 2 === 0
+    : scene !== 'table' || part % 3 === 0 || (song !== 'theme' && lift === 1)
+  if (!ending && (song === 'daybreak' || song === 'orbit')) {
+    const play = song === 'daybreak' ? daybreak : lowOrbit
+    play({ band, at, scene, change, i, eighth, pair, lift, solo, quiet: rests.includes(phrase) })
+    return chord
+  }
+
   const note = keys[i], reply = inner?.[i]
   const home = scene === 'home', running = scene === 'run', ice = scene === 'ice'
   const swing = song === 'transit' && n % 2 ? .041 : 0
-
   if (!i) band.pad(at, initial, ending && !finale ? .68 : scene === 'story' ? .8 : 1, lift, resolve)
-
-  // At the table the accompaniment takes whole phrases by itself.
-  // Bring back the melody for the peak of each variation.
-  const solo = ending ? Math.floor(finale / ending.changes.length) % 2 === 0
-    : scene !== 'table' || part % 3 === 0 || (song !== 'theme' && lift === 1)
   if (note && !running && !ice && solo) {
-    let end = i + 1
-    while (end < eighths && !keys[end]) end++
-    const span = Math.min(song === 'orbit' ? 2.42 : 1.62, (end - i) * eighth)
+    const span = Math.min(song === 'orbit' ? 2.42 : 1.62, noteLength(keys, i, eighths) * eighth)
     // In the theme the struck note has the same long decay even when
-    // another follows. Lean into held notes in the two variations.
+    // another follows. Let the new leads linger on the result.
     const accent = song === 'theme' ? (i < 2 ? 1 : i > 10 ? .66 : .86)
       : song === 'transit' ? (n === 3 ? .73 : i > 11 ? .59 : i === 7 ? 1 : .88)
       : (i === 1 ? .97 : .62 + .17 * Math.min(1.86, span))
@@ -49,47 +211,16 @@ function arrange(band: Band, scene: Scene, song: Track, step: number, at: number
   const low = chord[0], root = low + 12
   const voice = patterns[part % patterns.length][n]
   const pitch = voice ? chord[voice] : root
-  // With the melody at rest, let the pulse recall a line in a
-  // lower register every other change.
-  const shadow = note && !solo && pair % 2 === part % 2 ? note - 12 : undefined
   const { beat, backbeat, hat, key, pulse, drive } = band
 
   if (home && song === 'transit' && pair === 3 && i === eighths - 4 &&
       dynamics[(section + 1) % phrases.length] > .80) band.swell(at, chord[2] + 12)
   if (!running && !ice && rests.includes(phrase)) return chord
 
-  if (song === 'orbit') {
-    // A pulse crossing the two groups of three. On a run each
-    // pair becomes a rolling six-note figure.
-    const moving = running || ice
-    const fast = home && lift > .72
-    const tone = [root, chord[2], i < 6 ? chord[1] : chord[3], root, chord[1], i < 6 ? chord[3] : chord[2]][n]
-    if (ice) {
-      drive(at, low, [.94, .41, .66, .82, .59, .46][n], n !== 0 && n !== 3)
-      if (n === 1 || n === 4 || n === 5) drive(at + eighth / 2, n === 5 ? root : low, .41, true)
-      if (n === 2 || n === 5) pulse(at, tone + 12, .42, true)
-    } else if (shadow) {
-      pulse(at, shadow, .61, true)
-    } else if (running || !n || i === 5 || i === 9 || n === 2 || (fast && n === 4)) {
-      const accent = [.81, .44, .51, .76, .36, .52][n]
-      pulse(at, tone, accent * (running ? 1 : fast ? .81 : .65), running)
-      if (fast && (i === 5 || i === 8 || (i === 9 && lift === 1)))
-        pulse(at + eighth / 2, tone + 12, .28, true)
-    }
-    if (moving) {
-      if (note) key(at, note, ice ? .48 : .56, eighth)
-      if (!n || n === 3 || i === 8) beat(at, n ? .78 : 1)
-      if (n === 2 || n === 5) hat(at, .46, n === 5)
-    } else if (home) {
-      if (!i || i === 5 || i === 6 || (fast && i === 9)) beat(at, !n ? .63 : .41)
-      if (i === 3 || (lift > .58 && i === 9)) hat(at + .026, i === 3 ? .38 : .32, fast && i === 3)
-      if (pair % 2 === 0 && (i === 10 || i === 11)) hat(at, i === 10 ? .34 : .22)
-      if (fast && n === 2) hat(at + eighth / 2, .19)
-    }
-  } else if (ice) {
+  if (ice) {
     // Sixteenths signal rezzed ice. The rhythm keeps the song's
     // swing and lead. Thin it out at the end of a phrase.
-    const day = song === 'daybreak', night = song === 'transit'
+    const night = song === 'transit'
     const fast = lift > .65, last = pair === 3 && i >= 12
     const onset = at + swing * .72
     if (!last || n % 2 === 0) {
@@ -98,14 +229,11 @@ function arrange(band: Band, scene: Scene, song: Track, step: number, at: number
       const short = n !== 3 && n !== 6
       drive(onset, i === 14 ? chord[1] - 12 : low, accent * level, short)
       if (short && !last && (fast || n < 3 || i >= 7)) {
-        const echo = day && i === 7 ? chord[1] : i === 7 || i === 12 || (day && n === 1) ? root : low
+        const echo = i === 7 || i === 12 ? root : low
         drive(at + eighth / 2 + (night ? .017 : 0), echo, (echo === low ? .4 : .57) * level, true)
       }
     }
-    if (day) {
-      if (note) key(at, note, i < 9 ? .59 : .48, eighth)
-      if (n === 2 || n === 6) pulse(at, chord[n === 2 ? 1 : 2], .52, true)
-    } else if (night) {
+    if (night) {
       if (note) key(at + swing, note, n === 3 ? .48 : .59, eighth)
       if (!last && (n === 1 || n === 5)) {
         band.rim(at, n === 1 ? .35 : .24)
@@ -117,7 +245,7 @@ function arrange(band: Band, scene: Scene, song: Track, step: number, at: number
       if (note) key(at + .014, note, .51, eighth)
       if (n === 2 || n === 5 || i === 11 || i === 14) pulse(at + eighth / 2, pitch + 12, n === 5 ? .31 : .38, true)
     }
-    if (!n || i === 3 || i === 6 || i === 10 || (fast && i === 13)) beat(onset, n === 3 ? .69 : day ? .81 : .94)
+    if (!n || i === 3 || i === 6 || i === 10 || (fast && i === 13)) beat(onset, n === 3 ? .69 : .94)
     if (n === 4) backbeat(at + .012, night ? .59 : .27)
     if (n % 2 && !last) hat(onset + .007, n === 7 ? .51 : .38, n === 7)
     if (i === 10 || (last && i === 15)) hat(at + eighth / 2, .46)
@@ -148,27 +276,6 @@ function arrange(band: Band, scene: Scene, song: Track, step: number, at: number
         band.rim(at + eighth / 2 + .038, i < 8 ? .13 : .21)
       }
       if ((pair === 1 && i === 15) || (fast && n === 3)) hat(at + eighth * .6, .27)
-    }
-  } else if (song === 'daybreak') {
-    // Offbeat replies to the keys. Save the continuous pulse for
-    // a run and let the echoes fill the gaps everywhere else.
-    if (running) {
-      pulse(at, pitch, !n || n === 5 ? .9 : .49, true)
-      if (note) key(at, note, .51, eighth)
-      if (!n || n === 5 || i === 11) beat(at, n ? .72 : 1)
-      if (n % 2) hat(at + .012, n === 3 ? .6 : .37)
-    } else {
-      if (shadow) pulse(at, shadow, .52, true)
-      else if (!i || i === 5 || i === 10 || i === 13 || (lift > .5 && !n))
-        pulse(at, !n ? root : chord[i === 10 ? 2 : 1], !n ? .61 : .41, false)
-      if (lift > .59 && i >= 8 && n % 2 && !note)
-        pulse(at + .023, chord[n === 3 || n === 7 ? 2 : 1] + 12, (n === 5 ? .47 : .31) * lift, true)
-      if (home && lift > .34) {
-        if (!i || i === 8 || (i === 11 && lift > .7)) beat(at, .57)
-        if (n === 4) hat(at + .018, i === 4 ? .44 : .34, i === 12 && pair !== 3)
-        if (lift > .58 && (i === 5 || (i === 15 && pair % 2 === 0))) hat(at + eighth / 2, .23 * lift)
-        if (lift > .79 && (i === 4 || i === 12)) beat(at, .38)
-      }
     }
   } else if (running) {
     // Original run. The sequencer takes the place of the keys.
