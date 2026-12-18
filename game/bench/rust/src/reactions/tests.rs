@@ -21,6 +21,31 @@ fn menu(g: &Game) -> Vec<Action> {
 }
 
 #[test]
+fn direct_access_suppresses_identity_matches_but_not_the_award_or_first_occurrence() {
+    let mut g = test_game(Side::Runner, &[], 4, 5);
+    let tao = id("tao_salonga_telepresence_magician").unwrap();
+    let epiphany = id("epiphany_analytica_nations_undivided").unwrap();
+    let headline = id("tomorrows_headline").unwrap();
+    g.identities = [epiphany, tao];
+    g.run = Some(crate::run::Run::default());
+    g.resolving = Some(id("direct_access").unwrap());
+    let steal = |g: &mut Game| {
+        g.scored[1].push(headline);
+        let mut w = Window::steal(finish);
+        steal::collect(g, &mut w, headline).unwrap();
+        w.pending.iter().map(|p| p.source.id).collect::<Vec<_>>()
+    };
+
+    // No ice means Tao has no swap to offer. A prompt-only check would
+    // miss the difference between no match and firing with no target.
+    assert_eq!(steal(&mut g), [headline]);
+    g.resolving = None;
+    assert_eq!(steal(&mut g), [headline, tao]);
+    g.serial += 2;
+    assert_eq!(steal(&mut g), [headline, tao, epiphany]);
+}
+
+#[test]
 fn check_every_print_before_a_valid_singleton_can_resolve() {
     let mut g = test_game(Side::Corp, &[], 3, 7);
     let before = g.credits;

@@ -1009,16 +1009,6 @@ fn place_paid(
     host: Option<crate::servers::Site>,
 ) -> Result<(), &'static str> {
     let c = card(id);
-    let console = |id| card(id).subtypes.iter().any(|s| s == "console");
-    if let Some(i) = g
-        .rig
-        .pieces
-        .iter()
-        .position(|p| (c.unique && p.id == id) || (console(id) && console(p.id)))
-    {
-        // The game resolves uniqueness, so Boi-Tatá does not get a discount.
-        forced_trash(g, i);
-    }
     adjust_encounter(g, id, 1);
     g.rig.next_instance += 1;
     g.rig.pieces.push(Installed {
@@ -1943,22 +1933,15 @@ fn activate_source(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         "beatriz_friere_gonzalez" if g.clicks[RUNNER] >= 2 => {
             g.rig.run_source = Some(slot);
-            g.clicks[RUNNER] -= 1;
-            return crate::run::initiate(
-                g,
-                Action {
-                    kind: "run",
-                    server: Some("hq"),
-                    ..Default::default()
-                },
-            );
+            g.clicks[RUNNER] -= 2;
+            return request_run(g, "hq");
         }
         "baker" | "stargate" | "eru_ayase_pessoa" if p.used != Some(g.serial) => {
             let name = card(p.id).id.as_str();
             p.used = Some(g.serial);
             g.rig.run_source = Some(slot);
+            g.clicks[RUNNER] -= 1;
             if name == "eru_ayase_pessoa" {
-                g.clicks[RUNNER] -= 1;
                 g.rig.eru_cost = true;
                 if crate::identity::take_tag(g)? {
                     return Ok(());
@@ -1966,14 +1949,7 @@ fn activate_source(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return replacement::launch(g);
             }
             let server = if name == "stargate" { "rd" } else { "archives" };
-            return crate::run::initiate(
-                g,
-                Action {
-                    kind: "run",
-                    server: Some(server),
-                    ..Action::default()
-                },
-            );
+            return request_run(g, server);
         }
         "paules_cafe" if a.ability_mode == Some("host") => {
             g.clicks[RUNNER] -= 1;
@@ -2061,15 +2037,8 @@ fn activate_source(g: &mut Game, a: Action) -> Result<(), &'static str> {
         "conduit" => {
             // A Side Hustle payout can remove an earlier rig slot at run start.
             g.rig.run_source = Some(slot);
-            crate::run::initiate(
-                g,
-                Action {
-                    kind: "run",
-                    server: Some("rd"),
-                    ..Action::default()
-                },
-            )?;
-            return Ok(());
+            g.clicks[RUNNER] -= 1;
+            return request_run(g, "rd");
         }
         _ => return Err("Unsupported Runner ability"),
     }
@@ -2378,6 +2347,20 @@ pub fn choices(g: &Game, out: &mut Vec<Action>) {
     }
 }
 
+// Both fixed and chosen destinations use makeRun with a source in TS.
+// The ability's clicks (and any tag) are spent even if the toll is declined.
+fn request_run(g: &mut Game, server: &'static str) -> Result<(), &'static str> {
+    if g.rig.run_source.is_none() || !crate::servers::roots::can_run(g, server) {
+        return Err("Invalid installed run source or server");
+    }
+    if crate::identity::run_cost(g, server) > 0 {
+        g.rig.resource_toll = Some(server);
+        g.phase = Phase::RigChoice;
+        return Ok(());
+    }
+    crate::run::accepted_toll(g, server)
+}
+
 fn can_pay_resource_toll(g: &Game, server: &str) -> bool {
     g.credits[RUNNER] >= crate::identity::run_cost(g, server)
         && g.clicks[RUNNER] >= crate::servers::roots::run_clicks(g, server)
@@ -2581,7 +2564,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         crate::run::finish(g);
         return Ok(());
     }
-    let server = if let Some(server) = g.rig.resource_toll {
+    if let Some(server) = g.rig.resource_toll {
         if a.mode.is_some()
             || a.purpose.is_some()
             || can_pay_resource_toll(g, server) != a.answer.is_some()
@@ -2594,28 +2577,13 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             g.phase = Phase::Response;
             return Ok(());
         }
-        server
-    } else {
-        let server = a.mode.ok_or("Missing resource run target")?;
-        if a.purpose != Some("run") || !resource_target(g, server) {
-            return Err("Invalid resource run target");
-        }
-        if crate::identity::run_cost(g, server) > 0 {
-            g.rig.resource_toll = Some(server);
-            return Ok(());
-        }
-        server
-    };
-    // Cancel initiate's basic click. The resource already paid its own cost.
-    g.clicks[RUNNER] += 1;
-    crate::run::initiate(
-        g,
-        Action {
-            kind: "run",
-            server: Some(server),
-            ..Action::default()
-        },
-    )
+        return crate::run::accepted_toll(g, server);
+    }
+    let server = a.mode.ok_or("Missing resource run target")?;
+    if a.purpose != Some("run") || !resource_target(g, server) {
+        return Err("Invalid resource run target");
+    }
+    request_run(g, server)
 }
 
 pub(crate) fn trash_boomerang(g: &mut Game, i: usize) {
@@ -2740,7 +2708,7 @@ pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
     }
     let id = piece.id;
     if card(id).id == "the_class_act" {
-        g.deal.class_act = false;
+        g.deal.class_act = g.rig.pieces.iter().any(|p| p.id == id);
     }
     if card(id).id == resources::BANKHAR {
         g.rig.bankhar = None;
@@ -3741,6 +3709,93 @@ mod tests {
             state.apply(answers[0]).unwrap();
             assert_eq!(state.rig.pieces[1].virus, Some(2));
             assert_eq!(state.phase, Phase::Response);
+        }
+    }
+
+    #[test]
+    fn beatriz_commits_both_clicks_before_earth_station_offers_or_denies_hq() {
+        let mut g = game(&["beatriz_friere_gonzalez"]);
+        g.identities[0] = id("earth_station_sea_headquarters").unwrap();
+        play(&mut g, "play");
+        g.clicks[RUNNER] = 2;
+        for credits in [0, 1] {
+            let mut offer = g.clone();
+            offer.credits[RUNNER] = credits;
+            offer.apply(action(&offer, "ability")).unwrap();
+            assert_eq!((offer.phase, offer.clicks[RUNNER]), (Phase::RigChoice, 0));
+            assert_eq!(focus_id(&offer), id("beatriz_friere_gonzalez").ok());
+            assert!(offer.run.is_none());
+            let mut menu = vec![];
+            offer.actions(&mut menu);
+            let answers: Vec<_> = menu.iter().map(|a| a.answer).collect();
+            if credits == 0 {
+                assert_eq!(answers, [None]);
+            } else {
+                assert_eq!(answers, [Some(true), Some(false)]);
+            }
+            for a in menu {
+                let mut g = offer.clone();
+                g.apply(a).unwrap();
+                assert_eq!(g.clicks[RUNNER], 0);
+                if a.answer == Some(true) {
+                    assert_eq!(g.phase, Phase::Initiation);
+                    assert_eq!(g.credits[RUNNER], 0);
+                    assert_eq!(g.rig.run_source, Some(0));
+                    assert_eq!(g.run.unwrap().server, "hq");
+                } else {
+                    assert_eq!((g.phase, g.credits[RUNNER]), (Phase::Response, credits));
+                    assert!(g.run.is_none() && g.rig.run_source.is_none());
+                    assert!(available_central(&g, "hq"));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn cold_site_checks_remaining_clicks_after_a_fixed_server_activation() {
+        for (name, server) in [
+            ("baker", "archives"),
+            ("eru_ayase_pessoa", "archives"),
+            ("stargate", "rd"),
+            ("conduit", "rd"),
+        ] {
+            let mut corp = crate::menu::test_game(Side::Corp, &["cold_site_server"], 3, 5);
+            let mut menu = vec![];
+            corp.actions(&mut menu);
+            let install = menu
+                .iter()
+                .find(|a| a.hand == Some(0) && a.server == Some(server))
+                .unwrap();
+            corp.apply(*install).unwrap();
+            let tax = corp.servers.get_mut((server, false, 0)).unwrap();
+            tax.rezzed = true;
+            tax.power = 1;
+            let mut g = game(&[name]);
+            g.servers = corp.servers;
+            play(&mut g, "play");
+            g.credits[RUNNER] = 1;
+            for clicks in [1, 2] {
+                let mut g = g.clone();
+                g.clicks[RUNNER] = clicks;
+                g.apply(action(&g, "ability")).unwrap();
+                assert_eq!((g.phase, g.clicks[RUNNER]), (Phase::RigChoice, clicks - 1));
+                assert_eq!(g.tags, u8::from(name == "eru_ayase_pessoa"));
+                assert!(!g.rig.eru_cost);
+                let pay = action(&g, "choice");
+                assert_eq!(pay.answer, (clicks == 2).then_some(true));
+                g.apply(pay).unwrap();
+                assert_eq!(g.clicks[RUNNER], 0);
+                if clicks == 1 {
+                    assert!(g.run.is_none() && g.rig.run_source.is_none());
+                    assert_eq!((g.phase, g.credits[RUNNER]), (Phase::Response, 1));
+                    if name != "conduit" {
+                        assert_eq!(g.rig.pieces[0].used, Some(g.serial));
+                    }
+                } else {
+                    assert_eq!(g.run.unwrap().server, server);
+                    assert_eq!(g.credits[RUNNER], 0);
+                }
+            }
         }
     }
 

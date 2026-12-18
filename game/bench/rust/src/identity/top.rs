@@ -192,7 +192,7 @@ pub(super) fn resolve(g: &mut Game, stage: Stage, a: Action) -> Result<(), &'sta
                 stack_slot: Some(slot),
                 ..a
             };
-            servers::install(g, card)?;
+            servers::epiphany_install(g, card)?;
         }
         Stage::Reveal(site) => {
             if a.answer.ok_or("Missing reveal answer")? {
@@ -232,5 +232,5 @@ fn after_stoke(g: &mut Game) -> Result<(), &'static str> {
     if std::mem::take(&mut g.identity.agendas.stoke_install) {
         return crate::corp::agendas::after_install(g);
     }
-    crate::effects::after_corp_install(g)
+    Ok(())
 }

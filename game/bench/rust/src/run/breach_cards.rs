@@ -9,6 +9,15 @@ fn ambush(g: &mut Game, n: usize, core: bool) -> Result<(), &'static str> {
 }
 
 pub(crate) fn on_access(g: &mut Game, id: CardId) -> Result<(), &'static str> {
+    let r = g.run.as_mut().unwrap();
+    // Whistleblower names a title, not a copy. Its first matching access
+    // consumes every duplicate name, even when stealing is prohibited.
+    if r.free_agendas.contains(&id) && card(id).kind == Kind::Agenda {
+        r.free_agendas.retain(|&named| named != id);
+        if r.other_root.is_none() && !r.cannot_steal_or_trash(id) {
+            return steal(g, id);
+        }
+    }
     let r = g.run.as_ref().unwrap();
     let root = r.root.then(|| {
         g.servers
@@ -93,9 +102,6 @@ pub(super) fn steal_fee(g: &Game, p: &Card) -> i16 {
 }
 
 pub(super) fn extra_cost(g: &Game, p: &Card) -> bool {
-    if free(g, p) {
-        return false;
-    }
     steal_fee(g, p) > 0
         || g.run.as_ref().unwrap().steal_grip(g) != 0
         || matches!(
@@ -104,22 +110,7 @@ pub(super) fn extra_cost(g: &Game, p: &Card) -> bool {
         )
 }
 
-fn free(g: &Game, p: &Card) -> bool {
-    g.run
-        .as_ref()
-        .is_some_and(|r| r.free_agendas.iter().any(|&id| card(id).id == p.id))
-}
-
 pub(super) fn agenda_options(g: &Game, p: &Card, out: &mut Vec<Action>) {
-    if free(g, p) {
-        out.push(Action {
-            kind: "choice",
-            access: Some("steal"),
-            credit_cost: Some(0),
-            ..Default::default()
-        });
-        return;
-    }
     let fee = steal_fee(g, p);
     let allowed = g.deal.runner.hand.len() >= g.run.as_ref().unwrap().steal_grip(g)
         && crate::rig::credits::money(g, crate::rig::credits::Purpose::Other) >= fee
@@ -2312,6 +2303,52 @@ mod tests {
             .unwrap();
         g.apply(pay).unwrap();
         assert_eq!((g.credits[1], g.points[1]), (1, 3));
+    }
+
+    #[test]
+    fn whistleblower_steals_automatically_only_on_first_matching_access() {
+        let target = id("melies_city_luxury_line").unwrap();
+        let mut g = test_game(Side::Runner, &[], 1, 0);
+        g.deal.corp.deck = vec![target, target];
+        g.run = Some(Run {
+            server: "rd",
+            central: 2,
+            free_agendas: vec![target, target],
+            ..Run::default()
+        });
+        begin_access(&mut g).unwrap();
+        assert_eq!((g.points[1], g.clicks[1]), (3, 1));
+        let r = g.run.as_ref().unwrap();
+        assert_eq!((r.index, r.total), (2, 2));
+        assert!(r.free_agendas.is_empty());
+        assert_eq!(
+            menu(&g).iter().map(|a| a.access).collect::<Vec<_>>(),
+            [Some("steal"), Some("leave")]
+        );
+        choose(&mut g, 0);
+        assert_eq!((g.points[1], g.clicks[1]), (6, 0));
+    }
+
+    #[test]
+    fn whistleblower_consumes_only_the_protected_title_when_stealing_is_blocked() {
+        let target = id("melies_city_luxury_line").unwrap();
+        let other = id("bellona").unwrap();
+        let mut g = test_game(Side::Runner, &[], 1, 0);
+        g.deal.corp.deck = vec![target, other];
+        g.run = Some(Run {
+            server: "rd",
+            central: 2,
+            free_agendas: vec![target, other],
+            protected: vec![target],
+            ..Run::default()
+        });
+        begin_access(&mut g).unwrap();
+        assert_eq!(g.run.as_ref().unwrap().free_agendas, [other]);
+        assert_eq!(menu(&g).len(), 1);
+        assert_eq!(menu(&g)[0].access, Some("leave"));
+        choose(&mut g, 0);
+        assert_eq!(g.scored[1], [other]);
+        assert_eq!(g.credits[1], 0);
     }
 
     #[test]

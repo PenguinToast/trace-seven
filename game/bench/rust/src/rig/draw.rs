@@ -221,60 +221,62 @@ pub(crate) fn draw(g: &mut Game, count: usize, end: bool) -> Result<(), &'static
 /// Class Act also joins the opposing player's turn-end window if it was
 /// installed during that turn. All other Runner listeners require our turn.
 pub(crate) fn turn_end(g: &mut Game, w: &mut crate::reactions::Window) -> Result<(), &'static str> {
-    use crate::reactions::{Source, triggers};
-    if g.active == Side::Runner && triggers(g.identities[1]).on_turn_end {
-        w.push(Source::identity(g, Side::Runner), "turnEnd", identity_end);
+    use crate::reactions::{Source, TurnEnd::*, triggers};
+    let own = g.active == Side::Runner;
+    if own
+        && !crate::identity::text(g, Side::Runner).is_empty()
+        && let Some(rule) = triggers(g.identities[1]).on_turn_end
+    {
+        match rule {
+            Lat | Hoshiko => w.push(Source::identity(g, Side::Runner), "turnEnd", resolve_end),
+            _ => return Err("Unknown Runner turn-end identity"),
+        }
     }
     for (i, p) in g.rig.active(g.serial) {
-        if !triggers(p.id).on_turn_end {
+        let Some(rule) = triggers(p.id).on_turn_end else {
             continue;
-        }
-        let name = card(p.id).id.as_str();
-        let eligible = match name {
-            "the_class_act" => p.installed == g.serial,
-            _ if g.active != Side::Runner => false,
-            "bling" | "supercorridor" => true,
-            "amanuensis" => g.tags > 0,
-            "jeitinho" => g.rig.all_centrals(),
-            _ if super::companions::loads(p.id) => p.credit >= 3,
+        };
+        let eligible = match rule {
+            ClassAct => p.installed == g.serial,
+            Bling | Supercorridor => own,
+            Amanuensis => own && g.tags > 0,
+            Jeitinho => own && g.rig.all_centrals(),
+            Fencer | Maemi | Poemu | Taka => own && p.credit >= 3,
             _ => return Err("Unknown Runner end-of-turn condition"),
         };
         if eligible {
-            w.push(Source::rig(g, i)?, "turnEnd", rig_end);
+            w.push(Source::rig(g, i)?, "turnEnd", resolve_end);
         }
     }
     Ok(())
 }
 
-fn identity_end(g: &mut Game, _: Action) -> Result<(), &'static str> {
-    match crate::identity::text(g, Side::Runner) {
-        crate::identity::LAT => {
+// Match at the boundary, then consult live balances and hand sizes only
+// when resolving. A prior Class Act or Companion can change either one.
+fn resolve_end(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    use crate::reactions::{TurnEnd::*, triggers};
+    let rule = triggers(a.id.ok_or("Missing Runner turn-end source")?)
+        .on_turn_end
+        .ok_or("Missing Runner turn-end listener")?;
+    let slot = || a.rig.ok_or("Missing installed turn-end source");
+    match rule {
+        Lat => {
             if g.deal.runner.hand.len() == g.deal.corp.hand.len() {
                 g.phase = Phase::Identity;
-                return Ok(());
             }
         }
-        crate::identity::HOSHIKO => crate::identity::hoshiko(g),
-        _ => return Err("Unknown Runner turn-end identity"),
-    }
-    crate::reactions::resume(g)
-}
-
-fn rig_end(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    let slot = a.rig.ok_or("Missing turn-end source")?;
-    let p = &mut g.rig.pieces[slot];
-    match card(p.id).id.as_str() {
-        "the_class_act" => return draw(g, 4, true),
-        "bling" => g.discard[1].append(&mut g.rig.bling),
-        "amanuensis" => *p.power.get_or_insert(0) += 1,
-        "supercorridor" => {
+        Hoshiko => crate::identity::hoshiko(g),
+        ClassAct => return draw(g, 4, true),
+        Bling => g.discard[1].append(&mut g.rig.bling),
+        Amanuensis => *g.rig.pieces[slot()?].power.get_or_insert(0) += 1,
+        Supercorridor => {
             if g.credits[0] == g.credits[1] {
-                g.rig.resource_choice = Some(slot);
+                g.rig.resource_choice = Some(slot()?);
                 g.phase = Phase::RigChoice;
             }
         }
-        "jeitinho" => super::upkeep::trigger(g, slot)?,
-        _ if super::companions::loads(p.id) => super::companions::trigger(g, slot),
+        Jeitinho => super::upkeep::trigger(g, slot()?)?,
+        Fencer | Maemi | Poemu | Taka => super::companions::trigger(g, slot()?),
         _ => return Err("Unknown Runner turn-end effect"),
     }
     if g.phase == Phase::Trigger {

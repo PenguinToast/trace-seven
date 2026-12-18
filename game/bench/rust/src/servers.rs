@@ -227,9 +227,12 @@ enum Origin {
 #[derive(Debug, Clone, Copy)]
 enum Caller {
     Ordinary,
+    Encounter,
+    Eminent,
     Operation,
     Chain(CardId, u8),
     Teia,
+    Epiphany,
     Mercia(Site),
     Vaporframe,
 }
@@ -849,8 +852,20 @@ pub fn install(g: &mut Game, a: Action) -> Result<(), &'static str> {
     install_from_pile(g, a, Caller::Ordinary)
 }
 
+pub(crate) fn encounter_install(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    install_from_pile(g, a, Caller::Encounter)
+}
+
+pub(crate) fn begin_eminent(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    install_from_pile(g, a, Caller::Eminent)
+}
+
 pub(crate) fn operation_install(g: &mut Game, a: Action) -> Result<(), &'static str> {
     install_from_pile(g, a, Caller::Operation)
+}
+
+pub(crate) fn epiphany_install(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    install_from_pile(g, a, Caller::Epiphany)
 }
 
 fn install_from_pile(g: &mut Game, a: Action, caller: Caller) -> Result<(), &'static str> {
@@ -858,13 +873,14 @@ fn install_from_pile(g: &mut Game, a: Action, caller: Caller) -> Result<(), &'st
     let mercia = matches!(caller, Caller::Mercia(_));
     let vaporframe = matches!(caller, Caller::Vaporframe);
     let effect = matches!(caller, Caller::Operation | Caller::Chain(..));
-    let subroutine = g.phase == Phase::EncounterChoice;
+    let subroutine = matches!(caller, Caller::Encounter);
     let barrier =
         matches!(g.phase, Phase::IceRez | Phase::Agenda) && g.servers.barrier_source.is_some();
     let reanimation = g.phase == Phase::Effect
         && g.resolving
             .is_some_and(|id| card(id).id == "reanimation_protocol");
-    let eminent = crate::effects::expend::eminent(g);
+    let eminent = matches!(caller, Caller::Eminent);
+    let windowed = effect || subroutine || eminent || matches!(caller, Caller::Epiphany);
     let archives_operation = g.phase == Phase::Effect
         && g.resolving.is_some_and(|id| {
             matches!(
@@ -931,7 +947,7 @@ fn install_from_pile(g: &mut Game, a: Action, caller: Caller) -> Result<(), &'st
     ) {
         return Err("Not a Corp install");
     }
-    if !effect
+    if !windowed
         && installs::identity(g) == Some(reactions::Install::Bangun)
         && c.kind == Kind::Agenda
         && (g.resolving.is_some() || subroutine)
@@ -997,7 +1013,7 @@ fn install_from_pile(g: &mut Game, a: Action, caller: Caller) -> Result<(), &'st
         return Err("Invalid install quote");
     }
     if !basic
-        && !effect
+        && !windowed
         && crate::approach::barrier::install_parent(g).is_none()
         && !ice
         && roots::active(g, Some(dest), "tranquility_home_grid")
@@ -1012,10 +1028,7 @@ fn install_from_pile(g: &mut Game, a: Action, caller: Caller) -> Result<(), &'st
     {
         return Err("Unsupported simultaneous Tranquility Home Grid installation");
     }
-    if (subroutine || barrier || reanimation || eminent)
-        && card(g.identities[0]).id == "a_teia_ip_recovery"
-        && site >= 3
-    {
+    if (barrier || reanimation) && card(g.identities[0]).id == "a_teia_ip_recovery" && site >= 3 {
         return Err("Unsupported A Teia installation during another effect");
     }
     if dest == "new" {
@@ -1213,7 +1226,11 @@ fn place(g: &mut Game, pending: Pending) -> Result<(), &'static str> {
         Origin::Rd(slot) => {
             g.deal.corp.deck.remove(slot);
             g.phase = Phase::Response;
-            if card(pending.id).id == "stoke_the_embers" {
+            // Epiphany queues the printed reveal with the other install
+            // listeners after all replacement and funding choices are done.
+            if !matches!(pending.caller, Caller::Epiphany)
+                && card(pending.id).id == "stoke_the_embers"
+            {
                 g.identity.top = Some(crate::identity::top::Stage::Reveal((
                     s.id,
                     false,
@@ -1286,10 +1303,15 @@ fn place(g: &mut Game, pending: Pending) -> Result<(), &'static str> {
         return crate::reactions::resume(g);
     }
     let after = match pending.caller {
+        Caller::Encounter => Some(AfterInstall::Encounter),
+        Caller::Eminent => Some(AfterInstall::Eminent(
+            std::num::NonZeroU32::new(g.servers.installed_count).ok_or("Missing installation")?,
+        )),
         Caller::Operation => Some(AfterInstall::Operation(
             std::num::NonZeroU32::new(g.servers.installed_count).ok_or("Missing installation")?,
         )),
         Caller::Chain(source, count) => Some(AfterInstall::Chain(source, count)),
+        Caller::Epiphany => Some(AfterInstall::Action),
         Caller::Teia if pending.basic => Some(AfterInstall::Bonus),
         Caller::Ordinary if pending.basic => Some(AfterInstall::Action),
         _ => crate::approach::barrier::install_parent(g).map(AfterInstall::Rez),
@@ -1412,14 +1434,12 @@ pub(crate) fn eminent_fee(g: &Game) -> Option<i16> {
     })
 }
 
-pub(crate) fn eminent_install(g: &mut Game) -> Result<Site, &'static str> {
+pub(crate) fn eminent_install(g: &mut Game) -> Result<(), &'static str> {
     eminent_fee(g).ok_or("Missing Eminent Domain install")?;
     let mut p = g.servers.pending.take().unwrap();
-    let site = (g.servers.sites[p.site].id, p.ice, p.row(&g.servers).len());
     p.split_discount = 0;
     p.free = true;
-    finish(g, p)?;
-    Ok(site)
+    finish(g, p)
 }
 
 pub(crate) fn teia_eligible(id: CardId, server: &str) -> bool {

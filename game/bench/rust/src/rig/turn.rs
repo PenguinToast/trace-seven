@@ -1,6 +1,6 @@
 //! Runner listeners for the shared turn-start and action-end windows.
 use super::*;
-use crate::reactions::{self, Source, Window, triggers};
+use crate::reactions::{self, Source, StartSource, TurnStart::*, Window, triggers, turn_start_at};
 
 type Result = std::result::Result<(), &'static str>;
 
@@ -10,19 +10,26 @@ pub(crate) fn runner_start(g: &mut Game, w: &mut Window) -> Result {
     g.rig.next_main = 0;
     g.rig.stole = false;
     g.rig.trashed = false;
-    if triggers(g.identities[RUNNER]).on_turn_start && crate::identity::has_turn_start(g) {
-        w.push(Source::identity(g, Side::Runner), "turnStart", identity);
+    if let Some(rule) = turn_start_at(g.identities[RUNNER], StartSource::Identity(Side::Runner))? {
+        let matches = match rule {
+            Hoshiko => g.identity.digital,
+            Sable | Muslihat => true,
+            _ => return Err("Unexpected Runner turn-start identity"),
+        };
+        if matches && !crate::identity::text(g, Side::Runner).is_empty() {
+            w.push(Source::identity(g, Side::Runner), "turnStart", identity);
+        }
     }
     for (i, p) in g.rig.active(g.serial) {
-        if !triggers(p.id).on_turn_start {
+        let Some(rule) = turn_start_at(p.id, StartSource::Rig)? else {
             continue;
-        }
+        };
         // Only TS when conditions gate the snapshot. In particular Read
         // Write Share and The Nihilist check targets when they resolve.
-        let eligible = match card(p.id).id.as_str() {
-            "amelia_earhart" => p.power.unwrap_or(0) >= 3,
-            "solidarity_badge" => p.power.unwrap_or(0) > 0,
-            "smartware_distributor" => p.credit > 0,
+        let eligible = match rule {
+            Amelia => p.power.unwrap_or(0) >= 3,
+            Badge => p.power.unwrap_or(0) > 0,
+            Smartware => p.credit > 0,
             _ => true,
         };
         if eligible {
@@ -46,7 +53,7 @@ pub(crate) fn action_end(g: &Game, w: &mut Window) -> Result {
             _ => return Err("Unknown Runner action-end condition"),
         };
         if eligible {
-            w.push(Source::rig(g, i)?, "actionEnd", installed);
+            w.push(Source::rig(g, i)?, "actionEnd", action);
         }
     }
     Ok(())
@@ -60,54 +67,43 @@ fn identity(g: &mut Game, _: Action) -> Result {
     Ok(())
 }
 
-fn installed(g: &mut Game, a: Action) -> Result {
-    let i = a.rig.ok_or("Missing Runner turn source")?;
-    let p = &mut g.rig.pieces[i];
-    if card(p.id).id == "time_bomb" {
-        let n = p.power.as_mut().unwrap();
-        if *n >= 3 {
-            return challenge::Sabotage::TimeBomb(i).begin(g);
-        }
-        *n += 1;
-    } else {
-        effect(g, i)?;
-    }
+fn action(g: &mut Game, a: Action) -> Result {
+    upkeep::trigger(g, a.rig.ok_or("Missing Runner action-end source")?)?;
     if g.phase == Phase::Trigger {
         reactions::resume(g)?;
     }
     Ok(())
 }
 
-fn effect(g: &mut Game, i: usize) -> Result {
-    if companions::loads(g.rig.pieces[i].id) {
-        companions::trigger(g, i);
-        return Ok(());
-    }
+fn installed(g: &mut Game, a: Action) -> Result {
+    let i = a.rig.ok_or("Missing Runner turn source")?;
     let p = &mut g.rig.pieces[i];
-    match card(p.id).id.as_str() {
-        "the_nihilist"
-        | "asmund_pudlat"
-        | "urban_art_vernissage"
-        | "underdome_irregulars"
-        | "cacophony"
-        | "alarm_clock" => return upkeep::trigger(g, i),
-        resources::BANKHAR => {
+    let rule = turn_start_at(p.id, StartSource::Rig)?.ok_or("Missing Runner turn-start effect")?;
+    match rule {
+        Bomb => {
+            let n = p.power.as_mut().ok_or("Time Bomb missing counters")?;
+            if *n >= 3 {
+                return challenge::Sabotage::TimeBomb(i).begin(g);
+            }
+            *n += 1;
+        }
+        Taka | Poemu | Fencer | Maemi => companions::trigger(g, i),
+        Nihilist | Asmund | Urban | Alarm => upkeep::trigger(g, i)?,
+        Bankhar => {
             g.rig.resource_choice = Some(i);
             g.phase = Phase::RigChoice;
         }
-        "gamedragon_pro" => nested::dragon(g, i, true),
-        "climactic_showdown" => challenge::showdown(g, i),
-        "read_write_share" => nested::share(g, i, true),
-        "solidarity_badge" => {
+        Dragon => nested::dragon(g, i, true),
+        Showdown => challenge::showdown(g, i),
+        Share => nested::share(g, i, true),
+        Badge => {
             g.rig.tag = Some(tags::Pending::Badge(i));
             g.phase = Phase::RigChoice;
         }
-        "matryoshka" => p.flipped = 0,
-        "info_bounty" | "tunnel_vision" | "backstitching" | "virtuoso" => {
-            crate::identity::identify_mark(g)
-        }
-        "fermenter" | "botulus" => *p.virus.get_or_insert(0) += 1,
-        "tranquilizer" => {
+        Matryoshka => p.flipped = 0,
+        Bounty | Tunnel | Backstitching | Virtuoso => crate::identity::identify_mark(g),
+        Fermenter | Botulus => *p.virus.get_or_insert(0) += 1,
+        Tranquilizer => {
             let n = p.virus.get_or_insert(0);
             *n += 1;
             if *n >= 3 {
@@ -120,26 +116,27 @@ fn effect(g: &mut Game, i: usize) -> Result {
                 }
             }
         }
-        "rezeki" => g.credits[RUNNER] += 1,
-        "amelia_earhart" => {
+        Rezeki => g.credits[RUNNER] += 1,
+        Amelia => {
             g.rig.resource_choice = Some(i);
             g.phase = Phase::RigChoice;
         }
-        "open_market" | "daily_casts" => {
-            let take = p
-                .credit
-                .min(if card(p.id).id == "open_market" { 1 } else { 2 });
+        Market | DailyCasts => {
+            let take = p.credit.min(if rule == Market { 1 } else { 2 });
             p.credit -= take;
             g.credits[RUNNER] += take;
             if p.credit == 0 {
                 trash_source(g, i);
             }
         }
-        "smartware_distributor" => {
+        Smartware => {
             p.credit -= 1;
             g.credits[RUNNER] += 1;
         }
-        _ => return Err("Unknown Runner trigger"),
+        _ => return Err("Unknown Runner turn-start effect"),
+    }
+    if g.phase == Phase::Trigger {
+        reactions::resume(g)?;
     }
     Ok(())
 }

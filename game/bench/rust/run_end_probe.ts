@@ -9,10 +9,12 @@ import { decks, validate, type Deck } from '../../catalog.ts'
 import { canPair } from '../../lists.ts'
 import type { View } from '../../types.ts'
 import { trace } from './oracle.ts'
+import { probe as play } from './play_probe.ts'
 
 const shot = 'trick_shot', air = 'aircheck', retry = 'always_have_a_backup_plan'
 const amaze = 'amaze_amusements', mine = 'regolith_mining_license', send = 'send_a_message'
 const arissana = 'arissana_rocha_nahu_street_artist', zahya = 'zahya_sadeghi_versatile_smuggler'
+const compact = { tensors: true, liveIce: true, subroutines: true, captions: true, runHistory: true, corpText: true }
 type Plan = {
   event: typeof shot | typeof air | typeof retry
   grid?: 'active' | 'trash'
@@ -120,11 +122,88 @@ export function probe(plan: Plan) {
     const returned = row.type === 'step' && started && row.phase === 'response' && !row.view.run
     if (!terminal && !returned) continue
     let i = 0
-    return Array.from(trace(lists, { ...spec, limit: picks.length, tensors: true,
-      liveIce: true, subroutines: true, captions: true, runHistory: true, corpText: true }, () => picks[i++]))
+    return Array.from(trace(lists, { ...spec, ...compact, limit: picks.length }, () => picks[i++]))
   }
   throw Error('Missing finish for ' + plan.event)
 }
 
-export const check = reactionCases(Object.values(scenarios), probe, true)
+// Reuse the legal action scripts and shuffles from the event probe, then
+// replay the choices with the same compact profile as the order cases.
+function eventEnd(id: string) {
+  const { rows, blocked, boundary } = play(id)
+  const game = rows[0]
+  if (blocked || boundary < 0 || game?.type !== 'game' || !game.seed.endsWith('/' + game.index))
+    throw Error('Missing play resolution for ' + id)
+  const choices = rows.flatMap(r => r.type === 'step' ? [r.choice] : [])
+  let i = 0
+  return Array.from(trace([game.corp, game.runner], {
+    seed: game.seed.slice(0, game.seed.lastIndexOf('/')), index: game.index,
+    mode: 'policy', limit: choices.length, ...compact,
+  }, () => choices[i++]))
+}
+
+// Each shuffle reaches the first normal response after the named listener.
+// Sable's mark is HQ in the Bounty case. Finality gives Amelia four accesses.
+const installed = [
+  { rig: 'mayfly', deal: 6, limit: 43 },
+  { rig: 'boomerang', deal: 5, limit: 44 },
+  { rig: 'hannah_wheels_pilintra', deal: 29, limit: 36 },
+  { rig: 'info_bounty', deal: 1, limit: 36 },
+  { rig: 'amelia_earhart', deal: 7, limit: 39 },
+]
+function installedEnd({ rig, deal: index, limit }: typeof installed[number]) {
+  const corp: Deck = { ...decks.built, format: 'open' }
+  const runner: Deck = {
+    name: 'Run timing', format: 'open', side: 'runner', identity: 'nyusha_sable_sintashta_symphonic_prodigy',
+    cards: Object.fromEntries([...installed.map(e => e.rig), 'finality', retry, 'blueberry_diesel',
+      'afterimage', 'baker', 'backstitching', 'bukhgalter', 'carmen', 'cezve', 'cats_cradle'].map(id => [id, 3])),
+  }
+  if (!canPair(corp, runner) || validate(corp).length || validate(runner).length)
+    throw Error('Invalid installed run-end registrations')
+  const ice = rig === 'mayfly' || rig === 'boomerang', hannah = rig === 'hannah_wheels_pilintra'
+  let setup = true, install = true, pump = rig === 'mayfly', broken = false
+  const rows = Array.from(trace([corp, runner], { seed: 'finish', mode: 'policy', index, limit, ...compact },
+    ({ actions, phase, side }) => {
+      const find = (kind: string, id?: string, server?: string) => actions.findIndex(a =>
+        a.kind === kind && (!id || a.id === id) && (!server || a.server === server))
+      if (actions.length === 1) return 0
+      if (phase === 'mulligan') return find('keep')
+      if (phase === 'action' && side === 'corp') {
+        if (setup && (ice || hannah)) {
+          setup = false
+          return ice ? find('play', 'palisade', 'hq') : find('play', mine, 'new')
+        }
+        return find('credit')
+      }
+      if (phase === 'action') {
+        if (install) {
+          install = false
+          return find('play', rig)
+        }
+        if (hannah) return find('ability', rig)
+        return rig === 'amelia_earhart' ? find('play', 'finality') : find('run', undefined, 'hq')
+      }
+      if (side === 'corp' && find('rez', 'palisade') >= 0) return find('rez', 'palisade')
+      if (phase === 'choice') return 0
+      if (phase === 'access') return actions.findIndex(a => a.access === 'leave' || a.access === 'steal')
+      if (phase === 'encounter-ice' && side === 'runner' && !broken) {
+        if (pump) {
+          pump = false
+          return actions.findIndex(a => a.dynamic === 'pump')
+        }
+        broken = true
+        return actions.findIndex(a => a.id === rig && a.dynamic !== 'pump')
+      }
+      return find('continue')
+    }))
+  const last = rows.at(-2)
+  if (last?.type !== 'step' || last.view.run || last.phase !== 'response')
+    throw Error('Missing response after ' + rig)
+  return rows
+}
+
+const events = ['beta_build', 'bravado', 'charm_offensive', 'kompromat', 'raindrops_cut_stone', 'window_of_opportunity']
+const cases = [...Object.values(scenarios), ...events.map(id => ({ play: id })), ...installed]
+export const check = reactionCases(cases, plan => 'rig' in plan ? installedEnd(plan)
+  : 'play' in plan ? eventEnd(plan.play) : probe(plan), true)
 if (import.meta.main) runCases(check)

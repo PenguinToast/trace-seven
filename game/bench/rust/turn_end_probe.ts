@@ -5,9 +5,9 @@
  * node --experimental-strip-types bench/rust/turn_end_probe.ts [--case N] [--verify EXE]
  * Cases are zero-based. A matched prefix is distinct from a completed game.
  */
-import { spawnSync } from 'node:child_process'
-import { parseArgs } from 'node:util'
-import { validate, type Deck } from '../../catalog.ts'
+import { reactionCases, runCases } from './reaction_check.ts'
+import { probe as score } from './score_probe.ts'
+import { validate, decks as starter, type Deck } from '../../catalog.ts'
 import { canPair } from '../../lists.ts'
 import { trace } from './oracle.ts'
 
@@ -133,25 +133,78 @@ export function probe(plan: Plan) {
   throw Error('Turn end did not resolve')
 }
 
-if (import.meta.main) {
-  const { values } = parseArgs({ options: { case: { type: 'string' }, verify: { type: 'string' } } })
-  const cases = [...plans()]
-  if (values.case !== undefined && !cases[Number(values.case)]) throw Error('Unknown turn-end case')
-  for (const [index, plan] of cases.entries()) {
-    if (values.case !== undefined && index !== Number(values.case)) continue
-    const rows = probe(plan)
-    const input = rows.map(row => JSON.stringify(row) + '\n').join('')
-    if (!values.verify) { process.stdout.write(input); continue }
-    const result = spawnSync(values.verify, ['verify', '-'], { input, encoding: 'utf8', windowsHide: true })
-    if (result.error) throw result.error
-    if (!result.stdout) throw Error('Verifier failed: ' + result.stderr)
-    const r = JSON.parse(result.stdout), steps = rows.length - 2, terminal = plan.name === 'win'
-    const matched = result.status === (terminal ? 0 : 1) && r.passed === terminal && r.games === 1 &&
-      r.truncated === Number(!terminal) && r.complete === Number(terminal) &&
-      r.prefixSteps === steps && r.checkedTensors === steps && r.differentTensors === 0 &&
-      r.mismatched === 0 && r.unsupported === 0
-    console.log(JSON.stringify({ index, ...plan, steps, terminal, matched, prefix: r.prefixSteps,
-      first: r.firstUnsupported ?? r.ruleFailures[0] ?? r.tensorFailures[0] }))
-    if (!matched) process.exitCode = 1
-  }
+const isaac = 'isaac_liberdade', vovo = 'vovo_ozetti', lab = 'lightning_laboratory'
+const lycian = 'lycian_multi_munition', untaian = 'pt_untaian_lifes_building_blocks', restoring = 'jinteki_restoring_humanity'
+function board(identity: string): [Deck, Deck] {
+  const corp: Deck = { name: 'End of turn', identity, side: 'corp', format: 'open', cards: {
+    send_a_message: 3, offworld_office: 3, orbital_superiority: 1, superconducting_hub: 3,
+    [vovo]: 3, [isaac]: 3, [lycian]: 1, dr_vientiane_keeling: 2, hedge_fund: 3, lamplighter: 3, mahkota_langit_grid: 3,
+    napd_cordon: 3, palisade: 3, petty_cash: 3, regolith_mining_license: 3, tithe: 3, whitespace: 3,
+  } }
+  const runner = { ...starter.docklands, format: 'open' as const }
+  if (!canPair(corp, runner) || validate(corp).length || validate(runner).length)
+    throw Error('Invalid end-of-turn registrations for ' + identity)
+  return [corp, runner]
 }
+
+// These turns have no hidden setup. Untaian installs an agenda and two
+// upgrades. Restoring draws past hand size, then rezzes Lycian on HQ.
+const extra = [
+  { id: 'embedded_reporting' }, { id: 'off_the_books' }, { id: 'project_ingatan' },
+  { id: 'sericulture_expansion' }, { id: lab, limit: 83 },
+  { id: untaian, limit: 45, deal: 201 }, { id: restoring, limit: 48, deal: 4 },
+]
+function corpEnd({ id, limit, deal }: typeof extra[number]) {
+  let lists: [Deck, Deck], seed: string, index: number
+  const choices: number[] = []
+  if (deal !== undefined) {
+    lists = board(id)
+    seed = 'finish-turn'
+    index = deal
+  } else {
+    // Reuse the legal overadvancement lines and Laboratory's run, then
+    // continue Laboratory to the derez at the end of the Runner turn.
+    const { rows, blocked } = score(id)
+    const game = rows[0]
+    if (blocked || game?.type !== 'game' || !game.seed.endsWith('/' + game.index))
+      throw Error('Missing turn-end payout for ' + id)
+    lists = [game.corp, game.runner]
+    index = game.index
+    seed = game.seed.slice(0, game.seed.lastIndexOf('/'))
+    for (const row of rows) if (row.type === 'step') choices.push(row.choice)
+  }
+  const corp = id === untaian ? [vovo, isaac, 'send_a_message'] : [lycian, 'draw']
+  let c = 0, r = 0, i = 0
+  const rows = Array.from(trace(lists, { seed, index, mode: 'policy', limit: limit ?? choices.length,
+    tensors: true, liveIce: true, subroutines: true, captions: true, runHistory: true, corpText: true },
+  ({ actions, side, phase }) => {
+    if (i < choices.length) return choices[i++]
+    const find = (kind: string) => actions.findIndex(a => a.kind === kind)
+    if (actions.length === 1) return 0
+    if (phase === 'mulligan') return find('keep')
+    if (phase === 'action') {
+      const play = side === 'corp' ? corp[c++] : undefined
+      if (play === 'draw') return find('draw')
+      if (play) return actions.findIndex(a => a.kind === 'play' && a.id === play &&
+        a.server === (play === vovo ? 'rd' : play === 'send_a_message' ? 'new' : 'hq'))
+      if (side === 'runner' && id === restoring && r++ === 0)
+        return actions.findIndex(a => a.kind === 'run' && a.server === 'hq')
+      return find('credit')
+    }
+    if (phase === 'choice') {
+      const decline = actions.findIndex(a => a.mode === 'decline')
+      return decline >= 0 ? decline : 0
+    }
+    if (phase === 'access') return actions.findIndex(a => a.access === 'leave' || a.access === 'steal')
+    return find('rez') >= 0 ? find('rez') : find('continue')
+  }))
+  if (limit) {
+    const last = rows.at(-2)!
+    if (last.type !== 'step' || last.phase !== 'start-window' || last.side !== 'corp')
+      throw Error('Missing next Corp boundary for ' + id)
+  }
+  return rows
+}
+
+export const check = reactionCases([...plans(), ...extra], p => 'id' in p ? corpEnd(p) : probe(p), true)
+if (import.meta.main) runCases(check)

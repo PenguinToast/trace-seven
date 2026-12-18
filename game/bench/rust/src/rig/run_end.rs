@@ -2,7 +2,7 @@
 //! active player's first decision. The dispatcher holds unselected sources
 //! while another run or an off-run breach temporarily replaces g.run.
 use super::*;
-use crate::reactions::{self, Source, Window, triggers};
+use crate::reactions::{self, RunEnd, Source, Window, triggers};
 
 type Result<T = ()> = std::result::Result<T, &'static str>;
 
@@ -15,6 +15,7 @@ pub(crate) enum Deferred {
 }
 
 pub(crate) fn begin(g: &mut Game) -> Result {
+    use RunEnd::*;
     let run = g.run.as_ref().ok_or("Missing ending run")?;
     let mut window = Window::new("runEnd", Phase::Trigger, crate::run::complete_end);
     let source = g.rig.run_source.take();
@@ -22,104 +23,107 @@ pub(crate) fn begin(g: &mut Game) -> Result {
         g.identity.mark == Some(run.server) && g.rig.mark_ended.replace(g.serial) != Some(g.serial);
     g.side = Side::Runner;
     if crate::identity::zahya(g) {
-        window.push(Source::identity(g, Side::Runner), "runEnd", identity);
+        window.push(Source::identity(g, Side::Runner), "runEnd", resolve);
     }
+    // Active sources precede the event and delayed snapshots. A Boomerang
+    // still in the rig and the active Arissana identity have no delayed mark.
     for (slot, p) in g.rig.active(g.serial) {
-        if !triggers(p.id).on_run_end {
+        let Some(rule) = triggers(p.id).on_run_end else {
             continue;
-        }
-        let matches = match card(p.id).id.as_str() {
-            "mayfly" => p.trash_at_run_end,
-            "info_bounty" => first_mark,
-            "virtuoso" => run.virtuoso == Some(p.instance),
-            "amelia_earhart" => matches!(run.server, "hq" | "rd") && run.index >= 3,
-            "conduit" => run.successful && run.server == "rd",
-            "hannah_wheels_pilintra" => source == Some(slot),
-            "boomerang" => false, // delayed source matches from the heap
+        };
+        let matches = match rule {
+            Mayfly => p.trash_at_run_end,
+            InfoBounty => first_mark,
+            Virtuoso => run.virtuoso == Some(p.instance),
+            Amelia => matches!(run.server, "hq" | "rd") && run.index >= 3,
+            Conduit => run.successful && run.server == "rd",
+            Hannah => source == Some(slot),
+            Boomerang => false,
             _ => return Err("Unknown installed run-end source"),
         };
         if matches {
-            window.push(Source::rig(g, slot)?, "runEnd", installed);
+            window.push(Source::rig(g, slot)?, "runEnd", resolve);
         }
     }
     if let Some(id) = g.resolving
-        && triggers(id).on_run_end
+        && let Some(rule) = triggers(id).on_run_end
     {
-        let matches = match card(id).id.as_str() {
-            "aircheck" | "trick_shot" => {
+        let matches = match rule {
+            Aircheck | TrickShot => {
                 !g.effect.again
-                    && (card(id).id == "trick_shot" || run.successful)
+                    && (rule == TrickShot || run.successful)
                     && g.servers.iter().any(|s| s.id.starts_with("remote"))
             }
-            "always_have_a_backup_plan" => !g.effect.again && !run.successful,
-            _ => true,
+            Backup => !g.effect.again && !run.successful,
+            // The availability of derez targets and other optional choices
+            // matters at resolution, never when building the manual order.
+            BetaBuild | Bravado | Charm | Kompromat | Raindrops | WindowOfOpportunity => true,
+            _ => return Err("Unknown run-end event"),
         };
         if matches {
-            window.push(Source::event(g)?, "runEnd", event);
+            window.push(Source::event(g)?, "runEnd", resolve);
         }
     }
     for &deferred in &run.deferred {
-        match deferred {
-            Deferred::Temporary(id) => window.push(Source::retained(id), "runEnd", identity),
-            Deferred::ReturnCopy(id, slot) if run.successful => {
-                window.push(Source::delayed_heap(id, slot), "runEnd", boomerang)
+        let source = match deferred {
+            Deferred::Temporary(id) if triggers(id).on_run_end == Some(Arissana) => {
+                Source::retained(id)
             }
-            Deferred::ReturnCopy(..) => {}
-        }
+            Deferred::ReturnCopy(id, slot) if triggers(id).on_run_end == Some(Boomerang) => {
+                if !run.successful {
+                    continue;
+                }
+                Source::delayed_heap(id, slot)
+            }
+            _ => return Err("Invalid deferred run-end source"),
+        };
+        window.push(source, "runEnd", resolve);
     }
     if let Some(grid) = run.pending_amaze() {
-        window.push(Source::retained(grid), "runEnd", amaze);
+        window.push(Source::retained(grid), "runEnd", resolve);
     }
     window.start(g)
 }
 
-fn identity(g: &mut Game, a: Action) -> Result {
-    match card(a.id.ok_or("Missing run-end identity")?).id.as_str() {
-        "zahya_sadeghi_versatile_smuggler" => {
+fn resolve(g: &mut Game, a: Action) -> Result {
+    use RunEnd::*;
+    let id = a.id.ok_or("Missing run-end source")?;
+    let rule = triggers(id).on_run_end.ok_or("Missing run-end listener")?;
+    let run = g.run.as_ref().ok_or("Missing parent run")?;
+    let slot = || a.rig.ok_or("Missing installed run-end source");
+    match rule {
+        Zahya => {
             crate::identity::ask_zahya(g);
-            Ok(())
+            return Ok(());
         }
-        "arissana_rocha_nahu_street_artist" => {
+        Arissana => {
             if let Some(slot) = g.rig.temporary_program.take() {
                 trash_source(g, slot);
             }
-            reactions::resume(g)
         }
-        _ => Err("Unknown run-end identity"),
-    }
-}
-
-fn boomerang(g: &mut Game, a: Action) -> Result {
-    if nested::return_copy(g, a.id.ok_or("Missing delayed source")?) {
-        return Ok(());
-    }
-    reactions::resume(g)
-}
-
-fn amaze(g: &mut Game, _: Action) -> Result {
-    g.side = Side::Runner;
-    if crate::identity::amaze_tags(g) {
-        return Ok(());
-    }
-    g.run.as_mut().unwrap().ending_tags = false;
-    reactions::resume(g)
-}
-
-fn installed(g: &mut Game, a: Action) -> Result {
-    let i = a.rig.ok_or("Missing installed run-end source")?;
-    let run = g.run.as_ref().ok_or("Missing parent run")?;
-    match card(g.rig.pieces[i].id).id.as_str() {
-        "virtuoso" => {
+        Boomerang => {
+            if nested::return_copy(g, id) {
+                return Ok(());
+            }
+        }
+        Amaze => {
+            g.side = Side::Runner;
+            if crate::identity::amaze_tags(g) {
+                return Ok(());
+            }
+            g.run.as_mut().unwrap().ending_tags = false;
+        }
+        Virtuoso => {
             g.run.as_mut().unwrap().virtuoso = None;
             return crate::run::follow_up_hq(g);
         }
-        "info_bounty" => {
+        InfoBounty => {
             if run.breached_target {
                 g.credits[RUNNER] += 2;
             }
         }
-        "amelia_earhart" => *g.rig.pieces[i].power.get_or_insert(0) += 1,
-        "hannah_wheels_pilintra" => {
+        Amelia => *g.rig.pieces[slot()?].power.get_or_insert(0) += 1,
+        Hannah => {
             if !run.successful && !run.no_success && g.servers.iter().any(|s| s.id == run.server) {
                 if crate::identity::end_tags(g, 1) {
                     return Ok(());
@@ -127,66 +131,59 @@ fn installed(g: &mut Game, a: Action) -> Result {
                 g.run.as_mut().unwrap().ending_tags = false;
             }
         }
-        "mayfly" => trash_source(g, i),
-        "conduit" => {
-            g.rig.conduit_at_end = Some(i);
+        Mayfly => trash_source(g, slot()?),
+        Conduit => {
+            g.rig.conduit_at_end = Some(slot()?);
             g.phase = Phase::RigChoice;
             return Ok(());
         }
-        _ => return Err("Unknown run-end listener"),
-    }
-    reactions::resume(g)
-}
-
-fn event(g: &mut Game, a: Action) -> Result {
-    let r = g.run.as_ref().ok_or("Missing event run")?;
-    let paused = match card(a.id.ok_or("Missing run event")?).id.as_str() {
-        "charm_offensive" => {
+        Charm => {
             if g.servers.iter().any(|s| {
                 s.ice
                     .iter()
                     .chain(&s.root)
-                    .any(|p| p.rezzed && r.charm.contains(&p.id))
+                    .any(|p| p.rezzed && run.charm.contains(&p.id))
             }) {
                 g.phase = Phase::Effect;
                 return Ok(());
             }
-            false
         }
-        "window_of_opportunity" => window::end(g),
-        "beta_build" => {
+        WindowOfOpportunity => {
+            if window::end(g) {
+                return Ok(());
+            }
+        }
+        BetaBuild => {
             if let Some(i) = g.effect.installed.take() {
                 let id = remove_source(g, i);
                 g.deal.runner.deck.insert(0, id);
             }
-            false
         }
-        "aircheck" | "trick_shot" => crate::effects::offer_second(g),
-        "kompromat" => r.successful && crate::effects::kompromat(g),
-        "always_have_a_backup_plan" => {
-            if g.servers.iter().any(|s| s.id == r.server) {
+        Aircheck | TrickShot => {
+            if crate::effects::offer_second(g) {
+                return Ok(());
+            }
+        }
+        Kompromat => {
+            if run.successful && crate::effects::kompromat(g) {
+                return Ok(());
+            }
+        }
+        Backup => {
+            if g.servers.iter().any(|s| s.id == run.server) {
                 crate::effects::offer_retry(g);
                 return Ok(());
             }
-            false
         }
-        "raindrops_cut_stone" => {
+        Raindrops => {
             let count = usize::from(g.effect.power);
             if draw::interrupt(g, count, draw::Resume::Raindrops)? {
                 return Ok(());
             }
             g.deal.draw(false, count)?;
             g.credits[RUNNER] += 3;
-            false
         }
-        "bravado" => {
-            g.credits[RUNNER] += 6 + r.passed_ice as i16;
-            false
-        }
-        _ => return Err("Unknown run-end event"),
-    };
-    if paused {
-        return Ok(());
+        Bravado => g.credits[RUNNER] += 6 + run.passed_ice as i16,
     }
     reactions::resume(g)
 }
@@ -195,6 +192,48 @@ fn event(g: &mut Game, a: Action) -> Result {
 mod tests {
     use super::*;
     use crate::catalog::id;
+
+    #[test]
+    fn deferred_arissana_outlives_mayfly_but_the_reverse_order_cancels_its_trigger() {
+        let mut g = crate::menu::test_game(Side::Runner, &[], 4, 10);
+        let arissana = id("arissana_rocha_nahu_street_artist").unwrap();
+        let mayfly = id("mayfly").unwrap();
+        let event = id("bravado").unwrap();
+        g.identities[1] = arissana;
+        place(&mut g, mayfly, 0, None).unwrap();
+        g.rig.pieces[0].trash_at_run_end = true;
+        g.rig.temporary_program = Some(0);
+        g.resolving = Some(event);
+        let r = g.run.get_or_insert_default();
+        r.server = "hq";
+        r.deferred.push(Deferred::Temporary(arissana));
+        crate::run::finish(&mut g);
+        let mut menu = vec![];
+        g.actions(&mut menu);
+        assert_eq!(
+            menu.iter().map(|a| a.id.unwrap()).collect::<Vec<_>>(),
+            [mayfly, event, arissana]
+        );
+        let mut ability_first = g.clone();
+        ability_first.apply(menu[0]).unwrap();
+        // The delayed identity snapshot remains in the queue even when
+        // its temporary program has already trashed itself.
+        let mut remaining = Vec::new();
+        ability_first.actions(&mut remaining);
+        assert_eq!(
+            remaining.iter().map(|a| a.id.unwrap()).collect::<Vec<_>>(),
+            [event, arissana]
+        );
+        ability_first.apply(remaining[1]).unwrap();
+        // If the identity resolves first, the installed source is gone,
+        // so Bravado resolves automatically with no second order choice.
+        g.apply(menu[2]).unwrap();
+        for branch in [g, ability_first] {
+            assert_eq!(branch.discard[RUNNER], [mayfly, event]);
+            assert_eq!(branch.credits[RUNNER], 16);
+            assert!(branch.run.is_none());
+        }
+    }
 
     #[test]
     fn delayed_choice_uses_the_ending_run_even_when_the_event_can_install_on_success() {

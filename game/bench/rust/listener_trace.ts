@@ -4,7 +4,32 @@ import type { Piece } from '../../engine/api.ts'
 export const listenerTape = Symbol('private listener tape')
 
 type Entry = { card: Piece; trigger: string; intrinsic?: true }
-const events = new Set(['runStart', 'passIce', 'install', 'rez', 'steal', 'score'])
+const events = new Set(['turnStart', 'turnEnd', 'runEnd', 'runStart', 'passIce', 'install', 'rez', 'steal', 'score', 'breach', 'success'])
+
+// Count registrations, not games or repeated occurrences. Keep unobserved
+// effects distinct from families that the private tape cannot inspect yet.
+export function registrationCoverage(on: Record<string, string[]>,
+  counts: Record<string, { matched: number, fired: number }>) {
+  const registered = new Set<string>(), tracked = new Set<string>()
+  const untracked: Record<string, number> = {}
+  for (const [event, ids] of Object.entries(on)) {
+    if (!events.has(event)) untracked[event] = ids.length
+    for (const id of ids) {
+      const key = event + ':' + id
+      if (registered.has(key)) throw Error('Duplicate listener ' + key)
+      registered.add(key)
+      if (events.has(event)) tracked.add(key)
+    }
+  }
+  for (const key of Object.keys(counts)) {
+    if (!tracked.has(key)) throw Error('Unexpected audited listener ' + key)
+    if (counts[key].fired > counts[key].matched) throw Error('Unmatched firing ' + key)
+  }
+  const missing = (field: 'matched' | 'fired') => [...tracked].filter(k => !counts[k]?.[field]).sort()
+  const unmatched = missing('matched'), unfired = missing('fired')
+  return { total: registered.size, audited: tracked.size, matched: tracked.size - unmatched.length,
+    fired: tracked.size - unfired.length, unmatched, unfired, untracked }
+}
 
 function key({ card, trigger, intrinsic }: Entry) {
   if (intrinsic || !events.has(trigger)) return

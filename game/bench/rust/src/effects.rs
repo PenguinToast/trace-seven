@@ -15,7 +15,7 @@ pub(crate) use events::{
     success_prompt,
 };
 pub(crate) use operations::contest::{operation_options, play_operation};
-pub(crate) use operations::{after_corp_install, after_operation_damage, after_operation_tag};
+pub(crate) use operations::{after_operation_damage, after_operation_tag};
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Delayed {

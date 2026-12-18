@@ -1072,7 +1072,6 @@ enum AfterGrid {
     Reaction,
     Basic,
     AgendaInstall,
-    Encounter,
     Ob(crate::identity::ob::Offer),
 }
 
@@ -1083,8 +1082,6 @@ pub(crate) fn tranquility(g: &mut Game, site: Site) {
         AfterGrid::Reaction
     } else if let Some(offer) = g.identity.ob.take() {
         AfterGrid::Ob(offer)
-    } else if crate::encounter::placing(g) {
-        AfterGrid::Encounter
     } else if crate::corp::agendas::research::free(g) || crate::corp::agendas::poetri_install(g) {
         AfterGrid::AgendaInstall
     } else {
@@ -1093,7 +1090,9 @@ pub(crate) fn tranquility(g: &mut Game, site: Site) {
     Prompt {
         id: g.servers.get(site).unwrap().id,
         resume: match after {
-            AfterGrid::Encounter => Phase::EncounterIce,
+            AfterGrid::Reaction => {
+                crate::reactions::install_parent(g).map_or(Phase::Response, |p| p.phase())
+            }
             AfterGrid::Ob(offer) => offer.resume,
             AfterGrid::AgendaInstall if crate::corp::agendas::poetri_install(g) => Phase::Agenda,
             _ => Phase::Response,
@@ -1346,15 +1345,19 @@ pub(crate) fn success(
     server: &str,
     window: &mut crate::reactions::Window,
 ) -> Result<(), &'static str> {
+    use crate::reactions::{Success::*, SuccessSource, success_at};
     crate::identity::success_listener(g, server, window)?;
     for (site, p) in rewards::listeners(g) {
-        if !crate::reactions::triggers(p.id).on_success {
+        let Some(rule) = success_at(p.id, SuccessSource::Root)? else {
             continue;
+        };
+        if site.1 {
+            return Err("Unexpected success listener on ice");
         }
-        let matched = match card(p.id).id.as_str() {
-            "daily_quest" | "adrian_seis" => site.0 == server,
-            "reduced_service" => matches!(server, "hq" | "rd" | "archives") && p.power > 0,
-            "sacrifice_zone_expansion" => {
+        let matched = match rule {
+            Quest | Adrian => site.0 == server,
+            Reduced => matches!(server, "hq" | "rd" | "archives") && p.power > 0,
+            Sacrifice => {
                 site.0 != server && p.extra.sacrifice != Some(g.serial) && p.advancement > 0
             }
             _ => return Err("Unknown installed success condition"),
@@ -1364,13 +1367,13 @@ pub(crate) fn success(
         }
     }
     if let Some(id) = g.delayed.lockdown
-        && crate::reactions::triggers(id).on_success
+        && let Some(rule) = success_at(id, SuccessSource::Lockdown)?
     {
         let source = Source::lockdown(id);
-        match card(id).id.as_str() {
+        match rule {
             // Even an undefended server matches. Check for ice at resolution.
-            "argus_crackdown" => window.push(source, "success", crate::run::argus),
-            "hyoubu_precog_manifold" => {
+            Argus => window.push(source, "success", crate::run::argus),
+            Manifold => {
                 if g.delayed.manifold == Some(server) {
                     window.push(source, "success", |g, _| {
                         crate::effects::manifold(g, crate::encounter::psi::Bid::Corp)
@@ -1389,11 +1392,12 @@ pub(crate) fn success(
 }
 
 fn installed_success(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    use crate::reactions::{Success::*, SuccessSource, success_at};
     let site = a.site.ok_or("Missing installed success source")?;
-    let id = a.id.unwrap();
-    match card(id).id.as_str() {
-        "daily_quest" => g.credits[1] += 2,
-        "reduced_service" => {
+    let id = a.id.ok_or("Missing installed success card")?;
+    match success_at(id, SuccessSource::Root)?.ok_or("Missing root success listener")? {
+        Quest => g.credits[1] += 2,
+        Reduced => {
             let p = g.servers.get_mut(site).unwrap();
             p.power = p
                 .power
@@ -1401,11 +1405,11 @@ fn installed_success(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 .ok_or("Missing Reduced Service power")?;
             p.extra.spent_power = true;
         }
-        "adrian_seis" => {
+        Adrian => {
             contests::open(g, site, id);
             return Ok(());
         }
-        "sacrifice_zone_expansion" => {
+        Sacrifice => {
             Prompt {
                 id,
                 site: Some(site),
@@ -2177,7 +2181,6 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                         .open(g);
                         g.side = Side::Runner;
                     }
-                    AfterGrid::Encounter => return crate::encounter::resume_install(g),
                     AfterGrid::AgendaInstall => return crate::corp::agendas::after_install(g),
                     AfterGrid::Ob(offer) => return crate::identity::ob::after_install(g, offer),
                 }

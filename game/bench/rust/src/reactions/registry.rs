@@ -172,6 +172,56 @@ macro_rules! listeners {
     };
 }
 
+listeners! { Breach, register_breach, on_breach, "breach";
+    Cupellation => ("cupellation", Runner, Program, true),
+    Devadatta => ("devadatta_drone", Runner, Program, true),
+    Eru => ("eru_ayase_pessoa", Runner, Resource, true),
+    Manuel => ("manuel_lattes_de_moura", Runner, Resource, true),
+    Mercury => ("mercury_chrome_libertador", Runner, Identity, true),
+    Rotary => ("rotary", Runner, Hardware, true),
+    Twinning => ("the_twinning", Runner, Resource, true),
+    Wake => ("wake_implant_v2a_jrj", Runner, Hardware, true),
+}
+
+listeners! { RunEnd, register_end_listeners, on_run_end, "runEnd";
+    Aircheck => ("aircheck", Runner, Event, true),
+    Backup => ("always_have_a_backup_plan", Runner, Event, true),
+    Amaze => ("amaze_amusements", Corp, Upgrade, true),
+    Amelia => ("amelia_earhart", Runner, Resource, true),
+    Arissana => ("arissana_rocha_nahu_street_artist", Runner, Identity, true),
+    BetaBuild => ("beta_build", Runner, Event, true),
+    Boomerang => ("boomerang", Runner, Hardware, true),
+    Bravado => ("bravado", Runner, Event, false),
+    Charm => ("charm_offensive", Runner, Event, false),
+    Conduit => ("conduit", Runner, Program, true),
+    Hannah => ("hannah_wheels_pilintra", Runner, Resource, true),
+    InfoBounty => ("info_bounty", Runner, Resource, true),
+    Kompromat => ("kompromat", Runner, Event, false),
+    Mayfly => ("mayfly", Runner, Program, true),
+    Raindrops => ("raindrops_cut_stone", Runner, Event, false),
+    TrickShot => ("trick_shot", Runner, Event, true),
+    Virtuoso => ("virtuoso", Runner, Hardware, true),
+    WindowOfOpportunity => ("window_of_opportunity", Runner, Event, false),
+    Zahya => (crate::identity::ZAHYA, Runner, Identity, true),
+}
+
+fn register_run_end(rules: &Rules, index: &mut [Triggers]) -> Result<(), String> {
+    register_end_listeners(rules, index)?;
+    // Amaze follows its server through a trash. Boomerang instead uses
+    // a deferred occurrence: ordinary copies in the heap do not match.
+    for name in &rules.on["runEnd"] {
+        let listens = |map: &BTreeMap<String, Vec<String>>| {
+            map.get(name)
+                .is_some_and(|events| events.iter().any(|e| e == "runEnd"))
+        };
+        let persistent = index[catalog::id(name)? as usize].on_run_end == Some(RunEnd::Amaze);
+        if listens(&rules.persistent) != persistent || listens(&rules.discard) {
+            return Err(format!("Unexpected runEnd source lifetime for {name}"));
+        }
+    }
+    Ok(())
+}
+
 listeners! { PassIce, register_pass_ice, on_pass_ice, "passIce";
     Congratulations => ("congratulations", Corp, Ice, true),
     Phoneutria => ("phoneutria", Corp, Ice, true),
@@ -181,6 +231,242 @@ listeners! { PassIce, register_pass_ice, on_pass_ice, "passIce";
     TatuBola => ("tatu_bola", Corp, Ice, true),
     Vertigo => ("vertigo", Corp, Ice, true),
     VirtualServiceAgent => ("virtual_service_agent", Corp, Ice, true),
+}
+
+listeners! { Success, register_success, on_success, "success";
+    Adrian => ("adrian_seis", Corp, Upgrade, true),
+    Argus => ("argus_crackdown", Corp, Operation, false),
+    Bahia => ("bahia_bands", Runner, Event, false),
+    Getaway => ("clean_getaway", Runner, Event, false),
+    Cordyceps => ("cordyceps", Runner, Program, true),
+    Quest => ("daily_quest", Corp, Asset, true),
+    Detente => ("detente", Runner, Hardware, true),
+    Dewi => (crate::identity::DEWI, Runner, Identity, true),
+    Dreamnet => ("dreamnet", Runner, Resource, true),
+    Earth => ("earth_station_sea_headquarters", Corp, Identity, true),
+    Endurance => ("endurance", Runner, Hardware, true),
+    Eye => ("eye_for_an_eye", Runner, Event, true),
+    Finality => ("finality", Runner, Event, true),
+    Manifold => ("hyoubu_precog_manifold", Corp, Operation, true),
+    Illumination => ("illumination", Runner, Event, true),
+    Depths => ("into_the_depths", Runner, Event, true),
+    Jailbreak => ("jailbreak", Runner, Event, true),
+    JoyRide => ("joy_ride", Runner, Event, true),
+    Katorga => ("katorga_breakout", Runner, Event, false),
+    Leech => ("leech", Runner, Program, true),
+    LightTheFire => ("light_the_fire", Runner, Resource, true),
+    Maglectric => ("maglectric_rapid_748_mod", Runner, Hardware, true),
+    Melies => (crate::identity::MELIES, Corp, Identity, true),
+    Safecracker => ("mu_safecracker", Runner, Hardware, true),
+    Nebula => ("nebula_talent_management_making_stars", Corp, Identity, true),
+    Nga => ("nga", Runner, Program, true),
+    Sable => ("nyusha_sable_sintashta_symphonic_prodigy", Runner, Identity, true),
+    PanWeave => ("pan_weave", Runner, Hardware, true),
+    Pennyshaver => ("pennyshaver", Runner, Hardware, false),
+    Pravdivost => ("pravdivost_consulting_political_solutions", Corp, Identity, true),
+    RedTeam => ("red_team", Runner, Resource, true),
+    Reduced => ("reduced_service", Corp, Upgrade, true),
+    Ryo => ("ryo_phoenix_ono_out_of_the_ashes", Runner, Identity, true),
+    Sacrifice => ("sacrifice_zone_expansion", Corp, Agenda, true),
+    Stowaway => ("stowaway", Runner, Program, true),
+    Tailgate => ("tailgate", Runner, Event, true),
+    TakeADive => ("take_a_dive", Runner, Event, true),
+    Transfer => ("transfer_of_wealth", Runner, Event, true),
+    TrickShot => ("trick_shot", Runner, Event, true),
+    Virtuoso => ("virtuoso", Runner, Hardware, true),
+    Wake => ("wake_implant_v2a_jrj", Runner, Hardware, true),
+    Whistleblower => ("whistleblower", Runner, Resource, false),
+    WorldTree => ("world_tree", Runner, Program, true),
+    Zenit => ("zenit_chip_jz_2mj", Runner, Hardware, true),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SuccessSource {
+    Identity(Side),
+    Rig,
+    Root,
+    Event,
+    Lockdown,
+    DelayedHeap,
+}
+
+/// Check the location as well as the printed ability. Light the Fire! is
+/// a resource, but only the physical copy that initiated the run matches.
+/// A different copy in the rig must not contribute a second listener.
+pub(crate) fn success_at(
+    id: CardId,
+    source: SuccessSource,
+) -> Result<Option<Success>, &'static str> {
+    use Success::*;
+    use SuccessSource::*;
+    let Some(rule) = triggers(id).on_success else {
+        return Ok(None);
+    };
+    let expected = match rule {
+        Earth | Melies | Nebula | Pravdivost => Identity(Side::Corp),
+        Dewi | Ryo | Sable => Identity(Side::Runner),
+        Adrian | Quest | Reduced | Sacrifice => Root,
+        Argus | Manifold => Lockdown,
+        LightTheFire if source == Rig => return Ok(None),
+        LightTheFire => DelayedHeap,
+        Bahia | Getaway | Eye | Finality | Illumination | Depths | Jailbreak | JoyRide
+        | Katorga | Tailgate | TakeADive | Transfer | TrickShot => Event,
+        Cordyceps | Detente | Dreamnet | Endurance | Leech | Maglectric | Safecracker | Nga
+        | PanWeave | Pennyshaver | RedTeam | Stowaway | Virtuoso | Wake | Whistleblower
+        | WorldTree | Zenit => Rig,
+    };
+    if expected != source {
+        return Err("Unexpected successful run listener source");
+    }
+    Ok(Some(rule))
+}
+
+listeners! { TurnEnd, register_turn_end_listeners, on_turn_end, "turnEnd";
+    Adrian => ("adrian_seis", Corp, Upgrade, true),
+    Amanuensis => ("amanuensis", Runner, Hardware, true),
+    Bling => ("bling", Runner, Hardware, true),
+    Reporting => ("embedded_reporting", Corp, Agenda, true),
+    Fencer => ("fencer_fueno", Runner, Resource, true),
+    Hoshiko => (crate::identity::HOSHIKO, Runner, Identity, true),
+    Isaac => ("isaac_liberdade", Corp, Upgrade, true),
+    Jeitinho => ("jeitinho", Runner, Hardware, true),
+    Restoring => (crate::identity::RESTORING, Corp, Identity, true),
+    Lat => (crate::identity::LAT, Runner, Identity, true),
+    Laboratory => ("lightning_laboratory", Corp, Agenda, true),
+    Lycian => ("lycian_multi_munition", Corp, Ice, false),
+    Melies => (crate::identity::MELIES, Corp, Identity, false),
+    Maemi => ("mystic_maemi", Runner, Resource, true),
+    Nihilo => ("nihilo_agent", Corp, Asset, true),
+    Books => ("off_the_books", Corp, Agenda, true),
+    Poemu => ("paladin_poemu", Runner, Resource, true),
+    Phat => ("phat_gioan_baotixita", Corp, Asset, true),
+    Ingatan => ("project_ingatan", Corp, Agenda, true),
+    Untaian => (crate::identity::UNTAIAN, Corp, Identity, true),
+    Sericulture => ("sericulture_expansion", Corp, Agenda, true),
+    Supercorridor => ("supercorridor", Runner, Hardware, true),
+    ClassAct => ("the_class_act", Runner, Resource, true),
+    Taka => ("trickster_taka", Runner, Resource, true),
+    Vovo => ("vovo_ozetti", Corp, Upgrade, true),
+}
+
+fn register_turn_end(rules: &Rules, index: &mut [Triggers]) -> Result<(), String> {
+    // These collectors only visit active sources and scored agendas.
+    // A new retained or discard listener needs a corresponding collector.
+    for (id, events) in rules.persistent.iter().chain(&rules.discard) {
+        if events.iter().any(|e| e == "turnEnd") {
+            return Err(format!("Unexpected turnEnd source lifetime for {id}"));
+        }
+    }
+    register_turn_end_listeners(rules, index)
+}
+
+listeners! { TurnStart, register_turn_start, on_turn_start, "turnStart";
+    Alarm => ("alarm_clock", Runner, Hardware, true),
+    Amelia => ("amelia_earhart", Runner, Resource, true),
+    Anthill => ("anthill_excavation_contract", Corp, Asset, true),
+    Asmund => ("asmund_pudlat", Runner, Resource, true),
+    Clones => ("au_co_the_gold_standard_in_clones", Corp, Identity, true),
+    Backstitching => ("backstitching", Runner, Resource, true),
+    Balanced => ("balanced_coverage", Corp, Asset, true),
+    Bladderwort => ("bladderwort", Corp, Asset, true),
+    Botulus => ("botulus", Runner, Program, true),
+    Cayambe => ("cayambe_grid", Corp, Upgrade, true),
+    Charlotte => ("charlotte_cacador", Corp, Asset, true),
+    Clearinghouse => ("clearinghouse", Corp, Asset, true),
+    Showdown => ("climactic_showdown", Runner, Resource, true),
+    Cohort => ("cohort_guidance_program", Corp, Asset, true),
+    ColdSite => ("cold_site_server", Corp, Upgrade, true),
+    Csr => ("csr_campaign", Corp, Asset, true),
+    DailyCasts => ("daily_casts", Runner, Resource, true),
+    DailyQuest => ("daily_quest", Corp, Asset, true),
+    Descent => ("descent", Corp, Ice, false),
+    Keeling => ("dr_vientiane_keeling", Corp, Asset, true),
+    Envelopment => ("envelopment", Corp, Ice, false),
+    Federal => ("federal_fundraising", Corp, Asset, true),
+    Fencer => ("fencer_fueno", Runner, Resource, true),
+    Fermenter => ("fermenter", Runner, Program, true),
+    Dragon => ("gamedragon_pro", Runner, Hardware, true),
+    Gaslight => ("gaslight", Corp, Asset, true),
+    Hearts => ("hearts_and_minds", Corp, Asset, true),
+    Hoshiko => ("hoshiko_shiro_untold_protagonist", Runner, Identity, true),
+    Idiosyncresis => ("idiosyncresis", Corp, Asset, true),
+    Bounty => ("info_bounty", Runner, Resource, true),
+    Janaina => ("janaina_jk_dumont_kindelan", Corp, Asset, true),
+    Costa => ("la_costa_grid", Corp, Upgrade, true),
+    Luana => ("luana_campos", Corp, Asset, true),
+    Matryoshka => ("matryoshka", Runner, Program, true),
+    Muslihat => ("muslihat_multifarious_marketeer", Runner, Identity, true),
+    Maemi => ("mystic_maemi", Runner, Resource, true),
+    Nico => ("nico_campaign", Corp, Asset, true),
+    Nihilo => ("nihilo_agent", Corp, Asset, true),
+    Sable => ("nyusha_sable_sintashta_symphonic_prodigy", Runner, Identity, true),
+    Market => ("open_market", Runner, Resource, true),
+    Otto => ("otto_campaign", Corp, Asset, true),
+    Poemu => ("paladin_poemu", Runner, Resource, true),
+    Plutus => ("plutus", Corp, Asset, true),
+    Vacheron => ("project_vacheron", Corp, Agenda, true),
+    Plaza => ("public_access_plaza", Corp, Asset, true),
+    Portal => ("public_health_portal", Corp, Asset, true),
+    Share => ("read_write_share", Runner, Program, true),
+    Reaper => ("reaper_function", Corp, Asset, true),
+    Refuge => ("refuge_campaign", Corp, Asset, true),
+    Rezeki => ("rezeki", Runner, Program, true),
+    Smartware => ("smartware_distributor", Runner, Resource, true),
+    Badge => ("solidarity_badge", Runner, Hardware, true),
+    Borehole => ("superdeep_borehole", Corp, Asset, true),
+    Excavator => ("svyatogor_excavator", Corp, Asset, true),
+    Holo => ("the_holo_man", Corp, Upgrade, true),
+    Nihilist => ("the_nihilist", Runner, Resource, true),
+    Bomb => ("time_bomb", Runner, Hardware, true),
+    Tranquilizer => ("tranquilizer", Runner, Program, true),
+    Taka => ("trickster_taka", Runner, Resource, true),
+    Bankhar => ("tsakhia_bankhar_gantulga", Runner, Resource, true),
+    Tunnel => ("tunnel_vision", Runner, Program, true),
+    Vig => ("ubiquitous_vig", Corp, Asset, true),
+    Urban => ("urban_art_vernissage", Runner, Resource, true),
+    Virtuoso => ("virtuoso", Runner, Hardware, true),
+    WallToWall => ("wall_to_wall", Corp, Asset, true),
+    Warm => ("warm_reception", Corp, Asset, true),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StartSource {
+    Identity(Side),
+    Rig,
+    Root,
+    Ice,
+    Stolen,
+}
+
+/// At turn start only protecting ice can match on both players' turns.
+/// The one stolen-active ability belongs to the Corp even in Runner score.
+pub(crate) fn turn_start_at(
+    id: CardId,
+    source: StartSource,
+) -> Result<Option<TurnStart>, &'static str> {
+    use StartSource::*;
+    use TurnStart::*;
+    let Some(rule) = triggers(id).on_turn_start else {
+        return Ok(None);
+    };
+    let expected = match rule {
+        Alarm | Amelia | Asmund | Backstitching | Botulus | Showdown | DailyCasts | Fencer
+        | Fermenter | Dragon | Bounty | Matryoshka | Maemi | Market | Poemu | Share | Rezeki
+        | Smartware | Badge | Nihilist | Bomb | Tranquilizer | Taka | Bankhar | Tunnel | Urban
+        | Virtuoso => Rig,
+        Anthill | Balanced | Bladderwort | Cayambe | Charlotte | Clearinghouse | Cohort
+        | ColdSite | Csr | DailyQuest | Keeling | Federal | Gaslight | Hearts | Idiosyncresis
+        | Janaina | Costa | Luana | Nico | Nihilo | Otto | Plutus | Plaza | Portal | Reaper
+        | Refuge | Borehole | Excavator | Holo | Vig | WallToWall | Warm => Root,
+        Clones => Identity(Side::Corp),
+        Descent | Envelopment => Ice,
+        Hoshiko | Muslihat | Sable => Identity(Side::Runner),
+        Vacheron => Stolen,
+    };
+    if source != expected {
+        return Err("Unexpected turn-start listener source");
+    }
+    Ok(Some(rule))
 }
 
 listeners! { RunStart, register_run_start, run_start, "runStart";
@@ -361,13 +647,13 @@ pub(crate) struct Triggers {
     pub on_trash: bool,
     pub stolen_active: bool,
     pub on_steal: Option<Steal>,
-    pub on_turn_start: bool,
+    on_turn_start: Option<TurnStart>,
     pub on_action_end: bool,
     pub on_purge: bool,
-    pub on_turn_end: bool,
-    pub on_run_end: bool,
-    pub on_success: bool,
-    pub on_breach: bool,
+    pub on_turn_end: Option<TurnEnd>,
+    pub on_run_end: Option<RunEnd>,
+    on_success: Option<Success>,
+    pub on_breach: Option<Breach>,
     pub on_pass_ice: Option<PassIce>,
 }
 
@@ -401,19 +687,19 @@ static INDEX: LazyLock<Index> = LazyLock::new(|| {
     mark(&rules.trash, |t| t.trash = true);
     mark(&rules.on["trash"], |t| t.on_trash = true);
     mark(&rules.stolen_active, |t| t.stolen_active = true);
-    mark(&rules.on["turnStart"], |t| t.on_turn_start = true);
     mark(&rules.on["actionEnd"], |t| t.on_action_end = true);
     mark(&rules.on["purge"], |t| t.on_purge = true);
-    mark(&rules.on["turnEnd"], |t| t.on_turn_end = true);
-    mark(&rules.on["runEnd"], |t| t.on_run_end = true);
-    mark(&rules.on["success"], |t| t.on_success = true);
-    mark(&rules.on["breach"], |t| t.on_breach = true);
     let abilities = register_run_start(&rules, &mut index)
+        .and_then(|()| register_breach(&rules, &mut index))
+        .and_then(|()| register_run_end(&rules, &mut index))
         .and_then(|()| register_pass_ice(&rules, &mut index))
         .and_then(|()| register_install(&rules, &mut index))
         .and_then(|()| register_rez(&rules, &mut index))
         .and_then(|()| register_steal(&rules, &mut index))
         .and_then(|()| register_score(&rules, &mut index))
+        .and_then(|()| register_success(&rules, &mut index))
+        .and_then(|()| register_turn_start(&rules, &mut index))
+        .and_then(|()| register_turn_end(&rules, &mut index))
         .and_then(|()| rules.abilities());
     Index {
         cards: index,
@@ -556,6 +842,47 @@ mod tests {
     }
 
     #[test]
+    fn turn_end_keeps_unconditional_ice_distinct_from_own_turn_hardware() {
+        let check = |r: &Rules| register_turn_end(r, &mut vec![Triggers::default(); r.count + 1]);
+        check(&snapshot()).unwrap();
+        let mut rules = snapshot();
+        let names = rules.when.get_mut("turnEnd").unwrap();
+        names.push("lycian_multi_munition".into());
+        assert!(check(&rules).unwrap_err().contains("lycian_multi_munition"));
+        let mut rules = snapshot();
+        rules
+            .when
+            .get_mut("turnEnd")
+            .unwrap()
+            .retain(|s| s != "supercorridor");
+        assert!(check(&rules).unwrap_err().contains("supercorridor"));
+        let mut rules = snapshot();
+        rules.discard.insert("bling".into(), vec!["turnEnd".into()]);
+        assert!(check(&rules).unwrap_err().contains("bling"));
+    }
+
+    #[test]
+    fn run_end_binds_conditional_and_delayed_source_lifetimes() {
+        let check = |r: &Rules| register_run_end(r, &mut vec![Triggers::default(); r.count + 1]);
+        check(&snapshot()).unwrap();
+        let mut changed = snapshot();
+        changed
+            .when
+            .get_mut("runEnd")
+            .unwrap()
+            .push("bravado".into());
+        assert!(check(&changed).unwrap_err().contains("bravado"));
+        let mut missing = snapshot();
+        missing.persistent.remove("amaze_amusements");
+        assert!(check(&missing).unwrap_err().contains("amaze_amusements"));
+        let mut extra = snapshot();
+        extra
+            .discard
+            .insert("boomerang".into(), vec!["runEnd".into()]);
+        assert!(check(&extra).unwrap_err().contains("boomerang"));
+    }
+
+    #[test]
     fn pass_ice_checks_each_print_and_its_matching_condition() {
         let check = |rules: &Rules| {
             register_pass_ice(rules, &mut vec![Triggers::default(); rules.count + 1])
@@ -608,5 +935,52 @@ mod tests {
             .unwrap()
             .retain(|id| id != "tributary");
         assert!(check(&missing).unwrap_err().contains("tributary"));
+    }
+
+    #[test]
+    fn success_requires_the_right_origin_and_the_generated_predicate() {
+        use SuccessSource::*;
+        let light = catalog::id("light_the_fire").unwrap();
+        assert_eq!(success_at(light, Rig), Ok(None));
+        assert_eq!(
+            success_at(light, DelayedHeap),
+            Ok(Some(Success::LightTheFire))
+        );
+        let id = catalog::id("sacrifice_zone_expansion").unwrap();
+        assert_eq!(success_at(id, Root), Ok(Some(Success::Sacrifice)));
+        assert!(success_at(id, Lockdown).is_err());
+        let register = |r: &Rules| register_success(r, &mut vec![Triggers::default(); r.count + 1]);
+        let mut changed = snapshot();
+        changed
+            .when
+            .get_mut("success")
+            .unwrap()
+            .retain(|s| s != "light_the_fire");
+        assert!(register(&changed).unwrap_err().contains("light_the_fire"));
+        let mut added = snapshot();
+        added.on.get_mut("success").unwrap().push("sipa".into());
+        assert!(register(&added).unwrap_err().contains("sipa"));
+    }
+
+    #[test]
+    fn turn_start_checks_stolen_origin_and_unconditional_ice() {
+        use StartSource::*;
+        let agenda = catalog::id("project_vacheron").unwrap();
+        assert_eq!(turn_start_at(agenda, Stolen), Ok(Some(TurnStart::Vacheron)));
+        assert!(turn_start_at(agenda, Root).is_err());
+        let ice = catalog::id("envelopment").unwrap();
+        assert_eq!(turn_start_at(ice, Ice), Ok(Some(TurnStart::Envelopment)));
+        let mut altered = snapshot();
+        altered
+            .when
+            .get_mut("turnStart")
+            .unwrap()
+            .push("envelopment".into());
+        let mut index = vec![Triggers::default(); altered.count + 1];
+        assert!(
+            register_turn_start(&altered, &mut index)
+                .unwrap_err()
+                .contains("envelopment")
+        );
     }
 }

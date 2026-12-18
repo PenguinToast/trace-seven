@@ -1,7 +1,7 @@
 //! Match at the actual breach, after replacements. A source can qualify
 //! with no power, target or funds. Check those when its instruction runs.
 use super::*;
-use crate::reactions::{self, Source, Window, triggers};
+use crate::reactions::{self, Breach, Source, Window, triggers};
 use crate::rig::credits;
 use serde_json::Value;
 
@@ -25,22 +25,23 @@ pub(crate) fn begin(g: &mut Game) -> Result<(), &'static str> {
     let mut w = Window::new("breach", Phase::Effect, crate::run::begin_access);
     crate::identity::match_breach(g, &mut w);
     for (i, p) in g.rig.pieces.iter().enumerate() {
-        if !triggers(p.id).on_breach || crate::rig::muted(g, i) {
+        let Some(listener) = triggers(p.id).on_breach else {
+            continue;
+        };
+        if crate::rig::muted(g, i) {
             continue;
         }
-        let eligible = match card(p.id).id.as_str() {
-            "manuel_lattes_de_moura" => g.tags > 0,
-            "eru_ayase_pessoa" => {
+        let eligible = match listener {
+            Breach::Manuel => g.tags > 0,
+            Breach::Eru => {
                 server == "rd"
                     && g.run.as_ref().unwrap().server == "archives"
                     && g.points.iter().any(|&n| n >= 3)
             }
-            "cupellation" => server == "hq",
-            "rotary" | "the_twinning" => true,
-            "devadatta_drone" | "wake_implant_v2a_jrj" => {
-                server == "rd" && p.power.unwrap_or(0) > 0
-            }
-            _ => return Err("Unsupported breach listener"),
+            Breach::Cupellation => server == "hq",
+            Breach::Rotary | Breach::Twinning => true,
+            Breach::Devadatta | Breach::Wake => server == "rd" && p.power.unwrap_or(0) > 0,
+            Breach::Mercury => return Err("Unexpected breach identity in rig"),
         };
         if eligible {
             w.push(Source::rig(g, i)?, "breach", fire);
@@ -52,11 +53,11 @@ pub(crate) fn begin(g: &mut Game) -> Result<(), &'static str> {
 fn fire(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let i = a.rig.ok_or("Missing breach installation")?;
     let p = &g.rig.pieces[i];
-    match card(p.id).id.as_str() {
-        "manuel_lattes_de_moura" | "eru_ayase_pessoa" => {
+    match triggers(p.id).on_breach.ok_or("Missing breach listener")? {
+        Breach::Manuel | Breach::Eru => {
             g.run.as_mut().unwrap().central += 1;
         }
-        "cupellation" => {
+        Breach::Cupellation => {
             if p.cupellation.is_some()
                 && g.credits[1]
                     + g.run.as_ref().unwrap().credits
@@ -66,19 +67,23 @@ fn fire(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return Ok(());
             }
         }
-        "rotary" => return Ok(()),
-        _ if power_limit(g, i).is_some_and(|n| n > 0) => return Ok(()),
-        _ => {}
+        Breach::Rotary => return Ok(()),
+        Breach::Devadatta | Breach::Wake | Breach::Twinning => {
+            if power_limit(g, i).is_some_and(|n| n > 0) {
+                return Ok(());
+            }
+        }
+        Breach::Mercury => return Err("Unexpected breach identity in rig"),
     }
     reactions::resume(g)
 }
 
 fn power_limit(g: &Game, i: usize) -> Option<u16> {
     let p = &g.rig.pieces[i];
-    let max = match card(p.id).id.as_str() {
-        "devadatta_drone" => 1,
-        "wake_implant_v2a_jrj" => 3,
-        "the_twinning" => 2,
+    let max = match triggers(p.id).on_breach? {
+        Breach::Devadatta => 1,
+        Breach::Wake => 3,
+        Breach::Twinning => 2,
         _ => return None,
     };
     Some(p.power.unwrap_or(0).min(max))
@@ -100,7 +105,7 @@ pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
         }));
         return;
     }
-    let purpose = (card(g.rig.pieces[i].id).id == "rotary").then(|| {
+    let purpose = (triggers(g.rig.pieces[i].id).on_breach == Some(Breach::Rotary)).then(|| {
         let r = g.run.as_ref().unwrap();
         let count = if r.access_server() == "hq" {
             g.deal.corp.hand.len()
@@ -142,14 +147,16 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if g.rig.funding.is_none() && !a.answer.ok_or("Missing breach decision")? {
         return reactions::resume(g);
     }
-    match card(g.rig.pieces[i].id).id.as_str() {
-        "rotary" => {
+    match triggers(g.rig.pieces[i].id).on_breach {
+        Some(Breach::Rotary) => {
             if crate::identity::take_tag(g)? {
                 return Ok(());
             }
             after_rotary(g)
         }
-        "cupellation" => credits::pay_then(g, credits::Purpose::Ability, 1, a.contribution, paid),
+        Some(Breach::Cupellation) => {
+            credits::pay_then(g, credits::Purpose::Ability, 1, a.contribution, paid)
+        }
         _ => Err("Unexpected breach response"),
     }
 }

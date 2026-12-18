@@ -6,7 +6,8 @@
  * Zero-based cases. Output without --verify is private referee JSONL.
  */
 import { reactionCases, runCases } from './reaction_check.ts'
-import { validate, type Deck } from '../../catalog.ts'
+import { matchups } from '../neural/decks.ts'
+import { cards, validate, type Deck } from '../../catalog.ts'
 import { canPair } from '../../lists.ts'
 import { trace } from './oracle.ts'
 
@@ -144,5 +145,98 @@ export function probe({ name, order, bid }: Plan) {
   throw Error('Did not reach success aftermath for ' + name)
 }
 
-export const check = reactionCases([...plans()], probe)
+// The ordered cases above exercise 13 prints. Append a legal prefix for
+// each remaining success listener, including singletons without a prompt.
+// Freeze the varied registration slot, shuffle and decision cap so neither
+// the private listener tape nor any hidden state steers these decisions.
+type Opening = { id: string; slot: number; shuffle: number; limit: number }
+const openings: [string, number, number, number][] = [
+  ['adrian_seis', 251, 1, 38],
+  ['argus_crackdown', 11, 3, 36],
+  ['bahia_bands', 18, 2, 37],
+  ['clean_getaway', 0, 0, 37],
+  ['cordyceps', 153, 8, 41],
+  ['detente', 198, 7, 39],
+  ['earth_station_sea_headquarters', 50, 0, 37],
+  ['endurance', 99, 0, 72],
+  ['eye_for_an_eye', 47, 2, 36],
+  ['finality', 36, 0, 39],
+  ['illumination', 151, 2, 36],
+  ['joy_ride', 2, 1, 36],
+  ['katorga_breakout', 33, 0, 37],
+  ['maglectric_rapid_748_mod', 49, 0, 39],
+  ['melies_u_only_the_brightest', 135, 0, 38],
+  ['mu_safecracker', 25, 1, 39],
+  ['nebula_talent_management_making_stars', 23, 0, 36],
+  ['nga', 138, 1, 39],
+  ['pan_weave', 9, 0, 39],
+  ['pennyshaver', 14, 1, 39],
+  ['red_team', 9, 0, 40],
+  ['reduced_service', 209, 8, 38],
+  ['ryo_phoenix_ono_out_of_the_ashes', 114, 0, 42],
+  ['sacrifice_zone_expansion', 67, 0, 37],
+  ['tailgate', 9, 0, 36],
+  ['take_a_dive', 98, 2, 37],
+  ['transfer_of_wealth', 0, 1, 36],
+  ['trick_shot', 130, 0, 36],
+  ['wake_implant_v2a_jrj', 3, 7, 39],
+  ['whistleblower', 91, 0, 39],
+  ['zenit_chip_jz_2mj', 84, 0, 39],
+]
+let varied: ReturnType<typeof matchups> | undefined
+function single({ id, slot, shuffle, limit }: Opening) {
+  const pair = registration('markedRD')
+  const { side, type } = cards[id], seat = side === 'runner' ? 1 : 0
+  const deck = pair[seat] = (varied ??= matchups('varied'))[slot][seat]
+  if (!(deck.identity === id || deck.cards[id]) || validate(deck).length || !canPair(...pair))
+    throw Error('Invalid success registration for ' + id)
+  const ryo = id === 'ryo_phoenix_ono_out_of_the_ashes'
+  let played = false, ice = 0
+  const rows = Array.from(trace(pair, {
+    seed: 'success-' + id, index: shuffle, mode: 'policy', limit, tensors: true, liveIce: true,
+    subroutines: true, captions: true, runHistory: true, corpText: true,
+  }, v => {
+    const { actions, side: owner, phase } = v
+    const find = (kind: string) => actions.findIndex(a => a.kind === kind)
+    let i = -1
+    if (phase === 'mulligan') {
+      const want = owner === side && type !== 'identity' ? id : ryo && owner === 'corp' ? 'tithe' : undefined
+      return find(!want || v[owner].hand.some(p => p.id === want) ? 'keep' : 'mulligan')
+    }
+    if (phase === 'action') {
+      if (!played && owner === side) {
+        if (id === 'earth_station_sea_headquarters') i = actions.findIndex(a => a.kind === 'ability' && a.id === id)
+        else if (id === 'nebula_talent_management_making_stars')
+          i = actions.findIndex(a => a.kind === 'play' && a.id && cards[a.id].type === 'operation')
+        else if (type !== 'identity')
+          i = actions.findIndex(a => a.kind === 'play' && a.id === id &&
+            (!a.server || a.server === (id === 'adrian_seis' ? 'hq' : 'new')))
+        if (i >= 0) { played = true; return i }
+      }
+      if (owner === 'corp') {
+        if (id === 'sacrifice_zone_expansion') i = actions.findIndex(a => a.kind === 'advance' && a.id === id)
+        if (id === 'cordyceps' && ice < 2)
+          i = actions.findIndex(a => a.kind === 'play' && a.id && cards[a.id].type === 'ice' && a.server === (ice ? 'rd' : 'hq'))
+        if (ryo && !ice) i = actions.findIndex(a => a.kind === 'play' && a.id === 'tithe' && a.server === 'hq')
+        if (i >= 0 && (ryo || id === 'cordyceps')) ice++
+      } else if (id === 'red_team' && played) i = actions.findIndex(a => a.kind === 'ability' && a.id === id)
+      else if (side === 'corp' || type === 'identity' || played)
+        i = actions.findIndex(a => a.kind === 'run' && a.server === 'hq')
+      if (i < 0) i = find('credit')
+    }
+    if (i < 0) i = actions.findIndex(a => a.kind === 'rez' && (a.id === id || ryo && a.id === 'tithe'))
+    if (i < 0) i = find('continue')
+    if (i < 0) i = actions.findIndex(a => a.pickPurpose === 'order' && a.id === id)
+    if (i < 0 && id === 'reduced_service' && v.focus?.id === id) i = actions.findIndex(a => a.mode === 1)
+    if (i < 0) i = actions.findIndex(a => a.mode === 'hq' || a.mode === 'decline' || a.answer === false || a.access === 'leave')
+    return Math.max(i, 0)
+  }))
+  if (rows[0].listeners && !rows.some(r => r.type !== 'game' && r.listeners?.includes('fire:success:' + id)))
+    throw Error('Did not resolve success listener ' + id)
+  return rows
+}
+
+export const check = reactionCases<Plan | Opening>([
+  ...plans(), ...openings.map(([id, slot, shuffle, limit]) => ({ id, slot, shuffle, limit })),
+], p => 'id' in p ? single(p) : probe(p))
 if (import.meta.main) runCases(check)

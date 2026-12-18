@@ -17,7 +17,7 @@ pub(crate) const RESTORING: &str = "jinteki_restoring_humanity";
 const EARTH: &str = "earth_station_sea_headquarters";
 const HYOUBU: &str = "hyoubu_institute_absolute_clarity";
 const VIC: &str = "virtual_intelligence_p_i_you_can_call_me_vic";
-const ZAHYA: &str = "zahya_sadeghi_versatile_smuggler";
+pub(crate) const ZAHYA: &str = "zahya_sadeghi_versatile_smuggler";
 pub(crate) const DEWI: &str = "dewi_subrotoputri_pedagogical_dhalang";
 const RENE: &str = "rene_loup_arcemont_party_animal";
 const MERCURY: &str = "mercury_chrome_libertador";
@@ -125,10 +125,6 @@ pub(crate) fn hoshiko(g: &mut Game) {
     g.identity.digital = g.identity.accessed;
 }
 
-pub(crate) fn has_turn_start(g: &Game) -> bool {
-    g.identity.digital || matches!(runner(g), MUSLIHAT | SABLE)
-}
-
 pub(crate) fn identify_mark(g: &mut Game) {
     if g.identity.mark.is_none() {
         if let Some(samples) = &mut g.samples {
@@ -140,20 +136,22 @@ pub(crate) fn identify_mark(g: &mut Game) {
 }
 
 pub fn runner_start(g: &mut Game) -> Result<(), &'static str> {
-    if g.identity.digital {
+    use crate::reactions::{StartSource, TurnStart::*, turn_start_at};
+    match turn_start_at(g.identities[1], StartSource::Identity(Side::Runner))? {
         // Lose the credit only after The Class Act resolves the draw.
-        return crate::rig::draw::hoshiko(g);
-    }
-    if runner(g) == SABLE {
-        identify_mark(g);
-    } else if let Some(&id) = g.deal.runner.deck.first() {
-        let c = card(id);
-        if c.subtypes
-            .iter()
-            .any(|s| s == "icebreaker" || (s == "run" && c.kind == crate::catalog::Kind::Event))
-        {
-            g.phase = Phase::Identity;
+        Some(Hoshiko) => return crate::rig::draw::hoshiko(g),
+        Some(Sable) => identify_mark(g),
+        Some(Muslihat) => {
+            if let Some(&id) = g.deal.runner.deck.first() {
+                let c = card(id);
+                if c.subtypes.iter().any(|s| {
+                    s == "icebreaker" || (s == "run" && c.kind == crate::catalog::Kind::Event)
+                }) {
+                    g.phase = Phase::Identity;
+                }
+            }
         }
+        _ => return Err("Unknown Runner turn-start identity"),
     }
     Ok(())
 }
@@ -178,9 +176,9 @@ pub fn focus(g: &Game) -> crate::deal::CardId {
 }
 
 pub(crate) fn match_breach(g: &Game, w: &mut crate::reactions::Window) {
-    use crate::reactions::{Source, triggers};
-    if triggers(g.identities[1]).on_breach
-        && runner(g) == MERCURY
+    use crate::reactions::{Breach, Source, triggers};
+    if triggers(g.identities[1]).on_breach == Some(Breach::Mercury)
+        && !runner(g).is_empty()
         && g.identity.runner_used != Some(g.serial)
         && g.run.as_ref().is_some_and(|r| !r.standalone && !r.broke)
     {
@@ -466,7 +464,8 @@ pub(crate) fn recover(g: &mut Game) -> Result<(), &'static str> {
 }
 
 pub fn zahya(g: &Game) -> bool {
-    runner(g) == ZAHYA
+    crate::reactions::triggers(g.identities[1]).on_run_end == Some(crate::reactions::RunEnd::Zahya)
+        && !runner(g).is_empty()
         && g.identity.runner_used != Some(g.serial)
         && g.run
             .as_ref()
@@ -626,18 +625,6 @@ pub fn run_cost(g: &Game, server: &str) -> i16 {
         }
 }
 
-pub(crate) fn flips_on_success(g: &Game, server: &str) -> bool {
-    g.identity.flipped
-        && ((corp(g) == EARTH && server == "hq")
-            || (corp(g) == NEBULA && matches!(server, "hq" | "rd")))
-}
-
-pub fn success(g: &mut Game, server: &str) {
-    if flips_on_success(g, server) {
-        g.identity.flipped = false;
-    }
-}
-
 pub(crate) fn first_mark_success(g: &mut Game, server: &str) -> bool {
     if runner(g) == SABLE
         && g.identity.mark == Some(server)
@@ -660,18 +647,19 @@ pub(crate) fn success_listener(
     server: &str,
     window: &mut crate::reactions::Window,
 ) -> Result<(), &'static str> {
-    let id = g.identities[0];
-    if !crate::reactions::triggers(id).on_success {
+    use crate::reactions::{Success::*, SuccessSource, success_at};
+    let Some(rule) = success_at(g.identities[0], SuccessSource::Identity(Side::Corp))? else {
         return Ok(());
-    }
-    let matched = match card(id).id.as_str() {
-        EARTH | NEBULA => flips_on_success(g, server),
-        MELIES => campus_trigger(g, server),
+    };
+    let matched = match rule {
+        Earth => g.identity.flipped && server == "hq",
+        Nebula => g.identity.flipped && matches!(server, "hq" | "rd"),
+        Melies => campus_trigger(g, server),
         // A blanked first success or one without targets still consumes it.
-        PRAVDIVOST => !g.success && first_corp(g, PRAVDIVOST),
+        Pravdivost => !g.success && first_corp(g, PRAVDIVOST),
         _ => return Err("Unknown Corp identity success condition"),
     };
-    if matched {
+    if matched && !text(g, Side::Corp).is_empty() {
         window.push(
             crate::reactions::Source::identity(g, Side::Corp),
             "success",
@@ -682,17 +670,20 @@ pub(crate) fn success_listener(
 }
 
 fn resolve_success(g: &mut Game, _: Action) -> Result<(), &'static str> {
+    use crate::reactions::{Success::*, SuccessSource, success_at};
     let server = g.run.as_ref().ok_or("Missing successful run")?.server;
-    let ask = match corp(g) {
-        EARTH | NEBULA => {
-            success(g, server);
+    let rule = success_at(g.identities[0], SuccessSource::Identity(Side::Corp))?
+        .ok_or("Missing Corp identity listener")?;
+    let ask = match rule {
+        Earth | Nebula => {
+            g.identity.flipped = false;
             false
         }
-        MELIES => {
+        Melies => {
             g.identity.flipped = true;
             server == g.identity.campus.unwrap_or("hq") && !g.deal.corp.deck.is_empty()
         }
-        PRAVDIVOST => g
+        Pravdivost => g
             .servers
             .iter()
             .any(|s| s.ice.iter().chain(&s.root).any(crate::servers::advanceable)),
@@ -866,7 +857,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         if crate::corp::agendas::research::free(g) {
             return crate::corp::agendas::after_install(g);
         }
-        return crate::effects::after_corp_install(g);
+        return Ok(());
     }
     if let Some(stage) = g.identity.top.take() {
         return top::resolve(g, stage, a);
@@ -1218,6 +1209,61 @@ mod tests {
     }
 
     #[test]
+    fn epiphany_matches_shelter_before_ordering_stoke_and_the_retained_grid() {
+        let pick = |g: &mut Game, f: fn(&Action) -> bool| {
+            g.apply(actions(g).into_iter().find(f).unwrap()).unwrap();
+        };
+        let mut runner = test_game(Side::Runner, &["lago_paranoa_shelter"], 4, 5);
+        pick(&mut runner, |a| a.kind == "play");
+        let mut g = test_game(Side::Corp, &["tranquility_home_grid"], 3, 5);
+        pick(&mut g, |a| a.server == Some("new"));
+        g.servers.get_mut(("remote1", false, 0)).unwrap().rezzed = true;
+        g.rig = runner.rig;
+        g.deal.runner.hand.clear();
+        let draw = id("sure_gamble").unwrap();
+        g.deal.runner.deck = vec![draw; 2];
+        g.identities[0] = id(top::ID).unwrap();
+        g.identity.power = 1;
+        g.serial += 2;
+        g.phase = Phase::Action;
+        g.clicks[0] = 3;
+        g.deal.corp.deck = vec![id("stoke_the_embers").unwrap()];
+        pick(&mut g, |a| a.kind == "ability");
+        pick(&mut g, |a| a.deck_position == Some(1));
+        pick(&mut g, |a| a.server == Some("remote1"));
+        assert_eq!(g.phase, Phase::Replace);
+        assert_eq!(g.deal.corp.deck.len(), 1);
+        pick(&mut g, |a| a.mode == Some("decline"));
+        assert!(g.deal.corp.deck.is_empty());
+        let order = actions(&g);
+        assert_eq!(order.len(), 2);
+        assert_eq!(order[0].id, id("stoke_the_embers").ok());
+        assert_eq!(order[1].id, id("tranquility_home_grid").ok());
+        for (i, first) in order.into_iter().enumerate() {
+            let mut b = g.clone();
+            b.apply(first).unwrap();
+            if i == 1 {
+                pick(&mut b, |a| a.first_option == Some(true));
+            }
+            assert!(crate::reactions::current(&b, "install"));
+            pick(&mut b, |a| a.answer == Some(true));
+            pick(&mut b, |a| a.rig == Some(0));
+            if i == 0 {
+                pick(&mut b, |a| a.first_option == Some(true));
+            }
+            assert_eq!((b.side, b.phase), (Side::Runner, Phase::RigChoice));
+            assert_eq!(b.credits[0], g.credits[0] + 4);
+            assert!(crate::reactions::current(&b, "install"));
+            pick(&mut b, |a| a.answer == Some(true));
+            assert_eq!(b.deal.runner.hand, [draw]);
+            assert_eq!(b.discard[1], [draw]);
+            assert_eq!(b.clicks[0], 2);
+            assert_eq!((b.side, b.phase), (Side::Corp, Phase::Response));
+            assert!(!crate::reactions::current(&b, "install"));
+        }
+    }
+
+    #[test]
     fn hyoubu_reveals_without_drawing_and_pays_only_once() {
         let mut g = test_game(Side::Corp, &[], 2, 0);
         g.identities[0] = id(HYOUBU).unwrap();
@@ -1455,9 +1501,17 @@ mod tests {
         assert_eq!(g.clicks[0], 2);
         assert_eq!(run_cost(&g, "hq"), 0);
         assert_eq!(run_cost(&g, "remote1"), 6);
-        success(&mut g, "rd");
+        let mut window = crate::reactions::Window::new("success", Phase::Trigger, |_| Ok(()));
+        g.active = Side::Runner;
+        g.run = Some(crate::run::Run::default());
+        g.run.as_mut().unwrap().server = "rd";
+        success_listener(&mut g, "rd", &mut window).unwrap();
+        assert!(window.is_empty());
         assert_eq!(run_cost(&g, "remote1"), 6);
-        success(&mut g, "hq");
+        g.run.as_mut().unwrap().server = "hq";
+        success_listener(&mut g, "hq", &mut window).unwrap();
+        assert!(!window.is_empty());
+        window.start(&mut g).unwrap();
         assert_eq!(run_cost(&g, "remote1"), 0);
         assert_eq!(run_cost(&g, "hq"), 1);
     }

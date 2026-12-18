@@ -810,7 +810,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 return crate::encounter::finish_printed(g);
             }
             if matches!(after, AfterMemory::Install) {
-                return crate::reactions::memory_freed(g);
+                return crate::reactions::removals_done(g);
             }
             if matches!(after, AfterMemory::Upkeep) {
                 return super::companions::resume(g);

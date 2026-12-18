@@ -54,12 +54,6 @@ pub(crate) fn begin(g: &mut Game, a: Action) -> Result<(), &'static str> {
     Ok(())
 }
 
-pub(crate) fn eminent(g: &Game) -> bool {
-    g.effect
-        .expend
-        .is_some_and(|id| card(id).id == "eminent_domain")
-}
-
 fn eminent_options(g: &Game, out: &mut Vec<Action>) {
     let pick = Action {
         kind: "choice",
@@ -110,15 +104,10 @@ fn eminent_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         };
         g.effect.credits = 5 - discount;
         g.effect.hand = None;
-        let site = servers::eminent_install(g)?;
-        g.effect.site = Some(site);
-        if g.identity.bangun.is_some() {
-            return Ok(());
-        }
-        return after_eminent(g);
+        return servers::eminent_install(g);
     }
     if let Some(i) = g.effect.hand {
-        return servers::install(
+        return servers::begin_eminent(
             g,
             Action {
                 id: Some(g.deal.corp.hand[i]),
@@ -131,11 +120,8 @@ fn eminent_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
     Ok(())
 }
 
-pub(crate) fn after_eminent(g: &mut Game) -> Result<(), &'static str> {
-    if !matches!(g.phase, Phase::Effect | Phase::Response) || crate::rig::resources::waits(g) {
-        return Err("Unsupported Eminent Domain install reactions");
-    }
-    let site = g.effect.site.ok_or("Missing Eminent Domain site")?;
+pub(crate) fn after_eminent(g: &mut Game, site: servers::Site) -> Result<(), &'static str> {
+    g.effect.site = Some(site);
     let id = g
         .servers
         .get(site)

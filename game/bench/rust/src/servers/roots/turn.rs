@@ -3,7 +3,7 @@
 //! physical source resolves, after any earlier moves or interruptions.
 use super::*;
 use crate::corp::agendas::dividends;
-use crate::reactions::{self, Window, triggers};
+use crate::reactions::{self, StartSource, TurnStart, Window, triggers, turn_start_at};
 
 pub(crate) mod warm;
 
@@ -140,76 +140,164 @@ pub(crate) fn start(g: &mut Game, w: &mut Window) -> Result<(), &'static str> {
                 p.credit = p.credit.max(2);
             }
         }
-        if triggers(g.identities[0]).on_turn_start && crate::identity::corp(g) == CLONES {
+        if turn_start_at(g.identities[0], StartSource::Identity(Side::Corp))?
+            == Some(TurnStart::Clones)
+            && !crate::identity::corp(g).is_empty()
+        {
             w.push(Source::identity(g, Side::Corp), "turnStart", resolve);
         }
     }
     for (site, p) in rewards::listeners(g) {
         // A faceup agenda is visible on the board. Its turn abilities
         // require counters or score-area ownership, matched separately.
-        if !p.rezzed || !triggers(p.id).on_turn_start {
+        if !p.rezzed {
             continue;
         }
-        // Descent and Envelopment also match on the Runner's turn. Their
-        // effect is inert then, but they still participate in manual order.
-        if !site.1
-            && (!own
-                || card(p.id).id == "daily_quest"
-                    && g.servers.last_success.contains(&(site.0, g.serial - 1)))
-        {
+        let source = if site.1 {
+            StartSource::Ice
+        } else {
+            StartSource::Root
+        };
+        let Some(rule) = turn_start_at(p.id, source)? else {
+            continue;
+        };
+        // Descent and Envelopment match on both turns even though their
+        // effect is inert on the Runner's turn. All other board sources
+        // have an own-turn condition, with one previous-turn exception.
+        let eligible = match rule {
+            TurnStart::Descent | TurnStart::Envelopment => true,
+            TurnStart::DailyQuest => {
+                own && !g.servers.last_success.contains(&(site.0, g.serial - 1))
+            }
+            _ => own,
+        };
+        if !eligible {
             continue;
         }
         w.push(Source::installed(g, site)?, "turnStart", resolve);
     }
     if !own {
-        for &(slot, _) in &g.identity.agendas.vacheron {
-            w.push(Source::runner_score(g, slot, true)?, "turnStart", countdown);
+        // Match active stolen copies in the physical score-area order.
+        // A copy stolen from Archives starts with no countdown at all.
+        for (slot, &id) in g.scored[1].iter().enumerate() {
+            if triggers(id).stolen_active
+                && turn_start_at(id, StartSource::Stolen)? == Some(TurnStart::Vacheron)
+                && g.identity
+                    .agendas
+                    .vacheron
+                    .iter()
+                    .any(|&(j, n)| j == slot && n > 0)
+            {
+                w.push(Source::runner_score(g, slot, true)?, "turnStart", countdown);
+            }
         }
     }
     Ok(())
 }
 
 pub(crate) fn end(g: &mut Game, w: &mut Window) -> Result<(), &'static str> {
+    use crate::reactions::TurnEnd::*;
     let own = g.active == Side::Corp;
-    if triggers(g.identities[0]).on_turn_end {
-        let matches = match crate::identity::corp(g) {
-            crate::identity::MELIES => true, // chooses a campus or clears it
-            crate::identity::UNTAIAN => own,
-            crate::identity::RESTORING => own && g.archives_public.contains(&false),
-            "" => false,
+    if !crate::identity::corp(g).is_empty()
+        && let Some(rule) = triggers(g.identities[0]).on_turn_end
+    {
+        let matches = match rule {
+            Melies => true, // chooses a campus or clears it
+            Untaian => own,
+            Restoring => own && g.archives_public.contains(&false),
             _ => return Err("Unknown Corp end-of-turn identity"),
         };
         if matches {
-            w.push(Source::identity(g, Side::Corp), "turnEnd", resolve);
+            w.push(Source::identity(g, Side::Corp), "turnEnd", resolve_end);
         }
     }
     for (site, p) in rewards::listeners(g) {
-        if p.rezzed
-            && triggers(p.id).on_turn_end
-            && (own || card(p.id).id == "lycian_multi_munition")
-        {
-            w.push(Source::installed(g, site)?, "turnEnd", resolve);
+        let Some(rule) = triggers(p.id).on_turn_end else {
+            continue;
+        };
+        // An agenda in a server does not have its score-area listener.
+        if !p.rezzed {
+            continue;
+        }
+        let matches = match rule {
+            Lycian => true,
+            Adrian | Isaac | Vovo | Phat | Nihilo => own,
+            _ => return Err("Unknown installed Corp turn-end source"),
+        };
+        if matches {
+            w.push(Source::installed(g, site)?, "turnEnd", resolve_end);
         }
     }
     // Scored copies follow board sources, in physical score-area order.
     for (slot, &id) in g.scored[0].iter().enumerate() {
-        if !triggers(id).on_turn_end {
+        let Some(rule) = triggers(id).on_turn_end else {
             continue;
-        }
-        if card(id).id == "lightning_laboratory" {
-            if g.identity
+        };
+        let matches = match rule {
+            Laboratory => g
+                .identity
                 .agendas
                 .lab
                 .iter()
-                .any(|&(i, used)| i == slot && used.is_some())
-            {
-                w.push(Source::corp_score(g, slot)?, "turnEnd", super::agendas::end);
-            }
-        } else if own && dividends::due(g, slot) {
-            w.push(Source::corp_score(g, slot)?, "turnEnd", dividends::fire);
+                .any(|&(i, used)| i == slot && used.is_some()),
+            Reporting | Books | Ingatan | Sericulture => own && dividends::due(g, slot),
+            _ => return Err("Unknown scored turn-end source"),
+        };
+        if matches {
+            w.push(Source::corp_score(g, slot)?, "turnEnd", resolve_end);
         }
     }
     Ok(())
+}
+
+fn resolve_end(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    use crate::reactions::TurnEnd::*;
+    let id = a.id.ok_or("Missing Corp turn-end source")?;
+    let rule = triggers(id)
+        .on_turn_end
+        .ok_or("Missing Corp turn-end listener")?;
+    let site = || a.site.ok_or("Missing installed turn-end source");
+    let p = Prompt {
+        id,
+        resume: Phase::End,
+        site: a.site,
+        step: Step::Excavate,
+        first: None,
+    };
+    g.phase = Phase::End;
+    match rule {
+        Laboratory => return super::agendas::end(g, a),
+        Reporting | Books | Ingatan | Sericulture => return dividends::fire(g, a),
+        Melies => {
+            if g.active == Side::Corp {
+                ask(g, p, Question::Campus);
+            } else {
+                g.identity.campus = None;
+                g.identity.flipped = false;
+            }
+        }
+        Untaian => {
+            if g.deal.corp.hand.len() <= 3
+                && g.credits[0] > 0
+                && untaian_targets(g).next().is_some()
+            {
+                ask(g, p, Question::Untaian);
+            }
+        }
+        Restoring => g.credits[0] += 1,
+        Lycian => derez_lycian(g, site()?),
+        Nihilo => {
+            if crate::identity::take_tag(g)? {
+                g.servers.nihilo = Some(site()?);
+            } else {
+                nihilo(g, site()?)?;
+            }
+        }
+        Phat => rewards::charge(g, site()?)?,
+        Adrian | Isaac | Vovo => ask(g, p, Question::Move),
+        _ => return Err("Unknown Corp turn-end effect"),
+    }
+    resume(g)
 }
 
 fn countdown(g: &mut Game, a: Action) -> Result<(), &'static str> {
@@ -241,12 +329,11 @@ pub(super) fn derez_lycian(g: &mut Game, site: Site) {
 }
 
 fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    match a.trigger {
-        Some("turnStart") if g.active == Side::Runner => return reactions::resume(g),
-        Some("turnStart") => g.phase = Phase::Start,
-        Some("turnEnd") => g.phase = Phase::End,
-        _ => return Err("Invalid Corp turn reaction"),
+    if g.active == Side::Runner {
+        // The only matches on the Runner's turn are inert ice.
+        return reactions::resume(g);
     }
+    g.phase = Phase::Start;
     fire(g, a.site)?;
     resume(g)
 }
@@ -399,64 +486,50 @@ fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
         step: Step::Excavate,
         first: None,
     };
+    use TurnStart::*;
     let Some(s) = site else {
-        if card(id).id == crate::identity::MELIES {
-            if g.active == Side::Corp {
-                ask(g, p, Question::Campus);
-            } else {
-                g.identity.campus = None;
-                g.identity.flipped = false;
-            }
-            return Ok(());
-        }
-        if card(id).id == crate::identity::UNTAIAN {
-            if g.deal.corp.hand.len() <= 3
-                && g.credits[0] > 0
-                && untaian_targets(g).next().is_some()
-            {
-                ask(g, p, Question::Untaian);
-            }
-            return Ok(());
-        }
-        if card(id).id == crate::identity::RESTORING {
-            g.credits[0] += 1;
-            return Ok(());
+        if turn_start_at(id, StartSource::Identity(Side::Corp))? != Some(Clones) {
+            return Err("Unknown Corp turn-start identity");
         }
         if g.servers.clone_power >= 2 {
             ask(g, p, Question::Filter);
         }
         return Ok(());
     };
-    let name = card(id).id.as_str();
-    match name {
-        "lycian_multi_munition" => derez_lycian(g, s),
-        "warm_reception" => warm::begin(g, p),
-        "plutus" => {
+    let source = if s.1 {
+        StartSource::Ice
+    } else {
+        StartSource::Root
+    };
+    let rule = turn_start_at(id, source)?.ok_or("Missing Corp turn-start effect")?;
+    match rule {
+        Warm => warm::begin(g, p),
+        Plutus => {
             if transactions(g).next().is_some() {
                 ask(g, p, Question::Plutus);
             }
         }
-        "descent" => ask(g, p, Question::Descent),
-        "envelopment" => {
+        Descent => ask(g, p, Question::Descent),
+        Envelopment => {
             let ice = g.servers.get_mut(s).unwrap();
             ice.power = ice.power.saturating_sub(1);
             ice.extra.spent_power = true;
         }
-        "refuge_campaign" => g.credits[0] += 2,
-        "public_health_portal" => {
+        Refuge => g.credits[0] += 2,
+        Portal => {
             if !g.deal.corp.deck.is_empty() {
                 crate::identity::reveal(g);
             }
             g.credits[0] += 2;
         }
-        "ubiquitous_vig" => g.credits[0] += i16::from(g.servers.get(s).unwrap().advancement),
-        "superdeep_borehole" => {
+        Vig => g.credits[0] += i16::from(g.servers.get(s).unwrap().advancement),
+        Borehole => {
             use crate::identity::editorial::{Resume, gain};
             if !gain(g, Resume::Borehole(s)) {
                 spend_borehole(g, s)?;
             }
         }
-        "cayambe_grid" => {
+        Cayambe => {
             if g.servers
                 .iter()
                 .any(|server| server.id == s.0 && !server.ice.is_empty())
@@ -464,31 +537,32 @@ fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
                 ask(g, p, Question::Cayambe);
             }
         }
-        "janaina_jk_dumont_kindelan" => {
+        Janaina => {
             let c = &mut g.servers.get_mut(s).unwrap().credit;
             *c = c.checked_add(3).ok_or("Too many stored credits")?;
         }
-        "cold_site_server" => {
+        ColdSite => {
             let p = g.servers.get_mut(s).unwrap();
             p.power = 0;
             p.extra.spent_power = true;
         }
-        "dr_vientiane_keeling" => {
+        Keeling => {
             let c = &mut g.servers.get_mut(s).unwrap().power;
             *c = c.checked_add(1).ok_or("Too many power counters")?;
         }
-        "public_access_plaza" => g.credits[0] += 1,
-        "daily_quest" => g.credits[0] += 3,
-        "wall_to_wall" => {
+        Plaza => g.credits[0] += 1,
+        DailyQuest => g.credits[0] += 3,
+        WallToWall => {
             let single =
                 sources(g).any(|(site, piece)| site != s && card(piece.id).kind == Kind::Asset);
             ask(g, p, Question::Wall(Wall { single, used: 0 }));
         }
-        "nico_campaign" | "anthill_excavation_contract" | "otto_campaign" => {
-            let amount = match name {
-                "nico_campaign" => 3,
-                "otto_campaign" => 2,
-                _ => 4,
+        Nico | Anthill | Otto => {
+            let amount = match rule {
+                Nico => 3,
+                Otto => 2,
+                Anthill => 4,
+                _ => unreachable!(),
             };
             let c = &mut g.servers.get_mut(s).unwrap().credit;
             let n = (*c).min(amount);
@@ -496,11 +570,11 @@ fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
             *c -= n;
             if *c == 0 {
                 trash(g, s, AfterTrash::Campaign)?;
-            } else if name == "anthill_excavation_contract" {
+            } else if rule == Anthill {
                 draw(g, 1);
             }
         }
-        "bladderwort" => {
+        Bladderwort => {
             g.credits[0] += 1;
             if g.credits[0] <= 4 {
                 crate::encounter::take(
@@ -512,19 +586,12 @@ fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
                 )?;
             }
         }
-        "svyatogor_excavator" => {
+        Excavator => {
             if installed(g).any(|(other, _)| s != other) {
                 p.open(g);
             }
         }
-        "nihilo_agent" if p.resume == Phase::End => {
-            if crate::identity::take_tag(g)? {
-                g.servers.nihilo = Some(s);
-            } else {
-                nihilo(g, s)?;
-            }
-        }
-        "nihilo_agent" => {
+        Nihilo => {
             if g.tags > 0 {
                 use crate::identity::synapse;
                 g.tags -= 1;
@@ -534,43 +601,40 @@ fn fire(g: &mut Game, site: Option<Site>) -> Result<(), &'static str> {
             }
             g.bad_pub = g.bad_pub.saturating_sub(1);
         }
-        "phat_gioan_baotixita" => g.servers.get_mut(s).unwrap().power += 1,
-        "adrian_seis" | "the_holo_man" | "isaac_liberdade" | "vovo_ozetti" => {
-            ask(g, p, Question::Move)
-        }
-        "reaper_function" => ask(g, p, Question::Reap),
-        "clearinghouse" | "idiosyncresis" => ask(g, p, Question::CashOut),
-        "balanced_coverage" => {
+        Holo => ask(g, p, Question::Move),
+        Reaper => ask(g, p, Question::Reap),
+        Clearinghouse | Idiosyncresis => ask(g, p, Question::CashOut),
+        Balanced => {
             if !g.deal.corp.deck.is_empty() {
                 ask(g, p, Question::Predict);
             }
         }
-        "hearts_and_minds" => {
+        Hearts => {
             if donors(g).next().is_some() {
                 ask(g, p, Question::Donor);
             } else {
                 extra(g, p);
             }
         }
-        "gaslight" => ask(g, p, Question::Search),
-        "csr_campaign" => ask(g, p, Question::Draw),
-        "charlotte_cacador" => {
+        Gaslight => ask(g, p, Question::Search),
+        Csr => ask(g, p, Question::Draw),
+        Charlotte => {
             if g.servers.get(s).unwrap().advancement > 0 {
                 ask(g, p, Question::Charlotte)
             }
         }
-        "luana_campos" => {
+        Luana => {
             if g.bad_pub > 0 {
                 ask(g, p, Question::Luana)
             }
         }
-        "cohort_guidance_program" => {
+        Cohort => {
             if !g.deal.corp.hand.is_empty() || g.archives_public.contains(&false) {
                 ask(g, p, Question::Cohort)
             }
         }
-        "la_costa_grid" => ask(g, p, Question::Costa),
-        "federal_fundraising" => {
+        Costa => ask(g, p, Question::Costa),
+        Federal => {
             if !g.deal.corp.deck.is_empty() {
                 ask(g, p, Question::Federal)
             } else if bare(g, s) {

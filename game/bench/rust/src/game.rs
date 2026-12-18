@@ -735,7 +735,7 @@ impl Game {
             return off.after_install(self);
         }
         if self.phase == Phase::Replace && crate::encounter::placing(self) {
-            return crate::encounter::replace(self, a);
+            return crate::servers::replace(self, a);
         }
         if self.phase == Phase::Replace && self.servers.barrier_source.is_some() {
             if crate::approach::barrier::install_parent(self).is_some() {

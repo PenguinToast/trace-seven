@@ -1,6 +1,6 @@
 //! Runner installs share one matched reaction window, regardless of the
-//! card or action paying for the install. Replacement and payment precede
-//! placement. Each entering copy owns its counters and exact continuation.
+//! card or action paying for the install. Match before forced removals.
+//! Each entering copy owns its counters and exact continuation.
 use super::*;
 use crate::reactions::{self, Install, InstallZone, Source, Window, on_install, triggers};
 
@@ -200,9 +200,20 @@ fn collect(
         );
     }
     g.rig.installs.push(frame);
-    if hardware && programs::matches(id, "console") && g.rig.memory() > g.rig.max_memory() {
-        w.wait_for_memory(g)?;
-        return nested::install_memory(g);
+    // CR 10.3.1a / 9.2.4e. Both consoles can match, but the replaced
+    // instance must be gone before the first order menu. Use the same
+    // suspended window for a subsequent memory check.
+    let console = hardware && programs::matches(id, "console");
+    let conflict = g.rig.pieces[..slot].iter().position(|old| {
+        (c.unique && old.id == id) || (console && programs::matches(old.id, "console"))
+    });
+    if let Some(i) = conflict {
+        w.wait_for_removals(g)?;
+        forced_trash(g, i);
+        if g.rig.memory() > g.rig.max_memory() {
+            return nested::install_memory(g);
+        }
+        return reactions::removals_done(g);
     }
     w.start(g)
 }
@@ -449,6 +460,37 @@ mod tests {
             assert_eq!((b.phase, b.resolving), (Phase::Response, None));
             assert_eq!(b.rig.pieces[0].power, Some(5));
         }
+    }
+
+    #[test]
+    fn matching_two_consoles_only_draws_from_the_surviving_installation() {
+        let mut g = test_game(Side::Runner, &["masterwork_v37"], 4, 15);
+        let console = id("masterwork_v37").unwrap();
+        place(&mut g, console, 0, None).unwrap();
+        let old = g.rig.pieces[0].instance;
+        g.serial += 2;
+        #[cfg(feature = "listener-audit")]
+        {
+            g.listener_tape = Some(Vec::new());
+        }
+        let n = g.deal.runner.deck.len();
+        play(&mut g);
+        assert_eq!(g.phase, Phase::Response);
+        assert_eq!(g.rig.pieces.len(), 1);
+        assert_ne!(g.rig.pieces[0].instance, old);
+        assert_eq!(g.deal.runner.deck.len(), n - 1);
+        assert_eq!(g.discard[RUNNER], [console]);
+        assert!(g.rig.trashed_own.is_none());
+        #[cfg(feature = "listener-audit")]
+        assert_eq!(
+            g.listener_tape.unwrap(),
+            [
+                "match",
+                "install:masterwork_v37",
+                "install:masterwork_v37",
+                "fire:install:masterwork_v37"
+            ]
+        );
     }
 
     #[test]

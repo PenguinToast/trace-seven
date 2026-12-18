@@ -34,6 +34,10 @@ Read its `orderCoverage` summary alongside failures. A pair appears in
 both. Inspect `missing` for one-sided examples and `duplicates` for
 same-print cases that require tests of physical copy identity. A family
 absent from this summary has no observed same-event pair in the suite.
+The suite follows newly observed pairs on alternate branches until it
+has checked both first choices for each distinct pair or found an error.
+With `--listeners` a missing firing also fails the suite. Read
+`listenerCoverage.registrations.untracked` for events outside that check.
 
 Use the [shared dispatcher](src/reactions.rs) for effects that can overlap, including effects that are usually singletons. The [matching and ordering rules](#e78--shared-manual-reaction-windows) follow the TypeScript referee in [engine/reactions.ts](../../engine/reactions.ts). Regenerate the [listener index](reactions_registry.ts) after a declaration changes. The index identifies potential matches. The event collector checks the zone, visibility, active text and conditions. Record both owners before calling `start`. Give the handler the original physical source and check its targets when it resolves.
 
@@ -1274,3 +1278,58 @@ their disputed paths replaced. See the focused Rust tests filtered by
 `delayed_install_modes` and `crew_hostile_damage`. Additional guards
 remain, including memory overflow caused by detached trash and some
 simultaneous damage reactions. Retain the TypeScript gate for training.
+
+### E100 · Matching reactions across interrupted instructions
+
+Use the E98 commands with the same source tree for both sides. The
+private tape now checks 248 of 369 registered listeners. It covers run
+start, passing ice, success, breach, run end, install, rez, score, steal,
+turn start and turn end. Every tracked listener matched and fired in at
+least one legal scenario. A specific match can still be canceled if its
+source leaves play or another effect ends the game. The trace omits
+intrinsic abilities, groups identical prints and stays out of the
+player's observation and the ordinary release binary.
+
+Run activations now pay their own click cost once before the server's
+optional toll. An install matches both consoles before uniqueness and
+memory cleanup. Only a surviving copy may resolve. A Corp install that
+interrupts a subroutine or follows a split payment or Epiphany search
+carries its caller through replacements. Collect both players' listeners
+before giving either a choice. The active player goes first, then the
+handler resumes the suspended instruction. The pending rez follows the
+original installed copy even when a nested effect changes slots.
+
+The first 768 games per pool with seed `e100-extra-fresh-POOL` found
+nine discrepancies. Seven involved private listener traces, one involved
+an extra steal action and one stopped during an unsupported install.
+The traces exposed skipped install windows and a blank identity entering
+the matched queue. Whistleblower now consumes duplicate names at the first
+matching access, including when a prohibition prevents the steal.
+When permitted the steal happens immediately. To replay an individual
+failure, substitute the pool, game index and audit executable below.
+
+| Pool | Indices |
+| --- | --- |
+| standard | 44, 129, 220 |
+| varied | 204, 412, 444, 601, 732, 744 |
+
+```sh
+bun --preload ./bench/rust/listener_preload.ts bench/rust/oracle.ts --mode random --pool POOL --seed e100-extra-fresh-POOL --games 1 --corp-text --listeners --start INDEX | EXE verify -
+```
+
+After repair, both releases matched all 811 legal scenarios across
+62,448 decisions. The suite checked both first choices for 209 observed
+pairs of distinct prints. The audit build checked 1,756 matched windows.
+The following independent oracle runs used both Standard and varied
+decks. Replace `POOL` with `standard` or `varied` and start at zero.
+
+| Seed | Games per pool | Matched games | Decisions | Matched windows |
+| --- | ---: | ---: | ---: | ---: |
+| `e99-boundary-fresh-POOL` | 192 | 384 | 252,225 | 4,270 |
+| `e100-extra-fresh-POOL` | 768 | 1,536 | 942,915 | 16,031 |
+| `e100-followup-fresh-POOL` | 192 | 384 | 249,643 | 4,248 |
+
+All 2,304 games matched through terminal, including every ordered menu
+and policy tensor. Only the last row used new seeds after the repairs.
+These are random full-timing games. Continue to check the actual policy
+trajectories independently before training.

@@ -1172,7 +1172,9 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
         }
         Pending::Destination { id, hand, archives } => {
-            crate::servers::install(
+            // The install owns the continuation through every replacement,
+            // funding choice and both players' reactions.
+            return crate::servers::encounter_install(
                 g,
                 Action {
                     hand,
@@ -1180,15 +1182,7 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     id: Some(id),
                     ..a
                 },
-            )?;
-            if g.phase == Phase::Replace {
-                // Keep the fired subroutine suspended until the Corp has
-                // finished choosing replacements and paid the final fee.
-                return Ok(());
-            }
-            if crate::rig::resources::during_encounter(g)? {
-                return Ok(());
-            }
+            );
         }
         Pending::Horizon(site, i) => {
             current_mut(g).pending = Pending::None;
@@ -1291,20 +1285,7 @@ pub(crate) fn outer_install(g: &mut Game, server: &str, trash: &[usize]) {
     }
 }
 
-pub(crate) fn replace(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    crate::servers::replace(g, a)?;
-    match g.phase {
-        Phase::Replace | Phase::RootChoice => return Ok(()),
-        Phase::Response => {}
-        _ => return Err("Unsupported nested encounter install reaction"),
-    }
-    resume_install(g)
-}
-
 pub(crate) fn resume_install(g: &mut Game) -> Result<(), &'static str> {
-    if crate::rig::resources::during_encounter(g)? {
-        return Ok(());
-    }
     g.side = Side::Runner;
     if g.run.as_ref().unwrap().encounter.is_none() {
         complete_fire(g);
@@ -1313,9 +1294,7 @@ pub(crate) fn resume_install(g: &mut Game) -> Result<(), &'static str> {
         g.phase = Phase::Movement;
         return Ok(());
     }
-    current_mut(g).pending = Pending::None;
-    g.phase = Phase::EncounterIce;
-    resolve(g)
+    finish_printed(g)
 }
 
 // A fired subroutine may still be waiting for a trace, install or other
@@ -4466,6 +4445,41 @@ mod tests {
         let ice = g.servers.get(site).unwrap();
         assert!(!ice.rezzed && ice.seen);
         assert_eq!(ice.extra.virus, Some(0));
+    }
+
+    #[test]
+    fn drafter_waits_for_shelter_then_the_grid_before_passing_ice() {
+        let mut g = begin(equipped("drafter", &["lago_paranoa_shelter"]));
+        let mut grid = g.servers.sites[0].ice[0].clone();
+        grid.id = id("tranquility_home_grid").unwrap();
+        grid.instance = 2;
+        g.servers.installed_count = 2;
+        g.servers.sites.push(crate::servers::Server {
+            id: "remote1",
+            ice: vec![],
+            root: vec![grid],
+        });
+        g.deal.runner.deck = vec![id("sure_gamble").unwrap(); 3];
+        g.deal.corp.hand = vec![id("regolith_mining_license").unwrap()];
+        g.archive(id("hedge_fund").unwrap(), false);
+        fire(&mut g);
+        select(&mut g, |a| a.mode == Some("decline"));
+        select(&mut g, |a| a.hand == Some(0));
+        select(&mut g, |a| a.server == Some("remote1"));
+        select(&mut g, |a| a.mode == Some("decline"));
+        assert_eq!((g.phase, g.side), (Phase::RigChoice, Side::Runner));
+        for mill in [false, true] {
+            let mut b = g.clone();
+            select(&mut b, |a| a.answer == Some(mill));
+            assert_eq!((b.phase, b.side), (Phase::RootChoice, Side::Corp));
+            assert_eq!(b.deal.runner.deck.len(), if mill { 1 } else { 3 });
+            assert_eq!(b.run.as_ref().unwrap().passed_ice, 0);
+            let cash = b.credits[0];
+            select(&mut b, |a| a.first_option == Some(true));
+            assert_eq!(b.credits[0], cash + 2);
+            assert_eq!(b.phase, Phase::Movement);
+            assert!(!crate::reactions::current(&b, "install"));
+        }
     }
 
     #[test]

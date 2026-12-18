@@ -471,14 +471,6 @@ fn can_install(g: &Game) -> bool {
         .any(|&id| servers::can_install(g, id))
 }
 
-/// Legacy installs that do not originate from a played operation.
-pub(crate) fn after_corp_install(g: &mut Game) -> Result<(), &'static str> {
-    if super::expend::eminent(g) && g.effect.site.is_some() {
-        return super::expend::after_eminent(g);
-    }
-    Ok(())
-}
-
 /// The install window has finished both seats' reactions and recovered the
 /// physical target. A bonus install may have changed the newest card.
 pub(crate) fn installed(g: &mut Game, site: servers::Site) -> Result<(), &'static str> {

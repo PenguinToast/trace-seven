@@ -32,7 +32,9 @@ pub(crate) fn collect(
         older,
         unadvanced: older && agenda.extra.last_advance != Some(g.serial),
     };
-    facts.add(window, Source::identity(g, Side::Corp))?;
+    if let Some(source) = Source::active_identity(g, Side::Corp) {
+        facts.add(window, source)?;
+    }
     for (site, _) in roots::rewards::listeners(g) {
         facts.add(window, Source::installed(g, site)?)?;
     }
@@ -49,7 +51,9 @@ pub(crate) fn runner(g: &Game, window: &mut Window, older: bool) -> Result {
         older,
         ..Default::default()
     };
-    facts.add(window, Source::identity(g, Side::Runner))?;
+    if let Some(source) = Source::active_identity(g, Side::Runner) {
+        facts.add(window, source)?;
+    }
     for (i, _) in g.rig.active(g.serial) {
         facts.add(window, Source::rig(g, i)?)?;
     }

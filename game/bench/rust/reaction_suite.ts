@@ -1,14 +1,22 @@
 /** All legal manual timing scenarios. Each probe retains its --case N CLI for diagnosis. */
 import { parseArgs } from 'node:util'
+import { readFileSync } from 'node:fs'
+import { registrationCoverage } from './listener_trace.ts'
 import { check as run_start } from './run_start_probe.ts'
 import { check as run_end } from './run_end_probe.ts'
 import { check as turn } from './turn_probe.ts'
+import { check as turn_end } from './turn_end_probe.ts'
+import { check as turn_start } from './turn_start_probe.ts'
+import { check as install_listener } from './install_listener_probe.ts'
 import { check as success } from './success_probe.ts'
 import { check as nested } from './nested_probe.ts'
 import { check as breach } from './breach_probe.ts'
 import { check as forced } from './forced_probe.ts'
 import { check as score_order } from './score_order_probe.ts'
+import { check as score_listener } from './score_listener_probe.ts'
 import { check as steal_order } from './steal_order_probe.ts'
+import { check as steal_listener } from './steal_listener_probe.ts'
+import { check as shared_rez } from './shared_rez_probe.ts'
 import { check as entry } from './entry_probe.ts'
 import { check as pass } from './pass_probe.ts'
 import { check as rez_window } from './rez_window_probe.ts'
@@ -22,8 +30,9 @@ import { listenerCounts, orderCoverage, reactionCases } from './reaction_check.t
 import { barrierPlans, labBarrier } from './rez_order_probe.ts'
 
 const suites = {
-  run_start, run_end, turn, success, nested, breach, forced,
-  score_order, steal_order, entry, pass, rez_window, ob_window, access_encounter, damage_window, corp_install, prevention,
+  run_start, run_end, turn, turn_start, turn_end, install_listener, success, nested, breach, forced,
+  score_order, score_listener, steal_order, steal_listener, entry, pass, rez_window, shared_rez,
+  ob_window, access_encounter, damage_window, corp_install, prevention,
   operation_rez,
   lab_barrier: reactionCases(barrierPlans, ({ before, branch }) => labBarrier(before, branch, true).rows),
 }
@@ -62,18 +71,33 @@ if (import.meta.main) {
     steps += result.decisions
     failures += result.total - result.matched
   }
-  // One extra legal branch per missing first choice among distinct prints
-  // in the authored scenarios. Keep the frontier bounded for reproducibility.
-  const alternatives = orders.alternatives()
-  if (alternatives.length) {
+  // A different order can expose a new pair in the following 24 steps.
+  // Each successful replay consumes a previously unseen first choice for
+  // a pair of prints. Stop on disagreement instead of retrying that branch.
+  let extra = 0, extraMatched = 0, extraSteps = 0
+  while (!failures) {
+    const alternatives = orders.alternatives()
+    if (!alternatives.length) break
     const check = reactionCases(alternatives, plan => plan.replay(), true)
     const result = check(options)
-    console.log(JSON.stringify({ suite: 'alternate_orders', ...result }))
-    cases += result.total
-    steps += result.decisions
+    extra += result.total
+    extraMatched += result.matched
+    extraSteps += result.decisions
     failures += result.total - result.matched
   }
+  if (extra) console.log(JSON.stringify({ suite: 'alternate_orders', matched: extraMatched, total: extra, decisions: extraSteps }))
+  cases += extra
+  steps += extraSteps
   console.log(JSON.stringify({ orderCoverage: orders.summary() }))
-  if (values.listeners) console.log(JSON.stringify({ listenerCoverage: { checked, windows, byEvent, byPrint } }))
+  if (values.listeners) {
+    const registry = JSON.parse(readFileSync(new URL('./reactions_registry.json', import.meta.url), 'utf8'))
+    const registrations = registrationCoverage(registry.on, byPrint)
+    console.log(JSON.stringify({ listenerCoverage: { checked, windows, byEvent, byPrint, registrations } }))
+    // Catch lost scenarios even if the remaining transcripts still agree.
+    if (registrations.unfired.length) {
+      console.error('Missing listener firings', registrations.unfired)
+      process.exitCode = 1
+    }
+  }
   console.log(JSON.stringify({ cases, steps, failures, runStartOrderPairs: orders.pairs('runStart') }))
 }

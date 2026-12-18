@@ -13,6 +13,7 @@ pub(crate) enum AfterInstall {
     Action,
     Bonus,
     Operation(std::num::NonZeroU32),
+    Eminent(std::num::NonZeroU32),
     Chain(CardId, u8),
     Approach,
     Encounter,
@@ -29,7 +30,11 @@ impl AfterInstall {
 
     pub(crate) fn phase(self) -> Phase {
         match self {
-            Self::Action | Self::Bonus | Self::Operation(_) | Self::Chain(..) => Phase::Response,
+            Self::Action
+            | Self::Bonus
+            | Self::Operation(_)
+            | Self::Eminent(_)
+            | Self::Chain(..) => Phase::Response,
             Self::Approach => Phase::ApproachIce,
             Self::Encounter => Phase::EncounterIce,
             Self::Rez(parent) => parent,
@@ -59,6 +64,11 @@ impl AfterInstall {
                 let site =
                     reactions::installed_site(g, instance).ok_or("Lost operation install")?;
                 crate::effects::operations::installed(g, site)
+            }
+            Self::Eminent(instance) => {
+                let site =
+                    reactions::installed_site(g, instance).ok_or("Lost Eminent Domain install")?;
+                crate::effects::expend::after_eminent(g, site)
             }
             Self::Encounter => crate::encounter::resume_install(g),
             Self::Rez(_) => crate::approach::finish_ice_prompt(g),

@@ -47,20 +47,6 @@ fn shelter(g: &mut Game, a: Action) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// An install subroutine is not finished until the Runner's first-root
-/// reaction resolves. In particular, don't pass the ice or count the
-/// subroutine towards Raindrops before the mill and draw have completed.
-pub(crate) fn during_encounter(g: &mut Game) -> Result<bool, &'static str> {
-    if !g.rig.shelter_pending || !crate::encounter::placing(g) {
-        return Ok(false);
-    }
-    if !matches!(g.phase, Phase::Response | Phase::EncounterChoice) {
-        return Err("Unsupported simultaneous install during encounter");
-    }
-    crate::servers::AfterInstall::Encounter.begin(g)?;
-    Ok(true)
-}
-
 pub(crate) fn during_approach(g: &mut Game) -> Result<(), &'static str> {
     if g.rig.shelter_pending {
         crate::servers::AfterInstall::Approach.begin(g)?;
@@ -260,9 +246,5 @@ pub(super) fn resume_install(g: &mut Game) -> Result<(), &'static str> {
     if g.servers.warm.is_some() {
         return crate::servers::roots::turn::warm::complete(g);
     }
-    if g.resolving.is_some() {
-        crate::effects::after_corp_install(g)
-    } else {
-        Ok(())
-    }
+    Ok(())
 }

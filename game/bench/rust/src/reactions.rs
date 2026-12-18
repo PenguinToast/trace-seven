@@ -15,8 +15,9 @@ mod registry;
 pub(crate) mod score;
 pub(crate) mod steal;
 pub(crate) use registry::{
-    Install, InstallZone, PassIce, Rez, RezSource, RunStart, ScoreListener, Steal, on_install,
-    on_rez, triggers, validate_sources,
+    Breach, Install, InstallZone, PassIce, Rez, RezSource, RunEnd, RunStart, ScoreListener,
+    StartSource, Steal, Success, SuccessSource, TurnEnd, TurnStart, on_install, on_rez, success_at,
+    triggers, turn_start_at, validate_sources,
 };
 #[cfg(test)]
 mod tests;
@@ -25,7 +26,17 @@ mod tests;
 pub(crate) fn listener_event(event: &str) -> bool {
     matches!(
         event,
-        "runStart" | "passIce" | "install" | "rez" | "steal" | "score"
+        "runEnd"
+            | "runStart"
+            | "passIce"
+            | "install"
+            | "rez"
+            | "steal"
+            | "score"
+            | "breach"
+            | "success"
+            | "turnStart"
+            | "turnEnd"
     )
 }
 
@@ -97,6 +108,12 @@ impl Source {
             id: g.identities[side as usize],
             origin: Origin::Identity,
         }
+    }
+
+    // An identity blank at the occurrence never joins the matched queue.
+    // Checking liveness at resolution still handles later text loss.
+    fn active_identity(g: &Game, side: Side) -> Option<Self> {
+        (!crate::identity::text(g, side).is_empty()).then(|| Self::identity(g, side))
     }
 
     pub(crate) fn rig(g: &Game, slot: usize) -> Result<Self> {
@@ -621,11 +638,11 @@ impl Window {
         unwind(g, depth)
     }
 
-    // A console replacement enforces the new MU limit after matching the
-    // install, before either player can order or resolve its listeners.
-    pub(crate) fn wait_for_memory(self, g: &mut Game) -> Result {
+    // Mandatory removals and the resulting MU check happen after matching,
+    // before either player can order or resolve any install listener.
+    pub(crate) fn wait_for_removals(self, g: &mut Game) -> Result {
         let mut frame = self.matched(g)?;
-        frame.state = FrameState::WaitingForMemory;
+        frame.state = FrameState::WaitingForRemovals;
         g.reactions.0.push(frame);
         Ok(())
     }
@@ -674,7 +691,7 @@ struct Frame {
 #[derive(Debug, Clone, Copy)]
 enum FrameState {
     Selecting,
-    WaitingForMemory,
+    WaitingForRemovals,
     Resolving(Selection),
     WaitingForEffect(Selection, Finish),
 }
@@ -688,7 +705,7 @@ struct Selection {
 impl FrameState {
     fn selection(self) -> Option<Selection> {
         match self {
-            Self::Selecting | Self::WaitingForMemory => None,
+            Self::Selecting | Self::WaitingForRemovals => None,
             Self::Resolving(s) | Self::WaitingForEffect(s, _) => Some(s),
         }
     }
@@ -1062,21 +1079,23 @@ pub(crate) fn choose(g: &mut Game, action: Action) -> Result {
     returned(g)
 }
 
-pub(crate) fn memory_freed(g: &mut Game) -> Result {
+pub(crate) fn removals_done(g: &mut Game) -> Result {
     if !g.reactions.0.last().is_some_and(|frame| {
-        matches!(frame.state, FrameState::WaitingForMemory) && frame.window.event == "install"
+        matches!(frame.state, FrameState::WaitingForRemovals) && frame.window.event == "install"
     }) || g.rig.memory() > g.rig.max_memory()
     {
         return Err("Missing or incomplete install memory selection");
     }
     let frame = g.reactions.0.pop().unwrap();
-    dispatch(g, frame)
+    let depth = g.reactions.0.len();
+    dispatch(g, frame)?;
+    unwind(g, depth)
 }
 
 pub(crate) fn resume(g: &mut Game) -> Result {
     match g.reactions.0.last().map(|f| f.state) {
         Some(FrameState::Selecting) => return Err("Missing reaction order decision"),
-        Some(FrameState::WaitingForMemory) => return Err("Missing memory selection"),
+        Some(FrameState::WaitingForRemovals) => return Err("Pending install removals"),
         Some(FrameState::WaitingForEffect(..)) => {
             return Err("Reaction still waiting for an effect");
         }

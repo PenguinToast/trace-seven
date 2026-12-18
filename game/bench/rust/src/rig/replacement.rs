@@ -5,15 +5,9 @@ pub(crate) fn launch(g: &mut Game) -> Result<(), &'static str> {
     if !g.rig.eru_cost || g.run.is_some() || g.rig.run_source.is_none() {
         return Err("Unsupported interrupted Eru run source");
     }
+    g.rig.eru_cost = false;
     g.side = Side::Runner;
-    crate::run::initiate(
-        g,
-        Action {
-            kind: "run",
-            server: Some("archives"),
-            ..Default::default()
-        },
-    )
+    request_run(g, "archives")
 }
 
 pub(crate) fn begin(g: &mut Game) -> Result<bool, &'static str> {

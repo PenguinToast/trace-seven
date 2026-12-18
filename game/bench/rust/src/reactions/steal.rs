@@ -110,11 +110,15 @@ pub(crate) fn collect(g: &mut Game, window: &mut Window, id: CardId) -> Result {
 
     // Window chooses active player first. Keep the referee's order within
     // each seat, then append any persistent effects after active sources.
-    add(Source::identity(g, Side::Runner))?;
+    if let Some(source) = Source::active_identity(g, Side::Runner) {
+        add(source)?;
+    }
     for (i, _) in g.rig.active(g.serial) {
         add(Source::rig(g, i)?)?;
     }
-    add(Source::identity(g, Side::Corp))?;
+    if let Some(source) = Source::active_identity(g, Side::Corp) {
+        add(source)?;
+    }
     for (site, _) in roots::rewards::listeners(g) {
         add(Source::installed(g, site)?)?;
     }

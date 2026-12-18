@@ -485,15 +485,8 @@ fn start(
         .find(|s| s.id == server)
         .ok_or("Unknown server")?;
     let position = s.ice.len();
-    let alarm = g
-        .rig
-        .run_source
-        .is_some_and(|i| card(g.rig.pieces[i].id).id == "alarm_clock");
-    if !alarm
-        && g.resolving.is_none()
-        && g.rig.fire_start.is_none()
-        && !std::mem::take(&mut g.rig.eru_cost)
-    {
+    // A card's activation has already paid its own click cost.
+    if g.rig.run_source.is_none() && g.resolving.is_none() && g.rig.fire_start.is_none() {
         g.clicks[1] -= 1;
     }
     if !free {
@@ -887,7 +880,12 @@ pub(crate) fn breach(g: &mut Game) -> Result<(), &'static str> {
     r.amaze = s
         .root
         .iter()
-        .find(|p| !blank && p.rezzed && card(p.id).id == "amaze_amusements")
+        .find(|p| {
+            !blank
+                && p.rezzed
+                && crate::reactions::triggers(p.id).on_run_end
+                    == Some(crate::reactions::RunEnd::Amaze)
+        })
         .map(|p| p.id);
     if !blank
         && let Some(active) = s
@@ -1479,7 +1477,7 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
     if !carnivore && g.phase == Phase::Access {
         let count = match action.access {
             Some("trash") => r.trash_grip(g),
-            Some("steal") if !r.free_agendas.contains(&id) => r.steal_grip(g),
+            Some("steal") => r.steal_grip(g),
             _ => 0,
         };
         if count > g.deal.runner.hand.len() {
@@ -1516,9 +1514,6 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
             next(g)
         }
         Some("steal") if p.kind == Kind::Agenda && r.other_root.is_none() => {
-            if r.free_agendas.contains(&id) {
-                return breach_cards::steal(g, id);
-            }
             let fee = breach_cards::steal_fee(g, p);
             if fee > 0 && !payment(g, fee, action)? {
                 return Ok(());

@@ -15,9 +15,11 @@ const reality = 'nbn_reality_plus', drone = 'devadatta_drone', mary = 'pretty_ma
 const cup = 'cupellation', twinning = 'the_twinning', cezve = 'cezve', rotary = 'rotary'
 const asmund = 'asmund_pudlat', manuel = 'manuel_lattes_de_moura'
 const beatriz = 'beatriz_friere_gonzalez'
+const eru = 'eru_ayase_pessoa', wake = 'wake_implant_v2a_jrj'
 const grid = 'shackleton_grid', back = 'the_back', touch = 'touchstone', gamble = 'sure_gamble'
 const setup = [cup, 'hq', cezve, 'credit', 'credit', twinning, 'credit']
 const fixtures = {
+  threat: { index: 29, plays: [eru, wake, 'hq', 'ability'] },
   redirect: { index: 42, plays: [beatriz, drone, 'ability'] },
   drones: { index: 216, plays: [drone, drone, mary, 'rd'] },
   cups: { index: 65, plays: [...setup, 'hq'] },
@@ -44,7 +46,8 @@ function pair(name: Name): [Deck, Deck] {
   const anarch = ['abaasy', 'amanuensis', 'arruaceiras_crew', 'audrey_v2', 'banner', 'begemot', 'bling',
     'boi_tata', 'botulus', 'buzzsaw', 'cacophony']
   const extras = name === 'cups' || name === 'grid' ? [cup, cezve, twinning] : name === 'back'
-    ? [cup, touch, twinning, back, gamble] : name === 'redirect' ? [beatriz, drone] : [drone, mary]
+    ? [cup, touch, twinning, back, gamble] : name === 'redirect' ? [beatriz, drone]
+      : name === 'threat' ? [eru, wake] : [drone, mary]
   const cards = nested ? { [rotary]: 2, [drone]: 2, [asmund]: 3, [manuel]: 3, fermenter: 2,
     ...Object.fromEntries(anarch.map(id => [id, 3])) }
     : Object.fromEntries([...extras, ...criminal]
@@ -56,6 +59,7 @@ function pair(name: Name): [Deck, Deck] {
 }
 
 type Plan =
+  | { name: 'threat', order: 0 | 1 | 2 }
   | { name: 'redirect', order: 0 | 1, skip?: boolean }
   | { name: 'drones', order: 0 | 1 | 2, spend: 0 | 1 | 2 }
   | { name: 'cups', order: typeof cup | typeof twinning, pool?: boolean }
@@ -77,6 +81,7 @@ export const plans: Plan[] = [
   { name: 'back', damage: true, payment: 1 },
   { name: 'back', damage: false, payment: 0, undefended: true },
   { name: 'back', damage: false, payment: 1, undefended: true },
+  { name: 'threat', order: 0 }, { name: 'threat', order: 1 }, { name: 'threat', order: 2 },
 ]
 
 export function probe(plan: Plan) {
@@ -129,7 +134,9 @@ export function probe(plan: Plan) {
         // branches differ only in which physical copy was chosen first.
         const spend = plan.name === 'drones' ? drones++ < plan.spend : plan.name !== 'redirect' || !plan.skip
         i = mode(Number(spend))
-      } else if (id === mary || id === cup) i = answer(true)
+      } else if (id === wake) i = mode(1)
+      else if (id === reality && plan.name === 'threat') i = mode('gain')
+      else if (id === mary || id === cup) i = answer(true)
       else if (id === twinning) i = mode(1)
       else if (id === cezve || id === touch) i = mode(plan.name === 'cups' && plan.pool ? 0 : 1)
       else if (id === grid && defended) i = answer(plan.damage)

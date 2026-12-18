@@ -24,6 +24,19 @@ function sample(plan: Plan) {
   return { rows, last, end, access, order, prompts }
 }
 
+test('Threat from HQ lets Eru add an access on the redirected Archives run in every order', () => {
+  for (const order of [0, 1, 2] as const) {
+    const branch = sample({ name: 'threat', order })
+    const [first] = branch.order
+    assert.equal(first.view.run?.server, 'archives')
+    assert.deepEqual(cards(first), ['runner.identity', 'rig.0', 'rig.1'])
+    assert.equal(first.choice, order)
+    assert.deepEqual(branch.access.map(r => r.view.accessing?.from), ['hq', 'rd', 'rd', 'rd'])
+    assert.equal(branch.prompts('wake_implant_v2a_jrj').length, 1)
+    assert.equal(rig(branch.last)[1].counters?.power ?? 0, 0)
+  }
+})
+
 test('Beatriz grants one extra access before the redirected R&D breach order', () => {
   for (const order of [0, 1] as const) {
     const { order: [choose], access } = sample({ name: 'redirect', order, skip: order === 1 })
