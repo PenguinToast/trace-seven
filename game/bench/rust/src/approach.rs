@@ -2187,6 +2187,48 @@ mod tests {
     }
 
     #[test]
+    fn anvil_removed_by_nested_stavka_finishes_the_encounter() {
+        let mut g = approach(false);
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        g.servers.installed_count = 10;
+        let mut anvil = installed("anvil");
+        anvil.instance = 2;
+        anvil.rezzed = true;
+        g.servers.sites[1].ice[1] = anvil;
+        let mut asset = installed("hostile_architecture");
+        asset.instance = 3;
+        asset.rezzed = true;
+        g.servers.sites.push(crate::servers::Server {
+            id: "remote1",
+            ice: vec![],
+            root: vec![asset],
+        });
+        g.deal.corp.deck = vec![id("stavka").unwrap()];
+        crate::encounter::start(&mut g, ("rd", true, 1)).unwrap();
+        let pick = |g: &mut Game, test: fn(&Action) -> bool| {
+            g.apply(menu(g).into_iter().find(test).unwrap()).unwrap();
+        };
+        pick(&mut g, |a| a.site == Some(("remote1", false, 0)));
+        pick(&mut g, |a| a.answer == Some(true));
+        pick(&mut g, |a| a.id == id("stavka").ok());
+        pick(&mut g, |a| a.server == Some("archives"));
+        pick(&mut g, |a| a.mode == Some("decline"));
+        pick(&mut g, |a| a.site == Some(("rd", true, 1)));
+        let r = g.run.as_ref().unwrap();
+        assert!(r.encounter.is_none());
+        assert_eq!(
+            (g.side, g.phase, r.position),
+            (Side::Runner, Phase::Movement, 2)
+        );
+        assert_eq!(g.servers.sites[1].ice.len(), 1);
+        pass(&mut g);
+        pass(&mut g);
+        assert_eq!(g.phase, Phase::Jack);
+        pass(&mut g);
+        assert_eq!(g.run.as_ref().unwrap().position, 1);
+    }
+
+    #[test]
     fn envelopment_orders_ob_and_installed_yakov_before_movement() {
         let mut g = approach(false);
         g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();

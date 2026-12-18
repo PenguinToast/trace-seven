@@ -8605,3 +8605,35 @@ Checked both final R2 object sizes and ETags and matched local
 archive SHA-256 against each published receipt. Both retained
 generations 5, 6 and 7. The E236 controller is waiting for a clean
 handoff of the same project worker after the existing sequence.
+
+### E239 · Verify the Rust fixes beyond the recovered games
+
+Use the [compact 9 replay procedure](../rust/README.md#replay-repaired-compact-9-deals).
+The E209 recovery subset now agrees with TypeScript on 22 of 22
+accepted full games, up from 11. Also replayed every available
+original decision up to the first disagreement. Where a provisional
+game ran out of decisions, a deterministic continuation exercises the
+rules without estimating what the policy would have done.
+
+Compared both the previous simulator and the updated release build
+on 128 fresh random games. Generated each TS tape once and sent the
+same bytes to both executables. For each of `standard` and `varied`,
+use seed `e239-projection-POOL` with the pool name substituted and
+start indices 0 through 56 in steps of eight.
+
+```sh
+bun --no-env-file --no-install --preload ./bench/rust/listener_preload.ts bench/rust/oracle.ts --mode random --seed e239-projection-standard --pool standard --start 0 --games 8 --current-links --listeners | EXE verify -
+bun --no-env-file --no-install --preload ./bench/rust/listener_preload.ts bench/rust/reaction_suite.ts --listeners --verify EXE
+```
+
+| Pool | Completed on both builds | Matched menus and tensors | Matched states | Chance samples |
+| --- | ---: | ---: | ---: | ---: |
+| Standard | 64/64 | 45,340 | 45,404 | 13,031 |
+| Varied | 64/64 | 44,931 | 44,995 | 13,393 |
+
+Neither build showed a disagreement or unsupported action on those
+fresh deals. The new build also matched all 1,022 reaction scenarios,
+73,493 decisions and 74,515 state checks, including all 369 listener
+registrations. Keep the independent pre-PPO audit and verify the new
+build separately with neural policies. Existing GPU experiments
+continue with their pinned simulators.

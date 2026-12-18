@@ -274,6 +274,7 @@ pub(crate) fn standalone_trash(g: &mut Game, slot: usize) -> Result {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Prompt {
     InstallInward,
+    Advance,
     Trash(Trash),
     Draw(Draw),
     Trace(u8),
@@ -285,6 +286,7 @@ impl Prompt {
     pub(crate) fn printed(name: &str, i: u8) -> Option<Self> {
         Some(match (name, i) {
             ("bran_1_0", 0) => Self::InstallInward,
+            ("syailendra", 0) => Self::Advance,
             ("ballista", 0) => Self::Trash(Trash::ProgramOrEnd),
             ("bumi_1_0", 0) | ("stavka", 0 | 1) | ("bloop", 1 | 2) => Self::Trash(Trash::Program),
             ("hagen", 0) | ("hammer", 2) => Self::Trash(Trash::NonSpecialist),
@@ -299,6 +301,72 @@ impl Prompt {
             ("event_horizon", 0 | 1) => Self::Horizon(i),
             _ => return None,
         })
+    }
+}
+
+pub(crate) fn can_advance(g: &Game) -> bool {
+    g.servers
+        .iter()
+        .any(|s| s.ice.iter().chain(&s.root).any(crate::servers::advanceable))
+}
+
+/// The source ice owns the choice even when another card fires the row.
+/// Akhet requires any installed card. The other prompts are optional
+/// and restricted to advanceable Corp cards, in server order.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Advance {
+    Optional,
+    PayOne,
+    Any,
+}
+
+impl Advance {
+    pub(crate) fn options(self, g: &Game, out: &mut Vec<Action>) {
+        let akhet = matches!(self, Self::Any);
+        let pick = Action {
+            kind: "select",
+            purpose: Some("advance"),
+            ..Default::default()
+        };
+        for s in g.servers.iter() {
+            for (ice, row) in [(true, &s.ice), (false, &s.root)] {
+                for (i, p) in row.iter().enumerate() {
+                    if akhet || crate::servers::advanceable(p) {
+                        out.push(Action {
+                            id: Some(p.id),
+                            site: Some((s.id, ice, i)),
+                            ..pick
+                        });
+                    }
+                }
+            }
+        }
+        if akhet {
+            out.extend(g.rig.pieces.iter().enumerate().map(|(i, p)| Action {
+                rig: Some(i),
+                id: Some(p.id),
+                ..pick
+            }));
+        } else {
+            out.push(Action {
+                kind: "choice",
+                mode: Some("decline"),
+                ..pick
+            });
+        }
+    }
+
+    pub(crate) fn resolve(self, g: &mut Game, a: Action) -> Result {
+        if let Some(site) = a.site {
+            if matches!(self, Self::PayOne) {
+                g.credits[0] -= 1;
+            }
+            place_advancement(g, site)?;
+        } else if let Some(i) = a.rig {
+            let p = &mut g.rig.pieces[i];
+            p.advancement = p.advancement.checked_add(1).ok_or("Too many counters")?;
+        }
+        Ok(())
     }
 }
 
@@ -447,6 +515,7 @@ pub(super) fn fire(g: &mut Game, site: Site, index: u8) -> Result<bool> {
     }
     if let Some(prompt) = Prompt::printed(name, index) {
         match prompt {
+            Prompt::Advance => ask(g, Pending::Advance(site, Advance::Optional))?,
             Prompt::InstallInward => {
                 // The replacement prompt currently binds to the encounter.
                 // A borrowed installed row would require its own source site.

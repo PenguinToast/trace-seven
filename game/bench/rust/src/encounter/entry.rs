@@ -339,12 +339,8 @@ fn intrinsic(g: &mut Game) -> Result<(), &'static str> {
         }
         "paywall" => crate::rig::credits::corp_loss(g, 1),
         "vasilisa" => {
-            if g.credits[0] > 0
-                && g.servers
-                    .iter()
-                    .any(|s| s.ice.iter().chain(&s.root).any(crate::servers::advanceable))
-            {
-                return ask(g, Pending::Advance);
+            if g.credits[0] > 0 && row::can_advance(g) {
+                return ask(g, Pending::Advance(site, row::Advance::PayOne));
             }
         }
         "sandstone" => {
@@ -378,7 +374,9 @@ fn intrinsic(g: &mut Game) -> Result<(), &'static str> {
                 return ask(g, Pending::Protect);
             }
         }
-        "syailendra" if p.advancement >= 3 => return ask(g, Pending::Advance),
+        "syailendra" if p.advancement >= 3 => {
+            return ask(g, Pending::Advance(site, row::Advance::Optional));
+        }
         "mestnichestvo" if p.advancement > 0 => return ask(g, Pending::Drain),
         _ => {}
     }

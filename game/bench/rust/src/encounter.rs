@@ -118,7 +118,7 @@ enum Pending {
     ReturnToDeck,
     VicsekTrash,
     Recycle(Site),
-    Advance,
+    Advance(Site, row::Advance),
     Protect,
     PassTag,
     Install(Site),
@@ -275,6 +275,7 @@ pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
         Pending::Replace(p) => incoming(p.source.hand, p.source.archives),
         Pending::Destination { hand, archives, .. } => incoming(*hand, *archives),
         Pending::Draw(site, _)
+        | Pending::Advance(site, _)
         | Pending::Horizon(site, _)
         | Pending::JackOut(site)
         | Pending::Recycle(site)
@@ -332,6 +333,7 @@ pub fn focus(g: &Game) -> Value {
             return face;
         }
         Pending::Draw(site, _)
+        | Pending::Advance(site, _)
         | Pending::Horizon(site, _)
         | Pending::JackOut(site)
         | Pending::Recycle(site)
@@ -773,7 +775,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                 | Pending::Horizon(..)
                 | Pending::InspectTop
                 | Pending::ReturnToDeck
-                | Pending::Advance
+                | Pending::Advance(..)
                 | Pending::Drain
                 | Pending::Recover(_)
                 | Pending::RemoveHeap
@@ -1046,31 +1048,7 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
             return;
         }
         Pending::Recycle(_) => return row::recycle_options(g, out),
-        Pending::Advance => {
-            pick.purpose = Some("advance");
-            let akhet = card(current(g).ice).id == "akhet";
-            for s in g.servers.iter() {
-                for (ice, row) in [(true, &s.ice), (false, &s.root)] {
-                    for (i, p) in row.iter().enumerate() {
-                        if akhet || crate::servers::advanceable(p) {
-                            out.push(Action {
-                                id: Some(p.id),
-                                site: Some((s.id, ice, i)),
-                                ..pick
-                            });
-                        }
-                    }
-                }
-            }
-            if akhet {
-                out.extend(g.rig.pieces.iter().enumerate().map(|(i, p)| Action {
-                    rig: Some(i),
-                    id: Some(p.id),
-                    ..pick
-                }));
-                return;
-            }
-        }
+        Pending::Advance(_, kind) => return kind.options(g, out),
         _ => unreachable!(),
     }
     out.push(Action {
@@ -1258,17 +1236,7 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
         }
         Pending::Recycle(_) => row::recycle(g, a)?,
-        Pending::Advance => {
-            if let Some(site) = a.site {
-                if card(current(g).ice).id == "vasilisa" {
-                    g.credits[0] -= 1;
-                }
-                place_advancement(g, site)?;
-            } else if let Some(i) = a.rig {
-                let p = &mut g.rig.pieces[i];
-                p.advancement = p.advancement.checked_add(1).ok_or("Too many counters")?;
-            }
-        }
+        Pending::Advance(_, kind) => kind.resolve(g, a)?,
         _ => unreachable!(),
     }
     finish_printed(g)
@@ -1483,7 +1451,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
             }
             ("akhet", 0) => {
                 g.credits[0] += 1;
-                return ask(g, Pending::Advance);
+                return ask(g, Pending::Advance(current(g).site, row::Advance::Any));
             }
             ("anvil", 1) => {
                 if !g.rig.pieces.is_empty() {
@@ -1692,7 +1660,6 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 g.phase = Phase::EncounterChoice;
                 return Ok(());
             }
-            ("syailendra", 0) => return ask(g, Pending::Advance),
             ("scatter_field", 0) => {
                 if g.deal
                     .corp
@@ -2291,7 +2258,7 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
             | Pending::Sorocaban(_)
             | Pending::Biawak(_)
             | Pending::Bounce
-            | Pending::Advance
+            | Pending::Advance(..)
             | Pending::Install(_)
             | Pending::Destination { .. }
     ) {
@@ -5601,6 +5568,37 @@ mod tests {
     }
 
     #[test]
+    fn zato_firing_syailendra_cannot_advance_its_sacrificed_source() {
+        for with_target in [false, true] {
+            let mut g = before_run("syailendra", &[]);
+            let mut grid = g.servers.sites[0].ice[0].clone();
+            grid.instance = 2;
+            grid.id = id("zato_city_grid").unwrap();
+            g.servers.sites[0].root.push(grid);
+            if with_target {
+                let mut target = g.servers.sites[0].ice[0].clone();
+                target.instance = 3;
+                g.servers.sites[1].ice.push(target);
+            }
+            let mut g = begin(g);
+            // Resolve the ice's own encounter text at zero counters before Zatō.
+            select(&mut g, |a| {
+                a.trigger == Some("encounter") && a.site == Some(("hq", true, 0))
+            });
+            select(&mut g, |a| a.contribution == Some(0));
+            select(&mut g, |a| a.answer == Some(true));
+            if with_target {
+                assert_eq!(g.servers.prompt.unwrap().focus(&g)["id"], "syailendra");
+                assert_eq!(menu(&g).len(), 2);
+                select(&mut g, |a| a.site == Some(("rd", true, 0)));
+                assert_eq!(g.servers.sites[1].ice[0].advancement, 1);
+            }
+            assert_eq!(g.discard[0], [id("syailendra").unwrap()]);
+            assert_eq!(g.phase, Phase::Movement);
+        }
+    }
+
+    #[test]
     fn zato_uses_the_selected_live_row_even_after_envelopment_leaves_play() {
         for (power, row, ends) in [(0, 0, false), (2, 0, true), (2, 2, false)] {
             let mut g = before_run("envelopment", &[]);
@@ -5846,6 +5844,31 @@ mod tests {
             assert_eq!(branch.discard[1], [id("cleaver").unwrap()]);
             assert_eq!(branch.phase, Phase::Movement);
         }
+    }
+
+    #[test]
+    fn mycoweb_firing_syailendra_preserves_the_borrowed_source_and_parent() {
+        let mut g = before_run("mycoweb", &[]);
+        let mut target = g.servers.sites[0].ice[0].clone();
+        target.instance = 2;
+        target.id = id("syailendra").unwrap();
+        g.servers.sites[1].ice.push(target);
+        let mut g = begin(g);
+        fire(&mut g);
+        let ice = ("rd", true, 0);
+        select(&mut g, |a| a.site == Some(ice));
+        select(&mut g, |a| a.contribution == Some(0));
+        assert_eq!(
+            focus_source(&g),
+            Some(crate::tensor::focus::Source::Site(ice))
+        );
+        assert_eq!(focus(&g)["id"], "syailendra");
+        select(&mut g, |a| {
+            a.site == Some(ice) && a.purpose == Some("advance")
+        });
+        assert_eq!(g.servers.get(ice).unwrap().advancement, 1);
+        assert_eq!(current(&g).fired, 0b1111);
+        assert_eq!(g.phase, Phase::Movement);
     }
 
     #[test]

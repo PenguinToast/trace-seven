@@ -588,6 +588,48 @@ mod tests {
     }
 
     #[test]
+    fn archives_purge_offers_fresh_trash_but_not_the_card_just_hosted() {
+        let mut g = test_game(Side::Runner, &["heliamphora"], 4, 10);
+        play(&mut g);
+        let hedge = id("hedge_fund").unwrap();
+        // One copy carried over from an earlier breach, one hosted now,
+        // and two identical copies about to move from HQ facedown.
+        g.archive(hedge, true);
+        run(&mut g, "archives");
+        pick(&mut g, |a| a.answer == Some(true));
+        pass(&mut g);
+        pass(&mut g);
+        g.archive(hedge, true);
+        g.archive(id("mavirus").unwrap(), false);
+        g.deal.corp.hand = vec![hedge; 2];
+        run(&mut g, "archives");
+        pick(&mut g, |a| a.archives == Some(0));
+        pick(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.rig.pieces[0].extra_hosts, [hedge; 2]);
+        let mut declined = g.clone();
+        pick(&mut declined, |a| a.answer == Some(false));
+        pick(&mut declined, |a| a.access == Some("leave"));
+        assert!(declined.run.is_none());
+
+        pick(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.archives_public, [true, false, false, true, true]);
+        let r = g.run.as_ref().unwrap();
+        assert_eq!((r.index, r.total), (1, 1));
+        pick(&mut g, |a| a.access == Some("leave"));
+        let mut menu = vec![];
+        g.actions(&mut menu);
+        let cards: Vec<_> = menu.iter().map(|a| (a.archives, a.id)).collect();
+        assert_eq!(
+            cards,
+            [(Some(1), None), (Some(2), None), (Some(3), Some(hedge))]
+        );
+        pick(&mut g, |a| a.archives == Some(2));
+        let r = g.run.as_ref().unwrap();
+        assert_eq!((r.index, r.total, r.slot), (2, 4, Some(2)));
+        assert!(!g.archives_public[2]);
+    }
+
+    #[test]
     fn purge_waits_for_the_whole_hq_trash_before_uninstalling_the_selected_copy() {
         let mut g = test_game(Side::Runner, &["heliamphora"; 2], 4, 10);
         play(&mut g);

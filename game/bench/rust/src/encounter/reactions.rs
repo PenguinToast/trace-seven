@@ -676,20 +676,12 @@ fn sabotage(g: &mut Game, picked: Vec<usize>, mut state: Reaction) -> Result<(),
         resume,
         Resume::Access | Resume::Thule | Resume::Ambush | Resume::Stolen(_)
     ) {
-        let start = g.discard[0].len();
-        let drawn = g.deal.corp.deck.len().min(2 - picked.len());
-        let run = g.run.as_mut().ok_or("Missing sabotage breach")?;
+        let run = g.run.as_ref().ok_or("Missing sabotage breach")?;
         if run.flagship.is_some()
             || (matches!(resume, Resume::Ambush) && !run.root && run.access_server() != "archives")
         {
             return Err("Unsupported sabotage during a restricted or unresolved access");
         }
-        run.sabotage(
-            &picked,
-            drawn,
-            start..start + drawn + picked.len(),
-            g.deal.corp.deck.len() - drawn,
-        );
     }
     // The Corp may order printed trash abilities with Âu Cơ before Esa's
     // damage instruction (and its remaining listeners) can finish.

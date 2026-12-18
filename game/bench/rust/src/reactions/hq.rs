@@ -7,7 +7,7 @@ const CLONES: &str = "au_co_the_gold_standard_in_clones";
 /// Slots refer to the original hand, in receipt order. Move the whole batch
 /// before matching, and suspend the caller's choice until the window drains.
 pub(crate) fn trash(g: &mut Game, slots: &[usize], public: bool, finish: Finish) -> Result {
-    batch(g, slots, public, None, finish)
+    batch(g, slots, public, 0, finish)
 }
 
 /// A sabotage instruction moves selected HQ cards first, then the unseen
@@ -19,27 +19,15 @@ pub(crate) fn sabotage_trash(
     finish: Finish,
 ) -> Result {
     let rest = amount.checked_sub(slots.len()).ok_or("Too many HQ cards")?;
-    batch(g, slots, false, Some(rest), finish)
+    batch(g, slots, false, rest, finish)
 }
 
-fn batch(
-    g: &mut Game,
-    slots: &[usize],
-    public: bool,
-    sabotage: Option<usize>,
-    finish: Finish,
-) -> Result {
+fn batch(g: &mut Game, slots: &[usize], public: bool, from_rd: usize, finish: Finish) -> Result {
     let hand = &g.deal.corp.hand;
     for (i, &slot) in slots.iter().enumerate() {
         if slot >= hand.len() || slots[..i].contains(&slot) {
             return Err("Invalid HQ trash selection");
         }
-    }
-    // Run::sabotage already rebased a pending central breach as one move.
-    if sabotage.is_none()
-        && let Some(run) = &mut g.run
-    {
-        run.leave_hq(slots);
     }
     let first = g.discard[0].len();
     for (i, &slot) in slots.iter().enumerate() {
@@ -48,9 +36,19 @@ fn batch(
         let id = g.deal.corp.hand.remove(current);
         g.archive(id, public);
     }
-    for _ in 0..sabotage.unwrap_or(0).min(g.deal.corp.deck.len()) {
+    let from_rd = from_rd.min(g.deal.corp.deck.len());
+    for _ in 0..from_rd {
         let id = g.deal.corp.deck.remove(0);
         g.archive(id, false);
+    }
+    // Rebase the breach from the actual batch, before trash listeners can
+    // move a card. This covers ordinary HQ trash as well as sabotage.
+    if let Some(run) = &mut g.run {
+        run.leave_hq(slots);
+        run.add_archives(first..g.discard[0].len());
+        if from_rd > 0 && run.access_server() == "rd" {
+            run.central_draw(0..from_rd, g.deal.corp.deck.len());
+        }
     }
     let mut window = Window::new("trash", g.phase, finish);
     for slot in first..g.discard[0].len() {

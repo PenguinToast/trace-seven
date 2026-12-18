@@ -307,26 +307,17 @@ impl Run {
         }
     }
 
-    /// Sabotage after an access can change the next legal targets. Preserve
-    /// the already-accessed HQ copies by index, even across duplicate prints.
-    pub(crate) fn sabotage(
-        &mut self,
-        hand: &[usize],
-        deck: usize,
-        archives: std::ops::Range<usize>,
-        left: usize,
-    ) {
-        match self.access_server() {
-            "archives" => {
-                // Reactions still display the current card's access count.
-                // next() recounts the new Archives options between cards.
-                self.remaining.extend(archives);
-            }
-            "hq" => self.leave_hq(hand),
-            "rd" => {
-                self.central_draw(0..deck, left);
-            }
-            _ => {}
+    /// New discard-zone arrivals become candidates between accesses.
+    /// Leave the current access total fixed until next() recounts. Before
+    /// the first access, access_counted() reads the entire pile itself.
+    pub(crate) fn add_archives(&mut self, slots: std::ops::Range<usize>) {
+        if self.index > 0
+            && !self.ended
+            && self.other_root.is_none()
+            && self.adrian != Some(true)
+            && self.access_server() == "archives"
+        {
+            self.remaining.extend(slots);
         }
     }
 
@@ -1617,9 +1608,9 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
             if grid {
                 r.removed_grid = Some(r.access_server());
             }
-            if r.access_server() == "archives" && r.root && r.other_root.is_none() {
-                // Eligible on the next access, after this upgrade's reactions.
-                r.remaining.push(g.discard[0].len());
+            if r.root {
+                let slot = g.discard[0].len();
+                r.add_archives(slot..slot + 1);
             }
             let gourmand = tool.is_some() && !lampades && !carnivore;
             g.archive(id, true);

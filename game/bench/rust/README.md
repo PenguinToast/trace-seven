@@ -2119,8 +2119,38 @@ the interrupted encounter open through the Runner's choice.
 
 Across the 22 repaired deal and arm combinations, terminal matches on
 the accepted tapes rose from 11 to 19, covering 19,800 matching menus
-and tensors. Two still stop on Unleash targeting Syailendra and one
-differs on the Archives menu after a purge. Check original disputed
-choices separately. Provisional choices can stop early, and any generated
-continuation tests rules parity only. These replay counts do not estimate
-the repair rate of a new training run.
+and tensors. Two then stopped on Unleash targeting Syailendra and one
+differed on the Archives menu after a purge.
+
+Syailendra now offers the same advancement choice during encounters,
+Unleash and copied instructions, even if the source left play. Only
+currently installed advanceable cards are eligible. Both accepted
+Bounded A replays of deal 379 that stopped here (control round `0001`
+and bounded round `0004`) matched through all 2,535 decisions.
+
+For Archives, update the remaining eligible copies after a trash batch,
+including new facedown cards from HQ. Keep visited copies distinct when
+the same print returns from a host. Bounded B round `0014` deal 53
+matched all 679 accepted decisions. The original disputed tape first
+diverged at step 549. Its prefix ends there. A separate two-breach
+check matched 88 decisions through the second breach.
+
+Anvil's paid protection can be interrupted when Ob installs Stavka.
+If that nested ability removes the original Anvil, resume the ordinary
+encounter-end effects. Keep the vacant position until the jack-out
+decision. Bounded B round `0008` deal 314 originally stopped at step
+740. With a diagnostic continuation it matched through step 954.
+
+The combined release build with listener auditing matched all 22
+accepted games, 23,014 menus and tensors, 23,036 state and listener
+checks and 4,624 chance samples. The eight original disputes and
+fourteen retired trajectories matched for 22,781 decisions, with
+21 terminal games and the Archives prefix. Continuing the latter
+from its first divergent choice gave 23,187 matched decisions across
+22 terminal diagnostic games. On exhausted prefixes, start at 1,
+update with `s = (Math.imul(s, 1664525) + 1013904223) >>> 0` at
+each new non-forced decision and choose `s % actions.length`.
+
+Check original disputed choices separately. Provisional choices can stop
+early, and any generated continuation tests rules parity only. These
+replay counts do not estimate the repair rate of a new training run.

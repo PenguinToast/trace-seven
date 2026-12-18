@@ -2823,6 +2823,9 @@ pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
         forced_trash(g, child);
         i -= usize::from(child < i);
     }
+    // beforeArchivesAccess appends at most one card per host per breach.
+    // That last copy was already visited in Archives. Earlier hosts were not.
+    let hosted_now = g.run.as_ref().is_some_and(|r| r.helia_used.contains(&i));
     if let Some(r) = &mut g.run {
         if i < r.displaced_boosts.len() {
             r.displaced_boosts.remove(i);
@@ -2856,6 +2859,7 @@ pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
             event_trashed(g);
         }
     }
+    let first = g.discard[0].len();
     for child in piece.extra_hosts {
         if card(child).side.is_corp() {
             g.archive(child, true);
@@ -2865,6 +2869,11 @@ pub(crate) fn remove_source(g: &mut Game, mut i: usize) -> CardId {
                 event_trashed(g);
             }
         }
+    }
+    if let Some(r) = &mut g.run
+        && g.discard[0].len() > first
+    {
+        r.add_archives(first..g.discard[0].len() - usize::from(hosted_now));
     }
     if let Some(id) = piece.cupellation {
         g.archive(id, true);

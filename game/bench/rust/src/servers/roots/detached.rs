@@ -9,6 +9,7 @@ use crate::rig::credits::{self, Purpose};
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Choice {
     Draw(Draw),
+    Advance,
     Recycle,
     Trace(Bid),
     Trash(Trash),
@@ -51,6 +52,8 @@ pub(crate) fn start(g: &mut Game, id: CardId, row: u8, resume: Phase) -> Result<
         // have lost the installed position required by an inward install.
         // The row still fired and its enclosing window must finish.
         Instruction::InstallInward => return finish(g, resume),
+        Instruction::Advance if row::can_advance(g) => Choice::Advance,
+        Instruction::Advance => return finish(g, resume),
         Instruction::Trash(target) if target.targets(g).next().is_some() => Choice::Trash(target),
         Instruction::Trash(Trash::ProgramOrEnd) => return stop(g, resume),
         Instruction::Trash(_) => return finish(g, resume),
@@ -136,6 +139,7 @@ impl Choice {
             Self::Trace(bid) => bid.options(g, out),
             Self::Trash(target) => target.options(g, out),
             Self::Draw(draw) => draw.options(out),
+            Self::Advance => row::Advance::Optional.options(g, out),
             Self::Recycle => row::recycle_options(g, out),
             Self::Horizon(_) => row::horizon_options(out),
             Self::Funding => out.extend(credits::choices(g).map(|n| Action {
@@ -149,6 +153,7 @@ impl Choice {
         p.restore(g);
         match self {
             Self::Recycle => row::recycle(g, a)?,
+            Self::Advance => row::Advance::Optional.resolve(g, a)?,
             Self::Draw(draw) => {
                 if !draw.resolve(g, a) {
                     return Ok(());

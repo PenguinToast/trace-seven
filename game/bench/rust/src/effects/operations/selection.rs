@@ -14,6 +14,7 @@ enum UnleashRow {
     Immediate(row::Arrow),
     Packet(row::Packet),
     Trash(row::Trash),
+    Advance,
     DrawTwo,
     Semak,
 }
@@ -27,6 +28,7 @@ impl UnleashRow {
             return Some(Self::Packet(packet));
         }
         match row::Prompt::printed(name, index) {
+            Some(row::Prompt::Advance) => Some(Self::Advance),
             Some(row::Prompt::Trash(target)) => Some(Self::Trash(target)),
             Some(row::Prompt::Draw(row::Draw::Optional(2))) => Some(Self::DrawTwo),
             None if (name, index) == ("semak_samun", 0) => Some(Self::Semak),
@@ -251,6 +253,9 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
         }
         "unleash" if g.effect.unleash_trash.is_some() => {
             g.effect.unleash_trash.unwrap().options(g, out);
+        }
+        "unleash" if g.effect.mode == Some("advance") => {
+            row::Advance::Optional.options(g, out);
         }
         "unleash" if g.effect.mode == Some("semak") => {
             out.extend(["end", "damage"].map(|mode| choice(mode, Some("mode"))));
@@ -633,6 +638,8 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                     }
                     row::TrashAction::Target(slot) => row::standalone_trash(g, slot)?,
                 }
+            } else if g.effect.mode == Some("advance") {
+                row::Advance::Optional.resolve(g, a)?;
             } else if g.effect.mode == Some("semak") {
                 // Choosing to end a nonexistent run is legal and does nothing.
                 if a.mode == Some("damage")
@@ -680,6 +687,10 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                             g.effect.unleash_trash = Some(target);
                             return Ok(());
                         }
+                    }
+                    UnleashRow::Advance => {
+                        g.effect.mode = Some("advance");
+                        return Ok(());
                     }
                     UnleashRow::Semak => {
                         g.side = Side::Runner;
@@ -801,6 +812,57 @@ mod tests {
         choose(&mut g, |a| a.kind == "select");
         assert_eq!(crate::effects::focus(&g)["id"], ice);
         g
+    }
+
+    #[test]
+    fn unleash_syailendra_can_advance_itself_another_ice_or_neither() {
+        let mut g = unleashed("syailendra");
+        let source = ("rd", true, 0);
+        let mut other = g.servers.get(source).unwrap().clone();
+        other.rezzed = false;
+        other.instance = 2;
+        other.id = id("pharos").unwrap();
+        g.servers.sites[0].ice.push(other.clone());
+        other.instance = 3;
+        other.id = id("palisade").unwrap();
+        g.servers.sites[0].ice.push(other);
+        let mut loss = g.clone();
+        loss.credits[1] = 3;
+        choose(&mut loss, |a| a.contribution == Some(1));
+        assert_eq!((loss.phase, loss.credits[1]), (Phase::Response, 1));
+        let mut net = g.clone();
+        choose(&mut net, |a| a.contribution == Some(2));
+        assert_eq!(net.phase, Phase::Damage);
+        choose(&mut net, |a| a.answer == Some(false));
+        assert_eq!(net.discard[1], [id("strike_fund").unwrap()]);
+        assert_eq!(net.phase, Phase::Response);
+
+        choose(&mut g, |a| a.contribution == Some(0));
+        assert_eq!(crate::effects::focus(&g)["id"], "syailendra");
+        assert_eq!(g.resolving, id("unleash").ok());
+        let mut targets = Vec::new();
+        g.actions(&mut targets);
+        assert!(targets.iter().all(|a| a.purpose == Some("advance")));
+        let hq = ("hq", true, 0);
+        assert_eq!(
+            targets.iter().map(|a| a.site).collect::<Vec<_>>(),
+            [Some(hq), Some(source), None]
+        );
+        assert_eq!(targets[2].mode, Some("decline"));
+        for a in targets {
+            let mut branch = g.clone();
+            branch.apply(a).unwrap();
+            for site in [hq, source] {
+                assert_eq!(
+                    branch.servers.get(site).unwrap().advancement,
+                    u8::from(a.site == Some(site))
+                );
+            }
+            assert!(branch.run.is_none() && branch.resolving.is_none());
+            assert_eq!(branch.credits, g.credits);
+            assert_eq!(branch.discard[0], [id("unleash").unwrap()]);
+            assert_eq!((branch.phase, branch.side), (Phase::Response, Side::Corp));
+        }
     }
 
     #[test]

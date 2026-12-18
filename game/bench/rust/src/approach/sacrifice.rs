@@ -35,10 +35,11 @@ impl AfterTrash {
                 g.phase = Phase::ApproachIce;
             }
             Self::Anvil(instance) => {
-                let e = run
-                    .encounter
-                    .as_mut()
-                    .ok_or("Unsupported replacement of Anvil")?;
+                let Some(e) = run.encounter.as_mut() else {
+                    // An intervening Ob install can remove the very ice
+                    // paying this cost. Close the displaced encounter once.
+                    return crate::encounter::after_removal(g);
+                };
                 if g.servers.get(e.site).is_none_or(|p| p.instance != instance) {
                     return Err("Unsupported displacement of Anvil");
                 }
