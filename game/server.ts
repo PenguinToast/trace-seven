@@ -3,6 +3,7 @@ import { DatabaseError } from 'pg'
 import { lostSession } from './server/primary.ts'
 import { annotateCommand, annotateStep, traceException, traceMatch, traceOwner, traceRequest, traceStep, traceSync } from './server/tracing.ts'
 import { WebSocket } from 'ws'
+import { playerRewards } from './server/rewards.ts'
 import { servingRelease } from './server/releases.ts'
 import { heistEdition } from './heist/model.ts'
 import { version } from './version.ts'
@@ -136,6 +137,7 @@ async function roomsChanged(initial?: WebSocket, starting?: string, roomChat?: s
     const recipients = await auth.authorizedSockets(players, db)
     const owner = initial && recipients.has(initial) && connections.get(initial)?.owner
     const games = owner ? await store.archive.lobbyGames(owner) : undefined
+    const rewards = owner ? await playerRewards(db, owner) : undefined
     const profiles = new Map<string, RoomProfile>()
     const all = await store.listRooms(starting, profiles)
     const owners = [...new Set(seatOwners(all))]
@@ -168,7 +170,7 @@ async function roomsChanged(initial?: WebSocket, starting?: string, roomChat?: s
           roomPreview = { id }
         } else roomPreview = { id, value: roomInfo(all[i], present, c.owner, viewers[i], profiles, id) }
       }
-      send(ws, ws === initial ? { lobby: { games, rooms, publicOrigins } } : { rooms, roomPreview })
+      send(ws, ws === initial ? { lobby: { games, rooms, rewards, publicOrigins } } : { rooms, roomPreview })
       if (event && waiting && c.user !== event.name) {
         const sub = c.spectatorRoom
         if (seat(waiting, c.owner)) send(ws, { spectatorEvent: event })
@@ -397,7 +399,8 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
       if (player.user) await roomsChanged(ws)
       else await store.read(async () => {
         if ((await traceStep('ws.authorize', () => auth.authorizedSockets([ws], db))).has(ws))
-          send(ws, { lobby: { games: await store.archive.lobbyGames(player.owner, true), rooms: [] } })
+          send(ws, { lobby: { games: await store.archive.lobbyGames(player.owner, true), rooms: [],
+            rewards: await playerRewards(db, player.owner) } })
       })
       outcome = 'ok'
       return

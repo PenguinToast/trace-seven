@@ -19,6 +19,7 @@ import { pendingHeist } from './heist.tsx'
 import { two } from './shared.tsx'
 import { finishChapter, isCurrentChapter } from './campaign/save.ts'
 import { Table } from './table/Table.tsx'
+import { AchievementAwards, PendingAchievements } from './achievements.tsx'
 import { MatchResult } from './table/MatchResult.tsx'
 import { useMatchBoundary } from './table/matchBoundary.ts'
 import { useReview } from './table/Review.tsx'
@@ -215,6 +216,7 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
         review={review.active ? review : undefined}
         result={showResult && (
           <MatchResult
+            awards={b.winner === b.side && snap.rewards && <AchievementAwards profile={profile} ids={snap.rewards} />}
             {...{ snap, chapter, puzzle, nav, review, reviewed, room, boundary }}
             fromBriefing={fromBriefing}
             continueStory={isStory ? continueStory : undefined}
@@ -224,6 +226,7 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
           />
         )}
       />
+      {!review.active && snap.pendingAchievements && <PendingAchievements ids={snap.pendingAchievements} owned={profile.rewards} />}
       {b.room && <RewindNotice key={b.id} snap={snap} />}
     </Frame>
   )

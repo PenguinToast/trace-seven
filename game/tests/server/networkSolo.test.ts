@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { localServer, session } from './testServer.ts'
+import { localServer, peerSeat, session } from './testServer.ts'
 import { decks } from '../../catalog.ts'
 import { library } from '../../lists.ts'
 import { getChapter } from '../../story/index.ts'
@@ -34,6 +34,7 @@ test(
     let a = await peer('a')
     const flags = { contact: 'beto', route: 'conduit', custody: 'decoy', body: 'clinic', tape: 'commission' }
     const cardAnimations = { hedge_fund: 'Bull market' }
+    await db.query("INSERT INTO player_rewards VALUES ($1,'bull_run')", [peerSeat('a').owner])
     const match = await a.send('solo', { side: 'corp', chapter: 10, runId: 'campaign', flags, level: 1, cardBack: 'Koi', cardAnimations })
     await session(match).move(a, 'concede')
     await restart()
@@ -67,6 +68,12 @@ test(
 
     // Earlier archives recorded decks and the player seat without story choices.
     const stored = JSON.parse((await db.query('SELECT data FROM matches WHERE id=$1', [match])).rows[0].data)
+    stored.seats.corp.cardAnimations = { hedge_fund: 'Vault lock' }
+    await db.query('UPDATE matches SET data=$2 WHERE id=$1', [match, JSON.stringify(stored)])
+    const beforeUnlocks = await a.send('rematch', { match })
+    assert.equal((await session(beforeUnlocks).watch(a)).cardAnimations, undefined)
+    assert.deepEqual((await a.send('replay', { match, perspective: 'corp' })).cardAnimations,
+      { corp: { hedge_fund: 'Vault lock' } })
     delete stored.campaign
     delete stored.storyFlags
     delete stored.seats.corp.cardBack

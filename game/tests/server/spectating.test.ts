@@ -92,7 +92,7 @@ test('local publication checks sessions and a changed invitation before sending 
 })
 
 test('Each player locks in public card designs at ready. Swapping sides changes only the new deal.', async t => {
-  const { peer } = await localServer(t)
+  const { peer, db } = await localServer(t)
   const [a, b, guest] = [await peer('a'), await peer('b'), await peer('c')]
   const policy = { private: true, spectators: true, fullInfo: true }
   const room = await create(a, b, policy)
@@ -103,9 +103,12 @@ test('Each player locks in public card designs at ready. Swapping sides changes 
   const runner = { hedge_fund: 'Vault lock', sure_gamble: 'High cards' }
   // Publish both choices even when one cannot belong to the player's deck.
   const cardAnimations = { corp, runner }
+  await db.query(`INSERT INTO player_rewards VALUES
+    ($1,'bull_run'),($1,'all_in'),($2,'triple_lock'),($2,'full_house')`, [peerSeat('a').owner, peerSeat('b').owner])
   const ready = { ...setup, cardBack: 'Orbit' }
   await assert.rejects(a.send('ready', { ...ready, cardAnimations: { ...corp, hidden: 'Chip toss' } }), /card animation/)
   await a.send('ready', { ...ready, cardAnimations: runner })
+  assert.equal((await b.send('inspect', { room })).seats.corp.cardAnimations, undefined)
   await a.send('ready', { ...ready, cardAnimations: corp })
   await assert.rejects(a.send('ready', { ...ready, cardAnimations: corp }), /already ready/)
   assert.deepEqual((await b.send('inspect', { room })).seats.corp.cardAnimations, corp)

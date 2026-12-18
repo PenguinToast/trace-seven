@@ -330,6 +330,9 @@ export type PointerTarget = { kind: 'card' | 'server'; id: string; x: number; y:
 export type BoardPointer = { match: string; revision: number; target: PointerTarget | null; side: Side }
 
 export type Snapshot = {
+  /** This match's permanent unlocks, only for the player occupying this seat. */
+  rewards?: string[]
+  pendingAchievements?: string[]
   livePointers?: boolean
   /** Admin observers use a separate read-only feed and log. */
   admin?: true
@@ -375,7 +378,7 @@ export type Snapshot = {
   rewind?: Rewind
   lastRewind?: RewindNotice
 }
-export type Lobby = { rooms: RoomInfo[]; games: Brief[]; publicOrigins?: readonly string[]; chat?: LobbyChatLine[] }
+export type Lobby = { rewards?: string[]; rooms: RoomInfo[]; games: Brief[]; publicOrigins?: readonly string[]; chat?: LobbyChatLine[] }
 
 export const matchPageSize = 30
 export const matchQueryLimit = 120

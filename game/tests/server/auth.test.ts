@@ -4,6 +4,7 @@ import { once } from 'node:events'
 import { scryptSync } from 'node:crypto'
 import pg from 'pg'
 import { decks } from '../../catalog.ts'
+import { digest } from '../../server/accounts/credentials.ts'
 import { serializeProfile } from '../../server/accounts/profile.ts'
 import { readTiming, saveTiming } from '../../server/accounts/timing.ts'
 import { localServer, nextPush, peerSeat, testDB, verifiedSignup } from './testServer.ts'
@@ -22,7 +23,7 @@ test('Saved deck names allow complete emoji at the workshop length limit and rej
 
 test('Profile writes preserve earned styles while allowing a return to the original printing', () => {
   const id = 'overdrive_switchboard'
-  const initial = serializeProfile({ cardStyles: { unlocked: [id], equipped: [id] } })
+  const initial = serializeProfile({ cardStyles: { unlocked: [id], equipped: [id] } }, undefined, [id])
   assert.equal(serializeProfile({}, initial), initial)
   const back = serializeProfile({ cardStyles: { unlocked: [], equipped: [] } }, initial)
   assert.deepEqual(JSON.parse(back).cardStyles, { unlocked: [id], equipped: [] })
@@ -145,6 +146,7 @@ test(
     const call = api(url)
     const guest = await browserGuest('', 'a')
     const cardAnimations = { hedge_fund: 'Vault lock', sure_gamble: 'High cards' }
+    await db.query("INSERT INTO player_rewards VALUES ($1,'full_house'),($1,'triple_lock')", [digest(token)])
     const match = await guest.send('solo', { side: 'corp', runId: 'lessons', level: 0, cardAnimations })
     const before = await guest.send('watch', { match })
 
@@ -198,6 +200,7 @@ test(
     })
     const ready = () => Promise.all(devices.map((d) => d.send('inspect', { room })))
     await ready()
+    await db.query("INSERT INTO player_rewards VALUES ($1,'bull_run'),($1,'triple_lock')", [digest(token)])
     const updates = ['Koi', 'Orbit'].map((cardBack, i) => ({
       ...data, cardBack, cardAnimations: { hedge_fund: i ? 'Bull market' : 'Vault lock' },
       campaign: { ...data.campaign, line: 2 + i },
@@ -392,7 +395,10 @@ test('activity renews a 90-day login across replicas while an idle device expire
 test('Profile artwork accepts only catalog choices and survives saves by older clients', () => {
   const fields = { portrait: decks['starter-runner'].identity, banner: 'Dawn', playmat: 'Plain', cardBack: 'Skyhook',
     cardAnimations: { sure_gamble: 'Chip toss' } }
-  const saved = serializeProfile(fields)
+  const saved = serializeProfile(fields, undefined, ['all_in'])
+  // An unchanged pre-achievement selection cannot block unrelated edits.
+  assert.equal(serializeProfile(fields, saved), saved)
+  assert.throws(() => serializeProfile({ cardAnimations: { sure_gamble: 'High cards' } }, saved), /locked/)
   assert.deepEqual(JSON.parse(serializeProfile({}, saved)), fields)
   assert.deepEqual(JSON.parse(serializeProfile({ playmat: 'Default' }, saved)), { ...fields, playmat: 'Default' })
   assert.deepEqual(JSON.parse(serializeProfile({ cardAnimations: {} }, saved)), { ...fields, cardAnimations: {} })

@@ -637,7 +637,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   }
   function advance(button: HTMLButtonElement) {
     if (done) {
-      const awards = banked === c ? [] : overdriveRewards(match).filter(id => !profile.cardStyles.unlocked.includes(id))
+      const awards = banked === c ? [] : overdriveRewards(match).filter(id => !profile.data.cardStyles?.unlocked.includes(id))
       if (picked && banked !== c && !awards.length) {
         const source = button.closest('main')?.querySelector('.heistChoices [data-selected] .heistArt')
         handoff(source ?? button, art(cards[picked].art), 'collection')

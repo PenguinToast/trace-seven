@@ -18,7 +18,7 @@ import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
 import type { MatchStore, MatchOptions } from './matchStore.ts'
 import { id, matchChoices, priorChoices, skirmishBot, type Match, type PracticeMatch, type Seat } from './model.ts'
-import { check, cleanDeck, identifier, isRecord, selectCardAnimations, selectCardBack, selectSide, type Fields } from './validation.ts'
+import { check, cleanDeck, identifier, isRecord, selectCardBack, selectSide, type Fields } from './validation.ts'
 
 export { skirmishBot }
 
@@ -159,7 +159,7 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
 
 export async function startSolo(store: MatchStore, quota: Limits, player: Seat, p: Fields) {
   player.cardBack = selectCardBack(p.cardBack)
-  player.cardAnimations = selectCardAnimations(p.cardAnimations)
+  player.cardAnimations = await store.selectCardAnimations(player.owner, p.cardAnimations)
   if (p.heist !== undefined) return startHeist(store, quota, player, p.heist)
   if (p.puzzle !== undefined) return startPuzzle(store, quota, player, p.puzzle, p.puzzleKey)
 
@@ -227,7 +227,8 @@ export async function soloRematch(store: MatchStore, quota: Limits, m: Match, si
   // A player may have registered since this game was dealt.
   seats[side] = { ...seats[side], account: player.account, name: player.account ? player.name : seats[side].name }
   if (p.cardBack !== undefined) seats[side].cardBack = selectCardBack(p.cardBack)
-  if (p.cardAnimations !== undefined) seats[side].cardAnimations = selectCardAnimations(p.cardAnimations)
+  seats[side].cardAnimations = await store.selectCardAnimations(player.owner,
+    p.cardAnimations === undefined ? seats[side].cardAnimations : p.cardAnimations)
   const storyFlags = matchChoices(m)
   const c = m.campaign === campaignId && m.chapter ? getChapter(m.chapter, storyFlags) : undefined
   if (c && seats.corp.deck?.format === 'starter') {

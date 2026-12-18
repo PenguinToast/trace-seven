@@ -16,6 +16,7 @@ import { useMotionPreferences } from './motionPreferences.tsx'
 import { OpponentHandSettings } from './opponentHandPreference.tsx'
 import { SettingsHelp } from './SettingsHelp.tsx'
 import { AudioSettings } from './audio/Settings.tsx'
+import { Achievements } from './achievements.tsx'
 import { AnimationSettings } from './cards/AnimationPicker.tsx'
 import { CardBackSettings, type BackChoice } from './cards/CardBackSettings.tsx'
 import { PlaymatSettings } from './account/Personalize.tsx'
@@ -271,6 +272,7 @@ export function Settings({ audio, animation, guestBacks, profile, report, childr
         <LocaleSettings />
         <OpponentHandSettings />
       </div>
+      <Achievements profile={profile} />
       {guestBacks && <>
         <CardBackSettings {...guestBacks} />
         <AnimationSettings profile={profile} status={guestBacks.status} />

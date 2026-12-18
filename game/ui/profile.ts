@@ -5,6 +5,7 @@ import type { Language } from './i18n/translator.ts'
 import { runnerKitFor } from '../heist/kits.ts'
 import type { Connection } from './client.ts'
 import { campaignId, defaultCardBack, isCardBack, type CardBack } from '../protocol.ts'
+import { eligibleAnimations } from '../achievements.ts'
 import { animatedCards, sanitizeCardAnimations } from '../cardAnimations.ts'
 import { isPlaymat, profileArt, type Appearance } from '../appearance.ts'
 import { seenTips, type GameTipId } from '../gameTips.ts'
@@ -224,6 +225,14 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
     return { base: session, data: session.data }
   })
   const { data, base, remote } = dataState
+  // Existing Overdrive collections predate server awards. Count both sources
+  // and keep equipped printings. Animation ownership comes only from play.
+  const cardStyles = useMemo(() => grantStyles(data.cardStyles ?? emptyCardStyles, conn.lobby.rewards ?? []),
+    [data.cardStyles, conn.lobby.rewards])
+  const rewards = useMemo(() => [...new Set([...(conn.lobby.rewards ?? []), ...cardStyles.unlocked])],
+    [conn.lobby.rewards, cardStyles.unlocked])
+  const cardAnimations = useMemo(() => eligibleAnimations(data.cardAnimations ?? {}, rewards),
+    [data.cardAnimations, rewards])
   const knownTips = useMemo(() => seenTips(data.seenTips, remote?.data.seenTips), [data.seenTips, remote?.data.seenTips])
   const claimingTips = useRef(new Set<GameTipId>())
   const saveTip = useCallback(async (id: GameTipId, match?: string) => {
@@ -408,10 +417,10 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
     custom: data.custom || {},
     save: data.campaign || initial,
     cardBack: isCardBack(data.cardBack) ? data.cardBack : defaultCardBack,
-    cardAnimations: useMemo(() => sanitizeCardAnimations(data.cardAnimations), [data.cardAnimations]),
+    cardAnimations, rewards,
     art: profileArt(data),
     playmat: isPlaymat(data.playmat) ? data.playmat : 'Default' as const,
-    cardStyles: data.cardStyles ?? emptyCardStyles,
+    cardStyles,
     heist: data.heist ? upgradeCollection(data.heist) : emptyCollection,
     setHeist,
     setCardStyles,

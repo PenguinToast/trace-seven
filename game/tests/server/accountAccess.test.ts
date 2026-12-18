@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createHash } from 'node:crypto'
-import { localServer, verifiedSignup } from './testServer.ts'
+import { localServer, peerSeat, verifiedSignup } from './testServer.ts'
 import { accountNodes, proxy, publicOrigin } from './publicServer.ts'
 import { googleTestConfig, googleTestProof } from './googleFixture.ts'
 import { legacyGuestSeats } from './legacyGuest.ts'
@@ -135,7 +135,8 @@ test('returning to guest play after existing-account login restores the same bro
 
 test('a guest sees only solo games, even when an old cookie holds a multiplayer seat', { timeout }, async t => {
   const { db, peer, browserGuest } = await localServer(t, { PUBLIC_ORIGIN: publicOrigin })
-  const { match, room, cookie } = await legacyGuestSeats(db, publicOrigin)
+  const { match, room, cookie, owner } = await legacyGuestSeats(db, publicOrigin)
+  await db.query("INSERT INTO player_rewards VALUES ($1,'all_in'),($2,'triple_lock')", [owner, peerSeat('North').owner])
   const host = await peer('North')
   const guest = await browserGuest(cookie)
   const notices: unknown[] = []
@@ -144,7 +145,7 @@ test('a guest sees only solo games, even when an old cookie holds a multiplayer 
     if (message.rooms || message.snapshot?.brief.id === match) notices.push(message)
   })
   const solo = await guest.send('solo', { side: 'corp', runId: 'lessons', level: 0 })
-  assert.deepEqual(guest.lobby(), { games: [], rooms: [] })
+  assert.deepEqual(guest.lobby(), { games: [], rooms: [], rewards: ['all_in'] })
   for (const op of ['room', 'roomDefaults', 'joinPushStatus', 'setJoinPush', 'inspect', 'join', 'spectate', 'chat', 'reportBug']) {
     await assert.rejects(guest.send(op, { room, match }), /Sign in/)
   }

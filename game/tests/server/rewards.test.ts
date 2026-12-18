@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { decks } from '../../catalog.ts'
+import { nextHeist, planHeist, raid } from '../../heist/model.ts'
+import { heistDeal } from '../../heist/setup.ts'
+import { overdriveRewards } from '../../heist/overdrive.ts'
+import { initializeDatabase } from '../../server/initialize.ts'
+import { matchStore, type MatchStore } from '../../server/matchStore.ts'
+import { sweepReplays } from '../../server/replayRetention.ts'
+import { playerRewards } from '../../server/rewards.ts'
+import { originalGameSchema } from '../../server/schema.ts'
+import { accountNodes } from './publicServer.ts'
+import { localServer, nextRevision, optOutOfReplaySharing, peerSeat, session, testDB, verifiedSignup } from './testServer.ts'
+
+const setup = { corp: { hand: ['hedge_fund', 'hedge_fund', 'palisade'], discard: ['offworld_office', 'offworld_office'] } }
+const corp = decks['starter-corp'], runner = decks['starter-runner']
+const cardAnimations = { hedge_fund: 'Bull market', sure_gamble: 'Chip toss' }
+
+// Finish the opening turns with a real Archives breach. The Corp enters
+// turn two down four agenda points, with both Hedge Funds still in HQ.
+async function runnerLead(store: MatchStore, match: string) {
+  await store.write(async () => {
+    const m = await store.get('matches', match)
+    for (const kind of ['keep', 'keep', 'credit', 'credit', 'credit', 'end-turn', 'select',
+      'run', 'continue', 'choice', 'choice', 'choice', 'credit', 'credit', 'credit', 'end-turn']) {
+      const { frame } = await store.head(m)
+      const view = frame[frame.corp.decision]
+      const action = view.actions.find(a => a.kind === kind &&
+        (kind !== 'run' || a.server === 'archives') && (kind !== 'select' || a.id === 'palisade'))
+      assert(action, kind)
+      await store.move(m, view.side, action.key)
+    }
+    assert.equal(m.score!.runner - m.score!.corp, 4)
+  })
+}
+
+test('Only a win on a qualifying branch grants a reward, privately to the winning seat.', { timeout: 30000 }, async t => {
+  const { db, peer } = await localServer(t)
+  const c = await peer('Corp'), r = await peer('Runner'), spectator = await peer('Viewer')
+  await optOutOfReplaySharing(db, c, r)
+  const store = matchStore(db)
+  const seats = { corp: { ...peerSeat('Corp'), deck: corp }, runner: { ...peerSeat('Runner'), deck: runner } }
+  const room = await c.send('room', { format: 'starter', side: 'corp', private: false, spectators: true })
+  await r.send('join', { room, side: 'runner' })
+  const { id: match } = await store.create(seats, 'Rewards', { room, seed: 'rewards', setup, spectators: true, listed: true })
+  await store.saveRoom({ ...await store.get('rooms', room), match })
+  const { watch, move, stamp } = session(match)
+  await runnerLead(store, match)
+  const original = await watch(c)
+  const play = async () => move(c, (await watch(c)).view.actions.find(a => a.kind === 'play' && a.id === 'hedge_fund')!.key)
+  async function rewind() {
+    await c.send('rewind', { ...stamp(await watch(c)), to: original.step })
+    const offer = await watch(r)
+    if (offer.rewind) await r.send('answer', { ...stamp(offer), proposal: offer.rewind.proposal, agree: true })
+  }
+  await play()
+  await play()
+  assert.deepEqual((await watch(c)).pendingAchievements, ['bull_run'])
+  assert.equal((await watch(r)).pendingAchievements, undefined)
+  assert.equal((await spectator.send('spectate', { match })).pendingAchievements, undefined)
+  assert.deepEqual(await playerRewards(db, seats.corp.owner), [])
+  await rewind()
+  assert.equal((await watch(c)).pendingAchievements, undefined)
+  await play()
+  assert.equal((await watch(c)).pendingAchievements, undefined)
+  await move(r, 'concede')
+  assert.deepEqual(await playerRewards(db, seats.corp.owner), [])
+  await rewind()
+  await play()
+  await play()
+  await move(c, 'concede')
+  assert.deepEqual(await playerRewards(db, seats.corp.owner), [])
+  await rewind()
+  await play()
+  await play()
+  await assert.rejects(store.write(async () => {
+    await store.move(await store.get('matches', match), 'runner', 'concede')
+    assert.deepEqual(await playerRewards(db, seats.corp.owner), ['bull_run'])
+    throw Error('Roll back the win')
+  }), /Roll back the win/)
+  assert.deepEqual(await playerRewards(db, seats.corp.owner), [])
+  const before = await watch(c)
+  const pushes = [c, r, spectator].map(p => nextRevision(p.ws, match, before.brief.revision + 1))
+  await move(r, 'concede')
+  const [own, opponent, publicBoard] = await Promise.all(pushes)
+  assert.deepEqual(own.rewards, ['bull_run'])
+  assert.equal(own.pendingAchievements, undefined)
+  assert.equal(own.cardAnimations, undefined)
+  assert(!JSON.stringify([opponent, publicBoard]).includes('bull_run'))
+  assert.deepEqual(await playerRewards(db, seats.runner.owner), [])
+  const tape = await c.send('replay', { match, perspective: 'corp' })
+  assert(!JSON.stringify(tape).includes('bull_run'))
+  await rewind()
+  assert.deepEqual(await playerRewards(db, seats.corp.owner), ['bull_run'])
+})
+
+test('A guest keeps an earned animation after game expiry and signup on another replica', async t => {
+  const { a, b, db, left, right } = await accountNodes(t, { AI_DELAY: '60000' })
+  const cookie = (await a('account')).guestCookie
+  const guest = await left.browserGuest(cookie)
+  const store = matchStore(db)
+  const options = { side: 'corp', level: 0, deck: corp, enemy: runner, cardAnimations, rewards: ['bull_run', 'all_in'] }
+  const first = await guest.send('solo', options)
+  assert.equal((await session(first).watch(guest)).cardAnimations, undefined)
+  const { seats } = await store.get('matches', first)
+  const m = await store.create(seats, 'Practice', { level: 0, seed: 'rewards', setup })
+  const { watch, move } = session(m.id)
+  await runnerLead(store, m.id)
+  for (let i = 0; i < 2; i++)
+    await move(guest, (await watch(guest)).view.actions.find(a => a.id === 'hedge_fund')!.key)
+  await store.write(async () => store.move(await store.get('matches', m.id), 'runner', 'concede'))
+  assert.deepEqual((await watch(guest)).rewards, ['bull_run'])
+  const expired = await store.get('matches', m.id)
+  expired.guestExpiresAt = Date.now() - 1
+  await store.save(expired)
+  await store.write(() => sweepReplays(db))
+  await assert.rejects(watch(guest))
+  const returning = await right.browserGuest(cookie)
+  const next = await returning.send('solo', options)
+  const owned = { hedge_fund: 'Bull market' }
+  assert.deepEqual(returning.lobby().rewards, ['bull_run'])
+  assert.deepEqual((await session(next).watch(returning)).cardAnimations, { corp: owned })
+
+  const user = 'NewPlayer'
+  const signup = await b('register', { ...await verifiedSignup(db, user), password: 'Nights in New Angeles',
+    data: { cardAnimations, rewards: options.rewards } }, cookie)
+  assert.equal(signup.status, 200)
+  assert.deepEqual(signup.value.data, { cardAnimations: owned })
+  const player = await left.signed(user, signup.cookie)
+  await session(next).watch(player)
+  assert.deepEqual(player.lobby().rewards, ['bull_run'])
+  const save = (data: object) => a('profile', { user, version: 1, data }, signup.cookie)
+  assert.equal((await save({ cardAnimations, rewards: options.rewards })).status, 400)
+  assert.equal((await save({ cardStyles: { unlocked: ['overdrive_probe'], equipped: [] } })).status, 400)
+  assert.equal((await save({ cardAnimations: {} })).status, 200)
+  assert.deepEqual(await playerRewards(db, seats.corp.owner), ['bull_run'])
+})
+
+test('Security IV Headquarters wins grant permanent Overdrive from live and retained results', async t => {
+  const { db } = await testDB(t)
+  const start = planHeist('docklands_pass', 4, 4)
+  let heist = nextHeist({ ...start, bonus: true }, raid(start)!.loot)
+  while (heist.job !== 'hq') heist = nextHeist(heist)
+  const win = { heist, winner: 'runner' as const }
+  const expected = overdriveRewards(win).sort()
+  assert(expected.length > 0)
+  await db.query(originalGameSchema)
+  await db.query("INSERT INTO matches VALUES ('a','AI','old',$1),('b','AI','other',$2)",
+    [JSON.stringify(win), JSON.stringify({ ...win, winner: 'corp' })])
+  await initializeDatabase(db, (await db.query('SELECT current_user AS role')).rows[0].role)
+  assert.deepEqual(await playerRewards(db, 'old'), expected)
+  assert.deepEqual(await playerRewards(db, 'other'), [])
+
+  const store = matchStore(db)
+  const heistSeed = 'rewards'
+  const { corp, runner, setup } = heistDeal(heist, heistSeed)
+  const m = await store.create({
+    corp: { owner: 'AI', name: 'Corp', ready: true, deck: corp },
+    runner: { owner: 'new', name: 'Runner', ready: true, deck: runner },
+  }, 'Heist', { heist, heistSeed, setup, level: 2 })
+  await store.write(() => store.move(m, 'corp', 'concede'))
+  assert.deepEqual(await playerRewards(db, 'new'), expected)
+  assert.deepEqual(m.rewards?.runner?.sort(), expected)
+  const again = await store.create(m.seats, 'Heist', { heist, heistSeed, setup, level: 2 })
+  await store.write(() => store.move(again, 'corp', 'concede'))
+  assert.equal(again.rewards, undefined)
+})

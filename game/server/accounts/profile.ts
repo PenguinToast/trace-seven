@@ -1,7 +1,8 @@
 import { validCollection } from '../../heist/model.ts'
 import { cards, formats } from '../../catalog.ts'
 import { grantStyles, validCardStyles } from '../../cardStyles.ts'
-import { isCardAnimations } from '../../cardAnimations.ts'
+import { eligibleAnimations } from '../../achievements.ts'
+import { animatedCards, isCardAnimations } from '../../cardAnimations.ts'
 import { isCardBack } from '../../protocol.ts'
 import { isBanner, isPlaymat, isPortrait } from '../../appearance.ts'
 import { isGameTipId, seenTips } from '../../gameTips.ts'
@@ -86,13 +87,14 @@ export function claimProfileTip(id: unknown, saved: string) {
 }
 
 // Serialize only client-owned fields safe to render on a second device.
-export function serializeProfile(data: unknown, previous?: string) {
+export function serializeProfile(data: unknown, previous?: string, rewards: string[] = [], claimingGuest = false) {
   if (!isRecord(data)) throw new AccountError(400, 'Missing save data.')
   // Older tabs can omit cosmetics when saving a deck. Resetting a
   // design is explicit (Classic for backs, an empty map for animations).
   const old = previous ? JSON.parse(previous) : {}
   const { custom, campaign, cardBack = old.cardBack, heist = old.heist, cardStyles = old.cardStyles } = data
-  const { cardAnimations = old.cardAnimations, portrait = old.portrait, banner = old.banner, playmat = old.playmat } = data
+  let { cardAnimations = old.cardAnimations } = data
+  const { portrait = old.portrait, banner = old.banner, playmat = old.playmat } = data
   if ((portrait !== undefined && !isPortrait(portrait)) ||
       (banner !== undefined && !isBanner(banner)) ||
       (playmat !== undefined && !isPlaymat(playmat)))
@@ -103,6 +105,17 @@ export function serializeProfile(data: unknown, previous?: string) {
     throw new AccountError(400, 'Unknown card back.')
   if (cardAnimations !== undefined && !isCardAnimations(cardAnimations))
     throw new AccountError(400, 'Unknown card animation.')
+  if (cardAnimations) {
+    const allowed = eligibleAnimations(cardAnimations, rewards)
+    // Guest storage may predate unlocks. On a later save, tolerate a
+    // pre-existing choice only while it remains unchanged.
+    if (previous === undefined) cardAnimations = allowed
+    else for (const id of animatedCards) {
+      const design = cardAnimations[id]
+      if (design && !allowed[id] && old.cardAnimations?.[id] !== design)
+        throw new AccountError(400, 'Card animation locked.')
+    }
+  }
   if (cardStyles !== undefined && !validCardStyles(cardStyles))
     throw new AccountError(400, 'Invalid card styles.')
   if (custom !== undefined) {
@@ -117,7 +130,12 @@ export function serializeProfile(data: unknown, previous?: string) {
     throw new AccountError(400, 'Invalid campaign progress.')
   // A player can restore the original printing without losing the right to
   // equip any style they already earned on another device.
-  const owned = cardStyles && validCardStyles(old.cardStyles) ? grantStyles(cardStyles, old.cardStyles.unlocked) : cardStyles
+  const savedStyles = validCardStyles(old.cardStyles) ? old.cardStyles.unlocked : []
+  // Legacy guest printings lived only in browser storage. Import them
+  // once on signup. They never grant an animation or a server achievement.
+  if (!claimingGuest && cardStyles?.unlocked.some((id: string) => !rewards.includes(id) && !savedStyles.includes(id)))
+    throw new AccountError(400, 'Invalid card styles.')
+  const owned = cardStyles && grantStyles(cardStyles, savedStyles)
   // Keep IDs saved by a newer server even if this release doesn't know them.
   const tips = [...new Set([...(old.seenTips ?? []), ...seenTips(data.seenTips)])].sort()
   return encode({ custom, campaign, cardBack, cardAnimations, portrait, banner, playmat, heist, cardStyles: owned,

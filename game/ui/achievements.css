@@ -1,0 +1,51 @@
+.achievementOpen span, .achievementTabs b { font-variant-numeric: tabular-nums; color: #ffdc91; }
+.settingsPicker + .achievementOpen {
+  width: 100%; justify-content: start; margin-top: 12px; gap: 10px; border-radius: 6px;
+}
+.settingsPicker + .achievementOpen span { margin-inline-start: auto; }
+dialog[open]:has(> div > .achievements) { width: min(950px, 96vw); }
+.achievements { container-type: inline-size; }
+.achievements > h2 { padding-right: 42px; overflow-wrap: anywhere; }
+.achievementTabs { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; margin-bottom: 12px; }
+.achievementTabs button { font: 1.15rem cond; gap: 8px; min-width: 0; padding: 8px; }
+.achievementTabs b { font: .94rem bar; }
+.achievements > p { color: var(--dim); font: 1rem/1.35 bar; margin: 0 0 12px; }
+.achievementList { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+button.achievement {
+  min-width: 0; width: 100%; display: flex; text-align: start; justify-content: start; align-items: stretch;
+  overflow-wrap: anywhere; text-transform: none; letter-spacing: normal; gap: 16px; padding: 18px;
+  background: linear-gradient(120deg, color-mix(in srgb,var(--c) 11%,#0a1c28),#091a26 70%);
+}
+button.achievement > .achievementBadge { align-self: center; width: 62px; height: auto; color: var(--c); flex: none; }
+button.achievement > span { display: flex; flex: 1; flex-direction: column; gap: 6px; font: 1rem/1.35 bar; color: #c7dbe7; }
+.achievement strong { font: 1.5rem/1.08 cond; color: #fff; }
+.achievementReward { display: flex; align-items: center; gap: 6px; font: 1.05rem cond; padding-top: 6px; margin-top: auto; }
+.achievementReward .glyph:last-child { margin-inline-start: auto; }
+.achievement[data-earned] { border-color: color-mix(in srgb,#ffda8e 60%,var(--line)); }
+button.achievement[data-earned] .achievementBadge, .achievement[data-earned] .achievementReward { color: #ffda8e; }
+.achievementNotice { display: grid; gap: 6px; margin-block: 10px; color: #ffda8e; }
+.matchStats .achievementNotice button.achievement { margin: 0; padding: 8px; }
+.achievementNotice .achievement > .achievementBadge { width: 44px; }
+.achievementNotice .achievement strong { font-size: 1.12rem; }
+.achievementNotice .achievementReward { padding: 0; }
+.achievementPending {
+  position: fixed; z-index: 10; pointer-events: none; inset: calc(var(--safe-top) + 4px) var(--modal-right) auto var(--safe-left);
+  margin-inline: auto; width: fit-content; max-width: min(440px, calc(100vw - var(--safe-left) - var(--modal-right) - 12px));
+  display: flex; align-items: center; gap: 8px; padding: 7px 12px; font: 1rem/1.2 cond;
+  border: 1px solid #ffda8e; background: #101c26f5; color: #ffda8e; text-align: center;
+}
+@container (max-width: 660px) {
+  .achievementList { grid-template-columns: 1fr; gap: 6px; }
+  .achievementTabs button { gap: 5px; font-size: 1rem; padding: 6px; overflow-wrap: anywhere; }
+  button.achievement { padding: 10px; gap: 10px; }
+  button.achievement > .achievementBadge { width: 44px; }
+  button.achievement > span { font-size: .94rem; gap: 4px; }
+  .achievement strong { font-size: 1.2rem; }
+  .achievementReward { padding-top: 2px; }
+}
+@container (max-width: 390px) {
+  .achievementTabs button { flex-direction: column; }
+}
+@container playercard (max-width: 490px) {
+  .pcNav .pcActions:has(button:nth-child(5)) .achievementOpen { grid-column: 1 / -1; }
+}
