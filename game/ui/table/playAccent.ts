@@ -1,11 +1,12 @@
 import { cardReveal, type CardFlight } from './cardFlight.ts'
 import { svgNS } from './motionElements.ts'
+import { playDesign } from './playDesigns.ts'
 
 // Static, card-local vectors. The flight owns the clock, DOM and cleanup.
 type Pose = { transform: string; opacity: number; offset?: number; easing?: string }
 type Off = Pose & { opacity: 0 }
 type Ink = { d: string; fill: string; stroke?: string; width?: number }
-type Layer = {
+export type Layer = {
   art: readonly Ink[]
   frames: [Off, ...Pose[], Off]
 }
@@ -15,11 +16,8 @@ export type PlayAccent = {
   layers: readonly [Layer, Layer?, Layer?, Layer?]
 }
 
-// Only opt in approved designs, keyed by the public play's canonical ID.
-const accents = new Map<string, PlayAccent>()
-
-export function accentPlay(id: string, card: HTMLElement, flight: CardFlight, faceWidth: number, space: number) {
-  const accent = accents.get(id)
+export function accentPlay(id: string, name: string | undefined, card: HTMLElement, flight: CardFlight, faceWidth: number, space: number) {
+  const accent = playDesign(id, name)
   if (!accent || faceWidth * accent.width > space) return
   for (const layer of accent.layers) {
     if (!layer) continue

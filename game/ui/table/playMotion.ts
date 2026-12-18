@@ -3,6 +3,7 @@ import { type Artwork } from '../cards/artwork.ts'
 import type { BoardEvent, Side, View } from '../../types.ts'
 import { sides } from '../../protocol.ts'
 import { cards } from '../../catalog.ts'
+import { isAnimatedCard, type CardAnimations } from '../../cardAnimations.ts'
 import { duration } from '../animationSpeed.ts'
 import { cardFlight, cardReveal, type CardFlight } from './cardFlight.ts'
 import { midX, midY, previousFace, visibleBox } from './motionElements.ts'
@@ -87,7 +88,8 @@ function carry(table: Element, slot: HandSlot, end: DOMRect, play: Play, cardArt
   return trackFlight(batch.moves, () => batch.layer.remove(), [table], { input: 'finish' })
 }
 
-function reveal(table: Element, before: View, play: Play, from: DOMRect | undefined, compact: boolean, cardArt: Artwork, slot?: HandSlot) {
+function reveal(table: Element, before: View, play: Play, from: DOMRect | undefined, compact: boolean,
+  cardArt: Artwork, slot?: HandSlot, choices?: CardAnimations) {
   const flight = cardFlight('playLift', { fill: 'backwards' })
   const { layer, moves, fx } = flight
   const tile = document.createElement('div')
@@ -168,7 +170,8 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
     turnOver(flight, image, lifted?.back ? departingArt(lifted) : previousFace(play.side), relay ? .65 : 1)
   if ((hidden || lifted) && !tile.hasAttribute('data-compact'))
     fx(title, [{ opacity: 0 }, { opacity: 1 }], 105, hidden ? cardReveal.edge : 100)
-  if (image && !relay && !docked) accentPlay(play.id, card, flight, box.width, matWidth)
+  if (image && !relay && !docked && choices && isAnimatedCard(play.id))
+    accentPlay(play.id, choices[play.id], card, flight, box.width, matWidth)
   if (!relay && !docked) moves.push(tile.animate([{}, { opacity: 0, transform: 'translateY(-12px) scale(.93)' }],
     { delay: duration(holdTime), duration: duration(250), easing: 'ease', fill: 'forwards' }))
   const stop = trackFlight(moves, () => {
@@ -241,7 +244,8 @@ export class PlayMotion {
 
   // The latest play owns the spotlight. Never infer cleanup from a
   // title or count: another copy or another pile can change mid-effect.
-  update(before: View, after: View, events: BoardEvent[], positions: Map<string, DOMRect>, busy: boolean, cardArt: Artwork, hand?: DOMRect, pool?: PublicPileBatch) {
+  update(before: View, after: View, events: BoardEvent[], positions: Map<string, DOMRect>, busy: boolean,
+    cardArt: Artwork, hand?: DOMRect, pool?: PublicPileBatch, choices?: Partial<Record<Side, CardAnimations>>) {
     const table = document.querySelector<HTMLElement>('.table')!
     const beforeRelay = this.relay
     const play = events.findLast(e => e.kind === 'play')
@@ -276,7 +280,7 @@ export class PlayMotion {
         if (slot) this.stops.add(carry(table, slot, header.getBoundingClientRect(), play, cardArt))
       } else {
         const from = slot?.box ?? hand ?? departureBox(table, before.side, play, positions, arena) ?? identityBox(table, play.side)
-        this.face = reveal(table, before, play, from, busy || !!removed.length, cardArt, slot)
+        this.face = reveal(table, before, play, from, busy || !!removed.length, cardArt, slot, choices?.[play.side])
       }
     }
     for (const side of sides) {

@@ -131,7 +131,11 @@ Call `measureFlightMat` with the other takeoff measurements. Pass the result to 
 
 ### Give a played card a distinctive reveal
 
-Register a [PlayAccent](playAccent.ts) in `accents` under the canonical ID in the viewer's public `play` event. Keep the data at module scope. Alternate printings and translated titles get the same effect. No hand inspection, render subscription or preload is needed. The registry starts empty. Only an ordinary full-face play looks up a design. A compact caption, public group, run relay or lockdown dock keeps its own presentation.
+List the choices for a canonical card ID in [cardAnimations.ts](../../cardAnimations.ts). Each name is a stable cosmetic key with a matching [design](playDesigns.ts) and a translated display label. The standard reveal needs no key. Missing choices, unknown names and designs for a different card all keep the standard reveal.
+
+Use the side and ID from the viewer's public `play` event to select the playing seat's design. Both seats see the same choice across printings and languages. No hand inspection, render subscription or preload is needed. Only an ordinary full-face play looks up a design. A compact caption, public group, run relay or lockdown dock keeps its own presentation.
+
+Build a [PlayAccent](playAccent.ts) with `design(width, draw)`. It keeps only static paths and keyframes after first use, shared by previews and matches in the same tab. Create new DOM nodes for each reveal. Never keep a reference to a seat, match or running animation in a design.
 
 Use up to four layers of static SVG paths behind the print. The print spans x = −50 to 50 and y = −70 to 70. A percentage translation uses the print as its reference box. Keep the painted paths within the height of the print and declare the total horizontal span (including travel) in card widths. The reveal skips an effect that would exceed the measured mat width. Keep paths simple and use solid colors. Avoid filters, font glyphs and external resources.
 
@@ -140,17 +144,10 @@ Use only transform and opacity keyframes, with transparent endpoints. Offsets 0 
 For example, two ticks can share one layer if they move together.
 
 ```ts
-const ticks: PlayAccent = {
-  width: 1.4,
-  layers: [{
-    art: [{ d: 'M-68 0h14M54 0h14', fill: 'none', stroke: '#73f5d7', width: 2 }],
-    frames: [
-      { transform: 'scaleX(.7)', opacity: 0, easing: 'ease-out' },
-      { transform: 'scaleX(1)', opacity: 1 },
-      { transform: 'scaleX(1)', opacity: 0 },
-    ],
-  }],
-}
+const marks = design(1.4, () => [{
+  art: [line('M-68 0h14M54 0h14', '#73f5d7', 2)],
+  frames: [frame(0, 0, 'scaleX(.7)', 'ease-out'), frame(.5, 1, 'scaleX(1)'), frame(1, 0, 'scaleX(1)')],
+}])
 ```
 
 ### Show a public group
