@@ -1,9 +1,11 @@
 """Move a pinned sequence of existing GPU experiments between single Linux workers."""
 import argparse
+import base64
 import gzip
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import re
 import shlex
@@ -13,6 +15,7 @@ import tempfile
 import time
 from typing import NamedTuple
 from uuid import uuid4
+import zlib
 
 from cloud_train import IMAGE, archives, credentials, digest, execute, monitor, receive, stage, start, workspace
 from cloud_lease import available, session
@@ -125,6 +128,40 @@ def harness_for(job):
     return None
 
 
+def prepare_delta(client, prefix, job, restored, stamp):
+    """Encode an existing snapshot without modifying the frozen training bundle."""
+    import snapshot_delta as delta
+    base = restored.parent.parent / 'checkpoint-cache' / restored.name
+    sources = [(p, job) for p in (restored, base) if p.exists()]
+    if not sources:
+        return None
+    lookup = delta.index(sources)
+    if not lookup:
+        return None
+    # No worker-controlled text, credentials, or operator paths enter this
+    # command. The worker reads its own snapshot after the job has packed it.
+    spec = dict(name=job['name'], outputs=job['outputs'])
+    code = Path(delta.__file__).read_text(encoding='utf-8')
+    code += f"""
+import json
+path = Path('snapshot.tar.gz')
+with tempfile.TemporaryDirectory(dir='.') as folder:
+    wire = Path(folder) / 'wire.gz'
+    result = pack(path, wire, {delta.known(lookup)!r}, {spec!r})
+    if result['reused']:
+        os.replace(wire, path)
+    print(json.dumps(result))
+"""
+    encoded = base64.b64encode(zlib.compress(code.encode())).decode('ascii')
+    if len(encoded) > 60000:
+        return None
+    script = f"import zlib,base64;exec(zlib.decompress(base64.b64decode('{encoded}')))"
+    result = json.loads(execute(client, prefix + 'python -IBc ' + shlex.quote(script)))
+    if result['source_sha256'] != stamp['sha256']:
+        raise ValueError('Source archive changed during compression')
+    return (lookup, result) if result['reused'] else None
+
+
 def snapshot_job(connect_worker, ssh, prefix, directory, folder, i, job, archive, previous, *,
                  attached=False, budget=None, busy_flag=None):
     args, name = job['args'], job['name']
@@ -178,13 +215,36 @@ def snapshot_job(connect_worker, ssh, prefix, directory, folder, i, job, archive
                 if final:
                     raise ValueError('Missing final snapshot')
                 return
-            pending = (code, Path(tmp) / (uuid4().hex + '.partial'), stamp)
-        _, path, stamp = pending
+            delta = None
+            if os.environ.get('TRACE7_SNAPSHOT_DELTA') == '1':
+                delta = prepare_delta(client, prefix, job, restored, stamp)
+            pending = (code, Path(tmp) / (uuid4().hex + '.partial'), stamp, delta)
+        _, path, stamp, delta = pending
         receive(files, 'snapshot.tar.gz', path, 4 * 1024**3, resume_from=(client, directory), budget=budget)
-        if digest(path) != stamp['sha256'] or contents(path, job) < stamp['count']:
+        expected = stamp['sha256']
+        if delta:
+            import snapshot_delta
+            lookup, wire = delta
+            restored_path = Path(tmp) / (uuid4().hex + '.tar.gz')
+            expected = snapshot_delta.restore(path, restored_path, lookup, job, wire)
+            path = restored_path
+            print('checkpoint reuse', name, wire['reused'], 'files', wire['size'], 'transferred bytes',
+                  path.stat().st_size, 'reconstructed bytes', wire['tar_sha256'], flush=True)
+        if digest(path) != expected or contents(path, job) < stamp['count']:
             raise ValueError('Inconsistent results archive')
-        path.replace(restored)
-        record = archive.publish(step + 1, restored, final)
+        if delta:
+            # A retry still needs both the old local archive at the indexed
+            # offsets and the wire file. Publish the deterministic reconstruction
+            # before switching the local reference for the next generation.
+            try:
+                record = archive.publish(step + 1, path, final)
+                path.replace(restored)
+            finally:
+                path.unlink(missing_ok=True)
+            pending[1].unlink(missing_ok=True)
+        else:
+            path.replace(restored)
+            record = archive.publish(step + 1, restored, final)
         pending = None
         step, count, last_sync = record['step'], stamp['count'], time.monotonic()
         state = 'completed' if final else 'backed up'

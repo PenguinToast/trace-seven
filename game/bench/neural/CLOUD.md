@@ -207,6 +207,33 @@ supersedes a partial snapshot. The new archive starts at byte zero.
 Check free disk space before staging another large queue. Prior
 workspaces remain on the rented disk for recovery.
 
+### Sending only new weights
+
+For queues with large cumulative snapshots, set
+`$env:TRACE7_SNAPSHOT_DELTA='1'` on the operator before launching the
+controller. With no previous checkpoint the first transfer is unchanged.
+Later transfers can reuse complete `.pt` files by SHA-256 and length
+from the last local snapshot, or a previously verified reference under
+`RUN/checkpoint-cache/JOB.tar.gz` in the same job's directory layout.
+The optional cache must contain `reports/JOB.log`. It is a source of
+bytes only. Only R2 receipts establish progress or allow skipping a job.
+
+The operator sends the helper and content hashes via SSH after the
+original worker packer has finished. This leaves pinned plans, games
+and the training environment unchanged. The helper verifies the source
+archive digest and sends every tar header and all non-weight data.
+After checking the transfer digest, the operator reconstructs the full
+tar, checks each referenced weight, the entire raw tar digest and the
+job's expected contents. The gzip wrapper and its digest can differ from
+the worker's. R2 receives the complete independently restorable archive
+and still gets a full readback. If publication fails, retry against the
+same prior generation. No checkpoint can depend on a deleted generation.
+
+Allow space on the operator for the raw tar, the transfer and the
+reconstructed archive alongside the previous snapshot. Extra hashing
+and recompression can cost more than a full transfer on a fast link.
+Leave the option unset for an ordinary full download.
+
 ### Repair on the same on-demand instance
 
 A detached job publishes its exit status by atomic rename. If SSH drops,

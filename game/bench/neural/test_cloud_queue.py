@@ -1,7 +1,9 @@
 """Boundary tests for transferring trusted plans and untrusted worker data."""
 import json
 import os
+import shlex
 import shutil
+import subprocess
 from pathlib import Path
 import sys
 import tarfile
@@ -79,6 +81,58 @@ class QueueTests(unittest.TestCase):
         start.assert_not_called()
         self.assertIs(result, ssh)
         archive.publish.assert_called_once_with(1, self.root/'example.tar.gz', True)
+
+    def test_delta_reuses_only_verified_bytes_and_survives_a_publish_retry(self):
+        folder = Path('operator/attempt')
+        folder.mkdir(parents=True)
+        last = folder / 'example.tar.gz'
+        first = self.root / 'scratch-002048.pt'
+        first.write_bytes(os.urandom(128 * 1024))
+        first.with_suffix('.json').write_text(json.dumps(dict(sha256=q.digest(first))))
+        queue_pack.snapshot(self.job, False, 0)
+        Path('snapshot.tar.gz').replace(last)
+        previous = q.digest(last)
+        second = self.root / 'scratch-004096.pt'
+        second.write_bytes(os.urandom(2048))
+        second.with_suffix('.json').write_text(json.dumps(dict(sha256=q.digest(second))))
+        archive, files = MagicMock(), MagicMock()
+        files.stat.return_value.st_size = 0
+        attempts = []
+
+        def execute(_, command):
+            if 'queue_pack.py' in command:
+                return json.dumps(queue_pack.snapshot(self.job, True, 1))
+            return subprocess.check_output([sys.executable, *shlex.split(command)[1:]], text=True)
+
+        def receive(_, remote, path, *args, **kwargs):
+            self.assertLess(Path(remote).stat().st_size, 8192)
+            if path.exists():
+                self.assertEqual(q.digest(path), q.digest(Path(remote)))
+            else:
+                shutil.copyfile(remote, path)
+
+        def publish(step, path, complete):
+            self.assertEqual((step, complete, q.contents(path, self.job)), (2, True, 2))
+            self.assertEqual(q.digest(last), previous)
+            attempts.append(q.digest(path))
+            if len(attempts) == 1:
+                raise TimeoutError()
+            return dict(step=step, sha256=attempts[-1])
+
+        def monitor(*args, **kwargs):
+            with self.assertRaises(TimeoutError):
+                args[4](None, files, 0)
+            args[4](None, files, 0)
+
+        archive.publish.side_effect = publish
+        with (patch.dict(os.environ, TRACE7_SNAPSHOT_DELTA='1'),
+              patch.object(q, 'monitor', monitor), patch.object(q, 'receive', receive),
+              patch.object(q, 'execute', execute)):
+            q.snapshot_job(None, None, '', 'remote', folder, 0, self.job, archive, dict(step=1), attached=True)
+        self.assertEqual(attempts, [q.digest(last)] * 2)
+        with tarfile.open(last) as tar:
+            for f in (first, second):
+                self.assertEqual(tar.extractfile(f.as_posix()).read(), f.read_bytes())
 
     def test_omit_uncommitted_scale_updates(self):
         q.review([self.job])

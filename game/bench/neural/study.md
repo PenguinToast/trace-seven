@@ -3360,3 +3360,86 @@ passes, the new bands increased board padding. One warm run per arm
 took 13.81 → 14.25 and 13.69 → 13.96 seconds. Maximum absolute
 fixed-probe changes were 0.00190 and 0.00046. Full-size timing remains
 necessary because these checks never reach a 16-minibatch window.
+
+### E119 · Paired catalogue timing on two RTX 4090s
+
+Run Scratch B and C concurrently on the same 432 openings, seed 17,
+from the 245,760-game parent. Each GPU used 384 slots, six simulator
+threads, 12 TypeScript validators, compact 6, forced passes and two
+PPO epochs. In order, each device ran one dense, two padded and one
+dense process. The padded mode spreads unused embedding lookups over
+128 rows with detached gradients. These are repeated timing trials.
+They supply 432 unique deals and no strength comparison.
+
+| GPU and mode | Rollout s | Staging s | PPO s | Iteration s | Games/h | Voluntary choices/s | Games/h with startup |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| B, last dense | 16.21 | 5.11 | 25.16 | 48.38 | 32,146 | 3,061 | 29,376 |
+| B, both padded | 16.21 | 3.64 | 19.79 | 41.47 | 37,498 | 3,571 | 33,896 |
+| C, last dense | 16.04 | 5.06 | 23.94 | 46.88 | 33,176 | 3,159 | 30,347 |
+| C, both padded | 16.06 | 3.67 | 19.72 | 41.29 | 37,669 | 3,587 | 34,080 |
+
+Pool by total games over total seconds. Times for the two padded runs
+are per iteration. The iteration includes rollout, verification,
+recovery, credit, staging, learning and saving. The last column also
+includes process startup. Neither clock includes panels or remote
+backups. The first dense runs reached 23,969 and 24,334 games/h,
+including 23.34 and 22.18 seconds of staging. Using both dense runs
+gives 1.365× and 1.342× for padding. Against the last warm dense
+run alone the gains shrink to 16.65% and 13.54%. A longer study
+needs alternating first arms and new training deals.
+
+Both R2 archives passed `dual_report.py` for deal seed `submit-b/0/0`.
+Each run had 332,810 steps, 148,091 voluntary decisions and zero
+recoveries. The actions, audits, behavior, rollout and PPO records
+matched. Each mode's serialized checkpoint matched across both GPUs.
+All 403 tensor storage entries were byte-identical between modes.
+The serialized metadata and serialization ID differ. The worker
+also checked optimizer state and continuation after accounting for
+the treatment flags. Repeat over multiple consecutive updates before
+making catalogue padding the default.
+
+The original launch telemetry covered 106 paired polls over 210.02
+seconds. GPU busy time averaged 37.49% and 37.56%. Both exceeded
+or met 80% in four polls. Each peaked at 8,728 MiB. The container
+averaged 9.19 CPU cores under a 30.72-core quota, with throttling
+in 18.62% of reported scheduling periods. These readings cover
+setup and gaps between subprocesses. They cannot identify a single
+bottleneck or establish GPU compute saturation.
+
+Sustaining 100,000 accepted games/h per GPU requires 15.55 seconds
+per 432 games. Both the rollout with verification and the two PPO
+epochs individually exceed that budget. Measure board assembly,
+recurrent batching and optimizer time separately, retain the
+two-pass control and track transfer strength per GPU-hour.
+
+### E120 · Reusing weights during checkpoint transfer
+
+Repack recorded archives using a local reference set of checkpoint
+members. Keep the full tar contents and validate the new compressed
+archive before publication. All three restored tar streams matched
+the original SHA-256, including member order, timestamps and logs.
+
+| Archive | Referenced .pt files | Full MB | Sent MB | Prepare s | Reconstruct s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Submit B Scratch | 4/4 | 115.47 | 0.85 | 1.50 | 3.62 |
+| Clock A Scratch | 14/17 | 471.99 | 90.35 | 8.11 | 16.16 |
+| Rate A | 28/33 | 934.87 | 133.59 | 15.07 | 31.23 |
+
+These are local CPU transport replays with the first 2, 14 and 28
+checkpoint members as references. Submit B repeats both weights.
+The prepare time includes local indexing and running the worker
+helper in a second process. Decimal MB measure SSH payload only.
+The private store still receives a complete independent generation
+and the controller still reads it back. See [operator settings](CLOUD.md#sending-only-new-weights).
+
+For the live B recovery, the original Submit B dense weights matched
+the worker's digest. The padded file differed in its metadata. Fetching
+92,992 bytes of encoded metadata and combining it with the matching
+tensor bytes reproduced the independent padded SHA-256. Neither file
+was loaded into the local model. With these two references the final
+SSH transfer for B was 848,211 bytes. The operator checked the raw tar,
+reconstructed a 115,470,024-byte archive and verified the R2 readback.
+This excludes earlier partial downloads, the reference setup, protocol
+overhead and R2 traffic. Fresh training weights still transfer in full.
+The first critic replication had already started on C while B waited
+for its archive. Compare GPU-hour efficiency with that start lag visible.
