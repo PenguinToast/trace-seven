@@ -1,8 +1,14 @@
 # Trace Seven · Beta test results
 
-## Card-specific play reveals · December 18, 2026
+## Playing with custom reveals · December 18, 2026
 
-Tested a scratch build with two designs each for Sure Gamble and Hedge Fund. The game ships with the registry empty. Both seats saw the full card with all four designs and with no design across the [68 responsive configurations](#responsive-ui-checks). Creative Commission kept the ordinary reveal. All 952 plays passed checks for concealed hands, flip timing, readable captions, pointer access, fit at nine sampled poses and cleanup. Reduced motion suppressed the reveal in every configuration.
+Compared the artwork, keyframes and width of each implemented design against its preview. All four matched. With each seat viewing the same public play, exercised 1,496 plays across the [68 responsive configurations](#responsive-ui-checks) in Chromium and WebKit. All 544 custom reveals showed the playing seat's choice even when the other seat preferred a different design. Missing, invalid and opponent-only choices and an unrelated card all kept the standard reveal.
+
+Checked mat bounds, captions, hidden hands, back-to-face turns, pointer access, Escape, resize and reduced motion. At 390×844 also checked rejection of another card's design, compact reveals with and without a hand slot, a narrow mat, run relay, lockdown dock, a tap during the reveal, rapid replacement, rewind and reduced motion during play. These were emulated table checks with projected snapshots. Physical phones remain untested.
+
+## Card-specific play reveal prototypes · December 18, 2026
+
+Tested a scratch build with two designs each for Sure Gamble and Hedge Fund before adding personalization. Both seats saw the full card with all four designs and with no design across the [68 responsive configurations](#responsive-ui-checks). Creative Commission kept the ordinary reveal. All 952 plays passed checks for concealed hands, flip timing, readable captions, pointer access, fit at nine sampled poses and cleanup. Reduced motion suppressed the reveal in every configuration.
 
 At 390×844 in both browsers, checked a run relay, a lockdown dock, insufficient width, faster playback on input, another copy replacing the current play, a branch rewind and enabling reduced motion mid-flight. Forced a caption-only reveal after takeoff preparation. All four layers canceled with or without a hand slot. These checks used the real table with projected game states. Physical phones and other printings remain untested.
 
