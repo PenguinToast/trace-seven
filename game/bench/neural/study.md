@@ -8807,3 +8807,73 @@ The control does not log the additional menus. The reader checks the
 focused arm's per-seat counts and reports row-weighted Brier scores
 from the worker. The archived tapes alone cannot reconstruct those
 scores. The original E209 report still has the same digest.
+
+### E244 · Which learner changes survive both captures?
+
+Used the pinned E177, E186, E200 and E217 packages on two 4090s.
+Each device used a different 432-game Scratch capture verified by
+the worker. Both replay inputs and dense controls matched the earlier
+Moves evidence. These benchmarks carry worker verification counts,
+without action tapes. Repeating them adds no training games or
+strength evidence. Check both receipts and inputs with
+`python -B bench/neural/index_replicates.py ATTEMPT --controller ATTEMPT/campaign.log`.
+
+| Trial | Slot 0 padded → variant, s | Slot 1 padded → variant, s | Time saved by slot | Exact |
+| --- | ---: | ---: | ---: | --- |
+| E177 project after pooling | 17.672 → 18.463 | 18.163 → 18.949 | −4.48%, −4.33% | No |
+| E186 skip PPO sentinel fill | 17.620 → 15.810 | 18.151 → 16.268 | 10.27%, 10.38% | Yes |
+| E200 live only | 17.749 → 18.371 | 18.188 → 18.859 | −3.50%, −3.69% | Yes |
+| E200 separate design zero | 17.749 → 16.846 | 18.188 → 17.406 | 5.09%, 4.30% | Yes |
+
+Each cell averages two warm runs with opposite orders and includes
+staging and both PPO epochs. Exact means identical metrics, model,
+AdamW and FP32 probe hashes on the checked repetitions. Pooled
+projection changed the probe by up to .00279 and .00148. Drop it.
+The E186 improvement repeated in all four warm comparisons. Test it
+only inside the epoch, with ordinary fill everywhere else. Removing
+the sentinel can expose reads of uninitialized memory. Require whole
+rollout and checkpoint equality through successive updates.
+
+E200 saw 35.48M of 50.52M and 37.06M of 52.57M allocated lookups
+on real rows, including 5.37M and 5.52M for design zero. Keeping
+these entries in a separate sum added 142 and 148 MB of selectors.
+Staging cost an extra .43 and .47 s. PPO fell from 16.74 to 15.40 s
+and 17.23 to 15.98 s. Peak allocation was 4,342 and 7,054 MiB.
+Do not add these savings to E186 without a matched combination test.
+
+In E217, plain epochs took 16.740 and 16.686 s. Instrumentation
+increased those times by .48% and .72%. Catalogue backward took
+2.33 and 2.34 s, about 14% of measured phases. Other backward
+took 8.11 and 7.96 s, input preparation 3.91 and 4.00 s. Backbone
+forward took about .70 s on each. Short twelve-update traces covered
+about .602 s per device. Elementwise kernels and indexing together
+accounted for roughly 64% of kernel time. Matrix kernels accounted
+for roughly 11%. Neither active kernel time nor memory allocation
+measures achieved memory bandwidth. Keep measuring the full pipeline.
+At 100,000 accepted games/h each 432-game update has 15.552 s total.
+Even the best isolated staging plus learning times here exceed that.
+
+### E245 · Test segmented catalogue gradients during actual self-play
+
+Build with `python -B bench/neural/segment_plan.py` once or recheck
+with `--check`. Use the original E199b compact 6 Scratch learner,
+frozen E113b simulator, four updates of 432 and seed 53. Both arms
+keep ordinary actor initialization, overlapping credit, full independent
+verification and two PPO passes. Stage the live selectors once per
+round in the treatment. Route only the training gradients. Swap order
+across devices. Include all staging and saves in the process comparison.
+
+The packaged CPU check used the first two openings of the first
+two rotations. The two arms matched both checkpoints and all 2,447
+steps, 1,454 policy rows and 1,293 voluntary decisions. Zero repairs.
+Both bundled Linux binaries reproduced the Windows CPU choices
+and audit digests. A second package build was byte-identical. The
+worker uses a verified 47,166-byte delta for the 125,251,138-byte
+package when starting from the existing actor and catalogue inputs.
+
+Run `python -B bench/neural/dual_pair_report.py ATTEMPT --controller ATTEMPT/campaign.log --load --json`
+after both terminals. Reject changes to actor dispatch, graph counts,
+credit reuse, audit and recovery, actions, PPO metrics or any checkpoint.
+Check every lookup count against the actual allocation on both passes.
+Report stage plus PPO, complete process rate and simultaneous load.
+Keep the earlier full-path default until these checks pass.
