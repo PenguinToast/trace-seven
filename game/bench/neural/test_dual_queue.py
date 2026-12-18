@@ -106,6 +106,22 @@ class DualQueueTest(unittest.TestCase):
                 q.sequence(roots, None, self.receipt)
             self.assertEqual(run.call_count, 1)
 
+    def test_base_only_plans_are_pinned_but_never_launched(self):
+        base = q.HERE.parents[1] / '.neural'
+        inputs = [base / f'old-{i}' for i in range(4)]
+        targets = [base / 'next', base / 'last']
+        self.receipt.with_suffix('.idle').touch()
+        with patch.object(q, 'plan', side_effect=lambda p: ([], p.name, [])), patch.object(q, 'run') as run:
+            for paths in (inputs + [base / 'extra'], [targets[0]], [inputs[0], inputs[0]]):
+                with self.assertRaises(ValueError):
+                    q.sequence(targets, None, self.receipt, input_delta=True, input_bases=paths)
+            run.assert_not_called()
+            q.sequence(targets, None, self.receipt, input_delta=True, input_bases=inputs)
+            self.assertEqual([c.args[0] for c in run.call_args_list], targets)
+            for i, call in enumerate(run.call_args_list):
+                expected = (inputs + targets[:i])[-4:]
+                self.assertEqual(call.kwargs['bases'], [(p, p.name) for p in expected])
+
     def test_edited_followup_plan_rejected_before_credentials_or_wait(self):
         root = q.HERE.parents[1] / '.neural' / 'heads-test'
         with patch.object(q, 'plan', return_value=([], 'changed', [])), \
@@ -326,6 +342,24 @@ class DualQueueTest(unittest.TestCase):
                 self.assertEqual(command[0], 'new')
                 self.assertIn('sha256sum -c --quiet', command[1])
                 self.assertTrue(command[1].endswith('members.delta inputs.tar.gz ' + source))
+
+    def test_cache_miss_tries_verified_slot_inputs_before_upload(self):
+        _, key, payload = self.fixture()
+        target = self.root / 'next.tar.gz'
+        target.write_bytes(b'next')
+        expected = q.digest(target)
+        args = (None, 'ssh', q.directory_for('next', 'inputs'), target, expected, [(self.root, key)], None)
+        with (patch.object(q, 'execute', side_effect=['', '', '', 'cached']) as execute,
+              patch('input_delta.prepare', side_effect=ValueError('reached preparation')),
+              patch.object(q, 'stage') as stage):
+            with self.assertRaisesRegex(ValueError, 'reached preparation'):
+                q.stage_delta(*args)
+            for i, label in enumerate(('inputs', '0', '1'), 1):
+                cmd = execute.call_args_list[i].args[1]
+                self.assertIn(q.directory_for(key, label) + '/inputs.tar.gz', cmd)
+                self.assertIn(q.digest(payload[0]), cmd)
+                self.assertIn('sha256sum', cmd)
+            stage.assert_not_called()
 
     def test_seed_remote_checksum_failure_is_a_repairable_setup_failure(self):
         groups, key, payload = self.fixture()

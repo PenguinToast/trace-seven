@@ -169,10 +169,20 @@ def stage_delta(connect, ssh, directory, archive, expected, bases, budget):
     for root, key in bases:
         if plan(root)[1] != key:
             raise ValueError('Earlier queue changed while staging')
-        source = directory_for(key, 'inputs') + '/inputs.tar.gz'
-        if execute(ssh, f'test -f {source} && test ! -L {source} && echo cached || true') == 'cached':
-            local.append(root / 'inputs.tar.gz')
-            remote.append(source)
+        # Early dual deployments staged each slot independently. A shared
+        # archive can also be absent after a recovery. Only use a complete,
+        # byte-identical input, never a training output or a partial prefix.
+        archive_path = root / 'inputs.tar.gz'
+        expected_base = digest(archive_path)
+        for slot in ('inputs', '0', '1'):
+            folder = directory_for(key, slot)
+            source = folder + '/inputs.tar.gz'
+            cmd = (f'test ! -L {folder} && test -f {source} && test ! -L {source} && '
+                   f"echo '{expected_base}  {source}' | sha256sum -c --quiet - 2>/dev/null && echo cached || true")
+            if execute(ssh, cmd) == 'cached':
+                local.append(archive_path)
+                remote.append(source)
+                break
     if not local:
         return ssh, None
     worker = HERE / 'input_delta.py'
@@ -356,17 +366,20 @@ def parallel(connection, receipt, root, folder, groups, key, payload, pending, s
         raise next((e for e in failures if not isinstance(e, lease.JobFailed)), failures[0])
 
 
-def sequence(roots, tools, receipt, *, input_delta=False):
+def sequence(roots, tools, receipt, *, input_delta=False, input_bases=()):
     """One waiter per lease. Advance only after both lanes have handed back a healthy worker."""
-    if (not roots or len(set(roots)) != len(roots)
-            or any(root.parent != HERE.parents[1] / '.neural' for root in roots)):
-        raise ValueError('Expected distinct local queues')
+    all_roots = [*input_bases, *roots]
+    if (not roots or len(set(all_roots)) != len(all_roots) or len(input_bases) > 4
+            or (input_bases and not input_delta)
+            or any(root.parent != HERE.parents[1] / '.neural' for root in all_roots)):
+        raise ValueError('Expected distinct local queues and at most four earlier input bases')
     original = receipt.read_bytes()
+    prior = [(root, plan(root)[1]) for root in input_bases]
     pinned = [(root, plan(root)[1]) for root in roots]
     for i, (root, key) in enumerate(pinned):
         if receipt.read_bytes() != original or (i and not receipt.with_suffix('.idle').is_file()):
             raise RuntimeError('Missing clean handoff on the original dual worker')
-        previous = pinned[max(0, i-4):i] if input_delta else []
+        previous = (prior + pinned[:i])[-4:] if input_delta else []
         run(root, tools, ceiling=0., reuse=receipt, wait_idle=True, expected=key, bases=previous)
 
 
@@ -427,16 +440,20 @@ if __name__ == '__main__':
     p.add_argument('--then', type=Path, action='append', help='Run another pinned dual queue on the same idle lease')
     p.add_argument('--input-delta', action='store_true',
                    help='Reuse verified input members from earlier queues on this worker')
+    p.add_argument('--input-base', type=Path, action='append', default=[],
+                   help='Earlier queue on this worker to use as a delta base only, oldest first')
     p.add_argument('--max-hourly', type=float, default=0.)
     a = p.parse_args()
-    if a.input_delta and not a.then:
-        p.error('--input-delta needs a sequence with --then')
-    if a.then:
+    if a.input_delta and not (a.then or a.input_base):
+        p.error('--input-delta needs an earlier --input-base or a sequence with --then')
+    if a.input_base and not a.input_delta:
+        p.error('--input-base requires --input-delta')
+    if a.then or a.input_base:
         if not a.reuse_lease or not a.wait_idle or a.follow or a.max_hourly:
-            p.error('--then requires --reuse-lease --wait-idle without --follow or a new hourly limit')
-        sequence([r.resolve(strict=True) for r in [a.root, *a.then]],
+            p.error('Use --reuse-lease --wait-idle without --follow or a new hourly limit')
+        sequence([r.resolve(strict=True) for r in [a.root, *(a.then or [])]],
                  a.ssm_tools.resolve(strict=True), a.reuse_lease.resolve(strict=True),
-                 input_delta=a.input_delta)
+                 input_delta=a.input_delta, input_bases=[r.resolve(strict=True) for r in a.input_base])
         sys.exit(0)
     run(a.root.resolve(strict=True), a.ssm_tools.resolve(strict=True), ceiling=a.max_hourly,
         migrate_from=a.migrate_from.resolve(strict=True) if a.migrate_from else None,

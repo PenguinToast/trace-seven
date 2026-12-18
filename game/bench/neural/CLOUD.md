@@ -458,13 +458,19 @@ The four repetitions per device use the same 432 openings.
 ### Reusing input files on the same worker
 
 For a new `dual_queue.py` sequence with `--reuse-lease`, `--wait-idle`
-and `--then`, add `--input-delta` to try reconstructing later input
-archives from the preceding four queues. The first queue uploads as
-usual. This setting applies to a newly launched controller only.
-Existing comparisons and plans retain their original hashes.
+and `--then`, add `--input-delta` to reconstruct later input archives
+from the preceding four queues. To reuse an earlier controller's inputs
+even for the first job, pass `--input-base EARLIER_QUEUE` once per
+source, oldest first. With an explicit base, `--then` is optional.
+Up to four distinct earlier queues can supply inputs. The controller
+pins their plans without scheduling their jobs or transferring previous
+results. Each later queue can use the four most recent predecessors.
+Only newly launched controllers use these options. Existing comparisons
+and plan hashes stay fixed.
 
-The operator checks previous plan hashes and probes for the matching
-input archives in the worker's staging directories. It sends a member
+The operator checks the earlier plan hashes and the worker's compressed
+inputs. If the shared copy is missing or invalid, it checks the two GPU
+directories for an intact copy of the same archive. It sends a member
 index and the missing bytes, including each distinct literal once.
 Member references use a base archive hash, position, size and content
 digest. Nothing is extracted by name or loaded as a checkpoint.
@@ -492,6 +498,20 @@ seconds. These are offline measurements. A separate Windows to Ubuntu
 check with only Board and Moves cached rebuilt the 124,918,610-byte
 Heads archive from a 57,690,141-byte delta. Which bases are available
 matters for both the savings and the cost of rebuilding.
+
+During the Moves GPU replay, a separate one-time preflight used the
+existing Scratch, Board and Moves copies on the worker to stage
+Heads, Context, Latents and Padding. The first check found no shared
+Scratch input and stopped at the prepaid limit before sending a file.
+Both slot copies matched. Using one verified copy, the worker rebuilt
+all four compressed archives with the expected SHA-256 values.
+This sent 656,369 bytes including the four helper uploads for
+661,776,534 bytes of input. The 8 MB prepayment stayed charged in
+the transfer ledger. Ordinary staging still rechecks the complete
+input and charges its own full reservation when reusing a prefix.
+Protocol overhead, jobs, checkpoints and R2 traffic are separate.
+The earlier staging controller did not support `--input-base`.
+For future runs use the single controller options above.
 
 ### Multi-update catalogue comparison
 
