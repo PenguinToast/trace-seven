@@ -165,7 +165,7 @@ export function useChangeFeedback({ snap, review, editor }: TableProps, { motion
       let stale = false
       queueMicrotask(() => {
         if (stale) return
-        pulseChanges(batch, cardArt, payouts.deposits)
+        pulseChanges(batch, cardArt, payouts.deposits, snap.cardAnimations?.corp)
         for (const start of clocks) {
           const stop = start?.()
           if (stop) clicks.current.push(stop)

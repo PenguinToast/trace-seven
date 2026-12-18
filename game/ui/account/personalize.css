@@ -103,6 +103,11 @@
 }
 .pcArtButtons .glyph { display: none; }
 .pcArtButtons button.primary { padding: 6px 18px; font-family: cond, sans-serif; }
+dialog[open]:has(.pcLeaveActions) { width: min(26rem, 96vw); }
+dialog:has(.pcLeaveActions) h2 { font-family: cond, sans-serif; }
+.pcLeaveActions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.pcLeaveActions button { flex: auto; min-width: 0; font-family: cond, sans-serif; }
+.pcLeaveActions button.bare { flex-basis: 100%; color: var(--ember); }
 .pcProfileLayout, .pcTableLayout { grid-area: gallery; }
 .pcProfileLayout { display: grid; grid-template-rows: auto minmax(0,1fr); }
 .pcGalleries, .pcProfilePreview, .pcTablePreview { min-width: 0; overflow: auto; }

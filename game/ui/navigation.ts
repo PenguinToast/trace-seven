@@ -43,6 +43,10 @@ function browserRoute() {
   return readRoute(new URL(location.href), history.state)
 }
 
+function browserIndex() {
+  return (window as Window & { navigation?: { currentEntry?: { index: number } } }).navigation?.currentEntry?.index
+}
+
 function address() {
   return location.pathname + location.search + location.hash
 }
@@ -63,6 +67,9 @@ function context(route: Route): ReturnContext {
 export function useNavigation(conn: Connection, { cardBack, cardAnimations }: Pick<Appearance, 'cardBack' | 'cardAnimations'>) {
   const [route, setRoute] = useState(browserRoute)
   const current = useRef(route)
+  const index = useRef<number>(history.state?.index ?? 0)
+  const browserPosition = useRef(browserIndex())
+  const confirmLeave = useRef<((leave: () => void) => void) | undefined>(undefined)
   const [privateMatch, signIn] = useState<string>()
   // Consume the guide's deep link once. The normal initial URL cleanup below
   // removes the fragment so closing the dialog leaves an ordinary home page.
@@ -85,16 +92,22 @@ export function useNavigation(conn: Connection, { cardBack, cardAnimations }: Pi
     if (route.page !== 'archive' || !route.archive?.top) window.scrollTo(0, 0)
   }, [route.page, place])
 
-  function navigate(next: Route, replace = false) {
-    const path = routeUrl(next)
-    // History search and page numbers stay in this tab's history state.
-    const pageTurn = next.page === 'archive' && route.page === 'archive' && next.archive?.page !== route.archive?.page
-    const method = replace || (!pageTurn && address() === path) ? 'replaceState' : 'pushState'
-    history[method](context(next), '', path)
+  function showRoute(next: Route, method: 'replaceState' | 'pushState') {
+    if (method === 'pushState') index.current++
+    history[method]({ ...context(next), index: index.current }, '', routeUrl(next))
+    browserPosition.current = browserIndex()
     open(undefined)
     conn.showMatchIssue(undefined)
     current.current = next
     setRoute(next)
+  }
+
+  function navigate(next: Route, replace = false) {
+    const path = routeUrl(next)
+    if (confirmLeave.current && address() !== path) return confirmLeave.current(() => navigate(next, replace))
+    // History search and page numbers stay in this tab's history state.
+    const pageTurn = next.page === 'archive' && route.page === 'archive' && next.archive?.page !== route.archive?.page
+    showRoute(next, replace || (!pageTurn && address() === path) ? 'replaceState' : 'pushState')
   }
 
   useLayoutEffect(() => {
@@ -102,16 +115,43 @@ export function useNavigation(conn: Connection, { cardBack, cardAnimations }: Pi
     // Don't push another entry when the browser restores a previous one.
     const saved = history.scrollRestoration
     history.scrollRestoration = 'manual'
+    let blocked = 0
     function restore(event: Event) {
       // Traversing a fragment can fire both events for the same entry.
-      if (event.type === 'hashchange' && address() === routeUrl(current.current)) return
+      if (event.type === 'hashchange' && (blocked || address() === routeUrl(current.current))) return
       const hash = new URLSearchParams(location.hash.slice(1))
       if (hash.has('verify') || hash.has('google-email')) return
       const next = browserRoute()
-      navigate(next, true)
+      const from = current.current
+      // For unnumbered entries from older builds, use the browser's own
+      // same-origin positions, or the known return path to the profile.
+      const previousProfile = from.page === 'profile' && next.page === 'profile' && !next.profileTab && next.playerKey === undefined
+      const start = browserPosition.current, end = browserIndex()
+      const fallback = start !== undefined && end !== undefined ? end - start
+        : previousProfile ? -(from.profileDepth ?? 0) : 0
+      const destination = history.state?.index ?? index.current + fallback
+      const delta = destination - index.current
+      if (confirmLeave.current && delta) {
+        // popstate arrives after the URL changed. Return to the editor first,
+        // preserving the complete forward stack and the live draft.
+        blocked = delta
+        history.go(-delta)
+        return
+      }
+      if (blocked) {
+        const steps = blocked
+        blocked = 0
+        const leave = () => history.go(steps)
+        if (confirmLeave.current) confirmLeave.current(leave)
+        else leave()
+        return
+      }
+      index.current = destination
+      showRoute(next, 'replaceState')
     }
     const initial = routeUrl(current.current)
-    if (address() !== initial) history.replaceState(context(current.current), '', initial)
+    if (address() !== initial || history.state?.index === undefined)
+      history.replaceState({ ...context(current.current), index: index.current }, '', initial)
     window.addEventListener('popstate', restore)
     window.addEventListener('hashchange', restore)
     return () => {
@@ -145,6 +185,7 @@ export function useNavigation(conn: Connection, { cardBack, cardAnimations }: Pi
     navigate({ page: 'profile', profileTab, profileDepth: depth === undefined ? undefined : depth + 1 })
   }
   function leaveProfileTab() {
+    if (confirmLeave.current) return confirmLeave.current(leaveProfileTab)
     const depth = route.page === 'profile' && route.profileDepth
     if (depth && depth > 0 && depth < history.length) history.go(-depth)
     else go('profile', true)
@@ -196,11 +237,11 @@ export function useNavigation(conn: Connection, { cardBack, cardAnimations }: Pi
     navigate({ page: 'table', match, fromBriefing, fresh: true, puzzles }, !!('room' in route && route.room))
   }
   function browseArchive(archive: ArchivePosition, previous?: ArchivePosition) {
-    if (previous) history.replaceState({ archive: previous }, '')
+    if (previous) history.replaceState({ archive: previous, index: index.current }, '')
     navigate({ page: 'archive', archive }, !previous && route.page === 'archive')
   }
   function historyMatch(match: string, target: 'board' | 'replay', archive: ArchivePosition) {
-    history.replaceState({ archive }, '')
+    history.replaceState({ archive, index: index.current }, '')
     navigate({ page: 'table', match, fromBriefing: false, fromHistory: true, archive,
       replay: target === 'replay' ? { move: 0 } : undefined })
   }
@@ -226,7 +267,7 @@ export function useNavigation(conn: Connection, { cardBack, cardAnimations }: Pi
     try {
       const match = await start()
       if (current.current === route) {
-        if (puzzles && route.page === 'puzzles') history.replaceState({ puzzles }, '')
+        if (puzzles && route.page === 'puzzles') history.replaceState({ puzzles, index: index.current }, '')
         enterMatch(match, fromBriefing, puzzles)
       }
     } finally {
@@ -290,7 +331,7 @@ export function useNavigation(conn: Connection, { cardBack, cardAnimations }: Pi
     }
   }, [following, conn.closed])
 
-  return { route, privateMatch, popup, open, games, go, browseProfile, leaveProfileTab, browseAdmin, returnToAdmin, returnToUsers, debrief, planWith, planAs, room, watch, enterMatch, review, browseArchive, historyGames: conn.lobby.games, historyPage, historyMatch, profileMatch, historyFile, spectate, solo, playPuzzle, browsePuzzles, soloRematch, startLesson }
+  return { route, privateMatch, popup, open, games, go, browseProfile, leaveProfileTab, confirmLeave, browseAdmin, returnToAdmin, returnToUsers, debrief, planWith, planAs, room, watch, enterMatch, review, browseArchive, historyGames: conn.lobby.games, historyPage, historyMatch, profileMatch, historyFile, spectate, solo, playPuzzle, browsePuzzles, soloRematch, startLesson }
 }
 
 export type Navigation = ReturnType<typeof useNavigation>

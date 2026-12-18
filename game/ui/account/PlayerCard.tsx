@@ -160,6 +160,18 @@ export function PlayerCardScreen({ frame, playerKey }: { frame: SessionFrame; pl
     else if (nav.route.profileBack) history.back()
     else nav.go('home')
   }
+  // Tapping a choice can leave focus on the document or the Back button.
+  // Let any open dialog or tooltip handle its own Escape first.
+  useEffect(() => {
+    if (!panel) return
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || document.querySelector('dialog[open], :popover-open')) return
+      e.preventDefault()
+      back()
+    }
+    window.addEventListener('keydown', escape)
+    return () => window.removeEventListener('keydown', escape)
+  }, [panel, back])
   async function save() {
     if (!draft || busy) return
     setBusy(true)
@@ -184,7 +196,7 @@ export function PlayerCardScreen({ frame, playerKey }: { frame: SessionFrame; pl
   let body: ReactNode
   if (playerKey !== undefined) body = <Visitor frame={frame} playerKey={playerKey} />
   else if (tab && conn.lobbyReady && conn.user) body = tab === 'personalize'
-    ? <Personalize name={conn.user} profile={profile} close={back} />
+    ? <Personalize name={conn.user} profile={profile} nav={nav} />
     : <Achievements key={tab} frame={frame} heist={tab === 'heist'} />
   else if (!card || tab) body = <LoadState online={conn.online} error={error} retry={() => refresh(n => n + 1)} />
   else if (preview) body = <>
@@ -205,8 +217,7 @@ export function PlayerCardScreen({ frame, playerKey }: { frame: SessionFrame; pl
   const title = !owner ? 'Player profile' : tab === 'personalize' ? 'Personalize' : tab ? 'Achievements' : 'My profile'
   return <Frame {...frame} title={title} back={back}>
     {!owner && playerKey === undefined ? <main className="onlineGate"><SignInPrompt account={account} reason="profile" /></main>
-      : <main ref={screen} tabIndex={-1} aria-label={t('Player profile')} className="playerCard" data-panel={panel} onKeyDown={e => {
-        if (e.key === 'Escape' && panel && !e.defaultPrevented && !document.querySelector('dialog[open]')) back()
-      }}><div className="pcInner">{body}</div></main>}
+      : <main ref={screen} tabIndex={-1} aria-label={t('Player profile')} className="playerCard" data-panel={panel}>
+        <div className="pcInner">{body}</div></main>}
   </Frame>
 }

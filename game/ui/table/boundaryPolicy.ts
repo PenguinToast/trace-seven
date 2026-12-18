@@ -5,6 +5,10 @@ import { retiredChapter, type Brief } from '../../protocol.ts'
 export type BoundaryStyle = 'handshake' | 'crosscut'
 export type Moment = 'opening' | 'result'
 
+export const boreholeWinMs = 1760
+export const boreholeWin = (result: Pick<Brief, 'winner' | 'winCondition'>) =>
+  result.winner === 'corp' && result.winCondition === 'superdeep_borehole'
+
 // Chapters can also end by the ordinary points rule. For objective finishes,
 // distinguish a point threshold from scoring a card or visiting a server.
 export function resultUsesPoints(b: Pick<Brief, 'room' | 'fullGame' | 'mission' | 'lesson'>, condition?: WinCondition) {

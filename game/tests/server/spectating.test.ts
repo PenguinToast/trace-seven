@@ -99,12 +99,13 @@ test('Each player locks in public card designs at ready. Swapping sides changes 
   const setup = { room, ready: true, ...policy }
   const original = { corp: 'Orbit', runner: 'Koi' }
   await assert.rejects(a.send('ready', { ...setup, cardBack: 'https://example.org/custom.webp' }), /card back/)
-  const corp = { hedge_fund: 'Bull market', sure_gamble: 'Chip toss' }
-  const runner = { hedge_fund: 'Vault lock', sure_gamble: 'High cards' }
-  // Publish both choices even when one cannot belong to the player's deck.
+  const corp = { hedge_fund: 'Bull market', sure_gamble: 'Chip toss', superdeep_borehole: 'Molten core', vulture_fund: 'Carrion wings' }
+  const runner = { hedge_fund: 'Vault lock', sure_gamble: 'High cards', creative_commission: 'Spray paint', wildcat_strike: 'Picket line' }
+  // Publish choices even for the opposite side or an asset absent from the deck.
   const cardAnimations = { corp, runner }
   await db.query(`INSERT INTO player_rewards VALUES
-    ($1,'bull_run'),($1,'all_in'),($2,'triple_lock'),($2,'full_house')`, [peerSeat('a').owner, peerSeat('b').owner])
+    ($1,'bull_run'),($1,'all_in'),($1,'rock_bottom'),($1,'junk_bonds'),
+    ($2,'triple_lock'),($2,'full_house'),($2,'full_palette'),($2,'nothing_to_lose')`, [peerSeat('a').owner, peerSeat('b').owner])
   const ready = { ...setup, cardBack: 'Orbit' }
   await assert.rejects(a.send('ready', { ...ready, cardAnimations: { ...corp, hidden: 'Chip toss' } }), /card animation/)
   await a.send('ready', { ...ready, cardAnimations: runner })

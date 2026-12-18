@@ -37,6 +37,7 @@
   z-index: -1;
   opacity: 0;
 }
+.playAccent[data-inset] { z-index: auto; }
 .playAccent > svg {
   display: block;
   width: 100%;

@@ -11,9 +11,6 @@
   gap: 18px; align-items: start;
   overflow-wrap: anywhere;
 }
-.animationCards, .animationSwitch {
-  grid-area: cards; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px;
-}
 .animationCards button, .animationCurrent {
   min-width: 0; padding: 8px; gap: 10px; text-align: start; justify-content: start; font: 1.18rem/1.12 cond, sans-serif;
   white-space: normal; overflow-wrap: anywhere; letter-spacing: 0;
@@ -26,9 +23,9 @@
   text-transform: none; letter-spacing: normal; display: block; font: .95rem/1.18 bar, sans-serif;
   margin-top: 3px; color: var(--dim);
 }
-.animationSwitch { grid-template-columns: 44px minmax(0,1fr) 44px; gap: 4px; }
+.animationSwitch { grid-area: cards; display: grid; grid-template-columns: 44px minmax(0,1fr) 44px; gap: 4px; }
 .animationSwitch button { padding: 4px; gap: 5px; min-height: 44px; }
-.animationSwitch [aria-haspopup] { border-color: var(--c); }
+.animationSwitch [aria-haspopup] { border-color: var(--c); padding-inline: 8px; }
 .animationCurrent { flex: 1; display: flex; align-items: center; padding: 0; }
 .animationSwitch [aria-haspopup] > svg { transform: rotate(90deg); color: var(--c); }
 .animationCurrent > small, .animationCount, .animationLibrary h2 small {
@@ -38,21 +35,26 @@ dialog[open]:has(> div > .animationLibrary) {
   --library-pad: 16px;
   width: min(590px, 96vw); padding: var(--library-pad); container: library / inline-size;
 }
+@media (min-height: 541px) {
+  dialog[open]:has(> div > .animationLibrary[data-compact]) { width: min(480px, 96vw); }
+}
 .animationLibrary {
   /* Size to the catalog, so narrowing the search never moves its controls. */
   height: calc(10rem + var(--cards) * 4rem);
   max-height: calc(min(670px, 94dvh, var(--dialog-height)) - 2 * var(--library-pad) - 2px);
   display: grid; grid-template-rows: auto auto auto minmax(64px,1fr); gap: 8px;
 }
+.animationLibrary[data-compact] { height: auto; grid-template-rows: auto minmax(0,1fr); }
 .animationLibrary h2 { padding-right: 38px; margin: 0; font-size: 1.42rem; font-family: cond, sans-serif; }
 .animationLibrary input { width: 100%; min-width: 0; font-size: 1rem; }
 .animationFilters { display: flex; gap: 4px; }
 .animationFilters button { flex: auto; padding: 4px; min-width: 44px; font: 1rem cond, sans-serif; min-height: 44px; overflow-wrap: anywhere; }
 .animationLibrary .animationCards {
-  grid-area: auto; grid-template-columns: minmax(0,1fr); grid-auto-rows: max-content; overflow: auto; align-content: start; gap: 4px;
+  display: grid; grid-template-columns: minmax(0,1fr); grid-auto-rows: max-content; overflow: auto; align-content: start; gap: 4px;
   overscroll-behavior: contain; scrollbar-color: var(--line) transparent;
 }
 .animationLibrary .animationCards > button { padding: 5px 9px; min-height: 52px; border-left: 2px solid var(--c); }
+.animationLibrary[data-compact] .animationCards > button { min-height: 60px; }
 .animationLibrary .animationCards > div { text-align: center; }
 .animationLibrary .animationCards > div button { margin-top: 10px; }
 .animationCount { display: flex; align-items: center; gap: 4px; }
@@ -97,6 +99,7 @@ dialog[open]:has(> div > .animationLibrary) {
 .animationStage { width: 100%; display: grid; place-items: center; padding-block: 6%; overflow: hidden; }
 .animationStage .playFace { isolation: isolate; width: min(48%, 28dvh, 215px); height: auto; }
 .animationStage .playFace > img { display: block; }
+.animationStage .rootPower { --h: 120px; border-radius: 6%; }
 .animationPreview button { max-width: 96%; min-height: 44px; }
 .animationPreview button:disabled {
   opacity: 1; color: var(--dim); font: .94rem/1.18 bar, sans-serif; background: none;
@@ -133,14 +136,13 @@ dialog h2.appearanceHeading {
   @keyframes sampleIn { from { translate: 0 5px; scale: .97; opacity: .5; } }
   .animationPicker .animationStage[data-sample] .playFace { animation: sampleIn 210ms cubic-bezier(.2,.72,.24,1); }
   .animationOptions, .animationGoal { animation: pageIn 180ms ease-out; }
-  .animationOptions :is(label,button), .animationPicker > .animationCards button {
+  .animationOptions :is(label,button), .animationSwitch button {
     transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
   }
 }
 @container animations (min-width: 520px) and (max-width: 959px) {
   .animationPicker { grid-template-areas: "cards cards" "choices preview" "reset preview"; gap: 10px; }
   .animationPicker:has(.animationGoal) { grid-template-areas: "cards cards" "choices preview" "goal preview" "reset preview"; }
-  .animationCards button { padding: 6px; }
   .animationOptions :is(label,button) { font-size: 1.08rem; gap: 8px; padding: 6px; }
   .animationPreview { padding-block: 10px; }
 }
@@ -152,8 +154,8 @@ dialog h2.appearanceHeading {
   .animationPicker:has(.animationGoal) {
     grid-template-areas: "cards cards" "choices preview" "goal goal" "reset reset";
   }
-  .animationCards button, .animationCurrent { font-size: 1rem; gap: 7px; padding: 5px; }
-  .animationThumb { width: 36px; }
+  .animationCurrent { font-size: 1.06rem; gap: 7px; }
+  .animationCurrent .animationThumb { width: 36px; }
   .animationTitle small { font-size: .89rem; }
   .animationOptions :is(.achievementBadge, .pcPlayThumb) { display: none; }
   .animationOptions :is(label,button) { font-size: 1rem; gap: 7px; padding: 6px; }
@@ -161,18 +163,13 @@ dialog h2.appearanceHeading {
   .animationPreview button { font-size: 1rem; padding: 4px 8px; }
 }
 @container animations (max-width: 350px) {
-  .animationSwitch .animationThumb { display: none; }
-  .animationCurrent { padding: 0; }
+  .animationSwitch:is(:not([data-compact]),:lang(ru)) .animationThumb { display: none; }
   .animationPreview button .glyph { display: none; }
 }
 @container animations (max-width: 320px) {
-  .animationPicker > .animationCards .animationThumb, .animationCurrent > small { display: none; }
-  .animationPicker > .animationCards button { padding-inline: 3px; }
-}
-@container animations (max-width: 390px) {
-  .animationPicker:lang(ru) > .animationCards { grid-template-columns: 1.28fr 1fr; }
-  .animationPicker:lang(ja) > .animationCards { grid-template-columns: 1.15fr 1fr; }
-  .animationPicker:is(:lang(ru),:lang(ja)) > .animationCards .animationThumb { display: none; }
+  .animationCurrent .animationThumb { display: none; }
+  .animationSwitch:is(:not([data-compact]),:lang(ru)) .animationCurrent > small { display: none; }
+  .animationSwitch:lang(ru) [aria-haspopup] { padding-inline: 4px; }
 }
 @media (max-width: 480px) {
   .animationActions small { font: .9rem bar, sans-serif; letter-spacing: 0; }
@@ -186,7 +183,8 @@ dialog h2.appearanceHeading {
     grid-template-areas: "cards" "choices" "goal" "preview" "reset";
     grid-template-rows: repeat(5,auto);
   }
-  .animationOptions { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .animationOptions { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .animationOptions:has(> :nth-child(3)) { grid-template-columns: repeat(3,minmax(0,1fr)); }
   .animationOptions :is(label,button) { gap: 5px; }
   .animationOptions:lang(ja) :is(label,button) { padding-inline: 3px; gap: 4px; font-size: .96rem; text-wrap: balance; }
   .animationStage { padding-block: 10px; }
@@ -212,6 +210,11 @@ dialog h2.appearanceHeading {
   .animationActions { margin-top: 4px; padding-top: 4px; }
   .animationLibrary { gap: 4px; }
   .animationLibrary h2 { font-size: 1.15rem; }
+  @container library (min-width: 440px) {
+    .animationLibrary[data-compact] .animationCards { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .animationLibrary[data-compact] .animationCards button { gap: 6px; padding-inline: 6px; font-size: 1.06rem; }
+    .animationLibrary[data-compact] .animationThumb { width: 35px; }
+  }
   .animationOptions :is(.achievementBadge, .pcPlayThumb) { display: none; }
   .animationOptions :is(label,button) { padding-block: 4px; }
 }
@@ -227,13 +230,12 @@ dialog h2.appearanceHeading {
       grid-template-areas: "cards choices preview" "goal goal goal" "reset reset reset";
       grid-template-rows: repeat(3,auto);
     }
-    .animationPicker > .animationCards { grid-template-columns: minmax(0,1fr); gap: 6px; }
-    .animationPicker > .animationCards button { font-size: 1.06rem; padding: 5px; gap: 6px; min-height: 66px; }
     .animationSwitch { grid-template-columns: 1fr 1fr; }
     .animationSwitch [aria-haspopup] { grid-area: 1 / 1 / 2 / -1; min-height: 68px; }
     .animationCurrent { font-size: 1rem; }
-    .animationCurrent > small { display: none; }
-    .animationThumb { width: 35px; }
+    .animationSwitch:is(:not([data-compact]),:lang(ru)) .animationCurrent > small { display: none; }
+    .animationSwitch:lang(ru) [aria-haspopup] { padding-inline: 4px; }
+    .animationCurrent .animationThumb { width: 35px; }
     .animationTitle small { font-size: .9rem; }
     .animationOptions :is(label,button) { padding-inline: 6px; gap: 5px; font-size: 1rem; }
     .animationPicker .animationPreview { gap: 2px; }
@@ -241,7 +243,7 @@ dialog h2.appearanceHeading {
     .animationGoal { margin-top: 4px; }
   }
   @container animations (max-width: 639px) {
-    .animationPicker > .animationCards .animationThumb, .animationCurrent .animationThumb { display: none; }
+    .animationCurrent .animationThumb { display: none; }
   }
 }
 @media (max-height: 340px) {

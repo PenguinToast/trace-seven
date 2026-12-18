@@ -1,4 +1,5 @@
-.pcNav .pcActions .achievementOpen .glyph, .achievementOpen span { color: #ffda8e; }
+.pcNav .pcActions .achievementOpen .glyph, .achievementOpen b { color: #ffda8e; }
+.achievementOpen b { font: inherit; white-space: nowrap; }
 .achievementBanner {
   display: flex; align-items: center; gap: 16px; padding: 12px var(--pc-pad);
   text-shadow: 0 2px 5px #04121f, 0 0 16px #04121f;
@@ -130,6 +131,7 @@ button.achievement:is(:hover,:focus-visible) { border-color: var(--state); backg
   }
   .rewardTipHeading .printCrop { width: 32px; }
   .rewardTipRule { align-self: center; }
+  .rewardTipRule:last-child { grid-row: span 2; }
   .rewardTipRule, .rewardTipCondition { font: 15px/1.15 bar, sans-serif; padding-block: 3px; }
 }
 

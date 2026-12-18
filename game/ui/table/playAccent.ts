@@ -8,21 +8,29 @@ type Off = Pose & { opacity: 0 }
 type Ink = { d: string; fill: string; stroke?: string; width?: number }
 export type Layer = {
   art: readonly Ink[]
+  background?: string
   frames: [Off, ...Pose[], Off]
 }
 export type PlayAccent = {
   // Width of the whole effect, including travel, in printed card widths.
   width: number
+  inset?: boolean
   layers: readonly [Layer, Layer?, Layer?, Layer?]
 }
 
 export function accentPlay(id: string, name: string | undefined, card: HTMLElement, flight: CardFlight, faceWidth: number, space: number) {
   const accent = playDesign(id, name)
   if (!accent || faceWidth * accent.width > space) return
+  drawAccent(accent, card, flight.fx)
+}
+
+export function drawAccent(accent: PlayAccent, card: HTMLElement, fx: CardFlight['fx']) {
   for (const layer of accent.layers) {
     if (!layer) continue
     const sprite = document.createElement('span')
     sprite.className = 'playAccent'
+    if (accent.inset) sprite.dataset.inset = ''
+    if (layer.background) sprite.style.background = layer.background
     const svg = document.createElementNS(svgNS, 'svg')
     svg.setAttribute('viewBox', '-50 -70 100 140')
     for (const ink of layer.art) {
@@ -35,6 +43,6 @@ export function accentPlay(id: string, name: string | undefined, card: HTMLEleme
     }
     sprite.append(svg)
     card.append(sprite)
-    flight.fx(sprite, layer.frames, cardReveal.release - cardReveal.face, cardReveal.face)
+    fx(sprite, layer.frames, cardReveal.release - cardReveal.face, cardReveal.face)
   }
 }

@@ -1,21 +1,34 @@
 import { animatedCards, cardAnimations, isAnimatedCard, type CardAnimation, type CardAnimations } from './cardAnimations.ts'
+import { cards } from './catalog.ts'
 import { boardEvents } from './engine/logWindow.ts'
+import { visitRig } from './engine/visitRig.ts'
+import type { WinCondition } from './outcomes.ts'
 import type { Match, PracticeMatch } from './server/model.ts'
 import type { Frame, Side, View } from './types.ts'
 
 // Stable reward IDs are private. A match publishes only equipped designs.
 const centrals = ['hq', 'rd', 'archives']
 type Play = {
-  grip: number; credits: number; lastClick: boolean; secondFund: boolean
-  runnerAgendas: number; runnerLead: number
-  servers: View['servers']; centralRuns?: string[]
+  before: View; grip: number; credits: number; lastClick: boolean; secondFund: boolean
 }
-type Goal = { id: string; title: string; description: string; met: (play: Play) => boolean }
+type Goal = { id: string; title: string; description: string } &
+  ({ met: (play: Play) => boolean } | { win: WinCondition })
+
+function fullPalette(view: View) {
+  const missing = new Set(['anarch', 'criminal', 'shaper'])
+  visitRig(view, card => {
+    if (card.id && !card.facedown) missing.delete(cards[card.id].faction)
+  })
+  return !missing.size
+}
+
+export const winReminder = 'Win the same match in Skirmish or multiplayer.'
+
 export const animationGoals = {
   'High cards': {
     id: 'full_house', title: 'Full house',
     description: 'Run HQ, R&D and Archives successfully in one turn. Then play {card} that turn with exactly 2 agendas in your score area.',
-    met: play => play.runnerAgendas === 2 && centrals.every(id => play.centralRuns?.includes(id)),
+    met: ({ before }) => before.runner.scored.length === 2 && centrals.every(id => before.centralRuns?.includes(id)),
   },
   'Chip toss': {
     id: 'all_in', title: 'All in',
@@ -25,12 +38,32 @@ export const animationGoals = {
   'Bull market': {
     id: 'bull_run', title: 'Bull run',
     description: 'Play {card} twice in one turn. Trail by at least 3 agenda points on the second play.',
-    met: play => play.secondFund && play.runnerLead >= 3,
+    met: ({ secondFund, before }) => secondFund && before.runner.points - before.corp.points >= 3,
   },
   'Vault lock': {
     id: 'triple_lock', title: 'Triple lock',
     description: 'Play {card} with rezzed ice protecting HQ, R&D and Archives.',
-    met: play => centrals.every(id => play.servers.some(s => s.id === id && s.ice.some(ice => ice.rezzed))),
+    met: ({ before }) => centrals.every(id => before.servers.some(s => s.id === id && s.ice.some(ice => ice.rezzed))),
+  },
+  'Molten core': {
+    id: 'rock_bottom', title: 'Rock bottom',
+    description: 'Win a Skirmish or multiplayer match by removing the last counter from {card}.',
+    win: 'superdeep_borehole',
+  },
+  'Carrion wings': {
+    id: 'junk_bonds', title: 'Junk bonds',
+    description: 'Play {card} with exactly 7 credits and at least 2 bad publicity.',
+    met: ({ before, credits }) => credits === 7 && (before.corp.badPub ?? 0) >= 2,
+  },
+  'Spray paint': {
+    id: 'full_palette', title: 'Full palette',
+    description: 'Play {card} on your last click with Anarch, Criminal and Shaper cards installed faceup.',
+    met: ({ before, lastClick }) => lastClick && fullPalette(before),
+  },
+  'Picket line': {
+    id: 'nothing_to_lose', title: 'Nothing to lose',
+    description: 'Play {card} while tagged with no other cards in your grip.',
+    met: ({ before, grip }) => grip === 1 && (before.runner.tags ?? 0) > 0,
   },
 } as const satisfies Record<CardAnimation, Goal>
 
@@ -48,7 +81,16 @@ export function eligibleAnimations(choices: CardAnimations, earned: readonly str
 export function earnedAchievements(m: PracticeMatch & Pick<Match, 'hedgeTurns' | 'revision' | 'runId'>, before: View, after: Frame): Partial<Record<Side, string[]>> | undefined {
   if (m.runId === 'lessons' || m.lesson || m.chapter || m.puzzle || m.heist) return
   let earned: Partial<Record<Side, string[]>> | undefined
-  for (const e of boardEvents(before, after[before.side])) {
+  const view = after[before.side]
+  // An asset can end the game on a later turn. Only the new rules result
+  // qualifies, never the presence of that card on a winning board.
+  const side = view.winner
+  if (side && !before.winner && m.seats[side].owner !== 'AI') {
+    const wins = animationAchievements.filter(a =>
+      'win' in a && a.win === view.winCondition && cards[a.card].side === side)
+    if (wins.length) earned = { [side]: wins.map(a => a.id) }
+  }
+  for (const e of boardEvents(before, view)) {
     if (e.kind !== 'play' || !isAnimatedCard(e.id) || m.seats[e.side].owner === 'AI') continue
     const player = before[e.side]
     // With a separate funding choice the incoming card and click have
@@ -60,15 +102,13 @@ export function earnedAchievements(m: PracticeMatch & Pick<Match, 'hedgeTurns' |
     const secondFund = fund && m.hedgeTurns?.at(-1)?.turn === before.turn
     if (fund && !secondFund) (m.hedgeTurns ??= []).push({ turn: before.turn, rev: m.revision })
     const play = {
-      secondFund, centralRuns: before.centralRuns,
-      runnerAgendas: before.runner.scored.length, runnerLead: before.runner.points - before.corp.points,
+      before, secondFund, credits: player.credits,
       grip: e.zone === 'hand' ? player.hand.length + Number(funding) : 0,
       lastClick: e.clickCost === 1 && player.clicks === (funding ? 0 : 1),
-      credits: player.credits, servers: before.servers,
     }
     for (const design of cardAnimations[e.id]) {
       const goal = animationGoals[design]
-      if (goal.met(play)) {
+      if ('met' in goal && goal.met(play)) {
         earned ??= {}
         ;(earned[e.side] ??= []).push(goal.id)
       }

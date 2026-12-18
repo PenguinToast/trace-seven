@@ -4,6 +4,9 @@ import type { Artwork } from '../cards/artwork.ts'
 import { counterIcon } from '../cards/CardTokens.tsx'
 import { cancelCardFlip, previousFace } from './motionElements.ts'
 import { showBlackout } from './cardBlackout.ts'
+import { isAnimatedCard, type CardAnimations } from '../../cardAnimations.ts'
+import { playDesign } from './playDesigns.ts'
+import { drawAccent } from './playAccent.ts'
 import './rootPower.css'
 
 // Circuit starts as the face becomes legible, before the rim fades.
@@ -75,7 +78,7 @@ export function unlock(layer: Element, back: Element, hadEye: boolean, area: 'ro
   return opening
 }
 
-export function showRootPower(card: Element, { from, viewer }: RootPower, cardArt: Artwork) {
+export function showRootPower(card: Element, { from, viewer, rezzedId }: RootPower, cardArt: Artwork, choices?: CardAnimations) {
   const front = card.querySelector(':scope > :is(.cardart, .cardback)')
   if (!front) return
   // The Runner's newly mounted image can already have a generic flip.
@@ -100,11 +103,21 @@ export function showRootPower(card: Element, { from, viewer }: RootPower, cardAr
   const rim = play(part(layer, 'rootPowerRim'), [
     { opacity: 0 }, { opacity: .88, offset: .28 }, { opacity: 0 },
   ], viewer === 'corp' ? 460 : 361, viewer === 'corp' ? 0 : rootRevealAt)
+  // Inset designs travel with the real card, including when the mat pans.
+  // The last sprite owns cleanup after the ordinary rim has faded.
+  let end = rim
+  if (choices && rezzedId && isAnimatedCard(rezzedId)) {
+    const accent = playDesign(rezzedId, choices[rezzedId])
+    if (accent?.inset) drawAccent(accent, layer, (el, frames, ms, delay) => {
+      moves.push(end)
+      return end = play(el, frames, ms, delay)
+    })
+  }
   const clear = () => {
     for (const move of moves) move.cancel()
     layer.remove()
   }
-  rim.addEventListener('finish', clear)
-  rim.addEventListener('cancel', clear)
-  return rim
+  end.addEventListener('finish', clear)
+  end.addEventListener('cancel', clear)
+  return end
 }

@@ -3,6 +3,7 @@ import type { Face, Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { boardFlash } from './motionElements.ts'
 import { showRootPower } from './rootPower.ts'
+import type { CardAnimations } from '../../cardAnimations.ts'
 import { showStrengthChange } from './strengthSync.ts'
 import { faceArt } from './presentation.ts'
 import type { BoardChange } from './boardChanges.ts'
@@ -113,7 +114,7 @@ export function preparePulses(targets: BoardChange[], rows: ChangeRow[], active:
   return { active, mat, seat, totals, visible, memory, cardEffects }
 }
 
-export function pulseChanges(batch: ReturnType<typeof preparePulses>, cardArt: Artwork, deposits: CardPayout[]) {
+export function pulseChanges(batch: ReturnType<typeof preparePulses>, cardArt: Artwork, deposits: CardPayout[], corp?: CardAnimations) {
   if (!batch) return
   const { active, mat, seat, totals, visible, memory, cardEffects } = batch
   function track(el: Element, pulse: Animation) {
@@ -134,7 +135,7 @@ export function pulseChanges(batch: ReturnType<typeof preparePulses>, cardArt: A
     active.get(el)?.cancel()
     const effect = cardEffects.size ? cardEffects.get(el.getAttribute('data-uid') ?? '') : undefined
     if (effect?.rootPower && el.matches('.arena .roots .face')) {
-      const pulse = showRootPower(el, effect.rootPower, cardArt)
+      const pulse = showRootPower(el, effect.rootPower, cardArt, corp)
       if (pulse) track(el, pulse)
       continue
     }

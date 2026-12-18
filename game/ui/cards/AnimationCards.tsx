@@ -10,6 +10,7 @@ import { useCardArt } from './artwork.ts'
 
 const filters = { all: 'All', runner: 'Runner', corp: 'Corp', unlocked: 'Unlocked' }
 type Filter = keyof typeof filters
+const compact = animatedCards.length <= 6
 
 export function AnimationCards({ id, pick, current, rewards }: {
   id: AnimatedCard; pick: (card: AnimatedCard) => void; current: CardAnimations; rewards: string[]
@@ -31,11 +32,8 @@ export function AnimationCards({ id, pick, current, rewards }: {
         earned: cardAnimations[k].filter(name => owned.has(animationGoals[name].id)).length,
       }
     })
-    if (options.length > 2) {
-      const compare = new Intl.Collator(locale, { numeric: true }).compare
-      options.sort((a, b) => compare(a.title, b.title))
-    }
-    return options
+    const compare = new Intl.Collator(locale, { numeric: true }).compare
+    return options.sort((a, b) => compare(a.title, b.title))
   }, [card, locale, rewards])
   // Return to the current card on reopening. New searches start at the top.
   useLayoutEffect(() => {
@@ -47,7 +45,7 @@ export function AnimationCards({ id, pick, current, rewards }: {
   const caption = (k: AnimatedCard) => t(current[k] ?? 'Standard reveal')
   function select(k: AnimatedCard, control: HTMLElement) {
     pick(k)
-    if (open) dismissMenu(control, () => show(false))
+    dismissMenu(control, () => show(false))
   }
   function summary(k: AnimatedCard, title: string) {
     return <>
@@ -61,11 +59,9 @@ export function AnimationCards({ id, pick, current, rewards }: {
       aria-description={[t(filters[side]), caption(k), t('Unlocked') + ' ' + count].join(' · ')}
       onClick={e => select(k, e.currentTarget)}>
       {summary(k, title)}
-      {open && <span className="animationCount" data-earned={!!earned}><Glyph name="trophy" />{count}</span>}
+      <span className="animationCount" data-earned={!!earned}><Glyph name="trophy" />{count}</span>
     </button>
   }
-
-  if (entries.length <= 2) return <div className="animationCards" role="group" aria-label={t('Card')}>{entries.map(tile)}</div>
 
   const index = entries.findIndex(e => e.k === id)
   const needle = normalize(search)
@@ -73,9 +69,9 @@ export function AnimationCards({ id, pick, current, rewards }: {
     (filter === 'all' || e.side === filter || (filter === 'unlocked' && e.earned > 0))) : []
   const step = (offset: number) => pick(entries[(index + entries.length + offset) % entries.length].k)
   return <>
-    <div className="animationSwitch">
+    <div className="animationSwitch" data-compact={compact || undefined}>
       <button aria-label={t('Previous card')} onClick={() => step(-1)}><Glyph name="previous" /></button>
-      <button aria-label={t('Choose a card')} aria-describedby={group} aria-haspopup="dialog"
+      <button aria-label={t('Choose a card')} aria-describedby={group} aria-haspopup="dialog" aria-expanded={open}
         onClick={e => { e.currentTarget.focus({ preventScroll: true }); show(true) }}>
         <span className="animationCurrent" id={group} aria-live="polite">
           {summary(id, entries[index].title)}<small>{index + 1}/{entries.length}</small>
@@ -85,19 +81,22 @@ export function AnimationCards({ id, pick, current, rewards }: {
       <button aria-label={t('Next card')} onClick={() => step(1)}><Glyph name="chevron" /></button>
     </div>
     {open && <Modal menu label={t('Choose a card')} close={() => show(false)}>
-      <section className="animationLibrary" style={{ '--cards': entries.length } as CSSProperties}>
-        <h2>{t('Choose a card')} <small role="status">{visible.length}/{entries.length}</small></h2>
-        <input type="search" ref={field} aria-label={t('Search cards')} placeholder={t('Search cards')} value={search}
-          onChange={e => find(e.target.value)}
-          onKeyDown={e => {
-            if (e.nativeEvent.isComposing) return
-            if (e.key === 'Enter' && visible.length === 1) { e.preventDefault(); select(visible[0].k, e.currentTarget) }
-            if (e.key === 'ArrowDown') { e.preventDefault(); list.current?.querySelector('button')?.focus() }
-          }} />
-        <div className="animationFilters" role="group" aria-label={t('Card animations')}>
-          {(Object.keys(filters) as Filter[]).map(key =>
-            <button key={key} aria-pressed={key === filter} onClick={() => narrow(key)}>{t(filters[key])}</button>)}
-        </div>
+      <section className="animationLibrary" data-compact={compact || undefined}
+        style={{ '--cards': entries.length } as CSSProperties}>
+        <h2>{t('Choose a card')} {!compact && <small role="status">{visible.length}/{entries.length}</small>}</h2>
+        {!compact && <>
+          <input type="search" ref={field} aria-label={t('Search cards')} placeholder={t('Search cards')} value={search}
+            onChange={e => find(e.target.value)}
+            onKeyDown={e => {
+              if (e.nativeEvent.isComposing) return
+              if (e.key === 'Enter' && visible.length === 1) { e.preventDefault(); select(visible[0].k, e.currentTarget) }
+              if (e.key === 'ArrowDown') { e.preventDefault(); list.current?.querySelector('button')?.focus() }
+            }} />
+          <div className="animationFilters" role="group" aria-label={t('Card animations')}>
+            {(Object.keys(filters) as Filter[]).map(key =>
+              <button key={key} aria-pressed={key === filter} onClick={() => narrow(key)}>{t(filters[key])}</button>)}
+          </div>
+        </>}
         <div ref={list} className="animationCards" role="group" aria-label={t('Card')}>
           {visible.map(tile)}
           {!visible.length && <div><p>{t('No matching cards')}</p>

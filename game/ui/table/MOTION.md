@@ -135,11 +135,17 @@ List the choices for a canonical card ID in [cardAnimations.ts](../../cardAnimat
 
 Use the side and ID from the viewer's public `play` event to select the playing seat's design. Both seats see the same choice across printings and languages. No hand inspection, render subscription or preload is needed. Only an ordinary full-face play looks up a design. A compact caption, public group, run relay or lockdown dock keeps its own presentation.
 
-Build a [PlayAccent](playAccent.ts) with `design(width, draw)`. It keeps only static paths and keyframes after first use, shared by previews and matches in the same tab. Create new DOM nodes for each reveal. Never keep a reference to a seat, match or running animation in a design.
+Build a [PlayAccent](playAccent.ts) with [`design(width, draw)`](accentPaths.ts). It keeps only static paths and keyframes after first use, shared by previews and matches in the same tab. Create new DOM nodes for each reveal. Never keep a reference to a seat, match or running animation in a design.
 
-Use up to four layers of static SVG paths behind the print. The print spans x = −50 to 50 and y = −70 to 70. A percentage translation uses the print as its reference box. Keep the painted paths within the height of the print and declare the total horizontal span (including travel) in card widths. The reveal skips an effect that would exceed the measured mat width. Keep paths simple and use solid colors. Avoid filters, font glyphs and external resources.
+Choose a gesture and palette from the card's illustration and its effect in the game. Check it against the print at table size as well as in the enlarged preview.
+
+Use up to four layers of static SVG paths behind the print. The print spans x = −50 to 50 and y = −70 to 70. A percentage translation uses the print as its reference box. Keep the painted paths within the height of the print and declare the total horizontal span (including travel) in card widths. The reveal skips an effect that would exceed the measured mat width. Keep paths simple. A layer can include a static gradient for reflected light. Avoid filters, font glyphs and external resources.
 
 Use only transform and opacity keyframes, with transparent endpoints. Offsets 0 and 1 correspond to `cardReveal.face` and `cardReveal.release`. The flight applies speed and owns interruption and cleanup. Leave card movement, captions, counters, decisions and the destination to their existing owners. To animate a different kind of event, first identify its public source and the flight that already owns that moment.
+
+For an installed asset, require a fresh rez receipt and a public, rezzed face on the same copy. Never select a design from the Corp's private pre-rez face. [Root power](rootPower.ts) uses the Corp's choice in both views and keeps the effect on the installed card after the usual turn or unlock. It accepts only inset designs like [Molten core](moltenCore.ts). Keep all motion inside the illustration, clear of the cost, title, tokens and rules. This uses the same paths and timing as the personalization preview. The last layer shares the existing pulse's cancellation path. No extra geometry reads or enlarged card are needed.
+
+The [Borehole victory](BoreholeWin.tsx) is a public game ending, independent of equipment and awards. Require the Corp winner and the explicit win condition. An asset on the table or a matching title in the log is insufficient. [Match boundaries](matchBoundary.ts) own the result clock and Skip. [VictoryPulse](effects.tsx) uses the same scene for forward playback and spectators, with input dismissal and no effect when seeking or opening a completed match. Size the scenery within the active viewport segment. Keep the receipt and actions in their final positions as the scenery fades.
 
 For example, two ticks can share one layer if they move together.
 

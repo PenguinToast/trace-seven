@@ -14,22 +14,28 @@ Every card has a name and rules in each supported language. When Null Signal Gam
 
 Choose **My profile → Personalize → Card back** or tap the card beside your name in a multiplayer room. **Classic** is the original patterned N. **Trace** uses the new seven. **Orbit**, **Koi**, **Skyhook**, **Vault**, **Headquarters** and **Laboratory** are AI-generated illustrations. The last four use two-way designs with swifts, a lock wheel, paired spires and a moth. Their names are unchanged, so previously saved selections and replays show the new designs. Portraits and banners keep their original art.
 
-Open **My profile → Achievements** to track four animations and fourteen Heist prints. Select a reward to preview it and see whether it’s locked, unlocked or equipped. You can equip it there or from the match result. Your progress is private. To unlock an animation, make the play below in Skirmish or multiplayer, then win that match. Any Skirmish difficulty counts.
+Open **My profile → Achievements** to track eight animations and fourteen Heist prints. Select a reward to preview it and see whether it’s locked, unlocked or equipped. You can equip it there or from the match result. Your progress is private. To unlock an animation, complete the challenge and win that Skirmish or multiplayer match. Any Skirmish difficulty counts.
 
-| Achievement | Play before winning | Animation |
+| Achievement | Challenge | Animation |
 | --- | --- | --- |
 | Full house | Make successful runs on HQ, R&D and Archives in one turn. Then play Sure Gamble that turn with exactly two agendas in your score area. | High cards |
 | All in | Play Sure Gamble as the last card in your grip on your last click, with exactly 5 credits. | Chip toss |
 | Bull run | Play Hedge Fund twice in one turn. Trail the Runner by at least 3 agenda points on the second play. | Bull market |
 | Triple lock | Play Hedge Fund with at least one piece of rezzed ice protecting each of HQ, R&D and Archives. | Vault lock |
+| Rock bottom | Win by removing the last bad publicity counter from Superdeep Borehole. | Molten core |
+| Junk bonds | Play Vulture Fund with exactly 7 credits and at least 2 bad publicity. | Carrion wings |
+| Full palette | Play Creative Commission on your last click with at least one faceup card from each of Anarch, Criminal and Shaper installed. Installed cards on hosts count. | Spray paint |
+| Nothing to lose | Play Wildcat Strike while tagged with no other cards in your grip. Either Corp choice counts. | Picket line |
 
-You can earn both of a side’s achievements in one win. A reminder appears when you make a qualifying play. If you rewind past it before winning, you need to make it again. Once earned, rewards stay unlocked even after a rewind or when a recording expires. The server credits past Security IV finales it still holds. Existing Overdrive unlocks count, too. Animation challenges apply to new plays only.
+You can earn several rewards in one win. A reminder appears when you make a qualifying play. If you rewind past it before winning, you need to make it again. For Rock bottom, the asset itself must end the game. Once earned, rewards stay unlocked even after a rewind or when a recording expires. The server credits past Security IV finales it still holds. Existing Overdrive unlocks count, too. Animation challenges apply to new plays and wins only.
 
 To edit cards together, choose **My profile → Personalize → Card animations** or open **Card animations** in a room before you’re ready. Each card starts with **Standard reveal**. You can **Preview** a locked design without changing your selection. Choose an unlocked design or **Standard reveal** for each card. **Reset all animations** returns every card to the standard reveal. **Save** applies the choices together. **Cancel** leaves your saved choices alone. If you previously chose a design that’s now locked, new games use the standard reveal for that card until you earn it.
 
-The editor shows both supported cards side by side. When more cards have animations, **Choose a card** opens a searchable list with the number of designs unlocked for each card. Search by English or translated card name, filter by side or select **Unlocked** to see cards with at least one earned design. The arrows always step through the full list by name. Switching cards keeps unsaved choices.
+Tap the current card to see all six cards, their selected animations and the number of designs you’ve unlocked. The arrows step through the list by name. Switching cards keeps unsaved choices. For a catalog of more than six cards the picker also supports search by English or translated name and filters by side or unlock status.
 
-Both players and spectators see the playing seat’s design on a full card reveal, across printings and languages. Each match and replay keeps the choices from when you readied up or started solo. The table skips the effect if there isn’t room or another effect needs the center. With **Reduce motion** on, the table skips play animations. The preview shows a still image labeled **Reduced motion**.
+Both players and spectators see the playing seat’s design across printings and languages. Events and operations animate on a full card reveal when there’s room at the center of the table. Superdeep Borehole animates in its server when the Corp rezzes it. Installing it facedown keeps it hidden. Each match and replay keeps the choices from when you readied up or started solo. With **Reduce motion** on, the table skips play animations. The preview shows a still image labeled **Reduced motion**.
+
+Superdeep Borehole also has a victory animation. The counter falls from one to zero and the rock splits open before the result appears. Everyone sees it on the first win, even with the standard reveal equipped. **Skip** or Escape goes straight to the result. **Reduce motion** skips the animation.
 
 **My profile → Personalize → Playmat** changes the table background only you see. Four AI-generated scenes join the original backgrounds and **Plain**. Choose **New Angeles** for the Beanstalk at sunset, **Heinlein** for the lunar colony, **Mumbad** for Kala Ghoda after the rain or **Station One** for a maglev train on Mars. Select **View artwork** to see a whole painting without cards. The board itself crops the scene to fit the screen. Your card back and playmat sync to your account and apply to either side. [Personalize](#player-profile) lets you preview a combination before saving it.
 
@@ -230,7 +236,7 @@ Hover, focus or press and hold a reward to read the challenge. Open it to previe
 
 Open **Personalize** at `/profile/personalize` and select a category by its picture and name. On narrow or short screens, tap the down arrow to see all five categories and your current choices. Tap **ⓘ** to see who can view the current choice. When all five categories are visible, you can also hover, focus or hold any of them for details.
 
-Switching categories keeps your unsaved edits. When you open the editor from **My profile**, **Back** and **Cancel** both return there without saving. Browser Forward opens a fresh editor with your saved choices. Close a menu or tooltip with Escape to stay in the editor. When you return from **Personalize** or **Achievements**, your profile remembers which view you selected, such as **Solo progress**. **Reduce motion** turns off the navigation animations.
+Switching categories keeps your unsaved edits. If you leave with **Back**, browser Back or Escape after making changes, choose **Save**, **Discard changes** or **Keep editing**. **Cancel** discards the draft immediately. Closing a menu or tooltip with Escape keeps you in the editor. Browser Forward reopens the saved choices. When you return from **Personalize** or **Achievements**, your profile remembers which view you selected, such as **Solo progress**. **Reduce motion** turns off the navigation animations.
 
 Waiting rooms and unlocked animations also have an **ⓘ** button. Room editors show sync problems as they occur. Open **Account** for sync status and recovery options.
 

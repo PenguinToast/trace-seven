@@ -1,41 +1,12 @@
 import { cardAnimations, isAnimatedCard, type CardAnimation } from '../../cardAnimations.ts'
 import type { Layer, PlayAccent } from './playAccent.ts'
+import { circle, design, frame, ink, line, out, pair, pose, rect, star, ticks } from './accentPaths.ts'
+import { moltenCore } from './moltenCore.ts'
+import { carrionWings } from './carrionWings.ts'
+import { sprayPaint } from './sprayPaint.ts'
+import { picketLine } from './picketLine.ts'
 
 const gold = '#ffc568', ivory = '#fff2be', mint = '#87ffe0', ice = '#a5deff', navy = '#091627'
-const out = 'cubic-bezier(.16,.77,.28,1)'
-
-function ink(d: string, fill: string, stroke?: string, width?: number) {
-  return { d, fill, stroke, width }
-}
-function line(d: string, stroke: string, width = 1) {
-  return ink(d, 'none', stroke, width)
-}
-function circle(x: number, y: number, r: number) {
-  return `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 -${2 * r} 0Z`
-}
-function rect(x: number, y: number, w: number, h: number) {
-  return `M${x} ${y}h${w}v${h}h-${w}Z`
-}
-function star(x: number, y: number, r: number) {
-  const w = r * .8 - 1, h = r - 1
-  return `M${x} ${y - r}l1 ${h} ${w} 1 -${w} 1 -1 ${h} -1 -${h} -${w} -1 ${w} -1Z`
-}
-function ticks(inner: number, outer: number, count: number) {
-  return Array.from({ length: count }, (_, i) => {
-    const a = Math.PI * 2 * i / count
-    const point = (r: number) => `${+(r * Math.cos(a)).toFixed(2)} ${+(r * Math.sin(a)).toFixed(2)}`
-    return 'M' + point(inner) + 'L' + point(outer)
-  }).join('')
-}
-function frame<T extends number>(offset: number, opacity: T, transform: string, easing = 'linear') {
-  return { offset, opacity, transform, easing }
-}
-function pose(x: number, y: number, angle = 0) {
-  return `translate(${x}%,${y}%) rotate(${angle}deg)`
-}
-function pair(part: (sign: number) => Layer) {
-  return [part(-1), part(1)] as const
-}
 
 function playingCard(sign: number, back: boolean): Layer {
   const spade = 'M0 -9C-2 -6 -8 -3 -8 1Q-7 7 -1 4Q-1 7 -4 9H4Q1 7 1 4Q7 7 8 1C8 -3 2 -6 0 -9Z'
@@ -146,13 +117,11 @@ function bolt(sign: number): Layer {
   }
 }
 
-function design(width: number, draw: () => PlayAccent['layers']) {
-  // Only paths and poses survive across matches. DOM nodes belong to a single flight.
-  let accent: PlayAccent | undefined
-  return () => accent ??= { width, layers: draw() }
-}
-
 const designs: Record<CardAnimation, () => PlayAccent> = {
+  'Molten core': moltenCore,
+  'Carrion wings': carrionWings,
+  'Spray paint': sprayPaint,
+  'Picket line': picketLine,
   'High cards': design(1.84, () => [...pair(s => playingCard(s, true)), ...pair(s => playingCard(s, false))]),
   'Chip toss': design(1.84, () => [...pair(chip), ...pair(glint)]),
   'Bull market': design(1.84, () => [...pair(s => market(s, false)), ...pair(s => market(s, true))]),

@@ -61,3 +61,60 @@ test('Triple lock needs a rezzed piece on each central. Bull run cannot span tur
   assert.deepEqual(fund(), { corp: ['triple_lock'] })
   assert.deepEqual(fund(), { corp: ['bull_run', 'triple_lock'] })
 })
+
+test('Full palette counts installed programs on ice, but not facedown or stored cards or the click lost to the event', () => {
+  const g = fixture()
+  rez(g, 'palisade', 'hq')
+  put(g, 'botulus')
+  put(g, 'docklands_pass')
+  put(g, 'unity')
+  const commission = add(g, 'creative_commission')
+  g.runner.clicks = 1
+  const before = g.project('runner')
+  play(basics(g, 'runner', []).find(o => o.card === commission.uid && o.kind === 'play')!.exec!())
+  const goals = () => earnedAchievements({ seats, revision: 3 }, before, g.frame())
+  assert.deepEqual(goals(), { runner: ['full_palette'] })
+  before.runner.clicks = 2
+  assert.equal(goals(), undefined)
+  before.runner.clicks = 1
+  const botulus = before.servers.find(s => s.id === 'hq')!.ice[0].hosted![0]
+  botulus.facedown = true
+  assert.equal(goals(), undefined)
+  delete botulus.facedown
+  botulus.hostedState = 'held'
+  assert.equal(goals(), undefined)
+})
+
+test('Nothing to lose uses the grip before the Corp chooses money or cards', () => {
+  for (const answer of [0, 1]) {
+    const g = fixture()
+    g.runner.tags = 1
+    const strike = add(g, 'wildcat_strike')
+    const before = g.project('runner')
+    play(g.play(strike), () => answer)
+    const goals = () => earnedAchievements({ seats, revision: 4 }, before, g.frame())
+    assert.deepEqual(goals(), { runner: ['nothing_to_lose'] })
+    before.runner.tags = 0
+    assert.equal(goals(), undefined)
+    before.runner.tags = 1
+    before.runner.hand.push({ uid: 'other' })
+    assert.equal(goals(), undefined)
+  }
+})
+
+test('Junk bonds requires exactly seven credits and two bad publicity before the payout', () => {
+  const g = fixture()
+  g.active = 'corp'
+  g.corp.credits = 7
+  g.corp.badPub = 2
+  const fund = add(g, 'vulture_fund')
+  const before = g.project('corp')
+  play(g.play(fund))
+  const goals = () => earnedAchievements({ seats, revision: 5 }, before, g.frame())
+  assert.deepEqual(goals(), { corp: ['junk_bonds'] })
+  before.corp.badPub = 1
+  assert.equal(goals(), undefined)
+  before.corp.badPub = 3
+  before.corp.credits = 8
+  assert.equal(goals(), undefined)
+})
