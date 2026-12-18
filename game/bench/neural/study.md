@@ -4378,3 +4378,65 @@ static Linux binary in WSL also reproduced every digest and outcome
 on replay. Corp won 219, Runner 213 in self-play. This tests first-pass
 coverage on one rotation. It cannot estimate strength against Hard or
 end-to-end GPU training speed. Keep full verification and recovery.
+
+### E142 · Eight latent tokens versus 16 identical copies
+
+This is the first completed contrast in the four-arm E122 study.
+The [archive reader](architecture.md) verified the first six of 18
+terminal receipts for attempt `9d30d953319542d18be1a9c43b6f9467`.
+Read Base and Copy as paired comparisons within each seed. Defer
+selection until the two remaining treatments finish. The original
+eight-token model and the 16-token copy start from the same
+245,760-game Scratch model, registered lists and optimizer history.
+Their first rollout digests differed on both seeds. Doubling identical
+queries preserves the intended mathematical function but can change
+floating-point operations. These arms measure the whole expansion
+procedure. The planned Copy versus Split comparison has equal shapes
+and requires identical starting rollouts.
+
+Each arm trained 4,096 full TypeScript curriculum games on one 4090.
+Both seeds ran concurrently. The table includes trainer startup and
+saves and excludes evaluation. Values in the last column are changes
+against Medium, Guarded and Past from the parent in percentage points
+per training hour. None of these rates measure audited native speed.
+
+| Seed | Tokens | Train seconds | Games/h | Choices/s | Transfer pp/h Corp / Runner |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 103 | 8 | 298.17 | 49,454 | 1,920 | +36.3 / -39.1 |
+| 103 | 16 | 292.53 | 50,407 | 1,943 | -2.8 / -19.9 |
+| 107 | 8 | 294.32 | 50,101 | 1,933 | +31.1 / -5.7 |
+| 107 | 16 | 288.11 | 51,180 | 1,972 | +5.6 / -55.0 |
+
+There were no capped games. Each rival has 144 openings. Transfer
+combines three rivals and clusters by opening. The paired intervals
+describe opening uncertainty within a seed.
+
+| Seed | Seat | Rival | Eight | Sixteen | Difference, paired 95% (pp) |
+| --- | --- | --- | ---: | ---: | ---: |
+| 103 | Corp | Medium | 88 | 84 | -2.78 [-13.17, +7.61] |
+| 103 | Corp | Guarded | 110 | 102 | -5.56 [-12.73, +1.61] |
+| 103 | Corp | Past | 98 | 96 | -1.39 [-10.85, +8.07] |
+| 103 | Corp | Transfer | 296 | 282 | -3.24 [-8.83, +2.35] |
+| 103 | Corp | Hard | 55 | 51 | -2.78 [-11.19, +5.63] |
+| 103 | Runner | Medium | 73 | 67 | -4.17 [-13.60, +5.27] |
+| 103 | Runner | Guarded | 77 | 84 | +4.86 [-2.94, +12.67] |
+| 103 | Runner | Past | 93 | 99 | +4.17 [-5.47, +13.80] |
+| 103 | Runner | Transfer | 243 | 250 | +1.62 [-3.93, +7.17] |
+| 103 | Runner | Hard | 44 | 46 | +1.39 [-7.25, +10.02] |
+| 107 | Corp | Medium | 93 | 96 | +2.08 [-7.07, +11.24] |
+| 107 | Corp | Guarded | 106 | 102 | -2.78 [-11.62, +6.06] |
+| 107 | Corp | Past | 103 | 98 | -3.47 [-12.20, +5.25] |
+| 107 | Corp | Transfer | 302 | 296 | -1.39 [-6.96, +4.18] |
+| 107 | Corp | Hard | 68 | 72 | +2.78 [-6.87, +12.42] |
+| 107 | Runner | Medium | 80 | 72 | -5.56 [-14.97, +3.86] |
+| 107 | Runner | Guarded | 84 | 85 | +0.69 [-8.26, +9.65] |
+| 107 | Runner | Past | 105 | 95 | -6.94 [-16.34, +2.45] |
+| 107 | Runner | Transfer | 269 | 252 | -3.94 [-9.19, +1.32] |
+| 107 | Runner | Hard | 56 | 47 | -6.25 [-16.14, +3.64] |
+
+Hard's mirrored control won 88 Corp and 56 Runner on seed 103's deals,
+82 Corp and 62 Runner on seed 107's. Against Hard, Copy gained four
+Corp wins on one seed and lost four on the other. Its Runner changed
+by +2 and -9 games. Every paired interval includes zero. With identical
+initial queries, the copies can continue learning the same role.
+Split tests breaking that symmetry after the first optimizer update.

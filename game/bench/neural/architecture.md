@@ -263,6 +263,23 @@ rollout digests. For a change of shape it reports both digests and
 whether they match. Even functionally equivalent networks can sample
 different trajectories when a matrix size changes. Compare the
 three larger arms to Base, Copy to Split and Split to Wide bank.
+
+For the operator's E122 runs, use `python -B bench/neural/latent_replicates.py
+ATTEMPT --controller CONTROLLER_LOG --json`. Supply the attempt under
+`cloud-latents-e122` and the retained machine's E116 `after7.log`.
+The reader verifies all 18 terminal receipts, locally pinned inputs,
+training schedules, checkpoint hashes, controls, opening grids and the
+five comparisons per seed. It recomputes paired gains and reports
+training time including startup and saves. The paired jobs check the
+optimizer and model on the worker. The local reader never opens
+remote weights as models.
+
+While training, `--partial` checks only completed jobs in the scheduled
+order on each GPU. It reports missing jobs and omits cross-seed
+comparisons until the experiment is complete. The baseline is an
+eight-token control in each seed. Differences between those two
+controls measure variation across seeds and openings. They cannot
+estimate the effect of extra tokens.
 Keep the relative effect of copying separate from the effect of
 splitting. See [E122](study.md#e122--expanding-a-trained-scratch-policy).
 

@@ -44,10 +44,10 @@ WORKER = ('The frozen paired job checks model configuration, full v2 schema, tea
           'training logs, schedules, controls and paired results. No model tensors are loaded locally.')
 
 
-def plan(root):
+def plan(root, *, pin=None):
     inputs = [read(root / (k + '.json')) for k in ('jobs', 'lanes', 'files')]
     jobs, _, files = inputs
-    require(digest(json.dumps(inputs, sort_keys=True, separators=(',', ':')).encode()) == PLAN,
+    require(digest(json.dumps(inputs, sort_keys=True, separators=(',', ':')).encode()) == (PLAN if pin is None else pin),
             'Changed job plan, assignments or inputs')
     with (root / 'inputs.tar.gz').open('rb') as source:
         require(hashlib.file_digest(source, 'sha256').hexdigest() == jobs['inputs'], 'Changed frozen package')
@@ -57,6 +57,11 @@ def plan(root):
 def receipts(controller, attempt):
     """Return only terminal receipts under this queue signature and attempt."""
     slots = {f'{seed}-scratch-{arm}': i for i, seed in enumerate(SEEDS) for arm in (*ARMS, 'paired')}
+    return terminal_receipts(controller, attempt, 'cloud-context-e118', LAUNCH, slots)
+
+
+def terminal_receipts(controller, attempt, queue, launch, slots):
+    """Check the frozen device map and scope each completion to its launch and attempt."""
     result = {}
     active = pinned = False
     with controller.open(encoding='utf-8-sig') as stream:
@@ -64,17 +69,19 @@ def receipts(controller, attempt):
             fields = line.split()
             if line.startswith('dual plan '):
                 active = False
-                pinned = fields == ['dual', 'plan', 'cloud-context-e118', LAUNCH]
+                pinned = fields == ['dual', 'plan', queue, launch]
             elif line.startswith('attempt '):
                 active = re.split(r'[/\\]', line.strip())[-1] == attempt.name
                 if active:
                     require(pinned, 'Wrong launch signature')
             elif active and len(fields) >= 3:
-                if fields[0] == 'device' and fields[2] in slots:
-                    require(fields[1] == str(slots[fields[2]]), 'Incorrect device assignment')
+                # Simultaneous launches can concatenate the two device lines.
+                for device, job in re.findall(r'device (\d+) (\S+)', line):
+                    if job in slots:
+                        require(device == str(slots[job]), 'Incorrect device assignment')
                 name = fields[0]
                 if name in slots and fields[1] == 'completed':
-                    marks = (0,) if name.endswith('-paired') else (0, (END - START) // BLOCK)
+                    marks = (0,) if name.endswith('-paired') or '-pair-' in name else (0, (END - START) // BLOCK)
                     require(len(fields) == 6 and name not in result and int(fields[2]) > 0
                             and int(fields[3]) in marks and re.fullmatch('[0-9a-f]{64}', fields[4]),
                             'Duplicate or invalid completion for ' + name)
@@ -101,7 +108,7 @@ def snapshot(attempt, name, sha):
             m, _ = archive._header(stream, block)
             key = m.name
             require(len(data) + len(checkpoints) < 256 and key not in data and key not in checkpoints and
-                    (key == log or (not name.endswith('-paired') and key.startswith(prefix + '/') and
+                    (key == log or (not name.endswith('-paired') and '-pair-' not in name and key.startswith(prefix + '/') and
                      re.fullmatch(r'\.neural/(?:[\w-][.\w-]*/)*[\w-][.\w-]*\.(pt|jsonl?|log)', key))),
                     'Unexpected or duplicate output')
             if key.endswith('.pt'):
@@ -120,25 +127,29 @@ def snapshot(attempt, name, sha):
 def protocol(experiment, pins, seed, arm):
     fixed = experiment['fixed']
     split = arm == 'separate'
-    anchor = fixed['anchor']
     expected = list(schedule(END, BLOCK, lane='scratch', at=START, separate_value_context=split))[-2:]
     common = {k: v for k, v in fixed.items() if k not in ('training', 'training_seed', 'runtime', 'separate_value_context')}
     require(digest(json.dumps(common, sort_keys=True, separators=(',', ':')).encode()) == COMMON
             and experiment['steps'] == expected and fixed['training'] == seed and fixed['training_seed'] == SEEDS[seed]
-            and fixed.get('separate_value_context', False) is split
-            and anchor['games'] == START and anchor['parent'] == pins['.neural/long-f/experiment.json']
+            and fixed.get('separate_value_context', False) is split, 'Unexpected Context training plan')
+    verify_inputs(fixed, pins)
+    return common
+
+
+def verify_inputs(fixed, pins):
+    anchor = fixed['anchor']
+    require(anchor['games'] == START and anchor['parent'] == pins['.neural/long-f/experiment.json']
             and fixed['imitation'] == pins['.neural/study/imit-v2.pt']
             and fixed['rival'] == pins['.neural/long-d/imitation-049152.pt']
             and fixed['runtime']['version'] == '1.4.4' and fixed['runtime']['sha256'] == pins['bun'],
-            'Unexpected Context training plan')
+            'Unexpected Scratch training inputs')
     for kind, n in [('models', START), ('past', START - BLOCK)]:
         prefix = f'.neural/long-f/scratch-{n}'
         require(anchor[kind]['scratch'] == pins[prefix + '.pt'] != fixed['rival']
                 and anchor['dispatch'][kind]['scratch'] == pins[prefix + '.dispatch.jsonl'], 'Wrong training anchor')
-    return common
 
 
-def check_launch(launch, fixed, step, arm, log):
+def check_launch(launch, fixed, step, arm, log, *, source='context-source', extra=()):
     """Check the exact trainer arguments, allowing the worker's temporary directory."""
     path = PurePosixPath(launch['log'])
     directory = f"{fixed['training']}-scratch-{arm}"
@@ -154,25 +165,26 @@ def check_launch(launch, fixed, step, arm, log):
              "--bucket --persistent --ordinary-beliefs").split()
     if arm == 'separate':
         flags.append('--separate-value-context')
+    flags.extend(extra)
     flags.extend('--progress 0.0 --progress-start 245760 --fade 253952 --teacher-free --checkpoint'.split())
     flags.extend([str(parent / f"scratch-{step['start']}.pt"), '--opponent', 'league', '--past',
                   f".neural/long-f/scratch-{step['past']}.pt"])
-    script = path.parent.parent / 'context-source/bench/neural/train.py'
+    script = path.parent.parent / source / 'bench/neural/train.py'
     require(launch['command'][1:] == ['-B', '-u', str(script), 'ppo', '--output', str(path.with_suffix('.pt')), *flags],
             'Wrong training command')
 
 
-def training(root, checkpoints, log, experiment, arm):
+def training(root, checkpoints, log, experiment, arm, *, baseline='control', **launch_options):
     fixed, steps = experiment['fixed'], experiment['steps']
     commands = [json.loads(s) for s in log.splitlines() if s.startswith('{')]
     launches = [r for r in commands if 'command' in r]
-    expected = ['panel.py'] * int(arm == 'control') + ['train.py'] * len(steps) + ['panel.py']
+    expected = ['panel.py'] * int(arm == baseline) + ['train.py'] * len(steps) + ['panel.py']
     require([PurePosixPath(r['command'][3]).name for r in launches] == expected,
             'Missing or restarted training segment')
     blocks, scheduled = [], []
-    for i, step in enumerate(steps, start=int(arm == 'control')):
+    for i, step in enumerate(steps, start=int(arm == baseline)):
         record = read(root / f"scratch-{step['end']}.json")
-        check_launch(launches[i], fixed, step, arm, record['log'])
+        check_launch(launches[i], fixed, step, arm, record['log'], **launch_options)
         lines = (root / record['log']).read_text('utf8').splitlines()
         metrics = stats(lines, gae=.8)
         expected = assignments(fixed, step)
@@ -204,18 +216,22 @@ def arm_data(attempt, pins, hashes, seed, arm):
     experiment = read(root / 'experiment.json')
     common = protocol(experiment, pins, seed, arm)
     timing = training(root, checkpoints, log, experiment, arm)
-    initial = common['anchor']['models']['scratch']
+    return common, timing, verified_panels(root, experiment['fixed'], checkpoints, REFERENCE)
+
+
+def verified_panels(root, fixed, checkpoints, reference):
+    initial = fixed['anchor']['models']['scratch']
     panels = []
     for n, sha in [(START, initial), (END, checkpoints[str(root.name / f'scratch-{END}.pt')])]:
-        folder, rows, field, games = panel(root, experiment['fixed'], 'scratch', n, sha)
+        folder, rows, field, games = panel(root, fixed, 'scratch', n, sha)
         settings = field[0]
-        require(settings['reference'] == REFERENCE and settings['runtime'] == 'bun'
+        require(settings['reference'] == reference and settings['runtime'] == 'bun'
                 and settings['max_steps'] == 3000 and not settings.get('profiles')
                 and read(folder / 'report.json') == evaluate(rows, games=144, details=True),
                 'Development protocol or score report changed')
         panels.append((rows, field, games))
     require(panels[0][1] == panels[1][1], 'Changed field or controls after training')
-    return common, timing, panels
+    return panels
 
 
 def change(new, old, seat, rivals):
