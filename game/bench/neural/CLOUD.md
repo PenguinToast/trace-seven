@@ -125,6 +125,16 @@ records the actual simulator build. Keep the original executable and
 record the revision and round whenever replacing a portable binary.
 The controller saves diagnostic choices and audit reports alongside
 verified updates locally. Failed prefixes are for investigation only.
+To check a downloaded round against the local TypeScript engine and
+an independently built Rust simulator, pass its numbered JSON file
+alongside the original experiment directory. This verifies the trusted
+deals before replaying the choices and comparing the per-deal evidence.
+It never loads the downloaded weights.
+
+```powershell
+python -B bench/neural/native_replay.py --cloud .neural/cloud-a --runtime bun --audit-workers 4 --exe $sim $roundFiles
+```
+
 If a worker disappears, unfinished or uncommitted
 work since the last R2 marker must be replayed. CUDA and floating point
 differences can change subsequent trajectories on a different host.
