@@ -12,6 +12,9 @@
   display: grid;
   place-items: center;
 }
+@container style(--panel-layout: stacked) {
+  .publicPool { margin-block:auto; max-height:var(--read-height, none); }
+}
 @media (max-width:1080px), (max-height:650px), (orientation:portrait),
        (horizontal-viewport-segments:2), (vertical-viewport-segments:2) {
   .publicPool { grid-area: arena; }

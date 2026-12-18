@@ -66,6 +66,11 @@ export function PickPublic({ batches, inspect, named }: Named & { batches: Publi
 // Mount only the current page. It follows the mat until a trash flight
 // takes over at the end. Cancelling the page also cancels that flight.
 const pageSize = 6
+// Keep the live region mounted while each new page fits the whole mat.
+function freshPage(page: HTMLElement | null) {
+  page?.parentElement?.style.removeProperty('--read-height')
+}
+
 export function PublicPool({ batches, play, inPicker }: { batches: PublicPileBatch[]; play: boolean; inPicker: boolean }) {
   // "View board" should not start another reveal behind the chooser.
   const [index, setIndex] = useState(inPicker ? batches.length : 0)
@@ -104,7 +109,7 @@ export function PublicPool({ batches, play, inPicker }: { batches: PublicPileBat
     if (destination === 'discard' || destination === 'removed') exitPages = remaining
   }
   return <div className="publicPool" data-exit-pages={exitPages} data-play={play || undefined} role="status">
-    <section key={index + '/' + offset} data-destination={batch.destination} data-count={ids.length}
+    <section key={index + '/' + offset} ref={freshPage} data-destination={batch.destination} data-count={ids.length}
       style={{ '--count': ids.length, '--pool-span': span + 'ms' } as CSSProperties}
       onAnimationEnd={e => {
         if (e.target !== e.currentTarget || cut.current) return

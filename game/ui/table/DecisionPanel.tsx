@@ -758,6 +758,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   )
   return (
     <aside ref={desk} className="desk" inert={covered}
+      data-opponent-bar={opponentMove && !puzzle && !snap.spectator && !v.run && !v.prepare && !nextAction && !discardOnly || undefined}
       data-log-mode={review?.playback ? 'replay' : logMode === 'hidden' ? undefined : logMode}
       data-break-picker={!!picker || undefined}>
       {!!recap.lines?.length && <LogRecap lines={recap.lines} open={() => open('log')} dismiss={recap.dismiss} />}
