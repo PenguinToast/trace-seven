@@ -6225,3 +6225,39 @@ with the `-development` suffix and selective timing. For the full
 manual timing check use `--manual`, 6,000 steps, and the literal
 prefixes `rate-b-dev` and `rate-c-dev`. These results exclude Past.
 The two offline PPO experiments have no development panel.
+
+### E182 · Does the CPU quota explain GPU idle time?
+
+Read `load.jsonl` from the exact E150 and E160 attempts. The host
+exposed 128 CPUs with a shared quota of 30.72 cores. Use adjacent
+two-second polls with both jobs active at both ends. Skip pairs
+with errors or elapsed times outside (0, 4] seconds. No sample
+errors were reported. Divide the change in container
+`usage_usec` by elapsed microseconds. Compare the changes in
+`nr_throttled` and `nr_periods` over the same intervals. For each
+pair average the two GPU utilization percentages at the later poll.
+
+| Attempt | Shared time | At most 3 cores | At least 28 cores | Throttled periods at ≥28 cores | Mean GPU activity at ≥28 cores |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| E150 Padding | 326 s | 148 s | 10.0 s | 98 / 101 | 22.5% |
+| E160 Credit | 318 s | 174 s | 22.1 s | 193 / 221 | 24.8% |
+
+On E160, 21 of 159 intervals contained some throttling. Their
+42 seconds are the length of the observation windows. They do
+not measure time lost. In 138 seconds of intervals both GPUs'
+average busy fraction was below 50% with **zero** throttled
+periods. E150 had 124 such seconds. Processor quota contention
+can explain only part of the observed gaps. These polls can
+also cover setup, verification or transfer. Match the individual
+training phases before attributing stalls.
+
+One low-risk comparison for a future integrated trial is to start
+one independent trainer 18 seconds later, then swap the lead.
+Compare simultaneous launches on the same 16-round inputs.
+Include the initial delay in combined elapsed time, leave the
+two PPO passes and independent verification unchanged and require
+identical audited decisions and parameter and optimizer bytes.
+Check actual phase overlap throughout. An offset can decay after
+a single long verification or evaluation. Keep the scheduled
+learning-rate comparison unchanged. The PPO clock alone still
+exceeds the total target budget in E160.
