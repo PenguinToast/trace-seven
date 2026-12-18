@@ -36,6 +36,7 @@
 !game/ui/**/*.ts
 !game/ui/**/*.tsx
 !game/ui/**/*.css
+!game/ui/audio/taps.json
 !game/data/*.json
 !game/data/languages/*.json
 !game/bench/*.ts
