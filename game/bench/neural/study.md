@@ -8544,3 +8544,64 @@ also passed with a single fixed width of 32, two short batches and
 one unselected menu width. CPU uses eager modules throughout.
 Actual BF16 CUDA capture, replay equivalence and speed are untested.
 The live trainer is unchanged.
+
+### E238 · The second 16,384 games help Corp more consistently
+
+Both E219 extensions completed. Ran `horizon_replicates.py` with
+`--halves --json` on attempt `f8e4e7263b2c4bf4aa19de9ae70052e7`
+and its `campaign.log`. All six development panels passed on the
+final verified archives. No capped games. No confirmation deals.
+Each cell below gives wins at 245,760 → 262,144 → 278,528 games.
+Each individual opponent had 144 openings per seed and seat.
+
+| Seed and seat | Medium | Guarded | Past | Transfer /432 | Hard | Hard control against Hard |
+| --- | --- | --- | --- | --- | --- | ---: |
+| 307 Corp | 91 → 97 → 108 | 102 → 103 → 104 | 107 → 103 → 105 | 300 → 303 → 317 | 60 → 64 → 69 | 88 |
+| 311 Corp | 91 → 89 → 102 | 95 → 94 → 102 | 88 → 87 → 93 | 274 → 270 → 297 | 63 → 62 → 62 | 85 |
+| 307 Runner | 73 → 68 → 71 | 83 → 83 → 90 | 99 → 97 → 100 | 255 → 248 → 261 | 51 → 45 → 44 | 56 |
+| 311 Runner | 73 → 78 → 79 | 76 → 86 → 78 | 96 → 94 → 106 | 245 → 258 → 263 | 44 → 38 → 46 | 59 |
+
+The primary contrast pairs the endpoint with the midpoint. Group
+Medium and Guarded on each opening to estimate uncertainty. Leave
+one family out at a time for the sensitivity column. All changes
+are in percentage points. Intervals condition on one training seed.
+
+| Seed and seat | Medium + Guarded wins /288 | Second half [95%] | Omit one family | Second half vs Hard [95%] | Full run vs Medium + Guarded [95%] |
+| --- | --- | --- | --- | --- | --- |
+| 307 Corp | 193 → 200 → 212 | +4.17 [−2.20, 10.54] | +1.89 to +5.68 | +3.47 [−6.07, 13.02] | +6.60 [+0.17, 13.02] |
+| 311 Corp | 186 → 183 → 204 | +7.29 [+0.96, 13.62] | +4.55 to +9.09 | 0.00 [−9.66, 9.66] | +6.25 [−0.43, 12.93] |
+| 307 Runner | 156 → 151 → 161 | +3.47 [−2.98, 9.93] | +1.89 to +5.68 | −0.69 [−9.44, 8.05] | +1.74 [−4.77, 8.24] |
+| 311 Runner | 149 → 164 → 157 | −2.43 [−9.28, 4.42] | −4.92 to 0.00 | +5.56 [−3.86, 14.97] | +2.78 [−3.76, 9.31] |
+
+Corp won 33 extra games against Medium and Guarded in the second
+half, 24 of them against Medium. Both seeds retained positive
+differences after omitting any single family. Runner gained only
+three net wins there. In seed 311 the transfer aggregate hides
+a loss of seven against Medium and Guarded behind twelve additional
+wins over Past. Keep evaluating all rivals. Pooling endpoints only
+for description, Hard wins reached 131/288 (45.5%) as Corp and
+90/288 (31.3%) as Runner. The respective parents won 123 and 95.
+There is no consistent Runner improvement against Hard here.
+Continue the general learning and memory tests before a larger
+allocation to the same baseline.
+
+| Seed | Training seconds | Games/h | Voluntary decisions/s | Rollout s | PPO s | Games/h with panels |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 307 | 2,490.46 | 47,367 | 1,870 | 1,618.80 | 792.80 | 42,868 |
+| 311 | 2,467.82 | 47,801 | 1,854 | 1,636.55 | 770.76 | 43,273 |
+
+The 65,536 completed games include 6,675 curriculum exercises.
+These are full-profile TS runs with selective timing. Their games/h
+do not count toward the audited full-timing Rust target. Across 1,364
+simultaneous samples the two GPUs averaged 33.5% and 32.0% busy,
+with 15.6 CPU equivalents used. This includes evaluation. Busy time
+alone cannot measure achieved GPU arithmetic throughput.
+
+The two 461 MB final snapshots reached verified R2 receipts within
+138.6 seconds of the first freeze. Recent D and C started on their
+respective GPUs 4.6 and 7.4 seconds after each freeze. All seven
+paired backup intervals finished within the seven-minute cadence.
+Checked both final R2 object sizes and ETags and matched local
+archive SHA-256 against each published receipt. Both retained
+generations 5, 6 and 7. The E236 controller is waiting for a clean
+handoff of the same project worker after the existing sequence.
