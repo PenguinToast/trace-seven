@@ -217,16 +217,27 @@ enum Origin {
     SetAside,
 }
 
+// Keep the caller with the payment and replacement decision. A prompt
+// opened by a listener cannot be used to infer what to do next.
+#[derive(Debug, Clone, Copy)]
+enum Caller {
+    Ordinary,
+    Operation,
+    Chain(CardId, u8),
+    Teia,
+    Mercia(Site),
+    Vaporframe,
+}
+
 #[derive(Debug, Clone)]
 struct Pending {
     id: CardId,
     origin: Origin,
-    mercia: Option<Site>,
+    caller: Caller,
     free: bool,
     split_discount: i16,
     site: usize,
     ice: bool,
-    teia: bool,
     // Preserve the parent through voluntary replacement decisions.
     basic: bool,
     // Original row indices. Mandatory replacements precede voluntary picks.
@@ -253,7 +264,7 @@ impl Pending {
         {
             3
         } else {
-            i16::from(self.mercia.is_some())
+            i16::from(matches!(self.caller, Caller::Mercia(_)))
         }
     }
 }
@@ -360,7 +371,9 @@ impl Default for Servers {
 
 impl Servers {
     pub(crate) fn teia_replacing(&self) -> bool {
-        self.pending.as_ref().is_some_and(|p| p.teia)
+        self.pending
+            .as_ref()
+            .is_some_and(|p| matches!(p.caller, Caller::Teia))
     }
 
     // Only one agenda can occupy a remote. Tracking its server keeps the
@@ -816,16 +829,18 @@ pub fn quotes(g: &Game, play: Action, out: &mut Vec<Action>) {
 
 /// The copy stays in its original pile through all replacement decisions.
 pub fn install(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    install_from_pile(g, a, false, None, false)
+    install_from_pile(g, a, Caller::Ordinary)
 }
 
-fn install_from_pile(
-    g: &mut Game,
-    a: Action,
-    teia: bool,
-    mercia: Option<Site>,
-    vaporframe: bool,
-) -> Result<(), &'static str> {
+pub(crate) fn operation_install(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    install_from_pile(g, a, Caller::Operation)
+}
+
+fn install_from_pile(g: &mut Game, a: Action, caller: Caller) -> Result<(), &'static str> {
+    let teia = matches!(caller, Caller::Teia);
+    let mercia = matches!(caller, Caller::Mercia(_));
+    let vaporframe = matches!(caller, Caller::Vaporframe);
+    let effect = matches!(caller, Caller::Operation | Caller::Chain(..));
     let subroutine = g.phase == Phase::EncounterChoice;
     let barrier =
         matches!(g.phase, Phase::IceRez | Phase::Agenda) && g.servers.barrier_source.is_some();
@@ -899,14 +914,10 @@ fn install_from_pile(
     ) {
         return Err("Not a Corp install");
     }
-    if installs::identity(g) == Some(reactions::Install::Bangun)
+    if !effect
+        && installs::identity(g) == Some(reactions::Install::Bangun)
         && c.kind == Kind::Agenda
         && (g.resolving.is_some() || subroutine)
-        && !archives_operation
-        && !(g.phase == Phase::Effect
-            && matches!(origin, Origin::SetAside)
-            && g.resolving
-                .is_some_and(|id| card(id).id == "ip_enforcement"))
     {
         return Err("Unsupported Bangun install during another effect");
     }
@@ -948,7 +959,7 @@ fn install_from_pile(
     if reanimation && (!ice || !matches!(origin, Origin::Archives(_))) {
         return Err("Invalid Reanimation Protocol target");
     }
-    if mercia.is_some() && (!ice || card(g.identities[0]).id == "a_teia_ip_recovery") {
+    if mercia && (!ice || card(g.identities[0]).id == "a_teia_ip_recovery") {
         return Err("Unsupported Mercia install trigger");
     }
     let discount = if matches!(origin, Origin::SetAside)
@@ -957,7 +968,7 @@ fn install_from_pile(
     {
         3
     } else {
-        i16::from(mercia.is_some())
+        i16::from(mercia)
     };
     let quote = (fee - discount).max(0);
     if !free
@@ -975,6 +986,7 @@ fn install_from_pile(
         return Err("Invalid install quote");
     }
     if !basic
+        && !effect
         && crate::approach::barrier::install_parent(g).is_none()
         && !ice
         && roots::active(g, Some(dest), "tranquility_home_grid")
@@ -989,11 +1001,7 @@ fn install_from_pile(
     {
         return Err("Unsupported simultaneous Tranquility Home Grid installation");
     }
-    if (subroutine
-        || barrier
-        || reanimation
-        || (archives_operation && g.resolving.is_none_or(|id| card(id).id != "kakurenbo"))
-        || eminent)
+    if (subroutine || barrier || reanimation || eminent)
         && card(g.identities[0]).id == "a_teia_ip_recovery"
         && site >= 3
     {
@@ -1014,7 +1022,7 @@ fn install_from_pile(
     let mut pending = Pending {
         id,
         origin,
-        mercia,
+        caller,
         free,
         split_discount: if reanimation {
             10
@@ -1027,7 +1035,6 @@ fn install_from_pile(
         },
         site,
         ice,
-        teia,
         basic,
         trash: Vec::new(),
     };
@@ -1142,7 +1149,6 @@ fn finish(g: &mut Game, mut pending: Pending) -> Result<(), &'static str> {
     }
     pending.trash.sort_unstable();
     let discount = pending.install_discount(g);
-    let bangun = installs::identity(g) == Some(reactions::Install::Bangun);
     let s = &mut g.servers.sites[pending.site];
     let faceup = card(pending.id).id == "sacrifice_zone_expansion";
     let row = if pending.ice { &mut s.ice } else { &mut s.root };
@@ -1226,7 +1232,7 @@ fn finish(g: &mut Game, mut pending: Pending) -> Result<(), &'static str> {
     });
     let server = s.id;
     let placed = (server, pending.ice, row.len() - 1);
-    if let Some(site) = pending.mercia {
+    if let Caller::Mercia(site) = pending.caller {
         if server != site.0 {
             // Removing the last card in the original remote may shift the
             // destination, so find it by its stable server name.
@@ -1241,16 +1247,25 @@ fn finish(g: &mut Game, mut pending: Pending) -> Result<(), &'static str> {
         }
         return crate::reactions::resume(g);
     }
-    let rez = crate::approach::barrier::install_parent(g);
-    if pending.basic || rez.is_some() {
-        if rez.is_some() {
-            // The physical card has left its original slot. A child prompt
-            // must never project the card now occupying that slot.
+    let after = match pending.caller {
+        Caller::Operation => Some(AfterInstall::Operation(
+            std::num::NonZeroU32::new(g.servers.installed_count).ok_or("Missing installation")?,
+        )),
+        Caller::Chain(source, count) => Some(AfterInstall::Chain(source, count)),
+        Caller::Teia if pending.basic => Some(AfterInstall::Bonus),
+        Caller::Ordinary if pending.basic => Some(AfterInstall::Action),
+        _ => crate::approach::barrier::install_parent(g).map(AfterInstall::Rez),
+    };
+    if let Some(after) = after {
+        if matches!(after, AfterInstall::Rez(_)) {
+            // Never project the card now occupying the original slot.
             g.servers.barrier_source = None;
         }
-        return installs::placed(g, placed, pending.site, pending.id, pending.teia, rez);
+        return installs::placed(g, placed, &pending, after);
     }
-    if bangun && card(pending.id).kind == Kind::Agenda {
+    if installs::identity(g) == Some(reactions::Install::Bangun)
+        && card(pending.id).kind == Kind::Agenda
+    {
         g.identity.bangun = Some(placed);
         g.phase = Phase::Identity;
     }
@@ -1266,7 +1281,12 @@ fn finish(g: &mut Game, mut pending: Pending) -> Result<(), &'static str> {
         }
     }
     if pending.site >= 3 && card(g.identities[0]).id == "a_teia_ip_recovery" {
-        note_remote_install(g, server, pending.id, pending.teia);
+        note_remote_install(
+            g,
+            server,
+            pending.id,
+            matches!(pending.caller, Caller::Teia),
+        );
     }
     Ok(())
 }
@@ -1439,11 +1459,6 @@ fn resume_teia(g: &mut Game) -> Result<(), &'static str> {
         if crate::corp::agendas::hybrid_install(g) {
             return crate::corp::agendas::after_install(g);
         }
-        if g.resolving
-            .is_some_and(|id| matches!(card(id).id.as_str(), "kakurenbo" | "mitosis"))
-        {
-            return crate::effects::after_corp_install(g);
-        }
     }
     Ok(())
 }
@@ -1504,7 +1519,7 @@ pub(crate) fn teia_resolve(g: &mut Game, a: Action) -> Result<(), &'static str> 
     if !teia_eligible(id, server) || a != teia_pick(id, hand, server) {
         return Err("Invalid A Teia install");
     }
-    install_from_pile(g, a, true, None, false)?;
+    install_from_pile(g, a, Caller::Teia)?;
     if g.phase == Phase::Teia {
         resume_teia(g)?;
     } else if g.servers.after_swap.is_some() && g.phase != Phase::Replace {

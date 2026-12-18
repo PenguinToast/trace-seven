@@ -1,7 +1,8 @@
 //! The four resources bank a credit per own turn start and agenda theft.
 //! Keiko is a Companion but does not load credits or owe upkeep.
 use super::{Action, CardId, Game, Phase, RUNNER, Side, card, trash_source};
-use crate::reactions::{Source, Window};
+#[cfg(test)]
+use crate::reactions::Window;
 
 pub(super) fn loads(id: CardId) -> bool {
     matches!(
@@ -39,27 +40,6 @@ pub(crate) fn before_score(g: &mut Game) {
     }
 }
 
-/// Match the Runner at award, even before an interrupting Corp install
-/// can remove, replace or add listeners.
-pub(crate) fn score(g: &Game, window: &mut Window, older: bool) -> Result<(), &'static str> {
-    use crate::reactions::triggers;
-    if triggers(g.identities[1]).on_score {
-        window.push(Source::identity(g, Side::Runner), "score", |g, _| {
-            if crate::identity::tao::offer(g, None) {
-                return Ok(());
-            }
-            crate::reactions::resume(g)
-        });
-    }
-    for (slot, p) in g.rig.active(g.serial) {
-        let rules = triggers(p.id);
-        if rules.on_score && (!rules.when_score || older) {
-            window.push(Source::rig(g, slot)?, "score", score_trigger);
-        }
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 pub(super) fn after_score(g: &mut Game) -> Result<(), &'static str> {
     let award = crate::reactions::Score {
@@ -68,27 +48,18 @@ pub(super) fn after_score(g: &mut Game) -> Result<(), &'static str> {
         advanced: 0,
     };
     let mut window = Window::score(award, |_| Ok(()));
-    score(g, &mut window, true)?;
+    crate::reactions::score::runner(g, &mut window, true)?;
     window.start(g)
 }
 
-fn score_trigger(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    let i = a.rig.ok_or("Missing Runner score listener")?;
-    match card(g.rig.pieces[i].id).id.as_str() {
-        WORD => {
-            trash_source(g, i);
-            g.credits[RUNNER] += 4;
-            super::draw::success(g, 1, 0)?;
-        }
-        "marrow" => return super::challenge::Sabotage::Marrow.begin(g),
-        "nanuq" | "daeg_first_net_cat" => score_or_steal(g, i, Phase::Trigger),
-        "hermes" | "pantograph" => crate::corp::agendas::runner_score_offer(g, i)?,
-        _ => return Err("Unknown Runner score source"),
-    }
-    if g.phase == Phase::Trigger {
-        return crate::reactions::resume(g);
-    }
-    Ok(())
+pub(crate) fn word(g: &mut Game, i: usize) -> Result<(), &'static str> {
+    trash_source(g, i);
+    g.credits[RUNNER] += 4;
+    super::draw::success(g, 1, 0)
+}
+
+pub(crate) fn marrow(g: &mut Game, _: Action) -> Result<(), &'static str> {
+    super::challenge::Sabotage::Marrow.begin(g)
 }
 
 pub(super) fn trigger(g: &mut Game, slot: usize) {

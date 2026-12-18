@@ -275,19 +275,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
         return pay(g, a.contribution.ok_or("Missing IP Enforcement price")?);
     }
     if let Some(id) = incoming(g) {
-        if card(id).id == "stoke_the_embers" && g.effect.hand.is_none() {
-            if matches!(
-                card(g.identities[0]).id.as_str(),
-                crate::identity::BANGUN | "a_teia_ip_recovery"
-            ) || g.identity.top.is_some()
-            {
-                return Err("Unsupported simultaneous Stoke the Embers install triggers");
-            }
-            // The operation will resume only after any replacement, reveal
-            // and advancement decisions have been made.
-            g.effect.stoke = true;
-        }
-        servers::install(
+        return servers::operation_install(
             g,
             Action {
                 id: Some(id),
@@ -295,22 +283,20 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
                 archives: g.effect.archive,
                 ..a
             },
-        )?;
-        return after_corp_install(g);
+        );
     }
     match (name, g.effect.mode) {
         ("mitosis", _) => {
             if a.mode == Some("decline") {
                 return end_mitosis(g);
             }
-            servers::install(
+            return servers::operation_install(
                 g,
                 Action {
                     server: Some("new"),
                     ..a
                 },
-            )?;
-            return after_corp_install(g);
+            );
         }
         ("kakurenbo", Some("trash")) => {
             if let Some(i) = a.hand {
@@ -364,28 +350,7 @@ fn end_mitosis(g: &mut Game) -> Result<(), &'static str> {
     Ok(())
 }
 
-pub(super) fn latest(g: &Game) -> Result<servers::Site, &'static str> {
-    g.servers
-        .iter()
-        .find_map(|s| {
-            for (ice, row) in [(true, &s.ice), (false, &s.root)] {
-                if row
-                    .last()
-                    .is_some_and(|p| p.instance == g.servers.installed_count)
-                {
-                    return Some((s.id, ice, row.len() - 1));
-                }
-            }
-            None
-        })
-        .ok_or("Missing newly installed Corp card")
-}
-
-pub(super) fn installed(g: &mut Game, name: &str) -> Result<(), &'static str> {
-    let site = match (name, g.effect.site.take()) {
-        ("kakurenbo" | "mitosis", Some(original)) => original,
-        _ => latest(g)?,
-    };
+pub(super) fn installed(g: &mut Game, name: &str, site: servers::Site) -> Result<(), &'static str> {
     match name {
         "mitosis" => {
             // Only the operation's own installs count. A Teia may have

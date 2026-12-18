@@ -1064,11 +1064,9 @@ enum AfterGrid {
     Yagi(CardId, u8),
     Reaction,
     Basic,
-    Operation,
     AgendaInstall,
     Encounter,
     Ob(crate::identity::ob::Offer),
-    Install(CardId, u8),
 }
 
 pub(crate) fn tranquility(g: &mut Game, site: Site) {
@@ -1082,17 +1080,6 @@ pub(crate) fn tranquility(g: &mut Game, site: Site) {
         AfterGrid::Encounter
     } else if crate::corp::agendas::research::free(g) || crate::corp::agendas::poetri_install(g) {
         AfterGrid::AgendaInstall
-    } else if let Some(Prompt {
-        step: Step::Humanoid(humanoid::Choice::Server { source, count, .. }),
-        ..
-    }) = g.servers.prompt
-    {
-        AfterGrid::Install(source, count + 1)
-    } else if g
-        .resolving
-        .is_some_and(|id| card(id).kind == Kind::Operation)
-    {
-        AfterGrid::Operation
     } else {
         AfterGrid::Basic
     };
@@ -2027,9 +2014,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     hand: Some(hand),
                     ..a
                 },
-                false,
-                p.site,
-                false,
+                super::Caller::Mercia(p.site.ok_or("Missing Mercia source")?),
             );
         }
         Step::Leo => {
@@ -2179,9 +2164,7 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                         g.side = Side::Runner;
                     }
                     AfterGrid::Encounter => return crate::encounter::resume_install(g),
-                    AfterGrid::Operation => return crate::effects::after_corp_install(g),
                     AfterGrid::AgendaInstall => return crate::corp::agendas::after_install(g),
-                    AfterGrid::Install(source, count) => humanoid::offer(g, source, count),
                     AfterGrid::Ob(offer) => return crate::identity::ob::after_install(g, offer),
                 }
             }

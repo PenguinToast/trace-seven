@@ -223,9 +223,7 @@ pub(crate) fn free_install(g: &mut Game, hand: usize, a: Action) -> Result<(), &
             hand: Some(hand),
             ..a
         },
-        false,
-        None,
-        true,
+        crate::servers::Caller::Vaporframe,
     )
 }
 

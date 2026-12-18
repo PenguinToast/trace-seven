@@ -225,6 +225,9 @@ pub(super) fn resolve(g: &mut Game, stage: Stage, a: Action) -> Result<(), &'sta
 }
 
 fn after_stoke(g: &mut Game) -> Result<(), &'static str> {
+    if crate::reactions::current(g, "install") {
+        return crate::reactions::resume(g);
+    }
     g.phase = Phase::Response;
     if std::mem::take(&mut g.identity.agendas.stoke_install) {
         return crate::corp::agendas::after_install(g);

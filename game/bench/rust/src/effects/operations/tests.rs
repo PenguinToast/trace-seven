@@ -421,6 +421,59 @@ fn trust_operation_waives_the_rez_cost_and_reveals_an_agenda_instead() {
 }
 
 #[test]
+fn trust_waits_for_bangun_and_grid_in_either_order_before_revealing_the_agenda() {
+    let mut g = test_game(
+        Side::Corp,
+        &["tranquility_home_grid", "trust_operation"],
+        3,
+        10,
+    );
+    let op = id("trust_operation").unwrap();
+    let agenda = id("offworld_office").unwrap();
+    let target = ("remote1", false, 1);
+    g.identities[0] = id(crate::identity::BANGUN).unwrap();
+    choose(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+    choose(&mut g, |a| a.kind == "rez");
+    // The Grid was installed and rezzed on a previous turn.
+    g.serial += 2;
+    g.phase = Phase::Action;
+    g.tags = 1;
+    g.archive(agenda, false);
+    first(&mut g);
+    choose(&mut g, |a| a.archives == Some(0));
+    choose(&mut g, |a| a.server == Some("remote1"));
+    choose(&mut g, |a| a.mode == Some("decline"));
+    let order = menu(&g);
+    assert_eq!(order.len(), 2);
+    assert_eq!(order[0].id, Some(g.identities[0]));
+    assert_eq!(order[1].site, Some(("remote1", false, 0)));
+    assert!(order.iter().all(|a| a.trigger == Some("install")));
+    let credits = g.credits[0];
+    for first in order {
+        let mut b = g.clone();
+        b.apply(first).unwrap();
+        for grid in [first.site.is_some(), first.site.is_none()] {
+            assert_eq!(b.resolving, Some(op));
+            assert!(!b.servers.get(target).unwrap().seen);
+            if grid {
+                choose(&mut b, |a| a.first_option == Some(true));
+            } else {
+                choose(&mut b, |a| a.answer == Some(false));
+            }
+        }
+        let p = b.servers.get(target).unwrap();
+        assert_eq!(p.id, agenda);
+        assert!(p.seen && !p.faceup_agenda);
+        assert_eq!(
+            (b.phase, b.side, b.credits[0]),
+            (Phase::Response, Side::Corp, credits + 2)
+        );
+        assert_eq!(b.discard[0], [op]);
+        assert!(b.resolving.is_none());
+    }
+}
+
+#[test]
 fn mitosis_advances_only_its_own_installs_after_teia_accepts_or_declines() {
     let mut g = test_game(
         Side::Corp,

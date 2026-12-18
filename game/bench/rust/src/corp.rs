@@ -242,15 +242,7 @@ fn paid_score(g: &mut Game, site: Site) -> Result<(), &'static str> {
         }
         Ok(())
     });
-    agendas::order::collect(
-        g,
-        &mut w,
-        site.0,
-        id,
-        first,
-        older && agenda.extra.last_advance != Some(g.serial),
-    )?;
-    crate::rig::companions::score(g, &mut w, older)?;
+    crate::reactions::score::collect(g, &mut w, site.0, &agenda, first)?;
     w.start(g)
 }
 

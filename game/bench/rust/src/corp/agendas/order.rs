@@ -1,8 +1,7 @@
-//! Collect the Corp's score matches in intrinsic, identity, installed
-//! (ice before root at each server) and score-area order. The shared frame
-//! already owns the originating phase and the pending Runner matches.
+//! Corp score effects. The shared score window restores the parent only
+//! after both seats have finished, including any nested prompts.
 use super::*;
-use crate::reactions::{self, Source, Window, triggers};
+use crate::reactions;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Question {
@@ -10,59 +9,19 @@ pub(super) enum Question {
     Malapert(Site, bool),
 }
 
-pub(in crate::corp) fn collect(
-    g: &Game,
-    window: &mut Window,
-    server: &str,
-    id: CardId,
-    first: bool,
-    issuaq: bool,
-) -> Result<(), &'static str> {
-    if triggers(id).score {
-        window.push(
-            Source::corp_score(g, g.scored[0].len() - 1)?,
-            "score",
-            printed,
-        );
-    }
-    let identity = triggers(g.identities[0]);
-    if identity.on_score && (!identity.when_score || issuaq) {
-        window.push(Source::identity(g, Side::Corp), "score", fire);
-    }
-    for (site, piece) in roots::rewards::listeners(g) {
-        let rules = triggers(piece.id);
-        if !rules.on_score {
-            continue;
-        }
-        if rules.when_score
-            && !match card(piece.id).id.as_str() {
-                "phat_gioan_baotixita" | "the_red_room" => first,
-                "djupstad_grid"
-                | "malapert_data_vault"
-                | "tucana"
-                | "perfect_recall"
-                | "lamplighter" => site.0 == server,
-                _ => return Err("Unknown installed score condition"),
-            }
-        {
-            continue;
-        }
-        window.push(Source::installed(g, site)?, "score", fire);
-    }
-    for (i, &agenda) in g.scored[0].iter().enumerate() {
-        // Non-agendas such as Word can be worth points here. Their
-        // installed-only score conditions no longer hold.
-        if card(agenda).kind == Kind::Agenda && triggers(agenda).on_score {
-            window.push(Source::corp_score(g, i)?, "score", fire);
-        }
-    }
-    Ok(())
-}
-
-fn printed(g: &mut Game, _: Action) -> Result<(), &'static str> {
+fn award(g: &mut Game) -> Result<CardId, &'static str> {
     let award = reactions::scoring(g)?;
     g.phase = award.parent;
-    resolve_scored(g, award.id)
+    Ok(award.id)
+}
+
+fn site(a: Action) -> Result<Site, &'static str> {
+    a.site.ok_or("Missing installed score listener")
+}
+
+pub(crate) fn printed(g: &mut Game, _: Action) -> Result<(), &'static str> {
+    let id = award(g)?;
+    resolve_scored(g, id)
 }
 
 fn prompt(g: &mut Game, id: CardId, q: Question) {
@@ -72,69 +31,99 @@ fn prompt(g: &mut Game, id: CardId, q: Question) {
     g.identity.agendas.question = Some(q);
 }
 
-fn fire(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    let award = reactions::scoring(g)?;
-    let id = award.id;
-    g.phase = award.parent;
-    match (a.corp_score, a.site) {
-        (Some(i), _) => {
-            if card(g.scored[0][i]).id != "salvo_testing" {
-                return Err("Unknown scored agenda listener");
-            }
-            prompt(g, id, Question::Salvo(i));
-            return Ok(());
-        }
-        (None, None) => match card(g.identities[0]).id.as_str() {
-            "haas_bioroid_precision_design" => return crate::identity::recover(g),
-            "poetri_luxury_brands_all_the_rage" => return install(g, id, Pick::Top(None)),
-            "issuaq_adaptics_sustaining_diversity" => {
-                g.identity.power += 1;
-                g.goals[0] -= 1;
-                if g.points[0] >= i16::from(g.goals[0]) {
-                    g.phase = Phase::Finished;
-                    g.winner = Some(Side::Corp);
-                    g.reason = Some("points");
-                    return Ok(());
-                }
-            }
-            _ => return Err("Unknown score identity"),
-        },
-        (None, Some(site)) => match card(g.servers.get(site).unwrap().id).id.as_str() {
-            "lamplighter" => return roots::rewards::lamplighter(g, site),
-            "phat_gioan_baotixita" => return roots::phat(g, site, g.phase),
-            "perfect_recall" | "the_red_room" => roots::rewards::charge(g, site)?,
-            "djupstad_grid" => {
-                if crate::encounter::take(
-                    g,
-                    1,
-                    true,
-                    Side::Corp,
-                    crate::encounter::Resume::Score(g.phase),
-                )? {
-                    return Ok(());
-                }
-            }
-            "magistrate_revontulet" => g.credits[1] = (g.credits[1] - 3).max(0),
-            "vera_ivanovna_shuyskaya" if !g.deal.runner.hand.is_empty() => {
-                roots::vera_score(g, site);
-                return Ok(());
-            }
-            "vera_ivanovna_shuyskaya" => {}
-            "the_powers_that_be" => return install(g, id, Pick::Powers(site, None)),
-            "tucana" => {
-                research::offer(g, id, Some(research::Tucana::Root(site)));
-                return Ok(());
-            }
-            "malapert_data_vault" => {
-                if !g.deal.corp.deck.is_empty() {
-                    prompt(g, id, Question::Malapert(site, false));
-                    return Ok(());
-                }
-            }
-            _ => return Err("Unknown score trigger"),
-        },
+pub(crate) fn salvo(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let id = award(g)?;
+    let i = a.corp_score.ok_or("Missing Salvo Testing copy")?;
+    prompt(g, id, Question::Salvo(i));
+    Ok(())
+}
+
+pub(crate) fn precision(g: &mut Game, _: Action) -> Result<(), &'static str> {
+    award(g)?;
+    crate::identity::recover(g)
+}
+
+pub(crate) fn poetri(g: &mut Game, _: Action) -> Result<(), &'static str> {
+    let id = award(g)?;
+    install(g, id, Pick::Top(None))
+}
+
+pub(crate) fn issuaq(g: &mut Game, _: Action) -> Result<(), &'static str> {
+    award(g)?;
+    g.identity.power += 1;
+    g.goals[0] -= 1;
+    if g.points[0] >= i16::from(g.goals[0]) {
+        g.phase = Phase::Finished;
+        g.winner = Some(Side::Corp);
+        g.reason = Some("points");
+        return Ok(());
     }
     reactions::resume(g)
+}
+
+pub(crate) fn lamplighter(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    award(g)?;
+    roots::rewards::lamplighter(g, site(a)?)
+}
+
+pub(crate) fn phat(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    award(g)?;
+    roots::phat(g, site(a)?, g.phase)
+}
+
+pub(crate) fn power(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    award(g)?;
+    roots::rewards::charge(g, site(a)?)?;
+    reactions::resume(g)
+}
+
+pub(crate) fn djupstad(g: &mut Game, _: Action) -> Result<(), &'static str> {
+    award(g)?;
+    if crate::encounter::take(
+        g,
+        1,
+        true,
+        Side::Corp,
+        crate::encounter::Resume::Score(g.phase),
+    )? {
+        return Ok(());
+    }
+    reactions::resume(g)
+}
+
+pub(crate) fn magistrate(g: &mut Game, _: Action) -> Result<(), &'static str> {
+    award(g)?;
+    g.credits[1] = (g.credits[1] - 3).max(0);
+    reactions::resume(g)
+}
+
+pub(crate) fn vera(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    award(g)?;
+    if g.deal.runner.hand.is_empty() {
+        return reactions::resume(g);
+    }
+    roots::vera_score(g, site(a)?);
+    Ok(())
+}
+
+pub(crate) fn powers(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let id = award(g)?;
+    install(g, id, Pick::Powers(site(a)?, None))
+}
+
+pub(crate) fn tucana(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let id = award(g)?;
+    research::offer(g, id, Some(research::Tucana::Root(site(a)?)));
+    Ok(())
+}
+
+pub(crate) fn malapert(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    let id = award(g)?;
+    if g.deal.corp.deck.is_empty() {
+        return reactions::resume(g);
+    }
+    prompt(g, id, Question::Malapert(site(a)?, false));
+    Ok(())
 }
 
 fn install(g: &mut Game, id: CardId, pick: Pick) -> Result<(), &'static str> {

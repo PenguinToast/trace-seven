@@ -306,6 +306,30 @@ listeners! { Steal, register_steal, on_steal, "steal";
     Vera => ("vera_ivanovna_shuyskaya", Corp, Asset, false),
 }
 
+listeners! { ScoreListener, register_score, on_score, "score";
+    Daeg => ("daeg_first_net_cat", Runner, Resource, false),
+    Djupstad => ("djupstad_grid", Corp, Upgrade, true),
+    Precision => ("haas_bioroid_precision_design", Corp, Identity, false),
+    Hermes => ("hermes", Runner, Hardware, false),
+    Issuaq => ("issuaq_adaptics_sustaining_diversity", Corp, Identity, true),
+    Lamplighter => ("lamplighter", Corp, Ice, true),
+    Magistrate => ("magistrate_revontulet", Corp, Asset, false),
+    Malapert => ("malapert_data_vault", Corp, Upgrade, true),
+    Marrow => ("marrow", Runner, Hardware, false),
+    Nanuq => ("nanuq", Runner, Program, false),
+    Pantograph => ("pantograph", Runner, Hardware, false),
+    Perfect => ("perfect_recall", Corp, Upgrade, true),
+    Phat => ("phat_gioan_baotixita", Corp, Asset, true),
+    Poetri => ("poetri_luxury_brands_all_the_rage", Corp, Identity, false),
+    Salvo => ("salvo_testing", Corp, Agenda, false),
+    Tao => ("tao_salonga_telepresence_magician", Runner, Identity, false),
+    Powers => ("the_powers_that_be", Corp, Asset, false),
+    RedRoom => ("the_red_room", Corp, Upgrade, true),
+    Tucana => ("tucana", Corp, Upgrade, true),
+    Vera => ("vera_ivanovna_shuyskaya", Corp, Asset, false),
+    Word => (crate::rig::companions::WORD, Runner, Resource, true),
+}
+
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Triggers {
     pub run_start: Option<RunStart>,
@@ -321,8 +345,7 @@ pub(crate) struct Triggers {
     on_install: Option<Install>,
     pub steal: bool,
     pub score: bool,
-    pub on_score: bool,
-    pub when_score: bool,
+    pub on_score: Option<ScoreListener>,
     pub trash: bool,
     pub on_trash: bool,
     pub stolen_active: bool,
@@ -364,8 +387,6 @@ static INDEX: LazyLock<Index> = LazyLock::new(|| {
     mark(&rules.on["bypass"], |t| t.on_bypass = true);
     mark(&rules.steal, |t| t.steal = true);
     mark(&rules.score, |t| t.score = true);
-    mark(&rules.on["score"], |t| t.on_score = true);
-    mark(&rules.when["score"], |t| t.when_score = true);
     mark(&rules.trash, |t| t.trash = true);
     mark(&rules.on["trash"], |t| t.on_trash = true);
     mark(&rules.stolen_active, |t| t.stolen_active = true);
@@ -381,6 +402,7 @@ static INDEX: LazyLock<Index> = LazyLock::new(|| {
         .and_then(|()| register_install(&rules, &mut index))
         .and_then(|()| register_rez(&rules, &mut index))
         .and_then(|()| register_steal(&rules, &mut index))
+        .and_then(|()| register_score(&rules, &mut index))
         .and_then(|()| rules.abilities());
     Index {
         cards: index,

@@ -199,6 +199,8 @@ pub struct Game {
     // Corp operations are public. Ordinary discards from HQ are facedown.
     pub(crate) archives_public: Vec<bool>,
     pub(crate) reactions: crate::reactions::Stack,
+    #[cfg(feature = "listener-audit")]
+    pub(crate) listener_tape: Option<Vec<String>>,
     selected: Vec<usize>,
 }
 
@@ -228,6 +230,8 @@ impl Game {
             discard: Default::default(),
             archives_public: Vec::new(),
             reactions: Default::default(),
+            #[cfg(feature = "listener-audit")]
+            listener_tape: None,
             selected: Vec::new(),
             rig: Default::default(),
             servers: Default::default(),
@@ -920,16 +924,7 @@ impl Game {
                     self.phase = Phase::Response;
                 }
             }
-            (Phase::Replace, _) => {
-                crate::servers::replace(self, a)?;
-                if self.phase == Phase::RootChoice {
-                    return Ok(());
-                }
-                if crate::servers::roots::humanoid::after_replacement(self) {
-                    return Ok(());
-                }
-                return crate::effects::after_corp_install(self);
-            }
+            (Phase::Replace, _) => return crate::servers::replace(self, a),
             (Phase::Program, _) => {
                 crate::rig::replace(self, a)?;
                 if self.resolving.is_some() && self.phase == Phase::Response {

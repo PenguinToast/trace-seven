@@ -4,7 +4,7 @@ use crate::{deal::CardId, servers};
 use serde_json::{Value, json};
 
 pub(crate) mod dividends;
-pub(super) mod order;
+pub(crate) mod order;
 pub(crate) mod research;
 pub(super) mod search;
 

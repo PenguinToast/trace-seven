@@ -15,15 +15,17 @@ import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { cards, decks, validate, type Deck } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
+import { resolveReactions } from '../../engine/reactions.ts'
 import { canPair } from '../../lists.ts'
 import type { Action, Face, Player, Side, View } from '../../types.ts'
 import { matchups } from '../neural/decks.ts'
+import { listenerTape, ListenerTape } from './listener_trace.ts'
 import { COMPACT_PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, HISTORY_PROFILE, CORP_PROFILE,
   RunHistory, observation, words } from './tensor.ts'
 
 type Pair = [Deck, Deck]
 type Mode = 'economy' | 'runs' | 'random' | 'policy'
-type Options = { seed: string; index: number; mode: Mode; limit: number; tensors?: boolean;
+type Options = { seed: string; index: number; mode: Mode; limit: number; tensors?: boolean; listeners?: boolean;
   liveIce?: boolean; subroutines?: boolean; captions?: boolean; runHistory?: boolean; corpText?: boolean }
 const id = (f: Face) => f.id ?? null
 
@@ -178,14 +180,29 @@ export function interventions(seed: string, entries: string[]) {
   }
 }
 
+// Existing synchronous probes use trace() internally, including a replay of
+// the chosen prefix. Scope the opt-in to the probe and restore it on failure.
+let probingListeners = false
+export function withListeners<T>(probe: () => T): T {
+  const previous = probingListeners
+  probingListeners = true
+  try { return probe() }
+  finally { probingListeners = previous }
+}
+
 export function* trace([corp, runner]: Pair, options: Options, policy?: (v: View) => number) {
   const { index, mode, limit } = options
   if (mode === 'policy' && !policy) throw Error('Missing policy for replay')
+  const listeners = options.listeners || probingListeners
+  if (listeners && !Object.hasOwn(resolveReactions, listenerTape))
+    throw Error('--listeners requires --preload ./bench/rust/listener_preload.ts (Node: --import)')
+  const tape = listeners ? new ListenerTape() : undefined
   const seed = options.seed + '/' + index
   const chance: [number, number][] = []
   // Opening shuffles happen inside the base constructor, before subclass
   // fields could initialize. Capture real engine draws in a per-game closure.
   class RecordedMatch extends Match {
+    get [listenerTape]() { return tape }
     override random(n: number, visible = true) {
       const value = super.random(n, visible)
       chance.push([n, value])
@@ -201,7 +218,8 @@ export function* trace([corp, runner]: Pair, options: Options, policy?: (v: View
   const history = options.runHistory ? new RunHistory() : undefined
   const tensorProfile = options.corpText ? CORP_PROFILE : history ? HISTORY_PROFILE
     : options.captions ? TEXT_PROFILE : options.subroutines ? SUB_PROFILE : options.liveIce ? LIVE_PROFILE : COMPACT_PROFILE
-  yield { type: 'game' as const, version: 1, index, seed, mode, corp, runner, catalog: catalog(corp, runner),
+  yield { type: 'game' as const, version: listeners ? 2 : 1, index, seed, mode, corp, runner, catalog: catalog(corp, runner),
+    ...(tape && { listeners: true as const }),
     ...(options.tensors && { tensors: true, tensorProfile }) }
   let step = 0, lastRunnerAction = -1
   while (!game.winner && step < limit) {
@@ -218,13 +236,15 @@ export function* trace([corp, runner]: Pair, options: Options, policy?: (v: View
     const view = { ...board(v), side, focus: v.focus && piece(v.focus), accessing: v.accessing, prompt: v.prompt }
     yield { type: 'step' as const, step, side, phase: v.phase, window: v.window ?? null,
       state: referee(game), view, actions: legal(v), choice, chance: chance.splice(0),
+      ...(tape && { listeners: tape.drain() }),
       ...(row && { tensor: Array.from(words(row)) }) }
     if (row) previous[side] = row.actions[choice]
     game.apply(side, action.key)
     step++
   }
   yield { type: 'end' as const, step, winner: game.winner ?? null, reason: game.reason ?? null,
-    winCondition: game.winCondition ?? null, truncated: !game.winner, state: referee(game), chance: chance.splice(0) }
+    winCondition: game.winCondition ?? null, truncated: !game.winner, state: referee(game), chance: chance.splice(0),
+    ...(tape && { listeners: tape.drain() }) }
 }
 
 function custom(path: string): Pair {
@@ -242,6 +262,7 @@ async function main() {
     limit: { type: 'string', default: '6000' }, start: { type: 'string', default: '0' },
     decks: { type: 'string' },
     tensors: { type: 'boolean', default: false },
+    listeners: { type: 'boolean', default: false },
     'live-ice': { type: 'boolean', default: false },
     subroutines: { type: 'boolean', default: false },
     captions: { type: 'boolean', default: false },
@@ -264,7 +285,7 @@ async function main() {
     const corpText = values['corp-text'], runHistory = values['run-history'] || corpText, captions = values.captions || runHistory
     const subroutines = values.subroutines || captions, liveIce = values['live-ice'] || subroutines
     for (const event of trace(pair, { seed, index, mode, limit, tensors: values.tensors || liveIce,
-      liveIce, subroutines, captions, runHistory, corpText }, branch?.policy))
+      liveIce, subroutines, captions, runHistory, corpText, listeners: values.listeners }, branch?.policy))
       if (!process.stdout.write(JSON.stringify(event) + '\n')) await once(process.stdout, 'drain')
     branch?.finish()
   }
