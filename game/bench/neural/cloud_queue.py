@@ -108,12 +108,23 @@ def contents(path, job):
     return marks
 
 
+def harness_for(job):
+    args = job['args']
+    if args[0].endswith('/native_trial.py') and '--catalogue' in args:
+        if not job['outputs'] or args[1] != job['outputs'][0]:
+            raise ValueError('Expected the training directory first for native checkpoints')
+        return 'queue_catalogue.py'
+    if '--adapt' in args or '--reuse' in args:
+        return 'queue_native.py'
+    return None
+
+
 def snapshot_job(connect_worker, ssh, prefix, directory, folder, i, job, archive, previous):
     args, name = job['args'], job['name']
     base = 'reports/' + name
     scale = args[0].endswith('/scale.py')
-    harness = '--adapt' in args or '--reuse' in args
-    command = ['python', '-B', '-u'] + (['queue_native.py'] if harness else []) + args
+    harness = harness_for(job)
+    command = ['python', '-B', '-u'] + ([harness] if harness else []) + args
     restored = folder / (name + '.tar.gz')
     count = contents(restored, job) if previous else 0
     step = previous['step'] if previous else 0
@@ -165,8 +176,11 @@ def plan_inputs(root):
         raise ValueError('Queue inputs have changed')
     here = Path(__file__).resolve().parent
     payload = [root / 'inputs.tar.gz', path, here / 'queue_pack.py']
-    if any('--adapt' in j['args'] or '--reuse' in j['args'] for j in plan['jobs']):
+    harnesses = {harness_for(job) for job in plan['jobs']}
+    if any(harnesses):
         payload.append(here / 'queue_native.py')
+    if 'queue_catalogue.py' in harnesses:
+        payload.append(here / 'queue_catalogue.py')
     signature = hashlib.sha256()
     for file in payload[1:]:
         signature.update(bytes.fromhex(digest(file)))

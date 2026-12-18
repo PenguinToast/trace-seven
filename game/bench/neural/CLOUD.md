@@ -243,3 +243,27 @@ checked roughly every four minutes while work continues. The other short
 benchmarks, including Duet A and Heads A, retry a whole job after a loss.
 Compare elapsed times only within uninterrupted runs on the same hardware.
 Nsight counters from a local Windows installation are outside this queue.
+
+### Catalogue C recovery
+
+The queue selects `queue_catalogue.py` for `native_trial.py --catalogue`.
+List the training directory first in the job outputs. The launcher pins
+the trial and native worker by content hash. Adding this helper to the
+payload changes only plans that use it. Keep both files and the frozen
+inputs unchanged through a retry.
+
+Each arm commits a marker after the referee, optimizer and checkpoint
+finish. A partial snapshot includes the committed iterations, transcripts,
+repair manifests, logs and random generator states. On a retry, the
+launcher validates those files, the original arguments, model ancestry,
+device model and library versions. It rebuilds the starting policy from
+the frozen parent and checks the resulting bytes. Fresh and persistent
+referees must still yield identical updates within each lookup method.
+
+The two development evaluations rerun against one set of controls.
+Partial snapshots omit the candidate panels and private control cache.
+The completed first lane's snapshot supplies its controls to the second
+lane. Exclude arms with `timing_segments > 1` from uninterrupted timing
+comparisons. Losing the host can still lose rounds since the last verified
+upload. A recovery test on CPU retained five of eight rounds and produced
+the same eight checkpoint hashes and verified trajectories as the original.

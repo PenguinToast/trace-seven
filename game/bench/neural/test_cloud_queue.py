@@ -1,11 +1,13 @@
 """Boundary tests for transferring trusted plans and untrusted worker data."""
 import json
 import os
+import shutil
 from pathlib import Path
 import sys
 import tarfile
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import cloud_queue as q
@@ -56,6 +58,37 @@ class QueueTests(unittest.TestCase):
         with tarfile.open(file) as tar:
             self.assertEqual(set(tar.getnames()), {'reports/example.log', '.neural/example/control/args.json',
                              '.neural/example/control/0000.ready.json', '.neural/example/control/0000.pt'})
+
+    def test_catalogue_job_snapshots_on_failure_and_preserves_legacy_payloads(self):
+        inputs = Path('inputs.tar.gz')
+        inputs.write_bytes(b'fixture')
+        script = '.neural/example-source/bench/neural/native_trial.py'
+        def package(mode):
+            self.job['args'] = [script, self.root.as_posix(), mode, 'scratch']
+            Path('jobs.json').write_text(json.dumps(dict(
+                version=1, jobs=[self.job], image=q.IMAGE, inputs=q.digest(inputs))))
+            return [p.name for p in q.plan_inputs(Path('.'))[2]]
+        old = ['inputs.tar.gz', 'jobs.json', 'queue_pack.py', 'queue_native.py']
+        self.assertEqual(package('--reuse'), old)
+        self.assertEqual(package('--catalogue'), [*old, 'queue_catalogue.py'])
+        run = self.root / 'control'
+        run.mkdir()
+        (run / '0000.ready.json').write_text('{}')
+        (run / '0000.pt').write_text('admitted')
+        (run / '0001.pt').write_text('torn')
+        files, archive = MagicMock(), MagicMock()
+        files.stat.return_value.st_size = 0
+        archive.publish.return_value = dict(step=1, sha256='test')
+        with (patch.object(q, 'start') as start,
+              patch.object(q, 'monitor', side_effect=lambda *a, **kw: a[4](None, files, 1)),
+              patch.object(q, 'execute', side_effect=lambda *_: json.dumps(queue_pack.snapshot(self.job, False, 0))),
+              patch.object(q, 'receive', side_effect=lambda _, src, dst, limit: shutil.copyfile(src, dst))):
+            q.snapshot_job(None, None, '', 'remote', Path('.'), 0, self.job, archive, None)
+        self.assertIn('queue_catalogue.py', start.call_args.args[2])
+        archive.publish.assert_called_once_with(1, Path('example.tar.gz'), False)
+        with tarfile.open('example.tar.gz') as saved:
+            self.assertIn(str((run / '0000.pt').as_posix()), saved.getnames())
+            self.assertNotIn(str((run / '0001.pt').as_posix()), saved.getnames())
 
     def test_tar_is_data_only(self):
         file = Path('bad.tar.gz')
