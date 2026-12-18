@@ -16,7 +16,7 @@ type Voice = { cue: Cue | MultiplayerAlert | 'match'; start: number; end: number
 
 const reflections: Partial<Record<Voice['cue'], number>> = {
   score: .45, steal: .45, win: .46, loss: .46, match: .49, success: .43,
-  break: .32, fire: .25, run: .35, rez: .29, damage: .26, stop: .31,
+  fire: .25, run: .35, rez: .29, damage: .26, stop: .31,
 }
 
 export function createEffects(ctx: BaseAudioContext, out: AudioNode, onQuiet: () => void, harmony: () => number) {
@@ -139,27 +139,30 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode, onQuiet: ()
     // a single activation from several without counting out every card.
     const beats = Math.max(1, Math.min(4, count))
     function crack(impact = 0, boosted = false) {
-      // Charge to the flash. The shards keep their natural pitch and
-      // fall farther apart as they scatter after the last crack.
       if (boosted && impact >= .08) {
-        tone(0, 165, .049, impact, 308, impact * .88)
-        const ramp = Math.min(.59, impact)
-        noise(impact - ramp, 487, .156, ramp, 5118, ramp * .86)
-        tone(impact - ramp, 1103, .016, ramp, 2684, ramp * .9, -.26, metal)
+        if (impact >= .18) touch('key', Math.max(0, impact - .48), .112, 1.12)
+        const slide = Math.min(.18, impact * .8)
+        // Leave a short gap between the slide and the flash.
+        noise(impact - slide, 880, .074, slide * .91, 2310, slide * .68)
       }
+      // Sound the low hit once. Only the glass tones take this gain.
+      const glassLevel = .75
+      const spacing = .076
+      tone(impact + .003, 147, .138, .289, 80, .007)
       for (let i = 0; i < beats; i++) {
-        const t = impact + i * .069
-        touch('snap', t, .398 - i * .037, 1.25 - i * .09)
-        tone(t, 590, .067, .07, 215, .003, 0, saw)
-        noise(t, 4800, .18, .168, 1600, .004)
+        const t = impact + spacing * i
+        const level = i ? .65 - i * .067 : 1
+        noise(t, 4800, .203 * level, .152, 2160, .003)
+        tone(t, 590, .058 * level, .067, 215, .002, 0, saw)
+        tone(t + .004, 2721, .044 * glassLevel * level, .091, 2682, .002, 0, metal)
       }
-      tone(impact + .005, 137, .144, .62, 65, .014)
-      const scatter = impact + (beats - 1) * .069
-      noise(scatter + .031, 6440, .13, .41, 5040, .021)
-      for (const [i, hz] of [3899, 1407, 2721, 1816, 3260, 2253].entries()) {
-        const t = scatter + .017 + .015 * i + .008 * i * i
-        const level = .062 - i * .009
-        tone(t, hz, level, .31 - i * .024, hz, .002, i % 2 ? .54 : -.54, metal)
+      tone(impact + .011, 1407, .061 * glassLevel, .14, 1407, .002, .28, metal)
+      // One short splinter after the last crack, even for a batch.
+      const lastCrack = impact + spacing * (beats - 1)
+      const shards = [[.009, 3899], [.023, 1816], [.031, 3260], [.052, 2721], [.073, 2253]] as const
+      for (const [i, [lag, hz]] of shards.entries()) {
+        const level = (.057 - .008 * i) * glassLevel
+        tone(lastCrack + lag, hz, level, .115 - .01 * i, hz * .96, .002, i % 2 ? -.45 : .45, metal)
       }
     }
     if (typeof sound !== 'string') {

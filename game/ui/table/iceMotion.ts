@@ -77,7 +77,7 @@ export function useIceMotion(view: View, timeline: string) {
       const last = signal.at(-1)
       if (!stop || !last) return stop
       return clearOnInteraction(last, () => {
-        // Let the glass ring on natural completion, even in fast replay.
+        // Let the last crack finish when the animation ends, even in fast replay.
         if (last.playState !== 'finished') stop()
       })
     })

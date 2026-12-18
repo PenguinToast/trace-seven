@@ -1,5 +1,15 @@
 # Trace Seven · Beta test results
 
+## Short glass sound for ice breaks · December 18, 2026
+
+Compared the game with the selected Relay boost and Splinter break at 75% glass. At 48 kHz, single and grouped breaks matched the preview within 0.00000012 of full scale, alone and over Trace Seven. Listened to both and to a live recording of three subroutines breaking. The last glass tones fade within 151 ms of the last crack.
+
+Chromium and WebKit each rendered 65 combinations of timing and subroutine count at 24, 44.1 and 48 kHz with Effects at maximum. Verified the scheduled gains, starts and stops against the preview. All 390 sequential comparisons matched within rounding error, with no clipping or sound after the cue ended. One parallel comparison in WebKit at 48 kHz differed. Four repeats at that rate matched.
+
+Both seats passed the [68 responsive configurations](#responsive-ui-checks), including short landscape phones and all iPhone Duo layouts. The Runner’s first crack followed the visible flash. The Corp heard an immediate break with Reduce motion. Also checked three boosted subroutines, two without a boost, Effects off, and the audio engine returning to sleep with Music off. On a short phone, the initial test for an unboosted break selected the card with its overhanging badge. The Break all button passed in both orientations.
+
+On desktop, checked forward replay at ½×, 1×, 2× and 4× in both browsers. Stepping back cancelled a pending crack. Scrubbing stayed silent. Physical speakers and Bluetooth latency remain untested. The build, all 12 language packs, release history and all 3,258 automated tests passed. Verified that the restarted local server served the rebuilt JavaScript and CSS.
+
 ## Daybreak and Low Orbit melodies and grooves · December 18, 2026
 
 Compared Daybreak and Low Orbit with `83bdb076` at equal loudness. Listened to the openings, choruses, stretches without the upper melody, rezzed ice, results and playlist transitions. Also checked mono excerpts with bass and treble reduced. At desktop defaults the complete home pieces measured −30.6 and −30.9 LUFS respectively. The table arrangements measured −31.8 and −31.7 LUFS. With Music and Effects both at maximum, the same scripted run peaked at −4.6 dBTP on each. Speech lowered the Story music by 9.4 dB through a half-second pause.
