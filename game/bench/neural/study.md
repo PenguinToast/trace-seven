@@ -8280,3 +8280,87 @@ Four alternating warm trials measured 48.42 versus 32.78 ms median
 with equal gradients. This did not improve full CPU learner time.
 Keep the change isolated until a CUDA replay measures the effect on
 production shapes and two-pass training throughput.
+
+### E232 · Move training off the slow checkpoint route
+
+The old dual 4090 host showed slow transfers over three paths.
+One 41.94 MB PUT took about 22 minutes. Four concurrent ranges moved
+33.55 MB in 396 s. A separate Vast copy to the replacement delivered
+21.50 MB in 1,252 s before cancellation. This implicates the path out
+of that host. These measurements cannot distinguish physical machine
+trouble from routing or upstream congestion.
+
+Kept the old contract for recovery under the temporary project cap.
+The handoff reservation was $36.38 including rolling history, both
+authorized terms and storage and traffic allowances. The replacement
+costs $0.76/h including disk. A steady day with one rental reserves
+$21.74 including $2.50 for traffic and $1 for R2. Keep the ordinary
+$30 limit outside this handoff. The replacement has two 4090s,
+30.72 CPU equivalents under the container quota, and 64.6 GB of RAM.
+An isolated signed multipart PUT of 16.79 MB took 4.50 s through HEAD,
+4.95 s including full readback. Verified its digest and removed the probe.
+
+The replacement started E209 on separate GPUs while E208 completed
+on the old machine. Asynchronous transfer uses the same operator and
+R2 account on both hosts. Back up immutable generations independently
+of scheduling, verify full readbacks and keep the consumer checks in
+[CLOUD.md](CLOUD.md#temporary-dual-worker-handoff). Both E209 jobs
+reached 14 verified rounds. First-generation snapshots of 39.64 and
+39.75 MB took 18.5 and 17.3 s from seal through logged receipt.
+The next pair of 414.90 MB each took 83.9 s together, measured from
+the earlier freeze to the later receipt. During training the next
+Horizon plan staged 67.44 MB of a 180.60 MB input archive.
+
+| E209 prefix | Games | Training s | Games/h | Voluntary choices/s | Replayed | Disputed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A control | 6,048 | 476.94 | 45,651 | 4,546 | 5 | 1 |
+| B bounded | 6,048 | 474.76 | 45,861 | 4,611 | 2 | 0 |
+
+Used the second verified snapshots. Checked the ordered workloads,
+registration hash, worker and optimizer settings, ready file digests,
+action tapes, audit records and both PPO passes for every accepted
+round. The training clock covers startup, rollout with independent
+verification and recovery, credit, staging, PPO and saves. It excludes
+development panels and the subsequent asynchronous transfer. The two
+prefixes have different seeds and treatments. Do not use their speed
+difference to select an algorithm or infer a host training speedup.
+
+PPO took 252.90 and 255.80 s. Even zero rollout cost leaves PPO alone
+above the 217.73 s budget for 6,048 games at 100k/h. Keep both passes
+and benchmark the learner itself alongside simulator changes.
+
+### E233 · Do current card links improve transfer?
+
+Provisional E208 results from authenticated compact rescues. Run
+`python -B bench/neural/links_progress.py .neural/cloud-handoff-e232/salvage`.
+The reader checks both endpoint bodies, raw panels, matching controls,
+registration rotation, action tapes, verification and training logs.
+For the 30 omitted intermediate checkpoints in each archive it has
+only the declared hashes. Require the complete archives and
+`link_replicates.py` for final verification.
+
+Both seeds trained 6,912 games per arm from Scratch 245,760. The v9
+projection exposes current visible action and prompt information in
+addition to v8 access history. Each cell below compares v9 against
+v8 on the same deals. Transfer combines Medium, Guarded and frozen
+Past with equal weight. Intervals pair deals within each seed and
+exclude training-seed variation. No capped games.
+
+| Seed | Seat | Panel | v8 wins | v9 wins | Endpoint change in pp [95%] | Change in gain since transfer in pp |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| 277 | Corp | Hard | 56/144 | 52/144 | -2.78 [-12.23, 6.67] | -4.17 |
+| 281 | Corp | Hard | 54/144 | 55/144 | +0.69 [-8.87, 10.25] | -1.39 |
+| 277 | Runner | Hard | 42/144 | 39/144 | -2.08 [-10.61, 6.44] | -5.56 |
+| 281 | Runner | Hard | 43/144 | 47/144 | +2.78 [-5.17, 10.73] | +2.78 |
+| 277 | Corp | Transfer | 284/432 | 277/432 | -1.62 [-7.06, 3.82] | -0.46 |
+| 281 | Corp | Transfer | 272/432 | 292/432 | +4.63 [-0.55, 9.81] | -0.46 |
+| 277 | Runner | Transfer | 226/432 | 247/432 | +4.86 [-0.04, 9.76] | +0.23 |
+| 281 | Runner | Transfer | 258/432 | 242/432 | -3.70 [-8.70, 1.29] | -6.71 |
+
+All four endpoint comparisons reverse sign between seeds. Equal-seed
+changes against Medium, Guarded and Past were +1.04, -2.43, +5.90 pp
+as Corp and +0.35, +1.39, 0.00 pp as Runner. The Corp increase against
+Past came with weaker gains against Guarded in both seeds. Most of
+the Runner lead in seed 277 was already present before updates.
+These runs give no reproducible reason to prefer v9 on playing strength.
+Preserve the locked recipes for follow-on trials. Confirmation stays sealed.
