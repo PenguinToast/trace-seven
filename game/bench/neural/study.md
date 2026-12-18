@@ -5923,3 +5923,59 @@ Keep this limited to diagnostics until independent audited games
 test the resulting decisions. Next isolate the remaining Runner
 target and detached-focus fields. Neither a correct link nor
 agreement with the original model guarantees a win.
+
+### E177 · Apply the value projection after pooling
+
+The two board reads project the entire board and legal menu into
+keys and values, even though a head needs only eight output tokens.
+For head h with the usual linear weights, compute a score for
+source vector x and query q as
+
+```text
+((q Wk) x + q bk) / sqrt(24)
+```
+
+Apply the original validity mask and softmax. Use these weights
+to average the original x vectors, then apply Wv and bv. Retain
+the key bias in the gradient computation. Return zero for a fully
+masked read including the value bias. Leave the residual, feed
+forward, self-attention, action readout and evaluation paths alone.
+
+At 120 source rows, width 192, eight heads and eight tokens, the
+affected products use 3,538,944 multiply-accumulates per read
+instead of 9,216,000. This estimate excludes the unchanged layers,
+biases, masks, softmax, intermediate storage and backward pass.
+Materializing scores and using different kernels could offset those
+savings. Check gradients and the actual runtimes.
+
+```sh
+python -B bench/neural/index_bench.py .neural/native-c2/scratch --iteration 0 --device cpu --exe EXE --runtime bun --games 8 --audit-workers 2 --epochs 2 --repeat 1 --arms padding pooled-padding
+```
+
+Repeat on iteration 1. Use fresh verified trajectories with both
+PPO epochs and the same optimizer, minibatches and initial weights.
+Run dense, padding, pooled with padding, then reverse for the warm
+repeat. All fixed FP32 probes use the original forward pass.
+Both stock controls matched exactly. Maximum differences below
+are versus dense. The affected product ratios use the actual
+allocated observations and source rows, including padding.
+
+| Round | Dense s | Padding s | Pooled s | MAC ratio | Max parameter / AdamW / probe difference |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 0 | 13.563 | 13.431 | 10.312 | 36.90% | 2.16e-7 / 1.86e-9 / 5.36e-7 |
+| 1 | 13.559 | 16.062 | 12.949 | 36.84% | 1.19e-7 / 1.86e-9 / 3.58e-7 |
+
+These are one warm CPU timing per arm with concurrent checks.
+FP64 forward and gradient tests passed. Both FP32 runs changed the
+trained state. Require direct quality measurements before any change
+to training. The new arm is available only in the offline benchmark.
+
+The frozen package passed a two-game CPU trial per input, including
+the checks for both cross reads at every allocated step. Repeat on
+both 4090s in `cloud-pooled-e177`, using the two E164 captures and
+simulator, 12 independent verifiers each and two warm repetitions.
+`index_replicates.py` checks the launch and archives, original
+E126 capture and dense fingerprints, coverage, metrics, peak
+memory and separate parameter, optimizer and probe hashes. Report
+timing against padding and keep the numerical comparison separate.
+Use `--require-exact` when testing an exact replacement.

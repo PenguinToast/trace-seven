@@ -24,6 +24,8 @@ import snapshot_delta as archive
 # Canonical [jobs, lanes, files] pin and dual launch signature. The latter
 # binds the job command, input tar digest, worker packer, GPU map and sampler.
 STUDIES = {
+    'cloud-pooled-e177': ('ee0a8b3371e2cdb0a36498baf27ca6bd0ac66fdbeb36c1f73a20e5bab3bffa0d',
+                          '81a244f7d80e9d21e641a749f1da3103769f8d9ea8da32311a813492341b6b81'),
     'cloud-pointers-e164': ('02fc679cd29fee119d78e21b0b5eed16f5971284cec72785202e0e511549d54d',
                             'f00d83b9157afe14c041c6c6b16c00e7e738e59dc35d6bf0fc04289f36ef07d6'),
     'cloud-links-e127': ('0238ce63ead3540663f060228917f2498f4daeb2a519fe7182664c1d9f327bfb',
@@ -165,7 +167,10 @@ def benchmark(rows, slot, checkpoint, arms):
     pointers = bool(set(POINTERS).intersection(arms))
     if pointers:
         require(arms == ['dense', 'padding', *POINTERS], 'Expected both controls and all three pointer arms')
-    check_vectors = incidence or pointers
+    pooled = 'pooled-padding' in arms
+    if pooled:
+        require(arms == ['dense', 'padding', 'pooled-padding'], 'Expected paired board reads')
+    check_vectors = incidence or pointers or pooled
     bands = 'pass-six-padding' in arms
     by_arm = {arm: [] for arm in arms}
     expected = {}
@@ -173,6 +178,20 @@ def benchmark(rows, slot, checkpoint, arms):
     for i, (arm, r) in enumerate(zip(order, rows[5:-1], strict=True)):
         require(r['arm'] == arm and r['cold'] is (i < len(arms)), 'Changed cold or warm order')
         key = trial(r, source, check_vectors)
+        if pooled:
+            if arm == 'pooled-padding':
+                # Two cross reads, eight queries and eight heads at width 192.
+                # Both passes retain the standard length-16, 1024-row schedule.
+                pads = [m['padding'] for m in key[1]]
+                observations = 2 * sum(p['steps']['allocated'] for p in pads)
+                rows_read = 2 * sum(p[k]['allocated'] for p in pads for k in ('board', 'actions'))
+                calls = 2 * sum(math.ceil(p['steps']['allocated'] / 1024) for p in pads)
+                require(r.get('cross_reads') == dict(calls=calls, observations=observations, source_rows=rows_read,
+                        dense_macs=2 * 192 * 200 * rows_read,
+                        pooled_macs=2 * 8 * 192 * (192 * observations + 8 * rows_read)),
+                        'Incomplete cross-attention coverage')
+            else:
+                require('cross_reads' not in r, 'Changed board read controls')
         if pointers:
             if arm in POINTERS:
                 a, b = (sum(m['padding'][k]['allocated'] for m in key[1]) for k in ('actions', 'board'))
@@ -228,6 +247,10 @@ def benchmark(rows, slot, checkpoint, arms):
                       state_and_metrics_equal_reference=expected[arm][:2] == expected[reference][:2],
                       probe_hash_equal_reference=(expected[arm][-1] == expected[reference][-1] if check_vectors else None),
                       max_abs_delta_vs_dense=deltas, state=expected[arm][0])
+        if pooled:
+            result.update(cross_reads=trials[0].get('cross_reads'),
+                          peak_mib=max(t['peak_mib'] for t in trials),
+                          vector_hashes=dict(zip(VECTOR, expected[arm][2:], strict=True)))
         if pointers:
             result.update(pointer_reads=trials[0].get('pointer_reads'), exact=summary['exact'][arm],
                           vector_hashes=dict(zip(VECTOR, expected[arm][2:], strict=True)))
@@ -269,6 +292,11 @@ def report(attempt, controller):
         checkpoint = files[SOURCE + ('/0000.pt' if slot else '.pt')]
         arms = ['dense', *args[args.index('--arms')+1:]]
         result = benchmark(records(attempt, name, hashes[name]), slot, checkpoint, arms)
+        if 'pooled-padding' in arms:
+            bench = Path(args[0])
+            result['implementation'] = {f: files[bench.with_name(f).as_posix()] for f in
+                                        ('index_bench.py', 'model.py', 'pooled_attention.py')}
+            require(all(map(sha256, result['implementation'].values())), 'Missing attention sources')
         if 'padding-both' in arms:
             bench = Path(args[0])
             result['implementation'] = {f: files[bench.with_name(f).as_posix()] for f in

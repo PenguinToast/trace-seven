@@ -18,6 +18,8 @@ Reducing the number of rows can change weight-gradient rounding. The
 exactness gate rejects even a reproducible small difference.
 Only the dense FP32 probe and the timed updates' results determine exactness.
 Speedup includes staging. Warm reports also split staging and updates.
+Use --arms padding pooled-padding to move the key and value projections
+across the two board-attention products under a fixed two-pass schedule.
 Use --arms pass-six --epochs 2 for a scheduling comparison on the same blocks.
 Use --arms padding pass-six pass-six-padding to require catalogue padding to
 preserve the update and the FP32 probe separately within each schedule.
@@ -55,10 +57,11 @@ PACK = {'readout': 'dense', 'moves': 'dense', 'readout-padding': 'padding', 'mov
 LINKS = {'links': 'dense', 'links-padding': 'padding'}
 INCIDENCE = 'incidence-padding'
 PREFIX = 'prefix-padding'
+POOLED = 'pooled-padding'
 POINTERS = {f'padding-{mode}': mode for mode in ('pointers', 'prior', 'both')}
 ORDER = {PASS_SIX: 'dense', 'pass-six-padding': 'padding'}
 INDEX_BY_ARM = {**SHARED, **BOARD, **PACK, **LINKS, **ORDER, **dict.fromkeys(POINTERS, 'padding'),
-                INCIDENCE: 'padding', PREFIX: 'padding'}
+                INCIDENCE: 'padding', PREFIX: 'padding', POOLED: 'padding'}
 
 
 def configure_arm(net, arm):
@@ -145,6 +148,10 @@ def routing(net, arm):
             configure(net, POINTERS[arm])
             net._pointer_read = tuple(counted(fn, k) for fn, k in zip(net._pointer_read, reads, strict=True))
             yield dict(pointer_reads=reads)
+    elif arm == POOLED:
+        from pooled_attention import pooled_attention
+        with pooled_attention(net) as stats:
+            yield dict(cross_reads=stats)
     elif arm == PREFIX:
         counts = dict(member_rows_dense=0, member_rows_skipped=0)
         original = Resident.link_bounds
@@ -282,7 +289,7 @@ def benchmark(opts):
         expected, times = {}, {}
         paired = 'pass-six-padding' in arms
         pointers = bool(POINTERS.keys() & set(arms))
-        check_vectors = INCIDENCE in arms or PREFIX in arms or pointers
+        check_vectors = INCIDENCE in arms or PREFIX in arms or pointers or POOLED in arms
         digests = {}
         controls = {}
         for i in range(opts.repeat + 1):
@@ -292,6 +299,14 @@ def benchmark(opts):
                 with routing(net, arm) as counts:
                     report, vectors = trial(*arm_data(data, arm), 'skip', **layout)
                 report.update(counts)
+                if arm == POOLED:
+                    reads = counts['cross_reads']
+                    pads = [m['padding'] for m in report['metrics']]
+                    if (len(pads) != 2 or reads['observations'] != 2 * sum(p['steps']['allocated'] for p in pads)
+                            or reads['source_rows'] != 2 * sum(p[k]['allocated'] for p in pads
+                                                              for k in ('board', 'actions'))
+                            or min(reads['calls'], reads['observations'], reads['dense_macs'], reads['pooled_macs']) <= 0):
+                        raise RuntimeError('Incomplete pooled attention coverage')
                 if arm in POINTERS:
                     enabled = POINTERS[arm]
                     actions, board = (sum(m['padding'][k]['allocated'] for m in report['metrics'])
@@ -315,6 +330,9 @@ def benchmark(opts):
                          zip(('parameter', 'optimizer', 'probe'), reference, vectors, strict=True)}
                 if not all(map(math.isfinite, delta.values())):
                     raise RuntimeError('Nonfinite state or fixed probe')
+                if POOLED in arms and arm == 'padding' and (key != expected['dense'] or any(delta.values())
+                                                            or digests[arm] != digests['dense']):
+                    raise RuntimeError('Unexpected drift in the paired padding control')
                 if paired and arm in ('dense', 'padding', *ORDER):
                     # The user may list the padded arm first. Compare all
                     # repetitions to the first result for this order only.
@@ -330,7 +348,7 @@ def benchmark(opts):
         elapsed = {k: median(r['seconds'] for r in v) for k, v in times.items()}
         exact = {k: v == expected['dense'] and digests.get(k) == digests.get('dense') for k, v in expected.items()}
         split = {}
-        if (BOARD.keys() | PACK.keys() | LINKS.keys() | ORDER.keys() | POINTERS.keys()) & times.keys():
+        if (BOARD.keys() | PACK.keys() | LINKS.keys() | ORDER.keys() | POINTERS.keys() | {POOLED}) & times.keys():
             split['warm_prep_s'] = {k: median(r['prep_s'] for r in v) for k, v in times.items()}
             split['warm_updates_s'] = {k: median(sum(r['epochs_s']) for r in v) for k, v in times.items()}
         if paired and elapsed:
@@ -378,6 +396,10 @@ def arguments(argv=None):
         opts.repeat = 2
     if opts.arms is None:
         opts.arms = INDEX_MODES[1:]
+    if POOLED in opts.arms:
+        if opts.arms != ['padding', POOLED] or opts.epochs not in (None, 2):
+            parser.error('Compare pooled attention against padding on the original two-pass schedule')
+        opts.epochs = 2
     if POINTERS.keys() & set(opts.arms):
         if (opts.arms[0] != 'padding' or set(opts.arms[1:]) - POINTERS.keys()
                 or opts.epochs not in (None, 2)):

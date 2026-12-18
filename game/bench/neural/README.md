@@ -700,6 +700,13 @@ accepted count over common wall time. Compare voluntary decisions
 per second as well as games per hour. See the
 [Scratch experiment plan](architecture.md) for the strength checks.
 
+The [seat staging test](study.md#e175--time-the-handoff-from-credited-trajectories-to-ppo)
+isolates constructing the cache after credit assignment. The
+[pooled attention test](study.md#e177--apply-the-value-projection-after-pooling)
+changes only the two board reads inside a disposable optimizer
+replay. Its arithmetic order differs from the training default.
+Neither test measures accepted games per hour.
+
 Start with [the measured training budget and reuse experiment](study.md#how-much-training-fits-in-a-day).
 For completed `native_trial.py` runs use
 `python -B bench/neural/selfplay_cost.py RUN [RUN ...]`. The command checks

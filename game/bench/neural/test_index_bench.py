@@ -29,6 +29,34 @@ def markers(events):
         yield
 
 
+class PooledSweepTest(unittest.TestCase):
+    def test_pooled_reads_cover_two_passes_and_leave_capture_untouched(self):
+        from model import Policy
+        from test_belief_loss import SPEC
+        torch.set_num_threads(1)
+        opts = index_bench.arguments(['run', '--arms', 'padding', 'pooled-padding', '--repeat', '1'])
+        torch.manual_seed(853)
+        net = Policy(SPEC, width=16, depth=3, mechanics=True)
+        opt = torch.optim.AdamW(net.parameters(), lr=3e-6)
+        seqs = [seat(0), seat(1)]
+        args = SimpleNamespace(length=2, batch=4, entropy=.003, kl_penalty=.2, belief_mode='none',
+                               device='cpu', seed=17, epochs=opts.epochs, profile=True)
+        records = []
+        with (patch.object(index_bench, 'capture', return_value=(net, opt, seqs, args)),
+              patch.object(index_bench, 'emit', side_effect=lambda **kw: records.append(kw))):
+            index_bench.benchmark(opts)
+        self.assertEqual(opts.epochs, 2)
+        self.assertFalse(opt.state)
+        self.assertEqual(net._index_mode, 'dense')
+        self.assertTrue(all('forward' not in vars(b) for b in net.blocks))
+        pooled = [r for r in records[:-1] if 'cross_reads' in r]
+        self.assertEqual(len(pooled), 2)
+        self.assertEqual(pooled[0]['cross_reads'], pooled[1]['cross_reads'])
+        self.assertEqual(pooled[0]['probe_sha256'], pooled[1]['probe_sha256'])
+        self.assertGreater(pooled[0]['cross_reads']['calls'], 0)
+        self.assertTrue(records[-1]['exact']['padding'])
+
+
 class PointerSweepTest(unittest.TestCase):
     def test_explicit_two_pass_sweep_checks_all_reads_and_restores_dense_probe(self):
         torch.set_num_threads(1)

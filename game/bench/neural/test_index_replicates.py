@@ -147,6 +147,23 @@ class IndexTests(unittest.TestCase):
                 reader.benchmark([r if i != row else {**r, key: bad}
                                   for i, r in enumerate(rows)], 1, CHECKPOINT, arms)
 
+    def test_two_board_reads_must_cover_every_sequence_and_source_slot(self):
+        arms = ['dense', 'padding', 'pooled-padding']
+        rows = log(arms)
+        coverage = dict(calls=48, observations=48000, source_rows=96000,
+                        dense_macs=2 * 192 * 200 * 96000, pooled_macs=2 * 8 * 192 * 208 * 48000)
+        for trial in rows[5:-1]:
+            trial.update(parameter_sha256='1' * 64, optimizer_sha256='2' * 64, probe_sha256='3' * 64)
+            if trial['arm'] == 'pooled-padding':
+                trial['cross_reads'] = coverage.copy()
+        result = reader.benchmark(rows, 1, CHECKPOINT, arms)
+        self.assertEqual(result['arms']['pooled-padding']['cross_reads'], coverage)
+        for i, data in [(5, coverage), (7, dict(coverage, source_rows=0)), (8, dict(coverage, calls=46)),
+                        (13, dict(coverage, pooled_macs=0))]:
+            with self.assertRaises(ValueError):
+                reader.benchmark([dict(r, cross_reads=data) if j == i else r for j, r in enumerate(rows)],
+                                 1, CHECKPOINT, arms)
+
     def test_wrong_population_source_repeat_and_timing_rejected(self):
         for i, field, value in [(1, 'disputed', [27]), (3, 'teacher_free', False),
                                 (4, 'iteration', 0), (4, 'checkpoint', 'b'*64),
