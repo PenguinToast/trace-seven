@@ -199,6 +199,26 @@ python -B bench/neural/native_trial.py .neural/links-smoke-136 --access-links --
 
 `native.py` and `input_probe.py` accept the same profile flag. On recorded decisions, compare the actual compact 8 encoder to compact 6 in separate runs, using the `compact` group of the recurrent diagnostic in E134. The `access_links` restoration group in E135 is a broader counterfactual that copies reference addresses. It cannot substitute for running the encoder.
 
+To isolate explicit history in the compact 8-pass pilot, run a development
+panel twice with the same frozen weights. The example uses the evaluation
+copy from the access experiment above. Set CUDA_VISIBLE_DEVICES to -1
+and both OMP_NUM_THREADS and MKL_NUM_THREADS to 2 for the E155 CPU pilot.
+
+```sh
+python -B bench/neural/panel.py .neural/pass-facts-e155/skip --checkpoint .neural/access-a136/scratch-v8-pass.pt --past .neural/long-d/imitation-049152.pt --games 48 --workers 8 --parallel 96 --runtime bun --control-cache .neural/pass-facts-e155/controls --deals pass-facts-a155-dev --temperature 0.6 --sample --manual --binary --profile --headless --deterministic --compact
+python -B bench/neural/panel.py .neural/pass-facts-e155/explicit --checkpoint .neural/access-a136/scratch-v8-pass.pt --past .neural/long-d/imitation-049152.pt --games 48 --workers 8 --parallel 96 --runtime bun --control-cache .neural/pass-facts-e155/controls --deals pass-facts-a155-dev --temperature 0.6 --sample --manual --binary --profile --headless --deterministic --compact --pass-facts
+python -B bench/neural/curve.py .neural/pass-facts-e155/explicit --against .neural/pass-facts-e155/skip
+```
+
+Both arms omit the neural call on a sole Continue. With `--pass-facts`,
+the TypeScript challenger still computes that seat's compact observation,
+updates its public run record and retains the selected action for its
+next decision. The GRU sees no extra steps. Past still uses every prompt
+with full v2. The switch only reaches isolated challenger games. All
+four control groups remain reusable across the two arms. The flag is
+limited to cached development evaluation. Do not assume this study
+establishes a speedup for native training.
+
 For a fresh frozen-policy coverage run, follow [E141](study.md#e141--first-pass-coverage-with-the-frozen-access-profile). `native_coverage.py` accepts `--scratch-only` in place of the second checkpoint and checks the full registration pool per rotation. Specify a full path to the runtime binary. The script measures first-pass Rust stops and disputes separately from final audited completions and refuses optimizer updates.
 
 After a rule correction, check accepted replacement games with [recoveries.ts](../rust/README.md#replaying-recovered-games). Always keep the original training record and its binary. A later match on the corrected engine does not retroactively change the measured training rate or how often the original run needed a retry.

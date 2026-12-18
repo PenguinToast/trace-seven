@@ -5056,3 +5056,46 @@ firings on 300. These are random legal games with compact 8 and
 every timing prompt. They do not prove that all effects fired or
 that a trained policy follows the same distribution. Keep independent
 verification on every rollout.
+
+### E155 · Do the explicit Continue records improve play?
+
+After E152, run the [two CPU development panels](README.md) with
+the same frozen Scratch copy, fresh `pass-facts-a155-dev` openings,
+eight Bun workers, 96 slots and temperature 0.6. Keep manual timing,
+the full Past rival and both registered lists. Both policies bypass
+a sole Continue without a recurrent step. Only the second records
+the selected action and public run observations. The original pilot
+is unchanged unless `--pass-facts` is explicitly requested.
+
+The two panels played 384 challenger games each. All 336 controls
+were run once, then reused with identical full outcomes including
+lengths. Zero caps. The reference fingerprint was
+`05d38332d469ddf22ba1ee1f0d6793c56da0bc3128ed7565f48c570b6fc40ad4`.
+Compare 48 openings per opponent and seat, 144 games for the three
+transfer opponents together. Intervals are nominal paired 95% in
+percentage points, clustered by opening.
+
+| Seat | Opponent | Hard control wins | Skip wins | Explicit wins | Explicit minus skip |
+| --- | --- | ---: | ---: | ---: | --- |
+| Corp | Medium | 40 | 23 | 27 | +8.33 [−6.92, +23.59] |
+| Corp | Guarded | 43 | 33 | 24 | −18.75 [−33.81, −3.69] |
+| Corp | Past | 36 | 18 | 23 | +10.42 [−4.16, +24.99] |
+| Corp | Transfer | 119 | 74 | 74 | 0.00 [−8.48, +8.48] |
+| Corp | Hard | 26 | 11 | 12 | +2.08 [−12.78, +16.95] |
+| Runner | Medium | 31 | 16 | 21 | +10.42 [−8.26, +29.09] |
+| Runner | Guarded | 36 | 23 | 21 | −4.17 [−20.63, +12.30] |
+| Runner | Past | 36 | 28 | 28 | 0.00 [−17.51, +17.51] |
+| Runner | Transfer | 103 | 67 | 70 | +2.08 [−9.65, +13.82] |
+| Runner | Hard | 22 | 18 | 12 | −12.50 [−29.64, +4.64] |
+
+Live arenas took 104.13 and 105.75 seconds in that order. Against
+scripted opponents the candidates processed 51,681 and 55,948 rows.
+Against Past they omitted 16,498 and 16,612 neural calls respectively.
+Game lengths and concurrent CPU work varied. These are diagnostic
+clocks with no estimate of native training speed.
+
+Keep the original bypass behavior. The lower replay KL did not yield
+a clear transfer gain in either seat. The Guarded Corp loss and the
+Runner result against Hard warrant caution, particularly with multiple
+opponents and only 48 openings. This is one frozen transfer without
+training. Leave the Rust profile and active comparisons unchanged.

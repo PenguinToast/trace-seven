@@ -126,12 +126,17 @@ def arena_config(args):
 
 def evaluation_schema(args, base):
     """Only the challenger gets a compact schema. The opponent always keeps its full inputs."""
+    facts = getattr(args, 'pass_facts', False)
     if not getattr(args, 'compact', False):
+        if facts:
+            raise ValueError('--pass-facts requires --compact')
         return base
     if (args.mode != 'eval' or base['version'] != 2 or args.pool != 'dev' or not args.control_cache
             or not args.manual or args.selective or args.search or args.refine_worlds or args.routes or args.decks):
         raise ValueError('Compact policies require cached manual development games without selective breaks or search')
     profile = checkpoint_profile(args.checkpoint)
+    if facts and profile != 'manual-compact-8-pass':
+        raise ValueError('--pass-facts needs the compact 8-pass checkpoint')
     if not profile:
         raise ValueError('--compact needs a compact policy checkpoint')
     return dict(base, profile=profile)
@@ -182,6 +187,11 @@ def compare(networks, args, frozen, pool=None):
         if frozen['refinement'] and any('net' in (j['corp'], j['runner']) for j in group):
             ref = dict(frozen['refinement'], model=str(args.generator.resolve()) if args.generator else None)
             settings = dict(config, refinement=ref)
+        if getattr(args, 'pass_facts', False) and any('net' in (j['corp'], j['runner']) for j in group):
+            if profiles != {'net': 'manual-compact-8-pass'} or not all(
+                    'net' in (j['corp'], j['runner']) for j in group):
+                raise ValueError('Pass facts need isolated compact 8-pass challenger batches')
+            settings = dict(settings, passFacts=True)
         return play(settings, group, networks, args.sample, pool=pool)[0]
 
     results = cache.run(evaluate)
@@ -216,6 +226,8 @@ def compare(networks, args, frozen, pool=None):
                     control_key=cache.key, control_reference=cache.checksum, **frozen)
         if profiles:
             meta['profiles'] = profiles
+        if getattr(args, 'pass_facts', False):
+            meta['pass_facts'] = True
         if config.get('runAudit'):
             meta['run_audit'] = True
         with args.results.open('x', encoding='utf8') as f:
@@ -795,6 +807,8 @@ def arguments(argv=None):
                 p.add_argument('--baseline', choices=levels, default='hard')
                 p.add_argument('--ensemble', nargs=2, metavar=('METHOD', 'CHECKPOINT'))
                 p.add_argument('--run-audit', action='store_true', help='export development run diagnostics')
+                p.add_argument('--pass-facts', action='store_true', default=argparse.SUPPRESS,
+                               help='keep the last Continue and run facts without a GRU step on compact 8-pass')
                 p.add_argument('--compact', action='store_true',
                                help='evaluate a compact challenger with --manual and cached development controls')
                 p.add_argument('--search', type=positive, default=0, help='hybrid pilot with N sampled worlds')

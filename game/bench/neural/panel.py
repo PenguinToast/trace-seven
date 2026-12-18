@@ -52,6 +52,9 @@ def run(args):
     if args.refine_worlds and (confirm or args.binary or args.search or args.refine_worlds > args.proposals):
         raise ValueError('Use compatible development settings for frozen-policy search')
     profiles = pilot_profiles(args)
+    facts = getattr(args, 'pass_facts', False)
+    if facts and profiles != {'net': 'manual-compact-8-pass'}:
+        raise ValueError('--pass-facts requires the compact 8-pass challenger')
     checkpoint = digest(args.checkpoint)
     frozen = digest(args.past)
     if checkpoint == frozen:
@@ -94,6 +97,8 @@ def run(args):
     if profiles:
         common.append('--compact')
         plan['profiles'] = profiles
+    if facts:
+        common.append('--pass-facts')
     (folder / 'plan.json').write_text(json.dumps(plan, indent=2), encoding='utf8')
     files = []
     # Run independent styles before revealing the Hard comparison. Do not
@@ -111,6 +116,7 @@ def run(args):
             print(f'Finished {opponent}', flush=True)
     report = evaluate(read_rows(files), games=games, final=confirm, details=True)
     if (report['settings']['checkpoint'] != identity['checkpoint'] or report['settings']['past'] != frozen
+            or report['settings'].get('pass_facts', False) != facts
             or report['settings'].get('profiles') != profiles or report['settings'].get('run_audit', False) != audit):
         raise ValueError('A pilot changed relative to the original plan')
     (folder / 'report.json').write_text(json.dumps(report, indent=2, allow_nan=False), encoding='utf8')
@@ -145,6 +151,8 @@ def arguments(argv=None):
     parser.add_argument('--deals', help='repeat a prefix on the development field')
     parser.add_argument('--confirm', action='store_true', help='consume the independent confirmation field')
     parser.add_argument('--run-audit', action='store_true', help='retain Runner opportunities in dev game results')
+    parser.add_argument('--pass-facts', action='store_true',
+                        help='retain explicit observations while bypassing Continue on compact 8-pass')
     parser.add_argument('--compact', action='store_true',
                         help='evaluate a compact challenger on manual development deals against full-v2 Past')
     for name in ('routes', 'sample', 'manual', 'selective', 'binary', 'profile', 'headless', 'deterministic'):

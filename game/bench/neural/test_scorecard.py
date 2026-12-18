@@ -89,6 +89,17 @@ class ScoreTest(unittest.TestCase):
                 self.assertEqual(diagnostic['settings'], dict(original['settings'], profiles=profiles))
                 self.assertEqual(diagnostic['seats'], original['seats'])
 
+    def test_pass_facts_require_one_matched_development_treatment(self):
+        rows = [dict(r, manual=True, profiles={'net': 'manual-compact-8-pass'})
+                for r in fixtures(2, FINAL, cached=True)]
+        observed = [dict(row, pass_facts=True) for row in rows]
+        self.assertIs(evaluate(observed)['settings']['pass_facts'], True)
+        with self.assertRaises(ValueError):
+            evaluate([*observed[:-1], rows[-1]])
+        for profiles in (None, {'net': 'manual-compact-8'}, {'net': 'manual-compact-6-pass'}):
+            with self.assertRaises(ValueError):
+                evaluate(dict(row, profiles=profiles) for row in observed)
+
     def test_compact_cannot_enter_confirmation_or_mix_encoders_within_a_panel(self):
         rows = [dict(r, manual=True, profiles={'net': 'manual-compact-3'})
                 for r in fixtures(2, FINAL, cached=True)]
@@ -109,6 +120,28 @@ class ScoreTest(unittest.TestCase):
             del mixed[i]['profiles']
             with self.assertRaisesRegex(ValueError, 'profiles'):
                 evaluate(mixed)
+
+    def test_compare_explicit_pass_facts_on_the_same_checkpoint_only(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base, observed = Path(temp, 'base'), Path(temp, 'observed')
+            for folder in (base, observed):
+                folder.mkdir()
+                for rival in FINAL:
+                    with (folder / (rival + '.jsonl')).open('w') as out:
+                        for row in fixtures(3, (rival,), cached=True):
+                            row.update(manual=True, profiles={'net': 'manual-compact-8-pass'})
+                            if folder == observed:
+                                row['pass_facts'] = True
+                            print(json.dumps(row), file=out)
+            result = compare_panels(observed, base)
+            self.assertEqual(result['treatment'], 'pass_facts')
+            self.assertFalse(result['before'])
+            self.assertTrue(result['after'])
+            for path in observed.glob('*.jsonl'):
+                rows = [dict(json.loads(line), checkpoint='9'*64) for line in path.read_text().splitlines()]
+                path.write_text(''.join(json.dumps(row)+'\n' for row in rows))
+            with self.assertRaisesRegex(ValueError, 'Vary only'):
+                compare_panels(observed, base)
 
     def test_pairing_rejects_legacy_vs_compact_in_both_directions(self):
         with tempfile.TemporaryDirectory() as temp:

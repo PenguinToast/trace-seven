@@ -50,7 +50,7 @@ function check(options: Parameters<typeof setup>[0], job: Parameters<typeof play
   expected: Record<Side, 'hard' | 'full' | `${2 | 3 | 4 | 5 | 6 | 7 | 8}${'' | '-pass'}`>, leaveHqOpen = false) {
   const start = setup(options)
   const { game, lists, deal, corp } = start(job.index)
-  assert.equal(corp.identity, decks[options.timingProbe ? 'built' : 'starter-corp'].identity)
+  if (options.pool === 'starter') assert.equal(corp.identity, decks[options.timingProbe ? 'built' : 'starter-corp'].identity)
   const stream = play(start, job, options.maxSteps)
   let reply = stream.next()
   const previous: Partial<Record<Side, number[]>> = {}
@@ -67,6 +67,9 @@ function check(options: Parameters<typeof setup>[0], job: Parameters<typeof play
     choices += +(v.actions.length > 1)
     if (mode.endsWith('-pass') && v.actions.length === 1 && v.actions[0].kind === 'continue') {
       passes++
+      if (options.passFacts && job[side] === 'net') {
+        previous[side] = observation(v, list, previous[side], true, true, true, history, false, true).actions[0]
+      }
       game.apply(side, v.actions[0].key)
       continue
     }
@@ -98,6 +101,20 @@ function check(options: Parameters<typeof setup>[0], job: Parameters<typeof play
   assert.deepEqual(reply.value.timing, options.timingProbe ? { prompts, choices, passes } : undefined)
   return { live, passes, visits, redirects }
 }
+
+test('explicit Continue records change only the compact challenger on manual development deals', () => {
+  const cfg = { ...config, pool: 'dev', passFacts: true, maxSteps: 140,
+    profiles: { net: 'manual-compact-8-pass' } } as const
+  for (const side of ['corp', 'runner'] as const) {
+    const corp = side === 'corp'
+    const counts = check(cfg, { index: 0, corp: corp ? 'net' : 'past', runner: corp ? 'past' : 'net' },
+      { corp: corp ? '8-pass' : 'full', runner: corp ? 'full' : '8-pass' })
+    assert.ok(counts.passes > 0)
+  }
+  assert.throws(() => setup({ ...cfg, pool: 'confirm' }), /Pass facts/)
+  assert.throws(() => setup({ ...cfg, profiles: { net: 'manual-compact-8' } }), /Pass facts/)
+  assert.throws(() => setup({ ...cfg, profiles: undefined }), /Pass facts/)
+})
 
 test('manual evaluation can mix compact policies with independent ice features and pass histories', () => {
   const counters = check({ ...config, profiles: { net: 'manual-compact-3-pass', past: 'manual-compact-2' } },

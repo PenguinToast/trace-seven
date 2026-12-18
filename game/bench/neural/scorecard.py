@@ -84,6 +84,10 @@ def load(rows, start, games, final):
                 raise ValueError('Compact evaluation is development-only')
             current['profiles'] = row['profiles']
             validate_profiles(current)
+        if 'pass_facts' in row:
+            if row['pass_facts'] is not True or current.get('profiles') != {'net': 'manual-compact-8-pass'}:
+                raise ValueError('Expected compact 8-pass development diagnostics')
+            current['pass_facts'] = True
         if not settings:
             settings = current
             if not digest(current['checkpoint']) or not digest(current['reference']):

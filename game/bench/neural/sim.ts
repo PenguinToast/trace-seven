@@ -55,6 +55,7 @@ type Options = {
   runAudit?: boolean
   timingProbe?: Probe
   profiles?: Pilots<Profile>
+  passFacts?: boolean
   refinement?: { count: number; proposals: number; limit: number; model?: string }
   hiddenFolder?: string; proposals?: number
   training?: boolean; persistent?: boolean; handicap?: number
@@ -174,6 +175,9 @@ function pilotProfiles(config: Options) {
 
 export function setup(config: Options) {
   const profiles = pilotProfiles(config)
+  if (config.passFacts !== undefined && (config.passFacts !== true || config.pool !== 'dev' ||
+    config.profiles?.net !== 'manual-compact-8-pass' || profiles?.past || config.timingProbe || config.decks))
+    throw Error('Pass facts require compact 8-pass challenger on development deals')
   if (config.eventProbe && (!config.runAudit || config.version !== 2 || config.binary || config.manual ||
       profiles || config.registrationPrefix || config.routes))
     throw Error('Run-event probes require ordinary development JSON with run audit')
@@ -244,7 +248,7 @@ export function setup(config: Options) {
       previous, encode, schema, schedule, selective: config.selective, routes: !!config.routes,
       tutorial: !!tutorial, training: config.training, eventProbe: config.eventProbe,
       hiddenFolder: config.hiddenFolder, proposals: config.proposals ?? 8,
-      refinement, sampler, probe, profiles, registrationPrefix: config.registrationPrefix,
+      refinement, sampler, probe, profiles, passFacts: config.passFacts, registrationPrefix: config.registrationPrefix,
       exercise: exercise && { variant: config.breakerProbe!, guard: exercise.guard, breaker: exercise.breaker,
         ...(exercise.required !== undefined && { required: exercise.required }),
         turn: game.turn, offered: false, played: false, attacked: false, ready: false, broke: false, stole: false,
@@ -335,7 +339,7 @@ const refinementStats = () => ({ windows: 0, searched: 0, changed: 0, proposals:
 
 export function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count = 0, supervise = false): Generator<Request, End, number | number[]> {
   const { game, deal, lists, corp, runner, previous, encode, schema, schedule, selective, routes, training,
-    hiddenFolder, proposals, refinement, sampler, probe, profiles, registrationPrefix, exercise, tutorial, eventProbe } =
+    hiddenFolder, proposals, refinement, sampler, probe, profiles, passFacts, registrationPrefix, exercise, tutorial, eventProbe } =
     start(job.index, job.practice)
   if (tutorial && (!job.practice || job.corp !== 'net' || job.runner !== 'net'))
     throw Error('Breaker training requires self-play on practice jobs')
@@ -371,10 +375,14 @@ export function* play(start: ReturnType<typeof setup>, job: Job, limit: number, 
         timing.prompts++
         timing.choices += +(v.actions.length > 1)
       }
-      // A sole Continue still costs a referee step. It must not advance this
-      // pilot's recurrence or replace its last observed move.
+      // A sole Continue costs a referee step but no GRU update. Only the
+      // development ablation records it as this pilot's last action.
       if (mode?.forcedPasses && v.actions.length === 1 && v.actions[0].kind === 'continue') {
         if (timing) timing.passes++
+        if (passFacts && pilot === 'net') {
+          const observed = observation(v, list, previous[side], true, true, true, history, false, true)
+          previous[side] = observed.actions[0]
+        }
         game.apply(side, v.actions[0].key)
         steps++
         continue
