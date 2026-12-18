@@ -5,13 +5,16 @@ From game/, run e.g. python -B bench/neural/index_bench.py .neural/native-b/scra
 and AdamW state. The readout stays dense and unused belief targets stay off.
 Use --arms padding board board-padding to compare per-block board projection
 sharing. Speedup includes staging. Warm reports also split staging and updates.
+Use --arms pass-six --epochs 2 for a scheduling comparison on the same blocks.
+Grouping changes the learning trajectory, so compare timing and padding here
+and measure playing strength separately.
 For an isolated Nsight Compute pass, replace --repeat with --nvtx-update dense
 and filter push/pop ranges with --nvtx --nvtx-include trace7-update/.
 """
 import argparse
 import hashlib
 from contextlib import contextmanager, nullcontext
-from copy import deepcopy
+from copy import copy, deepcopy
 import math
 import os
 from pathlib import Path
@@ -24,7 +27,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from collect import positive
-from learning import epoch
+from learning import PASS_SIX, epoch
 from model import INDEX_MODES
 from pack_bench import capture, emit, trial
 from ppo_bench import profile_steps, state_digest
@@ -36,8 +39,20 @@ BOARD = {'board': 'dense', 'board-padding': 'padding'}
 
 def configure_arm(net, arm):
     """Apply identical indexing and Resident options to timed and profiled replays."""
-    net.configure_indexing(BOARD.get(arm, SHARED.get(arm, arm)))
+    net.configure_indexing('dense' if arm == PASS_SIX else BOARD.get(arm, SHARED.get(arm, arm)))
     return dict(share_registration=arm in SHARED, share_board=arm in BOARD)
+
+
+def arm_data(data, arm):
+    """Keep the archived configuration intact across reversed repeats and profiling."""
+    if arm != PASS_SIX:
+        return data
+    net, opt, sequences, args = data
+    if args.bucket is not True or args.batch // args.length < 2:
+        raise ValueError('pass-six requires a bucketed baseline with multiple blocks per update')
+    options = copy(args)
+    options.bucket = PASS_SIX
+    return net, opt, sequences, options
 
 
 @contextmanager
@@ -144,7 +159,7 @@ def benchmark(opts):
                 layout = configure_arm(net, arm)
                 # pack_bench's skip arm uses Resident with beliefs=False,
                 # pack_readout=False and a fixed dense FP32 probe at the end.
-                report, vectors = trial(*data, 'skip', **layout)
+                report, vectors = trial(*arm_data(data, arm), 'skip', **layout)
                 report['arm'] = arm
                 key = report['state_sha256'], report['metrics']
                 if key != expected.setdefault(arm, key):
@@ -161,7 +176,7 @@ def benchmark(opts):
         elapsed = {k: median(r['seconds'] for r in v) for k, v in times.items()}
         exact = {k: v == expected['dense'] for k, v in expected.items()}
         split = {}
-        if BOARD.keys() & times.keys():
+        if BOARD.keys() & times.keys() or PASS_SIX in times:
             split['warm_prep_s'] = {k: median(r['prep_s'] for r in v) for k, v in times.items()}
             split['warm_updates_s'] = {k: median(sum(r['epochs_s']) for r in v) for k, v in times.items()}
         emit(warm_seconds=elapsed, speedup={k: elapsed['dense'] / t for k, t in elapsed.items()},
@@ -170,7 +185,7 @@ def benchmark(opts):
             for arm in arms:
                 layout = configure_arm(net, arm)
                 emit(arm=arm, profiled=opts.profile_batches,
-                     **profile(data, opts.profile_batches, expected[arm], **layout))
+                     **profile(arm_data(data, arm), opts.profile_batches, expected[arm], **layout))
         if opts.require_exact and not all(exact.values()):
             raise RuntimeError('Indexing changed model, optimizer or training metrics')
     finally:
@@ -188,7 +203,7 @@ def arguments(argv=None):
     parser.add_argument('--audit-workers', type=positive)
     parser.add_argument('--epochs', type=positive)
     parser.add_argument('--repeat', type=int, help='Warm repeats after one cold pass (default 2)')
-    parser.add_argument('--arms', nargs='+', choices=(*INDEX_MODES[1:], *SHARED, *BOARD),
+    parser.add_argument('--arms', nargs='+', choices=(*INDEX_MODES[1:], *SHARED, *BOARD, PASS_SIX),
                         help='Alternatives to compare against the automatic dense baseline')
     parser.add_argument('--board-library', type=Path,
                         help='Use this trusted local Rust board packer for the board arms only')
@@ -204,6 +219,8 @@ def arguments(argv=None):
         opts.repeat = 2
     if opts.arms is None:
         opts.arms = INDEX_MODES[1:]
+    if PASS_SIX in opts.arms and opts.require_exact:
+        parser.error('pass-six changes optimizer batch order and cannot use --require-exact')
     if opts.board_library and not (opts.nvtx_update in BOARD or not opts.nvtx_update and BOARD.keys() & set(opts.arms)):
         parser.error('--board-library needs a board arm')
     if min(opts.repeat, opts.iteration) < 0 or len(set(opts.arms)) != len(opts.arms):

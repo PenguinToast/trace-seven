@@ -2,7 +2,7 @@
 import json
 import math
 from collections import Counter
-from copy import copy
+from copy import copy, deepcopy
 from dataclasses import dataclass
 
 import numpy as np
@@ -300,6 +300,10 @@ def main_advantage(masked):
     return totals
 
 
+# index_bench only. Training continues to pass a boolean for bucket.
+PASS_SIX = 'pass-six'
+
+
 def batches(sequences, length, batch_size, rng, bucket=False):
     # Shuffle blocks, never the order within a block. Zero-weight padding at
     # the tail keeps short games and the last (often decisive) move.
@@ -311,19 +315,27 @@ def batches(sequences, length, batch_size, rng, bucket=False):
             yield blocks[start:start + count]
         return
 
+    band = 6 if bucket == PASS_SIX else 8
+
     def shape(block):
         seq, start = block
         part = seq.rows[start:start + length]
         actions = max(int(row[1]) for row in part)
-        return (actions + 7) // 8, max(int(row[0]) for row in part)
+        return (actions + band - 1) // band, max(int(row[0]) for row in part)
 
-    # Sort only a small random window at a time. Keep the original partial
-    # batch so rare large menus never accumulate in a tiny final update.
-    # Shuffle the full batches on a copy to leave future RNG draws unchanged.
+    # Keep the original random partial batch, including in the pass-wide arm.
+    # The incumbent's shallow copy shares NumPy's bit generator, whereas
+    # random.Random copies are independent. Reproduce both behaviours.
     order = copy(rng)
     full = len(blocks) // count * count
-    for start in range(0, full, 16 * count):
-        window = sorted(blocks[start:min(full, start + 16 * count)], key=shape)
+    span = 16 * count
+    if bucket == PASS_SIX and full:
+        independent = deepcopy(rng)
+        for start in range(0, full, span):
+            order.shuffle(list(range(min(span, full - start) // count)))
+        order, span = independent, full
+    for start in range(0, full, span):
+        window = sorted(blocks[start:min(full, start + span)], key=shape)
         groups = [window[i:i+count] for i in range(0, len(window), count)]
         order.shuffle(groups)
         yield from groups

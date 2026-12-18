@@ -1,17 +1,21 @@
-"""CPU-only coverage of external PPO profiling and its exact replay check."""
+"""CPU-only coverage of PPO profiling, scheduling and exact replay checks."""
 from contextlib import contextmanager, redirect_stderr
+from copy import copy
 from io import StringIO
 from pathlib import Path
+import random
 import sys
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+import numpy as np
 import torch
 from torch.optim.optimizer import register_optimizer_step_pre_hook
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import index_bench
+from learning import batches
 from resident import Resident
 from test_belief_loss import learner, seat
 
@@ -23,6 +27,95 @@ def markers(events):
          patch.object(torch.cuda.nvtx, 'range_pop', lambda: events.append('pop')), \
          patch.object(index_bench, 'profile_steps', side_effect=AssertionError('torch.profiler')):
         yield
+
+
+class PassSixTest(unittest.TestCase):
+    def test_full_pass_bands_preserve_every_block_tail_and_future_draws(self):
+        # 85 blocks cross two 16-group windows and leave one partial batch.
+        # Exercise both maxima away from the first step and both 6/7 and 12/13.
+        seqs = [SimpleNamespace(rows=[(20 + (s*13 + j*7) % 31, (1, 6, 7, 12, 13)[(s+j) % 5])
+                                      for j in range(9)]) for s in range(17)]
+        blocks = [(s, j) for s in range(len(seqs)) for j in range(0, 9, 2)]
+        ids = {id(seq): i for i, seq in enumerate(seqs)}
+
+        def key(block, width):
+            s, j = block
+            b, a = zip(*seqs[s].rows[j:j+2])
+            return (max(a) + width - 1) // width, max(b)
+
+        def schedule(rng, bucket):
+            return [[(ids[id(seq)], j) for seq, j in group]
+                    for group in batches(seqs, 2, 4, rng, bucket)]
+
+        for factory in (np.random.default_rng, random.Random):
+            ref, dense, alternative = (factory(17) for _ in range(3))
+            for epoch in range(3):
+                with self.subTest(rng=factory, epoch=epoch):
+                    shuffled = list(blocks)
+                    ref.shuffle(shuffled)
+                    full, tail = shuffled[:-1], shuffled[-1:]
+                    # Recreate the incumbent independently, including the old shallow copy.
+                    order, expected = copy(ref), []
+                    for i in range(0, len(full), 32):
+                        part = sorted(full[i:i+32], key=lambda x: key(x, 8))
+                        groups = [part[j:j+2] for j in range(0, len(part), 2)]
+                        order.shuffle(groups)
+                        expected.extend(groups)
+                    self.assertEqual(schedule(dense, True), expected + [tail])
+                    actual = schedule(alternative, 'pass-six')
+                    self.assertEqual(actual[-1], tail)
+                    self.assertCountEqual(sum(actual, []), blocks)
+                    ranked = sorted(full, key=lambda x: key(x, 6))
+                    by_band = [ranked[j:j+2] for j in range(0, len(full), 2)]
+                    self.assertCountEqual(actual[:-1], by_band)
+                    self.assertNotEqual(actual[:-1], by_band)
+                    if factory is random.Random:
+                        self.assertEqual(alternative.getstate(), ref.getstate())
+                    else:
+                        self.assertEqual(alternative.bit_generator.state, ref.bit_generator.state)
+
+    def test_timed_and_profiled_trials_train_both_passes_without_mutating_capture(self):
+        torch.set_num_threads(1)
+        self.assertNotIn('pass-six', index_bench.arguments(['run']).arms)
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            index_bench.arguments(['run', '--arms', 'pass-six', '--require-exact'])
+        opts = index_bench.arguments(['run', '--arms', 'pass-six', '--repeat', '1', '--profile-batches', '1'])
+        net, opt = learner()
+        initial = index_bench.state_digest(net, opt)
+        seqs = [seat(i % 2) for i in range(3)]
+        # Only one full group needs both of these wide menus once regrouped.
+        for seq in seqs[:2]:
+            row = seq.rows[0]
+            seq.rows[0] = np.concatenate((row[:-4], np.tile(row[180:216], 5), row[-4:]))
+            seq.rows[0][1] = 7
+            seq.behavior[0] = (-np.log(7), *seq.behavior[0][1:])
+        args = SimpleNamespace(length=2, batch=4, entropy=.003, kl_penalty=.2, belief_mode='none',
+                               device='cpu', seed=17, epochs=2, profile=True, bucket=True)
+        records, steps = [], []
+
+        @contextmanager
+        def profile(*_):
+            yield [dict(cpu={})]
+
+        def gradient(optimizer, *_):
+            steps.append(any(p.grad is not None and torch.count_nonzero(p.grad)
+                             for group in optimizer.param_groups for p in group['params']))
+
+        with patch.object(index_bench, 'capture', return_value=(net, opt, seqs, args)), \
+                patch.object(index_bench, 'emit', side_effect=lambda **kw: records.append(kw)), \
+                patch.object(index_bench, 'profile_steps', profile), register_optimizer_step_pre_hook(gradient):
+            index_bench.benchmark(opts)
+        self.assertIs(args.bucket, True)
+        self.assertEqual(index_bench.state_digest(net, opt), initial)
+        # Cold, reversed warm and profiling, two arms, two epochs, five updates.
+        self.assertEqual(steps, [True] * (3 * 2 * 2 * 5))
+        warm = {r['arm']: r for r in records if r.get('cold') is False}
+        self.assertNotEqual(warm['dense']['state_sha256'], warm['pass-six']['state_sha256'])
+        for arm in ('dense', 'pass-six'):
+            self.assertEqual([(m['steps'], m['choices']) for m in warm[arm]['metrics']], [(15, 12)] * 2)
+            self.assertNotEqual(warm[arm]['state_sha256'], initial)
+        self.assertLess(sum(m['padding']['actions']['allocated'] for m in warm['pass-six']['metrics']),
+                        sum(m['padding']['actions']['allocated'] for m in warm['dense']['metrics']))
 
 
 class UpdateRangeTest(unittest.TestCase):

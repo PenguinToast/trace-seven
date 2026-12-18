@@ -3316,3 +3316,47 @@ Scratch replications of the critic experiment. The next staging
 benchmark compares NumPy and Rust assembly on the same archived
 trajectories. Neither repeated replays nor evaluation games count
 toward the target of 100,000 accepted games per GPU-hour.
+
+### E118 · Grouping recurrent blocks by size
+
+Reconstructing Rate A reproduced the original board and action
+allocation counts for all 64 passes and the 32 saved post-round shuffle
+states. Across both epochs per round, the control arm used 5.714 million
+of 5.920 million time slots. There is more waste within a time step.
+Only 30.129 million of 120.829 million action slots were live.
+
+Keep each sequence of 16 steps intact, together with its recurrent
+state. The original scheduler orders windows of 16 minibatches by
+eight-action bands and then board size. The alternative sorts all
+complete blocks in the pass by six-action bands and board size, then
+shuffles complete groups. Both keep the original randomly selected
+partial tail. NumPy's shallow Generator copy shares its random stream.
+The alternative reproduces the old window draws and uses a separate
+deep copy for the pass-wide permutation. Python Random copies already
+have independent state.
+
+| Rate A arm | Board slots, original → alternative | Action slots, original → alternative |
+| --- | ---: | ---: |
+| Control | 660,558,128 → 579,619,120 (−12.25%) | 120,829,440 → 101,096,960 (−16.33%) |
+| Higher | 665,183,680 → 585,497,024 (−11.98%) | 122,336,016 → 101,932,816 (−16.68%) |
+
+These are allocations on recorded games. Regrouping changes PPO
+updates. For example, the fraction of complete control minibatches
+with over 90% of blocks from one seat rose from 47.3% to 57.7%.
+Require fresh transfer tests in each seat before adopting the schedule.
+The default trainer retains the original order.
+
+Use `index_bench.py RUN --iteration 0 --arms pass-six --epochs 2 --repeat 2`
+with the original checkpoint, simulator and runtime. Repeat on a second
+round. The benchmark times staging and learning with independent replay
+before the first update. It discards the resulting weights. Compare
+repeated trials within each arm for determinism, then compare wall times,
+padding and probe drift across arms. Do not pool replayed games with
+new training throughput.
+
+Two CPU integration checks on eight games each from Native C2 rounds
+0 and 1 did reproduce both arms independently. On these very short
+passes, the new bands increased board padding. One warm run per arm
+took 13.81 → 14.25 and 13.69 → 13.96 seconds. Maximum absolute
+fixed-probe changes were 0.00190 and 0.00046. Full-size timing remains
+necessary because these checks never reach a 16-minibatch window.
