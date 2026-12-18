@@ -83,9 +83,15 @@ schedules, searches both GPU models and chooses the lowest hourly price
 with 24 GB disk, at least eight effective CPU threads, 24 GB host RAM,
 direct SSH, CUDA 12.8 and sufficient advertised remaining duration.
 For runs over an hour it also requires reported reliability of 98% or
-higher. If direct SSH is unavailable for the full ten-minute startup
-window, the controller records the machine ID in `lease.stalled`.
-Subsequent rentals skip that machine for 24 hours across experiments.
+higher. Allow up to 60 minutes for a [cold image load](https://docs.vast.ai/guides/instances/choosing/templates).
+Every ten minutes the controller reports elapsed time and how long the
+last build message has been unchanged. A single layer can take a long
+time without a new message. Continuous offline status gets ten minutes.
+Once running, direct SSH gets five minutes. Reconnects also get five
+minutes. The lease deadline always takes precedence. If the host times
+out during the initial setup, the controller records the machine ID in
+`lease.stalled` and skips that machine for 24 hours across experiments.
+Lease expiry and reconnect failures do not start this cooldown.
 For interruptible offers the controller bids one tick over the advertised
 minimum by default. Set `--cushion 0.01` for a wider margin or
 `--market on-demand` for longer uninterrupted comparisons. Transfer is

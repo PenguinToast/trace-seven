@@ -195,7 +195,7 @@ def monitor(connect, ssh, directory, base, callback, poll=5):
             if attempt == 3 or isinstance(exc, (FileNotFoundError, FileExistsError, PermissionError)):
                 raise
             print('reconnecting', base, type(exc).__name__, flush=True)
-            ssh = connect()
+            ssh = connect(reconnect=True)
             if ssh.get_transport().get_remote_server_key().fingerprint != fingerprint:
                 raise RuntimeError('Worker host key changed')
 
@@ -328,8 +328,8 @@ def main():
                                    market=args.market, cushion=args.cushion)
     try:
         with ExitStack() as stack:
-            def connection():
-                return stack.enter_context(connect(vast, lease, receipt))
+            def connection(*, reconnect=False):
+                return stack.enter_context(connect(vast, lease, receipt, reconnect=reconnect))
             worker(connection, root, folder, pending, stores, min(12, int(offer['cpu_cores_effective']) - 2))
     finally:
         release(vast, receipt)

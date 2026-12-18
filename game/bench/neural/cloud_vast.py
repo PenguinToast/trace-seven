@@ -13,6 +13,10 @@ from uuid import uuid4
 GPUS = ('RTX 4090', 'RTX 5090')
 SUBMISSION_GRACE = 90
 RATE_EPS = 1e-9
+IMAGE_SECONDS = 60 * 60
+OFFLINE_SECONDS = 10 * 60
+SSH_SECONDS = 5 * 60
+REPORT_SECONDS = 10 * 60
 
 
 class Rejected(RuntimeError):
@@ -362,23 +366,46 @@ def launch(vast, folder, cmd, disk, image, minutes, ceiling, *, cushion=.0001, m
         raise
 
 
-def connect(vast, lease, receipt=None):
+def connect(vast, lease, receipt=None, *, reconnect=False):
     # Fresh keypair exists only in RAM. Attach to this instance, never the account.
     import paramiko
     key = paramiko.RSAKey.generate(3072)
     path = f"instances/{lease['id']}/ssh"
     attached = False
-    setup_deadline = time.time() + 600
-    until = min(lease['deadline'], setup_deadline)
+    start = time.time()
+    image_deadline = start + IMAGE_SECONDS
+    ssh_deadline = start + SSH_SECONDS if reconnect else None
+    offline_deadline = None
+    report_at = start + REPORT_SECONDS
+    changed_at, message = start, None
     last = None
-    while time.time() < until:
+    while True:
+        # A cold image can spend many minutes on one layer without
+        # updating status_msg. Only start the SSH timer once running.
+        setup_deadline = ssh_deadline or min(image_deadline, offline_deadline or image_deadline)
+        until = min(lease['deadline'], setup_deadline)
+        if time.time() >= until:
+            break
         item = vast.instance(lease)
+        now = time.time()
+        if now >= until:
+            break
         if item:
             _check_terms(item, lease)
             status = item.get('actual_status')
             if status != last:
-                print('instance', status, flush=True)
+                print('instance', status, 'after', int(now - start), 's', flush=True)
                 last = status
+                offline_deadline = now + OFFLINE_SECONDS if status == 'offline' else None
+            if status == 'running' and ssh_deadline is None:
+                ssh_deadline = now + SSH_SECONDS
+            if message != item.get('status_msg'):
+                message, changed_at = item.get('status_msg'), now
+            if now >= report_at:
+                # Don't print untrusted build output or infer a hang from silence.
+                print('startup', status, int(now - start), 's, status unchanged for',
+                      int(now - changed_at), 's', flush=True)
+                report_at = now + REPORT_SECONDS
             # During image startup the daemon can briefly report offline.
             # Wait for direct SSH unless the contract has been stopped.
             if item.get('intended_status') == 'stopped' and item.get('cur_state') == 'stopped':
@@ -405,11 +432,13 @@ def connect(vast, lease, receipt=None):
                 except (OSError, paramiko.SSHException) as exc:
                     print('SSH pending', type(exc).__name__, flush=True)
                     client.close()
-        time.sleep(15)
+        time.sleep(max(0, min(15, until - time.time())))
     # Repeatedly selecting one unreachable host consumes time and transfer
     # allowances. A lease ending during setup is not evidence against a host.
     machine = lease.get('machine')
-    if (receipt is not None and until == setup_deadline
+    if (receipt is not None and setup_deadline < lease['deadline'] and not reconnect
             and type(machine) is int and machine > 0):
         receipt.with_suffix('.stalled').write_text(str(machine))
-    raise RuntimeError('No direct SSH within setup window')
+    reason = ('lease expired' if lease['deadline'] <= setup_deadline else 'SSH' if ssh_deadline
+              else 'offline' if offline_deadline == setup_deadline else 'image load')
+    raise RuntimeError('No direct SSH within setup window: ' + reason)

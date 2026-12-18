@@ -134,7 +134,7 @@ class RentalTests(unittest.TestCase):
         marker = prior.with_suffix('.stalled')
         lease = dict(id=73, machine=202, gpu='RTX 4090', rate=.21, deadline=120)
         self.api.instance.return_value = dict(gpu_name=lease['gpu'], num_gpus=1,
-                                               is_bid=True, dph_total=.21, actual_status='loading')
+                                               is_bid=True, dph_total=.21, actual_status='running')
         ssh = Mock()
         key = ssh.RSAKey.generate.return_value
         key.get_name.return_value = 'ssh-rsa'
@@ -155,6 +155,27 @@ class RentalTests(unittest.TestCase):
         self.folder = self.attempt('third')
         self.receipt = self.folder / 'lease.json'
         self.assertEqual(self.launch()['offer'], 8)
+
+    def test_cold_image_waits_for_running_then_has_a_separate_ssh_budget(self):
+        lease = dict(id=73, machine=202, gpu='RTX 4090', rate=.21, deadline=8000)
+        ssh = Mock()
+        ssh.RSAKey.generate.return_value = Mock(get_name=lambda: 'ssh-rsa', get_base64=lambda: 'test')
+        row = dict(gpu_name=lease['gpu'], num_gpus=1, is_bid=True, dph_total=.21,
+                   actual_status='loading', status_msg='same large layer')
+        with patch.dict(sys.modules, {'paramiko': ssh}):
+            for delay, status, reconnect, seconds, reason in [
+                (0, 'loading', False, 3600, 'image load'),
+                (3585, 'running', False, 3885, 'SSH'),
+                (0, 'offline', False, 600, 'offline'),
+                (0, 'loading', True, 300, 'SSH'),
+            ]:
+                with self.subTest(status=status, reconnect=reconnect):
+                    self.clock.now = 100
+                    self.api.instance.side_effect = lambda _: (
+                        row if self.clock.time() < 100 + delay else dict(row, actual_status=status))
+                    with self.assertRaisesRegex(RuntimeError, 'setup window: ' + reason):
+                        v.connect(self.api, lease, reconnect=reconnect)
+                    self.assertEqual(self.clock.time() - 100, seconds)
 
     def test_higher_cushion_includes_storage_in_ceiling_and_rechecks_contract(self):
         with self.assertRaisesRegex(RuntimeError, 'ceiling'):
