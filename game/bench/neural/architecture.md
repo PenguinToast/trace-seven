@@ -312,8 +312,24 @@ Mixed treatments, an altered initialization seed between layouts or
 different pre-update trajectories invalidate the paired comparison.
 
 See [E125](study.md#e125--depth-at-fixed-width-and-token-count)
-for the CPU preflight. The comparison tests growing a trained policy.
-Keep fresh random starts as a separate question.
+for the CPU preflight. The [two development repeats](study.md#e159--two-extra-blocks-and-a-third-board-read)
+favor keeping the three-block baseline. The five-block model with two
+board reads improved Corp against Hard while losing Runner wins on
+both seeds. Adding the third read did not resolve the tradeoff.
+This tests growing a trained policy. Keep fresh random starts as a
+separate question.
+
+## A common starting policy for fresh width trials
+
+Use the [E157 matched design](study.md#e157--width-at-a-fresh-scratch-start)
+with `--lane scratch --scratch-width 192` or `--lane scratch --scratch-width 256`.
+Run both widths from the same training seed and fresh development
+namespace within each pair. Keep the two seeds independent. The first
+uniform policy and zero values make the opening experience comparable.
+Later policies can diverge. Scale both widths for the same number of
+games and also measure the cost of each gain in GPU time. This
+comparison includes the change in recurrent capacity that comes with
+width. Four short training curves cannot establish the final ceiling.
 
 ## How far can a later loss train earlier memory?
 

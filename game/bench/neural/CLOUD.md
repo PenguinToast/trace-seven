@@ -59,12 +59,24 @@ recipe needs a new run. No held-out confirmation deals belong here.
 
 ```powershell
 $env:PYTHONPATH = "$env:LOCALAPPDATA\Trace7\tools\ssm\Lib\site-packages"
+$env:PYTHONIOENCODING = 'utf-8'
+python -B -c "import boto3, paramiko, psutil, requests; from botocore.config import Config; Config(request_checksum_calculation='when_required')"
+if ($LASTEXITCODE) { throw 'Missing checkpoint or SSH dependencies' }
 $run = '.neural/cloud-a'
 $controller = @('-B','-u','bench/neural/cloud_train.py','--ssm-tools','F:\workspace\home_assistant\infrastructure\ssm',$run)
 python -B bench/neural/cloud_bundle.py "$run/source.tar.gz"
 python @controller prepare
 python @controller offers
 ```
+
+Set both environment variables and run the import check in the shell
+that launches each background controller, including a waiter on an
+existing lease. A controller that only verifies local plans can reach
+handoff without importing the checkpoint libraries. In the Depth to
+Credit handoff an older console had also written a non-UTF-8 preamble
+before the first launch record. Use `controller_log.launches` when
+checking those receipts. It skips the preamble and requires strict
+UTF-8 for all launch and completion records.
 
 Preparation freezes the local plans, uploads the two initial bundles and
 tests a fresh restore and hashes before spending. Preserve the generated

@@ -5242,3 +5242,91 @@ from 1,224 to 1,219 as Corp and 870 to 868 as Runner. Prioritize
 physical focus resolution separately from the synthetic access
 placeholder. Measure the resulting player on fresh openings before
 changing a default. No learner, policy or deployed encoder changed.
+
+### E159 · Two extra blocks and a third board read
+
+**Keep three blocks for continued training.** Expanding to five
+blocks with two board reads raised Corp wins against Hard in both
+seeds, but Runner lost ground against Hard in both. Corp transfer
+fell slightly in all four comparisons with the original. A third
+read did not reproduce the Corp gain. A short intervention on a
+trained parent leaves open whether depth helps from a fresh start.
+
+Use the [depth design](architecture.md#depth-at-fixed-width-and-token-count)
+and the original terminal archives. Both seeds matched the starting
+panels, controls, first rollout and all four training assignments
+within seed. Training draws were disjoint across seeds. Both devices
+completed all scheduled training games. Keep the single capped
+baseline development nonwin from [E156](#e156--two-more-scratch-controls-before-changing-depth).
+
+```sh
+python -B bench/neural/structure_replicates.py .neural/cloud-depth-e125/attempt-afe17a06040746fd9d628d5c1c2c4fcf --controller .neural/cloud-links-e127/after9.log --load --json
+```
+
+Endpoint wins sum the two development seeds for description only.
+Each opponent column uses 288 games per seat. Transfer sums Medium,
+Guarded and the reserved Past network over the same openings. The
+Hard control uses the identical lists and deals with Hard replacing
+the candidate. Count it once per seed.
+
+| Seat | Blocks / reads | Hard | Medium | Guarded | Past | Transfer / 864 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | 3 / 2 | 128 | 203 | 203 | 194 | 600 |
+| Corp | 5 / 2 | 142 | 199 | 199 | 193 | 591 |
+| Corp | 5 / 3 | 124 | 201 | 192 | 199 | 592 |
+| Corp | Hard control | 183 | 238 | 229 | 220 | 687 |
+| Runner | 3 / 2 | 116 | 139 | 167 | 174 | 480 |
+| Runner | 5 / 2 | 107 | 140 | 166 | 188 | 494 |
+| Runner | 5 / 3 | 109 | 135 | 162 | 179 | 476 |
+| Runner | Hard control | 105 | 172 | 196 | 177 | 545 |
+
+The two-read Runner gain of 14 transfer wins came entirely from
+Past. Medium rose by one and Guarded fell by one. Against Hard the
+original Runner beat the matched control by 11 wins even though its
+absolute rate was only 40.3%. The matched Corp control won 63.5%.
+The 70% target remains an absolute requirement in each seat.
+
+Differences from three blocks are in percentage points. Each paired
+95% interval clusters on that seed's 144 openings. There are many
+comparisons and only two training seeds.
+
+| Seed | Reads | Seat | Hard change | Transfer change |
+| ---: | ---: | --- | ---: | ---: |
+| 109 | 2 | Corp | +2.78 [−6.67, +12.23] | −1.39 [−6.16, +3.38] |
+| 109 | 2 | Runner | −2.08 [−11.03, +6.87] | −2.08 [−8.06, +3.90] |
+| 113 | 2 | Corp | +6.94 [−2.25, +16.14] | −0.69 [−5.58, +4.19] |
+| 113 | 2 | Runner | −4.17 [−13.41, +5.07] | +5.32 [+0.03, +10.62] |
+| 109 | 3 | Corp | +0.69 [−8.05, +9.44] | −0.93 [−6.23, +4.38] |
+| 109 | 3 | Runner | −1.39 [−10.85, +8.07] | −3.24 [−8.52, +2.04] |
+| 113 | 3 | Corp | −3.47 [−13.40, +6.45] | −0.93 [−5.91, +4.06] |
+| 113 | 3 | Runner | −3.47 [−12.41, +5.47] | +2.31 [−2.90, +7.53] |
+
+Comparing five blocks directly, the third read cost 3 and 15 Corp
+wins against Hard and gained one Runner win on each seed. The seed
+113 Corp change was −10.42 points [−20.77, −0.07]. Runner transfer
+fell by 5 and 13 wins. Keep these as exploratory results.
+
+Sum each terminal report's `own_families` wins over seeds. Every
+family has 24 Hard games and 72 transfer games. The original Corp
+ranged from 1 to 18 Hard wins per family and Runner from 4 to 16.
+Five blocks with two reads improved 7 of 12 Corp families against
+Hard, tied three and lost two. Runner improved only two, tied four
+and lost six. Against the matched Hard control the expanded Corp
+led in only two families. At 24 games per family individual ranks
+are uncertain.
+
+| Seed | Blocks / reads | Training s | Games/h | Choices/s | PPO s | Peak allocated MiB |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 109 | 3 / 2 | 302.68 | 48,716 | 1,863 | 120.0 | 7,104 |
+| 109 | 5 / 2 | 311.46 | 47,343 | 1,809 | 126.3 | 7,336 |
+| 109 | 5 / 3 | 307.34 | 47,978 | 1,807 | 121.7 | 7,774 |
+| 113 | 3 / 2 | 297.39 | 49,584 | 1,892 | 116.5 | 4,944 |
+| 113 | 5 / 2 | 308.71 | 47,766 | 1,842 | 125.7 | 5,192 |
+| 113 | 5 / 3 | 306.14 | 48,166 | 1,827 | 120.1 | 7,532 |
+
+Both GPUs were inside verified training windows for 446 samples
+covering 886 seconds. Mean GPU busy time was 37.4% and 36.3%.
+Both reached 80% on 6.1% of samples. This measures kernel activity.
+The rates exclude evaluation and remote backup. The TypeScript
+selective-timing workload differs from the audited Rust workload.
+No confirmation deals were opened.
