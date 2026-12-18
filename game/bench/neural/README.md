@@ -753,6 +753,16 @@ to check the time match. The report also compares both endpoints to the
 same initialization. `--control-cache DIR` shares isolated controls across
 comparable panels and lanes. Play all candidate games.
 
+### Concurrent development evaluation
+
+Use [`panel.py --overlap-past`](study.md#e224--overlap-independent-development-opponents)
+with `--deterministic` on development deals to test playing Past
+while Guarded and Medium run. Allow for two simulator pools and
+two inference processes per GPU. Keep the same slots, workers, seeds
+and control reference as a serial run. Verify identical game files
+and compare wall time with both caches warm. This option excludes
+search, ensembles and confirmation panels.
+
 ### Queuing audited PPO minibatches
 
 Use `native.py --queued-ppo` with `--resident`, positive `--audit-workers`

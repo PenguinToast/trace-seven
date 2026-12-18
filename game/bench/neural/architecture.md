@@ -499,6 +499,15 @@ GRU-only probes. Run `structure_replicates.py` using
 directory with the controller log to check first-rollout neutrality,
 controls and paired gains.
 
+For [audited compact training](study.md#e223--carry-recent-through-audited-compact-self-play)
+start both arms with the same converted Scratch checkpoint in
+`native.py --resumable` with independent audit workers. Give only
+the treatment `--recent-seed SEED`. Repeat this flag on resume. Keep
+the training seed and all optimizer settings equal. Compare the
+first update's shared inputs before reading development results.
+The compact and full v2 studies have different optimizer histories
+and timing opportunities. Report them separately.
+
 ## Checking the depth and relation trials
 
 From `game/` with the research Python environment, run the preflight
