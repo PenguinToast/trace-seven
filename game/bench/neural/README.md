@@ -4,6 +4,8 @@ Run these commands from `game/`. This is an offline experiment. It uses the real
 
 See the [paired training experiments](study.md), [independent belief model and search comparison](search.md), and [native simulator work](../rust/README.md). Full-pool training and strength measurements use the TypeScript referee. The [native PPO parity experiment](../rust/README.md#manual-policy-and-ppo-parity) uses a separate input schema and a restricted set of registered lists. The [audited simulator](../rust/README.md#audited-mixed-deck-rollouts) supports mixed lists by replaying every game through TypeScript before a PPO update.
 
+For an isolated Linux GPU worker, see [Vast training and private recovery points](CLOUD.md). Neither the game nor normal local training needs cloud access.
+
 ## First run
 
 Use the game's Node dependencies and a Python environment with NumPy and PyTorch. The initial run used Node 26.2, NumPy 2.3.5 and PyTorch 2.9.1 with CUDA 13.0. Check the selected interpreter before a long run. The trainer selects CUDA if available. Pass `--device cpu` for small tests.

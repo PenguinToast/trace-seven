@@ -1,0 +1,406 @@
+"""One bounded interruptible rental. Only the local controller handles API keys."""
+import ipaddress
+import json
+from decimal import Decimal
+import math
+import re
+import subprocess
+import sys
+import time
+from uuid import uuid4
+
+
+GPUS = ('RTX 4090', 'RTX 5090')
+SUBMISSION_GRACE = 90
+RATE_EPS = 1e-9
+
+
+class Rejected(RuntimeError):
+    """Explicit provider rejection of a new rental, distinct from lost replies."""
+
+
+def _bid(offer, cushion):
+    if not math.isfinite(cushion) or cushion < .0001:
+        raise ValueError('Expected a positive bid cushion in ticks of .0001')
+    ticks = Decimal(str(cushion)) * 10000
+    if ticks != int(ticks):
+        raise ValueError('Expected a whole number of bid ticks')
+    return (int(Decimal(str(offer['min_bid'])) * 10000) + int(ticks)) / 10000
+
+
+def _rate_limit(offer, ceiling, cushion, market):
+    # The offer total uses the minimum bid. The actual bid includes an
+    # additional tick and the contract has a separate disk charge.
+    storage = offer['storage_total_cost']
+    total = offer['dph_total']
+    costs = [offer['inet_up_cost'], offer['inet_down_cost']]
+    if (not math.isfinite(ceiling) or not 0 < total <= ceiling + RATE_EPS or not 0 <= storage <= total
+            or not all(0 <= cost <= .02 for cost in costs)):
+        raise RuntimeError('Review current rates before renting')
+    if market == 'on-demand':
+        return total
+    if market != 'bid' or not 0 < offer['min_bid'] <= total:
+        raise ValueError('Expected a bid or on-demand offer')
+    limit = max(total, float(Decimal(str(_bid(offer, cushion))) + Decimal(str(storage))))
+    if limit > ceiling + RATE_EPS:
+        raise RuntimeError('Bid plus storage exceeds hourly ceiling')
+    return limit
+
+
+def _check_terms(item, lease):
+    limit = lease.get('hourly_limit', lease['rate'] + .0001)
+    bid = lease.get('market', 'bid') == 'bid'
+    if (item.get('gpu_name') != lease['gpu'] or item.get('num_gpus') != 1
+            or item.get('is_bid') != bid
+            or not 0 < item.get('dph_total', 0) <= limit + RATE_EPS
+            or any(not 0 <= item.get(k, 0) <= .02 for k in ('inet_up_cost', 'inet_down_cost'))):
+        raise RuntimeError('Unexpected rental terms')
+
+
+def eligible(offers, hours, *, market='bid'):
+    if market not in ('bid', 'on-demand'):
+        raise ValueError('Unsupported rental market')
+    for o in offers:
+        if (o['gpu_name'] not in GPUS or o['num_gpus'] != 1 or o['direct_port_count'] < 1
+                or o['cpu_cores_effective'] < 8 or o['cpu_ram'] < 24000 or o['cuda_max_good'] < 12.8
+                or o['duration'] < hours * 3600 or o['cpu_arch'] not in ('amd64', 'x86_64')
+                or o['verification'] != 'verified' or not 0 <= o['storage_total_cost'] <= o['dph_total']
+                or market == 'bid' and (not 0 < o['min_bid'] <= o['dph_total']
+                    or abs(o['min_bid'] + o['storage_total_cost'] - o['dph_total']) > .0001)):
+            continue
+        yield o
+
+
+class Vast:
+    def __init__(self, key):
+        import requests
+        self.http = requests.Session()
+        self.http.trust_env = False
+        self.http.headers['Authorization'] = 'Bearer ' + key
+
+    def call(self, method, path, body=None, version=0):
+        # GET is idempotent. In particular a throttled inventory should
+        # neither tear down a healthy job nor replay a rental request.
+        import requests
+        for attempt in range(5):
+            try:
+                r = self.http.request(method, f'https://console.vast.ai/api/v{version}/{path}/',
+                                      json=body, timeout=(10, 35), allow_redirects=False)
+            except (requests.Timeout, requests.ConnectionError):
+                if method != 'GET' or attempt == 4:
+                    raise
+                time.sleep(8 * (attempt + 1))
+                continue
+            if method != 'GET' or r.status_code not in (408, 429, 500, 502, 503, 504) or attempt == 4:
+                break
+            delay = str(r.headers.get('Retry-After', ''))
+            time.sleep(min(90, max(15 * (attempt + 1), int(delay) if delay.isdigit() else 0)))
+        renting = method == 'PUT' and path.startswith('asks/')
+        if renting and 400 <= r.status_code < 500 and r.status_code not in (408, 409, 425, 429, 499):
+            raise Rejected(f'Vast rejected rental HTTP {r.status_code}')
+        if not 200 <= r.status_code < 300:
+            raise RuntimeError(f'Vast {method} {path} HTTP {r.status_code}')
+        data = r.json()
+        if data.get('success') is False:
+            if renting and not data.get('new_contract'):
+                raise Rejected('Vast rejected rental')
+            raise RuntimeError(f'Vast rejected {method} {path}')
+        return data
+
+    def offers(self, disk, hours, *, market='bid'):
+        if market not in ('bid', 'on-demand'):
+            raise ValueError('Unsupported rental market')
+        body = dict(type=market, verified={'eq': True}, rentable={'eq': True},
+                    rented={'eq': False}, gpu_name={'in': list(GPUS)}, num_gpus={'eq': 1},
+                    disk_space={'gte': disk}, allocated_storage=disk, order=[['dph_total', 'asc']], limit=1000)
+        rows = self.call('POST', 'bundles', body)['offers']
+        result = sorted(eligible(rows, hours, market=market),
+                        key=lambda o: (o['dph_total'], o['inet_down_cost'], o['inet_up_cost'], -o['cpu_cores_effective']))
+        for gpu in GPUS:
+            best = next((o for o in result if o['gpu_name'] == gpu), None)
+            if best:
+                print('lowest', gpu, {k: best.get(k) for k in ('id', 'min_bid', 'dph_total', 'inet_down_cost',
+                                                            'inet_up_cost', 'cpu_cores_effective')}, flush=True)
+        if not result:
+            raise RuntimeError('No usable verified ' + market + ' offer')
+        return result
+
+    def instances(self):
+        data = self.call('GET', 'instances', version=1)
+        if data.get('next_token'):
+            raise RuntimeError('Cannot safely reconcile a partial instance list')
+        return data['instances']
+
+    def instance(self, lease):
+        ident = lease['id']
+        item = self.call('GET', f'instances/{ident}')['instances']
+        if not isinstance(item, dict) or item.get('id') != ident or item.get('label') != lease['label']:
+            raise RuntimeError('Instance identity mismatch')
+        return item
+
+    def rent(self, offer, disk, image, label, *, cushion=.0001, market='bid'):
+        body = dict(client_id='me', image=image, disk=disk, runtype='ssh_direct',
+                    label=label, cancel_unavail=True, env={})
+        if market == 'bid':
+            body['price'] = _bid(offer, cushion)
+        elif market != 'on-demand':
+            raise ValueError('Unsupported rental market')
+        instance = self.call('PUT', f"asks/{int(offer['id'])}", body)['new_contract']
+        if type(instance) is not int or instance <= 0:
+            raise RuntimeError('Unknown contract ID')
+        return instance
+
+
+def owned(vast, lease):
+    label = lease['label']
+    ident = lease.get('id')
+    if (not re.fullmatch(r'trace7-neural-[0-9a-f]{32}', label)
+            or ident is not None and (type(ident) is not int or ident <= 0)):
+        raise ValueError('Not a training lease')
+    # A renamed contract must neither be deleted nor mistaken for absent.
+    rows = vast.instances()
+    if not isinstance(rows, list) or any(type(r.get('id')) is not int or r['id'] <= 0 for r in rows):
+        raise RuntimeError('Invalid contract inventory')
+    items = [r for r in rows if r.get('label') == label or r['id'] == ident]
+    if len(items) > 1 or (items and (items[0].get('label') != label or ident not in (None, items[0]['id']))):
+        raise RuntimeError('Ambiguous contract, refusing action')
+    return items[0] if items else None
+
+
+def _write(receipt, lease):
+    tmp = receipt.with_suffix('.' + uuid4().hex + '.tmp')
+    tmp.write_text(json.dumps(lease))
+    tmp.replace(receipt)
+
+
+def _observe(vast, lease, receipt):
+    item = owned(vast, lease)
+    if item and not lease.get('observed'):
+        # Pin an ID recovered from a lost PUT before any DELETE. After an
+        # interruption both label and ID must still match for another try.
+        lease.update(id=item['id'], observed=True)
+        _write(receipt, lease)
+    return item
+
+
+def release(vast, receipt):
+    receipt.with_suffix('.closing').touch()
+    absent = 0
+    for _ in range(10):
+        if receipt.with_suffix('.closed').exists():
+            return
+        lease = json.loads(receipt.read_bytes())
+        try:
+            item = _observe(vast, lease, receipt)
+            if not item and (lease.get('rejected') or lease.get('observed') and lease.get('id')):
+                absent += 1
+                if absent >= (2 if lease.get('observed') else 5):
+                    receipt.with_suffix('.closed').write_text(str(time.time()))
+                    print('released', lease.get('id', 'rejected request'), flush=True)
+                    return
+            elif item:
+                absent = 0
+                vast.call('DELETE', 'instances/' + str(item['id']), {})
+        except Exception as exc:
+            absent = 0
+            print('rechecking release', type(exc).__name__, flush=True)
+        time.sleep(4)
+    raise RuntimeError('Check Vast for ' + lease['label'] + ' immediately')
+
+
+def watchdog(vast, receipt):
+    deadline = json.loads(receipt.read_bytes())['deadline']
+    receipt.with_suffix('.ready').touch()
+    next_check = 0
+    while not receipt.with_suffix('.closed').exists():
+        lease = json.loads(receipt.read_bytes())
+        now = time.time()
+        stop = (now >= deadline or receipt.with_suffix('.closing').exists()
+                or not lease.get('id') and now >= lease.get('submitted', deadline) + SUBMISSION_GRACE)
+        if not stop and lease.get('id') and now >= next_check:
+            try:
+                item = _observe(vast, lease, receipt)
+                if item:
+                    _check_terms(item, lease)
+                next_check = now + 90
+            except Exception as exc:
+                print('cannot verify rental', type(exc).__name__, flush=True)
+                stop = True
+        if stop:
+            try:
+                release(vast, receipt)
+                return
+            except RuntimeError as exc:
+                # An ambiguous PUT can take longer than the initial release
+                # polling window to appear. Keep watching the unique label.
+                print(exc, flush=True)
+                if time.time() >= deadline + SUBMISSION_GRACE:
+                    raise
+        time.sleep(10)
+
+
+def _reserve(folder, lease):
+    # Serialize the scan and reservation across experiments on this machine.
+    # An unresolved receipt remains a blocker after a process restart.
+    root = folder.parent.parent
+    if root.name != '.neural' or not re.fullmatch('attempt-[a-f0-9]{32}', folder.name):
+        raise ValueError('Expected local experiment attempt directory')
+    receipt = folder / 'lease.json'
+    lock = root / '.vast-reserve'
+    lock.mkdir()
+    try:
+        if receipt.exists() or any(not prior.with_suffix('.closed').exists()
+                                   for prior in root.glob('*/attempt-*/lease.json')):
+            raise RuntimeError('Resolve existing local rental receipt before launching')
+        _write(receipt, lease)
+    finally:
+        lock.rmdir()
+    return receipt
+
+
+def _recent_rejections(folder, market):
+    cutoff = time.time() - 15 * 60
+    rejected = set()
+    for path in folder.parent.parent.glob('cloud-*/attempt-*/lease.json'):
+        closed = path.with_suffix('.closed')
+        if not closed.is_file() or closed.stat().st_mtime < cutoff:
+            continue
+        previous = json.loads(path.read_bytes())
+        # Legacy bid receipts had no explicit rejection flag. A closed offer
+        # with no assigned contract can be skipped conservatively as well.
+        if (previous.get('market', 'bid') == market and not previous.get('id')
+                and (previous.get('rejected') or 'submitted' not in previous)):
+            rejected.add(previous.get('offer'))
+    return rejected
+
+
+def _watch(vast, folder, cmd, receipt, lease):
+    # A separate local process handles expiry even if the worker or driver hangs.
+    with (folder / 'watchdog.log').open('xb') as log:
+        watcher = subprocess.Popen([sys.executable, '-B', '-u', *cmd, 'watch', str(receipt)],
+                                   stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                                   start_new_session=True, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    for _ in range(60):
+        if watcher.poll() is not None:
+            raise RuntimeError('Watchdog failed before launch')
+        if receipt.with_suffix('.ready').exists():
+            break
+        time.sleep(1)
+    else:
+        raise RuntimeError('Watchdog did not start')
+    if any(str(row.get('label')).startswith('trace7-neural-') for row in vast.instances()):
+        raise RuntimeError('Found an existing neural rental')
+    if (watcher.poll() is not None or receipt.with_suffix('.closed').exists()
+            or receipt.with_suffix('.closing').exists() or time.time() + 45 >= lease['deadline']):
+        raise RuntimeError('Insufficient remaining watchdog coverage')
+
+
+DAILY_LIMIT = 20.0
+# At the maximum accepted tariff this covers 62.5 GB including image ingress.
+TRAFFIC_RESERVE = 1.25
+
+
+def day_reservation(root, now, minutes, rate):
+    if not 0 < minutes <= 1440 or not math.isfinite(rate) or rate <= 0:
+        raise ValueError('Invalid reservation')
+    total = minutes / 60 * rate + TRAFFIC_RESERVE
+    for path in root.glob('*/attempt-*/lease.json'):
+        prior = json.loads(path.read_bytes())
+        if not prior.get('id') or not prior.get('label', '').startswith('trace7-neural-'):
+            continue
+        closed = path.with_suffix('.closed')
+        end = closed.stat().st_mtime if closed.exists() else now
+        if end <= now - 86400:
+            continue
+        begin = max(now - 86400, prior.get('submitted', prior['deadline'] - 3600))
+        total += max(0, end - begin) / 3600 * prior.get('hourly_limit', prior['rate'] + .0001)
+        total += TRAFFIC_RESERVE
+    if not 0 < total <= DAILY_LIMIT:
+        raise RuntimeError('Project daily budget would be exceeded')
+    return total
+
+
+def launch(vast, folder, cmd, disk, image, minutes, ceiling, *, cushion=.0001, market='bid'):
+    if any(str(row.get('label')).startswith('trace7-neural-') for row in vast.instances()):
+        raise RuntimeError('Found an existing neural rental')
+    excluded = _recent_rejections(folder, market)
+    stalled = {int(p.read_text()) for p in folder.parent.parent.glob('cloud-*/attempt-*/lease.stalled')
+               if time.time() - p.stat().st_mtime < 86400}
+    offer = next((o for o in vast.offers(disk, minutes / 60, market=market)
+                  if o['id'] not in excluded and o.get('machine_id') not in stalled
+                  and max(o['inet_down_cost'], o['inet_up_cost']) <= .02), None)
+    if offer is None:
+        raise RuntimeError('No suitable offers outside the recent rejection window')
+    limit = _rate_limit(offer, ceiling, cushion, market)
+    lease = dict(label='trace7-neural-' + uuid4().hex, deadline=time.time() + minutes * 60,
+                 offer=offer['id'], gpu=offer['gpu_name'], rate=offer['dph_total'], hourly_limit=limit,
+                 market=market, machine=offer.get('machine_id'))
+    receipt = _reserve(folder, lease)
+    try:
+        lease['reserved_24h'] = day_reservation(folder.parent.parent, time.time(), minutes, limit)
+        _watch(vast, folder, cmd, receipt, lease)
+        lease['submitted'] = time.time()
+        _write(receipt, lease)
+    except BaseException:
+        # No PUT could have been sent yet.
+        receipt.with_suffix('.closed').touch()
+        raise
+    try:
+        lease['id'] = vast.rent(offer, disk, image, lease['label'], cushion=cushion, market=market)
+        _write(receipt, lease)
+        if (time.time() >= lease['deadline'] or receipt.with_suffix('.closing').exists()
+                or receipt.with_suffix('.closed').exists()):
+            raise RuntimeError('Lease expired during submission')
+        print('rented', lease, flush=True)
+        return lease, receipt, offer
+    except BaseException as exc:
+        if isinstance(exc, Rejected):
+            lease['rejected'] = True
+            _write(receipt, lease)
+        release(vast, receipt)  # Reconcile a lost PUT response by exact unique label.
+        raise
+
+
+def connect(vast, lease):
+    # Fresh keypair exists only in RAM. Attach to this instance, never the account.
+    import paramiko
+    key = paramiko.RSAKey.generate(3072)
+    path = f"instances/{lease['id']}/ssh"
+    attached = False
+    until = min(lease['deadline'], time.time() + 600)
+    last = None
+    while time.time() < until:
+        item = vast.instance(lease)
+        if item:
+            _check_terms(item, lease)
+            status = item.get('actual_status')
+            if status != last:
+                print('instance', status, flush=True)
+                last = status
+            if (status in ('stopped', 'offline', 'exited')
+                    or item.get('intended_status') == 'stopped' and item.get('cur_state') == 'stopped'):
+                raise RuntimeError('Instance unavailable')
+            if not attached:
+                vast.call('POST', path, dict(ssh_key=key.get_name() + ' ' + key.get_base64()))
+                attached = True
+            ports = (item.get('ports') or {}).get('22/tcp')
+            if status == 'running' and ports:
+                ip = ipaddress.ip_address(item['public_ipaddr'])
+                port = int(ports[0]['HostPort'])
+                if not ip.is_global or not 0 < port < 65536:
+                    raise ValueError('Expected public direct SSH address')
+                client = paramiko.SSHClient()
+                # First use on this ephemeral host, single transport, no agent.
+                client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+                try:
+                    client.connect(str(ip), port, username='root', pkey=key, allow_agent=False,
+                                   look_for_keys=False, timeout=10, banner_timeout=15, auth_timeout=15)
+                    transport = client.get_transport()
+                    transport.set_keepalive(15)
+                    print('host', transport.get_remote_server_key().fingerprint, flush=True)
+                    return client
+                except (OSError, paramiko.SSHException) as exc:
+                    print('SSH pending', type(exc).__name__, flush=True)
+                    client.close()
+        time.sleep(15)
+    raise RuntimeError('No direct SSH within setup window')

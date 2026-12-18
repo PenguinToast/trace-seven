@@ -1,0 +1,91 @@
+"""Exercise rental isolation and continuity without a provider, API key or GPU."""
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import cloud_train as c
+import cloud_vast as v
+
+
+class Controller(unittest.TestCase):
+    def test_plan_detects_schedule_or_ancestry_changes(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / 'source.tar.gz').write_bytes(b'source')
+            folder = root / 'attempt'
+            folder.mkdir()
+            for lane in c.LANES:
+                (root / lane).mkdir()
+                (root / lane / 'initial.pt').write_bytes(lane.encode())
+                (root / lane / 'workload.json').write_text('{"rounds":[{"games":432},{"games":432}]}')
+            a, b = (c.recipe(root, lane) for lane in c.LANES)
+            self.assertTrue(a['teacher_free'])
+            self.assertFalse(b['teacher_free'])
+            self.assertNotEqual(a['initial'], b['initial'])
+            def restored(destination):
+                destination.mkdir()
+                (destination / 'plan.json').write_text(json.dumps(a))
+                return dict(step=1)
+            storage = Mock()
+            storage.restore.side_effect = restored
+            (root / 'source.tar.gz').write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError, 'Mismatched restore'):
+                c.restore(root, {'scratch': storage}, folder)
+
+    def test_resume_global_step(self):
+        plan = dict(lane='scratch', rounds=8, flags=['--iterations', '8'])
+        new = c.training_command('scratch', plan, 0, 'a'*64, 8)
+        self.assertIn('--checkpoint scratch/initial.pt', new)
+        resumed = c.training_command('scratch', plan, 4, 'b'*64, 10)
+        self.assertNotIn('--checkpoint', resumed)
+        self.assertIn('--resume scratch/0003.pt --resume-sha256 ' + 'b'*64, resumed)
+        self.assertIn('--iterations 8', resumed)
+        with self.assertRaises(ValueError):
+            c.training_command('scratch', plan, 8, 'c'*64, 10)
+        with self.assertRaises(ValueError):
+            c.training_command('imitation', plan, 0, 'd'*64, 10)
+
+    def test_matching_label_and_id_required_for_deletion(self):
+        label = 'trace7-neural-' + 'a'*32
+        lease = dict(id=51, label=label)
+        api = Mock()
+        unrelated = dict(id=123, label='other')
+        api.instances.return_value = [unrelated, dict(lease, id=56)]
+        with self.assertRaises(RuntimeError):
+            v.owned(api, lease)
+        api.instances.return_value = [unrelated, lease, lease]
+        with self.assertRaises(RuntimeError):
+            v.owned(api, lease)
+        with tempfile.TemporaryDirectory() as d, patch.object(v.time, 'sleep'):
+            receipt = Path(d) / 'lease.json'
+            receipt.write_text(json.dumps(lease))
+            api.instances.side_effect = [[lease, unrelated], [unrelated], [unrelated]]
+            v.release(api, receipt)
+            api.call.assert_called_once_with('DELETE', 'instances/51', {})
+            self.assertTrue(receipt.with_suffix('.closed').exists())
+
+    def test_offer_is_bid_even_if_current_contract_is_not(self):
+        base = dict(gpu_name='RTX 4090', id=7, num_gpus=1, direct_port_count=2,
+                    cpu_cores_effective=12, cpu_ram=32000, cuda_max_good=13., duration=8000,
+                    cpu_arch='amd64', verification='verified', storage_total_cost=.01,
+                    min_bid=.20, dph_total=.21, is_bid=False, inet_up_cost=0., inet_down_cost=0.)
+        api = object.__new__(v.Vast)
+        api.call = Mock(return_value=dict(offers=[base, dict(base, gpu_name='RTX 5090',
+                                                             min_bid=.18, dph_total=.19, id=8),
+                                                  dict(base, id=3, verification='unverified'),
+                                                  dict(base, id=2, min_bid=.11, dph_total=.29),
+                                                  dict(base, id=1, cpu_ram=4000)]))
+        offers = api.offers(24, 1)
+        self.assertEqual([o['id'] for o in offers], [8, 7])
+        self.assertEqual(api.call.call_args.args[2]['type'], 'bid')
+        api.call.return_value = dict(new_contract=77)
+        self.assertEqual(api.rent(offers[0], 24, c.IMAGE, 'label'), 77)
+        args = api.call.call_args.args
+        self.assertEqual(args[:2], ('PUT', 'asks/8'))
+        self.assertAlmostEqual(args[2]['price'], .1801)
+        self.assertEqual(args[2]['env'], {})
+        self.assertEqual(args[2]['runtype'], 'ssh_direct')
