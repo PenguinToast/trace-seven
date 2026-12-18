@@ -20,7 +20,7 @@ import { subroutineChange, type SubroutineChange } from './subroutineChanges.ts'
 type Pile = 'hand' | 'score' | 'discard' | keyof typeof extraPiles
 type Target = Pile | 'card' | 'server' | 'mark' | 'deck' | 'clicks' | 'memory' | 'purge' | 'turn' | 'run' | 'mission'
 export type CounterDelta = { kind: string; amount: number }
-export type RootPower = { from: Face; viewer: Side }
+export type RootPower = { from: Face; viewer: Side; rezzedId?: string }
 export type StrengthChange = { from: number; to: number }
 export type ClickMotion = { from: number; to: number; effects?: ClickChange[] }
 export type MemoryMotion = { from: number; to: number; oldLimit: number; limit: number; filled: boolean }
@@ -408,7 +408,8 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
       // A reveal can show the same art without rezzing. Cards entering
       // play already rezzed have their own install motion.
       if (!moved && !host && area === 'root' && a && (poweredUp || poweredDown) && !!a.rezzed !== !!face.rezzed)
-        card.rootPower = { from: a, viewer: current.side }
+        card.rootPower = { from: a, viewer: current.side,
+          rezzedId: rez !== undefined && poweredUp && !face.facedown ? face.id : undefined }
       if (swept && !remaining.length && details.length === 1 && !moved && !subsChanged) card.swept = true
       if (site && !face.id && details.length === 1 && counters[0]?.kind === 'advancement') {
         const amount = counters[0].amount

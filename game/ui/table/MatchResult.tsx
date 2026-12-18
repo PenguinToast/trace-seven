@@ -30,6 +30,7 @@ import type { MatchReview } from './Review.tsx'
 import type { Boundary } from './matchBoundary.ts'
 import { boundaryHeading, chapterShot } from './boundaryArt.ts'
 import { resultUsesPoints } from './boundaryPolicy.ts'
+import { BoreholeWin } from './BoreholeWin.tsx'
 import './matchResult.css'
 
 // A flatline or concession in a side job can end the entire heist. Keep
@@ -121,7 +122,7 @@ export function MatchResult({
   const [revealed, reveal] = useState(false)
   useEffect(() => {
     if (!outcome || !autoplay || !moving) return
-    const timer = window.setTimeout(() => reveal(true), boundary.ms * .35)
+    const timer = window.setTimeout(() => reveal(true), boundary.ms * (boundary.borehole ? .8 : .35))
     return () => window.clearTimeout(timer)
   }, [moving, autoplay, outcome, boundary?.ms])
   const speaking = !moving || revealed
@@ -146,6 +147,7 @@ export function MatchResult({
         if ((e.target as Element).closest('.panel')) boundary.skip()
       } : undefined}>
       {moving && <button type="button" className="skipResult" aria-label={t('Skip result animation')}>{t('Skip')}</button>}
+      {moving && boundary.borehole && <BoreholeWin ms={boundary.ms} skip={boundary.skip} />}
       {film && <ResultScene b={b} chapter={chapter} />}
       <article className={'panel matchStats ' + b.winner}>
         <div className="recapScroll" ref={scroll} data-multiplayer={!!b.room || undefined}>

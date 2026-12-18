@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { animationGoals } from '../../achievements.ts'
+import { animationGoals, winReminder } from '../../achievements.ts'
 import { animatedCards, cardAnimations, type AnimatedCard, type CardAnimation, type CardAnimations } from '../../cardAnimations.ts'
 import { cards } from '../../catalog.ts'
 import type { Side } from '../../types.ts'
@@ -12,6 +12,7 @@ import { SettingsHelp } from '../SettingsHelp.tsx'
 import { Modal, dismissMenu } from '../shared.tsx'
 import { accentPlay } from '../table/playAccent.ts'
 import { cardFlight, cardReveal } from '../table/cardFlight.ts'
+import { showRootPower } from '../table/rootPower.ts'
 import { Badge } from './AchievementBadge.tsx'
 import { AnimationCards } from './AnimationCards.tsx'
 import { useCardArt } from './artwork.ts'
@@ -31,11 +32,18 @@ function RevealSample({ id, name, take }: PreviewProps & { take: number }) {
   const played = useRef(0)
   useLayoutEffect(() => {
     const card = face.current!
-    const flight = cardFlight('animationPreview')
-    const { peak, peakScale, settle, release, face: reveal } = cardReveal
     // Restoring motion after a preference change must not replay an old click.
     const animate = take !== played.current && !reduce
     played.current = take
+    if (animate && cards[id].type === 'asset') {
+      // Rez the installed card in place, just as the Corp sees it.
+      const rez = showRootPower(card, { from: { uid: id, id, facedown: true }, viewer: 'corp', rezzedId: id },
+        art, { [id]: name })
+      const layer = card.querySelector('.rootPower')
+      return () => { rez?.cancel(); layer?.remove() }
+    }
+    const flight = cardFlight('animationPreview')
+    const { peak, peakScale, settle, release, face: reveal } = cardReveal
     if (animate) {
       flight.fx(card, [
         { transform: 'translateY(38%) scale(.64)', opacity: 0, easing: 'ease' },
@@ -53,9 +61,9 @@ function RevealSample({ id, name, take }: PreviewProps & { take: number }) {
       for (const move of flight.moves) move.cancel()
       card.querySelectorAll('.playAccent').forEach(el => el.remove())
     }
-  }, [id, name, take, reduce])
+  }, [id, name, take, reduce, art])
   return <span className="animationStage" data-sample={!take || undefined} aria-hidden="true">
-    <span ref={face} className="playFace"><img src={art(cards[id].art)} alt="" /></span>
+    <span ref={face} className="playFace"><img className="cardart" src={art(cards[id].art)} alt="" /></span>
   </span>
 }
 
@@ -84,6 +92,7 @@ export function AnimationPicker({ current, select, rewards, side = 'runner', act
   const [inspect, inspectLocked] = useState<CardAnimation>()
   const locked = (option: CardAnimation) => !rewards.includes(animationGoals[option].id)
   const preview = inspect && locked(inspect) ? inspect : undefined
+  const challenge = preview && animationGoals[preview]
   const name = preview ?? current[id]
   const reset = <button className="bare animationReset" disabled={!animatedCards.some(k => current[k])}
     onClick={() => { inspectLocked(undefined); select(Object.fromEntries(animatedCards.map(k => [k, undefined]))) }}>
@@ -114,9 +123,9 @@ export function AnimationPicker({ current, select, rewards, side = 'runner', act
               </label>
         })}
       </fieldset>
-      {preview && <div className="animationGoal" role="status">
-        <strong><Glyph name="lock" /> {t(animationGoals[preview].title)} · {t('Preview only')}</strong>
-        <p>{t(animationGoals[preview].description, { card: card(cards[id]).title })} {t('Win the same match in Skirmish or multiplayer.')}</p>
+      {challenge && <div className="animationGoal" role="status">
+        <strong><Glyph name="lock" /> {t(challenge.title)} · {t('Preview only')}</strong>
+        <p>{t(challenge.description, { card: card(cards[id]).title })} {'met' in challenge && t(winReminder)}</p>
       </div>}
       <Preview key={id + name} id={id} name={name} />
       {!actions && reset}

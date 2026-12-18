@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { animationAchievements, type AnimationAchievement } from '../achievements.ts'
+import { animationAchievements, winReminder, type AnimationAchievement } from '../achievements.ts'
 import { cards } from '../catalog.ts'
 import { overdriveId } from '../heist/overdrive.ts'
 import { systemIds, systems, type System } from '../heist/systems.ts'
@@ -53,7 +53,7 @@ function Reward({ goal, profile, notice, state, open, select }: {
   const print = cards[goal.card]
   const name = card(print).title
   const challenge = t(goal.description, { card: name })
-  const win = t('Win the same match in Skirmish or multiplayer.')
+  const win = 'met' in goal ? t(winReminder) : undefined
   const title = t(goal.title), design = t(goal.design)
   return <>
     {notice ? <button className={'achievement ' + print.side} data-state={state}
@@ -77,7 +77,9 @@ function Reward({ goal, profile, notice, state, open, select }: {
             <div className="settingName">
               <h3>{design}</h3>
               {canEquip && <SettingsHelp id={info} label={design}
-                help={t('Players and spectators see this when you play {card} in new matches.', { card: name })} />}
+                help={t(print.type === 'asset'
+                  ? 'Players and spectators see this when you rez {card} in new matches.'
+                  : 'Players and spectators see this when you play {card} in new matches.', { card: name })} />}
             </div>
             <span role="status"><Mark state={state} /></span>
           </header>
@@ -86,7 +88,7 @@ function Reward({ goal, profile, notice, state, open, select }: {
             {t(equipped ? 'Use standard reveal' : 'Equip')}
           </button>}
           {state !== 'Locked' && !canEquip && <p>{t('Create an account to equip your rewards.')}</p>}
-          {(!notice || state === 'Locked') && <p className="rewardChallenge">{challenge} <span>{win}</span></p>}
+          {(!notice || state === 'Locked') && <p className="rewardChallenge">{challenge} {win && <span>{win}</span>}</p>}
         </div>
       </section>
     </Modal>, document.body)}
@@ -131,7 +133,7 @@ function placeReward(tip: HTMLElement, anchor: HTMLElement) {
 
 function Tile({ title, design, side, state, card, art, challenge, condition, open, children }: {
   title: string; design?: string; side?: string; state: Status; card: string; art: string
-  challenge: string; condition: string; open: () => void; children: ReactNode
+  challenge: string; condition?: string; open: () => void; children: ReactNode
 }) {
   const { t } = useLanguage()
   return <Readout className={'achievement ' + (side ?? '')} data-state={state}
@@ -143,7 +145,7 @@ function Tile({ title, design, side, state, card, art, challenge, condition, ope
         <Mark state={state} />
       </span>
       <span className="rewardTipRule">{challenge}</span>
-      <span className="rewardTipCondition"><Glyph name={design ? 'trophy' : 'branch'} />{condition}</span>
+      {condition && <span className="rewardTipCondition"><Glyph name={design ? 'trophy' : 'branch'} />{condition}</span>}
     </span>}>
     <span className="rewardIcon">{children}<Glyph name={symbols[state]} /></span>
     <span className="rewardName"><strong>{title}</strong>{design && <span>{design}</span>}</span>
@@ -203,8 +205,9 @@ export function AchievementLink({ frame: { profile, nav } }: { frame: SessionFra
   const { t } = useLanguage()
   const { earned, total } = progress(profile)
   return <button data-pc="achievements" className="achievementOpen" aria-label={t('Achievements')}
+    aria-description={t('Unlocked') + ' ' + earned + '/' + total}
     onClick={() => nav.browseProfile('achievements')}>
-    <Glyph name="trophy" />{t('Achievements')} <span>{earned}/{total}</span>
+    <Glyph name="trophy" /><span>{t('Achievements')} <b>{earned}/{total}</b></span>
   </button>
 }
 

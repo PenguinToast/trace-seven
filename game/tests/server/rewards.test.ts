@@ -7,7 +7,7 @@ import { overdriveRewards } from '../../heist/overdrive.ts'
 import { initializeDatabase } from '../../server/initialize.ts'
 import { matchStore, type MatchStore } from '../../server/matchStore.ts'
 import { sweepReplays } from '../../server/replayRetention.ts'
-import { playerRewards } from '../../server/rewards.ts'
+import { playerRewards, selectCardAnimations } from '../../server/rewards.ts'
 import { originalGameSchema } from '../../server/schema.ts'
 import { accountNodes } from './publicServer.ts'
 import { localServer, nextRevision, optOutOfReplaySharing, peerSeat, session, testDB, verifiedSignup } from './testServer.ts'
@@ -92,6 +92,39 @@ test('Only a win on a qualifying branch grants a reward, privately to the winnin
   assert(!JSON.stringify(tape).includes('bull_run'))
   await rewind()
   assert.deepEqual(await playerRewards(db, seats.corp.owner), ['bull_run'])
+})
+
+test('Rock bottom unlocks for the Corp only when Superdeep Borehole itself wins the game', async t => {
+  const { db } = await testDB(t)
+  await initializeDatabase(db, (await db.query('SELECT current_user AS role')).rows[0].role)
+  const store = matchStore(db)
+  const deck = { ...corp, cards: { ...corp.cards, superdeep_borehole: 1 } }
+  const seats = { corp: { ...peerSeat('Corp'), deck }, runner: { ...peerSeat('Runner'), deck: runner } }
+  const setup = { corp: { credits: 7 }, servers: [{ id: 'remote1', root: ['superdeep_borehole'] }] }
+  const choice = { superdeep_borehole: 'Molten core' }
+  for (const concede of [true, false]) {
+    const m = await store.create(seats, 'Borehole', { seed: 'borehole', setup })
+    await store.write(async () => {
+      while (!m.winner) {
+        const { frame } = await store.head(m)
+        const view = frame[frame.corp.decision]
+        assert(view.turn <= 7)
+        if (concede && view.corp.badPub === 1) {
+          await store.move(m, 'runner', 'concede')
+          break
+        }
+        const action = view.actions.find(a => a.kind === 'rez' && a.id === 'superdeep_borehole')
+          ?? view.actions.find(a => ['keep', 'end-turn', 'select', 'continue', 'credit'].includes(a.kind))
+        assert(action, view.phase)
+        await store.move(m, view.side, action.key)
+      }
+    })
+    assert.equal(m.winner, 'corp')
+    assert.equal(m.winCondition, concede ? 'concession' : 'superdeep_borehole')
+    assert.deepEqual(m.rewards, concede ? undefined : { corp: ['rock_bottom'] })
+    assert.deepEqual(await selectCardAnimations(db, seats.corp.owner, choice), concede ? undefined : choice)
+    assert.equal(await selectCardAnimations(db, seats.runner.owner, choice), undefined)
+  }
 })
 
 test('A guest keeps rewards after expiry but can personalize new deals only after signup', async t => {

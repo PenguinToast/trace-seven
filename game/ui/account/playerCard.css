@@ -200,6 +200,9 @@
   .pcCounts { grid-row: 2; grid-column: 1 / -1; }
   .pcGame .pcArt { display: none; }
 }
+@container playercard (490px < width <= 830px) {
+  .pcNav .pcActions button { min-width: min-content; overflow-wrap: normal; }
+}
 @container playercard (max-width: 640px) {
   .pcTile strong small { display: block; font-size: .82rem; }
   .pcTile { padding: 10px; }
@@ -241,6 +244,9 @@
 @container playercard (max-width: 370px) {
   .pcInner .pcStats { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
   .pcStats > span:last-child { grid-column: auto; align-self: center; }
+}
+@container playercard (max-width: 320px) {
+  .pcNav .pcActions button { gap: 4px; font-size: .94rem; }
 }
 @media (horizontal-viewport-segments: 2) {
   .playerCard { width: calc(env(viewport-segment-width 0 0) - var(--safe-left) - 16px); margin: 4px 8px; }

@@ -2,6 +2,10 @@
 export const cardAnimations = {
   sure_gamble: ['High cards', 'Chip toss'],
   hedge_fund: ['Bull market', 'Vault lock'],
+  superdeep_borehole: ['Molten core'],
+  vulture_fund: ['Carrion wings'],
+  creative_commission: ['Spray paint'],
+  wildcat_strike: ['Picket line'],
 } as const
 
 export type AnimatedCard = keyof typeof cardAnimations

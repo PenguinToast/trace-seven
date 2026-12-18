@@ -1269,5 +1269,14 @@
       "Achievements has moved from Settings to My profile. Check each challenge, preview rewards and equip unlocked animations and Heist art there.",
       "Guests can still earn rewards. Create an account to equip them or choose a card back and playmat."
     ]
+  },
+  {
+    "id": "more-card-animations",
+    "title": "More card animations",
+    "changes": [
+      "In My profile → Achievements, preview new animations for playing cards and rezzing assets. Complete a challenge in Skirmish or multiplayer and win that match to unlock its animation.",
+      "At the table, winning with Superdeep Borehole now triggers a victory animation, even on your first win.",
+      "In Personalize, Back now lets you save your changes, discard them or keep editing."
+    ]
   }
 ]

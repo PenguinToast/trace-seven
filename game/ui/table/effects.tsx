@@ -1,10 +1,14 @@
 import { duration } from '../animationSpeed.ts'
-import { useLayoutEffect, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { View } from '../../types.ts'
+import { boreholeWin, boreholeWinMs } from './boundaryPolicy.ts'
+import { BoreholeWin } from './BoreholeWin.tsx'
 
 export function VictoryPulse({ view, timeline }: { view: View; timeline: string }) {
   const pulse = useRef<HTMLDivElement>(null)
   const previous = useRef(view.winner)
+  const [burst, setBurst] = useState(0)
+  const skip = useCallback(() => setBurst(0), [])
 
   useLayoutEffect(() => {
     const old = previous.current
@@ -13,6 +17,12 @@ export function VictoryPulse({ view, timeline }: { view: View; timeline: string 
     if (document.documentElement.classList.contains('still')) return
     const side = view.winner
     if (!side || old || ring.closest('[data-seek]')) return
+    if (boreholeWin(view)) {
+      const ms = duration(boreholeWinMs)
+      setBurst(ms)
+      const end = window.setTimeout(skip, ms)
+      return () => { window.clearTimeout(end); skip() }
+    }
     ring.style.left = '50vw'
     ring.style.top = '50dvh'
     ring.style.color = side === 'corp' ? '#ffb367' : '#66ffe3'
@@ -31,6 +41,7 @@ export function VictoryPulse({ view, timeline }: { view: View; timeline: string 
   return (
     <div className="circuit" aria-hidden="true">
       <div className="pulse" ref={pulse} />
+      {burst > 0 && <BoreholeWin ms={burst} skip={skip} replay />}
     </div>
   )
 }

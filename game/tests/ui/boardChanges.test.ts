@@ -146,6 +146,26 @@ test('Installing publicly known ice from Archives never identifies the new faced
   ))
 })
 
+test('A root design needs both a rez receipt and a public face on that copy', () => {
+  const g = fixture()
+  const initial = g.frame()
+  const asset = install(g, 'superdeep_borehole', 'new')
+  const installed = g.frame()
+  activate(g, asset)
+  const active = g.frame()
+  exercise(derez(g, asset))
+  const down = g.frame()
+  for (const seat of ['corp', 'runner'] as const) {
+    const id = (from: typeof installed.runner, to: typeof installed.runner) =>
+      boardChanges(from, to).find(c => c.uid === asset.uid && c.rootPower)?.rootPower?.rezzedId
+    assert.equal(id(initial[seat], installed[seat]), undefined)
+    assert.equal(id(installed[seat], active[seat]), asset.id)
+    assert.equal(id(installed[seat], { ...active[seat], boardReceipts: undefined }), undefined)
+    assert.equal(id(installed[seat], down[seat]), undefined)
+    assert.equal(id(active[seat], down[seat]), undefined)
+  }
+})
+
 test('Rezzing a second Nico keeps its prior face private and its loaded credits on the correct copy', () => {
   const g = fixture()
   live(g, 'nico_campaign')

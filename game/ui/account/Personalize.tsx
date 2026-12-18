@@ -15,6 +15,7 @@ import { ChoiceGroup } from '../ChoiceGroup.tsx'
 import { Glyph } from '../icons.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { useMotionPreferences } from '../motionPreferences.tsx'
+import type { Navigation } from '../navigation.ts'
 import { Modal, dismissMenu } from '../shared.tsx'
 import { Readout } from '../table/Readout.tsx'
 import type { PlayerProfile } from './player.tsx'
@@ -243,7 +244,7 @@ function Categories({ options, tab, pick }: {
   </ChoiceGroup>
 }
 
-export function Personalize({ name, profile, close }: { name: string; profile: PlayerProfile; close: () => void }) {
+export function Personalize({ name, profile, nav }: { name: string; profile: PlayerProfile; nav: Navigation }) {
   const { t } = useLanguage()
   const portraitLabel = usePortraitLabel()
   const [tab, setTab] = useState<keyof Appearance>('portrait')
@@ -256,6 +257,24 @@ export function Personalize({ name, profile, close }: { name: string; profile: P
   const changed = (Object.keys(edits) as (keyof Appearance)[]).some(k => k === 'cardAnimations'
     ? animatedCards.some(id => design.cardAnimations[id] !== saved.cardAnimations[id])
     : design[k] !== saved[k])
+  const [pending, prompt] = useState<() => void>()
+  const { confirmLeave } = nav
+  useLayoutEffect(() => {
+    if (!changed) return
+    confirmLeave.current = leave => prompt(prev => prev ?? leave)
+    const warn = (e: BeforeUnloadEvent) => { if (confirmLeave.current) e.preventDefault() }
+    window.addEventListener('beforeunload', warn)
+    return () => {
+      confirmLeave.current = undefined
+      window.removeEventListener('beforeunload', warn)
+    }
+  }, [changed, confirmLeave])
+  function finish(save: boolean) {
+    if (save && changed) profile.setAppearance(edits)
+    confirmLeave.current = undefined
+    if (pending) pending()
+    else nav.leaveProfileTab()
+  }
   const options = [
     ['portrait', t('Portrait'), portraitLabel(design.portrait), <span className="pcPortrait"><Portrait name={design.portrait} /></span>],
     ['banner', t('Banner'), t(design.banner), <span className="pcMatThumb" style={playmatStyle(design.banner, true)} />],
@@ -286,10 +305,18 @@ export function Personalize({ name, profile, close }: { name: string; profile: P
       </div>
     </div>}
     <div className="pcArtButtons">
-      <button className="bare" onClick={close} aria-label={t('Cancel')} title={t('Cancel')}>
+      <button className="bare" onClick={() => finish(false)} aria-label={t('Cancel')} title={t('Cancel')}>
         <Glyph name="close" /><span>{t('Cancel')}</span>
       </button>
-      <button className="primary" disabled={!changed} onClick={() => { profile.setAppearance(edits); close() }}>{t('Save')}</button>
+      <button className="primary" disabled={!changed} onClick={() => finish(true)}>{t('Save')}</button>
     </div>
+    {pending && <Modal menu label={t('Unsaved changes')} close={() => prompt(undefined)}>
+      <h2>{t('Save changes?')}</h2>
+      <div className="pcLeaveActions">
+        <button onClick={e => dismissMenu(e.currentTarget, () => prompt(undefined))}>{t('Keep editing')}</button>
+        <button className="primary" onClick={() => finish(true)}>{t('Save')}</button>
+        <button className="bare" onClick={() => finish(false)}>{t('Discard changes')}</button>
+      </div>
+    </Modal>}
   </section>
 }
