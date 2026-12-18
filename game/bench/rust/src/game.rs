@@ -204,6 +204,7 @@ pub struct Game {
 
 impl Game {
     pub fn new(seed: &str, corp: &Deck, runner: &Deck) -> Result<Self, String> {
+        crate::reactions::validate_sources()?;
         let deal = Deal::new(seed, &corp.copies, &runner.copies)?;
         Ok(Self {
             turn: 0,

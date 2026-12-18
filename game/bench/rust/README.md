@@ -954,3 +954,28 @@ Using the local Bun runtime for the same TypeScript oracle, Standard matched
 ordered menu and compact input matched, with no stops, truncations or disputes.
 These are random choices. The workload cannot measure the rate of rare
 interactions under a trained policy or prove coverage of every combination.
+
+### E94a · registered run-start dispatch
+
+The native table binds all 13 printed `runStart` listeners and checks all
+eight conditional registrations against the TypeScript snapshot when the
+index first loads. A stale registration fails before dealing, even when the
+affected card is absent from both lists. Card code still implements the
+conditions. Keep the snapshot comparison test against the actual TypeScript
+registry. A membership check alone cannot verify effect semantics.
+
+Side Hustle's sixth run now uses the shared interruptible draw and returns
+to the existing run-start window after The Class Act. Both orders with
+Q-Loop used to stop on `e78run/341`. Run `run_start_probe.ts` with
+`--case 64` and `--case 65` for the two prefixes. The combined reaction
+suite now includes all 66 run-start cases, 3,983 steps and 12 observed
+printed listener pairs, counting pairs of identical copies.
+
+Release SHA-256 `a4119393a428d6c8a2bc9785358e52b353711ad76282c899f7265968e52b7ba3`
+matched 566/566 scenarios over 43,452 steps and preserved all six historical
+suite results. The 881 Rust tests, formatting, Clippy and focused TypeScript
+checks passed. Repeating the fresh oracle above with `e94-fresh-$pool` matched
+96/96 Standard and 95/96 varied games. The verifier stopped at step 407 of
+`e94-fresh-varied/89` on a Hearts and Minds transfer from the Runner rig.
+Every menu and tensor checked up to that boundary matched. Keep that game
+out of native training until the whole trajectory passes.

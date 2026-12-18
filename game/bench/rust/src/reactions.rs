@@ -10,7 +10,7 @@ use std::num::NonZeroU32;
 
 pub(crate) mod hq;
 mod registry;
-pub(crate) use registry::triggers;
+pub(crate) use registry::{RunStart, triggers, validate_sources};
 #[cfg(test)]
 mod tests;
 

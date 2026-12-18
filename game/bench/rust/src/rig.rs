@@ -494,14 +494,14 @@ pub(crate) fn run_start(
     g: &mut Game,
     window: &mut crate::reactions::Window,
 ) -> Result<(), &'static str> {
-    use crate::reactions::Source;
+    use crate::reactions::{RunStart::*, Source, triggers};
 
     // Capture occurrences before either side resolves an effect. An earlier
     // trigger can add a charge target, draw hardware or remove a listener.
     let first = g.rig.first_run.replace(g.serial) != Some(g.serial);
     if g.run.as_ref().is_some_and(|r| r.server == "rd")
         && g.rig.first_rd_run.replace(g.serial) != Some(g.serial)
-        && card(g.identities[RUNNER]).id == "captain_padma_isbister_intrepid_explorer"
+        && triggers(g.identities[RUNNER]).run_start == Some(Padma)
     {
         window.push(Source::identity(g, Side::Runner), "runStart", |g, _| {
             if g.rig.pieces.iter().any(|p| p.power.unwrap_or(0) > 0) {
@@ -512,17 +512,18 @@ pub(crate) fn run_start(
         });
     }
     for (i, p) in g.rig.active(g.serial) {
-        let listen = match card(p.id).id.as_str() {
-            "side_hustle" | "masterwork_v37" | "methuselah" => true,
-            "knickknack_obrian" | "prognostic_q_loop" => first,
-            _ => false,
+        let listen = match triggers(p.id).run_start {
+            Some(SideHustle | Masterwork | Methuselah) => true,
+            Some(Knickknack | QLoop) => first,
+            Some(_) => return Err("Unexpected installed Runner runStart listener"),
+            None => false,
         };
         if listen {
             window.push(Source::rig(g, i)?, "runStart", run_start_ability);
         }
     }
     if g.resolving
-        .is_some_and(|id| card(id).id == "window_of_opportunity")
+        .is_some_and(|id| triggers(id).run_start == Some(WindowOfOpportunity))
     {
         window.push(Source::event(g)?, "runStart", |g, _| {
             window::start(g);
@@ -533,12 +534,13 @@ pub(crate) fn run_start(
 }
 
 fn run_start_ability(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    use crate::reactions::{RunStart::*, triggers};
     let i = a.rig.ok_or("Missing run-start installation")?;
     let p = &mut g.rig.pieces[i];
-    match card(p.id).id.as_str() {
-        "prognostic_q_loop" => upkeep::preview(g, i),
-        "knickknack_obrian" => nested::knickknack(g, i),
-        "methuselah" => {
+    match triggers(p.id).run_start {
+        Some(QLoop) => upkeep::preview(g, i),
+        Some(Knickknack) => nested::knickknack(g, i),
+        Some(Methuselah) => {
             if g.deal
                 .runner
                 .hand
@@ -549,16 +551,18 @@ fn run_start_ability(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 g.phase = Phase::RigChoice;
             }
         }
-        "masterwork_v37" => {
+        Some(Masterwork) => {
             let source = p.id;
             offers::masterwork(g, source);
         }
-        "side_hustle" => {
+        Some(SideHustle) => {
             p.credit += 1;
             if p.credit >= 6 {
                 g.credits[RUNNER] += p.credit;
                 trash_source(g, i);
-                g.deal.draw(false, 1)?;
+                if !draw::interrupt(g, 1, draw::Resume::Window(Phase::Initiation))? {
+                    g.deal.draw(false, 1)?;
+                }
             }
         }
         _ => return Err("Unknown run-start listener"),
@@ -3197,6 +3201,34 @@ mod tests {
             assert_eq!(g.rig.pieces[0].power, Some(expected));
             assert!(!crate::reactions::resolving(&g, "runStart"));
         }
+    }
+
+    #[test]
+    fn run_start_side_hustle_waits_for_class_act_before_the_other_copy() {
+        let mut g = game(&["side_hustle", "the_class_act", "side_hustle"]);
+        for _ in 0..3 {
+            play(&mut g, "play");
+        }
+        g.deal.runner.deck = vec![id("sure_gamble").unwrap(), id("cleaver").unwrap()];
+        g.rig.pieces[0].credit = 5;
+        let credits = g.credits[1];
+        g.apply(action(&g, "run")).unwrap();
+        let first = action(&g, "choice");
+        assert_eq!(first.rig, Some(0));
+        g.apply(first).unwrap();
+        assert_eq!(g.phase, Phase::RigChoice);
+        assert_eq!(focus_id(&g), id("the_class_act").ok());
+        assert_eq!(g.credits[1], credits + 6);
+        assert_eq!(g.rig.pieces[1].credit, 1);
+        assert!(g.deal.runner.hand.is_empty());
+        let bottom = action(&g, "select");
+        assert_eq!(bottom.deck_position, Some(2));
+        g.apply(bottom).unwrap();
+        assert_eq!(g.deal.runner.hand, [id("sure_gamble").unwrap()]);
+        assert_eq!(g.deal.runner.deck, [id("cleaver").unwrap()]);
+        assert_eq!(g.rig.pieces[1].credit, 2);
+        assert_eq!((g.phase, g.side), (Phase::Initiation, Side::Runner));
+        assert!(!crate::reactions::resolving(&g, "runStart"));
     }
 
     #[test]
