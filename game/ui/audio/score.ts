@@ -13,7 +13,6 @@ const patterns = [
   [0, 3, 2, 0, 1, 2, 3, 1],
   [0, 2, 3, 1, 2, 1, 0, 3],
 ]
-const picking = [0, 1, 2, 3, 1, 3, 2, 1, 0, 2, 3, 2, 3, 1, 2, 3]
 
 // Runs and encounters change the groove on the next eighth. The chord,
 // tempo and position in the piece survive scene changes.
@@ -24,8 +23,8 @@ export function createScore(ctx: BaseAudioContext, out: AudioNode, opening: () =
   let change = coda[0]
 
   function arrange(scene: Scene, song: Track, eighth: number, at: number) {
-    const { pad, key, pulse, drive, beat, hat, backbeat, pick } = band!
-    const { phrases, rest } = tracks[song]
+    const { pad, key, pulse, drive, beat, hat, backbeat, pick, stride } = band!
+    const { phrases, rests } = tracks[song]
     const part = Math.floor(step / 64), bar = Math.floor(step / 16) % 4
     const phrase = phrases[part % phrases.length]
     const i = step % 16, n = step % 8
@@ -33,19 +32,27 @@ export function createScore(ctx: BaseAudioContext, out: AudioNode, opening: () =
       change = scene === 'result' ? coda[bar] : phrase[bar]
       pad(at, change[0], scene === 'story' ? 0.8 : 1)
     }
-    const [chord, keys] = change
+    const [chord, keys, inner] = change
     const note = keys[i]
     const home = scene === 'home', running = scene === 'run'
     const night = song === 'transit', day = song === 'daybreak'
     const swing = night && n % 2 ? .038 : 0
-    // Leave the lead out for whole passages at the table.
-    if (note && !running && scene !== 'ice' && (scene !== 'table' || part % 3 === 0)) {
-      const accent = i < 2 ? 1 : i > 10 ? .66 : .86
-      key(at + swing, note, accent * (home ? 1 : .72))
+    // At the table the inner line carries entire passages by itself.
+    const solo = scene !== 'table' || part % 3 === 0
+    if (note && !running && scene !== 'ice' && solo) {
+      let end = i + 1
+      while (end < 16 && !keys[end]) end++
+      const span = Math.min(1.62, (end - i) * eighth)
+      // Lean into the long notes. Ease up on a pickup or a high note
+      // so the crest of a phrase doesn't jump out of the accompaniment.
+      const accent = day ? (.57 + .26 * span) * (note >= 77 ? .82 : 1)
+        : night ? (i % 8 === 3 ? .76 : i > 10 ? .68 : .96)
+        : i < 2 ? 1 : i > 10 ? .66 : .86
+      key(at + swing, note, accent * (home ? 1 : .72), span)
     }
     if (scene === 'result' || scene === 'story') return
 
-    const voice = day ? picking[i] : patterns[part % patterns.length][n]
+    const voice = patterns[part % patterns.length][n]
     const pitch = chord[voice] + (voice === 0 ? 12 : 0)
     const root = chord[0] + 12
     if (scene === 'ice') {
@@ -53,37 +60,52 @@ export function createScore(ctx: BaseAudioContext, out: AudioNode, opening: () =
       const accent = n === 0 || n === 3 || n === 6
       drive(at, root + (n === 6 ? 12 : 0), accent ? 1 : .53)
       if (n === 2 || n === 5 || i === 15) drive(at + eighth / 2, root, .46)
-      if (n === 1 || n === 4 || n === 7) pulse(at, pitch + 12, n === 7 ? .32 : .41, true)
+      if (n === 1 || n === 4 || n === 7) {
+        const strength = n === 7 ? .32 : .41
+        if (day) pick(at, inner?.[i] ?? pitch + 12, strength)
+        else if (night) key(at, inner?.[i] ?? pitch + 12, strength, eighth)
+        else pulse(at, pitch + 12, strength, true)
+      }
       if (!n || n === 4 || i === 11) beat(at, n ? .77 : 1)
       if (n % 2) hat(at + .012, n === 3 ? .45 : .8)
       return
     }
-    if (!running && phrase === rest) return
+    if (!running && rests.includes(phrase)) return
 
+    const reply = inner?.[i]
     if (night) {
-      // Half-time, with a swung bass pickup before the backbeat.
-      if (!n || n === 3 || i === 13 || (running && n === 7))
-        pulse(at + swing, root + (n === 3 ? 12 : 0), (n ? .53 : .84) * (running ? 1 : .76), false)
-      if (running || home) {
-        if (!n || i === 11 || (running && n === 6)) beat(at + swing, running ? .86 : .53)
-        if (n === 4) backbeat(at + .02, running ? .84 : .52)
-        if (n % 2) hat(at + swing, running ? .54 : .29)
+      // The same 3 + 4 + 1 rhythm as the descending mallet figure.
+      // Let the bass answer in the second bar, leaving the high notes bare.
+      const lift = part % 8 === 2 || part % 8 === 5
+      if (!n || i === 3 || i === 7 || i === 11 || (running && i === 14)) {
+        const bass = i === 11 ? chord[1] : root
+        const accent = !n ? .82 : n === 7 || reply === bass ? .37 : .61
+        stride(at + swing, bass, accent * (running ? 1 : home ? .85 : .65))
       }
-      if (running && n !== 0 && n !== 3) pulse(at + swing, pitch, n % 2 ? .5 : .73, true)
-      if (running && n === 6) pulse(at + eighth / 2, pitch + 12, .39, true)
+      if (reply) key(at + swing, reply, running ? .62 : .48, eighth)
+      if (running || home) {
+        if (!n || i === 11 || (running && n === 6)) beat(at + swing, running ? .88 : .58)
+        if (n === 4 && (running || bar !== 3 || i < 8)) backbeat(at + .024, running ? .76 : .41)
+        if (n % 2 && (running || (bar !== 3 && (lift || i >= 8))))
+          hat(at + swing, (n === 3 ? .5 : 1) * (running ? .54 : .29))
+      }
+      if (running && !reply) {
+        if (note) key(at + swing, note, .63, eighth)
+        else if (n === 1 || n === 5 || n === 6) pulse(at + swing, pitch, .49, true)
+      }
     } else if (day) {
-      // Fingerpicked strings beneath the sustained lead. Double the
-      // high notes on a run and bring in a light two-and-four backbeat.
-      if (running || n === 0 || n === 2 || n === 5 || (home && n === 7)) {
-        const high = i === 5 || i === 13 || (n === 7 && bar % 2 === 0)
-        const accent = !n ? 1 : n === 7 ? .39 : high ? .48 : .71
-        pick(at, pitch + (high ? 12 : 0), accent * (running ? .96 : home ? .79 : .62))
+      if (reply) {
+        const accent = i === 0 ? .49 : i === 1 ? .56 : i === 2 ? .65 : .45
+        pick(at, reply, accent * (scene === 'table' && solo ? .77 : 1))
       }
       if (running) {
-        if (!n || n === 3 || i === 12) beat(at, n ? .64 : .88)
-        if (n === 2 || n === 6) backbeat(at, .62)
-        if (n % 2) hat(at + .016, n === 5 ? .46 : .31)
-        if (n === 1 || n === 5) pick(at + eighth / 2, chord[1] + 12, .32)
+        // Play the tune as shorter strokes. The thumb fills the gaps
+        // on the lower strings while the original pickups stay in place.
+        if (note) pick(at, note, .63)
+        else if (!reply && n !== 7) pick(at, n % 2 ? chord[1] : root, n ? .45 : .69)
+        if (!n || i === 3 || i === 11) beat(at, n ? .59 : .82)
+        if (n === 2 || n === 6) backbeat(at + .012, n === 6 ? .55 : .42)
+        if (n % 2) hat(at + .018, n === 5 ? .38 : .25)
       }
     } else if (running) {
       pulse(at, pitch, n % 3 === 0 ? 1 : 0.58, true)

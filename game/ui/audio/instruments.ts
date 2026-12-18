@@ -4,7 +4,7 @@ import type { Track } from './music.ts'
 // Low bass and drums stay centered and dry.
 export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: number, track: Track) {
   const master = ctx.createGain()
-  master.gain.value = 1.19
+  master.gain.value = track === 'theme' ? 1.19 : 1.27
   master.connect(out)
   const melody = ctx.createGain()
   melody.connect(master)
@@ -15,9 +15,11 @@ export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: numbe
     pan.connect(master)
 
     const tape = ctx.createDelay()
-    tape.delayTime.value = eighth * (side < 0 ? 1.5 : 2.01)
+    // Daybreak's two voices share close reflections. Long repeats
+    // would put another picked note over the following melody note.
+    tape.delayTime.value = track === 'daybreak' ? (side < 0 ? .113 : .169) : eighth * (side < 0 ? 1.5 : 2.01)
     const echo = ctx.createGain()
-    echo.gain.value = 0.31
+    echo.gain.value = track === 'theme' ? .31 : track === 'transit' ? .25 : .23
     const filter = ctx.createBiquadFilter()
     filter.frequency.value = 1600
     filter.Q.value = -5
@@ -31,12 +33,12 @@ export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: numbe
       { disableNormalization: true })
   }
   const bass = wave(1, 0.39, 0.19, 0.06)
-  const string = track === 'transit' ? wave(1, .11, -.38, -.03, .14, .01, -.055)
-    : track === 'daybreak' ? wave(.92, .47, .14, .16, .04, .05)
+  const string = track === 'transit' ? wave(1, .19, -.25, -.04, .08, .01, -.03)
+    : track === 'daybreak' ? wave(1, .31, .12, .081, .04, .017)
     : wave(1, 0.38, 0.24, 0.13, 0.1, 0.08, 0.03, 0.06, 0.02)
   // Only build the extra wavetables when a part first uses them.
   let felt: PeriodicWave | undefined, tine: PeriodicWave | undefined
-  let wood: PeriodicWave | undefined, reed: PeriodicWave | undefined
+  let wood: PeriodicWave | undefined
   const pluck = wave(1, -0.44, 0.22, -0.27, 0.19, -0.16, 0.11, -0.12, 0.1, -0.08)
   let grit: PeriodicWave | undefined, sweep: BiquadFilterNode | undefined
 
@@ -45,7 +47,7 @@ export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: numbe
   for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
   const brush = ctx.createBiquadFilter()
   brush.type = 'bandpass'
-  brush.frequency.value = 5600
+  brush.frequency.value = track === 'transit' ? 4100 : 5600
   brush.Q.value = 1.1
   brush.connect(master)
 
@@ -76,10 +78,19 @@ export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: numbe
     return osc
   }
 
+  // The inner voice and the first instant of a Daybreak lead note
+  // are the same string. Held notes open up into the sound of the pad.
+  function pick(at: number, pitch: number, level: number) {
+    wood ??= wave(1, .23, .097, -.041, -.022)
+    start(tone(wood, pitch), melody, at, .081 * level, .032, .089, 2.9)
+    start(tone(bass, pitch + 12.11), melody, at, .019 * level, .02, 0, 1.27)
+  }
+
   return {
+    pick,
     pad(at: number, chord: number[], level: number) {
       const length = eighth * 16
-      const low = track === 'theme' ? .083 : track === 'transit' ? .072 : .076
+      const low = track === 'theme' ? .083 : track === 'transit' ? .067 : .076
       start(tone(bass, chord[0]), master, at, low * level, 0.31, length, length + 1)
       for (let i = 1; i < chord.length; i++) {
         space.forEach(({ pan }, j) => {
@@ -88,27 +99,28 @@ export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: numbe
           osc.detune.setValueAtTime(drift, at)
           osc.detune.linearRampToValueAtTime(drift / 2, at + i)
           osc.detune.linearRampToValueAtTime(drift * 1.2, at + length)
-          start(osc, pan, at, 0.041 * level, 0.46 + 0.39 * i, length + 0.17, length + 3.6)
+          if (track === 'theme') start(osc, pan, at, .041 * level, .46 + .39 * i, length + .17, length + 3.6)
+          // Leave room above the inner voices, and ease off the harmony
+          // before the next downbeat instead of holding every voice flat.
+          else start(osc, pan, at, (.046 - .004 * i) * level, .57 * i, length - .28, length + 3)
         })
       }
     },
-    key(at: number, pitch: number, level: number) {
+    key(at: number, pitch: number, level: number, span: number) {
       if (track === 'transit') {
         // A hollow mallet, with an inharmonic strike that damps quickly.
-        felt ??= wave(1, .05, -.26, .05, .051)
-        start(tone(felt, pitch), melody, at, .092 * level, .009, .14, 2.8)
-        start(tone(bass, pitch + 31.58), melody, at, .024 * level, .005, 0, .57)
+        felt ??= wave(1, .17, -.27, -.04, .043)
+        start(tone(felt, pitch), melody, at, .088 * level, .022, .13, 1.86 + span)
+        start(tone(bass, pitch + 19.17), melody, at, .022 * level, .014, 0, .81)
         return
       }
       if (track === 'daybreak') {
-        // A slow reed attack with a small scoop and delayed vibrato.
-        reed ??= wave(.91, .24, .33, .06, .12, .027, .03)
-        const lead = tone(reed, pitch)
-        lead.detune.setValueAtTime(-24, at)
-        lead.detune.linearRampToValueAtTime(0, at + .18)
-        for (let j = 0; j < 14; j++)
-          lead.detune.linearRampToValueAtTime((j % 2 ? -1 : 1) * Math.min(11, j * 3), at + .31 + j * .108)
-        start(lead, melody, at, .056 * level, .19, .48, 2.85)
+        pick(at, pitch, .51 * level)
+        const lead = tone(string, pitch)
+        lead.detune.setValueAtTime(0, at)
+        for (let j = 0; j < span * 9; j++)
+          lead.detune.linearRampToValueAtTime((j % 2 ? -1 : 1) * Math.min(7, j * 2), at + .34 + j * .112)
+        start(lead, melody, at, .049 * level, .36, span * .8, span + 1.82)
         return
       }
       felt ??= wave(1, 0.16, -0.07, 0.022)
@@ -120,11 +132,10 @@ export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: numbe
       const osc = tone(bright ? pluck : bass, pitch)
       start(osc, melody, at, 0.085 * level, 0.015, 0.09, bright ? 0.79 : 1.7)
     },
-    pick(at: number, pitch: number, level: number) {
-      // A round body with a separate, faster-decaying string attack.
-      wood ??= wave(.8, -.53, .25, .13, -.06)
-      start(tone(wood, pitch), melody, at, .077 * level, .012, .092, 2.1)
-      start(tone(pluck, pitch + 12.08), melody, at, .026 * level, .005, 0, .42)
+    stride(at: number, pitch: number, level: number) {
+      // The swung bass borrows its harmonics from the pad. Keep
+      // it dry so the pickup has a clean gap before the backbeat.
+      start(tone(string, pitch), master, at, .092 * level, .019, .106, 1.33)
     },
     backbeat(at: number, level: number) {
       const tap = ctx.createOscillator()
