@@ -32,28 +32,68 @@
 @media (vertical-viewport-segments: 2) {
   .pcArtEditor { --pc-height: env(viewport-segment-height 0 0); }
 }
+/* A single strip of previews. Only the current category advertises help. */
 .pcToolbar {
-  grid-area: tabs; display: flex;
-  padding: 8px var(--pc-pad); gap: 6px; border-bottom: 1px solid var(--line);
+  grid-area: tabs; display: flex; border-bottom: 1px solid var(--line);
+  background: #102533; --thumb: 38px;
 }
-.pcToolbar button {
-  flex: 1 1 min-content; min-width: 0; justify-content: start; gap: 6px; padding: 7px; text-align: left;
-  font: 1.1rem/1.1 cond, sans-serif; background: #102532;
-}
-.pcToolbar button[aria-pressed=true] { box-shadow: inset 0 -2px var(--mint); }
-.pcToolbar button > span:last-child { flex: auto; min-width: 0; word-break: keep-all; overflow-wrap: break-word; }
 .pcToolbar .statTip { font-family: bar, sans-serif; overflow-wrap: anywhere; }
+.pcToolbar :is(.pcCategory, .pcSwitch, .pcCategoryHelp, :where(.pcCategories) button) {
+  min-width: 0; min-height: 44px; background: none; letter-spacing: 0;
+  font: 1.1rem/1.13 cond, sans-serif; border: 0; overflow-wrap: anywhere;
+}
+.pcToolbar .pcCategory {
+  flex: 1; min-width: min-content; flex-direction: column; position: relative;
+  justify-content: start; gap: 5px; padding: 9px 5px 11px;
+  word-break: keep-all; overflow-wrap: break-word; text-wrap: balance;
+}
+.pcToolbar .pcCategory:last-of-type { min-width: max-content; }
+.pcCategory ~ .pcCategory::before {
+  content: ''; position: absolute; left: 0; height: 52%; border-left: 1px solid var(--line);
+}
+.pcCategory > .glyph { position: absolute; width: 18px; height: 18px; right: 9px; top: 9px; }
+.pcToolbar .pcCategory[aria-pressed=true] {
+  background: linear-gradient(#183b4555, #17414a);
+  box-shadow: inset 0 -3px var(--mint); cursor: help;
+}
+.pcThumb {
+  display: grid; place-items: center; width: calc(var(--thumb) * 1.4);
+  height: var(--thumb); flex: none;
+}
+.pcThumb .pcPortrait { width: var(--thumb); }
+.pcThumb .pcMatThumb { width: 100%; height: 84%; border-radius: 2px; box-shadow: 0 0 0 1px #c7ecff40; }
+.pcThumb .cardback { width: calc(var(--thumb) * 5 / 7); height: var(--thumb); border-radius: 3px; }
+.pcThumb .pcPlayThumb { width: calc(var(--thumb) * 5 / 7); }
 .pcPlayThumb {
   display: grid; place-items: center; color: var(--mint); border: 1px solid var(--line);
   width: 28px; margin-inline: 6px; flex: none; aspect-ratio: 5/7; border-radius: 3px; background: #071721;
   border-color: currentColor; box-shadow: -3px 0 #102532, -4px 0 currentColor;
 }
-.pcEquipped {
-  display: block; margin-top: 3px; font: .92rem/1.18 bar, sans-serif; color: var(--dim);
+
+.pcCompact {
+  display: none; flex: auto; min-width: 0; background: #173844;
+  box-shadow: inset 3px 0 var(--mint);
 }
-.pcToolbar .pcPortrait { width: 36px; }
-.pcToolbar .pcMatThumb { width: 38px; height: 34px; }
-.pcToolbar .cardback { flex: none; width: 30px; height: 42px; border-radius: 3px; margin-inline: 5px; }
+.pcToolbar .pcSwitch {
+  flex: auto; justify-content: start; text-align: start; gap: 10px;
+  padding: 8px 10px; color: white;
+}
+.pcSwitch > .glyph { transform: rotate(90deg); color: var(--mint); flex: none; margin-left: auto; }
+.pcToolbar .pcCategoryHelp { position: relative; flex: none; width: 48px; padding: 0; color: var(--mint); cursor: help; }
+.pcCategoryHelp::before { content: ''; position: absolute; left: 0; height: 60%; border-left: 1px solid #567484; }
+.pcCategoryHelp > .glyph { width: 21px; height: 21px; }
+.pcToolbar button:focus-visible { outline-offset: -3px; }
+.pcToolbar dialog[open] { width: min(450px,96vw); padding: 8px; }
+.pcToolbar dialog h2 { margin: 5px 8px 10px; font: 1.35rem cond, sans-serif; }
+.pcCategories button {
+  width: 100%; padding: 8px; gap: 12px; text-align: start; justify-content: start;
+}
+.pcCategories button > .glyph { margin-left: auto; flex: none; }
+.pcCategories button small { display: block; margin-top: 2px; font: .94rem/1.15 bar, sans-serif; letter-spacing: 0; text-transform: none; color: var(--dim); }
+.pcToolbar .pcCategories button[aria-pressed=true] { box-shadow: inset 3px 0 var(--mint); background: #183840; }
+@media (any-hover: hover) {
+  .pcToolbar :is(.pcCategory, .pcSwitch, .pcCategoryHelp, .pcCategories button):hover { background-color: #1a3b48; color: var(--mint); }
+}
 .pcArtRow, .pcArtButtons, .pcArtChoices { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .pcArtRow { justify-content: space-between; }
 .pcArtButtons {
@@ -171,9 +211,18 @@ dialog[open]:has(.pcFullMat) { width: min(1440px, 96vw); }
 @container playercard (min-width: 491px) {
   .pcArtEditor:has(.animationPanel) { height: auto; max-height: calc(var(--pc-height, 100dvh) - var(--nav) - var(--safe-bottom) - 8px); }
 }
-@container playercard (max-width: 999px) {
-  .pcToolbar button { font-size: 1rem; padding-inline: 6px; justify-content: center; text-align: center; }
-  .pcToolbar button > span:first-child, .pcEquipped { display: none; }
+@container playercard (width < 44rem) {
+  .pcToolbar .pcCategory { display: none; }
+  .pcCompact { display: flex; }
+}
+@media (max-height: 540px), (vertical-viewport-segments: 2) {
+  .pcToolbar { --thumb: 32px; }
+  .pcToolbar .pcCategory { display: none; }
+  .pcCompact { display: flex; max-width: 19rem; }
+  .pcToolbar .pcSwitch { padding-block: 3px; }
+  .pcToolbar dialog h2 { margin-block: 2px 6px; }
+  .pcCategories button { padding-block: 3px; }
+  .pcCategories button small { display: inline; margin-left: 10px; }
 }
 @container playercard (max-width: 739px) {
   .pcPerson { min-height: 132px; padding-block: 14px 12px; gap: 12px; }
@@ -192,9 +241,6 @@ dialog[open]:has(.pcFullMat) { width: min(1440px, 96vw); }
   .pcProfilePreview, .pcTablePreview { max-height: 45dvh; }
 }
 @container playercard (max-width: 590px) {
-  .pcToolbar { display: grid; grid-template-columns: 30fr 18fr 12fr 40fr; }
-  .pcToolbar button:nth-of-type(2), .pcToolbar button:nth-last-of-type(-n+2) { grid-column: span 2; }
-  .pcToolbar button { padding-block: 4px; }
   .pcPortraits { grid-template-columns: repeat(3,minmax(0,1fr)); }
   .pcArtChoices:has(+ .pcPortraits) { flex-wrap: nowrap; gap: 4px; align-items: stretch; }
   .pcArtChoices:has(+ .pcPortraits) button { flex: auto; padding: 4px 2px; font-size: .9rem; hyphens: auto; }
@@ -202,8 +248,6 @@ dialog[open]:has(.pcFullMat) { width: min(1440px, 96vw); }
   .pcViewArt { max-width: 44%; }
 }
 @container playercard (max-width: 344px) {
-  .pcToolbar { padding-inline: 5px; }
-  .pcToolbar button { gap: 4px; padding-inline: 4px; font-size: .94rem; }
   .pcViewArt span { display: none; }
   .pcArtEditor .backGallery { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
@@ -218,7 +262,6 @@ dialog[open]:has(.pcFullMat) { width: min(1440px, 96vw); }
     .pcPile, .pcSample { width: min(23cqw, 9.5dvh); }
     .pcBoard { grid-area: 1 / 1 / 2 / -1; padding: 5px; }
     .pcArtGroup .backGallery .cardback { max-width: 64px; }
-    .pcToolbar { padding-block: 5px; gap: 4px; }
     .pcArtButtons { padding-block: 3px; }
   }
 }
@@ -237,12 +280,11 @@ dialog[open]:has(.pcFullMat) { width: min(1440px, 96vw); }
     .pcPile, .pcSample { width: min(24cqw, 15dvh, 80px); }
     .pcTablePreview .pcArtRow:first-child { justify-content: center; }
     .pcTablePreview .pcArtRow:first-child h3, .pcViewArt span { display: none; }
-    .pcToolbar { display: flex; padding: 2px 0 2px 6px; gap: 4px; }
-    .pcToolbar button { padding: 3px 1px; font-size: .94rem; justify-content: center; text-align: center; }
-    .pcToolbar button > span:first-child, .pcEquipped { display: none; }
-    .pcArtButtons { padding: 2px 6px; gap: 2px; border-top: 0; border-bottom: 1px solid var(--line); }
+    .pcArtButtons { background: #102533; padding: 2px 6px; gap: 2px; border-top: 0; border-bottom: 1px solid var(--line); }
     .pcArtButtons button.primary { font-size: 1rem; padding-inline: 10px; }
     .pcArtButtons .bare { min-width: 44px; }
+  }
+  @container playercard (min-width: 481px) and (max-width: 599px) {
     .pcArtButtons .glyph { display: inline-block; }
     .pcArtButtons .bare span { display: none; }
   }

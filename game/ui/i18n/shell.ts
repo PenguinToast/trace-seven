@@ -756,6 +756,11 @@ export const shell = messages({
     'Réinitialiser toutes les animations', 'Ripristina tutte le animazioni', 'すべての演出をリセット', '모든 연출 초기화',
     'Zresetuj wszystkie animacje', 'Redefinir todas as animações', 'Сбросить все анимации', '重置所有动画', '重設所有動畫',
   ],
+  'Choose a category': [
+    'Tria una categoria', 'Kategorie wählen', 'Elige una categoría', 'Choisir une catégorie',
+    'Scegli una categoria', 'カテゴリーを選ぶ', '분류 선택', 'Wybierz kategorię', 'Escolha uma categoria',
+    'Выберите категорию', '选择类别', '選擇類別',
+  ],
   'Card animations': [
     'Animacions de cartes', 'Kartenanimationen', 'Animaciones de cartas', 'Animations des cartes',
     'Animazioni delle carte', 'カード演出', '카드 연출', 'Animacje kart', 'Animações de cartas',
