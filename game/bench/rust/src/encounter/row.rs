@@ -273,6 +273,7 @@ pub(crate) fn standalone_trash(g: &mut Game, slot: usize) -> Result {
 /// Losing the physical card while paying Zato cannot erase the chosen row.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Prompt {
+    InstallInward,
     Trash(Trash),
     Draw(Draw),
     Trace(u8),
@@ -283,6 +284,7 @@ pub(crate) enum Prompt {
 impl Prompt {
     pub(crate) fn printed(name: &str, i: u8) -> Option<Self> {
         Some(match (name, i) {
+            ("bran_1_0", 0) => Self::InstallInward,
             ("ballista", 0) => Self::Trash(Trash::ProgramOrEnd),
             ("bumi_1_0", 0) | ("stavka", 0 | 1) | ("bloop", 1 | 2) => Self::Trash(Trash::Program),
             ("hagen", 0) | ("hammer", 2) => Self::Trash(Trash::NonSpecialist),
@@ -445,6 +447,25 @@ pub(super) fn fire(g: &mut Game, site: Site, index: u8) -> Result<bool> {
     }
     if let Some(prompt) = Prompt::printed(name, index) {
         match prompt {
+            Prompt::InstallInward => {
+                // The replacement prompt currently binds to the encounter.
+                // A borrowed installed row would require its own source site.
+                if site != current(g).site {
+                    return Err("Unsupported borrowed inward install");
+                }
+                if !g
+                    .deal
+                    .corp
+                    .hand
+                    .iter()
+                    .chain(&g.discard[0])
+                    .any(|&id| card(id).kind == Kind::Ice)
+                {
+                    return Ok(false);
+                }
+                g.side = Side::Corp;
+                g.phase = Phase::EncounterChoice;
+            }
             Prompt::Trash(target) if target.targets(g).next().is_some() => {
                 ask(g, Pending::Trash(site, target))?;
             }

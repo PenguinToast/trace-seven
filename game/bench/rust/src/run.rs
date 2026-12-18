@@ -1636,7 +1636,6 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                 // Eligible on the next access, after this upgrade's reactions.
                 r.remaining.push(g.discard[0].len());
             }
-            g.rig.trashed = true;
             let gourmand = tool.is_some() && !lampades && !carnivore;
             g.archive(id, true);
             let intrinsic = if p.id == "public_access_plaza" {

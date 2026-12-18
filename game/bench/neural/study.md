@@ -8069,3 +8069,54 @@ Another 32 games each from `timing-e223-standard` and
 `timing-e223-varied` finished with 46,164 matching menus and
 tensors. Run the Rust tests with `--features listener-audit` for
 the private checks. No active experiment changed binaries.
+
+### E227 · Replay the first two Rate C recoveries
+
+The second verified backup holds 10 × 432 games from each E173c
+control. B accepted 4,320 in 354.38 s (43,885/h, 4,254 voluntary
+choices/s). C accepted 4,320 in 360.58 s (43,130/h, 4,208 choices/s).
+These worker times include verification, recovery, both PPO passes
+and saving. They exclude evaluation and external transfers. Learning
+used 200.55 and 200.99 seconds respectively. B had no recoveries.
+C replaced two games in iteration 8 and verified both before PPO.
+Keep the original weights, action arrays and timings unchanged.
+
+* In `rate-c/8/0/252` The Nihilist trashed the top of R&D. That
+  action reached Runner trash listeners but missed a separate flag
+  for the next Corp turn. The first different menu at 669 omitted
+  Oppo Research. At 673 the referee could no longer consume the
+  choices. Set the turn flag in the common Runner trash window,
+  including effects outside a run. Check both outcomes of the
+  ability through the next Corp operation menu, including Active
+  Policing and Bring Them Home.
+* In `rate-c/8/0/419` Nanisivik Grid revealed Brân 1.0 in Archives.
+  The first arrow fired at step 819. An inward install needs an
+  installed source. The shared printed instruction now distinguishes
+  that situation from both an Archives reveal and Zato's sacrificed
+  source. Finish the firing reactions even without an install.
+  The compact 9 prompt points to the exact revealed Archives copy,
+  including among duplicates. The installed instruction retains its
+  original candidates. Borrowed installed instructions still stop
+  when a safe source position cannot be represented.
+
+For deal 252 the accepted 1,750-step replacement matched end to end.
+A separate continuation using the first 673 original steps finished
+at 930. Another diagnostic kept the intended advance actions by
+moving offsets 244 and 245 from index 11 to 12 on a disposable
+copy. That game matched all 1,719 steps. It cannot substitute for
+the accepted tape. For 419 the original 820-step prefix now clears
+the interruption. The 1,133-step replacement and four deterministic
+continuations of the prefix under each of compact 6 and 9 all
+matched. The eight diagnostic continuations checked 10,186 menus
+and tensors and 10,194 listener states. All of these continuations share the same two original deals.
+
+The local TypeScript referee independently reran all 432 accepted
+games from round 8 of C, including both replacements. Then
+`native_replay.replay` on the release build checked each of the 20
+original round manifests with its accepted choices and TS receipts,
+including forced-pass bypass. All 8,640 completed. The ordered
+observation and action digests, transcript, steps, passes and winners
+matched over 6,744,152 steps and 3,444,456 policy rows. Zero unsupported
+games or mismatches in that replay. Elapsed local time was 44.23 s
+without neural inference or training. Use that time only for fixed-action replay. The active cloud trials retain their
+original simulator binary and independent verification.

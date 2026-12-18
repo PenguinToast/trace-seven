@@ -97,6 +97,13 @@ impl Prompt {
             Step::Detached(detached::Choice::Trace(bid @ (Bid::Switch(_) | Bid::Funding(..)))) => {
                 bid.focus_source(g)
             }
+            Step::Nanisivik if self.site.is_none() => {
+                // The reveal prompt has switched from the installed grid to
+                // a particular Archives copy. Never pick by design alone.
+                let i = self.first?;
+                (g.archives_public.get(i) == Some(&true) && g.discard[0].get(i) == Some(&self.id))
+                    .then_some(Source::Archive(i))
+            }
             Step::Detached(_) if self.resume == Phase::EncounterIce => {
                 // Zato paid by trashing the encountered ice. Use the exact
                 // public copy tracked through any intervening Ob search.

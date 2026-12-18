@@ -47,6 +47,10 @@ pub(crate) fn start(g: &mut Game, id: CardId, row: u8, resume: Phase) -> Result<
     let choice = match Instruction::printed(&card(id).id, row)
         .ok_or("Unsupported standalone ice subroutine")?
     {
+        // Both a revealed Archives card and a source sacrificed to Zato
+        // have lost the installed position required by an inward install.
+        // The row still fired and its enclosing window must finish.
+        Instruction::InstallInward => return finish(g, resume),
         Instruction::Trash(target) if target.targets(g).next().is_some() => Choice::Trash(target),
         Instruction::Trash(Trash::ProgramOrEnd) => return stop(g, resume),
         Instruction::Trash(_) => return finish(g, resume),

@@ -1760,19 +1760,6 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     return ask(g, Pending::Bounce);
                 }
             }
-            ("bran_1_0", 0) => {
-                if g.deal
-                    .corp
-                    .hand
-                    .iter()
-                    .chain(&g.discard[0])
-                    .any(|&id| card(id).kind == Kind::Ice)
-                {
-                    g.side = Side::Corp;
-                    g.phase = Phase::EncounterChoice;
-                    return Ok(());
-                }
-            }
             ("diviner", _) => {
                 if take(g, 1, false, Side::Corp, Resume::Diviner(false))? {
                     return Ok(());
@@ -2139,7 +2126,6 @@ fn trash_encountered(
     outer_install(g, site.0, &[site.2]);
     g.run.as_mut().unwrap().vacated = true;
     let old = crate::servers::roots::archive_installed(g, site);
-    g.rig.trashed = true;
     listeners.encounter(g, old.id, finish)
 }
 
@@ -5550,6 +5536,56 @@ mod tests {
         g.apply(menu(&g)[0]).unwrap();
         let run = g.run.as_ref().unwrap();
         assert!(run.successful && run.fired_subroutine && run.detached_tag.is_none());
+    }
+
+    #[test]
+    fn inward_install_needs_the_firing_ice_to_still_be_installed() {
+        let bran = id("bran_1_0").unwrap();
+        let hq = id("palisade").unwrap();
+        // Both an HQ candidate and the revealed card itself are available.
+        // Neither supplies a physical server position for the instruction.
+        let mut g = before_run("nanisivik_grid", &[]);
+        let grid = g.servers.sites[0].ice.pop().unwrap();
+        g.servers.sites[0].root.push(grid);
+        g.deal.corp.hand = vec![hq];
+        g.archive(bran, true);
+        g.archive(bran, false);
+        let mut g = begin(g);
+        for _ in 0..3 {
+            pass(&mut g);
+        }
+        select(&mut g, |a| a.archives == Some(1));
+        assert_eq!(
+            g.servers.prompt.unwrap().focus_source(&g),
+            Some(crate::tensor::focus::Source::Archive(1))
+        );
+        let mut end = g.clone();
+        select(&mut end, |a| a.contribution == Some(1));
+        assert!(end.run.is_none());
+        select(&mut g, |a| a.contribution == Some(0));
+        let r = g.run.as_ref().unwrap();
+        assert!(r.fired_subroutine && r.successful);
+        assert_eq!(g.archives_public, [true, true]);
+        assert_eq!(g.discard[0], [bran, bran]);
+        assert_eq!(g.deal.corp.hand, [hq]);
+        assert!(g.servers.sites[0].ice.is_empty());
+
+        // Zato picks a live instruction, then trashes its source before firing.
+        let mut g = before_run("bran_1_0", &[]);
+        let mut grid = g.servers.sites[0].ice[0].clone();
+        grid.id = id("zato_city_grid").unwrap();
+        grid.instance = 2;
+        g.servers.sites[0].root.push(grid);
+        g.deal.corp.hand = vec![hq];
+        let mut g = begin(g);
+        select(&mut g, |a| a.contribution == Some(0));
+        select(&mut g, |a| a.answer == Some(true));
+        let r = g.run.as_ref().unwrap();
+        assert!(r.fired_subroutine && r.encounter.is_none());
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(g.discard[0], [bran]);
+        assert_eq!(g.deal.corp.hand, [hq]);
+        assert!(g.servers.sites[0].ice.is_empty());
     }
 
     #[test]

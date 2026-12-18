@@ -70,6 +70,12 @@ impl Listeners {
 /// Reserve once-per-turn flags while matching. Apply the rewards only when
 /// the physical source is still active at its chosen resolution time.
 pub(crate) fn runner_listeners(g: &mut Game, w: &mut Window) -> Result<(), &'static str> {
+    // The next Corp turn checks who caused the trash, irrespective of
+    // where the card was or which player made the choice (The Nihilist).
+    // A new trash during that Corp turn must not change the last turn.
+    if g.active == Side::Runner {
+        g.rig.trashed = true;
+    }
     if crate::identity::top::power(g) {
         w.push(Source::identity(g, Side::Corp), "trash", power);
     }

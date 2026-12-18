@@ -94,6 +94,5 @@ pub(super) fn burn(g: &mut Game) -> Result<(), &'static str> {
     for _ in 0..count {
         crate::servers::roots::trash_installed(g, (server, false, 0));
     }
-    g.rig.trashed = true;
     crate::identity::runner_trash(g)
 }

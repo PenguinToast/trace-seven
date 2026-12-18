@@ -188,6 +188,44 @@ fn nihilist_can_spend_two_different_sources_and_corp_can_deny_the_draw() {
 }
 
 #[test]
+fn nihilist_trash_enables_interference_operations_on_the_following_corp_turn() {
+    let mut g = test_game(Side::Runner, &[], 0, 10);
+    let operations = ["oppo_research", "active_policing", "bring_them_home"];
+    g.deal.corp.hand = operations.map(|name| id(name).unwrap()).into();
+    g.credits[0] = 10;
+    place(&mut g, id("the_nihilist").unwrap(), 0, None).unwrap();
+    g.rig.pieces[0].virus = Some(2);
+    g.phase = Phase::Start;
+    pass(&mut g);
+    pick(&mut g, |a| a.answer == Some(true));
+    for _ in 0..2 {
+        pick(&mut g, |a| a.rig == Some(0));
+    }
+    assert_eq!(g.side, Side::Corp);
+    for trash in [false, true] {
+        let mut branch = g.clone();
+        pick(&mut branch, |a| a.answer == Some(trash));
+        pass(&mut branch);
+        pick(&mut branch, |a| a.kind == "end-turn");
+        pass(&mut branch); // End the Runner turn.
+        pass(&mut branch); // Mandatory Corp draw.
+        pass(&mut branch);
+        assert_eq!((branch.side, branch.phase), (Side::Corp, Phase::Action));
+        let actions = menu(&branch);
+        for name in operations {
+            assert_eq!(
+                actions
+                    .iter()
+                    .any(|a| a.kind == "play" && a.id == id(name).ok()),
+                trash,
+                "{name}"
+            );
+        }
+        assert!(!crate::menu::available(&branch, "game_over"));
+    }
+}
+
+#[test]
 fn jeitinho_only_scores_after_all_three_centrals_and_can_win_on_zero_points() {
     let mut g = test_game(Side::Runner, &[], 0, 0);
     let id = id("jeitinho").unwrap();

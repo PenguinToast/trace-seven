@@ -80,7 +80,6 @@ fn trash(g: &mut Game, site: crate::servers::Site) -> Result<(), &'static str> {
         return Err("Unsupported installed trash trigger from event");
     }
     crate::servers::roots::trash_installed(g, site);
-    g.rig.trashed = true;
     crate::identity::runner_trash(g)
 }
 

@@ -515,7 +515,6 @@ impl Choice {
                         || hosts::attached(g, site, "hush")
                     {
                         crate::servers::roots::trash_installed(g, site);
-                        g.rig.trashed = true;
                         crate::identity::runner_trash(g)?;
                     }
                 } else {
