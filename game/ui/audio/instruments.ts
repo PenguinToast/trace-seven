@@ -13,7 +13,7 @@ export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: numbe
     return node
   }
 
-  const master = bus(out, theme ? 1.19 : 1.27)
+  const master = bus(out, theme ? 1.19 : orbit ? 1.14 : 1.27)
   const melody = bus(master), drums = bus(master)
   const backdrop = bus(master), wash = bus(backdrop)
   // The original keys ring into two tape delays. The other pieces
@@ -21,19 +21,21 @@ export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: numbe
   const verb = theme ? undefined : room(ctx, 'music')
   if (verb) {
     verb.connect(master)
-    melody.connect(bus(verb, night ? .39 : orbit ? .47 : .53))
+    melody.connect(bus(verb, night ? .39 : orbit ? .89 : .79))
     drums.connect(bus(verb, .23))
-    wash.connect(bus(verb, .21))
+    wash.connect(bus(verb, night ? .21 : day ? .5 : .45))
   }
-  // Low Orbit spaces the two echoes two and three eighths apart.
-  const offsets = orbit ? [2, 3.01] : [1.5, day ? 2.51 : 2.01]
+  const riffSend = verb && !night ? bus(verb, day ? .25 : .27) : undefined
+  // Low Orbit echoes after two and three eighths. In Daybreak
+  // the right echo lands in the short gap before a pickup.
+  const offsets = orbit ? [2, 3.01] : [1.5, day ? .42 : 2.01]
   const space = offsets.map((delay, i) => {
     const pan = ctx.createStereoPanner()
     pan.pan.value = (i ? 1 : -1) * (theme ? .72 : .78)
     pan.connect(wash)
     const tape = ctx.createDelay(orbit ? 1.1 : 1)
     tape.delayTime.value = eighth * delay
-    const echo = bus(pan, theme ? .31 : night ? .29 : orbit ? .53 : .37)
+    const echo = bus(pan, theme ? .31 : night ? .29 : orbit ? .48 : i ? .35 : .49)
     const filter = ctx.createBiquadFilter()
     filter.frequency.value = night ? 2200 : orbit ? 1230 : 1600
     filter.Q.value = -5
@@ -49,13 +51,13 @@ export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: numbe
   const bass = night ? wave(1, .43, .29, .1, .067, .036, .02) : wave(1, .39, .19, .06)
   const string = theme ? wave(1, .38, .24, .13, .1, .08, .03, .06, .02)
     : night ? wave(1, .27, -.39, -.08, .183, .027, -.076, -.02, .033, .012, -.017)
-    : day ? wave(1, .37, .21, .15, .17, .091, .074, .12, .034, .054, .04, .06, .01, .026, .021, .013)
+    : day ? wave(1, .26, -.24, -.09, .068, .047, .082, .021, -.062, -.013, .026, .041)
     : wave(1, .29, -.33, -.13, .19, -.04, .083, .035, -.064, .013, .04, .019, -.032, -.017)
   const body = night ? wave(1, .11, -.23, -.04, .09, .025, -.035) : wave(1, .16, -.07, .022)
   let edge: PeriodicWave | undefined, pluck: PeriodicWave | undefined
   let sub: PeriodicWave | undefined, kick: PeriodicWave | undefined
   let grit: PeriodicWave | undefined, sweep: BiquadFilterNode | undefined
-  let lift = 0, stopped = false
+  let stopped = false
   const sources = new Set<AudioScheduledSourceNode>()
 
   function start(
@@ -106,12 +108,11 @@ export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: numbe
       start(hit, filter, at, peak, attack, hold, length)
     }
   }
-  const high = theme ? brush(5600, 1.1) : brush(night ? 8500 : day ? 5700 : 6400, 1.6)
-  const snare = brush(night ? 2800 : 4100, .74)
+  const high = theme ? brush(5600, 1.1) : brush(night ? 8500 : day ? 7200 : 6500, 1.6)
+  const snare = brush(night ? 2800 : day ? 3320 : 4100, .74)
 
   return {
-    pad(at: number, chord: number[], level: number, dynamics: number, resolve?: number[]) {
-      lift = dynamics
+    pad(at: number, chord: number[], level: number, lift: number, resolve?: number[]) {
       const length = eighth * tracks[track].eighths
       const low = tone(bass, chord[0])
       if (theme) start(low, backdrop, at, .083 * level, .31, length, length + 1)
@@ -163,7 +164,7 @@ export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: numbe
         }
       })
     },
-    key(at: number, pitch: number, level: number, span: number) {
+    key(at: number, pitch: number, level: number, span: number, from?: number) {
       if (theme) {
         edge ??= wave(0, .68, .05, .52, 0, 0, .33, 0, -.2, 0, .09)
         start(tone(body, pitch), melody, at, .084 * level, .027, .29, 4.3)
@@ -174,46 +175,128 @@ export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: numbe
         start(tone(body, pitch), melody, at, .089 * level, .007, .078, 2.72 + span)
         start(tone(edge, pitch + 24.22), melody, at, .031 * strike, .002, 0, .93)
         start(tone(body, pitch + .066), space[1].pan, at, .036 * level, .13, 0, 3.18 + span)
+      } else if (day) {
+        // Sing through the short notes. A close pair shares a
+        // pitch bend and the vibrato only arrives on held notes.
+        edge ??= wave(1, -.071, .168, .171, -.096, .125, -.084, .061, .082, -.037, -.046, .028)
+        const sustain = Math.min(1.49, span * .84)
+        const crest = level * (pitch >= 74 ? .79 : 1)
+        const filter = ctx.createBiquadFilter()
+        filter.frequency.setValueAtTime(710, at)
+        filter.frequency.exponentialRampToValueAtTime(1790 + 2310 * crest, at + .096)
+        filter.frequency.exponentialRampToValueAtTime(1080, at + sustain + .053)
+        filter.Q.value = -.5
+        filter.connect(melody)
+        for (const side of [-1, 1]) {
+          const osc = tone(side < 0 ? edge : body, pitch)
+          const bend = (from ? 100 * (from - pitch) : -28) + side * 21
+          osc.detune.setValueAtTime(bend, at)
+          osc.detune.linearRampToValueAtTime(side * 6, at + Math.min(sustain * .5, .089))
+          for (let v = 0; v * .107 + .26 < sustain + .32; v++)
+            osc.detune.linearRampToValueAtTime(side * 9 + Math.min(17, 6 * v) * (v % 2 ? -1 : 1), at + .26 + v * .107)
+          start(osc, filter, at, (side < 0 ? .056 : .026) * crest, from ? .025 : .062, sustain, sustain + .93)
+        }
+        if (span > .45) {
+          const breath = ctx.createBufferSource()
+          breath.buffer = noise
+          breath.loop = true
+          start(breath, filter, at, .021 * crest, .088, sustain * .71, sustain + .24)
+          const haze = tone(body, pitch + 12)
+          haze.detune.setValueAtTime(24, at)
+          haze.detune.linearRampToValueAtTime(-12, at + sustain)
+          start(haze, space[1].tape, at, .029 * crest, sustain * .77, sustain, sustain + 2.36)
+        }
       } else {
-        // Both variations use the body of the original key.
-        // Daybreak rings above it. Low Orbit answers an octave below.
-        edge ??= day ? wave(.15, .62, -.09, .38, -.07, .08, .27, -.043, -.16, .11, .12, .07)
-          : wave(.18, -.21, .72, -.095, -.1, -.36, -.124, .043, .13, -.11, -.022, -.067)
-        const crest = level * (pitch > 72 ? .85 : 1)
-        const base = tone(body, pitch)
-        base.detune.setValueAtTime(orbit ? 22 : -11, at)
-        base.detune.linearRampToValueAtTime(orbit ? -5 : 6, at + .14)
-        base.detune.linearRampToValueAtTime(0, at + .62)
-        start(base, melody, at, .071 * crest, orbit ? .055 : .022, .19, (day ? 2.76 : 1.48) + span)
-        const tine = tone(edge, pitch + (orbit ? -.084 : .081))
-        start(tine, melody, at, (.027 + (day ? .011 : .017) * lift) * crest, .009, .026, day ? 2 : 1.19)
-        if (day) {
-          const shine = tone(body, pitch + 24.22)
-          shine.detune.setValueAtTime(-17, at)
-          shine.detune.linearRampToValueAtTime(11, at + .66)
-          const brilliance = pitch >= 72 ? .71 : 1
-          start(shine, melody, at, .016 * crest * level * brilliance, .011, .08, 1.08)
-          start(tone(edge, pitch - .093), melody, at, .017 * crest * brilliance, .26, .57, 2.8 + span)
-          // On longer notes, trace the tail of the first echo an octave up.
-          if (span > 1.21 && level > .5) {
-            const octave = tone(body, pitch + 12)
-            octave.detune.setValueAtTime(-19, at)
-            octave.detune.linearRampToValueAtTime(3, at + span)
-            octave.detune.linearRampToValueAtTime(-12, at + span + 1)
-            start(octave, melody, at + .12, (.017 + .018 * lift) * crest,
-              eighth * 1.5, span * .76, 2.9 + span)
-          }
-        } else {
-          const lower = tone(body, pitch - 12)
-          lower.detune.setValueAtTime(-28, at)
-          lower.detune.linearRampToValueAtTime(10, at + .36)
-          start(lower, melody, at, .048 * crest, .27, .42, 2.79 + span)
-          const overtone = tone(body, pitch + 31.62)
-          overtone.detune.setValueAtTime(97, at)
-          overtone.detune.linearRampToValueAtTime(-27, at + .08)
-          start(overtone, melody, at, (pitch >= 72 ? .01 : .014) * crest, .009, 0, .64)
+        // A metallic attack followed by two softer voices. They
+        // drift apart in stereo above the low, centered riff.
+        edge ??= wave(.38, .36, -.16, .073, .21, .064, -.017, -.024, .094, .015)
+        const crest = (pitch >= 74 ? .78 : 1) * level
+        const carrier = tone(body, pitch)
+        carrier.detune.setValueAtTime(-12, at)
+        carrier.detune.linearRampToValueAtTime(-2, at + .21)
+        start(carrier, melody, at, .08 * crest, .14, .23, 1.48 + span)
+        start(tone(edge, pitch + 12.17), melody, at, .025 * crest, .047, 0, 1.66)
+        const shine = tone(body, pitch + 28.4)
+        shine.detune.setValueAtTime(74, at)
+        shine.detune.exponentialRampToValueAtTime(7, at + .39)
+        start(shine, melody, at, .017 * crest, .014, 0, .64)
+        for (const [i, { pan }] of space.entries()) {
+          const trail = tone(edge, pitch)
+          trail.detune.setValueAtTime((i ? 1 : -1) * 29, at)
+          trail.detune.linearRampToValueAtTime((i ? 1 : -1) * 6, at + .72)
+          trail.detune.linearRampToValueAtTime(-29, at + 3.2)
+          start(trail, pan, at, .041 * crest, i ? .54 : .24, .89, 3.5 + span)
         }
       }
+    },
+    harmony(at: number, pitch: number, level: number, span: number) {
+      const voice = tone(body, pitch)
+      voice.detune.setValueAtTime(-33, at)
+      voice.detune.linearRampToValueAtTime(0, at + .179)
+      const hold = Math.min(span * .61, .715)
+      start(voice, melody, at, .036 * level, Math.min(.1, hold * .44), hold, hold + 1.36)
+    },
+    comp(at: number, chord: number[], level: number, span: number) {
+      // Short, rolled chords. On a held chord the two sides
+      // gradually detune and the filter closes behind the lead.
+      space.forEach(({ pan }, j) => {
+        const filter = ctx.createBiquadFilter()
+        filter.frequency.setValueAtTime(780, at)
+        filter.frequency.exponentialRampToValueAtTime(860 + 1760 * level, at + .094)
+        filter.frequency.exponentialRampToValueAtTime(672, at + .14 + span)
+        filter.Q.value = -1.8
+        filter.connect(pan)
+        filter.connect(bus(space[j].tape, span < 1.5 ? .36 : .18))
+        for (let i = 1; i < chord.length; i++) {
+          const osc = tone(string, chord[i])
+          osc.detune.setValueAtTime((j ? 1 : -1) * 4 - 15, at)
+          osc.detune.linearRampToValueAtTime((j ? 1 : -1) * (11 - i), at + .16)
+          osc.detune.linearRampToValueAtTime((j ? 1 : -1) * 5, at + .22 + span)
+          const hold = span + .12 * (i - 1)
+          start(osc, filter, at + i * .016, (.037 - i * .002) * level, Math.min(.19, span * .28), hold, hold + 2.33)
+        }
+      })
+    },
+    riff(at: number, pitch: number, level: number, span: number, from?: number) {
+      // The resonant, sliding line in Low Orbit and the rounded
+      // bass tucked into the gaps between Daybreak's kick drums.
+      sub ??= day ? wave(1, .52, .21, .12, -.07, .053, .04, -.02)
+        : wave(1, -.47, .39, -.21, .25, -.16, .118, -.128, .15, -.093, .08, -.07, .098, -.074, .072, -.042, .048, -.047, .041)
+      const osc = tone(sub, pitch)
+      osc.detune.setValueAtTime(from ? (from - pitch) * 100 : 19, at)
+      osc.detune.linearRampToValueAtTime(0, at + (from ? Math.min(span * .52, .065) : .031))
+      const filter = ctx.createBiquadFilter()
+      filter.Q.value = day ? -.8 : pitch <= 45 ? 1.5 : -.9
+      filter.frequency.setValueAtTime(day ? 360 : 970, at)
+      const cutoff = day ? 580 + 960 * level : 760 + 1430 * level
+      filter.frequency.exponentialRampToValueAtTime(cutoff, at + (day ? .023 : .007))
+      filter.frequency.exponentialRampToValueAtTime(hz(pitch) * (day ? 2.8 : 2.12), at + .08 + span * (day ? .74 : .28))
+      filter.connect(backdrop)
+      if (riffSend) filter.connect(riffSend)
+      const gain = day ? .16 : pitch <= 45 ? .143 : .084
+      if (orbit && pitch >= 46) {
+        const low = tone(bass, pitch - 12)
+        start(low, backdrop, at, .062 * level, .024, span * .52, span + .55)
+        const harmonic = tone(sub, pitch + 11.88)
+        start(harmonic, space[0].tape, at, .086 * level, .021, 0, span + .76)
+      }
+      start(osc, filter, at, gain * level, from ? .019 : .011, span * (day ? .82 : .44), span + (day ? .36 : .47))
+    },
+    clap(at: number, level: number) {
+      start(tap(ctx, 'snap', .53 + .09 * level), drums, at, .27 * level, .002, .055, .29)
+      snare(at, .09 * level, .18)
+      snare(at + .024, .096 * level, .56, .008, .061)
+      const body = ctx.createOscillator()
+      body.frequency.setValueAtTime(312, at)
+      body.frequency.exponentialRampToValueAtTime(194, at + .047)
+      start(body, drums, at, .078 * level, .005, .036, .41)
+    },
+    tom(at: number, pitch: number, level: number) {
+      const head = tone(bass, pitch)
+      head.frequency.setValueAtTime(3 * hz(pitch), at)
+      head.frequency.exponentialRampToValueAtTime(hz(pitch), at + .051)
+      start(head, drums, at, .134 * level, .004, .022, .56)
+      snare(at + .003, .056 * level, .37)
     },
     pulse(at: number, pitch: number, level: number, bright: boolean) {
       pluck ??= wave(1, -.44, .22, -.27, .19, -.16, .11, -.12, .1, -.08)
@@ -276,10 +359,10 @@ export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: numbe
       if (day || orbit) {
         wash.gain.setValueAtTime(1, at)
         wash.gain.linearRampToValueAtTime(1.27, at + .039)
-        wash.gain.linearRampToValueAtTime(.37, at + span * .68)
-        wash.gain.linearRampToValueAtTime(1, at + span * .99)
+        wash.gain.linearRampToValueAtTime(day ? .51 : .37, at + span * .68)
+        wash.gain.linearRampToValueAtTime(1, at + span * (day ? .86 : .99))
       }
-      const gain = day ? .091 : night ? .079 : orbit ? .062 : .076
+      const gain = day ? .115 : night ? .079 : orbit ? .088 : .076
       start(osc, sweep, at, gain * level, day ? .022 : .014, span * .58, span * 1.4)
     },
     swell(at: number, pitch: number) {
@@ -292,8 +375,8 @@ export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: numbe
         const drum = orbit ? tone(bass, 28) : ctx.createOscillator()
         drum.frequency.setValueAtTime(orbit ? 108 : 142, at)
         drum.frequency.exponentialRampToValueAtTime(orbit ? 40 : 50, at + .09)
-        start(drum, master, at, .16 * level, .009, .08, orbit ? 1.16 : .65)
-        if (!orbit) return
+        start(drum, master, at, (theme ? .16 : .2) * level, .009, .08, orbit ? .83 : .65)
+        if (theme) return
       } else {
         kick ??= wave(1, .27, .112, .024, .013)
         const drum = tone(kick, 53)
@@ -302,12 +385,14 @@ export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: numbe
         start(drum, master, at, .255 * level, .003, .069, .75)
       }
       backdrop.gain.setValueAtTime(1, at)
-      backdrop.gain.linearRampToValueAtTime(1 - (orbit ? .35 : .39) * level, at + (orbit ? .042 : .021))
-      backdrop.gain.linearRampToValueAtTime(1, at + (orbit ? eighth : Math.min(.29, eighth)))
+      backdrop.gain.linearRampToValueAtTime(1 - (day ? .49 : .39) * level, at + (orbit ? .042 : .021))
+      // Recover in time for a second kick on a Daybreak sixteenth.
+      const release = day ? eighth * .48 : orbit ? eighth : Math.min(.29, eighth)
+      backdrop.gain.linearRampToValueAtTime(1, at + release)
     },
     hat(at: number, level: number, open = false) {
       if (theme) high(at, .046 * level, .26, .021)
-      else high(at, (night ? .079 : .046) * level, open ? .56 : .215, .007, open ? .045 : 0)
+      else high(at, (night ? .079 : orbit ? .055 : .046) * level, open ? .56 : .215, .007, open ? .045 : 0)
     },
     stop(release = .04) {
       stopped = true

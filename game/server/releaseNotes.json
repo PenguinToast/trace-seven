@@ -1240,5 +1240,12 @@
     "changes": [
       "The original Trace Seven theme is back. In Settings → Audio, try Daybreak and Low Orbit to hear two new electronic variations on its opening melody."
     ]
+  },
+  {
+    "id": "daybreak-and-low-orbit-grooves",
+    "title": "Two new grooves",
+    "changes": [
+      "Daybreak and Low Orbit now have their own melodies. In Settings → Audio, choose Daybreak for a laid-back beat or Low Orbit for a pulsing bass riff."
+    ]
   }
 ]
