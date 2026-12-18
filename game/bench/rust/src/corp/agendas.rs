@@ -132,10 +132,6 @@ pub(crate) fn poetri(g: &mut Game, id: CardId) -> bool {
     true
 }
 
-pub(crate) fn poetri_install(g: &Game) -> bool {
-    matches!(g.identity.agendas.install, Some(Pick::Poetri(Some(_))))
-}
-
 pub(crate) fn powers(g: &Game) -> bool {
     matches!(g.identity.agendas.install, Some(Pick::Powers(..)))
 }
@@ -145,6 +141,7 @@ pub(crate) fn powers(g: &Game) -> bool {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Placement {
     Score,
+    Poetri,
     Dividend { revealed: bool },
     Research,
 }
@@ -156,7 +153,7 @@ impl Placement {
         instance: std::num::NonZeroU32,
     ) -> Result<(), &'static str> {
         match self {
-            Self::Score => after_install(g),
+            Self::Score | Self::Poetri => after_install(g),
             Self::Dividend { .. } => dividends::finish(g),
             Self::Research => research::installed(g, instance),
         }
@@ -293,15 +290,7 @@ impl Pick {
             Pick::Top(_) => (None, None),
             Pick::Powers(_, Some((hq, i))) => (hq.then_some(i), (!hq).then_some(i)),
             Pick::Powers(_, None) => unreachable!(),
-            Pick::Poetri(slot) => {
-                let run = g.run.as_ref().unwrap();
-                let include = a.server == Some(run.access_server())
-                    && card(target).kind != Kind::Ice
-                    && run.other_root.is_none()
-                    && !g.effect.aside_access;
-                g.run.as_mut().unwrap().include_root = include;
-                (slot, None)
-            }
+            Pick::Poetri(slot) => (slot, None),
             Pick::Hybrid(slot) => (None, slot),
         };
         g.phase = Phase::Effect;
@@ -312,11 +301,12 @@ impl Pick {
             archives,
             ..a
         };
-        if !matches!(self, Pick::Poetri(_)) {
-            return servers::agenda_install(g, install, Placement::Score);
-        }
-        servers::install(g, install)?;
-        after_install(g)
+        let parent = if matches!(self, Pick::Poetri(_)) {
+            Placement::Poetri
+        } else {
+            Placement::Score
+        };
+        servers::agenda_install(g, install, parent)
     }
 }
 
@@ -324,18 +314,7 @@ pub(crate) fn after_install(g: &mut Game) -> Result<(), &'static str> {
     if g.identity.agendas.research.is_some() {
         return research::after_install(g);
     }
-    if g.phase == Phase::Replace
-        || (poetri_install(g)
-            && g.phase == Phase::RootChoice
-            && g.servers.prompt.is_some_and(|p| p.agenda_install()))
-    {
-        return Ok(());
-    }
-    // The inclusion decision interrupts Poétri before install reactions
-    // and before any remaining steal trigger (e.g. Send a Message).
-    if poetri_install(g) && g.run.as_ref().is_some_and(|r| r.include_root) {
-        g.side = Side::Runner;
-        g.phase = Phase::AccessChoice;
+    if g.phase == Phase::Replace {
         return Ok(());
     }
     if !matches!(g.phase, Phase::Effect | Phase::Agenda | Phase::Response) {

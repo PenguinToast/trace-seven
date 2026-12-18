@@ -165,6 +165,7 @@ pub(super) fn play(g: &mut Game, name: &str) -> Result<(), &'static str> {
                     | "leo_construction_labor_solutions"
                     | crate::identity::BANGUN
                     | crate::identity::EARTH
+                    | crate::identity::ISSUAQ
                     | "the_zwicky_group_invisible_hands"
                     | "editorial_division_ad_nihilum"
                     | "ob_superheavy_logistics_extract_export_excel"
@@ -317,6 +318,13 @@ fn installs(g: &Game, name: &str, out: &mut Vec<Action>) {
     if name != "scrounge" && (heap || name == "illumination") && !out.is_empty() {
         out.push(choice("decline", Some("install")))
     }
+}
+
+// Like defineInstall(search=true), keep "Shuffle only" even for an empty
+// private search. Its absence would disclose that no legal target exists.
+fn private_install(out: &mut Vec<Action>) {
+    out.sort_by_key(|a| a.id);
+    out.push(choice("decline", Some("install")));
 }
 
 fn install(g: &mut Game, name: &str, a: Action) -> Result<(), &'static str> {
@@ -874,6 +882,53 @@ mod tests {
             .find(|a| legal(a))
             .unwrap_or_else(|| panic!("No matching {:?} action among {actions:?}", g.phase));
         g.apply(*action).unwrap();
+    }
+
+    #[test]
+    fn beta_build_shuffles_only_after_the_private_choice_even_without_a_target() {
+        let mut g = test_game(Side::Runner, &["beta_build"], 4, 5);
+        g.deal.runner.deck = vec![id("conduit").unwrap(), id("joy_ride").unwrap()];
+        g.samples = Some(vec![]);
+        pick(&mut g, |a| a.kind == "play");
+        let mut menu = vec![];
+        g.actions(&mut menu);
+        assert_eq!(menu, [choice("decline", Some("install"))]);
+        assert!(g.samples.as_ref().unwrap().is_empty());
+        g.apply(menu[0]).unwrap();
+        assert_eq!(g.samples.as_ref().unwrap(), &[2]);
+        pick(&mut g, |a| a.mode == Some("hq"));
+        assert!(g.run.is_some());
+    }
+
+    #[test]
+    fn direct_access_suspends_the_goal_modifier_but_keeps_issuaqs_counters() {
+        let mut g = test_game(Side::Runner, &["direct_access"], 4, 5);
+        g.identities = [
+            id(crate::identity::ISSUAQ).unwrap(),
+            id("mercury_chrome_libertador").unwrap(),
+        ];
+        g.identity.power = 2;
+        g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
+        assert_eq!(g.goal(Side::Corp), 5);
+        pick(&mut g, |a| a.kind == "play");
+        assert_eq!(g.goal(Side::Corp), 7);
+        pick(&mut g, |a| a.mode == Some("hq"));
+        for _ in 0..12 {
+            if g.phase == Phase::Access {
+                break;
+            }
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        pick(&mut g, |a| a.access == Some("leave"));
+        assert!(g.effect.direct);
+        assert_eq!(g.goal(Side::Corp), 7);
+        for answer in [false, true] {
+            let mut branch = g.clone();
+            pick(&mut branch, |a| a.answer == Some(answer));
+            assert_eq!(branch.identity.power, 2);
+            assert_eq!(branch.goal(Side::Corp), 5);
+            assert_eq!(branch.goal(Side::Runner), 7);
+        }
     }
 
     #[test]

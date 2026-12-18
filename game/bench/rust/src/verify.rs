@@ -347,7 +347,8 @@ impl Checks<'_> {
                 }
                 if r.access_encounter.is_some()
                     || crate::reactions::ordering(g)
-                    || (r.stolen_focus.is_some() && (r.include_root || g.phase == Phase::Trigger))
+                    || (r.stolen_focus.is_some()
+                        && (r.include_root.is_some() || g.phase == Phase::Trigger))
                 {
                     focus = Value::Null;
                 } else if let Some(hand) = r.vaporframe {
@@ -510,24 +511,12 @@ impl Checks<'_> {
             check("credits", json!(g.credits[i]));
             check("clicks", json!(g.clicks[i]));
             check("points", json!(g.points[i]));
-            check("goal", json!(g.goals[i]));
+            check("goal", json!(g.goal(side)));
             check("handSize", json!(g.hand_size(side)));
             check("tags", json!(if side.is_corp() { 0 } else { g.tags }));
             check("badPub", json!(if side.is_corp() { g.bad_pub } else { 0 }));
             check("scored", names(&g.scored[i]));
-            let other = crate::run::other_cards(g, side)
-                .chain(g.identity.ob.and_then(|o| o.held))
-                .filter(|&id| card(id).side == side)
-                .chain(g.revealed.filter(|_| !side.is_corp()))
-                .chain(
-                    g.rig
-                        .nested
-                        .aside
-                        .iter()
-                        .copied()
-                        .filter(|_| !side.is_corp()),
-                )
-                .chain(g.rig.other_program().filter(|_| !side.is_corp()))
+            let other = crate::run::projected_other(g, side, true)
                 .map(|id| json!(print(id)))
                 .collect();
             check("other", other);

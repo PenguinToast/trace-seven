@@ -85,6 +85,9 @@ struct PendingProgram {
     discount: i16,
     from_effect: bool,
     host: Option<crate::servers::Site>,
+    // The incoming card enters the play area before replacement costs.
+    // Later removals belong after it, even during a paused payment.
+    removed_before: usize,
     // Hold the original rig positions until all trash selections are complete.
     trash: Vec<usize>,
 }
@@ -354,6 +357,10 @@ impl Rig {
         self.pending
             .as_ref()
             .and_then(|p| p.host.map(|h| (p.id, h)))
+    }
+
+    pub(crate) fn removed_before_install(&self) -> Option<usize> {
+        self.pending.as_ref().map(|p| p.removed_before)
     }
 
     pub(crate) fn other_program(&self) -> Option<CardId> {
@@ -879,6 +886,7 @@ fn begin_install(
         cost,
         discount,
         from_effect: slot.is_none() && g.rig.offer.is_none(),
+        removed_before: g.servers.removed.len(),
         host: None,
         trash: Vec::new(),
     };

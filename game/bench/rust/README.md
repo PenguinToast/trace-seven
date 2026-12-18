@@ -1681,3 +1681,34 @@ reactions. Derezzing the encountered ice can leave it installed. In
 that case the Runner still passes it and receives any run-end payout.
 The original disputed Reuse A round 5, deal 272 now matches all 1,030
 available steps. Later decisions on that trajectory were discarded.
+
+### E109 · Return to the instruction that initiated an install
+
+An install has two different identities to preserve. The card that
+started the effect can move or disappear. The physical copy that was
+installed can also move while another ability resolves. Use the typed
+`AfterInstall` continuation to resume the original instruction and
+track the target by installation number when the effect needs it.
+
+* Tag removal can install a card before the scored agenda returns to
+  R&D. Only shuffle once the install reactions have finished.
+* A start-of-turn install can trigger a second install. Apply the scoring
+  restriction to the original copy, even when the two prints match.
+* The same printed install ability can return to an action or to an
+  interrupted breach. A new root during the relevant steal gives the
+  Runner the inclusion decision before matching installation listeners.
+* When a Runner replaces a program during payment, keep the incoming
+  card ahead of subsequent removals. Policy features and the full-state
+  verifier use the same ordering, with visibility determined separately.
+
+For private searches always offer the shuffle choice, including when
+the stack has no eligible program. For simultaneous HQ trash, keep
+Archives visibility until the trash window closes. Compute the current
+point goal from the active identity so blanking can suppress a modifier
+without removing counters.
+
+`install_return_probe.ts` exercises all four return paths (turn start,
+click, trash, steal) with both players' install listeners. The complete
+E109c suite passed 944 scenarios and 69,031 decisions. It matched and
+fired the same 350 of 369 registrations. The [replay report](../neural/study.md#e109--test-rejected-paths-independently-of-accepted-replays)
+separates discarded trajectories from the accepted game archive.

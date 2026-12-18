@@ -86,7 +86,7 @@ fn pack(g: &Game, obs: &mut Vec<i32>, menu: &[Action], options: &mut Vec<i32>) {
         let i = side as usize;
         obs.extend([
             g.identities[i] as i32,
-            g.goals[i] as i32,
+            g.goal(side) as i32,
             g.points[i] as i32,
             g.credits[i] as i32,
             g.clicks[i] as i32,

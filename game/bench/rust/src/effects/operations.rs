@@ -359,7 +359,7 @@ impl TagEffect {
                 let id = g.resolving.take().ok_or("Missing scoring operation")?;
                 g.scored[0].push(id);
                 g.points[0] += points;
-                if g.points[0] >= i16::from(g.goals[0]) {
+                if g.points[0] >= i16::from(g.goal(Side::Corp)) {
                     g.phase = Phase::Finished;
                     g.winner = Some(Side::Corp);
                     g.reason = Some("points");

@@ -2,6 +2,13 @@
 //! source instance across replacement picks so a new copy cannot activate.
 use super::*;
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct SourceCard {
+    instance: u32,
+    id: CardId,
+    origin: &'static str,
+}
+
 pub(super) fn begin(g: &mut Game, p: Prompt) {
     if g.deal
         .corp
@@ -95,17 +102,21 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Question, a: Action) -> Result<
         Question::WarmDest(i) => {
             let id = g.deal.corp.hand[i];
             let site = p.site.unwrap();
-            g.servers.warm = Some((g.servers.get(site).unwrap().instance, p.id, site.0));
+            let source = SourceCard {
+                instance: g.servers.get(site).unwrap().instance,
+                id: p.id,
+                origin: site.0,
+            };
             g.phase = Phase::Effect;
-            crate::servers::install(
+            return crate::servers::install_from_pile(
                 g,
                 Action {
                     hand: Some(i),
                     id: Some(id),
                     ..a
                 },
-            )?;
-            return complete(g);
+                crate::servers::Caller::Warm(source),
+            );
         }
         Question::WarmDerez => {
             if let Some(target) = a.site {
@@ -128,33 +139,19 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Question, a: Action) -> Result<
     resume(g)
 }
 
-pub(crate) fn complete(g: &mut Game) -> Result<(), &'static str> {
-    if g.phase == Phase::Replace {
-        return Ok(());
+pub(crate) fn complete(
+    g: &mut Game,
+    SourceCard {
+        instance,
+        id,
+        origin,
+    }: SourceCard,
+    target: std::num::NonZeroU32,
+) -> Result<(), &'static str> {
+    // A nested install (e.g. A Teia) cannot inherit the scoring restriction.
+    if let Some(site) = reactions::installed_site(g, target) {
+        g.servers.get_mut(site).unwrap().extra.warm_install = true;
     }
-    if !matches!(g.phase, Phase::Effect | Phase::Response) {
-        return Err("Unsupported simultaneous Warm Reception install");
-    }
-    // Keep the original source and installation until Shelter has finished.
-    if crate::rig::resources::waits(g) {
-        g.phase = Phase::Response;
-        return Ok(());
-    }
-    let (instance, id, origin) = g
-        .servers
-        .warm
-        .take()
-        .ok_or("Missing Warm Reception source")?;
-    let installed = g.servers.installed_count;
-    let placed = g
-        .servers
-        .sites
-        .iter_mut()
-        .flat_map(|s| s.root.iter_mut().chain(&mut s.ice))
-        .find(|p| p.instance == installed)
-        .ok_or("Missing Warm Reception install")?;
-    placed.extra.warm_install = true;
-    g.phase = Phase::Start;
     // The resolving ability still refers to the original server after
     // replacing its own source. Test for protection after installation.
     if g.servers
@@ -177,4 +174,40 @@ pub(crate) fn complete(g: &mut Game) -> Result<(), &'static str> {
         },
     );
     resume(g)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{catalog::id, menu::test_game};
+
+    fn pick(g: &mut Game, predicate: impl Fn(&Action) -> bool) {
+        let mut menu = Vec::new();
+        g.actions(&mut menu);
+        g.apply(*menu.iter().find(|a| predicate(a)).unwrap())
+            .unwrap();
+    }
+
+    #[test]
+    fn nested_teia_does_not_move_the_warm_reception_lock_to_the_newest_copy() {
+        let mut g = test_game(Side::Corp, &["warm_reception"], 3, 10);
+        pick(&mut g, |a| a.server == Some("new"));
+        g.servers.get_mut(("remote1", false, 0)).unwrap().rezzed = true;
+        g.identities[0] = id("a_teia_ip_recovery").unwrap();
+        g.deal.corp.hand = vec![id("greenmail").unwrap(); 2];
+        g.serial += 2;
+        g.phase = Phase::Start;
+        g.turn_start_reactions().unwrap();
+        pick(&mut g, |a| a.hand == Some(0));
+        pick(&mut g, |a| a.server == Some("new"));
+        assert_eq!(g.phase, Phase::Teia);
+        // The free bonus install replaces the resolving Warm Reception.
+        pick(&mut g, |a| a.hand == Some(0));
+        assert_eq!(g.phase, Phase::Response);
+        let original = g.servers.get(("remote2", false, 0)).unwrap();
+        let bonus = g.servers.get(("remote1", false, 0)).unwrap();
+        assert_eq!(original.id, bonus.id);
+        assert!(original.extra.warm_install);
+        assert!(!bonus.extra.warm_install);
+    }
 }

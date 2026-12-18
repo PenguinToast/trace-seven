@@ -149,7 +149,7 @@ impl Step {
                     let id = z.remove(g, i);
                     g.scored[0].push(id);
                     g.points[0] += i16::from(card(id).points.ok_or("Missing agenda points")?);
-                    if g.points[0] >= i16::from(g.goals[0]) {
+                    if g.points[0] >= i16::from(g.goal(Side::Corp)) {
                         g.winner = Some(Side::Corp);
                         g.reason = Some("points");
                     }

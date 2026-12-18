@@ -234,6 +234,7 @@ enum Origin {
 enum Caller {
     Ordinary,
     Ob,
+    Synapse,
     Agenda(crate::corp::agendas::Placement),
     Encounter,
     Eminent,
@@ -242,7 +243,8 @@ enum Caller {
     Teia,
     Epiphany,
     Mercia(Site),
-    Vaporframe,
+    Warm(roots::turn::warm::SourceCard),
+    Vaporframe { on_trash: bool },
 }
 
 #[derive(Debug, Clone)]
@@ -303,7 +305,6 @@ pub struct Servers {
     last_remote: usize,
     pending: Option<Pending>,
     payment: Option<Box<funding::Payment>>,
-    pub(crate) warm: Option<(u32, CardId, &'static str)>,
     teia: Option<(u32, Teia)>,
     pub(crate) prompt: Option<roots::Prompt>,
     pub(crate) rez_offer: Option<Site>,
@@ -354,7 +355,6 @@ impl Default for Servers {
             last_remote: 0,
             pending: None,
             payment: None,
-            warm: None,
             teia: None,
             prompt: None,
             rez_offer: None,
@@ -880,6 +880,10 @@ pub(crate) fn ob_install(g: &mut Game, a: Action) -> Result<(), &'static str> {
     install_from_pile(g, a, Caller::Ob)
 }
 
+pub(crate) fn synapse_install(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    install_from_pile(g, a, Caller::Synapse)
+}
+
 pub(crate) fn agenda_install(
     g: &mut Game,
     a: Action,
@@ -907,7 +911,7 @@ pub(crate) fn epiphany_install(g: &mut Game, a: Action) -> Result<(), &'static s
 fn install_from_pile(g: &mut Game, a: Action, caller: Caller) -> Result<(), &'static str> {
     let teia = matches!(caller, Caller::Teia);
     let mercia = matches!(caller, Caller::Mercia(_));
-    let vaporframe = matches!(caller, Caller::Vaporframe);
+    let vaporframe = matches!(caller, Caller::Vaporframe { .. });
     let effect = matches!(caller, Caller::Operation | Caller::Chain(..));
     let subroutine = matches!(caller, Caller::Encounter);
     let barrier =
@@ -916,10 +920,14 @@ fn install_from_pile(g: &mut Game, a: Action, caller: Caller) -> Result<(), &'st
         && g.resolving
             .is_some_and(|id| card(id).id == "reanimation_protocol");
     let eminent = matches!(caller, Caller::Eminent);
-    let windowed = effect
+    let windowed = vaporframe
+        || effect
         || subroutine
         || eminent
-        || matches!(caller, Caller::Ob | Caller::Epiphany | Caller::Agenda(_));
+        || matches!(
+            caller,
+            Caller::Ob | Caller::Synapse | Caller::Epiphany | Caller::Agenda(_) | Caller::Warm(_)
+        );
     let archives_operation = g.phase == Phase::Effect
         && g.resolving.is_some_and(|id| {
             matches!(
@@ -1009,7 +1017,7 @@ fn install_from_pile(g: &mut Game, a: Action, caller: Caller) -> Result<(), &'st
         (i, if ice { s.ice.len() as i16 } else { 0 })
     };
     let free = teia
-        || g.identity.synapse.is_some()
+        || matches!(caller, Caller::Synapse)
         || crate::corp::agendas::powers(g)
         || crate::corp::agendas::research::free(g)
         || crate::corp::agendas::dividends::free(g)
@@ -1059,7 +1067,6 @@ fn install_from_pile(g: &mut Game, a: Action, caller: Caller) -> Result<(), &'st
         && !g.servers.root_installs.contains(&(dest, g.serial))
         && ((matches!(origin, Origin::Rd(_)) || g.servers.agenda_id().is_some())
             && !crate::corp::agendas::research::free(g)
-            && !crate::corp::agendas::poetri_install(g)
             || (!use_click && !subroutine && g.phase != Phase::Effect && held.is_none())
             || card(g.identities[0]).id == "a_teia_ip_recovery"
             || c.id == "stoke_the_embers"
@@ -1192,7 +1199,7 @@ pub fn replace(g: &mut Game, a: Action) -> Result<(), &'static str> {
 fn finish(g: &mut Game, mut pending: Pending) -> Result<(), &'static str> {
     if pending.ice {
         let server = g.servers.sites[pending.site].id;
-        if g.identity.synapse.is_some()
+        if matches!(pending.caller, Caller::Synapse)
             && let Some(r) = &mut g.run
             && r.server == server
             && r.encounter.is_none()
@@ -1324,7 +1331,7 @@ fn place(g: &mut Game, pending: Pending) -> Result<(), &'static str> {
         serial: g.serial,
         seen: faceup
             || seen_hq
-            || g.identity.synapse.is_some()
+            || matches!(pending.caller, Caller::Synapse)
             || matches!(
                 pending.caller,
                 Caller::Agenda(crate::corp::agendas::Placement::Dividend { revealed: true })
@@ -1352,6 +1359,28 @@ fn place(g: &mut Game, pending: Pending) -> Result<(), &'static str> {
             parent,
             std::num::NonZeroU32::new(g.servers.installed_count).ok_or("Missing agenda install")?,
         )),
+        Caller::Warm(source) => Some(AfterInstall::Warm(
+            source,
+            std::num::NonZeroU32::new(g.servers.installed_count)
+                .ok_or("Missing Warm Reception installation")?,
+        )),
+        Caller::Vaporframe { on_trash: false } => Some(AfterInstall::Action),
+        Caller::Vaporframe { on_trash: true } => {
+            let hand = g.run.as_mut().and_then(|r| r.vaporframe.take());
+            if !matches!(pending.origin, Origin::Hq(i) if hand == Some(i)) {
+                return Err("Changed Vaporframe installation");
+            }
+            Some(AfterInstall::Vaporframe)
+        }
+        Caller::Synapse => {
+            // No longer in HQ. Keep only the continuation while the install
+            // listeners resolve, not a slot that now refers to another card.
+            let offer = g.identity.synapse.take().ok_or("Missing Synapse offer")?;
+            if !matches!(pending.origin, Origin::Hq(i) if offer.slot == Some(i)) {
+                return Err("Changed Synapse install source");
+            }
+            Some(AfterInstall::Synapse(offer.resume))
+        }
         Caller::Ob => {
             // The card remains set aside until replacement is complete.
             // Grid and Shelter then share a window before the free rez.
@@ -1379,6 +1408,20 @@ fn place(g: &mut Game, pending: Pending) -> Result<(), &'static str> {
         _ => crate::approach::barrier::install_parent(g).map(AfterInstall::Rez),
     };
     if let Some(after) = after {
+        // CR 7.4.6a interrupts placement before matching install listeners.
+        // Keep the new physical card private through the inclusion choice.
+        if let AfterInstall::Agenda(crate::corp::agendas::Placement::Poetri, target) = after
+            && !pending.ice
+            && !g.effect.aside_access
+            && let Some(run) = &mut g.run
+            && run.access_server() == server
+            && run.other_root.is_none()
+        {
+            run.include_root = Some(target);
+            g.side = Side::Runner;
+            g.phase = Phase::AccessChoice;
+            return Ok(());
+        }
         if matches!(after, AfterInstall::Rez(_)) {
             // Never project the card now occupying the original slot.
             g.servers.barrier_source = None;
@@ -1400,13 +1443,7 @@ fn place(g: &mut Game, pending: Pending) -> Result<(), &'static str> {
     if !pending.ice
         && let Some(grid) = note_root(g, pending.site, pending.id)
     {
-        if let Some(run) = &mut g.run
-            && run.include_root
-        {
-            run.include_grid = Some(grid.2);
-        } else {
-            roots::tranquility(g, grid);
-        }
+        roots::tranquility(g, grid);
     }
     if pending.site >= 3 && card(g.identities[0]).id == "a_teia_ip_recovery" {
         note_remote_install(
@@ -1417,6 +1454,35 @@ fn place(g: &mut Game, pending: Pending) -> Result<(), &'static str> {
         );
     }
     Ok(())
+}
+
+pub(crate) fn include_root(g: &mut Game, include: bool) -> Result<(), &'static str> {
+    use crate::corp::agendas::Placement;
+    let target = g
+        .run
+        .as_mut()
+        .and_then(|r| r.include_root.take())
+        .ok_or("Missing Poetri placement")?;
+    let site = reactions::installed_site(g, target).ok_or("Missing newly installed root")?;
+    let run = g.run.as_mut().unwrap();
+    if site.1 || site.0 != run.access_server() {
+        return Err("Changed Poetri root");
+    }
+    // Keep the current total fixed until the next access. Flagship and
+    // Adrian can also prevent the Runner from accessing a new card.
+    if include && run.flagship.is_none() && run.adrian != Some(true) {
+        run.roots.push(site.2);
+    }
+    let server = g.servers.iter().position(|s| s.id == site.0).unwrap();
+    g.phase = Phase::Agenda;
+    g.side = Side::Corp;
+    installs::placed(
+        g,
+        site,
+        server,
+        true,
+        AfterInstall::Agenda(Placement::Poetri, target),
+    )
 }
 
 fn note_remote_install(g: &mut Game, server: &'static str, id: CardId, bonus: bool) {

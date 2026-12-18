@@ -92,24 +92,13 @@ fn review(g: &mut Game) -> Result<(), &'static str> {
 }
 
 fn archive(g: &mut Game) -> Result<(), &'static str> {
-    if !g.effect.selected.is_empty()
-        && card(g.identities[0]).id == "au_co_the_gold_standard_in_clones"
-    {
-        return Err("Unsupported Au Co mass HQ trash");
-    }
-    // Simultaneous trash retains the selected order. Keep every original HQ
-    // index visible until the Corp has made its entire selection.
+    // Kakurenbo conceals the rest of Archives only after the selected HQ
+    // cards' simultaneous trash reactions have finished.
     let selected = std::mem::take(&mut g.effect.selected);
-    for &i in &selected {
-        g.archive(g.deal.corp.hand[i], false);
-    }
-    let mut slots = selected;
-    slots.sort_unstable();
-    for i in slots.into_iter().rev() {
-        g.deal.corp.hand.remove(i);
-    }
-    g.archives_public.fill(false);
-    offer(g, "kakurenbo")
+    crate::reactions::hq::trash(g, &selected, false, |g| {
+        g.archives_public.fill(false);
+        offer(g, "kakurenbo")
+    })
 }
 
 pub(super) fn offer(g: &mut Game, name: &str) -> Result<(), &'static str> {

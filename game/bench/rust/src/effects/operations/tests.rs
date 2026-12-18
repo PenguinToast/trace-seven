@@ -282,6 +282,53 @@ fn kakurenbo_preserves_hq_slots_then_hides_archives_and_advances_the_copy() {
 }
 
 #[test]
+fn kakurenbo_orders_duplicate_receipts_before_hiding_archives_and_offering_install() {
+    let plaza = "public_access_plaza";
+    let mut g = test_game(Side::Corp, &["kakurenbo", plaza, plaza], 3, 10);
+    g.archive(id("ping").unwrap(), true);
+    first(&mut g);
+    choose(&mut g, |a| a.hand == Some(1));
+    choose(&mut g, |a| a.hand == Some(0));
+    assert!(g.deal.corp.hand.is_empty());
+    assert_eq!(g.archives_public, [true, false, false]);
+    let order = menu(&g);
+    assert_eq!(order.len(), 2);
+    for (index, a) in order.into_iter().enumerate() {
+        assert_eq!((a.purpose, a.trigger), (Some("order"), Some("trash")));
+        assert_eq!(a.archives, Some(index + 1));
+        let mut branch = g.clone();
+        branch.apply(a).unwrap();
+        assert_eq!(branch.archives_public, [false; 3]);
+        let install = menu(&branch);
+        assert_eq!(install.len(), 3);
+        assert_eq!(install[0].archives, Some(1));
+        assert_eq!(install[1].archives, Some(2));
+        assert!(install.iter().all(|a| a.purpose == Some("install")));
+        branch.apply(install[index]).unwrap();
+        choose(&mut branch, |a| a.server == Some("new"));
+        let p = branch.servers.get(("remote1", false, 0)).unwrap();
+        assert_eq!((p.id, p.advancement), (id(plaza).unwrap(), 2));
+    }
+}
+
+#[test]
+fn kakurenbo_charges_clones_once_per_batch_and_never_for_an_empty_selection() {
+    let mut g = test_game(Side::Corp, &["kakurenbo", "ping", "hedge_fund"], 3, 10);
+    g.identities[0] = id("au_co_the_gold_standard_in_clones").unwrap();
+    first(&mut g);
+    let mut skip = g.clone();
+    choose(&mut skip, |a| a.mode == Some("decline"));
+    assert_eq!(skip.servers.clone_power, 0);
+    choose(&mut g, |a| a.hand == Some(1));
+    choose(&mut g, |a| a.hand == Some(0));
+    assert_eq!(g.servers.clone_power, 1);
+    assert_eq!(
+        g.discard[0],
+        [id("hedge_fund").unwrap(), id("ping").unwrap()]
+    );
+}
+
+#[test]
 fn kakurenbo_waits_for_teia_and_shelter_then_advances_only_the_original_root() {
     let mut g = test_game(Side::Runner, &["lago_paranoa_shelter"], 4, 10);
     first(&mut g);
@@ -800,7 +847,7 @@ fn bigger_picture_does_not_pay_valentina_when_the_corp_removes_a_tag() {
 fn backroom_pays_a_tag_and_wins_without_becoming_a_scored_agenda_trigger() {
     let mut g = test_game(Side::Corp, &["backroom_machinations"], 1, 2);
     g.tags = 1;
-    g.points[0] = i16::from(g.goals[0]) - 1;
+    g.points[0] = i16::from(g.goal(Side::Corp)) - 1;
     first(&mut g);
     assert_eq!(g.winner, Some(Side::Corp));
     assert_eq!((g.tags, g.scored_this_turn), (0, 0));

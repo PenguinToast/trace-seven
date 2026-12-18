@@ -51,8 +51,7 @@ pub(crate) fn poetri(g: &mut Game, _: Action) -> Result<(), &'static str> {
 pub(crate) fn issuaq(g: &mut Game, _: Action) -> Result<(), &'static str> {
     award(g)?;
     g.identity.power += 1;
-    g.goals[0] -= 1;
-    if g.points[0] >= i16::from(g.goals[0]) {
+    if g.points[0] >= i16::from(g.goal(Side::Corp)) {
         g.phase = Phase::Finished;
         g.winner = Some(Side::Corp);
         g.reason = Some("points");

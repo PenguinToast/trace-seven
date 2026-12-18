@@ -21,10 +21,6 @@ pub(crate) fn root_install(rig: &mut Rig, serial: u32) {
     }
 }
 
-pub(crate) fn waits(g: &Game) -> bool {
-    g.rig.shelter_pending && !g.deal.runner.deck.is_empty()
-}
-
 /// Move this occurrence to the shared install window before a nested
 /// installation can begin. A later card cannot inherit the original offer.
 pub(crate) fn match_shelter(
@@ -240,8 +236,5 @@ pub(super) fn resume_install(g: &mut Game) -> Result<(), &'static str> {
     }
     g.side = Side::Corp;
     g.phase = Phase::Response;
-    if g.servers.warm.is_some() {
-        return crate::servers::roots::turn::warm::complete(g);
-    }
     Ok(())
 }

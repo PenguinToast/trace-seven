@@ -137,9 +137,7 @@ pub struct Run {
     pub(crate) stolen_focus: Option<CardId>,
     pub(crate) trend: Option<CardId>,
     // CR 7.4.6a. The Runner chooses without seeing the new root card.
-    pub(crate) include_root: bool,
-    // A retained Tranquility in that same root waits for the answer.
-    pub(crate) include_grid: Option<usize>,
+    pub(crate) include_root: Option<std::num::NonZeroU32>,
     // HQ card chosen for Vaporframe. The accessed card remains in Archives.
     pub(crate) vaporframe: Option<usize>,
     pub(crate) recovering: bool,
@@ -407,13 +405,24 @@ impl Run {
     }
 }
 
+// The removed pile is append-only. Keep newly removed cards behind cards
+// already in the play area when the Runner began installing.
+fn removals(g: &Game, side: Side) -> (&[CardId], &[CardId]) {
+    let removed = &g.servers.removed;
+    let boundary = match side {
+        Side::Corp => removed.len(),
+        Side::Runner => g.rig.removed_before_install().unwrap_or(removed.len()),
+    };
+    removed.split_at(boundary)
+}
+
 pub(crate) fn event_slot(g: &Game) -> usize {
     g.run
         .as_ref()
         .and_then(|r| r.event_slot)
         .unwrap_or_else(|| {
-            g.servers
-                .removed
+            removals(g, Side::Runner)
+                .0
                 .iter()
                 .filter(|&&id| card(id).side == Side::Runner)
                 .count()
@@ -421,7 +430,7 @@ pub(crate) fn event_slot(g: &Game) -> usize {
 }
 
 pub(crate) fn other_cards(g: &Game, side: Side) -> impl Iterator<Item = CardId> + '_ {
-    let removed = &g.servers.removed;
+    let (removed, _) = removals(g, side);
     let (early, late) = removed.split_at(g.delayed.lockdown_slot.unwrap_or(removed.len()));
     let settled = early
         .iter()
@@ -461,6 +470,23 @@ pub(crate) fn other_cards(g: &Game, side: Side) -> impl Iterator<Item = CardId> 
                 .copied()
                 .filter(move |_| side.is_corp()),
         )
+}
+
+/// Keep the verifier and policy in the same physical play-area order.
+/// Hosted incoming programs are already represented on their host.
+pub(crate) fn projected_other(
+    g: &Game,
+    side: Side,
+    show_ob: bool,
+) -> impl Iterator<Item = CardId> + '_ {
+    let (_, later) = removals(g, side);
+    other_cards(g, side)
+        .chain(g.identity.ob.filter(|_| show_ob).and_then(|o| o.held))
+        .chain(g.revealed)
+        .chain(g.rig.nested.aside.iter().copied())
+        .chain(g.rig.other_program())
+        .chain(later.iter().copied())
+        .filter(move |&id| card(id).side == side)
 }
 
 pub fn initiate(g: &mut Game, a: Action) -> Result<(), &'static str> {

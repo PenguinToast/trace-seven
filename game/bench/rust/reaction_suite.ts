@@ -34,6 +34,7 @@ import { check as access_encounter } from './access_encounter_probe.ts'
 import { check as damage_window } from './damage_window_probe.ts'
 import { check as core_damage } from './core_damage_probe.ts'
 import { check as corp_install } from './corp_install_probe.ts'
+import { check as install_return } from './install_return_probe.ts'
 import { check as tags } from './tag_probe.ts'
 import { check as prevention } from './prevention_probe.ts'
 import { check as operation_rez } from './operation_rez_probe.ts'
@@ -44,7 +45,7 @@ const suites = {
   action, trash, flagship,
   run_start, run_end, turn, turn_start, turn_end, install_listener, success, nested, breach, forced,
   score_order, score_listener, steal_order, steal_listener, entry, encounter, breaks, exit, approach_server, pass, rez_window, shared_rez,
-  ob_window, access_encounter, damage_window, core_damage, corp_install, prevention,
+  ob_window, access_encounter, damage_window, core_damage, corp_install, install_return, prevention,
   operation_rez, tags, access, replacement,
   lab_barrier: reactionCases(barrierPlans, ({ before, branch }) => labBarrier(before, branch, true).rows),
 }

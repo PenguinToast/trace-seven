@@ -386,7 +386,7 @@ impl Encoder {
                 g.credits[i],
                 g.clicks[i] as i16,
                 g.points[i],
-                i16::from(g.goals[i]) - g.points[i],
+                i16::from(g.goal(s)) - g.points[i],
                 g.piles(s).deck.len() as i16,
                 g.hand(s).len() as i16,
                 g.hand_size(s),
@@ -429,19 +429,7 @@ impl Encoder {
             } else {
                 corp_other = board.len() as i16 + 1
             }
-            for (position, id) in crate::run::other_cards(g, s)
-                .chain(
-                    g.identity
-                        .ob
-                        .filter(|_| g.side.is_corp())
-                        .and_then(|o| o.held),
-                )
-                .filter(|&id| card(id).side == s)
-                .chain(g.revealed.filter(|_| i == 1))
-                .chain(g.rig.nested.aside.iter().copied().filter(|_| i == 1))
-                .chain(g.rig.other_program().filter(|_| i == 1))
-                .enumerate()
-            {
+            for (position, id) in crate::run::projected_other(g, s, g.side.is_corp()).enumerate() {
                 let mut row = face(Some(id), 11 + j);
                 // Gachapon can reveal or remove another copy of the event.
                 // Only the copy at its original play-area slot is resolving.
@@ -1043,6 +1031,50 @@ mod tests {
             rows(&g),
             [(hype as i16, 0), (hospitality as i16, 0), (printed, 0)]
         );
+    }
+
+    #[test]
+    fn program_payment_keeps_the_incoming_card_ahead_of_later_removals() {
+        let mut g = test_game(Side::Runner, &["nanuq", "jailbreak", "conduit"], 4, 15);
+        g.identities[1] = id("arissana_rocha_nahu_street_artist").unwrap();
+        g.bad_pub = 1;
+        let [prior, event, incoming, removed, corp] = [
+            "buffer_drive",
+            "jailbreak",
+            "conduit",
+            "nanuq",
+            "spin_doctor",
+        ]
+        .map(|name| id(name).unwrap());
+        g.servers.removed.extend([prior, corp]);
+        pick(&mut g, |a| a.kind == "play" && a.id == Some(removed));
+        pass(&mut g, 2);
+        pick(&mut g, |a| a.kind == "play" && a.id == Some(event));
+        pick(&mut g, |a| a.mode == Some("hq"));
+        pick(&mut g, |a| a.kind == "ability");
+        pick(&mut g, |a| a.kind == "select" && a.id == Some(incoming));
+        let runner_rows = |g: &Game| {
+            encode(g)
+                .0
+                .iter()
+                .filter(|row| row[1] == 12)
+                .map(|row| row[0] as crate::deal::CardId)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(runner_rows(&g), [prior, event, incoming]);
+        pick(&mut g, |a| {
+            a.purpose == Some("replace") && a.id == Some(removed)
+        });
+        assert_eq!(runner_rows(&g), [prior, event, incoming, removed]);
+        assert_eq!(crate::run::event_slot(&g), 1);
+        assert_eq!(
+            crate::run::projected_other(&g, Side::Corp, false).collect::<Vec<_>>(),
+            [corp]
+        );
+        pick(&mut g, |a| a.contribution == Some(1));
+        assert_eq!(g.phase, Phase::Initiation);
+        assert_eq!(runner_rows(&g), [prior, event, removed]);
+        assert_eq!(g.rig.pieces[0].id, incoming);
     }
 
     #[test]

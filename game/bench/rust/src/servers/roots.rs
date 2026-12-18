@@ -77,10 +77,6 @@ impl Prompt {
         matches!(self.step, Step::Detached(_)) && self.resume == Phase::EncounterIce
     }
 
-    pub(crate) fn agenda_install(self) -> bool {
-        matches!(self.step, Step::Tranquility(AfterGrid::AgendaInstall))
-    }
-
     pub(crate) fn successful(self) -> bool {
         matches!(self.step, Step::Sacrifice) || self.success_psi()
     }
@@ -1069,14 +1065,11 @@ pub(crate) mod turn;
 enum AfterGrid {
     Reaction,
     Basic,
-    AgendaInstall,
 }
 
 pub(crate) fn tranquility(g: &mut Game, site: Site) {
     let after = if crate::reactions::current(g, "install") {
         AfterGrid::Reaction
-    } else if crate::corp::agendas::poetri_install(g) {
-        AfterGrid::AgendaInstall
     } else {
         AfterGrid::Basic
     };
@@ -1086,7 +1079,6 @@ pub(crate) fn tranquility(g: &mut Game, site: Site) {
             AfterGrid::Reaction => {
                 crate::reactions::install_parent(g).map_or(Phase::Response, |p| p.phase())
             }
-            AfterGrid::AgendaInstall if crate::corp::agendas::poetri_install(g) => Phase::Agenda,
             _ => Phase::Response,
         },
         site: Some(site),
@@ -2180,8 +2172,13 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 // PoÃ©tri can interrupt a breach. The newly drawn card can
                 // fill a pending HQ access or shift the next R&D slot.
                 if g.winner.is_none()
-                    && matches!(after, AfterGrid::AgendaInstall)
-                    && crate::corp::agendas::poetri_install(g)
+                    && matches!(
+                        crate::reactions::install_parent(g),
+                        Some(super::AfterInstall::Agenda(
+                            crate::corp::agendas::Placement::Poetri,
+                            _
+                        ))
+                    )
                     && !g.effect.aside_access
                     && let Some(run) = &mut g.run
                 {
@@ -2192,7 +2189,6 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 match after {
                     AfterGrid::Reaction => return crate::reactions::resume(g),
                     AfterGrid::Basic => {}
-                    AfterGrid::AgendaInstall => return crate::corp::agendas::after_install(g),
                 }
             }
         }
@@ -3031,7 +3027,7 @@ mod tests {
         g.servers.sites[4].root[0].advancement = 4;
         g.credits[1] = 2;
         let mut winning = g.clone();
-        winning.points[0] = i16::from(g.goals[0]) - 1;
+        winning.points[0] = i16::from(g.goal(Side::Corp)) - 1;
         pick(&mut winning, "score");
         assert_eq!(winning.winner, Some(Side::Corp));
         assert_eq!(winning.credits[1], 2);

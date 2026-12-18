@@ -162,7 +162,7 @@ mod tests {
         play(&mut g, "play");
         g.rig = runner.rig;
         g.serial += 2;
-        g.points[0] = i16::from(g.goals[0]) - 3;
+        g.points[0] = i16::from(g.goal(Side::Corp)) - 3;
         let grip = g.deal.runner.hand.len();
         let funds = g.credits;
 
@@ -173,7 +173,7 @@ mod tests {
         play(&mut advanced, "advance");
         play(&mut advanced, "score");
         assert!(advanced.winner.is_none());
-        assert_eq!(advanced.goals[0], g.goals[0]);
+        assert_eq!(advanced.goal(Side::Corp), g.goal(Side::Corp));
         assert_eq!(advanced.credits, [funds[0] + 6, funds[1] + 4]);
         assert_eq!(advanced.deal.runner.hand.len(), grip + 1);
         assert!(advanced.rig.pieces.is_empty());

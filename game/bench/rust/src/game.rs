@@ -174,7 +174,6 @@ pub struct Game {
     pub(crate) scored_older: bool,
     pub(crate) acted: bool,
     pub discard: [Vec<CardId>; 2],
-    pub goals: [u8; 2],
     // Match.goal remains fixed even if Issuaq changes the Corp's objective.
     pub(crate) base_goal: u8,
     pub identities: [CardId; 2],
@@ -223,7 +222,6 @@ impl Game {
             scored_this_turn: 0,
             scored_older: false,
             acted: false,
-            goals: [corp.goal.max(runner.goal); 2],
             base_goal: corp.goal.max(runner.goal),
             identities: [corp.identity, runner.identity],
             identity: Default::default(),
@@ -251,6 +249,19 @@ impl Game {
             revealed: None,
             samples: None,
         })
+    }
+
+    // Issuaq's counters survive identity blanking. Only its contribution
+    // to the win threshold disappears, including during the shuffle offer.
+    pub fn goal(&self, side: Side) -> u8 {
+        if side.is_corp()
+            && self.identity.power != 0
+            && crate::identity::corp(self) == crate::identity::ISSUAQ
+        {
+            self.base_goal - self.identity.power
+        } else {
+            self.base_goal
+        }
     }
 
     pub fn piles(&self, owner: Side) -> &Piles {
@@ -737,11 +748,8 @@ impl Game {
         {
             return crate::servers::replace(self, a);
         }
-        if self.phase == Phase::Replace
-            && let Some(off) = self.identity.synapse
-        {
-            crate::servers::replace(self, a)?;
-            return off.after_install(self);
+        if self.phase == Phase::Replace && self.identity.synapse.is_some() {
+            return crate::servers::replace(self, a);
         }
         if self.phase == Phase::Replace && crate::encounter::placing(self) {
             return crate::servers::replace(self, a);
@@ -827,7 +835,7 @@ impl Game {
         }
         if self.phase == Phase::Replace && self.run.as_ref().is_some_and(|r| r.vaporframe.is_some())
         {
-            return crate::run::breach_cards::replace_vaporframe(self, a);
+            return crate::servers::replace(self, a);
         }
         if self.phase == Phase::Replace && self.servers.agenda_id().is_some() {
             if self.servers.agenda_replacing() {
@@ -835,10 +843,6 @@ impl Game {
             }
             crate::servers::replace(self, a)?;
             return crate::corp::agendas::after_install(self);
-        }
-        if self.phase == Phase::Replace && self.servers.warm.is_some() {
-            crate::servers::replace(self, a)?;
-            return crate::servers::roots::turn::warm::complete(self);
         }
         if matches!(a.kind, "rez" | "score") && corp && !a.site.is_some_and(|s| s.1) {
             crate::corp::apply(self, a)?;

@@ -135,10 +135,7 @@ pub(super) fn modes(g: &Game, out: &mut Vec<Action>) {
                 });
             }
         }
-        out.sort_by_key(|a| a.id);
-        // A private search always offers "Shuffle only". Skipping this
-        // decision would reveal that the stack had no affordable program.
-        out.push(choice("decline", Some("install")));
+        private_install(out);
     } else if g.effect.mode == Some(POWER) {
         for (i, p) in g.rig.pieces.iter().enumerate() {
             if p.power.unwrap_or(0) > 0 {

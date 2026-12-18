@@ -21,6 +21,9 @@ pub(crate) enum AfterInstall {
     Encounter,
     Rez(Phase),
     Ob(crate::identity::ob::Offer, std::num::NonZeroU32),
+    Synapse(crate::identity::synapse::Resume),
+    Warm(roots::turn::warm::SourceCard, std::num::NonZeroU32),
+    Vaporframe,
 }
 
 impl AfterInstall {
@@ -43,6 +46,9 @@ impl AfterInstall {
             Self::Encounter => Phase::EncounterIce,
             Self::Rez(parent) => parent,
             Self::Ob(offer, _) => offer.resume,
+            Self::Synapse(resume) => resume.phase(),
+            Self::Warm(..) => Phase::Start,
+            Self::Vaporframe => Phase::AccessChoice,
         }
     }
 
@@ -51,7 +57,7 @@ impl AfterInstall {
             Self::Ob(offer, _) => offer.run_phase(),
             // Within a run an agenda placement interrupts access. Response
             // is the internal return phase, not a run timing point.
-            Self::Agenda(..) => "breach",
+            Self::Agenda(..) | Self::Vaporframe => "breach",
             _ => self.phase().name(),
         }
     }
@@ -61,7 +67,8 @@ impl AfterInstall {
         g.phase = self.phase();
         match self {
             Self::Action | Self::Approach => Ok(()),
-            Self::Bonus => reactions::resume(g),
+            Self::Bonus | Self::Vaporframe => reactions::resume(g),
+            Self::Warm(source, target) => roots::turn::warm::complete(g, source, target),
             Self::Agenda(parent, instance) => parent.resume(g, instance),
             Self::Swap(next) => next.resume(g),
             Self::Chain(source, count) => {
@@ -81,6 +88,7 @@ impl AfterInstall {
             }
             Self::Encounter => crate::encounter::resume_install(g),
             Self::Rez(_) => crate::approach::finish_ice_prompt(g),
+            Self::Synapse(resume) => resume.finish(g),
             Self::Ob(offer, target) => {
                 let Some(site) = reactions::installed_site(g, target) else {
                     return crate::identity::ob::resume(g, offer);

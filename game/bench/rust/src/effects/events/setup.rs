@@ -24,9 +24,6 @@ pub(super) fn begin(g: &mut Game, name: &str) -> Result<(), &'static str> {
     let mut rows = vec![];
     options(g, name, &mut rows);
     if rows.is_empty() {
-        if name == "beta_build" {
-            shuffle_stack(g);
-        }
         completed(g, name);
     }
     Ok(())
@@ -91,9 +88,8 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
         }
     }
     if beta {
-        out.sort_by_key(|a| a.id);
-    }
-    if name != "rejig" && !out.is_empty() {
+        private_install(out);
+    } else if name != "rejig" && !out.is_empty() {
         out.push(choice("decline", Some("install")));
     }
 }

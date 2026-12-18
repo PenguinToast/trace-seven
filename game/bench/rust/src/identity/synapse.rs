@@ -21,7 +21,7 @@ pub(crate) enum Resume {
 
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Offer {
-    resume: Resume,
+    pub(crate) resume: Resume,
     pub(crate) slot: Option<usize>,
 }
 
@@ -96,11 +96,7 @@ fn prepare(g: &mut Game, resume: Resume) -> Result<(), &'static str> {
 
 impl Offer {
     pub(crate) fn run_phase(self) -> &'static str {
-        match self.resume {
-            Resume::B1001(phase) => phase.name(),
-            Resume::Liability(_) => "approach-ice",
-            _ => unreachable!("Synapse offer outside a run"),
-        }
+        self.resume.phase().name()
     }
 
     pub(super) fn choices(self, g: &Game, out: &mut Vec<Action>) {
@@ -134,18 +130,18 @@ impl Offer {
     pub(super) fn resolve(self, g: &mut Game, a: Action) -> Result<(), &'static str> {
         if let Some(i) = self.slot {
             let id = g.deal.corp.hand[i];
-            servers::install(
+            return servers::synapse_install(
                 g,
                 Action {
                     hand: Some(i),
                     id: Some(id),
                     ..a
                 },
-            )?;
-            return self.after_install(g);
+            );
         }
         if a.mode == Some("decline") {
-            return self.finish(g);
+            g.identity.synapse = None;
+            return self.resume.finish(g);
         }
         if !candidates(g).any(|x| x == a) {
             return Err("Missing Synapse HQ card");
@@ -156,19 +152,20 @@ impl Offer {
         });
         Ok(())
     }
-    pub(crate) fn after_install(self, g: &mut Game) -> Result<(), &'static str> {
-        if g.phase == Phase::Replace {
-            return Ok(());
+}
+
+impl Resume {
+    pub(crate) fn phase(self) -> Phase {
+        match self {
+            Self::B1001(phase) => phase,
+            Self::Liability(_) => Phase::ApproachIce,
+            _ => Phase::Response,
         }
-        if g.phase == Phase::RootChoice {
-            return Err("Unsupported nested Synapse installation trigger");
-        }
-        self.finish(g)
     }
-    fn finish(self, g: &mut Game) -> Result<(), &'static str> {
-        g.identity.synapse = None;
+
+    pub(crate) fn finish(self, g: &mut Game) -> Result<(), &'static str> {
         reactions::resume(g)?;
-        match self.resume {
+        match self {
             Resume::Oracle(slot) => crate::corp::recover_oracle(g, slot),
             Resume::Payout => {
                 g.credits[0] += 2;
@@ -277,6 +274,47 @@ mod tests {
             assert_eq!(g.credits[1], 0);
             assert_eq!(g.deal.runner.hand, [friend]);
             assert_eq!(g.rig.pieces[1].id, friend);
+        }
+    }
+
+    #[test]
+    fn oracle_stays_scored_until_shelter_and_its_trash_reactions_finish() {
+        let mut g = test_game(Side::Corp, &["spin_doctor"], 3, 5);
+        g.identities[0] = id(SYNAPSE).unwrap();
+        g.tags = 1;
+        let oracle = id("oracle_thinktank").unwrap();
+        g.scored[1].push(oracle);
+        g.points[1] = 1;
+        let hedge = id("hedge_fund").unwrap();
+        g.deal.corp.deck = vec![hedge; 3];
+        crate::rig::place(&mut g, id("lago_paranoa_shelter").unwrap(), 0, None).unwrap();
+        g.deal.runner.hand.clear();
+        g.deal.runner.deck = vec![id("strike_fund").unwrap(), id("sure_gamble").unwrap()];
+        let before = g.deal.chance.counter();
+        pick(&mut g, |a| a.runner_score == Some(0));
+        pick(&mut g, |a| a.hand == Some(0));
+        pick(&mut g, |a| a.server == Some("new"));
+        assert_eq!((g.phase, g.side), (Phase::RigChoice, Side::Runner));
+        assert!(reactions::current(&g, "install"));
+        assert!(g.identity.synapse.is_none());
+        assert_eq!(g.deal.chance.counter(), before);
+        assert_eq!(g.scored[1], [oracle]);
+        for accepted in [false, true] {
+            let mut branch = g.clone();
+            pick(&mut branch, |a| a.answer == Some(accepted));
+            if accepted {
+                assert_eq!(branch.phase, Phase::Damage);
+                assert_eq!(branch.deal.chance.counter(), before);
+                assert_eq!(branch.scored[1], [oracle]);
+                pick(&mut branch, |a| a.answer == Some(true));
+            }
+            assert_eq!(branch.deal.runner.hand.len(), usize::from(accepted));
+            assert_eq!((branch.phase, branch.side), (Phase::Response, Side::Corp));
+            assert!(branch.scored[1].is_empty());
+            assert_eq!((branch.points[1], branch.tags), (0, 0));
+            assert_eq!(branch.deal.chance.counter(), before + 3);
+            assert_eq!(branch.deal.corp.deck.len(), 4);
+            assert!(branch.deal.corp.deck.contains(&oracle));
         }
     }
 

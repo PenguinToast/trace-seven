@@ -15,6 +15,7 @@ const PRAVDIVOST: &str = "pravdivost_consulting_political_solutions";
 const PRECISION: &str = "haas_bioroid_precision_design";
 pub(crate) const RESTORING: &str = "jinteki_restoring_humanity";
 pub(crate) const EARTH: &str = "earth_station_sea_headquarters";
+pub(crate) const ISSUAQ: &str = "issuaq_adaptics_sustaining_diversity";
 const HYOUBU: &str = "hyoubu_institute_absolute_clarity";
 const VIC: &str = "virtual_intelligence_p_i_you_can_call_me_vic";
 pub(crate) const ZAHYA: &str = "zahya_sadeghi_versatile_smuggler";

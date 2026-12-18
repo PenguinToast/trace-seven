@@ -309,7 +309,7 @@ fn countdown(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if pending[i].1 == 0 {
         pending.remove(i);
         g.points[1] += i16::from(card(g.scored[1][slot]).points.unwrap());
-        if g.points[1] >= i16::from(g.goals[1]) {
+        if g.points[1] >= i16::from(g.goal(Side::Runner)) {
             g.winner = Some(Side::Runner);
             g.reason = Some("points");
             g.phase = Phase::Finished;

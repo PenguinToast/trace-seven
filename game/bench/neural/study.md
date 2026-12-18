@@ -2772,3 +2772,57 @@ Repeating the E107 alternating fixed-action benchmark gave 24.72 s
 for E107d and 24.28 s for E108k (91,980 vs 93,675 inputs/s, median
 paired speed ratio 1.020). Other test work shared the CPU. This small
 difference is inconclusive and says nothing about GPU training speed.
+
+### E109 · Test rejected paths independently of accepted replays
+
+**Where the training time went.** Reuse A Scratch control ran 2,465,832
+voluntary decisions. Of 677.0 s, PPO used 385.3 s, rollout used 242.0 s,
+credit assignment 29.8 s, staging 18.8 s and saves 1.0 s. The 55.5 s
+of referee wait and 9.9 s of recovery are already inside rollout.
+Removing recovery alone would save at most 1.5% here. The first paired
+test for reducing PPO work is Reuse A. Compare training time and
+transfer on the same development deals before changing defaults.
+
+Across 6,912 games the median length was 775 steps. The 99th percentile
+was 1,663 and the maximum was 3,226. The 24,000-step safety stop did
+not affect this arm. A step includes forced passes.
+
+**Lost paths.** For the six disputes, replay the original
+`.disputed.json` sequence using the TypeScript policy probe with
+`--listeners`. Limit illegal continuations to the last legal prefix
+with `--prefix-steps`. For the rejected action use the original
+`.provisional.json` choices through the rejection itself. Do not
+substitute the replacement trajectory in either check. E109c matched
+all 5,794 available steps, including the two complete games with a
+digest disagreement. A prefix cannot establish a terminal result.
+
+| Round | Deal | Steps compared | First issue |
+| ---: | ---: | ---: | --- |
+| 5 | 272 | 1,030 | Missed pass after derez, resolved in E108 |
+| 8 | 330 | 550 | Skipped private program search |
+| 10 | 85 | 551 | HQ trash order before hiding Archives |
+| 11 | 135 | 653 | Shuffled the agenda before install reactions |
+| 11 | 254 | 1,312 | Card order during replacement payment |
+| 12 | 343 | 827 | Rejected identity blanking with a modified win goal |
+| 15 | 420 | 871 | Same skipped private search |
+
+**Fresh development check.** With the same frozen CPU policies as E107,
+use E108k, `--deals audit-e109 --rotations 109 --seed 2663` in
+`native_coverage.py`. Both policies finished 432/432 directly. Their
+registered deck pairs span all 613 prints. Scratch produced 335,226
+steps and 148,485 voluntary decisions. Imitation produced 313,751 steps
+and 166,237 voluntary decisions. These are self-play audits. No weights
+were updated and no strength claim follows from them.
+
+The final E109d build also matched the stored TypeScript evidence for
+those games by fixed-action replay. Including the E108 regression set
+and the rest of Reuse A Scratch control, 59,184 games, 25,832,019
+policy inputs and 49,462,643 steps agreed. No stop or disagreement
+occurred on accepted trajectories. The first 432-game control rollout
+was also expanded locally with the private listener tape. Count it
+only once. Keep the original simulator pinned in the live experiment.
+
+| E109d partition | Games | Executable SHA-256 |
+| --- | ---: | --- |
+| Windows including fresh deals | 30,240 | `d18a3d162a5a3d81522205acaeb0c27dcb5aac9916d132c69b0513d7912abc9c` |
+| Linux under WSL | 28,944 | `5a95e3720a2d44fbcc1b83baaf68e9406a540e164a140cbf98de33b5fa5c2ce2` |

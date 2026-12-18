@@ -216,7 +216,7 @@ fn paid_score(g: &mut Game, site: Site) -> Result<(), &'static str> {
     let installed = g.servers.get(site).ok_or("Missing scoring installation")?;
     let id = installed.id;
     let points = i16::from(card(id).points.ok_or("Missing agenda points")?);
-    let win = g.points[0] + points >= i16::from(g.goals[0]);
+    let win = g.points[0] + points >= i16::from(g.goal(Side::Corp));
     let first = g.servers.agenda_turn != Some(g.serial);
     let agenda = g.servers.remove_root(site, !win);
     let older = agenda.serial != g.serial;
@@ -375,7 +375,7 @@ fn resolve_scored(g: &mut Game, id: CardId) -> Result<(), &'static str> {
             }
             "megaprix_qualifier" => {
                 g.points[0] += 1;
-                if g.points[0] >= i16::from(g.goals[0]) {
+                if g.points[0] >= i16::from(g.goal(Side::Corp)) {
                     g.winner = Some(Side::Corp);
                     g.phase = Phase::Finished;
                     g.reason = Some("points");
@@ -1117,7 +1117,7 @@ mod tests {
             let grip = g.deal.runner.hand.len();
             let funds = g.credits[1];
             if same_turn {
-                g.points[0] = i16::from(g.goals[0]) - 1;
+                g.points[0] = i16::from(g.goal(Side::Corp)) - 1;
             } else {
                 g.serial += 2;
             }
@@ -1128,7 +1128,7 @@ mod tests {
             );
             assert!(g.rig.pieces.is_empty());
             if same_turn {
-                assert_eq!(g.points[0], i16::from(g.goals[0]) - 1);
+                assert_eq!(g.points[0], i16::from(g.goal(Side::Corp)) - 1);
                 assert_eq!(g.scored[0], [word, greenmail]);
                 assert_eq!((g.deal.runner.hand.len(), g.credits[1]), (grip, funds));
                 assert!(g.discard[1].is_empty());
@@ -2279,10 +2279,10 @@ mod tests {
         let mut advanced = g.clone();
         advanced.servers.sites[3].root[0].extra.last_advance = Some(g.serial);
         play(&mut advanced, "score");
-        assert_eq!(advanced.goals, [7, 7]);
+        assert_eq!([Side::Corp, Side::Runner].map(|s| advanced.goal(s)), [7, 7]);
         g.points[0] = 4;
         play(&mut g, "score");
-        assert_eq!(g.goals, [6, 7]);
+        assert_eq!([Side::Corp, Side::Runner].map(|s| g.goal(s)), [6, 7]);
         assert_eq!(g.winner, Some(Side::Corp));
     }
 

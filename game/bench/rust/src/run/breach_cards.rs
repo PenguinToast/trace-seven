@@ -187,7 +187,7 @@ pub(super) fn steal(g: &mut Game, id: CardId) -> Result<(), &'static str> {
     } else {
         i16::from(c.points.ok_or("Missing agenda value")?) - i16::from(c.id == "let_them_dream")
     };
-    let win = g.points[1] + points >= i16::from(g.goals[1]);
+    let win = g.points[1] + points >= i16::from(g.goal(Side::Runner));
     super::remove_accessed(g, win)?;
     g.run.as_mut().unwrap().stolen = true;
     g.rig.stole = true;
@@ -285,46 +285,16 @@ fn finish_reward(g: &mut Game) -> Result<(), &'static str> {
     crate::reactions::resume(g)
 }
 
-pub(crate) fn replace_vaporframe(g: &mut Game, a: Action) -> Result<(), &'static str> {
-    crate::servers::replace(g, a)?;
-    match g.phase {
-        Phase::Replace => Ok(()),
-        Phase::Response => finish_reward(g),
-        _ => Err("Unsupported Vaporframe trigger after replacement"),
-    }
-}
-
 pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
     let r = g.run.as_ref().unwrap();
     if r.trend.is_some() {
         return super::answer_trend(g, a);
     }
-    if r.include_root {
-        let server = r.access_server();
-        // Include the new copy only if it is also an eligible access.
-        // Stealing an agenda used Flagship's one other access already.
-        if a.answer.ok_or("Missing breach inclusion decision")?
-            && r.flagship.is_none()
-            && r.adrian != Some(true)
-        {
-            let root = g
-                .servers
-                .iter()
-                .find(|s| s.id == server)
-                .and_then(|s| s.root.len().checked_sub(1))
-                .ok_or("Missing newly installed root")?;
-            // The total on the current access stays fixed until next().
-            g.run.as_mut().unwrap().roots.push(root);
-        }
-        let r = g.run.as_mut().unwrap();
-        r.include_root = false;
-        g.phase = Phase::Agenda;
-        g.side = Side::Corp;
-        if let Some(slot) = r.include_grid.take() {
-            crate::servers::roots::tranquility(g, (server, false, slot));
-            return Ok(());
-        }
-        return crate::corp::agendas::after_install(g);
+    if r.include_root.is_some() {
+        return crate::servers::include_root(
+            g,
+            a.answer.ok_or("Missing breach inclusion decision")?,
+        );
     }
     if let Some((id, _)) = crate::reactions::access_trash(g) {
         let mut menu = vec![];
@@ -333,13 +303,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             return Err("Invalid Corp trash payout");
         }
         if let Some(hand) = r.vaporframe {
-            utility::free_install(g, hand, a)?;
-            if g.phase == Phase::Replace {
-                return Ok(());
-            }
-            if g.phase != Phase::Effect {
-                return Err("Unsupported nested Vaporframe installation during access");
-            }
+            return utility::free_install(g, hand, a, true);
         } else if let Some(hand) = a.hand {
             g.run.as_mut().unwrap().vaporframe = Some(hand);
             menu.clear();
@@ -483,7 +447,7 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
 
 pub(super) fn options(g: &Game, out: &mut Vec<Action>) {
     let r = g.run.as_ref().unwrap();
-    if r.include_root || r.trend.is_some() {
+    if r.include_root.is_some() || r.trend.is_some() {
         return super::yes_no(out);
     }
     let name = r.focused(g).map(|id| card(id).id.as_str());
@@ -927,7 +891,7 @@ mod tests {
         g.scored[1].push(office);
         g.points = [1, 2];
         let mut winning = g.clone();
-        winning.goals[1] = 4;
+        winning.base_goal = 4;
         choose(&mut winning, 0);
         assert_eq!(winning.winner, Some(Side::Runner));
         assert_eq!(winning.scored[0], [trust]);
@@ -1834,6 +1798,38 @@ mod tests {
         let destinations = menu(&g);
         assert_eq!(destinations.len(), 1);
         assert_eq!(destinations[0].server, Some("new"));
+        // A first root this turn matches the active Runner's Shelter before
+        // the trash receipt can finish and release the breach.
+        let mut interrupted = g.clone();
+        interrupted.serial += 1;
+        crate::rig::place(
+            &mut interrupted,
+            id("lago_paranoa_shelter").unwrap(),
+            0,
+            None,
+        )
+        .unwrap();
+        interrupted.deal.runner.deck = vec![id("sure_gamble").unwrap(); 2];
+        interrupted.apply(destinations[0]).unwrap();
+        assert_eq!(
+            (interrupted.phase, interrupted.side),
+            (Phase::RigChoice, Side::Runner)
+        );
+        assert_eq!(
+            crate::tensor::run_phase(&interrupted, interrupted.run.as_ref().unwrap()),
+            "breach"
+        );
+        assert!(crate::reactions::current(&interrupted, "install"));
+        let yes = menu(&interrupted)
+            .into_iter()
+            .find(|a| a.answer == Some(true))
+            .unwrap();
+        interrupted.apply(yes).unwrap();
+        assert!(interrupted.run.is_none());
+        assert_eq!(
+            (interrupted.phase, interrupted.side),
+            (Phase::Response, Side::Runner)
+        );
         g.apply(destinations[0]).unwrap();
         assert_eq!(g.servers.sites.last().unwrap().root[0].id, asset);
         assert_eq!(

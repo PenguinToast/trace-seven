@@ -213,7 +213,12 @@ pub(crate) fn destinations(g: &Game, hand: usize, out: &mut Vec<Action>) {
     }
 }
 
-pub(crate) fn free_install(g: &mut Game, hand: usize, a: Action) -> Result<(), &'static str> {
+pub(crate) fn free_install(
+    g: &mut Game,
+    hand: usize,
+    a: Action,
+    on_trash: bool,
+) -> Result<(), &'static str> {
     let id = g.deal.corp.hand[hand];
     g.phase = Phase::Effect;
     super::super::install_from_pile(
@@ -223,7 +228,7 @@ pub(crate) fn free_install(g: &mut Game, hand: usize, a: Action) -> Result<(), &
             hand: Some(hand),
             ..a
         },
-        crate::servers::Caller::Vaporframe,
+        crate::servers::Caller::Vaporframe { on_trash },
     )
 }
 
@@ -387,7 +392,7 @@ pub(super) fn answer(g: &mut Game, p: Prompt, q: Choice, a: Action) -> Result<()
             Phase::Response,
         ),
         Choice::Destination(i) => {
-            free_install(g, i, a)?;
+            free_install(g, i, a, false)?;
             if g.phase == Phase::Effect {
                 g.phase = Phase::Response;
             }
