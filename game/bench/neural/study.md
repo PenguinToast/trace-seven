@@ -5638,3 +5638,96 @@ These are new samples for each change. Adding the improvements across
 E165, E167 and E169 would mix different workloads. The audit leaves
 the compact 8 wire format and policy unchanged. Check future model
 changes separately on full trajectories before training.
+
+### E170 · Does longer gradient flow help Scratch?
+
+**Keep 16-step training.** The clean comparison is Connected minus
+Detached. Both carry the first 16 steps of memory into the next 16
+steps in the same batch. Connected lets the later loss update the
+earlier states. We found no repeatable improvement on development
+openings. Longer training from a different parent remains an open
+question.
+
+```sh
+python -B bench/neural/memory_replicates.py .neural/cloud-memory-e128/attempt-a5eba85868664f9d85c9595a125ba849 --controller .neural/cloud-credit-e129/after14.log --load --json
+```
+
+All twelve jobs verified. Each of the three arms ran 4,096 games on
+each of two training seeds, for 24,576 total. The arms within a seed
+shared the first rollout, training assignments, starting panel and
+controls. The seeds used disjoint training assignments. Both runs had
+zero capped games. Connected placed 524,163 of its 1,129,809 voluntary
+decisions after the 16-step boundary (46.4%).
+
+| Seed | Seat | Connected − Detached against Hard, pp [95%] | Against transfer, pp [95%] | Own families up / down / tied on transfer |
+| --- | --- | --- | --- | --- |
+| 127 | Corp | −5.56 [−16.10, +4.98] | 0.00 [−5.23, +5.23] | 7 / 5 / 0 |
+| 127 | Runner | −2.08 [−11.44, +7.27] | −1.16 [−6.52, +4.21] | 5 / 7 / 0 |
+| 131 | Corp | +4.86 [−5.05, +14.77] | −1.39 [−6.65, +3.88] | 5 / 4 / 3 |
+| 131 | Runner | +4.17 [−5.27, +13.60] | −2.78 [−7.95, +2.39] | 3 / 7 / 2 |
+
+Intervals cluster paired outcomes by opening within each seed. Each
+family has only 12 openings and therefore 36 transfer games in a seat.
+Use the family counts descriptively. The archive readers now report
+each seat's own family, matched Hard controls and the counts of paired
+wins gained and lost. They reject changed openings and controls.
+
+Endpoint wins below sum the two seeds for description. Hard, Medium,
+Guarded and Past each have 288 games per seat. Transfer combines
+the latter three on the same deals. Reuse the control once per seed.
+
+| Seat | Arm | Hard | Medium | Guarded | Past | Transfer / 864 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | Base | 137 | 184 | 211 | 183 | 578 |
+| Corp | Detached | 122 | 195 | 195 | 193 | 583 |
+| Corp | Connected | 121 | 189 | 208 | 180 | 577 |
+| Runner | Base | 111 | 161 | 167 | 188 | 516 |
+| Runner | Detached | 106 | 148 | 181 | 200 | 529 |
+| Runner | Connected | 109 | 151 | 168 | 193 | 512 |
+
+Longer batches alone change the update schedule. The Detached Runner
+gained 13 transfer wins over Base, with 14 more against Guarded, 12
+more against Past and 13 fewer against Medium. Against Hard the two
+seeds disagreed on direction. Connected Corp lost 18 of 144 against
+Hard relative to Base on seed 127 (−12.50 pp, paired 95% interval
+[−22.51, −2.49]) and gained two on seed 131. These secondary contrasts
+are exploratory.
+
+| Seed | Arm | Training seconds | Games/h | Voluntary decisions/s |
+| --- | --- | ---: | ---: | ---: |
+| 127 | Base | 298.32 | 49,430 | 1,883 |
+| 127 | Detached | 306.20 | 48,157 | 1,861 |
+| 127 | Connected | 311.07 | 47,403 | 1,801 |
+| 131 | Base | 294.37 | 50,092 | 1,942 |
+| 131 | Detached | 302.15 | 48,803 | 1,878 |
+| 131 | Connected | 311.26 | 47,373 | 1,830 |
+
+As in E166, these are full TypeScript training windows including saves,
+excluding panels and external transfers. Connected needed 4.27% and
+5.74% more time than Base. Across 434 simultaneous training samples,
+GPU busy time averaged 36.6% and 38.3% and the container averaged
+12.16 CPU cores. These samples do not measure achieved FLOP/s.
+Keep the separate recent-observation attention experiment at length
+16 to avoid mixing these effects.
+
+### E171 · Joint source tracking on unused tapes
+
+Compared the original E165 resolver at `51c77038` and the version
+including both E167 and E169 at `ce7dfd18`. Used all remaining
+Heads B and C control offsets, 372–431 per archive. The same expanded
+oracle input went to both binaries per group of twelve games. Both
+replayed 120 games and 92,007 steps without a wrong address or
+a gameplay mismatch. No confirmation matchups were used.
+
+| Seat | Correct physical rows before → after | Unresolved rows after | Correct fallback options before → after |
+| --- | --- | ---: | --- |
+| Corp | 1,858 → 2,064 / 2,148 | 84 | 2,958 → 3,232 / 3,585 |
+| Runner | 3,276 → 3,352 / 3,370 | 18 | 1,909 → 2,051 / 2,159 |
+
+Combined physical coverage rose from 5,134 to 5,416 of 5,518 prompts
+(93.0% to 98.2%). All 282 additional links came from agenda or rig
+choices. There were another 983 prompts with no physical row.
+Including those, 1,085 of 6,501 prompts still lack an address.
+The rate is specific to these two Scratch controls. The next replay
+sample needs a different archive. Keep the model observation unchanged
+until the linked action input itself agrees with the TS projection.

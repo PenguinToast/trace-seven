@@ -89,6 +89,24 @@ class StructureTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 report.receipts(log, attempt, True)
 
+    def test_family_changes_count_switches_with_the_correct_seat_and_same_controls(self):
+        base = fixtures.OutcomesTest.games(72)
+        new = deepcopy(base)
+        new[1].winners['net', 'hard'] = 'runner'
+        new[78].winners['net', 'hard'] = 'corp'
+        new[32].winners['medium', 'net'] = 'corp'
+        result = report.family_counts(base, new)
+        self.assertEqual(result['corp'][base[1].families[0]]['hard'],
+                         dict(games=12, baseline=12, fork=11, gained=0, lost=1, hard_control=0))
+        self.assertEqual(result['corp'][base[78].families[0]]['hard']['gained'], 1)
+        self.assertEqual(result['runner'][base[32].families[1]]['transfer'],
+                         dict(games=36, baseline=36, fork=35, gained=0, lost=1, hard_control=36))
+        with self.assertRaisesRegex(ValueError, 'openings'):
+            report.family_counts(base, new[::-1])
+        new[3].winners['medium', 'hard'] = 'corp'
+        with self.assertRaisesRegex(ValueError, 'control'):
+            report.family_counts(base, new)
+
     def test_worker_contrast_first_rollout_and_full_grid(self):
         root = Path(self.enterContext(TemporaryDirectory()))
         groups = {arm: fixtures.OutcomesTest.games(w) for arm, w in [('initial', 36), ('base', 72), ('next', 108)]}

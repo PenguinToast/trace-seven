@@ -185,6 +185,29 @@ def arm_data(attempt, pins, hashes, seed, arm):
     return t, verified_panels(root, experiment['fixed'], checkpoints, study.reference)
 
 
+def family_counts(baseline, candidate):
+    """Report paired switches by the learner's own family, separately in each seat."""
+    result = {}
+    for old, new in zip(baseline, candidate, strict=True):
+        require((old.identities, old.labels, old.lists) == (new.identities, new.labels, new.lists),
+                'Mismatched openings in family report')
+        for j, seat in enumerate(SIDES):
+            family = result.setdefault(seat, {}).setdefault(old.families[j], {})
+            for group in ('hard', 'transfer'):
+                counts = family.setdefault(group, dict(games=0, baseline=0, fork=0, gained=0, lost=0, hard_control=0))
+                for opp in GROUPS[group]:
+                    actor, control = (('net', opp), ('hard', opp)) if not j else ((opp, 'net'), (opp, 'hard'))
+                    require(old.winners[control] == new.winners[control], 'Mismatched family control')
+                    a, b = old.winners[actor] == seat, new.winners[actor] == seat
+                    counts['games'] += 1
+                    counts['baseline'] += a
+                    counts['fork'] += b
+                    counts['gained'] += b and not a
+                    counts['lost'] += a and not b
+                    counts['hard_control'] += old.winners[control] == seat
+    return result
+
+
 def comparison(saved, study, parent, seed, left, right, first, populations):
     """Reproduce the pinned fork_curve report without deserializing either model."""
     before, after = [study.treatment(seed, arm, parent).get(study.key) for arm in (left, right)]
@@ -201,7 +224,8 @@ def comparison(saved, study, parent, seed, left, right, first, populations):
                     same_initial_rollout=True, rows=worker)
     require(saved == dict(start=START, deals=144, lanes=dict(scratch=evidence)),
             'Paired worker report differs from the verified games or architecture')
-    return dict(baseline=left, fork=right, rows=rows)
+    return dict(baseline=left, fork=right, rows=rows,
+                by_family=family_counts(populations[left], populations[right]))
 
 
 def trial(attempt, pins, hashes, seed):
