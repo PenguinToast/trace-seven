@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from plans import Triples, breaker_types, follow, propose, report, unpack
+from plans import Triples, breaker_types, follow, fund, propose, report, unpack
 
 BREAKERS = {7: (2,), 8: (0,)}
 
@@ -32,6 +32,27 @@ def menu(installed=False):
 
 
 class CandidateTests(unittest.TestCase):
+    def test_credit_plan_uses_only_a_legal_run_on_an_unknown_advanced_root(self):
+        row = menu()
+        state, board, moves = unpack(row)
+        board[4, 0] = 23  # advancement on a remembered card
+        board[5, 18] = 2
+        event = fund(row, 'seed')
+        self.assertEqual((event['attack'], event['credit'], event['prior_stops']), (4, 0, 2))
+        self.assertEqual(event['stratum'], 'unrezzed')
+        self.assertEqual(follow(event, row, 2), 2)
+        self.assertEqual(event['follow'], 'no-credit-gain')
+        for array, key, value in [(board, (7, 7), 0), (board, (5, 13), 0), (board, (5, 5), 0),
+                                  (state, 14, 1), (moves, (0, 1), 2), (moves, (4, 6), 2)]:
+            old, array[key] = array[key], value
+            self.assertIsNone(fund(row, 'seed'))
+            array[key] = old
+        event = fund(row, 'seed')
+        state[13] += 1
+        board[6, 5] = 1  # newly rezzed ice
+        self.assertEqual(follow(event, row, 2), 2)
+        self.assertEqual(event['follow'], 'site-changed')
+
     def test_public_subtypes_and_real_grip_actions(self):
         catalog = {k: dict(type='program', subtypes=['icebreaker', k])
                    for k in ('killer', 'ai', 'decoder')}
@@ -98,6 +119,30 @@ class DriverTests(unittest.TestCase):
 
     def batch(self, ids, side='runner', installed=False):
         self.triples.pending[0] = [dict(i=i, side=side, row=menu(installed).tobytes()) for i in ids]
+
+    def test_credit_plan_is_separate_from_baseline_and_installation(self):
+        self.triples = Triples(self.triples.driver, [dict(index=9)]*3, 'test', {}, credit_first=True)
+        self.batch([2, 0, 1])
+        self.triples.send(0, [2]*3)
+        attack = self.triples.events[0]['attack']
+        self.assertEqual(self.sent[-1], [0, 2, attack])
+        next_row = menu()
+        state, _, _ = unpack(next_row)
+        state[13:15] = [7, 1]
+        self.triples.pending[0] = [dict(i=i, side='runner', row=next_row.tobytes()) for i in [2, 0]]
+        self.triples.send(0, [0, 0])
+        self.assertEqual(self.sent[-1], [attack, 0])
+        self.batch([2])
+        self.triples.send(0, [0])
+        self.assertEqual(self.sent[-1], [0])
+        win = dict(lists=['a', 'b'], winner='runner', steps=120)
+        loss = dict(win, winner='corp')
+        row, = self.triples.results([loss, loss, win])
+        result = report([row])
+        self.assertEqual(result['all']['wins'], {'baseline': 0, 'attack': 0, 'funded': 1})
+        self.assertEqual(result['higher_credits']['funded_vs_attack']['gained'], 1)
+        self.assertEqual(result['low_credits']['deals'], 0)
+        self.assertRaises(ValueError, report, [row, dict(row, index=10, install=win)])
 
     def test_branch_independent_of_draw_then_change_only_install_arm(self):
         self.batch([2, 0, 1])

@@ -3,8 +3,9 @@
 Each triple plays out normally, attacks a protected advanced remote now, or
 installs a breaker and tries that remote on the next main action. With
 --install-only, the middle arm installs the same breaker and continues
-normally. The first eligible menu is selected before consulting the policy
-draw. No PPO data.
+normally. With --credit-first, the last arm takes a credit then tries the
+same protected remote. This does not require a breaker in grip. The first
+eligible menu is selected before consulting the policy draw. No PPO data.
 """
 import argparse
 from collections import Counter
@@ -27,6 +28,7 @@ from workers import WorkerPool, rollout
 
 ARMS = ('baseline', 'attack', 'install')
 INSTALL_ARMS = ('baseline', 'install_only', 'install')
+CREDIT_ARMS = ('baseline', 'attack', 'funded')
 TYPES = ('fracter', 'decoder', 'killer')
 
 
@@ -115,6 +117,41 @@ def propose(row, breakers, seed):
                 quoted_cost=int(actions[install, 5]), follow=None)
 
 
+def fund(row, seed):
+    """Compare now vs after one credit at the first eligible public menu."""
+    state, board, actions = unpack(row)
+    if not main_action(state) or state[14] < 2:
+        return
+    credit = np.flatnonzero(actions[:, 1] == 1)
+    if len(credit) != 1:
+        return
+    take = int(credit[0])
+    choices = []
+    for i in np.flatnonzero(actions[:, 1] == 3):
+        target = int(actions[i, 3])
+        if (not 0 < target <= len(board) or
+                max(1, int(actions[take, 6])) + max(1, int(actions[i, 6])) > state[14]):
+            continue
+        server = board[target-1]
+        if server[1] != 14 or not server[13] or server[5] < 1 or server[7] < 1:
+            continue
+        # Counters must be on the unknown root itself. A remembered asset,
+        # face-up upgrade or another card at this address cannot qualify it.
+        roots = board[(board[:, 1] == 16) & (board[:, 21] == target)]
+        unknown = roots[(roots[:, 0] == 0) & (roots[:, 7] > 0)]
+        if not len(unknown):
+            continue
+        choices.append((int(i), target, int(unknown[:, 7].max())))
+    if not choices:
+        return
+    attack, target, advances = random.Random(seed).choice(choices)
+    server = board[target-1]
+    return dict(stratum='visible' if server[8] else 'unrezzed', turn=int(state[2]),
+                clicks=int(state[14]), credits=int(state[13]), corp_credits=int(state[5]),
+                site=site(board, target), advances=advances, ice=int(server[5]),
+                prior_stops=int(server[18]), attack=attack, credit=take, follow=None)
+
+
 def follow(event, row, sampled):
     """Return the action to send. No retry after a canceled or lost second click."""
     if event['follow'] is not None:
@@ -125,7 +162,9 @@ def follow(event, row, sampled):
     elif main_action(state):
         if state[14] <= 0:
             event['follow'] = 'no-click'
-        elif installed(board, event['breaker']) <= event['copies']:
+        elif 'credit' in event and state[13] <= event['credits']:
+            event['follow'] = 'no-credit-gain'
+        elif 'credit' not in event and installed(board, event['breaker']) <= event['copies']:
             event['follow'] = 'install-unconfirmed'
         else:
             servers = np.flatnonzero((board[:, 1] == 14) & (board[:, 2] == event['site']['ordinal']))
@@ -143,9 +182,13 @@ def follow(event, row, sampled):
 
 class Triples(Twins):
     """Use the paired driver's wire routing. Job IDs are distinct even on a shared deal."""
-    def __init__(self, driver, jobs, seed, breakers, *, install_only=False):
+    def __init__(self, driver, jobs, seed, breakers, *, install_only=False, credit_first=False):
         super().__init__(driver, jobs, seed, 'plans', breakers)
         self.install_only = install_only
+        if install_only and credit_first:
+            raise ValueError('Only one intervention per triple')
+        self.credit_first = credit_first
+        self.setup = 'credit' if credit_first else 'install'
         if len(jobs) % 3 or any(jobs[i] != jobs[i-i%3] for i in range(len(jobs))):
             raise ValueError('Expected three identical jobs per deal')
 
@@ -186,13 +229,14 @@ class Triples(Twins):
             state = row[4:52]
             if not main_action(state) or row[1] < 2 or state[14] < 2:
                 continue
-            event = propose(row, self.breakers, f"{self.seed}/{self.jobs[root]['index']}/plans")
+            seed = f"{self.seed}/{self.jobs[root]['index']}/plans"
+            event = fund(row, seed) if self.credit_first else propose(row, self.breakers, seed)
             if event:
                 event.update(prefix=h.hexdigest(), sampled=int(move), kind=int(unpack(row)[2][move, 1]))
                 self.events[root] = event
                 started.add(root)
                 reply[positions[root+1]] = event['install' if self.install_only else 'attack']
-                reply[positions[root+2]] = event['install']
+                reply[positions[root+2]] = event[self.setup]
         # The ordering of requests is irrelevant. Never evaluate the second
         # instruction on the very row on which the plan was selected.
         for j, item in enumerate(batch):
@@ -217,12 +261,12 @@ class Triples(Twins):
             if event and event['follow'] is None:
                 event['follow'] = 'game-ended' if triple[2].get('winner') else 'incomplete'
             outcomes = {}
-            arms = INSTALL_ARMS if self.install_only else ARMS
+            arms = CREDIT_ARMS if self.credit_first else INSTALL_ARMS if self.install_only else ARMS
             for arm, game in zip(arms, triple, strict=True):
                 outcomes[arm] = {k: game.get(k) for k in ('winner', 'steps', 'reason')}
                 unchanged = (not event or (arm == 'attack' and event['sampled'] == event['attack'])
                              or (arm == 'install_only' and event['sampled'] == event['install'])
-                             or (arm == 'install' and event['sampled'] == event['install']
+                             or (arm == arms[2] and event['sampled'] == event[self.setup]
                                  and event['follow'] != 'forced-run'))
                 if unchanged and outcomes[arm] != outcomes['baseline']:
                     raise ValueError('Unchanged game diverged')
@@ -251,25 +295,36 @@ def comparison(data, arm, reference):
 def report(data):
     if not data or len({r['index'] for r in data}) != len(data):
         raise ValueError('Missing or repeated deal')
-    arms = INSTALL_ARMS if 'install_only' in data[0] else ARMS
-    middle = arms[1]
-    if any(('install_only' in r) == ('attack' in r) or middle not in r for r in data):
+    arms = (CREDIT_ARMS if 'funded' in data[0] else
+            INSTALL_ARMS if 'install_only' in data[0] else ARMS)
+    _, middle, last = arms
+    setup = 'credit' if last == 'funded' else 'install'
+    possible = set(ARMS + INSTALL_ARMS + CREDIT_ARMS)
+    if any(possible.intersection(r) != set(arms) for r in data):
         raise ValueError('Mixed or missing comparison arms')
     eligible = [r for r in data if r['event']]
     invalid = [r['index'] for r in data if any(r[a]['winner'] not in ('corp', 'runner') for a in arms)]
     out = dict(triples=len(data), eligible=len(eligible), ineligible=len(data)-len(eligible), invalid=invalid)
-    for key, rows in [('all', data), ('eligible_only', eligible),
-                      *((s, [r for r in eligible if r['event']['stratum'] == s])
-                        for s in ('visible', 'unrezzed'))]:
+    groups = [('all', data), ('eligible_only', eligible)]
+    groups.extend((s, [r for r in eligible if r['event']['stratum'] == s])
+                  for s in ('visible', 'unrezzed'))
+    if last == 'funded':
+        for name, match in [('low_credits', lambda e: e['credits'] <= 2),
+                            ('higher_credits', lambda e: e['credits'] > 2),
+                            ('sampled_attack', lambda e: e['sampled'] == e['attack']),
+                            ('other_move', lambda e: e['sampled'] != e['attack']),
+                            ('retry', lambda e: e['prior_stops'] > 0)]:
+            groups.append((name, [r for r in eligible if match(r['event'])]))
+    for key, rows in groups:
         plans = [r['event'] for r in rows if r['event']]
         followed = Counter(e['follow'] for e in plans)
         counts = Counter('attack' if e['sampled'] == e['attack'] else
-                         'install' if e['sampled'] == e['install'] else 'other' for e in plans)
+                         setup if e['sampled'] == e[setup] else 'other' for e in plans)
         group = dict(deals=len(rows), baseline_moves=dict(counts), follow=dict(followed),
                      fallback=len(plans)-followed['forced-run']-followed['sampled-run'])
         if not invalid:
             group['wins'] = {a: sum(r[a]['winner'] == 'runner' for r in rows) for a in arms}
-            for a, b in [('install', middle), ('install', 'baseline'), (middle, 'baseline')]:
+            for a, b in [(last, middle), (last, 'baseline'), (middle, 'baseline')]:
                 group[f'{a}_vs_{b}'] = comparison(rows, a, b)
         out[key] = group
     return out
@@ -291,6 +346,7 @@ def collect(args):
     spec = schema(2, args.runtime)
     nets, parents = {}, {}
     install_only = getattr(args, 'install_only', False)
+    credit_first = getattr(args, 'credit_first', False)
     for pilot, path in [('net', args.checkpoint), ('past', args.past)]:
         nets[pilot], checkpoint = load(path, spec, args.device)
         meta = checkpoint['metadata']
@@ -319,7 +375,8 @@ def collect(args):
             def simulator(*params):
                 nonlocal triples
                 with rollout(*params) as driver:
-                    triples = Triples(driver, jobs, args.deals, breakers, install_only=install_only)
+                    triples = Triples(driver, jobs, args.deals, breakers, install_only=install_only,
+                                      credit_first=credit_first)
                     yield triples
 
             games, paths = play(config, jobs, nets, sample=True, record=False, pool=pool, simulator=simulator)
@@ -334,6 +391,8 @@ def collect(args):
                   device=args.device, torch=str(torch.__version__), data=data, summary=summary)
     if install_only:
         result['install_only'] = True
+    if credit_first:
+        result['credit_first'] = True
     with args.out.open('x', encoding='utf8') as f:
         json.dump(result, f)
     return summary
@@ -351,8 +410,11 @@ if __name__ == '__main__':
     p.add_argument('--device', default='cpu', choices=('cpu', 'cuda'))
     p.add_argument('--deals', default='plans-a')
     p.add_argument('--seed', type=int, default=717)
-    p.add_argument('--install-only', action='store_true',
-                   help='Replace the immediate attack arm with the same installation followed by normal play')
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument('--install-only', action='store_true',
+                      help='Replace the immediate attack arm with the same installation followed by normal play')
+    mode.add_argument('--credit-first', action='store_true',
+                      help='Compare normal play, attacking now and taking one credit then attacking')
     summary = collect(p.parse_args())
     print(json.dumps(summary))
     if summary['invalid']:
