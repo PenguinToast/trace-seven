@@ -22,18 +22,13 @@ import tarfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import critic_replicates as critic
-from gpu_load import METRICS, _aggregate
+from gpu_load import METRICS
+from training_phases import _seconds, joint_load, slot_load
 
 
 # The archived train.py does not emit its default --max-steps or --target-kl.
 # Only infer them for the exact reviewed source in files.json.
 _TRAIN = '73a00cdd1cec9bed1f3200d46124484473f82377e7bc80975637c869bec58e4f'
-
-
-def _seconds(x):
-    if type(x) not in (int, float) or not math.isfinite(x) or x <= 0:
-        raise ValueError('Expected positive finite seconds')
-    return x
 
 
 def _count(n):
@@ -230,70 +225,6 @@ def overlap(jobs):
                 train_panel_s=train_panel, train_union_s=union, wall_s=wall,
                 completed=games, union_games_h=games * 3600 / union, wall_games_h=games * 3600 / wall,
                 pairs=pairs, interior=interior)
-
-
-def joint_load(path, jobs):
-    """Intersect worker time with both training envelopes. Leave gaps in place."""
-    return _timed_load(path, jobs, None)
-
-
-def slot_load(path, jobs, slot):
-    """Use the entire half-open trainer windows on one GPU, regardless of the other."""
-    if slot not in (0, 1):
-        raise ValueError('Expected a dual GPU slot')
-    return _timed_load(path, [j for j in jobs if j['slot'] == slot], slot)
-
-
-def _timed_load(path, jobs, slot):
-    with path.open(encoding='utf8') as f:
-        header = json.loads(next(f))
-        rows = [json.loads(line) for line in f if line.endswith('\n')]
-    ids = header['devices']
-    interval = _seconds(header['interval'])
-    start = _seconds(header['start_unix'])
-    identities = [row['identity'] for row in rows if 'identity' in row]
-    if (not header['gated'] or len(set(ids)) != 2 or ids != sorted(ids)
-            or len(identities) != 1 or set(identities[0]) != set(ids)
-            or any(identities[0][uid]['uuid'] != uid for uid in ids)):
-        raise ValueError('Expected the dual controller GPU order and one stable assignment')
-    samples = []
-    previous = -1.
-    window = None
-    for row in rows:
-        if 'gpu' not in row and 'error' not in row:
-            continue
-        t = row['t']
-        if not math.isfinite(t) or t < 0 or t <= previous:
-            raise ValueError('Nonmonotone device samples')
-        previous = t
-        # The sampler records elapsed time since just before writing start_unix.
-        # Keep boundary polls out of the simultaneous measurements only.
-        when = start + t
-        margin = interval if slot is None else 0
-        inside = [j for j in jobs if j['blocks'][0]['start'] + margin <= when
-                  < j['blocks'][-1]['end'] - margin]
-        expected = {0, 1} if slot is None else {slot}
-        if len(inside) != len(expected) or {j['slot'] for j in inside} != expected or 'error' in row:
-            samples.append({})
-            continue
-        pair = tuple(j['name'] for j in inside)
-        if window != pair:
-            samples.append({})
-            window = pair
-        if (set(row['gpu']) != set(ids) or len(row['busy']) != 2
-                or any(type(active) is not bool for active in row['busy'])
-                or any(set(r) != set(METRICS) or type(r['util_pct']) not in (int, float)
-                       or not 0 <= r['util_pct'] <= 100 for r in row['gpu'].values())):
-            raise ValueError('Invalid simultaneous GPU readings')
-        samples.append(row if slot is None or row['busy'][slot] else {})
-    if slot is not None:
-        device = ids[slot]
-        stats = _aggregate(samples, [device], interval, False)
-        return dict(slot=slot, samples=stats['samples'], sampled_s=stats['sampled_s'], gpu=stats['gpu'][device])
-    summary = _aggregate(samples, ids, interval, True)
-    # A slot is assigned by sorted device UUID, independently of nvidia-smi index.
-    summary['gpu'] = [summary['gpu'][uid] for uid in ids]
-    return summary
 
 
 def study(folder, log='dual4.log', *, load=False):

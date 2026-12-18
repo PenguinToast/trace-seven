@@ -6948,3 +6948,84 @@ kernels or host operations limit throughput. Prioritize a
 timeline of ready rows, actor and verifier work, transfers and
 inference gaps under the audited manual workload. Continue to
 measure end-to-end wall and matched learning quality.
+
+### E198 · GPU activity and CPU contention during verified Rust self-play
+
+Repeat the E150 and E160 offline reports with `--load`. Verify the
+pinned launches, terminal archive hashes, both ordered device slots,
+the four updates per process and all earlier equality checks before
+joining the monitor file. Use the monitor's elapsed header time to
+align its monotonic readings with worker dates. This correction left
+the E197 Width report unchanged. Keep the telemetry separate from
+the authenticated archive evidence.
+
+```sh
+python -B bench/neural/dual_pair_report.py .neural/cloud-padding-e124/attempt-0845d06ab98d45a5bf87cc641093a1b1 --controller .neural/cloud-board-e116/after7.log --json --load
+python -B bench/neural/dual_pair_report.py .neural/cloud-credit-e129/attempt-9cfe23beb81d4632847e720584b132a8 --controller .neural/cloud-credit-e129/after14.log --json --load
+```
+
+The worker wrote the arguments before the first update and its final
+log after the last. The interval between their archived modification
+times exceeded the four measured updates by 32–37 ms across eight
+processes. Allow that entire slack on either side of each phase.
+Native starts with primary collection and includes streaming checks
+through saving the sampled choices. Add rollout and credit once, then
+subtract native to isolate the remainder. This handles speculative
+credit during verification. Exclude that remainder, staging and saves
+from both labels. PPO covers just the two optimization passes.
+
+The table keeps the other slot inside a training process even if its
+phase is unknown. Use the sorted UUIDs, ensure both jobs are active
+and discard a sampling interval at both ends of each window.
+
+| Trial and slot | Native polls | Mean busy | PPO polls | Mean busy |
+| --- | ---: | ---: | ---: | ---: |
+| E150 slot 0 | 25 | 42.3% | 69 | 71.2% |
+| E150 slot 1 | 24 | 42.2% | 74 | 71.1% |
+| E160 slot 0 | 33 | 38.0% | 57 | 69.3% |
+| E160 slot 1 | 27 | 38.6% | 63 | 68.8% |
+
+Now require both phases to be known. Classify 59 of 149 simultaneous
+polls in E150 and 62 of 147 in E160. The CPU quota was 30.72 cores.
+Count CPU deltas only between adjacent valid polls in the same pair
+of phase windows.
+
+| Trial | Slot 0 / slot 1 | Polls | CPU sample s | Mean cores | Throttled periods |
+| --- | --- | ---: | ---: | ---: | ---: |
+| E150 | Native / native | 5 | 7.97 | 29.36 | 76.3% |
+| E150 | Native / PPO | 9 | 12.04 | 14.88 | 0% |
+| E150 | PPO / native | 16 | 18.11 | 13.35 | 0% |
+| E150 | PPO / PPO | 29 | 43.96 | 2.04 | 0% |
+| E160 | Native / native | 15 | 18.02 | 24.70 | 38.1% |
+| E160 | PPO / native | 2 | 0 | — | — |
+| E160 | PPO / PPO | 45 | 73.95 | 2.02 | 0% |
+
+These samples support a test for contention during simultaneous
+collection. The fraction of quota periods with throttling cannot
+measure lost wall time. Just 20 polls caught two native phases.
+The same 1,728 games and four update boundaries were repeated in
+both studies. Across all eight executions, reconstruct identical
+queue widths from the ordered decisions, checking the call counts,
+peaks and row totals against the logs. Of 5,869 calls, 3,355 (57.2%)
+had fewer than 64 rows but processed only 33,172 of 694,124 rows
+(4.8%). Median width was 28, mean 118.27, with 384 available slots.
+Each execution uploaded 7.65 GB and read back 0.64 GB. Measure the
+cost of these small calls before changing batching or policy freshness.
+
+Project the E182 delay once at the start, preserving all durations
+and the gap between processes. Give each interval its full timing
+uncertainty. Bounds below describe simultaneous primary collection
+in seconds. Extra time is the change in the later final log timestamp
+relative to the original start.
+
+| Trial | Recorded overlap | Delay slot 0 | Extra s | Delay slot 1 | Extra s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| E150 | 19.89–20.10 | 13.23–13.50 | 18.00 | 32.18–32.59 | 10.68 |
+| E160 | 60.75–61.31 | 0 | 18.00 | 2.76–2.83 | 12.44 |
+
+The same deliberate 18-second separation could increase overlap
+when process lengths diverge. Keep both lead orders in a live test.
+Measure combined elapsed time including the delay, two-pass PPO,
+verification, recovery and saves. Retain synchronized starts as
+the control. No GPU speedup or learning result follows from shifting
+these timestamps. Neither the running queue nor its policy changed.

@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from gpu_load import METRICS
-from width_phases import simultaneous, windows
+from training_phases import simultaneous, width_windows as windows
 
 
 def log(rollout=20., ppo=20., save=1.):

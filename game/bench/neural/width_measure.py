@@ -116,8 +116,8 @@ def _training(root, directory, experiment, hashes, runs, summaries, phases=None)
                 and math.isfinite(record['max_kl']), 'Unmatched block metrics, assignments or checkpoint ancestry')
         block = _block(logs, record, launch['time'], following['time'], fixed['games'])
         if phases is not None:
-            from width_phases import windows
-            phases.extend(windows(logs, block))
+            from training_phases import width_windows
+            phases.extend(width_windows(logs, block))
         prior += 2 * block['choices']
         blocks.append(block)
         schedules.extend(record['assignments'])

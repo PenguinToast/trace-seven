@@ -131,7 +131,7 @@ def report(attempt, controller, partial=False, *, load=False):
     data = dict(queue=QUEUE, launch=LAUNCH, attempt=attempt.name, archives=hashes,
                 pending=pending, complete=not pending, trials=[r for r, _ in completed.values()], pairs=pairs)
     if load:
-        from width_phases import simultaneous
+        from training_phases import simultaneous
         slots = {job: i for i, lane in enumerate(design()[1]) for job in lane}
         data['load'] = simultaneous(attempt / 'load.jsonl', slots, data['trials'], measured)
     return data

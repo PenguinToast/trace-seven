@@ -17,8 +17,7 @@ from dual_report import digest, receipts, require
 ROUNDS, GAMES, SEED = 4, 432, 53
 ORDERS = {'dense-first': ('dense', 'padding'), 'padding-first': ('padding', 'dense')}
 NOTE = ('Cold is iteration 0 of each process. Warm pools iterations 1–3 by elapsed time. '
-        'Process wall includes startup. Identical deals provide no additional gameplay evidence. '
-        'Launch overlap is unknown. Do not add device rates.')
+        'Process wall includes startup. Identical deals provide no additional gameplay evidence. ')
 
 
 def storage_digest(data):
@@ -45,7 +44,7 @@ def storage_digest(data):
         return h.hexdigest()
 
 
-def read_files(path, sha, *, prefix='', inputs=None):
+def read_files(path, sha, *, prefix='', inputs=None, stamps=None):
     """Verify a complete object first, then read just the required regular files."""
     files = {}
     with path.open('rb') as raw:
@@ -69,6 +68,8 @@ def read_files(path, sha, *, prefix='', inputs=None):
                         and 0 < entry.size <= limit << 20, 'Invalid archive entry ' + key)
                 with tar.extractfile(entry) as stream:
                     data = stream.read()
+                if stamps is not None:
+                    stamps[key] = entry.mtime
                 if inputs:
                     require(digest(data) == inputs[key], 'Changed frozen input ' + key)
                     files[key] = data if key.endswith('.json') else None
@@ -153,6 +154,8 @@ def same_time(a, b):
 CREDIT_PLAN = '51834298dcdceb56e00aa50b9b54e31a3bfe184d2c3ccf4bd35786243e746821'
 CREDIT_LAUNCH = '2737c6711074f0782d35f536bac36e76e4fa6c54b231147f15a9561ef0f6d43e'
 CREDIT_ORDERS = {'serial-first': ('serial', 'overlap'), 'overlap-first': ('overlap', 'serial')}
+PADDING_PLAN = 'bcbdced37e183023a127635cfa23095034e65a6a05c9e5bdbb957172e129a62d'
+PADDING_LAUNCH = 'dca35a9a60a8524b0050de2473a47f1ec5ed5d3b40502ca60b30906d888169d3'
 
 
 def credit_times(mode, row, times, verified):
@@ -240,16 +243,16 @@ def arm(files, i, mode, row, hashes, args, pins, rounds):
     return result, config, evidence
 
 
-def report(attempt, controller):
+def report(attempt, controller, *, load=False):
     root = attempt.parent
     plan = json.loads((root / 'jobs.json').read_bytes())
     lanes = json.loads((root / 'lanes.json').read_bytes())
     credit = any('--credit-order' in j['args'] for j in plan['jobs'])
-    if credit:
+    if credit or load:
         from index_replicates import fingerprint, receipts as pinned_receipts
         inputs = [plan, lanes, json.loads((root / 'files.json').read_bytes())]
-        require(root.name == 'cloud-credit-e129' and fingerprint(inputs) == CREDIT_PLAN,
-                'Unexpected Credit A jobs, lanes or inputs')
+        expected = ('cloud-credit-e129', CREDIT_PLAN) if credit else ('cloud-padding-e124', PADDING_PLAN)
+        require((root.name, fingerprint(inputs)) == expected, 'Unexpected benchmark jobs, lanes or inputs')
     flag = '--credit-order' if credit else '--pair'
     orders = CREDIT_ORDERS if credit else ORDERS
     prefix = 'credit' if credit else 'padding'
@@ -260,12 +263,12 @@ def report(attempt, controller):
     names = [j['name'] for j in jobs]
     require(len(names) == len(set(names)) == 2 and all(re.fullmatch(prefix + '-[a-z]-scratch', n) for n in names),
             'Expected two Scratch pair jobs')
-    if credit:
-        hashes = pinned_receipts(controller, attempt, CREDIT_LAUNCH, names)
+    if credit or load:
+        hashes = pinned_receipts(controller, attempt, CREDIT_LAUNCH if credit else PADDING_LAUNCH, names)
         starts = set(names)
     else:
         hashes, starts = receipts(controller, attempt, names)
-    devices = []
+    devices, clocks = [], []
     for slot, job in enumerate(jobs):
         name, args = job['name'], job['args']
         pair = option(args, flag)
@@ -280,7 +283,8 @@ def report(attempt, controller):
             pins, rounds = registrations(root, plan, args)
         else:
             require(command == normalized and devices[0]['pair'] != pair, 'Expected opposing matched commands')
-        files = read_files(attempt / (name + '.tar.gz'), hashes[name], prefix=args[2] + '/')
+        stamps = {} if load else None
+        files = read_files(attempt / (name + '.tar.gz'), hashes[name], prefix=args[2] + '/', stamps=stamps)
         comparison = json.loads(files['comparison.json'])
         require(all(comparison[k] == v for k, v in pins.items()) and comparison['lane'] == 'scratch'
                 and comparison['device'] == 'cuda' and comparison['games_per_run'] == ROUNDS * GAMES
@@ -297,6 +301,9 @@ def report(attempt, controller):
             for j, proof in enumerate(evidence):
                 for key, value in proof.items():
                     require(reference[j][key] == value, f'{name} {mode} round {j} changed {key}')
+            if load:
+                from native_load import capture
+                clocks.append(capture(files, stamps, slot, i, result))
             arms.append(result)
         control, treatment = arms if pair in ('dense-first', 'serial-first') else reversed(arms)
         ratios = {k: control[k]['seconds'] / treatment[k]['seconds'] for k in ('cold', 'warm', 'iterations', 'process')}
@@ -308,9 +315,15 @@ def report(attempt, controller):
         key = metric if credit else 'dense_over_padding'
         devices.append(dict(slot=slot, job=name, started_here=name in starts, archive_sha256=hashes[name],
                             pair=pair, arms=arms, **{key: ratios}))
-    return dict(note=NOTE, pins=pins, seed=SEED, games=ROUNDS * GAMES, devices=devices,
-                rounds=[dict(seed=r['seed'], actions=p['actions'], storage=p['storage'])
-                        for r, p in zip(rounds, reference)])
+    scope = 'Monitor covers update interiors only.' if load else 'Launch overlap is unknown.'
+    output = dict(note=NOTE + scope + ' Do not add device rates.',
+                  pins=pins, seed=SEED, games=ROUNDS * GAMES, devices=devices,
+                  rounds=[dict(seed=r['seed'], actions=p['actions'], storage=p['storage'])
+                          for r, p in zip(rounds, reference)])
+    if load:
+        from native_load import measure
+        output['load'] = measure(attempt / 'load.jsonl', clocks)
+    return output
 
 
 def render(data):
@@ -339,9 +352,12 @@ if __name__ == '__main__':
     parser.add_argument('attempt', type=Path)
     parser.add_argument('--controller', required=True, type=Path)
     parser.add_argument('--json', action='store_true')
+    parser.add_argument('--load', action='store_true', help='Include audited rollout and PPO telemetry in JSON')
     opts = parser.parse_args()
+    if opts.load and not opts.json:
+        parser.error('Use --load with --json')
     try:
-        result = report(opts.attempt, opts.controller)
+        result = report(opts.attempt, opts.controller, load=opts.load)
     except (ValueError, KeyError, TypeError, IndexError, OSError, EOFError, tarfile.TarError, zipfile.BadZipFile) as exc:
         parser.error(f'Invalid or incomplete benchmark: {exc}')
     print(json.dumps(result, indent=2, allow_nan=False) if opts.json else render(result))

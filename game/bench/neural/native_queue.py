@@ -20,7 +20,6 @@ import argparse
 from collections import Counter
 from contextlib import contextmanager, ExitStack, nullcontext
 from dataclasses import dataclass
-import heapq
 import hashlib
 import json
 import os
@@ -40,6 +39,7 @@ from inference import RolloutGraphs, estimate_shapes
 from model import load, TEXT_PROFILE
 from native import Driver, POLICY_LIMIT, SEATS, manual_schema, schedules
 from native_audit import _verify
+from native_dispatch import dispatch
 from panel import digest
 
 _NO_TRACE = nullcontext()
@@ -139,24 +139,6 @@ def statistics(sizes):
     hist = Counter(sizes)
     return dict(calls=len(sizes), rows=sum(sizes), mean=float(np.mean(sizes)), median=float(np.median(sizes)),
                 below_64=sum(n for k, n in hist.items() if k < 64), histogram=dict(sorted(hist.items())))
-
-
-def dispatch(lengths, slots):
-    """Lengths must be available offline. Never reorder jobs by duration."""
-    left = list(lengths)
-    if not left or min(left) < 1 or slots < 1:
-        raise ValueError('Need positive lengths and slots')
-    ends = left[:slots]
-    heapq.heapify(ends)
-    for n in left[slots:]:
-        heapq.heapreplace(ends, ends[0] + n)
-    events = Counter(ends)
-    sizes, current, live = [], 0, len(ends)
-    for tick in sorted(events):
-        sizes.extend([live] * (tick - current))
-        live -= events[tick]
-        current = tick
-    return sizes
 
 
 class WidthSample:
