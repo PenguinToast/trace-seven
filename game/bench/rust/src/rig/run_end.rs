@@ -79,8 +79,20 @@ pub(crate) fn begin(g: &mut Game) -> Result {
         };
         window.push(source, "runEnd", resolve);
     }
-    if let Some(grid) = run.pending_amaze() {
-        window.push(Source::retained(grid), "runEnd", resolve);
+    // Match the attacked server at run end. An agenda can be stolen
+    // even when Flagship prevented the declaration of success.
+    if run.stolen {
+        for (site, root) in crate::servers::roots::sources(g) {
+            if site.0 == run.server && triggers(root.id).on_run_end == Some(Amaze) {
+                window.push(Source::installed(g, site)?, "runEnd", resolve);
+            }
+        }
+        for (server, source) in reactions::persistent_sources(run, "runEnd") {
+            // register_run_end verifies the persistent run-end predicate.
+            if server == run.server {
+                window.push(source, "runEnd", resolve);
+            }
+        }
     }
     window.start(g)
 }

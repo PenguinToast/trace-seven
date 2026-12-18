@@ -1768,3 +1768,17 @@ the decisions checked. Keep the TypeScript referee for complete games.
 In particular, derezzing ice hosting multiple copies of Saci during
 Bloop, Hákarl 1.0 or Lightning Laboratory still stops for recovery when
 the Runner must choose their order.
+
+### E113 · Persistent reactions during access
+
+At run end, collect active sources on the attacked server and then
+snapshots of eligible cards the Runner trashed during access. Preserve
+the original server and Archives location of each copy. The registry
+specifies which events survive that trash. Moving the card to a host
+creates no snapshot.
+
+Run `run_end_probe.ts --case 22` with the same preload, listener and
+verification flags as the suite above. Hosting a rezzed upgrade with
+Cupellation followed by an agenda steal leaves the Runner untagged.
+The existing trash and installed cases still give two tags. The full
+suite now matches all 975 scenarios and 70,722 decisions.

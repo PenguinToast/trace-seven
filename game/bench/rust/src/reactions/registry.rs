@@ -978,6 +978,7 @@ fn validate_local_sources(rules: &Rules, index: &mut [Triggers]) -> Result<(), S
 
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Triggers {
+    pub persistent_listener: bool,
     pub run_start: Option<RunStart>,
     pub install: bool,
     pub encounter: bool,
@@ -1050,6 +1051,10 @@ static INDEX: LazyLock<Index> = LazyLock::new(|| {
     mark(&rules.trash, |t| t.trash = true);
     mark(&rules.faceup, |t| t.printed_faceup = true);
     mark(&rules.stolen_active, |t| t.stolen_active = true);
+    for name in rules.persistent.keys() {
+        index[catalog::id(name).expect("unregistered persistent listener") as usize]
+            .persistent_listener = true;
+    }
     let abilities = register_entry(&rules, &mut index)
         .and_then(|()| register_run_start(&rules, &mut index))
         .and_then(|()| register_damage(&rules, &mut index))

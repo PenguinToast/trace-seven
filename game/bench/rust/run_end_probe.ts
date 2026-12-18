@@ -202,8 +202,31 @@ function installedEnd({ rig, deal: index, limit }: typeof installed[number]) {
   return rows
 }
 
+// Hosting removes the rezzed upgrade from this remote without trashing it.
+// The subsequent steal must not revive its run-end ability.
+export function hostedEnd() {
+  const corp = [amaze, 'offworld_office']
+  return Array.from(trace(pair('cupellation'), { seed: 'nest-e83', index: 19, mode: 'policy', limit: 40, ...compact },
+    ({ actions, phase, side, rig }) => {
+      const find = (kind: string, id?: string, server?: string) =>
+        actions.findIndex(a => a.kind === kind && (!id || a.id === id) && (!server || a.server === server))
+      if (actions.length === 1) return 0
+      if (phase === 'mulligan') return find('keep')
+      if (phase === 'action') {
+        if (side === 'runner') return rig.length ? find('run', undefined, 'remote1') : find('play', 'cupellation')
+        const id = corp.shift()
+        return id ? find('play', id, id === amaze ? 'new' : 'remote1') : find('credit')
+      }
+      if (phase === 'approach-server' && find('rez', amaze) >= 0) return find('rez', amaze)
+      if (phase === 'access') return actions.findIndex(a => a.accessSource === 'cupellation')
+      if (actions[0].pickPurpose === 'access') return find('choice', amaze)
+      if (actions[0].pickPurpose === 'replace') return actions.findIndex(a => a.mode === 'decline')
+      return find('continue')
+    }))
+}
+
 const events = ['beta_build', 'bravado', 'charm_offensive', 'kompromat', 'raindrops_cut_stone', 'window_of_opportunity']
-const cases = [...Object.values(scenarios), ...events.map(id => ({ play: id })), ...installed]
-export const check = reactionCases(cases, plan => 'rig' in plan ? installedEnd(plan)
+const cases = [...Object.values(scenarios), ...events.map(id => ({ play: id })), ...installed, { host: 'cupellation' }]
+export const check = reactionCases(cases, plan => 'host' in plan ? hostedEnd() : 'rig' in plan ? installedEnd(plan)
   : 'play' in plan ? eventEnd(plan.play) : probe(plan), true)
 if (import.meta.main) runCases(check)

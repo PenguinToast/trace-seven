@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { dimensions } from '../neural/encode2.ts'
-import { probe, scenarios } from './run_end_probe.ts'
+import { hostedEnd, probe, scenarios } from './run_end_probe.ts'
 
 function sample(name: keyof typeof scenarios) {
   const rows = probe(scenarios[name])
@@ -44,6 +44,21 @@ test('Both Runner listeners return before the Corp tags, even if AMAZE was trash
     assert.deepEqual('counters' in program && program.counters, { virus: 1 })
     assert.deepEqual(last.view.runner.discard, [scenarios[name].event])
   }
+})
+
+test('Hosting rezzed AMAZE before an agenda steal leaves no persistent tag effect', () => {
+  const steps = hostedEnd().filter(r => r.type === 'step')
+  const [host, steal] = steps.filter(r => r.phase === 'access')
+  assert.deepEqual(JSON.parse(JSON.stringify(host.view.focus)), { id: 'amaze_amusements', rezzed: true })
+  assert.equal(host.actions[host.choice].accessSource, 'cupellation')
+  assert.equal(steal.view.run?.server, host.view.run?.server)
+  assert.equal(steal.actions[steal.choice].access, 'steal')
+  const last = steps.at(-1)!
+  assert.equal(last.phase, 'response')
+  assert.equal(last.view.run, undefined)
+  assert.deepEqual(JSON.parse(JSON.stringify(last.view.rig)), [{ id: 'cupellation', hosted: [{ id: 'amaze_amusements' }] }])
+  assert.deepEqual(last.state.runner.scored, ['offworld_office'])
+  assert.equal(last.view.runner.tags, 0)
 })
 
 test('One pending listener sees the current balance after the second run, with no duplicate offer', () => {

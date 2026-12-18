@@ -119,9 +119,9 @@ pub struct Run {
     pub(crate) breach_server: Option<&'static str>,
     // A trashed Mahkota keeps modifying trash costs at its server during this run.
     removed_grid: Option<&'static str>,
-    // An active Tucana trashed during access retains a snapshot through
-    // this run. The old root slot can already point at a different card.
-    pub(crate) removed_tucana: Vec<RetainedGrid>,
+    // In Runner trash order. A snapshot belongs to this run and server,
+    // even if a replacement has since occupied the same root slot.
+    pub(crate) persistent: Vec<RetainedGrid>,
     removed_daniela: Option<&'static str>,
     pub(crate) roots: Vec<usize>,
     pub(crate) central: usize,
@@ -133,7 +133,7 @@ pub struct Run {
     // Visibility follows physical copies independently of the remaining
     // random targets. Only a completed selection grants knowledge.
     pub(crate) accessed_hq: Vec<(usize, CardId)>,
-    stolen: bool,
+    pub(crate) stolen: bool,
     pub(crate) stolen_focus: Option<CardId>,
     pub(crate) trend: Option<CardId>,
     // CR 7.4.6a. The Runner chooses without seeing the new root card.
@@ -159,7 +159,6 @@ pub struct Run {
     pub(crate) access_lock: bool,
     approached: Vec<&'static str>,
     pub(crate) adrian: Option<bool>,
-    amaze: Option<CardId>,
     pub(crate) ending_tags: bool,
     pub(crate) detached_tag: Option<Phase>,
 }
@@ -696,12 +695,6 @@ pub(crate) fn finish_after_pass(g: &mut Game) -> Result<(), &'static str> {
     crate::rig::run_end::begin(g)
 }
 
-impl Run {
-    pub(crate) fn pending_amaze(&self) -> Option<CardId> {
-        self.amaze.filter(|_| self.stolen)
-    }
-}
-
 pub(crate) fn complete_end(g: &mut Game) -> Result<(), &'static str> {
     crate::breakers::finish(g);
     let run = g.run.take().ok_or("Missing completed run")?;
@@ -893,22 +886,9 @@ fn reach_server(g: &mut Game) -> Result<(), &'static str> {
         return Ok(());
     }
     let server = g.run.as_ref().unwrap().server;
-    let blank = crate::rig::fire::blank(g, server);
     let s = g.servers.iter().find(|s| s.id == server).unwrap();
     let r = g.run.as_mut().unwrap();
     r.roots.extend(0..s.root.len());
-    // This persistent run-end consequence depends on stealing, even on
-    // a breach where Flagship prevented the run being declared successful.
-    r.amaze = s
-        .root
-        .iter()
-        .find(|p| {
-            !blank
-                && p.rezzed
-                && crate::reactions::triggers(p.id).on_run_end
-                    == Some(crate::reactions::RunEnd::Amaze)
-        })
-        .map(|p| p.id);
     r.flagship = r.access_limit(&g.servers);
     if r.flagship.is_some() {
         r.no_success = true;
@@ -1579,13 +1559,19 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                 trash::Listeners::default()
             };
             let r = g.run.as_ref().unwrap();
-            if r.root && !r.standalone && p.id == "tucana" {
+            // Match.trash: only a Runner trash of an active revealed
+            // source retains its listeners. Hosting bypasses this path.
+            if r.root
+                && !r.standalone
+                && !r.ended
+                && crate::reactions::triggers(id).persistent_listener
+            {
                 let server = r.access_server();
                 let site = (server, false, r.slot.unwrap());
                 let snapshot = crate::servers::roots::sources(g)
                     .find_map(|(s, card)| (s == site).then(|| card.clone()));
                 if let Some(snapshot) = snapshot {
-                    g.run.as_mut().unwrap().removed_tucana.push(RetainedGrid {
+                    g.run.as_mut().unwrap().persistent.push(RetainedGrid {
                         server,
                         copy: snapshot,
                         archive: Some(g.discard[0].len()),
@@ -2204,7 +2190,7 @@ mod tests {
             }
             pick(&mut g, |a| a.access == Some("trash"));
             assert_eq!(
-                g.run.as_ref().unwrap().removed_tucana.len(),
+                g.run.as_ref().unwrap().persistent.len(),
                 usize::from(rezzed)
             );
             assert!(!crate::servers::roots::active(&g, Some("hq"), "tucana"));
@@ -2432,12 +2418,17 @@ mod tests {
 
     #[test]
     fn tags_at_run_end_resolve_connection_before_reality_and_do_not_retrigger() {
-        let mut g = test_game(Side::Runner, &["friend_of_a_friend"], 3, 2);
+        let mut g = test_game(Side::Corp, &["amaze_amusements"], 3, 10);
+        pick(&mut g, |a| a.hand == Some(0) && a.server == Some("hq"));
+        g.servers.sites[0].root[0].rezzed = true;
+        g.side = Side::Runner;
+        g.active = Side::Runner;
+        g.deal.runner.hand = vec![id("friend_of_a_friend").unwrap()];
+        g.credits[1] = 2;
         g.identities[0] = id("nbn_reality_plus").unwrap();
         g.identities[1] = id("sebastiao_souza_pessoa_activist_organizer").unwrap();
         g.run = Some(Run {
             server: "hq",
-            amaze: Some(id("amaze_amusements").unwrap()),
             stolen: true,
             ..Default::default()
         });

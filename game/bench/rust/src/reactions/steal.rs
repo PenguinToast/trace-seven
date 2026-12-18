@@ -2,7 +2,7 @@
 //! use the original access server. Prompts and costs use the board at resolution.
 use super::{
     Action, CardId, Game, Handler, Origin, Phase, Result, Side, Site, Source, Steal, Window,
-    resume, triggers,
+    persistent_sources, resume, triggers,
 };
 use crate::{corp::agendas, identity, rig::companions, servers::roots};
 
@@ -53,7 +53,7 @@ pub(crate) fn collect(g: &mut Game, window: &mut Window, id: CardId) -> Result {
         let retained = matches!(source.origin, Origin::Persistent(_));
         let here = match source.origin {
             Origin::Board { site, .. } => site.0 == server,
-            Origin::Persistent(i) => run.removed_tucana[i].server == server,
+            Origin::Persistent(i) => run.persistent[i].server == server,
             _ => false,
         };
         let (valid_origin, matched, fire): (bool, bool, Handler) = match rule {
@@ -125,8 +125,8 @@ pub(crate) fn collect(g: &mut Game, window: &mut Window, id: CardId) -> Result {
     for i in 0..g.scored[0].len() {
         add(Source::corp_score(g, i)?)?;
     }
-    for (i, grid) in run.removed_tucana.iter().enumerate() {
-        add(Source::persistent(i, grid.copy.id))?;
+    for (_, source) in persistent_sources(run, "steal") {
+        add(source)?;
     }
     Ok(())
 }

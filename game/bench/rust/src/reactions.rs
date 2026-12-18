@@ -26,6 +26,23 @@ pub(crate) use registry::{
 #[cfg(test)]
 mod tests;
 
+/// Persistent text applies only to the events declared by that print.
+/// The index tracks the snapshot even after its Archives path is lost.
+pub(crate) fn persistent_sources<'a>(
+    run: &'a crate::run::Run,
+    event: &'static str,
+) -> impl Iterator<Item = (&'static str, Source)> + 'a {
+    run.persistent
+        .iter()
+        .enumerate()
+        .filter_map(move |(i, grid)| {
+            let id = grid.copy.id;
+            registry::ability(id, event)?
+                .persistent
+                .then(|| (grid.server, Source::persistent(i, id)))
+        })
+}
+
 /// Shared by the private tape writer and its oracle parser.
 pub(crate) fn listener_event(event: &str) -> bool {
     matches!(
@@ -365,7 +382,7 @@ impl Source {
             }
             Origin::Retained => {}
             Origin::Persistent(index) => {
-                let grid = g.run.as_ref()?.removed_tucana.get(index)?;
+                let grid = g.run.as_ref()?.persistent.get(index)?;
                 // The matched source is the pre-trash snapshot. Its Archives
                 // path disappears when the physical card moves to HQ.
                 a.archives = grid.archive;
@@ -940,7 +957,7 @@ impl Stack {
             true
         });
         if let Some(run) = run {
-            for grid in &mut run.removed_tucana {
+            for grid in &mut run.persistent {
                 grid.archive = grid
                     .archive
                     .and_then(|i| (i != slot).then_some(i - usize::from(i > slot)));

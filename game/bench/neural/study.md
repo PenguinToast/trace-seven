@@ -3071,3 +3071,25 @@ each PPO update.
 | --- | ---: | --- |
 | Windows | 29,376 | `620153a9d95b46214bd2d683fdce66177b6b670ff007c98a1edcf9d01098dd77` |
 | Linux under WSL | 37,584 | `f06181b6119f2eb193cd7a5ca9e771c8c79146f6921bf0b3b15f0083c1cf2b15` |
+
+### E113 · Replay the Submit B disagreement
+
+All four Imitation repetitions disputed the same game, deal 280.
+The first invalid reply at step 499 followed a state divergence at
+step 483. The Runner hosted a rezzed AMAZE on Cupellation, then stole
+an agenda. Rust granted two tags and a Reality Plus choice. The
+TypeScript listener trace had neither. Rust had cached the upgrade at
+breach entry. The shared registry now retains a snapshot when the
+Runner actually trashes an eligible accessed root. Run end also
+checks the sources still active at the attacked server.
+
+The corrected audit build matched the 499-step prefix and the complete
+742-step accepted trajectory, including the private listener trace.
+The expanded suite passed 975 scenarios and 70,722 decisions, with all
+369 registrations exercised. All four arms in each lane had identical
+accepted actions and referee records. One Linux release replay per
+lane using `f472749741e3d69a28e1cab463174c42276931f38c6d53d95045b03bc2f34ce0`
+matched every recorded digest, outcome and step count. Scratch had
+432 games and 332,810 steps. Imitation had 432 games and 315,104 steps.
+These are replays of accepted games. The running E111b comparison
+continues with its frozen simulator and TypeScript recovery.

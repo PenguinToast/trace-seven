@@ -27,7 +27,7 @@ impl Tucana {
     pub(super) fn piece(self, g: &Game) -> &crate::servers::Installed {
         match self {
             Self::Root(site) => g.servers.get(site).unwrap(),
-            Self::Trashed(i) => &g.run.as_ref().unwrap().removed_tucana[i].copy,
+            Self::Trashed(i) => &g.run.as_ref().unwrap().persistent[i].copy,
         }
     }
 }
@@ -39,7 +39,7 @@ pub(crate) fn tucana(g: &mut Game, a: Action) -> Result<(), &'static str> {
         Tucana::Root(site)
     } else {
         let i = r
-            .removed_tucana
+            .persistent
             .iter()
             .position(|grid| {
                 grid.archive == a.archives
