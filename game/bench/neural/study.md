@@ -7752,3 +7752,40 @@ six repetitions in alternating orders.
 The isolated sum sped up but the full operation took longer on CPU.
 Keep the padded learner. Use E217 to establish the size of the GPU
 bottleneck before investing in a custom reduction.
+
+### E219 · Does ordinary Scratch keep learning after 16,384 games?
+
+Register two independent extensions of the E193 control, one on each
+GPU. Both start at the original 245,760-game parent. Use the same
+frozen source, optimizer, curriculum, league and evaluation opponent
+as C and D. Only the training seed, deal namespace, duration and
+panel interval change. E uses 307 and F uses 311. No selection on
+previously observed deals and no change to the held-out protocol.
+
+| Panel | Parent | Midpoint | End |
+| --- | ---: | ---: | ---: |
+| Total games | 245,760 | 262,144 | 278,528 |
+| Completed 2,048-game blocks | 0 | 8 | 16 |
+
+Compare end with midpoint first, pairing wins within each of 144
+fresh development openings per seed and keeping both seats separate.
+Report Medium and Guarded together, both individually, Past, all
+three combined, and Hard separately with its matched control. Check
+the same measures against the parent and show the cost of evaluation.
+Require improvement beyond Past across seeds before inferring broad
+progress. These are full-v2 curriculum starts with selective timing.
+Keep the audited native throughput comparison separate.
+
+```sh
+python -B bench/neural/horizon_replicates.py .neural/cloud-horizon-e219 --preflight
+python -B bench/neural/horizon_replicates.py .neural/cloud-horizon-e219/attempt-... --controller .neural/cloud-clock-e217/after26.log --json --halves
+```
+
+Preflight verified the original input archive and 64 distinct
+1,024-game assignments. The reader handles eight training blocks
+between panels and checks every checkpoint. Reanalysis reproduced
+the shorter B, C and D effects in E215. The 35,439-byte incremental
+bundle reconstructed the complete 180,602,598-byte input from E181.
+The supervised queue waits for E217 after the original nine job
+groups finish and their terminal archives are checked. Neither new
+plan can acquire a second rental.

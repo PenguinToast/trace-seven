@@ -1,9 +1,9 @@
-"""Verify one frozen pair of continuous E149 or E181 Scratch runs.
+"""Verify one frozen pair of continuous E149, E181 or E219 Scratch runs.
 
 From game/:
   python -B bench/neural/horizon_replicates.py .neural/cloud-horizon-e149 --preflight
   python -B bench/neural/horizon_replicates.py .neural/cloud-horizon-e149/attempt-... --controller LOG [--partial] [--json]
-Use cloud-horizon-e181 for seeds C and D. Each queue has its own launch,
+Use cloud-horizon-e181 for seeds C and D, cloud-horizon-e219 for E and F. Each queue has its own launch,
 manifest, lane order and training seeds, with identical frozen inputs.
 
 Each point is paired with that seed's own evaluation of the shared parent.
@@ -11,15 +11,15 @@ In JSON, adjacent rows additionally compare each point with the immediately
 preceding panel and use only that interval's training seconds. Families
 describe the cumulative change from the parent in each seat against Hard and
 the three transfer rivals, by own and opposing deck family.
-Intervals cluster by opening. The five panels reuse the same 144 deals, so
+Intervals cluster by opening. The three or five panels reuse the same 144 deals, so
 their estimates are correlated. No model selection or pooling across seeds.
 The worker loads models. This reader only hashes bytes and checks logs, job
 settings and outcomes. Each training clock runs until the next subprocess
 launch, including startup and bookkeeping but excluding interleaved panels.
 Inclusive time runs from the initial panel launch through each panel, ending
 at the next training launch or the final worker summary's archived timestamp.
-The first training launch to final panel launch includes just the three
-intermediate panels in addition to training.
+The first training launch to final panel launch includes only intermediate
+panels in addition to training.
 Missing terminal timing stays null. A restart that lost earlier launches
 cannot establish a continuous trajectory, even with --partial.
 """
@@ -48,7 +48,11 @@ PLAN = '4cac5c452164ad98f7e7c81e02a06bd682d25a785793fc4f17064934b8ab5adf'
 REFERENCE = '1cafec5f943f433d6c4a35e613bca7f97868f9083e94f3ef54825b90a2fc1b67'
 SOURCE = '64b7b129465c2a86b1f4e50cc25d7d67d733295bf204aab656879e9239422197'
 SEEDS = {'horizon-a': 163, 'horizon-b': 167}
+LONG_QUEUE = 'cloud-horizon-e219'
 QUEUES = {
+    LONG_QUEUE: ('85a1b722a25a9ec4389f8f7898d056ad3103d2e3c2e30a9b3fac1f62ff099183',
+                 'ce12173a9eba42dc996b926afb2fb31beb91346661d5d92b016e00ef95729043',
+                 {'horizon-e': 307, 'horizon-f': 311}),
     QUEUE: (LAUNCH, PLAN, SEEDS),
     'cloud-horizon-e181': ('a4f2f67edb09142df74c9bd7de9f0740e7c57f7922c8fbb16f5ce81f84d21b73',
                            '06683127f03e38809b0747035b20081a90534b61096338de10e4420240779f3e',
@@ -61,7 +65,15 @@ PARENT = PurePosixPath('.neural/long-f')
 RIVAL = '.neural/long-d/imitation-049152.pt'
 
 
+def boundaries(seed):
+    if seed in QUEUES[LONG_QUEUE][2]:
+        return (START, START + 16384, START + 32768)
+    return PANELS
+
+
 def recipe(pins, seed):
+    points = boundaries(seed)
+    cadence = points[1] - START
     anchor = dict(games=START, parent=pins[str(PARENT / 'experiment.json')], dispatch={},
                   source='9f8ee004b2fd377d7fdd41e08a19482de1cbf1b7b1252004a16e704aa6ae690e')
     for kind, n in [('models', START), ('past', START - BLOCK)]:
@@ -70,14 +82,19 @@ def recipe(pins, seed):
         anchor['dispatch'][kind] = dict(scratch=pins[prefix + '.dispatch.jsonl'])
     fixed = dict(source=SOURCE, imitation=pins['.neural/study/imit-v2.pt'], rival=pins[RIVAL],
                  config=dict(width=192, depth=3, mechanics=True), lane='scratch', anchor=anchor,
-                 games=1024, workers=16, parallel=1024, evaluation=144, eval_every=4096,
+                 games=1024, workers=16, parallel=1024, evaluation=144,
                  groups=1, batch=1024, temperature=.6, runtime=dict(sha256=pins['bun'], version='1.4.4'),
                  training=seed, training_seed=TRAINING_SEEDS[seed], binary=True, bf16=True, bucket=True,
                  cuda_graphs=True, headless=True, persistent=True, progress=0., fade=8192,
                  ordinary_beliefs=True, deterministic=True, resident=True, registration_prefix=True)
+    # The frozen learner omits this key at its default 16,384-game cadence.
+    if cadence != 16384:
+        fixed['eval_every'] = cadence
     verify_inputs(fixed, pins)
-    steps = [s for s in schedule(END, BLOCK, lane='scratch', at=START, eval_every=4096) if s['start'] >= START]
-    require(len(steps) == 8 and tuple(s['end'] for s in steps if s['evaluate']) == PANELS[1:]
+    steps = [s for s in schedule(points[-1], BLOCK, lane='scratch', at=START, eval_every=cadence)
+             if s['start'] >= START]
+    require(len(steps) == (points[-1] - START) // BLOCK
+            and tuple(s['end'] for s in steps if s['evaluate']) == points[1:]
             and all(s['past'] == s['start'] - BLOCK for s in steps), 'Unexpected training or panel schedule')
     return dict(fixed=fixed, steps=steps)
 
@@ -92,9 +109,10 @@ def frozen(root):
             'Unexpected Horizon jobs or lane order')
     for job, (seed, number) in zip(jobs, seeds.items(), strict=True):
         args = arguments(job['args'][1:])
-        require(args.lane == 'scratch' and args.at == START and args.total == END and args.block == BLOCK
+        points = boundaries(seed)
+        require(args.lane == 'scratch' and args.at == START and args.total == points[-1] and args.block == BLOCK
                 and args.games == 1024 and args.deals == seed and args.training_seed == number
-                and args.eval_every == 4096 and args.eval_games == 144, 'Unexpected Horizon job')
+                and args.eval_every == points[1] - START and args.eval_games == 144, 'Unexpected Horizon job')
     return launch, seeds, pins
 
 
@@ -104,20 +122,24 @@ def preflight(root):
     for seed in seeds:
         p = recipe(pins, seed)
         lanes[seed] = [h for step in p['steps'] for h in assignments(p['fixed'], step)]
-    require(len({h for lane in lanes.values() for h in lane}) == 32, 'Missing or repeated assignments')
-    return dict(launch=launch, assignments=lanes, panels=PANELS, rival=pins[RIVAL],
+    points = boundaries(next(iter(seeds)))
+    per_seed = (points[-1] - START) // 1024
+    require(all(len(lane) == per_seed for lane in lanes.values())
+            and len({h for lane in lanes.values() for h in lane}) == 2 * per_seed, 'Missing or repeated assignments')
+    return dict(launch=launch, assignments=lanes, panels=points, rival=pins[RIVAL],
                 parent=pins[str(PARENT / f'scratch-{START}.pt')])
 
 
-def timeline(log):
+def timeline(log, points=PANELS):
     commands = [json.loads(s) for s in log.splitlines() if s.startswith('{')]
     runs = [r for r in commands if 'command' in r]
-    expected = ['panel.py', 'train.py', 'train.py'] * 4 + ['panel.py']
+    stride = 1 + (points[1] - START) // BLOCK
+    expected = (['panel.py'] + ['train.py'] * (stride - 1)) * (len(points) - 1) + ['panel.py']
     require([PurePosixPath(r['command'][3]).name for r in runs] == expected
             and all(math.isfinite(r['time']) and r['time'] > 0 for r in runs)
             and all(a['time'] < b['time'] for a, b in zip(runs, runs[1:])),
             'Missing, restarted or out-of-order Horizon launches')
-    return runs[::3], [(r, n['time']) for i, (r, n) in enumerate(zip(runs, runs[1:])) if i % 3]
+    return runs[::stride], [(r, n['time']) for i, (r, n) in enumerate(zip(runs, runs[1:])) if i % stride]
 
 
 def terminal_time(path, name, sha, log, overview, launched):
@@ -126,7 +148,7 @@ def terminal_time(path, name, sha, log, overview, launched):
     if not last.startswith('{') or json.loads(last) != overview:
         return None
     # queue_pack puts the log first. Rebind the header to the receipt without
-    # retaining a second copy of all eight checkpoints or using local file times.
+    # retaining a second copy of the checkpoints or using local file times.
     with archive._input(path, stamp=dict(size=path.stat().st_size, sha256=sha)) as stream:
         member, _ = archive._header(stream, archive._read(stream, 512))
     if (member.name == f'reports/{name}.log' and math.isfinite(member.mtime)
@@ -162,7 +184,8 @@ def training(root, checkpoints, experiment, runs, directory):
         blocks.append(block)
         opponents[n] = sha
     wall = sum(b['end'] - b['start'] for b in blocks)
-    return dict(games=END - START, wall_s=wall, games_per_hour=(END - START)*3600/wall,
+    games = experiment['steps'][-1]['end'] - START
+    return dict(games=games, wall_s=wall, games_per_hour=games*3600/wall,
                 trainer_s=sum(b['seconds'] for b in blocks), choices=sum(b['choices'] for b in blocks),
                 blocks=blocks, checkpoints=checkpoints,
                 rollout_hashes=rollouts(root, experiment, 'scratch', verify_context=True))
@@ -190,10 +213,10 @@ def measurement(root, directory, launch, fixed, n, checkpoint):
     return field, games
 
 
-def halves_report(panels, clocks):
+def halves_report(panels, clocks, stop=END):
     """Re-pair the raw outcomes at the midpoint, keeping rivals on one opening together."""
-    mid = (START + END) // 2
-    for start, end in ((START, mid), (mid, END), (START, END)):
+    mid = (START + stop) // 2
+    for start, end in ((START, mid), (mid, stop), (START, stop)):
         previous, current = panels[start], panels[end]
         seconds = clocks[end] - clocks[start]
         require(seconds > 0 and len(current) == len(previous) == 144, 'Incomplete Horizon interval')
@@ -211,7 +234,12 @@ def halves_report(panels, clocks):
 
 def trial(attempt, seed, sha, pins, *, halves=False):
     name = seed + '-scratch-base'
-    root, checkpoints, log = snapshot(attempt, name, sha, max_checkpoints=8, max_mib=384, metrics_mib=96)
+    points = boundaries(seed)
+    stop = points[-1]
+    blocks = (stop - START) // BLOCK
+    root, checkpoints, log = snapshot(attempt, name, sha, max_checkpoints=blocks,
+                                      max_mib=48 * blocks, metrics_mib=96)
+    require(len(checkpoints) == blocks, 'Incomplete Horizon checkpoint chain')
     experiment = recipe(pins, seed)
     actual = read(root / 'experiment.json')
     exe = actual['fixed']['runtime']['executable']
@@ -220,22 +248,23 @@ def trial(attempt, seed, sha, pins, *, halves=False):
     require(PurePosixPath(exe).name == 'bun'
             and json.dumps(actual, sort_keys=True) == json.dumps(experiment, sort_keys=True),
             'Unexpected parent, source, settings or schedule')
-    panels, runs = timeline(log)
+    panels, runs = timeline(log, points)
     directory = PurePosixPath(panels[0]['log']).parent
     require(directory.is_absolute() and directory.parts[-2:] == ('.neural', name), 'Wrong trial path')
     timing = training(root, checkpoints, experiment, runs, directory)
     curve = []
     openings = {}
     previous = None
-    for i, (n, launch) in enumerate(zip(PANELS, panels, strict=True)):
+    for i, (n, launch) in enumerate(zip(points, panels, strict=True)):
         checkpoint = checkpoints[str(root.name / f'scratch-{n}.pt')] if i else fixed['anchor']['models']['scratch']
         field, games = measurement(root, directory, launch, fixed, n, checkpoint)
-        if halves and n in (START, (START + END) // 2, END):
+        if halves and n in (START, (START + stop) // 2, stop):
             openings[n] = games
         if not i:
             reference, initial = field, games
         require(field == reference, 'Changed development field, controls or lineup')
-        wall = sum(b['end'] - b['start'] for b in timing['blocks'][:2*i])
+        completed = (n - START) // BLOCK
+        wall = sum(b['end'] - b['start'] for b in timing['blocks'][:completed])
         rows = results(initial, games, wall) if i else []
         if not i:
             for seat in SIDES:
@@ -243,8 +272,8 @@ def trial(attempt, seed, sha, pins, *, halves=False):
                     a = paired(games, seat, rivals)
                     rows.append(dict(seat=seat, group=group, games=a['games'], wins=a['wins'], initial=a['wins'],
                                      hard_control=a['hard_wins'], pp=0., paired95_pp=None, pp_per_training_hour=None))
-        finish = runs[2*i][0]['time'] if n != END else terminal_time(
-            attempt / (name + '.tar.gz'), name, sha, log, read(root / f'scratch-{END}-dev.json'), launch['time'])
+        finish = runs[completed][0]['time'] if n != stop else terminal_time(
+            attempt / (name + '.tar.gz'), name, sha, log, read(root / f'scratch-{stop}-dev.json'), launch['time'])
         inclusive = finish - panels[0]['time'] if finish is not None else None
         # Recompute paired differences on the openings. Subtracting two
         # parent-relative confidence intervals would discard covariance.
@@ -266,14 +295,15 @@ def trial(attempt, seed, sha, pins, *, halves=False):
                                           if timing['inclusive_s'] is not None else None)
     result = dict(seed=seed, training_seed=fixed['training_seed'], training=timing, curve=curve)
     if halves:
-        result['halves'] = list(halves_report(openings, {p['end']: p['training_s'] for p in curve}))
+        result['halves'] = list(halves_report(openings, {p['end']: p['training_s'] for p in curve}, stop))
     return result
 
 
 def report(attempt, controller, *, partial=False, halves=False):
     launch, seeds, pins = frozen(attempt.parent)
     slots = {s + '-scratch-base': i for i, s in enumerate(seeds)}
-    hashes = terminal_receipts(controller, attempt, attempt.parent.name, launch, slots, training_marks=(8,))
+    blocks = (boundaries(next(iter(seeds)))[-1] - START) // BLOCK
+    hashes = terminal_receipts(controller, attempt, attempt.parent.name, launch, slots, training_marks=(blocks,))
     require(hashes and (partial or hashes.keys() == slots.keys()), 'Missing terminal Horizon receipts')
     trials = [trial(attempt, seed, hashes[seed + '-scratch-base'], pins, halves=halves)
               for seed in seeds if seed + '-scratch-base' in hashes]

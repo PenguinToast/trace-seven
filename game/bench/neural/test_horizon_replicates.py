@@ -1,4 +1,4 @@
-"""Exercise the eight linked learner blocks and five development measurements."""
+"""Exercise both continuous learner schedules and their interleaved measurements."""
 from hashlib import sha256
 import io
 import json
@@ -59,9 +59,10 @@ class HorizonTest(unittest.TestCase):
         jobs = []
         for seed, number in pair:
             job = seed + '-scratch-base'
+            points = h.boundaries(seed)
             args = (f'scale.py .neural/{job} --imitation initial --rival past --lane scratch '
-                    f'--deals {seed} --training-seed {number} --games 1024 --eval-every 4096 '
-                    '--at 245760 --total 262144').split()
+                    f'--deals {seed} --training-seed {number} --games 1024 --eval-every {points[1]-h.START} '
+                    f'--at 245760 --total {points[-1]}').split()
             jobs.append(dict(name=job, args=args))
         (root / 'jobs.json').write_text(json.dumps(dict(jobs=jobs)))
         (root / 'lanes.json').write_text(json.dumps([[j['name']] for j in jobs]))
@@ -199,15 +200,42 @@ class HorizonTest(unittest.TestCase):
     def complete_trial(self):
         hashes = {n: PINS[f'.neural/long-f/scratch-{n}.pt'] for n in (243712, 245760)}
         launches = [dict(self.add_panel(h.START, hashes[h.START], 36), time=100)]
+        stride = (h.boundaries(self.seed)[1] - h.START) // h.BLOCK
         for i, step in enumerate(self.exp['steps']):
-            t = launches[-1]['time'] + (50 if i % 2 else 200)
+            t = launches[-1]['time'] + (50 if i % stride else 200)
             launches.append(dict(self.add_block(step, 69275274+4096*i, hashes), time=t))
             if step['evaluate']:
                 n = step['end']
                 launches.append(dict(self.add_panel(n, hashes[n], 36+9*(i+1)), time=t+50))
-        self.data[self.log] = lines([*launches, self.data[f'{self.prefix}/scratch-{h.END}-dev.json']])
+        self.data[self.log] = lines([*launches, self.data[f'{self.prefix}/scratch-{n}-dev.json']])
         sha = worker_snapshot(self.path, self.data, self.log, 1500.25)
         return sha, launches, hashes
+
+    def test_sixteen_blocks_pair_at_midpoint_without_charging_for_evaluations(self):
+        root = self.queue(h.LONG_QUEUE, [('horizon-e', 307), ('horizon-f', 311)])
+        with patch.object(h, 'plan', return_value=PINS):
+            p = h.preflight(root)
+            self.assertEqual(p['panels'], (245760, 262144, 278528))
+            self.assertEqual([len(ids) for ids in p['assignments'].values()], [32, 32])
+            self.use_seed(root / 'attempt', 'horizon-e')
+            self.assertNotIn('eval_every', self.fixed)
+            self.attempt.mkdir()
+            sha, launches, _ = self.complete_trial()
+            controller = root / 'test.log'
+            text = (f"dual plan {h.LONG_QUEUE} {p['launch']}\nattempt {self.attempt}\n"
+                    f"device 0 {self.name} 0\n{self.name} completed 6 16 {sha} 1600\n")
+            controller.write_text(text)
+            trial, = h.report(self.attempt, controller, partial=True, halves=True)['trials']
+            self.assertEqual(trial['training']['games'], 32768)
+            self.assertEqual([p['training_s'] for p in trial['curve']], [0, 400, 800])
+            self.assertEqual([p['inclusive_s'] for p in trial['curve']], [200, 800, 1400.25])
+            self.assertEqual([r['training_s'] for r in trial['halves']], [400]*8 + [800]*4)
+            self.assertEqual(trial['curve'][-1]['adjacent']['start'], 262144)
+            controller.write_text(text.replace('completed 6 16', 'completed 6 8'))
+            with self.assertRaises(ValueError):
+                h.report(self.attempt, controller, partial=True)
+            with self.assertRaises(ValueError):
+                h.timeline(lines(launches).decode())
 
     def test_partial_second_lane_only_and_wrong_launch_rejected_in_both_queues(self):
         for name, pair in [(h.QUEUE, [('horizon-a', 163), ('horizon-b', 167)]),
