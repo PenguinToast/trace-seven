@@ -794,6 +794,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
 
 // Callers without a supported continuation fail before producing any
 // subsequent prompt if another decision is required.
+#[cfg(test)]
 pub(crate) fn damage(g: &mut Game, n: usize) -> Result<(), &'static str> {
     take(g, n, false, Side::Corp, Resume::Unsupported).map(|_| ())
 }

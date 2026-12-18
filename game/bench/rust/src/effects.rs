@@ -1403,6 +1403,41 @@ mod tests {
     }
 
     #[test]
+    fn expend_resolves_hq_trash_then_meat_damage_before_the_last_click_response() {
+        let name = "angelique_garza_correa";
+        let mut g = test_game(Side::Corp, &[name], 1, 1);
+        g.identities[0] = id("au_co_the_gold_standard_in_clones").unwrap();
+        g.points[1] = 3;
+        let hit = id("steelskin_scarring").unwrap();
+        g.deal.runner.hand = vec![hit];
+        let mut lethal = g.clone();
+        lethal.deal.runner.hand.clear();
+        pick(&mut lethal, |a| a.kind == "expend");
+        assert_eq!(lethal.reason, Some("flatline"));
+        assert_eq!(lethal.servers.clone_power, 1);
+        assert_eq!(lethal.phase, Phase::Finished);
+
+        pick(&mut g, |a| a.kind == "expend");
+        assert_eq!((g.phase, g.side), (Phase::Damage, Side::Runner));
+        // The active Corp's damage receipt resolves before Steelskin.
+        assert_eq!(
+            (g.clicks[0], g.credits[0], g.servers.clone_power),
+            (0, 0, 2)
+        );
+        assert_eq!(g.discard[0], [id(name).unwrap()]);
+        assert_eq!(g.archives_public, [true]);
+        assert_eq!(g.discard[1], [hit]);
+        for draw in [false, true] {
+            let mut branch = g.clone();
+            pick(&mut branch, |a| a.answer == Some(draw));
+            assert_eq!((branch.phase, branch.side), (Phase::Response, Side::Corp));
+            assert_eq!(branch.hand(Side::Runner).len(), if draw { 2 } else { 0 });
+            assert_eq!(branch.servers.clone_power, 2);
+            assert!(branch.effect.expend.is_none() && branch.damage.is_none());
+        }
+    }
+
+    #[test]
     fn expend_uses_distinct_ice_and_advanceable_target_sets() {
         let mut g = test_game(
             Side::Corp,

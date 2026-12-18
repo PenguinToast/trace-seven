@@ -10,26 +10,28 @@ pub(crate) fn begin(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if g.credits[0] < 1 || g.clicks[0] == 0 || a.id != (c.kind != Kind::Agenda).then_some(id) {
         return Err("Invalid expend cost or source");
     }
+    if c.id == "angelique_garza_correa" && g.points.iter().all(|&n| n < 3) {
+        return Err("Angelique requires threat three");
+    }
     g.credits[0] -= 1;
     g.clicks[0] -= 1;
-    g.deal.corp.hand.remove(i);
-    g.archive(id, true);
-    if card(g.identities[0]).id == "au_co_the_gold_standard_in_clones" {
-        g.servers.clone_power = g.servers.clone_power.saturating_add(1);
-    }
     g.effect.expend = Some(id);
     g.phase = Phase::Effect;
+    crate::reactions::hq::trash(g, &[i], true, after_cost)
+}
+
+fn after_cost(g: &mut Game) -> Result<(), &'static str> {
+    let id = g.effect.expend.ok_or("Missing expend source")?;
+    let c = card(id);
     match c.id.as_str() {
-        "slash_and_burn_agriculture" | "tree_line" => {}
         "angelique_garza_correa" => {
-            if g.points.iter().all(|&n| n < 3) {
-                return Err("Angelique requires threat three");
-            }
-            crate::encounter::damage(g, 1)?;
-            if g.winner.is_some() {
-                return Ok(());
-            }
+            // The HQ trash has resolved. Meat damage is the entire instruction:
+            // no pending selection or net prevention window remains after it.
+            g.effect.expend = None;
+            g.phase = Phase::Response;
+            return crate::encounter::reactions::meat(g, 1, crate::encounter::Resume::CorpAction);
         }
+        "slash_and_burn_agriculture" | "tree_line" => {}
         "tocsin" => {
             g.effect.mode = Some("barrier");
             if !targets(g, id) {

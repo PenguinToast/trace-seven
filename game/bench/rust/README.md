@@ -1857,3 +1857,28 @@ decisions match TypeScript. The full differential suite now matches
 1,004 scenarios, 72,370 decisions, 73,374 states and 2,579 reaction
 windows. All 369 printed listener registrations matched and fired.
 Keep the independent verifier and recovery for other orderings.
+
+### Expend and interrupted meat damage
+
+Expend now resolves the revealed HQ trash through the shared trash
+window. Angelique Garza Correa then deals meat damage, so Prana
+Condenser cannot prevent it. The Runner can answer Steelskin Scarring
+before the completed action triggers and the usual response window,
+even after the Corp spends its last click. `expend_damage_probe.ts`
+checks both answers with Âu Cơ and Nuvem in four legal scenarios.
+All 238 decisions matched TypeScript.
+
+After independent local TypeScript re-verification, Windows release
+SHA-256 `de49d83f729db22a80b60ec509ab0fa2b3e546ef17bc572d465d28760e5371e4`
+matched all 6,912 Heads B and C control games across 5,401,957 rule
+steps and 2,759,679 policy rows. This includes Heads C round 6 deal 262,
+which previously stopped at step 790. No mismatches or unsupported
+steps remained in these controls.
+
+The static Linux x86-64 build for future training (SHA-256
+`c5337342eed9039738fa75aefac04aeaf2909da910f0c7c2e93505ed4259ae77`)
+also matched the ordered observations, chosen indices, final outcomes,
+step counts and forced passes for all 6,912 games. The separate
+differential suite passed 1,008 scenarios and 72,608 decisions. All
+369 registered listeners matched and fired. Keep independent replay
+enabled on new games. Neither build replaces a running experiment.

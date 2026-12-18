@@ -9,6 +9,7 @@ const ESA: &str = "esa_afontov_eco_insurrectionist";
 pub(crate) enum Resume {
     LightTheFire,
     RunStart,
+    #[cfg(test)]
     Unsupported,
     #[cfg(test)]
     Install,
@@ -138,6 +139,7 @@ impl Reaction {
             return parent.next_receipt(g);
         }
         match self.resume {
+            #[cfg(test)]
             Resume::Unsupported => return Err("Unsupported suspended damage"),
             Resume::RunStart => g.phase = Phase::Initiation,
             #[cfg(test)]
@@ -349,6 +351,7 @@ fn receipts(
     let Some(state) = &mut g.damage else {
         return Ok(false);
     };
+    #[cfg(test)]
     if matches!(parent, Resume::Unsupported) {
         return Err("Unsupported damage reaction continuation");
     }
@@ -438,6 +441,7 @@ pub(crate) fn take(
         return Err("Unsupported nested damage");
     }
     if !core && let Some(window) = prevention::Prevention::begin(g, n, source)? {
+        #[cfg(test)]
         if matches!(resume, Resume::Unsupported) {
             return Err("Unsupported damage prevention continuation");
         }
