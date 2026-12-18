@@ -124,7 +124,7 @@ pub(crate) fn ob_cost(
         return Err("Unsupported nested Ob rez");
     }
     g.identity.ob_rez = Some(offer);
-    ask(g, site, Choice::ObCost, offer.resume);
+    ask(g, site, Choice::ObCost, offer.timing.resume);
     Ok(())
 }
 

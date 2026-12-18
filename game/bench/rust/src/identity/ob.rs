@@ -2,7 +2,7 @@
 //! The accepted card is held aside during the shuffle and never enters HQ.
 use crate::catalog::{Kind, Side, card};
 use crate::deal::CardId;
-use crate::game::{Action, Game, Phase};
+use crate::game::{Action, Game, Phase, WindowTiming};
 use crate::servers::roots::YakovSource;
 use crate::servers::roots::turn::{self, AfterTrash};
 use crate::servers::{self, Site};
@@ -29,10 +29,7 @@ pub(crate) enum After {
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Offer {
-    pub(crate) resume: Phase,
-    // A displaced paid window still resumes at its original priority.
-    // Only a displacement that predates the cost changes its public timing.
-    movement: bool,
+    pub(crate) timing: WindowTiming,
     trigger: CardId,
     after: After,
     searching: bool,
@@ -47,9 +44,8 @@ impl Offer {
     pub(crate) fn run_phase(self) -> &'static str {
         match self.after {
             After::Lamplighter => "breach",
-            _ if self.resume == Phase::AccessChoice => "breach",
-            _ if self.movement => "movement",
-            _ => self.resume.name(),
+            _ if self.timing.resume == Phase::AccessChoice => "breach",
+            _ => self.timing.run_phase(),
         }
     }
 }
@@ -60,12 +56,7 @@ pub(crate) fn available(g: &Game) -> bool {
 
 fn offer(g: &Game, trigger: CardId, after: After) -> Offer {
     Offer {
-        resume: g.phase,
-        movement: match g.phase {
-            Phase::EncounterIce => g.run.as_ref().is_some_and(|r| r.encounter.is_none()),
-            Phase::ApproachIce => crate::approach::vacant(g),
-            _ => false,
-        },
+        timing: WindowTiming::capture(g),
         trigger,
         after,
         searching: false,
@@ -265,12 +256,12 @@ pub(super) fn menu(g: &Game, offer: Offer, out: &mut Vec<Action>) {
 
 pub(crate) fn resume(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
     g.identity.ob = None;
-    g.phase = offer.resume;
+    g.phase = offer.timing.resume;
     match offer.after {
         After::Azef(instance) => return crate::corp::agendas::after_azef(g, instance),
         After::Kimberlite => return crate::corp::agendas::after_kimberlite(g, offer.trigger),
         After::Turn(after) => return turn::after_ob(g, offer.trigger, after),
-        After::Ice(after) => return after.resume(g),
+        After::Ice(after) => return after.resume(g, offer.timing),
         After::InterruptedRez => return crate::reactions::restore_interrupt(g, "rez"),
         After::Letheia(site, position) => {
             return servers::roots::after_letheia(g, offer.trigger, site, position);
@@ -350,10 +341,10 @@ pub(crate) fn rez_installed(g: &mut Game, offer: Offer, site: Site) -> Result<()
         && let Some(run) = &g.run
         && run.server == site.0
     {
-        if matches!(
-            crate::reactions::ob_trash(g).unwrap_or(offer).after,
-            After::Ice(crate::approach::AfterTrash::Mic(Phase::ApproachIce))
-        ) && run.position == site.2 + 1
+        let parent = crate::reactions::ob_trash(g).unwrap_or(offer);
+        if matches!(parent.after, After::Ice(crate::approach::AfterTrash::Mic))
+            && parent.timing.resume == Phase::ApproachIce
+            && run.position == site.2 + 1
         {
             return Err("Unsupported Ob replacement of the approached M.I.C.");
         }
@@ -361,7 +352,7 @@ pub(crate) fn rez_installed(g: &mut Game, offer: Offer, site: Site) -> Result<()
             return Err("Unsupported Ob Rime boost during an encounter");
         }
     }
-    g.phase = offer.resume;
+    g.phase = offer.timing.resume;
     // Ob waives the printed credits, but the Corp must be offered the
     // additional cost even if it cannot pay. The card is now on the board.
     if matches!(
@@ -384,7 +375,7 @@ pub(crate) fn rez_installed(g: &mut Game, offer: Offer, site: Site) -> Result<()
     if g.winner.is_some() {
         return Ok(());
     }
-    if g.phase != offer.resume {
+    if g.phase != offer.timing.resume {
         return Err("Unsupported suspended Ob rez effect");
     }
     resume(g, offer)

@@ -98,6 +98,36 @@ impl Phase {
     }
 }
 
+/// Priority resumes in the original window. Match.offerPriority projects
+/// movement if the ice was already gone when the ability started. A cost
+/// that removes the ice changes that projection only on the next offer.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct WindowTiming {
+    pub(crate) resume: Phase,
+    displaced: bool,
+}
+
+impl WindowTiming {
+    pub(crate) fn capture(g: &Game) -> Self {
+        Self {
+            resume: g.phase,
+            displaced: match g.phase {
+                Phase::EncounterIce => g.run.as_ref().is_some_and(|r| r.encounter.is_none()),
+                Phase::ApproachIce => crate::approach::vacant(g),
+                _ => false,
+            },
+        }
+    }
+
+    pub(crate) fn run_phase(self) -> &'static str {
+        if self.displaced {
+            "movement"
+        } else {
+            self.resume.name()
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TriggerSubject {
     Server(crate::servers::Site),

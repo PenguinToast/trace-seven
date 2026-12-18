@@ -10,13 +10,17 @@ pub(crate) enum AfterTrash {
     ZatoStickAndPoke,
     Detached(crate::deal::CardId, u8),
     Fired,
-    Mic(Phase),
+    Mic,
     Mitra,
     End,
 }
 
 impl AfterTrash {
-    pub(crate) fn resume(self, g: &mut Game) -> Result<(), &'static str> {
+    pub(crate) fn resume(
+        self,
+        g: &mut Game,
+        timing: crate::game::WindowTiming,
+    ) -> Result<(), &'static str> {
         let run = g.run.as_mut().ok_or("Missing run after ice trash")?;
         match self {
             Self::Mitra => return mitra::after_trash(g),
@@ -63,14 +67,14 @@ impl AfterTrash {
                 run.fired_subroutine = true;
                 return crate::encounter::after_removal(g);
             }
-            Self::Mic(resume) if g.clicks[1] > 0 => {
-                g.servers.mic = Some(resume);
+            Self::Mic if g.clicks[1] > 0 => {
+                g.servers.mic = Some(timing);
                 g.phase = Phase::IceRez;
                 g.side = Side::Runner;
             }
-            Self::Mic(resume) => {
+            Self::Mic => {
                 g.side = Side::Runner;
-                return crate::rig::Stop::Window(resume, Side::Corp).attempt(g);
+                return crate::rig::Stop::Window(timing, Side::Corp).attempt(g);
             }
             Self::End => {
                 g.side = Side::Runner;
@@ -227,8 +231,9 @@ pub(crate) fn trash(g: &mut Game, site: Site, after: AfterTrash) -> Result<(), &
     let receipt = ob::prepare_trash(g, site, ob::After::Ice(after))?;
     let r = g.run.as_ref().ok_or("Missing run for sacrifice")?;
     if site.1 {
-        let vacate =
-            matches!(after, AfterTrash::Mic(Phase::ApproachIce)) && location(g) == Some(site);
+        let vacate = matches!(after, AfterTrash::Mic)
+            && receipt.timing.resume == Phase::ApproachIce
+            && location(g) == Some(site);
         if r.encounter.is_none() && r.server == site.0 && site.2 + 1 < r.position {
             g.run.as_mut().unwrap().position -= 1;
         }
@@ -254,5 +259,5 @@ pub(crate) fn trash(g: &mut Game, site: Site, after: AfterTrash) -> Result<(), &
         }
         return Ok(());
     }
-    after.resume(g)
+    after.resume(g, receipt.timing)
 }

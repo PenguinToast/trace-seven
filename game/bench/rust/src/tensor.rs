@@ -171,6 +171,13 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         }
         Phase::IceRez | Phase::Finished if g.servers.rez_resume == Some(Phase::Agenda) => "breach",
         Phase::IceRez if crate::reactions::current(g, "passIce") => "movement",
+        // The trash and its benefit share the priority snapshot. Preserve
+        // it across a click decision, an additional cost or a run interrupt.
+        Phase::IceRez if let Some(timing) = g.servers.mic => timing.run_phase(),
+        Phase::RootChoice if let Some(offer) = g.identity.ob_rez => offer.run_phase(),
+        Phase::RigChoice if let Some(timing) = crate::rig::Stop::pending_window(g) => {
+            timing.run_phase()
+        }
         // A rez listener may hand the decision to the Runner after the
         // encountered ice has gone. The same Ob window still owns timing
         // until both sides finish, even with no live encounter to inspect.
@@ -186,11 +193,7 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
             }
         }
         Phase::Finished if let Some(phase) = g.servers.rez_resume => phase.name(),
-        Phase::IceRez => g
-            .servers
-            .rez_resume
-            .or(g.servers.mic)
-            .map_or("approach-ice", |p| p.name()),
+        Phase::IceRez => g.servers.rez_resume.map_or("approach-ice", |p| p.name()),
         Phase::ApproachIce if crate::approach::vacant(g) => "movement",
         _ if g.servers.rez_resume == Some(Phase::Initiation) => "initiation",
         _ if g.servers.rez_offer.is_some() && g.phase != Phase::Agenda => "approach-ice",

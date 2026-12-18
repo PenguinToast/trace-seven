@@ -319,7 +319,7 @@ pub struct Servers {
     pub(crate) prompt: Option<roots::Prompt>,
     pub(crate) rez_offer: Option<Site>,
     pub(crate) rez_resume: Option<Phase>,
-    pub(crate) mic: Option<Phase>,
+    pub(crate) mic: Option<crate::game::WindowTiming>,
     pub(crate) bioroid_lock: Option<u32>,
     pub(crate) first_faction_trash: Option<u32>,
     pub(crate) drago: Option<crate::game::Phase>,
@@ -1231,7 +1231,7 @@ fn finish(g: &mut Game, mut pending: Pending) -> Result<(), &'static str> {
             || matches!(pending.caller, Caller::Ob)
                 && g.identity
                     .ob
-                    .is_some_and(|p| p.resume == Phase::ApproachIce);
+                    .is_some_and(|p| p.timing.resume == Phase::ApproachIce);
         if approaching
             && let Some(r) = &mut g.run
             && r.server == server

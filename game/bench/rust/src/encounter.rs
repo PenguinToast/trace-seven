@@ -3935,6 +3935,66 @@ mod tests {
     }
 
     #[test]
+    fn mic_preserves_the_timing_at_payment_until_priority_resumes() {
+        for earlier in [false, true] {
+            let expected = if earlier { "movement" } else { "encounter-ice" };
+            let mut g = equipped("m_i_c", &["arruaceiras_crew", "lucky_charm"]);
+            if earlier {
+                let mut outer = g.servers.sites[0].ice[0].clone();
+                outer.id = id("flyswatter").unwrap();
+                outer.instance = 2;
+                g.servers.sites[0].ice.push(outer);
+            }
+            let mut g = begin(g);
+            if earlier {
+                select(&mut g, |a| a.ability_mode == Some("trash"));
+            }
+            pass(&mut g);
+            let trash = |g: &mut Game| select(g, |a| a.id == id("m_i_c").ok());
+            let phase = |g: &Game| crate::tensor::run_phase(g, g.run.as_ref().unwrap());
+            assert_eq!(phase(&g), expected);
+            let mut ob = g.clone();
+            ob.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+            trash(&mut ob);
+            assert_eq!((ob.phase, phase(&ob)), (Phase::Identity, expected));
+            select(&mut ob, |a| a.answer == Some(false));
+            assert_eq!((ob.phase, phase(&ob)), (Phase::IceRez, expected));
+
+            let mut no_click = g.clone();
+            no_click.clicks[1] = 0;
+            no_click.rig.successful_centrals = 1;
+            trash(&mut no_click);
+            assert_eq!(
+                (no_click.phase, phase(&no_click)),
+                (Phase::RigChoice, expected)
+            );
+
+            let before = g.clicks[1];
+            trash(&mut g);
+            assert_eq!((g.phase, phase(&g)), (Phase::IceRez, expected));
+            let mut prevented = g.clone();
+            prevented.rig.successful_centrals = 1;
+            select(&mut prevented, |a| a.mode == Some("resolve"));
+            assert_eq!(
+                (prevented.phase, phase(&prevented)),
+                (Phase::RigChoice, expected)
+            );
+            select(&mut prevented, |a| a.answer == Some(true));
+            assert_eq!(prevented.clicks[1], before);
+            select(&mut g, |a| a.mode == Some("spend"));
+            assert_eq!(g.clicks[1], before - 1);
+            for mut paid in [g, prevented] {
+                assert_eq!((paid.phase, paid.side), (Phase::EncounterIce, Side::Corp));
+                assert_eq!(phase(&paid), "movement");
+                pass(&mut paid);
+                pass(&mut paid);
+                assert_eq!(paid.phase, Phase::Movement);
+                assert_eq!(paid.run.unwrap().passed_ice, 0);
+            }
+        }
+    }
+
+    #[test]
     fn ob_after_crew_displacement_keeps_movement_through_search_and_install() {
         let mut g = equipped("palisade", &["arruaceiras_crew"]);
         g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
@@ -3954,7 +4014,7 @@ mod tests {
         select(&mut g, |a| {
             a.kind == "ability" && a.site == Some(("hq", true, 0))
         });
-        assert_eq!(g.identity.ob.unwrap().resume, Phase::EncounterIce);
+        assert_eq!(g.identity.ob.unwrap().timing.resume, Phase::EncounterIce);
         let mut declined = g.clone();
         select(&mut declined, |a| a.answer == Some(false));
         assert!(declined.run.is_none());

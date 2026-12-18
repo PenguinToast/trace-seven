@@ -6,7 +6,7 @@ use crate::catalog::{Kind, Side, card};
 use crate::corp::score_ice;
 use crate::corp::yagi;
 use crate::deal::CardId;
-use crate::game::{Action, Game, Phase};
+use crate::game::{Action, Game, Phase, WindowTiming};
 use crate::reactions::Source;
 use serde_json::{Value, json};
 
@@ -1077,10 +1077,11 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return Ok(());
     }
     if matches!(name, "b_1001" | "the_red_room") {
+        let timing = WindowTiming::capture(g);
         if name == "b_1001" {
             use crate::identity::synapse;
             g.tags -= 1;
-            if synapse::removed(g, synapse::Resume::B1001(g.phase))? {
+            if synapse::removed(g, synapse::Resume::B1001(timing))? {
                 return Ok(());
             }
         } else {
@@ -1090,7 +1091,7 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         g.side = Side::Runner;
         g.passed = false;
-        return crate::rig::Stop::Window(g.phase, Side::Runner).attempt(g);
+        return crate::rig::Stop::Window(timing, Side::Runner).attempt(g);
     }
     if matches!(
         name,
@@ -2139,11 +2140,12 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         Step::Leo => {
             p.restore(g);
+            let timing = WindowTiming::capture(g);
             trash_installed(g, a.site.unwrap());
             g.identity.corp_used = Some(g.serial);
             g.side = Side::Runner;
             g.passed = false;
-            return crate::rig::Stop::Window(g.phase, Side::Runner).attempt(g);
+            return crate::rig::Stop::Window(timing, Side::Runner).attempt(g);
         }
         Step::Divest(slot) => {
             p.restore(g);

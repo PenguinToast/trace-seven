@@ -45,7 +45,7 @@ impl AfterInstall {
             Self::Swap(next) => next.phase(),
             Self::Encounter => Phase::EncounterIce,
             Self::Rez(parent) => parent,
-            Self::Ob(offer, _) => offer.resume,
+            Self::Ob(offer, _) => offer.timing.resume,
             Self::Synapse(resume) => resume.phase(),
             Self::Warm(..) => Phase::Start,
             Self::Vaporframe => Phase::AccessChoice,
@@ -55,6 +55,7 @@ impl AfterInstall {
     pub(crate) fn run_phase(self) -> &'static str {
         match self {
             Self::Ob(offer, _) => offer.run_phase(),
+            Self::Synapse(resume) => resume.run_phase(),
             // Within a run an agenda placement interrupts access. Response
             // is the internal return phase, not a run timing point.
             Self::Agenda(..) | Self::Vaporframe => "breach",

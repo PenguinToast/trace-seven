@@ -1,6 +1,7 @@
 //! Interrupts from installed Runner cards. Each source keeps its physical
 //! slot until paid. A removed source can still identify its pending prompt.
 use super::*;
+use crate::game::WindowTiming;
 
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Choice {
@@ -32,16 +33,23 @@ pub(crate) enum Stop {
     // A detached row may stop the run after the ice has left play.
     // If prevented, its parent may be a suspended access.
     Displaced,
-    Window(Phase, Side),
+    Window(WindowTiming, Side),
     Toll,
     Nested,
 }
 impl Stop {
+    pub(crate) fn pending_window(g: &Game) -> Option<WindowTiming> {
+        match g.rig.pending_stop? {
+            Self::Window(timing, _) => Some(timing),
+            _ => None,
+        }
+    }
+
     pub(super) fn phase(self) -> &'static str {
         match self {
             Self::Fire | Self::Borrowed | Self::Displaced => "encounter-ice",
             Self::Toll => "approach-server",
-            Self::Window(p, _) => p.name(),
+            Self::Window(timing, _) => timing.run_phase(),
             Self::Nested => unreachable!(),
         }
     }
@@ -51,8 +59,8 @@ impl Stop {
         match self {
             Self::Fire | Self::Borrowed => crate::encounter::prevented(g),
             Self::Displaced => crate::encounter::after_removal(g),
-            Self::Window(phase, side) => {
-                g.phase = phase;
+            Self::Window(timing, side) => {
+                g.phase = timing.resume;
                 g.side = side;
                 Ok(())
             }

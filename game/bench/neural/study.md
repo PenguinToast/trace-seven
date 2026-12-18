@@ -8959,3 +8959,25 @@ complete 45.81 seconds after the earlier seal. This includes local
 verification. These short prefixes describe throughput during
 training. Sustained rental utilization and the effect of changing
 the learning rate remain open. Inspect the full trial before drawing conclusions.
+
+### E250 · Keep the original priority through a displaced ice window
+
+In Rate E control update 0 deal 277, Arruaceiras Crew trashed
+the encountered Flyswatter. The Corp used M.I.C. in the remaining
+paid window. At step 465, the Runner's click decision showed
+movement in TypeScript and encounter in E247. The verifier sent
+the disputed game through the independent recovery path before PPO.
+
+Capture the priority phase and whether the approached or encountered
+ice was already gone when the ability began. Keep both facts through
+Ob, the benefit of the trash, a Runner choice and run prevention.
+If the cost itself displaced the ice, defer the change in visible
+timing to the next priority offer. Restore the original priority
+after the interruption.
+
+The local audit build reproduced both the original 814-step and
+accepted 870-step paths through terminal. Across these and the
+E247 regression set, 29,550 menus and seat tensors and 29,578
+state comparisons matched in 28 spans. The same eight deterministic
+continuations and one partial original from E247 still apply.
+The live comparison retains its pinned simulator and verifier.

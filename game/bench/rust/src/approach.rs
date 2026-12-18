@@ -509,14 +509,14 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         return crate::reactions::resume(g);
     }
-    if let Some(resume) = g.servers.mic.take() {
+    if let Some(timing) = g.servers.mic.take() {
         g.reactions.clear_paid_source();
         if a.mode == Some("spend") {
             g.clicks[1] -= 1;
-            g.phase = resume;
+            g.phase = timing.resume;
             g.side = Side::Corp;
         } else {
-            return crate::rig::Stop::Window(resume, Side::Corp).attempt(g);
+            return crate::rig::Stop::Window(timing, Side::Corp).attempt(g);
         }
         return Ok(());
     }
@@ -654,7 +654,7 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
             // other cards to Archives or remove an earlier copy.
             g.reactions.paid_to_archives(g.discard[0].len());
         }
-        AfterTrash::Mic(g.phase)
+        AfterTrash::Mic
     } else {
         AfterTrash::End
     };
@@ -2599,7 +2599,7 @@ mod tests {
                 .find(|a| a.id == id(name).ok())
                 .unwrap();
             g.apply(ability).unwrap();
-            assert_eq!(g.identity.ob.unwrap().resume, Phase::ApproachIce);
+            assert_eq!(g.identity.ob.unwrap().timing.resume, Phase::ApproachIce);
             assert_eq!(
                 crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
                 expected
@@ -2610,6 +2610,10 @@ mod tests {
                 .unwrap();
             g.apply(decline).unwrap();
             if name == "m_i_c" {
+                assert_eq!(
+                    crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+                    expected
+                );
                 let pay = menu(&g)
                     .into_iter()
                     .find(|a| a.click_cost == Some(1))

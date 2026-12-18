@@ -2211,3 +2211,23 @@ replacement games, TypeScript and Rust agreed across 4,861 menus and
 tensors and 4,865 state and listener checks.
 
 From `game/`, run `cargo test --offline --locked --manifest-path bench/rust/Cargo.toml --features listener-audit --lib -- ob_after_crew ob_snapshots_approach nanisivik_reveal`.
+
+### E250 · Paid windows after ice leaves play
+
+Ob, M.I.C. and paid attempts to end a run now share a timing snapshot.
+The Runner's click and prevention choices show movement if an earlier
+ability removed the encountered ice. When M.I.C. itself pays that cost,
+the choices still show the encounter. Spending the click or preventing
+the stop returns priority to the same player and window. The next offer
+reflects the empty position.
+
+Rate E control round 0 deal 277 previously diverged at step 465.
+Both the original 814 steps and the accepted 870 steps matched TypeScript
+through the terminal, including all menus, tensors and listener checks.
+Eight additional Open prefixes at `e250-mic/57` and `e250-mic/291`
+crossed Precision Design and Ob with prior removal by Arruaceiras Crew
+or self-removal, and spending a click or preventing with Lucky Charm.
+Six disagreed before the fix. All eight now match through 726 decisions.
+These prefixes share openings and measure timing only.
+
+From `game/`, run `cargo test --offline --locked --manifest-path bench/rust/Cargo.toml --features listener-audit --lib -- mic_ ob_snapshots_approach`.

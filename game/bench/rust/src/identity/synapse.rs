@@ -1,6 +1,7 @@
 //! Reveal and install from HQ on the first tag removal by either player.
 //! Keep the exact copy in HQ through server and replacement choices.
 use super::*;
+use crate::game::WindowTiming;
 use crate::{
     reactions::{self, RemoveTag, Source, Window, triggers},
     servers,
@@ -11,7 +12,7 @@ pub(crate) enum Resume {
     Payout,
     Oracle(usize),
     Runner,
-    B1001(Phase),
+    B1001(WindowTiming),
     Liability(u32),
     EndLine,
     Nihilo,
@@ -99,7 +100,7 @@ fn prepare(g: &mut Game, resume: Resume) -> Result<(), &'static str> {
 
 impl Offer {
     pub(crate) fn run_phase(self) -> &'static str {
-        self.resume.phase().name()
+        self.resume.run_phase()
     }
 
     pub(super) fn choices(self, g: &Game, out: &mut Vec<Action>) {
@@ -158,9 +159,16 @@ impl Offer {
 }
 
 impl Resume {
+    pub(crate) fn run_phase(self) -> &'static str {
+        match self {
+            Self::B1001(timing) => timing.run_phase(),
+            _ => self.phase().name(),
+        }
+    }
+
     pub(crate) fn phase(self) -> Phase {
         match self {
-            Self::B1001(phase) => phase,
+            Self::B1001(timing) => timing.resume,
             Self::Liability(_) => Phase::ApproachIce,
             _ => Phase::Response,
         }
@@ -178,11 +186,11 @@ impl Resume {
             // The removal window restores the paid ability (and any
             // resulting hardware use) once both sides have resolved.
             Resume::Runner => Ok(()),
-            Resume::B1001(phase) => {
-                g.phase = phase;
+            Resume::B1001(timing) => {
+                g.phase = timing.resume;
                 g.side = Side::Runner;
                 g.passed = false;
-                crate::rig::Stop::Window(phase, Side::Runner).attempt(g)
+                crate::rig::Stop::Window(timing, Side::Runner).attempt(g)
             }
             Resume::Liability(instance) => {
                 g.phase = Phase::ApproachIce;
