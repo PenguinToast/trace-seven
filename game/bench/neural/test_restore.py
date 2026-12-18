@@ -23,9 +23,9 @@ def position(rich, side=1, previous=None, forced=False):
     if rich:
         board[5, :9] = [2, 24, 1, 1, 0, 0, 1, 1, 3]
         board[5, [16, 17, 20, 21]] = [1, 1, 4, 3]
-        board[6, [1, 20, 21]] = [25, 4, 3]
+        board[6, [1, 2, 20, 21]] = [25, 1, 4, 3]
         board[7, [1, 20]] = [26, 5]
-        board[8, [1, 20, 21]] = [23, 4, 3]
+        board[8, [1, 2, 20, 21]] = [23, 1, 4, 3]
     if previous:
         last = np.zeros((1, 32), np.int16)
         last[0, [1, 3, 15, 16]] = [22, previous, previous + 3 if rich else 0, 5]
@@ -71,6 +71,58 @@ class RestorationTest(unittest.TestCase):
         self.assertEqual(links[moves[0, 2]-1, 0], 1)
         np.testing.assert_array_equal(full, position(True))
         np.testing.assert_array_equal(small, position(False))
+
+    def test_access_and_focus_do_not_alias_or_relabel_the_choice(self):
+        full, small = position(True), position(False)
+        moves, compact = parts(full)[2], parts(small)[2]
+        for a in (moves, compact):
+            a[0, 1], a[1, 1] = 112, 8
+        compact[0, [0, 2, 3, 24, 25]] = [3, 5, 0, 0, 0]
+        moves[1, [0, 2, 3, 24, 25]] = [1, 4, 3, 1, 0]
+        frame, = frames([(full, small)])
+        np.testing.assert_array_equal(variant(frame, 'access_links'), small)
+        _, b, a = parts(variant(frame, 'action_links'))
+        np.testing.assert_array_equal(a[0], compact[0])
+        self.assertEqual(a[1, [0, 2, 3, 24, 25]].tolist(), [0, 4, 3, 1, 0])
+        self.assertEqual(b[a[0, 2]-1, 0], 3)
+        _, b, a = parts(variant(frame, 'focus_links'))
+        self.assertEqual(b[a[0, 2]-1, 0], 1)
+        self.assertEqual(a[0, 0], 3)
+        self.assertEqual(parts(variant(frame, 'run_source'))[1][:, 1].tolist(), [1, 2, 14, 15, 18, 25])
+        np.testing.assert_array_equal(variant(frame, 'payment'), small)
+
+    def test_remembered_root_keeps_facedown_flag_and_requires_consistent_prints(self):
+        full, small = position(True), position(False)
+        for row in (full, small):
+            _, b, a = parts(row)
+            b[1, [1, 2, 6, 21]] = [16, 1, 1, 3]
+            a[1, 2] = 2
+        parts(full)[1][2, 22] = 1
+        parts(small)[1][1, 0] = 0
+        frame, = frames([(full, small)])
+        _, b, a = parts(variant(frame, 'remembered_roots'))
+        self.assertEqual((b[1, 0], b[1, 6], b[2, 22], a[1, 0]), (3, 1, 1, 3))
+        self.assertEqual(parts(small)[1][1, 0], 0)
+        for side, hidden, print_id in [(1, 1, 2), (0, 1, 0), (1, 0, 0)]:
+            full[4] = small[4] = side
+            parts(small)[1][1, [0, 6]] = [print_id, hidden]
+            with self.assertRaisesRegex(ValueError, 'visible prints'):
+                list(frames([(full, small)]))
+
+    def test_action_and_board_pointers_must_refer_to_the_correct_roles(self):
+        full, small = position(True), position(False)
+        parts(full)[2][0, 2] = 6
+        with self.assertRaisesRegex(ValueError, 'outside visible faces'):
+            list(frames([(full, small)]))
+        full = position(True)
+        parts(full)[1][6, 2] = 2
+        with self.assertRaisesRegex(ValueError, 'server link'):
+            list(frames([(full, small)]))
+        full = position(True)
+        for row in (full, small):
+            parts(row)[1][1, [1, 2, 20]] = [17, 1, 1]
+        with self.assertRaisesRegex(ValueError, 'host link'):
+            list(frames([(full, small)]))
 
     def test_run_history_uses_only_visible_fields_and_subroutine_replacement_is_idempotent(self):
         full, small = position(True), position(False)

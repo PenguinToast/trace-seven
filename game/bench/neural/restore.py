@@ -27,9 +27,11 @@ ZONES = {18: 'focus', 19: 'known_top', 20: 'known_hand', 21: 'pick_order',
          22: 'previous_action', 23: 'turn_choice', 24: 'subroutine',
          25: 'run_source', 26: 'funding', 27: 'psi'}
 OTHER = (19, 20, 21, 23, 25, 26, 27)
+FACTS = {'other_facts': OTHER, 'known_cards': (19, 20), 'run_source': (25,), 'payment': (26,)}
+ROUTING = ('action_links', 'access_links', 'focus_links')
 GROUPS = ('full', 'compact', 'subroutines', 'text', 'text_subroutines', 'text_substructure',
           'caption', 'previous_caption', 'prompt', 'state', 'preview', 'faces',
-          'substructure', 'other_facts', 'board_links', 'state_subroutines',
+          'substructure', *FACTS, *ROUTING, 'remembered_roots', 'board_links', 'state_subroutines',
           'successful_runs', 'server_history', 'root_age', 'run_history', 'funding_state')
 
 
@@ -55,9 +57,30 @@ def layout(full, small):
     n = int((board[:, 1] <= 17).sum())
     if not n or (board[:n, 1] > 17).any() or not np.array_equal(b[:n, 1:4], board[:n, 1:4]):
         raise ValueError('Different visible face order')
-    # Remembered roots may have a known print only in the full observation.
-    if ((b[:n, 0] != board[:n, 0]) & (board[:n, 1] != 16)).any():
+    # A Runner can remember a root's identity after access. An already
+    # visible print may never be substituted or dropped by a restoration.
+    remembered = ((f[0] == 1) & (board[:n, 1] == 16) & (board[:n, 6] == 1)
+                  & (board[:n, 0] == 0) & (b[:n, 0] > 0))
+    if ((b[:n, 0] != board[:n, 0]) & ~remembered).any():
         raise ValueError('Different visible prints')
+    if not np.array_equal(b[:n, 20:22], board[:n, 20:22]):
+        raise ValueError('Different host or server links')
+    for pieces, actions in ((b, a), (board, menu)):
+        # Only a focus or access face can follow the common address range.
+        # They do not have interchangeable meanings, even at the same index.
+        end = n + int(len(pieces) > n and pieces[n, 1] == 18)
+        if ((pieces[end:, 1] <= 18).any() or (actions[:, 2:4] > end).any()
+                or (pieces[:, 20:22] > end).any()):
+            raise ValueError('Link outside visible faces')
+        linked = pieces[pieces[:, 21] > 0]
+        servers = pieces[linked[:, 21] - 1]
+        if (servers[:, 1] != 14).any() or not np.array_equal(linked[:, 2], servers[:, 2]):
+            raise ValueError('Wrong server link')
+        hosted = np.flatnonzero(pieces[:, 1] == 17)
+        hosts = pieces[hosted, 20]
+        if ((hosts <= 0).any() or (hosts > hosted).any()
+                or not np.array_equal(pieces[hosts - 1, 2], pieces[hosted, 2])):
+            raise ValueError('Wrong host link')
     subs = b[b[:, 1] == 24]
     if len(subs):
         if (subs[:, 20:22] < 1).any() or (subs[:, 20:22] > n).any():
@@ -119,7 +142,34 @@ def variant(frame, group):
         s[32:38] = f[32:38]
     if group in ('successful_runs', 'server_history', 'root_age', 'run_history', 'funding_state'):
         return dest
-    if group == 'board_links':
+    if group == 'remembered_roots':
+        roots = np.flatnonzero(board[:frame.prefix, 0] != b[:frame.prefix, 0])
+        if len(roots):
+            # Preserve the hidden flag, age and all unrelated server fields.
+            servers = b[roots, 21] - 1
+            if (servers < 0).any():
+                raise ValueError('Missing remembered root server')
+            board[roots, 0] = b[roots, 0]
+            board[servers, 22:27] = b[servers, 22:27]
+            attached = np.isin(actions[:, 2], roots + 1) & (actions[:, 0] == 0)
+            actions[attached, 0] = board[actions[attached, 2] - 1, 0]
+        return dest
+    if group in ROUTING:
+        # Hold labels and scalar previews fixed. Transfer each link pair
+        # with its site and position, or leave the entire compact pair alone.
+        selected = (a[:, 2:4] <= frame.prefix).all(axis=1)
+        if group == 'access_links':
+            selected &= (a[:, 1] >= 112) & (a[:, 1] <= 115)
+        if group == 'focus_links':
+            # Replace the synthetic access with the reference focus, never
+            # a previous-action or subroutine row at the same address.
+            board = np.concatenate((board[:frame.prefix], b[b[:, 1] == 18], board[board[:, 1] > 18]))
+            selected[:] = True
+        rows = np.ix_(selected, [2, 3, 24, 25])
+        actions[rows] = a[rows]
+        if group != 'focus_links':
+            return dest
+    elif group == 'board_links':
         # Use the full board and its own action pointers together. A student
         # that skipped passes may have no previous action yet. Zone 22 isn't
         # an addressable face, so it is safe to replace at the very end.
@@ -139,7 +189,7 @@ def variant(frame, group):
             return dest
         if group == 'state_subroutines':
             s[:] = f
-        selected = np.isin(b[:, 1], OTHER) if group == 'other_facts' else b[:, 1] == 24
+        selected = np.isin(b[:, 1], FACTS[group]) if group in FACTS else b[:, 1] == 24
         # An omitted focus may have the same numerical address as a
         # compact access or previous row. Never redirect a fact to it.
         extra = b[selected & (b[:, 20:22] <= frame.prefix).all(axis=1)]
@@ -149,7 +199,7 @@ def variant(frame, group):
             extra[:, 7:16] = 0
         # V4 and V5 already include subroutine facts. Replace the existing
         # suffix to avoid counting the same visible row twice.
-        if group != 'other_facts':
+        if group not in FACTS:
             board = board[board[:, 1] != 24]
         board = np.concatenate((board, extra))
     row = np.concatenate((dest[:52], board.ravel(), actions.ravel(), np.full(len(board), -1, np.int16)))

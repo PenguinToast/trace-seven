@@ -4046,3 +4046,41 @@ with torch.inference_mode():
                 assert all(score[k]["decisions"] == v["voluntary"] for k, v in counts.items())
                 print(seed, bypass, group, score)
 ```
+
+### E135 · Isolate the Runner's access choices
+
+Repeat E134 on the same histories with sole Continue bypassed. In its
+reproduction script, set `groups` to the names below. Each row adds
+only that substitution to compact 6. All link changes carry both
+one-based card pointers and their site and position. Check that the
+two layouts agree on the ordering, host and server of each face
+before copying any addresses. Keep a newly computed recurrent state
+for each variant and seat.
+
+| Substitution | Runner choices changed / 5,919 | Runner KL | Corp changes / 2,174 |
+| --- | ---: | ---: | ---: |
+| `compact` | 326 | .10831 | 200 |
+| `access_links` | 267 | .06096 | 200 |
+| `action_links` | 252 | .05132 | 194 |
+| `focus_links` | 255 | .05108 | 195 |
+| `server_history` | 273 | .08943 | 200 |
+| `remembered_roots` | 326 | .10831 | 200 |
+| `known_cards` | 325 | .10830 | 199 |
+| `run_source` | 326 | .10870 | 199 |
+| `faces` | 250 | .09001 | 202 |
+| `board_links` | 162 | .02655 | 197 |
+
+The access-only intervention copies the full menu's links for kinds
+112 through 115 when both destinations fit in the common face prefix.
+The next row permits all kinds. The focus variant also restores the
+reference focus row, so it can transfer the remaining links safely.
+These counterfactuals keep the original compact previous-action row.
+They measure sensitivity on fixed histories. They neither estimate
+win rates nor specify how a native actor would compute each link.
+
+Access alone closed 44% of the Runner's distribution gap by KL.
+Server history recovered a similar number of top choices and much
+less KL. Remembered root substitutions did nothing on these traces.
+Test linking basic access actions to an existing visible card first.
+The new actor must compute the link using only seat-visible information
+and carry the chosen action into memory as usual.
