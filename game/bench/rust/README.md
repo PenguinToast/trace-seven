@@ -2297,3 +2297,27 @@ build, continue to compare the ordered menu, each visible tensor
 and the state at terminal. Only the audit build takes the listener
 rows. See [the study](../neural/study.md) for the separate tests on
 accepted training trajectories.
+
+### E270 · Install during a successful run
+
+World Tree now starts an installation with a success continuation.
+The parent frame owns the phase during nested memory, hosting and
+tag decisions. The Corp sees the original successful run when Reality
+Plus reacts to Borrowed Goods. Resume the remaining listeners before
+opening access. The same continuation handles removal of World Tree
+itself. Only the installation that made the request can complete it.
+
+From `game/` run these with a regular simulator and a listener-audit
+build respectively. Append `--case 0` through `--case 7` to isolate
+one path. The reaction suite also runs the eight paths.
+
+```sh
+bun bench/rust/world_tree_probe.ts --verify SIM
+bun --preload ./bench/rust/listener_preload.ts bench/rust/world_tree_probe.ts --listeners --verify AUDIT_SIM
+```
+
+The previous simulator stopped on all eight paths. The new one
+matched all 582 decisions. The Read-Write Share case uses varied
+registration 178. The other three installations use legal Open lists.
+These are reachability checks. See [the study](../neural/study.md)
+for the independent complete-game comparisons.

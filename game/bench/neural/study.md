@@ -9476,3 +9476,211 @@ Both E243 jobs started 39.6 and 41.2 seconds after the last E245
 snapshot froze. The E245 receipts followed the second launch by 6.6
 and 26.5 seconds. The uploader reused the same worker and completed
 both 231 MB backups independently of starting the new jobs.
+
+### E270 · Resume World Tree installations on the original run
+
+A fresh 432-game differential run included 161 Standard and 271 varied
+games, all 613 prints in the registrations and 243 distinct listener
+registrations fired. All 286,522 decisions matched before and after
+the change. None of these games reached the four guarded installs.
+
+Eight legal [targeted paths](../rust/README.md#e270--install-during-a-successful-run)
+reached the unsupported choices. Removing the guard alone exposed a
+second error. Rust labelled a Corp tag reaction as run end during a
+successful run. The active install now retains the correct phase for
+both players through the interruption. Both regular and audit builds
+matched all eight paths. The listener suite passed 1,030 cases with
+74,075 choices and 75,105 listener rows. All 369 listener registrations
+fired somewhere in the suite. The Rust suites passed 1,079 ordinary
+and 1,082 audit tests. This does not exhaust the combinations of cards.
+
+### E271 · Share a card and zone sum across PPO rows
+
+Form the FP32 sum once per possible pair in the current minibatch.
+Index the resulting table on the board. Preserve the original separate
+gradient reductions including design zero and the 128 padding sentinels.
+Never reuse a table across optimizer steps.
+
+Run `python -B bench/neural/zone_catalogue.py .neural/native-c2/scratch/0000.json --exe .neural/progress-e112b.exe`
+and repeat with `0001.json`. The two archived rotations replayed all
+864 games. The small FP32 update checks used 845 and 777 rows from
+two games apiece. Outputs, gradients before and after clipping and both
+AdamW states agreed through two updates with fresh and restored moments.
+
+Across the original two-pass schedules, 43.26 and 44.94 million board
+slots would require 8.50 and 8.83 million pair sums. Counting only
+the FP32 forward reads and writes in this path gives 232.55 → 86.03
+and 241.59 → 89.38 GB. These are logical volumes. Actual traffic also
+depends on caching, indexing and other kernels.
+
+### E272 · Project occupied actor slots
+
+Use bounded groups of occupied rows inside the original inference
+shapes. Keep the attention masks, move positions and small final
+policy projection in the original layout. Changing the shape of that
+last narrow matrix changed CPU rounding. Keep stock handling for
+overflow and dynamic calls.
+
+The E245 capture matched 1,728 games and 694,124 policy rows over
+5,869 dispatches. The combined path covered 630,673 rows. It cut
+final feed-forward projections from 43,595,043 to 9,524,643 rows
+and key/value projections per read from 186,979,102 to 90,132,382.
+The CPU comparison matched on 28 observed shapes and separately on
+6,447 decisions from 16 complete E114 games through four passes.
+This establishes scope for savings, with GPU behavior still to check.
+
+### E273 · Opposing forecasts as training data
+
+From game/, run `python -B bench/neural/paired_forecast.py --runtime BUN --exe SIM --out NEW_DIR`
+then `python -B bench/neural/paired_credit.py NEW_DIR`. E266 matched both
+E195c no-update rotations against the archived audits. Together they
+have 864 games, 657,793 steps and 338,638 policy rows. Reconstruct
+each seat separately with CPU FP32 and the local compact9 transfer
+of the 245,760-game Scratch parent. Only after collection, join each
+voluntary decision to the last strictly earlier opposing forecast,
+sign reversed. Forced prompts refresh that forecast. Fall back to
+the acting seat's estimate until the other player acts. The player
+never sees an opposing estimate.
+
+| Seat and rotation | Voluntary | Own Brier | Equal mix | Paired change and 95% interval |
+| --- | ---: | ---: | ---: | --- |
+| Corp 0 | 43,468 | .196617 | .191635 | −.004981 [−.007667, −.002295] |
+| Corp 1 | 44,217 | .187518 | .184014 | −.003503 [−.006609, −.000398] |
+| Runner 0 | 104,796 | .186393 | .187994 | +.001601 [−.001268, +.004470] |
+| Runner 1 | 106,116 | .174601 | .174102 | −.000499 [−.002962, +.001964] |
+
+Fitting a single opponent weight on rotation zero gave .89103 for
+Corp and .07324 for Runner. With affine recalibration on the same
+fit sample the second rotation's Corp Brier score fell from .186471
+to .183691 when adding the opposing estimate, paired change −.002780
+[−.007393, +.001833]. Runner fell from .175148 to .175002, −.000146
+[−.000258, −.000033]. Both calibrated Runner estimates were worse
+than the raw one. Intervals here and below are normal approximations
+clustering complete games, conditional on the policy and any fitted
+coefficients. They omit variation from retraining.
+
+An equal mix used only as a baseline **increased** the sum of squared
+actor logit gradients on rotation one by 9.54% and 31.12% respectively.
+Changing the bootstraps as well reduced that sum but changes the
+training target. E277 fits directly to the existing short-horizon credit.
+
+### E274 · GPU trial of joint print and zone lookup
+
+`python -B bench/neural/zone_plan.py --check` verifies the frozen
+608-file package. E217's resident two-pass PPO schedule compares the
+original padded implementation to E271 with identical reductions.
+Reverse the arm order across GPUs. Test fresh and restored AdamW
+moments, one cold and two warm runs and two extra instrumented
+replays covering 11 phases. Run `python -B bench/neural/zone_results.py ATTEMPT`
+to check archived move hashes, updates, optimizer state and timings.
+
+Two CPU smoke workloads of two games apiece matched on 844 and
+923 policy rows, including 765 and 835 voluntary choices, with no
+recovery. The timings were mixed. The paired GPU job is queued.
+
+### E275 · Check in-progress critic comparisons in either arm order
+
+`python -B bench/neural/rate_progress.py ATTEMPT --controller ATTEMPT/campaign.log --replay SIM --workers 3`
+checks the operator's verified generations. Reuse the final comparison's
+input and weighting checks. Check seed, prescribed order, increasing
+counts, behavior before and after weighting, and the accepted game
+transcripts. Focus B starts with the treatment. Use
+`bounded_replicates.py` for final scoring once both arms finish.
+
+The first Focus receipts covered two control updates and one focused
+update. E266 reproduced 1,296 games, 1,004,390 steps and 513,944
+policy rows with zero recoveries. Previous E236 progress fields were
+unchanged outside replay, and the completed E209 comparison passed
+revalidation.
+
+### E276 · GPU trial of projection on occupied slots
+
+`python -B bench/neural/slots_plan.py --check` verifies the 613-file
+package. The pair of native-c2 tapes has 864 games, 749,756 steps and
+360,303 policy rows, including three recovered games. Compare stock
+with both E272 reductions on both GPUs, reversing cold order, with
+two warm repeats. Check graph coverage, behavior digests and peak
+PyTorch allocation against the lower of 21 GiB and 90% of device
+memory. Use `python -B bench/neural/slots_results.py ATTEMPT`.
+CPU preflight covered 2,664 rows in eight real frames, overflow and
+dynamic fallback. The GPU comparison follows E274 on the same lease.
+
+### E277 · Fit a pre-action baseline for the actual actor credit
+
+Run `python -B bench/neural/actor_baseline.py NEW_DIR` on E273's
+outputs. Fit the existing .8-lambda advantage on the first rotation
+by weighted least squares. Weights are the squared logit gradient
+norm of the chosen log probability, `1 − 2 p(chosen) + sum(p²)`.
+Subtract the fitted quantity from the actor advantage. Rewards, value
+targets and bootstraps stay fixed. The coefficients below multiply
+the constant, own value and sign-adjusted opposing value minus own
+value, with a zero gap until the first opposing prompt.
+
+| Seat | Intercept | Own | Gap | Advantage sign changed |
+| --- | ---: | ---: | ---: | ---: |
+| Corp | −.008294 | −.004348 | .173980 | 10.79% |
+| Runner | −.010177 | −.017201 | .115756 | 13.51% |
+
+Freeze each fit before scoring rotation one. Changes are in summed
+squared policy logit gradient before entropy, clipping and optimizer
+effects. The own-only and gap-only models are separately fitted.
+
+| Seat | Own only | Gap only | Joint and 95% interval | Joint vs own only |
+| --- | ---: | ---: | --- | --- |
+| Corp | −0.65% | −3.42% | −3.67% [−5.18, −2.16] | −3.04% [−4.44, −1.64] |
+| Runner | −2.23% | −5.97% | −6.70% [−8.88, −4.52] | −4.57% [−6.37, −2.78] |
+
+### E278 · Do the reductions survive cancellation within games?
+
+Run `python -B bench/neural/actor_head_credit.py ATTEMPT --fit NEW_DIR/0000.json --runtime BUN --exe SIM`
+on the E243 receipts. The script pins the numerical fit data, local
+teacher-free policy and first accepted action transcript of each
+seed. The six fits matched the original file-based run exactly.
+E266 matched 864 games, 680,471 steps and 347,403 policy rows from
+the two opening rotations, before either learner updated. These are
+a subset of E279. Both had zero recoveries. A and B share all 432
+ordered deck pairs with different random seeds. Report them separately.
+Two slots have the same ordered pair as the E195c fit rotation.
+
+Reconstruct FP32 forecasts on the recorded BF16 actions. Differentiate
+the final linear policy weight by subtracting the probability-weighted
+mean input from the chosen input. Multiply by the advantage. The prompt
+column sums squared norms. The game columns first sum vectors within
+each game and seat, then take the squared norm. Report relative changes
+from the original actor unless the comparison names the own-only fit.
+
+| Seed and seat | Joint by prompt | Joint by game and 95% interval | Joint vs own by game |
+| --- | ---: | --- | --- |
+| A Corp | −3.63% | −3.88% [−6.34, −1.41] | −2.55% [−4.74, −0.37] |
+| B Corp | −3.90% | −3.85% [−5.82, −1.88] | −2.12% [−3.90, −0.33] |
+| A Runner | −8.16% | −7.88% [−9.82, −5.94] | −4.16% [−5.88, −2.43] |
+| B Runner | −7.52% | −7.57% [−9.95, −5.19] | −5.54% [−7.43, −3.65] |
+
+The effect survived within-game cancellation and the own-only control
+for this layer. This second moment omits the shared backbone, the
+difference between BF16 and FP32, and the nonlinear effect of PPO
+clipping after the first update. A strength test requires independent
+learning runs. No controls were exposed to the player or used to pick
+actions. Confirmation remains sealed.
+
+### E279 · E270 release replay across two campaigns
+
+Use the E275 progress command with the E270 release. For E236 the
+four completed Rate arms reproduced 55,296 games, 44,681,417 steps
+and 23,488,310 rows in 124.64 s with four local replay workers.
+All 15 previously recovered games passed. The second E243 receipts
+reproduced 9,936 games, 7,836,383 steps and 4,067,432 rows in 40.90 s
+with three workers, including six recoveries. The initial E275 rounds
+were unchanged in both receipts. In all, 65,232 accepted games matched
+with no unsupported trajectories, mismatches or regressions. These
+local replay timings exclude GPU inference, training and TS checking.
+
+| Focus prefix | Updates | Accepted | Training s | Games/h | Voluntary/s | Rollout s | Credit s | Staging s | PPO s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A control | 12 | 5,184 | 490.02 | 38,085 | 3,777 | 238.04 | 32.49 | 20.79 | 195.72 |
+| B focused | 11 | 4,752 | 453.59 | 37,715 | 3,767 | 226.94 | 33.19 | 12.69 | 177.77 |
+
+These simultaneous training windows include verification, recovery,
+both passes and saves. Evaluation and upload time are separate.
+The two rows use different seeds and arms. Wait for both crossovers
+before comparing the effect of focus weighting.
