@@ -35,14 +35,26 @@
 }
 .fatalPrint { position: relative; width: fit-content; margin: auto; }
 .fatalGlow { position: absolute; inset: 0; }
-/* Carry the pressure front from the printed impact across the whole
-   pane. The pulse collapses as the rim clears the two card edges. */
+/* The printed vehicle is under the wreck. Keep it veiled in smoke
+   through the fade so an intact car can't reappear after the hit. */
+.fatalSource[data-blast] .fatalGlow::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 47% 17% at 45% 30%, #3c1923, #331b28 65%, transparent);
+  animation: fatalSmoke var(--end-time) linear both;
+}
+@keyframes fatalSmoke {
+  0%, 21% { opacity: 0; }
+  32%, 100% { opacity: 1; }
+}
+/* The pressure front starts in the hull as the pulse collapses. */
 .fatalSource[data-blast] .fatalPrint::before {
   content: '';
   position: absolute;
   z-index: -1;
-  left: 74%;
-  top: 28%;
+  left: 41%;
+  top: 30%;
   width: 86cqw;
   height: min(42cqw, 45cqh);
   translate: -50% -50%;
@@ -52,9 +64,9 @@
   animation: fatalBlast var(--end-time) linear both;
 }
 @keyframes fatalBlast {
-  0%, 25% { opacity: 0; transform: scale(.08); }
-  32% { opacity: .86; transform: scale(.55); }
-  44% { opacity: .59; transform: scale(1.34); }
+  0%, 33% { opacity: 0; transform: scale(.08); }
+  38% { opacity: .86; transform: scale(.73); }
+  46% { opacity: .59; transform: scale(1.47); }
   62%, 100% { opacity: 0; transform: scale(2.25); }
 }
 .fatalTrace {

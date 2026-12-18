@@ -1,11 +1,12 @@
 import { design, frame, ink, line, out, pose } from './accentPaths.ts'
 import type { Layer } from './playAccent.ts'
 
+const bank = (x: number, y: number, angle: number, zoom: number) =>
+  pose(x, y, angle) + ` scale(${zoom})`
+
 // The printed skimmer is coming toward us, nose to the left. Start on
 // its silhouette and bank across the left edge as it gains on the camera.
 function skimmer(hit: boolean): Layer {
-  const bank = (x: number, y: number, angle: number, zoom: number) =>
-    pose(x, y, angle) + ` scale(${zoom})`
   const parked = bank(-5, -20, 0, 1)
   return {
     art: [
@@ -106,3 +107,89 @@ function debris(): Layer {
 
 export const flyby = design(1.94, () => [slipstream(), skimmer(false)], true)
 export const blastRadius = design(1.94, () => [slipstream(), detonation(), debris(), skimmer(true)], true)
+
+// A flatline catches the skimmer in the blast. Exchange the intact hull
+// for two torn sections inside the flash, just as the heartbeat collapses.
+function approach(): Layer {
+  const start = bank(-5, -20, 0, 1)
+  const impact = bank(-13, -20, -7, 2)
+  return {
+    art: skimmer(true).art,
+    frames: [
+      frame(0, 0, start), frame(.06, 1, start, 'ease-in'),
+      frame(.29, 1, impact), frame(.325, 0, impact), frame(1, 0, impact),
+    ],
+  }
+}
+
+function fireball(): Layer {
+  const burst = (s: number) => pose(-9, -20) + ` scale(${s})`
+  return {
+    background: [
+      'radial-gradient(ellipse 19% 8% at center, #fff, #fff3c2 53%, transparent)',
+      'radial-gradient(ellipse 19% 9% at 59% 44%, #fffbd6, #ffa334 52%, transparent)',
+      'radial-gradient(ellipse 17% 10% at 37% 53%, #ffefa7, #ff8019bb 65%, transparent)',
+      'radial-gradient(ellipse 15% 8% at 63% 57%, #ffdc66, #f7411acc 68%, transparent)',
+      'radial-gradient(ellipse 49% 16% at center, #ffc128, #f65408 51%, #b92319bf 79%, transparent)',
+    ].join(','),
+    art: [
+      ink('M-64 2L2-2 61-1 3 2Z M-22-18L-2-1-13-7Z M33 14L6 1 19 6Z M-14 16L-4 2-7 10Z', '#ffdb7b'),
+      ink('M-50 1L-2-1 44 0 4 1Z M-6 0L-13-8-2-4 11-12 5-3 20 4 4 3-4 8-2 4-15 7Z', '#fffadd'),
+      ink('M-15-4L-43-16-32-13Z M29-9L52-17 41-11Z M41 7L61 11 49 7Z M19 8L37 20 29 13Z M-20 9L-51 20-44 16Z', '#ff8429'),
+      ink('M-26-10l-7-4 1 4Z M34-16l4-2-1 5Z M-32 12l-7 5h5Z M28 10l11 6-5 2Z M15 15l4 2-1 4Z M-9-15l-5-4 6 1Z', '#211320', '#de542a', .63),
+      line('M-31-10l4 .3M37-16v3M-32 13l-3 3M29 11l4 4M-9-17v1.8 M27-19l-9 7M60-15l-6 1 M47 12l5 1M41 19l-4-2M8 17l-1-3M-14 15l1-2M-43 9l-9 3M-20-11l2 .9M-41-14l7 2', '#fff2a0', .62),
+    ],
+    frames: [
+      frame(0, 0, burst(.06)), frame(.24, 0, burst(.06)), frame(.29, 1, burst(.78), out),
+      frame(.47, 1, burst(1.12)), frame(.68, .48, burst(1.21)), frame(1, 0, burst(1.27)),
+    ],
+  }
+}
+
+function prow(): Layer {
+  // The cockpit keeps its momentum and rolls nose-down. The glass,
+  // headlamp and body seams follow the intact car up to the fracture.
+  const start = bank(-32, -18, -7, 2)
+  return {
+    art: [
+      ink('M-11-1l10-6 5-.3 7 1 1 1.5-4 .1 2 2 3 1-4 2 2 1-3 1 2 2-11 1-8-2.3-3-2.5Z', '#161625', '#693541', .54),
+      ink('M-6-2.5l5-3.5 4-.4-3 4Z M2-2.5l3-4 6 1-3 .4 1 2Z', '#5f5275'),
+      ink('M-11-.7l5-1.5H4L0 .2-9 1Z M7-2l3 .6-5 1.8-3-.3Z M-5 3L6 4l-6 1Z', '#38374e'),
+      line('M-10-1l9-5 5-.5M2-2l3-4M-6-2h9M-8 3l11-.6M4-2l1 1.8', '#9795b0', .32),
+      line('M-11 1l1 .8 5-.3M1-5l-1.8.8.8 1-1.6.4', '#c3f6ff', .42),
+      ink('M7-6L12-5H8l3 3 7-2-4 4 2 .6-5 2 2 3-5-1-3-3 4-1-4-3Z', '#ed461d'),
+      ink('M11-1L18-2 15-.4 18 1 8 3 12 1 9 .4Z M9-3L6-5l1 3Z', '#ffae28'),
+      ink('M8-5l4 .7-2 1 2 1-4-.4Z M8 .8l4 .4-3 .6 2 2-4-2Z M15-3l2-.5-.6 1Z', '#65242a'),
+      line('M11-5H8l2 2.7M14-1L8 1l3 1M8 3l2 2M15 6l2 .8M17 3h2M12 2h.5M14-5h1', '#fff5ae', .43),
+    ],
+    frames: [
+      frame(0, 0, start), frame(.28, 0, start), frame(.32, 1, bank(-37, -18, -11, 2.06)),
+      frame(.43, 1, bank(-54, -18, -28, 2.14)), frame(.59, 1, bank(-68, -13, -51, 2.1)),
+      frame(.78, .82, bank(-79, 0, -78, 1.93)), frame(1, 0, bank(-81, 23, -91, 1.61)),
+    ],
+  }
+}
+
+function engine(): Layer {
+  const start = bank(10, -22, -7, 2)
+  return {
+    art: [
+      ink('M-10-6L9-2l2 2-1 2-5 2-13 2-2-1 3-2-5-2 4-2Z', '#121220', '#613035', .51),
+      ink('M-8-6L9-2l2 2-15-2Z M-8-1L6 1-5 2Z M-7 4l12-1-10 2Z', '#4b3948'),
+      line('M-7-6L9-2l2 2M-8-2l12 2M8 2L0 4', '#b97053', .34),
+      line('M-4-4l2 2M-1-3.6l2 2M2-3l2 2', '#131123', .42),
+      line('M4-.2L10 .6', '#ff4723', 1.07),
+      ink('M-8-5l-8-3 5 5-7-.8 5 3-7 4 9-.5-1 4 8-2-2-3 4-1Z', '#cb301a'),
+      ink('M-7-3l-8-2 5 4-8 4 13-4Z M-8 2l-4 3 6-1Z', '#ff961d'),
+      ink('M-9-5l-3-1 4 4Z M-4 0l-4-.4-4 1 5 1.5Z M-13 1l-3 .3 1 1Z', '#68232b'),
+      line('M-9-6l2 4-2 1M-11 0l4 2M-10 3l3 2M-14 4l-3 1M-17-5l-1-.5M-12-7h1M-16 0h.5M5 0l4 .5', '#fff2a6', .46),
+    ],
+    frames: [
+      frame(0, 0, start), frame(.28, 0, start), frame(.32, 1, bank(16, -22, 0, 2)),
+      frame(.44, 1, bank(43, -23, 22, 1.84)), frame(.61, 1, bank(65, -20, 57, 1.68)),
+      frame(.81, .8, bank(76, -9, 93, 1.51)), frame(1, 0, bank(74, 9, 118, 1.24)),
+    ],
+  }
+}
+
+export const wreck = design(1.96, () => [approach(), fireball(), prow(), engine()], true)

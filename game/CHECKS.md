@@ -1,5 +1,12 @@
 # Trace Seven · Beta test results
 
+## Measured Response flatline · December 18, 2026
+
+- Compared the payment flyby and nonlethal design with the previous build. Their paths and timing are identical. The existing What’s new entry already announces the equipped flatline.
+- Passed 888 checks across the [68 emulated layouts](#responsive-ui-checks), including both seats live and in forward playback, reduced motion, seeking, opening a finished game, standard reveals, hidden sources and the wrong seat’s choice. Sampled 32 points in the scene. Both halves cleared the edges of the card and stayed in the pane, clear of Skip. Interruption left no active effects.
+- Profiled the old and new equipped flatlines in 32 runs, alternating order across eight fresh background Chrome profiles at 390×844 and 1366×768, both at 2× scale. All 14 revised tracks were eligible for GPU compositing. Neither design needed layout or paint during impact. In cold runs, each design had one 25 ms interval on mount. In warm runs, the previous scene exceeded 16.7 ms once in 4,003 intervals and the revised scene twice in 3,980. Each had one 25 ms mount. The revised scene also had a 100 ms gap near impact on a nearly saturated desktop. Several Chrome threads waited then. The stall did not recur in the reversed comparison, and its cause remains unconfirmed.
+- Cold runs had 0 partial and 6 dropped updates before the change and 3 partial and 9 dropped after. Warm runs went from 7 partial and 3 dropped updates to 3 partial and 14 dropped. Ten drops were in the 100 ms gap. Median renderer CPU time over the ending went from 52.86 to 54.14 ms. Physical phones and screen readers remain untested.
+
 ## Measured Response · December 18, 2026
 
 - Tried Achievements, Personalize and the room picker in English on 68 layouts and in all 12 translations on nine Chromium and three WebKit sizes. After shortening the challenge, fixing Reset wrapping and preserving more thumbnails in portrait, repeated 78 checks across all 13 languages on 320×568, 390×844 and 568×320. On a 568×320 phone, the English waiting-room challenge needs a short scroll to read the last line.
