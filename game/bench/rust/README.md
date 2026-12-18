@@ -1059,3 +1059,23 @@ directly to the release verifier with the same manual timing and profile.
 bun bench/rust/oracle.ts --mode random --pool varied --seed e94-fresh-varied --start 89 --games 1 --corp-text | "$sim" verify -
 bun bench/rust/oracle.ts --mode random --pool varied --seed e95-fresh-varied --start 85 --games 1 --corp-text | "$sim" verify -
 ```
+
+**E96a.** Rez joins install and run start in the checked dispatch tables.
+The registration step accounts for all seven rez listeners and all five
+matching predicates. A source in the rig, ice or a root can respond to a
+different set of targets. The 29 intrinsic rez effects stay separate.
+The Barry and Saci regression plays both orders and checks which cards
+the Runner can pay for at resolution. This brings the typed bindings to
+37 of 369 printed event listeners across three of 54 event families.
+The shared window stack has wider coverage. Registration checks membership
+and condition presence. Verifying the actual conditions still needs play.
+
+Release SHA-256 `ab24f0a93512a44ec4a7663586449bd27aa89078f42d7fca44e9e85a2aae264f`
+passed 888 Rust tests, formatting and Clippy with warnings denied. Strict
+TypeScript checks and 15 tests passed. All 582 scenarios matched over
+44,992 decisions, including both orders for 125 distinct pairs. The six
+historical suites retained their expected lengths. Fresh manual games
+matched the TypeScript referee on 96/96 Standard and 96/96 varied deals
+(`e96-fresh-standard` and `e96-fresh-varied`, 122,365 steps combined).
+The archive matched 28,512/28,512 games over 24,108,340 steps and 12,840,530
+policy inputs, including 268 earlier recoveries.

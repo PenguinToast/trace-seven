@@ -276,16 +276,13 @@ fn campaign_credits(name: &str) -> u8 {
     }
 }
 
-fn resolve_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
-    if site.1 && g.servers.get(site).is_some_and(|p| card(p.id).id == "echo") {
-        return Ok(());
-    }
+fn resolve_printed_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
     if site.1 {
         return crate::approach::on_rez(g, site);
     }
     let p = g.servers.get_mut(site).ok_or("Missing rez source")?;
     match card(p.id).id.as_str() {
-        "working_prototype" | "perfect_recall" | "dr_vientiane_keeling" => {
+        "perfect_recall" | "dr_vientiane_keeling" => {
             p.power = p.power.checked_add(1).ok_or("Too many power counters")?
         }
         "trieste_model_bioroids" => {
@@ -300,12 +297,6 @@ fn resolve_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
                 }
                 .open(g);
             }
-        }
-        "cybersand_harvester" => {
-            p.credit = p
-                .credit
-                .checked_add(2)
-                .ok_or("Too many Cybersand credits")?
         }
         "nihilo_agent" => load_nihilo(g, site)?,
         "reduced_service" => utility::ask(g, site, utility::Choice::Buy, g.phase),

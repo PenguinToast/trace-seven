@@ -10,12 +10,14 @@ use std::num::NonZeroU32;
 
 pub(crate) mod hq;
 mod registry;
-pub(crate) use registry::{Install, InstallZone, RunStart, on_install, triggers, validate_sources};
+pub(crate) use registry::{
+    Install, InstallZone, Rez, RezSource, RunStart, on_install, on_rez, triggers, validate_sources,
+};
 #[cfg(test)]
 mod tests;
 
 type Result<T = ()> = std::result::Result<T, &'static str>;
-type Handler = fn(&mut Game, Action) -> Result;
+pub(crate) type Handler = fn(&mut Game, Action) -> Result;
 type Finish = fn(&mut Game) -> Result;
 type TrashFinish = fn(&mut Game, CardId, bool) -> Result;
 
