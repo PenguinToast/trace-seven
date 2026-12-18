@@ -3699,3 +3699,30 @@ both link layouts with their respective unbounded references. Check
 BF16 repeatability and the exact final state before considering any
 change to full self-play. Prioritize the comparison against catalogue
 padding, which was faster than dense and exact in both E126 rounds.
+
+### E128 · Credit through recurrent memory
+
+Test [32-step training](architecture.md#how-far-can-a-later-loss-train-earlier-memory)
+with the GRU state passed across step 16 in both arms. A CPU gradient
+test using loss only from the second half confirmed that only Connected
+propagates into the first half. Predictions match exactly before the
+first update. The tests also cover missing tail steps and independence
+of the two seats.
+
+The legacy parent at 245,760 games omits sequence length. Its stored
+source digest matched the frozen Long F training code. The driver
+used the trainer's default length of 16. All three arms shared the
+checkpoint digest beginning `783c9547ac8e` and the same AdamW state.
+With deal prefix `memory-check-128`, seed 127 and four CPU games,
+the first rollout matched across all three arms. Both PPO passes
+saw 525 voluntary choices across 635 real observations.
+
+| Seat | Real steps | Steps past midpoint | Voluntary choices past midpoint |
+| --- | ---: | ---: | ---: |
+| Corp | 307 | 144 | 116 |
+| Runner | 328 | 157 | 135 |
+
+The later halves held 251 of 525 voluntary choices (47.8%). Restarting
+Detached from the saved checkpoint completed another four games with
+698 voluntary choices. This checks the training path, counting and
+restart. There is no strength estimate from these games.

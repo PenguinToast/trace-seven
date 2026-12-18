@@ -21,7 +21,8 @@ from scorecard import FINAL, SIDES, TRANSFER, digest as is_digest, evaluate, loa
 
 TREATMENTS = {'scratch': dict(archive_lag=0, terminal_mix=None, critic_share=1., runner_barrier=0., past_corp_temperature=1., scratch_style=0.,
                                scratch_hazard='none', scratch_gae=.8, scratch_milestones='none',
-                               scratch_routes=False, latent_fork=None, depth_fork=None, separate_value_context=False,
+                               scratch_routes=False, latent_fork=None, depth_fork=None, memory_credit=None,
+                               separate_value_context=False,
                                scratch_ice=0., scratch_pump_gae=False, scratch_main_credit=None),
               'imitation': dict(archive_lag=0, terminal_mix=None, critic_share=1., runner_barrier=0., past_corp_temperature=1., imitation_lr_scale=1.,
                                  imitation_hazard='none', imitation_gae=.8, imitation_milestones='none',
@@ -142,6 +143,81 @@ def validate_latent_fork(plan):
     return plan
 
 
+MEMORY_MODES = ('detached', 'connected')
+
+
+def memory_setting(row):
+    if 'memory_credit' not in row:
+        return None
+    mode = row['memory_credit']
+    if mode not in MEMORY_MODES:
+        raise ValueError('Invalid memory credit arm')
+    return mode
+
+
+def memory_study(fixed):
+    mode = memory_setting(fixed)
+    if mode and (fixed.get('lane') != 'scratch' or fixed.get('ready_ms') is not None
+                 or fixed.get('deterministic') is not True or fixed.get('progress', 0.)
+                 or not fixed.get('anchor', {}).get('games')
+                 or fixed.get('config') != dict(width=192, depth=3, mechanics=True)
+                 or any(fixed.get(k, v) != v for k, v in TREATMENTS['scratch'].items() if k != 'memory_credit')):
+        raise ValueError('Expected an isolated full v2 Scratch memory credit fork')
+    return mode
+
+
+def memory_log(records, mode):
+    meta = [r for r in records if 'teacher_free' in r]
+    if ((mode and (len(meta) != 1 or meta[0]['teacher_free'] is not True))
+            or any(memory_setting(r) != mode for r in meta)):
+        raise ValueError('Unexpected memory credit in training log')
+
+
+def memory_budget(records, mode):
+    """Count actual observations once, excluding tails padded for recurrent PPO."""
+    by_seat = {seat: dict(steps=0, suffix=0, suffix_choices=0) for seat in SIDES}
+    decisions = passes = rollouts = 0
+    previous = None
+    for row in records:
+        if 'ordinary_finishes' in row:
+            if passes != 2 * rollouts:
+                raise ValueError('Memory comparison requires exactly two epochs per rollout')
+            rollouts += 1
+            learner = row['learner']
+            suffix = row.get('memory_suffix')
+            if (set(learner) != set(SIDES) or (mode and (not isinstance(suffix, dict) or set(suffix) != set(SIDES)))
+                    or (not mode and suffix is not None)):
+                raise ValueError('Missing or unexpected memory suffix counts')
+            steps = choices = 0
+            for seat in SIDES:
+                counts = suffix[seat] if mode else dict(steps=0, choices=0)
+                if (set(counts) != {'steps', 'choices'}
+                        or any(type(v) is not int for v in [learner[seat], *counts.values()])
+                        or not 0 <= counts['choices'] <= counts['steps'] <= learner[seat] // 2):
+                    raise ValueError('Invalid memory suffix counts')
+                by_seat[seat]['steps'] += learner[seat]
+                by_seat[seat]['suffix'] += counts['steps']
+                by_seat[seat]['suffix_choices'] += counts['choices']
+                steps += learner[seat]
+                choices += counts['choices']
+        if 'ppo' in row:
+            if not rollouts or passes >= 2 * rollouts:
+                raise ValueError('Unexpected PPO update in memory comparison')
+            batch = row['ppo']
+            if (batch['steps'] != steps or type(batch['choices']) is not int
+                    or not choices <= batch['choices'] <= steps
+                    or passes % 2 and previous != batch['choices']):
+                raise ValueError('Memory counts disagree with PPO')
+            previous = batch['choices']
+            if passes % 2 == 0:
+                decisions += previous
+            passes += 1
+    if not rollouts or passes != 2 * rollouts:
+        raise ValueError('Memory comparison requires exactly two epochs per rollout')
+    return dict(rollouts=rollouts, choices=decisions, seats=by_seat if mode else
+                {k: dict(steps=v['steps']) for k, v in by_seat.items()})
+
+
 EXPANSIONS = ('latent_fork', 'depth_fork')
 
 
@@ -181,6 +257,10 @@ def architecture_setting(fixed):
 def checkpoint_config(fixed, step):
     """Only post-anchor checkpoints acquire the new architecture."""
     cfg = fixed['config']
+    mode = memory_study(fixed)
+    expected = mode if mode and step['start'] >= fixed['anchor']['games'] else None
+    if memory_setting(step) != expected:
+        raise ValueError('Unexpected memory credit in the training schedule')
     key, plan = architecture_setting(fixed)
     active = plan and step['start'] >= plan['at']
     if expansion(step) != ((key, plan) if active else (None, None)) or active and (
@@ -201,6 +281,7 @@ def checkpoint_config(fixed, step):
 
 
 def common(fixed):
+    memory_study(fixed)
     architecture_setting(fixed)
     context_setting(fixed)
     critic_setting(fixed)
@@ -272,6 +353,7 @@ def history(root, plan, lane, *, archive=None, verify_context=False):
         hashes = {}
     split = context_setting(fixed)
     setting = architecture_setting(fixed)
+    memory = memory_study(fixed)
     if verify_context:
         import torch
         opponents = {first: panels[first], first - block: fixed['anchor']['past'][lane]}
@@ -289,6 +371,8 @@ def history(root, plan, lane, *, archive=None, verify_context=False):
             raise ValueError(f'Unverified or incomplete training block {file}')
         if any(row.get('separate_value_context', False) is not split for row in (step, record)):
             raise ValueError(f'Unexpected value context setting in {file}')
+        if any(memory_setting(row) != memory for row in (step, record)):
+            raise ValueError(f'Unexpected memory credit in {file}')
         if any(expansion(row) != setting for row in (step, record)):
             raise ValueError(f'Unexpected latent or depth setting in {file}')
         if verify_context:
@@ -296,10 +380,13 @@ def history(root, plan, lane, *, archive=None, verify_context=False):
             if (state['config'] != checkpoint_config(fixed, step)
                     or state['schema']['version'] != 2 or 'profile' in state['schema']
                     or state['metadata'].get('teacher_free') is not True or state['metadata'].get('games') != end
+                    or memory_setting(state['metadata']) != memory
                     or expansion(state['metadata']) != setting
                     or critic_setting(state['metadata']) != 1. or not state.get('optimizer')
                     or record.get('past_sha256') != opponents[past]):
                 kind = setting[0].removesuffix('_fork') if setting[0] else 'value context'
+                if memory:
+                    kind = 'memory credit'
                 raise ValueError(f'Unverified Scratch {kind} checkpoint or past opponent in {file}')
             del state
             opponents[end] = record['sha256']
@@ -357,7 +444,7 @@ def history(root, plan, lane, *, archive=None, verify_context=False):
                 or (step.get('hazard', 'none') != 'none' and step.get('milestones', 'none') != 'none')
                 or step['lr'] != rate or step.get('past_style', 0.) != style):
             raise ValueError(f'Incorrect treatment in {file}')
-        schedule = {k: v for k, v in step.items() if k not in ('separate_value_context', *EXPANSIONS)}
+        schedule = {k: v for k, v in step.items() if k not in ('separate_value_context', 'memory_credit', *EXPANSIONS)}
         protocol.append((dict(schedule, past=start - block, lr=0., past_style=0., hazard='none', milestones='none', gae=.8,
                               pump_gae=False, main_credit=None, route_features=False, past_ice_style=0.,
                               terminal_mix=None, critic_share=1., runner_barrier=0., past_corp_temperature=1.), assignments))
@@ -379,7 +466,7 @@ def flatlines(rows, deals):
     return [replace(d, winners={**d.winners, **e}) for d, e in zip(deals, events, strict=True)]
 
 
-def rollouts(root, plan, learner, *, verify_context=False):
+def rollouts(root, plan, learner, *, verify_context=False, budgets=None):
     hashes = []
     for step in plan['steps']:
         if step['lane'] != learner:
@@ -387,6 +474,9 @@ def rollouts(root, plan, learner, *, verify_context=False):
         record = read(root / f"{learner}-{step['end']:06d}.json")
         lines = (root / record['log']).read_text(encoding='utf8').splitlines()
         records = [json.loads(s) for s in lines if s.startswith('{')]
+        memory_log(records, memory_setting(step))
+        if budgets is not None:
+            budgets.append(memory_budget(records, memory_setting(step)))
         check_temperature(records, past_temperature(step))
         targets = terminal_log(records, terminal_setting(plan['fixed']))
         if (record.get('critic', []) != targets or
@@ -421,6 +511,11 @@ def compare(base, fork, lane=None):
         controls = [{k: v for k, v in fixed.items() if k != 'separate_value_context'} for fixed in (a, b)]
         if controls[0] != controls[1] or 'archive' in a or 'archive' in b:
             raise ValueError('Vary only the Scratch value context on the normal league schedule')
+    if memory_study(a) != memory_study(b):
+        controls = [{k: v for k, v in fixed.items() if k != 'memory_credit'} for fixed in (a, b)]
+        if controls[0] != controls[1] or 'archive' in a or 'archive' in b:
+            raise ValueError('Vary only the memory credit arm')
+        verify_context = True
     if architecture_setting(a) != architecture_setting(b):
         key = architecture_setting(a)[0] or architecture_setting(b)[0]
         controls = [{k: v for k, v in fixed.items() if k != key} for fixed in (a, b)]
@@ -530,12 +625,15 @@ def compare(base, fork, lane=None):
             if initial[0] != initial[1]:
                 raise ValueError('Actor advantages or pre-action diagnostics changed before the first update')
             report['lanes'][learner]['initial_actor'] = initial[0]['actor_sha256']
-        if (key in ('runner_barrier', 'terminal_mix', 'critic_share', 'separate_value_context')
+        if (key in ('runner_barrier', 'terminal_mix', 'critic_share', 'separate_value_context', 'memory_credit')
                 or key.endswith(('_gae', '_milestones', '_routes', '_main_credit'))):
             # These are first applied after a complete rollout. Only later games
             # may change when this is the sole training intervention.
-            initial_hashes = [rollouts(root, p, learner, verify_context=verify_context)[0]
-                              for root, p in zip(roots, plans)]
+            evidence = [[], []] if key == 'memory_credit' else [None, None]
+            initial_hashes = [rollouts(root, p, learner, verify_context=verify_context, budgets=budget)[0]
+                              for root, p, budget in zip(roots, plans, evidence, strict=True)]
+            if key == 'memory_credit':
+                report['lanes'][learner]['training_blocks'] = dict(baseline=evidence[0], fork=evidence[1])
             if initial_hashes[0] != initial_hashes[1]:
                 raise ValueError(f'Initial rollout changed before {key} was applied')
             report['lanes'][learner]['initial_rollout'] = initial_hashes[0]

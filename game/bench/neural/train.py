@@ -240,6 +240,19 @@ def rollout_jobs(args, iteration, rng):
     return jobs
 
 
+def memory_suffix(sequences):
+    """Count real prompts and voluntary menus beyond the split, once per rollout."""
+    seats = ('corp', 'runner')
+    counts = {seat: dict(steps=0, choices=0) for seat in seats}
+    for seq in sequences:
+        total = counts[seats[int(seq.rows[0][4])]]
+        for start in range(16, len(seq.rows), 32):
+            suffix = seq.rows[start:start + 16]
+            total['steps'] += len(suffix)
+            total['choices'] += sum(int(row[1]) > 1 for row in suffix)
+    return counts
+
+
 def improve(networks, optimizer, step, args, rng, metadata, pool, hazard=None, events=None):
     model = networks['net']
     blend = getattr(args, 'main_credit', None)
@@ -310,6 +323,7 @@ def improve(networks, optimizer, step, args, rng, metadata, pool, hazard=None, e
                 from styles import ice_prevalence
                 report(past_ice_style=args.past_ice_style, ice_prevalence=ice_prevalence(indexed, jobs, args.deals, model.spec))
         report(iteration=iteration + 1, completed=sum('winner' in g for g in results), **terminal_report,
+               **(dict(memory_suffix=memory_suffix(sequences)) if hasattr(args, 'memory_credit') else {}),
                practice_handicap=args.handicap,
                **(dict(past_corp_temperature=config['pastCorpTemperature']) if 'pastCorpTemperature' in config else {}),
                **(dict(runner_barrier=args.runner_barrier) if getattr(args, 'runner_barrier', 0.) else {}),
@@ -389,15 +403,10 @@ def make_optimizer(net, checkpoint, args):
     return optimizer
 
 
-def expanded_learner(args, spec, device):
-    """Expand the pinned CPU parent once. A resumed child must already match."""
-    from depth_fork import depth_child, depth_config
-    from fork_curve import expansion
-    from latent_fork import fork
-
-    key, plan = expansion(vars(args))
-    if (not plan or args.mode != 'ppo' or not args.checkpoint or args.reset_optimizer or not args.teacher_free
-            or not args.matched or args.opponent != 'league' or not args.past or args.start < plan['at']
+def check_scratch_fork(args, spec):
+    """Hold the league, timing rules, losses and ancestry fixed across forks."""
+    if (args.mode != 'ppo' or not args.checkpoint or args.reset_optimizer or not args.teacher_free
+            or not args.matched or args.opponent != 'league' or not args.past
             or spec['version'] != 2 or 'profile' in spec or args.pool != 'varied' or args.decks
             or not args.selective or args.manual or not args.beliefs or args.belief_mode
             or args.ready_ms is not None or args.replay_dispatch is not None or not args.deterministic
@@ -406,7 +415,49 @@ def expanded_learner(args, spec, device):
             or args.kind_balance or args.gae != .8 or args.value_lambda != .95
             or any(hasattr(args, k) for k in ('pump_gae', 'main_credit', 'critic_share', 'terminal_mix',
                                               'runner_barrier', 'separate_value_context', 'past_corp_temperature'))):
-        raise ValueError('Architecture forks require ordinary matched teacher-free full v2 Scratch PPO')
+        raise ValueError('Forks require ordinary matched teacher-free full v2 Scratch PPO')
+
+
+def check_memory_credit(args, net, checkpoint):
+    """A marked checkpoint must continue the same 32-step treatment."""
+    from fork_curve import memory_setting
+    from latent_fork import _optimizer, _validate
+
+    mode = memory_setting(vars(args))
+    if mode is None:
+        raise ValueError('Resume with the original --memory-credit arm')
+    check_scratch_fork(args, net.spec)
+    if args.length != 32 or any(hasattr(args, key) for key in
+                                ('latent_fork', 'depth_fork', 'latent_tokens', 'depth_layout')):
+        raise ValueError('Use --memory-credit alone with --length 32')
+    _validate(checkpoint)
+    history = checkpoint['metadata']
+    previous = memory_setting(history)
+    if previous and previous != mode:
+        raise ValueError('Resume with the original --memory-credit arm')
+    # The historical scale protocol used 16 and did not save length. Only
+    # the treatment arms carry a marker, which always implies 32.
+    length = 32 if previous else 16
+    if (history['games'] != args.start or history.get('length', length) != length
+            or checkpoint['config'] != dict(width=192, depth=3, mechanics=True)
+            or history.get('belief_mode', 'shared') != 'shared'
+            or any(v for k, v in history.items() if k.startswith('used_'))):
+        raise ValueError('Expected the ordinary Scratch parent or matching continuation at --start')
+    # Use the architecture-fork checks for every AdamW slot. No model
+    # reconstruction here, so loading consumes the same RNG as the control.
+    checkpoint['optimizer'] = _optimizer(net, net, checkpoint['optimizer'], copies=1)
+
+
+def expanded_learner(args, spec, device):
+    """Expand the pinned CPU parent once. A resumed child must already match."""
+    from depth_fork import depth_child, depth_config
+    from fork_curve import expansion
+    from latent_fork import fork
+
+    key, plan = expansion(vars(args))
+    check_scratch_fork(args, spec)
+    if not plan or args.start < plan['at'] or hasattr(args, 'memory_credit'):
+        raise ValueError('Expected a single architecture fork at or after the pinned boundary')
     if args.start == plan['at']:
         # Check the exact bytes being expanded, including the ordered AdamW slots.
         raw = args.checkpoint.read_bytes()
@@ -474,6 +525,8 @@ def main(args, eval_pool=None):
     else:
         net = Policy(spec, args.width, args.depth, mechanics=args.version == 2, **layout_options(args)).to(device)
     if args.mode != 'eval':
+        if hasattr(args, 'memory_credit') or (checkpoint and 'memory_credit' in checkpoint['metadata']):
+            check_memory_credit(args, net, checkpoint)
         net.configure_actions(args.server_context, args.kind_balance)
     if getattr(args, 'separate_value_context', False) and not net.linked:
         raise ValueError('Separate value context requires version two PPO')
@@ -559,6 +612,8 @@ def main(args, eval_pool=None):
                 metadata.update(critic_share=share, used_critic_share=share != 1. or bool(history.get('used_critic_share')))
             if getattr(args, 'pump_gae', False) or history.get('used_pump_gae'):
                 metadata.update(pump_gae=getattr(args, 'pump_gae', False), used_pump_gae=True)
+            if hasattr(args, 'memory_credit'):
+                metadata['memory_credit'] = args.memory_credit
             if treatment:
                 metadata[fork_key] = treatment
                 if fork_key == 'latent_fork' and args.start == treatment['at'] and treatment['fraction']:
@@ -700,6 +755,8 @@ def arguments(argv=None):
                 p.add_argument('--separate-value-context', action='store_true', default=argparse.SUPPRESS,
                                help='give the value head a private copy of the context projection and AdamW history')
                 architecture = p.add_mutually_exclusive_group()
+                architecture.add_argument('--memory-credit', choices=['detached', 'connected'], default=argparse.SUPPRESS,
+                                          help='truncate or carry gradients across the middle of a 32-step history')
                 architecture.add_argument('--depth-fork', type=json.loads, default=argparse.SUPPRESS,
                                            help='pinned depth expansion plan supplied by scale.py')
                 architecture.add_argument('--latent-fork', type=json.loads, default=argparse.SUPPRESS,

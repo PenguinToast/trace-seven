@@ -309,7 +309,10 @@ class ForkTest(unittest.TestCase):
                 config = dict(control['config'], depth=5)
                 if depth['layout'] == 'two-read':
                     config['depth_layout'] = 'two-read'
-            metadata = dict(teacher_free=True, **(setting if plan or depth else {}))
+            memory = setting.get('memory_credit')
+            if memory:
+                config = dict(control['config'])
+            metadata = dict(teacher_free=True, **(setting if plan or depth or memory else {}))
             fixed = dict(control, **setting)
             steps = [dict(s, **setting) for s in list(schedule(32, 8, lane='scratch', at=16))[2:]]
             write(root / 'experiment.json', dict(fixed=fixed, steps=steps))
@@ -323,12 +326,62 @@ class ForkTest(unittest.TestCase):
                 jobs = ['7'*64, '8'*64]
                 log.write_text('\n'.join(json.dumps(dict(ordinary_finishes={}, schedule=job, rollout_sha256=h*64))
                                          for job, h in zip(jobs, ('a', 'b' if split else 'c'), strict=True)))
+                if any('memory_credit' in arm for arm in settings):
+                    rows = [metadata]
+                    for raw in log.read_text().splitlines():
+                        event = json.loads(raw)
+                        event['learner'] = dict(corp=60, runner=42)
+                        if memory:
+                            event['memory_suffix'] = dict(corp=dict(steps=28, choices=26),
+                                                          runner=dict(steps=16, choices=8))
+                        rows.extend([event, dict(ppo=dict(steps=102, choices=83)), dict(ppo=dict(steps=102, choices=83))])
+                    log.write_text('\n'.join(map(json.dumps, rows)))
                 pin = self.anchor['past' if end == 24 else 'models']['scratch']
                 write(checkpoint.with_suffix('.json'), dict(step, scheduled=8, incomplete=0, log=log.name,
                                                             assignments=jobs, sha256=digest(checkpoint), past_sha256=pin))
                 if step['evaluate']:
                     self.panel(root, fixed, 'scratch', end, digest(checkpoint), False)
         return roots
+
+    def test_memory_credit_keeps_schedule_and_checks_first_rollouts_logs_and_checkpoint(self):
+        control = list(schedule(32, 8, lane='scratch', at=16))
+        arms = [dict(memory_credit=mode) for mode in ('detached', 'connected')]
+        for arm in arms:
+            trial = list(schedule(32, 8, lane='scratch', at=16, **arm))
+            self.assertEqual(trial, control[:2] + [dict(s, **arm) for s in control[2:]])
+        for extra in (dict(memory_credit='bogus'), dict(memory_credit='detached', critic_share=.5),
+                      dict(memory_credit='connected', archive_lag=16),
+                      dict(memory_credit='detached', separate_value_context=True)):
+            with self.assertRaises(ValueError):
+                list(schedule(32, 8, lane='scratch', at=16, **extra))
+        for i, pair in enumerate(([{}, arms[0]], [{}, arms[1]], arms)):
+            roots = self.architecture_pair(pair, prefix=f'memory-{i}')
+            trial = compare(*roots)['lanes']['scratch']
+            self.assertEqual((trial['treatment'], trial['initial_rollout']), ('memory_credit', 'a'*64))
+            budget = trial['training_blocks']['fork'][0]
+            self.assertEqual(budget['choices'], 166)
+            self.assertEqual(budget['seats']['corp'], dict(steps=120, suffix=56, suffix_choices=52))
+        log = roots[1] / 'scratch-000024.log'
+        original = log.read_text()
+        log.write_text(original.replace('a'*64, 'e'*64))
+        with self.assertRaisesRegex(ValueError, 'Initial rollout'):
+            compare(*roots)
+        log.write_text(original.replace('"choices": 26', '"choices": 29'))
+        with self.assertRaisesRegex(ValueError, 'suffix counts'):
+            compare(*roots)
+        log.write_text('\n'.join(original.splitlines()[:-1]))
+        with self.assertRaisesRegex(ValueError, 'two epochs'):
+            compare(*roots)
+        log.write_text(original.replace('connected', 'detached'))
+        with self.assertRaisesRegex(ValueError, 'memory credit in training log'):
+            compare(*roots)
+        log.write_text(original)
+        cp = log.with_suffix('.pt')
+        cp.write_bytes((roots[0] / cp.name).read_bytes())
+        record = cp.with_suffix('.json')
+        write(record, dict(read(record), sha256=digest(cp)))
+        with self.assertRaisesRegex(ValueError, 'memory credit checkpoint'):
+            compare(*roots)
 
     def test_depth_pairs_bind_the_seed_layout_opponent_and_pre_update_rollout(self):
         plan = dict(at=16, parent=self.anchor['models']['scratch'], depth=5, seed=109, layout='two-read')

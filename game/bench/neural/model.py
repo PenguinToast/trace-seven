@@ -398,12 +398,19 @@ class Policy(nn.Module):
 
     def forward(self, state, board, actions, hidden, selected=None, detach_belief=False, return_chosen=False,
                 *, compute_belief=True, readout_layout=None, critic_share=1., registered=0, board_layout=None,
-                link_bounds=None):
+                link_bounds=None, memory_credit=None):
         # No positional embeddings on sets. Preserve actual ice and deck
         # positions explicitly. A zero pointer is a missing source or target.
+        training = self.training and torch.is_grad_enabled()
+        if memory_credit is not None and (
+                not training or memory_credit not in ('detached', 'connected') or hidden.ndim != 2
+                or hidden.size(1) != self.width or not len(hidden) or state.ndim != 2 or state.size(1) != STATE
+                or board.ndim != 3 or board.size(2) != self.spec['dimensions']['board']
+                or actions.ndim != 3 or actions.size(2) != self.spec['dimensions']['actions']
+                or not (len(state) == len(board) == len(actions) == len(hidden) * 32)):
+            raise ValueError('Memory credit requires detached or connected training on 32 steps per history')
         side = state[:, :1].long()
         n = state.shape[0]
-        training = self.training and torch.is_grad_enabled()
         mode = self._index_mode if training else 'dense'
         if link_bounds is not None and (not training or not self.linked or compute_belief or registered
                                         or board_layout is not None or readout_layout is not None
@@ -518,7 +525,17 @@ class Policy(nn.Module):
         current = z.mean(1)
         # A batch is one step per seat in the arena, or a batch of contiguous
         # seat histories flattened in sequence-major order during training.
-        past, final = self.history(current.reshape(len(hidden), -1, self.width), hidden.unsqueeze(0))
+        sequence = current.reshape(len(hidden), -1, self.width)
+        if memory_credit is None:
+            past, final = self.history(sequence, hidden.unsqueeze(0))
+        else:
+            # Both arms carry the recomputed midpoint within the same seat.
+            # Only the path for gradients from the second half changes.
+            first, middle = self.history(sequence[:, :16], hidden.unsqueeze(0))
+            if memory_credit == 'detached':
+                middle = middle.detach()
+            second, final = self.history(sequence[:, 16:], middle)
+            past = torch.cat((first, second), dim=1)
         joint = torch.cat([current, past.reshape(n, self.width)], 1)
         context = self.context(joint)
         if not self.linked:

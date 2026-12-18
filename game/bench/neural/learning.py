@@ -420,7 +420,10 @@ def runner_exploration(state, actions, logp, active, num_kinds):
 def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., beliefs=None,
            slots=None, detached=False, hazard=None, resident=None, runner_barrier=0., exploration=None,
            *, backward_only=False, change_indices=CHANGES, mechanics_weight=DEFAULT_MECHANICS_WEIGHT,
-           critic_share=1.):
+           critic_share=1., memory_credit=None):
+    if memory_credit is not None and (memory_credit not in ('detached', 'connected') or optimizer is None
+                                      or type(length) is not int or length != 32):
+        raise ValueError('Memory credit requires detached or connected training on 32 steps per history')
     check_mechanics_weight(mechanics_weight, net)
     if type(critic_share) not in (float, int) or not 0 <= critic_share <= 1 or (not rl and critic_share != 1.):
         raise ValueError('Expected PPO critic share between zero and one')
@@ -461,6 +464,7 @@ def update(net, optimizer, blocks, length, rl, amp, bonus=.005, kl_penalty=0., b
                          compute_belief=labels is not None, readout_layout=layout,
                          **(dict(board_layout=board_layout) if board_layout is not None else {}),
                          **(dict(link_bounds=link_bounds) if link_bounds is not None else {}),
+                         **(dict(memory_credit=memory_credit) if memory_credit is not None else {}),
                          **(dict(registered=prefix) if prefix else {}),
                          **(dict(critic_share=critic_share) if critic_share != 1. else {}))
             logits, value, belief, _ = output[:4]
@@ -573,7 +577,7 @@ def epoch(net, optimizer, sequences, args, rng, rl=False, hazard=None, resident=
                           slots=allocation, detached=mode == 'detached', hazard=hazard, resident=resident,
                           runner_barrier=coefficient, exploration=exploration, mechanics_weight=mechanics_weight,
                           critic_share=getattr(args, 'critic_share', 1.) if rl else 1.,
-                          backward_only=queued, change_indices=indices)
+                          backward_only=queued, change_indices=indices, memory_credit=getattr(args, 'memory_credit', None))
         if queued:
             # Keep clipping and AdamW in order on the same stream. Only the
             # host check is delayed. On failure the worker must exit.

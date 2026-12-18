@@ -15,7 +15,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from collect import positive
 from controls import runtime_identity
 from fork_curve import (barrier_log, barrier_setting, check_temperature, checkpoint_config, critic_log, critic_setting,
-                        expansion, initial_panel, past_temperature, terminal_log, terminal_setting)
+                        expansion, initial_panel, MEMORY_MODES, memory_log, memory_setting,
+                        past_temperature, terminal_log, terminal_setting)
 from hazard import MODES
 from panel import digest
 from model import Policy, load, save, schema
@@ -50,19 +51,21 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
              scratch_ice=0., imitation_ice=0., scratch_pump_gae=False, imitation_pump_gae=False,
              scratch_main_credit=None, imitation_main_credit=None, *, at=0, archive_lag=0, runner_barrier=0.,
              past_corp_temperature=1., terminal_mix=None, critic_share=1., separate_value_context=False,
-             latent_fork=None, depth_fork=None):
+             latent_fork=None, depth_fork=None, memory_credit=None):
     """Freeze the curriculum and opponent before observing any game results."""
     if total % block:
         raise ValueError('Use complete training blocks')
     forks = dict(latent_fork=latent_fork, depth_fork=depth_fork)
     fork_key, plan = expansion({k: v for k, v in forks.items() if v is not None})
-    if plan:
-        if (lane != 'scratch' or plan['at'] != at or not 2 * block <= at < total or at % block
+    if memory_credit is not None and (memory_credit not in MEMORY_MODES or plan):
+        raise ValueError('Use one memory credit arm on the original architecture')
+    if plan or memory_credit:
+        if (lane != 'scratch' or (plan and plan['at'] != at) or not 2 * block <= at < total or at % block
                 or archive_lag or separate_value_context or critic_share != 1. or terminal_mix is not None
                 or runner_barrier or past_corp_temperature != 1. or scratch_style or scratch_ice or scratch_routes
                 or scratch_hazard != 'none' or scratch_milestones != 'none' or scratch_gae != .8
                 or scratch_main_credit is not None or scratch_pump_gae):
-            raise ValueError('Use a latent or depth fork alone at a complete Scratch league boundary')
+            raise ValueError('Use a memory or architecture fork alone at a complete Scratch league boundary')
     if archive_lag and total < at + 2 * block:
         raise ValueError('Schedule at least one recent and one archived block')
     if not math.isfinite(imitation_lr_scale) or imitation_lr_scale <= 0:
@@ -123,6 +126,8 @@ def schedule(total, block, imitation_lr_scale=1., scratch_style=0., lane=None,
                 step['past_style'] = scratch_style
             if separate_value_context and start >= at:
                 step['separate_value_context'] = True
+            if memory_credit and start >= at:
+                step['memory_credit'] = memory_credit
             if plan and start >= at:
                 step[fork_key] = plan
             if routes[lane]:
@@ -200,7 +205,7 @@ def anchor(parent, at, block, fixed, spec, *, new_rival=False):
 
 
 def stats(lines, gae=None, pump_gae=False, main_credit=None, runner_barrier=0., past_corp_temperature=1.,
-          terminal_mix=None, critic_share=1.):
+          terminal_mix=None, critic_share=1., memory_credit=None):
     records = [json.loads(line) for line in lines if line.startswith('{')]
     games = [row for row in records if 'ordinary_finishes' in row]
     reports = [row['ppo'] for row in records if 'ppo' in row]
@@ -210,6 +215,7 @@ def stats(lines, gae=None, pump_gae=False, main_credit=None, runner_barrier=0., 
         check_temperature(records, past_corp_temperature)
         exploration = barrier_log(records, runner_barrier)
         critic_log(records, critic_share)
+        memory_log(records, memory_credit)
         targets = terminal_log(records, terminal_mix)
     except ValueError as exc:
         raise RuntimeError(str(exc)) from exc
@@ -341,6 +347,7 @@ def verified_block(path, fixed, step, previous):
     start = fixed.get('anchor', {}).get('games', 0)
     progress = dict(initial=fixed['progress'], fade=start + fixed['fade'], start=start)
     if (state['config'] != checkpoint_config(fixed, step)
+            or memory_setting(metadata) != memory_setting(step)
             or expansion(metadata) != expansion(step)
             or metadata.get('teacher_free') is not (step['lane'] == 'scratch')
             or metadata.get('games') != step['end'] or not state.get('optimizer')
@@ -490,6 +497,9 @@ def run(args):
     if args.until and (args.until > args.total or args.until % args.block):
         raise ValueError('Stop only on a block boundary within the planned schedule')
     lanes = (args.lane,) if args.lane else LANES
+    if args.memory_credit and (not args.from_run or args.progress or args.ready_ms is not None
+                               or not args.deterministic or args.batch % 32):
+        raise ValueError('Use deterministic synchronous memory forks with an anchor and a batch divisible by 32')
     fork = {}
     if args.fork_latents or args.fork_depth:
         if (not args.from_run or args.lane != 'scratch' or args.progress
@@ -510,7 +520,7 @@ def run(args):
                     at=args.at, archive_lag=args.archive_lag, runner_barrier=args.runner_barrier,
                     past_corp_temperature=args.past_corp_temperature, terminal_mix=args.terminal_mix,
                     critic_share=args.critic_share, separate_value_context=args.separate_value_context,
-                    **fork)
+                    memory_credit=args.memory_credit, **fork)
     steps = [s for s in plan if s['start'] >= args.at]
     if args.past_corp_temperature != 1. and not any('past_corp_temperature' in step for step in steps):
         raise ValueError('Temperature requires scheduled games with a frozen Corp opponent')
@@ -554,6 +564,8 @@ def run(args):
         fixed['past_corp_temperature'] = args.past_corp_temperature
     if args.runner_barrier:
         fixed['runner_barrier'] = args.runner_barrier
+    if args.memory_credit:
+        fixed['memory_credit'] = args.memory_credit
     if args.separate_value_context:
         fixed['separate_value_context'] = True
     if args.critic_share != 1.:
@@ -579,6 +591,8 @@ def run(args):
             fixed[key] = getattr(args, key)
     if args.from_run:
         fixed['anchor'] = anchor(args.from_run, args.at, args.block, fixed, spec, new_rival=args.new_rival)
+    if args.memory_credit:
+        checkpoint_config(fixed, steps[0])
     if fork:
         fixed.update(fork)
         if expansion(fork)[1]['parent'] != fixed['anchor']['models']['scratch']:
@@ -725,6 +739,8 @@ def run(args):
             for treatment in ('hazard', 'milestones'):
                 if treatment in step:
                     train += ['--' + treatment, step[treatment]]
+            if 'memory_credit' in step:
+                train += ['--memory-credit', step['memory_credit'], '--length', 32]
             if step.get('separate_value_context'):
                 train.append('--separate-value-context')
             fork_key, treatment = expansion(step)
@@ -767,7 +783,7 @@ def run(args):
             invoke('train.py', train, log)
             result = stats(log.read_text(encoding='utf8').splitlines(), step.get('gae', .8),
                            step.get('pump_gae', False), step.get('main_credit'), args.runner_barrier,
-                           past_temperature(step), args.terminal_mix, args.critic_share)
+                           past_temperature(step), args.terminal_mix, args.critic_share, args.memory_credit)
             if args.from_run:
                 if digest(past_file) != past_hash:
                     raise RuntimeError(f'Frozen opponent changed during training: {past_file}')
@@ -784,6 +800,7 @@ def run(args):
             expected = checkpoint_config(fixed, step)
             if (state['metadata']['teacher_free'] != (lane == 'scratch') or
                     state['metadata']['games'] != end or state['config'] != expected or
+                    memory_setting(state['metadata']) != memory_setting(step) or
                     expansion(state['metadata']) != expansion(step) or
                     state['metadata'].get('main_credit') != step.get('main_credit') or
                     terminal_setting(state['metadata']) != args.terminal_mix or
@@ -811,12 +828,13 @@ def run(args):
                 json.dump(result, f, indent=2, allow_nan=False)
             print(json.dumps(result), flush=True)
         verified(lane, end)
-        if resumed and (args.separate_value_context or fork):
+        if resumed and (args.separate_value_context or fork or args.memory_credit):
             # A resumed block must already include the switched architecture.
             # Never accept a baseline and silently split it one block late.
             record = json.loads(metrics.read_bytes())
             state = torch.load(output, map_location='cpu', weights_only=True, mmap=True)
             if (record.get('separate_value_context', False) is not args.separate_value_context or state['schema'] != spec
+                    or any(memory_setting(row) != args.memory_credit for row in (record, state['metadata']))
                     or expansion(record) != expansion(fork) or expansion(state['metadata']) != expansion(fork)
                     or state['config'] != checkpoint_config(fixed, step)
                     or state['metadata'].get('teacher_free') is not True or state['metadata'].get('games') != end
@@ -866,6 +884,8 @@ def arguments(argv=None):
     parser.add_argument('--separate-value-context', action='store_true',
                         help='split the critic projection after branching from full v2 Scratch weights')
     architecture = parser.add_mutually_exclusive_group()
+    architecture.add_argument('--memory-credit', choices=MEMORY_MODES,
+                              help='train on 32 seat observations with or without gradients through the midpoint')
     architecture.add_argument('--fork-depth', choices=('alternating', 'two-read'),
                               help='add two identity blocks to the Scratch parent using the training seed')
     architecture.add_argument('--fork-latents', type=int, choices=(16, 32),

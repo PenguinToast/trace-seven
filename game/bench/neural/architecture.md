@@ -276,3 +276,45 @@ different pre-update trajectories invalidate the paired comparison.
 See [E125](study.md#e125--depth-at-fixed-width-and-token-count)
 for the CPU preflight. The comparison tests growing a trained policy.
 Keep fresh random starts as a separate question.
+
+## How far can a later loss train earlier memory?
+
+The policy already carries a private GRU state through a whole game
+for each seat. PPO normally replays 16 observations, starting at the
+stored state from the game. A loss on observation 17 cannot teach the
+GRU how to write memory on observation 16 across that boundary.
+Longer training sequences also regroup minibatches and change how
+frequently the hidden state is refreshed from the recorded state.
+Use three arms to separate these effects.
+
+| Arm | Additional scale.py arguments | Training behavior |
+| --- | --- | --- |
+| Base | none | Replay 16 observations per seat from the recorded state |
+| Detached | `--memory-credit detached` | Replay 32 in two chunks, carry the new midpoint, stop gradients at it |
+| Connected | `--memory-credit connected` | Use the same forward calls and allow gradients through the midpoint |
+
+Use the [depth schedule](#depth-at-fixed-width-and-token-count) with
+three original blocks and eight queries throughout. Use independent
+training and development namespaces `memory-a` and `memory-b`, with
+seeds 127 and 131. From 245,760 Scratch games train each arm to
+249,856 in two 2,048-game blocks. Each block has two 1,024-game
+rollouts. Use two PPO epochs per rollout with batches of 1,024
+observations. Keep the same initial panel, registered decks, frozen
+Past reference, past training policies and development opponents.
+Do not change the history available at inference or between seats.
+
+Run `fork_curve.py DETACHED CONNECTED --lane scratch --json` first.
+Use each treatment against Base as a secondary comparison. All arms
+must match the original rollout before training. The report checks
+the arm tags, optimizer presence, assignments, two passes per rollout
+and matching parent and past opponents. Its `training_blocks` counts
+real learner steps, voluntary choices once, and the number of each
+seat's steps and choices after the midpoint for both 32-step arms.
+The last, padded part of a short game contributes no extra observations.
+This is a measure of exposure. It cannot establish useful retention.
+
+Compare per-seat transfer and frozen Hard on matched openings at
+equal games and per training hour. Inspect how many decisions and
+gradient updates fit in each wall-time budget. Keep the default at
+16 until there is a reproducible benefit on independent opponents.
+See [the starting checks](study.md#e128--credit-through-recurrent-memory).
