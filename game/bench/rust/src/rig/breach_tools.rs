@@ -135,16 +135,7 @@ impl Prompt {
                         });
                     }
                 }
-                // Search order is alphabetical by print. stack_slot is private
-                // and is never a feature, including for duplicate prints.
-                out.sort_by_key(|a| a.id);
-                if !out.is_empty() {
-                    out.push(Action {
-                        mode: Some("decline"),
-                        purpose: Some("install"),
-                        ..choice
-                    });
-                }
+                private_install(out);
             }
         }
     }
@@ -309,12 +300,6 @@ impl TreeSearch {
                 .position(|p| p.instance == self.instance),
             kind: self.kind,
         };
-        let mut options = vec![];
-        prompt.choices(g, &mut options);
-        if options.is_empty() {
-            crate::effects::shuffle_stack(g);
-            return resume(g);
-        }
         prompt.open(g);
         Ok(())
     }
@@ -737,6 +722,30 @@ mod tests {
         pick(&mut g, |x| x.access == Some("leave"));
         assert!(g.run.is_none());
         assert_eq!(g.phase, Phase::Response);
+    }
+
+    #[test]
+    fn world_tree_keeps_the_search_private_before_access_even_without_a_match() {
+        let mut g = test_game(Side::Runner, &["telework_contract", "world_tree"], 4, 20);
+        play(&mut g);
+        play(&mut g);
+        g.deal.runner.deck = vec![id("mayfly").unwrap(); 2];
+        g.deal.corp.deck = vec![id("hedge_fund").unwrap()];
+        run(&mut g, "rd");
+        g.samples = Some(vec![]);
+        pick(&mut g, |a| a.purpose == Some("trash") && a.rig == Some(0));
+        let mut actions = vec![];
+        g.actions(&mut actions);
+        assert_eq!(choice_phase(&g), "success");
+        assert_eq!(actions.len(), 1);
+        assert_eq!(
+            (actions[0].purpose, actions[0].mode),
+            (Some("install"), Some("decline"))
+        );
+        assert!(g.samples.as_ref().unwrap().is_empty());
+        g.apply(actions[0]).unwrap();
+        assert_eq!(g.samples.as_ref().unwrap(), &[2]);
+        assert_eq!(g.phase, Phase::Access);
     }
 
     #[test]

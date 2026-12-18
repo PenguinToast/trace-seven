@@ -150,22 +150,49 @@ pub(crate) fn options(g: &Game, source: Site, out: &mut Vec<Action>) {
     });
 }
 
+pub(super) fn answer_rez(g: &mut Game, site: Site, a: Action) -> Result<(), &'static str> {
+    if g.run.is_none()
+        && card(g.servers.get(site).unwrap().id).id == "stavka"
+        && let Some(target) = a.site
+    {
+        // No run-scoped strength bonus. Give the receipt ownership of
+        // this rez frame and release the prompt slots before a nested
+        // installation can create another rez choice.
+        use crate::identity::ob;
+        let parent = crate::reactions::interrupt_parent(g, "rez")
+            .ok_or("Missing interrupted sacrifice parent")?;
+        if g.servers
+            .rez_resume
+            .take()
+            .is_some_and(|phase| phase != parent)
+        {
+            return Err("Changed interrupted sacrifice parent");
+        }
+        g.servers.rez_offer = None;
+        g.phase = parent;
+        if ob::trash(g, target, ob::After::InterruptedRez)?.is_some() {
+            crate::reactions::restore_interrupt(g, "rez")?;
+        }
+        return Ok(());
+    }
+    if g.servers.rez_resume.is_some() {
+        choose(g, site, a)?;
+        return finish_ice_prompt(g);
+    }
+    g.servers.rez_offer = None;
+    g.phase = Phase::ApproachIce;
+    choose(g, site, a)?;
+    if crate::reactions::ob_rez(g).is_some() {
+        return crate::reactions::restore_interrupt(g, "rez");
+    }
+    Ok(())
+}
+
 pub(crate) fn choose(g: &mut Game, source: Site, a: Action) -> Result<(), &'static str> {
     let Some(site) = a.site else {
         return Ok(());
     };
     let p = g.servers.get(source).ok_or("Missing ice source")?;
-    // The trash still happens off-run, but the strength bonus is run-scoped.
-    if g.run.is_none() && card(p.id).id == "stavka" {
-        if crate::identity::ob::available(g) && g.servers.get(site).is_some_and(|p| p.rezzed) {
-            return Err("Unsupported unspent Ob during Stavka rez");
-        }
-        let (old, yakov) = crate::servers::roots::trash_for_ob(g, site);
-        if yakov.is_some() && crate::reactions::triggers(old.id).trash {
-            return Err("Unsupported simultaneous Stavka trash while off-run");
-        }
-        return crate::identity::ob::pay_yakov(g, yakov);
-    }
     let after = match card(p.id).id.as_str() {
         "stavka" => AfterTrash::Stavka(p.instance),
         "anvil" => AfterTrash::Anvil(p.instance),

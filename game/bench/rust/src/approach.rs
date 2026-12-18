@@ -520,17 +520,7 @@ pub(crate) fn rez_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
         card(g.servers.get(site).unwrap().id).id.as_str(),
         "stavka" | "hakarl_1_0"
     ) {
-        if g.servers.rez_resume.is_some() {
-            sacrifice::choose(g, site, a)?;
-            return finish_ice_prompt(g);
-        }
-        g.servers.rez_offer = None;
-        g.phase = Phase::ApproachIce;
-        sacrifice::choose(g, site, a)?;
-        if crate::reactions::ob_rez(g).is_some() {
-            return crate::reactions::restore_interrupt(g, "rez");
-        }
-        return Ok(());
+        return sacrifice::answer_rez(g, site, a);
     }
     if card(g.servers.get(site).unwrap().id).id == "klevetnik" {
         if let Some(i) = a.rig {

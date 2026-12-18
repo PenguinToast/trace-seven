@@ -337,11 +337,8 @@ impl Offer {
             }
         }
         if stack {
-            // Only the private permutation reference retains the stack slot.
-            out.sort_by_key(|a| a.id);
-        }
-        if stack
-            || connection
+            super::private_install(out);
+        } else if connection
             || pantograph
             || masterwork
             || barry

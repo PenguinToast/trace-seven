@@ -480,6 +480,41 @@ mod tests {
     }
 
     #[test]
+    fn agenda_rez_waits_for_sacrifice_and_ob_before_finishing_the_score() {
+        let mut g = board(&["architect_deployment_test", "tucana"], "stavka");
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        g.identities[1] = id("tao_salonga_telepresence_magician").unwrap();
+        g.servers.sites[3].root[0].advancement = 4;
+        g.servers.sites[4].root[0].rezzed = true;
+        choose(&mut g, |a| a.kind == "score");
+        choose(&mut g, |a| a.stack_slot == Some(0));
+        choose(&mut g, |a| a.server == Some("hq"));
+        choose(&mut g, |a| a.id == id("tucana").ok());
+        assert!(g.identity.ob.is_some());
+        assert!(crate::reactions::resolving(&g, "rez"));
+        assert!(g.servers.rez_offer.is_none() && g.servers.rez_resume.is_none());
+        for (accept, install) in [(false, false), (true, false), (true, true)] {
+            let mut branch = g.clone();
+            let grid = id("tranquility_home_grid").unwrap();
+            branch.deal.corp.deck.push(grid);
+            choose(&mut branch, |a| a.answer == Some(accept));
+            if install {
+                choose(&mut branch, |a| a.id == Some(grid));
+                choose(&mut branch, |a| a.server == Some("new"));
+                let placed = &branch.servers.sites.last().unwrap().root[0];
+                assert_eq!((placed.id, placed.rezzed), (grid, true));
+            } else if accept {
+                choose(&mut branch, |a| a.mode == Some("decline"));
+            }
+            assert!(branch.run.is_none() && branch.identity.ob.is_none());
+            assert!(!crate::reactions::resolving(&branch, "rez"));
+            assert!(branch.servers.agenda_id().is_none());
+            assert!(branch.servers.get(("hq", true, 0)).unwrap().rezzed);
+            assert_eq!((branch.side, branch.phase), (Side::Corp, Phase::Response));
+        }
+    }
+
+    #[test]
     fn architect_rezzes_its_own_copy_after_teia_installs_another_copy() {
         let print = "regolith_mining_license";
         let mut g = board(&["architect_deployment_test"], print);

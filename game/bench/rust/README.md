@@ -1712,3 +1712,17 @@ click, trash, steal) with both players' install listeners. The complete
 E109c suite passed 944 scenarios and 69,031 decisions. It matched and
 fired the same 350 of 369 registrations. The [replay report](../neural/study.md#e109--test-rejected-paths-independently-of-accepted-replays)
 separates discarded trajectories from the accepted game archive.
+
+### E110 · Private searches and sacrifices outside runs
+
+All four Runner effects using TypeScript's `searchAndInstall` now share
+one Rust menu rule. Sort by print, retain the physical slot only for
+resolution and offer the shuffle even with zero eligible cards. A World
+Tree payment can remove the source itself while enforcing memory. The
+search still belongs to the successful-run window and precedes access.
+
+An off-run ice sacrifice can start a trash order that leads to a second
+install and rez. Release the original prompt slots before collecting
+the trash window. After the last receipt, restore the original rez
+frame. Its saved parent owns the rest of the agenda or operation.
+Off-run sacrifices have no run strength bonus.

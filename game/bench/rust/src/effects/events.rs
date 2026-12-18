@@ -320,13 +320,6 @@ fn installs(g: &Game, name: &str, out: &mut Vec<Action>) {
     }
 }
 
-// Like defineInstall(search=true), keep "Shuffle only" even for an empty
-// private search. Its absence would disclose that no legal target exists.
-fn private_install(out: &mut Vec<Action>) {
-    out.sort_by_key(|a| a.id);
-    out.push(choice("decline", Some("install")));
-}
-
 fn install(g: &mut Game, name: &str, a: Action) -> Result<(), &'static str> {
     let id = if let Some(i) = a.heap {
         rig::remove_heap(g, i)

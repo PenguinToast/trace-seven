@@ -88,7 +88,7 @@ pub(super) fn options(g: &Game, name: &str, out: &mut Vec<Action>) {
         }
     }
     if beta {
-        private_install(out);
+        rig::private_install(out);
     } else if name != "rejig" && !out.is_empty() {
         out.push(choice("decline", Some("install")));
     }

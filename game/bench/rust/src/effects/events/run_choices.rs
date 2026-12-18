@@ -135,7 +135,7 @@ pub(super) fn modes(g: &Game, out: &mut Vec<Action>) {
                 });
             }
         }
-        private_install(out);
+        rig::private_install(out);
     } else if g.effect.mode == Some(POWER) {
         for (i, p) in g.rig.pieces.iter().enumerate() {
             if p.power.unwrap_or(0) > 0 {

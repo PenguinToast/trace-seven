@@ -17,6 +17,7 @@ pub(crate) enum After {
     Harvester(u8),
     Turn(AfterTrash),
     Ice(crate::approach::AfterTrash),
+    InterruptedRez,
     Letheia(Site, usize),
     Hype(u32),
     Azef(u32),
@@ -157,7 +158,7 @@ fn add_yakov(
 
 // A single fixed listener completes synchronously. Preserve the interrupted
 // phase and seat, including when the trashed card was never rezzed.
-pub(crate) fn pay_yakov(g: &mut Game, yakov: Option<YakovSource>) -> Result<(), &'static str> {
+fn pay_yakov(g: &mut Game, yakov: Option<YakovSource>) -> Result<(), &'static str> {
     if let Some(source) = yakov {
         let mut w = crate::reactions::Window::nested(g, "trash", g.phase, |_| Ok(()));
         add_yakov(g, &mut w, source)?;
@@ -239,6 +240,7 @@ pub(crate) fn resume(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
         After::Kimberlite => return crate::corp::agendas::after_kimberlite(g, offer.trigger),
         After::Turn(after) => return turn::after_ob(g, offer.trigger, after),
         After::Ice(after) => return after.resume(g),
+        After::InterruptedRez => return crate::reactions::restore_interrupt(g, "rez"),
         After::Letheia(site, position) => {
             return servers::roots::after_letheia(g, offer.trigger, site, position);
         }

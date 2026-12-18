@@ -635,6 +635,19 @@ fn install_price(g: &Game, id: CardId, count_breakers: bool) -> i16 {
     cost.max(0)
 }
 
+// Mirror searchAndInstall for both events and installed programs. Only
+// the private slot distinguishes duplicate prints. Skipping "Shuffle only"
+// would disclose the absence of a legal target and advance chance too soon.
+pub(crate) fn private_install(out: &mut Vec<Action>) {
+    out.sort_by_key(|a| a.id);
+    out.push(Action {
+        kind: "choice",
+        mode: Some("decline"),
+        purpose: Some("install"),
+        ..Default::default()
+    });
+}
+
 pub fn can_install(g: &Game, id: CardId) -> bool {
     can_pay_install(g, id, credits::money(g, credits::Purpose::Install(id)))
 }

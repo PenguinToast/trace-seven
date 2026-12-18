@@ -2826,3 +2826,85 @@ only once. Keep the original simulator pinned in the live experiment.
 | --- | ---: | --- |
 | Windows including fresh deals | 30,240 | `d18a3d162a5a3d81522205acaeb0c27dcb5aac9916d132c69b0513d7912abc9c` |
 | Linux under WSL | 28,944 | `5a95e3720a2d44fbcc1b83baaf68e9406a540e164a140cbf98de33b5fa5c2ce2` |
+
+### E110 · Reuse A Scratch on the retained RTX 4090
+
+Both arms started from the same teacher-free Scratch model at 245,760
+games. Round zero agreed on the actions, behavior digest and referee
+output across 432 games and 142,940 voluntary decisions. Each arm
+trained on 16 rounds of 432 games using E107d. The completed bundle
+SHA-256 is `898662564d08aa02744a08c8cb54d2efa900ee4667c704b3bd4265730833ec34`.
+
+| Passes per rollout | Training wall | PPO | Voluntary decisions/s | Games/h | Hours per million at this rate |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Two | 682.13 s | 385.34 s | 3,615 | 36,478 | 27.41 |
+| One | 464.90 s | 187.24 s | 5,237 | 53,523 | 18.68 |
+
+Wall time includes trainer overhead as well as the iterations in E109.
+It excludes the four TypeScript development panels (808.46 s combined),
+provisioning and archiving. Game length and opponent mix can change.
+The following counts compare the same 144 openings. Transfer combines
+Medium, Guarded and the reserved Past rival. Paired 95% intervals use
+the opening as the unit. Changes are one pass minus two in percentage
+points. The preselected early control uses 12 rounds (5,184 games,
+507.74 iteration seconds) against 460.60 iteration seconds for one pass.
+
+| Seat and opponent | Initial | Two early | Two final | One final | vs two final | vs two early |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp transfer /432 | 249 | 289 | 296 | 280 | −3.7 [−8.2, +0.8] | −2.1 [−7.0, +2.8] |
+| Runner transfer /432 | 201 | 231 | 242 | 216 | −6.0 [−11.7, −0.3] | −3.5 [−8.6, +1.7] |
+| Corp Hard /144 | 36 | 49 | 57 | 50 | −4.9 [−14.8, +5.1] | +0.7 [−8.7, +10.1] |
+| Runner Hard /144 | 33 | 38 | 46 | 43 | −2.1 [−9.2, +5.0] | +3.5 [−3.9, +10.8] |
+
+Keep two passes as the learning baseline. One pass increased games
+per hour by 46.7%, but it gave up 26 Runner transfer wins at the same
+game count. Seventeen of those came against Guarded. All four shorter
+control comparisons include zero, and the time budgets differ by about
+10%. The intervals describe variation across deals in a single training
+pair. Keep the shorter training setting available for further trials
+at equal time. The independent confirmation deals remain unused.
+
+**Recovery check.** The pinned one-pass arm replaced three games. The
+first (round 6, deal 211) was another private program search. Round 12,
+deal 183 stopped while resolving a rez outside a run. Round 15, deal
+334 skipped World Tree's private search before access. E110d matched
+all three original prefixes (1,351, 810 and 849 steps) and all seven
+from control. On the rejected rez, also extend the original TypeScript
+path through step 850 with three replies to Ob. Declining, searching
+without installing and installing a Grid all matched. These extensions
+are diagnostic and excluded from training.
+
+**Checkpoint cadence.** The six verified Scratch snapshots contained
+1, 8, 16, 17, 29 and 32 completed updates. The longest interval between
+publications was 498 s. At one observation all 32 updates were present
+on the worker while 29 were committed in R2. A four-minute interval
+before the next eligible upload does not bound lost work. Packing,
+transfer, full readback and pruning also take time. The complete bundle
+was 935 MB. Prefer transferring only newly committed rounds in future
+larger runs, while retaining the manifest and verified restore checks.
+
+On the operator, recomputing the 40 comparisons from the 16 archived
+panel files reproduced every count and paired interval. Each panel had
+2,160 games including shared controls. An R2 listing after publication
+contained only the markers and corresponding payloads for generations
+4–6. All three matched their stored sizes and ETags.
+
+**Ordinary release replay.** Both arms add 13,824 accepted games to
+the pre-Reuse archive. Counting the 864 fresh E109 games once, E110e
+replayed 66,096 games with 28,623,998 policy inputs and 54,909,990
+steps against stored TypeScript digests. No stops or discrepancies.
+The E110d audit build also passed the 944 scenarios, 1,024 random
+games and expanded 432-game cloud rollout from E109. These extra
+checks are separate from the fixed-action replay total.
+
+| E110e partition | Games | Executable SHA-256 |
+| --- | ---: | --- |
+| Windows | 29,376 | `19620dbff0fd31906a14af061069fbb196182041c3b1d7659c30f745ce2585dd` |
+| Linux under WSL | 36,720 | `99b356cc45c9c657722950002215ebb78048f7bdd8d8259ab6d60ef8f3e776a5` |
+
+After warmup, alternating the two Windows builds over the first six
+native-b blocks in each lane with four threads gave 206.7 games/s on
+E107d and 204.1 on E110e (90.7k and 89.5k policy inputs/s). Each
+replayed the same 5,184 games and 4,382,497 steps. Block timings varied
+under concurrent CPU work, so this small difference is inconclusive.
+These rates exclude neural inference, independent verification and PPO.
