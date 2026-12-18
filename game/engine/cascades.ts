@@ -106,9 +106,8 @@ export class Cascades {
 
   // The firing row and its owner survive a paused instruction. A nested
   // trigger gets its own scope, even when it fires on the same piece of ice.
-  get firingEntry() {
-    const row = this.current
-    return row && this.open.findLast(c => c.rows.includes(row))?.owners
+  firingEntry(row = this.current, source?: Piece) {
+    return row && this.open.findLast(c => (!source || c.ice.uid === source.uid) && c.rows.includes(row))?.owners
   }
 
   get pending(): readonly Cascade[] { return this.open }

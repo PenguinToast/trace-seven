@@ -17,6 +17,11 @@ test('Side Channel requires the named upgrade even if Carnivore can trash anothe
     assert.equal(g.runner.hand.length, 0)
     assert.equal(g.corp.discard[0].id, target)
     if (target === 'nico_campaign') move(g, 'end-turn')
+    else {
+      const end = g.project('runner')
+      const trash = end.events!.findLast(e => e.kind === 'trash' && e.id === target)!
+      assert.deepEqual(end.logMessages!.findLast(l => l.kind === 'result')?.cause, { kind: 'entry', at: trash.at })
+    }
     assert.equal(g.winner, target === 'nico_campaign' ? 'corp' : 'runner')
   }
 })

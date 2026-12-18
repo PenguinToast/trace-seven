@@ -1,5 +1,5 @@
 import { cardSubtype, cardStrength } from './cardStats.ts'
-import { cardOrigin, ruleOrigin, type ActionOrigin } from './logOrigin.ts'
+import { ruleOrigin, type ActionOrigin, type LogOrigin } from './logOrigin.ts'
 import { advancementAdjustment, scoreCandidate, scoreReason } from './agenda.ts'
 import { pointTotal, pointValue, winGoal } from './playerStats.ts'
 import { explainCardActions } from './unavailable.ts'
@@ -55,7 +55,7 @@ import {
 import { approachPass } from './approachPass.ts'
 import { afterDecision, prepareResponse, quoteWindow, type Prepared } from './preparedResponse.ts'
 import { turnPassQuote, type TurnPasses } from './turnPass.ts'
-import { finishRun, makeRun, movementOptions, reportRunStop, runCosts } from './run.ts'
+import { finishRun, makeRun, movementOptions, reportRunStop, runCosts, runOrigin } from './run.ts'
 import { encounterIce, fireSub, breakSubs, printedLeft, breakLimit } from './encounter.ts'
 import { Transcript, type GainReceipt, type LogRef, type TrashReceipt } from './transcript.ts'
 import { Resources, basicSource, type AbilityName, type HiddenCost, type ResourceSource } from './resources.ts'
@@ -237,7 +237,7 @@ export class Match implements Game {
   }
   private firingIce?: Piece
   firingEntry(source: Piece) {
-    return this.firingIce === source ? this.cascades.firingEntry : undefined
+    return this.firingIce === source ? this.cascades.firingEntry() : undefined
   }
   spendingBlocker?: Piece
   private transitions = 0
@@ -466,9 +466,9 @@ export class Match implements Game {
     else if (target && (source ?? this.resources.publicOrigin()) === target) source = []
     return this.resources.attribution(source, publicPrints)
   }
-  log(text: L.StructuredLog, audience?: undefined, event?: PlayEvent, origin?: ActionOrigin): LogRef
-  log(text: L.StructuredLog, audience?: Side, event?: PlayEvent, origin?: ActionOrigin): LogRef | undefined
-  log(text: L.StructuredLog, audience?: Side, event?: PlayEvent, origin?: ActionOrigin) {
+  log(text: L.StructuredLog, audience?: undefined, event?: PlayEvent, origin?: LogOrigin): LogRef
+  log(text: L.StructuredLog, audience?: Side, event?: PlayEvent, origin?: LogOrigin): LogRef | undefined
+  log(text: L.StructuredLog, audience?: Side, event?: PlayEvent, origin?: LogOrigin) {
     const entry = this.transcript.append(text, audience, event, origin)
     if (audience || event?.kind === 'reveal') this.disclose()
     return entry
@@ -493,9 +493,9 @@ export class Match implements Game {
   logSelection(side: Side, text: L.StructuredLog, source?: Piece[]) {
     this.transcript.append(text, side, undefined, source && this.resources.originOf(source))
   }
-  report(event: PlayEvent, text: L.StructuredLog, audience?: undefined, detail?: BoardDetail, origin?: ActionOrigin): LogRef
-  report(event: PlayEvent, text: L.StructuredLog, audience?: Side, detail?: BoardDetail, origin?: ActionOrigin): LogRef | undefined
-  report(event: PlayEvent, text: L.StructuredLog, audience?: Side, detail?: BoardDetail, origin?: ActionOrigin) {
+  report(event: PlayEvent, text: L.StructuredLog, audience?: undefined, detail?: BoardDetail, origin?: LogOrigin): LogRef
+  report(event: PlayEvent, text: L.StructuredLog, audience?: Side, detail?: BoardDetail, origin?: LogOrigin): LogRef | undefined
+  report(event: PlayEvent, text: L.StructuredLog, audience?: Side, detail?: BoardDetail, origin?: LogOrigin) {
     const entry = this.log(text, audience, event, origin)
     if (!entry) return
     if (detail) this.transcript.detail(entry, detail)
@@ -765,7 +765,7 @@ export class Match implements Game {
   advancement(p: Piece, contribute?: ModifierObserver) {
     return Math.max(0, (p.card.advancement ?? 0) + advancementAdjustment(this, p, contribute))
   }
-  finish(winner: Side, condition: WinCondition, detail?: L.Message): never {
+  finish(winner: Side, condition: WinCondition, detail?: L.Message, origin?: LogOrigin): never {
     if (winner === this.objective?.side && !this.objective.accepts(condition)) {
       winner = other(winner)
       condition = 'wrongGoal'
@@ -775,7 +775,8 @@ export class Match implements Game {
     this.winCondition = condition
     const reason = winMessage(condition)
     this.reason = L.english(detail ? L.join([reason, detail]) : reason)
-    this.log(L.lower(L.line(winner, 'result', L.msg(winner === 'corp' ? 'Corp wins' : 'Runner wins'), reason, detail)))
+    const result = L.lower(L.line(winner, 'result', L.msg(winner === 'corp' ? 'Corp wins' : 'Runner wins'), reason, detail))
+    this.log(result, undefined, undefined, origin)
     // A terminal result abandons all outstanding priority windows.
     if (this.windowDepth) {
       this.windowDepth = 0
@@ -784,15 +785,19 @@ export class Match implements Game {
     throw Halt
   }
   check(scored?: { side: Side; receipt: AgendaAward }) {
+    const crossing = this.transcript.pointsEntry
+    this.transcript.pointsEntry = undefined
     for (const side of sides) {
       const pl = this[side]
       pl.points = pointTotal(this, pl)
-      if (scored?.side === side && this.objective?.collected(side, scored.receipt.source, scored.receipt.from))
-        this.finish(side, 'puzzleSolved')
+      const award = scored?.side === side ? scored.receipt : undefined
+      if (award && this.objective?.collected(side, award.source, award.from))
+        this.finish(side, 'puzzleSolved', undefined, award.entry && { entry: award.entry })
       if (pl.points >= winGoal(this, side)) {
-        if (scored?.side === side) this.agendaWin = scored.receipt
+        if (award) this.agendaWin = award
         if (side === 'runner') this.heist?.winningBreach(this)
-        this.finish(side, 'points')
+        const entry = award?.entry ?? (crossing?.side === side ? crossing.entry : undefined)
+        this.finish(side, 'points', undefined, entry ? { entry } : ruleOrigin('points'))
       }
     }
     this.servers = this.servers.filter(
@@ -1090,7 +1095,7 @@ export class Match implements Game {
     const removed = p.zone === 'installed' && p.faceup && def(p).removeOnUninstall
     if (removed) zone = 'other'
     if (zone === 'discard' && p.marks.resolving)
-      this.transcript.movement({ kind: 'resolve', side, id: p.id, uid: p.uid, destination: 'discard' })
+      this.transcript.movement({ kind: 'resolve', side, id: p.id, uid: p.uid, destination: 'discard' }, p.playEntry)
     this.detach(p)
     const faceup =
       zone === 'scored' ||
@@ -1117,14 +1122,14 @@ export class Match implements Game {
     addedToScore?.(this, p, side, origin)
   }
   removeFromGame(p: Piece, text?: L.StructuredLog) {
-    const { owner: side, id, zone, marks } = p
+    const { owner: side, id, zone, marks, playEntry } = p
     const from = side === 'corp' ? accessOrigin(p) : undefined
     this.move(p, 'other')
     p.marks.removed = 1
     const uid = p.uid
     this.transcript.movement(marks.resolving
       ? { kind: 'resolve', side, id, uid, destination: 'removed' }
-      : { kind: 'remove', side, id, uid, zone, from }, text)
+      : { kind: 'remove', side, id, uid, zone, from }, playEntry, text)
   }
   *uninstall(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'removed' | 'scored', side = p.owner): Flow {
     const children = p.zone === 'scored' && zone === 'scored' ? [] : this.hosted(p)
@@ -1261,7 +1266,10 @@ export class Match implements Game {
     if (sabotaged) this.transcript.sabotage(sabotaged, this.resources.publicOrigin())
     if (mode === 'damage') receipts.push({ event: 'damage' })
     // Count only direct trashes, once the entire simultaneous batch has moved.
-    if (this.objective?.trashed(direct)) this.finish(this.objective.side, 'puzzleSolved')
+    if (this.objective?.trashed(direct)) {
+      const entry = direct.size === 1 ? moved.get(direct.keys().next().value!) : undefined
+      this.finish(this.objective.side, 'puzzleSolved', undefined, entry ? { entry } : ruleOrigin('puzzle'))
+    }
     this.check()
     // Both instructions trash cards, but only a trash instruction can
     // interrupt the source's trash cost. Keep the cause on the window.
@@ -1311,9 +1319,9 @@ export class Match implements Game {
       }
     }
   }, child => child.event === 'beforeDraw')
-  private exhausted(n: number): never {
+  private exhausted(n: number, owner?: LogRef): never {
     this.failedDraw = n
-    this.finish('runner', 'exhaustion')
+    this.finish('runner', 'exhaustion', undefined, owner ? { entry: owner } : this.resources.actionOrigin('draw'))
   }
   *draw(side: Side, n: number, owner?: LogRef): Flow {
     if (n > 0 && this.serial > 0) {
@@ -1326,7 +1334,7 @@ export class Match implements Game {
 
   private *takeDraw(side: Side, n: number, owner?: LogRef): Flow {
     const pl = this[side]
-    if (side === 'corp' && pl.deck.length < n) this.exhausted(n)
+    if (side === 'corp' && pl.deck.length < n) this.exhausted(n, owner)
     const taken = Math.min(n, pl.deck.length)
     if (taken > 0) {
       this.drawIntoHand(side, taken, owner)
@@ -1408,11 +1416,15 @@ export class Match implements Game {
     this.flags.damageBatch = (this.flags.damageBatch || 0) + 1
     if (n <= 0) return
     const source = from && 'id' in from ? from : undefined
-    const audience = source && this.sourceAudience(source)
-    // Capture the installed copy before prevention can move it.
+    // Snapshot disclosure and the exact play or firing subroutine before
+    // prevention can move the card or change the current ability.
+    const cause = source && this.resources.cardOrigin(source)
+    const audience = cause?.audience
+    const entry = source && !audience ? this.firingEntry(source) : undefined
     const origin = from && 'entry' in from ? from : source && {
       id: source.id, title: activePrint(source).title, audience,
       slot: source.zone === 'installed' ? source.uid : undefined,
+      cause: entry ? { entry } : cause,
     }
     const key = 'damage:' + type
     const previous = this.flags[key] || 0
@@ -1442,7 +1454,7 @@ export class Match implements Game {
     const hit = this.transcript.damage(n, type, lost, origin, lethal ? { grip, tags: this.runner.tags } : undefined,
       formula)
     if (n) this.cascades.effect({ kind: 'damage', type, amount: n })
-    if (lethal) this.finish('corp', 'flatline')
+    if (lethal) this.finish('corp', 'flatline', undefined, { entry: hit })
     if (type === 'core' && n) {
       this.runner.core += n
       this.transcript.statLink('handSize', 'runner', -n, 'core-damage', hit)
@@ -1634,7 +1646,7 @@ export class Match implements Game {
     )
     this.scoredCounters(p, entry)
     this.check({ side, receipt: { source: p.id, from: source, previous, entry } })
-    if (score) this.heist?.checkAudit(this)
+    if (score) this.heist?.checkAudit(this, p, entry)
     if (!score && this.heist?.effects)
       return yield* Match.agendaResolution.resolve({ g: this, p, claiming: 'heist' }, this.heist.effects.collected(this, true))
     return yield* this.agendaReactions(p, event)
@@ -1657,17 +1669,35 @@ export class Match implements Game {
     if (!this.mission) return yield* triggers
     return yield* Match.missionResolution.resolve({ g: this }, triggers)
   }
+  // Direct additions and counter changes can cross the goal between
+  // checkpoints. Attach their actual receipt without moving the win check
+  // forward or treating a modifier as another score or steal.
+  private trackPoints(side: Side) {
+    const enough = () => pointTotal(this, this[side]) >= winGoal(this, side)
+    if (this.headless || enough()) return
+    return (entry: LogRef) => {
+      if (enough()) this.transcript.pointsEntry = { side, entry }
+    }
+  }
+  trackPointCounters(p: Piece) {
+    if (p.zone === 'scored' && def(p).mod?.points)
+      return this.trackPoints(this.runner.scored.includes(p) ? 'runner' : 'corp')
+    if (p.zone === 'identity' && def(p).mod?.goal) return this.trackPoints(p.owner)
+  }
   // A direct addition reveals the card and its actual value. It is not
   // an agenda score or steal and does not advance a mission or fire triggers.
   addToScore(p: Piece, side = p.owner, bonusPoints = 0) {
     const from = p.owner === 'corp' ? accessOrigin(p) : undefined
+    const origin = this.resources.grantingAction()
+    const crossing = this.trackPoints(side)
     this.move(p, 'scored', side)
     if (bonusPoints) p.marks.bonusPoints = bonusPoints
     const points = pointValue(this, p)
     const entry = this.report({ kind: 'addToScore', side, id: p.id, uid: p.uid, from, points },
       L.line(side, 'score', L.text(side === 'corp' ? 'Corp adds {card} to the score area' : 'Runner adds {card} to the score area',
-        { card: L.card(p) }), L.amount('points', L.points(points)), ...this.attribution(p)))
+        { card: L.card(p) }), L.amount('points', L.points(points)), ...this.attribution(p)), undefined, undefined, origin)
     this.scoredCounters(p, entry)
+    crossing?.(entry)
   }
   canScore(p: Piece): boolean {
     return scoreCandidate(p) && !scoreReason(this, p)
@@ -2641,8 +2671,9 @@ export class Match implements Game {
     const size = this.handSize(side)
     if (!this.flags.skipDiscard && size < 0 && side === 'runner') {
       this.transcript.handSizeFlatline(size)
-      this.log(L.runner(L.text('Runner’s maximum hand size is {n} at discard', { n: size })))
-      this.finish('corp', 'flatline')
+      const entry = this.log(L.runner(L.text('Runner’s maximum hand size is {n} at discard', { n: size })),
+        undefined, undefined, ruleOrigin('discard'))
+      this.finish('corp', 'flatline', undefined, { entry })
     }
     return yield* this.chooseDiscard({ g: this, discards: [] })
   }
@@ -2729,7 +2760,9 @@ export class Match implements Game {
     if (r.ended) return
     if (row && !r.flags.offRun) this.cascades.effect({ kind: 'endRun' }, row)
     r.ended = true
-    reportRunStop(this, r, cause)
+    // Prevention can return after the firing ability has left its scope.
+    const fired = row && cause && cause !== 'jack' ? this.cascades.firingEntry(row, cause) : undefined
+    reportRunStop(this, r, cause, fired)
   }
   *jackOut(): Flow {
     const r = this.run
@@ -2801,9 +2834,7 @@ export class Match implements Game {
     const attacked = scope === 'off-run' ? undefined : scope
     // Only the attacked breach inherits the run. Additional breaches can
     // be granted by a different ability even before that run finishes.
-    const origin = !attacked ? this.resources.grantingAction() : r.publicSource
-      ? { ...cardOrigin(r.publicSource, undefined, r.publicSource.uid), play: r.playEntry }
-      : r.startEntry && { entry: r.startEntry }
+    const origin = attacked ? runOrigin(r) : this.resources.grantingAction()
     this.run = r
     const phase = r.phase
     const preBreachExtra = r.extra
@@ -2890,7 +2921,7 @@ export class Match implements Game {
     // A breach owns its ordinary accesses, even inside a run event.
     const via = step ? [] : this.attribution(p)
     this.transcript.append(L.run(L.text('Access {card}', { card: L.card(p) }), ...via), audience,
-      { kind: 'run', side: 'runner', access }, step && ruleOrigin('access'))
+      { kind: 'run', side: 'runner', access }, step && (step.breach.origin ?? ruleOrigin('access')))
     if (audience) this.disclose()
     if (!isVisible('runner', p)) this.disclose()
     if (p.card.type === 'agenda' && run?.freeStealTitles?.delete(p.id)) {
@@ -3075,7 +3106,7 @@ export class Match implements Game {
       this.winner = other(side)
       this.winCondition = 'concession'
       this.reason = winLabels.concession
-      this.log(L.concede(side))
+      this.log(L.concede(side), undefined, undefined, ruleOrigin('concession'))
       this.current = { side: this.winner, phase: 'finished', options: [] }
     } else if (responseControl(key)) {
       this.disclose()

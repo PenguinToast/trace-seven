@@ -70,9 +70,9 @@ const scoreJeitinho = publicQuestion({ card: 'jeitinho', choose: 'score-as-agend
   resolve: function* ({ g, p }, answer): Flow {
     if (answer) {
       g.move(p, 'scored')
-      g.report({ kind: 'score', side: 'runner', id: p.id, uid: p.uid, points: 0 }, L.line('runner', 'score', L.text('Runner scores {card}', { card: L.card(p) })))
+      const entry = g.report({ kind: 'score', side: 'runner', id: p.id, uid: p.uid, points: 0 }, L.line('runner', 'score', L.text('Runner scores {card}', { card: L.card(p) })))
       if (g.runner.scored.filter((t) => is(t, 'assassination') || t.id === 'jeitinho').length >= 3)
-        g.finish('runner', 'jeitinho')
+        g.finish('runner', 'jeitinho', undefined, { entry })
     }
   },
 })

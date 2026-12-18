@@ -95,9 +95,11 @@ function game(c: string, r: string, index: number) {
   const memory: Record<'corp' | 'runner', Memory> = { corp: {}, runner: {} }
   let previous = g.frame()
   const lines = new Map(viewers.map(v => [v, logWindow(previous[v]!).slice()]))
+  const plays = new Map(viewers.map(v => [v, new Map<number, Extract<BoardEvent, { kind: 'play' }>>()]))
   const links = new Map(viewers.map(v => {
     const opening = previous[v]!
     checkCauses(opening)
+    for (const e of opening.events ?? []) if (e.kind === 'play') plays.get(v)!.set(e.at, e)
     return [v, (opening.events ?? []).filter(e => 'role' in e)] as const
   }))
   const tape = [previous.omni!], summaries: ChangeStep[] = []
@@ -128,8 +130,12 @@ function game(c: string, r: string, index: number) {
           assert.equal(all[at - 1].side, side, 'Click cost attributed to the wrong seat')
           prices.set(at, cost)
         }
-        for (const e of boardEvents(before, view))
+        const actions = boardEvents(before, view)
+        const played = plays.get(viewer)!
+        for (const e of actions) {
+          if (e.kind === 'play') played.set(e.at, e)
           if ((e.kind === 'play' || e.kind === 'purge') && e.clickCost) price(e.at, e.clickCost, e.side)
+        }
         for (const fact of view.boardReceipts ?? [])
           if (fact.kind === 'clickCost') price(fact.at, -fact.amount, fact.side)
         assert.deepEqual(new Map(clickCosts), prices)
@@ -152,11 +158,18 @@ function game(c: string, r: string, index: number) {
               assert.ok(!g[side].hand.some(p => p.uid === uid), 'Exposed an opposing hand handle')
           }
         }
-        const checkSource = (cause?: EffectCause) => {
-          if (cause?.kind === 'card' && cause.uid) checkHandle(cause.uid)
-          else if (cause?.kind === 'sources') cause.sources.forEach(checkSource)
+        // Keep all plays in this viewer's history so even an effect
+        // outside the rolling window must point to a real earlier copy.
+        const checkSource = (cause?: EffectCause, through = all.length) => {
+          if (cause?.kind === 'sources') for (const card of cause.sources) checkSource(card, through)
+          if (cause?.kind !== 'card') return
+          if (cause.uid) checkHandle(cause.uid)
+          if (cause.playAt === undefined) return
+          const play = played.get(cause.playAt)
+          assert.ok(cause.playAt <= through && play?.id === cause.id && play.uid === cause.uid,
+            'Invalid play reference for ' + cause.id)
         }
-        for (const line of added) checkSource(line.cause)
+        added.forEach((line, i) => checkSource(line.cause, all.length - added.length + i))
         for (const change of view.statChanges ?? []) {
           if (change.uid) checkHandle(change.uid)
           checkSource(change.cause)
@@ -166,9 +179,9 @@ function game(c: string, r: string, index: number) {
           if (d.bankUid) checkHandle(d.bankUid)
           checkSource(d.cause)
         }
-        for (const e of boardEvents(before, view)) {
+        for (const e of actions) {
           events.add(e.kind)
-          checkSource(e.cause)
+          checkSource(e.cause, e.at)
           if ('role' in e) links.get(viewer)!.push(e)
         }
         for (const fact of view.boardReceipts ?? []) {

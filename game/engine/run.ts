@@ -1,4 +1,4 @@
-import { ruleOrigin } from './logOrigin.ts'
+import { cardOrigin, ruleOrigin, type ActionOrigin } from './logOrigin.ts'
 import { clearIceIntent, clearIntent, commitIntent } from './earlyChoice.ts'
 import type { LogRef } from './transcript.ts'
 import { reply, ask, domainQuestion, mechanic } from './effects.ts'
@@ -12,6 +12,18 @@ import { addedCost } from './priceDetails.ts'
 import { action, def } from './pieces.ts'
 import { publicCard, runTraversal } from './projection.ts'
 import { bag, central, createRun } from './state.ts'
+
+// The granting card can move or start another run. Keep its public
+// identity at launch and link outcomes to this particular start.
+export function runOrigin(r: Run): ActionOrigin | undefined {
+  return r.publicSource
+    ? { ...cardOrigin(r.publicSource, undefined, r.publicSource.uid), play: r.playEntry }
+    : r.startEntry && { entry: r.startEntry }
+}
+
+function runOutcomeOrigin(r: Run) {
+  return r.startEntry ? { entry: r.startEntry } : runOrigin(r) ?? ruleOrigin('run')
+}
 
 // Redirecting just before approach skips the new server's ice. Restarting
 // outside its ice changes traversal, but a forced encounter must finish first.
@@ -34,7 +46,7 @@ export function redirectRun(g: Game, server: string, position: 'inside' | 'outsi
 // Preserve the actual stopping point before a forced encounter unwinds
 // or a run-end ability moves the ice. Success has already been reported
 // if an effect ends a successful run before the breach.
-export function reportRunStop(g: Match, r: Run, cause?: Piece | 'jack') {
+export function reportRunStop(g: Match, r: Run, cause?: Piece | 'jack', fired?: LogRef) {
   if (r.flags.offRun || r.successful || r.flags.reportedStop) return
   const source = cause !== 'jack' && publicCard(cause) ? cause : undefined
   const kind = cause === 'jack' ? 'jack' : source?.card.type === 'ice' ? 'ice' : 'stop'
@@ -47,7 +59,9 @@ export function reportRunStop(g: Match, r: Run, cause?: Piece | 'jack') {
     const site = g.servers.find(s => s.id === r.server)
     text = L.run(site ? L.text('Runner jacks out of {server}', { server: L.server(site) }) : L.msg('Runner jacks out'))
   } else if (source) text = L.line(source.owner, 'run', L.text('{card} ends the run', { card: L.card(source) }))
-  const origin = cause === 'jack' ? ruleOrigin('jack-out') : g.resources.originOf(cause)
+  const origin = source && fired ? { entry: fired }
+    : cause === 'jack' ? ruleOrigin('jack-out')
+    : cause ? g.resources.originOf(cause) : runOutcomeOrigin(r)
   const entry = g.transcript.append(text, undefined, { kind: 'run', side: 'runner', outcome }, origin)
   ending(g, r, entry)
   r.flags.reportedStop = 1
@@ -213,16 +227,19 @@ function* beginRun({ g, site, source, props }: RunAttempt): Flow {
   g.run = r
   r.credits += g.corp.badPub
   const publicSource = publicCard(source)
-  if (publicSource) r.publicSource = Object.freeze({ uid: source.uid, id: source.id })
+  if (publicSource) {
+    r.publicSource = Object.freeze({ uid: source.uid, id: source.id })
+    if (source.marks.resolving) r.playEntry = source.playEntry
+  }
   const start = Object.freeze({
     server,
     ...(g.corp.badPub && { badPub: g.corp.badPub }),
     ...(publicSource && { sourceUid: source.uid, sourceId: source.id }),
   })
   const via = publicSource && L.card(source)
-  const entry = g.report({ kind: 'run', side: 'runner', start }, L.run(L.text('Runner runs {server}', { server: L.server(site) }), via))
+  const entry = g.report({ kind: 'run', side: 'runner', start }, L.run(L.text('Runner runs {server}', { server: L.server(site) }), via),
+    undefined, undefined, runOrigin(r) ?? (source && g.resources.cardOrigin(source)))
   r.startEntry = entry
-  if (publicSource && source.marks.resolving) r.playEntry = source.playEntry
   g.resources.started(r, entry)
   if (g.corp.badPub) g.resources.record(entry, 'runner', 'runCredits', g.corp.badPub, 'Bad publicity')
   g.flags.runs = (g.flags.runs || 0) + 1
@@ -248,7 +265,7 @@ export function* finishRun({ g, previousRun }: Running): Flow {
   r.flags.remainingCredits = r.credits
   if (!r.successful && r.ended) reportRunStop(g, r) // Also covers a vanished server.
   else {
-    const entry = g.log(L.run(L.msg(r.successful ? 'Run ends · successful' : 'Run ends')))
+    const entry = g.transcript.from(L.run(L.msg(r.successful ? 'Run ends · successful' : 'Run ends')), runOutcomeOrigin(r))
     ending(g, r, entry)
   }
   g.resources.expire(r)
@@ -476,14 +493,16 @@ function* reachServer({ g, site, previousRun }: Starting): Flow {
   const blockers: Piece[] = []
   if (g.mod('noSuccess', undefined, undefined, p => blockers.push(p))) r.flags.noSuccess = 1
   if (r.flags.noSuccess) {
-    g.log(L.run(L.text('Run on {server} does not count as successful', { server: L.server(site) }), ...g.resources.attribution(blockers)))
+    const origin = r.noSuccessEntry ? { entry: r.noSuccessEntry } : blockers.length ? g.resources.originOf(blockers) : ruleOrigin('run')
+    g.transcript.from(L.run(L.text('Run on {server} does not count as successful', { server: L.server(site) }), ...g.resources.attribution(blockers)), origin)
   } else {
     if (g.flags['mark:' + r.server]) g.flags.markSuccess = (g.flags.markSuccess || 0) + 1
     r.successful = true
     g.flags.success = (g.flags.success || 0) + 1
     g.flags['success:' + r.server] = (g.flags['success:' + r.server] || 0) + 1
     const outcome = Object.freeze({ kind: 'success', server: r.server, iceAhead: 0 } as const)
-    g.report({ kind: 'successfulRun', remote: !central(site.id), outcome }, L.run(L.text('Successful run on {server}', { server: L.server(site) })))
+    g.report({ kind: 'successfulRun', remote: !central(site.id), outcome }, L.run(L.text('Successful run on {server}', { server: L.server(site) })),
+      undefined, undefined, runOutcomeOrigin(r))
     return yield* runTiming.resolve({ ...run, event: 'success' }, g.emit('success', r.source))
   }
   return yield* breachReachedServer(run)
