@@ -2623,6 +2623,37 @@ mod tests {
     }
 
     #[test]
+    fn paid_cost_and_its_trash_offer_follow_the_public_approach_timing() {
+        for departed in [false, true] {
+            let mut g = approach(false);
+            let mut mic = installed("m_i_c");
+            mic.rezzed = true;
+            g.servers.sites[1].ice[1] = mic;
+            crate::rig::place(&mut g, id("audrey_v2").unwrap(), 0, None).unwrap();
+            g.deal.runner.hand = vec![id("strike_fund").unwrap()];
+            let take = |g: &mut Game, test: fn(&Action) -> bool| {
+                g.apply(menu(g).into_iter().find(test).unwrap()).unwrap();
+            };
+            if departed {
+                pass(&mut g);
+                take(&mut g, |a| a.id == id("m_i_c").ok());
+                take(&mut g, |a| a.mode == Some("spend"));
+                pass(&mut g);
+            }
+            let timing = |g: &Game| crate::run::run_phase(g, g.run.as_ref().unwrap());
+            let visible = if departed { "movement" } else { "approach-ice" };
+            assert_eq!(timing(&g), visible);
+            take(&mut g, |a| a.id == id("audrey_v2").ok());
+            assert_eq!((g.phase, timing(&g)), (Phase::RigChoice, visible));
+            take(&mut g, |a| a.hand == Some(0));
+            assert_eq!((g.phase, timing(&g)), (Phase::Damage, visible));
+            take(&mut g, |a| a.answer == Some(true));
+            assert_eq!((g.phase, g.side), (Phase::ApproachIce, Side::Runner));
+            assert_eq!(timing(&g), visible);
+        }
+    }
+
+    #[test]
     fn ob_snapshots_approach_before_mic_then_movement_on_the_next_trash() {
         let mut g = approach(false);
         g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();

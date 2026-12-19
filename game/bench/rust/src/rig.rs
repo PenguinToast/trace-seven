@@ -2171,7 +2171,11 @@ pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
         return credits::focus_source(g, paid.focus(slot).map(Source::Rig));
     }
     if r.safecracker.is_some() || r.baker.is_some() {
-        let target = r.safecracker.or(r.run_source).map(Source::Rig);
+        let target = r
+            .safecracker
+            .or_else(|| crate::reactions::running_rig(g))
+            .map(Source::Rig)
+            .or_else(|| crate::reactions::running_delayed_heap(g).map(Source::Heap));
         return if r.funding.is_some() {
             credits::focus_source(g, target)
         } else {
@@ -2226,12 +2230,12 @@ pub fn focus_id(g: &Game) -> Option<CardId> {
     if let Some((slot, paid)) = g.rig.ability_payment {
         return credits::focus_id(g, paid.focus(slot).map(|i| g.rig.pieces[i].id));
     }
-    if let Some(id) = g
-        .rig
-        .safecracker
-        .map(|i| g.rig.pieces[i].id)
-        .or_else(|| g.rig.baker.and(g.run.as_ref()?.approach_source))
-    {
+    if let Some(id) = g.rig.safecracker.map(|i| g.rig.pieces[i].id).or_else(|| {
+        g.rig
+            .baker
+            .and(g.run.as_ref()?.approach_source)
+            .map(|s| s.id)
+    }) {
         return if g.rig.funding.is_some() {
             credits::focus_id(g, id)
         } else {
@@ -2290,7 +2294,11 @@ pub fn focus(g: &Game) -> Value {
     }
     if g.rig.safecracker.is_some() || g.rig.baker.is_some() {
         let target = || {
-            if let Some(i) = g.rig.safecracker.or(g.rig.run_source) {
+            if let Some(i) = g
+                .rig
+                .safecracker
+                .or_else(|| crate::reactions::running_rig(g))
+            {
                 credits::installed_focus(g, i)
             } else {
                 focus_id(g).map_or(Value::Null, |id| json!({"id":card(id).id}))
@@ -2650,11 +2658,9 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         let heap = g.discard[RUNNER].len();
         g.discard[RUNNER].push(g.deal.runner.hand.remove(i));
-        // Losing the encountered ice changes the run immediately. The paid
-        // window saved in rig.audrey still resumes after the trash reactions.
-        let phase = if resume == Phase::EncounterIce
-            && g.run.as_ref().is_some_and(|r| r.encounter.is_none())
-        {
+        // Trash reactions inherit the public timing of the cost prompt.
+        // The original paid window in rig.audrey still owns priority.
+        let phase = if vacated_paid_window(g, resume.name()) {
             Phase::Movement
         } else {
             resume
@@ -2761,6 +2767,9 @@ pub(crate) fn remove_heap(g: &mut Game, i: usize) -> CardId {
     }
     let mut run = g.run.as_mut();
     while let Some(r) = run {
+        if let Some(source) = &mut r.approach_source {
+            rebase(&mut source.heap);
+        }
         if let Some((_, slot)) = &mut r.fire {
             rebase(slot);
         }
@@ -2837,8 +2846,20 @@ fn trash_destination(g: &mut Game, i: usize) {
     if card(id).id == "nanuq" {
         g.servers.removed.push(id);
     } else {
-        g.reactions
-            .selected_rig_to_heap(g.rig.pieces[i].target(), g.discard[RUNNER].len());
+        let target = g.rig.pieces[i].target();
+        let slot = g.discard[RUNNER].len();
+        g.reactions.selected_rig_to_heap(target, slot);
+        // The approach listener is matched later, even if a nested run
+        // displaces this one while its source is trashed.
+        let mut run = g.run.as_mut();
+        while let Some(r) = run {
+            if let Some(source) = &mut r.approach_source
+                && source.target == target
+            {
+                source.heap = Some(slot);
+            }
+            run = r.suspended.as_deref_mut();
+        }
         g.discard[RUNNER].push(id);
     }
 }
@@ -2977,6 +2998,17 @@ pub fn basic_draw(g: &mut Game) -> usize {
 
 pub(crate) fn install_phase(g: &Game) -> Option<&'static str> {
     g.rig.installs.last().map(|frame| frame.phase)
+}
+
+/// Paid prompts resume their original window even when the run has moved
+/// past its ice. An install and its child prompts retain the parent's timing.
+pub(crate) fn vacated_paid_window(g: &Game, phase: &str) -> bool {
+    let vacant = match phase {
+        "approach-ice" => crate::approach::vacant(g),
+        "encounter-ice" => g.run.as_ref().is_some_and(|r| r.encounter.is_none()),
+        _ => false,
+    };
+    vacant && !crate::reactions::install_parent(g).is_some_and(|p| p.run_phase() == phase)
 }
 
 pub fn choice_phase(g: &Game) -> &'static str {

@@ -2400,3 +2400,25 @@ Run `bench/neural/current_replay.py --linked-choices --exe SIM ROUND.json`
 with the training Python and Bun to verify both profiles on an accepted
 manual round. See E450 in the [research log](../neural/study.md) for
 the independent presentation and history check.
+
+### Following a trashed run source and a vacant ice position
+
+A run started by a program retains that installation's identity. When
+a later prompt refers to the trashed program, follow the exact public
+heap copy. Removing an earlier heap card shifts the address. Removing
+the original clears it. The prompt can still name the printed ability.
+A new installation or a different copy in the heap cannot take over.
+
+When ice leaves its position during approach, an interrupting paid
+choice and its cost reactions report movement. Keep priority in the
+original window. Nested installation prompts retain their parent's
+timing. The same test for a vacated window covers encounter ice.
+
+From game/ run the focused checks and the TypeScript comparison
+with a simulator built using `--features listener-audit`.
+
+    cargo test --offline --locked --manifest-path bench/rust/Cargo.toml --lib -- trashed_run_source_tracks paid_cost_and_its_trash_offer
+    bun --preload ./bench/rust/listener_preload.ts bench/rust/reaction_suite.ts --listeners --current-links --physical-orders --verify AUDIT_SIM
+
+See E453 in the [training study](../neural/study.md) for the two
+observed failures, replacement games and replay scope.

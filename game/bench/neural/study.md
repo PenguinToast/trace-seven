@@ -16293,3 +16293,153 @@ the drained outbox, original exit markers and every candidate digest.
 The two dedicated lanes released another 661,958,284 verified bytes.
 A fresh preview found no remaining duplicates. Both shared and local
 archives, dispatch records and results were retained.
+
+### E452 · Recheck the three remaining E423 recoveries
+
+Start from the verified B terminal archive in E451. Extract only the
+numbered JSON evidence for these three workloads. Check the marker
+hashes and use the recorded registrations and deal seeds. Reproduce
+the original stop or disagreement with the E424 Linux package and
+compare to the E450 release from game/. Use the TypeScript referee
+in policy mode and expand all sole Continue prompts.
+
+| Arm / update / deal | E424 | Cause | Fix | Diagnostic steps | Accepted steps |
+| --- | --- | --- | --- | ---: | ---: |
+| Control 0001 / 266 | Disputed at 378 | Nested tag response changed the run phase | E447 | 551 | 700 |
+| Control 0011 / 139 | Stopped at 659 | Ansel trashed Muse hosting Propeller | E436 | 1,617 | 719 |
+| Older 0029 / 241 | Stopped at 770 | F2P returned Heliamphora hosting Oppo Research | E448 | 1,114 | 1,001 |
+
+The first dispute reproduced the older arm's E447 case. For the two
+incomplete paths, continue the provisional tape with the first Continue
+or credit action in the available order, otherwise the first legal
+move. TypeScript reached 659 and 772 steps on the recorded prefixes,
+including the forced passes. The current build matched all three
+original TypeScript input digests and all three completed diagnostics.
+Replacement choices had already diverged at zero-based indices 60,
+313 and 213 respectively. Independently replay those accepted games
+and check against the original referee records. All three matched.
+Together with E447–448, all five recorded recoveries now have working
+reproductions on the updated simulator. This leaves the E423 scores
+and training data unchanged.
+
+For the actual accepted rotations, use the E450 comparison on each
+of the three original numbered inputs with its sibling choice tape
+and audit. Verify the compact 9 receipts, then independently audit
+both compact 9 and compact 11 in TypeScript.
+
+    python -B bench/neural/current_replay.py INPUT.json --linked-choices --exe SIM --workers 6 --repeat 1
+
+| E423 B | Accepted games | Steps | Encoded decisions | Different inputs by game |
+| --- | ---: | ---: | ---: | ---: |
+| Control 0001 | 432 | 339,262 | 177,340 | 4 |
+| Control 0011 | 432 | 341,374 | 176,078 | 3 |
+| Older 0029 | 432 | 368,295 | 197,093 | 7 |
+
+All 1,296 completed directly. No mismatches against the referee for
+either profile. The 14 games with different inputs retained the same
+actions, forced passes, termination steps and winners on these tapes.
+
+### E453 · Follow the physical program and the actual run phase
+
+Authenticate E428 generation 2 for ppo-428-a and ppo-428-b against
+the two R2 receipts. For every numbered update check the recorded
+hashes of the model, arguments, registrations, actions, independent
+audits and any replacement evidence. Reconcile every terminal step
+with encoded choices plus forced passes. Verify that both PPO passes
+cover the recorded observations with `ordered_learner.verify`. All
+37 updates used ordered reductions directly.
+
+| GPU | Updates | Games | Steps | Encoded decisions | Voluntary decisions | Recoveries | Disputes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 18 | 7,776 | 6,136,781 | 3,158,628 | 2,770,858 | 1 | 0 |
+| B | 19 | 8,208 | 6,484,099 | 3,371,788 | 2,954,685 | 1 | 1 |
+
+For a provisional rate use the earliest learner segment start and
+the latest completed marker time on each device. Both learners on
+each device had continuous clocks. This interval includes collection,
+verification, replacement, PPO and saving. It excludes deployment,
+unfinished work after the marker and downstream evaluation. The
+rates are 59,847 and 60,124 games per GPU-hour over 467.75 and
+491.47 seconds respectively, or 5,924 and 6,012 voluntary decisions
+per second. Recompute from the complete coordinator clock at the
+endpoint before comparing throughput. Mean rollout and PPO times
+were 22.43 and 22.15 seconds on A and 21.90 and 22.03 on B.
+These concurrent child timers include waits. Do not add them to
+estimate the wall time.
+
+For both examples below compare the original E450 release to the
+updated simulator. Start from the archived pair and original seed.
+Use `bench/rust/oracle.ts` with the compact 9 tensors and all actions,
+expanding the sole Continue steps. Verify each original path and
+each accepted replacement separately. Keep E428, E442 and E449
+on their original binaries.
+
+- A lane 0 update 0001 deal 358 stopped after 294 choices and
+  222 forced passes. Colossus trashed Baker at step 510. At 516
+  the program could still offer a different target. Its public heap
+  location was missing from the prompt and the actions. Track the
+  original installation through trash, suspended runs and changes
+  of heap position. Use the resolving reaction's address and drop
+  it if the copy leaves the heap. A replacement in the old slot
+  cannot inherit the link. Extending the tape as in E448 reaches
+  a Runner win after 1,748 steps. The replacement differs at encoded
+  index 294 and reaches a Corp win in 859 steps.
+- B lane 0 update 0003 deal 298 disagreed at step 916 in `state.run`.
+  M.I.C. left its position during approach. With the ice gone,
+  Audrey's cost choice and any resulting reactions should display
+  movement. Preserve the paid window that owns priority and any
+  intervening install's own saved timing. Both engines originally
+  reported a Corp win in 1,654 steps despite different model inputs.
+  The accepted replacement diverges at index 118 and ends in a
+  Corp win after 1,200 steps.
+
+Verify the two original paths and the accepted replacements with
+both the local Windows release and the static Linux training build.
+Both match the TypeScript digests including every choice on the
+original stopped prefix. The full diagnostic and the disputed game
+also passed the TypeScript oracle's stepwise comparison. The static
+executable reproduced all 15,984 accepted games without recovery,
+matching 12,620,880 steps, 6,530,416 encoded decisions, 6,090,464
+forced passes, every seat observation digest and terminal record.
+Use one thread per simulator process, eight processes, the archived
+action tapes, `shadow-policy` for each of the 37 rounds and the
+per-game framing in `native_replay.py`. This is fixed-action replay.
+
+- Source inventory SHA-256 over the sorted compact JSON map of
+  paths to LF-normalized file hashes is
+  `cb3bbd004e7fff743bdc1953fe6acdbc7af8620594478a6092b13fa9ed808022`.
+- Linux x86-64 musl SHA-256 is
+  `508fcd6fb70d9e32a138ea72f5ccc135ed829bd792a7fcbf6396265f9a3d979e`.
+- Windows x86-64 SHA-256 is
+  `0cb117ad0bc63a46d9364c5b17af3346b0d7661b5623065461ba263096e66853`.
+
+Repeat E452 using the Windows binary for both affected 432-game
+rounds. All 864 games passed fresh TypeScript checks on compact 9
+and compact 11 over 695,705 steps and 362,039 encoded decisions.
+Three games on A and six on B changed input under compact 11.
+The original move indices and outcomes stayed fixed.
+
+Both Rust suites passed, with 1,142 ordinary tests and 1,145 with
+listener instrumentation. Scoped rustfmt and listener Clippy passed.
+The E448 reaction suite matched all 53 output records, including
+1,053 cases over 75,480 decisions and 122 additional physical
+orderings over 12,196 decisions.
+
+The third verified backup on each device contained 37 updates.
+Recheck every prior numbered input, action tape, audit and checkpoint
+receipt against generation 2. All matched. The next 15,984 games
+had no further recoveries. The same Linux executable reproduced
+every additional game, bringing the total to 31,968 over 25,704,857
+steps with 13,449,486 encoded decisions. GPU B lane 0 update 13
+reached fan-in 32. It switched to the original link operation for
+both passes, preserving all 186,939 observations. The other 73
+updates used ordered reductions directly.
+
+| GPU | Accepted games | Trainer interval s | Games/h | Voluntary decisions/s |
+| --- | ---: | ---: | ---: | ---: |
+| A | 15,984 | 934.55 | 61,572 | 6,248 |
+| B | 15,984 | 933.47 | 61,644 | 6,304 |
+
+These are provisional trainer rates on the original E428 binary,
+before evaluation. The replay establishes compatibility on these
+tapes. It cannot establish end-to-end speed or learning quality.

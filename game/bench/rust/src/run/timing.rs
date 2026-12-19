@@ -122,17 +122,8 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         Phase::Toll => "approach-server",
         Phase::Identity => crate::identity::run_phase(g),
         _ if g.identity.ob.is_some() => crate::identity::run_phase(g),
-        // A paid window normally projects movement after its ice leaves.
-        // An intervening install and its child prompts still belong to
-        // the original timing point until the install window returns.
         Phase::RigChoice | Phase::Program => match crate::rig::choice_phase(g) {
-            "encounter-ice"
-                if run.encounter.is_none()
-                    && !crate::reactions::install_parent(g)
-                        .is_some_and(|p| p.run_phase() == "encounter-ice") =>
-            {
-                "movement"
-            }
+            phase if crate::rig::vacated_paid_window(g, phase) => "movement",
             phase => phase,
         },
         Phase::Trigger => crate::rig::trigger_phase(g),

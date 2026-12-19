@@ -6,14 +6,14 @@ use credits::Purpose::StealthProgram;
 
 pub(crate) fn listen(g: &Game, w: &mut Window) -> Result<(), &'static str> {
     let run = g.run.as_ref().ok_or("Missing approach")?;
-    if let Some(id) = run.approach_source {
-        if triggers(id).on_before_approach != Some(BeforeApproach::Baker) {
+    if let Some(origin) = run.approach_source {
+        if triggers(origin.id).on_before_approach != Some(BeforeApproach::Baker) {
             return Err("Unknown beforeApproach program");
         }
         if run.server == "archives" && credits::money(g, StealthProgram) >= 1 {
-            let source = match g.rig.run_source {
+            let source = match origin.target.slot(g) {
                 Some(slot) => Source::rig(g, slot)?,
-                None => Source::retained(id),
+                None => Source::delayed_heap(origin.id, origin.heap),
             };
             w.push(source, "beforeApproach", |g, _| {
                 g.rig.baker = Some("archives");
@@ -70,6 +70,7 @@ mod tests {
     use super::*;
     use crate::catalog::Side;
     use crate::game::Phase;
+    use crate::tensor::focus::Source as Focus;
 
     fn pick(g: &mut Game, f: impl Fn(&Action) -> bool) {
         let mut menu = Vec::new();
@@ -110,6 +111,33 @@ mod tests {
             pick(&mut g, |a| a.kind == "continue");
         }
         g
+    }
+
+    #[test]
+    fn trashed_run_source_tracks_the_exact_heap_copy_until_it_leaves() {
+        let mut g = launched(&["mantle"], false);
+        let mut replacement = g.rig.pieces[1].clone();
+        let id = replacement.id;
+        g.discard[1].extend([id, id]);
+        crate::rig::lose_to_corp(&mut g, 1);
+        // Another copy takes the original rig slot, then goes to the
+        // heap as well. The address changes before the offer is matched.
+        replacement.instance += 1;
+        g.rig.pieces.push(replacement);
+        crate::rig::lose_to_corp(&mut g, 1);
+        crate::rig::remove_heap(&mut g, 0);
+        for _ in 0..7 {
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        assert_eq!(g.rig.baker, Some("archives"));
+        assert_eq!(crate::rig::focus_source(&g), Some(Focus::Heap(1)));
+        // Once the question is active the reaction frame also rebases.
+        crate::rig::remove_heap(&mut g, 0);
+        assert_eq!(crate::rig::focus_source(&g), Some(Focus::Heap(0)));
+        crate::rig::remove_heap(&mut g, 0);
+        assert_eq!(g.discard[1], [id]);
+        assert_eq!(crate::rig::focus_source(&g), None);
+        assert_eq!(crate::rig::focus_id(&g), Some(id));
     }
 
     #[test]
@@ -161,6 +189,7 @@ mod tests {
     fn pay_one_stealth_before_success_and_keep_run_credits() {
         let start = archives(&["mantle", "penumbral_toolkit"], false);
         assert_eq!(start.rig.baker, Some("archives"));
+        assert_eq!(crate::rig::focus_source(&start), Some(Focus::Rig(2)));
         let mut stay = start.clone();
         pick(&mut stay, |a| a.mode == Some("stay"));
         assert_eq!(stay.phase, Phase::Response);

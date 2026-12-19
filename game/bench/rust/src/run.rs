@@ -22,6 +22,15 @@ pub(crate) struct ArchivedIce {
     pub public: bool,
 }
 
+/// A useSource run keeps its listener when the initiating program leaves
+/// play. Its public address follows that installation into the heap only.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ApproachSource {
+    pub id: CardId,
+    pub target: crate::rig::RigTarget,
+    pub heap: Option<usize>,
+}
+
 /// A physical card can leave its access zone to start an encounter, then
 /// return before access resolves. A second copy never inherits the decision.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,9 +78,7 @@ pub struct Run {
     // can still be ordered but cannot access or host its replacement.
     pub(crate) archive_candidate: Option<usize>,
     pub(crate) fire: Option<(CardId, Option<usize>)>,
-    // A useSource run keeps its printed listener even if its initiating
-    // card has left the rig. The live slot still follows the original copy.
-    pub(crate) approach_source: Option<CardId>,
+    pub(crate) approach_source: Option<ApproachSource>,
     pub(crate) standalone: bool,
     // Off-run breaches and nested runs park the previous run here.
     // Its pending matches stay on the shared reaction stack.
@@ -683,8 +690,17 @@ fn start(
         approach_source: g
             .rig
             .run_source
-            .map(|i| g.rig.pieces[i].id)
-            .filter(|&id| crate::reactions::triggers(id).on_before_approach.is_some()),
+            .map(|i| &g.rig.pieces[i])
+            .filter(|p| {
+                crate::reactions::triggers(p.id)
+                    .on_before_approach
+                    .is_some()
+            })
+            .map(|p| ApproachSource {
+                id: p.id,
+                target: p.target(),
+                heap: None,
+            }),
         credits: credits + i16::from(g.bad_pub),
         publicity: i16::from(g.bad_pub),
         ..Run::default()
