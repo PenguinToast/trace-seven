@@ -1,8 +1,9 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type pg from 'pg'
 import { checkRuntimeRole } from './runtimeRole.ts'
+import { upgradeMatchSummaries } from './upgradeMatchSummaries.ts'
 import {
-  accountSchema, adminSchema, attemptSchema, bugReportMailSchema, bugReportSchema, choiceSigningSchema, emailSchema, joinPushSchema, legacyBundleSchema, lobbyChatSchema, matchSummarySchema, originalGameSchema,
+  accountSchema, adminSchema, attemptSchema, bugReportMailSchema, bugReportSchema, choiceSigningSchema, emailSchema, generatedMatchSummarySchema, joinPushSchema, legacyBundleSchema, lobbyChatSchema, matchSummarySchema, originalGameSchema,
   playerCardSchema, playerRewardsSchema, puzzleAuthorSchema, puzzleCatalogSchema, puzzleSocialSchema, puzzleStatsSchema, releaseChangesSchema, releaseHistorySchema, releaseSchema, replaySharingSchema, reportPathSchema, roomDefaultsSchema, sessionSignInSchema, startGuardSchema, storageUpgradeSchema, timingDefaultsSchema,
 } from './schema.ts'
 import { seedHeistRewards } from './rewards.ts'
@@ -51,6 +52,7 @@ const migrations: Migration[] = [
   { sql: matchSummarySchema, minimumRuntime: 1, online: true },
 ]
 const checksums = migrations.map(migration => createHash('sha256').update(migration.sql).digest('hex'))
+const generatedSummaryChecksum = createHash('sha256').update(generatedMatchSummarySchema).digest('hex')
 const tables = ['puzzle_drafts', 'rooms', 'matches', 'steps', 'decisions', 'receipts', 'accounts', 'sessions', 'account_attempts', 'email_verifications', 'join_push_devices', 'join_push_deliveries']
 const permissions = ['SELECT', 'INSERT', 'UPDATE', 'DELETE']
 type Revision = { version: number; minimum_runtime: number; checksum: string }
@@ -65,7 +67,9 @@ async function history(db: pg.Client): Promise<Revision[]> {
     const migration = migrations[i]
     if (row.version !== i + 1 || row.minimum_runtime < (rows[i - 1]?.minimum_runtime ?? 1))
       throw Error('Invalid Netrunner schema migration history.')
-    if (migration && (row.checksum !== checksums[i] || row.minimum_runtime !== migration.minimumRuntime))
+    // The original v25 also keeps this projection current on every write.
+    const originalSummary = row.version === 25 && row.checksum === generatedSummaryChecksum
+    if (migration && ((!originalSummary && row.checksum !== checksums[i]) || row.minimum_runtime !== migration.minimumRuntime))
       throw Error('Installed Netrunner migration differs from this release. Append a new migration instead.')
   }
   if ((rows.at(-1)?.minimum_runtime ?? 1) > migrations.length)
@@ -142,10 +146,15 @@ export async function verifyRuntimeSchema(db: pg.Client) {
 }
 
 export async function initializeDatabase(db: pg.Client, runtimeRole: string, { dedicatedRole = false } = {}) {
+  // Serialize initializers across batch commits without taking the game
+  // replicas' lease. Always release this session lock, even on a timeout.
+  const lock = "hashtext('netrunner-schema'), hashtext(current_schema())"
+  let locked = false
   await db.query('BEGIN')
   try {
     await db.query("SET LOCAL lock_timeout = '5s'")
-    await db.query("SELECT pg_advisory_xact_lock(hashtext('netrunner-schema'), hashtext(current_schema()))")
+    await db.query(`SELECT pg_advisory_lock(${lock})`)
+    locked = true
     const { rows } = await db.query(`
       SELECT quote_ident(current_database()) AS database, quote_ident(current_schema()) AS schema,
              quote_ident(rolname) AS role FROM pg_roles WHERE rolname = $1 AND rolcanlogin`, [runtimeRole])
@@ -170,7 +179,15 @@ export async function initializeDatabase(db: pg.Client, runtimeRole: string, { d
         minimum_runtime integer NOT NULL CHECK (minimum_runtime BETWEEN 1 AND version),
         checksum text NOT NULL
       )`)
-      await db.query(migration.sql)
+      if (version === 25) {
+        // Older writers continue serving. A new replica requires the
+        // ledger entry below, published only after the last batch commits.
+        await db.query('COMMIT')
+        await upgradeMatchSummaries(db, runtimeRole)
+        await db.query("BEGIN; SET LOCAL lock_timeout = '5s'")
+      } else {
+        await db.query(migration.sql)
+      }
       await migration.seed?.(db)
       await db.query('INSERT INTO netrunner_migrations(version, minimum_runtime, checksum) VALUES ($1, $2, $3)',
         [version, migration.minimumRuntime, checksums[i]])
@@ -201,5 +218,7 @@ export async function initializeDatabase(db: pg.Client, runtimeRole: string, { d
   } catch (error) {
     await db.query('ROLLBACK')
     throw error
+  } finally {
+    if (locked) await db.query(`SELECT pg_advisory_unlock(${lock})`)
   }
 }

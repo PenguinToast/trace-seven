@@ -102,7 +102,11 @@ Migration 7 adds a checkpoint reference, receipt timestamps, expiry and per-seat
 
 ### Shared match metadata
 
-Migration 25 adds a stored `matches.summary` column. PostgreSQL derives it from each match on writes, including writes from older replicas. The migration rewrites `matches` under an exclusive lock, so reads and writes can pause until the initializer commits. Match documents and replay frames stay unchanged.
+Migration 25 [installs and backfills](server/upgradeMatchSummaries.ts) a nullable `matches.summary` column. Only the schema change needs an exclusive table lock. It requests the lock with `NOWAIT` so it never queues behind a game. It adds the column without a default, installs a trigger and commits before the backfill starts. The trigger derives the summary on every insert and update, including writes from older replicas. Match documents and replay frames stay unchanged.
+
+Each backfill transaction fills up to 64 missing summaries. Only those rows need write locks. Both installation and batch statements use a 100 ms lock timeout and a 1 s statement timeout. A lock conflict gets up to eight attempts with 100 ms between them. A statement timeout stops the initializer. These limits leave room for commit within the 3 s blocking target but cannot bound a database or storage stall.
+
+The initializer holds a separate advisory lock across commits to serialize upgrades. New replicas require the migration ledger entry, which commits only after the backfill finishes. If interrupted, rerun the initializer. Committed batches and live writes survive, and the remaining batches require no exclusive table lock. Installations with the original v25 generated column keep that column and its original checksum.
 
 The [admin directory](server/adminDirectory.ts) filters and sorts summaries before loading the selected page. Game admission, the open-game picker and puzzle resumption share [expiry checks](server/matchSummary.ts). Lobby rooms use the activity time. Account updates and replay cleanup use the summary to find the rows they need. Deadlines take effect at read time. Account history can still include results after recording expiry. Cleanup rechecks the match under lock before deleting anything.
 

@@ -7,12 +7,100 @@ import { initializeDatabase, verifyRuntimeSchema } from '../../server/initialize
 import { adminDirectory } from '../../server/adminDirectory.ts'
 import { isAdmin } from '../../server/adminRole.ts'
 import { getPuzzleStats } from '../../server/puzzleStats.ts'
-import { accountSchema, bugReportSchema, emailSchema, originalGameSchema } from '../../server/schema.ts'
+import { accountSchema, bugReportSchema, emailSchema, generatedMatchSummarySchema, originalGameSchema } from '../../server/schema.ts'
 import { openStorage } from '../../server/storage.ts'
 import { testDB } from './testServer.ts'
 import { puzzles } from '../../puzzles/index.ts'
 
 const lock = "hashtext('netrunner'), hashtext(current_schema())"
+
+test('a slow match backfill leaves other games writable and resumes from committed batches', async t => {
+  const { db, url, beforeDrop } = await testDB(t)
+  const role = (await db.query('SELECT current_user AS role')).rows[0].role
+  await initializeDatabase(db, role)
+  // Restore version 24 in this disposable schema. Pause inside the second
+  // batch until the migration's own timeout cancels it.
+  await db.query(`
+    DELETE FROM netrunner_migrations WHERE version >= 25;
+    DROP FUNCTION record_match_summary() CASCADE;
+    DROP TYPE match_summary CASCADE;
+    INSERT INTO matches (id,c,r,data)
+      SELECT lpad(n::text,3,'0'),'AI','guest','{"at":1}' FROM generate_series(1,200) n;
+    CREATE FUNCTION slow_match() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      RAISE NOTICE 'backfilling';
+      PERFORM pg_sleep(3);
+      RETURN NEW;
+    END $$;
+    CREATE TRIGGER slow_match BEFORE UPDATE ON matches
+      FOR EACH ROW WHEN (OLD.id='100') EXECUTE FUNCTION slow_match();
+  `)
+  const init = new pg.Client({ connectionString: url })
+  await init.connect()
+  beforeDrop.push(() => init.end())
+  // A schema change queued behind a writer would block incoming moves.
+  // Require the NOWAIT error rather than waiting for a lock timeout.
+  await db.query("BEGIN; UPDATE matches SET data=data WHERE id='001'")
+  try {
+    await assert.rejects(initializeDatabase(init, role), { code: '55P03', message: /could not obtain lock/ })
+  } finally {
+    await db.query('ROLLBACK')
+  }
+
+  const started = new Promise<boolean>(resolve => init.on('notice', n => {
+    if (n.message === 'backfilling') resolve(true)
+  }))
+  const interrupted = assert.rejects(initializeDatabase(init, role), { code: '57014' })
+  assert.equal(await Promise.race([started, interrupted]), true)
+
+  // An older replica can save a different game even before its batch runs.
+  await db.query(`DO $$ BEGIN
+    LOCK TABLE matches IN ROW EXCLUSIVE MODE NOWAIT;
+    UPDATE matches SET data='{"at":1,"lastActiveAt":9}' WHERE id='200';
+  END $$`)
+  await interrupted
+  await assert.rejects(verifyRuntimeSchema(db), /Initialize/)
+  const snapshot = async () => (await db.query(`SELECT id, xmin, (summary).activity::int AS activity
+    FROM matches WHERE summary IS DISTINCT FROM NULL ORDER BY id`)).rows
+  const partial = await snapshot()
+  assert.equal(partial.length, 65)
+  assert.equal(partial.at(-1).activity, 9)
+
+  await db.query('DROP TRIGGER slow_match ON matches')
+  // Even a writer holding the row lock on an already filled match must
+  // not prevent the remaining batches or the ledger commit.
+  await db.query("BEGIN; SELECT id FROM matches WHERE id='001' FOR UPDATE")
+  try {
+    await initializeDatabase(init, role)
+    await verifyRuntimeSchema(init)
+  } finally {
+    await db.query('ROLLBACK')
+  }
+  const complete = await snapshot()
+  assert.equal(complete.length, 200)
+  assert.deepEqual([...complete.slice(0, 64), complete.at(-1)], partial)
+  assert.ok(complete.slice(0, -1).every(row => row.activity === 1))
+  await initializeDatabase(init, role)
+  assert.deepEqual(await snapshot(), complete)
+})
+
+test('an installed generated match summary keeps its original migration and still follows saves', async t => {
+  const { db } = await testDB(t)
+  const role = (await db.query('SELECT current_user AS role')).rows[0].role
+  await initializeDatabase(db, role)
+  const checksum = '1c575a769bedfc09cd2d5a3c1bd51c6a4131c15dbb1800dd2258946fcd5d390d'
+  await db.query('DROP FUNCTION record_match_summary() CASCADE; ALTER TABLE matches DROP COLUMN summary')
+  await db.query(generatedMatchSummarySchema)
+  await db.query('UPDATE netrunner_migrations SET checksum=$1 WHERE version=25', [checksum])
+  await initializeDatabase(db, role)
+  await verifyRuntimeSchema(db)
+  assert.equal((await db.query('SELECT checksum FROM netrunner_migrations WHERE version=25')).rows[0].checksum, checksum)
+  assert.equal((await db.query(`SELECT attgenerated FROM pg_attribute
+    WHERE attrelid='matches'::regclass AND attname='summary'`)).rows[0].attgenerated, 's')
+  await db.query(`INSERT INTO matches (id,c,r,data) VALUES ('old','AI','guest','{"at":1}')`)
+  await db.query(`UPDATE matches SET data='{"at":1,"lastActiveAt":2}' WHERE id='old'`)
+  assert.equal((await db.query("SELECT (summary).activity::int FROM matches WHERE id='old'")).rows[0].activity, 2)
+})
 
 test('the admin directory follows pre-upgrade games through finish and expiry under an older writer', async t => {
   const { db } = await testDB(t)

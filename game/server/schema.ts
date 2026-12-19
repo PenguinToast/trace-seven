@@ -396,8 +396,7 @@ export const playerRewardsSchema = `
 `
 
 // Keep common filters and expiry deadlines in one unindexed column.
-// PostgreSQL also computes it for existing games and for older writers.
-export const matchSummarySchema = `
+const matchSummaryFunction = `
   DO $migration$ BEGIN
     IF to_regtype('match_summary') IS NULL THEN
       CREATE TYPE match_summary AS (
@@ -431,9 +430,36 @@ export const matchSummarySchema = `
     RETURN summary;
   END
   $$;
+`
 
+// Retain the exact checksum of the original v25 for databases that already
+// have a stored generated column. Never run this rewrite on an upgrade.
+export const generatedMatchSummarySchema = matchSummaryFunction + `
   ALTER TABLE matches ADD COLUMN IF NOT EXISTS summary match_summary
     GENERATED ALWAYS AS (match_summary_for(id,c,r,data)) STORED;
 `
+
+export const matchSummaryFunctions = matchSummaryFunction + `
+  CREATE OR REPLACE FUNCTION record_match_summary() RETURNS trigger LANGUAGE plpgsql AS $$
+  BEGIN
+    NEW.summary := match_summary_for(NEW.id, NEW.c, NEW.r, NEW.data);
+    RETURN NEW;
+  END
+  $$;
+`
+
+export const installMatchSummary = `
+  DO $install$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_attribute
+                   WHERE attrelid='matches'::regclass AND attname='summary' AND NOT attisdropped) THEN
+      LOCK TABLE matches IN ACCESS EXCLUSIVE MODE NOWAIT;
+      ALTER TABLE matches ADD COLUMN summary match_summary;
+      CREATE TRIGGER record_match_summary BEFORE INSERT OR UPDATE ON matches
+        FOR EACH ROW EXECUTE FUNCTION record_match_summary();
+    END IF;
+  END $install$;
+`
+
+export const matchSummarySchema = matchSummaryFunctions + installMatchSummary
 
 export const gameSchema = originalGameSchema + storageUpgradeSchema + reportPathSchema + standaloneSigningSchema + matchSummarySchema
