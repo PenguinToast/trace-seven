@@ -1,4 +1,4 @@
-"""Run one E541 pair, E542, E546, E549, E556 or E565 after its pinned predecessor on the retained lease.
+"""Run E541, E542, E546, E549, E556, E565 or E578 after its pinned predecessor on the retained lease.
 
 The operator starts one process per group. Use --run only after CPU recovery
 has passed. This launcher cannot create, switch, renew or end a rental.
@@ -20,6 +20,9 @@ from stream_follow import check
 
 
 def predecessor(group):
+    if group == 'streams':
+        import baseline_plan
+        return baseline_plan.TARGET, baseline_plan.LAUNCH, 'baseline.verified.json'
     if group == 'baseline':
         import phase_weight_plan
         return phase_weight_plan.TARGET, phase_weight_plan.LAUNCH, 'phase.verified.json'
@@ -63,7 +66,7 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
         return False
     check(path.resolve(strict=True) == path and path.is_file(), 'Unexpected predecessor receipt')
     data = json.loads(path.read_bytes())
-    if group in ('switch', 'group', 'phase', 'baseline'):
+    if group in ('switch', 'group', 'phase', 'baseline', 'streams'):
         import heads_replicates
         if group == 'switch':
             import span_results as reader
@@ -74,12 +77,15 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
         elif group == 'phase':
             import group_results as reader
             ages = (16, 40)
-        else:
+        elif group == 'baseline':
             import phase_weight_results as reader
+            ages = (16, 40)
+        else:
+            import baseline_results as reader
             ages = (16, 40)
         spec = reader.protocol()
         terminal = heads_replicates.receipts(earlier/'campaign.log', earlier, study=spec)
-        counts = 'games_per_arm' if group in ('phase', 'baseline') else 'games_per_seed'
+        counts = 'games_per_arm' if group in ('phase', 'baseline', 'streams') else 'games_per_seed'
         check(data[counts] == {str(n): n*432 for n in ages}
               and [item['job'] for item in data['devices']] == list(spec.seeds)
               and all(item['archive'] == terminal[item['job']]
@@ -144,7 +150,13 @@ def waiting_files(folder, identity):
 def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_wait=False):
     folder, after, receipt = folder.absolute(), after.absolute(), receipt.absolute()
     check(not resume_wait or group == 'group', 'Only E549 may resume an unclaimed wait')
-    if group == 'baseline':
+    if group == 'streams':
+        import streams_plan as plan
+        import streams_report as reader
+        # This fixed replay has no training protocol. Its builder checks
+        # both E470 input pins and the E578 dual launch signature.
+        protocol, build = None, plan.build
+    elif group == 'baseline':
         import baseline_plan as plan
         import baseline_results as reader
         protocol, build = reader.protocol, plan.build
@@ -183,7 +195,8 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
     safe()
     check((resume_wait or not os.path.lexists(folder)) and folder.parent == plan.TARGET.resolve()
           and after.resolve(strict=True) == after and receipt.resolve(strict=True) == receipt
-          and after.parent == expected.resolve() and plan.LAUNCH == protocol().launch, 'Wrong project or plans')
+          and after.parent == expected.resolve() and (protocol is None or plan.LAUNCH == protocol().launch),
+          'Wrong project or plans')
     prior = follow.predecessor(folder, receipt, instance, after)
     check(prior['plan'] == previous, 'Wrong predecessor plan')
     identity = dict(follow.selection(folder, receipt, plan.LAUNCH, instance), after=prior)
@@ -222,9 +235,13 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
         follow.pin_sequence(sequence, receipt, instance, write=False)
         # E532 has no training weights. E542 retires superseded weights online.
         follow.run(folder, receipt, plan.LAUNCH, instance, tools, after=after, quoted=True,
-                   retire_window=previous if group in ('cd', 'span', 'group', 'phase', 'baseline') else None)
+                   retire_window=previous if group in ('cd', 'span', 'group', 'phase', 'baseline', 'streams') else None)
 
     result = reader.report(folder)
+    if group == 'streams':
+        save(folder/'streams.verified.json', result)
+        print('Verified GPU scheduling comparison', result['combined'], flush=True)
+        return
     prefix = group if group in ('switch', 'span', 'group', 'phase', 'baseline') else 'peer'
     save(folder/(prefix+'.verified.json'), result)
     if group == 'cd':
@@ -240,7 +257,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False, resume_
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('group', choices=('ab', 'cd', 'span', 'switch', 'group', 'phase', 'baseline'))
+    p.add_argument('group', choices=('ab', 'cd', 'span', 'switch', 'group', 'phase', 'baseline', 'streams'))
     p.add_argument('folder', type=Path)
     p.add_argument('--after', type=Path, required=True)
     p.add_argument('--receipt', type=Path, required=True)

@@ -21658,3 +21658,48 @@ polls retain each job's cursor and skip unchanged publications.
 A terminal archive with the same marker count still has to match
 the preceding cursor. Recheck the experiment as a whole with the
 original terminal verifier. The diagnostic grants no training credit.
+
+### E578 · Queue the E573 process and stream comparison
+
+Use the retained dual worker after E565. No changes to the current
+training scheduler, weights, referee or the order of any earlier
+experiment. GPU 0 uses the A tapes, GPU 1 the B tapes. Each trial
+gets a separate interpreter. Within a trial keep the actors and
+learners alive, warm all graphs and kernels before timing, then
+measure the same two tasks serially and concurrently.
+
+| Child | GPU 0 | GPU 1 | Learner | Actor | Timing order |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Split | Shared | 0 | 1 | Serial, overlap, overlap, serial |
+| 2 | Shared | Split | 0 | 1 | Serial, overlap, overlap, serial |
+| 3 | Shared | Split | 1 | 0 | Overlap, serial, serial, overlap |
+| 4 | Split | Shared | 1 | 0 | Overlap, serial, serial, overlap |
+
+Pair trials by GPU and tape direction. For each cell use the median
+of the two measured joint windows including any start skew. Sum those
+medians across matched cells before dividing split by shared. Values
+above one favor sharing. Also divide the overlap ratio by the serial
+ratio to check for timing shifts unrelated to concurrent execution.
+The report verifies actor hashes, transfer counts, dispatch routes,
+shuffle states, full PPO records, optimizer stores and process and
+stream identities. It checks all eight child lifetimes against the
+deployment monitor. Use two-second activity samples at least one
+second inside each measured window. Keep component times nested.
+
+From game/ assemble with `python -IB bench/neural/streams_plan.py`
+in a fresh workspace. Use `--check` for the existing package.
+The 162 files include the original Linux E459 simulator, Bun and
+the 153 exact E573 inputs. The compiled optional packing libraries
+are disabled, matching E470. The packaged CPU test with
+`--cpu-smoke .neural/phase-e556/trace7-sim.exe` passed all 170,384
+wire rows and reproduced E573's two-pass digest on the six synthetic
+histories. The Linux retirement safety check passed under WSL.
+Against E565 alone the local delta round trip reused 123 files
+and reconstructed 68,542,526 bytes from a 12,638,185-byte delta.
+
+The operator has pinned the follow-up. Use
+`python -IB bench/neural/streams_report.py ATTEMPT` after both
+terminal receipts. Count zero new training games here. Require
+consistent gains across both devices and tape directions before
+a live training comparison with independent verification and saves.
+No GPU timing or policy improvement has been established by this setup.

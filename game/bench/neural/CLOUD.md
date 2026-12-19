@@ -1169,6 +1169,24 @@ with `baseline_results.py ATTEMPT` after completion. Keep both arm
 digests for every update to verify the selected Runner advantage,
 including across sparse checkpoint restores.
 
+E578 is a fixed-work timing experiment after E565. Use a fresh
+attempt under `.neural/cloud-streams-e578`. Verify with
+`python -IB bench/neural/streams_plan.py --check`. The launch digest is
+`7073ece0a8dfc6ce7e3f5fe964d45698ef642ca7fefe5607751a04571b992ca9`.
+
+```sh
+python -B bench/neural/peer_follow.py streams ATTEMPT --after E565_ATTEMPT --receipt LEASE --instance ID --ssm-tools TOOLS
+```
+
+Append `--run` only once, after the packaged CPU check. Keep the
+same project watchdog and transfer ledger. Wait for both E565
+terminal receipts, their matching archives and the baseline report.
+Use the ordinary verified window retirement path before staging.
+The worker emits only timing and replay evidence. Preserve the
+original job logs on any failure. A valid result must reproduce
+all archived behavior and updates on both devices. Read
+`streams.verified.json` or run `streams_report.py ATTEMPT`.
+
 To investigate recovered games before an experiment finishes, read a
 published archive locally. The listener is a separate diagnostic
 build. This command never updates a learner or a recovery point.

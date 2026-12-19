@@ -84,6 +84,7 @@ class PeerAdmission(unittest.TestCase):
     def test_both_grouped_terminals_required_before_next_launch(self):
         self._grouped_terminals('phase', group_plan, 'group')
         self._grouped_terminals('baseline', phase_weight_plan, 'phase')
+        self._grouped_terminals('streams', baseline_plan, 'baseline')
 
     def _grouped_terminals(self, study, plan, name_prefix):
         root, launch, proof = peer_follow.predecessor(study)
