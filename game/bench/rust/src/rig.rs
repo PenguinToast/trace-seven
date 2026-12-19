@@ -178,7 +178,6 @@ pub struct Rig {
     pub(crate) shackleton: Option<crate::servers::Site>,
     pub(crate) pending_break: Option<crate::breakers::PendingBreak>,
     pub(crate) break_window: Option<crate::breakers::BreakWindow>,
-    pub(crate) sole_breaker: Option<usize>,
     offer: Option<offers::Offer>,
     tag: Option<tags::Pending>,
     arissana_used: Option<u32>,
@@ -2983,7 +2982,6 @@ fn detach(g: &mut Game, i: usize) -> CardId {
     g.rig.run_source = g.rig.run_source.and_then(remaining);
     g.rig.lampades = g.rig.lampades.and_then(remaining);
     g.rig.hosting_access = g.rig.hosting_access.and_then(remaining);
-    g.rig.sole_breaker = g.rig.sole_breaker.and_then(remaining);
     if let Some(e) = g.run.as_mut().and_then(|r| r.encounter.as_mut())
         && i < e.boosts.len()
     {

@@ -793,6 +793,9 @@ impl Game {
             self.delayed.terminal = false;
             self.finish_actions()?;
         }
+        if self.phase == Phase::EncounterIce && self.winner.is_none() {
+            crate::encounter::check_priority(self)?;
+        }
         Ok(())
     }
 

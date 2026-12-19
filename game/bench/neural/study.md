@@ -20668,3 +20668,77 @@ decisions. Only 26,042,396 involved a voluntary choice. Reuse of
 situations, decks and partial games remains possible. Fixed-work
 speed comparisons deliberately repeat games and do not add to a
 policy's training count.
+
+### E552 · Fix both original failures from E521
+
+Check the first paid priority window after entry and after each
+return from an interrupt. If no unbroken rows remain, emit the
+full-break reaction once. This includes a zero-row encounter or
+Hush removing the last unbroken row. Keep the identity of the
+breaker for surviving printed rows across suppression changes.
+Do not invent an activation, a payment or a regular break event.
+Use the existing Corp trash batch for Colossus. Each selection
+refers to the original rig. Both selected cards enter the heap
+before their hosted cards.
+
+**How to check future recoveries**
+
+After the study's terminal verification, run this from `game/` with
+a local `listener-audit` binary. Use a fresh binary digest after
+each rebuild. No GPU, network access or checkpoint loading is needed.
+
+```text
+python -IB bench/neural/curve_recoveries.py ATTEMPT --exe LISTENER --sha256 PIN
+```
+
+The reader checks the plan and receipt, reads only the expected
+members of each archive and passes the affected update files to
+`recoveries.ts`. It separates disputed trajectories from games
+retired by the simulator even if both occur in one update. For an
+illegal index, use the choices leading up to it and complete the
+game with the deterministic diagnostic policy. For a retired game,
+keep the full recorded prefix. Always verify the accepted replacement
+separately. Compare both TypeScript audit modes and require complete
+state, listener, menu and tensor coverage for a passing Rust result.
+
+**Original decisions and replacements**
+
+* On A, returning to Konjin after breaking the forced Flyswatter
+  encounter left zero rows on the outermost ice. E550 went to
+  movement at step 1,024. The referee offered Sipa's swap decision.
+  At step 1,028 the recorded index was illegal. Keep the first 489
+  choices. The diagnostic continuation finished in 1,878 steps with
+  a Runner win. The accepted replacement was a 1,151-step Corp win.
+* On B, the Corp chose Muse, hosting Gauss, then Pretty Mary da Silva.
+  E550 refused the batch at step 1,625. The original 707 choices
+  reached a nonterminal 1,628-step prefix. The continuation ended in
+  2,073 steps and the replacement in 1,247. Both were Runner wins.
+
+The E550 listener failed both diagnostics while passing both
+replacements. E552 passed all four, totaling 6,349 steps and 6,353
+state and listener comparisons. The continuations add no training
+examples. The illegal suffix remains excluded.
+
+The listener build also completed all 271 fresh games on the
+varied rotation. Use `oracle.ts` with the listener preload, random
+mode, seed `e552-fresh`, limit 6,000, `--current-links --listeners`
+and indices 0–270. All 175,268 menus and tensors, 175,539 state
+and listener checks and 54,470 chance samples agreed. Registration
+coverage does not prove every card interaction.
+
+The Rust suites passed 1,188 default and 1,191 listener tests.
+Formatting, Clippy, the recovery tests and the release catalog
+check passed. The Windows checkout had CRLF in the saved position
+schema. Verify it against the LF Git blob after newline normalization.
+The complete `npm run check` passed in an isolated LF export with
+the modified TypeScript verifier.
+
+The Linux E552 source map is
+`09ced3ca93b522bde2afe40dc8fe5cfb3f761802eb56e93ac7ddb4aa0d885662`.
+The release binary is
+`a0073a296c37c232f1de6f000cc1c7f391c1561665a110ab1f84ef765a3068f1`.
+Run `curve_replay.py ATTEMPT --exe EXE --sha256 PIN` on the E521
+terminal receipts. The release build matched all 69,120 accepted
+games, 56,439,454 steps and 30,088,366 ordered frames. This CPU
+regression check used the same games as E550. It adds no new
+strategic evidence. Leave active jobs on their original simulator.

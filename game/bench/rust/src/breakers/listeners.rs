@@ -85,13 +85,11 @@ fn after_click(g: &mut Game) -> Result<(), &'static str> {
 // The first weak break is an occurrence even when no Tailor is installed.
 // Match by event, then rig order. Only test charge targets at resolution:
 // another source in this same window can put the first power on a card.
-pub(super) fn emit(g: &mut Game, slot: Option<usize>) -> Result<(), &'static str> {
+pub(super) fn emit(g: &mut Game) -> Result<(), &'static str> {
     let weak = encounter::strength(current(g)) <= 0
         && g.rig.weak_broken.replace(g.serial) != Some(g.serial);
     let e = current_mut(g);
     let first = !std::mem::replace(&mut e.broke_once, true);
-    let full = e.broken.count_ones() == u32::from(e.count)
-        && !std::mem::replace(&mut e.fully_broken, true);
     let e = current(g);
     let mut w = Window::new("break", Phase::Break, finish);
     if first || weak {
@@ -107,38 +105,11 @@ pub(super) fn emit(g: &mut Game, slot: Option<usize>) -> Result<(), &'static str
             }
         }
     }
-    let ice = triggers(e.ice);
-    let active = || {
-        g.servers
-            .get(e.site)
-            .is_some_and(|p| p.rezzed && p.instance == e.instance)
-            && !crate::rig::hosts::suppressed(g, e.site)
-    };
-    if ice.on_break == Some(BreakListener::Farmer) && active() {
+    if triggers(e.ice).on_break == Some(BreakListener::Farmer) && active_ice(g, e) {
         w.push(Source::installed(g, e.site)?, "break", farmer);
     }
-    if full {
-        if let Some(i) = slot
-            && g.rig.sole_breaker == Some(i)
-            && !crate::rig::muted(g, i)
-        {
-            let p = &g.rig.pieces[i];
-            if let Some(rule) = triggers(p.id).on_full_break {
-                use FullBreak::*;
-                let eligible = match rule {
-                    Curupira => true,
-                    Lobisomem => programs::ice_type(g, e.ice, "code gate"),
-                    Orca | Abaasy | Bukhgalter | Makler => p.used != Some(g.serial),
-                    Lethe => return Err("Invalid full-break program"),
-                };
-                if eligible {
-                    w.push(Source::rig(g, i)?, "fullBreak", reward);
-                }
-            }
-        }
-        if ice.on_full_break == Some(FullBreak::Lethe) && active() {
-            w.push(Source::installed(g, e.site)?, "fullBreak", lethe);
-        }
+    if !e.fully_broken && e.broken == first_rows(e.count) {
+        full_break(g, &mut w)?;
     }
     if w.is_empty() {
         // Only Umbrella can already be suspended at its own onBreak.
@@ -149,6 +120,58 @@ pub(super) fn emit(g: &mut Game, slot: Option<usize>) -> Result<(), &'static str
         };
     }
     g.rig.break_window.get_or_insert_default();
+    w.start(g)
+}
+
+fn active_ice(g: &Game, e: &Encounter) -> bool {
+    g.servers
+        .get(e.site)
+        .is_some_and(|p| p.rezzed && p.instance == e.instance)
+        && !crate::rig::hosts::suppressed(g, e.site)
+}
+
+fn full_break(g: &mut Game, w: &mut Window) -> Result<(), &'static str> {
+    current_mut(g).fully_broken = true;
+    let e = current(g);
+    if e.count != 0
+        && let Some(i) = e.sole_breaker.and_then(|target| target.slot(g))
+        && !crate::rig::muted(g, i)
+    {
+        let p = &g.rig.pieces[i];
+        if let Some(rule) = triggers(p.id).on_full_break {
+            use FullBreak::*;
+            let eligible = match rule {
+                Curupira => true,
+                Lobisomem => programs::ice_type(g, e.ice, "code gate"),
+                Orca | Abaasy | Bukhgalter | Makler => p.used != Some(g.serial),
+                Lethe => return Err("Invalid full-break program"),
+            };
+            if eligible {
+                w.push(Source::rig(g, i)?, "fullBreak", reward);
+            }
+        }
+    }
+    if triggers(e.ice).on_full_break == Some(FullBreak::Lethe) && active_ice(g, e) {
+        w.push(Source::installed(g, e.site)?, "fullBreak", lethe);
+    }
+    Ok(())
+}
+
+/// No activation or break event occurred. Only emit fullBreak and return
+/// any interrupted prompt to the side that already held priority.
+pub(crate) fn priority_full_break(g: &mut Game) -> Result<(), &'static str> {
+    let mut w = Window::nested(g, "fullBreak", Phase::Break, |g| {
+        g.rig.break_window = None;
+        Ok(())
+    });
+    full_break(g, &mut w)?;
+    if w.is_empty() {
+        return Ok(());
+    }
+    if g.rig.break_window.is_some() {
+        return Err("Nested full break during activation");
+    }
+    g.rig.break_window = Some(BreakWindow::default());
     w.start(g)
 }
 

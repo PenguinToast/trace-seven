@@ -36,7 +36,7 @@ export function recoveries(audit: Audit, retries: number[], disputed: number[], 
   return audit.replayed.map(deal => ({ deal, disputed: audit.disputed.includes(deal) }))
 }
 
-async function verify(exe: string, rows: ReturnType<typeof replay>, steps: number) {
+async function verify(exe: string, rows: ReturnType<typeof replay>, steps: number, listeners = false) {
   const child = spawn(exe, ['verify', '-'], { windowsHide: true, stdio: ['pipe', 'pipe', 'inherit'] })
   function* lines() {
     for (const row of rows) yield JSON.stringify(row) + '\n'
@@ -50,7 +50,10 @@ async function verify(exe: string, rows: ReturnType<typeof replay>, steps: numbe
       (r.passed && (r.complete !== 1 || r.checkedTensors !== steps || r.checkedMenus !== steps ||
         r.differentTensors || r.mismatched || r.unsupported)))
     throw Error('Inconsistent verification result')
+  if (listeners && r.passed && (r.listeners?.checked !== steps + 1 || r.checkedStates !== steps + 1))
+    throw Error('Incomplete listener or state verification')
   return { passed: r.passed as boolean, steps, checked: r.checkedTensors as number,
+    ...(listeners ? { states: r.checkedStates, listeners: r.listeners?.checked } : {}),
     unsupported: r.firstUnsupported?.reason, rule: r.ruleFailures[0]?.step, tensor: r.tensorFailures[0]?.step }
 }
 
@@ -153,7 +156,7 @@ export function invalidPrefix(work: Parameters<typeof replay>[0], deal: number, 
 
 // Accept an extracted update from a verified archive. The ready marker
 // binds every input to this update, including the original retry ordinals.
-async function review(path: string, exe: string, disputed: boolean, allowInvalid: boolean) {
+async function review(path: string, exe: string, disputed: boolean, allowInvalid: boolean, listeners: boolean) {
   assert(/^\d{4}\.json$/.test(basename(path)), 'Expected a numbered workload')
   const stem = path.slice(0, -5), marker = read(stem + '.ready.json')
   function bound(tag: string) {
@@ -198,7 +201,7 @@ async function review(path: string, exe: string, disputed: boolean, allowInvalid
       if (kind === 'terminal-prefix') assert.deepEqual(evidence, partial)
       const tapes = accepted.slice()
       tapes[deal] = choices
-      const result = await verify(exe, replay(work, tapes, deal), evidence.steps)
+      const result = await verify(exe, replay(work, tapes, deal, undefined, listeners), evidence.steps, listeners)
       console.log(JSON.stringify({ deal, kind,
         ...(kind !== 'accepted' && partial ? { prefix: prefix.length, invalid: diagnostic?.invalid,
           ...(partial.winner ? { extraChoices: original[deal].length - prefix.length } : { partial }) } : {}),
@@ -242,10 +245,12 @@ if (import.meta.main) {
   const { values } = parseArgs({ options: {
     lane: { type: 'string' }, retired: { type: 'string' }, conflict: { type: 'string' },
     exe: { type: 'string' }, disputed: { type: 'boolean' }, 'invalid-choice': { type: 'boolean' },
+    listeners: { type: 'boolean' },
   } })
-  if (!values.exe || [values.lane, values.retired, values.conflict].filter(Boolean).length !== 1 ||
+  if (!values.exe || (values.lane && values.listeners) ||
+      [values.lane, values.retired, values.conflict].filter(Boolean).length !== 1 ||
       (!values.lane && values.disputed) || (!values.conflict && values['invalid-choice']))
-    throw Error('Use --exe BINARY with --lane DIRECTORY [--disputed], --retired UPDATE.json or --conflict UPDATE.json [--invalid-choice]')
+    throw Error('Use --exe BINARY with --lane DIRECTORY [--disputed], --retired UPDATE.json [--listeners] or --conflict UPDATE.json [--invalid-choice] [--listeners]')
   if (values.lane) await run(values.lane, values.exe, !!values.disputed)
-  else await review(values.conflict || values.retired!, values.exe, !!values.conflict, !!values['invalid-choice'])
+  else await review(values.conflict || values.retired!, values.exe, !!values.conflict, !!values['invalid-choice'], !!values.listeners)
 }

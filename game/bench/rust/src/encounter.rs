@@ -60,6 +60,10 @@ pub struct Encounter {
     // Activation history survives changes to granted or suppressed rows.
     pub(crate) broke_once: bool,
     pub(crate) fully_broken: bool,
+    // The sole breaker of the surviving rows can change when Hush removes
+    // granted or variable rows. Both sources follow installations, not slots.
+    pub(crate) sole_breaker: Option<crate::rig::RigTarget>,
+    pub(crate) printed_breaker: Option<crate::rig::RigTarget>,
     pub broken: SubMask,
     pub fired: SubMask,
     // Project a settled row as it was when broken or fired, even after
@@ -193,6 +197,29 @@ fn current(g: &Game) -> &Encounter {
 
 fn current_mut(g: &mut Game) -> &mut Encounter {
     g.run.as_mut().unwrap().encounter.as_mut().unwrap()
+}
+
+/// CR 6.5.7 also applies to an empty encounter and to the removal of
+/// the last unbroken row. Wait for the actual paid window, after entry,
+/// payments and install interrupts have all returned.
+pub(crate) fn check_priority(g: &mut Game) -> Result<(), &'static str> {
+    let Some(r) = &g.run else { return Ok(()) };
+    let Some(e) = &r.encounter else { return Ok(()) };
+    if !e.fully_broken
+        && e.broken == first_rows(e.count)
+        && !e.ended
+        && !e.bypassed
+        && !r.redirected
+        && !r.ended
+        && !r.stop_requested
+        && matches!(e.pending, Pending::None)
+        && g.servers
+            .get(e.site)
+            .is_some_and(|p| p.instance == e.instance && p.rezzed)
+    {
+        crate::breakers::priority_full_break(g)?;
+    }
+    Ok(())
 }
 
 /// A pending Corp install remains private through its destination and replacement choices.
@@ -539,6 +566,7 @@ pub(crate) fn suppression_changed(
         };
     }
     e.hidden_before = e.before;
+    e.sole_breaker = e.printed_breaker;
     e.before = before;
     e.count = count;
     e.after = after;
@@ -572,6 +600,8 @@ fn enter(g: &mut Game, site: Site, outer: Option<Outer>) -> Result<(), &'static 
         bankhar,
         broke_once: false,
         fully_broken: false,
+        sole_breaker: None,
+        printed_breaker: None,
         broken: 0,
         fired: 0,
         settled_no_end: 0,
@@ -1102,15 +1132,14 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
         }
         Pending::Colossus(program) => {
-            let mut resource = a.rig.unwrap();
-            if let Some(i) = program {
-                if g.rig.nested.child(i).is_some() || !g.rig.nested.held(i).is_empty() {
-                    return Err("Unsupported hosted Colossus trash batch");
-                }
-                crate::servers::roots::corp_trash(g, i)?;
-                resource -= usize::from(i < resource);
-            }
-            crate::servers::roots::corp_trash(g, resource)?;
+            // Both choices refer to the intact rig. As in Match.trashBatch,
+            // direct targets enter the heap in selection order before children.
+            let resource = a.rig.unwrap();
+            let targets: &[usize] = match program {
+                Some(i) => &[i, resource],
+                None => &[resource],
+            };
+            crate::servers::roots::utility::corp_trash_batch(g, targets)?;
         }
         Pending::Thunderbolt => {
             let Some(i) = a.rig else {
@@ -2654,6 +2683,35 @@ mod tests {
     }
 
     #[test]
+    fn sipa_counts_zero_row_konjin_only_after_the_forced_encounter_returns() {
+        let mut g = equipped("konjin", &["sipa"]);
+        let mut inner = g.servers.sites[0].ice[0].clone();
+        inner.id = id("rime").unwrap();
+        inner.instance = 2;
+        g.servers.sites[0].ice.insert(0, inner);
+        let mut g = begin(g);
+        assert!(!current(&g).fully_broken);
+        select(&mut g, |a| a.contribution == Some(1));
+        select(&mut g, |a| a.contribution == Some(0));
+        select(&mut g, |a| a.site == Some(("hq", true, 0)));
+        assert!(!current(&g).fully_broken);
+        fire(&mut g);
+        // No rows were actually broken, including on the forced ice.
+        assert_eq!(current(&g).instance, 1);
+        assert!(current(&g).fully_broken && !current(&g).broke_once);
+        assert!(!g.run.as_ref().unwrap().broke);
+        assert_ne!(g.rig.outer_broken, Some(g.serial));
+        fire(&mut g);
+        assert_eq!(crate::rig::focus_id(&g), id("sipa").ok());
+        assert_eq!(menu(&g).len(), 2);
+        select(&mut g, |a| a.site == Some(("hq", true, 0)));
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(g.servers.sites[0].ice[0].instance, 1);
+        assert_eq!(g.run.as_ref().unwrap().passed_ice, 1);
+        assert_eq!(g.rig.outer_broken, Some(g.serial));
+    }
+
+    #[test]
     fn sipa_moves_tatu_before_the_corp_can_swap_it_from_hq() {
         let mut g = equipped("tatu_bola", &["sipa"]);
         g.deal.corp.hand = vec![id("hedge_fund").unwrap()];
@@ -2798,6 +2856,44 @@ mod tests {
                 [id("cleaver").unwrap(), id("telework_contract").unwrap()]
             );
         }
+    }
+
+    #[test]
+    fn advanced_colossus_still_trashes_a_resource_without_a_program() {
+        let mut g = equipped("colossus", &["telework_contract"]);
+        g.servers.sites[0].ice[0].advancement = 3;
+        let mut g = begin(g);
+        fire(&mut g);
+        select(&mut g, |a| a.rig == Some(0));
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(g.discard[1], [id("telework_contract").unwrap()]);
+    }
+
+    #[test]
+    fn advanced_colossus_trashes_both_targets_before_the_hosted_program() {
+        let mut g = before_run("colossus", &["telework_contract", "muse", "gauss"]);
+        g.servers.sites[0].ice[0].advancement = 3;
+        select(&mut g, |a| a.kind == "play" && a.hand == Some(0));
+        pass(&mut g);
+        pass(&mut g);
+        select(&mut g, |a| a.kind == "play" && a.hand == Some(0));
+        select(&mut g, |a| a.first_option.is_none());
+        select(&mut g, |a| a.hand == Some(0));
+        pass(&mut g);
+        pass(&mut g);
+        let mut g = begin(g);
+        fire(&mut g);
+        select(&mut g, |a| a.rig == Some(1));
+        assert_eq!(g.rig.nested.child(1), Some(2));
+        assert!(g.discard[1].is_empty());
+        select(&mut g, |a| a.rig == Some(0));
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(
+            g.discard[1],
+            ["muse", "telework_contract", "gauss"].map(|s| id(s).unwrap())
+        );
+        assert!(g.rig.pieces.is_empty());
+        assert_eq!(g.rig.nested.child(1), None);
     }
 
     #[test]

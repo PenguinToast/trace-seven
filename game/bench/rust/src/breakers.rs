@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::rig::programs::{self, interface};
 
 mod listeners;
-pub(crate) use listeners::{BreakWindow, waiting_for_tag};
+pub(crate) use listeners::{BreakWindow, priority_full_break, waiting_for_tag};
 
 pub(crate) fn pump_price(g: &Game, id: CardId) -> Option<i16> {
     interface(g, id)
@@ -138,7 +138,6 @@ pub(crate) fn clear_ice(g: &mut Game, displaced: bool) {
         }
     }
     g.rig.pending_break = None;
-    g.rig.sole_breaker = None;
     // The encounter overlay survives through movement, but Pelangi's
     // temporary subtypes expire with encounter boosts. Lycian lasts the turn.
     let types = g
@@ -161,7 +160,6 @@ pub fn finish(g: &mut Game) {
         }
     }
     g.rig.pending_break = None;
-    g.rig.sole_breaker = None;
 }
 
 pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
@@ -693,9 +691,17 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
 }
 
 fn mark_break(g: &mut Game, slot: Option<usize>, i: u8) {
-    let first = current(g).broken == 0;
-    if first || g.rig.sole_breaker != slot {
-        g.rig.sole_breaker = if first { slot } else { None };
+    let source = slot.map(|i| g.rig.pieces[i].target());
+    let e = current_mut(g);
+    if e.broken == 0 || e.sole_breaker != source {
+        e.sole_breaker = if e.broken == 0 { source } else { None };
+    }
+    let printed = card(e.ice).printed.rows;
+    if i >= e.before && i - e.before < printed {
+        let prior = (e.broken >> e.before) & first_rows(printed);
+        if prior == 0 || e.printed_breaker != source {
+            e.printed_breaker = if prior == 0 { source } else { None };
+        }
     }
     encounter::settle(g, i);
     current_mut(g).broken |= 1 << i;
@@ -735,7 +741,7 @@ fn finish_break(g: &mut Game, slot: Option<usize>) -> Result<(), &'static str> {
             _ => {}
         }
     }
-    listeners::emit(g, slot)
+    listeners::emit(g)
 }
 
 pub(crate) fn manual(g: &mut Game, rig: Option<usize>, batch: u16) -> Result<(), &'static str> {
@@ -1021,7 +1027,7 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 if runner {
                     g.deal.draw(false, 1)?;
                 }
-                return listeners::emit(g, Some(slot));
+                return listeners::emit(g);
             }
             PendingBreak::Pelangi(_) => {
                 current_mut(g).gained_types |= 1 << a.ice_type.unwrap();
@@ -1298,6 +1304,42 @@ mod tests {
             other.listener_tape.unwrap(),
             ["match", "iceBreakClick:tyr", "fire:iceBreakClick:tyr"]
         );
+    }
+
+    #[test]
+    fn hush_removing_the_last_unbroken_row_rewards_only_the_surviving_breaker() {
+        let mut g = encounter("palisade", &["curupira", "cleaver"]);
+        // Only the printed row survives suppression. A granted row was
+        // broken with a second program, and another is still unbroken.
+        let e = current_mut(&mut g);
+        e.count = 3;
+        e.after = 2;
+        mark_break(&mut g, Some(0), 0);
+        finish_break(&mut g, Some(0)).unwrap();
+        mark_break(&mut g, Some(1), 1);
+        finish_break(&mut g, Some(1)).unwrap();
+        assert!(!current(&g).fully_broken);
+        assert_eq!(g.rig.pieces[0].power.unwrap_or(0), 0);
+        let identity = id("arissana_rocha_nahu_street_artist").unwrap();
+        g.identities[1] = identity;
+        g.deal.runner.hand.push(id("hush").unwrap());
+        let offer = menu(&g)
+            .into_iter()
+            .find(|a| a.id == Some(identity))
+            .unwrap();
+        g.apply(offer).unwrap();
+        take(&mut g, "select");
+        take(&mut g, "select");
+        if g.phase == Phase::Program {
+            take(&mut g, "choice");
+        }
+        assert_eq!(g.phase, Phase::EncounterIce);
+        assert_eq!((current(&g).count, current(&g).broken), (1, 1));
+        assert!(current(&g).fully_broken);
+        assert_eq!(g.rig.pieces[0].power, Some(1));
+        take(&mut g, "continue");
+        assert_eq!(g.rig.pieces[0].power, Some(1));
+        assert_eq!(g.side, Side::Corp);
     }
 
     #[test]
