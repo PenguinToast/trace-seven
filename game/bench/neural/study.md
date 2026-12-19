@@ -17051,3 +17051,27 @@ had 2,853 and 3,953 voluntary choices in 3,230 and 4,484 encoded
 steps. CPU uses 404 model and optimizer stores. All 16 archived GPU
 checkpoints used 401 because the four GRU parameters share one store.
 The GPU training routes still need a live comparison.
+
+### E471 · Share the board cast between the two attention reads
+
+Run `python -IB bench/neural/join_cast.py
+.neural/cloud-ordered-curve-e428/inputs.tar.gz` with Torch. The isolated
+probe reconstructs the pinned Block class, uses synthetic weights and
+inputs, and checks the prior and final latent output plus 45 derivatives.
+The BF16 path gathers the unique previous action from the board before
+joining the board and menu into one BF16 buffer. Two separate views
+keep the backward edges distinct. Widen each derivative to FP32 before
+adding them and add the previous action's derivative last. Combining the
+edges in BF16 would change the update. Non-BF16 and larger shapes
+continue using the reference operations.
+
+The six CPU checks passed exactly, with and without BF16 for the
+1+1, 112+20 and 185+251 slot shapes. The four unit tests include
+rounding order, strided inputs, duplicate prior rejection and fallback.
+E428 recorded 60,958 backward batches with 6,945,822,432 board and
+1,214,413,312 action slots. Counting reads and writes at width 192
+suggests about 525 GB less logical traffic per 432-game update
+(7.5 joined FP32 tensor sizes plus seven board sizes less six prior
+sizes per batch). Cache reuse, extra copies and kernel overhead can
+change the result. The custom CUDA backward, full PPO equivalence
+and wall time remain untested. No change to the training path.
