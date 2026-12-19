@@ -45,7 +45,15 @@ def read(pipe, size):
 class Driver:
     def __init__(self, process, jobs, width, forced_passes=False, *, shadow=False, audit=False, live_ice=False, subroutines=False, captions=False,
                  run_history=False, corp_text=False, access_links=False, current_links=False,
-                 on_complete=None, chunks=None, defer_hashes=False, keep_frame=False):
+                 on_complete=None, chunks=None, defer_hashes=False, keep_frame=False, lists_wire=False):
+        self.registrations = None
+        self.wire_offset = 0
+        if lists_wire:
+            if not shadow or audit or keep_frame:
+                raise ValueError('Compressed lists require an ordinary shadow stream')
+            from lists_wire import MAGIC_OFFSET, Registrations
+            self.registrations = Registrations()
+            self.wire_offset = MAGIC_OFFSET
         self.keep_frame = keep_frame
         self.frame = None
         self.on_complete = on_complete
@@ -87,7 +95,8 @@ class Driver:
         magic, size, n, done = HEADER.unpack(header)
         offset = 28 if self.current_links else 24 if self.access_links else 4 * (
             self.live_ice + self.subroutines + self.captions + self.run_history + self.corp_text)
-        if (magic != POLICY_MAGIC + offset + 2*self.shadow + self.forced_passes or size > 2**29 or done > len(self.active)
+        if (magic != POLICY_MAGIC + offset + 2*self.shadow + self.forced_passes + self.wire_offset
+                or size > 2**29 or done > len(self.active)
                 or n != min(self.width, self.remaining[0] - done)):
             raise ValueError('Invalid manual policy header')
         buf = bytes(read(source, size))
@@ -107,6 +116,8 @@ class Driver:
             if side < 2 and self.on_complete is not None:
                 self.on_complete(self.jobs[deal]['index'], self.trace[deal])
             self.active.remove(deal)
+            if self.registrations is not None:
+                self.registrations.retire(deal)
             self.remaining[0] -= 1
             # None discards both provisional seats inside arena.play.
             results.append(dict(i=deal, winner=SEATS[side] if side < 2 else None, steps=steps))
@@ -126,8 +137,11 @@ class Driver:
             seen.add(deal)
             # Materialize only this player's bytes. Trajectories retain no
             # references to the enclosing frame or the opponent's observations.
-            data = buf[offset:offset + count*2]
-            offset += count*2
+            if self.registrations is None:
+                data = buf[offset:offset + count*2]
+                offset += count*2
+            else:
+                data, offset = self.registrations.read(buf, offset, deal, count)
             if count < 52 or len(data) != count*2:
                 raise ValueError('Invalid compact observation or privileged label')
             board, actions, picked, reward, seat = COMPACT.unpack_from(data)
@@ -235,6 +249,7 @@ class Manual:
                             run_history=self.spec.get('run_history', False), corp_text=self.spec.get('corp_text', False),
                             access_links=self.spec.get('access_links', False),
                             current_links=self.spec.get('current_links', False),
+                            lists_wire=self.shadow and os.environ.get('TRACE7_WIRE_LISTS') == '1',
                             chunks=self.audit if getattr(self.audit, 'chunk_size', None) else None,
                             on_complete=self.audit.submit if self.audit else None, defer_hashes=self.defer_hashes)
             try:

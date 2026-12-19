@@ -11644,3 +11644,49 @@ were exercises. Counting ordinary games only gives 41,447/h.
 These rates exclude evaluation and backup. The next two learners
 started within four seconds of freezing the controls while their
 verified uploads finished in the background.
+
+### E333 · Send both registered lists once per deal
+
+On the Rust shadow stream only, `TRACE7_WIRE_LISTS=1` selects an
+alternative header. Send both complete public registrations on the
+first observation of a deal. Compare every encoded prefix with those
+registrations before omitting it on later observations. Keep all
+live rows including identities, counters, links and menu positions.
+Reconstruct the original bytes before the normal validation, per-deal
+hash, seat memory and training paths. Release the cached prefix at
+the terminal record. This experiment leaves replay, split cohorts,
+the in-process bridge, ordinary policy and TypeScript unchanged.
+E322's builder takes its original reader from 8815c05f. The E312,
+E322 and E331 packaged inputs and launch digests still verify.
+
+Use six policy threads. For Ubuntu under WSL, run the following for
+each E327 action tape with the whole-stream hashes listed in E330.
+
+```sh
+python3 -IB bench/neural/lists_bench.py TAPE.json --exe EXE --wire-sha256 HASH --sockets --repeat 4
+```
+
+Rotate all four orders. Every trial rebuilds and hashes the canonical
+frame, including headers, terminals and dispatch order. Across 864
+games and 355,838 action rows the two streams matched exactly. The
+bytes per sweep fell from 2,350,679,258 to 1,393,051,162 (−40.7%).
+The results below are seconds. The first two rows give medians and
+the last sums all eight runs of each configuration.
+
+| Tape | Pipe | Pipe with reuse | Socket | Socket with reuse |
+| --- | ---: | ---: | ---: | ---: |
+| 0004 | 2.276 | 1.936 | 1.458 | 1.602 |
+| 0007 | 2.477 | 2.287 | 1.669 | 1.837 |
+| Total | 18.768 | 16.836 | 12.508 | 13.714 |
+
+On Windows repeat the E272 segment A workloads 0000 through 0003
+using the same script with `--exe EXE --repeat 2` and a CPU PyTorch
+interpreter. This uses the training reader and verifies archived
+TypeScript digests and outcomes, as well as batch order. All 1,728
+games and 694,124 rows matched. Pipe time fell from 16.099 to
+15.874 seconds overall, with two of the four blocks slower.
+
+Some local checks ran concurrently. These are fixed-action CPU
+replays. Reuse helped Linux pipes but added 9.6% to total socket
+time. Keep the original full rows for E331. Spend the next GPU
+comparison on the socket alone and leave list reuse disabled.

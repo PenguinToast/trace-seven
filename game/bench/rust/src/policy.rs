@@ -55,6 +55,8 @@ fn can_retire(provisional: bool, replay_rejections: bool, reason: &str) -> bool 
 }
 
 const MAGIC: u32 = 0x37545003;
+const LISTS_FLAG: u32 = 0x10000;
+const BOARD_START: usize = 4 + 48;
 // Manual policy steps include all forced passes and Archives accesses.
 // Match tensor.ts and native_audit.py. Never infer a winner at the cap.
 const POLICY_LIMIT: u32 = 24_000;
@@ -72,6 +74,35 @@ fn append_row(buf: &mut Vec<[u8; 2]>, slot: &Slot) {
     buf.extend(slot.words.iter().map(|w| w.to_le_bytes()));
 }
 
+// The first complete row primes the peer's per-deal cache. Validate
+// against the actual full encoding every time, including that first row.
+fn append_cached_row(
+    buf: &mut Vec<[u8; 2]>,
+    deal: usize,
+    first: bool,
+    words: &[i16],
+    lists: &[[i16; 32]],
+) -> Result<(), String> {
+    let end = BOARD_START + lists.len() * 32;
+    if words.get(BOARD_START..end) != Some(lists.as_flattened()) || words.get(end + 1) != Some(&3)
+    // first non-registration row: Corp identity
+    {
+        return Err(format!(
+            "Policy registration prefix mismatch on deal {deal}"
+        ));
+    }
+    // The row count describes the reconstructed tensor. Only the outer
+    // frame length accounts for the omitted physical bytes.
+    push(buf, &[deal as u32, words.len() as u32]);
+    if first {
+        buf.extend(words.iter().map(|w| w.to_le_bytes()));
+    } else {
+        buf.extend(words[..BOARD_START].iter().map(|w| w.to_le_bytes()));
+        buf.extend(words[end..].iter().map(|w| w.to_le_bytes()));
+    }
+    Ok(())
+}
+
 type Shard = Vec<Option<Slot>>;
 struct Worker {
     request: SyncSender<Shard>,
@@ -83,6 +114,7 @@ pub(super) struct Session<'a> {
     pairs: &'a [[Deck; 2]],
     lists: Vec<Vec<[i16; 32]>>,
     provisional: bool,
+    cache_lists: bool,
 }
 
 fn threads(setting: Option<&str>, width: usize) -> Result<usize, String> {
@@ -104,7 +136,14 @@ pub(super) fn stream(
         setting.as_ref().map(|s| s.to_str().unwrap_or("")),
         spec.parallel.min(spec.games),
     )?;
-    Session::new(spec, pairs, provisional).run(count, input, output)
+    let mut session = Session::new(spec, pairs, provisional);
+    // This source is also included by the in-process bridge. The optional
+    // stream format belongs only to the executable's shadow-policy mode.
+    session.cache_lists = option_env!("CARGO_BIN_NAME") == Some("trace7-sim")
+        && provisional
+        && spec.replay_seeds.is_none()
+        && std::env::var_os("TRACE7_WIRE_LISTS").as_deref() == Some(std::ffi::OsStr::new("1"));
+    session.run(count, input, output)
 }
 
 impl<'a> Session<'a> {
@@ -114,6 +153,7 @@ impl<'a> Session<'a> {
             pairs,
             lists: pairs.iter().map(registrations).collect(),
             provisional,
+            cache_lists: false,
         }
     }
 
@@ -161,6 +201,7 @@ impl<'a> Session<'a> {
         let width = spec.parallel.min(spec.games);
         let count = workers.len() + 1;
         let magic = MAGIC
+            + LISTS_FLAG * u32::from(self.cache_lists)
             + 4 * (u32::from(spec.live_ice)
                 + u32::from(spec.subroutines)
                 + u32::from(spec.captions)
@@ -230,7 +271,17 @@ impl<'a> Session<'a> {
                 if row.words.is_empty() {
                     self.observe(row, &mut encoder)?;
                 }
-                append_row(&mut buf, row);
+                if self.cache_lists {
+                    append_cached_row(
+                        &mut buf,
+                        row.deal,
+                        row.steps == 0,
+                        &row.words,
+                        &self.lists[row.deal % self.lists.len()],
+                    )?;
+                } else {
+                    append_row(&mut buf, row);
+                }
             }
             let buf = buf.as_flattened_mut();
             let len = u32::try_from(buf.len() - 16).map_err(|_| "Policy frame too large")?;
@@ -396,6 +447,66 @@ impl Slot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn registration_mismatch_is_rejected_even_before_the_cache_is_primed() {
+        let mut lists = [[0; 32]; 2];
+        lists[0][1] = 1;
+        lists[1][1] = 2;
+        let mut words = vec![0; BOARD_START];
+        words.extend(lists.as_flattened());
+        words.extend([0, 3]);
+        for first in [true, false] {
+            for index in [BOARD_START, BOARD_START + 32 + 4, words.len() - 1] {
+                let mut wrong = words.clone();
+                wrong[index] += 1;
+                let mut out = vec![];
+                assert!(append_cached_row(&mut out, 7, first, &wrong, &lists).is_err());
+                assert!(out.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn cached_row_omits_only_the_two_lists_and_keeps_full_length_and_current_state() {
+        use trace7_sim::catalog::{Registration, Side};
+        let decks: serde_json::Value =
+            serde_json::from_str(include_str!("../../../data/decks.json")).unwrap();
+        let pair = [
+            ("starter-corp", Side::Corp),
+            ("starter-runner", Side::Runner),
+        ]
+        .map(|(name, side)| {
+            serde_json::from_value::<Registration>(decks[name].clone())
+                .unwrap()
+                .expand(side)
+                .unwrap()
+        });
+        let lists = registrations(&pair);
+        let mut encoder = Encoder::default();
+        let mut game = Game::new("wire-lists", &pair[0], &pair[1]).unwrap();
+        let mut prefix = vec![];
+        for first in [true, false] {
+            let mut menu = vec![];
+            game.actions(&mut menu);
+            let mut words = vec![];
+            encoder.encode(&game, &lists, &menu, None, &mut words);
+            let mut row = vec![];
+            append_cached_row(&mut row, 9, first, &words, &lists).unwrap();
+            let bytes = row.as_flattened();
+            assert_eq!(bytes[..4], 9_u32.to_le_bytes());
+            assert_eq!(bytes[4..8], (words.len() as u32).to_le_bytes());
+            let (header, board) = bytes[8..].split_at(BOARD_START * 2);
+            let expected: Vec<_> = words.iter().flat_map(|v| v.to_le_bytes()).collect();
+            if first {
+                assert_eq!(bytes[8..], expected);
+                prefix.extend_from_slice(&board[..lists.len() * 64]);
+                game.apply(menu[0]).unwrap();
+            } else {
+                assert_eq!([header, prefix.as_slice(), board].concat(), expected);
+            }
+        }
+    }
 
     #[test]
     fn only_an_unrepresented_current_address_can_retire_an_audited_observation() {

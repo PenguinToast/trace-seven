@@ -38,7 +38,7 @@ class CloudBundleTests(unittest.TestCase):
         for name in ('bench/neural/native.py', 'bench/neural/native_resume.py', 'bench/neural/native_audit.py',
                      'bench/neural/benchmark_prefill.py', 'bench/neural/robust_actor.py', 'bench/neural/turn_memory.py', 'bench/neural/native_schedule.py',
                      'bench/neural/native_forward.py', 'bench/neural/native_cohorts.py', 'bench/neural/resident.py',
-                     'bench/neural/board_layout.py', 'bench/neural/latent_fork.py',
+                     'bench/neural/board_layout.py', 'bench/neural/latent_fork.py', 'bench/neural/lists_wire.py',
                      'bench/neural/relation_fork.py', 'bench/neural/relations.py',
                      'bench/neural/sim.ts', 'bench/rust/audit.ts', 'bench/rust/policy.ts', 'bench/rust/tensor.ts',
                      'bench/rust/Cargo.toml', 'bench/rust/Cargo.lock', 'bench/rust/preview.json',
@@ -48,5 +48,5 @@ class CloudBundleTests(unittest.TestCase):
         for path in (GAME / 'bench/rust/src').rglob('*.rs'):
             self.assertIn(path.relative_to(GAME).as_posix(), names)
         self.assertTrue(all(allowed(name) for name in files))
-        for unused in ('bench/rust/oracle.ts', 'bench/neural/cloud_bundle.py', 'server.ts', 'engine/playback.ts'):
+        for unused in ('bench/neural/lists_bench.py', 'bench/rust/oracle.ts', 'bench/neural/cloud_bundle.py', 'server.ts', 'engine/playback.ts'):
             self.assertNotIn(unused, names)
