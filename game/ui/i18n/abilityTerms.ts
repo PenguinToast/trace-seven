@@ -189,6 +189,14 @@ export const abilityTerms = messages({
     'Adicione 1 carta dos Arquivos ao QG', 'Добавьте 1 карту из Архивов в HQ',
     '将1张卡牌从档案库加入总部', '將1張卡牌從檔案庫加入總部',
   ],
+  'Trash at run end unless it’s a trojan': [
+    'Destrueix-lo al final de la incursió si no és un troià', 'Am Run-Ende zerstören, außer Trojaner',
+    'Destrúyelo al final de la incursión salvo si es troyano', 'Effacez-le en fin de piratage sauf si c’est un trojan',
+    'Eliminalo a fine incursione se non è un trojan', 'トロイ以外はラン終了時にトラッシュ',
+    '트로이 목마가 아니면 런 종료 시 폐기', 'Na koniec włamu skasuj, chyba że to trojan',
+    'Exclua no fim do corre, exceto se for trojan', 'В конце забега снесите, если это не троян',
+    '潜袭结束时销毁（木马除外）', '潛襲結束時銷毀（木馬除外）',
+  ],
   'When that run ends, trash that program if it is not a trojan': [
     'Quan acabi, destrueix el programa si no és un troià', 'Ist es kein Trojaner, zerstöre es am Ende des Runs',
     'Al terminar, destruye el programa si no es troyano', 'À la fin du piratage, effacez ce programme si ce n’est pas un trojan',

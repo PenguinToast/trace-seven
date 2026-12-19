@@ -1,6 +1,8 @@
 .abilityOffers { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; margin-top: 4px; }
 /* Fixed tracks keep repriced offers under the pointer. */
 .abilityOffers:has(> :nth-child(3)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* A trailing offer can use the spare column. Break quotes stay in place. */
+.abilityOffers > .abilityOffer:last-child:nth-child(odd):not(:has(.breakConfirm)) { grid-column: 1 / -1; }
 .abilityOffer { position: relative; display: grid; min-width: 0; container-type: inline-size; }
 .table .desk .abilityOffer .abilityUse {
   display: grid;
@@ -128,3 +130,22 @@
 .table .desk [data-ability-tip] .abilityOffer[data-shared] .abilityUse { padding-bottom: 30px; }
 .table .desk .abilityUse[aria-pressed=true] { outline: 2px solid var(--mint); outline-offset: -3px; }
 .abilityLabel:lang(ja) { line-break: anywhere; text-spacing-trim: space-all; }
+.abilityLabel b:lang(ja) { line-break: normal; text-wrap: balance; }
+/* Yes and No answer the same question. Neither is the default. */
+.table .desk .task .commands[data-confirmation] {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.table .desk .task .commands[data-confirmation] > :is(.abilityOffer, [data-ability-tip]) { grid-column: auto; }
+.table .desk .task .commands[data-confirmation] :is(.abilityUse, .abilityLabel) { text-align: center; }
+.table .desk .task .commands > :is(.abilityOffer, [data-ability-tip]):has(.abilityUse[data-skip]),
+.table .desk .task .commands > button[data-completion] { grid-column: 1 / -1; }
+/* Give written costs a line of their own when they would squeeze the
+   effect. Live breaker quotes keep their fixed tracks and price reserve. */
+@container (min-width: 211px) {
+  .table .desk .task .abilityOffer .abilityUse:has(> .abilityPrice > strong:not(.boostFirst)) {
+    display: flex; flex-wrap: wrap; justify-content: flex-start;
+    > .abilityLabel { flex: 1 0 66%; min-width: 0; }
+    > .abilityPrice { min-width: 0; text-align: left; }
+    > .abilityNote { flex: 1 0 100%; min-width: 0; }
+  }
+}

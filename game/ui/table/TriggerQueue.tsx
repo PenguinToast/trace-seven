@@ -6,7 +6,7 @@ import type { Action, Face } from '../../types.ts'
 import type { BoardControls } from './useTableControls.ts'
 import { Glyph } from '../icons.tsx'
 import { richText } from '../shared.tsx'
-import { identityName } from '../cards/names.ts'
+import { compactName } from '../cards/names.ts'
 import { TriggerAbility, TurnOrder } from './TurnOrder.tsx'
 import { orderDescription, triggerPlaces } from './Reaction.tsx'
 import { rigCopies, sourceDetails } from './choiceLabels.ts'
@@ -55,7 +55,7 @@ export function TriggerQueue({ board, actions, counts, face, label }: {
     const detail = amount
       ? '+' + amount + '₡' + (held ? ' · ' + t('{0}₡ left', { 0: held - amount }) : '')
       : orderDescription(a, f, language)
-    return { a, face: f, name: identityName(name) + (count ? ' ×' + count : ''), copy, detail, place }
+    return { a, face: f, name: compactName(f, name) + (count ? ' ×' + count : ''), copy, detail, place }
   })
   function renderGroup(group: TriggerEntry[]) {
     const { name, a } = group[0]

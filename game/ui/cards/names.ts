@@ -39,6 +39,12 @@ export function identityName(printed: string, original = printed) {
   return subtitle && (parentPrintings.has(printed) || parentCorporations.has(original.split(separator, 1)[0])) ? subtitle : name
 }
 
+// Drop only identity subtitles. Other titles can also contain a colon.
+export function compactName(face: Face, printed: string) {
+  const card = face.id && cards[face.id]
+  return card && card.type === 'identity' ? identityName(printed, card.title) : printed
+}
+
 export const nameKey = (name: string) => name.replace(/[’ʼ]/g, "'")
 
 // The available names change with the hand and board. Match them literally

@@ -6,7 +6,7 @@ import { extraPiles } from '../table/piles.ts'
 import { useFaceArt } from '../table/presentation.ts'
 import { CopyBadge } from '../table/AbilityButton.tsx'
 import { abilityLimitNote } from './AbilityLimits.tsx'
-import { identityName } from './names.ts'
+import { compactName } from './names.ts'
 
 export function ChoiceSource({ face, copy, inspect, reacting, onBoard, suffix = '', icon = 'info' }: {
   face: Face; inspect: () => void; reacting?: boolean; onBoard?: boolean
@@ -28,7 +28,7 @@ export function ChoiceSource({ face, copy, inspect, reacting, onBoard, suffix = 
       <CopyBadge copy={copy} />
     </span>}
     <span className="pickName">
-      {identity ? identityName(name) : name}{suffix}&nbsp;<Glyph name={icon} />
+      {compactName(face, name)}{suffix}&nbsp;<Glyph name={icon} />
       {pile && <span className="changeDestination" data-destination={face.otherZone}>
         <Glyph name={pile.icon} /> {t(pile.title)}
       </span>}

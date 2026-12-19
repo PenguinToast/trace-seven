@@ -1,7 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react'
 import type { Face, UnavailableAction } from '../../types.ts'
 import { UnavailableButton } from '../cards/Unavailable.tsx'
-import { titleMessage } from '../cards/names.ts'
+import { compactName, titleMessage } from '../cards/names.ts'
 import { Glyph } from '../icons.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { useFaceArt } from './presentation.ts'
@@ -23,8 +23,9 @@ export function AbilityButton({ controls, face, copy, shared, name, verb, price,
     blocked?: UnavailableAction; copy?: number; shared?: boolean
   }) {
   const { title, t } = useLanguage()
-  const label = name ?? title(face)
-  const source = label + (copy ? ' #' + copy : '')
+  const full = title(face)
+  const label = !name || name === full ? compactName(face, full) : name
+  const source = (name ?? full) + (copy ? ' #' + copy : '')
   const art = useFaceArt()(face)
   const body = <>
     <span className="abilityLabel">
