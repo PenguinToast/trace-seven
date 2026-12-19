@@ -60,7 +60,10 @@ def make(root: Path, launch: str, *, seed=False, commit=None) -> str:
     if (type(seed) is not bool or not re.fullmatch('[a-f0-9]{64}', launch)
             or commit is not None and not re.fullmatch('[a-f0-9]{64}', commit)):
         raise ValueError('Invalid plan or preview token')
-    payload = [launch, *_inputs(Path(root), launch), seed, commit]
+    return _command([launch, *_inputs(Path(root), launch), seed, commit])
+
+
+def _command(payload):
     encoded = base64.b64encode(zlib.compress(json.dumps(payload, separators=(',', ':')).encode())).decode()
     cmd = 'python -IBc ' + shlex.quote(_WORKER + '\nmain(' + repr(encoded) + ')\n')
     if len(cmd) > 60000:
@@ -70,7 +73,11 @@ def make(root: Path, launch: str, *, seed=False, commit=None) -> str:
 
 def retire(ssh, root: Path, launch: str, *, seed=False, commit=None) -> dict:
     """Preview by default. Pass commit=preview['token'] with the same arguments."""
-    row = json.loads(d.execute(ssh, make(root, launch, seed=seed, commit=commit)))
+    return _execute(ssh, make(root, launch, seed=seed, commit=commit), launch, seed, commit)
+
+
+def _execute(ssh, command, launch, seed, commit):
+    row = json.loads(d.execute(ssh, command))
     if (row['launch'] != launch or row['seed'] is not seed or row['committed'] is not (commit is not None)
             or not re.fullmatch('[a-f0-9]{64}', row['token'])
             or commit is not None and row['token'] != commit):
@@ -159,8 +166,12 @@ def main(encoded):
 
         pending, slots = [], {}
         for slot, root in roots.items():
-            items = {} if slot == 'inputs' else files.copy()
-            items['inputs.tar.gz'] = archive
+            if archive is None:
+                check(not seed and slot in ('0', '1'), 'Unexpected training workspace')
+                items = files[slot]
+            else:
+                items = {} if slot == 'inputs' else files.copy()
+                items['inputs.tar.gz'] = archive
             n = size = 0
             for path, sha in sorted(items.items()):
                 info = verify(root, path, sha)

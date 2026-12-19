@@ -1184,6 +1184,28 @@ list. Keep all local packages, terminal archives and deployed inputs
 until the entire chain drains. Recovery checks earlier plans even
 when their own jobs have finished.
 
+### Reclaim completed worker checkpoints
+
+For a drained standalone dual experiment with one native job per
+device, use `retire_rounds.retire(ssh, attempt, protocol, store)`
+from the trusted operator. Use an absolute checkout-local attempt.
+Verify the pinned SSH host, devices and original lease, and exclude
+reuse or reattachment first. Require the campaign's two terminal
+receipts and the drained journal. The preview hashes both local
+archives, checks each weight against the saved-update marker and
+confirms that the matching previously read-back R2 objects retain
+their ETags and sizes. Inspect the counts and bytes.
+
+To apply, repeat with `commit=preview['token']`. This repeats the
+checks, including terminal status and inactivity on the worker.
+Only matching intermediate numbered weight files in each slot can
+be removed. Keep the worker midpoints, endpoints, E398 update 16,
+inputs, receipts, all local archives and all R2 generations. Missing
+copies after interruption require a new preview. Never resume the
+retired workspace. Use an intact recovery archive if needed.
+
+### Return a retained worker to the queue
+
 The operator drains uploads and checks local terminal bytes before
 returning the original idle ticket with `unhold_stream(return_idle=True)`.
 The ticket is published under the project claim lock after removing

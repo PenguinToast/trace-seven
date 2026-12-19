@@ -8,10 +8,12 @@ import shlex
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import retire_inputs as r
+import retire_rounds
 
 
 SCRIPT = '.neural/demo-source/bench/neural/native_trial.py'
@@ -39,6 +41,35 @@ class Package(unittest.TestCase):
 
 
 class MakerTests(Package):
+    def test_numbered_copies_need_matching_receipts_and_keep_midpoint_and_end(self):
+        job = dict(name='job-a', outputs=['.neural/job-a'], args=[SCRIPT, '.neural/job-a'])
+        spec = SimpleNamespace(arms={'lane0': {}}, rounds=4)
+        files, hashes = {}, {}
+        for i in range(4):
+            key = f'lane0/{i:04d}'
+            hashes[key+'.pt'] = str(i)*64
+            files[key+'.ready.json'] = json.dumps({'files': {'.pt': hashes[key+'.pt']}})
+        self.assertEqual(retire_rounds._copies(files, hashes, spec, job), {
+            '.neural/job-a/lane0/0000.pt': '0'*64, '.neural/job-a/lane0/0002.pt': '2'*64})
+        hashes['lane0/0003.pt'] = '4'*64
+        with self.assertRaisesRegex(ValueError, 'Unverified'):
+            retire_rounds._copies(files, hashes, spec, job)
+
+    def test_changed_terminal_etag_or_incomplete_marker_stops_retirement(self):
+        path = self.root/'inputs.tar.gz'
+        archive = Mock()
+        record = dict(complete=True, sha256='a'*64, etag='checked', size=path.stat().st_size)
+        archive._records.return_value = [record]
+        head = dict(ETag='checked', ContentLength=record['size'])
+        archive.client.head_object.return_value = head
+        retire_rounds._verified(archive, path, 'a'*64)
+        head['ETag'] = 'different'
+        with self.assertRaisesRegex(ValueError, 'Changed R2'):
+            retire_rounds._verified(archive, path, 'a'*64)
+        record['complete'] = False
+        with self.assertRaisesRegex(ValueError, 'terminal'):
+            retire_rounds._verified(archive, path, 'a'*64)
+
     def test_pins_manifest_archive_and_preview(self):
         cmd = r.make(self.root, self.key)
         self.assertEqual(shlex.split(cmd)[:2], ['python', '-IBc'])
@@ -91,7 +122,7 @@ class WorkerTests(Package):
                 path.write_bytes(body)
             (folder / SCRIPT).with_name('untracked.py').write_bytes(b'# inert')
 
-    def run_worker(self, **kwargs):
+    def run_worker(self, copies=None, **kwargs):
         # Never run the generated command against real worker paths, even on a developer host.
         worker = r._WORKER.replace("'/tmp/trace7-'", repr(str(self.root / 'trace7-')))
         self.assertNotIn('/tmp/', worker.replace(str(self.root), ''))
@@ -103,7 +134,30 @@ class WorkerTests(Package):
                 exec(code, {})
             return out.getvalue()
         with patch.object(r, '_WORKER', worker), patch.object(r.d, 'execute', local):
+            if copies is not None:
+                token = kwargs.get('commit')
+                cmd = r._command([self.key, self.lanes, copies, None, False, token])
+                return r._execute(None, cmd, self.key, False, token)
             return r.retire(None, self.root, self.key, **kwargs)
+
+    def test_round_cleanup_checks_both_slots_and_leaves_other_files_intact(self):
+        relative = '.neural/job-a/lane0/0000.pt'
+        for folder in (self.a, self.b):
+            path = folder/relative
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b'committed')
+        copies = {'0': {relative: r.d.digest(self.a/relative)}, '1': {}}
+        preview = self.run_worker(copies)
+        self.assertEqual(preview['total_bytes'], len(b'committed'))
+        active = self.b/'active1'
+        active.touch()
+        with self.assertRaisesRegex(RuntimeError, 'Active'):
+            self.run_worker(copies, commit=preview['token'])
+        active.unlink()
+        self.run_worker(copies, commit=preview['token'])
+        self.assertFalse((self.a/relative).exists())
+        self.assertTrue((self.b/relative).exists())
+        self.assertTrue((self.a/'inputs.tar.gz').exists())
 
     def test_preview_then_exact_inputs_only_and_seed_opt_in(self):
         checkpoint = self.a / '.neural/job-a/0000.pt'

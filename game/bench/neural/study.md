@@ -14281,3 +14281,40 @@ panels. The full CUDA duration and playing strength remain open.
 After both terminal receipts, use
 `python -B bench/neural/curve_results.py ATTEMPT` with
 `TRACE7_SCORE_WSL=Ubuntu-24.04` on Windows.
+
+The E383 handoff freed 3,779,077,688 bytes on the worker after
+verifying both local terminal archives and the unchanged R2 objects.
+The preview and commit agreed on 60 intermediate copies per GPU.
+Both arms on each device retained their update 16 and 32 weights,
+confirmed by a separate file listing. The complete archives retain
+all updates. See [worker checkpoint cleanup](CLOUD.md#reclaim-completed-worker-checkpoints).
+
+### E399 · Ordered catalogue reductions on the two 4090s
+
+Both E388 terminal archives passed
+`python -B bench/neural/bag_plan.py --results ATTEMPT`, including
+the CUDA proof on each device and the original ordered action,
+audit, PPO and complete checkpoint evidence. Count 6,912 timing
+starts per variant and zero additional training games.
+
+| Games per GPU-hour | Original | Ordered catalogue bags |
+| --- | ---: | ---: |
+| Device 0 | 59,007 | 61,190 |
+| Device 1 | 62,463 | 62,381 |
+| Pooled by GPU-seconds | 60,686 | 61,780 |
+
+PPO dropped from 343.82 to 328.13 GPU-seconds (4.6%), with reductions
+on both devices. Total elapsed fell from 410.03 to 402.77 GPU-seconds.
+Voluntary decisions per second rose from 5,980 to 6,087. The overall
+gain was 1.8%, with essentially no change in the second order.
+Activity averaged 70.8% over 205 control samples and 68.1% over
+201 treatment samples. For samples inside both concurrent phases the
+respective means were 76.2% and 79.0%. The activity percentage alone
+would have ranked these variants in the opposite order.
+
+Keep E398 on its ordinary catalogue implementation. This short
+measurement does not establish a sustained improvement. The
+100,000 target would allow 248.83 GPU-seconds for this workload,
+less than either the 348.65 seconds spent learning or the 317.67
+seconds in rollout even if overlap were perfect. Further gains must
+address both phases.
