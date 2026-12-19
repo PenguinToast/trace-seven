@@ -227,6 +227,14 @@ def harness_for(job):
                 if (len(args) != 10 or args[2::2] != [flag, '--scratch', '--past', '--exe']
                         or args[3] not in orders or job['outputs'] != [args[1], args[1] + '-controls']):
                     raise ValueError('Expected a matched reference panel and learner')
+                if flag == '--window-curve' and (args[1].startswith('.neural/group-') or
+                                                job.get('name') in ('group-a', 'group-b')):
+                    name = job.get('name')
+                    if (name not in ('group-a', 'group-b') or args[1] != '.neural/'+name
+                            or args[5] != f'.neural/study/{name}/parent.pt'
+                            or args[7] != '.neural/long-d/horizon-past.pt'):
+                        raise ValueError('Mismatched exploration fork')
+                    return 'queue_group.py'
                 if flag == '--window-curve' and (args[1].startswith('.neural/switch-') or
                                                 job.get('name') in ('switch-a', 'switch-b')):
                     name = job.get('name')
@@ -524,6 +532,9 @@ def plan_inputs(root):
     if 'queue_switch.py' in harnesses:
         harnesses.add('queue_warm.py')
         payload.append(here / 'queue_switch.py')
+    if 'queue_group.py' in harnesses:
+        harnesses.add('queue_warm.py')
+        payload.extend(here / name for name in ('queue_group.py', 'group_panels.py'))
     if 'queue_peer.py' in harnesses:
         harnesses.add('queue_warm.py')
         payload.append(here / 'queue_peer.py')

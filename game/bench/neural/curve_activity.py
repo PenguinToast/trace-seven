@@ -14,11 +14,14 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import curve_results
 from dual_report import require
+import group_clock
 import heads_replicates as heads
 
 
-def windows(study):
+def windows(study, *, grouped=False):
     """Partition at every gate boundary. Use coordinator seconds for durations."""
+    require(type(grouped) is bool and (not grouped or study['resumed'] is False),
+            'Invalid or restarted grouped clock')
     clock = study['clock']
     start, end = clock['start'], clock['end']
     boundary = {start, end}
@@ -37,17 +40,21 @@ def windows(study):
         learner = any(x <= left < y for x, y in learning)
         phase = ('both' if actor else 'learner') if learner else ('collector' if actor else 'outside')
         yield left, right, phase
-    for panel in study['panels']:
-        yield end, panel['start'], 'gap'
-        yield panel['start'], panel['end'], 'panel'
-        end = panel['end']
+    panels = group_clock.intervals(study) if grouped else ((p['start'], p['end']) for p in study['panels'])
+    for left, right in panels:
+        yield end, left, 'gap'
+        yield left, right, 'panel'
+        end = right
 
 
-def measure(study, samples, totals):
-    spans = list(windows(study))
+def measure(study, samples, totals, *, grouped=False):
+    spans = list(windows(study, grouped=grouped))
     train = ('collector', 'learner', 'both', 'outside')
     phases = (*train, 'panel', 'gap')
     lengths = {k: sum(b-a for a, b, label in spans if label == k) for k in phases}
+    if grouped:
+        require(math.isclose(lengths['panel'], totals['panel_union_s'], abs_tol=1e-5),
+                'Changed grouped panel union')
     for actual, field in [(sum(lengths.values()), 'through_panels_s'),
                           (lengths['both'], 'overlap_s'), (lengths['outside'], 'outside_s'),
                           (lengths['collector'] + lengths['both'], 'rollout_s'),
@@ -80,6 +87,7 @@ def measure(study, samples, totals):
 
 def report(attempt, verified):
     spec = curve_results.study_for(attempt.parent)
+    grouped = spec.root == group_clock.ROOT
     jobs, _ = heads.plan(attempt.parent, study=spec)
     receipts = heads.receipts(attempt/'campaign.log', attempt, study=spec)
     with (attempt/'load.jsonl').open() as stream:
@@ -104,7 +112,10 @@ def report(attempt, verified):
                 for lane, stats in device['training'].items()}
         # Long-lived controllers import this reporter only after the panels.
         # A 40-update controller may still have the original timing API loaded.
-        if spec.rounds == 240:
+        if grouped:
+            require(spec.rounds == 40, 'Wrong grouped evaluation schedule')
+            totals = curve_results.timing(study, files, runs, grouped=True)
+        elif spec.rounds == 240:
             totals = curve_results.timing(study, files, runs, ages=(120, 240))
         else:
             totals = curve_results.timing(study, files, runs)
@@ -112,9 +123,10 @@ def report(attempt, verified):
         clock = study['clock']
         anchor = clock['start'] + (header['start_unix'] - clock['unix_start'])
         samples = [(anchor+r['t'], r['gpu'][ids[slot]]) for r in ticks]
-        require(samples[0][0] <= clock['start'] and samples[-1][0] + 4 >= study['panels'][-1]['end']
+        finish = max(p['exit'] for p in study['panels']) if grouped else study['panels'][-1]['end']
+        require(samples[0][0] <= clock['start'] and samples[-1][0] + 4 >= finish
                 and all(0 <= x['util_pct'] <= 100 for _, x in samples), 'Missing GPU coverage')
-        result[name] = measure(study, samples, totals)
+        result[name] = measure(study, samples, totals, grouped=grouped)
         del files
     return result
 

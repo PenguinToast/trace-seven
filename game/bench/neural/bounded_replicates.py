@@ -288,6 +288,14 @@ def paired_digest(update, arm, epochs):
 
 
 def check_boost_timer(timer, arm, i, protocol, *, seed=None, workload=None):
+    if protocol.root == 'cloud-group-e549':
+        from group_entropy import assignment
+        expected = assignment(seed, arm, workload)
+        require(protocol.key == 'sample' and protocol.arms[arm] == {}
+                and timer.get('warm_rate') == expected and timer.get('effective_lr') == 3e-6
+                and timer.get('effective_entropy') == expected['entropy']
+                and timer.get('ppo_no_prefill') is True, 'Changed entropy treatment')
+        return
     if protocol.root == 'cloud-switch-e546':
         from switch_results import assignment
         require(protocol.key == 'sample' and protocol.arms[arm] == {}

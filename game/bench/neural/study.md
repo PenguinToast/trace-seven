@@ -20445,3 +20445,82 @@ against ordinary. Both shifts reversed sign between folds. This
 second test uses the same E428 A source games and an extra linear
 head. Neither test measures PPO playing strength. Keep the current
 credit rule for the longer training runs.
+
+### E549 · Test a higher exploration bonus and evaluate checkpoints in pairs
+
+The E455 sampling intervention changed which moves were tried during
+collection. Here the sampler stays fixed. Change the coefficient of
+the entropy bonus in both PPO passes from .003 to .009. The larger
+value is a screening choice. It tests whether encouraging a less
+concentrated policy during learning improves transfer as Scratch
+matures. No heuristic, move override or new reward enters the update.
+
+Use the two E475 standard-rate endpoints with their optimizer histories.
+Seed 827 uses ordinary entropy in lane 0 and higher entropy in lane 1.
+Seed 829 reverses the assignment. Each pair gets one fresh chance
+stream and the same schedule of 40 × 432 games per learner. The total
+planned exposure is 69,120 audited games. Require identical first
+actions, behavior, rollout and referee evidence within each pair.
+The two seeds use different evaluation grids. Keep the E534 simulator,
+3e−6 learning rate, 16-step recurrence, both PPO passes and the normal
+.8 actor and .95 critic traces. Record the actual coefficient with
+each update even though the unchanged command line names .003.
+
+Report second-pass entropy, KL and clipping weighted by voluntary
+choices for updates 1–16 and 17–40. Compare higher minus ordinary
+wins in both seats at each age, with paired intervals and changes of
+winner per grid. Report Medium, Guarded, Past, Medium plus Guarded,
+all three transfer opponents and Hard separately. Inspect endpoint
+effects by own and opposing deck family. A change in training entropy
+alone does not establish a gain in playing strength. Keep confirmation
+separate.
+
+**Integrated evaluation**
+
+Use the E524 execution order on new checkpoints. The parent runs
+alone to populate or verify the four isolated reference caches.
+Then evaluate the two final checkpoints together, followed by both
+midpoints together. Each panel runs in its own process with the
+original deal, checkpoint, control and Past identity. Check parent
+and chosen policy hashes, full panel rows, counts and control cache
+hits. Every warm panel must reuse all 1,008 controls and play all
+1,152 candidate games. Keep the five panel directories and stable
+result ordering even when the second child finishes first.
+
+Require overlap inside each pair's evaluation calls. Use the union of
+process lifetimes for evaluation activity and the final process exit
+for total elapsed time. Preserve training-only clocks, gaps and gross
+time through evaluation. Restarted runs omit throughput. The paired
+schedule is common to both arms. Serial times from prior studies give
+context only, since their workloads and checkpoints differ.
+
+**Checks and handoff**
+
+The E475 saved panel comparisons reproduced on both CPU slots.
+The new four-update rehearsals matched the common first behavior
+within each pair. Slot A resumed at five completions with one
+checkpoint omitted, slot B at six with two omitted. The remaining
+training and five panels per device matched their uninterrupted
+references. The four fresh warm pairs had 24.56–25.99 seconds of
+actual overlap on this PC. Replaying the synthetic PPO fixture
+also restored weights, optimizer moments and next random draws
+at both settings. No GPU throughput or strength result yet.
+
+From `game/` with Bun on PATH, run the following with the pinned
+E542 package available. Omit `--check` for the initial assembly.
+Use a new pilot directory each time.
+
+```text
+python -IB bench/neural/group_plan.py --check
+python -IB bench/neural/window_rehearsal.py PILOT_A --exe EXE --group --slot 0 --counts 5
+python -IB bench/neural/window_rehearsal.py PILOT_B --exe EXE --group --slot 1 --counts 6
+python -B bench/neural/peer_follow.py group ATTEMPT --after SWITCH_ATTEMPT --receipt LEASE --instance ID --ssm-tools TOOLS
+python -IB bench/neural/group_results.py ATTEMPT
+```
+
+The 635-file deployment has launch SHA-256
+`4391377e35bad477b9204a80ecdaff997d362548037327198ddca222d2d84cd6`.
+The trusted operator queued the authorized `--run` after E546.
+Both terminal receipts, matched workload checks, verified backup
+readback, lease and transfer checks precede the handoff. No new
+rental or change in the project cap.

@@ -40,7 +40,8 @@ def deploy(target, exe, *, plan=window_plan, slot=0):
               'mix_plan': 'queue_mix.py', 'warm_plan': 'queue_warm.py', 'soft_plan': 'queue_soft.py',
               'pairing_plan': 'queue_pairing.py', 'trace_plan': 'queue_trace.py',
               'order_plan': 'queue_order.py', 'peer_plan': 'queue_peer.py',
-              'span_plan': 'queue_span.py', 'switch_plan': 'queue_switch.py'}[plan.__name__]
+              'span_plan': 'queue_span.py', 'switch_plan': 'queue_switch.py',
+              'group_plan': 'queue_group.py'}[plan.__name__]
     require(job['args'][-1] == plan.EXE and cloud_queue.harness_for(job) == driver,
             'Unexpected sparse training command')
     job['args'][-1] = str(exe)
@@ -176,6 +177,7 @@ if __name__ == '__main__':
     group.add_argument('--peer', choices=('ab', 'cd'), help='Use the E541 fixed and rotating Scratch peers')
     group.add_argument('--span', action='store_true', help='Continue E475 parents on independent deal streams')
     group.add_argument('--switch', action='store_true', help='Use E546 warm continuations on CPU')
+    group.add_argument('--group', action='store_true', help='Exercise E549 entropy and paired panels')
     group.add_argument('--soft', action='store_true', help='Use E484 matched critic losses')
     group.add_argument('--order', action='store_true', help='Use E521 seat interleaving')
     group.add_argument('--trace', action='store_true', help='Use E513 matched Runner credit traces')
@@ -187,6 +189,9 @@ if __name__ == '__main__':
         import pairing_plan as plan
     elif args.warm:
         import warm_plan as plan
+        os.environ['TORCH_FORCE_WEIGHTS_ONLY_LOAD'] = '1'
+    elif args.group:
+        import group_plan as plan
         os.environ['TORCH_FORCE_WEIGHTS_ONLY_LOAD'] = '1'
     elif args.switch:
         import switch_plan as plan

@@ -116,6 +116,9 @@ def window_reader(root):
     if root == 'cloud-switch-e546':
         import switch_results
         return switch_results
+    if root == 'cloud-group-e549':
+        import group_results
+        return group_results
     if root == 'cloud-pairing-e494':
         import pairing_results
         return pairing_results

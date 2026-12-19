@@ -1,4 +1,4 @@
-"""Run one E541 pair, E542 or E546 after its pinned predecessor on the retained lease.
+"""Run one E541 pair, E542, E546 or E549 after its pinned predecessor on the retained lease.
 
 The operator starts one process per group. Use --run only after CPU recovery
 has passed. This launcher cannot create, switch, renew or end a rental.
@@ -20,6 +20,9 @@ from stream_follow import check
 
 
 def predecessor(group):
+    if group == 'group':
+        import switch_plan
+        return switch_plan.TARGET, switch_plan.LAUNCH, 'switch.verified.json'
     if group == 'switch':
         import span_plan
         return span_plan.TARGET, span_plan.LAUNCH, 'span.verified.json'
@@ -54,19 +57,24 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
         return False
     check(path.resolve(strict=True) == path and path.is_file(), 'Unexpected predecessor receipt')
     data = json.loads(path.read_bytes())
-    if group == 'switch':
+    if group in ('switch', 'group'):
         import heads_replicates
-        import span_results
-        spec = span_results.protocol()
+        if group == 'switch':
+            import span_results as reader
+            ages = (120, 240)
+        else:
+            import switch_results as reader
+            ages = (16, 40)
+        spec = reader.protocol()
         terminal = heads_replicates.receipts(earlier/'campaign.log', earlier, study=spec)
-        check(data['games_per_seed'] == {'120': 51840, '240': 103680}
+        check(data['games_per_seed'] == {str(n): n*432 for n in ages}
               and [item['job'] for item in data['devices']] == list(spec.seeds)
               and all(item['archive'] == terminal[item['job']]
                       and follow.d.digest(earlier/(item['job']+'.tar.gz')) == item['archive']
                       and set(item['training']) == {'lane0', 'lane1'}
-                      and all(lane['games'] == 103680 and lane['updates'] == 240
+                      and all(lane['games'] == ages[-1]*432 and lane['updates'] == ages[-1]
                               for lane in item['training'].values()) for item in data['devices']),
-              'Expected two verified 480-update continuations')
+              f'Expected two verified {ages[-1]*2}-update continuations')
         return True
     if group == 'ab':
         check(data['exact'] is True and data['pins']['launch'] == lean_plan.LAUNCH,
@@ -108,7 +116,11 @@ def admit(group, receipt, lease):
 
 def launch(group, folder, after, receipt, instance, tools, *, run=False):
     folder, after, receipt = folder.absolute(), after.absolute(), receipt.absolute()
-    if group == 'switch':
+    if group == 'group':
+        import group_plan as plan
+        import group_results as reader
+        protocol, build = reader.protocol, plan.build
+    elif group == 'switch':
         import switch_plan as plan
         import switch_results as reader
         protocol, build = reader.protocol, plan.build
@@ -160,10 +172,10 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False):
         follow.pin_sequence(sequence, receipt, instance, write=False)
         # E532 has no training weights. E542 retires superseded weights online.
         follow.run(folder, receipt, plan.LAUNCH, instance, tools, after=after, quoted=True,
-                   retire_window=previous if group in ('cd', 'span') else None)
+                   retire_window=previous if group in ('cd', 'span', 'group') else None)
 
     result = reader.report(folder)
-    prefix = group if group in ('switch', 'span') else 'peer'
+    prefix = group if group in ('switch', 'span', 'group') else 'peer'
     save(folder/(prefix+'.verified.json'), result)
     if group == 'cd':
         devices = peer_results.report(after)['devices'] + result['devices']
@@ -178,7 +190,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('group', choices=('ab', 'cd', 'span', 'switch'))
+    p.add_argument('group', choices=('ab', 'cd', 'span', 'switch', 'group'))
     p.add_argument('folder', type=Path)
     p.add_argument('--after', type=Path, required=True)
     p.add_argument('--receipt', type=Path, required=True)

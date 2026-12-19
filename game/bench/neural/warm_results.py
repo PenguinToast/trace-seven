@@ -75,12 +75,13 @@ def detail(files, panels, *, slot):
     return dict(parent=warm_rate.PARENTS[seed], training=training, rows=rows)
 
 
-def summarize(devices):
+def paired_curves(devices, seeds_by_job, parents):
+    """Validate matched warm forks and combine their two development grids."""
     a, b = devices
     require(all((d['slot'], d['job'], d['seeds']) == (i, name, seeds)
-                and d['initial'] == warm_rate.PARENTS[seeds[0]]['checkpoint']
+                and d['initial'] == parents[name]
                 and d['openings']['lane0'] == d['openings']['lane1']
-                for i, (d, (name, seeds)) in enumerate(zip(devices, SEEDS.items(), strict=True)))
+                for i, (d, (name, seeds)) in enumerate(zip(devices, seeds_by_job.items(), strict=True)))
             and len({d['initial'] for d in devices}
                     | {v for d in devices for k in ('midpoints', 'endpoints') for v in d[k].values()}) == 10
             and all(a['openings']['lane0'][k] != b['openings']['lane0'][k]
@@ -100,6 +101,12 @@ def summarize(devices):
                 'Unmatched warm evaluation comparisons')
         summary.append(dict(update=x['update'], seat=x['seat'], opponent=x['opponent'],
                             by_grid_pp=[x['pp'], y['pp']], mean_pp=(x['pp']+y['pp'])/2))
+    return pooled, summary
+
+
+def summarize(devices):
+    parents = {name: warm_rate.PARENTS[seeds[0]]['checkpoint'] for name, seeds in SEEDS.items()}
+    pooled, summary = paired_curves(devices, SEEDS, parents)
     return dict(devices=devices, pooled=pooled, summary=summary, games_per_arm={'16': 6912, '40': 17280},
                 note='Additional updates after E428 lane 0. Each contrast is 1.5e-6 minus 3e-6. '
                      'Intervals pair development openings within each grid. No across-parent interval. '

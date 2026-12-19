@@ -18,6 +18,7 @@ from dual_report import digest, require
 import duplex_clock
 from duplex_evidence import verify_lane
 from duplex_results import pooled
+import group_clock
 import heads_replicates as heads
 from horizon_spec import HORIZON
 from link_replicates import points
@@ -65,6 +66,9 @@ def study_for(root):
     if root.name == 'cloud-switch-e546':
         import switch_results
         return switch_results.protocol()
+    if root.name == group_clock.ROOT:
+        import group_results
+        return group_results.protocol()
     if root.name == 'cloud-soft-e484':
         import soft_results
         return soft_results.protocol()
@@ -110,7 +114,7 @@ def compare(panels, recorded, seeds, *, ages=(16, 40)):
     return rows
 
 
-def timing(study, files, runs, *, ages=(16, 40)):
+def timing(study, files, runs, *, ages=(16, 40), grouped=False):
     """Exclude restarted launches, even if all updates finished before the restart."""
     paths, end = panel_paths(*ages), ages[1]
     clock = study['clock']
@@ -120,6 +124,10 @@ def timing(study, files, runs, *, ages=(16, 40)):
             and all(type(k) is int and 0 <= k <= end for k in starts) and starts[0]-starts[1] in (0, 1)
             and all(c['slot'] == i and c['end_iteration'] == end for i, c in enumerate(children)),
             'Changed resume status or incomplete learner')
+    require(type(grouped) is bool, 'Invalid panel schedule')
+    if grouped:
+        require(tuple(paths) == group_clock.NAMES, 'Unexpected grouped evaluation ages')
+        return group_clock.timing(study, files, runs)
     previous = clock
     for label, panel in zip(paths, study['panels'], strict=True):
         require(panel['name'] == label and all(type(panel[k]) in (float, int) and math.isfinite(panel[k])
@@ -151,7 +159,8 @@ def schedule(raw, label, plan, spec):
 
 
 def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, coverage=None, window_check=None,
-           matched=False, detail=None):
+           matched=False, detail=None, grouped=False):
+    require(grouped is (spec.root == group_clock.ROOT), 'Mismatched grouped evaluation protocol')
     name, args, cache = job['name'], job['args'], {}
     seeds = plan.SEEDS[name]
     require(('--window-curve' in args) == (window_check is not None), 'Mismatched terminal verifier')
@@ -173,7 +182,7 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
     mid, end = (120, 240) if span else (16, 40)
     paths = panel_paths(mid, end)
     independent = span or spec.root == 'cloud-switch-e546'
-    warm = independent or spec.root == 'cloud-warm-e475' or spec.root in PEER_GROUPS
+    warm = grouped or independent or spec.root == 'cloud-warm-e475' or spec.root in PEER_GROUPS
     if warm:
         require(matched is (not independent) and omitted is not None
                 and args[args.index('--scratch')+1] == f'.neural/study/{name}/parent.pt'
@@ -208,7 +217,7 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
     require(len(commitments | {queue['parent'], queue['past'], hashes['scratch.pt']})
             == len(LANES)*spec.rounds + (2 if warm else 3) - int(shared_opening),
             'Repeated checkpoint or frozen reference')
-    totals = timing(study, files, runs, ages=(mid, end))
+    totals = timing(study, files, runs, ages=(mid, end), grouped=grouped)
     hits = {label: _hits(files, label, first='direct') for label in paths}
     panels = {label: checked_panel(files, cache, queue, label, args[1]+'/'+path, hashes[path], spec)
               for label, path in paths.items()}
