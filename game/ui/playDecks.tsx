@@ -54,12 +54,21 @@ function DeckDetails({ id, deck, opponent, query, inspect }: Preview & {
 
 type BrowseRow = { expanded: boolean; toggle: () => void; action: ReactNode; query: string }
 
-export function DeckPreview({ id, deck, opponent, row, issues, inRoom }: Preview & {
-  row?: BrowseRow; issues?: Message[]; inRoom?: boolean
+export function DeckPreview({ id, deck, opponent, row, issues, sharedRules, seat }: Preview & {
+  seat?: { caption: string; change?: Choices; factions: ReactNode }
+  row?: BrowseRow; issues?: Message[]; sharedRules?: boolean
 }) {
   const { t, card: localize } = useLanguage()
   const [detail, inspect] = useState('')
+  // Keep the deck selector and faction buttons mounted (and focused) across
+  // swaps. Only disclosure and inspection belong to the previous deck.
+  const [shown, setShown] = useState(id)
   const [open, expand] = useState(false)
+  if (shown !== id) {
+    setShown(id)
+    expand(false)
+    inspect('')
+  }
   const preview = useRef<HTMLDivElement>(null)
   const card = cards[deck.identity]
   const name = library[id] ? t(catalogKey(deck.name)) : deck.name
@@ -77,12 +86,17 @@ export function DeckPreview({ id, deck, opponent, row, issues, inRoom }: Preview
         <button className="bare deckChoice" aria-expanded={expanded} onClick={row.toggle}>
           <span>
             <strong>{name} <Glyph name="chevron" /></strong>
-            {subtitle}{!inRoom && ' · ' + formatLabel(deck.format, t)}
+            {subtitle}{!sharedRules && ' · ' + formatLabel(deck.format, t)}
           </span>
         </button>
         {row.action}
-      </> : <div><h3>{name}</h3>{subtitle}</div>}
+      </> : seat ? <div className="seatHeading">
+        <small>{seat.caption}</small>
+        <h3>{seat.change ? <ChangeDeck {...seat.change} name={name} /> : name}</h3>
+        {seat.factions ? identity : subtitle}
+      </div> : <div><h3>{name}</h3>{subtitle}</div>}
     </div>
+    {seat?.factions}
     {!row && <div className="deckExtras">
       <button className="seatDetails bare" aria-expanded={expanded} aria-label={t('{0} details', { 0: opaque(name) })}
         onClick={() => expand(!open)}>
@@ -102,7 +116,7 @@ export function DeckPreview({ id, deck, opponent, row, issues, inRoom }: Preview
       <DeckDetails id={id} deck={deck} opponent={opponent} inspect={inspect} query={row?.query} />
       <div className="deckMeta">
         {row && <span>{t(deckGroups[deckGroup(id)])}</span>}
-        {!inRoom && <FormatLabel format={deck.format} />}
+        {!sharedRules && <FormatLabel format={deck.format} />}
         {row && <InspectDeck id={id} deck={deck} />}
       </div>
     </>}
@@ -136,7 +150,8 @@ function indexDecks(lists: Library, language: Language) {
     .sort((a, b) => deckGroupOrder.indexOf(a.group) - deckGroupOrder.indexOf(b.group))
 }
 
-export function DeckBrowser({ side, lists, selected, choose, opponent, disabled, format, workshop, close }: Choices & {
+export function DeckBrowser({ side, lists, selected, choose, opponent, disabled, format, workshop, close, inRoom }: Choices & {
+  inRoom?: boolean
   close: () => void
 }) {
   const language = useLanguage()
@@ -179,7 +194,7 @@ export function DeckBrowser({ side, lists, selected, choose, opponent, disabled,
     const { id, deck, issues } = item
     const name = library[id] ? t(catalogKey(deck.name)) : deck.name
     return <article key={id} data-current={id === selected || undefined}>
-      <DeckPreview deck={deck} id={id} issues={issues} inRoom={!!format} opponent={opponent} row={{
+      <DeckPreview deck={deck} id={id} issues={issues} sharedRules={!!format} opponent={opponent} row={{
         query, expanded: expanded === id, toggle: () => expand(expanded === id ? '' : id),
         action: issues.length ? <DisabledButton className="useDeck" label={name + ' · ' + t('Ineligible')}
           reason={language.translate(issues[0])}>{t('Ineligible')}</DisabledButton> :
@@ -215,7 +230,7 @@ export function DeckBrowser({ side, lists, selected, choose, opponent, disabled,
         {workshop && !none && <button className="workshopLink" onClick={workshop}>{t('Deck workshop')} <Glyph name="arrow" /></button>}
       </div>
       {none && <div className="deckNoPlayable">
-        <h3>{t(format ? 'No playable decks for this room' : 'No playable decks')}</h3>
+        <h3>{t(inRoom ? 'No playable decks for this room' : 'No playable decks')}</h3>
         {workshop && <button className="primary" onClick={workshop}>{t('Build or import a deck')} <Glyph name="arrow" /></button>}
         {toggle}
       </div>}
@@ -262,15 +277,16 @@ export function DeckBrowser({ side, lists, selected, choose, opponent, disabled,
   </Modal>, document.body)
 }
 
-export function ChangeDeck({ all, ...props }: Choices & { all?: boolean }) {
+export function ChangeDeck({ all, name, ...props }: Choices & { all?: boolean; name?: string }) {
   const { t } = useLanguage()
   const [show, open] = useState(false)
+  const label = t(props.opponent ? 'Change AI deck' : 'Change deck')
   return <>
     {all ? <button aria-haspopup="dialog" onClick={() => open(true)}>
       <Glyph name="search" /> {t('All decks')}</button>
     : <button aria-haspopup="dialog" disabled={props.disabled} className="changeDeck"
-      aria-label={t(props.opponent ? 'Change AI deck' : 'Change deck')} onClick={() => open(true)}>
-      <Glyph name="swap" /> {t('Change deck')}
+      aria-label={name ? label + ' · ' + name : label} title={name ? label : undefined} onClick={() => open(true)}>
+      {name ? <><span>{name}</span><Glyph name="chevron" /></> : <><Glyph name="swap" /> {t('Change deck')}</>}
     </button>}
     {show && <DeckBrowser {...props} close={() => open(false)} />}
   </>

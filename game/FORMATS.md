@@ -13,7 +13,13 @@ Checked against [Null Signal Games](https://nullsignal.games/players/supported-f
 | Standard | Startup sets plus Ashes, Borealis and Liberation | [26.08](https://nullsignal.games/blog/standard-balance-update-26-09/), effective August 1, 2026. 32 bans. |
 | Eternal | All released constructed sets through Vantage Point | [26.03](https://nullsignal.games/blog/eternal-point-list-update-26-03/), effective March 2, 2026. 7 bans and a 7-point budget. |
 
-The workshop and multiplayer room setup default to **Standard**. Choose **Startup** for the smaller tournament pool. **Eternal** includes earlier releases. Preset teaching games have their own entries.
+New decks, new rooms and Skirmish default to current **Standard**. Choose **Startup** for the smaller tournament pool. **Eternal** includes earlier releases. Open **Other rules** in room or Skirmish setup to choose a preset teaching game.
+
+The format menu remembers the last successful setup separately for standalone decks (including imports), rooms and Skirmish. Accounts sync these choices. Guests keep their workshop and Skirmish choices in the browser. Opening the menu, cancelling a draft switch, editing a saved deck or building for a seat leaves the standalone preference alone.
+
+Selecting a current format makes future setups follow that family’s newest pool and regular list. **Pin these rules** saves the exact edition, even if it matches today’s rules. Old room preferences also retain their edition until you choose a current format. The [preference](ruleChoice.ts) resolves to an exact format ID for the deck, room or match. No update automatically changes a saved deck, room, game or replay.
+
+Skirmish applies the chosen rules to both seats without editing saved decks. Select **Each deck’s own format** to play across editions. **Test** from the workshop uses the selected deck’s edition when a legal opponent is available and otherwise lets each deck use its saved rules. A test leaves the usual Skirmish preference alone unless you explicitly change the rules.
 
 Older decks and rooms may use System Gateway alone (`system_gateway`) or Gateway + Elevation (`core`). Both retain their original pool with no tournament bans or Startup agenda cap. You can keep the original edition when editing these decks. Neither pool is offered for new decks or rooms.
 
@@ -23,7 +29,7 @@ A ban applies to all printings of a card, including identities. A card from a se
 
 ## Playing an earlier format
 
-Choose a **card pool** by the release that introduced it. The pool includes earlier sets retained at that rotation. Choose a **list** from the updates used with that pool, or **No list** to play the same cards without tournament restrictions. Selecting a new pool defaults to its latest regular list. Changing either choice preserves the cards in the deck. Check the deck for issues before playing.
+Open **Other rules** and choose a **card pool** by the release that introduced it. The pool includes earlier sets retained at that rotation. Choose a **list** from the updates used with that pool, or **No list** to play the same cards without tournament restrictions. Selecting a new pool defaults to its latest regular list. Changing either choice preserves the cards in the deck. Check the deck for issues before playing.
 
 | Family | Earliest pool | Pools through Vantage Point | Lists |
 | --- | --- | ---: | ---: |
@@ -58,4 +64,4 @@ The [pinned NetrunnerDB archive](https://github.com/Null-Signal-Games/netrunner-
 4. Pin the new archive in `data/formatHistory.py`, check the new sets, rotations and list dates, then run `python3 -B data/formatHistory.py`. The generator checks the active lists against the local format index and refuses to replace a previous list, remove a pairing or change the membership of a saved set or pool. Keep the permanent IDs and the legacy aliases in `catalog.ts` tied to their original editions. Add a new ID for a corrected ruleset. Run `python3 -B data/formatHistory.py --check` to verify the checked-in manifest.
 5. Run `npm run check`, `npm test` with a disposable database and `npm run build`. The build validates every bundled list. Keep preset decks playable in an edition where they are legal. Changes to legal format membership currently change the rules fingerprint and trigger replay checks on active games. Recheck the sparring decks and deploy the client and server together on the effective date.
 
-There is no live fetch or clock-based switch. Multiplayer applies the room format to both seats. In skirmish, constructed decks can play across formats and each is checked against its own format.
+Current formats use the catalog shipped with the game. There is no live fetch or clock-based switch. Multiplayer always applies the exact room format to both seats.

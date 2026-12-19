@@ -10,6 +10,19 @@ import { reconcile } from '../../ui/profile.ts'
 const corp = library['spar-hb']
 const runner = library['spar-anarch']
 
+test('Simultaneous setup choices in different modes merge without changing or blocking the saved decks', () => {
+  const current = { current: 'standard' } as const
+  const exact = { exact: 'standard' }
+  const base = { user: 'player', version: 1, data: { deckChoice: current, skirmishChoice: current } }
+  const data = { ...base.data, deckChoice: exact }
+  const remote = { ...base, version: 2, data: { ...base.data, custom: { runner }, skirmishChoice: null } }
+  const result = reconcile({ base, data }, remote)
+  assert.deepEqual(result.conflicts, [])
+  assert.deepEqual(result.data.deckChoice, exact)
+  assert.equal(result.data.skirmishChoice, null)
+  assert.deepEqual(result.data.custom, { runner })
+})
+
 test('Profile sync combines deck deletions, new decks and campaign progress across devices', () => {
   const campaign = fresh()
   const base = { user: 'player', version: 1, data: { custom: { corp, runner, old: corp }, campaign } }

@@ -15,9 +15,12 @@ import { useAudioSettings } from './ui/audio.ts'
 import { Accounts } from './ui/account.tsx'
 import { PlayerCardScreen } from './ui/account/PlayerCard.tsx'
 import { useProfile, type SessionControl } from './ui/profile.ts'
+import { RuleChoices } from './ui/useRuleChoices.ts'
 import { Campaign } from './ui/campaign/campaign.tsx'
 import { Editor } from './ui/decks.tsx'
 import { Practice } from './ui/skirmish.tsx'
+import type { PracticeWorkshop } from './ui/practiceRules.ts'
+import { chosenFormat } from './ruleChoice.ts'
 import { Lobby } from './ui/lobby.tsx'
 import { RoomJoinNotice } from './ui/lobby/RoomJoinNotice.tsx'
 import { RoomWorkshop } from './ui/lobby/workshop.tsx'
@@ -56,7 +59,9 @@ function App({ account }: { account: SessionControl }) {
     {conn.user && <RoomJoinNotice conn={conn} nav={nav} />}
     <ChatEvents.Provider value={conn.chatEvents}>
       <BrowserUpdates info={conn.release} online={conn.online} route={nav.route}>
-        <Screen account={account} conn={conn} profile={profile} nav={nav} />
+        <RuleChoices.Provider value={profile.ruleChoices}>
+          <Screen account={account} conn={conn} profile={profile} nav={nav} />
+        </RuleChoices.Provider>
       </BrowserUpdates>
     </ChatEvents.Provider>
   </ArtworkContext.Provider>
@@ -78,6 +83,14 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
   // still opens on the player's favorite or most recent activity.
   const [spotlight, selectMode] = useState<HomeMode>()
   const [deck, pick] = useState('')
+  const [practice, resume] = useState<PracticeWorkshop>()
+  // Each return is consumed once. Neither a workshop test nor a Skirmish
+  // seat belongs to later visits to the standalone workshop.
+  const personalWorkshop = route.page === 'deck' && !route.room
+  useEffect(() => {
+    if (route.page !== 'practice') pick('')
+    if (!personalWorkshop) resume(undefined)
+  }, [route.page, personalWorkshop])
   const [reviewed, markReviewed] = useState('')
   const frame = { account, conn, profile, nav, audio }
 
@@ -135,21 +148,28 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
   const { page, room } = route
   const all = { ...library, ...custom }
   const play = (k: string) => { pick(k); go('practice') }
+  const returnPractice = () => go('practice', true)
   const heist = pendingHeist(games, profile.heist)
   const title = page === 'home' ? 'São Paulo' : page === 'camp' ? 'Second Shift' : destinations[page]
   return (
     <Frame {...frame} title={title}
-      back={page === 'heist' ? () => go('safehouse') : room ? page === 'deck' ? () => nav.room(room) : () => go('lobby') : undefined}>
+      back={page === 'heist' ? () => go('safehouse') : room ? page === 'deck' ? () => nav.room(room) : () => go('lobby')
+        : personalWorkshop && practice ? returnPractice : undefined}>
       {page === 'home' && <Home frame={frame} heist={heist} selected={spotlight} selectMode={selectMode} />}
       {page === 'camp' && <Campaign startLesson={nav.startLesson} online={conn.online}
         {...{ save, update, all, solo, games, go, watch, voiceLevel }} />}
-      {page === 'practice' && <Practice workshop={() => go('deck')} all={all} initial={deck} solo={solo} online={conn.online} />}
+      {page === 'practice' && <Practice all={all} initial={deck} solo={solo} online={conn.online}
+        resume={practice} workshop={setup => { resume(setup); go('deck') }} />}
       {page === 'safehouse' && <HeistHome match={heist} frame={frame} />}
       {page === 'heist' && <HeistScreen key={heist?.id ?? profile.heist.attempts} match={heist} frame={frame} />}
       {page === 'lobby' && <Lobby {...{ conn, all, nav, profile }} target={room} autoShareReplay={profile.autoShareReplay} />}
       {page === 'deck' && (room
         ? <RoomWorkshop key={room} id={room} conn={conn} back={() => nav.room(room)} {...{ all, put, play }} />
-        : <Editor {...{ all, put, play }} />)}
+        : <Editor {...{ all, put, play }} room={practice && {
+          id: 'skirmish', skirmish: true, format: chosenFormat(practice.choice), side: practice.seat,
+          choose: async (_, key) => resume({ ...practice, [practice.seat === practice.side ? 'key' : 'enemy']: key }),
+          back: returnPractice,
+        }} />)}
       {page === 'archive' && <MatchHistory guest={!conn.user} nav={nav} online={conn.online} onImport={nav.historyFile} />}
     </Frame>
   )

@@ -2,6 +2,7 @@ import type { BasicClicks, PlaybackMove } from './engine/playbackMove.ts'
 import { sanitizeCardAnimations, type CardAnimations } from './cardAnimations.ts'
 import type { ArchivesPlan, MovePlan, View, Side, Winner, MissionId } from './types.ts'
 import type { Deck } from './catalog.ts'
+import type { RuleChoice } from './ruleChoice.ts'
 import type { Flags } from './story/index.ts'
 import type { LessonKey, LessonTopic, LessonFeature } from './story/lessons.ts'
 import type { Reading } from './story/cardReadings.ts'
@@ -130,6 +131,7 @@ export const tableName = (name: string) => name + '’s table'
 export type RoomDefaults = {
   side: Side
   format: string
+  ruleChoice?: RuleChoice
   openDecklists: boolean
   /** Missing on legacy preferences. New room setup defaults to on. */
   livePointers?: boolean

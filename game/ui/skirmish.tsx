@@ -4,13 +4,16 @@ import { useLanguage } from './i18n/language.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { useMemo, useState } from 'react'
 import { cards, fixedList, deckIssues } from '../catalog.ts'
-import { library, skirmishOpponents, sparringSets } from '../lists.ts'
+import { editionDecks, library, skirmishOpponents, sparringSets } from '../lists.ts'
 import { adaptiveLevel, sides, rival } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { faction, filterDecks, Level, sparringSet, sparringLabels, type Library, type SparringSet } from './deckPicker.tsx'
 import type { Navigation } from './navigation.ts'
 import { Icon } from './icons.tsx'
-import { points } from './formatRules.tsx'
+import { FormatPicker, points } from './formatRules.tsx'
+import { chosenFormat, type RuleChoice } from '../ruleChoice.ts'
+import { useRuleChoices } from './useRuleChoices.ts'
+import { practicePair, practiceRules, practiceSets, type PracticeWorkshop } from './practiceRules.ts'
 import { ChangeDeck, DeckPreview } from './playDecks.tsx'
 import { sideName } from './playerName.ts'
 import { LessonText } from './table/LessonText.tsx'
@@ -23,12 +26,19 @@ function sparringDeck(side: Side, set: SparringSet = 'faction', identity?: strin
   return (options.find(([, d]) => cards[d.identity].faction === faction) ?? options[0])[0]
 }
 
-export function Practice({ all, solo, initial, online, workshop }: {
-  all: Library; solo: Navigation['solo']; initial: string; online: boolean; workshop: () => void
+export function Practice({ all, solo, initial, online, workshop, resume }: {
+  all: Library; solo: Navigation['solo']; initial: string; online: boolean
+  workshop: (setup?: PracticeWorkshop) => void; resume?: PracticeWorkshop
 }) {
   const { t, translate } = useLanguage()
   const [dealing, deal] = useState(false)
+  const { skirmishChoice, setSkirmishChoice } = useRuleChoices()
+  const [choice, selectRules] = useState(() => resume?.choice ?? practiceRules(all, initial, skirmishChoice))
+  const [remember, setRemember] = useState(resume?.remember ?? !initial)
+  const format = choice ? chosenFormat(choice) : undefined
+  const preset = format && fixedList(format) ? format : undefined
   const [selection, choose] = useState(() => {
+    if (resume) return { key: resume.key, enemy: resume.enemy, side: resume.side }
     const key = initial || sparringDeck('runner')
     const deck = all[key]
     const side = deck?.side ?? 'runner'
@@ -36,17 +46,26 @@ export function Practice({ all, solo, initial, online, workshop }: {
       ? skirmishOpponents(all, deck) : {}
     const enemy = Object.keys(options).find(k => options[k].format === deck.format)
       ?? sparringDeck(rival(side), sparringSet(key))
-    return { key, side, enemy }
+    const pair = practicePair(all, { key, side, enemy }, choice)
+    return initial ? { ...pair, key } : pair
   })
-  const { key, side, enemy } = selection
+  function changeRules(next: RuleChoice | null) {
+    selectRules(next)
+    choose(practicePair(all, selection, next))
+    setRemember(true)
+  }
+  const { side, enemy } = selection
+  const key = preset && all[selection.key]?.format !== preset ? preset + '-' + side : selection.key
   const setDeck = (key: string) => choose(prev => ({ ...prev, key }))
   const setEnemy = (enemy: string) => choose(prev => ({ ...prev, enemy }))
   // Keep both IDs across profile sync. Only a teaching pair has a compulsory
   // opponent. Switching back to constructed play restores the chosen AI.
-  const deck = all[key]?.side === side ? all[key] : undefined
+  const lists = useMemo(() => editionDecks(all, side, format), [all, side, format])
+  const deck = lists[key]
   const fixed = deck && fixedList(deck.format)
   const against = fixed ? deck.format + '-' + rival(side) : enemy
-  const bots = useMemo(() => filterDecks(all, rival(side), d => !fixedList(d.format)), [all, side])
+  const bots = useMemo(() => format ? editionDecks(all, rival(side), format)
+    : filterDecks(all, rival(side), d => !fixedList(d.format)), [all, side, format])
   const bot = fixed ? all[against] : bots[against]
   const issues = useMemo(() => [deck, bot].map(d => d ? deckIssues(d) : []), [deck, bot])
   const missing = (id: string) => t(all[id] ? 'This deck changed elsewhere.' : 'This deck was deleted elsewhere.')
@@ -54,8 +73,12 @@ export function Practice({ all, solo, initial, online, workshop }: {
     : issues[0].length ? translate(issues[0][0]) : issues[1].length ? translate(issues[1][0]) : ''
   const [preferred, setLevel] = useStored('skirmish-level', 1)
   const level = Number.isInteger(preferred) && preferred >= 0 && preferred <= adaptiveLevel ? preferred : 1
-  const spar = sparringSet(key) === sparringSet(against) ? sparringSet(key) : undefined
-  const own = { side, workshop, selected: key, lists: useMemo(() => filterDecks(all, side), [all, side]), choose: setDeck }
+  const sets = useMemo(() => practiceSets(format), [format])
+  const spar = sets.find(set => set === sparringSet(key) && set === sparringSet(against))
+  function editSeat(seat: Side) {
+    workshop(choice ? { ...selection, seat, choice, remember } : undefined)
+  }
+  const own = { side, format, workshop: () => editSeat(side), selected: key, lists, choose: setDeck }
   return (
     <section className="practice sheet">
       <header className="row">
@@ -68,7 +91,8 @@ export function Practice({ all, solo, initial, online, workshop }: {
               aria-pressed={side === s}
               onClick={() => {
                 if (s === side) return
-                choose({ side: s, key: against, enemy: fixed ? sparringDeck(side) : key })
+                choose(preset ? { side: s, key: enemy, enemy: selection.key }
+                  : { side: s, key: against, enemy: fixed ? sparringDeck(side) : key })
               }}
             >
               <Icon name={s} />
@@ -77,9 +101,10 @@ export function Practice({ all, solo, initial, online, workshop }: {
           ))}
         </ChoiceGroup>
       </header>
-      <ChoiceGroup value={spar} className="deck-modes" role="group" aria-label={t('Deck selection')}>
+      <FormatPicker choice={choice} onChange={changeRules} allowOwn includeFixed />
+      {sets.length > 0 && <ChoiceGroup value={spar} className="deck-modes" role="group" aria-label={t('Deck selection')}>
         <ChangeDeck {...own} all />
-        {(['faction', 'advanced'] as const).map(set => <button
+        {sets.map(set => <button
           key={set}
           aria-pressed={spar === set}
           onClick={() => {
@@ -89,26 +114,29 @@ export function Practice({ all, solo, initial, online, workshop }: {
         >
           {t(sparringLabels[set])}
         </button>)}
-      </ChoiceGroup>
+      </ChoiceGroup>}
       <div className="duel matchSeats">
         {[key, against].map((id, i) => {
           const seat = i ? rival(side) : side
           const d = i ? bot : deck
           const select = i ? setEnemy : setDeck
           const caption = t(i ? 'AI opponent' : 'Your deck')
+          const change = i ? fixed ? undefined :
+            { side: seat, format, selected: id, lists: bots, opponent: true, choose: setEnemy, workshop: () => editSeat(seat) }
+            : preset ? undefined : own
+          const heading = caption + ' · ' + t(sideName(seat))
+          const factions = spar && <ChoiceGroup value={id} className="segments factions" role="group" aria-label={t('{0} faction', { 0: caption })}>
+            {Object.entries(sparringSets[spar]).filter(([, list]) => list.side === seat)
+              .map(([k, list]) => <button key={k} aria-pressed={id === k}
+                onClick={() => select(k)}>{t(faction(list))}</button>)}
+          </ChoiceGroup>
           return <section key={i ? 'ai' : 'player'} className={'deckSeat ' + seat} aria-label={caption}>
-            <div className="seatHeading">
-              <small>{caption} · {t(sideName(seat))}</small>
-              {!i ? <ChangeDeck {...own} /> : !fixed &&
-                <ChangeDeck side={seat} selected={id} lists={bots} opponent choose={setEnemy} workshop={workshop} />}
-            </div>
-            {spar && <ChoiceGroup value={id} className="segments factions" role="group" aria-label={t('{0} faction', { 0: caption })}>
-              {Object.entries(sparringSets[spar]).filter(([, list]) => list.side === seat)
-                .map(([k, list]) => <button key={k} aria-pressed={id === k}
-                  onClick={() => select(k)}>{t(faction(list))}</button>)}
-            </ChoiceGroup>}
-            {d ? <DeckPreview key={id} id={id} deck={d} opponent={!!i} issues={issues[i]} />
-              : <p role="status">{missing(id)} {t('Choose a new deck.')}</p>}
+            {d ? <DeckPreview id={id} deck={d} opponent={!!i} sharedRules={!!format} issues={issues[i]}
+              seat={{ caption: heading, change, factions }} />
+              : <>
+                <div className="seatHeading"><small>{heading}</small>{change && <ChangeDeck {...change} />}</div>
+                <p role="status">{missing(id)} {t('Choose a new deck.')}</p>
+              </>}
           </section>
         })}
       </div>
@@ -124,7 +152,9 @@ export function Practice({ all, solo, initial, online, workshop }: {
           if (!deck || !bot) return
           deal(true)
           try {
+            // Sending the bot's key would reload its original edition.
             await solo({ deck, enemy: bot === library[against] ? against : bot, side, level })
+            if (remember) setSkirmishChoice(choice)
           } finally {
             deal(false)
           }

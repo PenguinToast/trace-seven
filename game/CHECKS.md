@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## One format menu · December 19, 2026
+
+- Checked rooms and the workshop, then Skirmish, in Chromium and WebKit across all 80 [responsive configurations](#responsive-ui-checks) and 13 languages. Each sweep covered 1,040 combinations. Rechecked 182 narrow and landscape menus after adjusting Japanese wrapping, 221 narrow and hinged Skirmish cases after fixing French and Russian overflow, and both stacked folds in all 13 languages after moving controls clear of the seam.
+- Exercised keyboard focus, Escape, touch, pending draft cancellation, guest recall, imports, presets, original boxed decks, current, pinned and per-deck choices. Checked workshop return for both seats in 20 additional combinations. The full sweeps used simulated room and match responses. Physical devices, system select sheets and screen readers remain untested.
+- With real PostgreSQL and the built app in desktop Chromium and phone WebKit, checked both seat imports, Back, the untouched standalone draft, match start, reload, concession and rematch. Both decks kept Terminal Directive and MWL 1.2. Verified per-deck play, teaching games and workshop tests that leave the Skirmish preference alone. A separate restart retained the edition, and the server rejected illegal decks on either side. Reloading the standalone workshop URL during a Skirmish detour loses the temporary return path. The seat draft is still available on reopening that seat and edition.
+- Repeated all 1,040 Skirmish cases after moving deck selection onto the name, with separate identity inspection. Included both sparring sets, factions, detailed plans, guides and skill choices. Checked keyboard, mouse or touch in ten cases, and long unbroken deck names in twenty. Repeated the PostgreSQL flows on desktop and phone.
+- Checked faction button widths, label bounds and selection across another 1,040 cases after balancing narrow rows. Corp choices filled one row or two pairs. Runner choices filled one row. Across four hinge configurations, 13 languages and seven setups, no control or deck heading straddled a fold on entry. Short screens scroll above the sticky start controls.
+
 ## Tournament format choices · December 19, 2026
 
 - Checked new decks, imports, editing old editions, preset games and room creation across all 80 [responsive configurations](#responsive-ui-checks) and 13 languages. All 1,040 combinations passed. A separate sweep of the same size checked saved deck labels, Skirmish, the room chooser and lobby listings. Repeated the shared defaults checks in 20 English and Japanese combinations and exercised keyboard, mouse and touch in ten sample cases.

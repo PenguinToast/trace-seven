@@ -5,6 +5,34 @@ import assert from 'node:assert/strict'
 import { decks, knownFormat } from '../../catalog.ts'
 import { serializeProfile } from '../../server/accounts/profile.ts'
 import { cleanDeck } from '../../server/validation.ts'
+import { chosenFormat, defaultChoice, latest, roomChoice } from '../../ruleChoice.ts'
+
+test('A regular room choice follows list updates while exact and legacy choices preserve the reviewed edition', () => {
+  const format = 'history:standard-elevation:standard_ban_list_25_10'
+  const follow = roomChoice({ format, ruleChoice: { current: 'standard' } })
+  const pinned = roomChoice({ format, ruleChoice: { exact: format } })
+  assert.equal(chosenFormat(follow), latest('standard'))
+  assert.equal(chosenFormat(pinned), format)
+  assert.deepEqual(roomChoice({ format }), pinned)
+  const today = chosenFormat(follow)
+  assert.deepEqual(roomChoice({ format: today, ruleChoice: { exact: today } }), { exact: today })
+  for (const format of ['open', 'unlimited', 'starter']) assert.deepEqual(roomChoice({ format }), { exact: format })
+  for (const format of ['core', 'system_gateway', 'missing']) assert.deepEqual(roomChoice({ format }), defaultChoice)
+})
+
+test('Private setup preferences survive saves from older clients and validate each mode independently', () => {
+  const preferences = { deckChoice: { exact: latest('startup') }, skirmishChoice: { current: 'eternal' } }
+  const previous = serializeProfile(preferences)
+  assert.deepEqual(JSON.parse(serializeProfile({}, previous)), preferences)
+  assert.deepEqual(JSON.parse(serializeProfile({ skirmishChoice: null }, previous)), { ...preferences, skirmishChoice: null })
+  assert.doesNotThrow(() => serializeProfile({ skirmishChoice: { exact: 'starter' } }))
+  for (const choice of [{ current: 'open' }, { exact: 'core' }, { exact: 'constructor' },
+    { exact: 'standard', current: 'standard' }, { current: 'startup', privateDeck: 'a' }]) {
+    assert.throws(() => serializeProfile({ deckChoice: choice }))
+    assert.throws(() => serializeProfile({ skirmishChoice: choice }))
+  }
+  assert.throws(() => serializeProfile({ deckChoice: { exact: 'starter' } }))
+})
 
 test('Drafts retain exact editions and playable decks must match the room. Unknown combinations fail closed', () => {
   const format = 'history:standard-elevation:standard_ban_list_25_10'

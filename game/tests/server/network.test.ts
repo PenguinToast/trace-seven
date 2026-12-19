@@ -7,6 +7,7 @@ import { localServer, optOutOfReplaySharing, peerSeat, session } from './testSer
 import { accountNodes } from './publicServer.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { decks } from '../../catalog.ts'
+import { latest } from '../../ruleChoice.ts'
 import { playbackBoard } from '../../engine/playback.ts'
 import { library } from '../../lists.ts'
 import { compactReplayVersion, playbackVersion, rival, type Snapshot } from '../../protocol.ts'
@@ -25,13 +26,19 @@ test('room defaults follow the account across replicas and reflect only successf
   await other.send('join', { room: first, side: 'runner' })
   assert.equal(await other.send('roomDefaults', { owner: peerSeat(host.token).owner }), null)
 
-  await tablet.send('room', { side: 'runner', format: 'standard', private: true, spectators: true,
+  const format = latest('standard'), ruleChoice = { current: 'standard' }
+  const room = await tablet.send('room', { side: 'runner', format, ruleChoice, private: true, spectators: true,
     fullInfo: true, openDecklists: true, allowSpectatorChat: false, livePointers: false })
+  const view = await host.send('inspect', { room })
+  assert.equal(view.format, format)
+  assert.equal(view.ruleChoice, undefined)
+  assert.equal(await other.send('roomDefaults'), null)
+  await assert.rejects(host.send('room', { ...open, ruleChoice }))
   // Neither an invalid request nor an older command's retry can replace the last success.
   await assert.rejects(host.send('room', { ...open, private: true, spectators: true }), /requires public spectators/)
   await assert.rejects(host.send('room', { ...open, livePointers: 'on' }))
   assert.equal(await host.send('room', open, 'initial'), first)
-  assert.deepEqual(await host.send('roomDefaults'), { side: 'runner', format: 'standard', isPublic: false,
+  assert.deepEqual(await host.send('roomDefaults'), { side: 'runner', format, ruleChoice, isPublic: false,
     audience: 'link', hidden: 'link', openDecklists: true, allowSpectatorChat: false, livePointers: false })
   await host.send('room', open)
   assert.deepEqual(await tablet.send('roomDefaults'), { ...publicDefaults, audience: 'link', livePointers: false })

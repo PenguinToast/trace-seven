@@ -1,4 +1,6 @@
 import { formatLabel } from './formatLabel.ts'
+import { defaultChoice, type RuleChoice } from '../ruleChoice.ts'
+import { guestChoices, setupPreferences, type SetupPreferences } from './useRuleChoices.ts'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { accountStorageKey, tab, local, sameJson as same, stored } from './storage.ts'
 import { catalogKey, type Translate } from './i18n/messages.ts'
@@ -19,7 +21,7 @@ import { fresh, type Save } from './campaign/save.ts'
 import type { Library } from './deckPicker.tsx'
 
 export const campaignKey = 'campaign.' + campaignId
-type Data = Partial<Appearance> & { seenTips?: GameTipId[]; heist?: Collection; custom?: Library; campaign?: Save; cardStyles?: CardStyles; autoShareReplay?: boolean }
+type Data = Partial<Appearance> & SetupPreferences & { seenTips?: GameTipId[]; heist?: Collection; custom?: Library; campaign?: Save; cardStyles?: CardStyles; autoShareReplay?: boolean }
 type Profile = { user: string; version: number; data: Data }
 export type SessionIdentity = { user: string; accountId: string } | { user: null }
 export type Session = (
@@ -85,6 +87,7 @@ async function claimTip(session: Session, id: GameTipId, match?: string) {
 // An older tab's backup may refer to printings outside the current catalog.
 // Keep the rest of its pending changes available for reconciliation.
 function pendingData(data: Data) {
+  data = { ...data, ...setupPreferences(data) }
   if (data.cardAnimations) data = { ...data, cardAnimations: sanitizeCardAnimations(data.cardAnimations) }
   return data.cardStyles === undefined || validCardStyles(data.cardStyles) ? data : { ...data, cardStyles: undefined }
 }
@@ -203,7 +206,13 @@ export function reconcile({ base, data }: Changes, remote: Profile, keepLocal = 
         .map(id => t(network[id].name) + ' ' + (c.favors![id] || t('Loan')) +
           (c.crews?.[id]?.length ? ' (' + c.crews[id]!.map(r => t(catalogKey(runnerKitFor(r).title))).join(', ') + ')' : ''))].join(' · ') : t('No heists'))
   const tips = seenTips(base.data.seenTips, data.seenTips, remote.data.seenTips)
+  // Last-used setup defaults should never interrupt deck or campaign sync.
+  // Commit a local change in its own mode; otherwise follow the server.
+  const savedChoice = <K extends keyof SetupPreferences>(k: K) =>
+    data[k] !== undefined && !same(data[k], base.data[k]) ? data[k] : remote.data[k]
+  const deckChoice = savedChoice('deckChoice'), skirmishChoice = savedChoice('skirmishChoice')
   return { conflicts, data: { custom, campaign, ...(heist && { heist }), ...(cardBack && { cardBack }),
+    ...(deckChoice && { deckChoice }), ...(skirmishChoice !== undefined && { skirmishChoice }),
     ...(cardAnimations && { cardAnimations }),
     ...(portrait && { portrait }), ...(banner && { banner }), ...(playmat && { playmat }),
     ...(tips.length && { seenTips: tips }),
@@ -218,7 +227,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
   const [dataState, set] = useState<{ data: Data; base?: Profile; remote?: Profile }>(() => {
     if (!session.user)
       return { data: { heist: guestHeist(), custom: stored('custom', {}), campaign: stored(campaignKey, initial),
-        cardStyles: guestCardStyles(), seenTips: guestTips() } }
+        cardStyles: guestCardStyles(), seenTips: guestTips(), ...guestChoices() } }
     const local = stored<Changes | null>(key, null, tab)
     if (local && (session.accountId || local.base.user === session.user))
       return { data: pendingData(local.data), remote: session,
@@ -226,6 +235,18 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
     return { base: session, data: session.data }
   })
   const { data, base, remote } = dataState
+  const ruleChoices = useMemo(() => {
+    const { deckChoice, skirmishChoice } = setupPreferences(data)
+    function remember(key: keyof SetupPreferences, choice: RuleChoice | null) {
+      if (!user) local.set(key, JSON.stringify(choice))
+      set(s => same(s.data[key], choice) ? s : { ...s, data: { ...s.data, [key]: choice } })
+    }
+    return {
+      deckChoice: deckChoice ?? defaultChoice, skirmishChoice,
+      setDeckChoice: (choice: RuleChoice) => remember('deckChoice', choice),
+      setSkirmishChoice: (choice: RuleChoice | null) => remember('skirmishChoice', choice),
+    }
+  }, [user, data.deckChoice, data.skirmishChoice])
   // Existing Overdrive collections predate server awards. Count both sources
   // and keep equipped printings. Animation ownership comes only from play.
   const cardStyles = useMemo(() => {
@@ -318,6 +339,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
   useLayoutEffect(() => {
     if (user) return
     function refresh(e: StorageEvent) {
+      if (e.key === 'deckChoice' || e.key === 'skirmishChoice' || e.key === null) change(guestChoices())
       if (e.key === 'heist' || e.key === null) change({ heist: guestHeist() })
       if (e.key === 'custom' || e.key === null) change({ custom: stored('custom', {}) })
       if (e.key === 'cardStyles' || e.key === null) change({ cardStyles: guestCardStyles() })
@@ -408,6 +430,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
   }, [conn.online, conn.version, dirty, sending])
   return {
     custom: data.custom || {},
+    ruleChoices,
     save: data.campaign || initial,
     cardBack: isCardBack(data.cardBack) ? data.cardBack : defaultCardBack,
     canPersonalize: !!user, cardAnimations, rewards,

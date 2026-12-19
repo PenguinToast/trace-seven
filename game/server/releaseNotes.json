@@ -1490,5 +1490,13 @@
       "On the board, cards can suggest an amount. Tap a number for short ranges, or drag the slider or type a value for longer ones. Secret wagers start blank.",
       "During an ice encounter, subroutine rows stay in place after each extra paid break. A quick double tap can no longer pay for the next row."
     ]
+  },
+  {
+    "id": "current-and-custom-formats",
+    "title": "Current and custom formats",
+    "changes": [
+      "New decks and rooms remember your format. Current rules follow updates, while custom rules and existing decks and games stay fixed.",
+      "In Skirmish, you can check both decks against one format or play each under its own rules."
+    ]
   }
 ]

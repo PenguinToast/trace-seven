@@ -2,13 +2,16 @@ import { campaignKey, guestHeist, guestCardBack, guestCardAnimations, guestCardS
 import { accountStorageKey, guestToken, local, sameJson, stored, tab, uid } from '../storage.ts'
 import type { Save } from '../campaign/save.ts'
 import type { Library } from '../deckPicker.tsx'
+import { guestChoices } from '../useRuleChoices.ts'
 
 export function guestSignup(save?: Save) {
   const heist = guestHeist(), cardStyles = guestCardStyles(), seenTips = guestTips()
   const playmat = guestPlaymat(), cardAnimations = guestCardAnimations()
+  const { deckChoice, skirmishChoice } = guestChoices()
   return {
     token: guestToken(),
-    data: { ...(heist && { heist }), custom: stored<Library>('custom', {}), campaign: stored(campaignKey, save),
+    data: { ...(deckChoice && { deckChoice }), ...(skirmishChoice !== undefined && { skirmishChoice }),
+      ...(heist && { heist }), custom: stored<Library>('custom', {}), campaign: stored(campaignKey, save),
       ...(cardAnimations && { cardAnimations }), cardBack: guestCardBack(), ...(playmat && { playmat }), ...(cardStyles && { cardStyles }), ...(seenTips.length && { seenTips }) },
     draft: local.get('draft'),
     'chapter-loadout': local.get('chapter-loadout'),
@@ -30,6 +33,12 @@ export function moveGuestSaves(account: Session, submitted?: ReturnType<typeof g
   }
   if (sameJson(stored('custom', {}), data.custom)) clear('custom')
   if (sameJson(stored(campaignKey, undefined), data.campaign)) clear(campaignKey)
+  const preferences = guestChoices()
+  for (const key of ['deckChoice', 'skirmishChoice'] as const) {
+    if (data[key] === undefined || !sameJson(preferences[key], data[key])) continue
+    if (sameJson(account.data[key], data[key])) clear(key)
+    else retainedGuestData = true
+  }
   if (data.heist && sameJson(guestHeist(), data.heist)) clear('heist')
   if (data.cardBack && guestCardBack() === data.cardBack) clear('cardBack')
   if (data.cardAnimations && sameJson(guestCardAnimations(), data.cardAnimations)) {

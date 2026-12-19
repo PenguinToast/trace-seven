@@ -7,6 +7,7 @@
 }
 /* WebKit can retain the landscape grid behind a modal until it closes. */
 .practicePage:has(dialog:modal) .practice.sheet { overflow-x: clip; }
+.practice > .formatFields { max-width: 440px; }
 .practice > header {
   flex-wrap: nowrap;
   margin-bottom: 6px;
@@ -158,6 +159,8 @@
   .practice-start .primary { padding-inline: 12px; }
 }
 @media (max-width: 425px) {
+  .practice > header { flex-wrap: wrap; }
+  .practice h1 { font-size: 1.7rem; }
   .practice > header svg, .deck-modes svg {
     display: none;
   }
@@ -174,7 +177,7 @@
 @media (min-width: 550px) and (max-height: 590px) {
   .practice.sheet {
     display: grid;
-    grid-template-columns: minmax(min-content,1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
     margin: 0 auto 10px;
     padding: 10px;
@@ -184,7 +187,7 @@
   .practice > header { margin: 0; }
   .practice > header :is(small,svg) { display: none; }
   .practice > :is(.deck-modes, header) button { padding: 7px; }
-  .practice .duel, .practice > p, .practice-start { grid-column: 1 / -1; margin: 0; }
+  .practice > .deck-modes, .practice .duel, .practice > p, .practice-start { grid-column: 1 / -1; margin: 0; }
   .practice .duel { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .practice-start .primary { flex: none; padding: 7px 18px; }
 }
@@ -197,43 +200,150 @@
   .practice > :not(.practice-start) :focus-visible { scroll-margin-bottom: calc(148px + var(--safe-bottom)); }
 }
 
-/* Put both identities ahead of the detailed plans on small screens. Keep
-   the faction buttons mounted, so switching decks doesn't lose focus. */
 @media (max-width: 649px), (max-height: 480px) {
-  .practice .matchSeats { gap: 8px; align-items: start; }
-  .practice .matchSeats .deckSeat { min-height: 0; gap: 6px; padding: 8px; }
-  .practice .deckPreview { display: contents; }
-  .practice .seatHeading { order: -2; gap: 4px; }
-  .practice .changeDeck { padding: 4px 7px; }
-  .practice .seatHeading small { font-size: .68rem; }
-  .practice .deckTitle { order: -1; gap: 9px; font-size: .89rem; }
-  .practice .deckTitle h3 { margin-bottom: 2px; font-size: 1.2rem; }
-  .practice .deckTitle .identityArt { width: 48px; height: 48px; }
-  .practice .deckExtras { gap: 0 5px; }
-  .practice .deckExtras button { font-size: .88rem; padding-inline: 0; }
-}
-@media (max-height: 480px) {
-  .practice .deckSeat .seatHeading { flex-wrap: nowrap; }
-  .practice .seatHeading small { line-height: 1.15; }
-  .practice .deckSeat .changeDeck { flex: none; min-height: 32px; }
-  .practice .deckTitle .identityArt { width: 42px; height: 42px; }
-  .practice .deckTitle { font-size: .85rem; }
-  .practice .deckTitle h3 { font-size: 1.1rem; }
+  .practice .matchSeats { gap: 8px; }
   .practice .practice-start.row { padding-block: 2px 5px; }
-}
-@media (max-height: 360px) {
-  .practice .deck-modes svg { display: none; }
 }
 @media (max-width: 500px) and (max-height: 680px), (max-height: 360px) {
   .practice.sheet { padding-block: 5px; }
   .practice .deck-modes button { font: 1rem cond; padding: 4px; }
   .practice .matchSeats { margin-block: 6px; gap: 6px; }
-  .practice .matchSeats .deckSeat { gap: 4px; padding: 6px; }
-  .practice .changeDeck, .practice .seatDetails { min-height: 32px; }
-  .practice .deckTitle .identityArt { width: 40px; height: 40px; }
-  .practice .deckTitle { font-size: .85rem; }
-  .practice .deckTitle h3 { font-size: 1.12rem; }
   .practice .practice-start.row { gap: 4px; padding-block: 2px 4px; }
+}
+/* Skirmish is a matchup. Keep shared rules in the toolbar; the name
+   opens the deck chooser and the independent portrait inspects the ID. */
+.practice > .formatFields .formatCaption {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+}
+.practice > .formatFields .formatSummary { gap: 0; background: #132b39; border: 1px solid var(--line); }
+.practice > .formatFields button.formatTrigger {
+  background: transparent; border-color: transparent; padding: 4px 8px;
+}
+.practice > .formatFields button.formatTrigger:is(:hover,:focus-visible) { border-color: var(--line); }
+.practice .formatSummary button.formatInfo { color: var(--dim); border-left: 1px solid var(--line); }
+.practice > header .segments { max-width: 100%; }
+.practice > header .segments button { flex: auto; text-wrap: balance; }
+.practice .deck-modes { min-width: 0; }
+@container formats (min-width: 332px) {
+  .practice .formatTrigger > span:has(.formatVersion) {
+    display: grid; grid-template-columns: auto minmax(0,1fr); column-gap: 10px;
+  }
+  .practice .formatTrigger strong { grid-row: span 2; align-self: center; font-size: 1.22rem; }
+  .practice .formatStatus:has(+ .formatVersion) > span { display: none; }
+  .practice :is(.formatVersion, .formatStatus) { font-size: .88rem; }
+}
+.practice .deck-modes button { flex: auto; min-width: 0; overflow-wrap: anywhere; font-size: .94rem; }
+.practice .deck-modes button:not([aria-pressed=true]):not(:hover) { color: var(--dim); }
+
+.practice .deckSeat {
+  --edge: 14px; --art: clamp(104px, 17vw, 168px);
+  --seat: color-mix(in srgb, var(--c) 5%, #0e1e2b); background: var(--seat);
+  padding: 0 var(--edge) 6px; gap: 0;
+}
+.practice .deckSeat > .deckPreview { display: contents; }
+.practice .deckSeat .deckTitle {
+  position: relative; isolation: isolate;
+  margin-inline: calc(-1 * var(--edge));
+  min-height: calc(var(--art) * .79); padding: 10px var(--art) 10px var(--edge);
+  font-size: .96rem; line-height: 1.2;
+}
+.practice .deckTitle .seatHeading { position: relative; display: block; }
+.practice .seatHeading small { display: block; font-size: .76rem; letter-spacing: .045em; }
+.practice .deckTitle h3 { font-size: clamp(1.45rem, 2.8vw, 1.9rem); margin: 4px 0; }
+.practice h3 .changeDeck {
+  min-height: 36px; max-width: 100%; display: flex; justify-content: start;
+  font: inherit; color: inherit; text-align: start; white-space: normal; overflow-wrap: anywhere;
+  padding: 0; border: none; background: none; gap: 7px;
+}
+/* Extend the chooser over the caption and byline, never over the portrait. */
+.practice h3 .changeDeck { position: static; }
+.practice h3 .changeDeck::after { content: ''; position: absolute; inset: 0; }
+.practice h3 .changeDeck svg { display: block; flex: none; color: var(--c); transform: rotate(90deg); width: 17px; }
+.practice h3 .changeDeck:is(:hover,:focus-visible) { color: var(--c); }
+.practice .deckSeat .deckTitle .identityArt {
+  position: absolute; inset: 0 0 auto auto; width: var(--art); height: calc(var(--art) * .79);
+  border: 0; border-radius: 0; background: none; outline-offset: -3px;
+}
+.practice .deckTitle .identityArt::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(90deg, var(--seat), transparent 42%),
+    linear-gradient(0deg, var(--seat), transparent 34%);
+}
+.practice .deckTitle .identityArt svg { z-index: 1; right: 7px; bottom: 7px; }
+.practice .deckSeat .factions {
+  container: factions / inline-size;
+  margin-top: auto; gap: 1px; background: #08172299;
+}
+.practice .deckSeat .factions button {
+  min-width: 0; color: var(--dim); background: transparent; border: 0; font-size: .96rem;
+  flex-basis: var(--faction-width, auto); white-space: normal; text-wrap: balance;
+}
+/* Four Corp names take different amounts of room in each script. Switch
+   straight from four to two pairs so no choice sits alone. */
+@container factions (width < 23rem) {
+  .corp .factions:lang(ja) button { --faction-width: calc(60% - 1px); }
+  .corp .factions:lang(ja) button:nth-child(even) { --faction-width: calc(40% - 1px); }
+}
+@container factions (width < 18.5rem) {
+  .corp .factions:is(:lang(zh),:lang(ko),:lang(ru)) button { --faction-width: calc(50% - 1px); }
+}
+@container factions (width < 14rem) {
+  .corp .factions button { --faction-width: calc(50% - 1px); }
+}
+@container factions (width < 15.5rem) {
+  .runner .factions button { --faction-width: 0; }
+}
+.practice .deckSeat .factions button:is([aria-pressed=true],:hover) {
+  color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent);
+}
+.practice .deckSeat .factions button[aria-pressed=true] { box-shadow: inset 0 -2px var(--c); }
+.practice .deckSeat .deckExtras { border: none; gap: 0 6px; }
+.practice .factions + .deckExtras { margin-top: 0; }
+.practice .deckExtras button:not(:hover):not(:focus-visible) { color: var(--dim); }
+.practice .deckSeat :is(.deckAbility,.deckPlan,.deckMeta) { margin-block: 6px; }
+.practice .skillOptions { gap: 0; }
+.practice .skillOptions input:checked { border-bottom-width: 2px; }
+@media (min-width: 850px) and (min-height: 591px) {
+  .practice.sheet {
+    display: grid; align-items: center; column-gap: 18px;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+  .practice > :is(header,.matchSeats,p,.practice-start) { grid-column: 1/-1; }
+  .practice > .formatFields { max-width: 100%; }
+  .practice .deck-modes { align-self: stretch; }
+  .practice > header { margin-bottom: 14px; }
+  .practice:where(:not(:has(> .deck-modes))).sheet {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+  .practice:not(:has(> .deck-modes)) > header { grid-column: 1; margin: 0; flex-wrap: wrap; }
+  .practice.sheet { margin-block: clamp(10px, calc((100dvh - 590px) * .32), 18vh); }
+  .practice .matchSeats { margin-block: 16px; gap: 18px; }
+  .practice-start.row { padding: 16px 0 0; align-items: center; }
+  .practice-start .skillPicker {
+    display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 2.2fr);
+    align-items: center; gap: 12px; max-width: 605px;
+  }
+  .practice .skillHeading { display: grid; line-height: 1.2; gap: 3px; }
+  .practice .skillOptions, .practice .skillHeading { overflow-wrap: anywhere; }
+  .practice .skillOptions label { min-width: 0; text-align: center; }
+  .practice-start .primary { min-width: 230px; }
+}
+@media (max-width: 849px) and (min-height: 591px) {
+  .practice > .formatFields { max-width: none; }
+}
+@media (max-width: 649px) {
+  .practice .deckSeat { --edge: 10px; --art: clamp(90px, 31vw, 128px); }
+  .practice .deckTitle h3 { margin: 0; }
+  .practice .deckSeat .deckTitle { font-size: .88rem; }
+  .practice .seatHeading small { font-size: .69rem; letter-spacing: 0; }
+  .practice .deckExtras button { padding-inline: 0; font-size: .88rem; }
+}
+@media (max-height: 590px), (max-width: 355px) {
+  .practice .deckSeat { --art: clamp(72px, 15vw, 105px); --edge: 8px; }
+  .practice .deckSeat .deckTitle { font-size: .85rem; padding-block: 5px; }
+  .practice .seatHeading small { font-size: .66rem; letter-spacing: 0; }
+  .practice .deckTitle h3 { font-size: 1.23rem; margin: 0; }
+  .practice h3 .changeDeck { min-height: 32px; }
 }
 
 @media (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
@@ -259,20 +369,21 @@
     align-items: center;
     grid-template-columns: var(--left-pane) minmax(0, 1fr);
     width: 100%;
-    gap: 8px var(--hinge-gap);
+    gap: 8px var(--hinge-gap); margin-block: 0;
     padding: 10px 7px;
   }
-  .practice > header { margin: 0; flex-wrap: wrap; }
+  .practice > header { grid-column: 1; margin: 0; flex-wrap: wrap; }
+  .practice > .deck-modes { grid-column: 1; }
+  .practice .practice-start .skillPicker { display: block; max-width: none; }
+  .practice .practice-start .primary { min-width: 0; }
   .practice h1 { font-size: 1.65rem; }
   .practice > header :is(small,svg) { display: none; }
   .practice .duel { grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: normal; }
   .practice > p { grid-column: 1; }
   .practice .practice-start { grid-column: 2; }
   .practice .practice-start .primary { padding-inline: 12px; white-space: nowrap; }
-  .practice .matchSeats .deckSeat { padding: 10px; gap: 8px; min-height: 0; }
+  .practice .matchSeats .deckSeat { --edge: 10px; --art: 110px; min-height: 0; }
   .practice .matchSeats { margin: 0; }
-  .practice .deckPreview { gap: 8px; }
-  .practice .deckTitle .identityArt { width: 50px; height: 50px; }
 }
 @media (vertical-viewport-segments: 2) {
   .editor.page {
@@ -284,24 +395,25 @@
       / minmax(0, 1fr);
   }
   /* Each seat gets its own pane, with strategy beside its identity. */
-  .practice.sheet { margin: 0 auto; padding: 10px; }
+  .practice.sheet { display: block; margin: 0 auto; padding: 10px; }
   .practice .matchSeats {
     grid-template-columns: minmax(0, 1fr);
     gap: calc(env(viewport-segment-top 0 1) - env(viewport-segment-bottom 0 0) + 20px);
     margin-block: 8px;
   }
   .practice .matchSeats .deckSeat {
-    min-height: calc(env(viewport-segment-height 0 0) - var(--nav) - 120px);
+    min-height: calc(env(viewport-segment-height 0 0) - var(--nav) - 172px);
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
     gap: 8px 18px;
     align-content: center;
-    padding: 12px;
+    padding: 12px; --art: 95px; --edge: 12px;
   }
   .practice .deckPreview { display: contents; }
   .practice :is(.seatHeading, .factions, .deckTitle, .deckExtras, .deckMeta) { grid-column: 1; }
-  .practice .deckSeat:not(:has(.deckAbility)) .deckTitle { grid-area: 1 / 2 / 3; }
-  .practice .deckSeat:not(:has(.deckAbility)) .deckExtras { grid-column: 2; grid-row: 3; }
+  .practice .deckSeat:not(:has(.deckAbility)) .deckTitle { grid-area: 1 / 1 / 3; }
+  .practice .deckSeat:not(:has(.deckAbility)) .factions { grid-area: 1 / 2; }
+  .practice .deckSeat:not(:has(.deckAbility)) .deckExtras { grid-column: 2; grid-row: 2; }
   .practice .deckAbility { grid-area: 1 / 2 / 3; }
   .practice .deckPlan { grid-area: 3 / 2 / 5; }
 

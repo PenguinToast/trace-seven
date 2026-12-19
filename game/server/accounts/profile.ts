@@ -1,5 +1,6 @@
 import { validCollection } from '../../heist/model.ts'
 import { cards, knownFormat } from '../../catalog.ts'
+import { validChoice } from '../../ruleChoice.ts'
 import { grantStyles, validCardStyles } from '../../cardStyles.ts'
 import { eligibleAnimations } from '../../achievements.ts'
 import { animatedCards, isCardAnimations } from '../../cardAnimations.ts'
@@ -92,6 +93,10 @@ export function serializeProfile(data: unknown, previous?: string, rewards: stri
   // Older tabs can omit cosmetics when saving a deck. Resetting a
   // design is explicit (Classic for backs, an empty map for animations).
   const old = previous ? JSON.parse(previous) : {}
+  const { deckChoice = old.deckChoice, skirmishChoice = old.skirmishChoice } = data
+  if ((deckChoice !== undefined && !validChoice(deckChoice, 'deck')) ||
+      (skirmishChoice != null && !validChoice(skirmishChoice, 'skirmish')))
+    throw new AccountError(400, 'Choose a known format.')
   const { custom, campaign, cardBack = old.cardBack, heist = old.heist, cardStyles = old.cardStyles } = data
   let { cardAnimations = old.cardAnimations } = data
   const { portrait = old.portrait, banner = old.banner, playmat = old.playmat } = data
@@ -139,5 +144,6 @@ export function serializeProfile(data: unknown, previous?: string, rewards: stri
   // Keep IDs saved by a newer server even if this release doesn't know them.
   const tips = [...new Set([...(old.seenTips ?? []), ...seenTips(data.seenTips)])].sort()
   return encode({ custom, campaign, cardBack, cardAnimations, portrait, banner, playmat, heist, cardStyles: owned,
+    deckChoice, skirmishChoice,
     ...(tips.length && { seenTips: tips }) })
 }

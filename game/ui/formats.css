@@ -7,6 +7,48 @@ button.bare.formatLabel {
 }
 .formatLabel svg { width: 16px; height: 16px; flex: none; }
 .formatFields { container: formats / inline-size; width: 100%; min-width: 0; }
+.formatCaption { display: block; color: var(--dim); font: .94rem/1.1 cond, sans-serif; margin-bottom: 4px; }
+.formatSummary { display: flex; align-items: center; gap: 4px; }
+button.formatTrigger, .formatOptions button, button.bare.formatOther, button.bare.formatOwn {
+  display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px;
+  text-align: start; white-space: normal; overflow-wrap: anywhere;
+  text-transform: none; letter-spacing: normal; line-height: 1.15;
+}
+button.formatTrigger, button.bare.formatOther { justify-content: space-between; padding: 6px 10px; }
+button.formatTrigger { flex: 1; }
+.formatTrigger svg, .formatOther svg { flex: none; width: 18px; }
+.formatTrigger svg { transform: rotate(90deg); }
+.formatVersion, .formatStatus { font: .94rem/1.22 cond, sans-serif; text-transform: none; letter-spacing: normal; }
+.formatVersion { display: block; color: var(--dim); }
+.formatStatus { color: var(--mint); }
+.formatTrigger[data-mode=custom] .formatStatus { color: #ffda8e; }
+.formatSummary .formatInfo { flex: 0 0 44px; min-height: 44px; padding: 0; }
+.formatMenu, .formatAdvanced { display: grid; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.formatMenu { container: formatChoices / inline-size; }
+.formatMenu h2, .formatAdvanced h2 { margin: 0; padding-inline-end: 38px; }
+.formatMenu h2 { font-size: clamp(1.2rem, 8cqi, 1.6rem); }
+.formatOptions { display: grid; min-width: 0; gap: 4px; }
+.formatOptions button { padding: 7px 10px; }
+.formatOptions strong { flex: 1; }
+.formatOptions .formatVersion { text-align: end; max-width: 52%; }
+.formatOptions [aria-pressed=true] { border-color: var(--mint); color: var(--mint); }
+.formatCheck, .formatCheck svg { flex: none; width: 16px; }
+.formatActions { display: flex; flex-wrap: wrap; gap: 6px; }
+.formatActions button { min-width: 0; max-width: 100%; white-space: normal; }
+.formatActions .primary { flex: 1 1 auto; }
+button.bare.formatOwn { padding: 6px 10px; justify-content: start; }
+@container formatChoices (max-width: 295px) {
+  .formatOptions button {
+    display: grid; grid-template-columns: 16px minmax(0, 1fr); row-gap: 2px;
+  }
+  .formatCheck { grid-row: span 2; }
+  .formatOptions .formatVersion { max-width: none; text-align: start; }
+}
+@media (max-height: 400px) {
+  .formatMenu { gap: 4px; }
+  .formatMenu h2 { font-size: 1.25rem; }
+  .formatMenu h2 .formatVersion { display: inline-block; margin-inline-start: .6em; }
+}
 .formatGrid {
   display: grid; align-items: end; gap: 6px;
   grid-template-columns: minmax(0, 1fr) auto;

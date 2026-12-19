@@ -15,6 +15,8 @@ import { copyName, useDeckDraft, type WorkshopRoom } from './deckDraft.ts'
 import { useFieldOpener } from './device.ts'
 import { InspectDeck, type Library } from './deckPicker.tsx'
 import { FormatLabel, FormatPicker, SeatEdition } from './formatRules.tsx'
+import { chosenFormat, type RuleChoice } from '../ruleChoice.ts'
+import { useRuleChoices } from './useRuleChoices.ts'
 import { Glyph } from './icons.tsx'
 import { secondaryIdentity } from './cards/names.ts'
 import { DisabledButton } from './DisabledButton.tsx'
@@ -48,7 +50,9 @@ export function Editor({ all, put, play, room }: {
   const [info, inspect] = useState<CardSelection>()
   const [dialog, open] = useState('')
   const [focusField, setFocusField] = useState(false)
-  const [pending, confirm] = useState<string | Deck>()
+  type Source = string | { deck: Deck, choice: RuleChoice }
+  const [pending, confirm] = useState<Source>()
+  const { setDeckChoice } = useRuleChoices()
   const [change, setChange] = useState<DeckChange>()
   const [feedback, notify] = useState<{ message: string; id?: string }>()
   const [session, reset] = useState(0)
@@ -131,6 +135,7 @@ export function Editor({ all, put, play, room }: {
   const copy = conflict || !!library[key]
   const name = library[key]?.name === deck.name ? t(catalogKey(deck.name)) : deck.name
   const saveLabel = t(copy ? 'Save copy' : !dirty ? 'Saved' : errors.length ? 'Save draft' : 'Save')
+  const useLabel = t(room?.skirmish ? 'Use' : 'Use in room')
   async function useInRoom(imported?: Deck) {
     const { room: seat, draft: current } = latest.current
     if (!seat || seat.blocked || sending) return
@@ -138,14 +143,11 @@ export function Editor({ all, put, play, room }: {
     // selected for retry, even when it came directly from Import.
     const saved = flushSync(() => {
       send(true)
-      if (imported) {
-        current.duplicate(imported, imported.name, true)
-        return imported
-      }
-      return current.dirty ? current.persist().deck : current.deck
+      if (imported) return { key: current.duplicate(imported, imported.name, true), deck: imported }
+      return current.dirty ? current.persist() : { key: current.key, deck: current.deck }
     })
     try {
-      await seat.choose(saved)
+      await seat.choose(saved.deck, saved.key)
       if (!mounted.current) return
       flushSync(current.finish)
       seat.back()
@@ -155,29 +157,33 @@ export function Editor({ all, put, play, room }: {
       send(false)
     }
   }
-  function replace(next: string | Deck) {
+  function replace(next: Source) {
     confirm(undefined)
     if (typeof next === 'string') {
       if (!room) draft.load(next)
       else if (all[next]?.side === room.side)
         draft.start({ ...all[next], format: room.format, name: copyName(all[next], all, t, next) })
-    } else if (room && !room.blocked && !latest.current.room?.blocked && !deckIssues(next).length) void useInRoom(next)
-    else draft.start(next)
+    } else if (room && !room.blocked && !latest.current.room?.blocked && !deckIssues(next.deck).length) void useInRoom(next.deck)
+    else {
+      draft.start(next.deck)
+      if (!room) setDeckChoice(next.choice)
+    }
     reset(session + 1)
     setPane('deck')
   }
-  function load(next: string | Deck) {
+  function load(next: Source) {
     close()
     if (key && dirty) confirm(next)
     else replace(next)
   }
 
+  const start = (deck: Deck, choice: RuleChoice) => load({ deck, choice })
   const source = <>
     {dialog === 'library' && <LibraryPicker copies={!!room} selected={key} load={load} focusField={focusField}
       all={room ? Object.fromEntries(Object.entries(all).filter(([, d]) => d.side === room.side && !fixedList(d.format))) : all}
       create={() => open('new')} manage={manage} feedback={feedback} close={close} />}
-    {dialog === 'import' && <ImportDeck room={room} initialFormat={room?.format ?? deck.format} load={load} focusField={focusField} close={close} />}
-    {dialog === 'new' && <DeckSetup room={room} apply={load} close={close} />}
+    {dialog === 'import' && <ImportDeck room={room} load={start} focusField={focusField} close={close} />}
+    {dialog === 'new' && <DeckSetup room={room} apply={start} close={close} />}
   </>
   if (room && !key) return dialog ? source : <Modal label={t('Deck workshop')} close={room.back}>
     <section className={'roomWorkshopStart ' + room.side}>
@@ -229,7 +235,8 @@ export function Editor({ all, put, play, room }: {
       </div>
       <div className="ws-format">
         {room ? <FormatLabel format={room.format} /> :
-          <FormatPicker format={deck.format} original={all[key]?.format} onChange={format => edit({ format })} />}
+          <FormatPicker choice={{ exact: deck.format }} original={all[key]?.format ?? deck.format}
+            onChange={choice => edit({ format: chosenFormat(choice) })} />}
       </div>
       {fixedList(deck.format) && <p>{t('Preset list. Change format to customize it.')}</p>}
       {conflict && <p role="status">{t(all[key] ? 'This deck changed elsewhere.' : 'This deck was deleted elsewhere.')} {t(room ? 'Your draft will be saved as a copy.' : 'Save or Test will keep your draft as a new copy.')}</p>}
@@ -248,9 +255,9 @@ export function Editor({ all, put, play, room }: {
       <div className="row" data-room={room && true}>
         {(!room || blocked) && <button className="primary" disabled={visibleLimit(!dirty && !copy, 'unchanged')} onClick={() => draft.commit()}>{saveLabel}</button>}
         {room ? blocked
-          ? <DisabledButton label={t('Use in room')} reason={blocked}>{t('Use in room')}</DisabledButton>
+          ? <DisabledButton label={useLabel} reason={blocked}>{useLabel}</DisabledButton>
           : <button className="primary" disabled={waiting(sending)} onClick={() => void useInRoom()}>
-            {t(sending ? 'Loading…' : dirty ? 'Save & use' : 'Use in room')} <Glyph name="arrow" />
+            {sending ? t('Loading…') : dirty ? t('Save & use') : useLabel} <Glyph name="arrow" />
           </button>
         : errors.length ? <DisabledButton label={t('Test')} reason={translate(errors[0])}>
           <Glyph name="play" /> {t('Test')}
@@ -263,8 +270,8 @@ export function Editor({ all, put, play, room }: {
     </footer>
     {catalogReady && <DeckCatalog key={session} actions={actions} openCard={inspect} counts={deck.cards} input={search} activate={catalog} />}
     {source}
-    {failure && <Modal label={t('Use in room')} close={() => fail(undefined)}>
-      <h2>{t('Use in room')}</h2>
+    {failure && <Modal label={useLabel} close={() => fail(undefined)}>
+      <h2>{useLabel}</h2>
       <p role="alert">{diagnostic(failure)}</p>
     </Modal>}
     {change && <ChangeDeck change={change} all={all} dirty={change.id === key && dirty}

@@ -57,3 +57,14 @@ export function skirmishOpponents(all: Record<string, Deck>, player: Deck) {
     ),
   )
 }
+
+// Recheck saved and preset lists against the same edition in rooms and
+// Skirmish. Keep illegal lists available to inspect without changing originals.
+export function editionDecks(all: Record<string, Deck>, side: Deck['side'], format?: string) {
+  const lists: Record<string, Deck> = {}
+  for (const [key, deck] of Object.entries(all)) {
+    if (deck.side !== side || format && fixedList(deck.format) !== fixedList(format)) continue
+    lists[key] = format && format !== deck.format ? { ...deck, format } : deck
+  }
+  return lists
+}

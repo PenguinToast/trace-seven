@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { Client } from 'pg'
 import { msg } from '../engine/messages.ts'
 import { decks, fixedList, knownFormat, validate } from '../catalog.ts'
+import { chosenFormat, validChoice } from '../ruleChoice.ts'
 import { rival, roomTitleLimit, roomVisitInterval, tableName, type ChatEvent, type RoomDefaults } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
@@ -23,6 +24,9 @@ export async function readRoomDefaults(db: Client, owner: string) {
 
 export async function openRoom(db: Client, store: MatchStore, quota: Limits, player: Seat, p: Fields) {
   check(typeof p.format === 'string' && knownFormat(p.format))
+  // Never silently change the edition reviewed on an older client.
+  check(p.ruleChoice === undefined ||
+    (validChoice(p.ruleChoice, 'room') && chosenFormat(p.ruleChoice) === p.format))
   check(p.title === undefined || plain(p.title, roomTitleLimit),
     msg('Use up to {0} characters for the room name, without control characters.', roomTitleLimit))
   check(p.private === undefined || typeof p.private === 'boolean')
@@ -74,6 +78,7 @@ export async function openRoom(db: Client, store: MatchStore, quota: Limits, pla
   await store.saveRoom(room)
   const defaults: RoomDefaults = {
     side, format: room.format, openDecklists: !!room.openDecklists, isPublic, audience,
+    ruleChoice: p.ruleChoice,
     hidden: room.publicFullInfo ? 'public' : room.fullInfo ? 'link' : 'off',
     allowSpectatorChat: !!room.allowSpectatorChat, livePointers: room.livePointers,
   }

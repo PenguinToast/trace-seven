@@ -30,6 +30,23 @@ test('private browser saves follow the original player when someone reuses their
   assert.equal(tab.get(accountStorageKey(original) + '.draft'), null)
 })
 
+test('Guest per-deck rules persist through signup without capturing later deck preferences', t => {
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: {
+    localStorage: browserStorage(), sessionStorage: browserStorage(),
+  } })
+  t.after(() => Reflect.deleteProperty(globalThis, 'window'))
+  assert.equal(guestSignup().data.skirmishChoice, undefined)
+  local.set('skirmishChoice', 'null')
+  local.set('deckChoice', '{"exact":"open"}')
+  const submitted = guestSignup()
+  assert.equal(submitted.data.skirmishChoice, null)
+  const account = { user: 'NewPlayer', accountId: 'new', version: 1, data: submitted.data }
+  local.set('deckChoice', '{"current":"startup"}')
+  moveGuestSaves(account, submitted)
+  assert.equal(local.get('skirmishChoice'), null)
+  assert.deepEqual(guestSignup().data.deckChoice, { current: 'startup' })
+})
+
 test('signup moves the submitted guest profile and leaves concurrent guest edits intact', t => {
   Object.defineProperty(globalThis, 'window', { configurable: true, value: {
     localStorage: browserStorage(), sessionStorage: browserStorage(),

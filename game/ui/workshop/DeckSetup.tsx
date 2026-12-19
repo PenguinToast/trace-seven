@@ -6,7 +6,9 @@ import { sparring } from '../../lists.ts'
 import { sides } from '../../protocol.ts'
 import type { DeckSeat } from '../deckDraft.ts'
 import type { Side } from '../../types.ts'
-import { defaultFormat, FormatPicker, LegalityBadge, SeatEdition } from '../formatRules.tsx'
+import { FormatPicker, LegalityBadge, SeatEdition } from '../formatRules.tsx'
+import { chosenFormat, type RuleChoice } from '../../ruleChoice.ts'
+import { useRuleChoices } from '../useRuleChoices.ts'
 import { Glyph, Icon } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
 import { Details, identityName, Modal } from '../shared.tsx'
@@ -24,13 +26,15 @@ export function DeckSetup({ deck, initialName, room, apply, close }: {
   deck?: Deck
   initialName?: string
   room?: DeckSeat
-  apply: (deck: Deck) => void
+  apply: (deck: Deck, choice: RuleChoice) => void
   close: () => void
 }) {
   const { card: localize, t } = useLanguage()
   const [name, setName] = useState(initialName ?? '')
   const [side, choose] = useState<Side>(deck?.side ?? room?.side ?? 'runner')
-  const [format, setFormat] = useState(deck?.format ?? (room && !fixedList(room.format) ? room.format : defaultFormat))
+  const { deckChoice } = useRuleChoices()
+  const [choice, setChoice] = useState<RuleChoice>(() => room ? { exact: room.format } : deck ? { exact: deck.format } : deckChoice)
+  const format = chosenFormat(choice)
   const [card, pick] = useState(() => (deck && cards[deck.identity]) ?? firstIdentity(side, format))
   const [chosen, markChosen] = useState(!!deck)
   const [detail, inspect] = useState(false)
@@ -42,13 +46,14 @@ export function DeckSetup({ deck, initialName, room, apply, close }: {
   const deckName = deck && name === initialName ? deck.name : name.trim() || identityName(printed, card.title)
   const unchanged = deck?.name === deckName && deck.identity === card.id && deck.format === format
 
-  function changeFormat(next: string) {
-    setFormat(next)
+  function changeFormat(choice: RuleChoice) {
+    setChoice(choice)
+    const next = chosenFormat(choice)
     // Only the suggested identity can change automatically.
     if (fixedList(next) || (!chosen && cardLegality(card, next) !== 'legal')) pick(firstIdentity(side, next))
   }
   function submit() {
-    if (!unchanged) apply({ ...deck, side, format, identity: card.id, name: deckName, cards: deck?.cards ?? {} })
+    if (!unchanged) apply({ ...deck, side, format, identity: card.id, name: deckName, cards: deck?.cards ?? {} }, choice)
   }
 
   return (
@@ -67,7 +72,7 @@ export function DeckSetup({ deck, initialName, room, apply, close }: {
           </ChoiceGroup>}
         </header>
         {room ? <div className="formatFields"><SeatEdition seat={room} /></div> :
-          <FormatPicker format={format} onChange={changeFormat} original={deck?.format} />}
+          <FormatPicker choice={choice} onChange={changeFormat} original={deck?.format} />}
         <IdentityGallery key={side + format} legal={legal} format={format} card={card} pick={id => { markChosen(true); pick(id) }} />
         <footer>
           <div className="identityChosen" aria-live="polite">

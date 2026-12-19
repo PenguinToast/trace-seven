@@ -144,7 +144,4 @@ dialog[open]:has(> div > .deckSetup) {
 }
 @media (max-height: 400px) and (min-width: 500px) and (max-width: 620px) {
   .deckSetup .segments button svg { display: none; }
-  @container formats (min-width: 386px) {
-    .deckSetup .formatGrid[data-pool] { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1.28fr) minmax(0, 1fr) auto; }
-  }
 }

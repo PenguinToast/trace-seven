@@ -3,8 +3,6 @@ import type { HistoryList, HistoryPool } from '../formatHistory.ts'
 import { catalogKey, type Translate } from './i18n/messages.ts'
 import { display } from './i18n/slots.ts'
 
-export const tournamentFamilies = ['standard', 'startup', 'eternal'] as const
-
 // The glossary keeps the English term too. A picker only needs the local name.
 export function familyLabel(id: string, t: Translate) {
   const key = id === 'eternal' ? 'Eternal' : formats[id]

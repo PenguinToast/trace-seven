@@ -7,7 +7,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { cards, deckStats, validate, type Deck } from '../../catalog.ts'
 import { deckEndpoint, exportOctgn, fetchDeck, readDeck } from '../deckExchange.ts'
 import { AmbiguousCard, exportList, parseList } from '../deckText.ts'
-import { FormatPicker, newFormat, SeatEdition } from '../formatRules.tsx'
+import { FormatPicker, SeatEdition } from '../formatRules.tsx'
+import { chosenFormat, type RuleChoice } from '../../ruleChoice.ts'
+import { useRuleChoices } from '../useRuleChoices.ts'
 import type { WorkshopRoom } from '../deckDraft.ts'
 import { DisabledButton } from '../DisabledButton.tsx'
 import { Glyph } from '../icons.tsx'
@@ -47,17 +49,18 @@ function preview(input: string, format: string, card?: LocalizeCard, name?: stri
   } catch (e) { return { error: message(e) } }
 }
 
-export function ImportDeck({ initialFormat, room, load, focusField, close }: {
+export function ImportDeck({ room, load, focusField, close }: {
   room?: WorkshopRoom
   focusField: boolean
-  initialFormat: string
-  load: (deck: Deck) => void
+  load: (deck: Deck, choice: RuleChoice) => void
   close: () => void
 }) {
   const language = useLanguage()
   const { t } = language
   const card = language.locale === 'en' ? undefined : language.card
-  const [format, setFormat] = useState(room?.format ?? newFormat('deck', initialFormat))
+  const { deckChoice } = useRuleChoices()
+  const [choice, setChoice] = useState<RuleChoice>(() => room ? { exact: room.format } : deckChoice)
+  const format = chosenFormat(choice)
   const [input, edit] = useState('')
   const [sourceFile, setSourceFile] = useState<{ filename: string; deckName: string }>()
   const [busy, setBusy] = useState(false)
@@ -100,7 +103,7 @@ export function ImportDeck({ initialFormat, room, load, focusField, close }: {
   }
   async function submit() {
     if (busy || seatIssue) return
-    if (result.deck) return load(result.deck)
+    if (result.deck) return load(result.deck, choice)
     if (!result.endpoint) return
     const controller = request.current = new AbortController()
     const timeout = setTimeout(() => controller.abort('timeout'), 12000)
@@ -111,7 +114,7 @@ export function ImportDeck({ initialFormat, room, load, focusField, close }: {
       if (!controller.signal.aborted) {
         const issue = wrongSide(deck)
         if (issue) setError(issue)
-        else load(deck)
+        else load(deck, choice)
       }
     } catch (e) {
       setError(controller.signal.reason === 'timeout' ? 'NetrunnerDB timed out. Try again or paste the list.' : message(e))
@@ -154,7 +157,7 @@ export function ImportDeck({ initialFormat, room, load, focusField, close }: {
       </div>
       <footer>
         {room ? <SeatEdition seat={room} /> :
-          <fieldset disabled={pending(busy)}><FormatPicker format={format} onChange={setFormat} /></fieldset>}
+          <fieldset disabled={pending(busy)}><FormatPicker choice={choice} onChange={setChoice} /></fieldset>}
         {seatIssue ? <DisabledButton label={t('Import deck')} reason={t(seatIssue)}>{t('Import deck')}</DisabledButton> :
           <button className="primary" disabled={pending(busy) || visibleLimit(!(result.deck || result.endpoint), 'input')} onClick={submit}>
             {t(busy ? 'Reading…' : use ? 'Import & use' : 'Import deck')} <Glyph name="arrow" />

@@ -35,8 +35,9 @@ export function copyName(deck: Deck, all: Library, t: Translate = formatMessage,
 export type DeckSeat = Pick<Deck, 'side' | 'format'>
 export type WorkshopRoom = DeckSeat & {
   id: string
+  skirmish?: boolean
   blocked?: 'Loading…' | 'Reconnecting…' | 'Your seat or room changed. Return to the room to choose a deck.'
-  choose: (deck: Deck) => Promise<void>
+  choose: (deck: Deck, key: string) => Promise<void>
   back: () => void
 }
 

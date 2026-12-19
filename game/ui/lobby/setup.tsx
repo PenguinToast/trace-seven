@@ -10,7 +10,8 @@ import type { Message } from '../../engine/messages.ts'
 import { errorMessage } from '../../engine/messageError.ts'
 import { rpc } from '../client.ts'
 import { ChoiceGroup } from '../ChoiceGroup.tsx'
-import { FormatPicker, newFormat } from '../formatRules.tsx'
+import { FormatPicker } from '../formatRules.tsx'
+import { chosenFormat, roomChoice } from '../../ruleChoice.ts'
 import { Glyph, Icon } from '../icons.tsx'
 import { useMotionPreferences } from '../motionPreferences.tsx'
 import { dismissMenu, Modal } from '../shared.tsx'
@@ -126,7 +127,8 @@ function RoomForm({ user, enter, online, defaults }: Setup & { defaults: RoomDef
   const { name, field } = usePlayer(user)
   const [title, setTitle] = useState('')
   const [side, choose] = useState<Side>(defaults?.side ?? 'runner')
-  const [format, select] = useState(newFormat('room', defaults?.format))
+  const [ruleChoice, select] = useState(() => roomChoice(defaults))
+  const format = chosenFormat(ruleChoice)
   const [page, show] = useState<'access' | 'share'>()
   const [openDecklists, setOpenDecklists] = useState(defaults?.openDecklists ?? false)
   const [livePointers, setPointers] = useState(defaults?.livePointers ?? true)
@@ -147,7 +149,7 @@ function RoomForm({ user, enter, online, defaults }: Setup & { defaults: RoomDef
     if (busy || !online) return
     wait(true)
     try {
-      const room = await rpc<string>('room', { name, title, format, side, openDecklists, livePointers, private: !isPublic,
+      const room = await rpc<string>('room', { name, title, format, ruleChoice, side, openDecklists, livePointers, private: !isPublic,
         spectators: audience,
         allowSpectatorChat, fullInfo: hidden !== 'off', publicFullInfo })
       offerJoinPush(account, room)
@@ -191,7 +193,7 @@ function RoomForm({ user, enter, online, defaults }: Setup & { defaults: RoomDef
           </ChoiceGroup>
         </fieldset>
         <fieldset disabled={pending(busy)}>
-          <FormatPicker format={format} onChange={select} includeFixed />
+          <FormatPicker choice={ruleChoice} onChange={select} includeFixed />
         </fieldset>
       </div>
       <div className="mpOptions">
