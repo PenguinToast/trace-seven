@@ -14485,3 +14485,19 @@ failed-game prefix across the 432 deals. A separate local TS replay
 from the verified R2 snapshot checked all 336,947 steps, including
 159,054 forced passes, without a mismatch. Deal 328 ended with a Corp
 win after 1,148 steps. The diagnostic forks above never entered PPO.
+
+### E404 · Report exits and resume checkpoint checks after reconnecting
+
+E392 B stopped at update 13 while A continued past 54 of 64 updates.
+The operator only surfaced the exception after joining both lanes.
+Log an unexpected exit as soon as a poll detects it. Let the healthy
+lane keep advancing. After reattaching to the same attempt, check
+for a new checkpoint in ten seconds even with prior receipts. The
+old timer could add another full 420 seconds to the backup gap.
+Skip unchanged counts. Preserve the normal interval, upload limits,
+exclusive observer, lease and spending checks.
+
+After the E403 repair the same worker and journal reached verified
+R2 snapshots at 61 updates on A and 21 on B. These cover 26,352 and
+9,072 accepted games respectively, with two TS replays on A and one
+on B. These intermediate counts do not establish playing strength.

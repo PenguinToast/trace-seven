@@ -189,7 +189,10 @@ class Schedule:
             return
         step = history[-1].step + 1 if history else 1
         count = history[-1].metadata['count'] if history else 0
-        check_at = time.monotonic() + (self.period if history else 10)
+        # A detached job can advance for many updates while the operator
+        # reconnects. Check for a new marker promptly even on reattachment.
+        # freeze() ignores unchanged counts and the outbox gates still apply.
+        check_at = time.monotonic() + 10
         can_save = bool(d.queue.harness_for(job.spec)) or job.spec['args'][0].endswith('/scale.py')
         announced = not allow_new or bool(history)
         failures = 0
@@ -248,6 +251,9 @@ class Schedule:
                                 self.note(job, 'rejected', job.name, digest, time.time())
                                 return
                             elif status != 'running':
+                                # The sibling may run much longer. Log the
+                                # failure before the executor joins both lanes.
+                                self.note(job, 'worker exit', job.name, status, time.time())
                                 raise RuntimeError(f'{job.name} exited {status}')
                             elif (can_save and time.monotonic() >= check_at
                                   and (uploading is None or uploading.done())

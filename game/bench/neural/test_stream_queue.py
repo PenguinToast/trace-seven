@@ -358,6 +358,22 @@ class StreamTests(unittest.TestCase):
                 self.assertEqual(schedule.queue.items(), [])
         self.freeze.assert_not_called()
 
+    def test_reattach_checks_new_progress_and_reports_exit_before_join(self):
+        schedule = self.schedule()
+        schedule.period = 420
+        prior = self.item(None, self.job, 1, 0, False)
+        with UploadQueue(self.journal, self.publish) as schedule.queue:
+            schedule.submit(prior).result()
+        with UploadQueue(self.journal, self.publish) as schedule.queue, \
+                patch.object(stream, 'state', side_effect=['running', '1']), \
+                patch.object(stream.time, 'monotonic', side_effect=[0, 11, 12]), \
+                patch.object(stream, 'launch') as launch:
+            with self.assertRaisesRegex(RuntimeError, 'exited 1'):
+                schedule.run_job(self.job, False)
+            self.assertIn('worker exit a-0 1 ', (self.job.folder/'campaign.log').read_text())
+        launch.assert_not_called()
+        self.freeze.assert_called_once_with(unittest.mock.ANY, self.job, 2, 1, False)
+
     def test_lost_partial_reply_then_exit_keeps_step_and_orders_terminal_behind_partial(self):
         # The first SSH command may already have sealed step 1. Polling exit
         # first would incorrectly re-request step 1 as a terminal snapshot.

@@ -993,6 +993,13 @@ moves on after its terminal bytes are sealed on the worker and the
 operator has durably queued them. The finish callback gathers joint
 telemetry after both lanes have finished.
 
+Watch `campaign.log` for `worker exit JOB STATUS UNIX_TIME` on the
+first poll that detects an unexpected exit. The other GPU may still
+be working. Check the failed worker and its last verified checkpoint
+before resuming. Reattach one observer to the same attempt and
+journal after repair. The first checkpoint check is due after ten
+seconds, even with existing receipts. An unchanged count is skipped.
+
 ```python
 plans = [jobs_for(root, pin, attempt, store) for root, pin, attempt, store in locked]
 schedule = Schedule(plans, devices, outbox, connection, guard, budget, prepare, finish,
