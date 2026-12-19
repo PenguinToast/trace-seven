@@ -46,6 +46,16 @@ function indexDefinitions() {
     if (rule.replacementSub) register(rule.replacementSub, [id, 'replacement'])
   }
 
+  // A copied instruction retains its effect and stable reference across
+  // saves but is a gained, not printed, subroutine on the receiving ice.
+  const copies = new WeakMap<Subroutine, Subroutine>()
+  for (const [original, { ref }] of [...subroutines]) {
+    const copy: Subroutine = { ...original, native: false, origin: 'before' }
+    register(copy, [ref[0], 'copy-' + ref[1]])
+    copies.set(original, copy)
+    copies.set(copy, copy)
+  }
+
   // Index possible defenses by window, independently of what is installed.
   const defenses = Object.entries(registry).flatMap(([id, d]) =>
     d.rezBluff ? [{ card: cards[id], ...d.rezBluff }] : [])
@@ -60,7 +70,7 @@ function indexDefinitions() {
   const damageOperations = Object.entries(registry).flatMap(([id, d]) =>
     d.damageThreat ? [{ ...d.damageThreat, cost: cards[id].cost! }] : [])
   const subroutine = (ref: unknown) => byRef.get(JSON.stringify(ref))
-  return { rezBluffs, discardEvents, damageOperations, subroutines, subroutine, printedRows }
+  return { rezBluffs, discardEvents, damageOperations, subroutines, subroutine, printedRows, copies }
 }
 
 let index: ReturnType<typeof indexDefinitions> | undefined

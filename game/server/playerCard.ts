@@ -48,9 +48,10 @@ function record(games: CardGame[], privacy: PlayerPrivacy, ownerBrief?: OwnerBri
   const values: PlayerRecord = { games: games.length, wins: 0, finishes: {} }
   if (ownerBrief || privacy.totals) values.totals = { games: 0, values: {}, coverage: {} }
   const recent = ownerBrief ? games.slice(0, 3) : []
-  const opponents = new Map(recent.map(g => [g.opponentKey, { games: 0, wins: 0 }]))
+  const opponents = new Map<string, { games: number; wins: number; draws?: number }>(recent.map(g => [g.opponentKey, { games: 0, wins: 0 }]))
   for (const { game, opponentKey, totals } of games) {
     const { won, finish = 'other' } = result(game)
+    if (game.winner === 'draw') values.draws = (values.draws ?? 0) + 1
     if (won) {
       values.wins++
       values.finishes[finish] = (values.finishes[finish] ?? 0) + 1
@@ -60,6 +61,7 @@ function record(games: CardGame[], privacy: PlayerPrivacy, ownerBrief?: OwnerBri
     if (vs) {
       vs.games++
       if (won) vs.wins++
+      if (game.winner === 'draw') vs.draws = (vs.draws ?? 0) + 1
     }
   }
   if (ownerBrief) values.gamesRecent = recent.map(g => ({ brief: { ...ownerBrief(g), totals: g.totals }, vs: opponents.get(g.opponentKey)! }))

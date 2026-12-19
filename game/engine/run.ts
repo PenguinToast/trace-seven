@@ -2,7 +2,7 @@ import { cardOrigin, ruleOrigin, type ActionOrigin } from './logOrigin.ts'
 import { clearIceIntent, clearIntent, commitIntent } from './earlyChoice.ts'
 import type { EventRef } from './transcript.ts'
 import { reply, ask, domainQuestion, mechanic } from './effects.ts'
-import { creditMessage, labeled, msg, serverName } from './messages.ts'
+import { creditMessage, labeled, msg, serverName, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
 import type { Flow, Game, Piece, Run, Site } from './api.ts'
 import type { Match } from './match.ts'
@@ -80,18 +80,30 @@ function runRefused(unaffordable: boolean, site: Site, cost: number, clicks: num
 type RunFees = { credits: Piece[]; clicks: Piece[] }
 export type RunCharge = { source: Piece; credits: number; clicks: number }
 
+type RunPrice = {
+  fee: number
+  clicks: number
+  charges?: RunCharge[]
+  agenda?: Piece
+  restriction?: Message
+  blocker?: Piece
+}
+
 // Menu quotes reuse the active cards across servers. Execution always
 // recalculates both costs after the event or ability has been paid for.
-export function runCosts(g: Game, server: string, sources = g.activeCards('corp'), basic = false) {
+export function runCosts(g: Game, server: string, sources = g.activeCards('corp'), basic = false): RunPrice {
+  if (g.flags["noRun:" + server]) return { fee: Infinity, clicks: 0, restriction: msg("Cannot run this server again this turn.") }
   if (g.flags.noMoreRuns) return { fee: Infinity, clicks: 0, restriction: msg('No more runs this turn.') }
   let total = 0, clicks = 0
   let charges: RunCharge[] | undefined
+  let agenda: Piece | undefined
   for (const p of sources) {
     const rule = def(p)
     const restriction = rule.runRestriction?.(g, p, server)
     // Exclude prohibited sites from affordability checks. When an event
     // names one anyway, only the restriction belongs in its prompt and log.
     if (restriction) return { fee: Infinity, clicks, restriction, blocker: p }
+    if (rule.agendaToll?.(g, p, server)) agenda = p
     const cost = rule.runCost?.(g, p, server) ?? 0
     const toll = (rule.runClicks?.(g, p, server) ?? 0) + (basic ? rule.mod?.basicRunClicks?.(g, p) ?? 0 : 0)
     if (!cost && !toll) continue
@@ -100,7 +112,7 @@ export function runCosts(g: Game, server: string, sources = g.activeCards('corp'
     total += cost
     clicks += toll
   }
-  return { fee: Math.max(0, total), clicks, charges }
+  return { fee: Math.max(0, total), clicks, charges, ...(agenda && { agenda }) }
 }
 
 // Pending payments retain their existing resource-specific source lists.
@@ -163,7 +175,7 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
   if (props?.flags?.freeRun) return yield* beginRun(attempt)
   const price = runCosts(g, server, undefined, !source)
   const { fee: cost, clicks, restriction } = price
-  if (!restriction && !cost && !clicks) return yield* beginRun(attempt)
+  if (!restriction && !cost && !clicks && !price.agenda) return yield* beginRun(attempt)
   if (!canPayRun(price, g.runner.clicks, () => g.money('runner', 'run'))) {
     if (!source) return
     const charges = runChargeSources(price)
@@ -171,7 +183,7 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
     g.logSelection('runner', restriction ? L.run(L.server(site), restriction, ...sources) : runRefused(true, site, cost, clicks, sources), charges)
     return yield* denyRun({ g, site, source, cost, clicks, restricted: !!restriction })
   }
-  const toll = { ...attempt, cost, clicks, fees: runFees(price.charges!) }
+  const toll = { ...attempt, cost, clicks, fees: runFees(price.charges ?? []) }
   if (!source) return yield* payToll(toll)
   return yield* offerToll(toll)
 }
@@ -191,8 +203,12 @@ const confirmToll = reply(function* (toll: Toll, accepted: boolean): Flow {
 
 const offerToll = ask({ choose: 'pay-run-toll' }, (toll: Toll) => {
   const { g, site, source, cost, clicks } = toll
-  const prompt = msg('Pay {0} to run {1}?', runPrice(cost, clicks), serverName(site.label))
-  return g.yes('runner', L.join([prompt, ...runSources(g, toll)]), source)
+  const prompt = cost || clicks
+    ? msg('Pay {0} to run {1}?', runPrice(cost, clicks), serverName(site.label))
+    : msg('Run {0}', serverName(site.label))
+  const agenda = runCosts(g, site.id).agenda
+  const extra = agenda ? [msg('Trash an agenda from your score area'), ...g.attribution(undefined, agenda)] : []
+  return g.yes('runner', L.join([prompt, ...runSources(g, toll), ...extra]), source)
 }, confirmToll)
 
 const unaffordableRun = (site: Site, cost: number, clicks: number) =>
@@ -216,8 +232,20 @@ function* payToll({ cost, fees, ...attempt }: Toll): Flow {
 
 function* spendRunClicks({ clicks, clickFees, ...attempt }: ClickToll): Flow {
   if (clicks) attempt.g.spendClicks('runner', clicks, clickFees)
+  return yield* payAgendaToll(attempt)
+}
+
+function* payAgendaToll(attempt: RunAttempt): Flow {
+  const { g, site } = attempt
+  const p = runCosts(g, site.id).agenda
+  if (p) return yield* agendaToll({ ...attempt, p })
   return yield* beginRun(attempt)
 }
+const agendaToll = ask({ choose: 'run-agenda-toll' },
+  ({ g, p }: RunAttempt & { p: Piece }) => g.pick('runner', msg('Trash an agenda from your score area'), g.runner.scored, false, p),
+  function*({ p: _, ...attempt }, t): Flow {
+    if (t) return yield* runTiming.resolve({ ...attempt, agendaCost: true }, attempt.g.trashMany([t], 'runner'))
+  })
 
 type Running = { g: Match; previousRun?: Run }
 type Starting = Running & { site: Site }
@@ -228,7 +256,8 @@ function* beginRun({ g, site, source, props }: RunAttempt): Flow {
   const r = createRun(server, { source, position: site.ice.length, ...props })
   const previousRun = g.run
   g.run = r
-  r.credits += g.corp.badPub
+  const badPub = g.corp.badPub + g.mod('extraBadPub')
+  r.credits += badPub
   const publicSource = publicCard(source)
   if (publicSource) {
     r.publicSource = Object.freeze({ uid: source.uid, id: source.id })
@@ -238,7 +267,7 @@ function* beginRun({ g, site, source, props }: RunAttempt): Flow {
   }
   const start = Object.freeze({
     server,
-    ...(g.corp.badPub && { badPub: g.corp.badPub }),
+    ...(badPub && { badPub: badPub }),
     ...(publicSource && { sourceUid: source.uid, sourceId: source.id }),
   })
   const via = publicSource && L.card(source)
@@ -246,7 +275,7 @@ function* beginRun({ g, site, source, props }: RunAttempt): Flow {
     undefined, undefined, runOrigin(r) ?? (source && g.resources.cardOrigin(source)))
   r.startEntry = entry
   g.resources.started(r, entry)
-  if (g.corp.badPub) g.resources.record(entry, 'runner', 'runCredits', g.corp.badPub, 'Bad publicity')
+  if (badPub) g.resources.record(entry, 'runner', 'runCredits', badPub, 'Bad publicity')
   g.flags.runs = (g.flags.runs || 0) + 1
   g.flags['ran:' + server] = (g.flags['ran:' + server] || 0) + 1
   g.heistEffects?.runStart(g)
@@ -292,13 +321,14 @@ type Path = Starting & { offer?: IceOffer }
 // A run can be interrupted inside a priority window or while its event is
 // being resolved. Those are different timing points even when the public
 // run phase is the same. Redirects can also change the current run phase.
-type RunProgress = ClickToll
+type RunProgress = ClickToll | (RunAttempt & { agendaCost: true })
   | (Path & { window: 'initiation' | 'approach-ice' | 'movement' | 'inward' | 'approach-server' })
   | (Path & { event: 'runStart' | 'approachIce' | 'passIce' | 'beforeApproach' | 'approachServer' | 'jackOut' })
   | (Running & { event: 'success' | 'replaceBreach' | 'runEnd' })
   | (Running & { heist: 'run-end' })
 
 const runTiming = mechanic('run', function* (progress: RunProgress): Flow {
+  if ('agendaCost' in progress) return yield* beginRun(progress)
   if ('clickFees' in progress) return yield* spendRunClicks(progress)
   const { g } = progress
   const r = g.run!
@@ -352,6 +382,17 @@ const runTiming = mechanic('run', function* (progress: RunProgress): Flow {
       }
       case 'approachServer':
         clearIntent(g, 'approach-server')
+        if (r.flags.encounterInnermost) {
+          delete r.flags.encounterInnermost
+          const first = path.site.ice[0]
+          if (!r.ended && !r.flags.redirected && first?.rezzed) {
+            r.position = 1
+            r.ice = first
+            r.flags.approached = 1
+            r.phase = 'approach-ice'
+            return yield* g.encounterIce(first, path.site, path.previousRun)
+          }
+        }
         if (r.position || r.flags.redirected) return yield* approachNext(path)
         if (r.ended) return yield* finishRun(path)
         return yield* reachServer(path)
@@ -367,6 +408,7 @@ const runTiming = mechanic('run', function* (progress: RunProgress): Flow {
     return yield* runTiming.resolve({ ...run, event: 'replaceBreach' }, g.emit('replaceBreach', r.source))
   return yield* breachReachedServer(run)
 }, (child, state) =>
+  'agendaCost' in state ? child.trash :
   'clickFees' in state ? child.pays('runner', undefined, undefined, 'run') :
   'window' in state ? child.window(state.window) :
   'heist' in state ? !!child.game.heistEffects && child.draw :
@@ -392,6 +434,8 @@ function* approachNext(path: Path): Flow {
     }
     path.site = next
   }
+  const directEncounter = r.flags.redirectEncounter
+  if (directEncounter) delete r.flags.redirectEncounter
   const ice = path.site.ice[r.position - 1]
   if (!ice) {
     clearIceIntent(g)
@@ -401,11 +445,13 @@ function* approachNext(path: Path): Flow {
   r.ice = ice
   delete r.replacementIce
   r.flags.lastFullyBroken = 0
+  r.flags.approached = 1
   r.phase = 'approach-ice'
   r.subs = []
   r.boosts = bag()
   r.flags.bypass = 0
   r.flags.noEtr = 0
+  if (directEncounter) return yield* (ice.rezzed ? g.encounterIce(ice, path.site, path.previousRun) : passIce(path))
   if (path.offer?.declined && g.observes('approachIce', ice)) path.offer = {}
   return yield* runTiming.resolve({ ...path, event: 'approachIce' }, g.emit('approachIce', ice))
 }
@@ -431,6 +477,10 @@ export function* passIce(path: Path): Flow {
   if (ice.zone === 'installed') {
     r.flags.passed = (r.flags.passed || 0) + 1
     r.flags['passed:' + ice.uid] = 1
+    if (g.deckIncludes('runner', d => !!d.tracksPassedIce) || g.runner.hand.some(t => def(t).tracksPassedIce))
+      g.flags['passedRun:' + ice.uid] = g.flags.runs
+    if (r.flags.lastFullyBroken && (g.deckIncludes('runner', d => !!d.tracksBrokenIce) || g.rig.some(t => def(t).tracksBrokenIce)))
+      r.flags['broken:' + ice.uid] = 1
     if (r.flags.lastFullyBroken && site.ice.at(-1) === ice)
       g.flags.breakOuter = (g.flags.breakOuter || 0) + 1
     return yield* runTiming.resolve({ ...path, event: 'passIce' }, g.emit('passIce', ice))
@@ -445,7 +495,7 @@ function* leaveIce(path: Path): Flow {
     path.site = g.servers.find(s => s.id === r.server) ?? path.site
     delete r.flags.followsIce
   }
-  if (path.site.id !== r.server) return yield* approachNext(path)
+  if (r.flags.redirected || path.site.id !== r.server) return yield* approachNext(path)
   delete r.flags.keepPosition
   return yield* movement(path)
 }
@@ -467,11 +517,11 @@ export function movementOptions(g: Match) {
   const r = g.run!
   const site = g.servers.find(s => s.id === r.server)!
   const programCost = g.mod('jackProgram')
-  const short = programCost > 0 && g.rig.filter(t => printed(t)?.type === 'program').length < programCost
+  const short = r.flags.gripRunCost > g.runner.hand.length || programCost > 0 && g.rig.filter(t => printed(t)?.type === 'program').length < programCost
   return [
     action('continue', r.position > 1 ? msg('Approach next ice') : msg('Approach {0}', serverName(site.label))),
     ...(r.flags.noJackOut || r.flags.jackUntilEncounter || r.flags.stackJack && g.installed('runner').length < r.flags.stackJack || short ? [] : [
-      action('jack-out', programCost ? msg('Trash a program to jack out') : msg('Jack out')),
+      action('jack-out', r.flags.gripRunCost ? msg('Trash {0} from grip to jack out',r.flags.gripRunCost) : programCost ? msg('Trash a program to jack out') : msg('Jack out')),
     ]),
   ]
 }
@@ -509,9 +559,9 @@ function* reachServer({ g, site, previousRun }: Starting): Flow {
       : blockers.length ? g.resources.originOf(blockers) : ruleOrigin('run')
     g.transcript.from(L.run(L.text('Run on {server} does not count as successful', { server: L.server(site) }), ...g.resources.attribution(blockers)), origin)
   } else {
-    if (r.flags.successHQ) {
-      r.server = 'hq'
-      site = g.servers.find(s => s.id === 'hq')!
+    if (r.flags.successHQ || r.flags.successRD) {
+      r.server = r.flags.successRD ? 'rd' : 'hq'
+      site = g.servers.find(s => s.id === r.server)!
     }
     if (g.flags['mark:' + r.server]) g.flags.markSuccess = (g.flags.markSuccess || 0) + 1
     r.successful = true

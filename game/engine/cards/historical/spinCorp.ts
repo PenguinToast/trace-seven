@@ -51,7 +51,7 @@ const isabel = ask({ card: 'isabel_mcguire', choose: 'return' },
 
 type Look = CardContext & { top: Piece[] }
 const diagnostics = cardRule('accelerated_diagnostics', function* ({ g, p, top }: Look): Flow {
-  return yield* chooseOperation({ g, p, top: top.filter(t => t.zone === 'deck') })
+  if (!g.flags.terminal) return yield* chooseOperation({ g, p, top: top.filter(t => t.zone === 'deck') })
 }, { owns: child => child.mechanic === 'play' || child.choosing('variable-cost') })
 const chooseOperation = ask({ card: 'accelerated_diagnostics', choose: 'operation' },
   ({ g, p, top }: Look) => g.pick(C, msg('Play'), top.filter(t =>

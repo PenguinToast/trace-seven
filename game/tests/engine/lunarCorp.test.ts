@@ -268,3 +268,61 @@ test('Mutate lets the Corp decline voluntary trashing while replacing the outer 
   assert.deepEqual(g.servers.find(s => s.id === 'hq')!.ice, [a, next])
   assert.equal(next.rezzed, true)
 })
+
+test('IT Department tracks remaining counters across activations and keeps each base boost after leaving play', () => {
+  const g = fixture(), dept = live(g, 'it_department'), wall = live(g, 'ice_wall', 'hq')
+  g.corp.clicks = 3
+  dept.counters.power = 5
+  const base = g.strength(wall)
+  for (const increase of [5, 8, 9]) {
+    use(g, dept, d => pick(d, wall), 1)
+    assert.equal(g.strength(wall), base + increase)
+  }
+  exercise(g.trashMany([dept], 'runner'))
+  assert.equal(g.strength(wall), base + 3)
+  g.serial++
+  assert.equal(g.strength(wall), base)
+})
+
+test('Transmission Dish and The Root fund different costs, and Peak Efficiency counts only rezzed ice', () => {
+  const g = fixture()
+  live(g, 'primary_transmission_dish')
+  live(g, 'the_root')
+  const before = g.corp.credits
+  assert.equal(g.money('corp', 'trace'), before + 3)
+  assert.equal(g.money('corp', 'advance'), before + 3)
+  assert.equal(g.money('corp', 'play'), before)
+  live(g, 'ice_wall', 'rd')
+  live(g, 'ice_wall', 'hq')
+  install(g, 'ice_wall', 'archives')
+  const op = add(g, 'peak_efficiency')
+  exercise(g.play(op))
+  assert.equal(g.corp.credits, before - op.card.cost! + 2)
+})
+
+test('Docklands charges only the first install and News Now blocks a current only while active', () => {
+  const g = fixture(), dock = live(g, 'docklands_crackdown')
+  const hour = live(g, 'the_news_now_hour')
+  const strike = add(g, 'employee_strike')
+  assert.equal(g.canPlay(strike), false)
+  exercise(g.trash(hour))
+  assert.equal(g.canPlay(strike), true)
+  g.corp.clicks = 2
+  use(g, dock)
+  const imp = add(g, 'imp')
+  assert.equal(g.mod('installCost', imp), 1)
+  exercise(g.install(imp))
+  assert.equal(g.mod('installCost', add(g, 'personal_workshop')), 0)
+})
+
+test('Industrial Genomics counts facedown Archives cards until the Runner breaches Archives', () => {
+  const g = fixture()
+  identity(g, 'industrial_genomics_growing_solutions')
+  add(g, 'hedge_fund', 'discard').faceup = false
+  add(g, 'hedge_fund', 'discard').faceup = true
+  const target = install(g, 'pad_campaign', 'new')
+  assert.equal(g.mod('trashCost', target), 1)
+  run(g).server = 'archives'
+  exercise(g.breach('archives'))
+  assert.equal(g.mod('trashCost', target), 0)
+})

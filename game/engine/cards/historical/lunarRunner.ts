@@ -1,3 +1,5 @@
+import { stackSearch } from '../shared/stackSearch.ts'
+import { isTagged } from '../../requirements.ts'
 import { needVirus, useVirus } from '../shared/viruses.ts'
 import { duringRun, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -80,8 +82,8 @@ const supply = ask({ card: 'the_supplier', choose: 'host-card' },
   function* ({ g, p }, t) { if (t) g.host(p, t, true) })
 const supplier = defineInstall('the_supplier', R, ({ g, p }: CardContext) => ({ source: p, cards: g.hosted(p), discount: 2 }))
 const tagged: Definition = {
-  install: function* (g, p) { if (g.runner.tags) return yield* g.trash(p) },
-  when: { tag: g => !!g.runner.tags }, on: { tag: (g, p) => g.trash(p) },
+  install: function* (g, p) { if (isTagged(g)) return yield* g.trash(p) },
+  when: { tag: g => isTagged(g) }, on: { tag: (g, p) => g.trash(p) },
 }
 const inject = cardRule('inject', function* ({ g, p, cards, count }: CardContext & { cards: Piece[]; count: number }) {
   g.gain(R, count, p)
@@ -95,13 +97,13 @@ const trade = ask({ card: 'trade_in', choose: 'trash-hardware' },
     p.marks.trade = Math.floor((t.card.cost ?? 0) / 2)
     return yield* g.trashAsCost(t)
   })
-const exchange = ask({ card: 'trade_in', choose: 'search' },
+const exchange = stackSearch('trade_in', ask({ card: 'trade_in', choose: 'search' },
   ({ g, p }: CardContext) => g.pick(R, msg('Search your stack for a {0}', msg('Hardware')),
     g.runner.deck.filter(hardware), true, p, { declineLabel: 'Shuffle only', emptyHint: msg('Hardware') }),
   function* ({ g, p }, t) {
     if (t) { g.revealCards(R, [t], { by: p }); g.move(t, 'hand') }
     g.shuffle(R)
-  })
+  }))
 const bottom = ask({ card: 'angel_arena', choose: 'bottom' },
   ({ g, p }: CardContext) => g.yes(R, msg('Move one to the bottom of your stack?'), p),
   function* ({ g }, yes) { if (yes && g.runner.deck.length) placeOnDeck(g, g.runner.deck[0], 'bottom') })
@@ -122,7 +124,7 @@ const incubate = ask({ card: 'incubator', choose: 'virus' },
 const incubator = cardRule('incubator', incubate, child => child.trash)
 const siphonTag = cardRule('code_siphon', ({ g }: CardContext) => g.tag(1), child => child.install)
 const discount = (g: Game) => 3 * g.servers.find(s => s.id === 'rd')!.ice.length
-const siphonPick = ask({ card: 'code_siphon', choose: 'program' },
+const siphonPick = stackSearch('code_siphon', ask({ card: 'code_siphon', choose: 'program' },
   ({ g, p }: CardContext) => g.pick(R, msg('Choose a card to install'),
     g.runner.deck.filter(t => t.card.type === 'program' && g.canInstall(t, discount(g))), true, p,
     { installDiscount: discount(g), emptyHint: msg('No eligible program'), declineLabel: 'Shuffle only' }),
@@ -131,7 +133,7 @@ const siphonPick = ask({ card: 'code_siphon', choose: 'program' },
     g.shuffle(R)
     if (t) return yield* siphonTag.resolve({ g, p }, g.install(t, undefined, discount(g)))
     return yield* g.tag(1)
-  })
+  }))
 const siphon = ask({ card: 'code_siphon', choose: 'replace-breach' },
   ({ g, p }: CardContext) => g.yes(R, { prompt: msg('Install a program from the stack?'),
     yesTerms: { effect: msg('Install a program from the stack'), detail: msg('Take 1 tag') } }, p),

@@ -42,7 +42,7 @@ function trial(x: Context, world: World, choice: Action) {
   g.apply(me, a.key)
   const other: Memory = {}
   for (let i = 0; i < 270; i++) {
-    if (g.winner) return Number(g.winner === me)
+    if (g.winner) return g.winner === 'draw' ? 0.5 : Number(g.winner === me)
     const side = g.actingSeat, v = g.project(side)
     if (g.turn > x.v.turn && g.active === me && side === me && v.phase === 'action') {
       return winProbability(v)

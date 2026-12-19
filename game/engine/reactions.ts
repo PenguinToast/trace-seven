@@ -75,7 +75,8 @@ export function verifyMatchedAbility(ability: Pending) {
 // An exception to the active-card rule must apply to this occurrence.
 // A single batch can contain different events (e.g. break and fullBreak).
 function eventSources(g: Match, common: Piece[], event: string, retained?: Piece[]) {
-  if (event === 'replaceBreach') common = common.concat(g.runner.hand.filter(p => def(p).replacesFromGrip))
+  if (event === 'replaceBreach') common = common.concat(g.runner.hand.filter(p => def(p).replacesFromGrip && !g.run?.flags['lateReplacement:' + p.uid]))
+  if (event === 'approachServer') common = common.concat(g.installed('corp').filter(p => !p.rezzed && def(p).rezOnApproach))
   if (event === 'beforeBreak') common = common.concat(g.installed('corp').filter(p => !p.rezzed && def(p).rezBeforeBreak))
   if (event === 'expose') common = common.concat(g.installed('corp').filter(p => !p.rezzed && def(p).on?.expose))
   if (event === 'beforeExpose') common = common.concat(g.installed('corp').filter(p => !p.rezzed && def(p).rezBeforeExpose))
@@ -126,9 +127,9 @@ export function earlyQuestion(
   if (r?.flags.useSource && r.source && !common.includes(r.source)) common.push(r.source)
   common.push(...delayed)
   for (const event of nextEvents[window]) {
-    // At turn start the active player resolves their own abilities first.
+    // At either turn boundary the active player resolves their own abilities first.
     // Never look through their opponent's facedown Archives for a preview.
-    const ownDiscard = event === 'turnStart' && !r
+    const ownDiscard = (event === 'turnStart' || event === 'turnEnd') && !r
     if (!ownDiscard && ruleIndex().discardEvents.has(event)) return
     const sources = ownDiscard
       ? common.concat(g[side].discard.filter(p => def(p).discardTriggers?.includes(event)))

@@ -1,3 +1,4 @@
+import { isTagged } from '../../requirements.ts'
 import { choiceLabels, upfrontModes } from '../modeLabels.ts'
 import type { CardContext, Definition, Flow, Game, Piece, RuleChoice } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -81,9 +82,9 @@ const planogramOrder = ask({ card: 'predictive_planogram', choose: 'credits-or-d
       { value: credits.first, ...labeled(msg('Gain {0}₡', 3)) },
       { value: cards.first, ...labeled(msg('Draw {0} cards', 3)) },
     ]
-    if (g.runner.tags) for (const { both } of [credits, cards])
+    if (isTagged(g)) for (const { both } of [credits, cards])
       labels.push({ value: both, ...labeled(choiceLabels.predictive_planogram[both]) })
-    return g.choose('corp', g.runner.tags ? msg('Runner tagged. Choose one effect or both.') : msg('Choose one effect'), labels, p, 'mode')
+    return g.choose('corp', isTagged(g) ? msg('Runner tagged. Choose one effect or both.') : msg('Choose one effect'), labels, p, 'mode')
   },
   function* ({ g, p }, i): Flow {
     if (i === 0) return yield* planogramBenefit(g, gain(3)(g, p))

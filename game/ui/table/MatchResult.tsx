@@ -82,7 +82,7 @@ export function MatchResult({
   const lesson = exercise(b)
   const complete = lesson && completedLesson(b)
   const next = complete && nextLesson(b, nav.games)
-  const outcome = b.mission && chapter && (win ? chapter.winLine : chapter.lossLine)
+  const outcome = b.winner !== 'draw' && b.mission && chapter && (win ? chapter.winLine : chapter.lossLine)
   const { go, open, startLesson } = nav
   const { view } = snap
   const explain = !b.heistAbandoned && !heistEnding && (!puzzle || condition === 'flatline')
@@ -106,7 +106,7 @@ export function MatchResult({
     el.parentElement?.querySelector<HTMLButtonElement>(target)?.focus({ preventScroll: true })
     el.scrollTop = spot.scroll
   }, [returnSpot])
-  const heading = b.heist ? b.heistAbandoned ? 'Heist abandoned' :
+  const heading = b.winner === 'draw' ? 'Game drawn' : b.heist ? b.heistAbandoned ? 'Heist abandoned' :
     raidResult ? win ? 'Raid complete' : 'Raid lost' : debrief(b)
     : puzzle ? win ? 'Puzzle solved' : puzzleFailure(puzzle, condition)
     : complete ? next ? 'Lesson complete' : 'Course complete'
@@ -115,7 +115,7 @@ export function MatchResult({
   const context = [
     puzzle ? puzzleTitle(puzzle, t) : lesson ? t(catalogKey(lesson.name)) : (chapter || b.heist) && translate(boundaryHeading(b, chapter)),
     !puzzle && view.turn > 0 && t('Turn') + ' ' + view.turn,
-    explain && condition === 'points' && view.winner ? t('Target {n}', { n: view[view.winner].goal }) :
+    explain && condition === 'points' && view.winner && view.winner !== 'draw' ? t('Target {n}', { n: view[view.winner].goal }) :
       !puzzle && !complete && !raidResult && !b.heistAbandoned && view.reason && t(catalogKey(view.reason.split(' · ')[0])),
   ].filter(Boolean).join(' · ')
   const moving = !!boundary?.animate

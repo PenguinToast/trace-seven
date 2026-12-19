@@ -39,10 +39,10 @@ fresh('engine/restore/position.ts', 'read', fresh('engine/restore/positionLinks.
 // Keep these outside the capture tool. A rule fix can update reviewed
 // outcomes without quietly replacing the old bytes under test.
 const reviewed = {
-  'recovery/coverage.json': '956b74d565e952ae4765910172d81e6dea46c2c3c5e55d81bf53b50b10fb332d',
-  'recovery/positions.br': '81d9a46aa72b98806b0bf4f2a12ebc08debc9ae7783cf078a2b90f74d09ea341',
-  'recovery/cases.json': 'ac2f18d202f31bfe3c0ee5725aace1fed5f7982227636798f14eef4cb37b9651',
-  'server/printIds.json': '7cf027c88b1b3a4d5f5123e83472df968b5c2c14ce528402d067efa202fdcd13',
+  'recovery/coverage.json': '78a4b4cee1ac87d677e90c9d407c1152ef519e8a895379d760006e60a0f2c5a7',
+  'recovery/positions.br': 'e95fbae78a0a67e4f1cb0f3bf4a99b49dc88aae3c9a7fa1a83c0b01675eca108',
+  'recovery/cases.json': '8e1d79e79e8c8409c6ccb22c2147a76148bc38210db79f1b7f1b8df4571ead30',
+  'server/printIds.json': '6fbb3a9e7625447330791cd0b66e75afe81b32b431670b1a298ec7edadccb62b',
 }
 for (const [path, digest] of Object.entries(reviewed)) {
   const bytes = readFileSync(new URL(path, import.meta.url))
@@ -204,6 +204,13 @@ function printedBranch(node) {
   if (node.text === 'breach' || node.text === 'Breach {servers}') return false
   const parent = node.parent
   if (node.text === 'window' && ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.InKeyword) return false
+  // The run's success phase and event predate the Success operation.
+  if (node.text === 'success' && (
+    ts.isCaseClause(parent) && parent.parent.parent.expression.getText() === 'edge.event' ||
+    ts.isBinaryExpression(parent) && (
+      parent.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken && parent.left.getText() === 'event' ||
+      parent.operatorToken.kind === ts.SyntaxKind.EqualsToken && parent.left.getText() === 'r.phase'
+    ))) return false
   // These lowercase trace fields are event names, never card lookups.
   if (ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken &&
       (node.text === "expose" && parent.left.getText() === "event" ||

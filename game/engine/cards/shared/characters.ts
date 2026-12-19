@@ -55,17 +55,17 @@ const activation = mechanic('identity-ability', ({ g, p, print, face }: Identity
 // once-per-turn activation can be spent. An unavailable target is different.
 export function identityAbility(
   id: string,
-  terms: { caption: string; clickCost: number; creditCost?: number; oncePerTurn?: boolean; face?: number },
+  terms: { caption: string; clickCost: number; creditCost?: number; oncePerTurn?: boolean; face?: number; bothFaces?: boolean },
   label: OfferLabel,
   fx: Effect,
   need?: Requirement,
 ): Definition {
-  const { oncePerTurn, face = 0, ...profile } = terms
+  const { oncePerTurn, bothFaces, face = 0, ...profile } = terms
   const { clickCost, creditCost } = profile
   const payment = creditCost ? msg('Pay {0}₡', creditCost) : undefined
   const display = abilityDisplay(label, clickCost, payment)
   // Absent on another face is different from visible but unaffordable.
-  const printed = (p: Piece) => (p.marks.face ?? 0) === face
+  const printed = (p: Piece) => !!bothFaces || (p.marks.face ?? 0) === face
   const used = (g: Game, p: Piece) => !!oncePerTurn && !once(g, p)
   return {
     ...(oncePerTurn && { turnLimits: [turnLimit('Once per turn', undefined, (_g, p) => printed(p))] }),

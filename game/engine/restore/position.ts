@@ -186,7 +186,7 @@ function cascades(links: PositionLinks) {
 }
 
 const payment = (links: PositionLinks) => component(shape({
-  events: orderedSet(literal('usedHardware', 'badPub', 'spendOutside', 'spendInstalled')), emptied: orderedSet(links.piece),
+  events: orderedSet(literal('noCredits', 'noGrip', 'runnerAddedAgenda', 'firstCorpIncome', 'avoidedTag', 'firstRunClickLost', 'cardIncome', 'usedHardware', 'badPub', 'spendOutside', 'spendInstalled', 'spendStealth')), emptied: orderedSet(links.piece),
 }, { playCost: list(shape({ event: string }, { target: links.piece, intrinsic: yes })) }), () => new Payments())
 
 const policies = dictionary(literal('smart', 'able', 'always', 'pass'))

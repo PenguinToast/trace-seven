@@ -29,7 +29,10 @@ function useLabels() {
   const name = (id: string) => cards[id] ? identityName(card(cards[id]).title, cards[id].title) : t('Identity')
   const num = (v?: number) => v === undefined ? '—' : v.toLocaleString(locale)
   const percent = (n: number, total: number) => total ? (n / total).toLocaleString(locale, { style: 'percent' }) : '—'
-  const wl = (r: { wins: number; games: number }) => t('{wins} W · {losses} L', { wins: display(num(r.wins)), losses: display(num(r.games-r.wins)) })
+  const wl = ({ wins, games, draws = 0 }: { wins: number; games: number; draws?: number }) => {
+    const record = t('{wins} W · {losses} L', { wins: display(num(wins)), losses: display(num(games - wins - draws)) })
+    return draws ? record + ' · ' + t('{n} D', { n: display(num(draws)) }) : record
+  }
   const finish = (k?: WinCondition | 'other') => k && k !== 'other' ? translate(winMessage(k)) : t('Other')
   return { name, num, percent, wl, finish, t, locale }
 }
@@ -126,7 +129,7 @@ function RecentRow({ game, frame }: { game: RecentGame; frame: SessionFrame }) {
   }
   return <>
     <div className="pcGame">
-      <span className="pcStack"><strong className={g.side === g.winner ? 'pcWin' : 'pcLoss'}>{t(catalogKey(status))}</strong>
+      <span className="pcStack"><strong className={g.winner === 'draw' ? undefined : g.side === g.winner ? 'pcWin' : 'pcLoss'}>{t(catalogKey(status))}</strong>
         <time dateTime={date.toISOString()}>{day}</time></span>
       {seat(g.side)}{seat(enemy)}
       <span className="pcStack pcScore">{g.score && <strong>{g.score[g.side]}–{g.score[enemy]}</strong>}{finish(winCondition(g))}</span>
@@ -216,7 +219,7 @@ export function PlayerRecords({ records, frame, privacy }: { records: ModeRecord
       <h2 className="pcRecent">{t('Recent results')}</h2>
       <div className="pcResults">{records.recent.map((g,i) =>
         <div key={i} className="pcStack">
-          <strong className={g.won?'pcWin':'pcLoss'}>{t(g.won?'Victory':'Defeat')}</strong>
+          <strong className={g.finish === 'simultaneousPoints' ? undefined : g.won?'pcWin':'pcLoss'}>{t(g.finish === 'simultaneousPoints' ? 'Game drawn' : g.won?'Victory':'Defeat')}</strong>
           {t(sideName(g.side))}<span>{finish(g.finish)}</span>
         </div>)}</div>
     </section>}

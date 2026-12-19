@@ -1,3 +1,4 @@
+import { choiceValue } from '../../engine/api.ts'
 import { reopen } from './restore.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -7,6 +8,19 @@ import { cardSets, cards, printedInfluence, validate, workshopCards } from '../.
 import { library } from '../../lists.ts'
 import { resolvePrinting } from '../../ui/deckPrintings.ts'
 import { add, agenda, exercise, fixture, identity, install, live, pick, run, scored, step, use } from '../rulings/corpRulingsHelpers.ts'
+
+test('Unlimited admits the constructed archive and keeps special products out of deck imports', () => {
+  const excluded = ['terminal_directive_campaign', 'draft', 'napd_multiplayer']
+  for (const c of Object.values(workshopCards)) {
+    if (excluded.includes(c.set)) {
+      assert.deepEqual(c.formats, [], c.id)
+      assert.equal(resolvePrinting(c.code), undefined, c.id)
+    } else if (!['the_catalyst_convention_breaker','the_syndicate_profit_over_principle'].includes(c.id)) {
+      assert.ok(c.formats.includes('unlimited') && registry[c.id], c.id)
+      assert.equal(resolvePrinting(c.code), cards[c.id], c.id)
+    }
+  }
+})
 
 test('The original faction decks resolve core reprints and are restricted to Unlimited', () => {
   for (const [id, deck] of Object.entries(library)) if (id.startsWith('original-')) {
@@ -361,4 +375,211 @@ test('Alliance influence uses copies in the deck and the four printed exceptions
   assert.equal(cost('mumbad_virtual_tour',{pad_campaign:3,adonis_campaign:3,snare:1}),0)
   assert.equal(cost('jeeves_model_bioroids',{adonis_campaign:3,heimdall_1_0:3}),0)
   assert.ok(cost('jeeves_model_bioroids',{adonis_campaign:3,jeeves_model_bioroids:3})>0)
+})
+
+test('SYNC prices only basic actions. The back offers both prices even under Wireless Net Pavilion',async()=>{
+  const {basics}=await import('../../engine/actions.ts')
+  const g=fixture(), id=identity(g,'sync_everything_everywhere')
+  g.runner.tags=2
+  g.runner.clicks=4
+  g.runner.credits=2
+  assert.equal(g.project('runner').runner.tagPrice,3)
+  assert.ok(!basics(g,'runner',[]).some(o=>o.kind==='remove-tag'))
+  g.runner.credits++
+  exercise(basics(g,'runner',[]).find(o=>o.kind==='remove-tag')!.exec!())
+  assert.equal(g.runner.credits,0)
+  const t=install(g,'daily_casts')
+  g.corp.clicks=3
+  use(g,id)
+  const offers=()=>basics(g,'corp',[]).filter(o=>o.kind==='trash-resource'&&o.card===t.uid)
+  assert.deepEqual(offers().map(o=>o.creditCost),[0,2])
+  assert.notEqual(offers()[0][choiceValue], offers()[1][choiceValue])
+  install(g,'wireless_net_pavilion')
+  assert.deepEqual(offers().map(o=>o.creditCost),[2,4])
+  use(g,id)
+  assert.deepEqual(offers().map(o=>o.creditCost),[4])
+})
+
+test('Corp selection after the Neural Net psi game uses a distinct HQ card for each access',()=>{
+  const g=fixture(),r=run(g)
+  r.server='hq'
+  const neural=scored(g,'dedicated_neural_net')
+  exercise(registry[neural.id].on!.success(g,neural),d=>+(d.side==='corp'))
+  assert.equal(r.flags.corpChoosesHQ,1)
+  const a=add(g,'hedge_fund'), b=add(g,'project_atlas')
+  install(g,'hq_interface')
+  let seen=0
+  exercise(g.breach('hq'),d=>{
+    if(d.side==='corp' && d.options.some(o=>o.card===b.uid)){
+      if(seen)assert.ok(!d.options.some(o=>o.card===a.uid))
+      return pick(d,seen++ ? b : a)
+    }
+    return 0
+  })
+  assert.equal(b.zone,'scored')
+  assert.ok(seen)
+})
+
+test('New Construction builds a remote on advancement and only pays for a rez at the threshold',()=>{
+  const g=fixture(),p=agenda(g,'new_construction')
+  for(const n of [4,5]){
+    const t=add(g,'pad_campaign')
+    p.counters.advancement=n
+    exercise(g.emit('advance',p),d=>pick(d,t))
+    assert.equal(t.zone,'installed')
+    assert.equal(!!t.rezzed,n>=5)
+    assert.ok(!g.servers.some(s=>s.root.includes(t)&&s.root.includes(p)))
+  }
+  const puppet=scored(g,'puppet_master')
+  exercise(registry[puppet.id].on!.success(g,puppet),d=>pick(d,p))
+  assert.equal(p.counters.advancement,6)
+})
+
+test('The first run offers income. Voting Machine spends finite counters, and Sales Team pays on both turns',()=>{
+  const g=fixture(),hopper=scored(g,'advanced_concept_hopper')
+  const start=g.corp.credits
+  g.flags.runs=1
+  exercise(g.emit('runStart'),d=>pick(d,/Gain 1/))
+  g.flags.runs=2
+  exercise(g.emit('runStart'),()=>assert.fail('offered twice'))
+  assert.equal(g.corp.credits,start+1)
+  const sales=scored(g,'corporate_sales_team')
+  exercise(registry[sales.id].score!(g,sales))
+  for(const side of ['corp','runner'] as const){g.active=side;exercise(g.emit('turnStart'))}
+  assert.equal(sales.counters.credit,8)
+  const vote=scored(g,'voting_machine_initiative',1)
+  g.runner.clicks=4
+  exercise(registry[vote.id].on!.turnStart(g,vote))
+  assert.equal(g.runner.clicks,3)
+  assert.ok(!vote.counters.agenda)
+  assert.equal(hopper.zone,'scored')
+})
+
+test('Kusanagi adds the last subroutine, and a Sensor Net bioroid derezzes at turn end',()=>{
+  const g=fixture(), ice=install(g,'heimdall_1_0','hq')
+  install(g,'ichi_1_0','archives')
+  const sensor=scored(g,'sensor_net_activation',1)
+  use(g,sensor,d=>pick(d,ice))
+  assert.ok(ice.rezzed)
+  const k=scored(g,'project_kusanagi',1),r=run(g)
+  use(g,k,d=>pick(d,ice))
+  assert.equal(r.gainedSubs?.[ice.uid].length,1)
+  exercise(g.emit('turnEnd'))
+  assert.ok(!ice.rezzed)
+})
+
+test('Personality Profiles distinguishes a stack search and a heap install from ordinary shuffles',()=>{
+  const g=fixture()
+  scored(g,'personality_profiles')
+  const tutor=add(g,'special_order'), card=add(g,'corroder','deck')
+  const n=g.runner.hand.length
+  g.shuffle('runner')
+  assert.equal(g.runner.hand.length,n)
+  exercise(registry[tutor.id].play!(g,tutor),d=>pick(d,card))
+  assert.equal(g.runner.hand.length,n)
+  const hardware=add(g,'access_to_globalsec','discard')
+  exercise(g.install(hardware,undefined,Infinity))
+  assert.equal(g.runner.hand.length,n-1)
+  const target=add(g,'mimic','deck')
+  const code=install(g,'self_modifying_code')
+  g.runner.credits=12
+  use(g,code,d=>pick(d,target))
+  assert.equal(target.zone,'installed')
+  assert.equal(g.runner.hand.length,n-2)
+})
+
+test('Two copies of Personality Profiles resolve before Hostage adds the connection',()=>{
+  const g=fixture()
+  scored(g,'personality_profiles')
+  scored(g,'personality_profiles')
+  const hostage=add(g,'hostage')
+  g.move(hostage,'other')
+  for(const p of [...g.runner.hand])g.move(p,'discard')
+  add(g,'sure_gamble')
+  const connection=add(g,'kati_jones','deck')
+  exercise(registry[hostage.id].play!(g,hostage),d=>d.options.some(o=>o.card===connection.uid) && connection.zone==='deck'
+    ? pick(d,connection) : Math.max(0,d.options.findIndex(o=>o.mode==='decline')))
+  assert.equal(connection.zone,'hand')
+  assert.deepEqual(g.runner.hand,[connection])
+})
+
+test('Vanity Project gives four points on steal while a scored Data Farm adds hand capacity only for the Corp', () => {
+  const g = fixture()
+  exercise(g.score(agenda(g, 'remote_data_farm')))
+  exercise(g.access(add(g, 'vanity_project')), d => pick(d, /Steal/))
+  assert.equal(g.runner.points, 4)
+  assert.equal(g.handSize('corp'), 7)
+  assert.equal(g.handSize('runner'), 5)
+})
+
+test('Improved Protein Source rewards the Runner regardless of who claims it', () => {
+  const g = fixture(), before = g.runner.credits
+  exercise(g.score(agenda(g, 'improved_protein_source')))
+  assert.equal(g.runner.credits, before + 4)
+  exercise(g.access(add(g, 'improved_protein_source')), d => pick(d, /Steal/))
+  assert.equal(g.runner.credits, before + 8)
+})
+
+test('Fly on the Wall activates Crisis Management on the next Corp turn, while Show of Force damages immediately', () => {
+  const g = fixture(), before = g.runner.hand.length
+  scored(g, 'crisis_management')
+  exercise(g.emit('turnStart'))
+  assert.equal(g.runner.hand.length, before)
+  exercise(g.score(agenda(g, 'fly_on_the_wall')))
+  assert.equal(g.runner.tags, 1)
+  exercise(g.emit('turnStart'))
+  assert.equal(g.runner.hand.length, before - 1)
+  exercise(g.score(agenda(g, 'show_of_force')))
+  assert.equal(g.runner.hand.length, before - 3)
+})
+
+test('Elective Upgrade refunds two clicks for one counter and one click once per turn', () => {
+  const g = fixture(), upgrade = agenda(g, 'elective_upgrade')
+  exercise(g.score(upgrade))
+  g.corp.clicks = 1
+  use(g, upgrade)
+  assert.equal(g.corp.clicks, 2)
+  assert.equal(upgrade.counters.agenda, 1)
+  assert.ok(registry[upgrade.id].abilities!(g, upgrade, 'corp', 'action').every(a => !a.exec))
+})
+
+test('AR-Enhanced Security tags the first Runner trash, and Escalate Vitriol pays once per tag', () => {
+  const g = fixture(), one = live(g, 'ice_wall', 'rd'), two = live(g, 'ice_wall', 'hq')
+  scored(g, 'ar_enhanced_security')
+  const income = scored(g, 'escalate_vitriol')
+  g.runner.tags = 1
+  exercise(g.trashMany([one, two], 'runner'))
+  assert.equal(g.runner.tags, 2)
+  g.corp.clicks = 3
+  const before = g.corp.credits
+  use(g, income)
+  assert.equal(g.corp.credits, before + 2)
+  assert.equal(g.corp.clicks, 2)
+})
+
+test('Water Monopoly excludes virtual resources and CFC counts only rezzed bioroids', () => {
+  const g = fixture()
+  scored(g, 'water_monopoly')
+  assert.equal(g.mod('installCost', add(g, 'data_leak_reversal')), 0)
+  assert.equal(g.mod('installCost', add(g, 'kati_jones')), 1)
+  live(g, 'eli_1_0', 'rd')
+  live(g, 'ice_wall', 'hq')
+  install(g, 'eli_1_0', 'archives')
+  const before = g.corp.credits
+  exercise(g.score(agenda(g, 'cfc_excavation_contract')))
+  assert.equal(g.corp.credits, before + 2)
+})
+
+test('City Works Project is public and damages on access only when installed', () => {
+  for (const remote of [false, true]) {
+    const g = fixture(), before = g.runner.hand.length
+    const works = remote ? install(g, 'city_works_project', 'new') : add(g, 'city_works_project')
+    if (remote) {
+      assert.ok(works.faceup)
+      works.counters.advancement = 2
+    }
+    exercise(g.access(works), d => pick(d, /Steal/))
+    assert.equal(g.runner.points, 3)
+    assert.equal(g.runner.hand.length, before - (remote ? 4 : 0))
+  }
 })

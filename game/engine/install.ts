@@ -7,7 +7,7 @@ import { programInstallTotals } from '../programInstall.ts'
 import { programMemory } from './memory.ts'
 import { iceHost, affordableInstall, affordableHosts, conflicts, installFee, quoteInstallFee, canHostOnIce, InvalidInstall, programInstallQuote, programTrashChoices } from './installPlan.ts'
 import { noteInstall } from './turnHistory.ts'
-import { def, installsFaceup } from './pieces.ts'
+import { def, installsFaceup, trashDiscount } from './pieces.ts'
 import { hqVisible, isVisible } from './projection.ts'
 import { grantedAdjustment, recordPrice, type Price, type PricePart } from './priceDetails.ts'
 import { bag } from './state.ts'
@@ -20,9 +20,9 @@ type Install = { g: Match; p: Piece }
 type RezOffer = Install & { source?: 'agenda' }
 type InstallAndRez = RezOffer & { free: boolean }
 
-export function* installAndRez(g: Match, p: Piece, totalDiscount: number, source?: 'agenda'): Flow {
+export function* installAndRez(g: Match, p: Piece, totalDiscount: number, source?: 'agenda', destination?: string): Flow {
   const free = totalDiscount === Infinity
-  return yield* combined.resolve({ g, p, free, source, installed: false }, install(g, p, undefined, totalDiscount, undefined, free ? undefined : 'split'))
+  return yield* combined.resolve({ g, p, free, source, installed: false }, install(g, p, destination, totalDiscount, undefined, free ? undefined : 'split'))
 }
 
 type CombinedInstall = (InstallAndRez & { installed: boolean }) | (RezOffer & { rezAccepted: true })
@@ -68,7 +68,12 @@ export function* install(
   mode?: 'split' | 'revealed',
 ): Flow {
   if (!g.canInstall(p, discount)) return
-  if (p.owner === 'runner') return yield* installRunner(g, p, discount)
+  if (p.owner === 'runner') {
+    const patch = Number.isFinite(discount) && trashDiscount(g, p)
+    if (patch) return yield* def(patch).discountByTrash!(g, patch, p, discount)
+    delete p.marks.declinePatch
+    return yield* installRunner(g, p, discount)
+  }
   const data: CorpInstall = { g, p, discount, position, split: mode === 'split', faceup: installsFaceup(p) || !!p.marks.installFaceup }
   if (mode === 'revealed') data.revealed = true
   if (server) return yield* reserveSite(data, server)
@@ -81,7 +86,7 @@ function* reserveSite(data: CorpInstall, server: string): Flow {
   if (p.zone === 'hand') g.flags.installedHQ = 1
   const host = iceHost(g, server)
   if (host) {
-    g.host(host, p, false)
+    g.host(host, p, data.faceup)
     p.zone = 'installed'
     if (data.split) p.marks.rezAllowance = data.discount
     return yield* finishInstall(g, p)
@@ -188,6 +193,7 @@ const placement = mechanic('installation', function* (data: Installation): Flow 
 function* prepareCost(data: AtSite): Flow {
   const { g, p, site, discount, split } = data
   if (!g.servers.includes(site)) g.servers.push(site)
+  if (data.position === 0) p.marks.innermostInstall = 1
   p.marks.fullCost = installFee(g, p, 0, site.id)
   if (!split) return yield* fundCorpInstall(data, discount)
   if (g.reviewPayments('corp')) return yield* divideDiscount(data)
@@ -249,6 +255,7 @@ function* placeCorpCard({ g, p, site, position, faceup, nested, revealed, price 
   p.faceup = faceup
   if (p.faceup) g.resources.publish(p, 'install')
   p.uid = g.uid()
+  delete p.marks.innermostInstall
   delete p.marks.runnerSeen
   if (revealed || seenInHQ) p.rememberInstalled()
   row.splice(position ?? row.length, 0, p)
@@ -443,10 +450,12 @@ function* placeRunnerCard({ g, p, fee, recurring, origin, price }: RunnerPlaceme
   p.zone = 'installed'
   p.faceup = true
   g.rig.push(p)
+  if (origin.zone === 'hand' && p.card.type === 'hardware' && g.rig.some(t => def(t).tracksGripHardware))
+    p.marks.gripHardware = 1
   if (origin.zone === 'hand' && p.card.type === 'program' && (g.rig.some(t => def(t).tracksGripPrograms) ||
       g.deckIncludes('runner', d => !!d.tracksGripPrograms)))
     p.marks.gripProgram = g.flags.gripPrograms = (g.flags.gripPrograms || 0) + 1
-  if (origin.zone === 'discard' && p.card.type === 'program' && g.abilitiesOf(g.runner.identity).tracksHeapInstall)
+  if (origin.zone === 'discard' && (g.abilitiesOf(g.runner.identity).tracksHeapInstall || g.corp.scored.some(t => def(t).tracksHeapInstall)))
     p.marks.heapInstall = 1
   const entry = g.transcript.install(L.runner(L.text('Runner installs {card}', { card: L.card(p) }), ...g.attribution(p)), p,
     { ...origin, clickCost: g.takeCardClicks(p) })
@@ -454,6 +463,7 @@ function* placeRunnerCard({ g, p, fee, recurring, origin, price }: RunnerPlaceme
   g.transcript.resolving(entry, g.resources.publicOrigin())
   g.resources.claim(entry, 'install', p)
   g.resources.anchor(p, 'install', entry)
+  recurring = def(p).recurringAmount?.(g, p) ?? recurring
   if (recurring) g.store(p, recurring - (p.counters.credit || 0), 'install')
   return yield* finishInstall(g, p, replacing)
 }

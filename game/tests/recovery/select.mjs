@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { brotliCompressSync, brotliDecompressSync, constants } from 'node:zlib'
-import { complete, coverage, inputId, inventory, observe, openBoundary, position } from './continuation.mjs'
+import { applyUninterrupted, complete, coverage, inputId, inventory, observe, openBoundary, position } from './continuation.mjs'
 import contracts from '../../engine/restore/progressContracts.json' with { type: 'json' }
 
 // Start at the captured Match.apply boundary and play without any further
@@ -18,7 +18,7 @@ function forks(item) {
       const pass = g.project(g.actingSeat).actions.findIndex(o => o.kind === 'continue')
       const index = n ? Math.max(0, pass) : first
       inputs.push(inputId(g, index))
-      g.apply(g.actingSeat, g.wireKey(index))
+      applyUninterrupted(g, g.wireKey(index))
       outcomes.push(position(g))
       if (complete(g)) break
     }
@@ -65,7 +65,7 @@ for (const { item, source } of rows) {
     if (!item.line && keys.every(id => !needed.has(id))) continue
     const reference = item.boundary && forks(item)
     const expected = observe(item, ids)
-    if (reference) assert.deepEqual(expected.answers, reference, 'A cold successor changed the outcome')
+    if (reference) assert.deepEqual(expected.answers, reference, 'A cold successor changed the outcome: '+source+' '+ids.join(', '))
     if (item.line) {
       assert.deepEqual(expected.answers, item.after, 'Cold saves diverged from uninterrupted ' + item.line)
       delete item.after

@@ -24,6 +24,7 @@ export function scoreReason(g: Match, p: Piece) {
   if (g.flags.noScore) return declarationReason(g, 'scoreLock') ?? msg('Prevented this turn.')
   if (p.marks.noScore === g.serial) return declarationReason(g, 'scoreLock', p) ?? msg('Prevented this turn.')
   if (p.marks.noScoreRez === g.serial) return declarationReason(g, 'scoreRezLock', p) ?? msg('Prevented this turn.')
+  if (p.installed === g.serial && g.mod('blockFastScore')) return msg('Installed this turn.')
   const restriction = g.abilitiesOf(p).scoreRestriction?.(g, p)
   if (restriction) return restriction
   const { cost, parts } = menuPrice(g, p, p.card.advancement ?? 0, observe => advancementAdjustment(g, p, observe))
@@ -38,6 +39,7 @@ export function* forfeit(g: Game, p: Piece) {
   const side = g.runner.scored.includes(p) ? 'runner' : 'corp'
   g.move(p, 'other')
   p.marks.removed = 1
+  g.flags['forfeitedPoints:' + p.uid] = -points
   g.report({ kind: 'forfeit', side, id: p.id, uid: p.uid, points }, L.line(side, 'score', L.text(side === 'corp' ? 'Corp forfeits {card}' : 'Runner forfeits {card}', { card: L.card(p) })))
   yield* g.emit(side === 'runner' ? 'runnerForfeit' : 'forfeit', p)
 }

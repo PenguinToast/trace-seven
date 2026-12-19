@@ -19,6 +19,13 @@ export function noteInstall(g: Game, p: Piece) {
 export function noteOccurrence(g: Game, event: string, target?: Piece) {
   const f = g.flags
   switch (event) {
+    case 'fullBreak': {
+      const r = g.run
+      f.fullyBroken = (f.fullyBroken || 0) + 1
+      if (r?.ice && !r.flags.offRun && g.servers.find(s => s.id === r.server)?.ice.at(-1) === r.ice)
+        f.fullyBrokenOuter = (f.fullyBrokenOuter || 0) + 1
+      break
+    }
     case 'purge':
       f.purges = (f.purges || 0) + 1
       break
@@ -36,6 +43,10 @@ export function noteOccurrence(g: Game, event: string, target?: Piece) {
         f.playedRunEvent = (f.playedRunEvent || 0) + 1
       break
     case 'trash':
+      if (!f.equipmentTrashed && target && ['program','hardware'].includes(target.card.type)) {
+        f.equipmentTrashed = 1
+        f['firstEquipment:' + target.uid] = target.marks.trashBatch
+      }
       if (target?.card.type === 'event') f.trashedEvents = (f.trashedEvents || 0) + 1
       // Buffer Drive may rescue any card from the first qualifying batch,
       // even if a reaction has already moved the first card elsewhere.
@@ -45,7 +56,17 @@ export function noteOccurrence(g: Game, event: string, target?: Piece) {
     case 'action':
       if (g.active === 'runner' && f.resourceAction) f.resourceActions = (f.resourceActions || 0) + 1
       break
+    case 'steal':
+      if (g.run) g.run.flags.agendaTaken = 1
+      break
+    case 'avoidedTag': case 'removeTag':
+      if (event === 'avoidedTag' || !f.corpRemovedTag) f.tagEscapes = (f.tagEscapes || 0) + 1
+      break
     case 'runEnd':
+      if (g.run?.successful && g.run.server === 'rd')
+        f.successfulRDEnds = (f.successfulRDEnds || 0) + 1
+      if (g.run?.successful && !['rd', 'hq', 'archives'].includes(g.run.server))
+        f.successfulRemoteEnds = (f.successfulRemoteEnds || 0) + 1
       if (g.run && f['mark:' + g.run.server]) f.endedOnMark = (f.endedOnMark || 0) + 1
       break
     case 'wouldEndRun':

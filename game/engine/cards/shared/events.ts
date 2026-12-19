@@ -1,3 +1,5 @@
+import { stackSearch } from '../shared/stackSearch.ts'
+import { isTagged } from '../../requirements.ts'
 import { pickGroup } from './selection.ts'
 import { addCounters } from './counters.ts'
 import { drawCards } from './abilityRules.ts'
@@ -9,7 +11,7 @@ import { bidPaymentEvent } from '../../payments.ts'
 import { reply, ask, domainQuestion, mechanic, offer, publish } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardAlias, english, joinMessages, catalogKey, labeled, msg, named, type Message } from '../../messages.ts'
-import { canAdvance, printed, reverseIdentity } from '../../pieces.ts'
+import { canAdvance, def, printed, reverseIdentity } from '../../pieces.ts'
 import { centralIds as central, other } from '../../state.ts'
 import type { Side } from '../../../types.ts'
 import { amounts, choiceValue, choosePrints, orderAs, promptFields, registry } from '../../api.ts'
@@ -48,7 +50,7 @@ export const needLastSuccess = (g: Game) => g.flags.lastSuccess ? undefined : ms
 export const needLastSteal = (g: Game) => g.flags.lastSteal ? undefined : msg('Play only if the Runner stole an agenda during their last turn.')
 export const needThreat = (g: Game, n: number) => threat(g) >= n ? undefined : msg('Requires Threat {0}.', n)
 
-export const hasTag = (g: Game) => g.runner.tags > 0
+export const hasTag = (g: Game) => isTagged(g)
 export const needTag = (g: Game) => hasTag(g) ? undefined : msg('The Runner must be tagged.')
 export { needUntagged } from '../../requirements.ts'
 
@@ -147,7 +149,7 @@ export { amounts }
 type Source = { g: Game; p: Piece; copiedFrom?: string }
 type PsiBid = 0 | 1 | 2
 type Psi = { g: Game; p?: Piece; copiedFrom?: string; corp?: PsiBid }
-type PsiPayment = Source & { corp: PsiBid; runner: PsiBid; payer: Side }
+type PsiPayment = Source & { corp: PsiBid; runner: PsiBid; payer: Side; revealed?: true }
 
 // During a split payment the contest supplies all the funding terms.
 // Only the actual allocations belong to the open choice.
@@ -160,9 +162,9 @@ export function bidFunding(parent?: Activity) {
   }
   if (purpose === 'trace') {
     const bids = parent.state as ActiveTrace
-    if ('base' in bids) return bids.runner === undefined
-      ? { purpose, side: C, amount: bids.corp } as const
-      : { purpose, side: R, amount: bids.runner } as const
+    if ('base' in bids) return (bids.runnerFirst ? bids.corp !== undefined : bids.runner === undefined)
+      ? { purpose, side: C, amount: bids.corp! } as const
+      : { purpose, side: R, amount: bids.runner! } as const
   }
 }
 
@@ -213,7 +215,7 @@ const psiBid = domainQuestion({ choose: 'bid', contest: 'psi' }, (data: Psi) => 
   // Keep the original source and amount identities in saved choices.
   const agenda = p.card.type === 'agenda'
   const focus = agenda || p.card.type === 'ice' ? p : undefined
-  const choices = amounts(Math.min(available[side], 2), '₡')
+  const choices = amounts(Math.min(available[side], g.mod('noSecretTwo') ? 1 : 2), '₡')
   return g.choiceMenu(side, prompt, agenda ? choices.map(c => ({ ...c, value: c.mode })) : choices,
     focus, 'psiBid', { psiBid })
 }, onPsiBid)
@@ -239,6 +241,7 @@ function* commitPsi(data: Psi, bid: number): Flow {
 
 const psiGame = mechanic('psi', function* (data: PsiPayment): Flow {
   const { g, p, copiedFrom, corp, runner } = data
+  if (data.revealed) return yield* psiRule(copiedFrom ?? p.id).resolve({ g, p }, corp !== runner)
   if (data.payer === C) return yield* psiGame.resolve({ ...data, payer: R },
     g.fund(R, runner, { purpose: 'psi' }))
   const rule = psiRule(copiedFrom ?? p.id)
@@ -252,10 +255,15 @@ const psiGame = mechanic('psi', function* (data: PsiPayment): Flow {
     const income = registry[payer.id].psiIncome
     if (income) g.gain(C, income, payer)
   }
+  if (g.observes('secretBid', p)) {
+    g.flags.secretCorp = corp
+    g.flags.secretRunner = runner
+    return yield* psiGame.resolve({ ...data, revealed: true }, g.emit('secretBid', p))
+  }
   return yield* rule.resolve({ g, p }, corp !== runner)
-}, (child, { p, copiedFrom }) => {
+}, (child, { p, copiedFrom, revealed }) => {
   psiRule(copiedFrom ?? p.id)
-  return payingBid(child)
+  return revealed ? child.event === 'secretBid' : payingBid(child)
 })
 
 type InstallOffer = {
@@ -299,7 +307,7 @@ export function defineInstall<D extends { g: Game }>(
 export const installHQ = defineInstall({ mechanic: 'install', from: 'hq' }, C, ({ g }) => ({ cards: g.corp.hand }))
 
 export function searchAndInstall<D extends { g: Game }>(id: string, build: (data: D) => InstallOffer) {
-  return defineInstall(id, R, build, true)
+  return stackSearch(id, defineInstall(id, R, build, true))
 }
 
 type RemoteInstall = { g: Game; zone: 'hand' | 'discard' }
@@ -677,8 +685,9 @@ export const link = (g: Game) =>
 // The stakes stay fixed even when the Runner encounters a copied subroutine.
 export type TraceOrigin = { print: string; arrow: number } | { print: string }
 type TraceSource = { g: Game; p: Piece; origin: TraceOrigin }
-export type Trace = TraceSource & { base: number; corp?: number }
-type ActiveTrace = TraceSource | (Trace & { corp: number; runner?: number })
+export type Trace = TraceSource & { base: number; corp?: number; runner?: number; runnerFirst?: true; noLink?: true }
+type ActiveTrace = TraceSource | Trace
+const traceSide = (data: Trace) => data.runnerFirst ? data.runner === undefined ? R : C : data.corp === undefined ? C : R
 export function traceRule(origin: TraceOrigin) {
   const rule = registry[origin.print]?.traces?.['arrow' in origin ? origin.arrow : 'play']
   if (!rule) throw Error('Missing printed trace')
@@ -694,6 +703,8 @@ export function checkTrace(trace: Trace | ActiveTrace) {
 export function resolveTrace(origin: TraceOrigin, printed: number | ((g: Game, p: Piece) => number)): Effect {
   return function* (g, p) {
     g.flags.trace = typeof printed === 'number' ? printed : printed(g, p)
+    g.flags.trace += g.mod('traceStrength', p)
+    g.flags.traces = (g.flags.traces || 0) + 1
     if ('arrow' in origin) g.flags.trace += g.mod('subTraceStrength', p)
     return yield* tracing.resolve({ g, p, origin }, g.emit('beforeTrace', p))
   }
@@ -707,12 +718,13 @@ function traceInfo({ p, origin, base }: Trace) {
 const onTraceBid = reply(commitTrace)
 const traceBid = domainQuestion({ choose: 'bid', contest: 'trace' }, (data: Trace) => {
   const { g, p, base, corp } = data
-  const side = corp === undefined ? C : R
+  const side = traceSide(data)
   const trace = traceInfo(data)
   // Preserve the focus, wording and zero-credit stops of saved decisions.
   const focus = p.card.type === 'ice' ? p : undefined
   const max = g.money(side, 'trace')
-  const info = { ...trace, link: link(g), ...(corp !== undefined && { corp }) }
+  const info = { ...trace, link: data.noLink ? 0 : link(g), ...(corp !== undefined && { corp }),
+    ...(data.runnerFirst && { runnerFirst: true as const }), ...(data.runner !== undefined && { runner: data.runner }) }
   const strength = base + (corp ?? 0)
   const contest = side !== R ? msg('Trace {0}', strength) : focus
     ? named('Trace {n} vs link {n2}', { n: strength, n2: info.link })
@@ -722,24 +734,33 @@ const traceBid = domainQuestion({ choose: 'bid', contest: 'trace' }, (data: Trac
 }, onTraceBid)
 
 function* spendTrace(data: Trace): Flow {
-  const side = data.corp === undefined ? C : R
+  const side = traceSide(data)
   if (data.p.card.type !== 'ice' && !data.g.money(side, 'trace')) return yield* commitTrace(data, 0)
   return yield* traceBid(data)
 }
 
 function* commitTrace(data: Trace, bid: number): Flow {
-  const { g, corp } = data
-  if (corp === undefined) return yield* tracing.resolve({ ...data, corp: bid }, g.fund(C, bid, { purpose: 'trace' }))
-  return yield* tracing.resolve({ ...data, corp, runner: bid }, g.fund(R, bid, { purpose: 'trace' }))
+  const side = traceSide(data)
+  return yield* tracing.resolve({ ...data, [side]: bid }, data.g.fund(side, bid, { purpose: 'trace' }))
 }
 
 const tracing = mechanic('trace', function* (data: ActiveTrace): Flow {
-  if (!('base' in data)) return yield* spendTrace({ ...data, base: data.g.flags.trace })
-  if (data.runner === undefined) return yield* spendTrace(data)
+  if (!('base' in data)) return yield* spendTrace({
+    ...data, base: data.g.flags.trace,
+    ...(data.g.mod('reverseTrace') && { runnerFirst: true as const }),
+    ...(data.g.flags.traces === 1 && data.g.mod('quarantineTrace') && { noLink: true as const }),
+  })
   const { g, p, base, corp, runner } = data
+  // Credit the payment immediately: in a reversed trace these credits
+  // are available when the Corp chooses its own bid.
+  if (runner && (!data.runnerFirst || corp === undefined)) {
+    for (const source of g.activeCards(C))
+      if (def(source).mod?.quarantineTrace?.(g, source)) g.gain(C, Math.floor(runner / 2), source)
+  }
+  if (corp === undefined || runner === undefined) return yield* spendTrace(data)
   const trace = traceInfo(data)
   // Payment can trigger reactions. Compare the strengths after they resolve.
-  const finalLink = link(g)
+  const finalLink = data.noLink ? 0 : link(g)
   const strength = base + corp
   const resistance = finalLink + runner
   const success = strength > resistance

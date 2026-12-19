@@ -1,3 +1,4 @@
+import { isTagged } from '../../requirements.ts'
 import { unusedMemory } from '../../memory.ts'
 import { activated, needCounter, needRun } from '../../activated.ts'
 import { termsOffer } from '../../actionTerms.ts'
@@ -131,7 +132,7 @@ export const iceLunar: Record<string, Definition> = {
   },
   universal_connectivity_fee: {
     subs: [risk({ credit: true }, function*(g, p) {
-      const tagged = g.runner.tags > 0
+      const tagged = isTagged(g)
       g.gain('runner', tagged ? -g.runner.credits : -Math.min(g.runner.credits, 1))
       if (tagged && p.zone === 'installed') yield* g.trash(p)
     })]

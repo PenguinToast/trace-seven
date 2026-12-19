@@ -192,6 +192,18 @@ test('card records use finished branches and seat totals; visitors only get expl
   assert.deepEqual(narrowed.created, [])
   assert.equal(narrowed.multi.identities[0].id, 'own-id')
   assert.doesNotMatch(JSON.stringify(narrowed), /recent|totals|daily|secret|HiddenOpponent/i)
+
+  await add(7, { winner: 'draw', winCondition: 'simultaneousPoints' })
+  const opponent = await peer('HiddenOpponent')
+  for (const [viewer, wins] of [[host, 3], [opponent, 1]] as const) {
+    const card: OwnPlayerCard = await viewer.send('playerCard')
+    const both = card.multi!.both
+    assert.equal(both.games, 5)
+    assert.equal(both.draws, 1)
+    assert.equal(both.wins, wins)
+    assert.equal(both.gamesRecent![0].brief.winner, 'draw')
+    assert.deepEqual(both.gamesRecent![0].vs, { games: 5, wins, draws: 1 })
+  }
 })
 
 test('history and owner recents resolve only current public links, even after a rename and replay expiry', async t => {

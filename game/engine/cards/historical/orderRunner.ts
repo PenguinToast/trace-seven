@@ -37,7 +37,8 @@ const cutlery = (id: string, type: string): Definition => ({
   when: { fullBreak: (g, p) => source(g, p) && !g.run!.flags.cutlery && g.subtype(g.run!.ice!, type) },
   on: { fullBreak: function* (g) {
     g.run!.flags.cutlery = 1
-    return yield* g.trash(g.run!.ice!)
+    const ice = g.run!.ice!
+    if (ice.zone === 'installed') return yield* g.trash(ice)
   } },
 })
 const archivesKey = (g: Game) => g.serial * 10000 + g.flags['breach:archives']
@@ -100,8 +101,8 @@ export const orderRunner: Record<string, Definition> = {
   maxx_maximum_punk_rock: turn((g, p) => maxx.resolve({ g, p }, g.trashMany(g.runner.deck.slice(0, 2), R))),
   valencia_estevez_the_angel_of_cayambe: { on: { setup: g => g.badPublicity(1) } },
   amped_up: { play: function* (g, p) { g.changeClicks(R, 3, p); return yield* g.damage(1, 'core', p, true) } },
-  ive_had_worse: { play: drawThree, when: { selfTrash: (g, p) => !!p.marks.damage && !g.flags.coreDamage }, trash: drawThree },
-  itinerant_protesters: { mod: { opposingHandSize: g => -g.corp.badPub } },
+  ive_had_worse: { play: drawThree, when: { selfTrash: (g, p) => p.zone === 'discard' && !!p.marks.damage && !g.flags.coreDamage }, trash: drawThree },
+  itinerant_protesters: { mod: { opposingHandSize: g => -(g.corp.badPub + g.mod('extraBadPub')) } },
   showing_off: { play: runAt('rd'), mod: { accessBottom: (g, p) => +(source(g, p) && !!g.run?.successful) } },
   wanton_destruction: { play: runAt('hq'), when: { replaceBreach: (g, p) => source(g, p) && g.run!.server === 'hq' },
     on: { replaceBreach: (g, p) => destroy({ g, p }) } },
@@ -128,7 +129,7 @@ export const orderRunner: Record<string, Definition> = {
   vigil: { mod: { mu: () => 1 }, when: { turnStart: g => g.active === R && g.corp.hand.length === g.handSize(C) },
     on: { turnStart: draw } },
   human_first: { on: { score: human, steal: human } },
-  investigative_journalism: { playRestriction: g => g.corp.badPub ? undefined : msg('{0} bad publicity', 1),
+  investigative_journalism: { playRestriction: g => (g.corp.badPub + g.mod('extraBadPub')) ? undefined : msg('{0} bad publicity', 1),
     abilities: activated(badPub.action, (g, p) => [{ kind: 'ability', ...badPub.offer(g, p), exec: function* () {
       g.spendClicks(R, 4, p)
       return yield* report.resolve({ g, p }, g.trashAsCost(p))

@@ -1,3 +1,7 @@
+import { kitaraAgendas } from "./kitaraAgendas.ts"
+import { redSandAgendas } from "./redSandAgendas.ts"
+import { mumbadAgendas } from "./mumbadAgendas.ts"
+import { isTagged } from '../../requirements.ts'
 import { sansanAgendas } from "./sansanAgendas.ts"
 import { lunarAgendas } from "./lunarAgendas.ts"
 import type { CardContext, Definition, Effect, Flow, Piece } from '../../api.ts'
@@ -60,7 +64,7 @@ const predict = ask({ card: 'unorthodox_predictions', choose: 'ice-subtype' },
   function* ({ g }, i) { g.flags['blockSubtype:' + subtypes[i]] = 1 })
 export const agendas: Record<string, Definition> = {
   ...lunarAgendas,
-  ...sansanAgendas,
+  ...sansanAgendas, ...mumbadAgendas, ...redSandAgendas, ...kitaraAgendas,
   director_haas_pet_project: { score: (g, p) => project({ g, p, server: 'new', left: 3 }) },
   efficiency_committee: {
     score: count(3),
@@ -94,9 +98,9 @@ export const agendas: Record<string, Definition> = {
   tgtbt: { revealFromRD: true, access: tag() },
   veterans_program: { score: retire('veterans_program', 2) },
   market_research: {
-    score: function* (g, p) { if (g.runner.tags) g.loadCounters(p, 'agenda', 1, 'score') },
+    score: function* (g, p) { if (isTagged(g)) g.loadCounters(p, 'agenda', 1, 'score') },
     stolenActive: true, mod: { points: (_g, p, t) => +(p === t && !!p.counters.agenda) },
   },
   vulcan_coverup: { score: (g, p) => g.damage(2, 'meat', p), steal: publicity },
-  napd_contract: { requirement: g => g.corp.badPub, stealFee: () => 4, ai: { stealCost: { credits: 4 } } },
+  napd_contract: { requirement: g => g.corp.badPub + g.mod('extraBadPub'), stealFee: () => 4, ai: { stealCost: { credits: 4 } } },
 }

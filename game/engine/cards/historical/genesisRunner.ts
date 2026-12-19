@@ -1,3 +1,5 @@
+import { stackSearch } from '../shared/stackSearch.ts'
+import { isTagged } from '../../requirements.ts'
 import { viruses, useVirus } from '../shared/viruses.ts'
 import { duringRun, type CardContext, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -104,7 +106,7 @@ const vampReplace = ask({ card: 'vamp', choose: 'replace-breach' },
 const deep = ask({ card: 'deep_thought', choose: 'look' },
   ({ g, p }: CardContext) => g.yes(R, msg('Look at the top card'), p),
   function* ({ g }, yes) { if (yes) g.lookAtTop('corp', g.corp.deck.slice(0, 1), { side: R }) })
-const replicate = ask({ card: 'replicator', choose: 'copy' },
+const replicate = stackSearch('replicator', ask({ card: 'replicator', choose: 'copy' },
   ({ g, p, t }: Target) => g.pick(R, msg('Reveal {0} and add it to your grip?', cardName(t)),
     g.runner.deck.filter(q => q.id === t.id), true, p),
   function* ({ g, p }, q) {
@@ -114,7 +116,7 @@ const replicate = ask({ card: 'replicator', choose: 'copy' },
     }
     g.shuffle(R)
     if (q) g.move(q, 'hand')
-  })
+  }))
 const replicateSearch = ask({ card: 'replicator', choose: 'search' },
   ({ g, p, t }: Target) => g.yes(R, msg('Search your stack for a {0}', cardName(t)), p),
   function* (data, yes) { if (yes) return yield* replicate(data) })
@@ -225,7 +227,7 @@ export const genesisRunner: Record<string, Definition> = {
   data_leak_reversal: {
     playRestriction: g => ['rd', 'hq', 'archives'].some(s => g.flags['success:' + s]) ? undefined : msg('Successful run'),
     abilities: click(msg('Trash a card from R&D'), undefined, mill,
-      g => g.runner.tags + g.mod('additionalTags') ? undefined : msg('The Runner must be tagged.')),
+      g => isTagged(g) ? undefined : msg('The Runner must be tagged.')),
   },
   indexing: replacement('rd', indexReplace),
   deep_thought: {

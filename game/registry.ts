@@ -1,3 +1,4 @@
+import { installStackSearches } from './engine/cards/shared/stackSearch.ts'
 import { inferQuestion } from './engine/publicQuestion.ts'
 import { installRules } from './engine/ruleIndex.ts'
 import { systemPrintings } from './heist/physical.ts'
@@ -44,6 +45,7 @@ for (const group of [ice, breakers, corp, runner, agendas]) {
 // The ordinary agenda, hardware and upgrade rules handle interactions.
 // Their scenario text is evaluated by HeistRules and Effects.
 for (const print of systemPrintings) registry[print.card.id] = systemDefinition(print)
+installStackSearches()
 export const { rezBluffs, discardEvents } = installRules()
 export { registry }
 // A replacement can show or trash cards without letting the Runner steal

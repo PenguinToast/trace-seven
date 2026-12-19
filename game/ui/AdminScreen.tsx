@@ -266,7 +266,7 @@ function Game({ game: g, browse, selected }: { game: AdminGame; browse: Browse; 
       })}
     </div>
     <div className="adminResult">
-      <strong className={g.winner}>{g.winner ? sideName(g.winner) + ' won' : 'In progress'}</strong>
+      <strong className={g.winner}>{g.winner === 'draw' ? 'Game drawn' : g.winner ? sideName(g.winner) + ' won' : 'In progress'}</strong>
       <span>{g.reason || 'Revision ' + g.revision}</span>
     </div>
     {g.expired ? <span>Replay expired</span> : <div className="adminActions">

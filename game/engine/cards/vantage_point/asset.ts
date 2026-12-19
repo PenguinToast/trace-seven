@@ -1,3 +1,4 @@
+import { isTagged } from '../../requirements.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import type { CardContext, Definition, Flow, Game } from '../../api.ts'
 import { cardRule } from '../../effects.ts'
@@ -29,9 +30,9 @@ export const assetCards: Record<string, Definition> = {
   },
   esca: {
     revealFromRD: true,
-    access: orderAs(g => !g.runner.credits && !g.runner.tags ? 'dormant' : undefined, function* (g, p) {
+    access: orderAs(g => !g.runner.credits && !isTagged(g) ? 'dormant' : undefined, function* (g, p) {
       g.gain(R, -1)
-      if (g.runner.tags) yield* g.damage(1, 'net', p)
+      if (isTagged(g)) yield* g.damage(1, 'net', p)
     }),
   },
   magistrate_revontulet: {

@@ -1,3 +1,4 @@
+import { isTagged } from '../../requirements.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { msg } from '../../messages.ts'
 import { preventScoring } from '../../agenda.ts'
@@ -37,7 +38,7 @@ export const agendaCards: Record<string, Definition> = {
   orbital_superiority: {
     ai: { tagDamage: { max: orbitalDamage, onScore: true } },
     score: function* (g, p) {
-      if (g.runner.tags) yield* g.damage(orbitalDamage, 'meat', p)
+      if (isTagged(g)) yield* g.damage(orbitalDamage, 'meat', p)
       else yield* g.tag(1)
     },
   },

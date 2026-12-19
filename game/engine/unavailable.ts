@@ -95,7 +95,7 @@ function unavailableActions(
     if (offered.get(p.uid)?.has('trash-resource')) continue
     const quote = trashResourceQuote(g, p)
     const reason = repeatRestriction(g, 'trash-resource') ?? quote.reason
-    if (reason) add(p, { kind: 'trash-resource', terms: trashResourceTerms(quote.cost), reason })
+    if (reason) add(p, { kind: 'trash-resource', terms: trashResourceTerms(quote.cost, quote.price), reason })
   }
 
   if (side === 'corp') for (const p of g.installed('corp')) {

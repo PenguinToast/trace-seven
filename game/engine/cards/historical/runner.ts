@@ -1,5 +1,12 @@
+import { stackSearch } from '../shared/stackSearch.ts'
 import { viruses } from '../shared/viruses.ts'
 import { access } from './access.ts'
+import { terminalRunner } from './terminalRunner.ts'
+import { redRunner } from './redRunner.ts'
+import { flashpointRunner } from './flashpointRunner.ts'
+import { mumbadRunner } from './mumbadRunner.ts'
+import { destinyRunner } from './destinyRunner.ts'
+import { sansanRunner } from './sansanRunner.ts'
 import { orderRunner } from './orderRunner.ts'
 import { lunarRunner } from './lunarRunner.ts'
 import { honorRunner } from './honorRunner.ts'
@@ -60,7 +67,7 @@ const recover = ask({ card: 'deja_vu', choose: 'heap-card' },
   })
 
 function search(id: string, subtype: 'virus' | 'icebreaker'): Effect {
-  const find = ask({ card: id, choose: 'search-stack' }, ({ g, p }: CardContext) =>
+  const find = stackSearch(id, ask({ card: id, choose: 'search-stack' }, ({ g, p }: CardContext) =>
     g.pick(R, subtype === 'virus' ? msg('Search your stack for a {0}', msg('Virus')) : msg('Reveal an icebreaker from your stack'),
       g.runner.deck.filter(q => q.card.type === 'program' && g.subtype(q, subtype)), true, p),
   function* ({ g, p }, q) {
@@ -70,7 +77,7 @@ function search(id: string, subtype: 'virus' | 'icebreaker'): Effect {
     }
     g.shuffle(R)
     if (q) g.move(q, 'hand')
-  })
+  }))
   return function* (g, p) { return yield* find({ g, p }) }
 }
 
@@ -311,7 +318,7 @@ export const runner: Record<string, Definition> = {
 
   ...creationRunner,
   ...spinRunner,
-  ...lunarRunner, ...orderRunner,
+  ...lunarRunner, ...orderRunner, ...sansanRunner, ...destinyRunner, ...mumbadRunner, ...flashpointRunner, ...redRunner, ...terminalRunner,
   ...honorRunner,
   ...genesisRunner,
   ...genesisChoices,

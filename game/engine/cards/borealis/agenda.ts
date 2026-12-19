@@ -57,7 +57,7 @@ export const agendaCards: Record<string, Definition> = {
       return yield* postTruthDrawConfirm({ g, p })
     },
   },
-  regulatory_capture: { requirement: (g) => -Math.min(g.corp.badPub, 4) },
+  regulatory_capture: { requirement: (g) => -Math.min(g.corp.badPub + g.mod('extraBadPub'), 4) },
   kimberlite_field: {
     score: orderAs(needsRez, function* (g, p) {
       return yield* kimberliteTrashCorpCardTarget({ g, p })

@@ -1,7 +1,7 @@
 import { ruleIndex } from './ruleIndex.ts'
 import { publicCard } from './projection.ts'
 import { cardOrigin } from './logOrigin.ts'
-import { reply, domainQuestion, mechanic, type Position } from './effects.ts'
+import { ask, reply, domainQuestion, mechanic, type Position } from './effects.ts'
 import type { Interruption } from './interruption.ts'
 import type { CardAction, CascadeRow } from '../types.ts'
 import { cardName, labeled, msg } from './messages.ts'
@@ -34,8 +34,9 @@ export function breakLimit(g: Game, ice: Piece, source: Piece) {
   // Recheck the ice's own ability after payments and any reactions.
   if (source === ice && iceBreakRestriction(g, def(ice).iceBreakRestriction)) return 0
   const left = g.printedLeft(ice, source)
-  if (left === Infinity) return left
-  return left + g.run!.subs.filter((s) => !s.native && !s.broken && !s.fired).length
+  const perRow = g.run?.flags.gripRunCost
+  const budget = perRow ? Math.floor(g.runner.hand.length / perRow) : Infinity
+  return left === Infinity ? budget : Math.min(budget, left + g.run!.subs.filter(s => !s.native && !s.broken && !s.fired).length)
 }
 export function* breakSubs(g: Match, p: Piece, n: number, auto?: true | Run['subs'], creditsPaid = 0, action?: CardAction): Flow {
   const r = g.run!,
@@ -100,7 +101,7 @@ function recordBreak({ g, p, r, indices }: Breaking, s: Run['subs'][number]) {
 // before reporting the break, which also keeps full-break reactions honest.
 function* finishBreak(data: Breaking): Flow {
   const { g, r, indices } = data
-  if (g.servers.some(s => s.root.some(t => def(t).rezBeforeBreak && def(t).when?.beforeBreak?.(g, t, r.ice)))) {
+  if (r.flags.gripRunCost || g.servers.some(s => s.root.some(t => def(t).rezBeforeBreak && def(t).when?.beforeBreak?.(g, t, r.ice)))) {
     for (const i of indices) r.boosts['breaking:' + i] = 1
     return yield* protectBreak.resolve(data, g.emit('beforeBreak', r.ice))
   }
@@ -143,6 +144,7 @@ function* reportBreak({ g, r, p, creditsPaid, indices, action }: Breaking): Flow
   // subroutines than it can break. The ice is the target, not the actor.
   const cost = p === ice ? def(ice).iceBreakCost : undefined
   const broken = indices.length
+  r.flags.brokenNow = broken
   if (broken && g.subtype(p, 'icebreaker') && g.deckIncludes('corp', d => !!d.tracksBreakers))
     r.flags['breaker:' + p.uid] = 1
   const text = cost === undefined
@@ -366,13 +368,30 @@ function* nextSub(encounter: Encounter): Flow {
   const r = g.run!, ice = r.ice!
   if (r.ended || r.flags.redirected || !ice.rezzed || r.flags.bypass) return yield* finishEncounter(encounter)
   refreshSubs(g)
-  const s = r.subs.slice(r.boosts.skipFirst || 0).find((t) => !t.broken && !t.fired)
-  if (!s) return yield* finishEncounter(encounter)
+  const live = liveSubs(encounter)
+  if (!live.length) return yield* finishEncounter(encounter)
+  if (live.length > 1 && g.mod('chooseFiringOrder')) return yield* firingOrder(encounter)
+  return yield* fireNext(encounter, live[0])
+}
+
+const liveSubs = ({ g }: Encounter) => g.run!.subs.slice(g.run!.boosts.skipFirst || 0).filter(s => !s.broken && !s.fired)
+const firingOrder = ask({ choose: 'firing-order' }, (encounter: Encounter) => {
+  const { g } = encounter
+  return g.choose('runner', msg('Choose a subroutine'), liveSubs(encounter).map(s =>
+    ({ value: g.run!.subs.indexOf(s), ...labeled(describeSub(replacementSub(g) ?? s).labelMessage) })), g.run!.ice)
+}, (encounter, i) => fireNext(encounter, liveSubs(encounter)[i]))
+
+function* fireNext(encounter: Encounter, s: Run['subs'][number]): Flow {
+  const { g } = encounter, r = g.run!, ice = r.ice!
   encounter.cascade ??= g.cascades.begin(ice)
   const replacement = replacementSub(g)
   encounter.cascade?.sync(r.subs, replacement, r.flags.noEtr)
   settleSub(s, replacement, r.flags.noEtr)
   s.fired = true
+  if (r.flags.blockFirstSub) {
+    delete r.flags.blockFirstSub
+    return yield* nextSub(encounter)
+  }
   return yield* fireSub(g, ice, s, encounter, replacement ?? s)
 }
 

@@ -1,3 +1,4 @@
+import { stackSearch } from '../shared/stackSearch.ts'
 import { access } from './access.ts'
 import { type CardContext, type Definition, type Flow, type Game, type Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -21,7 +22,7 @@ const silhouette = ask({ card: 'silhouette_stealth_operative', choose: 'expose' 
 const deliver = ask({ card: 'express_delivery', choose: 'card' },
   ({ g, p }: CardContext) => g.pick(R, msg('Choose a card for the Runner to take'), g.runner.deck.slice(0, 4), false, p),
   function* ({ g }, t) { if (t) g.move(t, 'hand'); g.shuffle(R) })
-const assault = ask({ card: 'planned_assault', choose: 'run-event' },
+const assault = stackSearch('planned_assault', ask({ card: 'planned_assault', choose: 'run-event' },
   ({ g, p }: CardContext) => g.pick(R, msg('Search your stack for a {0}', msg('Run event')),
     g.runner.deck.filter(t => isRunEvent(t.card) && !def(t).playRestriction?.(g, t) && g.money(R, 'play', t) >= g.playCost(t)),
     true, p, { declineLabel: 'Shuffle only', emptyHint: msg('Run event') }),
@@ -29,10 +30,10 @@ const assault = ask({ card: 'planned_assault', choose: 'run-event' },
     if (t) g.move(t, 'other')
     g.shuffle(R)
     if (t) return yield* (g as Match).operation(t, undefined, false, true)
-  })
-const logosPick = ask({ card: 'logos', choose: 'stack-card' },
+  }))
+const logosPick = stackSearch('logos', ask({ card: 'logos', choose: 'stack-card' },
   ({ g, p }: CardContext) => g.pick(R, msg('Choose a card for the Runner to take'), g.runner.deck, false, p),
-  function* ({ g }, t) { if (t) g.move(t, 'hand'); g.shuffle(R) })
+  function* ({ g }, t) { if (t) g.move(t, 'hand'); g.shuffle(R) }))
 const logos = ask({ card: 'logos', choose: 'search' },
   ({ g, p }: CardContext) => g.yes(R, msg('Choose a card for the Runner to take'), p),
   function* (data, yes) { if (yes) return yield* logosPick(data) })
@@ -67,8 +68,8 @@ const guess = ask({ card: 'push_your_luck', choose: 'guess' },
   })
 const luck = ask({ card: 'push_your_luck', choose: 'secret-wager' },
   ({ g, p }: CardContext) => g.choose(R, cardName(p), Array.from({ length: money(g, p) + 1 },
-    (_, value) => ({ value, ...labeled(msg('{0}₡', value)) })), p),
-  function* ({ g, p }, amount) { return yield* guess({ g, p, amount }) })
+    (_, value) => ({ value, ...labeled(msg('{0}₡', value)) })).filter(o => o.value !== 2 || !g.mod('noSecretTwo')), p),
+  function* ({ g, p }, amount) { return yield* guess({ g, p, amount: amount >= 2 && g.mod('noSecretTwo') ? amount + 1 : amount }) })
 const test = ask({ card: 'security_testing', choose: 'server' },
   ({ g, p }: CardContext) => g.choose(R, msg('Choose a server'), [
     { value: 'skip', ...labeled(msg('Decline')) },

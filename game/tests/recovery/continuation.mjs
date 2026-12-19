@@ -149,14 +149,9 @@ export function openBoundary(item) {
   return { base, game }
 }
 
-// The old bytes are immutable. The successor is the only position written
-// by this build. Require the next replica to load its actual parent delta.
-function applyCold(item, previous, game, token) {
-  const actor = game.actingSeat, key = resolveInput(game, token)
-  const move = playedMove(game.project(actor), key, {}, actor, game.playbackMode(actor, key))
-  const prior = Object.keys(previous.boards).map(side => [side, game.transcript.project(side)])
-  game.apply(actor, key)
-  const frame = game.frame(false), rev = previous.rev + 1
+// Compare the entire caption window on both paths, even when the newest
+// decision pushes earlier events beyond the bounded board transcript.
+function rememberEvents(game, prior, frame) {
   const prefix = {}
   for (const [side, before] of prior) {
     const next = frame[side], events = before.events ?? []
@@ -166,6 +161,25 @@ function applyCold(item, previous, game, token) {
     prefix[side] = (prefixes.get(game)?.[side] ?? []).concat(events.slice(0, expired)).filter(e => inWindow(next, e))
   }
   prefixes.set(game, prefix)
+  return prefix
+}
+
+export function applyUninterrupted(game, key) {
+  const sides = ['corp', 'runner', 'omni', ...(game.spectators ? ['spectator'] : [])]
+  const prior = sides.map(side => [side, game.transcript.project(side)])
+  game.apply(game.actingSeat, key)
+  rememberEvents(game, prior, Object.fromEntries(sides.map(side => [side, game.transcript.project(side)])))
+}
+
+// The old bytes are immutable. The successor is the only position written
+// by this build. Require the next replica to load its actual parent delta.
+function applyCold(item, previous, game, token) {
+  const actor = game.actingSeat, key = resolveInput(game, token)
+  const move = playedMove(game.project(actor), key, {}, actor, game.playbackMode(actor, key))
+  const prior = Object.keys(previous.boards).map(side => [side, game.transcript.project(side)])
+  game.apply(actor, key)
+  const frame = game.frame(false), rev = previous.rev + 1
+  const prefix = rememberEvents(game, prior, frame)
   const { bytes } = archiveStep({ frame, menu: game.winner ? undefined : game.menu(), build: 'successor' },
     move, rev, previous, game)
   const stored = readStored(bytes)

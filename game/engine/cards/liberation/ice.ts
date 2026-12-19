@@ -1,3 +1,4 @@
+import { isTagged } from '../../requirements.ts'
 import { activated } from '../../activated.ts'
 import { clickAmount, describe, termsOffer } from '../../actionTerms.ts'
 import { trashSelf } from '../shared/abilityRules.ts'
@@ -48,7 +49,7 @@ import {
 
 const knightThreat = 4
 const liability: Definition['additionalRezCost'] = function* (g, p) {
-  if (!g.runner.tags) return publishRez({ kind: 'bad-publicity' })
+  if (!isTagged(g)) return publishRez({ kind: 'bad-publicity' })
   return yield* onLiabilityChoice({ g, p })
 }
 
@@ -107,7 +108,7 @@ export const iceCards: Record<string, Definition> = {
     demandsRunnerClicks: g => threat(g) >= 4,
     when: { encounter: g => threat(g) >= 4 },
     encounter: spendOr('jaguarundi', 'tag'),
-    subs: [tag(), when((g) => g.runner.tags > 0, core())],
+    subs: [tag(), when((g) => isTagged(g), core())],
   },
   m_i_c: {
     demandsRunnerClicks: () => true,
@@ -231,7 +232,7 @@ export const iceCards: Record<string, Definition> = {
     ],
   },
   capacitor: {
-    strength: (g) => (g.runner.tags ? 2 : 0),
+    strength: (g) => (isTagged(g) ? 2 : 0),
     subs: [
       risk({ credit: true }, function* (g) {
         g.gain('corp', g.runner.tags)

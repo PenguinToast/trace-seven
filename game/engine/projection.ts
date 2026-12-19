@@ -186,7 +186,7 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
       hand:
         viewer === s || viewer === 'omni'
           ? pile(p.hand)
-          : p.hand.map((t, index) => viewer === 'runner' && hqVisible(g, t)
+          : p.hand.map((t, index) => s === 'runner' && g.mod('openGrip') || viewer === 'runner' && hqVisible(g, t)
               ? face(t, true)
               : { uid: viewer === 'spectator' ? 'hidden-' + s + '-' + index : 'hidden-' + index }),
       deck: p.deck.length,
@@ -203,7 +203,7 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
       ...(s === 'corp'
         ? { badPub: p.badPub, playedDouble: g.active === 'corp' && !!g.flags.double }
         : {
-            tags: p.tags, memory: g.memory(), maxMemory, ...(memorySources && { memorySources }),
+            tags: p.tags, ...(g.mod('removeTagCredits') && { tagPrice: 2 + g.mod('removeTagCredits') }), memory: g.memory(), maxMemory, ...(memorySources && { memorySources }),
             ...(viewer === s && g.active === s && g.flags.playedRunEvent ? { playedRunEvent: true } : {}),
           }),
     }

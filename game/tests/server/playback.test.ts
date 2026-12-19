@@ -202,6 +202,7 @@ test('one opening plus one delta per move preserves every perspective across res
   const target = 35
   const original = structuredClone(game)
   const winner = game.winner!
+  assert.ok(winner !== 'draw')
   await store.write(() => store.requestRewind(game, 'corp', target))
   store = matchStore(db)
   game = await store.get('matches', match)

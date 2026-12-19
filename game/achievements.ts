@@ -164,7 +164,7 @@ export function earnedAchievements(m: RewardMatch, before: View, after: Frame,
   // Win conditions and damage receipts come from the rules. A matching
   // card on the board or in the historical log is insufficient.
   const side = view.winner
-  if (side && !before.winner && m.seats[side].owner !== 'AI') {
+  if (side && side !== 'draw' && !before.winner && m.seats[side].owner !== 'AI') {
     const wins = animationAchievements.filter(a =>
       'win' in a && a.win === view.winCondition && cards[a.card].side === side &&
       (!('qualifies' in a) || a.qualifies(after[side], m)))

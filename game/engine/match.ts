@@ -23,7 +23,7 @@ import { selectSetup } from '../story/setup.ts'
 import { alwaysReviewPrograms, changesPriority, currentTimingVersion, isPreferenceKey, parseStop, precedesIce, priorityPhase, timingMode, toggleFunding, type InitialTiming, type Policies, type Stop } from './timing.ts'
 import { decoratePick, InvalidPick, pickByTitle, planPicks } from './groupPick.ts'
 import { InvalidDiscard, validateDiscards } from './turnDiscard.ts'
-import type { BoardDetail, EffectType, Action, CardAction, PublicOutcome, CardAccess, CascadeRow, DamageFormula, DamageType, MovePlan, PlayEvent, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
+import type { BoardDetail, EffectType, Action, CardAction, PublicOutcome, CardAccess, CascadeRow, DamageFormula, DamageType, MovePlan, PlayEvent, Side, Winner, View, Frame, MissionId, MissionSetup } from '../types.ts'
 import type {
   Game,
   PendingTiming,
@@ -80,7 +80,7 @@ import { rez, rezFreeGroup, rezShortfallHint } from './rez.ts'
 import { extraClickPrice, isEventOrOperation, playAdjustment, playReason } from './playPlan.ts'
 import { accessAudience, boardView, decisionView, isVisible, publicCard, publicAction, runSource, runView, type Viewer } from './projection.ts'
 import { interchangeableSources } from './interchangeable.ts'
-import { accessOrigin, attachInstalled, prevented, def, printed, sub, action, modifierSources } from './pieces.ts'
+import { accessOrigin, attachInstalled, prevented, def, printed, sub, action, modifierSources, trashDiscount } from './pieces.ts'
 import { iceSubs, refreshSubs } from './encounterSubs.ts'
 import { canPumpToBreak, InvalidBreak, plannedBreak } from './breakers.ts'
 import {
@@ -105,9 +105,10 @@ type ReactionsResolution =
   | Table & { window: ReactionWindow; cause: 'collection' }
 type UninstallResolution =
   | CardEffect & { removal: 'hosted' }
+  | CardEffect & { removal: 'ability' }
   | Table & { removal: 'memory' }
 type DrawResolution =
-  | Table & { side: Side; drawing: 'both' }
+  | Table & { side: Side; drawing: 'both'; n?: number }
   | Table & { side: Side; n: number; drawing: 'individual'; owner?: EventRef }
 type AgendaResolution =
   | CardEffect & { ignoreCosts: boolean; claiming: 'beforeScore' }
@@ -130,13 +131,13 @@ type PriorityResolution =
   | PriorityWindow & { interrupt: 'usedHardware' }
   | PriorityWindow & { interrupt: 'end-run' }
 type OpeningResolution =
-  | { g: Match; side: Side; setup?: MissionSetup; deal: 'hand' }
+  | { g: Match; side: Side; setup?: MissionSetup; deal: 'hand' | 'openingStack' }
   | Mulligan & { deal: 'mulligan' }
   | Table & { deal: 'setup' }
 type TurnStartResolution =
   | Turn & { timing: 'start-window' }
   | Turn & { timing: 'turnStart' }
-  | Table & { timing: 'mandatory-draw' }
+  | Table & { timing: 'mandatory-draw' | 'afterMandatoryDraw' }
   | Table & { timing: 'heist' }
 type ActionPhaseResolution =
   | Table & { timing: 'payment' }
@@ -157,6 +158,7 @@ type RunInterruptResolution =
 type AccessCardResolution =
   | RevealAccess & { event: 'beforeArchivesAccess' | 'access-cost' }
   | Access & { event: 'free-steal' }
+  | Access & { event: 'accessEnd' }
   | Omit<RevealAccess, 'access'> & { event: 'access' }
 
 type Table = { g: Match }
@@ -371,7 +373,7 @@ export class Match implements Game {
     root: [],
   }))
   rig: Piece[] = []
-  winner?: Side
+  winner?: Winner
   reason?: string
   winCondition?: WinCondition
   constructor(seed: string, corp: Deck, runner: Deck,
@@ -638,6 +640,10 @@ export class Match implements Game {
     this.resources.click(side, this[side].clicks, amount, source)
     this[side].clicks += amount
     if (side === 'runner' && amount < 0 && this.run) {
+      if (duringRun(this) && !this.flags.firstRunClickLost) {
+        this.flags.firstRunClickLost = 1
+        if (this.observes('firstRunClickLost')) this.payments.note('firstRunClickLost')
+      }
       for (const p of this.activeCards('corp')) {
         if (p.server === this.run.server) def(p).onRunClickLoss?.(this, p)
       }
@@ -646,6 +652,16 @@ export class Match implements Game {
         !this.flags.firstClickSpent && this.deckIncludes('corp', d => !!d.onFirstRunnerSpend)) {
       this.flags.firstClickSpent = 1
       for (const p of this.activeCards('corp')) def(p).onFirstRunnerSpend?.(this, p, !!this.currentAction)
+    }
+    if (side === 'runner' && amount < 0 && !receipt && (this.mod('refundLostClick') ||
+        this.deckIncludes('runner', d => !!d.mod?.refundLostClick))) {
+      const n = this.flags.clickLoss = (this.flags.clickLoss || 0) + 1
+      if (n === 1 || n === 2 && this.mod('repeatGenetics')) {
+        for (const t of this.activeCards('runner')) {
+          const refund = this.abilitiesOf(t).mod?.refundLostClick?.(this, t)
+          if (refund) this.changeClicks(side, refund, t)
+        }
+      }
     }
     if (side === 'runner' && amount > 0 && duringRun(this))
       this.flags.gainedRunClick = (this.flags.gainedRunClick || 0) + 1
@@ -697,6 +713,11 @@ export class Match implements Game {
   hosted(host: Piece) {
     return [...this.rig, ...this.runner.other, ...this.corp.other].filter((p) => p.host === host)
   }
+  hostIdentity(p: Piece, id: string) {
+    const card = this.makePiece(id, 'runner', 'other')
+    this.host(p, card)
+    card.marks.guestIdentity = 1
+  }
   host(host: Piece, p: Piece, faceup = true) {
     if (this.heapLocked(p)) return
     this.move(p, 'other')
@@ -718,7 +739,10 @@ export class Match implements Game {
     const via = source !== p && source !== host && publicCard(source) ? [L.card(source)] : []
     this.logBoard({ kind: 'move', uid: p.uid, host: host.uid }, L.line(source.owner, 'other', message, ...via), source)
   }
+  accessDamage() { return !!this.incoming?.id && this.incoming.id === this.accessing?.piece.id }
   blankRoot(p: Piece) {
+    if (p.card.unique && (p.card.type === 'asset' || p.card.type === 'upgrade') && !sub(p, 'region') &&
+        this.runner.other.some(t => t.marks.resolving && def(t).blanksUniqueRoot)) return true
     return (
       !!this.run?.flags.blankRoot &&
       duringRun(this) &&
@@ -753,7 +777,7 @@ export class Match implements Game {
       for (const p of this.corp.scored) cards.push(p)
       for (const p of this.runner.scored) if (def(p).stolenActive) cards.push(p)
     }
-    for (const p of this[side].other) if (p.marks.resolving || p.host && def(p).hostedCondition) cards.push(p)
+    for (const p of this[side].other) if (p.marks.resolving || p.host && (def(p).hostedCondition || p.marks.guestIdentity && def(p.host).hostsIdentity)) cards.push(p)
   }
   protectedBy(p: Piece) {
     const r = this.run
@@ -764,6 +788,7 @@ export class Match implements Game {
     return r.protectedAccess?.card === p ? r.protectedAccess.source : r.protectedTitles?.get(p.id)
   }
   mod(key: string, target?: Piece, side?: Side, contribute?: ModifierObserver): number {
+    if (key === 'noSteal' && target && this.flags['lockSteal:' + target.id]) return 1
     if (key === 'preventBreak' && target && ['sentry', 'code gate', 'barrier'].some(type =>
       this.flags['blockSubtype:' + type] && this.subtype(target, type))) return 1
     if (key === 'cannotTrash' && target?.owner === 'corp') {
@@ -797,8 +822,18 @@ export class Match implements Game {
     const from = ice?.rezzed && ice.zone === 'installed' && p.owner === 'runner' && p.zone === 'installed' && p.faceup
       ? this.strength(p) : undefined
     if (typeof change === 'number' && change < 0 && p.rezzed && def(p).cannotLower) return
+    if (r && !this.flags.boostGranted && typeof change === 'number' && change > 0 && this.mod('firstBoostLasts') && this.subtype(p, 'icebreaker')) {
+      this.flags.boostGranted = 1
+      r.flags['pumpRun:' + p.uid] = 1
+    }
+    const pumpRun = def(p).breaker?.pumpRun || r?.flags['pumpRun:' + p.uid]
+    const pumpTurn = typeof change === 'number' && change > 0 && this.mod('turnPump', p)
     if (typeof change === 'function') change()
-    else if (r && def(p).breaker?.pumpRun) {
+    else if (pumpTurn) {
+      p.marks.extendedBoost = (p.marks.boostTurn === this.serial ? p.marks.extendedBoost || 0 : 0) + change
+      p.marks.boostTurn = this.serial
+    }
+    else if (r && pumpRun) {
       const key = 'strength:' + p.uid
       r.flags[key] = (r.flags[key] || 0) + change
     }
@@ -808,7 +843,7 @@ export class Match implements Game {
       r.flags[key] = (r.flags[key] || 0) + change
     }
     payment ??= this.resources.boostPayment()
-    if (typeof change === 'number' && ice) this.transcript.statLink('strength', p, change, def(p).breaker?.pumpRun ? 'run' : 'encounter', payment)
+    if (typeof change === 'number' && ice) this.transcript.statLink('strength', p, change, pumpTurn ? 'turn' : pumpRun ? 'run' : 'encounter', payment)
     if (ice && from !== undefined) {
       const to = this.strength(p), target = this.strength(ice)
       if (typeof change === 'function') this.transcript.statLink('strength', p, to - from, p.uid, payment)
@@ -824,7 +859,7 @@ export class Match implements Game {
   handSize(side: Side, contribute?: ModifierObserver) {
     return (
       5 -
-      this[side].core - (side === "runner" ? this.flags.handSizePenalty || 0 : 0) +
+      this[side].core - (side === "runner" ? (this.flags.handSizePenalty || 0) + (this.runner.identity.marks.sifr || 0) : 0) +
       this.mod('handSize', this[side].identity, side, contribute) +
       this.mod('opposingHandSize', this[side].identity, other(side), contribute)
     )
@@ -833,12 +868,12 @@ export class Match implements Game {
     return this.rig.reduce((sum, p) => sum + (printed(p) ? programMemory(this, p) : 0), 0)
   }
   maxMemory(contribute?: ModifierObserver) {
-    return 4 - (this.flags.memoryPenalty || 0) + this.mod('mu', undefined, 'runner', contribute)
+    return Math.max(0, 4 - (this.flags.memoryPenalty || 0) + this.mod('mu', undefined, 'runner', contribute))
   }
   advancement(p: Piece, contribute?: ModifierObserver) {
     return Math.max(0, (p.card.advancement ?? 0) + advancementAdjustment(this, p, contribute))
   }
-  finish(winner: Side, condition: WinCondition, detail?: L.Message, origin?: LogOrigin): never {
+  finish(winner: Winner, condition: WinCondition, detail?: L.Message, origin?: LogOrigin): never {
     if (winner === this.objective?.side && !this.objective.accepts(condition)) {
       winner = other(winner)
       condition = 'wrongGoal'
@@ -853,7 +888,7 @@ export class Match implements Game {
     this.resultAction = originAction(origin)
     const reason = winMessage(condition)
     this.reason = L.english(detail ? L.join([reason, detail]) : reason)
-    const result = L.lower(L.line(winner, 'result', L.msg(winner === 'corp' ? 'Corp wins' : 'Runner wins'), reason, detail))
+    const result = L.lower(L.line(winner === 'draw' ? undefined : winner, 'result', L.msg(winner === 'draw' ? 'Game drawn' : winner === 'corp' ? 'Corp wins' : 'Runner wins'), reason, detail))
     this.transcript.from(result, origin)
     // A terminal result abandons all outstanding priority windows.
     if (this.windowDepth) {
@@ -865,13 +900,17 @@ export class Match implements Game {
   check(scored?: { side: Side; receipt: AgendaAward; action?: CardAction }) {
     const crossing = this.pointCrossing
     this.pointCrossing = undefined
+    // An exchange can increase both scores in the same instruction.
+    // Determine both totals before checking either winning threshold.
+    for (const side of sides) this[side].points = pointTotal(this, this[side])
+    const corpWins = this.corp.points >= winGoal(this, 'corp') && !this.mod('noCorpWin')
+    const runnerWins = this.runner.points >= winGoal(this, 'runner')
+    if (corpWins && runnerWins) this.finish('draw', 'simultaneousPoints')
     for (const side of sides) {
-      const pl = this[side]
-      pl.points = pointTotal(this, pl)
       const award = scored?.side === side ? scored.receipt : undefined
       if (award && this.objective?.collected(side, award.source, award.from))
         this.finish(side, 'puzzleSolved', undefined, award.entry && { entry: award.entry, action: scored?.action })
-      if (pl.points >= winGoal(this, side)) {
+      if (side === 'corp' ? corpWins : runnerWins) {
         if (award) this.agendaWin = award
         if (side === 'runner') this.heist?.winningBreach(this)
         const entry = award?.entry ?? (crossing?.side === side ? crossing.entry : undefined)
@@ -1134,6 +1173,7 @@ export class Match implements Game {
       for (const zone of [pl.hand, pl.deck, pl.discard, pl.scored, pl.other]) remove(zone, p)
     }
     remove(this.rig, p)
+    if (p.owner === 'runner' && !this.runner.hand.length && this.observes('noGrip')) this.payments.note('noGrip')
     if (p.server) {
       const s = this.servers.find((s) => s.id === p.server)
       if (s) {
@@ -1181,6 +1221,9 @@ export class Match implements Game {
     }
     // "Would be added" interrupts apply before the zone changes.
     const addedToScore = zone === 'scored' ? this.abilitiesOf(p).addedToScore : undefined
+    if (p.zone === 'installed' && registry[p.id].hostsIdentity)
+      for (const t of this.hosted(p)) if (t.marks.guestIdentity) this.removeFromGame(t)
+    if (p.rezzed) def(p).releaseTarget?.(this, p)
     if (p.zone === 'installed' && def(p).suppressHost && p.host?.marks.suppressHost)
       p.host.marks.suppressHost--
     const removed = p.zone === 'installed' && p.faceup && def(p).removeOnUninstall
@@ -1208,6 +1251,10 @@ export class Match implements Game {
     if (p.playEntry) delete p.playEntry
     p.marks = bag()
     if (removed) p.marks.removed = 1
+    // A replacement from the grip has to be present when the run
+    // succeeds. A success reaction can return a new copy to the grip.
+    if (zone === 'hand' && this.run?.successful && def(p).replacesFromGrip)
+      this.run.flags['lateReplacement:' + uid] = 1
     if (zone === 'deck') this[side].deck.unshift(p)
     else this[side][zone].push(p)
     if (zone === 'discard' && side === 'corp') this.flags.addedArchives = 1
@@ -1228,17 +1275,20 @@ export class Match implements Game {
       : { kind: 'remove', side, id, uid, zone, from }, playEntry, text, playAction)
   }
   *uninstall(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'removed' | 'scored', side = p.owner): Flow {
-    const children = p.zone === 'scored' && zone === 'scored' ? [] : this.hosted(p)
+    const uninstall = p.zone === 'installed' && p.faceup && this.abilitiesOf(p).uninstall
+    const children = p.zone === 'scored' && zone === 'scored' ? [] : this.hosted(p).filter(t => !t.marks.guestIdentity)
     if (zone === 'removed' || (p.zone === 'installed' && p.faceup && def(p).removeOnUninstall))
       this.removeFromGame(p)
     else this.move(p, zone, side)
     if (children.length)
       return yield* Match.uninstallResolution.resolve({ g: this, p, removal: 'hosted' }, this.trashMany(children, 'game'))
+    if (uninstall) return yield* Match.uninstallResolution.resolve({ g: this, p, removal: 'ability' },
+      this.attributed(p, () => uninstall(this, p)))
     return yield* this.checkUninstall(p)
   }
   private static readonly uninstallResolution = mechanic('uninstall', function* (progress: UninstallResolution): Flow {
     switch (progress.removal) {
-      case 'hosted': {
+      case 'ability': case 'hosted': {
         const { g, p } = progress
         return yield* g.checkUninstall(p)
       }
@@ -1247,7 +1297,7 @@ export class Match implements Game {
         return yield* g.settleUninstall()
       }
     }
-  }, (child, state) => state.removal === 'hosted' ? child.trash : child.memory)
+  }, (child, state) => state.removal === 'hosted' ? child.trash : state.removal === 'ability' ? child.ability : child.memory)
   private *checkUninstall(p: Piece): Flow {
     if (def(p).mod?.mu)
       return yield* Match.uninstallResolution.resolve({ g: this, removal: 'memory' }, enforceMemory(this))
@@ -1257,13 +1307,44 @@ export class Match implements Game {
   private *settleUninstall(): Flow {
     if (this.payments.pending) return yield* this.payments.settle(this)
   }
+  switchIdentity(id: string) {
+    const next = this.makePiece(id, 'runner', 'identity')
+    this.runner.identity = next
+    next.faceup = true
+    this.log(L.runner(L.card(next)))
+  }
+  // These starting cards come from outside the deck and do not trigger installs.
+  startWithCard(id: string, side: 'runner') {
+    const p = this.makePiece(id, side, 'installed')
+    p.installed = this.serial
+    p.faceup = true
+    this.rig.push(p)
+  }
+  *installFacedown(cards: Piece[], source: Piece): Flow {
+    for (const p of cards) {
+      const zone = p.zone
+      const handUid = zone === 'hand' ? p.uid : undefined
+      this.detach(p)
+      p.uid = this.uid()
+      p.zone = 'installed'
+      p.installed = this.serial
+      p.faceup = false
+      p.host = undefined
+      this.rig.push(p)
+      this.flags['install:facedown'] = 1 + (this.flags['install:facedown'] || 0)
+      this.transcript.install(L.runner(L.text('Runner installs {card}', { card: L.msg('a facedown card') }), L.card(source)), p, { zone, handUid })
+    }
+  }
+  *trashCosts(cards: Piece[]): Flow {
+    return yield* this.trashBatch(cards, undefined, 'cost')
+  }
   *trashAsCost(p: Piece): Flow {
     return yield* this.trashBatch([p], undefined, 'cost')
   }
   *trash(p: Piece, faceup = false, receipt?: TrashReceipt): Flow {
     return yield* this.trashBatch([p], undefined, faceup ? 'faceup' : undefined, receipt)
   }
-  *trashMany(cards: Piece[], actor?: TrashActor, mode?: 'faceup' | 'sabotage' | 'replace'): Flow {
+  *trashMany(cards: Piece[], actor?: TrashActor, mode?: 'cost' | 'faceup' | 'sabotage' | 'replace'): Flow {
     return yield* this.trashBatch(cards, actor, mode)
   }
   private *trashBatch(cards: Piece[], actor: TrashActor = this.effectSide ?? this.active,
@@ -1278,12 +1359,14 @@ export class Match implements Game {
     return yield* this.applyTrash(direct, mode, receipt, damage)
   }
   private *offerRigProtection(direct: RigProtection['direct'], mode?: TrashMode, receipt?: TrashReceipt, skipped?: string[]): Flow {
+    for (const [t, who] of direct) if (who === 'corp' && this.mod('corpCannotTrash', t)) direct.delete(t)
     const pool = [...direct.keys()].filter(p => direct.get(p) !== 'game' && p.zone === 'installed' &&
       p.faceup && p.owner === 'runner')
     for (const p of this.activeCards('runner')) {
       if (skipped?.includes(p.id)) continue
       const d = this.abilitiesOf(p)
       const targets = pool.filter(t => {
+        if (d.protectRigFromGrip) return direct.get(t) === 'corp' && this.runner.hand.some(q => q.card.type === t.card.type)
         if (t.card.type === 'resource') return t !== p && d.protectResourceByTrashingSelf
         if (t.card.type === 'hardware' && d.protectHardwareFor)
           return t !== p || this.money('runner', 'ability', p) >= d.protectHardwareFor
@@ -1294,15 +1377,25 @@ export class Match implements Game {
     return yield* this.applyTrash(direct, mode, receipt)
   }
   private static readonly protectRig = ask({ choose: 'prevent-rig-trash' },
-    ({ g, p, targets }: RigProtection) => g.pick('runner', g.abilitiesOf(p).protectHardwareFor
+    ({ g, p, targets }: RigProtection) => g.pick('runner', g.abilitiesOf(p).protectRigFromGrip ? msg('Protect an installed card') : g.abilitiesOf(p).protectHardwareFor
       ? msg('Protect hardware') : msg('Trash {0} to protect a card?', cardName(p)), targets, true, p),
     function* (data, protectedCard): Flow {
       const { g, p, direct, mode, receipt, skipped } = data
       if (!protectedCard) return yield* g.offerRigProtection(direct, mode, receipt, [...skipped ?? [], p.id])
+      if (g.abilitiesOf(p).protectRigFromGrip) return yield* Match.gripProtection({ ...data, protectedCard })
       const cost = g.abilitiesOf(p).protectHardwareFor
       if (cost && g.money('runner', 'ability', p) >= cost)
         return yield* Match.fundProtection({ ...data, protectedCard, cost })
       return yield* Match.payProtection(data, protectedCard, 0)
+    })
+  private static readonly gripProtection = ask({ choose: 'grip-protection' },
+    ({ g, p, protectedCard }: RigProtection & { protectedCard: Piece }) =>
+      g.pick('runner', msg('Trash'), g.runner.hand.filter(t => t.card.type === protectedCard.card.type), false, p, { purpose: 'trash' }),
+    function* ({ protectedCard, ...data }, cost): Flow {
+      const { direct, g, p } = data
+      direct.delete(protectedCard)
+      const payment = abilityFlow({ g, side: 'runner', source: g.resources.ability(p) }, () => g.trashAsCost(cost!))
+      return yield* Match.rigProtectionPaid.resolve(data, payment)
     })
   private static readonly fundProtection = ask({ choose: 'hardware-protection' },
     ({ g, p, cost, protectedCard }: RigProtection & { cost: number; protectedCard: Piece }) =>
@@ -1323,7 +1416,6 @@ export class Match implements Game {
     ({ g, direct, mode, receipt }: RigProtection) => g.offerRigProtection(direct, mode, receipt), child => child.trash || child.paying)
   private *applyTrash(direct: RigProtection['direct'], mode?: TrashMode, receipt?: TrashReceipt, damage?: EventRef): Flow {
     if (!direct.size) return
-    const group = ++this.trashSerial
     for (const [p, who] of direct) {
       if (who !== 'game' && p.rezzed && def(p).immuneToTrash) {
         direct.delete(p)
@@ -1339,11 +1431,29 @@ export class Match implements Game {
     }
     if (!direct.size) return
     const affected = new Set(direct.keys())
-    const moved = new Map<Piece, EventRef>()
-    const sabotaged: Piece[] | undefined = mode === 'sabotage' ? [] : undefined
     // Losing a host trashes its entire tree by game rule. A child already
     // chosen by the original instruction is trashed only once.
-    for (const p of affected) for (const t of this.hosted(p)) affected.add(t)
+    for (const p of affected) for (const t of this.hosted(p)) if (!t.marks.guestIdentity) affected.add(t)
+    const p = this.corp.identity
+    if (this.abilitiesOf(p).removeBeforeHeap && p.marks.used !== this.serial && this.activeCards('corp').includes(p)) {
+      const targets = [...affected].filter(q => q.owner === 'runner' && !q.marks.removed)
+      if (targets.length) return yield* Match.beforeHeap({ g: this, p, direct, targets, mode, receipt, damage })
+    }
+    return yield* this.finishTrash(direct, mode, receipt, damage)
+  }
+  private static readonly beforeHeap = ask({ choose: 'replace-heap-trash' },
+    ({ g, p, targets }: RigProtection & { damage?: EventRef }) =>
+      g.pick('corp', msg('Remove from game'), targets, true, p, { inspect: true, reviewTarget: true }),
+    ({ g, p, direct, mode, receipt, damage }, removed) => {
+      if (removed) p.marks.used = g.serial
+      return g.finishTrash(direct, mode, receipt, damage, removed)
+    })
+  private *finishTrash(direct: RigProtection['direct'], mode?: TrashMode, receipt?: TrashReceipt, damage?: EventRef, removed?: Piece): Flow {
+    const group = ++this.trashSerial
+    const affected = new Set(direct.keys())
+    for (const p of affected) for (const t of this.hosted(p)) if (!t.marks.guestIdentity) affected.add(t)
+    const moved = new Map<Piece, EventRef>()
+    const sabotaged: Piece[] | undefined = mode === 'sabotage' ? [] : undefined
     const receipts: Occurrence[] = [],
       retained: Piece[] = []
     const active = this.activeCards()
@@ -1362,7 +1472,11 @@ export class Match implements Game {
         this.reveal === p
       )
         (this.run!.persistent ??= []).push(before)
-      this.move(p, 'discard', p.owner, 'trash')
+      if (p === removed) this.removeFromGame(p)
+      else if (d.turnDownOnTrash && prior === 'installed' && p.faceup && direct.has(p)) {
+        p.faceup = false
+        p.marks = bag()
+      } else this.move(p, 'discard', p.owner, 'trash')
       const m = p.marks
       if (who === 'runner' && this.reveal === p) this.mission?.collected(this.accessedRoot)
       m.trashBatch = group
@@ -1377,14 +1491,28 @@ export class Match implements Game {
       m.byCorp = +(who === 'corp')
       m.byGame = +(who === 'game')
       m.fromInstalled = +(prior === 'installed')
+      if (before.server && before.owner === 'corp' && before.card.type !== 'ice' && !before.host)
+        this.flags['trashedRoot:' + before.server + ':' + p.uid] = group
+      if (m.fromInstalled && mode === 'cost' && direct.has(p) &&
+          (!this.effectSource || this.effectSource === p) && this.activeCards('runner').some(t => def(t).tracksTrashCost))
+        m.selfCost = 1
       m.wasRezzed = +before.rezzed
       m.accessTrash = +(this.reveal === p)
       if (m.fromHand || m.fromDeck) m.trashedFromHandOrDeck = 1
       if (who === 'runner') {
-        if (p.owner === 'runner' && m.fromInstalled) this.flags.trashedOwn = 1
+        if (m.fromInstalled && (active.some(t => def(t).tracksRigTrash) || this.deckIncludes('runner', d => !!d.tracksRigTrash)))
+          this.flags.firstRigTrash ??= group
+        if (p.owner === 'runner' && m.fromInstalled) {
+          this.flags.trashedOwn = 1
+          if (active.some(t => def(t).tracksFirstSelfTrash) || this.deckIncludes('runner', d => !!d.tracksFirstSelfTrash))
+            this.flags.firstSelfTrash ??= group
+        }
         if (p.owner === 'corp') {
           this.flags.runnerTrash = (this.flags.runnerTrash || 0) + 1
+          const origin = accessOrigin(before)
+          if (origin) this.flags['fromServer:' + origin + ':' + p.uid] = group
           m.runnerTrash = this.flags.runnerTrash
+          if (m.accessTrash) this.flags.trashedDuringAccess = 1
           this.heist?.collected(p)
         }
       }
@@ -1461,28 +1589,28 @@ export class Match implements Game {
     const entry = this.transcript.draw(side, uids, source, owner)
     if (!owner) this.transcript.resolving(entry, source)
   }
-  *drawTogether(): Flow {
-    if (!this.runnerDrawLimit()) return yield* this.draw('corp', 1)
-    return yield* this.beforeSharedDraw(this.active)
+  *drawTogether(n = 1): Flow {
+    if (!this.runnerDrawLimit()) return yield* this.draw('corp', n)
+    return yield* this.beforeSharedDraw(this.active, n)
   }
-  private *beforeSharedDraw(side: Side): Flow {
+  private *beforeSharedDraw(side: Side, n: number): Flow {
     this.flags['draw:' + side] = (this.flags['draw:' + side] || 0) + 1
     this.flags.drawing = 1
-    return yield* Match.drawResolution.resolve({ g: this, side, drawing: 'both' }, this.emit('beforeDraw', this[side].identity))
+    return yield* Match.drawResolution.resolve({ g: this, side, drawing: 'both', ...(n !== 1 && { n }) }, this.emit('beforeDraw', this[side].identity))
   }
   private static readonly drawResolution = mechanic('draw', function* (progress: DrawResolution): Flow {
     switch (progress.drawing) {
       case 'both': {
-        const { g, side } = progress
-        if (side === g.active) return yield* g.beforeSharedDraw(other(side))
+        const { g, side, n = 1 } = progress
+        if (side === g.active) return yield* g.beforeSharedDraw(other(side), n)
         const extra = g.flags['draw:corp'] === 1 ? g.mod('extraCorpDraw') : 0
-        if (g.corp.deck.length <= extra) g.exhausted(1 + extra)
+        if (g.corp.deck.length < n + extra) g.exhausted(n + extra)
         const drawn: Occurrence[] = []
         for (const s of [g.active, side]) {
           if (!g[s].deck.length) continue
           drawn.push({ event: 'draw', target: g[s].identity })
-          const cards = g[s].deck.slice(0, s === 'corp' ? 1 + extra : 1)
-          if (s === 'corp' && g.observes('cardDrawn', cards[0]))
+          const cards = g[s].deck.slice(0, s === 'corp' ? n + extra : Math.min(n, g.runnerDrawLimit()))
+          if (cards.some(t => g.observes('cardDrawn', t)))
             for (const target of cards) drawn.push({ event: 'cardDrawn', target })
           g.drawIntoHand(s, cards.length)
           if (s === 'corp' && extra) for (const p of cards) p.marks.extraDraw = g.serial
@@ -1520,7 +1648,7 @@ export class Match implements Game {
       publish({ kind: 'drawn', cards })
       this.drawIntoHand(side, taken, owner)
       if (extra) for (const p of cards) p.marks.extraDraw = this.serial
-      if (this.serial > 0 && side === 'corp' && this.observes('cardDrawn', cards[0]))
+      if (this.serial > 0 && cards.some(t => this.observes('cardDrawn', t)))
         return yield* this.triggers({ event: 'draw', batch: [{ event: 'draw', target: pl.identity },
           ...cards.map(target => ({ event: 'cardDrawn', target }))] })
       if (this.serial > 0) return yield* this.emit('draw', pl.identity)
@@ -1606,7 +1734,7 @@ export class Match implements Game {
       ...(id && (!audience || viewer === audience || viewer === 'omni') && { source: id }),
     }
   }
-  *damage(amount: number | DamageFormula, type: DamageType = 'net', from?: Piece | { entry: EventRef }, cost = false): Flow {
+  *damage(amount: number | DamageFormula, type: DamageType = 'net', from?: Piece | { entry: EventRef }, cost = false, preventable = true): Flow {
     let n = typeof amount === 'number' ? amount : amount.base + amount.bonus
     if (!cost && type === 'meat' && n > 0 && (this.effectSide ?? (from && 'owner' in from && from.owner)) === 'corp')
       n += this.mod('corpMeatBonus')
@@ -1639,7 +1767,7 @@ export class Match implements Game {
     const previous = this.flags[key] || 0
     this.flags[key] = n
     const data = { g: this, type, previous, origin, formula: typeof amount === 'number' ? undefined : amount }
-    if (cost) return yield* this.sufferDamage(data, true)
+    if (cost || !preventable) return yield* this.sufferDamage(data, cost)
     const outer = this.incoming
     this.incoming = { type, amount: n, id: source?.id, audience }
     return yield* Match.damageResolution.resolve({ ...data, outer }, this.preventDamage(type))
@@ -1668,10 +1796,21 @@ export class Match implements Game {
     }
     return yield* this.applyDamage(data, cost)
   }
-  private *applyDamage({ type, previous, origin, formula }: Damage, cost: boolean, chosen?: Piece): Flow {
+  private static readonly chooseRunnerDamage = ask({ choose: 'select-runner-damage' },
+    ({ g, selected, type }: Damage & { cost: boolean; selected: Piece[] }) =>
+      g.pick('runner', L.msg('Trash a card from the grip'), g.runner.hand.filter(p => !selected.includes(p)), false,
+        g.rig.find(p => !!def(p).mod?.selectDamage), { purpose: 'trash', hint: L.damage(g.flags['damage:' + type] - selected.length, type) }),
+    function* (data, card): Flow {
+      if (card) data.selected.push(card)
+      if (data.selected.length < data.g.flags['damage:' + data.type]) return yield* Match.chooseRunnerDamage(data)
+      return yield* data.g.applyDamage(data, data.cost, undefined, data.selected)
+    })
+  private *applyDamage({ type, previous, origin, formula }: Damage, cost: boolean, chosen?: Piece, selected?: Piece[]): Flow {
     const key = 'damage:' + type
     const n = this.flags[key]
-    const lost: Piece[] = []
+    if (!selected && n > (chosen ? 1 : 0) && n < this.runner.hand.length && this.mod('selectDamage'))
+      return yield* Match.chooseRunnerDamage({ g: this, type, previous, origin, formula, cost, selected: chosen ? [chosen] : [] })
+    const lost: Piece[] = selected || []
     this.flags[key] = previous
     const grip = this.runner.hand.length
     const lethal = n > grip
@@ -1683,6 +1822,9 @@ export class Match implements Game {
     }
     const hit = this.transcript.damage(n, type, lost, origin, lethal ? { grip, tags: this.runner.tags } : undefined,
       formula)
+    if (n && !cost && origin && 'id' in origin && cards[origin.id].side === 'corp' &&
+        (this.rig.some(p => def(p).tracksCorpDamage) || this.deckIncludes('runner', d => !!d.tracksCorpDamage)))
+      this.flags.corpDamaged = 1
     if (n) this.cascades.effect({ kind: 'damage', type, amount: n })
     if (lethal) {
       const card = origin && 'id' in origin ? origin : undefined
@@ -1697,6 +1839,14 @@ export class Match implements Game {
     publish({ kind: 'damage', cards: lost })
     if (n) {
       const actor = cost ? 'runner' : this.effectSide ?? this.active
+      if (this.rig.some(t => def(t).tracksDamageCount) || this.deckIncludes('runner', d => !!d.tracksDamageCount))
+        this.flags.damageTaken = (this.flags.damageTaken || 0) + 1
+      if (this.rig.some(t => def(t).tracksDamagePoints) || this.deckIncludes('runner', d => !!d.tracksDamagePoints)) {
+        this.flags.damagePoints = (this.flags.damagePoints || 0) + n
+        this.flags.damageWindow = this.windowDepth + 1
+      }
+      if (type === 'meat' && (this.rig.some(t => def(t).tracksMeatDamage) || this.deckIncludes('runner', d => !!d.tracksMeatDamage))) this.flags.sufferedMeat = 1
+      this.flags.netDamage = +(type === 'net')
       this.flags.coreDamage = +(type === 'core')
       this.flags.damageByCorp = +(actor === 'corp')
       return yield* this.trashBatch(lost, actor, 'damage', undefined, hit)
@@ -1707,6 +1857,8 @@ export class Match implements Game {
     // Tag prevention may move the source. Preserve only the identity that
     // was public when the tags were announced.
     const announcedBy = this.resources.publicOrigin(source)
+    if (n) this.flags.attemptTags = (this.flags.attemptTags || 0) + 1
+    this.flags.tagsOffered = n
     this.flags.incomingTags = n
     if (asCost) return yield* this.takeTags(source, announcedBy)
     const shield = this.runner.identity.marks.preventNextTag
@@ -1720,6 +1872,10 @@ export class Match implements Game {
   private static readonly tagResolution = mechanic('tag', ({ g, source, announcedBy }: Table & { source?: Piece; announcedBy?: Piece }) => g.takeTags(source, announcedBy), child => child.event === 'beforeTag')
   private *takeTags(source?: Piece, announcedBy?: Piece): Flow {
     const n = this.flags.incomingTags
+    if (n < this.flags.tagsOffered && this.observes('avoidedTag')) {
+      if (n <= 0) return yield* this.emit('avoidedTag')
+      this.payments.note('avoidedTag')
+    }
     if (n <= 0) return
     this.flags.beforeTags = this.runner.tags + this.mod('additionalTags')
     this.runner.tags += n
@@ -1733,7 +1889,7 @@ export class Match implements Game {
     return yield* Match.missionResolution.resolve({ g: this }, this.emit('tag', source))
   }
   private static readonly missionResolution = mechanic('mission', function* ({ g }: Table): Flow { g.mission?.resolve(g) }, child => child.event === 'tag' || child.event === 'score' || child.event === 'steal');
-  *removeTags(n: number, source?: Piece, purpose?: 'basic' | 'rez' | 'endRun'): Flow {
+  *removeTags(n: number, source?: Piece, purpose?: 'basic' | 'rez' | 'endRun', price = 2): Flow {
     n = Math.min(n, this.runner.tags)
     if (n <= 0) return
     const corp = (this.effectSide ?? source?.owner) === 'corp'
@@ -1742,7 +1898,7 @@ export class Match implements Game {
     this.cascades.balance('tags', 'runner', this.runner.tags + n, this.runner.tags)
     const via = source && !this.sourceAudience(source) && L.text(corp ? 'Corp uses {card}' : 'Runner uses {card}', { card: L.card(source) })
     const paid = purpose === 'basic'
-    const cost = paid && L.text('{clicks} and {credits}', { clicks: L.clicks(1), credits: L.credits(2) })
+    const cost = paid && L.text('{clicks} and {credits}', { clicks: L.clicks(1), credits: L.credits(price) })
     const change = L.text(purpose === 'rez' ? (via ? 'removes {tags} to rez ice' : 'Corp removes {tags} to rez ice')
       : purpose === 'endRun' ? (via ? 'removes {tags} to end the run' : 'Corp removes {tags} to end the run')
       : via ? 'removes {tags}' : corp ? 'Corp removes {tags}' : 'Runner removes {tags}', { tags: L.tags(n) })
@@ -1799,8 +1955,8 @@ export class Match implements Game {
   canInstall(p: Piece, discount = 0): boolean {
     return !this.heapLocked(p) && canInstall(this, p, discount)
   }
-  installAndRez(p: Piece, totalDiscount: number, source?: 'agenda'): Flow {
-    return installAndRez(this, p, totalDiscount, source)
+  installAndRez(p: Piece, totalDiscount: number, source?: 'agenda', destination?: string): Flow {
+    return installAndRez(this, p, totalDiscount, source, destination)
   }
   install(p: Piece, server?: string, discount = 0, position?: number): Flow {
     return install(this, p, server, discount, position)
@@ -1952,6 +2108,7 @@ export class Match implements Game {
     const origin = this.resources.grantingAction()
     const crossing = this.trackPoints(side)
     this.move(p, 'scored', side)
+    if (side === 'runner' && this.observes('runnerAddedAgenda')) this.payments.note('runnerAddedAgenda')
     if (bonusPoints) p.marks.bonusPoints = bonusPoints
     const points = pointValue(this, p)
     const entry = this.report({ kind: 'addToScore', side, id: p.id, uid: p.uid, from, points },
@@ -1985,7 +2142,10 @@ export class Match implements Game {
   }
   *play(p: Piece, removeAfter = false): Flow {
     if (!this.canPlay(p)) return
-    const extra = extraClickPrice(this, p).cost
+    const patch = trashDiscount(this, p)
+    if (patch) return yield* def(patch).discountByTrash!(this, patch, p, undefined, removeAfter)
+    delete p.marks.declinePatch
+    const extra = this.flags['cardClicks:' + p.uid] ? 0 : extraClickPrice(this, p).cost
     this.changeClicks(p.owner, -extra, p, 'included')
     if (extra) this.recordCardClicks(p.uid, extra)
     return yield* this.operation(p, undefined, removeAfter)
@@ -1993,6 +2153,8 @@ export class Match implements Game {
   *operation(p: Piece, fixedCost?: number, removeAfter = false, waiveAdditional?: true): Flow {
     const data = { g: this, p, removeAfter, origin: p.zone, ...(waiveAdditional && { waiveAdditional }) }
     const d = def(p)
+    if (waiveAdditional && fixedCost === 0 && d.variableCost)
+      return yield* this.payOperation(data, quotePrice(0, []), 0)
     if (fixedCost !== undefined && !d.variableCost)
       return yield* this.payOperation(data, quotePrice(fixedCost, []))
     const { adjustment, parts } = collectPrice(this, p, observe => playAdjustment(this, p, observe))
@@ -2048,7 +2210,7 @@ export class Match implements Game {
         const { g, p, removeAfter } = progress
         if (p.marks.untilEndOfTurn) g.delayed.push(p.snapshot())
         if (p.zone === 'other' && p.marks.resolving && !sub(p, 'lockdown') && !sub(p, 'current')) {
-          if (removeAfter) g.removeFromGame(p)
+          if (removeAfter || def(p).removeAfterPlay) g.removeFromGame(p)
           else return yield* Match.playResolution.resolve({ g, p, playing: 'discard' }, g.trashMany([p], 'game'))
         }
         return yield* g.finishOperation(p)
@@ -2059,6 +2221,7 @@ export class Match implements Game {
       }
       case 'play': {
         const { g, p } = progress
+        if (p.card.type === 'operation') g.flags.lastOperation = g.flags.actions || 0
         if (sub(p, 'terminal') && p.owner === g.active && g.flags.actionPhase !== 0) {
           g.flags.terminal = 1
           g.changeClicks(p.owner, -g[p.owner].clicks, p)
@@ -2077,7 +2240,8 @@ export class Match implements Game {
 
   private expireCurrent(side: Side) {
     const current = this[side].other.find(p => p.marks.resolving && sub(p, 'current'))
-    if (current) this.move(current, 'discard')
+    if (current?.marks.removeOnExpiry) this.removeFromGame(current)
+    else if (current) this.move(current, 'discard')
   }
 
   private *announceOperation({ p, origin, removeAfter, price }: QuotedPlay): Flow {
@@ -2085,6 +2249,7 @@ export class Match implements Game {
     if (sub(p, 'current')) {
       this.expireCurrent('corp')
       this.expireCurrent('runner')
+      if (removeAfter) p.marks.removeOnExpiry = 1
     }
     p.marks.resolving = 1
     if (d.blanksIdentities) this.flags.blank = 1
@@ -2113,9 +2278,15 @@ export class Match implements Game {
   }
   private clickActions(side: Side) {
     const clicksOnly = this[side].clicks ? cardAbilities(this, side, clickWindow) : []
-    return [...this.basics(side), ...clicksOnly].filter(
+    const all = [...this.basics(side), ...clicksOnly].filter(
       o => !this.distinctAction || !repeatRestriction(this, actionKind(o)),
     )
+    if (side === 'runner' && !this.flags.acted && this.mod('runFirstAction')) {
+      const runs = all.filter(o => o.kind === 'run' || o.kind === 'play' &&
+        this.runner.hand.some(p => p.uid === o.card && sub(p, 'run')))
+      if (runs.length) return runs
+    }
+    return all
   }
   // Quote the menu after two ordinary passes. A rez, score or other
   // paid play belongs in the current window and cannot be queued here.
@@ -2300,6 +2471,9 @@ export class Match implements Game {
   }
 
   private closeWindow({ window }: PriorityWindow, result?: 'combine') {
+    if (this.flags.hqWindow && !this.run) delete this.flags.hqWindow
+    if (this.flags.damageWindow === this.windowDepth) delete this.flags.damageWindow
+    else if (this.flags.damageWindow > this.windowDepth) this.flags.damageWindow--
     this.windowDepth--
     if (this.prepared?.window === window) this.prepared = undefined
     this.check()
@@ -2308,7 +2482,7 @@ export class Match implements Game {
   }
 
   private *priority(state: PriorityWindow): Flow<'combine' | undefined> {
-    if (this.run?.ended) return this.closeWindow(state)
+    if (this.run?.ended || this.run?.flags.redirectEncounter) return this.closeWindow(state)
     if (this.payments.pending)
       return yield* Match.priorityResolution.resolve({ state, run: this.run, interrupt: 'payment' }, this.payments.settle(this))
     if (this.rig.some(p => p.host && def(p).when?.weakHost?.(this, p)))
@@ -2571,6 +2745,9 @@ export class Match implements Game {
     // Preserve the chance to respond after the active player acts,
     // but never play the queued card against a changed board.
     if (window === 'response' && this.responseRequest) delete this.responseRequest.choice
+    const program = o[sourcePiece] ?? this.rig.find(p => p.uid === o.card)
+    if (this.run?.source && def(this.run.source).tracksProgramUse && program?.card.type === 'program')
+      this.run.flags['used:' + program.uid] = 1
     const exec = this.selectedBreak ?? o.exec
     const quick = !!this.selectedBreak || o.dynamic === 'auto-pump-and-break'
     this.selectedBreak = undefined
@@ -2586,10 +2763,16 @@ export class Match implements Game {
   private *dealHand(side: Side, setup?: MissionSetup): Flow {
     this.shuffle(side, 'opening')
     if (setup) this.installs.lastRemote = Math.max(this.installs.lastRemote, prepare(this, side, setup))
+    if (this.observes('openingStack', this[side].identity))
+      return yield* Match.openingResolution.resolve({ g: this, side, setup, deal: 'openingStack' }, this.emit('openingStack', this[side].identity))
+    return yield* this.startingHand(side, setup)
+  }
+  private *startingHand(side: Side, setup?: MissionSetup): Flow {
     return yield* Match.openingResolution.resolve({ g: this, side, setup, deal: 'hand' }, this.draw(side, 5 + this.mod('openingHand', undefined, side)))
   }
   private static readonly openingResolution = mechanic('opening', function* (progress: OpeningResolution): Flow {
     switch (progress.deal) {
+      case 'openingStack': return yield* progress.g.startingHand(progress.side, progress.setup)
       case 'hand': {
         const { g, side, setup } = progress
         if (side === 'corp') return yield* g.dealHand('runner', setup)
@@ -2617,7 +2800,7 @@ export class Match implements Game {
         return yield* g.startTurn()
       }
     }
-  }, (child, state) => state.deal === 'setup' ? child.event === 'setup' : child.draw)
+  }, (child, state) => state.deal === 'setup' || state.deal === 'openingStack' ? child.event === state.deal : child.draw)
   private static readonly redraw = reply(function* (data: Mulligan, reset: number): Flow {
     const { g, side, fixed } = data
     if (!reset) {
@@ -2660,10 +2843,18 @@ export class Match implements Game {
     const prev = this.flags
     this.flags = Object.assign(bag(), {
       lastSuccess: prev.success ?? 0,
+      ...(prev.accessed && { lastAccess: 1 }),
       lastHQ: prev['success:hq'] ?? 0,
       lastSteal: prev.steal ?? 0,
       lastTrash: prev.runnerTrash ?? 0,
+      ...(prev.trashedDuringAccess && { lastAccessTrash: 1 }),
     })
+    if (side === 'runner') {
+      delete this.runner.identity.marks.sifr
+      if (prev.additionalRunnerTurns > 1) this.flags.additionalRunnerTurns = prev.additionalRunnerTurns - 1
+      if (prev.additionalRunnerTurns ? prev.corpLastScore : prev.score && this.deckIncludes('runner', d => !!d.remembersScore))
+        this.flags.corpLastScore = 1
+    }
     if (side === 'runner' && prev.handSizePenalty) this.flags.handSizePenalty = prev.handSizePenalty
     if (side === 'corp' && (prev['install:resource'] || prev.stolenPoints) && this.deckIncludes('corp', d => !!d.remembersRunnerTurn)) {
       this.flags.lastResources = prev['install:resource'] || 0
@@ -2673,6 +2864,7 @@ export class Match implements Game {
     if (side === 'runner') for (const key of Object.keys(prev))
       if (key.startsWith('blockSubtype:')) this.flags[key] = prev[key]
     for (const site of this.servers) this.flags['lastSuccess:' + site.id] = prev['success:' + site.id] || 0
+    if (side === 'corp' && prev.cannotAdvanceNext) this.flags.cannotAdvance = 1
     this.blockedIceSubtypes = undefined
     if (this.turnChoices) this.turnChoices = this.turnChoices.filter(t => t.through >= this.serial)
     this.distinctAction = undefined
@@ -2682,7 +2874,7 @@ export class Match implements Game {
     this.report({ kind: 'turn', side, turn: this.turn }, L.turn(this.turn, side))
     pl.clicks = Math.max(
       0,
-      (side === 'corp' ? 3 : 4) + this.mod('clicks', pl.identity, side) + (prev.nextClicks || 0),
+      (side === 'corp' ? 3 : 4) + this.mod('clicks', pl.identity, side) + this.mod('opposingClicks', pl.identity, other(side)) + (prev.nextClicks || 0),
     )
     this.flags.actionPhase = 0
     return yield* Match.turnStartResolution.resolve({ g: this, side, timing: 'start-window' }, this.window('start-window'))
@@ -2691,6 +2883,11 @@ export class Match implements Game {
     switch (progress.timing) {
       case 'start-window': {
         const { g, side } = progress
+        const identity = g[side].identity
+        if (identity.marks.lostClicks) {
+          g.changeClicks(side, -Math.min(g[side].clicks, identity.marks.lostClicks))
+          delete identity.marks.lostClicks
+        }
         for (const p of g.activeCards(side)) {
           const refill = def(p).recurringAmount?.(g, p) ?? def(p).recurring
           if (refill) g.store(p, Math.max(0, refill - (p.counters.credit || 0)))
@@ -2709,7 +2906,11 @@ export class Match implements Game {
       }
       case 'mandatory-draw': {
         const { g } = progress
+        if (g.observes('afterMandatoryDraw')) return yield* Match.turnStartResolution.resolve({ g, timing: 'afterMandatoryDraw' }, g.emit('afterMandatoryDraw'))
         return yield* g.startActions()
+      }
+      case 'afterMandatoryDraw': {
+        return yield* progress.g.startActions()
       }
       case 'heist': {
         const { g } = progress
@@ -2873,6 +3074,12 @@ export class Match implements Game {
       // A stop armed on the combined menu separates this still-open window.
       if (index === -1) return yield* g.nextAction()
       const o = decision.options[index]
+      // Taking an action on the combined menu implicitly closes the
+      // response window, just like both players passing on a split menu.
+      if (!paidOptions.has(o)) {
+        delete g.flags.hqWindow
+        delete g.flags.damageWindow
+      }
       if (o.kind === 'end-turn') return yield* g.finishActions()
       if (o.earlyAnswer) {
         queueEarlyAnswer(g, decision, o)
@@ -2891,6 +3098,17 @@ export class Match implements Game {
       const cost = o.kind === 'expend' ? 'expend' : undefined
       if (paidOptions.has(o)) return yield* Match.actionPhaseResolution.resolve({ g, timing: paidOrigin(o) }, g.controlled(side, o.exec!, source, cost))
       const kind = actionKind(o)
+      // The same copy must see all three clicks. Refund before the action
+      // resolves so the click can pay for a nested operation.
+      if (side === 'corp' && g.mod('jeeves')) for (const asset of g.activeCards(side)) {
+        if (!def(asset).mod?.jeeves || asset.marks.jeevesTurn === g.serial) continue
+        const key = 'clicksSpent:' + asset.uid + ':' + kind
+        g.flags[key] = (g.flags[key] || 0) + (o.clickCost ?? 1)
+        if (g.flags[key] >= 3) {
+          asset.marks.jeevesTurn = g.serial
+          g.changeClicks(side, 1, asset)
+        }
+      }
       // Standalone phase analysis has its own native iterator and no match driver.
       if (isolatedSeat(g)) return yield* Match.phaseAnalysisResolution.resolve({ g, kind, target }, g.controlled(side, o.exec!, source, cost))
       g.currentAction = {
@@ -3024,7 +3242,7 @@ export class Match implements Game {
   private *changeSides(side: Side): Flow {
     if (this.objective?.expires(side, this.turn)) this.finish(other(side), 'turnEnded')
     if (isolatedSeat(this)) return
-    this.active = other(side)
+    this.active = side === 'runner' && this.flags.additionalRunnerTurns ? side : other(side)
     return yield* this.startTurn()
   }
   subs(ice: Piece) {
@@ -3049,7 +3267,7 @@ export class Match implements Game {
   }
   *jackOut(): Flow {
     const r = this.run
-    if (!r || r.flags.noJackOut || r.flags.jackUntilEncounter || r.flags.stackJack && this.installed('runner').length < r.flags.stackJack) return
+    if (!r || r.flags.gripRunCost > this.runner.hand.length || r.flags.noJackOut || r.flags.jackUntilEncounter || r.flags.stackJack && this.installed('runner').length < r.flags.stackJack) return
     r.flags.stopJack = 0
     return yield* Match.runInterruptResolution.resolve({ g: this, run: r, event: 'jackOut' }, this.emit('jackOut'))
   }
@@ -3142,15 +3360,22 @@ export class Match implements Game {
     }, breachCards(this, server, scope === 'off-run', origin))
   }
   private static readonly breachServerResolution = mechanic('breach-server', function* (state: Table & {
-      restoreRoot?: boolean; chosenHQ?: string; changed?: number
+      restoreRoot?: boolean; chosenHQ?: string; changed?: number; afterBreach?: true
       server: string; run: Run; standalone?: { previousRun?: Run }; phase: Run['phase']; preBreachExtra: number
       existing?: boolean; archiveSize?: number; attacked?: { previousRun?: Run }
     }): Flow {
       const { g, server, run, standalone, phase, preBreachExtra, existing, archiveSize, attacked } = state
+      if (state.afterBreach) return yield* finishRun({ g, previousRun: attacked?.previousRun })
       if (state.changed !== undefined && state.changed === (run.flags.changedAccess || 0)) {
         const { changed, ...finished } = state
         return yield* Match.breachServerResolution.resolve(finished, g.emit('cleanBreach'))
       }
+      const paidAccess = run.flags['mwanza:' + server]
+      if (paidAccess) {
+        delete run.flags['mwanza:' + server]
+        g.gain('corp', 2 * (run.accessed - paidAccess + 1), 'Mwanza City Grid')
+      }
+      if (server === run.server) run.flags.completedBreach = 1
       if (state.chosenHQ) delete run.flags['chosenHQ:' + state.chosenHQ]
       if (state.restoreRoot) delete run.flags.skipRoot
       run.extra = preBreachExtra
@@ -3161,8 +3386,10 @@ export class Match implements Game {
       if (existing) g.heist?.breached(g, server)
       g.mission?.resolve(g)
       if (standalone) g.run = standalone.previousRun
+      if (attacked && g.observes('afterAttackedBreach'))
+        return yield* Match.breachServerResolution.resolve({ ...state, afterBreach: true }, g.emit('afterAttackedBreach'))
       if (attacked) return yield* finishRun({ g, previousRun: attacked.previousRun })
-    }, child => child.breach || child.event === 'cleanBreach');
+    }, child => child.breach || child.event === 'cleanBreach' || child.event === 'afterAttackedBreach');
   *access(p: Piece, scope?: BreachStep | { protectAgenda: Piece }): Flow {
     if (this.flags['skipAccess:' + p.uid]) return
     if (this.run?.flags.noAccess || this.run?.flags.singleAccess && this.run.accessed) return
@@ -3204,11 +3431,16 @@ export class Match implements Game {
     p.rememberInstalled()
     // A standalone access during a run is not part of that breach.
     if (server) this.heist?.accessed(server)
+    delete this.flags["forceTrash:" + p.uid]
+    if (p.card.trash != null && (this.rig.some(t => def(t).tracksTrashAccess) ||
+        this.deckIncludes('runner', d => !!d.tracksTrashAccess)))
+      this.flags.trashableAccess = (this.flags.trashableAccess || 0) + 1
     this.flags.accessed = 1
     this.heist?.observe(p)
     const r = this.run
     if (!r) return
     r.accessed++
+    if (p.zone === 'deck') r.flags.rdAccessed = (r.flags.rdAccessed || 0) + 1
     if (p.zone === 'hand' && r.flags['breaching:hq']) r.flags['seenHQ:' + p.uid] = this.flags['breach:hq']
   }
   private static readonly accessCardResolution = mechanic('access-card', function* (progress: AccessCardResolution): Flow {
@@ -3219,8 +3451,16 @@ export class Match implements Game {
       }
       case 'beforeArchivesAccess': {
         const { event: _, ...data } = progress
+        if (data.g.run?.flags.skipArchivesCard) {
+          delete data.g.run.flags.skipArchivesCard
+          return yield* data.g.finishAccess(data)
+        }
         if (data.p.zone === 'discard') return yield* data.g.revealAccess(data)
         return yield* data.g.finishAccess(data)
+      }
+      case 'accessEnd': {
+        const { event: _, ...data } = progress
+        return yield* data.g.closeAccess(data)
       }
       case 'free-steal': {
         const { event: _, ...data } = progress
@@ -3234,7 +3474,7 @@ export class Match implements Game {
       }
     }
   }, (child, state) =>
-    state.event === 'access-cost' ? child.paying : state.event === 'free-steal' ? child.agenda : child.event === state.event)
+    state.event === 'access-cost' ? child.paying : state.event === 'free-steal' ? child.agenda : child.event === state.event || state.event === 'access' && child.uninstall)
   private *revealAccess({ run, zone, access, ...data }: RevealAccess): Flow {
     const { p, step } = data
     this.noteAccess(p, step?.breach.site.id)
@@ -3251,11 +3491,20 @@ export class Match implements Game {
       if (!run.flags.noSteal && !this.protectedBy(p) && !this.mod('noSteal', p))
         return yield* Match.accessCardResolution.resolve({ ...data, event: 'free-steal' }, this.agenda(p, 'runner', true, step?.breach.origin))
     }
+    if (this.runner.identity.marks['burn:' + p.id])
+      return yield* Match.accessCardResolution.resolve({ ...data, zone, run, event: 'access' }, this.uninstall(p, 'removed'))
     const triggers = this.triggers({ event: 'access', target: p, intrinsic: accessAbility(this, p) && true })
     return yield* Match.accessCardResolution.resolve({ ...data, zone, run, event: 'access' }, triggers)
   }
 
-  *finishAccess({ p, previous, source, step, protectedRun }: Access, result?: AccessResult): Flow {
+  *finishAccess(data: Access, result?: AccessResult): Flow {
+    const { p, previous, source, step, protectedRun } = data
+    if ((!result || result.kind === 'left' || result.kind === 'blocked') && this.accessing?.piece === p && this.observes('accessEnd', p))
+      return yield* Match.accessCardResolution.resolve(
+        { g: this, p, previous, source, step, protectedRun, event: 'accessEnd' }, this.emit('accessEnd', p))
+    return yield* this.closeAccess(data, result)
+  }
+  private *closeAccess({ p, previous, source, step, protectedRun }: Access, result?: AccessResult): Flow {
     this.accessing = previous
     this.accessedRoot = source
     this.mission?.resolve(this)
@@ -3304,7 +3553,7 @@ export class Match implements Game {
       this.check()
     } catch (error) {
       if (error !== Halt) throw error
-      this.current = { side: this.winner!, phase: 'finished', options: [] }
+      this.current = { side: this.winner === 'draw' ? this.active : this.winner!, phase: 'finished', options: [] }
     }
     this.heist?.observeBoard(this)
   }

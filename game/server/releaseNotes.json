@@ -1402,5 +1402,13 @@
       "In Unlimited, build decks with all cards from Creation and Control, Spin, Honor and Profit, Lunar and Order and Chaos.",
       "On the board, both players can open the active current to read its effects."
     ]
+  },
+  {
+    "id": "complete-constructed-pool",
+    "title": "All constructed sets in Unlimited",
+    "changes": [
+      "In Unlimited, combine cards from every released Android: Netrunner set, from the original Core Set through Vantage Point. Campaign, draft and multiplayer exclusives stay out of decks.",
+      "On the board, preview the price of each option when a card changes how you can pay to trash a resource or break a subroutine."
+    ]
   }
 ]

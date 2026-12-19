@@ -6726,3 +6726,57 @@ two-seat walkthrough passed on all 80 configurations above. The Corp
 chose The Tank secretly, the Runner projection concealed the choice,
 the Corp flipped Biotech, and both players opened the current after the
 Runner played it. This did not exercise every other historical prompt.
+
+### Constructed sets through Vantage Point
+
+On December 19, 2026 the workshop contained 2,014 Unlimited designs,
+two fixed-deck teaching identities and 38 excluded designs. The imported
+English entries for all 2,460 bundled printings matched the corresponding
+[NetrunnerDB card records](https://netrunnerdb.com/api/2.0/public/cards).
+The [pack list](https://netrunnerdb.com/api/2.0/public/packs) dated Ante Up
+January 21, 2027, so preview cards are outside this release.
+
+The field check covered all 2,025 constructed card faces in each of the
+12 translated languages, including reverses. Product and subtype labels
+were checked in every language. The build generates the historical faces
+from the supplied pictures and localized text. Chromium and WebKit each
+rendered seven sample faces in English and all 12 translations without
+text escaping the frame. A visual check of the Traditional Chinese Ayla
+identity led to a higher portrait crop and better title fitting. These
+checks do not establish whether every translation expresses the whole
+rule accurately. Some localized rules use compact symbols and phrases.
+
+With the Playwright environment described above, run the two-seat checks
+from the game directory.
+
+```sh
+./with-bun ./postgres run node --experimental-strip-types tests/audit/historicalTrace.mjs
+./with-bun ./postgres run node --experimental-strip-types tests/audit/historicalSync.mjs
+./with-bun ./postgres run node --experimental-strip-types tests/audit/historicalDraw.mjs
+```
+
+The trace and SYNC walkthroughs each passed on 43 Chromium layouts,
+35 WebKit layouts and two mixed-input configurations. These include short
+landscape phones, safe areas and the iPhone Duo layouts. The first run
+covered a reversed trace, secret bids and a steal with both credit and
+click costs. It used an isolated build of the board before the draw change.
+The second covered flipping the identity, pricing the same resource two
+ways and paying the reduced amount. It also checked the workshop source
+link and the catalog-only label on campaign ice. These walkthroughs used
+English and scripted setup. Physical devices, screen readers and the full
+cross-product of cards, languages and layouts remain untested.
+
+The draw walkthrough also passed all 80 configurations. It exchanged
+Merger for Global Food Initiative, verified seven points for each seat
+and reopened the draw on the result screen and final board. Separate
+tests check that neither player receives a win.
+
+The full suite passed 4,174 tests using local PostgreSQL. All 225 frozen
+position checks passed with 1,718 samples. The 1,117 samples from the
+previous expansion remain unchanged. For the 511 resumable abilities,
+four have recorded histories, 135 have live match forks and 372 have
+settlement probes. Of 1,402 decision types, 916 were exercised in
+isolation. The build links 32 additional historical ruling entries to
+passing tests. The other 509 lack individual source-row links. The
+inspector links to the English NetrunnerDB card pages for all 541
+historical entries. These entries lack translated in-game notes.

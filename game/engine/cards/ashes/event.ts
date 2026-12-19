@@ -7,7 +7,7 @@ import { describe } from '../../actionTerms.ts'
 import * as L from '../../logMessages.ts'
 import { selectCards, trashFromHand } from '../shared/selection.ts'
 import { bypass, replaceBreach } from '../shared/runs.ts'
-import { printed } from '../../pieces.ts'
+import { def, printed, trashDiscount } from '../../pieces.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece, Site } from '../../api.ts'
 import {
@@ -116,7 +116,13 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   moshing: {
-    playRestriction: (g, p) => g.runner.hand.length >= 3 + Number(p.zone === 'hand')
+    // The discount interrupt resolves, including any resulting draws,
+    // before the additional play cost must be paid.
+    canDiscountWith: (g, p, q) => {
+      const drawn = Math.min(def(q).gripTrashDraw ?? 0, g.runner.deck.length, g.runnerDrawLimit())
+      return g.runner.hand.length - 1 + drawn >= 3 + Number(p.zone === 'hand')
+    },
+    playRestriction: (g, p) => g.runner.hand.length >= 3 + Number(p.zone === 'hand') || trashDiscount(g, p)
       ? undefined : msg('Requires 3 other cards in your grip.'),
     payExtra: function* (g, p) {
       yield* moshingTrash({ g, p })

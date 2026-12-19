@@ -32,6 +32,7 @@ export function* purge(g: Game, source?: Piece) {
   }
   const effect = total ? L.text('Corp purges {counter}', { counter: L.counter(total, 'virus') }) : L.msg('Corp purges virus counters')
   g.report({ kind: 'purge', side: 'corp', removed }, L.corp(effect, source && L.card(source)))
+  g.flags.purgedCounters = total
   return yield* g.emit('purge')
 }
 

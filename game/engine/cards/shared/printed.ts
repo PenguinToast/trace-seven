@@ -41,7 +41,7 @@ export function validatePrintedRules(game: Match, position: Position) {
       requireRule(registry[owner.card], 'ability print')
       const source = active[i - 1]?.control?.source
       const subject = (state as { p?: Piece }).p
-      if (subject && typeof source === 'object') requireRule(subject === source.card, 'ability source')
+      if (subject && typeof source === 'object') requireRule(subject === source.card || new Interruption(game, position, i - 1).discountTarget, 'ability source')
       continue
     }
     const source = active[i].control?.source

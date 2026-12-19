@@ -5,7 +5,7 @@ import type { Flow, Game, Piece } from './api.ts'
 
 export function programMemory(g: Game, p: Piece, host = p.host) {
   if (host?.faceup && def(host).freeHostedMemory || def(p).memoryWaived?.(g)) return 0
-  const memory = p.card.memory ?? 0
+  const memory = (p.card.memory ?? 0) + (def(p).extraMemory?.(p) || 0)
   if (!memory) return 0
   const type = p.card.subtypes.includes('caissa') ? 'caissa' : p.card.subtypes.includes('virus') ? 'virus' : undefined
   if (!type) return memory

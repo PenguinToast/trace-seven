@@ -1,3 +1,4 @@
+import { isTagged } from '../../requirements.ts'
 import { describeSub } from '../../encounterSubs.ts'
 import { placeOnDeck } from '../shared/deck.ts'
 import { choiceLabels } from '../modeLabels.ts'
@@ -119,7 +120,7 @@ export const iceCards: Record<string, Definition> = {
   lamplighter: {
     when: { score: fromProtectedServer, steal: fromProtectedServer },
     on: { score: selfTrash, steal: selfTrash },
-    subs: [payOr('lamplighter', 1, 3, 'tag'), when((g) => g.runner.tags > 0, end)],
+    subs: [payOr('lamplighter', 1, 3, 'tag'), when((g) => isTagged(g), end)],
   },
 }
 

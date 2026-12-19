@@ -9,7 +9,7 @@ import type { Match } from './match.ts'
 import type { Occurrence } from './state.ts'
 
 const extraRez = (g: Match, p: Piece) =>
-  (p.marks.extraRezTurn === g.serial ? p.marks.extraRez : 0) + (g.run ? g.mod('additionalRezCredits', p) : 0)
+  (p.marks.extraRezTurn === g.serial ? p.marks.extraRez : 0) + g.mod('additionalRezCredits', p)
 
 function rezAdjustment(g: Match, p: Piece, contribute?: ModifierObserver) {
   const intrinsic = g.abilitiesOf(p).cost?.(g, p) ?? 0
@@ -41,7 +41,11 @@ export const rezCandidate = (p: Piece) =>
   p.zone === 'installed' && !p.rezzed && !p.faceup && p.card.type !== 'agenda'
 
 export function rezReason(g: Match, p: Piece, discount = 0, quote?: ReturnType<typeof rezQuote>) {
-  if (g.run && p.card.type === 'ice' && g.mod('noRezIce', p)) return msg('Cannot rez')
+  if (discount !== Infinity && p.card.type !== 'ice' && !g.corp.hand.length && g.mod('randomRezTrash', p)) return msg('Not enough cards in HQ.')
+  if (g.run && g.flags.blockOuterIce && p.card.type === 'ice' && g.servers.find(t => t.id === p.server)?.ice.at(-1) === p)
+    return msg('Cannot rez')
+  if (p.card.type !== 'ice' && g.mod('noRezRoot')) return msg('Cannot rez')
+  if (g.run && p.card.type === 'ice' && (g.run.flags.emp === 0 || g.mod('noRezIce', p))) return msg('Cannot rez')
   if (p.marks.noScoreRez === g.serial || p.marks.noRezThrough >= g.serial) return declarationReason(g, 'scoreRezLock', p) ?? msg('Prevented this turn.')
   return g.abilitiesOf(p).rezRestriction?.(g, p, discount) ?? rezShortfallHint(g, p, discount, quote)
 }
@@ -66,6 +70,7 @@ const rezGroup = mechanic('rez-group', rezNext, child => child.rez)
 type Rez = {
   g: Match; p: Piece; batch?: Occurrence[]; source?: Piece
   parts?: PricePart[]
+  randomTrash?: true
   additional?: RezPayment
   exchange?: { payment: RezPayment; amount: number }
 }
@@ -96,6 +101,7 @@ function* quoteRez(price: Price, free = false): Flow {
   }
   const cost = price.cost
   if (cost < 0 || cost > g.money('corp', 'rez', p)) return
+  if (!free && p.card.type !== 'ice' && g.mod('randomRezTrash', p)) price.randomTrash = true
   const extra = g.abilitiesOf(p).additionalRezCost
   if (extra && !free)
     return yield* rezzing.resolve({ ...price, payment: 'additional-cost' }, extra(g, p))
@@ -150,7 +156,7 @@ const rezzing = mechanic('rez', function* (state: RezProgress): Flow {
   const { cost } = state
   if (cost === undefined) throw Error('Missing rez quote')
   const { source, parts, additional, exchange } = state
-  const price = { g, p, batch, cost, source, parts, additional, exchange }
+  const price = { g, p, batch, cost, source, parts, additional, exchange, ...(state.randomTrash && { randomTrash: true as const }) }
   switch (state.payment) {
     case 'discount':
       return yield* quoteRez(price)
@@ -159,12 +165,12 @@ const rezzing = mechanic('rez', function* (state: RezProgress): Flow {
       return yield* fundRez(price, state.extra)
     case 'credits': {
       const { extra } = state
-      if (extra === null) return yield* reveal(price)
+      if (extra === null) return yield* finishCosts(price)
       const payment = g.controlled('corp', () => payExtra(g, p, extra), p, 'rez')
       return yield* rezzing.resolve({ ...price, payment: 'in-kind', additional: extra }, payment)
     }
     case 'in-kind':
-      if (p.zone === 'installed' && !p.rezzed) return yield* reveal(price)
+      if (p.zone === 'installed' && !p.rezzed) return yield* finishCosts(price)
   }
 }, (child, state) => {
   if ('rezzed' in state) return child.trash
@@ -195,6 +201,15 @@ const rezzing = mechanic('rez', function* (state: RezProgress): Flow {
   if (event.kind === 'rez-extra' && state.payment === 'additional-cost') state.extra = event.payment
 })
 
+function* finishCosts(price: Price): Flow {
+  if (!price.randomTrash) return yield* reveal(price)
+  delete price.randomTrash
+  const { g } = price
+  if (!g.corp.hand.length) return
+  const card = g.corp.hand[g.random(g.corp.hand.length)]
+  return yield* rezzing.resolve({ ...price, payment: 'in-kind' }, g.trashMany([card], 'corp'))
+}
+
 function* reveal({ g, p, batch, source, cost, parts, additional, exchange }: Price): Flow {
   const d = g.abilitiesOf(p)
   if (p.card.type === 'ice') g.flags.iceRezzed = (g.flags.iceRezzed || 0) + 1
@@ -215,8 +230,10 @@ function* reveal({ g, p, batch, source, cost, parts, additional, exchange }: Pri
   const recurring = d.recurringAmount?.(g, p) ?? d.recurring
   if (recurring) g.store(p, Math.max(0, recurring - (p.counters.credit || 0)), 'rez')
   if (p.card.type === 'ice') {
+    if (g.run?.flags.emp) g.run.flags.emp--
     g.heistEffects?.iceRezzed(g)
-    if (registry[g.corp.identity.id].tracksFirstIceRez)
+    if (g.deckIncludes('runner', d => !!d.tracksRezTurn) || g.rig.some(t => registry[t.id].tracksRezTurn)) p.marks.iceRezzedTurn = g.serial
+    if (registry[g.corp.identity.id].tracksFirstIceRez || registry[g.runner.identity.id].tracksFirstIceRez)
       p.marks.iceRez = g.flags.iceRezzed
   }
   g.disclose()

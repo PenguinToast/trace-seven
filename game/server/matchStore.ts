@@ -183,7 +183,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
         intel: [...new Set([...m.heist.intel, ...f.runner.heist.intel])] }
       if (m.winner === 'runner') m.heist = offerTrial(m.heist, m.id)
     }
-    if (m.puzzle && m.winner && m.seats[m.winner].owner !== 'AI') {
+    if (m.puzzle && m.winner && m.winner !== 'draw' && m.seats[m.winner].owner !== 'AI') {
       m.solved = true
       m.puzzleSolvedAt = Date.now()
     }

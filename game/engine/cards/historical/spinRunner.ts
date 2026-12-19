@@ -1,3 +1,5 @@
+import { stackSearch } from '../shared/stackSearch.ts'
+import { isTagged } from '../../requirements.ts'
 import { viruses, useVirus, needVirus } from '../shared/viruses.ts'
 import { canRez } from '../../rez.ts'
 import type { Match } from '../../match.ts'
@@ -29,14 +31,14 @@ const frameJob = ask({ card: 'frame_job', choose: 'forfeit' },
   ({ g, p }: CardContext) => g.pick(R, msg('Forfeit an agenda'), g.runner.scored, false, p, { purpose: 'forfeit' }),
   function* (data, t) { if (t) return yield* publicity.resolve(data, forfeit(data.g, t)) })
 const hostageInstall = defineInstall('hostage', R, ({ p, t }: Target) => ({ cards: [t], source: p }))
-const hostage = ask({ card: 'hostage', choose: 'connection' },
+const hostage = stackSearch('hostage', ask({ card: 'hostage', choose: 'connection' },
   ({ g, p }: CardContext) => g.pick(R, msg('Search your stack for a {0}', msg('Connection')), g.runner.deck.filter(t => g.subtype(t, 'connection')), true, p,
     { declineLabel: 'Shuffle only', emptyHint: msg('No eligible resource') }),
   function* ({ g, p }, t) {
     if (t) { g.revealCards(R, [t], { by: p }); g.move(t, 'hand') }
     g.shuffle(R)
     if (t) return yield* hostageInstall({ g, p, t })
-  })
+  }))
 const drip = cardRule('gorman_drip_v1', function* ({ g, p, count }: CardContext & { count: number }) {
   g.gain(R, count, p)
 }, child => child.trash)
@@ -135,7 +137,7 @@ const hemorrhage = ask({ card: 'hemorrhage', choose: 'hq-trash' },
   ({ g, p }: CardContext) => g.pick(C, msg('Choose cards to trash'), g.corp.hand, false, p, { purpose: 'trash' }),
   function* ({ g }, t) { if (t) return yield* g.trashMany([t], C) })
 const tallie = cardRule('tallie_perrault', ({ g, draw }: CardContext & { draw: boolean }) =>
-  draw ? g.draw(R, g.corp.badPub) : g.tag(1), (child, data) => data.draw ? child.trash : child.event === 'badPub')
+  draw ? g.draw(R, (g.corp.badPub + g.mod('extraBadPub'))) : g.tag(1), (child, data) => data.draw ? child.trash : child.event === 'badPub')
 const report = ask({ card: 'tallie_perrault', choose: 'report' },
   ({ g, p }: CardContext) => g.yes(R, { prompt: cardName(p), yes: joinMessages([msg('{0} bad publicity', 1), msg('Take 1 tag')]) }, p),
   function* ({ g, p }, yes) { if (yes) return yield* tallie.resolve({ g, p, draw: false }, g.badPublicity(1)) })
@@ -236,7 +238,7 @@ export const spinRunner: Record<string, Definition> = {
     } },
   },
   activist_support: {
-    when: { turnStart: g => g.active === C ? !g.runner.tags : !g.corp.badPub },
+    when: { turnStart: g => g.active === C ? !isTagged(g) : !(g.corp.badPub + g.mod('extraBadPub')) },
     on: { turnStart: g => g.active === C ? g.tag(1) : g.badPublicity(1) },
   },
   lawyer_up: { play: (g, p) => lawyer({ g, p }) },
@@ -261,14 +263,14 @@ export const spinRunner: Record<string, Definition> = {
       (g, p) => needVirus(g, p, 2)) },
   tallie_perrault: { when: { play: (g, _p, t) => t?.zone === 'discard' && t.card.type === 'operation' &&
     (g.subtype(t, 'gray ops') || g.subtype(t, 'black ops')) }, on: { play: (g, p) => report({ g, p }) },
-    abilities: paid(publicQuote(g => ({ effect: msg('Draw {0} cards', g.corp.badPub), cost: trash })), (g, p) => tallie.resolve({ g, p, draw: true }, g.trashAsCost(p))) },
+    abilities: paid(publicQuote(g => ({ effect: msg('Draw {0} cards', (g.corp.badPub + g.mod('extraBadPub'))), cost: trash })), (g, p) => tallie.resolve({ g, p, draw: true }, g.trashAsCost(p))) },
   executive_wiretaps: { play: function* (g, p) { g.revealCards(C, g.corp.hand, { by: p }) } },
   blackguard: { mod: { mu: () => 2 }, on: { expose: function* (g, p, t) {
     if (t && def(t).additionalRezCost) return yield* blackguard({ g, p, t })
     if (t) return yield* g.rez(t)
   } } },
   cybersolutions_mem_chip: { mod: { mu: () => 2 } },
-  blackmail: { playRestriction: g => g.corp.badPub ? undefined : msg('{0} bad publicity', 1),
+  blackmail: { playRestriction: g => (g.corp.badPub + g.mod('extraBadPub')) ? undefined : msg('{0} bad publicity', 1),
     play: runOn('blackmail'), mod: { noRezIce: (g, p) => +source(g, p) } },
   singularity: { play: runOn('singularity', s => !central(s.id)), when: { replaceBreach: source },
     on: { replaceBreach: function* (g, p) {

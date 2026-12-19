@@ -132,6 +132,9 @@ export const breakersMumbad: Record<string, Definition> = {
   brahman: { ...breaker('all', 1, 2, 2, 1), when: { encounterEnd: (g, p) => !!g.run?.subs.some(s => s.broken && s.by === p) }, on: { encounterEnd: (g, p) => returnStack({ g, p }) } },
   ankusa: {
     ...breaker('barrier', 2, 1, 1, 1), when: { fullBreak: (g, p, t) => p === t && !!g.run?.ice && g.subtype(g.run.ice, 'barrier') },
-    on: { fullBreak: g => g.uninstall(g.run!.ice!, 'hand') }
+    on: { fullBreak: function*(g) {
+      const ice = g.run!.ice!
+      if (ice.zone === 'installed') yield* g.uninstall(ice, 'hand')
+    } }
   },
 }

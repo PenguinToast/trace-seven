@@ -70,14 +70,23 @@ export class Interruption {
     return !this.child && !!this.position.choice.card && this.position.choice.card === this.source?.id
   }
   get paying() { return !!this.funding || this.event === 'payment' }
-  get trash() { return this.event === 'trash' || this.choice === 'prevent-rig-trash' || this.mechanic === 'rig-protection' }
+  get trash() { return this.event === 'trash' || this.choice === 'replace-heap-trash' || this.choice === 'prevent-rig-trash' || this.mechanic === 'rig-protection' }
   get damage() { return this.mechanic === 'damage' || this.event === 'damage' }
   get tag() { return this.mechanic === 'tag' || this.mechanic === 'mission' || this.event === 'tag' }
   get draw() { return this.mechanic === 'draw' || this.event === 'draw' }
   get uninstall() { return this.mechanic === 'uninstall' || this.event === 'payment' }
   get memory() { return this.choice === 'free-memory' || this.trash }
   get placed() { return this.event === 'install' || this.choice === 'include-in-breach' }
+  // A discount interrupt belongs to the installed card that offers it,
+  // but the pending action still targets the card being played or installed.
+  get discountTarget(): Piece | undefined {
+    const print = this.card ?? (!this.child && this.position.choice.card)
+    if (!print || this.selection.p?.id !== print || !this.game.abilitiesOf(this.selection.p).discountByTrash) return
+    const target = (this.selection as { t?: Piece }).t
+    if (target?.owner === 'runner') return target
+  }
   get installing() {
+    if (this.discountTarget && typeof Reflect.get(this.selection, 'discount') === 'number') return true
     return this.mechanic === 'installation' || this.choosing('install-destination', 'install-replacement',
       'divide-install-discount', 'install-host', 'host-ice', 'trash-for-memory')
   }
@@ -85,10 +94,10 @@ export class Interruption {
   get rez() { return this.mechanic === 'rez' || this.event === 'rez' }
   get agenda() { return this.mechanic === 'agenda' || this.mechanic === 'mission' || this.event === 'score' || this.event === 'steal' }
   get access() { return this.mechanic === 'access' || this.mechanic === 'access-card' || this.choice === 'access-card' || this.choice === 'access-fee' }
-  get breach() { return this.mechanic === 'breach' || this.choice === 'access-order' || this.access }
+  get breach() { return this.mechanic === 'breach' || this.choice === 'access-order' || this.choice === 'select-hq-access' || this.access }
   get running() {
     return this.mechanic === 'run' || this.mechanic === 'encounter' || this.mechanic === 'subroutine' ||
-      this.mechanic === 'breach-server' || this.choosing('pay-run-toll', 'acknowledge-run-cost', 'jack-out')
+      this.mechanic === 'breach-server' || this.choosing('run-agenda-toll', 'pay-run-toll', 'acknowledge-run-cost', 'jack-out')
   }
 
   choosing(...names: string[]) { return this.choice !== undefined && names.includes(this.choice) }
@@ -103,7 +112,7 @@ export class Interruption {
   get identifiesSource() {
     return !!this.card || !this.child && (!!this.position.choice.card || this.position.choice.mechanic === 'ice') ||
       this.mechanic === 'card-modes' || this.mechanic === 'psi' || this.mechanic === 'trace' ||
-      this.choosing('card-mode', 'charge', 'draw', 'move-grid', 'advance-installed-card', 'install',
+      this.choosing('optional-reward', 'card-mode', 'charge', 'draw', 'move-grid', 'advance-installed-card', 'install',
         'install-corp-card', 'install-top-of-rd', 'place-advancement', 'recycle-card', 'return-to-grip',
         'run-server', 'second-remote-run', 'spend-power-for-accesses', 'pay-to-avoid-tag', 'bid')
   }
@@ -123,7 +132,7 @@ export class Interruption {
         if (this.source === this.selection.p) return false
       } else return false
     }
-    if (this.source && this.identifiesSource) {
+    if (this.source && this.identifiesSource && !this.discountTarget) {
       const print = this.card ?? (!this.child && this.position.choice.card)
       if (print && print !== this.source.id) return false
       if (this.selection.p && this.selection.p !== this.source) return false
@@ -152,16 +161,17 @@ export function checkPlayable(game: Match) {
   if (!action) return
   const { kind, target } = action
   if (kind.startsWith('ability:')) {
-    if (root.card && root.card !== target?.id) throw Error('Invalid action source')
+    if (root.card && root.card !== target?.id && !root.discountTarget) throw Error('Invalid action source')
     return
   }
   switch (kind) {
     case 'event': case 'operation':
+      if (kind === 'event' && target && root.discountTarget === target && !root.installing) return
       if ((root.mechanic === 'play' || root.choice === 'variable-cost') && target &&
           target.card.type === kind && root.selection.p === target) return
       break
     case 'install':
-      if (root.install && (!root.installing || root.selection.p === target)) return
+      if (root.install && (!root.installing || (root.discountTarget ?? root.selection.p) === target)) return
       break
     case 'credit': if (root.event === 'basicCredit') return; break
     case 'draw': if (root.draw) return; break
@@ -190,9 +200,10 @@ function enclosingRule(edge: Interruption) {
     }
   }
   if (edge.choice === 'prevent-damage' || edge.mechanic === 'damage-prevention') return 'damage'
-  if (edge.choice === 'access-order' || edge.mechanic === 'breach' || edge.access && edge.selection.step)
+  if (edge.choice === 'access-order' || edge.choice === 'select-hq-access' || edge.mechanic === 'breach' || edge.access && edge.selection.step)
     return 'breach-server'
   switch (edge.event) {
+    case 'afterAttackedBreach': return 'breach-server'
     case 'beforeDraw': return 'draw'
     case 'beforeTag': return 'tag'
     case 'beforeBadPub': return 'bad-publicity'

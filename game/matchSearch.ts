@@ -40,7 +40,7 @@ export function matchSummary(game: Brief, t: (label: string) => string = label =
   const opponent = game.opponent ? playerName(game.opponent)
     : lesson ? t('Opponent') : t(catalogKey(chapter?.opponent ?? difficulty[game.level ?? 0]))
   const status = openExpired(game, now) ? 'Expired' : game.heistAbandoned ? 'Abandoned'
-    : !game.winner ? 'In progress' : game.winner === game.side ? 'Victory' : 'Defeat'
+    : !game.winner ? 'In progress' : game.winner === 'draw' ? 'Game drawn' : game.winner === game.side ? 'Victory' : 'Defeat'
   const detail = game.heistAbandoned && winCondition(game) === 'concession' ? undefined
     : game.winner ? game.reason?.split(' · ')[0]
     : !game.score ? undefined : game.score.turn ? t('Turn') + ' ' + game.score.turn : t('Opening hands')

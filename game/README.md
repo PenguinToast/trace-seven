@@ -984,10 +984,12 @@ Each [decision](engine/effects.ts) pairs the rule that offers a choice with the 
 
 An HMAC-based stream produces reproducible random choices and opaque handles. PostgreSQL transactions bind revisions, branches and duplicate command receipts to the seat. React renders cards and controls. CSS and the Web Animations API animate card movement, runs and scoring. Rules never wait for animation.
 
-The [build manifest](public/manifest.json) identifies the release, deck IDs, card IDs and ruling references. The build checks registration, art and decklists. It requires a translation of each published ruling in every language and either a passing named test or an explicit exclusion. The inspector shows the ruling and verification status. Test names and exclusion notes stay in the build manifest. The game includes the field guide and card rulings and does not package the standalone Comprehensive Rules document. Data and legality use the [bundled NSG snapshot](../library/nsg/README.md) of November 16, 2026 and Comprehensive Rules 26.03. There are 606 NSG designs and seven reprints of earlier designs. The [historical expansion](CARD_COVERAGE.md) also indexes the 2012 Core Set and later products. Historical rulings awaiting tests and translation are listed separately in the manifest and do not appear in the inspector. Uprising booster entries are counted once. Open NSG is an unbanned house format.
+The [build manifest](public/manifest.json) identifies the release, deck IDs, card IDs and ruling references. The build checks registration, art and decklists. It requires a translation of each published ruling in every language and either a passing named test or an explicit exclusion. The inspector shows the ruling and verification status. Test names and exclusion notes stay in the build manifest. The game includes the field guide and card rulings and does not package the standalone Comprehensive Rules document. Data and legality use the [bundled NSG snapshot](../library/nsg/README.md) of November 16, 2026 and Comprehensive Rules 26.03. There are 606 NSG designs and seven reprints of earlier designs. The [historical expansion](CARD_COVERAGE.md) also indexes the 2012 Core Set and later products. The manifest lists additional source rows under `pendingHistoricalRulings` and any passing assertions linked to these rows under `historicalCases`. The inspector links to the English source for historical cards. Uprising booster entries are counted once. Open NSG is an unbanned house format.
 
 | Content | Count |
 | --- | ---: |
+| Unlimited constructed designs | 2,014 |
+| Additional historical constructed designs | 1,403 |
 | NSG catalog and teaching cards | 613 |
 | System Gateway / Elevation / Vantage Point | 77 / 82 / 66 |
 | Other NSG expansions | 388 |
@@ -1003,9 +1005,9 @@ Card text, illustrations, frames and proper names remain the property of their r
 
 ### Historical cards
 
-Search **2012** in Decks for the seven original faction lists. **Unlimited** allows supported historical and modern cards together. Use **Filters** and **Entire catalog** to browse every set, including reprints and designs labeled **Catalog only**. These designs have no executable rule and cannot enter a match. See [coverage by product](CARD_COVERAGE.md) and [format rules](FORMATS.md).
+Search **2012** in Decks for the seven original faction lists. **Unlimited** combines all 2,014 constructed designs from the 2012 Core Set through Vantage Point. The two additional System Gateway teaching identities remain in their fixed decks. Use **Filters** and **Entire catalog** to browse every set, including reprints and designs labeled **Catalog only**. The 28 campaign-exclusive Terminal Directive designs, 9 draft identities and 1 NAPD multiplayer identity are for reference and cannot be imported into a deck. The ordinary Terminal Directive expansion and reprints in other products remain eligible. Historical cards link to their NetrunnerDB pages for the latest English rulings. The build tracks 541 additional source entries without local inspector notes. The build records individual tests for a subset of these entries. See [coverage by product](CARD_COVERAGE.md) and [format rules](FORMATS.md).
 
-Run `python3 data/generate.py` to index the library. After implementing a design in `engine/cards/historical/`, run `node --experimental-strip-types data/historicalRules.mjs` and `node --experimental-strip-types data/coverage.mjs`. Exercise the rule and its saved decisions before enabling it. The original pools, print IDs and name choices in saved matches remain distinct.
+Run `python3 data/generate.py` to index the library. After implementing a design in `engine/cards/historical/`, run `node --experimental-strip-types data/historicalRules.mjs` and `node --experimental-strip-types data/coverage.mjs`. Exercise the rule and its saved decisions before enabling it. If an exchange puts both sides over the agenda point threshold at once, the result, replay and player records show a draw. The original pools, print IDs and name choices in saved matches remain distinct.
 
 ### Card translations
 

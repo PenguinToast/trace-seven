@@ -4,7 +4,7 @@ import { catalogKey, formatMessage, type Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { useCardArt } from '../cards/artwork.ts'
-import { printedInfluence, cardLegality, cards, copyLimit, decks, freeProgramCopy, factionLocked, fixedList, formats, type Card, type Deck } from '../../catalog.ts'
+import { catalogOnly, printedInfluence, cardLegality, cards, copyLimit, decks, freeProgramCopy, factionLocked, fixedList, formats, type Card, type Deck } from '../../catalog.ts'
 import { supported } from '../../registry.ts'
 import { factionName, prettify, typeLabel } from '../cards/labels.ts'
 import { DisabledButton } from '../DisabledButton.tsx'
@@ -26,7 +26,7 @@ type DeckRules = Pick<Deck, 'identity' | 'side' | 'format'> & Partial<Pick<Deck,
 
 export function restriction(deck: DeckRules, card: Card, t: Translate = formatMessage) {
   if (card.side !== deck.side) return t('{side} only', { side: t(catalogKey(prettify(card.side))) })
-  if (!supported.has(card.id)) return t('Catalog only')
+  if (!supported.has(card.id) || catalogOnly(card)) return t('Catalog only')
   if (fixedList(deck.format)) {
     const list = decks[deck.format + '-' + deck.side]
     return list.identity === card.id || list.cards[card.id] ? '' : t('Outside {format}', { format: t(formats[deck.format]) })

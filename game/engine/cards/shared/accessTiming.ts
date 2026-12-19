@@ -1,3 +1,4 @@
+import { isTagged } from '../../requirements.ts'
 import type { Game, Piece } from '../../api.ts'
 import { routes, type Route } from '../../approach.ts'
 import { def } from '../../pieces.ts'
@@ -14,7 +15,7 @@ function centralCost(g: Game, route: Route, server: string, price: number, follo
   let n = followUp ? 1 : 1 + r.extra + (r.flags['bonus:' + server] || 0)
   if (!followUp || !['hq', 'rd'].includes(route.breach ?? '')) n += g.flags.nextMainAccess ?? 0
   n += g.heistEffects?.extraAccess(g, server) ?? 0
-  const tagged = !!g.runner.tags || rig.some(p => def(p).tagsBeforeAccess?.(success))
+  const tagged = isTagged(g) || rig.some(p => def(p).tagsBeforeAccess?.(success))
   const path = { server, success, followUp, tagged }
   let multi = 0
   const paid = []

@@ -1,4 +1,4 @@
-import { abilityFlow, reply, domainQuestion, mechanic } from './effects.ts'
+import { ask, abilityFlow, reply, domainQuestion, mechanic } from './effects.ts'
 import { cards } from '../catalog.ts'
 import { catalogKey, opaque, cardName, english, joinMessages, labeled, msg, serverName, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
@@ -107,13 +107,15 @@ const breachTiming = mechanic('breach', function* (data: BreachProgress): Flow {
   const r = g.run!
   // Explicit grants already have receipts. Passive allowances only apply
   // when the central access count is determined, never in previews.
-  const n = 1 + r.extra - (r.flags.accessPenalty ?? 0) + g.mod('access', undefined, 'runner', (source, amount, label) => {
+  const blackHat = site.id === 'rd' || site.id === 'hq' ? g.flags.blackHat || 0 : 0
+  const n = 1 + blackHat + r.extra + (r.flags['access:' + server] ?? 0) + g.mod('access', undefined, 'runner', (source, amount, label) => {
     if (!r.ended && amount > 0 && (server === 'hq' || server === 'rd'))
       g.transcript.from(L.run(L.extraAccess(amount), ...(label ? [label] : g.resources.attribution(source))),
         label ? ruleOrigin('access') : g.resources.originOf(source))
   })
   const start = r.accessed
-  const breach: Breach = { g, site, origin, remaining: n, start, visited: new Set() }
+  const breach: Breach = { g, site, origin, remaining: r.flags.skipHQCards ? 0 : n, start, visited: new Set() }
+  delete r.flags.skipHQCards
   if (server === 'archives') {
     g.flags.archivesFlipped = g.corp.discard.filter((c) => !c.faceup).length
     for (const p of g.corp.discard) g.transcript.turnFace(p, true, { rule: 'breach-archives' })
@@ -141,7 +143,7 @@ function accessCandidates(breach: Breach, excluded?: Set<string>) {
   const automatic: Piece[] = []
   let independent = false, shortcuts = false
   if (server === 'archives') {
-    const smart = !excluded && !individualOrder && !limited && !r.flags.accessLimit && !r.flags.singleAccess && !g.manualTiming('runner')
+    const smart = !r.flags.accessPenalty && !excluded && !individualOrder && !limited && !r.flags.accessLimit && !r.flags.singleAccess && !g.manualTiming('runner')
     const observers = smart ? archivesObservers(g) : []
     shortcuts = observers.some(t => {
       const timing = def(t).declineRest?.timing
@@ -154,7 +156,7 @@ function accessCandidates(breach: Breach, excluded?: Set<string>) {
     }
     independent = smart && visible.length > 1 && visible.every(p => independentAccess(g, p, observers))
   }
-  if (!excluded && individualOrder && visible.length && !limited && !r.flags.accessLimit && !r.flags.singleAccess && !g.manualWindows.runner &&
+  if (!r.flags.accessPenalty && !excluded && individualOrder && visible.length && !limited && !r.flags.accessLimit && !r.flags.singleAccess && !g.manualWindows.runner &&
       visible.every(p => p.faceup && p.zone === 'discard' && p.card.type !== 'agenda' && !def(p).access) &&
       !archivesObservers(g).length) {
     automatic.push(...visible)
@@ -170,8 +172,12 @@ function accessCandidates(breach: Breach, excluded?: Set<string>) {
       : []
   if (server === 'rd' && g.mod('accessBottom')) hidden.reverse()
   const accessed = r.accessed - breach.start
+  // A reduction applies to the whole breach. Keep every eligible root and
+  // pile choice available until only the skipped cards remain.
+  const left = Math.max(0, visible.length + Math.min(hidden.length, Math.max(n, 0)) - (r.flags.accessPenalty || 0))
+  if (!left && r.flags.accessPenalty) visible.length = hidden.length = 0
   const total = limited || r.flags.accessLimit || r.flags.singleAccess ? undefined
-    : accessed + visible.length + Math.min(hidden.length, Math.max(n, 0))
+    : accessed + left
   return { breach, visible, hidden, limited, independent, shortcuts, automatic, accessed, total }
 }
 
@@ -288,10 +294,24 @@ const onOrder = reply(function* (order: AccessOrder, { decision, index }: { deci
 })
 const chooseOrder = domainQuestion({ choose: 'access-order' }, (order: AccessOrder) => orderMenu(offeredAccess(order)), onOrder, true)
 
+// Only the Corp receives the HQ picker. Hidden candidates are recalculated
+// from the breach cursor on restore, including prior accesses and exclusions.
+const chooseHQ = ask({choose:'select-hq-access'},
+  ({breach}:BreachStep) => breach.g.pick('corp',msg('Corp chooses the HQ cards'),accessCandidates(breach).hidden),
+  function* (step,p):Flow {
+    if(!p)return
+    const {breach}=step
+    breach.remaining--
+    breach.visited.add(p.uid+':'+p.zone)
+    return yield* breach.g.access(p,step)
+  })
+
 function* takeAccess({ breach, visible, hidden, limited, accessed, total, automatic }: ReturnType<typeof accessCandidates>, i: number): Flow {
   const { g, site: { id: server }, visited } = breach
   let p = visible[i]
   if (!p) {
+    if (server === 'hq' && g.run!.flags.corpChoosesHQ)
+      return yield* chooseHQ({ breach, index: accessed + 1, total, automaticCount: automatic.length || undefined, countOther:true })
     p = server === 'hq'
       ? hidden.find(q => g.run!.flags['chosenHQ:' + q.uid]) ?? hidden[g.random(hidden.length)]
       : hidden[0]
@@ -399,7 +419,7 @@ function archivesStealHint(g: Match, p: Piece) {
   if (accessAbility(g, p) || g.run?.freeStealTitles?.has(p.id) || observedAccess(g, p, archivesObservers(g))) return
   if (g.protectedBy(p) || g.mod('noSteal', p) || g.run?.flags.noSteal) return 'Access · can’t steal'
   const fee = (d.stealFee?.(g, p) ?? 0) + g.mod('stealCost', p)
-  if (g.mod('stealGrip', p) || g.mod('stealClicks', p)) return
+  if (g.mod('stealNet', p) || g.mod('stealGrip', p) || g.mod('stealClicks', p)) return
   if (fee && !d.stealLabel) return 'Access · ' + fee + '₡ to steal'
   if (!fee && d.stealLabel) return 'Access · ' + english(d.stealLabel) + ' to steal'
 }
@@ -425,10 +445,13 @@ function stealOptions(g: Match, p: Piece, restrictions: Restriction[], unavailab
   const clickSources: Piece[] = []
   const clicks = g.mod('stealClicks', p, undefined, q => clickSources.push(q))
   const shortClicks = clicks > 0 && g.runner.clicks < clicks + (d.ai?.stealCost?.clicks ?? 0)
-  const blocked = shortClicks || d.canSteal?.(g, p) === false
+  const net = g.mod('stealNet', p)
+  const damage = net + (d.stealDamageCost ?? 0)
+  const shortDamage = damage > 0 && g.runner.hand.length < damage + grip
+  const blocked = shortDamage || shortClicks || d.canSteal?.(g, p) === false
   if (available < fee) restrictions.push({ reason: 'credits', fee, available })
-  if (blocked) restrictions.push(shortClicks || d.stealLabel ? { reason: 'additionalCost' } : restriction(g, p))
-  const costs = [...(clicks ? [L.clicks(clicks)] : []), ...(fee ? [msg('{0}₡', fee)] : []), ...(d.stealLabel ? [d.stealLabel] : []), ...gripMessages(grip)]
+  if (blocked) restrictions.push(shortDamage || shortClicks || d.stealLabel ? { reason: 'additionalCost' } : restriction(g, p))
+  const costs = [...(net ? [msg('{0} net damage', net)] : []), ...(clicks ? [L.clicks(clicks)] : []), ...(fee ? [msg('{0}₡', fee)] : []), ...(d.stealLabel ? [d.stealLabel] : []), ...gripMessages(grip)]
   if (grip > g.runner.hand.length || available < fee || blocked) {
     const missing = restrictions.filter(r => r.reason === 'credits' || r.reason === 'additionalCost' || (r.reason === 'grip' && r.short))
     if (missing.length) unavailable?.push({
@@ -448,7 +471,7 @@ function stealOptions(g: Match, p: Piece, restrictions: Restriction[], unavailab
       return yield* g.payFee(fee, fees, 'steal')
     },
   }
-  return fee || grip || clicks || d.beforeSteal ? [steal, leave] : [steal]
+  return net || fee || grip || clicks || d.beforeSteal ? [steal, leave] : [steal]
 }
 
 function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: Message[], step?: BreachStep, unavailable?: UnavailableAction[]) {
@@ -495,7 +518,7 @@ function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: Mess
   for (const tool of g.activeCards('runner')) {
     const d = def(tool)
     const blocked = prohibited && p.zone !== 'discard' && d.payUnderTrashProhibition
-    if (programLocked(g, tool) || !d.accessAbilities || (!canTrash && !d.nonTrashAccess && !blocked)) continue
+    if (programLocked(g, tool, true) || !d.accessAbilities || (!canTrash && !d.nonTrashAccess && !blocked)) continue
     if (step?.breach.site.id === 'archives' && declinedInArchives(g, tool, p)) continue
     const cost = d.nonTrashAccess || blocked ? 0 : grip
     for (const option of d.accessAbilities(g, tool, p)) {
@@ -526,6 +549,12 @@ function accessChoices(g: Match, p: Piece, step?: BreachStep, unavailable?: Unav
   const options = stealOptions(g, p, restrictions, unavailable)
   const notes = restrictions.map(rule => restrictionHint(p.id, 'steal', rule))
   offerAccessAbilities(g, p, options, notes, step, unavailable)
+  if (p.zone === 'installed' && g.abilitiesOf(p).mandatoryAccessTrash && options.some(a => a.access === 'trash'))
+    return { options: options.filter(a => a.access !== 'leave'), notes, restrictions }
+  if (g.flags['forceTrash:' + p.uid]) {
+    const trash = options.find(o => o.access === 'trash' && !o.accessSource)
+    if (trash) return { options: [trash], notes, restrictions }
+  }
   return { options, notes, restrictions }
 }
 
@@ -642,7 +671,7 @@ function receipt(result: Message, creditCost?: number | null) {
 // An installed source can be moved or hidden by a payment reaction. Keep
 // its original audience for both the payment and the trash itself.
 type AccessProgress = Accessing & { creditCost?: number | null } & (
-  | { method: 'steal'; paid: boolean }
+  | { method: 'steal'; paid: boolean; netPaid?: true }
   | { method: 'trash'; from: Piece['zone']; paid: boolean; trashSource: ReturnType<Match['resources']['card']> }
   | { method: 'tool'; from: Piece['zone']; tool: Piece }
   | { event: 'accessTrash'; tool?: Piece }
@@ -654,6 +683,10 @@ const access = mechanic('access', function* (data: AccessProgress): Flow {
   if ('event' in data)
     return yield* complete(data, { kind: 'trashed', tool: data.tool?.id, paid })
   if (data.method === 'steal') {
+    if (!data.paid && !data.netPaid) {
+      const n = g.mod('stealNet', p)
+      if (n) return yield* access.resolve({ ...data, netPaid: true }, g.damage(n, 'net', p, true))
+    }
     if (!data.paid) return yield* access.resolve({ ...data, paid: true },
       g.agenda(p, 'runner', false, data.step?.breach.origin ?? data.batch?.origin))
     return yield* complete(data, { kind: 'stolen', paid })
@@ -679,6 +712,7 @@ const access = mechanic('access', function* (data: AccessProgress): Flow {
 }, (child, state) =>
   'event' in state ? child.event === state.event :
   state.method === 'tool' ? child.source === state.tool && child.ability :
+  state.method === 'steal' && state.netPaid && !state.paid ? child.damage :
   !state.paid ? state.method === 'trash' ? child.pays('runner', state.p, state.creditCost ?? undefined, 'trash') :
     child.funding ? child.funding.purpose === 'steal' && child.funding.amount === state.creditCost :
     child.controller === 'corp' ? child.event === 'payment' : child.mechanic === 'steal-fee' :

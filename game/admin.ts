@@ -1,5 +1,5 @@
 import type { BugReport } from './protocol.ts'
-import type { Side } from './types.ts'
+import type { Side, Winner } from './types.ts'
 
 export const adminPageSize = 20
 const byStart = [['newest', 'Newest start'], ['oldest', 'Oldest start']] as const
@@ -54,7 +54,7 @@ export type AdminGame = {
   runnerId?: string
   revision: number
   branch: number
-  winner?: Side
+  winner?: Winner
   reason?: string
   private: boolean
   solo: boolean

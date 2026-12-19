@@ -198,6 +198,7 @@ export function duckForSpeech(active: boolean) {
 
 function tableScene(view?: View, brief?: Snapshot['brief']): Scene {
   const seat = brief?.winner ? brief : view
+  if (seat?.winner === 'draw') return 'table'
   if (seat?.winner) return seat.winner === seat.side ? 'win' : 'loss'
   const run = view?.run
   if (!run || run.traversal === null || run.phase === 'run-end') return 'table'

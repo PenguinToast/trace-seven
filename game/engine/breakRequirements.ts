@@ -155,7 +155,7 @@ export function printedIceBreak(g: Game, p: Piece, d: Definition, phase: string)
 }
 
 export function outsideBoost(g: Game, p: Piece) {
-  const retained = !!g.run && !!(def(p).breaker?.pumpRun || g.mod('retainBoost', p))
+  const retained = !!g.run && !!(def(p).breaker?.pumpRun || g.run.flags['pumpRun:' + p.uid] || (!g.flags.boostGranted && g.mod('firstBoostLasts')) || g.mod('retainBoost', p))
   return { retained, duration: msg(retained ? 'this run' : 'expires immediately') }
 }
 

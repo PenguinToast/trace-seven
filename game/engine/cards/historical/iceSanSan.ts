@@ -28,9 +28,16 @@ const pickCopied = ask({ mechanic: 'ice', choose: 'copy-other-ice' },
   ({ g, p }: CardContext) => g.pick('corp', msg('Choose ice'),
     defenses(g).filter(q => (q !== p || def(p).copySubtype === 'psi') && q.rezzed && g.subs(q).length && (!def(p).copySubtype || g.subtype(q, def(p).copySubtype!))), false, p),
   function*({ g }, q): Flow { if (q) yield* fireCopied({ g, p: q }) })
-export const copySub = arrow((g, p) => pickCopied({ g, p }),
+export const copySub = arrow(function*(g, p): Flow {
+  // A closed set of bioroids with only copy arrows has no possible
+  // outcome except to finish the loop. Granted arrows can open an exit.
+  if (def(p).copySubtype === 'bioroid' && defenses(g).every(q =>
+    !q.rezzed || !g.subtype(q, 'bioroid') ||
+    g.subs(q).every(s => def(q).copySubtype === 'bioroid' && s.effect === copySub))) return
+  return yield* pickCopied({ g, p })
+},
   child => child.choice === 'copy-other-ice' || child.choice === 'fire-copied-subroutine' || child.mechanic === 'subroutine')
-const spaceIce: Definition = { advanceable: true, rezDiscount: (g, p) => adv(p, g) * 3 }
+const spaceIce: Definition = { advanceable: true, cost: (g, p) => -3 * adv(p, g) }
 const build = ask({ card: 'builder', choose: 'advance-ice' },
   ({ g, p }: CardContext) => g.pick('corp', msg('Place 1 advancement counter'), defenses(g).filter(q => q.server === p.server && advanceable(q)), false, p, { purpose: 'advance' }),
   function*({ g, p }, q): Flow { if (q) g.placeAdvancement(q, 1, p) })

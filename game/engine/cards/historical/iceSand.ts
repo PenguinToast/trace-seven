@@ -1,8 +1,11 @@
+import { isTagged } from '../../requirements.ts'
 import { needIce, needIceType, needStrength } from '../../breakRequirements.ts'
 import { needPayment } from '../../requirements.ts'
 import * as L from '../../logMessages.ts'
 import { def } from '../../pieces.ts'
 import { derez } from '../shared/extras.ts'
+import { unusedMemory } from '../../memory.ts'
+import { viruses, needVirus, useVirus } from '../shared/viruses.ts'
 import { activated, needCounter } from '../../activated.ts'
 import { termsOffer } from '../../actionTerms.ts'
 import { duringRun, type CardContext, type Definition, type Flow, type Game, type Piece } from '../../api.ts'
@@ -12,7 +15,7 @@ import { namedSub } from '../../encounterSubs.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
 import { addCounters } from '../shared/counters.ts'
 import { amounts, defineRDOrder } from '../shared/events.ts'
-import { adv, arrow, customBreak, swapIce, breaker, click, core, defenses, eligible, end, gain, installFrom, loss, mayDraw, net, tag, trashHardware, trashProgram, trashResource, trashBreaker, when } from '../shared/ice.ts'
+import { adv, arrow, customBreak, swapIce, breaker, click, core, defenses, eligible, encounterBonus, end, gain, installFrom, loss, mayDraw, net, tag, trashHardware, trashProgram, trashResource, trashBreaker, when } from '../shared/ice.ts'
 import { bypass } from '../shared/runs.ts'
 import { selectCards } from '../shared/selection.ts'
 import { traced } from './traced.ts'
@@ -66,8 +69,8 @@ export const iceSand: Record<string, Definition> = {
   },
   watchtower: { subs: [arrow((g, p) => fetch({ g, p }), child => child.choice === 'search-card')] },
   next_opal: { previewSubs: [opal.effect], printedSubs: () => [], subs: g => defenses(g).filter(q => q.rezzed && g.subtype(q, 'next')).map(() => opal) },
-  authenticator: { encounter: function*(g, p) { if (!g.mod('preventTagCost')) yield* auth({ g, p }) }, subs: [gain(2), end] },
-  data_loop: { encounter: (g, p) => loop({ g, p }), subs: [when(g => !!g.runner.tags, end), end] },
+  authenticator: { encounter: function*(g, p) { if (!g.mod('preventTagCost') && !g.mod('noBypass', p)) yield* auth({ g, p }) }, subs: [gain(2), end] },
+  data_loop: { encounter: (g, p) => loop({ g, p }), subs: [when(g => isTagged(g), end), end] },
   conundrum: { strength: g => eligible(g, 'program').some(q => g.subtype(q, 'ai')) ? 3 : 0, subs: [conundrum, click, end] },
   tapestry: { subs: [click, mayDraw(), arrow((g, p) => top({ g, p }), child => child.choice === 'hq-card')] },
   bloodletter: {
@@ -86,8 +89,8 @@ const tagWar = cardRule('god_of_war', function*({ g, p }: CardContext): Flow { a
 const war = ask({ card: 'god_of_war', choose: 'tag-for-virus' }, ({ g, p }: CardContext) => g.yes('runner', joinMessages([msg('Take 1 tag'), L.counter(2, 'virus')]), p),
   function*(data, yes): Flow { if (yes) yield* tagWar.resolve(data, data.g.tag(1, true, data.p)) })
 export const breakersSand: Record<string, Definition> = {
-  aumakua: { ...breaker('all', 1, 1, 0, 0), strength: (_g, p) => p.counters.virus || 0, on: { expose: virus, cleanBreach: virus } },
-  berserker: { ...breaker('barrier', 2, 2, 0, 0), when: { encounter: (g, _p, ice) => !!ice && g.subtype(ice, 'barrier') }, on: { encounter: function*(g, p) { g.run!.boosts[p.uid] = (g.run!.boosts[p.uid] || 0) + g.run!.subs.length } } },
+  aumakua: { ...breaker('all', 1, 1, 0, 0), strength: viruses, on: { expose: virus, cleanBreach: virus } },
+  berserker: { ...breaker('barrier', 2, 2, 0, 0), when: { encounter: (g, _p, ice) => !!ice && g.subtype(ice, 'barrier') }, on: { encounter: function*(g, p) { encounterBonus(g, p, g.run!.subs.length) } } },
   mass_driver: { ...breaker('code gate', 2, 1, 1, 1), when: { fullBreak: (_g, p, t) => t === p }, on: { fullBreak: function*(g) { if (duringRun(g)) g.run!.flags.nextUnresolved = 3 } } },
   nanotk: { ...breaker('sentry', 1, 1, 3, 2), strength: g => duringRun(g) ? g.servers.find(s => s.id === g.run!.server)?.ice.length || 0 : 0 },
   god_of_war: { ...breaker('all', 0, 0, 2, 1), counterBreak: { counter: 'virus', cost: 1, amount: 1 }, when: { turnStart: g => g.active === 'runner' && !g.mod('preventTagCost') }, on: { turnStart: (g, p) => war({ g, p }) } },
@@ -111,9 +114,9 @@ breakersSand.mammon = {
   on: { turnStart: (g, p) => mammon({ g, p }), turnEnd: function*(g, p) { if (p.counters.power) addCounters(g, p, 'power', -p.counters.power) } }
 }
 for (const [id, counter] of [['mammon', 'power'], ['god_of_war', 'virus']] as const)
-  breakersSand[id].abilities = customBreak('all', 1, (_g, p) => needCounter(p, counter), L.counter(1, counter), function*(g, p) { g.spendBreakCounter(p, counter) })
+  breakersSand[id].abilities = customBreak('all', 1, (g, p) => counter === 'virus' ? needVirus(g,p) : needCounter(p, counter), L.counter(1, counter), function*(g, p) { if (counter === 'virus') yield* useVirus(g, p, 1, undefined, undefined, true); else g.spendBreakCounter(p, counter) })
 breakersSand.savant = {
-  ...breaker('code gate', 2, 2, 0, 0), strength: g => Math.max(g.maxMemory() - g.memory(), 0), alternateBreak: { type: 'sentry', cost: 2, enabled: () => true },
+  ...breaker('code gate', 2, 2, 0, 0), strength: g => Math.max(unusedMemory(g), 0), alternateBreak: { type: 'sentry', cost: 2, enabled: () => true },
   abilities: customBreak('sentry', 1, (g, p) => needPayment(g, 'runner', 2, 'ability', p), 2, (g, p) => g.fund('runner', 2, { purpose: 'ability', target: p }))
 }
 const flash = termsOffer({ effect: msg('Derez'), cost: msg('Pay {0}₡', 6) })
@@ -131,7 +134,7 @@ const demara = cardRule('demara', evade, child => child.trash)
 const lustig = cardRule('lustig', evade, child => child.trash)
 function criminal(base: Definition, rule: typeof lustig): Definition {
   return {
-    ...base, abilities: activated({ terms: escape.terms, need: (g, _p, _s, phase) => needIce(g, phase) ?? needIceType(g, base.breaker!.type) ?? (def(g.run!.ice!).noBypass ? msg('Cannot bypass this ice.') : undefined) },
+    ...base, abilities: activated({ terms: escape.terms, need: (g, _p, _s, phase) => needIce(g, phase) ?? needIceType(g, base.breaker!.type) ?? (def(g.run!.ice!).noBypass || g.mod('noBypass',g.run!.ice) ? msg('Cannot bypass this ice.') : undefined) },
       (g, p) => [{ kind: 'ability', ...escape, exec: () => rule.resolve({ g, p }, g.trashAsCost(p)) }])
   }
 }

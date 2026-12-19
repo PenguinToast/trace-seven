@@ -1,3 +1,4 @@
+import { isTagged } from '../../requirements.ts'
 import { breakTargetReason, needStrength } from '../../breakRequirements.ts'
 import { activated } from '../../activated.ts'
 import { termsOffer } from '../../actionTerms.ts'
@@ -57,7 +58,7 @@ const hit = arrow(risk({ damage: 1, creditLoss: 2 }, (g, p) => dna.resolve({ g, 
 const advanced = (g: Game, p: Piece) => adv(p, g) >= 3
 const mausolus = cardRule('mausolus', function*({ g }: CardContext): Flow { g.endRun() }, child => child.tag)
 const aiInstalled = (g: Game) => eligible(g, 'program').some(q => g.subtype(q, 'ai'))
-const tagged = when(g => !!g.runner.tags, end)
+const tagged = when(g => isTagged(g), end)
 const bulwark = ask({ card: 'bulwark', choose: 'trash-program' },
   ({ g, p }: CardContext) => g.pick('runner', msg('Trash a program'), eligible(g, 'program'), false, p, { purpose: 'trash' }),
   function*({ g }, q): Flow { if (q) yield* g.trashMany([q], 'runner') })

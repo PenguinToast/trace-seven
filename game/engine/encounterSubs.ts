@@ -11,7 +11,13 @@ export function iceSubs(g: Game, ice: Piece, mode?: 'unsuppressed'): Subroutine[
   const base = typeof subs === 'function' ? subs(g, ice) : ruleIndex().printedRows(ice.card, subs)
   if (ice.marks.suppressHost && !mode) return base
   const r = g.run
-  const before = r?.phase === 'encounter-ice' && displayedIce(r) === ice ? r.beforeSubs : undefined
+  let before = r?.phase === 'encounter-ice' && displayedIce(r) === ice ? r.beforeSubs : undefined
+  if (ice.rezzed && g.subtype(ice, 'bioroid')) {
+    for (const site of g.servers) for (const p of site.root) {
+      const prefix = p.rezzed && def(p).bioroidPrefix
+      if (prefix) before = [prefix, ...(before || [])]
+    }
+  }
   let extra = r?.gainedSubs?.[ice.uid]
   if (r?.persistent && r.phase === 'encounter-ice' && displayedIce(r) === ice) {
     for (const source of r.persistent) {
@@ -22,11 +28,13 @@ export function iceSubs(g: Game, ice: Piece, mode?: 'unsuppressed'): Subroutine[
   for (const source of g.corp.other) {
     if (source.host !== ice || !def(source).hostedCondition) continue
     const sub = def(source).encounterGrantedSub
-    if (sub) extra = [...(extra ?? []), sub]
+    if (sub?.origin === 'before') before = [...(before ?? []), sub]
+    else if (sub) extra = [...(extra ?? []), sub]
   }
-  const rows = before || extra ? [...(before ?? []), ...base, ...(extra ?? [])] : base
+  const copied = r?.gainedSubs?.['before:' + ice.uid]
+  const rows = before || extra || copied ? [...(before ?? []), ...(copied ?? []), ...base, ...(extra ?? [])] : base
   if (r?.phase === 'encounter-ice' && r.boosts.double && displayedIce(r) === ice)
-    return rows.flatMap(row => Array<Subroutine>(1 + r.boosts.double).fill(row))
+    return rows.flatMap(row => [row, ...Array<Subroutine>(r.boosts.double).fill(ruleIndex().copies.get(row)!)])
   return rows
 }
 
@@ -111,11 +119,13 @@ const group = (s: Subroutine) => s.origin ?? (s.native === false ? 'variable' : 
 export function refreshSubs(g: Game) {
   const r = g.run, ice = r?.ice
   if (r?.phase !== 'encounter-ice' || !ice?.rezzed || r.ended || r.flags.bypass || r.flags.redirected) return
-  if (!(registry[ice.id].printedSubs || r.gainedSubs?.[ice.uid] || r.beforeSubs || r.persistent)) return
+  if (!(registry[ice.id].printedSubs || r.gainedSubs?.[ice.uid] || r.gainedSubs?.['before:' + ice.uid] || r.beforeSubs || r.persistent ||
+    (g.subtype(ice, 'bioroid') && g.servers.some(site => site.root.some(p => p.rezzed && def(p).bioroidPrefix))) ||
+    r.subs.some(s => s.origin === 'warden'))) return
   const next = g.subs(ice)
   if (next.length === r.subs.length && next.every((s, i) => group(s) === group(r.subs[i]))) return
   const old: Record<ReturnType<typeof group>, Run['subs']> = {
-    before: [], variable: [], printed: [], run: [],
+    before: [], variable: [], printed: [], run: [], warden: [],
   }
   for (const s of r.subs) old[group(s)].push(s)
   r.subs = next.map((s) =>

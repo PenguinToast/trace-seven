@@ -84,6 +84,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   steelskin_scarring: {
+    gripTrashDraw: drawOnGripTrash,
     ai: { drawOnGripTrash, refill: steelskin },
     when: { selfTrash: (_g, p) => !!p.marks.trashedFromHandOrDeck },
     play: draw(R, steelskin.draw),

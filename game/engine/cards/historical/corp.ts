@@ -1,3 +1,9 @@
+import { isTagged } from '../../requirements.ts'
+import { terminalCorp } from './terminalCorp.ts'
+import { redCorp } from './redCorp.ts'
+import { flashpointCorp } from './flashpointCorp.ts'
+import { mumbadCorp } from './mumbadCorp.ts'
+import { destinyCorp } from './destinyCorp.ts'
 import { sansanCorp } from './sansanCorp.ts'
 import { orderCorp } from './orderCorp.ts'
 import { lunarCorp } from './lunarCorp.ts'
@@ -465,9 +471,9 @@ const genesis: Record<string, Definition> = {
   },
   dedicated_response_team: {
     smartRez: ({ window }) => window === 'approach-server',
-    when: { runEnd: g => !!g.run?.successful && !!g.runner.tags }, on: { runEnd: damage(2, 'meat') },
+    when: { runEnd: g => !!g.run?.successful && isTagged(g) }, on: { runEnd: damage(2, 'meat') },
   },
   corporate_war: { score: (g, p) => g.gainFrom(p, g.corp.credits >= 7 ? 7 : -g.corp.credits) },
 }
 const recoverVitruvius = toHQ('project_vitruvius', 'discard')
-export const corp: Record<string, Definition> = { ...core, ...genesis, ...creationCorp, ...spinCorp, ...honorCorp, ...lunarCorp, ...orderCorp, ...sansanCorp }
+export const corp: Record<string, Definition> = { ...core, ...genesis, ...creationCorp, ...spinCorp, ...honorCorp, ...lunarCorp, ...orderCorp, ...sansanCorp, ...destinyCorp, ...mumbadCorp, ...flashpointCorp, ...redCorp, ...terminalCorp }

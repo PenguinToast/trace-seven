@@ -149,7 +149,7 @@ export const iceLater: Record<string, Definition> = {
     }),
     ...traced('snoop', power(3)),
   },
-  ireress: { previewSubs: [ireress.effect], printedSubs: () => [], subs: g => Array.from({ length: g.corp.badPub }, () => ireress) },
+  ireress: { previewSubs: [ireress.effect], printedSubs: () => [], subs: g => Array.from({ length: (g.corp.badPub + g.mod('extraBadPub')) }, () => ireress) },
   tsurugi: { subs: [risk({ end: 'conditional' }, function* (g, p) {
     if (!g.money('corp')) g.endRun()
     else yield* tsurugi({ g, p })

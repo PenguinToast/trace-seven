@@ -1,3 +1,4 @@
+import { stackSearch } from '../shared/stackSearch.ts'
 import { drawCards, effectChoices } from '../shared/abilityRules.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, msg } from '../../messages.ts'
@@ -68,7 +69,7 @@ const wildcatReward = ask({ card: 'wildcat_strike', choose: 'credits-or-cards-fo
   ({ g, p }: CardContext) => g.choose('corp', msg('Choose what the Runner receives'), wildcatEffects.options, p, 'mode'),
   wildcatEffects.resolve)
 
-const mutualFavorBreaker = ask({ card: 'mutual_favor', choose: 'icebreaker-from-stack' },
+const mutualFavorBreaker = stackSearch('mutual_favor', ask({ card: 'mutual_favor', choose: 'icebreaker-from-stack' },
   ({ g, p }: CardContext) => g.pick(
     'runner',
     msg('Reveal an icebreaker from your stack'),
@@ -90,7 +91,7 @@ const mutualFavorBreaker = ask({ card: 'mutual_favor', choose: 'icebreaker-from-
       }
       g.move(t, 'hand')
     }
-  })
+  }))
 
 const mutualFavorInstall = ask({ card: 'mutual_favor', choose: 'install-or-add-to-grip' },
   ({ g, p, t }: { g: Game; p: Piece; t: Piece }) => g.yes('runner', msg('Install {0} now?', cardName(t)), p),

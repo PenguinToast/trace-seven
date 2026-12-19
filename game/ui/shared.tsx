@@ -3,7 +3,7 @@ import { visibleLimit } from './disabled.ts'
 import { UnavailableDetails } from './cards/Unavailable.tsx'
 import { LocaleSettings, useLanguage } from './i18n/language.tsx'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { cards, type Card } from '../catalog.ts'
+import { catalogOnly, cards, historicalIds, setNames, type Card } from '../catalog.ts'
 import { prettify } from './cards/labels.ts'
 import { cardStats } from './cards/cardStats.ts'
 import { TokenSummary } from './cards/CardTokens.tsx'
@@ -249,9 +249,14 @@ export function Details({ card: c, face, actions, children }: { card?: Card; fac
         )}
         {children}
         {c && !system && <RulingList id={c.id} />}
+        {c && !system && historicalIds.has(c.id) && !catalogOnly(c) && (
+          <a href={'https://netrunnerdb.com/en/card/' + c.code} target="_blank" rel="noopener noreferrer">
+            {t('NetrunnerDB rulings')} · {t('English')} ↗
+          </a>
+        )}
         {c && !system && (
           <small>
-            {supported.has(c.id) ? t('Playable') : t('Catalog only')} · {locale === 'en' ? c.set.replaceAll('_', ' ') : t(catalogKey(prettify(c.set)))} · {c.artist}
+            {supported.has(c.id) && !catalogOnly(c) ? t('Playable') : t('Catalog only')} · {t(catalogKey(setNames[c.set] ?? prettify(c.set)))} · {c.artist}
           </small>
         )}
       </div>

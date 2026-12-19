@@ -3,7 +3,7 @@ import { publicQuote } from '../shared/abilityDisplay.ts'
 import { addCounters } from '../shared/counters.ts'
 import { turnChoice } from '../../persistentChoices.ts'
 import { needUnused, needCounter } from '../../activated.ts'
-import { cards } from '../../../catalog.ts'
+import { cards, historicalIds } from '../../../catalog.ts'
 import { choosePrint, combineAbilities, type CardContext, type Decision, type Definition, type Flow, type Game, type Piece } from '../../api.ts'
 import { ask, cardRule, domainQuestion, reply } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
@@ -42,9 +42,15 @@ const foundryPick = ask({ card: 'the_foundry_refining_the_process', choose: 'cop
 const foundry = ask({ card: 'the_foundry_refining_the_process', choose: 'search' },
   ({ g, p }: Target) => g.yes(C, msg('Search R&D?'), p, 'optional'),
   function* (data, yes): Flow { if (yes) return yield* foundryPick(data) })
+// A resumed name choice must reproduce the same options. Before all
+// constructed cards were available the pool ended at Order and Chaos,
+ // plus these early implementations from later products.
+const earlyPrints = new Set('08004 08028 08046 08061 08066 08069 09033 09048 09049 09050 10005 10044 10061 10062 10097 10101 11006 11023 11024 11025 11042 11044 11045 11064 11068 11081 11102 11108 12041 12042 12048 12067 12082 12085 12087 12088 12104 13006 13007 13008 13009 13017 13018 22006'.split(' '))
+type Naming = CardContext & { constructed?: true }
 const name = domainQuestion({ card: 'targeted_marketing', choose: 'runner-card' },
-  ({ p }: CardContext) => choosePrint.open({ side: C, prompt: msg('Name a card'), focus: p,
-    prints: Object.values(cards).filter(q => q.side === R && q.type !== 'identity') }),
+  ({ p, constructed }: Naming) => choosePrint.open({ side: C, prompt: msg('Name a card'), focus: p,
+    prints: Object.values(cards).filter(q => q.side === R && q.type !== 'identity' &&
+      (constructed || !historicalIds.has(q.id) || q.code < '08000' || earlyPrints.has(q.code))) }),
   reply(function* ({ g, p }: CardContext, { decision, index }: { decision: Decision; index: number }): Flow {
     const id = decision.options[index].id!
     p.marks['named:' + id] = 1
@@ -118,7 +124,7 @@ export const lunarCorp: Record<string, Definition> = {
   enhanced_login_protocol: { tracksBasicRun: true, mod: { basicRunClicks: g => +!g.flags.basicRun } },
   heinlein_grid: { smartRez: threatened, onRunClickLoss: (g, p) => g.gain(R, -g.runner.credits, p) },
   cerebral_static: { blanksOpponent: true },
-  targeted_marketing: { play: (g, p) => name({ g, p }),
+  targeted_marketing: { play: (g, p) => name({ g, p, constructed: true }),
     when: { played: named, install: (g, p, t) => !!t?.faceup && named(g, p, t) }, on: { played: marketingIncome, install: marketingIncome } },
   paywall_implementation: { on: { success: function* (g, p) { g.gain(C, 1, p) } } },
   sealed_vault: { abilities: combineAbilities(
@@ -186,8 +192,8 @@ const boost = ask({ card: 'it_department', choose: 'ice' },
   ({ g, p }: CardContext) => g.pick(C, msg('Choose ice'), rezzedIce(g), false, p),
   function* ({ g, p }, t): Flow {
     if (!t) return
-    const amount = p.counters.power
     addCounters(g, p, 'power', -1)
+    const amount = 1 + p.counters.power
     t.marks.turnStrength = (t.marks.strengthTurn === g.serial ? t.marks.turnStrength : 0) + amount
     t.marks.strengthTurn = g.serial
     turnChoice(g, p, { card: t, rule: 'strengthen', amount })
@@ -234,7 +240,7 @@ const secondHalf: Record<string, Definition> = {
     ability({ effect: msg('Place {0}₡', 3) }, msg('Place {0}₡', 3), 1, function* (g, p) { g.store(p, 3, 'click') }, needUnused),
     ability({ effect: msg('Take {0}₡', opaque('X')) }, msg('Take {0}₡', opaque('X')), 1, function* (g, p) { g.withdraw(p, Infinity) }, needUnused),
   ) },
-  it_department: { abilities: combineAbilities(loadPower(1), ability({ cost: msg('{0} power', 1), effect: msg('Ice boost') },
+  it_department: { ongoingStrength: source => 1 + (source?.counters.power ?? 0), abilities: combineAbilities(loadPower(1), ability({ cost: msg('{0} power', 1), effect: msg('Ice boost') },
     msg('Ice boost'), 0, (g, p) => boost({ g, p }), (g, p) => needCounter(p, 'power', 1) ?? (rezzedIce(g).length ? undefined : msg('No eligible ice')))) },
   industrial_genomics_growing_solutions: { mod: { trashCost: g => g.corp.discard.filter(t => !t.faceup).length } },
   turtlebacks: { tracksNewRemote: true, when: { install: (_g, _p, t) => !!t?.marks.createdRemote },

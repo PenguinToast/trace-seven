@@ -1,6 +1,6 @@
 import type { BasicClicks, PlaybackMove } from './engine/playbackMove.ts'
 import { sanitizeCardAnimations, type CardAnimations } from './cardAnimations.ts'
-import type { MovePlan, View, Side, MissionId } from './types.ts'
+import type { MovePlan, View, Side, Winner, MissionId } from './types.ts'
 import type { Deck } from './catalog.ts'
 import type { Flags } from './story/index.ts'
 import type { LessonKey, LessonTopic, LessonFeature } from './story/lessons.ts'
@@ -198,7 +198,7 @@ export type Brief = {
   opponent?: { name: string; account?: boolean; share: boolean; rematch: boolean; profileKey?: string }
   revision: number
   branch: number
-  winner?: Side
+  winner?: Winner
   winCondition?: import('./outcomes.ts').WinCondition
   reason?: string
   heist?: import('./heist/model.ts').Heist

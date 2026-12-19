@@ -9,7 +9,7 @@ import { Match } from '../../engine.ts'
 import { choose, type Memory, type Difficulty } from '../../ai.ts'
 import { observeDecision, rememberAction } from '../../ai/memory.ts'
 import { policyRoll } from '../../policyRoll.ts'
-import type { Side } from '../../types.ts'
+import type { Side, Winner } from '../../types.ts'
 import { choose as historical } from '../guarded.ts'
 import * as first from './encode.ts'
 import * as second from './encode2.ts'
@@ -293,7 +293,7 @@ function collect(config: Options) {
       for (const side of ['corp', 'runner'] as const) {
         const records = rows[side]
         if (!records.length) continue
-        records.at(-1)!.writeInt16LE(game.winner === side ? 1 : -1, 6)
+        records.at(-1)!.writeInt16LE(game.winner === 'draw' ? 0 : game.winner === side ? 1 : -1, 6)
         const index = new Int32Array(records.length + 2)
         index[0] = records.length
         records.forEach((record, j) => { index[j + 2] = index[j + 1] + record.length / 2 })
@@ -308,7 +308,7 @@ function collect(config: Options) {
 
 type Pilot = Difficulty | 'net' | 'past' | 'guarded'
 type Job = { index: number; corp: Pilot; runner: Pilot; practice?: boolean }
-type End = { winner?: Side; reason?: string; steps: number; corp: string; runner: string; lists: string[]; points?: number[];
+type End = { winner?: Winner; reason?: string; steps: number; corp: string; runner: string; lists: string[]; points?: number[];
   exercise?: ReturnType<ReturnType<typeof setup>>['exercise']
   runAudit?: ReturnType<AuditedMatch['runSummary']>
   milestones?: ReturnType<MilestoneMatch['outcomes']>

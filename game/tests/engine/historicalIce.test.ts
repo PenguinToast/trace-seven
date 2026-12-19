@@ -945,3 +945,334 @@ test('Satellite Grid projects an advancement on each ice without creating a spen
   assert.equal(g.strength(wall), g.strength(other))
   assert.equal(g.subs(tyrant).length, 0)
 })
+
+test('Bloom installs inward or on a different server and Satellite Grid projects counters without placing them', () => {
+  const g = fixture(); start(g)
+  live(g, 'satellite_grid', 'hq')
+  const bloom = live(g, 'bloom', 'hq'), r = run(g); r.ice = bloom; r.server = 'hq'
+  const one = add(g, 'ice_wall'), two = add(g, 'masvingo')
+  exercise(g.fireSub(bloom, g.subs(bloom)[0]), d => pick(d, one, 'R&D', 'Decline'))
+  exercise(g.fireSub(bloom, g.subs(bloom)[1]), d => pick(d, two, 'Decline'))
+  assert.equal(one.server, 'rd')
+  assert.deepEqual(g.servers.find(s => s.id === 'hq')!.ice, [two, bloom])
+  exercise(g.rez(two, Infinity))
+  assert.equal(two.counters.advancement, 1)
+  assert.equal(g.subs(two).length, 2)
+  const od = live(g, 'oduduwa', 'hq')
+  exercise(registry.oduduwa.encounter!(g, od), d => pick(d, one))
+  assert.equal(one.counters.advancement, 2)
+})
+test('Loki gains a sentry’s subroutines before its own and shuffles the Runner’s grip to continue', () => {
+  const g = fixture(); start(g)
+  const loki = live(g, 'loki', 'hq'), target = live(g, 'tithe', 'rd'), r = run(g); r.ice = loki; r.phase = 'encounter-ice'
+  r.subs = g.subs(loki).map(s => new EncounterRow(s))
+  exercise(registry.loki.encounter!(g, loki), d => pick(d, target))
+  assert.ok(g.subtype(loki, 'sentry'))
+  assert.deepEqual(r.subs.slice(0, -1).map(s => s.label), g.subs(target).map(s => s.label))
+  assert.equal(r.subs.filter(s => s.native).length, 1)
+  exercise(g.fireSub(loki, g.subs(loki).at(-1)!), d => pick(d, 'Yes'))
+  assert.equal(g.runner.hand.length, 0)
+  assert.ok(!r.ended)
+  run(g)
+  assert.equal(g.subs(loki).length, 1)
+})
+test('Metamorph swaps installed ice and Sand Storm carries the run to a different server', () => {
+  const g = fixture(); start(g)
+  const m = live(g, 'metamorph', 'hq'), a = live(g, 'palisade', 'rd'), b = live(g, 'sand_storm', 'archives'), r = run(g); r.ice = m; r.server = 'hq'
+  exercise(g.fireSub(m, g.subs(m)[0]), d => pick(d, a, b))
+  assert.equal(a.server, 'archives')
+  assert.equal(b.server, 'rd')
+  r.ice = b; r.server = 'rd'; r.phase = 'encounter-ice'
+  exercise(g.fireSub(b, g.subs(b)[0]), d => pick(d, 'HQ'))
+  assert.equal(b.zone, 'discard')
+  assert.equal(r.server, 'hq')
+})
+test('Breaking Mirāju redirects to Archives and derezzes it, unlike letting its subroutine resolve', () => {
+  const g = fixture(); start(g)
+  const ice = live(g, 'miraju', 'rd'), r = run(g); r.ice = ice; r.phase = 'encounter-ice'
+  const q = g.corp.hand[0]
+  exercise(g.fireSub(ice, g.subs(ice)[0]), d => pick(d, q, 'Yes'))
+  assert.equal(q.zone, 'deck')
+  assert.ok(ice.rezzed)
+  r.subs = g.subs(ice).map(s => new EncounterRow(s)); r.subs[0].broken = true
+  exercise(g.emit('encounterEnd', ice), pass)
+  assert.equal(r.server, 'archives')
+  assert.ok(!ice.rezzed)
+})
+test('Tithonium can exchange an agenda for its rez and ends the run after trashing a resource', () => {
+  const g = fixture(); start(g)
+  const t = install(g, 'tithonium', 'hq')
+  scored(g, 'offworld_office')
+  const res = install(g, 'daily_casts')
+  g.corp.credits = 0
+  exercise(g.rez(t))
+  assert.equal(g.corp.scored.length, 0)
+  assert.ok(t.rezzed)
+  const r = run(g); r.ice = t
+  exercise(g.fireSub(t, g.subs(t)[2]))
+  assert.equal(res.zone, 'discard')
+  assert.ok(r.ended)
+})
+test('Anansi, Sadaka, Tithonium and Mirāju resume across choices during live ice resolution', () => {
+  for (const id of ['anansi', 'sadaka', 'tithonium', 'miraju']) {
+    let g = fixture(); g.active = 'runner'; start(g)
+    live(g, id, 'rd')
+    install(g, 'daily_casts')
+    install(g, 'earthrise_hotel')
+    const corpHand = g.corp.hand.length
+    const res = g.rig[0]
+    step(g, 'credit')
+    g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+    for (let i = 0; i < 55 && g.run; i++) {
+      g = reopen(g)
+      const v = g.project(g.project('corp').decision)
+      const a = v.actions.find(o => o.kind === 'continue') ?? v.actions.find(o => o.card === res.uid) ?? v.actions.find(o => o.label === 'Yes') ?? v.actions[0]
+      g.apply(v.side, a.key)
+    }
+    assert.ok(!g.run, id)
+    if (id === 'sadaka' || id === 'tithonium') assert.ok(g.runner.discard.some(q => q.uid === res.uid), id)
+    if (id === 'miraju') assert.equal(g.corp.hand.length, corpHand)
+    if (id === 'anansi') assert.equal(g.corp.hand.length, corpHand + 1)
+  }
+})
+test('NEXT Sapphire counts all rezzed NEXT ice when drawing and moving cards', () => {
+  const g = fixture(); start(g)
+  const ice = live(g, 'next_sapphire', 'rd'), diamond = live(g, 'next_diamond', 'hq')
+  const one = add(g, 'hedge_fund', 'discard'), two = add(g, 'hedge_fund', 'discard')
+  const r = run(g); r.ice = ice
+  const n = g.corp.hand.length
+  exercise(g.fireSub(ice, g.subs(ice)[0]), () => 2)
+  assert.equal(g.corp.hand.length, n + 2)
+  exercise(g.fireSub(ice, g.subs(ice)[1]), d => pick(d, one, two))
+  assert.equal(g.corp.hand.length, n + 4)
+  exercise(g.fireSub(ice, g.subs(ice)[2]), d => pick(d, one, two))
+  assert.equal(g.corp.hand.length, n + 2)
+  assert.ok(diamond.rezzed)
+})
+test('Jua lets the Runner choose which selected card returns to the stack and locks installation this turn', () => {
+  const g = fixture(); start(g)
+  const ice = live(g, 'jua', 'rd'), a = install(g, 'corroder'), b = install(g, 'mimic'), c = install(g, 'daily_casts')
+  const r = run(g); r.ice = ice
+  exercise(registry.jua.encounter!(g, ice))
+  exercise(g.fireSub(ice, g.subs(ice)[0]), d => d.side === 'corp' ? pick(d, a, c) : pick(d, c))
+  assert.ok(g.rig.includes(b) && g.rig.includes(a))
+  assert.equal(g.runner.deck[0], c)
+  assert.ok(!g.canInstall(c, Infinity))
+})
+test('Damage alternatives, six tolls and self-trashing ambush arrows apply independently', () => {
+  const g = fixture(); start(g)
+  const a = install(g, 'daily_casts'), kamali = live(g, 'kamali_1_0', 'hq'), mlinzi = live(g, 'mlinzi', 'hq'), endless = live(g, 'endless_eula', 'hq')
+  const aimor = live(g, 'aimor', 'hq'), mganga = live(g, 'mganga', 'hq'), r = run(g)
+  const hand = g.runner.hand.length, n = g.runner.deck.length
+  r.ice = kamali
+  exercise(g.fireSub(kamali, g.subs(kamali)[0]), d => pick(d, a))
+  assert.equal(a.zone, 'discard')
+  r.ice = mlinzi
+  exercise(g.fireSub(mlinzi, g.subs(mlinzi)[2]))
+  assert.equal(g.runner.deck.length, n - 4)
+  r.ice = aimor
+  exercise(g.fireSub(aimor, g.subs(aimor)[0]))
+  assert.equal(g.runner.deck.length, n - 7)
+  assert.equal(aimor.zone, 'discard')
+  r.ice = mganga
+  exercise(g.fireSub(mganga, g.subs(mganga)[0]))
+  assert.equal(g.runner.hand.length, hand - 1)
+  assert.equal(mganga.zone, 'discard')
+  g.runner.credits = 9
+  r.ice = endless
+  for (const s of g.subs(endless)) exercise(g.fireSub(endless, s))
+  assert.equal(g.runner.credits, 3)
+})
+test('Anarch virus breakers can spend other cards’ counters for either strength or a break', () => {
+  const g = fixture(); start(g)
+  const p = install(g, 'yusuf'), q = install(g, 'musaazi'), ice = live(g, 'ice_wall', 'rd'), r = run(g); r.ice = ice; r.phase = 'encounter-ice'
+  r.subs = g.subs(ice).map(s => new EncounterRow(s))
+  exercise(g.emit('success'), d => pick(d, 'Yes'))
+  q.counters.virus++
+  const abilities = () => registry.yusuf.abilities!(g, p, 'runner', r.phase)
+  exercise(abilities().find(a => !a.breakCount)!.exec!(), d => pick(d, q))
+  exercise(abilities().find(a => a.breakCount)!.exec!(), d => pick(d, q))
+  assert.ok(r.subs[0].broken)
+  assert.ok(!q.counters.virus)
+  assert.equal(p.counters.virus, 1)
+})
+test('Painting ice is optional once per turn for each copy, and Puffer power costs memory', () => {
+  const g = fixture(); start(g)
+  const p = install(g, 'puffer')
+  g.runner.clicks = 4
+  const memory = g.memory()
+  use(g, p)
+  assert.equal(g.memory(), memory + 1)
+  use(g, p, () => 1)
+  assert.equal(g.memory(), memory)
+  exercise(g.trash(p))
+  const a = install(g, 'laamb'), b = install(g, 'engolo'), ice = live(g, 'tithe', 'hq'), r = run(g)
+  r.ice = ice; g.runner.credits = 6
+  exercise(g.emit('encounter', ice), d => pick(d, 'Yes'))
+  assert.ok(g.subtype(ice, 'code gate') && g.subtype(ice, 'barrier'))
+  assert.equal(g.runner.credits, 2)
+  assert.equal(a.marks.painted, b.marks.painted)
+})
+
+test('Baba Yaga uses the price and duration of a hosted interface with its own strength and break credit', () => {
+  const g = fixture(); start(g)
+  const p = install(g, 'baba_yaga'), blade = install(g, 'gordian_blade'), ice = live(g, 'enigma', 'rd'), r = run(g)
+  r.ice = ice; r.phase = 'encounter-ice'; r.subs = g.subs(ice).map(s => new EncounterRow(s))
+  g.rehost(p, blade); g.runner.credits = 10
+  const options = () => registry.baba_yaga.abilities!(g, p, 'runner', r.phase)
+  assert.ok(!options().some(o => o.breakCount))
+  exercise(options()[0].exec!())
+  exercise(options()[0].exec!())
+  exercise(options().find(o => o.breakCount)!.exec!())
+  assert.equal(g.runner.credits, 7)
+  assert.equal(r.subs[0].by, p)
+  assert.equal(g.strength(p), 2)
+  assert.equal(r.flags['strength:' + p.uid], 2)
+})
+test('Ika breaks only its host, and a Thimblerig swap preserves hosting', () => {
+  const g = fixture(); start(g)
+  const p = install(g, 'ika'), a = live(g, 'thimblerig', 'rd'), b = live(g, 'tithe', 'hq')
+  g.runner.credits = 6
+  use(g, p, d => pick(d, b))
+  assert.equal(p.host, b)
+  exercise(registry.thimblerig.on!.passIce(g, a), d => pick(d, b))
+  assert.equal(p.host, b)
+  assert.equal(b.server, 'rd')
+  assert.equal(g.runner.credits, 4)
+})
+test('Meridian enters the Runner score area at negative value; Gatekeeper shuffles revealed agendas', () => {
+  const g = fixture(); start(g)
+  const ice = live(g, 'meridian', 'rd'), gate = live(g, 'gatekeeper', 'hq'), r = run(g)
+  r.ice = ice
+  exercise(g.fireSub(ice, g.subs(ice)[0]))
+  assert.equal(ice.marks.bonusPoints, -1)
+  assert.ok(g.runner.scored.includes(ice))
+  assert.equal(g.strength(gate), 6)
+  const a = add(g, 'offworld_office', 'discard'), b = add(g, 'offworld_office')
+  r.ice = gate
+  exercise(g.fireSub(gate, g.subs(gate)[0]), d => pick(d, '2', a, b, 'Decline'))
+  assert.equal(a.zone, 'deck')
+  assert.equal(b.zone, 'deck')
+})
+test('Otoroshi lets the Runner pay to avoid accessing a newly advanced remote root card', () => {
+  const g = fixture(); start(g)
+  const ice = live(g, 'otoroshi', 'rd'), agenda = install(g, 'offworld_office', 'new'), r = run(g)
+  g.runner.credits = 5; r.ice = ice
+  exercise(g.fireSub(ice, g.subs(ice)[0]), d => pick(d, agenda, '3', /Pay/))
+  assert.equal(agenda.counters.advancement, 3)
+  assert.equal(g.runner.credits, 2)
+  assert.equal(agenda.zone, 'installed')
+  exercise(g.fireSub(ice, g.subs(ice)[0]), d => pick(d, agenda, '1', /Steal/))
+  assert.equal(agenda.zone, 'scored')
+})
+test('Peeping Tom adds matching grip types and Hydra’s later arrows see a newly received tag', () => {
+  const g = fixture(); start(g)
+  add(g, 'sure_gamble')
+  const p = live(g, 'peeping_tom', 'rd'), hydra = live(g, 'hydra', 'hq'), r = run(g)
+  r.ice = p; r.phase = 'encounter-ice'
+  exercise(registry.peeping_tom.encounter!(g, p))
+  assert.equal(g.subs(p).length, g.runner.hand.filter(q => q.card.type === 'event').length)
+  exercise(g.fireSub(p, g.subs(p)[0]), d => pick(d, 'Yes'))
+  assert.equal(g.runner.tags, 1)
+  r.ice = hydra
+  const n = g.corp.credits
+  exercise(g.fireSub(hydra, g.subs(hydra)[1]))
+  assert.equal(g.corp.credits, n + 5)
+})
+test('Formicary moves inward when rezzed on server approach and stops a run if damage is declined', () => {
+  const g = fixture(); start(g)
+  const p = install(g, 'formicary', 'rd')
+  g.corp.credits = 10
+  exercise(g.makeRun('hq'), d => d.side === 'corp' && d.focus === p ? pick(d, 'Yes') : pass(d))
+  assert.ok(p.rezzed)
+  assert.equal(p.server, 'hq')
+  assert.ok(!g.flags.success)
+})
+test('Slot Machine reveals cards after rotating the stack and Border Control can sacrifice itself on its server', () => {
+  const g = fixture(); start(g)
+  const slots = live(g, 'slot_machine', 'rd'), border = live(g, 'border_control', 'rd'), r = run(g)
+  r.ice = slots; r.server = 'rd'; r.phase = 'encounter-ice'
+  for (let i = 0; i < 3; i++)g.move(add(g, 'sure_gamble'), 'deck')
+  const top = add(g, 'corroder'); g.move(top, 'deck')
+  exercise(registry.slot_machine.encounter!(g, slots))
+  assert.equal(g.runner.deck.at(-1), top)
+  const n = g.corp.credits
+  exercise(g.fireSub(slots, g.subs(slots)[1]))
+  exercise(g.fireSub(slots, g.subs(slots)[2]), d => pick(d, border))
+  assert.equal(g.corp.credits, n + 3)
+  assert.equal(border.counters.advancement, 3)
+  exercise(registry.border_control.abilities!(g, border, 'corp', r.phase)[0].exec!())
+  assert.ok(r.ended)
+  assert.equal(border.zone, 'discard')
+})
+
+test('Jua cannot move a card back to the stack when fewer than two installed cards can be chosen', () => {
+  const g = fixture(); start(g)
+  const ice = live(g, 'jua', 'rd'), b = install(g, 'corroder')
+  run(g).ice = ice
+  exercise(g.fireSub(ice, g.subs(ice)[0]), () => { throw Error('No pair of targets') })
+  assert.equal(b.zone, 'installed')
+})
+
+test('A failed trace on TMI returns priority to the Corp, who can pay its rez cost again', () => {
+  const g = fixture(); g.active = 'runner'; start(g)
+  const ice = install(g, 'tmi', 'rd')
+  g.corp.credits = 10
+  step(g, 'credit')
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+  for (const boost of [2, 0]) {
+    step(g, 'rez', ice)
+    g.apply('corp', g.project('corp').actions[0].key)
+    g.apply('runner', g.project('runner').actions[boost].key)
+    assert.equal(ice.rezzed, boost === 0)
+  }
+  assert.equal(g.corp.credits, 4)
+})
+
+test('Information Sifting resumes the chosen pile, without granting an extra ordinary HQ access', () => {
+  let g = fixture(); g.active = 'runner'; start(g)
+  const op = add(g, 'information_sifting'), first = add(g, 'offworld_office'), second = add(g, 'pad_campaign')
+  step(g, 'credit'); step(g, 'play', op); step(g, 'continue')
+  for (const p of [first, second]) g.apply('corp', g.project('corp').actions.find(a => a.card === p.uid)!.key)
+  g.apply('corp', g.project('corp').actions.find(a => a.label === 'Decline')!.key)
+  g.apply('runner', g.project('runner').actions[0].key)
+  for (let i = 0; i < 2; i++) {
+    g = reopen(g)
+    g.apply('runner', g.project('runner').actions[0].key)
+  }
+  assert.equal(g.runner.scored.length, 1)
+  assert.equal(g.runner.scored[0].id, first.id)
+  assert.ok(g.corp.hand.some(t => t.uid === second.uid))
+  assert.ok(!g.run)
+})
+
+test('Paying with Muertos Gang Member resolves its free rez before drawing or trashing the ice for Prey', () => {
+  for (const hunt of [false, true]) {
+    let g = fixture(); g.active = 'runner'; start(g)
+    const target = install(g, 'pad_campaign', 'new'), gang = install(g, 'muertos_gang_member')
+    const hand = g.runner.hand.length
+    if (hunt) {
+      live(g, 'ice_wall', 'rd'); install(g, 'corroder')
+      const op = add(g, 'prey')
+      step(g, 'credit'); step(g, 'play', op)
+      for (let i = 0; i < 14 && g.actingSeat === 'runner'; i++) {
+        const choices = g.project('runner').actions
+        const answer = choices.find(t => /Fully break/.test(t.label)) ??
+          choices.find(t => t.kind === 'continue' || t.label === 'R&D' || t.label === 'Yes') ??
+          choices.find(t => t.card === gang.uid)!
+        g.apply('runner', answer.key)
+      }
+      assert.ok(g.installed('corp').some(t => t.id === 'ice_wall'))
+    } else {
+      step(g, 'credit'); step(g, 'ability', gang)
+    }
+    assert.equal(gang.zone, 'discard')
+    const credits = g.corp.credits
+    g = reopen(g)
+    g.apply('corp', g.project('corp').actions.find(a => a.card === target.uid)!.key)
+    assert.ok(g.installed('corp').some(t => t.uid === target.uid && t.rezzed))
+    assert.equal(g.corp.credits, credits)
+    if (hunt) assert.ok(g.corp.discard.some(t => t.id === 'ice_wall'))
+    else assert.equal(g.runner.hand.length, hand + 1)
+  }
+})

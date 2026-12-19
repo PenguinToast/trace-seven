@@ -108,10 +108,16 @@ const reprints: Record<string, string[]> = Object.assign(Object.create(null), se
 export const cardSets = (card: Card) => reprints[card.id] ?? [card.set]
 for (const card of Object.values(cards)) if (card.formats.includes('open')) card.formats.push('unlimited')
 for (const c of historicalCards) workshopCards[c.id] = c as Card
+// Keep excluded designs available to inspect. Some still have executable
+// rules for compatibility with saved scenarios, but no playable format.
+const specialProducts = new Set(['terminal_directive_campaign', 'draft', 'napd_multiplayer'])
 for (const id of historicalRules as string[]) {
   if (!historicalIds.has(id) || cards[id]) throw Error('Invalid historical card: ' + id)
-  cards[id] = workshopCards[id] = { ...workshopCards[id], formats: workshopCards[id].set === 'terminal_directive_campaign' ? [] : ['unlimited'] }
+  cards[id] = workshopCards[id] = { ...workshopCards[id], formats: specialProducts.has(workshopCards[id].set) ? [] : ['unlimited'] }
 }
+
+// Starter identities belong to fixed lists and don't carry format tags.
+export const catalogOnly = (c: Card) => historicalIds.has(c.id) && !c.formats.length
 
 // Lookup includes scenario pieces. Enumeration is deliberately restricted
 // to playable cards (deckbuilding, name-a-card effects and art staging).

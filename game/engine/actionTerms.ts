@@ -49,8 +49,9 @@ export function basicTerms(kind: keyof typeof basicEffects, creditCost?: number 
 }
 
 export const trashResourceCredits = 2
-export const trashResourcePayment = named('Corp spends {clicks} and {credits} to trash a resource',
-  { clicks: clicks(1), credits: creditMessage(trashResourceCredits) })
+export const trashResourceMessage = (amount = trashResourceCredits) => named('Corp spends {clicks} and {credits} to trash a resource',
+  { clicks: clicks(1), credits: creditMessage(amount) })
+export const trashResourcePayment = trashResourceMessage()
 export const hqRequirement = (n: number, source: Message) => named('{n} from HQ required by {source}', { n, source })
 export const trashFromHQ = (count: number) => msg('Trash {0} from HQ', count)
 export function trashResourceTerms(hq = 0, credits: number | null = trashResourceCredits, clicks = 1): ActionTerms {

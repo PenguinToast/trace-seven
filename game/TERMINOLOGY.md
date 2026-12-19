@@ -176,7 +176,7 @@ The 2012 and later printings use the supplied NetrunnerDB translation archive
 and the [Chinese community card catalog](https://gitee.com/chengjianlong1/ringsdb-zh/raw/master/data/nrdb-zh-cards.json).
 For the historical catalog that file includes both FFG and NSG titles.
 The December 14, 2026 snapshot supplies 1,413 historical names and 1,411 rules
-texts. Campaign directives need separate treatment. Traditional Chinese starts
+texts. The 28 missing designs are exclusive to the Terminal Directive campaign. Traditional Chinese starts
 from ICU script conversion with terminology changes. Prior Chinese names remain
 searchable where available.
 

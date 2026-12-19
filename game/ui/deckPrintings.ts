@@ -1,6 +1,6 @@
 import { opaque, cardName, msg, named } from '../engine/messages.ts'
 import { MessageError } from '../engine/messageError.ts'
-import { cards, type Card, type Deck } from '../catalog.ts'
+import { catalogOnly, cards, type Card, type Deck } from '../catalog.ts'
 import olderPrintings from '../data/olderPrintings.json' with { type: 'json' }
 import { identityName } from './cards/names.ts'
 import type { LocalizeCard } from './workshop/search.ts'
@@ -10,7 +10,8 @@ for (const [code, id] of Object.entries(olderPrintings)) printings.set(code, car
 
 export function resolvePrinting(code: string): Card | undefined {
   // Some exports treat printing IDs as numbers and lose the leading zero.
-  return printings.get(code.padStart(5, '0'))
+  const card = printings.get(code.padStart(5, '0'))
+  return card && !catalogOnly(card) ? card : undefined
 }
 
 export function importedName(name: string, identity: Card, localize?: LocalizeCard) {

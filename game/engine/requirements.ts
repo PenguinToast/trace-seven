@@ -38,8 +38,9 @@ export function needClicks(cost: number, available: number) {
   if (cost > available) return msg('Requires {0}. You have {1} available.', msg('{0}[click]', cost), msg('{0}[click]', available))
 }
 
-type TagState = { runner: { tags?: number } }
-export const needUntagged = (g: TagState) => (g.runner.tags ?? 0) > 0 ? msg('The Runner must be untagged.') : undefined
+type TagState = { runner: { tags?: number }; mod?: (key: string) => number }
+export const isTagged = (g: TagState) => (g.runner.tags ?? 0) > 0 || !!g.mod?.('additionalTags') || !!g.mod?.('alwaysTagged')
+export const needUntagged = (g: TagState) => isTagged(g) ? msg('The Runner must be untagged.') : undefined
 export const iceBreakRestriction = (g: TagState, rule: Definition['iceBreakRestriction']) =>
   rule === 'untagged' ? needUntagged(g) : undefined
 

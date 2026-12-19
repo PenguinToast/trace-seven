@@ -117,7 +117,7 @@ export function tableSounds(before: View, after: View, events: readonly BoardEve
     else if (money) add(money > 0 ? 'credit' : 'spend')
     else if (events.some(e => e.kind === 'resolve')) add('discard')
   } else if (beats.size === 1 && beats.has('play') && credits > 0) add('credit')
-  if (after.winner) add(after.winner === after.side ? 'win' : 'loss')
+  if (after.winner && after.winner !== 'draw') add(after.winner === after.side ? 'win' : 'loss')
 
   // Preserve event order. For equal priorities, favor the latest events
   // (the ones still visible). Never queue a backlog behind the board.

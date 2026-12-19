@@ -54,7 +54,7 @@ export async function recordRewards(db: Client, m: Match, before: View, after: F
     }
   }
   const side = m.winner
-  if (!side || m.seats[side].owner === 'AI') return
+  if (!side || side === 'draw' || m.seats[side].owner === 'AI') return
   const earned = m.heist ? overdriveRewards(m)
     : m.rewardCandidates?.filter(goal => goal.side === side && qualifiesAtFinish(goal.id, after[side].winCondition))
       .map(goal => goal.id)

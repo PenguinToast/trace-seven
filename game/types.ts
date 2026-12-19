@@ -1,5 +1,7 @@
 import type { Message } from './engine/messages.ts'
 export type Side = 'corp' | 'runner'
+// A draw ends the match without assigning either seat a win.
+export type Winner = Side | 'draw'
 export type MissionId =
   | 'theft'
   | 'receipt'
@@ -99,6 +101,7 @@ export type Player = {
   memorySources?: { uid: string; amount: number }[]
   memory?: number
   maxMemory?: number
+  tagPrice?: number
   tags?: number
   badPub?: number
   playedDouble?: boolean
@@ -459,6 +462,8 @@ export type TraceBid = {
   base: number
   link: number
   corp?: number // credits already spent when the Runner decides
+  runnerFirst?: true
+  runner?: number // committed link boost if the order is reversed
   consequence: string
   consequenceMessage?: Message
 }
@@ -755,7 +760,7 @@ export type View = {
   resultCause?: EffectCause
   agendaWin?: { source: string; from?: string; previous: number; at?: number; event?: number; deepDive?: 1 | 2 }
   failedDraw?: number
-  winner?: Side
+  winner?: Winner
   winCondition?: import('./outcomes.ts').WinCondition
   reason?: string
   flatline?:

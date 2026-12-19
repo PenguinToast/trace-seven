@@ -20,10 +20,11 @@ export type PlayTotals = {
   coverage: Partial<Record<PlayerMetric, number>>
 }
 export type PlayerResult = { side: Side; won: boolean; finish?: WinCondition }
-export type RecentGame = { brief: Brief; vs: { games: number; wins: number } }
+export type RecentGame = { brief: Brief; vs: { games: number; wins: number; draws?: number } }
 export type PlayerRecord = {
   games: number
   wins: number
+  draws?: number
   finishes: Partial<Record<WinCondition | 'other', number>>
   totals?: PlayTotals
   /** Only present on the owner's card. */

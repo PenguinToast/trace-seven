@@ -375,7 +375,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
         </div>
       )}
       {b.winner && !won && condition && condition !== 'turnEnded' && condition !== 'flatline' && condition !== 'concession' &&
-        <p>{condition !== 'wrongGoal' && t(b.winner === 'corp' ? 'Corp wins' : 'Runner wins') + ' · '}{language.translate(winMessage(condition))}</p>}
+        <p>{condition !== 'wrongGoal' && t(b.winner === 'draw' ? 'Game drawn' : b.winner === 'corp' ? 'Corp wins' : 'Runner wins') + ' · '}{language.translate(winMessage(condition))}</p>}
       {goal}
       {plans && <p>{plans}</p>}
       {daily?.previous ? <p>{t('Restart to solve it again for today’s three. Your library credit stays.')}</p>

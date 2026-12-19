@@ -45,21 +45,25 @@ export function TracePanel({ bid, actions, board, sub, log }: {
   const [detail, inspect] = useState(false)
   const card = cards[bid.id]
   const consequence = bid.consequenceMessage ? translate(bid.consequenceMessage) : bid.consequence
-  const corp = bid.corp === undefined
-  const adjust = corp || custom
+  const corp = bid.runnerFirst ? bid.runner !== undefined : bid.corp === undefined
+  const adjust = corp || bid.runnerFirst || custom
   const offer = spends.find(a => a.mode === (adjust ? selected : hover)) ?? match ?? zero
   const amount = offer?.mode ?? 0
   const index = offer ? spends.indexOf(offer) : -1
   const max = spends.at(-1)?.mode ?? 0
-  const trace = bid.base + (bid.corp ?? amount)
-  const link = bid.link + (corp ? 0 : amount)
+  const paidTrace = corp ? amount : bid.corp ?? 0
+  const paidLink = corp ? bid.runner ?? 0 : amount
+  const trace = bid.base + paidTrace
+  const link = bid.link + paidLink
   // Keep both scales aligned, even for large credit pools.
   const scale = Math.max(8, trace, link, Math.min(16, (corp ? bid.base : bid.link) + max))
-  const verdict = corp
+  const verdict = bid.runnerFirst
+    ? !corp ? msg('Corp bids next') : trace > link ? msg('Trace successful') : msg('Runner evades')
+    : corp
     ? trace <= link ? msg('Runner can evade for free') : msg('Runner needs {0}₡ to tie', trace - link)
     : link === trace ? msg('Tie · Runner evades') : link > trace ? msg('Runner evades')
     : msg('Trace succeeds · {0}₡ to tie', needed)
-  const available = !corp && needed > max ? msg('{0}₡ available', max) : msg('{0}₡ left', max - amount)
+  const available = !corp && !bid.runnerFirst && needed > max ? msg('{0}₡ available', max) : msg('{0}₡ left', max - amount)
   const strength = corp ? msg('Trace {0}', trace) : msg('Link {0}', link)
   function quick(a: NonNullable<typeof offer>, label: string) {
     return <button {...control(a)} className={a === match ? 'primary' : undefined}
@@ -79,8 +83,8 @@ export function TracePanel({ bid, actions, board, sub, log }: {
       {log}
     </header>
     <div className="traceRisk">{t('If successful ·')} {displayKeywords(consequence, undefined, language, bid.consequence)}</div>
-    <Strength side="corp" base={bid.base} spent={bid.corp ?? amount} preview={corp && !!offer} scale={scale} />
-    <Strength side="runner" base={bid.link} spent={corp ? 0 : amount} preview={!corp && !!offer} scale={scale} target={trace} />
+    <Strength side="corp" base={bid.base} spent={paidTrace} preview={corp && !!offer} scale={scale} />
+    <Strength side="runner" base={bid.link} spent={paidLink} preview={!corp && !!offer} scale={scale} target={trace} />
     {offer && <fieldset disabled={disabled}>
       <div className="traceVerdict" aria-live="polite">
         <strong>{richText(translate(verdict))}</strong>
@@ -95,7 +99,7 @@ export function TracePanel({ bid, actions, board, sub, log }: {
           <button aria-label={t('Spend one more')} disabled={visibleLimit(amount === max, 'count')} onClick={() => select(spends[index + 1].mode)}>+</button>
         </div>}
         <div className="tracePair">
-          {!corp && <button className="bare" onClick={() => showCustom(false)}>{t('Back')}</button>}
+          {!corp && !bid.runnerFirst && <button className="bare" onClick={() => showCustom(false)}>{t('Back')}</button>}
           <button className="primary" {...control(offer)} onClick={() => pressed(offer.key)}>
             {richText(translate(msg('{0} · Spend {1}₡', strength, amount)))}
           </button>

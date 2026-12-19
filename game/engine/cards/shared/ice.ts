@@ -476,6 +476,13 @@ const sharedBounceResolveTarget = ask({ choose: 'return-to-grip' },
     if (q) yield* g.uninstall(q, 'hand')
   })
 
+// A separate encounter bonus does not inherit the printed pump duration
+// of its target. Hardware extending all boosts still applies.
+export function encounterBonus(g: Game, target: Piece, amount: number) {
+  if (amount > 0 && g.mod('turnPump', target)) g.boost(target, amount)
+  else g.run!.boosts[target.uid] = (g.run!.boosts[target.uid] || 0) + amount
+}
+
 const stealthBoost = mechanic('stealth-boost', function* ({ g, target, change }: { g: Game; target: Piece; change: StealthChange }): Flow {
     g.boost(target, change)
   }, child => child.paying)

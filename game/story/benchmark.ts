@@ -77,7 +77,7 @@ for (const level of ['medium', 'hard'] as const) {
         g.apply(v.side, scripted?.key ?? choose(v, here ? level : levels[c.level], memory[v.side], undefined, false))
       }
       if (g.winner === c.side) sample.wins++
-      if (g.winCondition === 'points' && g[g.winner].points >= 7) {
+      if (g.winner !== 'draw' && g.winCondition === 'points' && g[g.winner].points >= 7) {
         sample.seven++
         if (g.winner === c.side) sample.playerSeven++
       } else if (g.winCondition === 'missionComplete') sample.objective++

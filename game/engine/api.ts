@@ -113,7 +113,7 @@ export type FundingOptions =
   | { purpose: 'ability' | 'stealth'; target: Piece; reason?: { strength: number }; receipt?: 'included' }
   | { purpose: 'install' | 'rez' | 'play' | 'trash'; target: Piece }
   | { purpose: 'psi' | 'trace' }
-export type Subroutine = { label: string; labelMessage?: Message; native?: boolean; origin?: 'run' | 'before'; effect: Effect }
+export type Subroutine = { label: string; labelMessage?: Message; native?: boolean; origin?: 'run' | 'before' | 'warden'; effect: Effect }
 export type EncounterSub = Subroutine & {
   broken: boolean
   fired: boolean
@@ -625,7 +625,9 @@ export type CardModes = {
   repeatAfterFirst?: (g: Game, p: Piece) => number
 }
 
+export type StackSearch = { g: Game; p?: Piece; t?: Piece; old?: Piece; type?: string; n?: number; stack?: boolean }
 export type Definition = {
+  resumeStackSearch?: (data: StackSearch) => Flow
   tracksGripPrograms?: true
   replacesFromGrip?: true
   variableInstall?: true
@@ -635,6 +637,11 @@ export type Definition = {
   tracksBasicDraw?: boolean
   protectResourceByTrashingSelf?: boolean
   protectRigByTrashingSelf?: boolean
+  protectRigFromGrip?: true
+  grantHost?: Definition['abilities']
+  tracksRezTurn?: true
+  tracksDamagePoints?: true
+  tracksMeatDamage?: true
   /** Printed characteristics still apply if the identity's text is blank. */
   reverseIdentity?: { link: number; subtypes: string[] }
   // A printed ability can mandate its own progress before delegating
@@ -739,6 +746,9 @@ export type Definition = {
   // Only these keys survive being trashed by the Runner during access.
   persistent?: { mod?: string[]; on?: string[] }
   revealFromRD?: boolean
+  installLocalOnSelf?: true
+  mandatoryAccessTrash?: true
+  copiesAgendaText?: true
   rezBeforeExpose?: true
   remembersRuns?: true
   tracksNewRemote?: true
@@ -753,6 +763,7 @@ export type Definition = {
   firstNetThisRun?: true
   remembersRunnerTurn?: true
   onFirstRunnerSpend?: (g: Game, p: Piece, duringAction: boolean) => void
+  removeBeforeHeap?: true
   hostedCondition?: true
   recurringAmount?: (g: Game, p: Piece) => number
   rezAsNonIce?: (g: Game, p: Piece) => boolean
@@ -821,6 +832,8 @@ export type Definition = {
   faceup?: boolean
   requirement?: Value
   stealFee?: Value
+  /** Number of grip cards required for a printed damage cost in beforeSteal. */
+  stealDamageCost?: number
   stealLabel?: Message
   canSteal?: (g: Game, p: Piece) => boolean
   scoreRestriction?: (g: Game, p: Piece) => Message | undefined
@@ -841,13 +854,26 @@ export type Definition = {
   discountPerProgram?: (program: Piece) => number
   cost?: Value
   strength?: Value
+  /** Recompute each lasting boost even after the source leaves play. */
+  ongoingStrength?: (source?: Piece) => number
   // Describe a card's own strength condition, even if it gives no bonus.
   strengthLabel?: (p: Piece, amount: number) => Message | undefined
   advanceable?: boolean
   advanceRezzedOnly?: true
   advanceUnrezzedOnly?: true
+  releaseTarget?: (g: Game, p: Piece) => void
+  tracksCreditUsed?: true
+  agendaToll?: (g: Game, p: Piece, server: string) => boolean
+  hostsIdentity?: true
+  gripTrashDraw?: number
+  canDiscountWith?: (g: Game, p: Piece, trash: Piece) => boolean
+  discountByTrash?: (g: Game, p: Piece, target: Piece, discount?: number, removeAfter?: boolean) => Flow
+  removeAfterPlay?: true
+  bioroidPrefix?: Subroutine
+  rezOnApproach?: true
   rezBeforeBreak?: true
   installsIceOnSelf?: (ice: Piece) => boolean
+  extraMemory?: (p: Piece) => number
   memoryWaived?: (g: Game) => boolean
   encounterGrantedSub?: Subroutine
   noAIBreak?: true
@@ -866,6 +892,21 @@ export type Definition = {
   requiresRigHost?: boolean
   programHost?: (g: Game, host: Piece, target: Piece) => boolean
   tracksHeapInstall?: boolean
+  tracksGripHardware?: true
+  taxChosenServer?: true
+  tracksCorpDamage?: true
+  tracksPassedIce?: true
+  tracksBrokenIce?: true
+  tracksProgramUse?: true
+  tracksRigTrash?: true
+  remembersScore?: true
+  blanksUniqueRoot?: true
+  tracksTrashAccess?: true
+  tracksFirstSelfTrash?: true
+  turnDownOnTrash?: true
+  tracksDamageCount?: true
+  tracksTrashCost?: true
+  uninstall?: Effect
   extraPlayClicks?: number
   sharesViruses?: true
   protectsVirus?: true
@@ -961,6 +1002,7 @@ export interface Game {
   mod(key: string, target?: Piece, side?: Side, contribute?: ModifierObserver): number
   subtype(p: Piece, type: string): boolean
   hosted(host: Piece): Piece[]
+  hostIdentity(p: Piece, id: string): void
   host(host: Piece, p: Piece, faceup?: boolean): void
   rehost(host: Piece, p: Piece, source?: Piece): void
   installed(side: Side): Piece[]
@@ -1010,7 +1052,8 @@ export interface Game {
   logSelection(side: Side, text: L.StructuredLog): void
   report(event: PlayEvent, text: L.StructuredLog, audience?: undefined, detail?: BoardDetail, origin?: LogOrigin): EventRef
   report(event: PlayEvent, text: L.StructuredLog, audience?: Side, detail?: BoardDetail, origin?: LogOrigin): void
-  drawTogether(): Flow
+  drawTogether(n?: number): Flow
+  runnerDrawLimit(): number
   draw(side: Side, n: number): Flow
   gain(side: Side, n: number, source?: Piece | string, receipt?: GainReceipt): void
   withdraw(card: Piece, amount: number, order?: 'poolFirst'): number
@@ -1027,17 +1070,22 @@ export interface Game {
   tag(n: number, asCost?: boolean, source?: Piece): Flow
   uninstall(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'removed' | 'scored', side?: Side): Flow
   removeFromGame(p: Piece, text?: L.StructuredLog): void
+  accessDamage(): boolean
+  switchIdentity(id: string): void
+  startWithCard(id: string, side: 'runner'): void
+  installFacedown(cards: Piece[], source: Piece): Flow
+  trashCosts(cards: Piece[]): Flow
   trashAsCost(p: Piece): Flow
   trash(p: Piece, faceup?: boolean, receipt?: TrashReceipt): Flow
   move(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side?: Side, context?: MoveContext): void
-  trashMany(cards: Piece[], actor?: TrashActor, mode?: 'faceup' | 'sabotage'): Flow
+  trashMany(cards: Piece[], actor?: TrashActor, mode?: 'cost' | 'faceup' | 'sabotage'): Flow
   shuffle(side: Side, batch?: ShuffleBatch): void
   random(n: number): number
   install(p: Piece, server?: string, discount?: number, position?: number): Flow
   /** The effect explicitly installs the revealed copy without a hidden choice. */
   installRevealed(p: Piece, server?: string, discount?: number): Flow
   swapCorpCard(old: Piece, next: Piece, from?: 'hq'): Flow
-  installAndRez(p: Piece, totalDiscount: number, source?: 'agenda'): Flow
+  installAndRez(p: Piece, totalDiscount: number, source?: 'agenda', destination?: string): Flow
   canInstall(p: Piece, discount?: number): boolean
   rez(p: Piece, discount?: number): Flow
   rezFreeGroup(group: Piece[]): Flow

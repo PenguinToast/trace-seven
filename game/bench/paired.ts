@@ -24,7 +24,7 @@ import { scoringLists, substitutePlaysets } from './scoringLists.ts'
 import { Match } from '../engine.ts'
 import { constructedPairs, library as presets } from '../lists.ts'
 import { levels, sides } from '../protocol.ts'
-import type { Action, Side } from '../types.ts'
+import type { Action, Side, Winner } from '../types.ts'
 
 const samples = Number(process.argv[2] ?? 1), prefix = process.argv[3] ?? 'paired'
 if (!Number.isSafeInteger(samples) || samples < 1) throw Error('Expected positive samples per pairing')
@@ -142,7 +142,7 @@ function compare(c: string, r: string, seat: Side, opponent: Difficulty) {
     let original: Action | undefined
     // Measure the candidate on every baseline menu. Update its separate
     // memory with the action actually played, even after a disagreement.
-    const play = (candidate: boolean, revertFirst = false): Side => {
+    const play = (candidate: boolean, revertFirst = false): Winner => {
       const game = new Match(seed, library[c], library[r])
       const memory: Record<Side, Memory> = { corp: {}, runner: {} }, shadow: Memory = {}
       for (let step = 1; !game.winner; step++) {

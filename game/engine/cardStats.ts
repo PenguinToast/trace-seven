@@ -15,8 +15,25 @@ type Parts = Contribution[]
 // translated labels used in the strength tooltip.
 export function cardStrength(g: Match, p: Piece, contribute?: ModifierObserver, parts?: Parts): number {
   const retained = g.run?.flags['retained:' + p.uid] ?? 0
-  const run = (g.run?.flags['strength:' + p.uid] ?? 0) + (retained && g.mod('retainBoost', p) ? retained : 0)
-  const turn = p.marks.strengthTurn === g.serial ? p.marks.turnStrength : 0
+  const serverBoost = p.card.type === 'ice' ? g.run?.flags['serverStrength:' + p.server] ?? 0 : 0
+  const gripBoost = (g.run?.flags['gripBoost:' + p.uid] ?? 0) * g.runner.hand.length
+  const run = gripBoost + serverBoost + (g.run?.flags['strength:' + p.uid] ?? 0) + (retained && g.mod('retainBoost', p) ? retained : 0)
+  const extended = p.marks.boostTurn === g.serial && g.mod('turnPump', p) ? p.marks.extendedBoost : 0
+  let turn = (p.marks.strengthTurn === g.serial ? p.marks.turnStrength : 0) + extended
+  // Save the original amount on the target. Each public declaration tracks
+  // its own source, so repeated boosts can re-evaluate independently.
+  let revised: Map<object, number> | undefined
+  if (p.marks.strengthTurn === g.serial && g.turnChoices?.length) {
+    for (const held of activeDeclarations(g, p)) {
+      const c = held.choice
+      if (!('through' in held) || c.rule !== 'strengthen' || !c.amount) continue
+      const ongoing = registry[c.id]?.ongoingStrength
+      if (!ongoing) continue
+      const value = ongoing(g.installed('corp').find(source => source.uid === c.source))
+      turn += value - c.amount
+      if (parts) (revised ??= new Map()).set(held, value)
+    }
+  }
   const encounter = g.run?.boosts[p.uid] ?? 0
   const rule = def(p)
   const own = rule.strength?.(g, p) ?? 0
@@ -28,9 +45,10 @@ export function cardStrength(g: Match, p: Piece, contribute?: ModifierObserver, 
       for (const held of activeDeclarations(g, p)) {
         const c = held.choice
         if ((c.rule !== 'strengthen' && c.rule !== 'weaken') || !c.amount) continue
-        if ('through' in held) unnamedTurn -= c.amount
-        else unnamedRun -= c.amount
-        parts.push({ action: held.action, source: { id: c.id, uid: c.source }, value: c.amount })
+        const value = revised?.get(held) ?? c.amount
+        if ('through' in held) unnamedTurn -= value
+        else unnamedRun -= value
+        parts.push({ action: held.action, source: { id: c.id, uid: c.source }, value })
       }
       if (unnamedTurn) parts.push({ source: 'turn', value: unnamedTurn })
       if (unnamedRun) parts.push({ source: 'run', value: unnamedRun })
@@ -53,6 +71,7 @@ export function cardSubtype(g: Match, p: Piece, type: string, parts?: Parts): bo
     parts?.push({ source: p, value })
     return true
   }
+  if (g.run?.flags['runType:' + type + ':' + p.uid]) return true
   if (g.run?.boosts['type:' + type + ':' + p.uid]) {
     if (parts) for (const { choice, action } of activeDeclarations(g, p))
       if (choice.rule === 'iceType' && choice.subtype === type)

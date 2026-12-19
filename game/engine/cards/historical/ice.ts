@@ -1,5 +1,13 @@
+import { isTagged } from '../../requirements.ts'
 import { viruses, useVirus } from '../shared/viruses.ts'
 import { unusedMemory } from '../../memory.ts'
+import { iceReverie, breakersReverie } from './iceReverie.ts'
+import { kitaraEffects } from './kitaraEffects.ts'
+import { kitaraRuns } from './kitaraRuns.ts'
+import { reverieCorp } from './reverieCorp.ts'
+import { reverieRunner } from './reverieRunner.ts'
+import { kitara } from './kitara.ts'
+import { iceKitara, breakersKitara } from './iceKitara.ts'
 import { iceSand, breakersSand } from './iceSand.ts'
 import { iceFlashpoint, breakersFlashpoint } from './iceFlashpoint.ts'
 import { iceMumbad, breakersMumbad } from './iceMumbad.ts'
@@ -37,10 +45,10 @@ const traceEnd = (base: number): PrintedTrace => ({ base, consequenceMessage: ms
 const traceCore = (base: number): PrintedTrace => ({ base, consequenceMessage: msg('Do 1 core damage'), success: core() })
 const traceClick = (base: number): PrintedTrace => ({ base, consequenceMessage: msg('The Runner loses [click].'), success: click })
 const armored: Definition = { advanceable: true, strength: (g, p) => adv(p, g) }
-const spaceIce: Definition = { advanceable: true, rezDiscount: (g, p) => 3 * adv(p, g) }
+const spaceIce: Definition = { advanceable: true, cost: (g, p) => -3 * adv(p, g) }
 const bioroid = { iceBreakCost: -1 }
 const bioroid2 = { iceBreakCost: -2, iceBreakCount: 2 }
-const taggedEnd = when(g => g.runner.tags > 0, end)
+const taggedEnd = when(g => isTagged(g), end)
 const centralBonus = (server: string): Definition => ({ strength: (_g, p) => p.server === server ? 3 : 0 })
 const nextCount = (g: Game) => defenses(g).filter(p => p.rezzed && g.subtype(p, 'next')).length
 const repeatEnd = (count: (g: Game, p: Piece) => number): Definition => ({
@@ -220,7 +228,7 @@ const deusPrevent = ask({ card: 'deus_x', choose: 'prevent-net-damage' },
 const badPub: Effect = function* (g) { yield* g.badPublicity(1) }
 
 export const ice: Record<string, Definition> = {
-  ...iceLater, ...iceSanSan, ...iceMumbad, ...iceFlashpoint, ...iceSand, ...iceLunar,
+  ...iceLater, ...iceSanSan, ...iceMumbad, ...iceFlashpoint, ...iceSand, ...iceKitara, ...kitara, ...reverieRunner, ...reverieCorp, ...kitaraRuns, ...kitaraEffects, ...iceReverie, ...iceLunar,
   heimdall_1_0: { ...bioroid, subs: [core(), end, end] },
   ichi_1_0: { ...bioroid, ...traced('ichi_1_0', trashProgram, trashProgram, {
     base: 1, consequenceMessage: joinMessages([msg('Do 1 core damage'), msg('Give the Runner 1 tag.')]), success: ichiSuccess,
@@ -373,7 +381,7 @@ export const ice: Record<string, Definition> = {
   next_bronze: { strength: nextCount, subs: [end] },
   grim: { rez: badPub, subs: [trashProgram] },
   muckraker: { rez: badPub, ...traced('muckraker', traceTag(1), traceTag(2), traceTag(3), taggedEnd) },
-  paper_wall: { when: { fullBreak: (g, p) => p === g.run?.ice }, on: { fullBreak: selfTrash }, subs: [end] },
+  paper_wall: { when: { fullBreak: (g, p) => p === g.run?.ice }, on: { fullBreak: function*(g, p) { if (p.zone === 'installed') yield* g.trash(p) } }, subs: [end] },
   fenris: { rez: badPub, subs: [core(), end] },
   curtain_wall: {
     strength: (g, p) => g.servers.find(site => site.id === p.server)?.ice.at(-1) === p ? 4 : 0,
@@ -383,7 +391,7 @@ export const ice: Record<string, Definition> = {
   pup: { subs: [payOr('pup', 1, 1, 'net1'), payOr('pup', 2, 1, 'net1')] },
   rainbow: { subs: [end] },
   next_silver: repeatEnd(nextCount),
-  iq: { rezDiscount: g => -g.corp.hand.length, strength: g => g.corp.hand.length, subs: [end] },
+  iq: { cost: g => g.corp.hand.length, strength: g => g.corp.hand.length, subs: [end] },
   ashigaru: repeatEnd(g => g.corp.hand.length),
   asteroid_belt: { ...spaceIce, subs: [end] },
   nebula: { ...spaceIce, subs: [trashProgram] },
@@ -461,7 +469,7 @@ const killer = (price = 1, count = 1, fee = 1, boost = 1) => breaker('sentry', p
 const ai = () => breaker('all', 1, 1, 1, 1)
 
 export const breakers: Record<string, Definition> = {
-  ...breakersLater, ...breakersSanSan, ...breakersMumbad, ...breakersFlashpoint, ...breakersSand, ...breakersLunar,
+  ...breakersLater, ...breakersSanSan, ...breakersMumbad, ...breakersFlashpoint, ...breakersSand, ...breakersKitara, ...breakersReverie, ...breakersLunar,
   corroder: fracter(),
   mimic: killer(1, 1, 0, 0),
   wyrm: {

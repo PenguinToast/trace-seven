@@ -14,7 +14,7 @@ Checked against [Null Signal Games](https://nullsignal.games/players/supported-f
 | Startup | Core Sets and Vantage Point | [26.09](https://nullsignal.games/blog/startup-balance-update-26-09/), effective September 21, 2026. 5 bans. |
 | Standard | Startup sets plus Ashes, Borealis and Liberation | [26.08](https://nullsignal.games/blog/standard-balance-update-26-09/), effective August 1, 2026. 32 bans. |
 | Open NSG | NSG constructed pool | None |
-| Unlimited | Open NSG and registered historical designs | None |
+| Unlimited | All released constructed sets through Vantage Point, excluding campaign, draft and multiplayer exclusives | None |
 
 The workshop and multiplayer room setup default to **Standard**. Choose **Startup** for the smaller tournament pool. For play with only the introductory boxes, choose **Boxed sets** and select **System Gateway** or **Gateway + Elevation** (Core Sets). The latter includes all seven faction sparring decks. Boxed sets have no tournament bans or Startup agenda cap. The saved format IDs remain `system_gateway` and `core`. Preset teaching games have their own entries.
 

@@ -118,6 +118,14 @@ export function gain(g: Match, side: Side, n: number, causedBy?: Side, source?: 
   g.cascades.balance('credits', side, previous, g[side].credits)
   const change = g[side].credits - previous
   const outcome = reportPoolChange(g, side, change, source, receipt)
+  if (change > 0 && side === 'corp') {
+    const card = typeof source === 'object' ? source : g.effectSource
+    if (card && !g.flags.firstCorpIncome) {
+      g.flags.firstCorpIncome = 1
+      if (g.observes('firstCorpIncome')) g.payments.note('firstCorpIncome')
+    }
+    if (card && !def(card).on?.cardIncome && g.observes('cardIncome')) g.payments.note('cardIncome')
+  }
   if (change < 0) {
     if (side === 'runner') poolEmpty(g)
     else for (const t of g.activeCards('runner')) {
@@ -129,6 +137,7 @@ export function gain(g: Match, side: Side, n: number, causedBy?: Side, source?: 
 }
 
 function poolEmpty(g: Match) {
+  if (!g.runner.credits && g.observes('noCredits')) g.payments.note('noCredits')
   if (g.runner.credits || g.flags.poolEmpty) return
   const payees = g.activeCards('runner').filter(p => def(p).poolEmptyReward)
   if (payees.length || g.deckIncludes('runner', d => !!d.poolEmptyReward)) g.flags.poolEmpty = 1
@@ -296,7 +305,7 @@ function funding(g: Match, payment: Payment, accounts: Account[], at: number, ow
       return {
         kind: 'card', uid: source.uid, total, ...share, rewards: rewards.get(account),
         stealth: sub(source, 'stealth') || undefined,
-        recurring: !!def(source).recurring, trashOnEmpty: def(source).empty?.subEffect?.selfTrash,
+        recurring: !!(def(source).recurring || def(source).recurringAmount), trashOnEmpty: def(source).empty?.subEffect?.selfTrash,
       }
     }),
   }
@@ -414,7 +423,7 @@ function fundingMenu(data: Allocation) {
 
 // One cost, one checkpoint (CR 10.3.4). Synchronous effects can queue
 // occurrences here too. Collect them in order before granting priority.
-type PendingEvent = 'usedHardware' | 'badPub' | 'spendOutside' | 'spendInstalled'
+type PendingEvent = 'noCredits' | 'noGrip' | 'runnerAddedAgenda' | 'firstCorpIncome' | 'spendStealth' | 'avoidedTag' | 'firstRunClickLost' | 'cardIncome' | 'usedHardware' | 'badPub' | 'spendOutside' | 'spendInstalled'
 
 function paymentMessage(side: Side, reason: CostReason | { strength: number } | 'run' | 'steal' | undefined, credits: L.Message, count?: number) {
   const clicks = L.clicks(count ?? 0)
@@ -487,6 +496,7 @@ export class Payments {
         if (receipt) funds.push(L.text('{n} from run credits', { n: used }))
       } else {
         source.counters.credit -= used
+        if (def(source).tracksCreditUsed) source.marks.creditUsed = g.serial
         if (side === 'runner') {
           if (duringRun(g)) {
             outside = true
@@ -528,6 +538,11 @@ export class Payments {
       }
     }
     if (side === 'runner' && !g.runner.credits && accounts.some(a => a.source === 'pool' && a.used)) poolEmpty(g)
+    if (g.run && side === 'runner' && accounts.some(a => a.used && typeof a.source !== 'string' && sub(a.source, 'stealth')) &&
+        (g.deckIncludes('runner', d => !!d.on?.spendStealth) || g.rig.some(t => !!def(t).on?.spendStealth))) {
+      g.run.flags.stealthSpends = (g.run.flags.stealthSpends || 0) + 1
+      if (g.run.flags.stealthSpends === 1) this.note('spendStealth')
+    }
     if (outside) this.note('spendOutside')
     if (installed) {
       if (companion) g.flags.companion = (g.flags.companion || 0) + 1

@@ -276,3 +276,29 @@ test('The Corp can prevent Hostile Takeover publicity and play a double from R&D
   assert.equal(ice.counters.advancement, 2)
   assert.equal(g.corp.clicks, clicks - 1)
 })
+
+test('Sakai can add the replacement to a breach or leave the new install untouched', () => {
+  for (const include of [false, true]) {
+    const g = fixture()
+    const sakai = install(g, 'toshiyuki_sakai', 'new')
+    const target = add(g, 'hostile_takeover')
+    const site = sakai.server!
+    run(g).server = site
+    exercise(g.breach(site), d => d.side === 'corp' ? pick(d, target) : pick(d, include ? 'Yes' : 'No', /Steal/))
+    assert.equal(sakai.zone, 'hand')
+    assert.equal(target.zone, include ? 'scored' : 'installed')
+  }
+})
+
+test('Cyberdex Trial purges installed viruses while Sweeps Week pays for the current grip size', () => {
+  const g = fixture(), imp = add(g, 'imp')
+  exercise(g.install(imp))
+  exercise(g.play(add(g, 'cyberdex_trial')))
+  assert.equal(imp.counters.virus || 0, 0)
+  const sweeps = add(g, 'sweeps_week')
+  add(g, 'sure_gamble')
+  const gain = g.runner.hand.length - sweeps.card.cost!
+  const before = g.corp.credits
+  exercise(g.play(sweeps))
+  assert.equal(g.corp.credits, before + gain)
+})

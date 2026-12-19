@@ -6,6 +6,7 @@ const cardWins = { superdeep_borehole: 'Superdeep Borehole' } as const
 // such as the name of a breached server without changing that decision.
 export const winLabels = {
   points: 'Agenda points',
+  simultaneousPoints: 'Both players reached the agenda point goal',
   flatline: 'Flatline',
   exhaustion: 'R&D exhausted',
   concession: 'Concession',

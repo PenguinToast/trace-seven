@@ -47,7 +47,7 @@ const rows = JSON.parse(await readFile('../reference/rulings-index.json', 'utf8'
 const published = rows.filter(r => cards[r.card_id] && !historicalIds.has(r.card_id))
 const pending = rows.filter(r => cards[r.card_id] && historicalIds.has(r.card_id))
 console.log(pending.length + ' historical rulings pending review and translation')
-const { cases, exceptions, missing } = await rulingChecks(published)
+const { cases, historicalCases, exceptions, missing } = await rulingChecks(published, pending)
 for (const row of published) {
   let value = source[row.source_row - 1].ruling
   value = value
@@ -93,6 +93,7 @@ const manifest = {
   decks: Object.keys(library),
   rulings: rulings.length,
   pendingHistoricalRulings: pending.map(r => r.source_row),
+  historicalCases,
   cases,
   exceptions,
   missing,

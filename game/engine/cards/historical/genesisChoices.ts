@@ -1,3 +1,4 @@
+import { stackSearch } from '../shared/stackSearch.ts'
 import { type CardContext, type Definition, type Flow, type Game, type Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { needHosted } from '../../activated.ts'
@@ -65,7 +66,7 @@ const snitchExpose = ask({ card: 'snitch', choose: 'expose' },
     g.run!.flags[p.uid] = 1
     return yield* snitch.resolve({ g, p }, expose(g, p, t))
   })
-const testProgram = ask({ card: 'test_run', choose: 'program' },
+const testProgram = stackSearch('test_run', ask({ card: 'test_run', choose: 'program' },
   ({ g, p, stack }: CardContext & { stack: boolean }) => g.pick(R, msg('Choose a card to install'),
     (stack ? g.runner.deck : g.runner.discard).filter(t => t.card.type === 'program' && g.canInstall(t, Infinity)),
     stack, p, { installDiscount: Infinity }),
@@ -78,7 +79,7 @@ const testProgram = ask({ card: 'test_run', choose: 'program' },
     p.marks.untilEndOfTurn = 1
     q.marks['return:' + p.uid] = g.serial
     return yield* g.install(q, undefined, Infinity)
-  })
+  }))
 const testPile = ask({ card: 'test_run', choose: 'source' }, ({ g, p }: CardContext) =>
   g.choose(R, cardName(p), [{ value: 'stack', ...labeled(msg('Stack')) }, { value: 'heap', ...labeled(msg('Heap')) }], p),
   function* (data, i) { return yield* testProgram({ ...data, stack: !i }) })

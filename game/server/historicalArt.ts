@@ -33,6 +33,9 @@ function panel(value: string, y: number, height: number, max: number, bold = fal
       }
       if (line.trim()) lines.push(line.trim())
     }
+    // Prefer a single-line title to a stranded trailing word or character
+    // when a modest reduction in type size is enough.
+    if (bold && lines.length > 1 && size > max * .8 && width(value) * max * .8 <= 268) continue
     if (lines.length * size * 1.25 > height) continue
     const baseline = y + (height - lines.length * size * 1.25) / 2 + size
     return lines.map((s, i) => `<text x="16" y="${baseline + i * size * 1.25}" font-size="${size}" font-weight="${bold ? 700 : 500}" textLength="${Math.min(267, width(s) * size)}" lengthAdjust="spacingAndGlyphs">${escape(s)}</text>`).join('')
@@ -46,7 +49,7 @@ function windowFor(c: Card) {
   switch (c.type) {
     case 'ice': return '56 224 208 180'
     case 'program': return '33 69 232 103'
-    case 'identity': return '26 72 242 203'
+    case 'identity': return c.side === 'runner' ? '26 63 242 122' : '26 72 242 203'
     case 'agenda': return '49 56 195 139'
     case 'asset': case 'upgrade': return '61 18 191 171'
     case 'hardware': case 'resource': return '38 69 215 106'

@@ -10,7 +10,9 @@ export const rulesAudit = './tests/auditGameplay.ts'
 
 // Record assertions that actually ran. A comment, skipped case, renamed
 // test, or unknown source row must never silently earn coverage.
-export async function rulingChecks(rows) {
+export async function rulingChecks(rows, historical = []) {
+  const historicalRows = new Set(historical.map(row => String(row.source_row)))
+  const historicalCases = {}
   const valid = new Set(rows.map((row) => String(row.source_row)))
   const files = (await readdir('tests', { recursive: true })).map((f) => 'tests/' + f.replaceAll('\\', '/'))
   const cases = {}
@@ -34,9 +36,10 @@ export async function rulingChecks(rows) {
     if (!match || data.skip || data.todo) throw new Error('Invalid ruling test · ' + data.name)
     const [, ids, label] = match
     for (const id of ids.match(/\d+/g)) {
-      if (!valid.has(id)) throw new Error('Invalid ruling reference ' + id)
+      if (!valid.has(id) && !historicalRows.has(id)) throw new Error('Invalid ruling reference ' + id)
       const reference = { file: relative(process.cwd(), data.file), line: data.line, label }
-      ;(cases[id] ??= []).push(reference)
+      const destination = valid.has(id) ? cases : historicalCases
+      ;(destination[id] ??= []).push(reference)
     }
   }
   for (const file of files.filter((name) => /^tests\/rulings\/remaining-.*\.json$/.test(name))) {
@@ -49,5 +52,5 @@ export async function rulingChecks(rows) {
   }
   const missing = [...valid].filter((id) => !cases[id] && !exceptions[id])
   if (missing.length) throw new Error('Rulings without assertions or reasons · ' + missing.join(', '))
-  return { cases, exceptions, missing }
+  return { cases, historicalCases, exceptions, missing }
 }

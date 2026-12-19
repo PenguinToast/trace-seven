@@ -7,13 +7,19 @@ import type { RegisteredDefinition } from './publicQuestion.ts'
 
 export const def = (p: Piece): RegisteredDefinition => {
   const d = registry[p.id]
-  if (p.marks.muted) return {}
+  if (p.marks.muted || !printed(p)) return {}
+  if (d.copiesAgendaText && p.marks.resolving) {
+    const printed = Object.keys(p.marks).find(key => key.startsWith('copiedAgenda:'))
+    if (printed) return registry[printed.slice('copiedAgenda:'.length)] ?? d
+  }
   if (p.host?.rezzed && !d.suppressHost && def(p.host).suppressHosted) return {}
   if (p.marks.suppressHost > 0) return { subs: d.printedSubs ?? d.subs }
   return d
 }
 
-export function programLocked(g: Game, p: Piece) {
+export function programLocked(g: Game, p: Piece, midAccess = false) {
+  if (!midAccess && g.run && p.owner === 'runner' && p.zone === 'installed' &&
+      g.mod('lockNonBreakerAbilities', p)) return true
   return !!(g.run?.flags['noUse:' + p.uid] || g.run?.flags.noPrograms && p.card.type === 'program')
 }
 
@@ -40,6 +46,15 @@ export const installsFaceup = (p: Piece) => p.owner === 'runner' || !!def(p).fac
 export function encounterAbility(g: Game, ice: Piece) {
   const d = def(ice)
   return d.encounter && d.when?.encounter?.(g, ice, ice) !== false ? d.encounter : undefined
+}
+
+export const discountTarget = (g: Game, t: Piece, q: Piece) =>
+  q !== t && def(t).canDiscountWith?.(g, t, q) !== false
+
+export function trashDiscount(g: Game, t: Piece) {
+  if (t.owner !== 'runner' || t.marks.declinePatch) return
+  const p = g.rig.find(p => def(p).discountByTrash && !p.marks.patching && p.marks.used !== g.serial && g.activeCards("runner").includes(p))
+  if (p && g.runner.hand.some(q => discountTarget(g, t, q))) return p
 }
 
 // CR 8.1.4. This exception applies only to installed Runner cards.

@@ -119,7 +119,7 @@ function ResultMove({ view, review, lesson, puzzle, explain, available, canPlay,
   const outcome = final && explain ? cause(view, language, lesson) : undefined
   const explanation = typeof outcome?.message === 'string' ? <LessonContent>{outcome.message}</LessonContent> : outcome?.message
   const winning = final && decisive
-  const moment: Omit<AgendaMoment, 'step'> | undefined = winning && view.winner ? {
+  const moment: Omit<AgendaMoment, 'step'> | undefined = winning && view.winner && view.winner !== 'draw' ? {
     id: winning.source, side: view.winner, turn: view.turn,
     kind: view.winner === 'corp' ? 'score' : 'steal',
     points: (award?.decisive ? award.points : undefined) ?? view[view.winner].points - winning.previous,
@@ -129,7 +129,7 @@ function ResultMove({ view, review, lesson, puzzle, explain, available, canPlay,
   const source = moment?.id ?? outcome?.source
   const card = source && cards[source]
   const move = file && step !== undefined ? replayMove(file.tape, step, puzzle ? view.side : undefined) : undefined
-  const side = moment?.side ?? (final ? view.winner : move?.actor) ?? view.active
+  const side = moment?.side ?? (final && view.winner !== 'draw' ? view.winner : move?.actor) ?? view.active
   const action = winning ? side === 'corp' ? 'Winning score' : 'Winning steal' : moment && pointAction[moment.kind]
   const moveName = step !== undefined && t('Move {n}', { n: step })
   const stamp = moment ? [!winning && (puzzle ? moveName : t('Turn') + ' ' + moment.turn), action && t(action),

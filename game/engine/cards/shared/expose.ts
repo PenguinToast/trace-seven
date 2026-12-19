@@ -9,6 +9,7 @@ const exposed = mechanic('expose', function* ({ g, p, t }: Target) {
     return
   }
   if (t.zone !== 'installed' || t.rezzed || t.faceup) return
+  g.flags['exposedBy:' + t.uid] = g.serial
   g.revealCards('runner', [t], { by: p })
   return yield* g.emit('expose', t)
 }, child => child.event === 'beforeExpose')

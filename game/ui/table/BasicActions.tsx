@@ -48,8 +48,8 @@ export function BasicActions({ board, keyboard, offers, labels }: Props) {
       if (kind === 'draw' && !own.deck) {
         label = t(runner ? 'Stack' : 'R&D') + ' · 0'
         description += ' · ' + t('Draw') + ' · ' + label
-      } else if (kind === 'remove-tag' && own.credits < 2) {
-        label = t('Needs') + ' 2₡'
+      } else if (kind === 'remove-tag' && own.credits < (own.tagPrice ?? 2)) {
+        label = t('Needs') + ' ' + (own.tagPrice ?? 2) + '₡'
         description += ' · ' + t('Remove a tag') + ' · ' + t('Needs') + ' ' + text('2₡')
       } else if (kind === 'purge' && own.clicks < 3) {
         label = <>{t('Needs')} 3<Icon name="click" /></>
@@ -89,7 +89,7 @@ export function BasicActions({ board, keyboard, offers, labels }: Props) {
       <div className="basicPair" data-resource={runner ? 'tags' : 'virus'} data-collapsed={!showThird || undefined} inert={!showThird}>
         {showThird && (runner
           ? cell('remove-tag', third, <><Icon name="tags" />{count}</>, t('Tags') + ' · ' + count,
-            t('−1 tag') + ' · ' + (third?.creditCost ?? 2) + '₡')
+            t('−1 tag') + ' · ' + (third?.creditCost ?? own.tagPrice ?? 2) + '₡')
           : cell('purge', third, <><StatGlyph kind="virus" />{count}</>, t('Virus counters') + ' · ' + count,
             <>{t('Purge')} · {third?.clickCost ?? 3}<Icon name="click" /></>))}
       </div>

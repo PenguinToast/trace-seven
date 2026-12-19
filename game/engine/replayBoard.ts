@@ -99,7 +99,7 @@ const player = shape({
   credits: integer, points: integer, goal: pips, clicks: pips, handSize: integer,
   handSizeSources: opt(list(shape({ id: card, uid: token, amount: integer }))),
   memorySources: opt(list(shape({ uid: token, amount: integer }))),
-  memory: opt(integer), maxMemory: opt(integer), tags: opt(integer), badPub: opt(integer),
+  memory: opt(integer), maxMemory: opt(integer), tagPrice: opt(integer), tags: opt(integer), badPub: opt(integer),
   playedDouble: opt(bool), playedRunEvent: opt(bool),
 } satisfies Fields<Player>)
 // Structured captions must match the original projected text. The content
@@ -134,7 +134,7 @@ const action = shape({
   })),
 } satisfies Fields<Omit<Action, 'programTargets' | 'programInstall' | 'earlyAnswer' | 'keepTurnPass' | 'message' | 'terms' | 'abilityOrder' | 'costExplanation'>>)
 
-const trace = { id: card, uid: token, base: integer, link: integer, corp: opt(integer), consequence: caption, consequenceMessage: opt(object) }
+const trace = { id: card, uid: token, base: integer, link: integer, corp: opt(integer), runner: opt(integer), runnerFirst: opt(bool), consequence: caption, consequenceMessage: opt(object) }
 const damage = { type: damageType, amount: count, source: opt(card) }
 const via = (...roles: string[]) => opt((v, budget) => budget.format !== replayFormatVersion && roles.includes(v as string))
 const run = { server: token, sourceUid: opt(token), sourceId: opt(card), via: via('card', 'copy') }
@@ -327,7 +327,7 @@ const viewShape = shape({
   clickChanges: opt(list(shape({ side, before: pips, amount: pips, source: opt(shape({ uid: token, id: card })) }))),
   advancements: opt(list(shape({ uid: token, amount: count, source: opt((v, budget) => v === 'pool' || placement(v, budget)) }))),
   cascades: opt(list(cascade)), agendaWin: opt(shape({ source: card, from: opt(token), previous: integer, at: opt(ordinal), event: opt(ordinal), deepDive: opt(v => v === 1 || v === 2) })),
-  resultCause: opt(validEffectCause), resultAction: opt(validCardAction), failedDraw: opt(count), winner: opt(side), winCondition: opt(oneOf(...Object.keys(winLabels))), reason: opt(text),
+  resultCause: opt(validEffectCause), resultAction: opt(validCardAction), failedDraw: opt(count), winner: opt(oneOf('corp', 'runner', 'draw')), winCondition: opt(oneOf(...Object.keys(winLabels))), reason: opt(text),
   flatline: opt(byKind({
     damage: shape({ kind: token, ...damage, grip: count, tags: count }),
     handSize: shape({ kind: token, limit: integer }),
@@ -339,6 +339,8 @@ const viewShape = shape({
 function validCauses(v: View) {
   const { logMessages, logCount, eventCount, events, resources, statChanges, boardReceipts,
     cascades, agendaWin, winner, resultAction, resultCause, side, corp, runner } = v
+  if ((winner === 'draw') !== (v.winCondition === 'simultaneousPoints')) return false
+  if (winner === 'draw' && (v.phase !== 'finished' || agendaWin)) return false
   const end = logCount ?? 0
   const start = end - (logMessages?.length ?? 0)
   const size = events?.length ?? 0

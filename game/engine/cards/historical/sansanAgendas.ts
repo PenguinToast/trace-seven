@@ -1,3 +1,4 @@
+import { isTagged } from '../../requirements.ts'
 import { biotech } from './biotech.ts'
 import type { CardContext, Definition, Effect, Game, Piece } from '../../api.ts'
 import { ask } from '../../effects.ts'
@@ -56,6 +57,6 @@ export const sansanAgendas: Record<string, Definition> = {
     subTraceStrength:() => 1,
   }},
   rebranding_team: {mod:{'subtype:advertisement':(_g,_p,t) => +(t?.card.type === 'asset')}},
-  quantum_predictive_model: {revealFromRD:true,access:function* (g,p) { if(g.runner.tags) g.addToScore(p,C) }},
+  quantum_predictive_model: {revealFromRD:true,access:function* (g,p) { if(isTagged(g)) g.addToScore(p,C) }},
   global_food_initiative: {stolenActive:true,mod:{points:(g,p,t) => t===p && g.runner.scored.includes(t) ? -1 : 0}},
 }

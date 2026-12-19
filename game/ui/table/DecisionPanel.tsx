@@ -661,7 +661,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
               {(instruction?.topic === 'tags' || instruction?.topic === 'badPub' || instruction?.topic === 'memory') &&
                 <span className="lessonBadge"><Icon name={instruction.topic} /></span>}
               {v.winner
-                ? t(v.winner === 'corp' ? 'Corp wins' : 'Runner wins') + ' · ' + t(catalogKey(v.reason || 'Finished'))
+                ? t(v.winner === 'draw' ? 'Game drawn' : v.winner === 'corp' ? 'Corp wins' : 'Runner wins') + ' · ' + t(catalogKey(v.reason || 'Finished'))
                 : instruction
                 ? <span>{prose(instruction.title)}</span>
                 : ordering
