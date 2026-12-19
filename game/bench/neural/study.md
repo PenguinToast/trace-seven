@@ -19258,3 +19258,33 @@ suite passed 79 tests locally and on
 tree `f94decb0ad6caa978330fbb6030fcc6d432095dc` including upstream
 `11c045ee` with the three changed bench files overlaid. No running
 experiment, live player policy, opponent or release changed.
+
+### E524 · Concurrent development panels preserve all historical game rows
+
+E488 completed on the retained dual 4090 worker in serial-first order.
+Run `eval_results.py ATTEMPT` on the two terminal archives. Each
+mode used 11,520 candidate games and 2,016 fresh controls across the
+two devices, reusing the controls for the four later panels per
+device. All 40 result files per mode matched their E449 ordered game
+hashes. Cache references and control outcomes matched across modes.
+
+The first operator pass rejected the faster device's early arrival.
+Its serial process had exited 16.15 s before the slower device's exit.
+The worker then waited at the barrier for 16.07 s. Check each arrival
+against its own preceding exit, both arrivals against the earliest next
+launch, the barrier limit and actual overlap in each phase. The tests
+reject arrival during that worker's own prior phase or after either
+new launch. Preserve the raw clocks and original receipts.
+
+| Mode | Dual wall seconds | Shared warm samples | GPU 0 active | GPU 1 active | Mean CPU cores | Peak warm MiB per GPU |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Serial | 839.79 | 300 | 8.89% | 8.51% | 12.40 | 1,020 / 1,044 |
+| Paired | 715.93 | 227 | 20.53% | 21.58% | 21.92 | 2,019 / 2,023 |
+
+The same evaluation completed 123.86 s sooner, a 14.75% reduction in
+wall time and 1.173× throughput. Warm CPU throttling increased from
+0 to 0.47 s. GPU percentages describe sampled activity in the common
+warm interval. Use the paired variant for a future integrated
+comparison with enough CPU headroom. This single order cannot
+separate all effects of warming the host. It measures neither PPO
+throughput nor model improvement. Keep already pinned jobs unchanged.

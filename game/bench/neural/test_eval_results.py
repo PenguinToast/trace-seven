@@ -66,6 +66,16 @@ class DeviceReplay(unittest.TestCase):
                 sample['busy'][0] = False
             with self.assertRaisesRegex(ValueError, 'telemetry'):
                 study.paired(clocks, order, incomplete)
+            first, second = worker.ORDERS[order]
+            early = deepcopy(clocks)
+            early[0][second]['arrived'] = early[0][first]['end'] + .25
+            self.assertLess(early[0][second]['arrived'], early[1][first]['end'])
+            self.assertEqual(study.paired(early, order, samples()), report)
+            for lane, arrival in ((0, early[0][first]['end']-.1), (1, early[0][second]['start']+.1)):
+                bad = deepcopy(early)
+                bad[lane][second]['arrived'] = arrival
+                with self.assertRaisesRegex(ValueError, 'barrier'):
+                    study.paired(bad, order, samples())
             changed = deepcopy(clocks)
             changed[1][worker.ORDERS[order][1]]['arrived'] = 0.
             with self.assertRaisesRegex(ValueError, 'barrier'):

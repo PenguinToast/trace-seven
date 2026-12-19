@@ -69,15 +69,20 @@ def paired(clocks, order, samples):
     require(header['devices'] == list(ids) and header['interval'] == 2
             and all(identities['identity'][d]['uuid'] == d for d in ids), 'Unmatched GPU samples')
     summary = {}
-    prior = 0
+    prior = (0., 0.)
     for mode in worker.ORDERS[order]:
         a, b = [r[mode] for r in clocks]
         start, end = min(a['start'], b['start']), max(a['end'], b['end'])
         offsets = [p['unix_start']-p['start'] for p in (a, b)]
-        require(abs(offsets[0]-offsets[1]) <= 1 and prior <= min(a['arrived'], b['arrived'])
-                and max(a['arrived'], b['arrived']) <= start and max(a['start'], b['start']) < min(a['end'], b['end']),
+        # A faster worker can already be waiting while the other finishes.
+        # Both must reach the barrier after their own exit and before
+        # either launches the next phase.
+        require(abs(offsets[0]-offsets[1]) <= 1
+                and all(last <= p['arrived'] <= start and p['start']-p['arrived'] <= worker.BARRIER_TIMEOUT
+                        for last, p in zip(prior, (a, b), strict=True))
+                and max(a['start'], b['start']) < min(a['end'], b['end']),
                 'Broken dual barrier or mismatched clocks')
-        prior = end
+        prior = (a['end'], b['end'])
         # Limit activity to the shared warm window. Include interpreter
         # startup, but omit the initial panel that must build the controls.
         left = max(p['warm_start'] for p in (a, b))
