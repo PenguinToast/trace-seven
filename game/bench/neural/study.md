@@ -16806,31 +16806,53 @@ It does not change any frozen training run or establish a gain in
 accepted games per hour. The E461 learner time limits the likely
 gain from accelerating collection alone.
 
-### E463 · Weight averaging did not repeat its Runner gain
+### E463 · Subtract learner waits from reported staging
 
-Read the E440 CPU development evidence with `policy_pair_results.py`.
-Each cell gives first parent, second parent and averaged policy wins.
-Each grid contains 144 openings. Use 288 outcomes for Medium plus
-Guarded and 144 for each individual opponent. Pair by opening within
-each grid. Each comparison used the fixed control cache.
+The E440 weight-averaging comparison is reported once in E444. Its
+second readback used the same archived games.
 
-| Seat | Opponent | A, 541 and 547 | B, 557 and 563 |
-| --- | --- | --- | --- |
-| Runner | Medium + Guarded | 137 / 159 / 151 | 146 / 154 / 146 |
-| Runner | Medium | 66 / 85 / 71 | 63 / 72 / 74 |
-| Runner | Guarded | 71 / 74 / 80 | 83 / 82 / 72 |
-| Runner | Past | 97 / 102 / 110 | 99 / 95 / 99 |
-| Runner | Hard | 49 / 42 / 47 | 44 / 52 / 50 |
-| Corp | Medium + Guarded | 193 / 198 / 195 | 210 / 211 / 216 |
-| Corp | Medium | 82 / 85 / 86 | 95 / 99 / 95 |
-| Corp | Guarded | 111 / 113 / 109 | 115 / 112 / 121 |
-| Corp | Past | 100 / 92 / 96 | 98 / 105 / 107 |
-| Corp | Hard | 65 / 62 / 56 | 57 / 61 / 51 |
+Compare E398 and E428 with `curve_phases.py ATTEMPT VERIFIED_JSON`.
+Rehash both terminal archives of each study and recheck all 320
+markers against the two coordinator clocks. A child starts its staging
+timer before it acquires the learning gate. Deduct the measured wait.
+The remainder includes synchronization. The narrower interval bounds
+the time between gate entry and PPO with the adjacent clock readings.
 
-On the primary Runner comparison against Medium and Guarded,
-averaging weights changed win rate from the two parents' average by
-+1.04 points on A (paired 95% interval −3.97 to +6.06) and −1.39 on
-B (−6.80 to +4.03). Against Hard, Corp lost 5.21 points on A and
-5.56 on B, with both intervals crossing zero. Runner gained 1.04
-and 1.39, also uncertain. The primary effect failed to replicate.
-Keep the individual policies and leave averaging off by default.
+| Mean seconds per 432 games | E398 | E428 |
+| --- | ---: | ---: |
+| Reported staging | 6.617 | 4.145 |
+| Waiting for learner | 4.859 | 2.096 |
+| Staging excluding the wait | 1.758 | 2.049 |
+| From gate to first pass | 1.676–1.732 | 1.963–2.024 |
+| First PPO pass | 13.493 | 11.707 |
+| Second PPO pass | 10.131 | 10.548 |
+| Collector including verification | 20.720 | 22.564 |
+| Learner including saves | 25.482 | 24.406 |
+
+E428 spent 3,543.89 GPU-seconds with both phases active, 361.01
+learning alone, 66.31 collecting alone and 8.66 outside both.
+The improvement in reported staging came entirely from shorter
+waits. Gates measure wall time, including device and host contention.
+Even an instantaneous handoff alone cannot deliver the target.
+Measure actual training after reducing both learner and collector costs.
+
+### E464 · Test the sparse projection on both GPUs
+
+Run `projection_cuda_plan.py` then `--check` from game/ and deploy
+the pinned dual plan `f99a7766ff22` through the existing stream.
+Use `projection_cuda_results.py ATTEMPT` for independent readback.
+The worker takes no checkpoint. It replays the E428 choices with
+E459 and reconstructs both PPO permutations from the audited tapes.
+The operator verifies the physical addresses against the Windows
+reconstruction and checks every measured batch.
+
+GPU 0 takes A0 update 0, GPU 1 takes B1 update 0 (346 batches each).
+Both take B0 update 13 (378 dense fallback batches each). Compare
+every BF16 forward output, input gradient and trained projection
+gradient before accepting any speed claim. Include the CPU selectors
+and transfers. Measure a cold pair and both warm orders. Also run
+FP32 on the first, middle and last batch of each pass. Fallback
+must always match. Both `--cpu-smoke WINDOWS_EXE` rehearsals passed
+layout and archive checks including all six FP32 sentinels per tape.
+States, weights and upstream gradients are synthetic. These timings
+cannot establish a change in accepted games per GPU-hour.
