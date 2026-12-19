@@ -146,7 +146,9 @@ impl Prompt {
                 return empty_loot(g);
             }
             Self::Cloud => match a.mode {
-                Some("trash") if !g.rig.pieces.is_empty() => return ask(g, Pending::TrashAny),
+                Some("trash") if !g.rig.pieces.is_empty() => {
+                    return ask(g, Pending::TrashAny { gain_after: 0 });
+                }
                 Some("tags") => {
                     if crate::identity::take_tags(g, 2)? {
                         return Ok(());

@@ -11,9 +11,8 @@ pub(crate) enum AfterTrash {
     Detached(crate::deal::CardId, u8),
     TrashSource(u32),
     Fired,
-    Mic,
     Mitra,
-    End,
+    EndRun { offer_click: bool },
 }
 
 impl AfterTrash {
@@ -93,18 +92,16 @@ impl AfterTrash {
                 run.fired_subroutine = true;
                 return crate::encounter::after_removal(g);
             }
-            Self::Mic if g.clicks[1] > 0 => {
+            Self::EndRun { offer_click: true } if g.clicks[1] > 0 => {
                 g.servers.mic = Some(timing);
                 g.phase = Phase::IceRez;
                 g.side = Side::Runner;
             }
-            Self::Mic => {
+            Self::EndRun { .. } => {
+                // Payment can interrupt priority for trash, install and rez.
+                // Prevention resumes the offer captured before any of them.
                 g.side = Side::Runner;
                 return crate::rig::Stop::Window(timing, Side::Corp).attempt(g);
-            }
-            Self::End => {
-                g.side = Side::Runner;
-                return crate::rig::Stop::Nested.attempt(g);
             }
         }
         Ok(())
@@ -229,7 +226,7 @@ pub(crate) fn trash(g: &mut Game, site: Site, after: AfterTrash) -> Result<(), &
     let receipt = ob::prepare_trash(g, site, ob::After::Ice(after))?;
     g.run.as_ref().ok_or("Missing run for sacrifice")?;
     if site.1 {
-        let vacate = matches!(after, AfterTrash::Mic)
+        let vacate = matches!(after, AfterTrash::EndRun { .. })
             && receipt.timing.resume == Phase::ApproachIce
             && location(g) == Some(site);
         if vacate {

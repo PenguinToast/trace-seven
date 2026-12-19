@@ -21852,3 +21852,49 @@ label. Sharing draws reduced noise for Runner in this sample,
 but full rollouts remain expensive. Do not use a single paired
 result or the raw critic gap as a preference target. These games
 contribute zero training updates or strength-panel wins.
+
+### E582 · Resume a prevented end-run ability through trash, install and rez
+
+E541 D, lane 1, update 24, deal 167 stopped at step 1,044. The
+fourth receipt was `c92d9587ef9d`. During inward movement the Corp
+trashed Event Horizon. Ob installed Maskirovka on that server.
+The Corp then declined Shred's payment, which prevented the run
+from ending. Rust had no continuation for this stop.
+
+Use one end-run instruction for both self-trash abilities, preserving
+the optional M.I.C. click payment. Capture priority before the cost.
+The interrupt uses that timing, then returns priority to the Corp if
+prevented. Mark the approach vacant when its ice is removed. An Ob
+installation at that exact site must not inherit the encounter. If
+the last remote disappears, Shred counts zero root cards. Tests also
+exercise both answers during approach and encounter.
+
+The provisional tape ends after 782 choices. The diagnostic completes
+that prefix with the TS continuation. The 1,739-step continuation
+ends in a Runner win and the independently sampled 1,103-step
+replacement ends in a Corp win. Each has its own referee evidence.
+Only the accepted replacement entered the original update.
+
+### E583 · Finish trash consequences before paying the printed credit gain
+
+On E541 C, lane 0, update 30, deal 65, Tyr trashed DZMZ Optimizer.
+The Runner had to free memory. At step 1,090 Rust showed the Corp
+with 11 credits while TS still showed 8. The extra three arrived at
+step 1,091 in TS. The pending trash now carries the remaining gain,
+which completes once after any memory selection. The other use of
+the same trash prompt grants zero. Regressions exercise both direct
+payment and suspension. Both the 1,108-step disputed path and the
+1,427-step accepted path ended with a Corp win.
+
+The combined Windows listener SHA-256 is
+`558750054e2ac9b6aaf45e34b9301f226e17282c1cf31f0f2ec0c8e4f5c6e1f9`.
+Run the E569 reaction suite and the E580 observer on the verified
+archives. At the fifth receipts C `ccc160a2ff57` and D `ac0f09f0dff9`
+each had one recovery through 69 updates. The new binary requires
+fresh cursors. All four paths matched the referee over 5,377 steps,
+including ordered actions, observations, states and listeners.
+The reaction suite matched 1,053 cases over 75,480 steps and 122
+physical orderings over 12,196 steps. Default and listener test suites
+passed along with formatting and Clippy. Both observers now use this
+binary. The active and queued GPU images remain pinned to their
+original comparisons.

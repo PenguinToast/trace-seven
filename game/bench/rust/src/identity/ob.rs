@@ -292,7 +292,7 @@ pub(crate) fn resume(g: &mut Game, offer: Offer) -> Result<(), &'static str> {
         }
         "event_horizon" => {
             g.side = Side::Runner;
-            return crate::rig::Stop::Nested.attempt(g);
+            return crate::rig::Stop::Window(offer.timing, Side::Corp).attempt(g);
         }
         _ => return Err("Unsupported Ob continuation"),
     }
@@ -344,17 +344,10 @@ pub(crate) fn rez_installed(g: &mut Game, offer: Offer, site: Site) -> Result<()
     if ice
         && let Some(run) = &g.run
         && run.server == site.0
+        && run.encounter.is_some()
+        && card(id).id == "rime"
     {
-        let parent = crate::reactions::ob_trash(g).unwrap_or(offer);
-        if matches!(parent.after, After::Ice(crate::approach::AfterTrash::Mic))
-            && parent.timing.resume == Phase::ApproachIce
-            && run.position == site.2 + 1
-        {
-            return Err("Unsupported Ob replacement of the approached M.I.C.");
-        }
-        if run.encounter.is_some() && card(id).id == "rime" {
-            return Err("Unsupported Ob Rime boost during an encounter");
-        }
+        return Err("Unsupported Ob Rime boost during an encounter");
     }
     g.phase = offer.timing.resume;
     // Ob waives the printed credits, but the Corp must be offered the

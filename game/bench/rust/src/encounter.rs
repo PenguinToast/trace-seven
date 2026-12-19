@@ -110,7 +110,9 @@ enum Pending {
     Trash(Site, row::Trash),
     // The program stays installed until the Corp has picked the resource.
     Colossus(Option<usize>),
-    TrashAny,
+    TrashAny {
+        gain_after: i16,
+    },
     Thunderbolt,
     Sorocaban(Kind),
     Biawak(Kind),
@@ -851,7 +853,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
                 | Pending::LetheDestination(_)
                 | Pending::Arrange { .. }
                 | Pending::Boto
-                | Pending::TrashAny
+                | Pending::TrashAny { .. }
                 | Pending::Thunderbolt
                 | Pending::Colossus(_)
                 | Pending::Sorocaban(_)
@@ -938,7 +940,7 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
             }));
             return;
         }
-        Pending::TrashAny
+        Pending::TrashAny { .. }
         | Pending::Thunderbolt
         | Pending::Colossus(_)
         | Pending::Bounce
@@ -1173,15 +1175,12 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
             // discards its descendants as game trash before memory review.
             crate::rig::runner_trash(g, i);
         }
-        Pending::TrashAny | Pending::Sorocaban(_) => {
+        Pending::TrashAny { .. } | Pending::Sorocaban(_) => {
             if matches!(current(g).pending, Pending::Sorocaban(_)) {
                 current_mut(g).sorocaban_spent = true;
             }
             let i = a.rig.unwrap();
             crate::servers::roots::corp_trash(g, i)?;
-            if card(current(g).ice).id == "tyr" {
-                g.credits[0] += 3;
-            }
         }
         Pending::Arrange {
             site,
@@ -1330,6 +1329,11 @@ pub(crate) fn finish_printed(g: &mut Game) -> Result<(), &'static str> {
     // printed instruction. Resolve memory before the next arrow fires.
     if g.rig.memory() > g.rig.max_memory() {
         return crate::rig::encounter_memory(g);
+    }
+    // Trashing includes restoring legal memory. The pending instruction
+    // survives that choice, even if the original program host is gone.
+    if let Pending::TrashAny { gain_after } = current(g).pending {
+        g.credits[0] += gain_after;
     }
     current_mut(g).pending = Pending::None;
     g.side = Side::Runner;
@@ -1612,7 +1616,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
             }
             ("tyr", 1) => {
                 if !g.rig.pieces.is_empty() {
-                    return ask(g, Pending::TrashAny);
+                    return ask(g, Pending::TrashAny { gain_after: 3 });
                 }
                 g.credits[0] += 3;
             }
@@ -2342,7 +2346,7 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
             | Pending::Arrange { .. }
             | Pending::Boto
             | Pending::Drain
-            | Pending::TrashAny
+            | Pending::TrashAny { .. }
             | Pending::Thunderbolt
             | Pending::Colossus(_)
             | Pending::Sorocaban(_)
@@ -5077,6 +5081,32 @@ mod tests {
             assert_eq!(g.credits[0], balance);
         }
         assert_eq!(g.credits[1], 5);
+    }
+
+    #[test]
+    fn tyr_pays_after_the_complete_trash_including_memory_review() {
+        for full in [false, true] {
+            let mut g = equipped("tyr", &["dzmz_optimizer", "cleaver"]);
+            if full {
+                for name in ["cleaver", "cleaver", "buzzsaw", "buzzsaw"] {
+                    crate::rig::place(&mut g, id(name).unwrap(), 0, None).unwrap();
+                }
+                assert_eq!((g.rig.memory(), g.rig.max_memory()), (5, 5));
+            }
+            let mut g = begin(g);
+            current_mut(&mut g).broken = 1;
+            let before = g.credits[0];
+            fire(&mut g);
+            select(&mut g, |a| a.rig == Some(0));
+            if full {
+                assert_eq!((g.phase, g.side), (Phase::RigChoice, Side::Runner));
+                assert_eq!(g.credits[0], before);
+                select(&mut g, |a| a.rig == Some(4));
+                assert_eq!(g.rig.memory(), g.rig.max_memory());
+            }
+            assert_eq!(g.credits[0], before + 3);
+            assert!(g.run.is_none());
+        }
     }
 
     #[test]

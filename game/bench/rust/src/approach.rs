@@ -688,18 +688,14 @@ pub(crate) fn activate(g: &mut Game, a: Action) -> Result<(), &'static str> {
     {
         return Err("Inactive ice ability");
     }
-    let after = if card(p.id).id == "m_i_c" {
-        if g.clicks[1] > 0 {
-            // Reserve the trash receipt before an Ob install can append
-            // other cards to Archives or remove an earlier copy.
-            g.reactions.paid_to_archives(g.discard[0].len());
-        }
-        AfterTrash::Mic
-    } else {
-        AfterTrash::End
-    };
+    let offer_click = card(p.id).id == "m_i_c";
+    if offer_click && g.clicks[1] > 0 {
+        // Reserve the trash receipt before an Ob install can append
+        // other cards to Archives or remove an earlier copy.
+        g.reactions.paid_to_archives(g.discard[0].len());
+    }
     g.passed = false;
-    sacrifice::trash(g, site, after)
+    sacrifice::trash(g, site, AfterTrash::EndRun { offer_click })
 }
 
 /// After initiation, an unprotected server still has a movement window.
@@ -912,8 +908,8 @@ pub fn apply(g: &mut Game, action: Action) -> Result<(), &'static str> {
     }
     if g.phase == Phase::ApproachIce {
         let site = location(g).ok_or("Missing ice position")?;
-        // An M.I.C. trashed during approach leaves the current position
-        // vacant. Priority closes normally, without passing an ice.
+        // Ice trashed during approach leaves its position vacant, even if
+        // Ob installed a new copy there. Close without passing that ice.
         if vacant(g) {
             g.side = Side::Runner;
             g.passed = false;
@@ -2804,9 +2800,13 @@ mod tests {
         }
     }
 
-    fn ob_install_after_horizon(mut g: Game, timing: Phase) -> Game {
+    fn ob_install_after_horizon(g: Game, timing: Phase) -> Game {
+        ob_after_payment(g, timing, "anthill_excavation_contract", "new")
+    }
+
+    fn ob_after_payment(mut g: Game, timing: Phase, name: &str, server: &str) -> Game {
         g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
-        let target = id("anthill_excavation_contract").unwrap();
+        let target = id(name).unwrap();
         g.deal.corp.deck = vec![target, id("hedge_fund").unwrap()];
         let mut ice = installed("event_horizon");
         ice.rezzed = true;
@@ -2828,16 +2828,91 @@ mod tests {
             assert!(g.run.as_ref().unwrap().encounter.is_some());
         }
         assert_eq!(g.phase, timing);
-        for select in [
-            (|a: &Action| a.kind == "ability" && a.id == id("event_horizon").ok())
-                as fn(&Action) -> bool,
-            |a| a.answer == Some(true),
-            |a| a.kind == "select" && a.id == id("anthill_excavation_contract").ok(),
-            |a| a.server == Some("new"),
-        ] {
+        let mut choose = |select: &dyn Fn(&Action) -> bool| {
             g.apply(menu(&g).into_iter().find(select).unwrap()).unwrap();
-        }
+        };
+        choose(&|a| a.kind == "ability" && a.id == id("event_horizon").ok());
+        choose(&|a| a.answer == Some(true));
+        choose(&|a| a.kind == "select" && a.id == Some(target));
+        choose(&|a| a.server == Some(server));
         g
+    }
+
+    #[test]
+    fn shred_does_not_approach_the_ice_ob_installed_at_the_same_address() {
+        let mut g = approach(false);
+        g.resolving = Some(id("shred").unwrap());
+        let mut g = ob_after_payment(g, Phase::ApproachIce, "maskirovka", "rd");
+        let decline = menu(&g)
+            .into_iter()
+            .find(|a| a.mode == Some("decline"))
+            .unwrap();
+        g.apply(decline).unwrap();
+        assert_eq!((g.phase, g.side), (Phase::RigChoice, Side::Corp));
+        let replacement = g.servers.get(("rd", true, 1)).unwrap();
+        assert_eq!(replacement.id, id("maskirovka").unwrap());
+        assert!(replacement.rezzed);
+        g.apply(menu(&g)[1]).unwrap();
+        assert!(vacant(&g));
+        pass(&mut g);
+        pass(&mut g);
+        assert_eq!(g.phase, Phase::Movement);
+        assert!(g.run.as_ref().unwrap().encounter.is_none());
+    }
+
+    #[test]
+    fn shred_after_ob_resumes_the_original_offer_once() {
+        for timing in [Phase::ApproachIce, Phase::EncounterIce] {
+            let mut g = approach(false);
+            g.resolving = Some(id("shred").unwrap());
+            let mut g = ob_install_after_horizon(g, timing);
+            assert_eq!((g.phase, g.side), (Phase::RigChoice, Side::Corp));
+            assert_eq!(
+                crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+                timing.name()
+            );
+            assert_eq!(g.servers.get(("remote1", false, 0)).unwrap().credit, 8);
+            let mut paid = g.clone();
+            paid.apply(menu(&paid)[0]).unwrap();
+            assert!(paid.run.is_none());
+            g.apply(menu(&g)[1]).unwrap();
+            assert_eq!((g.phase, g.side), (timing, Side::Corp));
+            let run = g.run.as_ref().unwrap();
+            assert!(run.shred_used && !g.passed);
+            assert_eq!(crate::tensor::run_phase(&g, run), "movement");
+            assert!(!crate::reactions::resolving(&g, "wouldEndRun"));
+            pass(&mut g);
+            assert_eq!(g.side, Side::Runner);
+        }
+    }
+
+    #[test]
+    fn shred_sees_zero_roots_when_the_trash_empties_the_server() {
+        let mut g = approach(false);
+        g.resolving = Some(id("shred").unwrap());
+        let mut ice = installed("event_horizon");
+        ice.rezzed = true;
+        g.servers.sites.push(crate::servers::Server {
+            id: "remote1",
+            ice: vec![ice],
+            root: vec![],
+        });
+        let run = g.run.as_mut().unwrap();
+        run.server = "remote1";
+        run.position = 1;
+        pass(&mut g);
+        let ability = menu(&g).into_iter().find(|a| a.kind == "ability").unwrap();
+        g.apply(ability).unwrap();
+        assert!(g.servers.iter().all(|s| s.id != "remote1"));
+        assert_eq!((g.phase, g.side), (Phase::RigChoice, Side::Corp));
+        let mut paid = g.clone();
+        paid.apply(menu(&paid)[0]).unwrap();
+        assert!(paid.run.is_none());
+        g.apply(menu(&g)[1]).unwrap();
+        pass(&mut g);
+        assert!(g.run.is_some());
+        pass(&mut g);
+        assert!(g.run.is_none());
     }
 
     #[test]

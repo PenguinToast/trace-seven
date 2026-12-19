@@ -35,7 +35,6 @@ pub(crate) enum Stop {
     Displaced,
     Window(WindowTiming, Side),
     Toll,
-    Nested,
 }
 impl Stop {
     pub(crate) fn pending_window(g: &Game) -> Option<WindowTiming> {
@@ -50,7 +49,6 @@ impl Stop {
             Self::Fire | Self::Borrowed | Self::Displaced => "encounter-ice",
             Self::Toll => "approach-server",
             Self::Window(timing, _) => timing.run_phase(),
-            Self::Nested => unreachable!(),
         }
     }
 
@@ -69,7 +67,6 @@ impl Stop {
                 crate::encounter::complete_fire(g)?;
                 crate::reactions::resume(g)
             }
-            Self::Nested => Err("Unsupported nested run resumption"),
         }
     }
 
@@ -101,7 +98,7 @@ impl Stop {
             crate::run::finish(g);
             return Ok(());
         }
-        if matches!(self, Self::Nested) || g.rig.pending_stop.is_some() {
+        if g.rig.pending_stop.is_some() {
             return Err("Unsupported nested run interruption");
         }
         g.rig.pending_stop = Some(self);
@@ -122,9 +119,8 @@ fn shred(g: &mut Game, a: Action) -> Result<(), &'static str> {
         .servers
         .iter()
         .find(|s| s.id == server)
-        .ok_or("Missing Shred target")?
-        .root
-        .len();
+        // Trashing the last ice can close the remote during payment.
+        .map_or(0, |s| s.root.len());
     if count > g.deal.corp.hand.len() {
         return prevent_stop(g);
     }
