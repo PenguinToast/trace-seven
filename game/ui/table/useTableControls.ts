@@ -13,6 +13,7 @@ import { identityChoice } from './choiceLabels.ts'
 import { board, canKeepAll, cardChoices, cardOffers, discardPrompt, isCardPick, nextActionView, runConfirmation } from './board.ts'
 import { useActionPreview } from './actionPreview.ts'
 import { useBreakSelection } from './Subroutines.tsx'
+import { exceptionQuotes } from './subroutineChoices.ts'
 import type { Action, Face, Side } from '../../types.ts'
 import { sides, type BoardPlan, type Snapshot, retiredChapter } from '../../protocol.ts'
 import type { Chapter } from '../../story/index.ts'
@@ -201,8 +202,8 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   // treats a boost paid from the grip as an offer to break subroutines.
   const canPickGrip = live && !planning && side === 'runner' && (v.decision === side || !!responses)
   const breakActions = useMemo(() => canPickGrip
-    ? actions.map(a => a.gripBreak ? { ...a, breakQuote: a.gripBreak } : a)
-    : actions, [actions, canPickGrip])
+    ? exceptionQuotes(v, actions.map(a => a.gripBreak ? { ...a, breakQuote: a.gripBreak } : a))
+    : actions, [actions, canPickGrip, v])
   const breaks = useBreakSelection(instruction && !instruction.practice ? undefined : breakActions, chosen)
   const [grip, setGrip] = useState<{ decision: string; source: Action; subs: number[] }>()
   const startGrip = (source: Action, subs: number[]) => {
@@ -335,6 +336,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   const breakSelected = (source: Action) => {
     const offer = breaks.sources.find(a => a === source)
     if (offer?.gripBreak) return startGrip(offer, breaks.picked)
+    if (offer?.exceptSub !== undefined) return pressed(offer.key)
     if (offer) pressed(offer.key, false, { breakPlan: { ice: offer.breakQuote.ice, subs: breaks.picked } })
   }
   const playAt = (a: Action, site?: string, drop?: DOMRect) => {

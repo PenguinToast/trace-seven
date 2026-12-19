@@ -3,10 +3,11 @@ import { publicCard } from './projection.ts'
 import { cardOrigin } from './logOrigin.ts'
 import { ask, reply, domainQuestion, mechanic, type Position } from './effects.ts'
 import type { Interruption } from './interruption.ts'
-import type { CardAction, CascadeRow } from '../types.ts'
+import type { Action, BreakPlan, CardAction, CascadeRow } from '../types.ts'
+import { InvalidBreak } from './errors.ts'
 import { cardName, labeled, msg } from './messages.ts'
 import * as L from './logMessages.ts'
-import { promptFields, choiceValue, type BreakTargets, type ManualBreak, type Flow, type Game, type Piece, type Run, type Site, type Subroutine, type Option } from './api.ts'
+import { promptFields, choiceValue, type BreakTargets, type Decision, type ManualBreak, type Flow, type Game, type Piece, type Run, type Site, type Subroutine, type Option } from './api.ts'
 import type { Match } from './match.ts'
 import { def, encounterAbility } from './pieces.ts'
 import { breakRestriction } from './breakRequirements.ts'
@@ -55,10 +56,39 @@ type Breaking = {
   action?: CardAction; selection?: ManualBreak
 }
 
-function breakable({ g, r, p }: Breaking, candidates = r.subs) {
+function breakable({ g, r, p }: Pick<Breaking, 'g' | 'r' | 'p'>, candidates = r.subs) {
   const printed = g.printedLeft(r.ice!, p)
   return candidates.filter(s => !s.broken && !s.fired && (printed || !s.native)
     && (!def(p).onlyEndSub || /^End the run\.?$/i.test(s.label)))
+}
+
+export function paidSubOffer(g: Match, p: Piece, price: number, skipRepeats = false): Action['paidSub'] {
+  const r = g.run
+  if (!r?.ice?.rezzed || breakRestriction(g, p)) return
+  const legal = new Set(breakable({ g, r, p }))
+  if (legal.size) return { ice: r.ice.uid, price, skipRepeats, eligible: r.subs.flatMap((s, i) => legal.has(s) ? [i] : []) }
+}
+
+// A hint cannot outlive this Yes. Funding and interrupts get real decisions.
+// Never feed a row to a new trigger, even one from the same source.
+export function planPaidSub(g: Match, p: Piece, offer: NonNullable<Action['paidSub']>, plan: BreakPlan) {
+  const r = g.run, ice = r?.ice, index = plan?.subs?.[0]
+  if (!ice || !r || ice.uid !== offer.ice || plan?.ice !== offer.ice ||
+      !Array.isArray(plan.subs) || plan.subs.length !== 1 || !offer.eligible.includes(index) ||
+      !paidSubOffer(g, p, offer.price)?.eligible.includes(index))
+    throw new InvalidBreak('Invalid subroutine selection')
+  const row = r.subs[index], replacement = replacementSub(g), noEnd = r.flags.noEtr
+  return (d: Decision) => {
+    if (g.run !== r || r.ice !== ice || ice.uid !== offer.ice || r.subs[index] !== row || !ice.rezzed ||
+        replacementSub(g) !== replacement || r.flags.noEtr !== noEnd ||
+        d.side !== 'runner' || d.phase !== 'choice' || d.focus !== p)
+      return -1
+    const targets = new Set(offer.eligible)
+    for (const o of d.options)
+      if (o.subIndex === undefined || !targets.delete(o.subIndex) || o[choiceValue] !== 'sub/' + ice.uid + '/' + o.subIndex)
+        return -1
+    return targets.size ? -1 : d.options.findIndex(o => o.subIndex === index)
+  }
 }
 
 const canStop = ({ indices, selection }: Breaking) =>

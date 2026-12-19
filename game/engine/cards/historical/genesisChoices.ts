@@ -33,17 +33,18 @@ const uplinkTargets = selectCards('satellite_uplink', ({ g, p }: CardContext) =>
   if (cards.length) return yield* uplink.resolve({ g, p, cards: cards.slice(1) }, expose(g, p, cards[0]))
 })
 
+const feedbackCost = 1
 const canBreak = (g: Game, p: Piece) => !!g.run?.ice?.rezzed && g.run.subs.some(s => !s.broken && !s.fired) &&
-  g.breakLimit(g.run.ice, p) > 0 && g.money(R, 'ability', p) > 0
+  g.breakLimit(g.run.ice, p) > 0 && g.money(R, 'ability', p) >= feedbackCost
 const feedback = cardRule('e3_feedback_implants', function* ({ g, p }: CardContext) {
-  return yield* g.breakSubs(p, 1, undefined, 1)
+  return yield* g.breakSubs(p, 1, undefined, feedbackCost)
 }, child => child.paying)
 const feedbackOffer = ask({ card: 'e3_feedback_implants', choose: 'break-another' },
   ({ g, p, declineForBreak }: CardContext & { declineForBreak?: boolean }) => g.yes(R, {
-    prompt: msg('Break 1 · 1₡'), repeatDuringBreak: declineForBreak ? 'break' : undefined,
+    prompt: msg('Break 1 · 1₡'), paidSubCost: feedbackCost, repeatDuringBreak: declineForBreak ? 'break' : undefined,
   }, p),
   function* ({ g, p }, yes) {
-    if (yes) return yield* feedback.resolve({ g, p }, pay(g, p, 1))
+    if (yes) return yield* feedback.resolve({ g, p }, pay(g, p, feedbackCost))
   })
 const joshua = ask({ card: 'joshua_b', choose: 'gain-click' },
   ({ g, p }: CardContext) => g.yes(R, {

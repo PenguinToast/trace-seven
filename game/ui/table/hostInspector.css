@@ -28,6 +28,7 @@ dialog[open] > div:has(> .hostedTray) > h2 {
   gap: 14px;
 }
 .hostRows {
+  --host-art-height: 48px;
   overflow-y: auto;
   overscroll-behavior: contain;
   border-top: 1px solid var(--line);
@@ -91,7 +92,7 @@ dialog[open] > div:has(> .hostedTray) > h2 {
 }
 .hostRows .face > :is(.cardart, .cardback) {
   grid-area: 1 / 1;
-  height: 48px;
+  height: var(--host-art-height);
   object-fit: cover;
   object-position: center 24%;
   border-radius: 5px;
@@ -99,6 +100,12 @@ dialog[open] > div:has(> .hostedTray) > h2 {
   animation: none;
 }
 .hostCaption { overflow-wrap: anywhere; }
+.hostRows .face .abilityCopy {
+  position: relative;
+  grid-area: 1 / 1;
+  place-self: center start;
+  translate: 0 calc(50% - var(--host-art-height) / 2);
+}
 .hostCaption strong { display: block; font: 17px/1.1 cond; }
 .hostCaption small {
   display: block;
@@ -156,7 +163,7 @@ dialog[open] > div:has(> .hostedTray) > h2 {
   dialog[open] > div:has(> .hostedTray) > h2 { margin: 0 0 8px; }
   .hostedTray { gap: 8px; }
   .hostRows .cardWrap > .face { padding: 3px 0; grid-template-columns: 50px minmax(0, 1fr) auto; }
-  .hostRows .face > :is(.cardart, .cardback) { height: 40px; }
+  .hostRows { --host-art-height: 40px; }
   .hostCaption strong { font-size: 15px; }
   .hostCaption small { font-size: 12px; line-height: 1; margin-top: 1px; }
   .hostedTray .hostAction { min-height: 44px; padding: 5px; }

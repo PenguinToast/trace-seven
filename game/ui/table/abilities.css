@@ -50,7 +50,7 @@
   font: 13px/16px cond; text-align: center;
 }
 .abilityUse[data-keycap] + .abilityInspect .abilityCopy { left: auto; right: 0; border-radius: 0 0 0 4px; }
-:is(.abilityLabel, .focusCard) .srOnly {
+:is(.abilityLabel, .focusCard, .choiceCaption) .srOnly {
   position: absolute; clip-path: inset(50%); overflow: hidden;
   width: 1px; height: 1px; white-space: nowrap;
 }

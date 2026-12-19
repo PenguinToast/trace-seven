@@ -82,7 +82,13 @@
   box-shadow: inset 0 0 0 1px #9fb6bf;
 }
 .choiceVerb .glyph { font-size: .85em; color: var(--choice-tone); }
-.choiceCopy { color: #b6ccdc; white-space: nowrap; }
+.choiceRowArt { position: relative; display: grid; }
+.choiceTile .abilityCopy { z-index: 1; pointer-events: none; }
+/* Keep the copy separate from the pick/check at left and Inspect at right. */
+.choiceFace .abilityCopy { left: 50%; translate: -50%; border-radius: 0 0 4px 4px; }
+.choiceFace:has(.choiceMark[data-binding]) .abilityCopy { top: 31px; left: 0; translate: none; }
+.choiceFace[data-keycap]:has(.abilityCopy) .choiceCaption { margin-top: 48px; }
+.choiceTile :is(.offerFace, .pickCard:not(.choiceFace))[data-keycap] .abilityCopy { left: auto; right: 0; border-radius: 0 0 0 4px; }
 .choiceTile .choiceFace[aria-disabled=true] { opacity: .78; }
 .choiceTile .choiceFace[aria-pressed=true] {
   border-color: var(--choice-tone);

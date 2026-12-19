@@ -1,5 +1,6 @@
 import { tableActions } from './tableActions.ts'
 import { triggerOrder } from './triggerOrder.ts'
+import { subroutineChoices } from './subroutineChoices.ts'
 import { abilityRestrictions } from './abilityRestrictions.ts'
 import { breakerRestrictions } from './breakerRestrictions.ts'
 import { playRestrictions } from './playRestrictions.ts'
@@ -18,6 +19,7 @@ export const table = messages({
   ...abilityTerms,
   ...abilityShort,
   ...triggerOrder,
+  ...subroutineChoices,
   ...tableActions,
   'After a player chooses which faceup cards to keep, the table shows both players which cards were removed from the game.': [
     'Quan un jugador tria quines cartes boca amunt vol conservar, tots dos jugadors veuen a la taula quines cartes s’han retirat del joc.',

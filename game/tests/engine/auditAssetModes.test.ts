@@ -140,7 +140,14 @@ test('Bribery can discount X, but never the additional Student Loans payment', (
     live(g, 'student_loans')
     add(g, 'bribery', 'discard')
     g.runner.credits = 3
-    exercise(g.play(bribe), d => (d.options.some(o => o.label === String(x)) ? pick(d, String(x)) : pass(d)))
+    let quoted: number | undefined
+    exercise(g.play(bribe), d => {
+      const i = d.options.findIndex(o => o.amountOffer?.value === x)
+      if (i < 0) return pass(d)
+      quoted = d.options[i].amountOffer!.pay
+      return i
+    })
+    assert.equal(quoted, 3 - g.runner.credits)
     assert.equal(g.runner.credits, x === 2 ? 0 : 1)
     assert.equal(bribe.zone, 'discard')
   }

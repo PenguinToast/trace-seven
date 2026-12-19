@@ -17,6 +17,7 @@ import { cardIntent } from '../../ui/table/cardIntent.ts'
 import { choiceLabels } from '../../ui/table/choiceLabels.ts'
 import { commandLabels } from '../../ui/table/commandLabels.ts'
 import { traceOffers } from '../../ui/table/traceBids.ts'
+import { amountOffers } from '../../ui/table/amountOffers.ts'
 
 // Prefer special controls to fallback menus when counting. Check the exact
 // offer objects, never reconstruct a selection from a name, index or effect.
@@ -77,8 +78,13 @@ export function routes(v) {
     const ice = panel.picker
     const eligible = ice.subs.flatMap((s, i) => s.broken || s.fired ? [] : [i])
     for (const i of eligible) {
-      const manual = panel.manual.find(a => a.subIndex === i)
+      const manual = panel.manual.find(a => a.subIndex === i || a.paidSub?.eligible.includes(i))
       if (manual) add(manual, 'subroutine')
+    }
+    for (const a of panel.manual) if (a.paidSub) {
+      assert.equal(a.paidSub.ice, ice.uid)
+      assert(a.paidSub.eligible.every(i => eligible.includes(i) &&
+        panel.manual.find(o => o.subIndex === i || o.paidSub?.eligible.includes(i)) === a))
     }
     for (const a of offers) {
       assert.equal(a.breakQuote.ice, ice.uid)
@@ -92,7 +98,11 @@ export function routes(v) {
   }
   for (const a of menu.targets.values()) add(a, 'server')
   distinct(v, panel.list)
-  for (const a of panel.list) add(a, menu.extra.includes(a) ? 'more' : 'panel')
+  const amounts = amountOffers(v, panel.list)
+  if (amounts) {
+    for (const { action } of amounts.options) add(action, 'amount')
+    for (const a of amounts.alternatives) add(a, 'panel')
+  } else for (const a of panel.list) add(a, menu.extra.includes(a) ? 'more' : 'panel')
 
   // Check both quick play and the inspector path used with quick play off.
   const faces = new Set(menu.cards.values())

@@ -1,6 +1,7 @@
 import { serverReplacements, validateProgramReview } from '../engine/installPlan.ts'
 import { validateDiscards } from '../engine/turnDiscard.ts'
 import { validatePicks } from '../engine/groupPick.ts'
+import { archivesSelection } from '../engine/declineRest.ts'
 import { canBreak } from '../engine/breakPlan.ts'
 import { targetProblem } from '../boardMoves.ts'
 import { gripBreakProblem } from '../gripBreak.ts'
@@ -23,7 +24,9 @@ export function bundlePlan(view: View, first: Action, bundle: PuzzleBundle,
     if ('orderKeys' in bundle)
       return selected.length === view.reaction?.order?.cards.length && selected.every(a => a.trigger)
         ? { orderKeys: keys } : undefined
-    validatePicks({ ...view, options: view.actions }, selected, a => a.card ?? a.key, !!view.reaction?.order)
+    if (first.mode === 'skip-faceup')
+      archivesSelection(selected, new Set(view.corp.discard.filter(c => c.id).map(c => c.uid)))
+    else validatePicks({ ...view, options: view.actions }, selected, a => a.card ?? a.key, !!view.reaction?.order)
     return { pickKeys: keys }
   }
   const copies = positionCopies<Face>(view, c => c.hosted)
@@ -53,6 +56,8 @@ export function bundlePlan(view: View, first: Action, bundle: PuzzleBundle,
   }
   if ('breakPlan' in bundle) {
     const ice = resolve(bundle.breakPlan.ice), { subs } = bundle.breakPlan
+    if (ice && first.paidSub?.ice === ice && subs.length === 1 && first.paidSub.eligible.includes(subs[0]))
+      return { breakPlan: { ice, subs } }
     if (ice && first.breakQuote?.ice === ice && canBreak(first.breakQuote, subs) &&
         subs.every((n, i) => !i || n > subs[i - 1])) return { breakPlan: { ice, subs } }
     return

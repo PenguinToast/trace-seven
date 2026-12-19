@@ -197,6 +197,13 @@ Use `orderText[event]` for a short explanation of a difficult choice, especially
 
 Manual timing offers the full menu. Automatic choices use the same private semantic identities as manual play. An order already chosen stays in effect when a new build changes the hints. If the offer changes across builds, the server refreshes its keys.
 
+## Shared board controls
+
+- For a scalable quantity, use numeric modes for public amounts. If an existing choice keeps its value private, supply `amountOffer.value` with just the amount the deciding player can see. Include `amountOffer.pay` when the amount and the price differ. Keep a zero payment separate from a decline or an ordinary breach. The [amount picker](../../ui/table/amountOffers.ts) sends an offered key, even for gaps in a range. Keep numbered positions and card copies separate from quantities.
+- Put the physical copy or repeated play number on the [card icon](../../ui/cards/CopyBadge.tsx). Keep the target and effect in the caption. The place in a resolution order can change without changing that number.
+- For an optional extra break after paying, `paidSubCost` on the yes/no offer lets the Runner choose a row up front. The [engine](../encounter.ts) uses it only on the immediately following, unchanged choice for that source and ice. Keep separate funding, prevention and subsequent payments. For an excluded or protected subroutine, supply `exceptSub` or `protectSub` with the original row index.
+- The [Archives chooser](../../ui/cards/ArchivesPicks.tsx) can combine offered declines and restrict them to faceup copies. A bundle contains the source keys and optionally the keys of those copies from one menu. [Validation](../declineRest.ts) checks the scope before applying it. It never chooses an access order or answers a cost, a mandatory effect or another player's decision.
+
 ## Choices that survive a restart
 
 The engine uses private [action identities](../choices.ts) to verify a rebuilt offer. Each option must have the same meaning after a menu reorder, a wording change or the removal of an unrelated mode. Current saves preserve the decision reached, including any committed choices.

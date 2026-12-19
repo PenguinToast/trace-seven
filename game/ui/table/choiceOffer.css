@@ -76,6 +76,7 @@
 .offerFan img + img { margin-left: -16px; }
 @container (max-width: 210px) {
   .offerCard .choiceArt { display: none; }
+  .offerCard .choiceArt:has(.abilityCopy) { display: block; flex-basis: 34px; }
   .offerCard .choiceCaption { padding-inline: 5px; }
 }
 @container (max-width: 170px) {

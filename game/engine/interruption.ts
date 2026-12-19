@@ -127,7 +127,18 @@ export class Interruption {
       if (this.mechanic === 'trigger') {
         const source = this.child?.control?.source
         if (typeof source === 'object' && this.source === source.card &&
-            directReactionEvent(this.parent, this.position) === this.event) return false
+            directReactionEvent(this.parent, this.position) === this.event) {
+          // A conditional break finishes its payment and row selection before
+          // emitting another break. Each nested offer needs a distinct row
+          // broken by this physical copy in the current encounter.
+          const p = source.card
+          if (this.event !== 'break' || !this.game.abilitiesOf(p).conditionalBreak) return false
+          const nested = this.position.active.slice(0, this.index + 1).filter(step =>
+            typeof step.control?.source === 'object' && step.control.source.card === p &&
+            directReactionEvent(step, this.position) === 'break')
+          const rows = this.game.run?.subs.filter(s => s.broken && s.by === p)
+          if (!rows || nested.length > rows.length) return false
+        }
       } else if (this.mechanic === 'play') {
         if (this.source === this.selection.p) return false
       } else return false

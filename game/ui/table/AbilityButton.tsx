@@ -2,6 +2,7 @@ import type { NativeControl } from '../disabled.ts'
 import type { ComponentProps, ReactNode } from 'react'
 import type { Face, UnavailableAction } from '../../types.ts'
 import { UnavailableButton } from '../cards/Unavailable.tsx'
+import { CopyBadge } from '../cards/CopyBadge.tsx'
 import { compactName, titleMessage } from '../cards/names.ts'
 import { Glyph } from '../icons.tsx'
 import { useLanguage } from '../i18n/language.tsx'
@@ -17,9 +18,7 @@ export function readSource(board: BoardControls, face: Face) {
   board.inspect({ title: titleMessage(face), faces: [face], detail: face, standalone: true })
 }
 
-export function CopyBadge({ copy }: { copy?: number }) {
-  return copy ? <span className="abilityCopy" aria-hidden="true">#{copy}</span> : null
-}
+export { CopyBadge }
 
 export function AbilityButton({ controls, face, copy, shared, name, verb, price, detail, terms, blocked, className, ...button }:
   Omit<NativeControl<ComponentProps<'button'>>, 'className' | 'style'> & {

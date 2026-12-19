@@ -18,11 +18,15 @@ import { IncomingDamage } from './DamageFeedback.tsx'
 import { MatchButton } from './TablePreferences.tsx'
 import { FundingPanel } from './FundingPanel.tsx'
 import { TracePanel } from './TracePanel.tsx'
+import { amountOffers } from './amountOffers.ts'
+import { AmountChoices } from './AmountChoices.tsx'
 import { AccessCard, AccessCommands, AccessReceipt, AccessTicks, accessCommand, accessLabel, useAccessScan, type AccessCopy } from './AccessCard.tsx'
 import { accessNotes } from './accessNotes.ts'
 import { PanelCommand } from './PanelCommand.tsx'
 import { AbilityButton, CopyBadge, readSource } from './AbilityButton.tsx'
 import { buttonTerms } from './buttonTerms.ts'
+import { breakPrevention } from './subroutineChoices.ts'
+import { BreakExceptions, BreakPreventionChoices, PendingBreak } from './SpecificBreakChoices.tsx'
 import { encounterOffers, preventionMenu } from './encounterOffers.ts'
 import { panelAbilitySources, printedAbility, sharedAbilitySource, simpleConfirmation } from './abilitySources.ts'
 import { UpfrontEffects, upfrontPair } from './UpfrontEffects.tsx'
@@ -201,6 +205,9 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     chosen, guided: !!guide && !instruction?.practice, automaticPicks: picks?.automatic || !!offer,
     breakOffers: breaks.offers.length, picked: breaks.picked.length, fullBreaks: !!(quickOffers.length || panelOffers.length), advice: advice?.action,
   })
+  const paidSub = manual.find(a => a.paidSub)?.paidSub
+  const skipBreak = paidSub && focus && list.length === 1 && list[0].answer === false
+    ? msg(paidSub.skipRepeats ? 'Skip for this break' : 'Skip this time') : undefined
   const funding = !chosen && !guide ? v.funding : undefined
   const psi = !chosen && !guide ? v.psiBid : undefined
   const batch = changes.latest
@@ -238,7 +245,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   const repeatTitle = (signature && v.prompt === identityName(printedTitle(signature))) ||
     (focus && (access || (!v.prompt && focus.uid === encountered?.uid)))
   const opponentMove = !onMove && !review && !v.winner && !instruction && !chosen
-  const showStage = (!opponentMove || encountered?.id || (snap.spectator && v.prompt)) &&
+  const showStage = !skipBreak && (!opponentMove || encountered?.id || (snap.spectator && v.prompt)) &&
     (!basicTurn || !!instruction) && (!review?.playback || v.winner || v.prompt || encountered)
   const retryEncounter = b.lesson === 'runnerTerms' && snap.independent && snap.undo && livePlayer &&
     onMove && !chosen && !v.run && v.phase === 'action' &&
@@ -248,7 +255,12 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
       : <LessonContent references={references} source={english(tip)}>{language.parts(tip)}</LessonContent>
   }</p>
   const coach = !chosen && !advice && coaching
-  const prevention = !chosen && !guide && !instruction && !review && onMove && focus?.id && preventionMenu(list, v.incomingDamage)
+  const canPrevent = !chosen && !guide && !instruction && !review && onMove && focus?.id
+  const prevention = canPrevent && preventionMenu(list, v.incomingDamage)
+  const protect = canPrevent && breakPrevention(encountered, list)
+  const preventing = prevention || protect
+  const exceptions = !guide && !instruction && chosen && picker && commands.length > 0 &&
+    commands.every(a => a.card === chosen.uid && a.exceptSub !== undefined && a.terms?.cost && picker.subs?.[a.exceptSub])
   const damageIce = incoming && cascade && !cascade.complete && cascade.ice.id === incoming.source &&
     cascade.rows.some(r => r.status === 'resolving') ? cascade.ice : undefined
   // The waiting seat sees the public hit, not the opponent's prevention menu.
@@ -276,7 +288,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   const fold = !chosen && !guide && !advice && !(queue && v.reaction?.order)
   const { shown, counts } = sourceChoices(list, fold ? v.interchangeable : undefined)
   const origins = panelAbilitySources(v, list)
-  const locations = ordering || chosen || origins.size || prevention ? cardLocations(v) : undefined
+  const locations = ordering || chosen || origins.size || preventing ? cardLocations(v) : undefined
   const actionFace = (a: Action) => menu.cards.get(a) ?? locations?.get(a.card ?? '')?.face ?? { id: a.id, uid: a.card ?? '' }
   const layout = !guide && !instruction && !ordering && (chosen || (!picker && !offer && !picks))
     ? cardMenu(v, shown, chosen) : undefined
@@ -306,7 +318,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     const f = origins.get(a)
     return f ? [f] : []
   })
-  const shared = !ordering && !prevention && !access && !guide && !opponentMove && !counts?.size &&
+  const shared = !ordering && !preventing && !access && !guide && !opponentMove && !counts?.size &&
     sharedAbilitySource(heading ? [heading, ...sources] : sources)
   const sharedFace = shared && (locations?.get(shared.uid)?.face ?? shared)
   // Merge the generic board cue only when the panel identifies the source
@@ -318,6 +330,8 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
   const targetPrompt = hostPrompt ?? picks?.prompt
   const headingCopy = heading && locations?.get(heading.uid)?.copy
   const pair = !chosen && upfrontPair(focus?.id, commandsShown)
+  const amounts = !chosen && !guide && !advice && !instruction && !preventing && !offer &&
+    amountOffers(v, commandsShown)
   const { full: fullBreaks, other: runAbilities } = encounterOffers(
     panelOffers.filter(a => list.includes(a)), quickOffers, controls.board.fullGrip, !!chosen, liveSubs ?? 0)
   const windowAction = !guide && !advice && !picker && !decidingEarly && opportunity?.source &&
@@ -346,12 +360,12 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     ? 'A pause is set for your next chance to act. Select again to cancel.'
     : 'Pause once at your next chance to act, even if Smart would skip it.') +
     (keyboard.binding('hold') ? ' (' + keyboard.keys.hold + ')' : '')
-  function btn(a: Action, copy?: AccessCopy, first?: Action) {
+  function btn(a: Action, copy?: AccessCopy, first?: Action, amountLabel?: string, main?: boolean) {
     const toggle = draft && isCardPick(a)
     const override = togglePlan && a.kind === 'continue' ? 'Pass priority'
       : toggle && (draft.blocked(a) ? 'Deselect another card first' : draft.picked(a) ? 'Deselect' : undefined)
-    const repeatedLabel = repeated?.label(a)
-    const custom = override ? t(override) : repeatedLabel && translate(repeatedLabel)
+    const repeatedLabel = skipBreak ?? repeated?.label(a)
+    const custom = amountLabel ?? (override ? t(override) : repeatedLabel && translate(repeatedLabel))
     const { label, spoken, option } = custom
       ? { label: custom, spoken: custom, option: answers && { verb: custom, creditGain: false } }
       : answers?.get(a) ?? labels(a)
@@ -417,7 +431,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
         tone={
           fires || caution || a.kind === 'jack-out'
             ? 'warn'
-            : option ? undefined : a.kind === 'dynamic-ability' ||
+            : main ? 'primary' : option ? undefined : a.kind === 'dynamic-ability' ||
               a.access === 'steal' ||
               ['keep', 'score', 'steal'].includes(a.kind) ||
               (!offer && !hasCue && !choosingSite && list.length === 1 && !a.emptyPurge &&
@@ -529,7 +543,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
               offline={match.opponentOnline === false}
               paused={waiting ? 'Reconnecting' : snap.rewind ? 'Rewind requested' : snap.botError ? 'Opponent needs a retry' : undefined}
             />
-          ) : prevention ? (damageIce
+          ) : protect ? <PendingBreak board={controls.board} menu={protect} /> : prevention ? (damageIce
             ? <ChoiceSource face={damageIce} onBoard suffix={" · " + t("Resolving")} inspect={() => readSource(controls.board, damageIce)} />
             : !incoming && <small className="damageQuestion">{translate(damage(prevention.hit.amount, prevention.hit.type))} · <span>{v.runner.hand.length} {t('in grip')}</span></small>)
           : inlineHeader ? (
@@ -639,7 +653,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
           <ReactionPath view={v} named={signature?.id ?? focus?.id} counted={!!repeated} />}
         {onMove && !chosen && !review && !instruction && <QueuedOrder board={controls.board} />}
         {psi && <PsiPanel bid={psi} sealed={v.decision === 'runner'} />}
-        {focus && !prevention && !inlineHeader && !identityFocus && !compactSource && !lessonSource && !funding && !trace && !psi && !(reading && reading.card === focus.id) && (
+        {focus && !preventing && !inlineHeader && !identityFocus && !compactSource && !lessonSource && !funding && !trace && !psi && !(reading && reading.card === focus.id) && (
           <>
             {access ? (
               <AccessCard key={reveal?.ordinal ?? focus.uid} face={focus} access={reveal} inspect={() => open('detail')} />
@@ -656,7 +670,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
           <TracePanel key={controls.board.decisionId} board={controls.board} bid={trace} log={!opponentMove && compactLog}
             sub={sub >= 0 ? sub + 1 : undefined} actions={controls.board.actions} />
         ) : <div aria-live="polite">
-          {showStage && !inlineHeader && !waitingIce && !prevention && !moving && !psi && layout !== 'priority' && (!chosen || (instruction ? !guide?.back : v.prompt && list.some(isCardPick))) && (!repeatTitle || instruction || layout === 'effects') && (
+          {showStage && !inlineHeader && !waitingIce && !preventing && !moving && !psi && layout !== 'priority' && (!chosen || (instruction ? !guide?.back : v.prompt && list.some(isCardPick))) && (!repeatTitle || instruction || layout === 'effects') && (
             <h3 className={picks?.items[0]?.a.earlyAnswer ? 'targetPrompt' : undefined}>
               {(instruction?.topic === 'tags' || instruction?.topic === 'badPub' || instruction?.topic === 'memory') &&
                 <span className="lessonBadge"><Icon name={instruction.topic} /></span>}
@@ -708,12 +722,14 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
               </button>
           )}
           {pickHint && !duplicateHint && <div className="pickHint"><LessonContent references={references} source={english(pickHint)}>{language.parts(pickHint)}</LessonContent></div>}
-          {!chosen && !inlineHeader && !waitingIce && !prevention && encountered?.id && (
+          {!chosen && !inlineHeader && !waitingIce && !preventing && encountered?.id && (
             <small className="iceStats">{focus && focus.uid !== encountered.uid && <b>{title(encountered)} · </b>}<IceStats ice={encountered} /></small>
           )}
-          {!picker && !chosen && !list.some(a => a.pickPurpose === 'fireSub') && !(cascade && !cascade.complete && cascade.ice.uid === encountered?.uid) && encountered?.subs?.map((sub, i) => <SubStatus key={i} sub={sub} index={i} />)}
+          {!picker && !protect && !chosen && !list.some(a => a.pickPurpose === 'fireSub') && !(cascade && !cascade.complete && cascade.ice.uid === encountered?.uid) && encountered?.subs?.map((sub, i) => <SubStatus key={i} sub={sub} index={i} />)}
         </div>}
-        {picker && <Subroutines controls={controls.board} keyboard={keyboard} ice={picker} manual={manual}
+        {exceptions ? <BreakExceptions key={controls.board.decisionId} board={controls.board}
+          keyboard={keyboard} ice={picker} source={chosen} actions={commands} />
+          : picker && <Subroutines controls={controls.board} keyboard={keyboard} ice={picker} manual={manual}
           full={fullBreaks} other={runAbilities} disabled={disabled} />}
         {!picker && !!(fullBreaks.length || runAbilities.length) && <BreakOffers live={liveSubs} other={runAbilities} controls={controls.board} actions={fullBreaks} keyboard={keyboard} heading={chosen} disabled={disabled} />}
         {(!chosen || v.side === 'corp' || controls.board.editInstall) &&
@@ -759,12 +775,14 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
           </div>
         )}
         {((basicTurn && !instruction) || damageHeading) && resolution}
+        {protect && <BreakPreventionChoices board={controls.board} menu={protect} source={focus} copy={locations?.get(focus.uid)?.copy} />}
         {prevention && <DamageChoices board={controls.board} menu={prevention} source={focus} copy={locations?.get(focus.uid)?.copy}
           oddEnds={!!firing?.subEffect?.endOnOddCost} />}
         {sharedFace && !heading && <ChoiceSource face={sharedFace} copy={locations?.get(sharedFace.uid)?.copy}
           onBoard inspect={() => readSource(controls.board, sharedFace)} />}
         <fieldset className="commands" disabled={disabled || visibleLimit(selecting, 'selection')}
           data-moving={moving || undefined}
+          data-skip-break={!!skipBreak || undefined}
           data-offer={offer && list.length === 1 && list[0].mode === 'decline' || undefined}
           data-prevention={!!incoming && list.every(a => a.pickPurpose === 'preventDamage') || undefined}
           data-secret={!!psi || undefined}
@@ -795,7 +813,9 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
           </> : access ? <AccessCommands v={v} actions={shown} blocked={notes?.blocked} button={btn} /> :
           pair ? <UpfrontEffects key={controls.board.decisionId} pair={pair} hint={advice?.action ?? taught}
             button={(a, first) => btn(a, undefined, first)} /> :
-          !funding && !prevention && abilityGroups(rows.map((a, i) =>
+          amounts ? <AmountChoices key={controls.board.decisionId} menu={amounts}
+            button={(a, label, main) => btn(a, undefined, undefined, label && translate(label), main)} /> :
+          !funding && !preventing && !exceptions && abilityGroups(rows.map((a, i) =>
             'reason' in a ? (!a.kind || ['break', 'pump', 'expend'].includes(a.kind)
               ? <AbilityButton key={unavailableKey(chosen!, a, i)} controls={controls.board} face={chosen!} blocked={a}
                   shared={heading?.uid === chosen!.uid} copy={headingCopy}

@@ -186,6 +186,12 @@ export type Action = {
   passOnApproach?: boolean
   keepTurnPass?: boolean
   subIndex?: number
+  // Display hints for single, already priced choices. They never accept a break plan.
+  exceptSub?: number
+  protectSub?: number
+  breakingCard?: string
+  // Optional hint for a Yes immediately followed by one mandatory break.
+  paidSub?: { ice: string; eligible: number[]; price: number; skipRepeats?: boolean }
   subEffect?: SubEffect
   // Remaining selections, on a discard choice or a safe end-turn shortcut.
   discardCount?: number
@@ -248,6 +254,9 @@ export type Action = {
   triggerMessage?: Message
   triggerIncome?: number
   pickPurpose?: ChoicePurpose
+  // Seat-visible quantity and optional final credit payment, independent of
+  // the action key, recorded mode and private answer identity.
+  amountOffer?: { value: number; pay?: number }
   mode?: string | number
   access?: 'steal' | 'leave' | 'trash' | 'ability'
   accessSource?: string

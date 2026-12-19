@@ -247,7 +247,12 @@ export function runView(g: Game, r: Run): View['run'] {
 // live card. Copy the selection limits used to validate a subsequent move.
 export function publicAction(g: Game, option: Option, key: string): Action {
   const { exec, breakSelected, [sourcePiece]: _source, [choiceValue]: _value, [grantedAbility]: _grant, [publicDesign]: _design, ...action } = option
+  if (action.amountOffer) action.amountOffer = { ...action.amountOffer }
   if (action.terms) action.terms = structuredClone(action.terms)
+  if (action.protectSub !== undefined) {
+    const breaker = g.run?.subs[action.protectSub]?.by
+    if (publicCard(breaker)) action.breakingCard = breaker.uid
+  }
   if (action.costExplanation) action.costExplanation = structuredClone(action.costExplanation)
   if (action.pickVerb) action.pickVerbMessage ??= msg(catalogKey(action.pickVerb))
   if (action.message) action.message = action.message.kind === 'iceTypes'
@@ -267,6 +272,7 @@ export function publicAction(g: Game, option: Option, key: string): Action {
   if (action.breakCounter) action.breakCounter = { ...action.breakCounter }
   if (action.counterBoost) action.counterBoost = { ...action.counterBoost }
   if (action.gripBreak) action.gripBreak = structuredClone(action.gripBreak)
+  if (action.paidSub) action.paidSub = structuredClone(action.paidSub)
   if (breakQuote) {
     action.breakQuote = { ...breakQuote, eligible: breakQuote.eligible.slice() }
     if (breakQuote.breakCounter) action.breakQuote.breakCounter = { ...breakQuote.breakCounter }

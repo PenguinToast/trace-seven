@@ -4,6 +4,7 @@ import { cards } from '../../catalog.ts'
 import type { Face } from '../../types.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Glyph } from '../icons.tsx'
+import { CopyBadge } from './CopyBadge.tsx'
 import { inspectMenu } from './inspectMenu.ts'
 import { readingFace, seenStatus } from './cardStats.ts'
 import { StatGlyph } from './CardTokens.tsx'
@@ -97,12 +98,14 @@ export function ChoiceTile({ face, art, reveal, title, copy, marked, destructive
           if (e.shiftKey || e.ctrlKey) inspect()
           else if (!button['aria-disabled']) button.onClick?.(e)
         }}>
-        {row ? image : <span className="choiceArt">{image}</span>}
+        {row && !copy ? image : <span className={row ? 'choiceRowArt' : 'choiceArt'}>
+          {image}<CopyBadge copy={copy} />
+        </span>}
         {marked && <span className="choiceMark" data-binding={button['data-keycap']}>
           {marked === true ? <Glyph name="check" /> : marked}
         </span>}
         <span className="choiceCaption">
-          <strong>{title}{copy && <> <span className="choiceCopy">#{copy}</span></>}</strong>
+          <strong>{title}{copy && <span className="srOnly">{number}</span>}</strong>
           {children}
         </span>
       </button>

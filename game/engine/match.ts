@@ -61,12 +61,13 @@ import { approachPass } from './approachPass.ts'
 import { afterDecision, prepareResponse, quoteWindow, type Prepared } from './preparedResponse.ts'
 import { coversTurnPass, turnPassQuote, type TurnPasses } from './turnPass.ts'
 import { finishRun, makeRun, movementOptions, reportRunStop, runCosts, runOrigin } from './run.ts'
-import { encounterIce, fireSub, breakSubs, printedLeft, breakLimit } from './encounter.ts'
+import { encounterIce, fireSub, breakSubs, printedLeft, breakLimit, paidSubOffer, planPaidSub } from './encounter.ts'
 import { Transcript, type GainReceipt, type EventRef, type TrashReceipt } from './transcript.ts'
 import { Resources, basicSource, type AbilityName, type HiddenCost, type ResourceSource } from './resources.ts'
 import { Cascades, LiveCascadeRow } from './cascades.ts'
 import { Payments, creditSources, gain, gainFrom, modifierCredits, money } from './payments.ts'
 import { accessAbility, advanceBreach, breachCards, accessDecision, payTrashGrip, type AccessResult, type BreachStep } from './access.ts'
+import { planArchivesDeclines } from './declineRest.ts'
 import { bag, offRun, central, centralIds, serverLabel, other, remove, sides, type Occurrence } from './state.ts'
 import type { TurnOrders } from './turnOrder.ts'
 import {
@@ -988,6 +989,8 @@ export class Match implements Game {
         // (payment accounts, hidden copies) always stay in [choiceValue].
         const option: Option = { kind: 'choice', label, labelMessage, [choiceValue]: value }
         if (choice.message) option.message = choice.message
+        if (choice.protectSub !== undefined) option.protectSub = choice.protectSub
+        if (choice.amountOffer) option.amountOffer = choice.amountOffer
         if (choice.terms) option.terms = choice.terms
         if (publicPurpose) option.pickPurpose = publicPurpose
         if (mode !== undefined || publicPurpose) option.mode = mode ?? value
@@ -1018,7 +1021,7 @@ export class Match implements Game {
       this.payments.note('usedHardware')
   }
   yes(side: Side, question: Question, focus?: Piece, pickPurpose?: Action['pickPurpose']): Offer<boolean> {
-    const { prompt, yes = msg('Yes'), yesTerms, no = msg('No'), repeatDuringBreak } =
+    const { prompt, yes = msg('Yes'), yesTerms, no = msg('No'), repeatDuringBreak, paidSubCost } =
       'prompt' in question ? question : { prompt: question }
     // Only the effect knows whether later payments offer the same response.
     const declined = repeatDuringBreak && focus
@@ -1028,7 +1031,8 @@ export class Match implements Game {
       side, phase: 'choice', focus,
       ...promptFields(declined ? msg('{0} ({1} skips repeats during this break.)', prompt, no) : prompt),
       options: [
-        { kind: 'choice', ...labeled(yes), ...(yesTerms && { terms: yesTerms }), answer: true, pickPurpose, [choiceValue]: 'yes' },
+        { kind: 'choice', ...labeled(yes), ...(yesTerms && { terms: yesTerms }), answer: true, pickPurpose, [choiceValue]: 'yes',
+          ...(paidSubCost !== undefined && focus && { paidSub: paidSubOffer(this, focus, paidSubCost, !!declined) }) },
         { kind: 'choice', ...labeled(no), answer: false, pickPurpose, [choiceValue]: 'no' },
       ],
     }), index => {
@@ -2264,9 +2268,16 @@ export class Match implements Game {
       return data.g.payOperation(data, quote, x)
     })
   private static readonly chooseVariableCost = ask({ choose: 'variable-cost' },
-    ({ g, p, adjustment, waiveAdditional }: VariableCost) => {
+    ({ g, p, adjustment, parts, waiveAdditional }: VariableCost) => {
       const { max, prompt, purpose } = def(p).variableCost!(g, p, adjustment, waiveAdditional)
-      return g.choose(p.owner, prompt, amounts(max), undefined, purpose)
+      const minimum = waiveAdditional ? 0 : g.mod('additionalPlayCost', p)
+      const offers = amounts(max).map(o => ({
+        ...o, amountOffer: {
+          value: o.mode,
+          pay: parts ? quotePrice(o.mode, parts, minimum).paid : Math.max(0, o.mode + adjustment),
+        },
+      }))
+      return g.choose(p.owner, prompt, offers, undefined, purpose)
     }, Match.variableAmount)
   private *payOperation(data: Operation & { origin: string }, price: Price, x?: number): Flow {
     // CR 8.6.7a–c. The incoming card has left the hand but is still
@@ -3740,7 +3751,8 @@ export class Match implements Game {
   // handles and the identity of the pending effect inside the engine.
   plannedPicks(side: Side, keys: string[]) {
     const d = this.current
-    const pick = planPicks(d, keys.map(k => d.options[this.wireIndex(side, k)]))
+    const selected = keys.map(k => d.options[this.wireIndex(side, k)])
+    const pick = selected[0]?.mode === 'skip-faceup' ? planArchivesDeclines(this, d, selected) : planPicks(d, selected)
     return (step: number) => pick(this.current, step)
   }
   // The offered menu stays valid. These preferences first affect automatic
@@ -3856,7 +3868,9 @@ export class Match implements Game {
         throw new InvalidPick('This approach cannot be passed automatically')
       const picks = pickKeys && this.plannedPicks(side, pickKeys)
       if (orderKeys) d.turnOrder!.schedule(d.options, orderKeys.map(k => d.options[this.wireIndex(side, k)]))
-      if (breakPlan !== undefined) this.selectedBreak = plannedBreak(option, breakPlan)
+      const paidSub = breakPlan !== undefined && d.focus && option.answer && option.paidSub
+        ? planPaidSub(this, d.focus, option.paidSub, breakPlan) : undefined
+      if (breakPlan !== undefined && !paidSub) this.selectedBreak = plannedBreak(option, breakPlan)
       if (discards !== undefined) validateDiscards(d, option, this[side].hand, discards)
       if (trashInstalled !== undefined) {
         if (side === 'runner') planProgramInstall(d, option, trashInstalled)
@@ -3874,7 +3888,11 @@ export class Match implements Game {
       this.resources.reset()
       this.transcript.resetDetails()
       this.cascades.reset()
-      if (picks) {
+      if (paidSub) {
+        this.next(i)
+        const target = paidSub(this.current)
+        if (target >= 0) this.next(target)
+      } else if (picks) {
         for (let step = 0; ; step++) {
           const target = picks(step)
           if (target < 0) break

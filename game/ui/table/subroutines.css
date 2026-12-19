@@ -45,6 +45,15 @@
 .breakPicker .subRow { padding: 6px 9px; min-height: 38px; }
 .subChoice { position: relative; }
 .subChoice .subRow { width: 100%; padding-inline: 6px 33px; gap: 7px; background: #122939; }
+.subChoice .subRow:has(.subBreakPrice) { row-gap: 2px; }
+.subChoice .subRow:has(.subBreakPrice) .subNumber { grid-row: span 2; }
+.subBreakPrice { color: var(--c); }
+/* Keep the source and Skip visible while the eligible rows scroll. */
+.tablePage .desk .task:has([data-skip-break]) {
+  display: flex; flex-direction: column; flex-shrink: 1;
+  > :not(.paidSubScroll) { flex: none; }
+  > .paidSubScroll { overflow: auto; min-height: 54px; }
+}
 .subChoice .subRow[aria-pressed=false]:enabled .subNumber { color: #bfdae8; border-color: #547184; }
 .subChoice .subRow:hover:not(:disabled) { background: #193849; }
 .subChoice .subRow[aria-pressed=true] { background: #134047; border-color: var(--c); color: #edfffb; }

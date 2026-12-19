@@ -427,9 +427,11 @@ function* trashPrograms({ replacing, ...data }: Programs): Flow {
 
 const variableInstall = ask({ choose: 'variable-install-cost' },
   ({ g, p, discount }: RunnerInstall) => {
-    const max = Math.max(0, g.money('runner', 'install', p) + discount - g.mod('installCost', p))
+    const adjustment = g.mod('installCost', p) - discount
+    const max = Math.max(0, g.money('runner', 'install', p) - adjustment)
     return g.choose('runner', cardName(p), Array.from({ length: max + 1 },
-      (_, value) => ({ value, ...labeled(msg('{0}₡', value)) })), p)
+      (_, value) => ({ value, amountOffer: { value, pay: Math.max(0, value + adjustment) },
+        ...labeled(msg('{0}₡', value)) })), p)
   }, function* (data, x): Flow {
     data.p.marks.x = x
     return yield* fundRunnerInstall(data)

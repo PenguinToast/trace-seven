@@ -175,7 +175,7 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
     const choice = options.find(o => o.action.key === key)
     if (!choice) throw Error('Choose a current board action.')
     if (!Object.keys(plan).length) return play(choice.move, { key })
-    if (plan.breakPlan) {
+    if (plan.breakPlan && !choice.action.paidSub) {
       const { ice, subs } = plan.breakPlan
       const selected = puzzleBreaks(v, subs).find(o => o.action.key === key && o.action.breakQuote?.ice === ice)
       check(selected, 'Invalid selection of subroutines')
@@ -204,7 +204,8 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
       }
       return
     }
-    if (plan.pickKeys) {
+    // The Archives scope is a single instruction, not a series of picks.
+    if (plan.pickKeys && first.mode !== 'skip-faceup') {
       const pick = game.plannedPicks(side, plan.pickKeys)
       const before = opponentDecisions
       for (let step = 0; !game.winner && !offer && opponentDecisions === before; step++) {

@@ -458,3 +458,23 @@ test('A puzzle solution can turn on program install reviews without pausing at u
   assert.deepEqual(puzzleAuthorPlay({ ...open, moves: review.moves }).view, review.view)
   assert(!puzzleAuthorPlay({ ...open, mode: 'preview', moves: review.moves }).view.stops?.['program-install'])
 })
+
+test('An optional paid subroutine selection survives an authored puzzle replay', () => {
+  const puzzle = sample('runner', s => s)
+  puzzle.runner.credits = 20
+  puzzle.rig = ['corroder', 'e3_feedback_implants']
+  puzzle.servers!.find(s => s.id === 'remote1')!.ice = ['endless_eula']
+  const mode = 'record'
+  let r = puzzleAuthorPlay({ puzzle, mode, moves: [{ kind: 'run', actor: 'runner', server: 'remote1' }] })
+  for (const row of [0, 4]) {
+    const action = r.view.actions.find(a => row === 0 ? a.breakQuote && a.id === 'corroder' : a.paidSub)!
+    r = puzzleAuthorPlay({ puzzle, mode, moves: r.moves, action: {
+      key: action.key, plan: { breakPlan: { ice: r.view.run!.ice!, subs: [row] } },
+    } })
+  }
+  const replay = puzzleAuthorPlay({ puzzle, mode, moves: r.moves })
+  assert.equal(replay.validCount, 3)
+  assert.equal(replay.view.runner.credits, 18)
+  const rows = replay.view.servers.find(s => s.id === 'remote1')!.ice[0].subs!
+  assert.deepEqual(rows.flatMap((s, i) => s.broken ? [i] : []), [0, 4])
+})

@@ -1,0 +1,15 @@
+.pendingBreak {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10em), 1fr));
+  flex: 1;
+  min-width: 0;
+  gap: 4px;
+}
+.pendingBreak .pickContext .pickPortrait { width: 34px; }
+.exceptionPicker .subChoice .subRow:has(.subState) { grid-template-columns: 22px minmax(0, 1fr) fit-content(34%); }
+.exceptionPicker .subState { font: .92rem cond; text-align: right; color: var(--ember); }
+.exceptionPicker .fixedSub { display: flex; align-items: center; }
+.exceptionPicker .fixedSub .subState { margin: 0 34px 0 auto; color: var(--mint); }
+.exceptionPicker [data-preview-state=break] .subState { color: var(--mint); }
+.exceptionPicker [data-preview-state=broken] .subText { text-decoration: line-through #76eed3; }
+.exceptionPicker :is([data-preview-state=broken], [data-preview-state=fired]) .subState { color: var(--dim); }

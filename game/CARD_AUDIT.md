@@ -92,6 +92,14 @@ Each walkthrough passed the [80 responsive configurations](CHECKS.md#responsive-
 - Algo Trading offered the deposit and interest triggers separately. Resolving the deposit first left eight credits on the card. Taking interest first left six.
 - In Decks, the workshop walk searched for, inspected, added and removed a neutral import in either an Ampère or a Nova deck. It checked influence dots, descriptions and budget totals.
 
+After the following changes, the [board routing audit](tests/audit/interactionRoutes.mjs) found a control for all 151,185 offers across 17,004 decisions, including the paid subroutine rows. The browser walks also passed all 80 configurations.
+
+- The duplicate-card walks followed a copy or repeated play through selection, review, reordering and resolution. The badge stayed on the card icon when the position in the queue changed. Both seats, hosted cards and hand discards were covered.
+- The [amount picker](tests/ui/amountChoices.test.ts) exercised the endpoints, steps, an exact selection and separate breach and decline actions. Gameplay checks compared the price and actual result, including Wanton Destruction with fewer cards in HQ than clicks spent. The browser selected native options programmatically. The operating system's picker UI remains untested.
+- With Smart timing, the Runner declined one ability, several together or only on selected faceup discards. [Gameplay checks](tests/engine/archivesPlan.test.ts) verified ordinary steals, the next eligible host and rejection of invalid or stale selections. [Mid-breach tests](tests/engine/archivesPrivacy.test.ts) kept newly facedown cards private and checked eligibility after a purge.
+- Grappling Hook used the usual break selector and the complementary choice of one unchanged row, including a previously broken row. The Corp inspected the public breaker and prevention source, declined or protected a specific row and checked the resulting breaks.
+- E3 Feedback Implants used the ice rows to select and pay for one additional break. German walks exercised both skip scopes and rapid input. One portrait stability timeout passed on retry. [Gameplay and recovery checks](tests/engine/selectiveBreak.test.ts) covered repeated breaks, prevention, separate funding, stale targets and restoring a pending offer. A two-seat recording from before the row controls reopened with the same keys.
+
 The browser operated the changed controls. Setup, some unchanged target and amount selectors and the other seat's intervening actions used the match API. Timed-out layouts passed on repeat after waiting for the matching board revision, dismissing the first-install tip or allowing more time for mixed input. These were headless checks. No physical devices, screen readers or visual sweep of every card in every language were used.
 
 ## Earlier audits

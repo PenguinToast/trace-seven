@@ -59,7 +59,7 @@ const protectArrow = ask({ card: 'tyrs_hand', choose: 'protect-arrow' },
       ...protectedArrows(g).map(index => {
         const detail = describeSub(replacementSub(g) ?? run.subs[index], run.flags.noEtr).labelMessage
         return {
-          value: index, subIndex: index, ...labeled(detail),
+          value: index, protectSub: index, ...labeled(detail),
           terms: {
             cost: msg('Trash this card'),
             effect: joinMessages([msg('Protect'), msg('Subroutine {0}', index + 1)]),

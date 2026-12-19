@@ -1,6 +1,7 @@
 import { catalogKey } from '../i18n/messages.ts'
 import { type NativeDisabled, visibleLimit } from '../disabled.ts'
-import { cardName, msg } from '../../engine/messages.ts'
+import { ArchivesPicks, useArchivesPicks } from './ArchivesPicks.tsx'
+import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useState, useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Action, Face, View } from '../../types.ts'
@@ -94,7 +95,8 @@ export function CardChooser({
   const needle = normalize(search)
   const { items, alternatives, hand } = choices
   const skips = alternatives.filter(a => a.mode === 'skip-faceup' && a.accessSource)
-  const grouped = skips.length >= 2
+  const archives = useArchivesPicks(view, skips)
+  const scope = archives.scope
   const inspectedPick = detail?.key && items.find(({ a, face }) => a.key === detail.key && face.uid === detail.face.uid)
   const ordering = draft?.ordering
   const shortcuts = keyboard?.live && keyboard.enabled && !ordering && !disabled ? keyboard : undefined
@@ -170,7 +172,7 @@ export function CardChooser({
   // second tap. Restore it before filtering so its slot stays put in a search.
   const held = hostPick && hostPick.remaining.length === items.length &&
     hostPick.remaining.every((id, i) => items[i].a.id === id) ? hostPick : undefined
-  const options = held ? items.slice() : items
+  const options = scope ? items.filter(({ a }) => archives.copies.has(a.key)) : held ? items.slice() : items
   if (held) options.splice(held.slot, 0, held.item)
   const rows = !needle ? options : options.filter(({ a, face, zone }) => {
     const card = cards[face.id || '']
@@ -196,7 +198,7 @@ export function CardChooser({
   const sharedZone = table && items.every(p => p.zone === items[0].zone)
   const large = !!ordering || table || items.length > 6 || rows.length > 6
   const promptMessage = choices.prompt ?? view.promptMessage
-  const prompt = draft?.programs ? t('Choose programs to trash') : promptMessage ? translate(promptMessage) : view.prompt || t('Choose a card')
+  const prompt = scope ? t('Choose where to skip abilities') : draft?.programs ? t('Choose programs to trash') : promptMessage ? translate(promptMessage) : view.prompt || t('Choose a card')
   const pool = items.some(({ a }) => a.installCost != null) && t('{0}₡ in pool', { 0: view[view.side].credits })
   const showCount = !draft && !steps && !payment && (flipChoices || wholePool?.ids.length !== count) &&
     (!table || searchable || count > 3 || count !== results.length || flipChoices)
@@ -207,7 +209,7 @@ export function CardChooser({
     return completion ? translate(completion) : actionLabel(a)
   }
   return (
-    <Modal close={close} wide={large} label={ordering ? t('Arrange R&D') : prompt}>
+    <Modal close={scope ? archives.cancel : close} wide={large} label={ordering ? t('Arrange R&D') : prompt}>
       <div className="pickSheet" ref={sheet} data-trash={trash || undefined} data-group={!!group || !!steps || undefined}>
         <div className="pickSummary">
           {(signature || source?.id || pool) && <div className="pickSources">
@@ -260,7 +262,7 @@ export function CardChooser({
             const chosen = held?.item === item
             const { install, verb, move: singleMove, dialog } = pickIntent(view, a, board?.editInstall)
             const installHint = install && translate(install.hintMessage)
-            const picked = draft?.picked(a)
+            const picked = scope ? scope.copies.has(a.key) : draft?.picked(a)
             const program = draft?.programs && view.programInstall?.programs.find(p => p.uid === face.uid)
             const duplicate = !picked && draft?.duplicate(a)
             const blocked = draft?.blocked(a)
@@ -269,16 +271,18 @@ export function CardChooser({
               ? group.remainderMessage ?? msg('@legacy', group.remainder) : undefined
             const groupMove = picked ? (a.pickGain != null ? verb : group && (group.commitMessage ?? msg('@legacy', group.commit)))
               : duplicate ? msg('Copy selected') : remainder ?? (a.pickGain != null ? verb : undefined)
-            const move = chosen ? msg('Chosen') : group ? groupMove : singleMove
+            const move = scope ? msg(picked ? 'Skip' : 'Ask me') : chosen ? msg('Chosen') : group ? groupMove : singleMove
             const destructive = !!remainder || (!chosen && !duplicate && isTrashPick(view, a))
-            const checkOnly = table && ((payment && group) || (picked && !group?.remainder && a.pickGain == null))
+            const checkOnly = !scope && table && ((payment && group) || (picked && !group?.remainder && a.pickGain == null))
             const number = payment && picked ? draft!.keys.indexOf(a.key) + 1 : undefined
             const rank = steps && a.deckPosition && (a.deckPosition === 1 ? t('Top') : '#' + a.deckPosition)
             const c = cards[face.id || '']
             const matches = ice && c && matchingTypes(c.id, ice.iceTypes)
             const art = faceArt(face)
-            const location = sharedZone || zone === a.label ? '' : zoneLabel(places.get(face.uid), language)
-            const note = (hand ? undefined : notes.get(a)) ??
+            const spot = places.get(face.uid)
+            const copy = handCopies?.get(face.uid) ?? spot?.copy
+            const location = sharedZone || zone === a.label ? '' : spot?.copy ? t('Rig') : zoneLabel(spot, language)
+            const note = (hand || spot?.copy ? undefined : notes.get(a)) ??
               [location, ...cardStats(face, { language }).map(s => s.description)].filter(Boolean).join(' · ')
             const detail = [note, (!table || installing) && c && t(catalogKey((installing && programRole(c.id)) || c.type)),
               matches && t(catalogKey(matches))].filter(Boolean).join(' · ')
@@ -288,20 +292,21 @@ export function CardChooser({
                 reveal={art && flipChoices ? revealedFace(face.id!, art) : undefined}
                 title={<>{richText(actionLabel(a))}{copies.length > 1 && (
                   <span className="pickCopies" role="img" aria-label={copies.length + ' ' + t('copies')}>×{copies.length}</span>
-                )}</>} copy={handCopies?.get(face.uid)} inspect={() => inspect(face, chosen || draft ? undefined : a)}
+                )}</>} copy={copy} inspect={() => inspect(face, chosen || draft || scope ? undefined : a)}
                 button={{
                   'data-action': chosen ? undefined : a.key, disabled: disabled || visibleLimit(chosen, 'selection'),
                   'data-review-pick': (!chosen && !draft && board?.canReviewPrograms(a)) || undefined,
                   'data-hand-card': hand && destructive ? face.uid : undefined,
                   'aria-keyshortcuts': binding, 'data-keycap': binding && shortcuts?.hints ? keyLabel(binding) : undefined,
-                  'aria-pressed': group ? picked : undefined, 'aria-disabled': visibleLimit(chosen || blocked, 'selection') || undefined,
+                  'aria-pressed': group || scope ? picked : undefined, 'aria-disabled': visibleLimit(chosen || blocked, 'selection') || undefined,
                   'data-action-note': installHint,
                   'aria-description': number ? t('Payment order') + ' · ' + number
                     : payment && verb ? translate(verb) : installHint,
                   'aria-haspopup': dialog && !draft ? 'dialog' : undefined,
                   onClick: e => {
                     if (e.detail > 1 && !group) return
-                    if (draft) draft.toggle(a)
+                    if (scope) archives.toggle('copies', copies)
+                    else if (draft) draft.toggle(a)
                     else {
                       if (!held && a.pickPurpose === 'host' && a.pickByTitle)
                         setHostPick({ slot: items.indexOf(item), item, remaining: items.filter(i => i !== item).map(i => i.a.id) })
@@ -329,7 +334,7 @@ export function CardChooser({
         </div>}
         <div className="pickFooter">
           {draft?.programs && <ProgramBill view={view} draft={draft} />}
-          <button className="bare" onClick={close} disabled={payment && disabled}>{t(payment ? 'Cancel' : choices.offer && !choices.automatic ? 'Back' : 'View board')}</button>
+          <button className="bare" onClick={scope ? archives.cancel : close} disabled={payment && disabled}>{t(scope ? 'Back' : payment ? 'Cancel' : choices.offer && !choices.automatic ? 'Back' : 'View board')}</button>
           {draft && !ordering && !draft.programs && <PickReview view={view} draft={draft} disabled={disabled} payment={payment} copies={handCopies} />}
           {draft && (draft.programs || draft.keys.length > 0 || !alternatives.length) ?
             <button className="primary" disabled={disabled || visibleLimit(!draft.canCommit, 'selection')} data-commit-picks
@@ -337,18 +342,13 @@ export function CardChooser({
               onClick={() => commit(draft.keys)}>
               {richText(translate(draft.labelMessage))}
             </button> : <>
-            {alternatives.filter(a => !grouped || !skips.includes(a)).map(a => (
+            {alternatives.filter(a => !scope && !skips.includes(a)).map(a => (
               <button data-action={a.key} data-skip={a.mode === 'skip-faceup' || undefined} key={a.key} disabled={disabled} onClick={() => choose(a)}>
                 {richText(optionLabel(a))}
               </button>
             ))}
-            {grouped && <div className="pickSkips">
-              <span>{t('Faceup discards this breach')}</span>
-              {skips.map(a => <button key={a.key} data-action={a.key} data-skip aria-label={optionLabel(a)}
-                disabled={disabled} onClick={() => choose(a)}>
-                {richText(translate(msg('Skip {0}', cardName(cards[a.accessSource!]))))}
-              </button>)}
-            </div>}
+            {!!skips.length && <ArchivesPicks plan={archives} skips={skips} disabled={disabled}
+              choose={choose} commit={commit} />}
           </>}
         </div>
       </div>

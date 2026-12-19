@@ -91,7 +91,7 @@ const hook = activated({ terms: hookTerms, need: (g, p, _s, phase) => {
     const i = r.subs.indexOf(keep)
     const detail = keep.broken ? msg('Broken') : descriptions[i].labelMessage
     return {
-      kind: 'ability', [choiceValue]: 'keep/' + r.ice!.uid + '/' + i,
+      kind: 'ability', exceptSub: i, [choiceValue]: 'keep/' + r.ice!.uid + '/' + i,
       ...termsOffer({ cost: hookTerms.cost, effect: msg('Break all except #{0}', i + 1), detail }),
       exec: () => grapple.resolve({ g, p, keep }, g.trashAsCost(p)),
     }
@@ -112,7 +112,7 @@ const guess = ask({ card: 'push_your_luck', choose: 'guess' },
   })
 const luck = ask({ card: 'push_your_luck', choose: 'secret-wager' },
   ({ g, p }: CardContext) => g.choose(R, cardName(p), Array.from({ length: money(g, p) + 1 },
-    (_, value) => ({ value, ...labeled(msg('{0}₡', value)) })).filter(o => o.value !== 2 || !g.mod('noSecretTwo')), p),
+    (_, value) => ({ value, amountOffer: { value }, ...labeled(msg('{0}₡', value)) })).filter(o => o.value !== 2 || !g.mod('noSecretTwo')), p),
   function* ({ g, p }, amount) { return yield* guess({ g, p, amount: amount >= 2 && g.mod('noSecretTwo') ? amount + 1 : amount }) })
 const test = ask({ card: 'security_testing', choose: 'server' },
   ({ g, p }: CardContext) => g.choose(R, msg('Choose a server'), [

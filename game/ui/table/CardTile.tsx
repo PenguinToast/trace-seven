@@ -1,3 +1,4 @@
+import { CopyBadge } from '../cards/CopyBadge.tsx'
 import { catalogKey } from '../i18n/messages.ts'
 import { display as displayText } from '../i18n/slots.ts'
 import { memo, type CSSProperties } from 'react'
@@ -94,8 +95,9 @@ export const CardTile = memo(function CardTile({ display, events, peekMouse, bad
         {copyNumber && hostCaption === undefined && <span className="rigCopy" data-identify={identify || undefined} aria-hidden="true">#{copyNumber}</span>}
         {agenda && <AgendaValue face={f} />}
         {scoreRow && <strong className="scoreName">{name}</strong>}
+        {hostCaption !== undefined && <CopyBadge copy={copyNumber} />}
         {hostCaption !== undefined && <span className="hostCaption">
-          <strong>{name}{copyNumber && ' #' + copyNumber}</strong>
+          <strong>{name}</strong>
           <small data-host-state={f.hostedState}>{hostCaption}</small>
         </span>}
         {pay && <span className="cardChip activation" aria-hidden="true">

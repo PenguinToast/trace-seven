@@ -516,8 +516,9 @@ export const sansanRunner: Record<string, Definition> = {
         source(g, p) &&
         !!g.run?.successful &&
         !g.run!.flags.immolated &&
-        t?.card.type === 'ice' &&
-        ice(g).some(q => q.rezzed && q.id === t!.id),
+        !!t?.faceup &&
+        t.card.type === 'ice' &&
+        ice(g).some(q => q.rezzed && q.id === t.id),
     },
     on: {
       beforeArchivesAccess: function* (g, p, t) {

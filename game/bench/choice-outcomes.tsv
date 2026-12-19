@@ -851,7 +851,7 @@ femme_fatale/pay-to-bypass	yes	tests/engine/auditProgramChoices.test.ts	femme_fa
 fencer_fueno/pay-credits-to-keep	no	tests/engine/auditRigChoices.test.ts	fencer_fueno can be trashed instead of paying its upkeep even if affordable	yes
 fencer_fueno/pay-credits-to-keep	yes	tests/engine/outcomesRunnerResources.test.ts	Fueno can take upkeep from the pool; Poemu forces a trash at three hosted credits	no
 film_critic/host-agenda	no	tests/engine/auditRigChoices.test.ts	film_critic can decline while still scoring the stolen agenda	yes
-film_critic/host-agenda	yes	tests/engine/sansanRunner.test.ts	Film Critic adds an agenda without theft. A later theft can trigger a Turntable swap and keep hosted counters	no
+film_critic/host-agenda	yes	tests/engine/archivesPlan.test.ts	An Archives plan skips only the offered tools on the selected copies. The next agenda can still be hosted.	no
 financial_collapse/prevent	#target	tests/engine/flashpointCorp.test.ts	Financial Collapse accepts a resource, Hatchet Job returns hardware and Enforcing Loyalty trashes an out-of-faction card	decline
 financial_collapse/prevent	decline	tests/engine/auditOperationHistory.test.ts	Financial Collapse and Observe and Destroy meet at the six-credit cutoff and the latter spends a removable tag	#target
 find_the_truth/look	no	tests/engine/auditRigChoices.test.ts	Declining find_the_truth preserves the ordinary hq breach	yes

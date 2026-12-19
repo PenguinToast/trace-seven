@@ -107,11 +107,11 @@
     max-height: calc(var(--mat-height) * 0.45);
     overflow: auto;
   }
-  .tablePage .table .desk:has(:is(.breakPicker,.traceBid,.fundingPanel,.accessFace,.lessonText,.cue,.finished,.prepareChoices,[data-movement-choice=interrupted],[data-early-choice=interrupted])) {
+  .tablePage .table .desk:has(:is(.breakPicker,.traceBid,.amountChoices,.fundingPanel,.accessFace,.lessonText,.cue,.finished,.prepareChoices,[data-movement-choice=interrupted],[data-early-choice=interrupted])) {
     max-height: calc(var(--mat-height) * 0.58);
   }
   .desk .task { min-height: 76px; }
-  .desk .task:has(.cue, .prepareChoices, .movementNotice) { max-height: none; }
+  .desk .task:has(.cue, .prepareChoices, .movementNotice, .amountChoices) { max-height: none; }
   .table .tools { padding: 4px; gap: 3px; }
   .table .tools button { min-height: 36px; flex: 1 0 auto; }
   @media (max-width: 365px) {
@@ -133,7 +133,7 @@
     }
     .tablePage .table .players { max-height: calc(var(--mat-height) * .48); }
     .tablePage .table .desk,
-    .tablePage .table .desk:has(:is(.puzzleDesk,.breakPicker,.traceBid,.fundingPanel,.accessFace,.lessonText,.cue,.finished,.prepareChoices,[data-movement-choice=interrupted],[data-early-choice=interrupted])) { max-height: 100%; }
+    .tablePage .table .desk:has(:is(.puzzleDesk,.breakPicker,.traceBid,.amountChoices,.fundingPanel,.accessFace,.lessonText,.cue,.finished,.prepareChoices,[data-movement-choice=interrupted],[data-early-choice=interrupted])) { max-height: 100%; }
     .tablePage .desk .task,
     .tablePage .desk .task:has(.lessonText) { max-height: none; }
     .table .task .commands { grid-template-columns: minmax(0, 1fr); }

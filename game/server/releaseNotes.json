@@ -1472,5 +1472,14 @@
       "When several cards are trashed together in new games, Smart timing lets you choose how many counters to take or decline repeated offers from the same card at once.",
       "When breaking subroutines in new games, the board now shows which choices require an exact number of breaks and which let you stop early."
     ]
+  },
+  {
+    "id": "choosing-cards-amounts-and-breaks",
+    "title": "Choosing cards, amounts and breaks",
+    "changes": [
+      "In Archives with Smart timing, skip several optional abilities together or choose which faceup cards should still prompt you this breach.",
+      "When a card offers many amounts, you can jump to either limit or choose an exact amount before confirming.",
+      "During an ice encounter, choose an extra paid break or the subroutine to leave intact on the ice itself. When preventing a break, you can see both cards involved."
+    ]
   }
 ]

@@ -263,7 +263,7 @@ export type RuleChoice = {
   value: string | number
   label: string
   labelMessage: Message
-} & Pick<Action, 'message' | 'mode' | 'creditCost' | 'clickCost' | 'subEffect' | 'terms'>
+} & Pick<Action, 'message' | 'mode' | 'amountOffer' | 'creditCost' | 'clickCost' | 'subEffect' | 'terms' | 'protectSub'>
 export type Option = Omit<Action, 'key'> & {
   labelMessage: Message
   exec?: () => Flow
@@ -362,6 +362,7 @@ export type Question = Message | {
   no?: Message
   /** Identifies equivalent opportunities within one automatic break, scoped to the source card. */
   repeatDuringBreak?: string
+  paidSubCost?: number
 }
 export type PickDetails = {
   // Share one group only across an uninterrupted selection of cards.

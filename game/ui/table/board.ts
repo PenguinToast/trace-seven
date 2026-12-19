@@ -297,7 +297,8 @@ export function panelActions(v: View, available: Action[], context: {
     ? v.servers.flatMap(s => s.ice).find(f => f.uid === v.run?.ice)
     : undefined
   const manual = !guided && !chosen && encountered?.subs
-    ? available.filter(a => a.subIndex !== undefined && encountered.subs![a.subIndex])
+    ? available.filter(a => a.subIndex !== undefined && encountered.subs![a.subIndex] ||
+      a.paidSub?.ice === encountered.uid && a.paidSub.eligible.length)
     : []
   const picker = encountered?.subs?.length && (manual.length || context.breakOffers)
     ? encountered : undefined

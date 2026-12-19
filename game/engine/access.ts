@@ -295,7 +295,7 @@ const onOrder = reply(function* (order: AccessOrder, { decision, index }: { deci
   const tool = decision.options[index].accessSource
   delete g.run!.flags.archivesShortcuts
   if (!tool) return yield* takeAccess(candidates, index)
-  declineFaceupDiscards(g, tool, candidates.visible)
+  declineFaceupDiscards(g, tool, candidates.visible, decision)
   return yield* nextAccess(breach)
 })
 const chooseOrder = domainQuestion({ choose: 'access-order' }, (order: AccessOrder) => orderMenu(offeredAccess(order)), onOrder, true)

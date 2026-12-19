@@ -1,10 +1,11 @@
 import { catalogKey } from '../i18n/messages.ts'
+import type { DisplayText } from '../i18n/slots.ts'
 import type { NativeDisabled } from '../disabled.ts'
 import { DisabledButton } from '../DisabledButton.tsx'
 import { AbilityGrid } from './AbilityGrid.tsx'
 import { english, joinMessages, msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type MouseEvent, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { AbilityButton, readSource } from './AbilityButton.tsx'
 import { sharedAbilitySource } from './abilitySources.ts'
 import { ChoiceSource } from '../cards/ChoiceSource.tsx'
@@ -80,6 +81,61 @@ export function SubStatus({ sub, index }: {
   )
 }
 
+export function SubroutineChoice({ sub, index: i, verb, action, controls, selected, disabled,
+  unavailable, numbered, note, description, preview, onSelect }: {
+  index: number
+  sub: NonNullable<Face['subs']>[number]
+  verb: string
+  action?: Action
+  controls: BoardControls
+  selected?: boolean
+  disabled: NativeDisabled
+  unavailable?: DisplayText
+  numbered?: boolean
+  note?: ReactNode
+  description?: string
+  preview?: 'break' | 'broken' | 'fired'
+  onSelect: (event: MouseEvent) => void
+}) {
+  const language = useLanguage()
+  const { t: tr, translate, text } = language
+  const terms = new Set<Term>()
+  const instruction = translate(sub.labelMessage ?? msg('@legacy', sub.label))
+  const line = displayKeywords(instruction, terms, language, sub.label, true)
+  const label = verb + ' ' + tr('Subroutine') + ' ' + (i + 1) + ' · ' + text(instruction)
+  const body = <>
+    <span aria-hidden="true" className="subSheen" />
+    <span aria-hidden="true" className="subNumber">{selected ? <Glyph name="check" /> : i + 1}</span>
+    <span className="subText">{line}</span>
+    {note}
+  </>
+  return (
+    <div className="subChoice" data-preview-state={preview}>
+      {unavailable ? <DisabledButton className="subRow" data-sub={i} label={label}
+        reason={unavailable}>
+        {body}
+      </DisabledButton> : <button
+        className="subRow"
+        data-sub={i}
+        data-number-key={numbered || undefined}
+        {...controls.control(action)}
+        aria-label={label}
+        aria-description={description}
+        aria-pressed={selected}
+        disabled={disabled}
+        onClick={onSelect}
+      >{body}</button>}
+      <Readout className="subExplain bare" aria-label={translate(msg('Explain subroutine {0}', i + 1))}
+        localizedLabel label={translate(msg('Subroutine {0}', i + 1))}
+        help={<>{tr(catalogKey(subroutine.help))}{[...terms].filter(t => t !== subroutine).map(t => (
+          <span className="subDefinition" key={t.label}><b>{tr(catalogKey(t.label))}</b> {definitionText(t, language)}</span>
+        ))}</>}>
+        <Glyph name="info" />
+      </Readout>
+    </div>
+  )
+}
+
 export function Subroutines({ controls, ice, manual, full, other, disabled, keyboard }: {
   controls: BoardControls
   keyboard: TableShortcuts
@@ -90,8 +146,9 @@ export function Subroutines({ controls, ice, manual, full, other, disabled, keyb
   disabled: NativeDisabled
 }) {
   const language = useLanguage()
-  const { t: tr, translate, text } = language
-  const { breaks, pressed, control } = controls
+  const { t: tr, translate } = language
+  const { breaks, pressed } = controls
+  const lastRowTap = useRef<{ x: number; y: number; at: number } | undefined>(undefined)
   const { picked, offers, sources, toggle, clear } = breaks
   const n = picked.length
   const numbered = !manual.length && keyboard.binding('subs') && keyboard.group !== 'actions'
@@ -109,13 +166,15 @@ export function Subroutines({ controls, ice, manual, full, other, disabled, keyb
   }
   const actions = n ? sources.toSorted((a, b) => rank(a) - rank(b)) : full
   const prices = useBreakPrices(controls, actions, live, full)
-  const incomplete = n && !actions.length && offers.some(a => a.breakQuote.fixedBatch && canBreak(a.breakQuote, picked, true))
-  const heading = incomplete ? msg('Select one more subroutine')
+  const batches = n && !actions.length ? offers.filter(a => a.breakQuote.fixedBatch && canBreak(a.breakQuote, picked, true)) : []
+  const missing = Math.min(...batches.map(({ breakQuote: q }) => Math.min(q.max - n, q.per - n % q.per)))
+  const heading = batches.length ? missing === 1 ? msg('Select one more subroutine') : msg('Select {0} more', missing)
     : full.length || prices.entries.length > 1 ? prices.effect
     : n ? joinMessages([msg('{0} selected', n), ...(n < live ? [msg('Leave {0}', live - n)] : [])])
     : max < live ? msg('Select up to {0} to break', max)
     : msg(markAll ? 'Select breaks' : 'Select subroutines to break')
-  return (
+  const paid = manual.some(a => a.paidSub)
+  const picker = (
     <fieldset className="breakPicker" disabled={!controls.repeatOffer && disabled} aria-label={tr("Ice subroutines")}>
       {!manual.length && (
         <div className="breakHeading" data-full={!!full.length || undefined}>
@@ -129,54 +188,38 @@ export function Subroutines({ controls, ice, manual, full, other, disabled, keyb
         </div>
       )}
       {ice.subs!.map((sub, i) => {
-        const action = manual.find(a => a.subIndex === i)
+        const action = manual.find(a => a.subIndex === i || a.paidSub?.eligible.includes(i))
+        const cost = action?.paidSub && translate(joinMessages([msg('Break'), msg('{0}₡', action.paidSub.price)]))
         const selected = picked.includes(i)
         const available = manual.length
           ? !!action
           : selected || offers.some(a => canBreak(a.breakQuote, max === 1 ? [i] : [...picked, i], true))
-        if (sub.broken || sub.fired) return <SubStatus sub={sub} index={i} key={i} />
-        const terms = new Set<Term>()
-        const instruction = translate(sub.labelMessage ?? msg('@legacy', sub.label))
-        const line = displayKeywords(instruction, terms, language, sub.label, true)
-        const label = tr(action ? 'Break' : 'Select') + ' ' + tr('Subroutine') + ' ' + (i + 1) + ' · ' + text(instruction)
-        const body = <>
-          <span aria-hidden="true" className="subSheen" />
-          <span aria-hidden="true" className="subNumber">{selected ? <Glyph name="check" /> : i + 1}</span>
-          <span className="subText">{line}</span>
-        </>
-        return (
-          <div className="subChoice" key={i}>
-            {!available ? <DisabledButton className="subRow" data-sub={i} label={label}
-              reason={tr(n ? 'No single ability can break these together' : 'Cannot break with this ability')}>
-              {body}
-            </DisabledButton> : <button
-              className="subRow"
-              data-sub={i}
-              data-number-key={(numbered && keyboard.keys[slots[i]] === String(i + 1)) || undefined}
-              {...control(action)}
-              aria-label={label}
-              aria-pressed={manual.length ? undefined : selected}
-              disabled={disabled}
-              onClick={() => {
-                if (action) pressed(action.key)
-                else if (max === 1 && !selected) breaks.pick([i])
-                else toggle(i)
-              }}
-            >{body}</button>}
-            <Readout className="subExplain bare" aria-label={translate(msg('Explain subroutine {0}', i + 1))}
-              localizedLabel label={translate(msg('Subroutine {0}', i + 1))}
-              help={<>{tr(catalogKey(subroutine.help))}{[...terms].filter(t => t !== subroutine).map(t => (
-                <span className="subDefinition" key={t.label}><b>{tr(catalogKey(t.label))}</b> {definitionText(t, language)}</span>
-              ))}</>}>
-              <Glyph name="info" />
-            </Readout>
-          </div>
-        )
+        if (sub.broken || sub.fired) return paid ? null : <SubStatus sub={sub} index={i} key={i} />
+        return <SubroutineChoice key={i} index={i} sub={sub} controls={controls} action={action}
+          numbered={!!numbered && keyboard.keys[slots[i]] === String(i + 1)}
+          selected={manual.length ? undefined : selected} disabled={disabled}
+          verb={tr(action ? 'Break' : 'Select')}
+          note={cost && <span className="subBreakPrice">{richText(cost)}</span>}
+          description={cost && language.text(cost)}
+          unavailable={available ? undefined : tr(n ? 'No single ability can break these together' : 'Cannot break with this ability')}
+          onSelect={event => {
+            // A broken row may shrink under a second tap. Touch browsers
+            // can restart the click count when a different row moves there.
+            const last = lastRowTap.current
+            if (action?.paidSub && event.detail && last && event.timeStamp - last.at < 350 &&
+                Math.hypot(event.clientX - last.x, event.clientY - last.y) < 12) return
+            lastRowTap.current = event.detail ? { x: event.clientX, y: event.clientY, at: event.timeStamp } : undefined
+            if (action?.paidSub) pressed(action.key, false, { breakPlan: { ice: ice.uid, subs: [i] } })
+            else if (action) pressed(action.key)
+            else if (max === 1 && !selected) breaks.pick([i])
+            else toggle(i)
+          }} />
       })}
       {!!(actions.length || other.length) && <BreakButtons controls={controls} prices={prices} keyboard={keyboard} disabled={disabled}
         heading={controls.chosen} other={other.filter(o => !actions.some(a => a.key === o.key))} />}
     </fieldset>
   )
+  return paid ? <div className="paidSubScroll">{picker}</div> : picker
 }
 
 function useBreakPrices(controls: BoardControls, actions: Action[], live?: number, full: Action[] = []) {

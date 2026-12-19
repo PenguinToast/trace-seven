@@ -52,7 +52,8 @@
 .pickReview [data-place]::before { content: attr(data-place); color: var(--choice-tone, var(--c)); }
 .pickReview img { width: 23px; aspect-ratio: 5 / 7; flex: none; }
 .pickReview span { min-width: 0; overflow-wrap: anywhere; }
-.pickReview em { color: var(--dim); font-style: normal; white-space: nowrap; }
+.pickReviewArt { position: relative; display: grid; flex: none; }
+.pickReviewArt .abilityCopy { min-width: 18px; }
 .pickReview svg { width: 16px; flex: none; margin-left: auto; }
 @media (prefers-reduced-motion: no-preference) {
   :root:not(.still) .reviewPicks span > span,

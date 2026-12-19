@@ -58,6 +58,13 @@ export function TriggerQueue({ board, actions, counts, face, label }: {
   const [show, setShow] = useState(false)
   const sites = triggerPlaces(v)
   const copies = rigCopies(v.rig)
+  // Number public sources before drafting their order. A single card can
+  // appear twice (two plays of one event, or two delayed activations).
+  // In that case the rule already supplied a relative occurrence number.
+  const offered = rigCopies([...new Map(actions.map(a => {
+    const f = face(a)
+    return [f.uid, f] as const
+  })).values()])
   const detailed = v.actions.some(a => isDeclineRestMode(a.mode))
   const entries = actions.map(a => {
     const f = face(a)
@@ -65,14 +72,16 @@ export function TriggerQueue({ board, actions, counts, face, label }: {
     const site = sites.get(f.uid)
     const full = label(a)
     const count = counts?.get(a)
-    const copy = count ? undefined : copies.get(f.uid)
-    const where = copy && detailed ? sourceDetails(v, f, language) :
-      count || copy ? '' : site ? translate(site) : full === name ? '' :
+    const last = a.labelMessage?.key === '@join' && a.labelMessage.args?.[1]
+    const ordinal = typeof last === 'object' && last.key === '#{0}' ? last.args?.[0] : undefined
+    const rig = copies.get(f.uid)
+    const copy = count ? undefined : rig ?? (typeof ordinal === 'number' ? ordinal : offered.get(f.uid))
+    const where = rig && detailed ? sourceDetails(v, f, language) :
+      count || rig ? '' : site ? translate(site) : ordinal || full === name ? '' :
       full.startsWith(name + ' · ') ? full.slice(name.length + 3) : full
     // When the site or copy replaces the menu suffix, retain the target
     // the engine appended to distinguish two triggers on the same card.
-    const last = a.labelMessage?.key === '@join' && a.labelMessage.args?.[1]
-    const target = (site || copy) && typeof last === 'object' && last.key === '@card' ? translate(last) : ''
+    const target = (site || rig) && typeof last === 'object' && last.key === '@card' ? translate(last) : ''
     const place = [where, target].filter(Boolean).join(' · ')
     const amount = a.triggerIncome
     const held = amount && f.counters?.credit
@@ -101,12 +110,11 @@ export function TriggerQueue({ board, actions, counts, face, label }: {
   const sequence = order && orderedKeys(entries, order.cards)
   const collect = translate(payouts.length < entries.length ? msg('Collect {0}₡ first', total) : msg('Collect {0}₡', total))
   // Numbers on the art identify copies, regardless of the drafted order.
-  // Corp copies use their root locations instead. Identify partial groups
-  // even if only one copy of that title will pay out.
+  // Keep Corp locations in the payout summary when only one copy pays.
   const sources = income.map(group => {
     const { name, a } = group[0]
     const partial = entries.some(e => e.a.id === a.id && !e.a.triggerIncome)
-    const labels = group.map(e => e.copy ? '#' + e.copy : partial ? e.place : '')
+    const labels = group.map(e => partial && e.place ? e.place : e.copy ? '#' + e.copy : '')
     return name + (labels.every(Boolean) ? ' ' + labels.join(' + ') : group.length > 1 ? ' ×' + group.length : '')
   }).join(' · ')
   const bulk = combine && <section aria-label={t('Credit payouts')} className="triggerPayouts">

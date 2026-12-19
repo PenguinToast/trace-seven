@@ -465,3 +465,79 @@ test('Declining extra breaks during a plan spends only the quote and prompts aga
   assert.equal(saved.run!.subs.filter(s => s.broken).length, 4)
   assert.equal(saved.runner.credits, before - 4)
 })
+
+test('One E3 row pays once, then the next reaction still offers a real No during the original plan', () => {
+  const start = position('endless_eula', ['corroder', 'e3_feedback_implants'], { credits: 20 })
+  select(start, [0, 1], 'corroder')
+  const v = start.project('runner')
+  const yes = v.actions.find(a => a.answer)!
+  const ice = v.run!.ice!
+  const plan = { breakPlan: { ice, subs: [4] } }
+  assert.match(english(moveMessage(playedMove(v, yes.key, plan))), /e3 Feedback Implants.*#5.*1₡/i)
+  for (const subs of [[], [0], [1, 4], [6]])
+    assert.throws(() => start.apply('runner', yes.key, { breakPlan: { ice, subs } }), InvalidBreak)
+  assert.throws(() => start.apply('runner', yes.key, { breakPlan: { ice: 'other', subs: [4] } }), InvalidBreak)
+  assert.throws(() => start.apply('runner', key(start, a => a.answer === false), plan), InvalidBreak)
+  // A saved offer and the old two-command sequence have identical outcomes.
+  for (const bundled of [true, false]) {
+    let g = reopen(start)
+    g.apply('runner', yes.key, bundled ? plan : {})
+    if (!bundled) g.apply('runner', key(g, a => a.subIndex === 4))
+    g = reopen(g)
+    assert.throws(() => g.apply('runner', yes.key, { breakPlan: { ice, subs: [3] } }), /stale/)
+    assert.equal(g.runner.credits, 18)
+    assert.equal(g.run!.subs[4].by!.id, 'e3_feedback_implants')
+    assert.equal(g.run!.subs[1].broken, false)
+    g.apply('runner', key(g, a => a.answer === false))
+    assert.deepEqual(g.run!.subs.flatMap((s, i) => s.broken ? [i] : []), [0, 1, 4])
+    assert.equal(g.runner.credits, 17)
+  }
+})
+
+test('A repeated E3 trigger requires a matching break by that copy even on restore', () => {
+  const g = position('endless_eula', ['corroder', 'e3_feedback_implants'], { credits: 20 })
+  select(g, [0, 1], 'corroder')
+  for (const i of [3, 4])
+    g.apply('runner', key(g, a => a.answer === true), { breakPlan: { ice: g.run!.ice!.uid, subs: [i] } })
+  const restored = reopen(g)
+  restored.apply('runner', key(restored, a => a.answer === false))
+  assert.equal(restored.runner.credits, 16)
+  assert.deepEqual(restored.run!.subs.flatMap((s, i) => s.broken ? [i] : []), [0, 1, 3, 4])
+  g.run!.subs[3].by = g.run!.subs[0].by
+  assert.throws(() => reopen(g), /Invalid trigger progress/)
+})
+
+test('Choosing an E3 row cannot bypass credit sources or survive a Shackleton Grid interrupt', () => {
+  const g = position('endless_eula', ['corroder', 'e3_feedback_implants'], { shackleton: true })
+  select(g, [0], 'corroder')
+  spendOverclock(g, 0)
+  const yes = key(g, a => a.answer === true)
+  g.apply('runner', yes, { breakPlan: { ice: g.run!.ice!.uid, subs: [4] } })
+  spendOverclock(g, 1)
+  g.apply('corp', key(g, a => a.answer === false, 'corp'))
+  const resumed = reopen(g)
+  resumed.apply('runner', key(resumed, a => a.subIndex === 2))
+  assert.deepEqual(resumed.run!.subs.flatMap((s, i) => s.broken ? [i] : []), [0, 2])
+})
+
+test('Paying E3 for the last row completes the encounter plan without charging the breaker twice', () => {
+  const g = position('eli_1_0', ['corroder', 'e3_feedback_implants'])
+  select(g, [0, 1], 'corroder')
+  const before = g.runner.credits
+  g.apply('runner', key(g, a => a.answer === true), { breakPlan: { ice: g.run!.ice!.uid, subs: [1] } })
+  assert.equal(g.runner.credits, before - 1)
+  assert.deepEqual(g.run!.subs.map(s => s.by?.id), ['corroder', 'e3_feedback_implants'])
+  assert.equal(g.project('runner').phase, 'movement')
+})
+
+test('Afshar’s printed limit applies to E3 while a granted subroutine remains a legal target', () => {
+  const g = position('afshar', ['unity', 'stick_and_poke', 'e3_feedback_implants'])
+  select(g, [1], 'unity')
+  const a = g.project('runner').actions.find(a => a.answer)!
+  assert.deepEqual(a.paidSub!.eligible, [0])
+  const before = g.runner.credits, ice = g.run!.ice!.uid
+  assert.throws(() => g.apply('runner', a.key, { breakPlan: { ice, subs: [2] } }), InvalidBreak)
+  g.apply('runner', a.key, { breakPlan: { ice, subs: [0] } })
+  assert.equal(g.runner.credits, before - 1)
+  assert.deepEqual(g.run!.subs.map(s => s.by?.id), ['e3_feedback_implants', 'unity', undefined])
+})

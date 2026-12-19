@@ -74,16 +74,18 @@ export function DiscardHand({ controls }: { controls: BoardControls }) {
             const fixed = !available.has(uid)
             const selected = fixed || marked.includes(uid)
             const name = title(face)
+            const copy = copies.get(uid)
             const toggle = () => {
               if (fixed || !keep || disabled) return
               mark(ids => ids.includes(uid) ? ids.filter(id => id !== uid) : count === 1 ? [uid] : [...ids, uid])
             }
             return (
               <ChoiceTile key={uid} discard destructive face={face} art={faceArt(face)} title={name}
-                copy={copies.get(uid)} inspect={() => inspect(face)} marked={fixed ? <Glyph name="lock" /> : selected}
+                copy={copy} inspect={() => inspect(face)} marked={fixed ? <Glyph name="lock" /> : selected}
                 button={{
                   'aria-pressed': selected, 'aria-disabled': disabled || visibleLimit(fixed || !keep, 'selection'),
-                  'aria-label': t(fixed ? 'Chosen' : 'Discard') + ' ' + name + ' · ' + t('card') + ' ' + (i + 1),
+                  'aria-label': t(fixed ? 'Chosen' : 'Discard') + ' ' + name + (copy ? ' #' + copy : '') +
+                    ' · ' + t('card') + ' ' + (i + 1),
                   onClick: toggle,
                 }} />
             )

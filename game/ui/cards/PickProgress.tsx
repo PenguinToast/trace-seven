@@ -6,7 +6,8 @@ import { Glyph } from '../icons.tsx'
 import { cards } from '../../catalog.ts'
 import type { View } from '../../types.ts'
 import type { PickDraft } from './pickDraft.ts'
-import { pickedCards } from '../table/choiceLabels.ts'
+import { pickedCards, rigCopies } from '../table/choiceLabels.ts'
+import { CopyBadge } from './CopyBadge.tsx'
 import { visibleBox } from '../table/motionElements.ts'
 import { useFaceArt } from '../table/presentation.ts'
 import { travelPick } from './pickMotion.ts'
@@ -134,6 +135,7 @@ export function PickReview({ view, draft, copies, payment, disabled }: {
   const { t } = useLanguage()
   const id = useId()
   const picks = usePicks(view, draft)
+  const numbers = copies ?? rigCopies(view.rig)
   const count = picks.length + ' / ' + (draft.fixed + draft.limit)
   const label = payment ? t('Payment order') : t('Chosen') + ' · ' + count
   const panel = useRef<HTMLDivElement>(null)
@@ -173,10 +175,12 @@ export function PickReview({ view, draft, copies, payment, disabled }: {
       }}>
       <strong>{label}</strong>
       {picks.map(({ item, art, name }, i) => {
-        const copy = item && copies?.get(item.face.uid)
+        const copy = item && numbers.get(item.face.uid)
         const suffix = copy ? ' #' + copy : ''
         const place = payment ? i + 1 : '✓'
-        const row = <>{art && <img src={art} alt="" />}<span>{name}{copy && <em>{suffix}</em>}</span></>
+        const row = <>{art && <span className="pickReviewArt">
+          <img src={art} alt="" /><CopyBadge copy={copy} />
+        </span>}<span>{name}{!art && suffix}</span></>
         return item ? <button key={item.a.key} tabIndex={0} data-pick-key={item.a.key} data-place={place} disabled={disabled}
           aria-label={(payment ? place + ' · ' : '') + t('Deselect') + ' ' + name + suffix}
           onClick={() => {

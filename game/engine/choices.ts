@@ -71,6 +71,9 @@ export function wireTerms(o: Option | Action) {
     o.rigHosts?.map(t => [t.uid, t.cost]).sort(), o.programInstall, targets(o.programTargets),
     site && [site.server, site.zone, site.minimum, targets(site.required), site.cost, site.inwardFrom,
       ...(site.emptyCost === undefined ? [] : [site.emptyCost])],
+    // The original one-credit Yes already has a signed key. Preserve it
+    // while making a changed price a different offer.
+    ...(o.paidSub && o.paidSub.price !== 1 ? [o.paidSub.price] : []),
   ]
 }
 

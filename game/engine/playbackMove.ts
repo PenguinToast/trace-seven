@@ -93,6 +93,7 @@ const facts = {
   collect: { actor, targets, credits: count },
   discard: { actor, targets, endTurn: (x): x is boolean => typeof x === 'boolean' },
   select: { actor, targets, purpose, source },
+  'archives-pass': { actor, tools: targets, targets: optional(targets) },
   bid: { actor, contest: oneOf('psi', 'trace'), credits: count, source },
   pay: { actor, ...payment, remaining: optional(list(contribution)) },
   choice: { actor, purpose, source, server: optional(server), mode: optional(mode), amount: optional(count),
@@ -218,6 +219,11 @@ export function playedMove(view: View, key: string, plan: MovePlan = {}, actor: 
   if (plan.orderKeys) return { kind: 'order', actor, deck: false, targets: plan.orderKeys.map(k => target(option(k))) }
   if (plan.pickKeys) {
     const chosen = plan.pickKeys.map(option)
+    if (a.mode === 'skip-faceup') {
+      const tools = chosen.filter(x => x.accessSource).map(x => ({ id: x.accessSource! }))
+      const scope = chosen.filter(x => x.card)
+      return { kind: 'archives-pass', actor, tools, ...(scope.length && { targets: scope.map(target) }) }
+    }
     const targets = chosen.map(target)
     if (a.triggerIncome) return { kind: 'collect', actor, targets, credits: chosen.reduce((n, x) => n + (x.triggerIncome ?? 0), 0) }
     if (view.pickProgress?.orderedPrints) return { kind: 'order', actor, targets, deck: true }
@@ -226,6 +232,9 @@ export function playedMove(view: View, key: string, plan: MovePlan = {}, actor: 
   const quote = { credits: a.creditCost ?? a.installCost, clicks: a.clickCost }
   const card = target(a)
   if (a.triggerSubject) return { kind: 'ability', actor, source: card, target: visible(view, a.triggerSubject) }
+  if (plan.breakPlan && a.paidSub)
+    return { kind: 'break', actor, breaker: source, ice: visible(view, plan.breakPlan.ice),
+      subroutines: [...plan.breakPlan.subs], credits: a.paidSub.price }
   if (plan.breakPlan && a.breakQuote) {
     const { ice, subs } = plan.breakPlan
     return { kind: 'break', actor, breaker: card, ice: visible(view, ice), subroutines: [...subs], ...breakCost(a.breakQuote, subs.length) }
@@ -467,6 +476,10 @@ export function moveMessage(move: PlaybackMove): Message {
     case 'collect': return parts(msg('Collect {0}₡', move.credits), joinMessages(move.targets.map(name), ', '))
     case 'discard': return parts(move.endTurn ? msg('End turn') : undefined, msg('Discard {0}', joinMessages(move.targets.map(name), ', ')))
     case 'select': return parts(from, selection(move.purpose, joinMessages(move.targets.map(name), ', ')))
+    case 'archives-pass': return parts(
+      declineRestMessage('skip-faceup', joinMessages(move.tools.map(name), ', ')),
+      move.targets && joinMessages(move.targets.map(name), ', '),
+    )
     case 'bid': return parts(from, msg(move.contest === 'psi' ? 'Psi game' : move.actor === 'corp' ? 'Boost trace' : 'Boost link'), price)
     case 'pay': {
       const shares = move.remaining ? [move, ...move.remaining].filter(s => s.credits) : [move]

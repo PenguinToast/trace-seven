@@ -21,7 +21,8 @@ const maxx = cardRule('maxx_maximum_punk_rock', ({ g }: CardContext) => g.draw(R
 const destroy = ask({ card: 'wanton_destruction', choose: 'spend-clicks' },
   ({ g, p }: CardContext) => g.choose(R, msg('Trash from HQ'), [
     { value: -1, ...labeled(msg('Breach HQ')) },
-    ...Array.from({ length: g.runner.clicks + 1 }, (_, n) => ({ value: n, ...labeled(n === 1 ? msg('{0} click', n) : msg('{0} clicks', n)) })),
+    ...Array.from({ length: g.runner.clicks + 1 }, (_, n) => ({ value: n, amountOffer: { value: n },
+      ...labeled(n === 1 ? msg('{0} click', n) : msg('{0} clicks', n)) })),
   ], p),
   function* ({ g, p }, i) {
     if (!i) return
@@ -43,7 +44,7 @@ const cutlery = (id: string, type: string): Definition => ({
 })
 const archivesKey = (g: Game) => g.serial * 10000 + g.flags['breach:archives']
 const exclude = ask({ card: 'archives_interface', choose: 'remove-instead' },
-  ({ g, p, t }: CardContext & { t: Piece }) => g.yes(R, msg('Remove {0} from the game?', cardName(t)), p),
+  ({ g, p, t }: CardContext & { t: Piece }) => g.yes(R, msg('Remove {0} from the game?', t.faceup ? cardName(t) : msg('a facedown card')), p),
   function* ({ g, p, t }, yes) {
     if (!yes) return
     p.marks.breach = archivesKey(g)
