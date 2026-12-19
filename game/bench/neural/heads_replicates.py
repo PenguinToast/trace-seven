@@ -118,7 +118,7 @@ def receipts(controller, attempt, *, study=None):
     return result
 
 
-def read_archive(path, job, expected, *, cache_hashes=None, extended=False, stamps=None):
+def read_archive(path, job, expected, *, cache_hashes=None, extended=False, stamps=None, curve=False):
     """Bounded regular GNU/PAX members. Retain only small local evidence."""
     prefix = job['outputs'][0] + '/'
     roots = tuple(path+'/' for path in job['outputs'])
@@ -126,8 +126,10 @@ def read_archive(path, job, expected, *, cache_hashes=None, extended=False, stam
             'Expected a training directory and optional separate controls')
     hashes, files, seen = {}, {}, set()
     # The longer Rate pair has 64 optimizer checkpoints and a 13 MB schedule.
-    archive_limit = (2560 if extended else 1280) << 20
-    remaining = (256 if extended else 128) << 20
+    # E398 instead has two independent 40-round schedules and 80 checkpoints.
+    require(not curve or (extended and job['name'] in ('curve-a', 'curve-b')), 'Unexpected curve archive')
+    archive_limit = (3072 if curve else 2560 if extended else 1280) << 20
+    remaining = (320 if curve else 256 if extended else 128) << 20
     source = {}
     with archive._input(path, source=source) as stream:
         require(source['source_sha256'] == expected, 'Wrong terminal archive digest')
@@ -153,6 +155,8 @@ def read_archive(path, job, expected, *, cache_hashes=None, extended=False, stam
             if path.startswith(prefix) and not key.endswith('.pt'):
                 remaining -= entry.size
                 limit = 16 if extended and key == 'workload.json' else 8
+                if curve and key in ('lane0-workload.json', 'lane1-workload.json'):
+                    limit = 24
                 require(entry.size <= limit << 20 and remaining >= 0, 'Oversized metrics')
                 files[key] = archive._read(stream, entry.size)
                 hashes[key] = digest(files[key])

@@ -51,7 +51,7 @@ def _commit(raw, start, previous, phases, wait):
     return wall
 
 
-def verify(clock, files, runs):
+def verify(clock, files, runs, *, rounds=ROUNDS):
     """Count both children's accepted work once over the coordinator's full wall."""
     start, end = _number(clock['start']), _number(clock['end'])
     seconds = end - start
@@ -66,18 +66,18 @@ def verify(clock, files, runs):
         lane = f'lane{slot}'
         stats = runs[lane]
         _require(all(type(child[k]) is int for k in ('slot', 'start_iteration', 'end_iteration'))
-                 and (child['slot'], child['start_iteration'], child['end_iteration']) == (slot, 0, ROUNDS)
-                 and (stats['segments'], stats['updates'], stats['epochs']) == (1, ROUNDS, 2)
-                 and stats['games'] == ROUNDS * 432
+                 and (child['slot'], child['start_iteration'], child['end_iteration']) == (slot, 0, rounds)
+                 and (stats['segments'], stats['updates'], stats['epochs']) == (1, rounds, 2)
+                 and stats['games'] == rounds * 432
                  and type(stats['decisions']) is int and stats['decisions'] > 0,
                  'restarted or incomplete child')
         events = child['events']
-        _require(len(events) == ROUNDS * len(PHASES), 'incomplete phase count')
+        _require(len(events) == rounds * len(PHASES), 'incomplete phase count')
         launch = (_number(events[0]['clock']) - _number(events[0]['wait_s'])
                   - _number(child['startup_s']))
         _require(launch >= previous_launch - EPS, 'invalid launch order')
         previous_launch = previous = launch
-        for i in range(ROUNDS):
+        for i in range(rounds):
             index = 2*i + slot
             block = events[4*i:4*i+4]
             stamps = []
@@ -98,12 +98,12 @@ def verify(clock, files, runs):
         _require(wall == stats['wall_s'] and previous + _number(child['finish_s']) <= end + EPS
                  and _equal(child['wait_s'], sum(e['wait_s'] for e in events)), 'child wall or waits')
 
-    for i in range(1, 2*ROUNDS):
+    for i in range(1, 2*rounds):
         _require(spans[i-1][1] <= spans[i][0] and spans[i-1][3] <= spans[i][2],
                  'concurrent collectors or concurrent learners')
     # Same-child work is sequential. Only learner i and rollout i+1 can overlap.
     overlap = sum(max(0., min(spans[i-1][3], spans[i][1]) - max(spans[i-1][2], spans[i][0]))
-                  for i in range(1, 2*ROUNDS))
+                  for i in range(1, 2*rounds))
     rollout = sum(c-r for r, c, _, _ in spans.values())
     learning = sum(s-p for _, _, p, s in spans.values())
     times = dict(seconds=seconds, overlap_s=overlap, learning_s=learning, rollout_s=rollout,

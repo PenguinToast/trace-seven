@@ -1,0 +1,159 @@
+"""E398 paired Scratch development curves, without deserializing external weights.
+
+From game/: python -B bench/neural/curve_results.py ATTEMPT [--controller LOG].
+The trial worker checks the optimizer and teacher-free transfer. This reader
+pins the attempts and verifies all training receipts, checkpoints and panels.
+"""
+import argparse
+from dataclasses import replace
+import json
+import math
+from pathlib import Path, PurePosixPath
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from dual_report import digest, require
+import duplex_clock
+from duplex_evidence import verify_lane
+from duplex_results import pooled
+import heads_replicates as heads
+from horizon_spec import HORIZON
+from link_replicates import points
+from panel_pair_results import _hits, checked_panel
+from queue_horizon import SCRIPTS
+from scorecard import FINAL
+
+
+LANES = ('lane0', 'lane1')
+PATHS = {'direct': 'scratch.pt', **{f'{lane}-{n}': f'{lane}/{n-1:04d}.pt'
+                                    for n in (40, 16) for lane in LANES}}
+
+
+def protocol(plan):
+    # The plain sample control is the stock two-pass no-prefill worker.
+    require(plan.ROUNDS == 40 and tuple(plan.SEEDS) == ('curve-a', 'curve-b'), 'Changed duration study')
+    return replace(HORIZON, root=plan.TARGET.name, key='sample', exe=plan.EXE, rounds=plan.ROUNDS,
+                   seeds=plan.SEEDS, arms={k: {} for k in LANES}, manifest=plan.PLAN, launch=plan.LAUNCH)
+
+
+def compare(panels, recorded, seeds):
+    """Recompute all worker contrasts and add the Medium + Guarded subset."""
+    direct = panels['direct']
+    expected, rows = {key: {} for key in ('16', '40', '16_to_40')}, []
+    for lane, seed in zip(LANES, seeds, strict=True):
+        mid, end = panels[lane+'-16'], panels[lane+'-40']
+        comparisons = {'16': (direct, mid), '40': (direct, end), '16_to_40': (mid, end)}
+        for key, pair in comparisons.items():
+            expected[key][lane] = list(heads.compare(*pair))
+        gains = [heads.compare(*pair, field=True) for pair in comparisons.values()]
+        for first, last, primary in zip(*gains, strict=True):
+            rows.append(dict(lane=lane, seed=seed, seat=primary['seat'], opponent=primary['opponent'],
+                             games=primary['games'], direct=first['before'], at16=primary['before'],
+                             at40=primary['after'], **points(primary),
+                             from_direct_16=points(first), from_direct_40=points(last)))
+    require(expected == recorded, 'Changed paired outcomes or contrast direction')
+    return rows
+
+
+def timing(study, files, runs):
+    """Exclude restarted launches, even if all updates finished before the restart."""
+    clock = study['clock']
+    children = clock['runs']
+    starts = [c['start_iteration'] for c in children]
+    require(clock['mode'] == 'overlap' and len(starts) == 2 and study['resumed'] is any(starts)
+            and all(type(k) is int and 0 <= k <= 40 for k in starts) and starts[0]-starts[1] in (0, 1)
+            and all(c['slot'] == i and c['end_iteration'] == 40 for i, c in enumerate(children)),
+            'Changed resume status or incomplete learner')
+    previous = clock
+    for label, panel in zip(PATHS, study['panels'], strict=True):
+        require(panel['name'] == label and all(type(panel[k]) in (float, int) and math.isfinite(panel[k])
+                for k in ('start', 'end', 'unix_start', 'unix_end'))
+                and previous['end'] <= panel['start'] < panel['end']
+                and previous['unix_end'] <= panel['unix_start'] < panel['unix_end']
+                and abs((panel['unix_end']-panel['unix_start']) - (panel['end']-panel['start'])) < .1,
+                'Changed panel order or overlapping GPU clock')
+        previous = panel
+    if study['resumed']:
+        return None
+    stats = duplex_clock.verify(clock, files, runs, rounds=40)
+    return dict(stats, panel_s={p['name']: p['end']-p['start'] for p in study['panels']},
+                through_panels_s=previous['end']-clock['start'])
+
+
+def schedule(raw, label, plan, spec):
+    require(digest(raw) == plan.WORKLOADS[label], 'Changed training schedule')
+    rounds = heads.workload(raw, label, spec, links='current')
+    pairs = json.dumps([r['pairs'] for r in rounds], separators=(',', ':')).encode()
+    require(digest(pairs) == plan.REGISTRATIONS, 'Changed registration order')
+    return rounds
+
+
+def device(attempt, job, sha, slot, pins, plan, spec):
+    name, args, cache = job['name'], job['args'], {}
+    seeds = plan.SEEDS[name]
+    files, hashes = heads.read_archive(attempt/(name+'.tar.gz'), job, sha, cache_hashes=cache,
+                                       extended=True, curve=True)
+    queue, study = (json.loads(files[k+'.json']) for k in ('queue', 'study'))
+    require(name == tuple(plan.SEEDS)[slot] and queue['args'] == args[1:] and '4090' in queue['device']
+            and all(pins[str(PurePosixPath(args[0]).with_name(k))] == v for k, v in SCRIPTS.items())
+            and queue['worker'] == SCRIPTS['native.py'] and queue['trial'] == SCRIPTS['native_trial.py']
+            and queue['parent'] == pins[args[args.index('--scratch')+1]]
+            and queue['past'] == pins[args[args.index('--past')+1]]
+            and queue['simulator'] == pins[spec.exe] == plan.SIM
+            and set(study['performance']) == set(LANES) and len(cache) == len(FINAL),
+            'Changed queue, learner, simulator or evaluation references')
+    runs, openings = {}, {}
+    for i, seed in enumerate(seeds):
+        lane, label = LANES[i], f'{name}-{i}'
+        rounds = schedule(files[lane+'-workload.json'], label, plan, spec)
+        runs[lane], first = verify_lane(files, hashes, queue, i, rounds, seed, study['performance'][lane],
+                                        protocol=spec, seeds=plan.SEEDS)
+        openings[lane] = {k: first[k] for k in ('rollout', 'actions', 'behavior')}
+    weights = [hashes[f'{a}/{i:04d}.pt'] for a in LANES for i in range(spec.rounds)]
+    require(len(set(weights + [queue['parent'], queue['past'], hashes['scratch.pt']])) == len(weights)+3,
+            'Repeated checkpoint or frozen reference')
+    totals = timing(study, files, runs)
+    hits = {label: _hits(files, label, first='direct') for label in PATHS}
+    panels = {label: checked_panel(files, cache, queue, label, args[1]+'/'+path, hashes[path], spec)
+              for label, path in PATHS.items()}
+    deals = panels['direct'][1]
+    require(len(deals) == len({tuple(d.families) for d in deals}) == 144
+            and all(len({d.families[i] for d in deals}) == 12 for i in (0, 1)), 'Incomplete family grid')
+    fields = ('games', 'decisions', 'updates', 'epochs', 'segments', 'replayed', 'disputed', 'reused_credit_rounds')
+    return dict(slot=slot, job=name, seeds=seeds, archive=sha, resumed=study['resumed'], totals=totals,
+                training={lane: {k: r[k] for k in fields} for lane, r in runs.items()}, openings=openings,
+                initial=hashes['scratch.pt'], endpoints={k: hashes[PATHS[k+'-40']] for k in LANES},
+                midpoints={k: hashes[PATHS[k+'-16']] for k in LANES},
+                controls=panels['direct'][0]['controls'], hits=hits,
+                capped={k: sum(len(d.capped) for d in games) for k, (_, games) in panels.items()},
+                rows=compare(panels, study['changes'], seeds))
+
+
+def summarize(devices):
+    a, b = devices
+    require(a['initial'] == b['initial'] and len({s for d in devices for s in d['seeds']}) == 4
+            and len({sha for d in devices for t in ('midpoints', 'endpoints') for sha in d[t].values()}) == 8
+            and all(len({s[k] for d in devices for s in d['openings'].values()}) == 4
+                    for k in ('rollout', 'actions', 'behavior'))
+            and all(a['controls'][k] != b['controls'][k] for k in FINAL), 'Repeated stream or changed parent')
+    return dict(devices=devices, pooled=None if any(d['resumed'] for d in devices) else pooled(devices),
+                games_per_seed={'16': 6912, '40': 17280},
+                note='pp is round 40 minus round 16. Intervals pair deals within each training seed. '
+                     'Lanes on one GPU share the development grid. No across-seed interval. '
+                     'Throughput excludes evaluation and transferred model setup. Restarted clocks are omitted.')
+
+
+def report(attempt, controller=None):
+    import curve_plan as plan
+    spec = protocol(plan)
+    jobs, pins = heads.plan(attempt.parent, study=spec)
+    receipts = heads.receipts(controller or attempt/'campaign.log', attempt, study=spec)
+    return summarize([device(attempt, j, receipts[j['name']], i, pins, plan, spec) for i, j in enumerate(jobs)])
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('attempt', type=Path)
+    parser.add_argument('--controller', type=Path)
+    args = parser.parse_args()
+    print(json.dumps(report(args.attempt, args.controller), allow_nan=False))

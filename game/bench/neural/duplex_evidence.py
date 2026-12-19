@@ -60,19 +60,19 @@ def _recovery(files, key, spec, verified):
         after = before
 
 
-def verify_lane(files, hashes, queue, slot, rounds, seed, perf):
-    """Validate four original updates against one lane's own schedule and receipts.
+def verify_lane(files, hashes, queue, slot, rounds, seed, perf, *, protocol=PROTOCOL, seeds=SEEDS):
+    """Validate original updates against one lane's own schedule and receipts.
 
     Pass the normalized rounds from heads_replicates.workload(..., links='current').
     The return contract is bounded_replicates.training, including first-round proof.
     """
     job = Path(queue['args'][0]).name
-    require(job in SEEDS and type(slot) is int and slot in (0, 1)
-            and type(seed) is int and seed == SEEDS[job][slot]
-            and len(rounds) == PROTOCOL.rounds, 'Invalid duplex child')
+    require(job in seeds and type(slot) is int and slot in (0, 1)
+            and type(seed) is int and seed == seeds[job][slot]
+            and len(rounds) == protocol.rounds, 'Invalid duplex child')
     workloads = {f'{job}-{j}': hashes[f'lane{j}-workload.json'] for j in range(2)}
     expected = dict(parent=queue['parent'], initial=hashes['scratch.pt'], workloads=workloads,
-                    seeds=list(SEEDS[job]), profile='v9-pass', teacher_free=True, simultaneous=True)
+                    seeds=list(seeds[job]), profile='v9-pass', teacher_free=True, simultaneous=True)
     require(len(set(workloads.values())) == 2 and expected['initial'] != expected['parent']
             and digest(files['experiment.json']) == hashes['experiment.json']
             and json.dumps(json.loads(files['experiment.json']), sort_keys=True) == json.dumps(expected, sort_keys=True),
@@ -82,9 +82,9 @@ def verify_lane(files, hashes, queue, slot, rounds, seed, perf):
     raw = files[workload]
     name = f'{job}-{slot}'
     require(digest(raw) == hashes[workload] and set(json.loads(raw)) == {'rounds'}
-            and json.dumps(bounded.heads.workload(raw, name, PROTOCOL, links='current')) == json.dumps(rounds),
+            and json.dumps(bounded.heads.workload(raw, name, protocol, links='current')) == json.dumps(rounds),
             arm+' wrong training workload')
-    keys = [f'{arm}/{i:04d}' for i in range(PROTOCOL.rounds)]
+    keys = [f'{arm}/{i:04d}' for i in range(protocol.rounds)]
     for suffix in ('.ready.json', '.pt'):
         require({k for k in hashes if k.startswith(arm+'/') and k.endswith(suffix)}
                 == {k+suffix for k in keys}, arm+' incomplete or stale training artifacts')
@@ -125,4 +125,4 @@ def verify_lane(files, hashes, queue, slot, rounds, seed, perf):
         _recovery(files, key, spec, verify)
     require(perf['wall_s'] == wall and 'epoch2' in perf, arm+' wrong endpoint clock or missing second pass')
     return bounded.training(files, hashes, queue, arm, perf, rounds, seed,
-                            protocol=PROTOCOL, workload=workload)
+                            protocol=protocol, workload=workload)

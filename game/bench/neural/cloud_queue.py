@@ -124,13 +124,14 @@ def harness_for(job):
             flag in args for flag in ('--catalogue', '--rate', '--uncertainty-gae', '--heads', '--link-order',
                                       '--bounded-order', '--decision-critic-order', '--paired-actor-order',
                                       '--boost-order', '--sample-order', '--horizon-order', '--duplex',
-                                      '--panel-pair', '--compact-recent', '--rotation-order')):
+                                      '--panel-pair', '--compact-recent', '--rotation-order', '--curve-rounds')):
         if not job['outputs'] or args[1] != job['outputs'][0]:
             raise ValueError('Expected the training directory first for native checkpoints')
         pairs = {
             '--panel-pair': ('queue_panel_pair.py', ('serial-first', 'overlap-first')),
             '--compact-recent': ('queue_compact_recent.py', ('control-first', 'recent-first')),
             '--rotation-order': ('queue_lagged.py', ('control-first', 'older-first')),
+            '--curve-rounds': ('queue_curve.py', ('40',)),
         }
         for flag, (driver, orders) in pairs.items():
             if flag in args:
@@ -366,6 +367,9 @@ def plan_inputs(root):
     harnesses = {harness_for(job) for job in plan['jobs']}
     if any(harnesses):
         payload.append(here / 'queue_native.py')
+    if 'queue_curve.py' in harnesses:
+        harnesses.add('queue_compact_recent.py')
+        payload.append(here / 'queue_curve.py')
     if 'queue_lagged.py' in harnesses:
         harnesses.add('queue_compact_recent.py')
         payload.extend((here / 'queue_lagged.py', here / 'lagged_proof.py'))

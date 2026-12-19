@@ -4,6 +4,8 @@ Run python -B bench/neural/compact_recent_plan.py from game/ to build locally.
 Use --check to revalidate an existing immutable plan without writing to it.
 """
 import argparse
+from collections.abc import Callable
+from dataclasses import dataclass
 import json
 import os
 from pathlib import Path
@@ -53,69 +55,95 @@ def jobs(source):
     return result
 
 
-def expected_files(files):
-    require(HORIZON.exe in files and EXE not in files and files[HORIZON.exe] != SIM_SHA,
+@dataclass(frozen=True)
+class Variant:
+    """Repackage E367 with one new simulator and an external job harness."""
+    target: Path
+    binary: Path
+    exe: str
+    digest: str
+    command: Callable[[list], list]
+    workers: tuple
+    plan: str
+    launch: str
+
+
+def recent():
+    return Variant(TARGET, SIM, EXE, SIM_SHA, jobs, WORKERS, PLAN, LAUNCH)
+
+
+def expected_files(files, variant=None):
+    v = variant or recent()
+    require(HORIZON.exe in files and v.exe not in files and files[HORIZON.exe] != v.digest,
             'Unexpected source simulator')
     result = files.copy()
     del result[HORIZON.exe]
-    result[EXE] = SIM_SHA
+    result[v.exe] = v.digest
     return result
 
 
-def assemble(root, base, files):
-    require(SIM.resolve(strict=True) == SIM.absolute() and SIM.is_file(), 'Expected local E382 simulator')
-    binary = SIM.read_bytes()
-    require(digest(binary) == SIM_SHA, 'Changed E382 simulator')
+def assemble(root, base, files, variant=None):
+    v = variant or recent()
+    require(v.binary.resolve(strict=True) == v.binary.absolute() and v.binary.is_file(), 'Expected local simulator')
+    binary = v.binary.read_bytes()
+    require(digest(binary) == v.digest, 'Changed '+v.exe.split('-')[-1].upper()+' simulator')
     overlay = root/'overlay'
     members(SOURCE, base, files, overlay=overlay, replace={HORIZON.exe})
-    with (overlay/EXE).open('xb') as f:
+    with (overlay/v.exe).open('xb') as f:
         f.write(binary)
-    queue = [dict(j, inputs=[j['args'][0]]) for j in jobs(base['jobs'])]
-    cloud_queue.build(root, queue, list(expected_files(files)), overlay/'bun')
-    (root/'lanes.json').write_bytes(windows_json([[name] for name in PAIRS]))
+    queue = [dict(j, inputs=[j['args'][0]]) for j in v.command(base['jobs'])]
+    cloud_queue.build(root, queue, list(expected_files(files, v)), overlay/'bun')
+    (root/'lanes.json').write_bytes(windows_json([[j['name']] for j in queue]))
     (root/'jobs.json').write_bytes(windows_json(read_plan(root)[0]))
 
 
-def verify_inputs(root, base, files):
+def verify_inputs(root, base, files, variant=None):
+    v = variant or recent()
     plan, groups, actual = read_plan(root)
-    require(plan == dict(base, inputs=plan['inputs'], jobs=jobs(base['jobs']))
-            and groups == [[name] for name in PAIRS] and actual == expected_files(files)
+    wanted = v.command(base['jobs'])
+    require(plan == dict(base, inputs=plan['inputs'], jobs=wanted)
+            and groups == [[j['name']] for j in wanted] and actual == expected_files(files, v)
             and (root/'jobs.json').read_bytes() == windows_json(plan)
             and (root/'lanes.json').read_bytes() == windows_json(groups)
             and (root/'files.json').read_bytes() == json.dumps(actual, sort_keys=True).encode(),
-            'Changed E383 files or assignments')
+            'Changed '+v.target.name.split('-')[-1].upper()+' files or assignments')
     members(root, plan, actual)
     return dict(plan=fingerprint([plan, groups, actual]), inputs=plan['inputs'], files=len(actual))
 
 
-def verify(root, base, files):
-    from queue_compact_recent import PAIRS as worker_pairs
-    result = verify_inputs(root, base, files)
+def verify(root, base, files, variant=None):
+    v = variant or recent()
+    result = verify_inputs(root, base, files, v)
     _, launch, payload = dual_queue.plan(root)
-    require(worker_pairs == PAIRS and tuple(f.name for f in payload[2:]) == WORKERS,
-            'Changed E383 assignments or launch scripts')
-    result.update(launch=launch, simulator=SIM_SHA, reference=HORIZON.reference)
-    require((result['plan'], launch) == (PLAN, LAUNCH), 'Unexpected E383 pins '+str(result))
+    require(tuple(f.name for f in payload[2:]) == v.workers, 'Changed launch scripts')
+    result.update(launch=launch, simulator=v.digest, reference=HORIZON.reference)
+    require((result['plan'], launch) == (v.plan, v.launch), 'Unexpected pins '+str(result))
     return result
 
 
-def build(check=False):
+def build(check=False, *, variant=None):
+    if variant is None:
+        from queue_compact_recent import PAIRS as worker_pairs
+        require(worker_pairs == PAIRS, 'Changed E383 assignments')
+    v = variant or recent()
+    target = v.target
     require(Path.cwd() == HERE.parents[1] and SOURCE.resolve() == Path.cwd()/SOURCE
-            and TARGET.resolve() == Path.cwd()/TARGET, 'Run from game/ with checkout-local packages')
+            and target.parent == SOURCE.parent and target.resolve() == Path.cwd()/target,
+            'Run from game/ with checkout-local packages')
     base, groups, files = read_plan(SOURCE)
     require(fingerprint([base, groups, files]) == HORIZON.manifest
             and dual_queue.plan(SOURCE)[1] == HORIZON.launch, 'Changed E367 package or worker')
     if check:
         members(SOURCE, base, files)
-        return verify(TARGET, base, files)
-    if os.path.lexists(TARGET):
-        raise FileExistsError(TARGET)
-    with tempfile.TemporaryDirectory(dir=TARGET.parent.resolve()) as tmp:
-        root = Path(tmp)/TARGET.name
-        assemble(root, base, files)
-        result = verify(root, base, files)
+        return verify(target, base, files, v)
+    if os.path.lexists(target):
+        raise FileExistsError(target)
+    with tempfile.TemporaryDirectory(dir=target.parent.resolve()) as tmp:
+        root = Path(tmp)/target.name
+        assemble(root, base, files, v)
+        result = verify(root, base, files, v)
         (root/'overlay').rename(Path(tmp)/'assembled')
-        root.rename(TARGET)
+        root.rename(target)
         return result
 
 

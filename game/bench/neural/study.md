@@ -14239,3 +14239,45 @@ for each redirect once. Test a separate profile using typed starts and
 outcomes in TS and corresponding rule transitions in Rust before
 changing historical checkpoint semantics. No strength inference follows
 from the diagnostic.
+
+### E398 · Train four independent Scratch learners under overlap
+
+E386 timed four updates per learner. E396 found the compact GRU
+improved over its initial transfer. Test whether improvement continues
+beyond update 16 and how much of the scheduling gain survives longer
+training. Use the common teacher-free Scratch parent at 245,760 games,
+the same E367 transfer, compact 9 with forced passes and the E395
+Rust simulator. Keep the full two passes of PPO, 3e-6 step size,
+384 slots, 12 streaming TS referees per active collector, 16-step
+sequences, minibatches of 1,024 and the no-prefill learner.
+
+Use seeds 541 and 547 on A, 557 and 563 on B, with distinct chance
+streams. Each schedule has the same ordered registration pairs,
+covering 613 prints every update. Each learner plays 40 rotations
+of 432 games, for 69,120 starts overall. The gates alternate collection
+and learning on independent streams while preserving each learner's
+own on-policy updates. The child deadline is 4,200 seconds. Only one
+collector and one optimizer may run per GPU. Release both learner
+processes before starting development panels. Measure verified games
+and voluntary decisions per GPU-second from coordinator startup
+through both exits, including gating, audits, repairs and saves.
+Report panel costs separately. Withhold pooled speeds after any restart.
+
+Read the direct transfer and each learner at 6,912 and 17,280 games.
+The primary contrast is update 40 minus 16 on the same openings by
+seat against Medium and Guarded together. Check each separately,
+the complete transfer group, Past and Hard. Report each training seed
+with its own paired interval. The two learners on a device share the
+144-opening development grid and controls. There are only two distinct
+grids. No pooling to manufacture narrower intervals. Confirmation
+remains sealed.
+
+Run `python -B bench/neural/curve_plan.py` in game/ and recheck
+with `--check`. All 629 members and both original launch packages
+(E383 and E392) checked. Each new schedule reproduced its full
+16,598,764 bytes and the common registration digest. Two CPU
+rehearsals completed all eight updates, 16 games and ten miniature
+panels. The full CUDA duration and playing strength remain open.
+After both terminal receipts, use
+`python -B bench/neural/curve_results.py ATTEMPT` with
+`TRACE7_SCORE_WSL=Ubuntu-24.04` on Windows.
