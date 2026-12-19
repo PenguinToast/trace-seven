@@ -10901,3 +10901,136 @@ steps, 1,293 voluntary choices, action tapes and both checkpoint
 files exactly reproduced the original local E288 pair. No
 repairs were needed. Rechecking the unmodified E300 package
 also reproduced its launch digest.
+
+### E311 · Start replay early without synchronized bursts
+
+On the E286 second receipts, `rate_progress.py ATTEMPT --controller
+ATTEMPT/campaign.log` verified 14 control and 13 joint updates across
+the two different training seeds. The 11,664 games took 955.05
+trainer seconds. Independent replay after collection used 87.60 s.
+Removing the entire wait would buy about 10% throughput on this
+prefix. Staging and two PPO passes used 531.52 s. This workload
+keeps credit after independent replay. Do not interpret the two
+different seeds as a treatment comparison.
+
+Add `--staggered-audit` to the E297 chunked training command on the
+current sources. The first offer arrives after 128 + (73 × deal mod 81)
+choices. The second follows 192 choices later. Choose the shortest
+queue at the first actual send. Keep each live cursor on that child.
+Decline an optional send with two outstanding requests. Send all
+remaining choices at terminal regardless of load. Only verified
+terminal results count. Never lose an unchecked prefix on retirement.
+This transport remains opt-in and portable across verified restarts.
+The two-update CPU check under `.neural/stagger-e311/train` matched
+the E297 whole-game controls including both checkpoint files, all
+choices and independent receipts byte for byte.
+
+Run E293's `bench_chunk_audit.py` with `--staggered --chunk 128
+--runtime bun --rate 12000`, `--workers 7` and then `--workers 4`,
+on the first three E290 schedules. Use the E308 verifier in all
+arms. Warm each pool once, then rotate the three orders. The clock
+includes submission, backpressure, drain and verification. The
+original 1,296 complete games and 520,045 choices matched in every
+arm. Figures are sums over the three measured rounds.
+
+| Workers | Submission | Packets | Submit s | Drain s | Total s |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 7 | Whole | 1,296 | 43.34 | 6.79 | 50.13 |
+| 7 | Every 128 | 4,717 | 43.34 | 1.34 | 44.68 |
+| 7 | Staggered | 2,814 | 43.34 | 4.16 | 47.49 |
+| 4 | Whole | 1,296 | 43.34 | 13.54 | 56.88 |
+| 4 | Every 128 | 4,717 | 44.43 | 4.48 | 48.91 |
+| 4 | Staggered | 2,256 | 43.34 | 8.90 | 52.24 |
+
+The staggered path sent 1,518 and 960 of 1,829 possible prefixes.
+Its reduced packet count left more replay at the end. Every 128
+won all six comparisons with the whole and staggered paths.
+Other local checks overlapped portions of these trials. They
+use a synthetic offer rate and exclude real actor contention,
+inference and learning. Prefer the fixed size in a future matched
+GPU transport trial. Retain ordinary submission in locked plans.
+
+### E312 · Alternate independent Rust collectors and learners
+
+From `game/`, run `python -B bench/neural/interleave_plan.py`, then
+repeat with `--check`. Start from the 614 frozen E310 inputs. Add
+the unmodified E309 clock helpers and `native_interleave.py`.
+Run only in a disposable package. For the CPU test pass
+`--cpu-smoke ABSOLUTE_GAME_PATH --order serial-first` to the
+packaged driver and repeat with `overlap-first`. Use E310's
+two-game workload, CPU simulator and libraries. The CPU check
+binds the same historical tensor stores. The relative checkpoint
+source differs from E310's absolute CPU source in resume metadata.
+Require identical full checkpoint evidence across the new copies.
+
+On each GPU run two separate copies of the four E288 updates
+from Scratch 245,760. Repeat with the same copies interleaved.
+Use E310's fast independent verifier and retain both epochs,
+catalogue padding, credit overlap and disabled PPO prefill.
+Reverse mode order on the second 4090. Fixed work repeats the
+same 1,728 games and 612,965 voluntary decisions per copy.
+Only the order of collections and updates changes. Count all
+startup, cache release, synchronization, recovery checks and
+both saves per pair of updates. Exclude post-run log analysis.
+
+Before opening each verification round, wait for the other
+collector to finish verification and credit. Allow only one
+learner through resident staging, both passes and durable save.
+The other process may collect during that whole interval.
+Do not begin another rollout on the same copy until its own
+weights are saved. Each collector has a 26% device allocator
+limit. The active learner may use 66%. Leave the remainder
+for CUDA contexts and other untracked allocations. Require
+memory at each handoff to fit the smaller limit. No panels,
+extra rentals or weight promotion.
+
+Both CPU orders reproduced 1,293 voluntary choices per copy
+and passed verification. Serial → overlap was 29.78 → 20.45 s
+and 29.85 → 21.76 s, including the two Python launches.
+These tiny trials measure the protocol on CPU. Use
+`interleave_results.py ATTEMPT` for accepted GPU results.
+Check both launches and archives, full trainer timelines and
+monitor coverage against the frozen plan. The GPU signatures
+bind both earlier E288 processes including the complete ordered
+schedule, actions, independent receipts, graph use, PPO metrics,
+tensor stores and resume metadata. No changed game or update can
+contribute a timing win. Queued on the current lease after the
+five-plan campaign beginning with E309.
+
+### E313 · Avoid unused challenger observations in compact evaluation
+
+Enable `fastContinues: true` only in a headless manual development
+batch with one compact-pass challenger. Consult the acting seat's
+existing sole Continue check before constructing that challenger's
+normal observation. The original compact policy already bypasses
+memory and inference there. Still apply the legal action and count
+its step. All other actions, scripted pilots and full Past use their
+ordinary views. Exclude search, timing diagnostics, pass features,
+side experiments, supervision, control batches and confirmation.
+
+From `game/` with the local frame and board packers, use one CPU
+thread, Bun 1.4.4 and the following command.
+
+```sh
+python -B bench/neural/panel_continue_bench.py --runtime bun --checkpoint .neural/e223-recent3/0001.pt --past .neural/long-d/imitation-049152.pt --deals links-a-smoke-dev --games 2 --repeat 4
+```
+
+On two openings in both seats against four opponents, both sampled
+paths matched all 4,328 challenger-game policy rows, selected indices
+and outcomes over 12,666 steps. The 14 separately replayed controls
+matched on 1,619 rows and 10,502 steps. Four alternating repetitions
+of fixed challenger answers on warm workers gave these totals.
+
+| Opponent | Original s | Skip unused view s |
+| --- | ---: | ---: |
+| Guarded | 2.336 | 2.179 |
+| Past | 3.543 | 3.371 |
+| Medium | 3.399 | 3.216 |
+| Hard | 2.562 | 2.402 |
+| Total | 11.840 | 11.167 |
+
+The 5.7% saving covers simulation, binary IPC and hashing on this
+small local sample. Part of the test overlapped local checks.
+It excludes inference, controls and startup. Keep this experimental
+option separate from E298's full observations. No active panel,
+control cache, frozen input package or game server changed.

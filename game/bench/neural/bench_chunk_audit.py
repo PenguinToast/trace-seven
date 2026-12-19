@@ -5,20 +5,26 @@ import hashlib
 from heapq import heapreplace
 import json
 from pathlib import Path
+import sys
 from time import perf_counter, sleep
 
-from native_audit import AuditWorkers, ChunkAudit, StreamAudit
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from native_audit import AuditWorkers, ChunkAudit, StreamAudit, staggered_offsets
 
 
-def dispatch(choices, parallel, chunk):
+def dispatch(choices, parallel, chunk, *, staggered=False):
     """Reconstruct refills in slot order. A terminal is known only after the move."""
+    if staggered and chunk != 128:
+        raise ValueError('Staggered prefixes require chunk size 128')
     slots = [(0, i) for i in range(min(parallel, len(choices)))]
     packets = []
     for deal, trace in enumerate(choices):
         start, slot = slots[0]
         end = start + len(trace)
         heapreplace(slots, (end, slot))
-        if chunk:
+        if staggered:
+            packets.extend((start + k, False, deal, k) for k in staggered_offsets(deal) if k <= len(trace))
+        elif chunk:
             packets.extend((start + k, False, deal, k) for k in range(chunk, len(trace)+1, chunk))
         packets.append((end, True, deal, len(trace)))
     # One voluntary choice per occupied slot per tick, no automatic passes.
@@ -26,7 +32,7 @@ def dispatch(choices, parallel, chunk):
             for tick, complete, deal, n in sorted(packets)]
 
 
-def replay(file, runtime, workers, session, chunk, rate):
+def replay(file, runtime, workers, session, chunk, rate, *, staggered=False):
     source = hashlib.sha256()
     def read(path):
         data = path.read_bytes()
@@ -45,9 +51,11 @@ def replay(file, runtime, workers, session, chunk, rate):
     results = [dict(i=i, winner=r['winner'], steps=r['steps'], forced_passes=r['passes'])
                for i, r in enumerate(checked)]
     digests = [r['digest'] for r in checked]
-    packets = dispatch(choices, spec['parallel'], chunk)
+    packets = dispatch(choices, spec['parallel'], chunk, staggered=staggered)
     before = perf_counter()
     opts = dict(session=session, report_mismatch=True)
+    if staggered:
+        opts['staggered'] = True
     referee = (ChunkAudit(file, runtime, workers, chunk_size=chunk, **opts) if chunk else
                StreamAudit(file, runtime, workers, **opts))
 
@@ -68,9 +76,18 @@ def replay(file, runtime, workers, session, chunk, rate):
         if audit.finish(results, choices, digests, repair=reject) != checked:
             raise ValueError('Receipt drift')
     end = perf_counter()
+    counts = {}
+    sent_packets = len(packets)
+    if staggered:
+        offered, accepted = audit.staggered_offered, audit.staggered_sent
+        if (type(offered) is not int or type(accepted) is not int
+                or not 0 <= accepted <= offered == len(packets) - len(choices)):
+            raise ValueError('Invalid staggered prefix counts')
+        counts = dict(staggered_offered=offered, staggered_sent=accepted)
+        sent_packets = len(choices) + accepted
     return dict(source=source.hexdigest(), chunk=chunk, games=len(results), rows=rows,
-                packets=len(packets), open_s=start-before, paced_s=rows/rate if rate else 0,
-                submit_s=sent-start, drain_s=end-sent, replay_s=end-start)
+                packets=sent_packets, open_s=start-before, paced_s=rows/rate if rate else 0,
+                submit_s=sent-start, drain_s=end-sent, replay_s=end-start, **counts)
 
 
 def main():
@@ -79,22 +96,32 @@ def main():
     parser.add_argument('--runtime', default='bun')
     parser.add_argument('--workers', type=int, default=4)
     parser.add_argument('--chunk', type=int, default=128)
+    parser.add_argument('--staggered', action='store_true',
+                        help='Also try two optional staggered prefixes per game (requires --chunk 128)')
     parser.add_argument('--rate', type=int, default=12000, help='Choices/s after warmup, 0 runs unpaced')
     args = parser.parse_args()
     if args.rate < 0 or args.chunk < 1 or args.workers < 1:
         parser.error('Expected positive worker and chunk counts and a nonnegative rate')
+    if args.staggered and args.chunk != 128:
+        parser.error('--staggered requires --chunk 128')
     with ExitStack() as stack:
-        modes = [0, args.chunk]
-        pools = {n: stack.enter_context(AuditWorkers()) for n in modes}
+        modes = ['whole', 'fixed']
+        if args.staggered:
+            modes.append('staggered')
+        pools = {mode: stack.enter_context(AuditWorkers()) for mode in modes}
         for j, file in enumerate([args.files[0], *args.files]):
-            pair = []
-            for n in modes:
-                row = replay(file, args.runtime, args.workers, pools[n], n, args.rate if j else 0)
-                pair.append(row['source'])
+            sources = set()
+            for mode in modes:
+                row = replay(file, args.runtime, args.workers, pools[mode],
+                             0 if mode == 'whole' else args.chunk, args.rate if j else 0,
+                             staggered=mode == 'staggered')
+                if args.staggered:
+                    row['mode'] = mode
+                sources.add(row['source'])
                 print(json.dumps(dict(round=j, warmup=not j, workers=args.workers, **row)), flush=True)
-            if pair[0] != pair[1]:
+            if len(sources) != 1:
                 raise ValueError('Source changed between runs')
-            modes.reverse()
+            modes.append(modes.pop(0))  # Reverse pairs, rotate triples.
 
 
 if __name__ == '__main__':

@@ -366,17 +366,29 @@ class StreamAudit:
         return rows
 
 
+def staggered_offsets(deal):
+    """Spread 384 simultaneous starts over 81 ticks, then offer one more prefix."""
+    first = 128 + (deal * 73) % 81
+    return first, first + 192
+
+
 class ChunkAudit(StreamAudit):
     """Replay consecutive prefixes on a fixed child. Only whole receipts count."""
 
-    def __init__(self, file, runtime, workers, *, chunk_size, session, report_mismatch=False):
+    def __init__(self, file, runtime, workers, *, chunk_size, session, report_mismatch=False, staggered=False):
         if session is None or type(chunk_size) is not int or not 1 <= chunk_size <= POLICY_LIMIT:
             raise ValueError('Expected persistent workers and a positive replay chunk size')
+        if staggered and chunk_size != 128:
+            raise ValueError('Staggered replay requires a base chunk of 128 choices')
         super().__init__(file, runtime, workers, report_mismatch=report_mismatch, session=session)
         self.command[self.command.index('--persistent')] = '--chunks'
         self.chunk_size = chunk_size
         self._prefixes = {}
         self._lanes = {}
+        self.staggered = staggered
+        self.staggered_offered = self.staggered_sent = 0
+        self._assigned = {}
+        self._offered = {}
 
     def _part(self, proc, request):
         reply = _exchange(proc, request)
@@ -391,10 +403,34 @@ class ChunkAudit(StreamAudit):
         if reply != expected or any(type(v) is not int for v in reply.values()):
             raise ValueError('Wrong replay prefix acknowledgement')
 
+    def _depth(self, proc):
+        if proc not in self._lanes:
+            return 0
+        pending = self._lanes[proc][1]
+        while pending and pending[0].done():
+            pending.popleft().result()
+        return len(pending)
+
+    def _route(self, deal, optional):
+        if not self.staggered:
+            return self._processes[deal % self.width]
+        # A live cursor belongs to one referee. Until the first actual send,
+        # prefer an idle child, then the shortest queue. Keep at most one
+        # optional packet waiting behind the active request on any pipe.
+        proc = self._assigned.get(deal)
+        if proc is None:
+            proc = min(self._processes, key=self._depth)
+        if optional and self._depth(proc) >= 2:
+            return None
+        self._assigned[deal] = proc
+        return proc
+
     def _enqueue(self, deal, offset, **part):
         # The actor owns these queues. A child owns all live cursors for its
         # deals, with at most one request on each pipe at any instant.
-        proc = self._processes[deal % self.width]
+        proc = self._route(deal, not part.get('complete') and not part.get('retire'))
+        if proc is None:
+            return None
         if proc not in self._lanes:
             pool = ThreadPoolExecutor(max_workers=1)
             self._resources.callback(pool.shutdown, cancel_futures=True)
@@ -411,15 +447,22 @@ class ChunkAudit(StreamAudit):
 
     def progress(self, deal, trace):
         self._check_deal(deal)
-        prefix = self._prefixes.setdefault(deal, [])
-        offset = len(prefix)
-        if len(trace) != offset + self.chunk_size or len(trace) > POLICY_LIMIT:
+        offset = len(self._prefixes.get(deal, ()))
+        if self.staggered:
+            index = self._offered.get(deal, 0)
+            if index >= 2 or len(trace) != staggered_offsets(deal)[index]:
+                raise ValueError('Out-of-order staggered replay prefix')
+            self._offered[deal] = index + 1
+            self.staggered_offered += 1
+        elif len(trace) != offset + self.chunk_size or len(trace) > POLICY_LIMIT:
             raise ValueError('Out-of-order replay prefix')
         chunk = tuple(trace[offset:])
         if any(type(i) is not int or i < 0 for i in chunk):
             raise ValueError('Invalid replay prefix')
-        self._enqueue(deal, offset, choices=chunk, complete=False)
-        prefix.extend(chunk)
+        if self._enqueue(deal, offset, choices=chunk, complete=False) is not None:
+            self._prefixes.setdefault(deal, []).extend(chunk)
+            if self.staggered:
+                self.staggered_sent += 1
 
     def _dispatch(self, deal, frozen):
         prefix = self._prefixes.get(deal, ())

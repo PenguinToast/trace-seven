@@ -20,7 +20,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from arena import play
-from native_audit import POLICY_LIMIT, audit_games, replace_games, retire_disputes
+from native_audit import POLICY_LIMIT, audit_games, replace_games, retire_disputes, staggered_offsets
 from inference import RolloutGraphs
 from learning import (DEFAULT_MECHANICS_WEIGHT, Sequence, check_mechanics_weight, credit, decision_critic, epoch,
                       pump_advantage, uncertainty_summary)
@@ -50,6 +50,8 @@ class Driver:
         self.frame = None
         self.on_complete = on_complete
         self.chunks = chunks
+        self.offsets = ([staggered_offsets(job['index']) for job in jobs]
+                        if getattr(chunks, 'staggered', False) is True else None)
         self.live_ice = live_ice
         self.subroutines = subroutines
         self.captions = captions
@@ -179,7 +181,9 @@ class Driver:
         if self.chunks is not None:
             for deal, _ in self.pending:
                 trace = self.trace[deal]
-                if len(trace) % self.chunks.chunk_size == 0:
+                due = (len(trace) in self.offsets[deal] if self.offsets is not None
+                       else len(trace) % self.chunks.chunk_size == 0)
+                if due:
                     self.chunks.progress(self.jobs[deal]['index'], trace)
         self.pending.clear()
 
@@ -481,6 +485,8 @@ def run(args):
         raise ValueError('Compact 9 native updates require independent TypeScript verification')
     if getattr(args, 'overlap_credit', False) and not (args.stream_audit and args.audit_workers):
         raise ValueError('Overlapping credit requires a streaming audit')
+    if getattr(args, 'staggered_audit', False) and getattr(args, 'audit_chunk', None) != 128:
+        raise ValueError('Staggered replay requires --audit-chunk 128')
     if hasattr(args, 'audit_chunk') and not (
             getattr(args, 'persistent_audit', False) and getattr(args, 'joint_recovery', False)
             and args.repair_mismatches and 1 <= args.audit_chunk <= POLICY_LIMIT):
@@ -630,6 +636,7 @@ def _train(args, audit_session):
             from native_audit import ChunkAudit, StreamAudit
             if hasattr(args, 'audit_chunk'):
                 verifier = ChunkAudit(file, args.runtime, args.audit_workers, chunk_size=args.audit_chunk,
+                                      staggered=getattr(args, 'staggered_audit', False),
                                       report_mismatch=True, session=audit_session)
             else:
                 verifier = StreamAudit(file, args.runtime, args.audit_workers,
@@ -746,6 +753,9 @@ def _train(args, audit_session):
                                recovery_s=before_check-start-native_seconds+repair_seconds,
                                audit_s=perf_counter()-before_check-repair_seconds-early_credit_s)
                 file.with_suffix('.audit.json').write_text(json.dumps(checked), encoding='utf8')
+                if getattr(args, 'staggered_audit', False):
+                    print(json.dumps(dict(staggered_offered=audit.staggered_offered,
+                                          staggered_sent=audit.staggered_sent)), flush=True)
                 print(json.dumps(dict(native_s=native_seconds, replayed=checked['replayed'], verified=len(report),
                                       disputed=checked['disputed'], streamed=bool(audit),
                                       recovery_s=checked['recovery_s'], audit_s=checked['audit_s'])), flush=True)
@@ -838,6 +848,8 @@ def arguments(argv=None):
                    help='Reuse referee processes across separately verified updates. Requires --stream-audit')
     p.add_argument('--audit-chunk', type=int, default=argparse.SUPPRESS,
                    help='Replay every N choices. Requires persistent audit and joint recovery')
+    p.add_argument('--staggered-audit', action='store_true', default=argparse.SUPPRESS,
+                   help='Offer two staggered prefixes to available referees. Requires --audit-chunk 128')
     p.add_argument('--repair-mismatches', action='store_true',
                    help='Replace disputed native games from turn zero and verify again before PPO')
     p.add_argument('--joint-recovery', action='store_true',

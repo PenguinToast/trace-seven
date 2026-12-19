@@ -141,6 +141,62 @@ test('compact 9 reads projected actions automatically and retains compact 8 hist
   }
 })
 
+test('fast Continues omit only the compact challenger view while preserving every key, input and rule step', () => {
+  const cfg = { ...config, pool: 'dev', profiles: { net: 'manual-compact-9-pass' }, maxSteps: 135 } as const
+  for (const opponent of ['past', 'hard'] as const) for (const seat of ['corp', 'runner'] as const) {
+    const job = { index: 0, corp: seat === 'corp' ? 'net' : opponent, runner: seat === 'runner' ? 'net' : opponent } as const
+    const trace = (fast: boolean) => {
+      const start = setup(fast ? { ...cfg, fastContinues: true } : cfg)
+      const state = start(job.index)
+      const { game } = state
+      const projected: Side[] = [], keys: string[] = [], rows: Buffer[] = []
+      const project = game.project.bind(game), apply = game.apply.bind(game)
+      let passes = 0
+      game.project = (...args) => {
+        const v = project(...args)
+        projected.push(v.side)
+        if (v.side === seat && v.actions.length === 1 && v.actions[0].kind === 'continue') passes++
+        return v
+      }
+      game.apply = (...args) => {
+        keys.push(args[0] + '/' + args[1])
+        return apply(...args)
+      }
+      const stream = play(() => state, job, cfg.maxSteps)
+      let reply = stream.next()
+      while (!reply.done) {
+        assert.ok('row' in reply.value)
+        rows.push(reply.value.row)
+        reply = stream.next(rows.length % reply.value.row.readInt16LE(2))
+      }
+      return { keys, rows, result: reply.value, passes, projected }
+    }
+    const before = trace(false), after = trace(true)
+    assert.ok(before.passes > 0)
+    assert.equal(after.passes, 0)
+    assert.equal(before.projected.length - after.projected.length, before.passes)
+    assert.deepEqual(after.projected.filter(s => s !== seat), before.projected.filter(s => s !== seat))
+    assert.deepEqual(after.keys, before.keys)
+    assert.deepEqual(after.result, before.result)
+    assert.deepEqual(after.rows, before.rows)
+  }
+})
+
+test('fast Continues reject controls, other treatments, training, audits and non-bypass policies', () => {
+  const net = 'manual-compact-8-pass' as const
+  const cfg = { ...config, pool: 'dev', profiles: { net }, fastContinues: true } as const
+  for (const extra of [{ pool: 'confirm' as const }, { training: true }, { passFacts: true }, { headless: false },
+    { manual: false }, { selective: true }, { runAudit: true }, { currentLinks: true }, { runnerDestinations: true },
+    { profiles: undefined }, { profiles: { net, past: net } }, { profiles: { net: 'manual-compact-9' as const } }])
+    assert.throws(() => setup({ ...cfg, ...extra }))
+  const start = setup(cfg)
+  for (const corp of ['net', 'hard'] as const)
+    assert.throws(() => play(start, { index: 0, corp, runner: corp }, 1).next(), /one unsupervised/)
+  const job = { index: 0, corp: 'net', runner: 'past' } as const
+  assert.throws(() => play(start, job, 1, 1).next(), /one unsupervised/)
+  assert.throws(() => play(start, job, 1, 0, true).next(), /one unsupervised/)
+})
+
 test('explicit Continue records change only the compact challenger on manual development deals', () => {
   const cfg = { ...config, pool: 'dev', passFacts: true, maxSteps: 140,
     profiles: { net: 'manual-compact-8-pass' } } as const

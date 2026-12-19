@@ -55,6 +55,7 @@ type Options = {
   runAudit?: boolean
   timingProbe?: Probe
   profiles?: Pilots<Profile>
+  fastContinues?: boolean
   passFacts?: boolean
   runnerDestinations?: boolean
   currentLinks?: boolean
@@ -178,6 +179,10 @@ function pilotProfiles(config: Options) {
 
 export function setup(config: Options) {
   const profiles = pilotProfiles(config)
+  if (config.fastContinues !== undefined && (config.fastContinues !== true || config.pool !== 'dev' ||
+    config.headless !== true || !profiles?.net?.forcedPasses || profiles.past || config.passFacts ||
+    config.runAudit || config.timingProbe || config.decks || config.runnerDestinations || config.currentLinks))
+    throw Error('Fast Continues require an isolated headless compact-pass challenger on development deals')
   if (config.passFacts !== undefined && (config.passFacts !== true || config.pool !== 'dev' ||
     config.profiles?.net !== 'manual-compact-8-pass' || profiles?.past || config.timingProbe || config.decks))
     throw Error('Pass facts require compact 8-pass challenger on development deals')
@@ -260,7 +265,7 @@ export function setup(config: Options) {
       tutorial: !!tutorial, training: config.training, eventProbe: config.eventProbe,
       hiddenFolder: config.hiddenFolder, proposals: config.proposals ?? 8,
       refinement, sampler, probe, profiles, passFacts: config.passFacts, runnerDestinations: config.runnerDestinations,
-      currentLinks: config.currentLinks, registrationPrefix: config.registrationPrefix,
+      currentLinks: config.currentLinks, fastContinues: config.fastContinues, registrationPrefix: config.registrationPrefix,
       exercise: exercise && { variant: config.breakerProbe!, guard: exercise.guard, breaker: exercise.breaker,
         ...(exercise.required !== undefined && { required: exercise.required }),
         turn: game.turn, offered: false, played: false, attacked: false, ready: false, broke: false, stole: false,
@@ -352,8 +357,10 @@ const refinementStats = () => ({ windows: 0, searched: 0, changed: 0, proposals:
 export function* play(start: ReturnType<typeof setup>, job: Job, limit: number, count = 0, supervise = false): Generator<Request, End, number | number[]> {
   const { game, deal, lists, corp, runner, previous, encode, schema, schedule, selective, routes, training,
     hiddenFolder, proposals, refinement, sampler, probe, profiles, passFacts, runnerDestinations,
-    currentLinks, registrationPrefix, exercise, tutorial, eventProbe } =
+    currentLinks, fastContinues, registrationPrefix, exercise, tutorial, eventProbe } =
     start(job.index, job.practice)
+  if (fastContinues && (count || supervise || (job.corp === 'net') === (job.runner === 'net')))
+    throw Error('Fast Continues require one unsupervised challenger without search')
   if (currentLinks && (count || supervise || (job.corp === 'net') === (job.runner === 'net')))
     throw Error('Current links require one unsupervised challenger without search')
   if (tutorial && (!job.practice || job.corp !== 'net' || job.runner !== 'net'))
@@ -382,7 +389,19 @@ export function* play(start: ReturnType<typeof setup>, job: Job, limit: number, 
     throw Error('Expected only neural pilots with milestone labels')
   let steps = 0
   while (!game.winner && steps < limit) {
-    const side = game.actingSeat, pilot = job[side], v = game.project(side), list = lists[side]
+    const side = game.actingSeat, pilot = job[side]
+    // The compact-pass challenger already skips GRU and history on a sole
+    // Continue. Only omit its unused projection. Full Past and scripted
+    // opponents still observe every prompt, including compulsory passes.
+    if (fastContinues && pilot === 'net') {
+      const key = game.soleContinueKey(side)
+      if (key !== undefined) {
+        game.apply(side, key)
+        steps++
+        continue
+      }
+    }
+    const v = game.project(side), list = lists[side]
     if (audit && side === 'runner') audit.observeRunner(v)
     if (pilot === 'net' || pilot === 'past') {
       const mode = profiles ? profiles[pilot] : probe

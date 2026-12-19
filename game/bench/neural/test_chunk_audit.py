@@ -10,7 +10,7 @@ from unittest.mock import Mock, patch
 
 from bench_chunk_audit import dispatch
 from native import Driver, arguments, run
-from native_audit import AuditWorkers, ChunkAudit
+from native_audit import AuditWorkers, ChunkAudit, staggered_offsets
 
 
 WORKER = """
@@ -82,6 +82,44 @@ class PrefixTests(unittest.TestCase):
                     self.submit(stream)
                     rows = stream.finish(*self.inputs)
                     self.assertEqual([row['digest'] for row in rows], self.digests)
+
+    def test_staggered_skips_preserve_all_choices_and_pin_only_live_cursors(self):
+        self.tapes[:] = [[i, *([1] * 418)] for i in range(3)]
+        for i, tape in enumerate(self.tapes):
+            self.results[i]['steps'] = len(tape)
+            self.digests[i] = str(tape)
+        with self.worker(), AuditWorkers() as workers, ChunkAudit(
+                self.file, 'node', 2, session=workers, chunk_size=128, staggered=True) as audit:
+            for deal, tape in enumerate(self.tapes):
+                # First only, second only, neither. The second child always
+                # owns any actual prefix. A different child is idle at seal.
+                for i, n in enumerate(staggered_offsets(deal)):
+                    def depth(proc):
+                        return 0 if i == deal and proc is audit._processes[1] else 2
+                    with patch.object(audit, '_depth', side_effect=depth):
+                        audit.progress(deal, tape[:n])
+                self.assertEqual(deal in audit._assigned, deal < 2)
+                with patch.object(audit, '_depth', return_value=0):
+                    audit.submit(deal, tape)
+            self.assertEqual((audit.staggered_sent, audit.staggered_offered), (2, 6))
+            rows = audit.finish(*self.inputs)
+            self.assertEqual([row['digest'] for row in rows], self.digests)
+
+    def test_staggered_driver_uses_global_deal_and_rejects_repeated_offers(self):
+        d = Driver(SimpleNamespace(stdin=BytesIO()), [dict(index=17)], 1,
+                   chunks=Mock(chunk_size=128, staggered=True), shadow=True)
+        sizes = []
+        d.chunks.progress.side_effect = lambda deal, tape: sizes.append((deal, len(tape)))
+        for _ in range(512):
+            d.pending.append((0, 1))
+            d.send(0, [0])
+        self.assertEqual(sizes, [(17, 154), (17, 346)])
+        with self.worker(), self.assertRaisesRegex(ValueError, 'Out-of-order'):
+            with AuditWorkers() as workers, ChunkAudit(
+                    self.file, 'node', 2, session=workers, chunk_size=128, staggered=True) as audit:
+                with patch.object(audit, '_depth', return_value=2):
+                    audit.progress(0, [0]*128)
+                    audit.progress(0, [0]*128)
 
     def test_retirement_and_early_dispute_require_full_independent_replacements(self):
         with self.worker(), AuditWorkers() as workers, self.audit(workers, True) as stream:
