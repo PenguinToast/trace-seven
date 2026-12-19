@@ -24,20 +24,21 @@ import dual_queue
 import queue_pack
 from segment_plan import members, read_plan
 import window_archive as archive
-import window_plan as plan
+import window_plan
 
 
-def deploy(target, exe):
+def deploy(target, exe, *, plan=window_plan, slot=0):
     reference, _, files = read_plan(plan.TARGET)
     _, key, payload = dual_queue.plan(plan.TARGET)
-    require(key == plan.LAUNCH, 'Changed E449 plan')
+    require(key == plan.LAUNCH, 'Changed sparse training plan')
     target.mkdir()
     members(plan.TARGET, reference, files, overlay=target, replace={'bun', plan.EXE})
     for src in payload[2:]:
         prior.copy(src, target/src.name)
-    job = reference['jobs'][0]
-    require(job['args'][-1] == plan.EXE and cloud_queue.harness_for(job) == 'queue_window_curve.py',
-            'Unexpected E449 command')
+    job = reference['jobs'][slot]
+    driver = 'queue_window_curve.py' if plan is window_plan else 'queue_tail.py'
+    require(job['args'][-1] == plan.EXE and cloud_queue.harness_for(job) == driver,
+            'Unexpected sparse training command')
     job['args'][-1] = str(exe)
     (target/'jobs.json').write_bytes(archive.encode(reference))
     (target/'reports').mkdir()
@@ -109,20 +110,20 @@ def restore(path, target, job, doc):
     return pin
 
 
-def rehearsal(folder, exe, counts):
+def rehearsal(folder, exe, counts, *, plan=window_plan, slot=0):
     require(folder.parent == Path('.neural') and folder.absolute() == folder.resolve()
             and Path.cwd() == HERE.parents[1], 'Expected fresh directory in game/.neural')
     folder.mkdir()
     folder = folder.resolve()
     full = folder/'full'
-    job = deploy(full, exe)
+    job = deploy(full, exe, plan=plan, slot=slot)
     run(full, job)
     _, final = pack(full, job, True, 8)
     print('Uninterrupted CPU reference verified', flush=True)
     for count in counts:
         saved, doc = checkpoint(full, folder, job, count)
         resumed = folder/f'resumed-{count}'
-        require(deploy(resumed, exe) == job, 'Changed replay inputs')
+        require(deploy(resumed, exe, plan=plan, slot=slot) == job, 'Changed replay inputs')
         run(resumed, job, restore(saved, resumed, job, doc))
         result = prior.compare(full, resumed, job=job)
         _, after = pack(resumed, job, True, 8)
@@ -137,5 +138,11 @@ if __name__ == '__main__':
     p.add_argument('directory', type=Path)
     p.add_argument('--exe', type=Path, required=True)
     p.add_argument('--counts', type=int, nargs='+', choices=range(1, 9), default=[5, 6, 8])
+    p.add_argument('--tail', action='store_true', help='Use E455 matched exploration and its control')
+    p.add_argument('--slot', type=int, choices=(0, 1), default=0)
     args = p.parse_args()
-    rehearsal(args.directory, regular(args.exe).resolve(), args.counts)
+    if args.tail:
+        import tail_plan as plan
+    else:
+        plan = window_plan
+    rehearsal(args.directory, regular(args.exe).resolve(), args.counts, plan=plan, slot=args.slot)

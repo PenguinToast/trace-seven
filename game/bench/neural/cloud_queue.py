@@ -136,7 +136,7 @@ print(json.dumps(native_snapshot(job,{mode == 'complete'!r},{count!r},runpy.run_
 
 def window_manifest(path, job, terminal=None):
     import window_archive
-    if harness_for(job) != 'queue_window_curve.py':
+    if harness_for(job) not in ('queue_window_curve.py', 'queue_tail.py'):
         raise ValueError('Invalid sparse recovery job')
     manifest = window_archive.validate(path, job, terminal=terminal)
     return manifest['count'], hashlib.sha256(window_archive.encode(manifest)).hexdigest()
@@ -203,6 +203,10 @@ def harness_for(job):
                 if (len(args) != 10 or args[2::2] != [flag, '--scratch', '--past', '--exe']
                         or args[3] not in orders or job['outputs'] != [args[1], args[1] + '-controls']):
                     raise ValueError('Expected a matched reference panel and learner')
+                if flag == '--window-curve' and args[1] in ('.neural/tail-a', '.neural/tail-b'):
+                    if job.get('name') != Path(args[1]).name:
+                        raise ValueError('Mismatched exploration job')
+                    return 'queue_tail.py'
                 return driver
         if '--duplex' in args:
             if args[2:3] != ['--duplex'] or job['outputs'] != [args[1]]:
@@ -446,6 +450,9 @@ def plan_inputs(root):
     if 'queue_encoder.py' in harnesses:
         harnesses.add('queue_compact_recent.py')
         payload.append(here / 'queue_encoder.py')
+    if 'queue_tail.py' in harnesses:
+        harnesses.add('queue_window_curve.py')
+        payload.append(here / 'queue_tail.py')
     if 'queue_window_curve.py' in harnesses:
         harnesses.add('queue_ordered_curve.py')
         payload.extend(here / name for name in ('queue_window_curve.py', 'window_worker.py',

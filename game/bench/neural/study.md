@@ -16480,3 +16480,78 @@ backups, all 39,021,892 steps, 20,541,475 encoded decisions and
 18,480,417 forced passes agreed with the stored independent
 TypeScript evidence. This fixed-action check does not change the
 active experiment.
+
+### E455 · Can rare legal options earn useful credit in self-play?
+
+E430 found that after the first 16 updates the Runner added 172 wins
+and gave up 169 on the same 1,152 Medium and Guarded openings. Test
+whether the transferred policy misses useful options because it so
+rarely samples them. Use no action-specific bonuses, no teachers and
+no Hard opponent in training. The evaluation policy stays unchanged.
+
+For a legal menu of size A let g be the difference between its highest
+logit and the option's logit. Use k = log(50 A). Keep gaps up to k
+and set larger ones to k + log(1 + g − k). This preserves the order,
+bounds the total probability allocated to those options below 2%,
+and keeps their gradients nonzero. It changes the normalizer. Apply
+the same FP32 computation in ordinary collection, pinned readback,
+recovery and both PPO passes, including the entropy and probability
+ratio terms. Padding gets no mass.
+
+**Measure exposure before playing new games.** From game/ use
+`python -B bench/neural/tail_census.py ROUND.json --exe SIM --checkpoint PARENT`.
+Take each of the four verified E428 initial rounds under E453 and
+the exact shared transfer. Its SHA-256 is
+`5bf66678dd7cb15d7ea410abc8376f41cb47396deba8b77e3b4d7a2d71b9667c`.
+Drive the original actions and verify all 1,728 original TS game
+digests, with private recurrent memory and CPU FP32 scores.
+Exclude forced rows from the table. The 1,728 games had 678,925
+encoded decisions, with no recoveries in these rounds.
+
+| Seat | Voluntary | Favorite above 99% | Menus with a tail | Old mass | New mass | Total variation |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Corp | 172,733 | 23,212 | 92,525 | 158.65 | 245.82 | 87.17 |
+| Runner | 424,319 | 165,629 | 263,655 | 657.43 | 974.84 | 317.41 |
+
+Mass is the expected number of selections on these fixed rows.
+Total variation sums positive changes across legal options, independent
+of menu order. On A0 a tighter 0.5% ceiling gave only 3.48 Corp and
+9.44 Runner total variation. At 2% the corresponding figures were
+22.38 and 74.79. Use 2% for the training comparison. Of the Runner's
+317.41 across all four rounds, 252.40 occurred on menus containing
+Continue and only 4.58 went to Continue itself. Responses accounted
+for 108.56, movement 55.11 and the action phase 50.21. These are
+exposure estimates on the original trajectories. They say nothing
+about which alternatives are good or how future positions will change.
+
+**Matched protocol.** From game/ run `python -B bench/neural/tail_plan.py`
+then repeat with `--check` using Bun 1.4.4. Pin the 634-file E453
+package and its independent control namespace. The launch digest is
+`ed2bbd03856896aaf4a6135ff4b7935a1c69c6cf2f78832b2ca07a96cc9f5eed`.
+Use E449 sparse recovery, the compact 9 Scratch transfer and the same
+two-pass ordered learner. Each GPU trains a control and a treatment on
+byte-identical chance schedules from the complete 613-card pool.
+Seed 647 uses treatment second on A and 653 uses treatment first on B.
+Each arm gets 40 × 432 games. Preserve independent verification and
+record treatment calls in the collector and both passes on every
+update. Score the initial transfer and both arms after 6,912 and
+17,280 games on one fresh 144-opening grid per device.
+
+Use `python -B bench/neural/tail_results.py ATTEMPT` after terminal
+verification. Primary comparison is paired Runner wins over Medium
+and Guarded at update 40. Look for gains on both grids, check Corp
+and Past for regressions, and report both seats separately against
+every rival including Hard. Use paired intervals within grids, keep
+gains and losses separate, and report training and evaluation wall
+time. Require independent replication before changing defaults.
+Keep confirmation sealed.
+
+**CPU rehearsal.** With CUDA hidden run
+`python -B bench/neural/window_rehearsal.py FRESH_DIR --tail --slot 0 --counts 5 --exe WINDOWS_SIM`
+and repeat on slot 1 in a new directory with count 6. Both
+uninterrupted four-update runs per lane passed. The training-only
+transform ran on 1,979 and 2,425 collection batches and 5 and 6
+minibatches per pass, respectively. Controls recorded zero calls.
+Resuming without one and two superseded checkpoint files reproduced
+three and two remaining updates and all five small panels per device.
+The smoke runs establish execution and recovery only.

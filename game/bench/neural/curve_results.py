@@ -44,6 +44,9 @@ def study_for(root):
     import ordered_curve_results
     if root.name == ordered_curve_results.PROTOCOL.root:
         return ordered_curve_results.PROTOCOL
+    if root.name == 'cloud-tail-e455':
+        import tail_results
+        return tail_results.protocol()
     import window_results
     spec = window_results.protocol()
     require(root.name == spec.root, 'Unknown training curve')
@@ -102,7 +105,8 @@ def schedule(raw, label, plan, spec):
     return rounds
 
 
-def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, coverage=None, window_check=None):
+def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, coverage=None, window_check=None,
+           matched=False, detail=None):
     name, args, cache = job['name'], job['args'], {}
     seeds = plan.SEEDS[name]
     require(('--window-curve' in args) == (window_check is not None), 'Mismatched terminal verifier')
@@ -122,10 +126,10 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
             'Changed queue, learner, simulator or evaluation references')
     runs, openings = {}, {}
     for i, seed in enumerate(seeds):
-        lane, label = LANES[i], f'{name}-{i}'
+        lane, label = LANES[i], f'{name}-{0 if matched else i}'
         rounds = schedule(files[lane+'-workload.json'], label, plan, spec)
         runs[lane], first = verify_lane(files, hashes, queue, i, rounds, seed, study['performance'][lane],
-                                        protocol=spec, seeds=plan.SEEDS, omitted=omitted)
+                                        protocol=spec, seeds=plan.SEEDS, omitted=omitted, matched=matched)
         openings[lane] = {k: first[k] for k in ('rollout', 'actions', 'behavior')}
     # A distinct commitment for every update, including any retired weights.
     commitments = set() if omitted is None else set(omitted.values())
@@ -142,6 +146,8 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
             and all(len({d.families[i] for d in deals}) == 12 for i in (0, 1)), 'Incomplete family grid')
     fields = ('games', 'decisions', 'updates', 'epochs', 'segments', 'replayed', 'disputed', 'reused_credit_rounds')
     extra = {} if coverage is None else {'coverage': coverage(files, runs)}
+    if detail is not None:
+        extra['detail'] = detail(files, panels)
     if omitted is not None:
         extra['window'] = dict(manifest=hashes['window.json'],
                                measured={p: hashes[p] for p in PATHS.values()}, omitted_commitments=omitted)

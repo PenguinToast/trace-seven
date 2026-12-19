@@ -60,7 +60,8 @@ def _recovery(files, key, spec, verified):
         after = before
 
 
-def verify_lane(files, hashes, queue, slot, rounds, seed, perf, *, protocol=PROTOCOL, seeds=SEEDS, omitted=None):
+def verify_lane(files, hashes, queue, slot, rounds, seed, perf, *, protocol=PROTOCOL, seeds=SEEDS, omitted=None,
+                matched=False):
     """Validate original updates against one lane's own schedule and receipts.
 
     Pass the normalized rounds from heads_replicates.workload(..., links='current').
@@ -73,14 +74,15 @@ def verify_lane(files, hashes, queue, slot, rounds, seed, perf, *, protocol=PROT
     workloads = {f'{job}-{j}': hashes[f'lane{j}-workload.json'] for j in range(2)}
     expected = dict(parent=queue['parent'], initial=hashes['scratch.pt'], workloads=workloads,
                     seeds=list(seeds[job]), profile='v9-pass', teacher_free=True, simultaneous=True)
-    require(len(set(workloads.values())) == 2 and expected['initial'] != expected['parent']
+    require(type(matched) is bool and len(set(workloads.values())) == (1 if matched else 2)
+            and (not matched or seeds[job][0] == seeds[job][1]) and expected['initial'] != expected['parent']
             and digest(files['experiment.json']) == hashes['experiment.json']
             and json.dumps(json.loads(files['experiment.json']), sort_keys=True) == json.dumps(expected, sort_keys=True),
             'Changed duplex experiment')
     arm = f'lane{slot}'
     workload = arm+'-workload.json'
     raw = files[workload]
-    name = f'{job}-{slot}'
+    name = f'{job}-{0 if matched else slot}'
     require(digest(raw) == hashes[workload] and set(json.loads(raw)) == {'rounds'}
             and json.dumps(bounded.heads.workload(raw, name, protocol, links='current')) == json.dumps(rounds),
             arm+' wrong training workload')

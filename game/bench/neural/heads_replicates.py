@@ -129,7 +129,7 @@ def read_archive(path, job, expected, *, cache_hashes=None, extended=False, stam
     # The two 40-round schedules need more space even when an E449
     # terminal archive retains just the scored checkpoints.
     require(not curve or (extended and job['name'] in ('curve-a', 'curve-b', 'ppo-428-a', 'ppo-428-b',
-                                                       'window-a', 'window-b')),
+                                                       'window-a', 'window-b', 'tail-a', 'tail-b')),
             'Unexpected curve archive')
     archive_limit = (3072 if curve else 2560 if extended else 1280) << 20
     remaining = (320 if curve else 256 if extended else 128) << 20
