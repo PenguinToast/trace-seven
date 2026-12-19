@@ -73,7 +73,7 @@ def prepare(package, root):
     return folder
 
 
-def capture(path, exe, deals):
+def capture(path, exe, deals, *, decay=.85):
     from native_replay import replay
     from sparse_projection import marker
     from ordered_learner import verify
@@ -111,7 +111,7 @@ def capture(path, exe, deals):
         samples = [(-math.log(int(row[1])), float(rng.uniform(-.8, .8)), h)
                    for row, h in zip(rows, hidden, strict=True)]
         seq = Sequence(rows, 1 if winners[i]['winner'] == side else -1, samples)
-        credit(seq, .85, .95)
+        credit(seq, decay, .95)
         sequences.append(seq)
     return sequences, audit['rows']
 
@@ -144,7 +144,8 @@ def run(module, parent, cache, device, bf16, treatment):
     args = SimpleNamespace(epochs=2, length=16, batch=1024, bf16=bf16, profile=True, bucket=True,
                            stream_audit=True, audit_workers=12, current_links=True, forced_passes=True,
                            belief_mode='none', catalogue_padding=True, ppo_no_prefill=True,
-                           entropy=.003, kl_penalty=.2)
+                           resident=True, pack_readout=False, reference=False, repair_mismatches=True,
+                           persistent_audit=True, overlap_credit=True, entropy=.003, kl_penalty=.2)
     ordered = Ordered(args, cache, True)
     rng = np.random.default_rng(487)
     evidence = {}

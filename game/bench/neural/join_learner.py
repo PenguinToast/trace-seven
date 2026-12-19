@@ -9,10 +9,12 @@ from hashlib import sha256
 from unittest.mock import patch
 
 
-def inject(data):
-    import join_cast
+# The package builder runs on the operator without Torch.
+MODEL = '60f628a2c4d560bf8e889cc70c0f9ad451c465c2034b1394d9418f2f002457fb'
 
-    if sha256(data).hexdigest() != join_cast.MODEL:
+
+def inject(data):
+    if sha256(data).hexdigest() != MODEL:
         raise ValueError('Expected the original E428 policy')
     source = data.decode()
     for old, new in (

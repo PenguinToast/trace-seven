@@ -17839,3 +17839,170 @@ parent, Runner M+G improved 8.0 points for control and 6.1 for mix,
 roughly 30 and 23 points per allocated GPU-hour over this interval.
 These are descriptive slopes over one short budget. E470 times
 training changes separately and E488 tests the evaluation schedule.
+
+### E491 · Test shared BF16 board reads on complete two-learner phases
+
+Use `python -IB bench/neural/join_plan.py` from game/ and repeat with
+`--check`. The 655-file job package has launch SHA-256
+`226e719044bd293124aaa195c5dedcdaf147b0d13a18772ee0bb47c2e1e7283b`.
+Keep the E470 deal schedules, E459 simulator and E428 training settings.
+Hold both the actor and submission settings at stock. Compare four
+full updates of both Scratch learners per GPU. Run ordinary then
+shared on A, shared then ordinary on B. Include the original independent
+TypeScript verification, repairs, staging, two passes and saving.
+The benchmark repeats the same 6,912 accepted games. No promotion.
+
+Before either timed phase, an isolated process tests the order of
+gradient accumulation and the 257-slot fallback. Replay all 186,939
+observations on E428 B0 update 13. Take its deal 402, where a 32-way
+link disables the ordered link kernel. Exercise the shared source
+independently of that fallback. Use E487's synthetic behavior and
+memory, now with the training credit settings 0.8 and 0.95 and high
+matmul precision. Check against the original model source, including
+pre-clip gradients and the AdamW tensors at both steps. Require
+1,031 matching entries for each of BF16 and FP32.
+
+Run `join_results.py ATTEMPT` after upload. Bind each ordered pass
+to actual shared read counts, including the padded board and action
+slots. The timed phases use the real collected hidden states, old
+probabilities and values. Recheck the full E470 receipts for both
+learners and require matches against each other and the sealed E470
+stock run on E459 before reporting paired speed ratios. Separately
+check 401 CUDA tensor stores per checkpoint and report E428 differences
+as in E470. The older simulator recovered two games that E459 accepted
+directly. See E493. Scalar pickle metadata is outside this check.
+No returned checkpoints are deserialized by the operator.
+
+For the local rehearsal run both packaged jobs with `--cpu-smoke`
+and the Windows E459 binary. Each job passed the gradient check.
+Two rounds of two games per learner yielded 2,853 and 3,953 voluntary
+decisions per arm on the two jobs. The ordinary and modified sources
+matched on every field with the FP32 fallback active during training.
+The shared BF16 path was active in the separate CPU gradient test.
+GPU parity and speed remain unmeasured until the scheduled replay.
+
+### E492 · Pair decks of similar estimated strength without dropping registrations
+
+From game/ run `python -IB bench/neural/pairing_probe.py`. Fit one
+rating for each of 48 identities from the first 16 updates on E449 A,
+13,760 games across both Scratch learners excluding the two fixed pairs
+per update. Use wins from that identity's own seat and shrink towards
+the pooled seat rate with 20 prior games. Round to millionths and
+freeze before the independent data. Corp won 51.05% of fitting games.
+Take the difference of Corp and Runner logits minus the pooled Corp
+logit. Training receipts supply all outcomes. No development controls,
+teacher, hidden cards or policy inputs enter the ratings.
+
+Across the last 24 updates of E449 B, order games by predicted Corp
+advantage and split into five equal groups. There are 4,128 games in
+each group across seeds 641 and 643. Brier score was 0.22191, compared
+with 0.24850 for the fixed training mean. The rating underestimates
+late Corp strength, so use the ranking only.
+
+| Predicted advantage | Lowest | Second | Middle | Fourth | Highest |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Predicted Corp wins | 26.4% | 41.2% | 52.4% | 62.6% | 72.6% |
+| Actual Corp wins | 32.7% | 49.9% | 57.9% | 67.6% | 80.1% |
+| Actual wins | 1,349 | 2,058 | 2,390 | 2,791 | 3,306 |
+
+Repeat on the ordinary arms only from E465. The two period rows and
+two format rows below describe the same 17,200 games per seed. Both
+use fresh training randomness with the same registered roster.
+Recompute quintiles within each slice. Report first and last group
+Corp win percentages and the Brier score.
+
+| Slice | Games per seed | 659 low / high | 661 low / high | Brier 659 / 661 |
+| --- | ---: | ---: | ---: | ---: |
+| First 16 | 6,880 | 24.7 / 73.1 | 28.3 / 73.0 | .222 / .223 |
+| Last 24 | 10,320 | 31.8 / 79.0 | 32.6 / 79.6 | .222 / .221 |
+| Standard | 6,440 | 27.9 / 78.1 | 32.3 / 78.3 | .218 / .223 |
+| Open | 10,760 | 29.9 / 75.9 | 29.8 / 76.0 | .224 / .221 |
+
+Generate the candidate from the entire canonical 40-update E449 B
+schedule. Leave the first rotation, both fixed lessons and a seeded
+half of the remaining nonlesson slots intact. Match the other half
+weak to weak within format. Reserve every original pairing as well as
+both new pairs at every swap, including intermediate swaps. Recreate
+the entire schedule before resuming, since later registrations affect
+which earlier swaps are allowed.
+
+| Seed | Runner lists moved to another slot | Distinct pairings | Predicted favorite above 80% | Log odds SD |
+| --- | ---: | ---: | ---: | ---: |
+| Original, each | 0 | 17,108 | 584 | .726 |
+| 641 | 7,978 | 17,172 | 308 | .626 |
+| 643 | 8,033 | 17,165 | 297 | .625 |
+
+In both schedules each of 850 Corp and 668 Runner registrations
+retains its frequency. Each rotation covers all 613 designs. These
+are properties of the proposed schedule. Actual outcomes under the
+new pairings are unknown. To measure training effects, keep parent,
+optimizer, random seeds, credit and evaluation opponents fixed within
+each pair. Check the identical first update before allowing games
+to diverge. Compare both seats at 16 and 40, with Runner Medium and
+Guarded primary, Corp and Past transfer checks, and Hard separate.
+Keep confirmation sealed.
+
+### E493 · Combining ordered actor reads with queued PPO improved accepted throughput
+
+Read both E470 uploads with `integrated_results.py ATTEMPT` and
+`integrated_activity.py ATTEMPT` from game/. The latter also verifies
+the archive receipts, clocks, deployment and both device traces. For
+each setting each GPU ran 3,456 accepted games in eight updates from
+two independent learners. New processes, first graph capture, independent
+verification, both PPO passes, saves and exit all count. Repeats of
+the same schedules are timing measurements. Do not add these games
+to the parent policy or infer a win-rate change.
+
+| Setting | Games/h A | Games/h B | Per GPU-hour pooled | Voluntary/s per GPU | Speed vs stock | GPU activity |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Stock | 56,884 | 59,849 | 58,329 | 5,720 | 1.000 | 47.6% |
+| Ordered actor | 58,866 | 61,175 | 59,998 | 5,884 | 1.029 | 42.7% |
+| Queued PPO | 59,360 | 58,803 | 59,080 | 5,794 | 1.013 | 50.0% |
+| Both | 64,894 | 62,717 | 63,787 | 6,256 | 1.094 | 46.5% |
+
+All three treatments matched the concurrent stock on both devices.
+All sixteen updates per setting agreed on their E459 inputs, chosen
+actions, ordered TypeScript receipts, sampled behavior, rollout,
+both passes' metrics, RNG states and checkpoint tensor stores.
+Across devices there were 2,440,348 voluntary decisions and 2,775,719
+encoded observations per setting. No E470 run required a repair.
+
+Run the older E428 comparison separately. Twelve stock updates
+matched E428. The first differing update in each trajectory was
+A0 update 1 (E428 replayed deal 358) and B0 update 3 (E428 disputed
+and replayed deal 298), zero-based. A0 updates 2 and 3 then diverged
+as well. The inputs still matched. This is consistent with a recovery
+changing the sequence of inference batches. The comparison does not
+isolate the exact cause. Freeze the verified E470 stock as the
+same-simulator reference for E491, retaining E428 as a diagnostic.
+
+For each 432-game update average the elapsed seconds within gates.
+Collection includes verification and credit. Learning includes
+staging, both passes and saving. Subtract the wait for the previous
+collector from the native timer. The native timer starts before
+StreamAudit opens its gate. Exclude waits for the previous learner
+by measuring the learning gate directly. Native and PPO are subsets
+of their respective columns. Collection can overlap the prior update's
+learning in the other child.
+
+| Setting | Collection | Native | Learning | PPO |
+| --- | ---: | ---: | ---: | ---: |
+| Stock | 23.83 | 18.74 | 23.25 | 21.22 |
+| Ordered actor | 21.44 | 15.73 | 22.70 | 20.10 |
+| Queued PPO | 24.51 | 18.83 | 20.23 | 18.09 |
+| Both | 21.61 | 17.94 | 20.79 | 17.98 |
+
+Peak observed device memory across the four settings was 16,601 MiB.
+During each of the four cross-device intersections longer than three
+minutes the shared container averaged 22.1–22.8 CPU cores against a
+30.72-core quota. This includes simulation and independent verification
+for both jobs. Sampled kernel activity is a poor ranking signal here.
+Queued PPO alone had the highest activity but lost 1.7% on B.
+The combination gained 14.1% and 4.8% in these opposite orders.
+One observation per order leaves uncertainty from concurrent load.
+
+Prioritize the combination for a longer matched replication. Keep
+the active rate and critic plans frozen. Both pipeline stages still
+exceed the 15.552 seconds available at 100,000 games per hour. The
+40-update E490 run had lower per-update startup cost and different
+training randomness. Its 64,882 games/h does not measure this treatment.
