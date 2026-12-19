@@ -11,7 +11,7 @@ import { basicCards } from './draw.ts'
 import { missionRun } from './mission.ts'
 import { pointsInReach } from './prizes.ts'
 import { programFits, programPrice } from './programs.ts'
-import { run } from './runs.ts'
+import { run, unlockRemote } from './runs.ts'
 import { installedProgram, suitable } from './targets.ts'
 import { counters, has, isAgenda, plan, type Pick, remote, spec } from '../shared.ts'
 
@@ -186,13 +186,23 @@ export function prepareRemote(x: Context, best: Pick) {
   const { v } = x
   if (v.runner.clicks < 2 || v.phase !== 'action' || v.run ||
       (x.opponent?.list && (best.prize ?? 0) >= v.runner.goal - v.runner.points)) return best
-  const targets = v.servers.filter(
+  let targets = v.servers.filter(
     (s) =>
       (s.id === 'hq' && hqDensity(x) >= 1 / 3) ||
       (remote(s) && s.root.some((c) => isAgenda(c) || (!c.id && !x.m.checked?.includes(c.uid)) ||
         (x.hard && (c.id === 'clearinghouse' || c.id === 'magistrate_revontulet')))) ||
       ((v.mission || v.heist) && missionRun(x, s)),
   )
+  if (x.skirmish) {
+    const perfection = v.corp.identity.id === 'jinteki_replicating_perfection' && !v.corp.identity.suppressed
+    const blocked = targets.filter(s => remote(s) &&
+      (perfection || s.root.some(t => t.id === 'off_the_grid' && t.rezzed && !t.suppressed)) &&
+      !v.actions.some(a => a.kind === 'run' && a.server === s.id))
+    if (blocked.length) {
+      best = unlockRemote(x, blocked, best)
+      targets = targets.filter(site => !blocked.includes(site))
+    }
+  }
   if (!targets.length) return best
   // Compare running now with a run after installing a breaker, funding the
   // run, or drawing against an ambush. Second steps model only basic actions.

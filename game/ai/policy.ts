@@ -5,6 +5,7 @@ import type { Action, Face } from '../types.ts'
 import type { Context } from './context.ts'
 import { type Judgment, record } from './judgment.ts'
 import { planScores } from './corp/horizon.ts'
+import { diagnosticsScore } from './corp/diagnostics.ts'
 import { bankScore, protectCentral } from './corp/tempo.ts'
 import { nextWindow } from './corp/nextWindow.ts'
 import { corpPolicy } from './corp/actions.ts'
@@ -22,6 +23,16 @@ import { drawFirst } from './sequencing.ts'
 import { keepCover } from './corp/hqCover.ts'
 import { coverInsteadOfPurge } from './corp/purge.ts'
 import { preparePurge } from './corp/preparePurge.ts'
+import { tagPlanning } from './corp/tagPlanning.ts'
+import { glacierPlan } from './corp/glacierPlan.ts'
+import { grinder } from './corp/grinder.ts'
+import { assetPlan } from './corp/assetPlan.ts'
+import { comboTurn } from './runner/combos.ts'
+import { caissaPlan } from './runner/caissa.ts'
+import { enginePlan } from './runner/enginePlan.ts'
+import { miniFactions } from './runner/miniFactions.ts'
+import { comboPlan } from './corp/comboPlan.ts'
+import { weylandPlan } from './corp/weylandPlan.ts'
 
 type ScorePlay = (a: Action, f?: Face) => Plan
 
@@ -41,6 +52,13 @@ function evaluate(x: Context, a: Action, scorePlay: ScorePlay): Plan {
   const prevention = historicalPrevention(x, a)
   if (prevention) return prevention
   const f = x.face(a.card) ?? (a.id ? { uid: '', id: a.id } : undefined)
+  if (!v.mission && !v.heist) {
+    const tactic = v.side === 'corp'
+      ? diagnosticsScore(x, a, f) ?? tagPlanning(x, a, f) ?? grinder(x, a, f) ?? weylandPlan(x, a, f) ??
+        glacierPlan(x, a, f) ?? comboPlan(x, a, f) ?? assetPlan(x, a, f)
+      : comboTurn(x, a, f) ?? caissaPlan(x, a, f) ?? miniFactions(x, a, f) ?? enginePlan(x, a, f)
+    if (tactic) return tactic
+  }
   if (v.heist?.centralRuns?.length === 3 && v.runner.scored.filter(f => f.id === 'jeitinho').length === 2) {
     if (a.kind === 'play' && f?.id === 'jeitinho')
       return plan(75, 'Install Jeitinho before turn end to score your third copy and win.')

@@ -276,9 +276,9 @@ export class PositionLinks {
         result[key] = this.read(row[key])
       }
       if ('requiresActive' in result && 'trigger' in result) {
-        const { card, trigger, requiresActive, intrinsic } = result
+        const { card, trigger, requiresActive, intrinsic, marks } = result
         expect(card?.uid && typeof trigger === 'string' && typeof requiresActive === 'boolean', 'matched ability')
-        verifyMatchedAbility({ card, trigger, requiresActive, intrinsic })
+        verifyMatchedAbility({ card, trigger, requiresActive, intrinsic, marks })
       }
     } else {
       const value = row[tag]

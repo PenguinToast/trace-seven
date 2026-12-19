@@ -151,7 +151,7 @@ function installAsset(x: Context, s: Server, f: Face): Plan {
   if (s.ice.length && x.strategy.expandRemotes)
     return plan((!s.root.length && cashOutAfterInstall(x) ? 9.7 : 9.1) - (spare ? 0.1 : 0),
       'Complete a defended remote to strengthen your operations.')
-  if (trap(f))
+  if (trap(f) || id === 'toshiyuki_sakai')
     return plan(id === 'cerebral_overwriter' ? 6.8 : 3.4, 'Set an ambush on a plausible scoring server.')
   // A larger hand limit makes the draw safer, but does not make a
   // four-card hand short on options. Leave room for income installs.

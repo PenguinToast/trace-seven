@@ -2,6 +2,40 @@ import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
 export const soloChoices = messages({
+  'Planning ahead in Skirmish': [
+    'Planificar a Escaramussa', 'Vorausplanen im Gefecht', 'Planificar en Escaramuza',
+    'Anticiper en Escarmouche', 'Pianificare in Schermaglia', '対AI戦で先を読む',
+    'AI 대전에서 미리 계획하기', 'Planowanie w Potyczce', 'Planejamento no Confronto',
+    'Планы на несколько ходов в «Схватке»', '人机对战中的长远规划', '人機對戰中的長遠規劃',
+  ],
+  'In Skirmish, the Corp bot saves credits and counters across turns to protect its next score. The Runner bot recycles discarded cards to survive repeated damage.': [
+    'A Escaramussa, la IA de la Corporació reserva crèdits i comptadors d’un torn a l’altre per protegir el proper pla que vol puntuar. La IA del Runner recupera cartes descartades per resistir els danys reiterats.',
+    'Im Gefecht spart die Konzern-KI über mehrere Züge Credits und Marker, um die nächste Agenda sicher zu punkten. Die Runner-KI nutzt abgelegte Karten erneut, um wiederholten Schaden zu überleben.',
+    'En Escaramuza, la IA de la Corporación guarda créditos y contadores entre turnos para proteger el próximo plan que quiere puntuar. La IA del Runner recupera cartas descartadas para sobrevivir al daño reiterado.',
+    'En Escarmouche, la Corpo garde des crédits et des pions d’un tour à l’autre pour protéger le prochain projet qu’elle compte finaliser. Le Runner recycle ses cartes défaussées pour survivre aux dégâts répétés.',
+    'In Schermaglia, la Corp conserva crediti e segnalini da un turno all’altro per proteggere il prossimo progetto da realizzare. Il Runner recupera le carte scartate per sopravvivere ai danni ripetuti.',
+    '対AI戦では、コーポのAIが次に得点する計画書を守るために、クレジットとカウンターを次のターンまで温存します。ランナーのAIは捨てたカードを再利用して、繰り返し受けるダメージをしのぎます。',
+    'AI 대전에서 기업 봇은 다음에 득점할 아젠다를 보호하기 위해 크레딧과 카운터를 다음 차례까지 아껴 둡니다. 러너 봇은 버린 카드를 재활용해 반복되는 피해를 견딥니다.',
+    'W Potyczce bot Korporacji zachowuje kredyty i znaczniki na kolejne tury, by chronić następny punktowany projekt. Bot Runnera odzyskuje odrzucone karty, by przetrwać kolejne obrażenia.',
+    'No Confronto, o bot da Corp guarda créditos e contadores entre turnos para proteger a próxima agenda que pretende pontuar. O bot do Runner recicla cartas descartadas para sobreviver a danos repetidos.',
+    'В «Схватке» бот Корпорации бережёт кредиты и жетоны для защиты следующего проекта. Бот Раннера возвращает сброшенные карты, чтобы пережить повторный урон.',
+    '在人机对战中，公司电脑会把信用点和指示物留到后续回合，以保护下一个准备得分的议案。潜袭者电脑会回收弃牌来承受连续伤害。',
+    '在人機對戰中，公司電腦會把信用點和指示物留到後續回合，以保護下一個準備得分的議案。潛襲者電腦會回收棄牌來承受連續傷害。',
+  ],
+  'At the table, Runners can distinguish their facedown cards from active copies when choosing which one to trash.': [
+    'A la taula, el Runner pot distingir les seves cartes de cap per avall de les còpies actives quan tria quina destruir.',
+    'Am Spieltisch können Runner beim Zerstören eigener Karten verdeckte von aktiven Exemplaren unterscheiden.',
+    'En la mesa, el Runner puede distinguir sus cartas boca abajo de las copias activas al elegir cuál destruir.',
+    'À la table, le Runner peut distinguer ses cartes face cachée des exemplaires actifs au moment de choisir lequel détruire.',
+    'Al tavolo, il Runner può distinguere le sue carte coperte dalle copie attive quando sceglie quale distruggere.',
+    '対戦卓でランナーがトラッシュするカードを選ぶとき、同じカードでも裏向きのものと有効なものを見分けられます。',
+    '게임 테이블에서 러너는 폐기할 카드를 고를 때 뒷면 상태인 카드와 활성화된 같은 카드를 구별할 수 있습니다.',
+    'Przy stole Runner może odróżnić zakryte karty od aktywnych kopii, gdy wybiera kartę do zniszczenia.',
+    'Na mesa, o Runner consegue distinguir suas cartas viradas para baixo das cópias ativas ao escolher qual destruir.',
+    'За игровым столом Раннер может отличить свои закрытые карты от активных копий, когда выбирает, какую уничтожить.',
+    '在牌桌上选择要销毁的卡牌时，潜袭者可以区分自己面朝下的卡牌和生效中的同名卡牌。',
+    '在牌桌上選擇要銷毀的卡牌時，潛襲者可以區分自己面朝下的卡牌和生效中的同名卡牌。',
+  ],
   'Classic decks in Skirmish': [
     'Baralles clàssiques a Escaramussa', 'Klassische Decks im Gefecht', 'Mazos clásicos en Escaramuza',
     'Decks classiques en Escarmouche', 'Mazzi classici in Schermaglia', '対AI戦で往年のデッキを使う',

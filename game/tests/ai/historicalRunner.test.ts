@@ -12,6 +12,29 @@ function turn(g: ReturnType<typeof fixture>, m: Memory = {}) {
   return context(g.project('runner'), 'hard', m, { hedge_fund: 8, ice_wall: 2 })
 }
 
+test('Record Reconstructor checks facedown cards instead of indefinitely refilling R&D with transactions', () => {
+  const g = fixture()
+  put(g, 'record_reconstructor')
+  const operation = add(g, 'hedge_fund', 'discard')
+  operation.faceup = true
+  const prize = add(g, 'project_vitruvius', 'discard')
+  prize.faceup = false
+  play(g.makeRun('archives'), hardPilot(g, 'runner'))
+  assert.ok(g.runner.scored.includes(prize))
+  assert.ok(g.corp.discard.includes(operation))
+})
+
+test('Record Reconstructor can still replace a lethal Archives breach and remove the ambush', () => {
+  const g = fixture()
+  put(g, 'record_reconstructor')
+  add(g, 'hedge_fund', 'discard').faceup = true
+  const hit = add(g, 'shock', 'discard')
+  hit.faceup = true
+  play(g.makeRun('archives'), hardPilot(g, 'runner'))
+  assert.equal(g.corp.deck[0], hit)
+  assert.ok(!g.winner)
+})
+
 test('Medium takes enough accesses to reach an agenda under a retained R&D card', () => {
   const g = fixture()
   put(g, 'medium')
@@ -137,4 +160,57 @@ test('Mandatory Seed Replacement reinforces R&D, then leaves the better layout i
   })
   assert.equal(hard.server, 'rd')
   assert.equal(easy.server, 'archives')
+})
+
+test('Déjà Vu recovers Blackmail with time and credits to steal behind unrezzed ice', () => {
+  const g = fixture()
+  g.corp.badPub = 1
+  const site = put(g, 'ice_wall', 'new').server!
+  const agenda = put(g, 'priority_requisition', site)
+  agenda.counters.advancement = 2
+  const blackmail = add(g, 'blackmail', 'discard')
+  add(g, 'same_old_thing', 'discard')
+  const deja = add(g, 'deja_vu')
+  for (let i = 0; i < 4; i++) add(g, 'diesel')
+  g.runner.credits = 3
+  g.runner.clicks = 2
+  assert.equal(rank(turn(g))!.action.id, 'deja_vu')
+  const pilot = hardPilot(g, 'runner', { ice_wall: 3, priority_requisition: 3 })
+  play(g.play(deja), pilot)
+  assert.ok(g.runner.hand.includes(blackmail))
+  g.runner.clicks = 1
+  assert.equal(rank(turn(g))!.action.id, 'blackmail')
+  play(g.play(blackmail), pilot)
+  assert.ok(g.runner.scored.includes(agenda))
+})
+
+test('Keep Blackmail on an open approach and do not promise it past rezzed ice', () => {
+  const g = fixture()
+  g.corp.badPub = 1
+  const agenda = put(g, 'priority_requisition', 'new')
+  agenda.counters.advancement = 2
+  add(g, 'blackmail')
+  for (let i = 0; i < 4; i++) add(g, 'diesel')
+  assert.equal(rank(turn(g))!.action.server, agenda.server)
+  put(g, 'ice_wall', agenda.server)
+  assert.equal(rank(turn(g))!.action.id, 'blackmail')
+  rez(g, 'ice_wall', agenda.server)
+  const x = turn(g)
+  assert.ok(run(x, x.server(agenda.server)!, 'blackmail').score < 0)
+})
+
+test('Same Old Thing spends its two clicks on Blackmail only while bad publicity enables it', () => {
+  const g = fixture()
+  const site = put(g, 'ice_wall', 'new').server!
+  const agenda = put(g, 'priority_requisition', site)
+  agenda.counters.advancement = 2
+  const recur = put(g, 'same_old_thing')
+  add(g, 'blackmail', 'discard')
+  add(g, 'diesel', 'discard')
+  for (let i = 0; i < 4; i++) add(g, 'diesel')
+  g.runner.credits = 1
+  g.runner.clicks = 2
+  assert.notEqual(rank(turn(g))!.action.id, recur.id)
+  g.corp.badPub = 1
+  assert.equal(rank(turn(g))!.action.id, recur.id)
 })

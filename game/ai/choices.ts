@@ -61,6 +61,23 @@ export function choice(x: Context, a: Action, f?: Face): Plan {
   // a reveal or a toll on a run initiated by the same card.
   if (a.answer !== undefined && a.pickPurpose === 'accessLimit')
     return plan(a.answer ? -1 : 10, 'Decline an extra access that can’t lead to a steal or a trash.')
+  if (x.v.accessing?.id === 'toshiyuki_sakai') {
+    const site = x.server(x.v.accessing.from)
+    if (x.v.side === 'corp' && x.v.focus?.id === 'toshiyuki_sakai' && a.kind === 'select' && f?.id) {
+      // The new card inherits the counters and can be accessed immediately.
+      if (isAgenda(f) || f.id === 'toshiyuki_sakai') return skip
+      const hit = accessDamage(x, f.id, x.face(x.v.focus.uid) ?? x.v.focus)
+      if (hit || cards[f.id]?.subtypes.includes('ambush'))
+        return plan(10 + Math.min(12, hit), 'Set an ambush on a plausible scoring server.')
+      return plan(4, 'Keep agendas out of vulnerable servers and Archives.')
+    }
+    if (x.v.side === 'runner' && site && !x.v.focus && a.answer !== undefined) {
+      const repeated = x.m.sakaiAccess === site.id && !site.root.some(isAgenda)
+      if (repeated || ambushBuffer(x, site) > x.v.runner.hand.length)
+        return plan(a.answer ? -1 : 10, 'Decline this optional effect.')
+      return plan(a.answer ? 10 : 0, 'Several accesses in one breach improve your chance of finding an agenda.')
+    }
+  }
   if (x.v.side === 'runner' && a.answer !== undefined && !a.pickPurpose && !x.v.accessing &&
       x.v.corp.other.some(t => t.id === 'hangeki' && t.otherZone === 'resolving')) {
     // The Corp chose this card. Only its counters may be public.

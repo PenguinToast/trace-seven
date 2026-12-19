@@ -36,6 +36,8 @@ export interface Memory {
   attempt?: RunAttempt
   stoppedRuns?: RunBudget[]
   optionalVisits?: number[]
+  portal?: { visit: number; bank: number; repeats: number }
+  sakaiAccess?: string
   success?: boolean
   checked?: string[]
   agendas?: string[]
@@ -53,12 +55,16 @@ export interface Memory {
   hqFlood?: { turn: number; count: number; points: number }
   lastPurge?: number
   orderedDraw?: { source: string; cards: string[] }
+  relocated?: boolean
   mirrorActions?: string[]
   wageActions?: Record<string, number>
   corpStyle?: CorpStyle
   // Variable prices are chosen before play. The amount menu has no focus.
   variableCost?: string
   swapIce?: string
+  nasirIce?: string
+  blockOuter?: boolean
+  testProgram?: string
   usedTools?: string[]
   cannotScore?: boolean
   disguised?: boolean
@@ -73,6 +79,7 @@ function beginTurn(view: View, m: Memory) {
     m.cannotScore = false
     m.installedHQ = false
     delete m.orderedDraw
+    delete m.relocated
     if (view.corp.identity.id === mirrormorph) m.mirrorActions = []
     if (Object.keys(view.decklist ?? {}).some(id => cardHints[id]?.repeatClick) ||
         view.servers.some(s => s.root.some(t => cardHints[t.id!]?.repeatClick)))
@@ -85,6 +92,8 @@ function beginTurn(view: View, m: Memory) {
     slot += Math.max(0, view.corp.hand.findIndex(isAgenda))
     m.bluffSlot = slot % 3
   }
+  delete m.testProgram
+  delete m.blockOuter
   m.usedTools = []
   delete m.optionalVisits
   m.runs = {}
@@ -147,15 +156,39 @@ export function observeDecision(view: View, difficulty: Difficulty | number, m: 
   const x = context(view, difficulty, m, opponentList, skirmish)
   if (x.opponent) m.shown = x.opponent.seen
   if (x.opponent?.list && view.side === 'corp') observeFlood(x.v, m)
+  if (view.runner.identity.id === 'rielle_kit_peddler_transhuman' &&
+      view.run?.phase === 'encounter-ice' && !m.usedTools?.includes(view.runner.identity.uid))
+    (m.usedTools ??= []).push(view.runner.identity.uid)
+  if (view.side === 'runner' && view.runner.identity.id === 'nasir_meidan_cyber_explorer') {
+    const ice = view.run?.phase === 'approach-ice' ? x.face(view.run.ice) : undefined
+    if (!ice) delete m.nasirIce
+    else if (!ice.rezzed) m.nasirIce = ice.uid
+  }
   if (view.side === 'runner') observeRun(x, m)
   return x
 }
 
 function rememberRunner(x: Context, a: Action, m: Memory) {
   const view = x.v
+  // A second Sakai can replace the first indefinitely. Each swap changes
+  // the hidden handle and breach count, but it is still the same server.
+  if (view.accessing?.id === 'toshiyuki_sakai' && !view.focus && a.answer)
+    m.sakaiAccess = view.accessing.from
+  else if (m.sakaiAccess && !view.run && !view.accessing) delete m.sakaiAccess
   if ((a.kind === 'ability' && a.id === 'arissana_rocha_nahu_street_artist') ||
       (a.answer && (view.focus?.id === 'mercury_chrome_libertador' || view.focus?.id === esa)))
     (m.usedTools ??= []).push(view.runner.identity.uid)
+  if (a.pickPurpose === 'install' && view.decklist?.test_run && view.decklist.scavenge) {
+    if (view.focus?.id === 'test_run') m.testProgram = a.card
+    else if (a.card === m.testProgram) delete m.testProgram
+  }
+  if (a.kind === 'ability' && a.id === 'ddos' && view.runner.identity.id !== 'apex_invasive_predator' &&
+      ((view.decklist?.apocalypse ?? 0) >= 2 || (view.decklist?.hyperdriver ?? 0) >= 2))
+    m.blockOuter = true
+  if (a.answer && view.focus?.id === 'security_nexus')
+    (m.usedTools ??= []).push(view.focus.uid)
+  if (a.kind === 'ability' && a.id === 'always_be_running' && a.card)
+    (m.usedTools ??= []).push(a.card)
   // R&D can be breached on a successful run on a different server.
   // Keep the original success for effects that count successful runs.
   const from = x.opponent?.list && view.accessing?.from || view.run?.server
@@ -190,6 +223,8 @@ function rememberRunner(x: Context, a: Action, m: Memory) {
 
 function rememberCorp(x: Context, a: Action, m: Memory) {
   const view = x.v
+  if (a.kind === 'play' && a.id === 'hasty_relocation') m.relocated = true
+  else if (m.relocated && view.phase === 'action') delete m.relocated
   if (x.skirmish && a.kind === 'purge') m.lastPurge = view.turn
   // Only the adjacent draw offer can use this order. The final card
   // is implicit, and another decision (even another look) expires it.
@@ -215,10 +250,12 @@ function rememberCorp(x: Context, a: Action, m: Memory) {
     view.corp.hand.some((f) => f.uid === view.focus?.uid)
   )
     m.installedHQ = true
+  if (a.answer && view.focus?.id === 'chronos_protocol_selective_mind_mapping')
+    (m.usedTools ??= []).push(view.focus.uid)
   if (a.kind === 'score') m.disguised = false
   if (a.kind === 'score' && a.id === 'luminal_transubstantiation') m.cannotScore = true
   if (a.kind === 'play' && a.id === 'digital_rights_management') m.cannotScore = true
-  if (a.kind === 'ability' && a.card && ['the_holo_man', 'vladisibirsk_city_grid'].includes(a.id ?? '')) {
+  if (a.kind === 'ability' && a.card && ['the_holo_man', 'vladisibirsk_city_grid', 'efficiency_committee'].includes(a.id ?? '')) {
     m.usedTools ??= []
     m.usedTools.push(a.card)
   }

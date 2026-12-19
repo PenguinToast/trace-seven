@@ -687,7 +687,12 @@ export const mumbadRunner: Record<string, Definition> = {
     when: {
       rez: (g, p, t) => !!t?.rezzed && ['asset', 'upgrade'].includes(t.card.type) && money(g, p) >= costRez(g, t),
     },
-    on: { rez: (g, p, t) => bribe({ g, p, t: t! }) },
+    on: { rez: function* (g, p, t) {
+      // Spark can take a credit after the trigger queues but before
+      // Councilman resolves. Older pools retain their recorded prompt.
+      if ((g.cardPoolVersion ?? 4) >= 7 && t && money(g, p) < costRez(g, t)) return
+      return yield* bribe({ g, p, t: t! })
+    } },
   },
   making_an_entrance: {
     ai: { firstAction: true },

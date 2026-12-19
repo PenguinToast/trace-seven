@@ -41,6 +41,10 @@ export const copySub = arrow(function*(g, p): Flow {
   if (copySubtype(g, p) === 'bioroid' && defenses(g).every(q =>
     !q.rezzed || !g.subtype(q, 'bioroid') ||
     g.subs(q).every(s => registry[q.id].copySubtype === 'bioroid' && s.effect === copySub))) return
+  // The unrestricted space-ice arrow also cannot escape a table of
+  // only Wormholes. A single granted non-copy arrow keeps the choice.
+  if ((g.cardPoolVersion ?? 4) >= 7 && !copySubtype(g, p) && defenses(g).every(q =>
+    !q.rezzed || g.subs(q).every(s => q.id === 'wormhole' && s.effect === copySub))) return
   return yield* pickCopied({ g, p })
 },
   child => child.choice === 'copy-other-ice' || child.choice === 'fire-copied-subroutine' || child.mechanic === 'subroutine')

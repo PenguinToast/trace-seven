@@ -18,7 +18,7 @@ import { costsScore } from './recycling.ts'
 import { hqRescue } from './rezAssets.ts'
 import { bioroidLock } from './rezIce.ts'
 import { movePriority, recallAgenda, serviceCounters, useVoid } from './rezUpgrades.ts'
-import { iceEffects } from '../encounters.ts'
+import { iceEffects, subDanger } from '../encounters.ts'
 import { psiFollowUp } from '../psi.ts'
 import { defaultServer, findScoringLine, protectedRemotes, recoverable } from './scoring.ts'
 import { bioroidCost } from './leo.ts'
@@ -30,10 +30,41 @@ const damage = 'Take the damage line when it can exhaust the Runner’s grip.'
 const funds = 'Preserve the credits that let you score or defend the next run.'
 const protect = 'Keep agendas out of vulnerable servers and Archives.'
 
+// The public key follows the printed arrow even when another piece
+// gains it. Positions alone lose track of granted or doubled rows.
+const copyArrows = new Set(Object.entries({ wormhole: 0, orion: 1, ravana_1_0: 0, upayoga: 1 }).map(([id, index]) => {
+  const rows = cards[id].text.split('\n').filter(t => t.startsWith('[subroutine]'))
+  return rows[index].slice('[subroutine]'.length).trim()
+}))
+type Row = NonNullable<Face['subs']>[number]
+const copies = (row: Row) => !!row.labelMessage && copyArrows.has(row.labelMessage.key)
+
+function copiedArrow(x: Context, a: Action, f?: Face) {
+  const rows = x.v.focus?.subs
+  if (!rows?.some(copies) || !x.v.servers.some(s =>
+      s.ice.some(t => t.rezzed && (t.id === 'wormhole' || t.id === 'ravana_1_0')))) return
+  // Two Wormholes can keep offering each other forever. Prefer an
+  // immediate effect on both menus, including Orion's end-the-run.
+  const value = (row: Row) => copies(row) ? -10 :
+    (row.subEffect?.damage ?? 0) > x.v.runner.hand.length ? 20 : subDanger(row.subEffect)
+  const reason = 'Resolve this effect to continue play.'
+  if (a.pickPurpose === 'fireSub' && typeof a.mode === 'number' && rows[a.mode])
+    return plan(value(rows[a.mode]), reason)
+  if (a.kind === 'select' && !a.pickPurpose && f?.rezzed && f.subs?.length &&
+      x.v.actions.some(t => x.face(t.card)?.subs?.some(copies))) {
+    const best = Math.max(...f.subs.map(value))
+    // Even without a plain row, Ravana can leave the unrestricted
+    // Wormhole cycle by narrowing the next choice to bioroids.
+    return plan(best === -10 && f.id === 'ravana_1_0' ? -9 : best, reason)
+  }
+}
+
 // A single prompt can include cards, servers, amounts and a decline.
 // Apply the more specific card/phase rules before the shared fallbacks.
 export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
   if (f?.selected) return skip
+  const copied = copiedArrow(x, a, f)
+  if (copied) return copied
   if (x.opponent?.list && x.v.focus?.id === 'hakarl_1_0' && x.v.run)
     return bioroidLock(x, f)
   if (a.pickPurpose === 'recover' && cardHints[f?.id ?? '']?.successDamage && lethalResponse(x) === a)
@@ -88,8 +119,10 @@ export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
   }
   if (x.hard && x.strategy.planFromDeck && a.discardCount && f && isAgenda(f) &&
       !has(x.roots, 'regenesis')) {
+    // Jackson Howard only gets an automatic stop at his own remote.
+    // An uniced Archives breach can finish before he gets priority.
     const capacity = x.roots.reduce((n, t) =>
-      t.rezzed && !t.suppressed ? Math.max(n, t.id === 'jackson_howard' ? 3 : cardHints[t.id!]?.recycleArchives?.count ?? 0) : n, 0)
+      t.rezzed && !t.suppressed ? Math.max(n, cardHints[t.id!]?.recycleArchives?.count ?? 0) : n, 0)
     // Turn-end discards stay in HQ until the complete group is chosen.
     // Count the commitments already missing from this menu.
     const c = x.v.corp

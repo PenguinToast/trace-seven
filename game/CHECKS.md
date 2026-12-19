@@ -10,6 +10,10 @@
 - Repeated all 80 layouts and the German signed-in cases after consolidating Eternal under **Faction sparring**. Both modern shortcuts preserved the chosen factions on entering Eternal. Checked the single shortcut, both seat browsers, workshop search for Beyoken, returning to Standard and starting on either side. One Chromium Duo cover timed out and passed on retry.
 - Verified the production build, 61 focused tests and `npm run check` on an isolated copy of the committed source plus the preset changes. This included Docker packaging and all 12 language packs.
 
+## Runner facedown cards · December 19, 2026
+
+Apex's owner can distinguish a facedown copy from an active copy. Tested the projected boards and payment choices with real engine commands in headless Chromium and WebKit at 80 responsive configurations. These included short landscape phones and each iPhone Duo cover, inner and return layout, including hinged layouts. Checked English and German, an 18-card picker, and payments for Endless Hunger, Heartbeat and Prey. The live same-name breaker remained active. The Corp view continued to hide facedown identities. Checked 24 additional German placements. Physical devices, screen readers and live multiplayer were outside this check.
+
 ## Format dropdown · December 19, 2026
 
 - In Chromium and WebKit, exercised the shared dropdown across 80 [browser configurations](#responsive-ui-checks) × 13 languages (1,040 cases). Covered new rooms, workshop creation, imports, edits to historical and original boxed decks, and Skirmish. Checked option hit targets, safe-area bounds, active choices and keyboard focus. The menu stayed on one pane in all 52 folded cases. Long original deck format labels may wrap. None of the three current format names broke across lines.

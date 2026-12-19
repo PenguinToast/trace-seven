@@ -32,6 +32,7 @@
     "bench/archetypes.ts",
     "bench/architectPool.ts",
     "bench/historicalSkirmish.ts",
+    "bench/nrdbTour.ts",
     "bench/scouting.ts",
     "bench/sweepWindows.ts",
     "story",

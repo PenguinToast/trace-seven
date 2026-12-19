@@ -74,6 +74,26 @@ test('The Corp forces a miss on The Future Perfect against a one-credit Runner',
   assert.equal(card.marks.failedPsi, 1)
 })
 
+test('Mind Game redirects a penniless Runner away from agendas even when every central can redirect again', () => {
+  const g = fixture('nisei_division_the_next_generation')
+  for (const server of ['hq', 'rd', 'archives']) rez(g, 'mind_game', server)
+  add(g, 'nisei_mk_ii')
+  g.runner.credits = 0
+  g.corp.credits = 9
+  const bids: unknown[] = []
+  play(g.makeRun('hq'), d => {
+    const v = decisionView(g, d)
+    const a = decide(v, 'hard', {}, undefined, true, 0.3).action
+    if (d.side === 'corp' && v.psiBid) {
+      assert.ok(bids.length < 2)
+      bids.push([v.run?.server, a.mode])
+    }
+    return v.actions.indexOf(a)
+  })
+  assert.deepEqual(bids, [['hq', 1], ['archives', 0]])
+  assert.equal(g.runner.scored.length, 0)
+})
+
 test('Ark Lockdown names a recoverable breaker in the heap even if the menu spans the whole pool', () => {
   const g = fixture()
   const target = add(g, 'corroder', 'discard')

@@ -111,6 +111,16 @@ function forcedEncounter(x: Context, source: string, credits: number) {
   return best
 }
 
+// Mind Game changes the destination. A successful bid does not remove
+// the risk of a steal. Among equally harmless breaches prefer one that
+// won't just trigger another redirect.
+function redirectRisk(x: Context, site: Server, credits: number) {
+  const prize = contestAccess(x, site, credits)
+  if (prize === 'win') return Infinity
+  const repeats = site.ice.some(f => f.id === 'mind_game' && !f.suppressed)
+  return prize + Number(repeats) * 0.1
+}
+
 // Follow through on the same valuation when the Corp wins the right to
 // choose an encounter or trash a redirect. A free return buys nothing.
 export function psiFollowUp(x: Context, a: Action, f?: Face) {
@@ -118,6 +128,10 @@ export function psiFollowUp(x: Context, a: Action, f?: Face) {
   if (!v.focus || v.psiBid || !v.run) return
   const effect = cardHints[v.focus.id!]?.psi
   const credits = v.runner.credits + (v.run.credits ?? 0)
+  if (v.focus.id === 'mind_game' && a.kind === 'choice') {
+    const site = v.servers.find(s => s.label === a.label)
+    if (site) return plan(10 / (1 + redirectRisk(x, site, credits)), 'Keep agendas out of vulnerable servers and Archives.')
+  }
   if (effect === 'forceEncounter' && a.kind === 'select' && f?.rezzed && spec(f).type === 'ice') {
     const site = v.servers.find(s => s.ice.includes(f))
     if (!site) return
@@ -179,8 +193,14 @@ function printedStakes(x: Context, id: string, credits: number): Stakes {
     case 'voter_intimidation': return loss(x.v.rig.some(f => spec(f)?.type === 'resource') ? 5 : 0)
     case 'dedicated_neural_net': return loss(x.v.corp.hand.length > 1 ? 4 : 0)
     case 'cerebral_cast': return loss(3)
+    case 'mind_game': {
+      const site = x.server(x.v.run?.server)
+      if (!site) return loss(0)
+      const other = x.v.servers.filter(s => s !== site)
+      const risk = Math.min(...other.map(s => redirectRisk(x, s, credits)))
+      return { match: contestAccess(x, site, credits), differ: Number.isFinite(risk) ? risk : 'win' }
+    }
     case 'marcus_batty':
-    case 'mind_game':
     case 'bullfrog':
     case 'clairvoyant_monitor': {
       const server = x.server(x.v.run?.server)

@@ -18,7 +18,7 @@ const field = psi('psychic_field')
 type Kyu = CardContext & { amount: number }
 const kyuChoice = ask({ card: 'shi_kyu', choose: 'damage-or-agenda' },
   ({ g, p, amount }: Kyu) => g.choose(R, msg('Choose one effect'), [
-    { value: 'damage', ...labeled(msg('{0} net damage', amount)) },
+    { value: 'damage', ...labeled(msg('{0} net damage', amount)), subEffect: { damage: amount } },
     { value: 'agenda', ...labeled(msg('Add to your score area for −1 agenda point')) },
   ], p),
   function* ({ g, p, amount }, i): Flow {

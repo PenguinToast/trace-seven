@@ -4,14 +4,22 @@ import type { PrivateCard } from './logOrigin.ts'
 import type { Side } from '../types.ts'
 import { duringRun, type Game, registry, type Piece, type Option, type Flow } from './api.ts'
 import type { RegisteredDefinition } from './publicQuestion.ts'
+import { cards } from '../catalog.ts'
+
+// Media Blitz keeps the operation as the source of each copied ability.
+// A matched trigger can still refer to its previous instance after a
+// zone change, so look up the agenda from the marks of that occurrence.
+export function copiedAgenda(p: Piece, marks = p.marks) {
+  if (!registry[p.id].copiesAgendaText || !marks.resolving) return
+  const key = Object.keys(marks).find(t => t.startsWith('copiedAgenda:'))
+  const id = key?.slice('copiedAgenda:'.length)
+  if (id && cards[id]?.type === 'agenda') return id
+}
 
 export const def = (p: Piece): RegisteredDefinition => {
   const d = registry[p.id]
   if (p.marks.muted || !printed(p)) return {}
-  if (d.copiesAgendaText && p.marks.resolving) {
-    const printed = Object.keys(p.marks).find(key => key.startsWith('copiedAgenda:'))
-    if (printed) return registry[printed.slice('copiedAgenda:'.length)] ?? d
-  }
+  if (d.copiesAgendaText && p.marks.resolving) return registry[copiedAgenda(p) ?? p.id] ?? d
   if (p.host?.rezzed && !d.suppressHost && def(p.host).suppressHosted) return {}
   if (p.marks.suppressHost > 0) return { subs: d.printedSubs ?? d.subs }
   return d

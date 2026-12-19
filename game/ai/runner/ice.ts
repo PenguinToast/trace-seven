@@ -2,7 +2,7 @@ import { cards } from '../../catalog.ts'
 import { advanceable, breakerRates, cardHints, icePreview } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { breakCost, classes, iceFee, iceStrength, openIce, planBreak, supports } from '../encounters.ts'
+import { breakCost, classes, firstEncounter, iceFee, iceStrength, openIce, planBreak, supports } from '../encounters.ts'
 import { counters, iceBlank, spec, threat } from '../shared.ts'
 
 // Bypassing during the encounter still passes the ice without a break.
@@ -38,7 +38,7 @@ export function saveBypass(x: Context, tool: Face) {
 // Estimate how often a facedown layer could be rezzed against a gap in
 // this rig. With a candidate breaker, count only gaps it would cover.
 // Actual installations need not be a random sample of the remaining ice.
-export function uncoveredIceShare(x: Context, rezBudget: number, breaker?: string, site?: Server, layer?: Face) {
+export function uncoveredIceShare(x: Context, rezBudget: number, breaker?: string, site?: Server, layer?: Face, first = false) {
   const opponent = x.opponent
   if (!opponent?.list) return
   let total = 0, uncovered = 0
@@ -49,7 +49,8 @@ export function uncoveredIceShare(x: Context, rezBudget: number, breaker?: strin
     if (!copies) continue
     total += copies
     if ((card.cost ?? 0) > rezBudget) continue
-    const ice = { uid: layer?.uid ?? '', id, hosted: layer?.hosted, counters: layer?.counters }
+    const possible = { uid: layer?.uid ?? '', id, hosted: layer?.hosted, counters: layer?.counters }
+    const ice = first ? firstEncounter(x, possible) : possible
     if (breaker && !supports(breaker, ice)) continue
     // An installed AI or fixed-strength breaker often leaves gaps
     // even among matching subtypes. Include this layer's public host
@@ -83,11 +84,12 @@ export function risksHandLimit(x: Context, site: Server, room: number, rez: numb
 
 // Advancement is evidence, not an identification. A funded,
 // advanceable destroyer is dangerous even if most listed ice is covered.
-export function risksPrograms(x: Context, site: Server, layer: Face, rez: number, bank: number) {
+export function risksPrograms(x: Context, site: Server, layer: Face, rez: number, bank: number, first = false) {
   if (!x.opponent?.list || !x.breakers.length || !layer.counters?.advancement) return false
   for (const id in x.opponent.list) {
     if (!advanceable.has(id) || !icePreview[id]?.subs.some(fx => fx.trash) || !x.opponent.possible(id)) continue
-    const ice = { ...layer, id }
+    const possible = { ...layer, id }
+    const ice = first ? firstEncounter(x, possible) : possible
     if (iceFee(x, ice, site) <= rez && planBreak(x, ice, site).cost > bank) return true
   }
   return false

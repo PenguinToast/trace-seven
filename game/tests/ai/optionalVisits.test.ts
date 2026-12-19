@@ -1,7 +1,31 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { choose, type Memory } from '../../ai.ts'
-import { fixture, put, rez } from '../rulings/rigCases.ts'
+import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
+import { hardPilot } from './pilot.ts'
+
+test('Cell Portal drains the Corp, but either seat can end a self-funding cycle', () => {
+  for (const route of ['portal', 'income', 'locked']) {
+    const g = fixture()
+    put(g, 'cell_portal', 'rd')
+    if (route !== 'portal') rez(g, 'errand_boy', 'rd')
+    if (route === 'locked') rez(g, 'whirlpool', 'rd')
+    rez(g, 'akitaro_watanabe', 'rd')
+    for (let i = 0; i < 4; i++) add(g, 'diesel')
+    g.corp.credits = 9
+    const pilots = { runner: hardPilot(g, 'runner'), corp: hardPilot(g, 'corp') }
+    let rezzes = 0
+    play(g.makeRun('rd'), d => {
+      const i = pilots[d.side](d)
+      if (d.options[i].kind === 'rez') assert.ok(++rezzes <= 3)
+      return i
+    })
+    // Without income the Runner passes after bankrupting the Corp.
+    // If locked in by Whirlpool, the Corp eventually lets them pass.
+    assert.equal(rezzes, route === 'portal' ? 3 : 2)
+    assert.equal(!!g.project('runner').successfulRun, route !== 'income')
+  }
+})
 
 test('Pass when a paid ability keeps returning to the same window, even across a saved decision', () => {
   const g = fixture()

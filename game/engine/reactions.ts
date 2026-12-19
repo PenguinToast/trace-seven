@@ -13,7 +13,7 @@ import { refreshSubs } from './encounterSubs.ts'
 import type { Match } from './match.ts'
 import { enforceMemory } from './memory.ts'
 import { declinedInArchives, declineRestOption, declineTiming } from './declineRest.ts'
-import { action, def, programLocked } from './pieces.ts'
+import { action, copiedAgenda, def, programLocked } from './pieces.ts'
 import { isVisible, publicCard, type Viewer } from './projection.ts'
 import { interchangeableOrder } from './interchangeable.ts'
 import { central, other, sides, type Occurrence } from './state.ts'
@@ -55,13 +55,14 @@ function pending(
 // The source has already matched. Read its printed text without asking
 // whether it could trigger again now. The saved marks and epoch decide
 // whether a later zone change or derez invalidated this occurrence.
-function matchedEffect({ card, trigger, intrinsic, trace }: Pending): Effect {
+function matchedEffect({ card, marks, trigger, intrinsic, trace }: Pending): Effect {
   if (trace) {
     if (trigger !== 'successfulTrace' || !intrinsic || trace.margin <= 0 || !traceRule(trace.origin).success)
       throw Error('Invalid pending trace result')
     return (g, p) => traceSuccess({ g, p, ...trace })
   }
-  const print = registry[card.id]
+  const source = registry[card.id]
+  const print = source.copiesAgendaText ? registry[copiedAgenda(card, marks) ?? card.id] : source
   if (intrinsic) {
     switch (trigger) {
       case 'access': case 'empty': case 'encounter': case 'install':
@@ -155,6 +156,9 @@ export function earlyQuestion(
     if (!matches.length) continue
     const [p] = matches
     if (matches.length !== 1 || !publicCard(p) || !supportsEarlyQuestion(g, p, event)) return
+    // A queued preview is bound to the physical card's printed question.
+    // Resolve copied questions at the actual trigger window instead.
+    if (registry[p.id].copiesAgendaText) return
     const question = def(p).questions?.[event]
     if (!question || question.canAsk?.(g, p, target) === false) return
     const choices = question.offer({ g, p }, 'preview')

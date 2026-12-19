@@ -237,6 +237,19 @@ export function accessDamage(x: Context, id: string, installed?: Face) {
   return rule.core && amount > x.v.runner.handSize ? Infinity : amount
 }
 
+// These pools pay the trash cost itself, never the cost to reach or
+// access the card. Paricia is restricted to assets.
+export function trashCredits(v: View, card?: Face) {
+  const id = v.runner.identity
+  let total = !id.suppressed && id.id === 'whizzard_master_gamer' ? counters(id, 'credit') : 0
+  for (const f of v.rig) {
+    if (f.suppressed || f.facedown) continue
+    if (f.id === 'azimat' || f.id === 'scrubber' || f.id === 'paricia' && card && spec(card)?.type === 'asset')
+      total += counters(f, 'credit')
+  }
+  return total
+}
+
 export function installedTrashDamage(x: Context) {
   return x.roots.filter(f => f.id === 'hostile_architecture' && f.rezzed &&
     !f.suppressed && !f.turnLimits?.[0]?.used).length * 2

@@ -10,11 +10,17 @@ const singleEncounter = new Set(['faerie', 'mongoose', 'deus_x', 'sharpshooter',
 export const unusedMemory = (v: View, id: string) =>
   Math.max(0, (v.runner.maxMemory ?? 4) - (v.runner.memory ?? 0) - (cards[id].memory ?? 0))
 
+// Harbinger survives its first trash facedown. The Corp can count
+// unidentified installs as fodder without learning their printed faces.
+export const hungerFood = (v: View) => v.rig.reduce((n, f) =>
+  n + (!f.id || f.facedown ? 1 : f.id === 'harbinger' && !f.suppressed ? 2 : 0), 0)
+
 // Number of payments still available from this copy. A hypothetical
 // installation has printed strength and no counters yet.
 export function limitedUses(v: View, b: Face) {
   const id = b.id!, fresh = b.strength === undefined
   if (dogs.has(id)) return fresh ? 4 : counters(b, 'power')
+  if (id === 'endless_hunger') return hungerFood(v)
   if (id === 'overmind') return fresh ? unusedMemory(v, id) : counters(b, 'power')
   if (id === 'mammon') return counters(b, 'power')
   if (id === 'god_of_war') return counters(b, 'virus')
@@ -29,10 +35,15 @@ export function usesNeeded(id: string, rows: number, gap: number) {
   return id === 'faust' ? rows + Math.ceil(gap / 2) : rows
 }
 
-function stealth(v: View) {
+const stealthClass: Record<string, string> = {
+  lockpick: 'decoder', silencer: 'killer', dyson_fractal_generator: 'fracter',
+}
+export function stealth(v: View, b: Face) {
   let available = 0
   visitRig(v, f => {
-    if (!f.suppressed && spec(f)?.subtypes.includes('stealth'))
+    const required = stealthClass[f.id!]
+    if (required && !spec(b)?.subtypes.includes(required)) return
+    if (!f.suppressed && !f.facedown && spec(f)?.subtypes.includes('stealth'))
       available += counters(f, 'credit') + counters(f, 'recurring')
   })
   return available
@@ -68,15 +79,15 @@ export function specialCost(v: View, b: Face, rows: number, gap: number) {
       visitRig(v, t => { virus += counters(t, 'virus') })
       return virus >= rows + gap ? 0 : Infinity
     }
-    case 'switchblade': return stealth(v) >= 1 + Math.ceil(gap / 7) ? 1 + Math.ceil(gap / 7) : Infinity
-    case 'dai_v': return stealth(v) >= 2 ? gap + 2 : Infinity
-    case 'fawkes': return gap && !stealth(v) ? Infinity : gap + rows
+    case 'switchblade': return stealth(v, b) >= 1 + Math.ceil(gap / 7) ? 1 + Math.ceil(gap / 7) : Infinity
+    case 'dai_v': return stealth(v, b) >= 2 ? gap + 2 : Infinity
+    case 'fawkes': return gap && !stealth(v, b) ? Infinity : gap + rows
     case 'blackstone':
     case 'houdini':
     case 'dagger':
     case 'refractor': {
       const pumps = Math.ceil(gap / (id === 'dagger' ? 5 : id === 'refractor' ? 3 : 4))
-      if (pumps && stealth(v) < pumps) return Infinity
+      if (pumps && stealth(v, b) < pumps) return Infinity
       return rows + pumps * (id === 'blackstone' ? 3 : id === 'houdini' ? 2 : 1)
     }
   }

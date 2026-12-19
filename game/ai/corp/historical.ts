@@ -225,7 +225,7 @@ export function historicalRez(x: Context, f: Face) {
   if (advanceGoals[id] && counters(f) < advanceGoals[id] && id !== 'haas_arcology_ai') return skip
   if (id === 'rashida_jaheem' && !safeDraw(x, 4)) return skip
   if (starts.has(id) || ends.has(id)) return // let the timing policy collect the first payout
-  if (spec(f).subtypes.includes('ambush') || cardHints[id]?.accessDamage) return skip
+  if (id === 'toshiyuki_sakai' || spec(f).subtypes.includes('ambush') || cardHints[id]?.accessDamage) return skip
   if (id === 'ronin' || id === 'contract_killer') return v.active === 'corp' && v.corp.clicks ? plan(11, damage) : skip
   return plan(6, economy)
 }
@@ -363,6 +363,14 @@ export function historicalChoice(x: Context, a: Action, f?: Face) {
     return plan(a.answer === safe ? 10 : 0, protect)
   }
   if (typeof a.mode === 'number') {
+    if (id === 'shi_kyu') {
+      // One more than the visible grip forces an unprotected Runner
+      // to concede a point. Any larger payment buys the same result.
+      const lethal = v.runner.hand.length + 1
+      const affordable = Math.max(1, v.corp.credits - (has(v.corp.hand, 'snare') ? 4 : 2))
+      const wanted = lethal <= v.corp.credits ? lethal : affordable
+      return plan(12 - Math.abs(a.mode - wanted), damage)
+    }
     if (id === 'jinteki_biotech_life_imagined') return plan(a.mode === 2 ? 8 : 0, acceleration)
     if (id === 'power_shutdown') return plan(a.mode === shutdownCost(x) ? 9 : 0, defend)
     if (id === 'ad_blitz' || id === 'recruiting_trip') return plan(a.mode === 1 ? 9 : 0, search)

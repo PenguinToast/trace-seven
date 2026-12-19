@@ -1,3 +1,4 @@
+import { grinderAction } from './grinder.ts'
 import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import { havenCards } from '../../heist/systems.ts'
@@ -198,6 +199,8 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
     if (a.kind === 'play' && id === 'airbladex_jsrf_ed')
       return plan(1, 'AirbladeX will not prevent meat damage on the Corp turn.')
   }
+  const grinder = grinderAction(x, a, id)
+  if (grinder) return grinder
   if (a.kind === 'remove-tag' && has(v.rig, 'paparazzi')) return skip
   if (r.tags && (hard || facingBangun(v))) {
     const defense = openTagDefense(x, a) ?? defendTags(x, a, f, r.tags)

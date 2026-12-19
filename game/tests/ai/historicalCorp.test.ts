@@ -10,6 +10,66 @@ function turn(m: Match, clicks = 3) {
   play(m['actionPhase']('corp', m.corp), hardPilot(m, 'corp', { sure_gamble: 3 }))
 }
 
+test('Commit six advances over two full turns behind a funded stop, concealing the first install', () => {
+  const m = fixture()
+  const site = put(m, 'lotus_field', 'new').server
+  const agenda = add(m, 'vanity_project')
+  m.corp.credits = 6
+  turn(m, 1)
+  assert.ok(m.corp.hand.includes(agenda))
+  m.corp.credits = 12
+  turn(m, 1)
+  assert.equal(agenda.server, site)
+  assert.equal(agenda.counters.advancement ?? 0, 0)
+  m.turn++
+  turn(m)
+  assert.equal(agenda.counters.advancement, 3)
+  m.turn++
+  turn(m)
+  assert.ok(m.corp.scored.includes(agenda))
+})
+
+test('A prolonged Hades stalemate recovers points and contests a score even without a hard stop', () => {
+  const m = fixture()
+  m.active = 'corp'
+  m.turn = 31
+  m.corp.credits = 40
+  m.addToScore(add(m, 'hades_fragment'), 'corp')
+  m.move(add(m, 'hedge_fund'), 'discard')
+  const prize = add(m, 'mandatory_upgrades')
+  m.move(prize, 'discard')
+  play(m.emit('turnStart'), hardPilot(m, 'corp'))
+  assert.equal(m.corp.deck.at(-1), prize)
+  m.move(prize, 'hand')
+  for (let i = 0; i < 3; i++) add(m, 'punitive_counterstrike')
+  turn(m, 1)
+  assert.ok(prize.server)
+  m.turn++
+  turn(m)
+  m.turn++
+  turn(m)
+  assert.ok(m.corp.scored.includes(prize))
+})
+
+test('Break a Marilyn recycling stalemate by concealing a lethal Philotic in another remote', () => {
+  const m = fixture('jinteki_potential_unleashed')
+  m.turn = 35
+  m.corp.credits = 40
+  m.corp.deck.length = 2
+  for (const id of ['house_of_knives', 'nisei_mk_ii', 'nisei_mk_ii'])
+    m.addToScore(add(m, id), 'runner')
+  add(m, 'diesel')
+  const campaign = rez(m, 'marilyn_campaign', 'new')
+  add(m, 'paper_trail')
+  const prize = add(m, 'philotic_entanglement')
+  add(m, 'marilyn_campaign')
+  turn(m)
+  assert.ok(prize.server && campaign.server && prize.server !== campaign.server)
+  assert.equal(prize.counters.advancement ?? 0, 0)
+  m.turn++
+  assert.throws(() => turn(m), () => m.winner === 'corp' && m.corp.scored.includes(prize))
+})
+
 test('The Corp chains AstroScript scores with Biotic Labor and then the agenda counter', () => {
   const m = fixture()
   m.corp.credits = 9
@@ -144,4 +204,112 @@ test('Hangeki targets a loaded ambush, and a Runner facing that list concedes a 
   play(g.play(attack), d => d.side === 'corp' ? corp(d) : runner(d))
   assert.ok(g.runner.scored.includes(attack))
   assert.equal(g.runner.hand.length, 1)
+})
+
+test('Shi.Kyū spends just enough to threaten a flatline and the Runner takes the negative point', () => {
+  const g = fixture()
+  g.corp.credits = 8
+  const ambush = add(g, 'shi_kyu')
+  add(g, 'diesel')
+  add(g, 'sure_gamble')
+  run(g).successful = true
+  const corp = hardPilot(g, 'corp')
+  const runner = hardPilot(g, 'runner')
+  play(g.access(ambush), d => d.side === 'corp' ? corp(d) : runner(d))
+  assert.equal(g.corp.credits, 5)
+  assert.equal(g.runner.hand.length, 2)
+  assert.equal(g.runner.points, -1)
+})
+
+test('Sakai transfers counters to a lethal ambush and the Runner refuses the unknown replacement', () => {
+  const g = fixture()
+  const sakai = put(g, 'toshiyuki_sakai', 'new')
+  sakai.counters.advancement = 2
+  const trap = add(g, 'project_junebug')
+  add(g, 'pad_campaign')
+  add(g, 'toshiyuki_sakai')
+  add(g, 'priority_requisition')
+  add(g, 'diesel')
+  turn(g, 0)
+  assert.equal(sakai.rezzed, false)
+  g.active = 'runner'
+  run(g, undefined, sakai.server!).successful = true
+  const corp = hardPilot(g, 'corp')
+  const runner = hardPilot(g, 'runner', { project_junebug: 1, toshiyuki_sakai: 2, priority_requisition: 1, pad_campaign: 1 })
+  play(g.breach(sakai.server!), d => d.side === 'corp' ? corp(d) : runner(d))
+  assert.equal(trap.zone, 'installed')
+  assert.equal(trap.counters.advancement, 2)
+  assert.equal(g.runner.hand.length, 1)
+})
+
+test('Either seat can stop an opponent repeatedly exchanging two copies of Sakai', () => {
+  for (const side of ['corp', 'runner'] as const) {
+    const g = fixture()
+    const sakai = put(g, 'toshiyuki_sakai', 'new')
+    add(g, 'toshiyuki_sakai')
+    add(g, 'priority_requisition')
+    run(g, undefined, sakai.server!).successful = true
+    const pilot = hardPilot(g, side, { toshiyuki_sakai: 2, priority_requisition: 1 })
+    let swaps = 0
+    play(g.breach(sakai.server!), d => {
+      if (d.side === 'corp') {
+        assert.ok(++swaps <= 2)
+        if (side === 'runner') return d.options.findIndex(o => o.id === 'toshiyuki_sakai')
+      }
+      return pilot(d)
+    })
+    assert.equal(swaps, side === 'corp' ? 1 : 2)
+    assert.equal(g.runner.scored.length, 0)
+  }
+})
+
+test('The Corp takes an exit from mutually copying Wormholes on both ice and row menus', () => {
+  const g = fixture()
+  const first = rez(g, 'wormhole', 'rd')
+  rez(g, 'wormhole', 'hq')
+  rez(g, 'orion', 'archives')
+  const r = run(g, first)
+  r.phase = 'encounter-ice'
+  play(g.fireSub(first, g.subs(first)[0]), hardPilot(g, 'corp'))
+  assert.ok(r.ended)
+})
+
+test('A closed Wormhole loop finishes and a granted stop reopens the choice', () => {
+  const g = fixture()
+  const first = rez(g, 'wormhole', 'rd')
+  const other = rez(g, 'wormhole', 'hq')
+  const r = run(g, first)
+  r.phase = 'encounter-ice'
+  const fire = () => g.fireSub(first, g.subs(first)[0])
+  play(fire(), () => assert.fail('Only recursive copies are available'))
+  assert.equal(r.ended, false)
+  const stop = g.subs(put(g, 'ice_wall', 'archives'))[0]
+  r.gainedSubs = { [other.uid]: [stop] }
+  play(fire(), hardPilot(g, 'corp'))
+  assert.ok(r.ended)
+})
+
+test('An earlier pool keeps its mandatory Wormhole targets for existing action histories', () => {
+  const g = fixture()
+  Object.assign(g, { cardPoolVersion: 6 })
+  const first = rez(g, 'wormhole', 'rd')
+  const other = rez(g, 'wormhole', 'hq')
+  run(g, first).phase = 'encounter-ice'
+  const decision = g.fireSub(first, g.subs(first)[0]).next()
+  assert.ok(!decision.done)
+  assert.equal(decision.value.options[0].card, other.uid)
+})
+
+test('Ravana can leave an otherwise recursive Wormhole pair', () => {
+  const g = fixture()
+  const first = rez(g, 'wormhole', 'rd')
+  rez(g, 'wormhole', 'hq')
+  rez(g, 'ravana_1_0', 'archives')
+  run(g, first).phase = 'encounter-ice'
+  const pilot = hardPilot(g, 'corp')
+  play(g.fireSub(first, g.subs(first)[0]), d => {
+    const i = pilot(d)
+    if (d.options[i].kind === 'select') assert.equal(d.options[i].id, 'ravana_1_0')
+    return i
+  })
 })

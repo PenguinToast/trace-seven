@@ -16,6 +16,7 @@ import {
   use,
 } from '../rulings/corpRulingsHelpers.ts'
 import { resolveTrace } from '../../engine/cards/shared/events.ts'
+import { reopen } from './restore.ts'
 
 test('Sweep reverses in-run bids; Quarantine funds the Corp before it bids and removes base link only on the first trace', () => {
   const g = fixture()
@@ -155,4 +156,29 @@ test('Media Blitz inherits a stolen agenda’s static abilities only while activ
   assert.equal(g.mod('clicks', g.corp.identity, 'corp'), 1)
   exercise(g.trash(c))
   assert.equal(g.mod('clicks', g.corp.identity, 'corp'), 0)
+})
+
+test('Media Blitz resolves stolen Jumon text with its own source through a saved order and target prompt', () => {
+  let g = fixture()
+  start(g)
+  for (const t of [...g.corp.hand]) g.move(t, 'discard')
+  const stolen = add(g, 'jumon')
+  g.addToScore(stolen, 'runner')
+  const own = scored(g, 'jumon')
+  const ronin = install(g, 'ronin', 'new')
+  const junebug = install(g, 'project_junebug', 'new')
+  const current = add(g, 'media_blitz')
+  exercise(g.play(current), d => pick(d, stolen))
+  while (g.corp.clicks) step(g, 'credit')
+  step(g, 'end-turn')
+  // Both triggers are pending. Keep the copy pending through the
+  // original's resolution, then resume its separate target menu.
+  g = reopen(g)
+  step(g, 'choice', own)
+  step(g, 'select', ronin)
+  g = reopen(g)
+  assert.equal(g.project('corp').focus?.uid, current.uid)
+  step(g, 'select', junebug)
+  for (const target of [ronin, junebug])
+    assert.equal(g.installed('corp').find(t => t.uid === target.uid)?.counters.advancement, 2)
 })

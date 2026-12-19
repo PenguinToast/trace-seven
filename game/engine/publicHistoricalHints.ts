@@ -20,6 +20,7 @@ export const historicalHints: Partial<Record<string, CardHints>> = {
   dirty_laundry: { runIncome: { after: 5 } },
   special_order: { findBreaker: true },
   rachel_beckman: { extraClicks: { clicks: 1, coreDamage: 0 } },
+  apocalypse: { allCentrals: 'trash' },
   notoriety: { allCentrals: 'reward' },
   quest_completed: { allCentrals: 'reward' },
   exploit: { allCentrals: 'reward' },

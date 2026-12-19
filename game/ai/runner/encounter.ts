@@ -1,4 +1,4 @@
-import { advanceable, cardHints } from '../../registry.ts'
+import { advanceable, cardHints, icePreview } from '../../registry.ts'
 import { breakPool } from '../breakDiscounts.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
@@ -114,6 +114,11 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
   const blocker = x.face(v.run.ice)
   if (blocker && f && v.phase === 'encounter-ice') {
     const site = x.server(v.run.server)!
+    // Crescentus only appears after a full break. Make them pay again
+    // without giving them another beneficial effect on rez.
+    if (id === 'crescentus' && a.kind === 'ability' && !icePreview[blocker.id!]?.onRez &&
+        ((spec(blocker)?.cost ?? 0) >= 3 || has(v.rig, 'tech_trader')))
+      return plan(12, 'Derez')
     if (cardHints[id]?.discount?.kind === 'weaken' && blocker.hosted?.some(t => t.id === 'parasite') &&
         removeIce(x, blocker, site, 0)?.used[f.uid]) return plan(25, 'Lower the ice’s strength to remove it or activate a breaker.')
     if (remaining(blocker)?.length) {

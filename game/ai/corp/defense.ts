@@ -5,7 +5,7 @@ import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { gripChance } from '../opponent.ts'
 import { programPrice } from '../runner/programs.ts'
-import { bypassBlocked, breakDrain, breakReserve, classes, encounterDrain, encounterFee, encounterInstallCost, heapSwapCost, heapEncounterCost, markedBypassCost, hostedBypassCost, iceClicks, iceEffects, iceFee, iceStrength, planBreak, poolDrain, removeIce, whitespaceLoss } from '../encounters.ts'
+import { bypassBlocked, breakDrain, breakReserve, classes, encounterDrain, encounterFee, encounterInstallCost, firstEncounter, heapSwapCost, heapEncounterCost, markedBypassCost, hostedBypassCost, iceClicks, iceEffects, iceFee, iceStrength, openIce, planBreak, poolDrain, removeIce, whitespaceLoss } from '../encounters.ts'
 import { contestBank, extraRunnerClicks } from '../runEconomy.ts'
 import { runFunding } from '../runner/targets.ts'
 import { counters, iceBlank, isAgenda, remote, spec, threat } from '../shared.ts'
@@ -19,6 +19,18 @@ export const trap = (p: Face) => !!spec(p)?.subtypes.includes('ambush')
 
 function tagOnPass(x: Context, ice: Face) {
   return x.opponent?.list && x.m.corpStyle?.punish && !iceBlank(ice) && cardHints[ice.id!]?.runTag === 'passWithoutDecoder'
+}
+
+// Unlike an end-the-run, these traces can be ignored. Clearing a tag
+// matters much less once the Runner is floating several or can win now.
+const pureTags = new Set(['hunter', 'matrix_analyzer', 'gutenberg', 'data_raven', 'searchlight', 'shadow'])
+function tagDeterrent(x: Context, ice: Face, alreadyTagged = false) {
+  if (!pureTags.has(ice.id!) || iceBlank(ice) ||
+      ice.subs?.some(t => t.subEffect?.end || t.subEffect?.damage || t.subEffect?.noSteal)) return
+  const r = x.v.runner
+  if ((r.tags ?? 0) >= 2 || r.points + 3 >= r.goal || alreadyTagged) return 0.4
+  if (r.tags || !x.m.corpStyle?.punish) return 1
+  return ice.id === 'data_raven' ? 3 : 2
 }
 
 type Passage = Quote & { loss?: number; early?: number }
@@ -76,6 +88,8 @@ export function iceThreat(x: Context, f: Face, s: Server, cost?: number) {
     if (quote.loss) cost += lossBudget(x, s, '', cost, quote.loss, quote.early ?? 0).tax
   }
   const threat = Math.min(9, cost)
+  const deterrent = tagDeterrent(x, f)
+  if (deterrent !== undefined) return f.id === 'data_raven' ? deterrent : Math.min(deterrent, threat)
   if (tagOnPass(x, f)) return threat
   if (iceBlank(f) && (f.id === 'n_pot' || spec(f).subtypes.includes('bioroid')) &&
       iceEffects(f, s).some(fx => fx?.end)) return threat
@@ -108,7 +122,7 @@ export function iceThreat(x: Context, f: Face, s: Server, cost?: number) {
     case 'envelopment':
       return f.rezzed && !counters(f, 'power') ? 0 : threat
     default: {
-      const effects = iceEffects(f, s)
+      const effects = iceEffects(f, s, x.v)
       if (spec(f).subtypes.includes('bioroid')) return Math.min(threat, 3.5)
       if (effects.some(fx => fx?.end && fx.end !== 'unless')) return threat
       if (effects.some(fx => fx?.end === 'unless')) return Math.min(threat, 3.3)
@@ -147,7 +161,7 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
     stop = false,
     tagged = false
   for (let i = s.ice.length - 1; i >= 0; i--) {
-    const ice = s.ice[i]
+    const ice = encountered ? s.ice[i] : firstEncounter(x, s.ice[i])
     const fee = ice.rezzed ? 0 : x.opponent?.list ? iceFee(x, ice, s) : (spec(ice).cost ?? 0)
     if (budget - paid < fee || (via === 'blackmail' && !ice.rezzed)) continue
     if (x.opponent?.list && !ice.rezzed && cardHints[ice.id!]?.purgeOnRez)
@@ -160,7 +174,7 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
     }
     // A removal still costs the Corp the rez. Spend its counters only
     // once and leave the remaining layers and root defenses in place.
-    if (ice === bypass) {
+    if (s.ice[i] === bypass) {
       const answer = canBypass(x, ice, s) ? { cost: 0, used: {} }
         : removeIce(x, ice, s, x.v.runner.credits + 3, pool)
       if (answer) {
@@ -172,6 +186,38 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
       }
     }
     const { cost, used, grip, loss = 0, early = 0 } = passage(x, ice, s, pool, budget - paid - fee, via)
+    // A single live stop need not secure a scoring server. Reuse
+    // the Runner's limited inventory and subtract the Corp's promised
+    // rez money before comparing the two banks for a Nexus trace.
+    if (!Number.isFinite(cost) && !iceClicks(ice) && x.v.rig.some(t =>
+      t.id === 'security_nexus' || t.id === 'always_be_running' || t.id === 'endless_hunger')) {
+      const corp = { ...x.v.corp, credits: Math.max(0, Math.min(budget, x.v.corp.credits) - paid - fee) }
+      const clicks = (x.v.active === 'corp' ? 3 : x.v.runner.clicks) - (clickBreak?.clicks ?? 0)
+      const alternative = openIce({ ...x, v: { ...x.v, corp } }, ice, s, clicks, approachBank(x) - toll - losses, pool)
+      if (alternative && !alternative.install && !alternative.damage && !alternative.tags) {
+        spend(pool, alternative.used)
+        paid += fee
+        toll += alternative.cost
+        losses += alternative.drain ?? 0
+        tax += alternative.cost + alternative.risk
+        if (alternative.clicks) {
+          clickBreak ??= { clicks: 0, tax: 0, required: true }
+          clickBreak.clicks += alternative.clicks
+          clickBreak.tax += alternative.risk
+          clickBreak.required = true
+        }
+        continue
+      }
+    }
+    const tagPrice = tagDeterrent(x, ice, tagged)
+    if (tagPrice !== undefined && (ice.id === 'data_raven' || cost >= tagPrice)) {
+      // This route accepts the tag and saves its limited tools for
+      // the inner ice. The tag can still fund a paid run stop.
+      paid += fee
+      tax += tagPrice
+      tagged = true
+      continue
+    }
     if (ice.id === 'whitespace') {
       const cash = approachBank(x) - losses - Math.max(0, toll - runFunding(x.v, s, via))
       const drain = whitespaceLoss(cash)
@@ -379,7 +425,7 @@ function installAnswer(x: Context, s: Server, ice: Face, bank: number) {
   }
   const active = rig.filter(t => !t.suppressed && !t.facedown)
   const chips = active.filter(t => cardHints[t.id!]?.heapSwapDiscount !== undefined)
-  const heap = chips.length && active.some(t => spec(t).type === 'program')
+  const heap = chips.length && active.some(t => spec(t)?.type === 'program')
     ? [...runner.discard, ...active].filter(t => spec(t)?.type === 'program') : []
   const search = [...active, ...heap].find(t => cardHints[t.id!]?.stackSearchCost !== undefined)
   if (search && runner.deck && x.opponent?.list) {

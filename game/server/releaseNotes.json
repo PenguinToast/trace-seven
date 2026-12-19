@@ -1520,5 +1520,13 @@
     "changes": [
       "On the board, older cards use their original frames. Open a card to see it in higher resolution with the current rules in your language."
     ]
+  },
+  {
+    "id": "skirmish-plans-across-turns",
+    "title": "Planning ahead in Skirmish",
+    "changes": [
+      "In Skirmish, the Corp bot saves credits and counters across turns to protect its next score. The Runner bot recycles discarded cards to survive repeated damage.",
+      "At the table, Runners can distinguish their facedown cards from active copies when choosing which one to trash."
+    ]
   }
 ]

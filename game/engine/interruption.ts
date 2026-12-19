@@ -3,6 +3,7 @@ import type { Piece } from './api.ts'
 import type { Allocation } from './payments.ts'
 import type { Match } from './match.ts'
 import { directReactionEvent } from './reactions.ts'
+import { copiedAgenda } from './pieces.ts'
 
 // Inspect exactly one edge. An install during a reaction to an earlier
 // install belongs to that reaction, never to the interrupted operation.
@@ -145,7 +146,7 @@ export class Interruption {
     }
     if (this.source && this.identifiesSource && !this.discountTarget) {
       const print = this.card ?? (!this.child && this.position.choice.card)
-      if (print && print !== this.source.id) return false
+      if (print && print !== this.source.id && print !== copiedAgenda(this.source)) return false
       if (this.selection.p && this.selection.p !== this.source) return false
     }
     return !this.choosing('action', 'mulligan', 'discard-to-hand-size') &&

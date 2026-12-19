@@ -262,7 +262,7 @@ export function playOperation(x: Context, f: Face, installed?: Face): Plan {
     case 'oppo_research':
       return plan(c.clicks === 1 ? 19 : -5, 'Give tags at the end of the turn to enable a follow-up.')
     case 'trust_operation':
-      if (hard && (v.rig.some(t => spec(t).type === 'resource') ||
+      if (hard && (v.rig.some(t => !t.facedown && spec(t)?.type === 'resource') ||
           c.discard.some(t => spec(t).type === 'ice' || spec(t).type === 'asset')))
         return plan(12, 'Trash a resource and reuse a card in Archives without paying its rez cost.')
       return skip

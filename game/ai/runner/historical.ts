@@ -1,4 +1,6 @@
+import { extraVirusAccess, resetPriority, resetStack } from './grinder.ts'
 import { cards, historicalIds } from '../../catalog.ts'
+import { msg } from '../../engine/messages.ts'
 import { cardHints } from '../../registry.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
@@ -14,7 +16,7 @@ const search = 'Prefer useful tools and breakers for the ice already on the tabl
 const pressure = 'Several accesses in one breach improve your chance of finding an agenda.'
 
 export const stacks = new Set(['r_d_interface', 'hq_interface', 'prepaid_voicepad', 'underworld_contact',
-  'data_folding', 'cache', 'technical_writer', 'fall_guy', 'wireless_net_pavilion', 'parasite'])
+  'data_folding', 'cache', 'technical_writer', 'fall_guy', 'wireless_net_pavilion', 'parasite', 'tech_trader'])
 
 export function lethalInstall(x: Context, id: string, fromGrip: boolean) {
   const damage = id === 'net_ready_eyes' || id === 'titanium_ribs' ? 2 : id === 'respirocytes' ? 1 : 0
@@ -30,6 +32,14 @@ export function historicalRig(x: Context, id: string) {
     case 'sneakdoor_beta': case 'the_turning_wheel': case 'keyhole': case 'gang_sign': return 7.7
     case 'datasucker': case 'ice_carver': case 'net_ready_eyes': case 'sifr':
     case 'desperado': case 'temujin_contract': return 8.2
+    case 'xanadu': return v.corp.credits <= 8 && v.corp.points < 4 ? 7 : 3
+    case 'rook': return v.servers.some(s => s.ice.some(t => !t.rezzed)) ? 5.8 : 1
+    case 'lamprey': {
+      const hq = x.server('hq')
+      return hq?.ice.every(t => !t.rezzed || price(x, t, hq) <= 1) ? 6.4 : 2
+    }
+    case 'tech_trader': return r.identity.id === 'armand_geist_walker_tech_lord' ? 8.8 : 4
+    case 'spy_camera': return has(v.rig, 'tech_trader') ? 7.1 : 4
     case 'parasite': return v.servers.some(s => s.ice.some(f => f.rezzed &&
       !has(f.hosted ?? [], id))) ? 7.5 : -1
     case 'clot': return x.opponent?.list && facing('biotic_labor', 'sansan_city_grid', 'astroscript_pilot_program') ? 8 : 5
@@ -62,6 +72,7 @@ export function historicalRig(x: Context, id: string) {
 
 function tutorValue(x: Context, id: string) {
   if (has(x.v.rig, id) || has(x.v.runner.hand, id)) return 0
+  if (x.skirmish && resetStack(id)) return resetPriority(x)
   if (!classes[id]) return installValue(x, id)
   return breakerValue(x, id)
 }
@@ -102,7 +113,11 @@ export function historicalEvent(x: Context, id: string): Plan | undefined {
       return r.hand.some(f => (id === 'modded' ? ['hardware', 'program'] : ['resource']).includes(spec(f)?.type) &&
         (spec(f).cost ?? 0) >= 2 && (spec(f).cost ?? 0) <= r.credits + 3 && !has(v.rig, f.id!))
         ? plan(8.4, 'Install a tool at a discount.') : skip
-    case 'deja_vu': return r.discard.some(f => f.id !== id && tutorValue(x, f.id!) >= 6) ? plan(5.9, search) : skip
+    case 'deja_vu': {
+      const replay = recoverBlackmail(x, true)
+      if (replay.score >= 6) return replay
+      return r.discard.some(f => f.id !== id && tutorValue(x, f.id!) >= 6) ? plan(5.9, search) : skip
+    }
     case 'inject': case 'express_delivery': case 'making_an_entrance': case 'frantic_coding':
       return plan(r.deck >= 3 ? 5.4 : 0, search)
     case 'employee_strike': case 'rumor_mill': case 'mining_accident': case 'en_passant':
@@ -111,9 +126,36 @@ export function historicalEvent(x: Context, id: string): Plan | undefined {
   }
 }
 
+const blackmail = 'blackmail'
+const concealed = (s: Server) => s.ice.some(t => !t.rezzed)
+const publicity = (x: Context) => !!x.v.corp.badPub ||
+  x.v.runner.other.some(t => t.id === 'corporate_scandal' && t.otherZone === 'resolving' && !t.suppressed)
+
+// Déjà Vu only returns the event. Price the second click and full run
+// with the grip and bank that remain after paying for both events.
+// On the actual heap menu the first payment has already happened.
+function recoverBlackmail(x: Context, before: boolean): Plan {
+  const { v } = x, r = v.runner
+  if (!has(r.discard, blackmail) || has(r.hand, blackmail) || !publicity(x)) return skip
+  const runner = { ...r, credits: r.credits - (before ? cards.deja_vu.cost! : 0),
+    clicks: r.clicks - Number(before), hand: [...r.hand] }
+  if (runner.clicks < 1 || runner.credits < cards.blackmail.cost!) return skip
+  if (before) {
+    const payment = runner.hand.findIndex(t => t.id === 'deja_vu')
+    if (payment < 0) return skip
+    runner.hand.splice(payment, 1)
+  }
+  runner.hand.push({ id: blackmail, uid: '' })
+  const sites = v.servers.filter(s => concealed(s) && (!before || v.actions.some(a => a.kind === 'run' && a.server === s.id)))
+  const route = bestRun({ ...x, v: { ...v, runner, phase: 'action' } }, blackmail, sites.map(s => s.id))
+  return { ...route, score: route.score - (before ? 1.4 : 0) }
+}
+
 function replayValue(x: Context, id: string, clicks: number) {
   const v = x.v, r = v.runner
   if ((cards[id].cost ?? 0) > r.credits) return 0
+  if (id === blackmail && !publicity(x)) return 0
+  if (x.skirmish && resetStack(id)) return resetPriority(x)
   if (id === 'levy_ar_lab_access' && r.deck < 5) return 9
   if (cards[id].subtypes.includes('run')) {
     // Reconstruct a single event click from the resources left after
@@ -131,6 +173,7 @@ export function historicalAbility(x: Context, a: Action, f: Face): Plan | undefi
   const { v } = x, r = v.runner, n = counters(f, 'credit'), virus = counters(f, 'virus')
   const need = r.credits < moneyGoal(x)
   const refill = r.deck > 0 && r.hand.length < r.handSize
+  const click = a.singleClick || a.clickCost
   switch (id) {
     case 'kati_jones':
       if (a.abilityMode === 'load') return n < 9 ? plan(need ? 5.6 : 2, economy) : skip
@@ -147,21 +190,29 @@ export function historicalAbility(x: Context, a: Action, f: Face): Plan | undefi
     case 'trope': return r.deck < 4 && counters(f, 'power') >= 3 ? plan(8, search) : skip
     case 'assimilator': return v.rig.some(t => t.facedown && t.id && spec(t).type !== 'event') ? plan(6, search) : skip
     case 'the_supplier': case 'personal_workshop':
-      if (!a.clickCost || f.hosted?.length) return skip
+      if (!click || f.hosted?.length) return skip
       return r.hand.some(t => ['hardware', id === 'the_supplier' ? 'resource' : 'program'].includes(spec(t)?.type) &&
         (spec(t).cost ?? 0) >= 2 && !has(v.rig, t.id!)) ? plan(7.5, setupReason) : skip
     case 'data_dealer': return skip
     case 'fall_guy': return v.decklist?.data_leak_reversal ? skip : plan(5, economy)
     case 'gorman_drip_v1': case 'consume': case 'technical_writer': case 'bankroll':
       return n + virus * (id === 'consume' ? 2 : 1) >= 4 && need ? plan(7, economy) : skip
-    case 'crypsis': return a.clickCost && !virus ? plan(6.3, search) : skip
-    case 'rook': case 'bishop': case 'pawn': case 'knight': return a.clickCost && v.rig.includes(f) ? plan(7, search) : skip
+    case 'crypsis': return click && !virus ? plan(6.3, search) : skip
+    case 'rook': case 'bishop': case 'pawn': case 'knight':
+      return click && v.rig.includes(f) ? plan(7, search) : skip
+    case 'spy_camera':
+      return a.abilityMode === 'look-rd' && r.clicks && v.corp.deck &&
+        (!x.rd?.[0] || has(v.rig, 'tech_trader')) ? plan(9, 'Look at the top card of R&D') : skip
     case 'djinn': return stackTutor(x, 'virus')
     case 'clone_chip': return r.discard.some(t => spec(t)?.type === 'program' && tutorValue(x, t.id!) >= 6 &&
         (spec(t).cost ?? 0) <= r.credits) ? plan(6.5, search) : skip
     case 'street_peddler': return f.hosted?.some(t => t.id && spec(t).type !== 'event' &&
       (spec(t).cost ?? 0) <= r.credits + 1 && tutorValue(x, t.id) >= 3) ? plan(7, search) : skip
     case 'same_old_thing': {
+      // Keep the last heap play if it is the only way to replay the reset.
+      if (x.skirmish && !r.hand.some(t => resetStack(t.id!)) &&
+          r.discard.some(t => resetStack(t.id!) && (!resetPriority(x) || (spec(t).cost ?? 0) > r.credits)) &&
+          v.rig.filter(t => t.id === 'same_old_thing').length === 1) return skip
       let best = 0
       for (const id of new Set(r.discard.filter(t => spec(t)?.type === 'event').map(t => t.id!)))
         best = Math.max(best, replayValue(x, id, r.clicks - 2))
@@ -187,6 +238,16 @@ function siphonValue(x: Context, amount: number, clicks: number) {
   return amount * 2.2 - (tagged ? 0 : clicks >= 2 ? 5 : 7)
 }
 
+// Vamp spends our own bank. Empty theirs only with enough left to
+// remove the tag and run against defenses they can no longer rez.
+function vampValue(x: Context, clicks: number) {
+  const { runner, corp, servers } = x.v
+  if (clicks < 2 || corp.credits < 3 || runner.credits < corp.credits + 5) return -2
+  return corp.identity.id === 'cerebral_imaging_infinite_frontiers' ||
+    servers.some(s => s.id !== 'hq' && s.ice.some(t => !t.rezzed) &&
+      (s.id === 'rd' || remote(s) && s.root.length)) ? 5 : -2
+}
+
 export function historicalIncome(x: Context, s: Server) {
   let n = 0
   if (!x.m.reached?.hq && s.id === 'hq' && !x.v.runner.identity.suppressed &&
@@ -204,12 +265,20 @@ export function historicalRun(x: Context, s: Server, via: string, repeat: boolea
   let bonus = 0
   if (s.id === 'rd' && has(v.rig, 'medium')) bonus += repeat ? 2.7 : 2
   if (s.id === 'hq' && has(v.rig, 'nerve_agent')) bonus += 1.6
+  if (s.id === 'hq' && v.corp.credits && has(v.rig, 'lamprey')) bonus += 1.2
   if (!remote(s) && has(v.rig, 'datasucker')) bonus += 0.55
   if (!remote(s) && !x.m.success && has(v.runner.hand, 'data_leak_reversal') &&
       !has(v.rig, 'data_leak_reversal')) bonus += 3
-  if (s.id === 'archives' && !repeat && v.choices?.some(t => t.id === 'security_testing' && t.server === s.id)) bonus += 4.8
+  if (s.id === 'archives' && !repeat && !x.m.runs?.archives && v.choices?.some(t => t.id === 'security_testing' && t.server === s.id)) bonus += 4.8
   switch (via) {
+    // Keep the Corp's ice facedown for subsequent copies. Where no
+    // layer can rez, a basic run saves a card and a credit.
+    case blackmail:
+      if (!concealed(s)) return bonus - 6
+      if (!v.corp.credits) return bonus
+      return bonus + (remote(s) ? 3.2 : 1.9)
     case 'account_siphon': return bonus + siphonValue(x, Math.min(v.corp.credits, 5), runClicks(v, via))
+    case 'vamp': return bonus + vampValue(x, runClicks(v, via))
     case 'diversion_of_funds': return bonus + Math.min(5, v.corp.credits) * 1.6 - 2
     case 'dirty_laundry': return bonus + 5
     case 'high_stakes_job': case 'hot_pursuit': return bonus + 7
@@ -232,8 +301,23 @@ export function historicalRun(x: Context, s: Server, via: string, repeat: boolea
 export function historicalChoice(x: Context, a: Action, source: string, id: string, f?: Face): Plan | undefined {
   if (!historicalIds.has(source)) return
   const { v } = x, r = v.runner, mode = a.mode
+  if (source === 'vamp' && typeof mode === 'number')
+    return mode === v.corp.credits ? plan(vampValue(x, r.clicks), msg('Corp loses {0} credits', mode)) : skip
+  if (source === 'leela_patel_trained_pragmatist' && a.kind === 'select' && f) {
+    const hq = x.server('hq')!
+    if (hq.ice.length === 1 && hq.ice[0] === f &&
+        (has(r.hand, 'account_siphon') || has(r.hand, 'legwork'))) return plan(12, 'Run HQ')
+  }
+  if (source === 'rook' && a.kind === 'select' && f) {
+    const site = v.servers.find(s => s.ice.includes(f))
+    if (site) {
+      const central = site.id === 'hq' ? (has(r.hand, 'account_siphon') || has(r.hand, 'legwork') ? 4 : 2)
+        : site.id === 'rd' ? 3 : remote(site) && site.root.length ? 2 : 0
+      return plan(central + 3 * site.ice.filter(t => !t.rezzed).length, search)
+    }
+  }
   if (typeof mode === 'number') {
-    if (source === 'medium' || source === 'nerve_agent') return plan(mode + 1, pressure)
+    if (source === 'medium' || source === 'nerve_agent') return plan(extraVirusAccess(x, source, mode) + 1, pressure)
     if (source === 'account_siphon') return plan(siphonValue(x, mode, r.clicks), economy)
     if (source === 'diversion_of_funds') return mode > 0 ? plan(2 * mode, economy) : skip
     if (source === 'bank_job') {
@@ -267,6 +351,10 @@ export function historicalChoice(x: Context, a: Action, source: string, id: stri
   if ((source === 'keyhole' || source === 'indexing') && cards[id]?.side === 'corp') {
     if (cards[id].type === 'agenda') return plan(10 + stealValue(id, source === 'keyhole'), pressure)
     return plan(source === 'keyhole' && cards[id].type === 'operation' ? 4 : 1, pressure)
+  }
+  if (source === 'deja_vu' && id === blackmail) {
+    const replay = recoverBlackmail(x, false)
+    if (replay.score >= 6) return replay
   }
   if (source === 'same_old_thing' && cards[id]?.type === 'event')
     return plan(replayValue(x, id, r.clicks), search)

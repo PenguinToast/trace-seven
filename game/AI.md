@@ -4,6 +4,125 @@ For the separate offline, two-sided neural player, see [Training and evaluating 
 
 Architect combines short tactical searches, estimates based on card text and deck composition, and a small learned model for the Runner. A bot knows its own starting deck and gets the legal actions and observations available to its seat. For fixed **Hard Skirmish** the server also supplies the opposing starting list as card counts, including custom decks. This separate input never enters a human hint, seat projection or observation history. Neither pilot gets hidden hand contents, facedown identities, the seed or shuffled order. Rewinds restore earlier observations and leave registered counts unchanged.
 
+## Planning across turns in Skirmish
+
+Architect works backward from a possible score or flatline. It estimates the clicks, credits, counters and Runner access windows needed to finish. It ranks legal actions again at each decision. Replanning matters if the Runner trashes a grid, clears tags, installs a breaker or leaves an agenda alone. The estimates cover particular sequences. They do not enumerate every future board or predict hidden draws.
+
+| Plan | Decisions |
+| --- | --- |
+| [Glacier and Replicating Perfection](ai/corp/glacierPlan.ts) | Budget for ice and upgrades before committing to an agenda. Count the click for a central run, even one the Runner abandons. Save a Nisei counter for an expensive repeat trip. Fixed six-advance agendas can start concealed, then use two full turns of advances. |
+| [NBN](ai/corp/tagPlanning.ts) | Price a grid, Astro counters and Psychographics together. Fund setup and keep the pieces for a follow-up score or tag kill. The [ice estimate](ai/corp/defense.ts) distinguishes the threat of tags from the cost of getting past them. |
+| [Potential Unleashed and damage](ai/corp/grinder.ts) | Compare the Runner's remaining stack and grip with available damage. Use the discard pile and [Chronos Protocol](ai/corp/chronos.ts) to deny recovery. The [Runner](ai/runner/grinder.ts) can protect a stack reset, conserve cards and contest repeatable damage. |
+| [Asset engines](ai/corp/assetPlan.ts) | Finance rezzes before searching, recycling and stacking scoring threats. Transfer counters from Mumbad Construction Co. when they fund a score. |
+| [Weyland](ai/corp/weylandPlan.ts) | Use Jemison forfeits, time Oberth rezzes, recover credits with Blue Sun and defend an Off the Grid server through HQ. |
+| [Fast scores and advancement](ai/corp/comboPlan.ts) | Bank enough to retain HQ in Cerebral Imaging. Schedule basic advances before using Efficiency Committee, then place counters with Shipment. Combine [Shutdown, Jackson and Diagnostics](ai/corp/diagnostics.ts) for a winning score when the list can supply enough Shipments. Use Atlas to find a missing piece and Red Planet Couriers to collect advances on ice. |
+| [Runner engines](ai/runner/enginePlan.ts) | Choose targets for recursion, virus installs, selling to Aesop's, stealth and Data Leak Reversal. Plan Test Run into Scavenge, a Blackmail recovery or a [Caïssa move](ai/runner/caissa.ts). Coordinate [Apocalypse, DDoS and Hyperdriver](ai/runner/combos.ts). Spend credits on Personal Workshop before Nasir loses his pool and reload Overmind when it runs out. |
+| [Apex, Adam and Sunny](ai/runner/miniFactions.ts) | Distinguish facedown fuel from live copies, manage directives and build link for Nexus. The Runner can see which of its own copies is facedown. Opponents still cannot see its identity. |
+
+### Replaying the public deck tour
+
+Run in `game/`. Keep data and results outside the repository. Downloads use the [public NetrunnerDB API](https://api.netrunnerdb.com/api/v3/public/decklists), ordered by creation time and ID, with bounded retries. Running the same download again resumes from the last complete record. A later snapshot can differ if a list is edited, deleted or published.
+
+```sh
+python3 -B bench/nrdbDecks.py /tmp/tour
+./with-bun bun bench/nrdbTour.ts prepare /tmp/tour/decks.jsonl /tmp/tour/pool 16
+for shard in /tmp/tour/pool/pairs-*.jsonl; do
+  ./with-bun bun bench/nrdbTour.ts play "$shard" > "$shard.results"
+done
+CLASSICS=only ./with-bun bun bench/historicalSkirmish.ts 5 archetype-confirm-1
+CORP=rp,original-nbn ./with-bun bun bench/historicalSkirmish.ts 16 rp-followup-2
+```
+
+Preparation checks current Unlimited legality after removing the separate identity slot. The public title is retained in the index and never affects play. The key hashes the identity and sorted card counts. The index records each duplicate's first publication, each rejected list's errors, and [overlapping card packages](bench/strategyTags.ts) for distinct playable decks. Untagged lists play too. Each side is sorted by UUID inside consecutive groups of 256 distinct publications. Lists are paired by position and the shorter side cycles. The two IDs determine the seed independently of sharding. This reaches every playable list but does not compare every possible opponent or guarantee contemporaneous opponents.
+
+Both benchmarks accept absolute paths `CORP_PILOT` and `RUNNER_PILOT` to a checkout's `ai.ts`. Use `TRACE` with a printed seed to inspect a game. In the public tour, `RESUME` names a results file whose seeds are skipped. Append to it with `>>`. A nonfinite choice, exception or game over 4,000 decisions records an error and makes the process exit unsuccessfully. Replay errors without `RESUME` after fixing them. Use `CLASSICS=1` to mix the [23 original test decks](bench/classicArchetypes.json) with the historical lists or `CLASSICS=only` to isolate them. These experiments do not change the in-game deck library, saves or replays.
+
+### Why two earlier results fell
+
+These are paired replays. The examples isolate individual failures. They do not explain every changed result.
+
+- In `archive-review-rp-whizzard-1`, the historical Corp used Interns to install Nisei in an uniced server. On turn five it built elsewhere and valued an advance below another income asset. It ran out of R&D on turn 33. Forcing just one advance on turn five let the same pilot score Nisei next turn and win 7–0 on turn ten. The revised policy budgets for the scoring remote in advance and estimates whether the Runner can afford a second trip.
+- With Psychographics and Closed Accounts, the earlier Corp priced Hunter as protection even when the Runner could simply take tags. In `tagtrain-original-nbn-original-anarch-1`, it paid to put Hunter over two remote ice and then lost five agenda points. On 49 development deals against the original Runner, disabling just the tag payoff in the defense estimate raised Corp wins from 29 to 37. Disabling the whole tag payoff classification yielded 39. The new policy counts only forced costs toward keeping the Runner out and can still exploit tags that stick.
+
+The `rp-confirm-1` series informed the final NBN economy choices. The independent `rp-followup-2` series used 16 fresh shuffles against each of seven Runner lists. Corp wins below are out of 112 per cell. Original is `fb1b4310`, previous is `88e9a942`, and updated includes the planning changes. All seats played under the same rules.
+
+| Deck | Fixed Runner | Original Corp | Previous Corp | Updated Corp |
+| --- | --- | ---: | ---: | ---: |
+| Replicating Perfection | Original | 105 | 104 | 108 |
+| Replicating Perfection | Previous | 67 | 88 | 95 |
+| Replicating Perfection | Updated | 31 | 72 | 67 |
+| Original NBN | Original | 94 | 70 | 91 |
+| Original NBN | Previous | 38 | 41 | 65 |
+| Original NBN | Updated | 26 | 37 | 60 |
+
+A second independent series, `gaps-3`, repeated the two adverse comparisons with 32 fresh shuffles per Runner deck. Against the updated Runner, RP won 142/224 with the updated Corp and 138/224 with the previous Corp. Against the original Runner, original NBN won 185/224 with the updated Corp and 193/224 with the original Corp. Combining these two samples gives RP 209 vs 210 wins and original NBN 276 vs 287 out of 336. Neither sample was used to tune these decks.
+
+### Constructed archetypes
+
+In `archetype-confirm-1`, 12 Corp and 11 Runner lists met on five shuffles per pairing. Each deal ran four times. Changing only the Corp raised its wins from 401 to 451 out of 660. Changing only the Runner raised its wins from 259 to 343. With both updated, the Corp won 372. The responding pilot also matters within an archetype.
+
+| Corp deck | Both previous | Updated Corp, previous Runner | Previous Corp, updated Runner | Both updated |
+| --- | ---: | ---: | ---: | ---: |
+| Potential Unleashed grinder | 48 | 50 | 37 | 40 |
+| Personal Evolution prison | 46 | 44 | 33 | 32 |
+| Gagarin assets | 37 | 43 | 31 | 38 |
+| Cerebral Imaging fast advance | 8 | 19 | 11 | 22 |
+| Builder of Nations | 25 | 35 | 18 | 19 |
+| Titan rush | 36 | 44 | 30 | 36 |
+| Chronos Protocol | 31 | 31 | 23 | 18 |
+| Blue Sun glacier | 39 | 42 | 28 | 38 |
+| SYNC kill | 48 | 42 | 39 | 42 |
+| Cybernetics Division | 34 | 34 | 32 | 33 |
+| Jemison forfeits | 16 | 36 | 6 | 22 |
+| New Angeles Sol | 33 | 31 | 29 | 32 |
+
+Each cell counts Corp wins in 55 games. For Potential Unleashed, changing only the Corp increased flatlines from 41 to 49. Changing only the Runner cut them from 41 to 27, with five Runner wins through R&D exhaustion. SYNC lost six agenda wins against the previous Runner but flatlined it in 23 games with either Corp. Against the updated Runner, SYNC flatlines rose from 20 to 29. These measurements are specific to the lists. They do not establish that every change improves win rates.
+
+### The NetrunnerDB sample
+
+The December 19, 2026 snapshot began at 19:42 UTC and included 76,439 publications from September 2013 onward. The compact input has SHA-256 `b0593640be87dda2550194f16cd010c55af451d86536256e3142c2e11a71096d`. Of those lists, 776 contained a card or identity absent from the catalog, 371 failed deckbuilding checks and 2,572 duplicated playable lists. The 72,720 distinct playable lists contain every one of the 136 constructed identities and 1,878 other designs. There are 69 recognized packages. They overlap. Card presence does not establish which cards got drawn or whether their combos fired.
+
+To compare one pilot at a time, use the same seed for the same decks with each of four combinations. The following selects the sample independently of outcomes and plays one of the four combinations.
+
+```sh
+./with-bun bun bench/nrdbTour.ts sample /tmp/tour/pool
+RUNNER_PILOT=/path/to/previous/game/ai.ts ./with-bun bun bench/nrdbTour.ts play /tmp/tour/pool/sample.jsonl
+```
+
+The main sample takes deals whose first seed hash byte is below eight. For the identity and package breakdowns, also play `additional.jsonl`. This includes the first eight deals per identity and 32 per package in seed order, with duplicates and main-sample deals removed. Small groups contribute every available deal. This added 571 deals to the main 1,145. Exclude the extra deals from overall comparisons so the rare groups do not dominate them. If a pilot stalls, report that row and omit that seed from all four comparative counts.
+
+The public tour and paired comparisons used the rules at `e2bd0a93` with this update's fixes. During development, frozen candidates played the tour in batches. After each policy change, deals with the affected lists or outcomes were replayed. Some deals also informed development. The tour measures coverage and observed outcomes across a fixed archive. The named fresh shuffle sets above were reserved for independent comparisons.
+
+Every one of the 37,447 distinct matchups finished with both updated pilots, for 10,434,257 decisions. The longest lasted 1,893 decisions. The Corp won 23,028 games and the Runner 14,419. There were 32,191 wins on points, 4,670 flatlines, 583 wins by R&D exhaustion and three through Superdeep Borehole. The matches used 35,273 distinct Corp lists and 37,447 distinct Runner lists. A second check on the newer shared engine reproduced all 224 two-sided RP and NBN outcomes, plus 92 tour matches chosen to cover every design and package. All recorded metrics were identical. The directed card audit passed at every fixed difficulty.
+
+Two main-sample and one additional deal stalled with previous pilots. All three completed with both updated. On the 1,143 complete main-sample deals, changing only the Corp raised wins from 710 to 718 (73 gains, 65 losses). Changing only the Runner raised wins from 433 to 453 (65 gains, 45 losses). These small net changes are much less conclusive than the gains on the curated lists. Examples from the combined package and identity samples show both gains and regressions.
+
+| Seat and group | Matched deals | Previous wins | Updated wins |
+| --- | ---: | ---: | ---: |
+| Corp, RP identity | 62 | 47 | 43 |
+| Corp, Making News identity | 56 | 35 | 40 |
+| Corp, glacier | 269 | 169 | 162 |
+| Corp, Archives traps | 40 | 30 | 26 |
+| Corp, Museum recursion | 57 | 39 | 48 |
+| Corp, net damage grinder | 62 | 53 | 51 |
+| Runner, Apocalypse | 49 | 9 | 18 |
+| Runner, Medium | 100 | 38 | 54 |
+| Runner, Siphon recursion | 146 | 52 | 63 |
+| Runner, virus recursion | 141 | 53 | 69 |
+
+For all 163 distinct Potential Unleashed lists, a fresh seed with `grind-` prefixed to the public deal played under all four pilot combinations. The Runner's response made the larger difference.
+
+| Corp | Runner | Corp wins / 163 | Flatlines | Runner wins / 163 |
+| --- | --- | ---: | ---: | ---: |
+| Previous | Previous | 130 | 103 | 33 |
+| Updated | Previous | 133 | 111 | 30 |
+| Previous | Updated | 111 | 53 | 52 |
+| Updated | Updated | 119 | 61 | 44 |
+
+One of these replays exposed a loop where Marilyn kept R&D alive but the Corp refused every agenda install. With R&D nearly empty, the Corp now looks for a lethal score and accepts the risk of exposing an agenda. The failing deal completed in 469 decisions with a lethal Philotic score. The other results still held after retesting the affected games.
+
+The tour also exposed genuine rules issues. Shi.Kyū now supplies its numeric damage to the seat making the choice. Councilman rechecks affordability after Spark takes a credit. Copied Media Blitz triggers retain the agenda rule and the operation's identity, including across a save and reload. A forced chain of Wormholes with no other subroutine terminates. A Corp with a choice prioritizes a reachable effect. Pools before version 7 keep their earlier Councilman and Wormhole menus. A pool-7 recording paused inside a forced loop or made when Councilman was unpayable could have different menus on replay.
+
 ## Historical decks
 
 The same pilots play the original faction decks, historical tournament lists and custom decks. They rank the options offered by the current rules engine. [Public card hints](engine/publicHistoricalHints.ts) and [breaker estimates](ai/specialBreakers.ts) let both seats plan for abilities even before the menu offers them.

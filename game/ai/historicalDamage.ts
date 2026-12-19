@@ -45,6 +45,11 @@ export function stealGrip(id: string, site?: Server) {
 }
 export function canPayHistoricalSteal(v: View, id: string, grip: number) {
   if (grip < stealGrip(id)) return false
+  if (id === 'obokata_protocol') {
+    let blocked = v.runSource?.id === 'the_noble_path'
+    visitRig(v, f => { if (f.id === 'guru_davinder' && !f.suppressed && !f.facedown) blocked = true })
+    return !blocked
+  }
   if (id === 'quantum_predictive_model' && v.runner.tags) return false
   if (id !== 'degree_mill') return true
   let count = 0
@@ -87,7 +92,8 @@ export function historicalPrevention(x: Context, a: Action) {
   if (a.pickPurpose !== 'preventDamage') return
   const lethal = hit.amount > r.hand.length
   if (a.answer !== undefined && ['citadel_sanctuary', 'sacrificial_clone', 'heartbeat', 'monolith'].includes(id ?? '')) {
-    const use = lethal || (hit.type === 'core' && id !== 'sacrificial_clone')
+    const use = lethal || (hit.type === 'core' && id !== 'sacrificial_clone') ||
+      (id === 'heartbeat' && v.rig.some(t => t.facedown || t.id === 'harbinger'))
     return plan(a.answer === use ? 12 : 0, use
       ? 'Keep the grip intact against damage before the next draw.'
       : 'Keep the cards already installed.')

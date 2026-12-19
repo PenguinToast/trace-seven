@@ -1,11 +1,12 @@
 import type { Action, TraceBid, View } from '../types.ts'
 import type { Context } from './context.ts'
 import { contestAccess } from './psi.ts'
+import { scoringBlocked, scoringPoints } from './corp/scoring.ts'
 import { lethalTagDamage } from './corp/tactics.ts'
-import { price } from './encounters.ts'
+import { bypassBlocked, price } from './encounters.ts'
 import { meatBonus, meatShield, stolenLastTurn } from './historicalDamage.ts'
 import { tagDamage } from './runner/targets.ts'
-import { counters, has, plan, spec, visitRig } from './shared.ts'
+import { counters, has, isAgenda, left, plan, spec, visitRig } from './shared.ts'
 
 const linkCards = new Set([
   'access_to_globalsec', 'borrowed_satellite', 'cybertrooper_talut', 'dyson_mem_chip', 'forger',
@@ -147,13 +148,54 @@ function midseasonBid(x: Context, need: number, max: number, recurring: number, 
     } }
     if (v.corp.hand.some(f => lethalTagDamage(after, f, 'now'))) return n
   }
+  const score = midseasonScore(x, v.corp.credits, v.corp.clicks, margin, recurring, max)
+  if (score) return score.bid
   return Math.max(need, Math.min(top, max - (has(v.corp.hand, 'scorched_earth') ? 3 : 0)))
+}
+
+export function replacementScore(x: Context, price: number) {
+  const { corp, runner } = x.v
+  const cash = corp.credits - price
+  const f = funds(x.v, true)
+  return midseasonScore(x, cash, corp.clicks - 1, 6 - f.link - runner.credits - f.runner, f.corp, cash + f.corp)
+}
+
+// Each point of trace margin buys one tag, but Psychographics needs
+// another pool credit per advancement. Bid for complete points only.
+function midseasonScore(x: Context, cash: number, clicks: number,
+  margin: number, recurring: number, max: number) {
+  const { corp: c, runner: r } = x.v
+  const installed = x.roots.find(isAgenda)
+  if (clicks < (installed ? 1 : 2) || !has(c.hand, 'psychographics')) return
+  let best: { bid: number; points: number } | undefined
+  const goal = c.goal - c.points
+  for (const f of installed ? [installed] : c.hand.filter(isAgenda)) {
+    if (scoringBlocked(x, f, !installed) || left(f) <= 0) continue
+    const base = scoringPoints(x, f)
+    const extra = f.id === 'project_beale' ? Math.max(0, goal - base) : 0
+    for (let bonus = 0; bonus <= extra; bonus++) {
+      const tokens = bonus ? Math.max(left(f), 3 + bonus * 2 - counters(f)) : left(f)
+      const bid = Math.max(0, Math.max(1, tokens - (r.tags ?? 0)) - margin)
+      if (bid > max || cash - Math.max(0, bid - recurring) < tokens) break
+      const points = Math.min(goal, base + bonus)
+      if (!best || points > best.points || points === best.points && bid < best.bid)
+        best = { bid, points }
+    }
+  }
+  return best
+}
+
+// If the Corp cannot force the tag, it may still tax the bypass with
+// recurring credits. On an actual trace the public bids replace this.
+export function nexusCost(v: View, budget: number) {
+  const f = funds(v, true)
+  const floor = 5 + f.corp - f.link - f.runner
+  return floor + v.corp.credits > budget ? Infinity : Math.max(0, floor)
 }
 
 export function nexus(x: Context) {
   const { v } = x, ice = x.face(v.run?.ice), s = x.server(v.run?.server)
-  if (!ice || !s) return false
-  const f = funds(v, true)
-  const minimum = Math.max(0, 5 - f.link - f.runner)
-  return minimum <= v.runner.credits && price(x, ice, s) > minimum
+  if (!ice || !s || bypassBlocked(ice, s)) return false
+  const cost = nexusCost(v, v.runner.credits)
+  return Number.isFinite(cost) && (v.runSource?.id === 'jak_sinclair' || price(x, ice, s) > cost)
 }

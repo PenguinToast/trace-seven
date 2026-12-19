@@ -37,7 +37,7 @@ export function deferredScore(x: Context, f: Face) {
       ['mushin_no_shin', 'pad_factory', 'dedication_ceremony', 'saraswati_mnemonics_endless_exploration'].includes(t.id))
   })
 }
-function scoringBlocked(x: Context, f: Face, install: boolean) {
+export function scoringBlocked(x: Context, f: Face, install: boolean) {
   return (
     x.m.cannotScore || deferredScore(x, f) || unsafeArcology(x, f) ||
     ((install || f.installedThisTurn) && (f.id === 'vulnerability_audit' ||
@@ -142,6 +142,19 @@ function accelerator(x: Context, p: Face, target: ScoringTarget): Tool | undefin
     return tool(Number(inHand), Math.min(capacity, spare))
   }
   switch (p.id) {
+    case 'mumbad_construction_co': {
+      if (!p.rezzed || p.suppressed || !counters(p) || !spec(agenda).subtypes.includes('public') ||
+          install && s.root.includes(p)) return
+      const basic = Math.max(0, corp.clicks - Number(install && x.v.phase !== 'choice'))
+      const missing = needed - basic
+      if (missing <= 0) return
+      // Each live copy can pay repeatedly. Do not count a source that
+      // would be overwritten by the agenda. Reprice after each transfer.
+      const supply = x.roots.reduce((n, t) => t.id === p.id && t.rezzed && !t.suppressed &&
+        !(install && s.root.includes(t)) ? n + counters(t) : n, 0)
+      if (supply >= missing) return tool(0, missing, 2 * missing)
+      return
+    }
     case 'slash_and_burn_agriculture':
       // This puts two live points in Archives. Spend a second agenda
       // only when the score wins before the Runner gets a turn.
@@ -616,7 +629,18 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
   // Leave no more work than can be finished next turn. If that
   // requires an advance now, reserve the promised credits first.
   const spareClicks = c.clicks - Number(x.v.phase !== 'choice') - now
-  if (spareClicks < 0) return skip
+  if (spareClicks < 0) {
+    // Fixed six-counter agendas need two full turns of advances. Install
+    // on the last click so the first run window reveals no counters. Hold
+    // all six credits aside and require ice the current rig cannot pass.
+    if (needed === 6 && spec(f).advancement === 6 && f.id !== 'regulatory_capture' &&
+        c.clicks === 1 && c.credits >= 6 && c.deck >= 2 && s.ice.length &&
+        x.v.phase === 'action' && !x.roots.some(isAgenda)) {
+      const wall = scoringDefense(x, s, c.credits - 6)
+      if (wall.stop) return plan(8 + Math.min(10, wall.tax) * 0.1, 'Score here while ice protects the remote.')
+    }
+    return skip
+  }
   const income = now && !counters(f) ? incomeOnAdvance(x) : 0
   const reserve = Math.max(0, c.credits - now + income)
   const guard = scoringDefense(x, s, reserve)

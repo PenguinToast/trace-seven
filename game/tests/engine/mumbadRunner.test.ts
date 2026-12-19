@@ -298,3 +298,18 @@ test('Sports Hopper is a trash ability, the Temple stores clicks and Emptied Min
   assert.equal(g.runner.clicks, 5)
   assert.equal(g.runner.hand.length, 3)
 })
+
+test('Councilman rechecks its payment after Spark takes a credit for the same rez', () => {
+  for (const reserve of [2, 3]) {
+    const g = runner()
+    identity(g, 'spark_agency_worldswide_reach')
+    g.active = 'corp'
+    const p = install(g, 'councilman')
+    const ad = install(g, 'pad_campaign', 'new')
+    g.runner.credits = reserve
+    exercise(g.rez(ad), yes)
+    assert.equal(ad.rezzed, reserve === 2)
+    assert.equal(p.zone, reserve === 2 ? 'installed' : 'discard')
+    assert.equal(g.runner.credits, reserve === 2 ? 1 : 0)
+  }
+})

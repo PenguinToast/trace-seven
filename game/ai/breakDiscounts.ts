@@ -23,7 +23,7 @@ export function breakPool(x: Context, grip = x.v.runner.hand.length): BreakPool 
   const tools: Tool[] = []
   function add(f: Face, host?: Face) {
     const rule = cardHints[f.id!]?.discount
-    if (!rule || f.suppressed || (rule.gripPump && !x.hard)) return
+    if (!rule || f.facedown || f.suppressed || (rule.gripPump && !x.hard)) return
     const target = rule.target === 'marked'
       ? x.v.choices?.find(c => c.source === f.uid)?.card ?? x.m.marks?.[f.uid]
       : host?.uid

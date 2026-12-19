@@ -1,3 +1,4 @@
+import { damageEngine, exposedAfterSteal, grinderTrash, resetPriority, resetStack } from './grinder.ts'
 import { breakerChoice } from './encounter.ts'
 import { stealGrip } from '../historicalDamage.ts'
 import { cardHints } from '../../registry.ts'
@@ -20,7 +21,7 @@ import { saveForWinningRun } from './plans.ts'
 import { decoderPassTag, fundedDecoder, saveBypass } from './ice.ts'
 import { pinholePick } from './pinhole.ts'
 import { remoteDenial } from './denial.ts'
-import { afterSteal, ambushBuffer, paySteal, stealFee, canPayDamageToll, canRecover, centralRisk, encounterBudget, exposedAgenda, installedTrashDamage, lethalTagOperation, matchingDepth, payToll, possibleStealThreat, responseRisk, runShield, scoreDamage, scoreExposure, stealDamage, successHitRisk, tagDamage, upgradeDamage, valuable, winningArchives } from './targets.ts'
+import { afterSteal, trashCredits, ambushBuffer, paySteal, stealFee, canPayDamageToll, canRecover, centralRisk, encounterBudget, exposedAgenda, installedTrashDamage, lethalTagOperation, matchingDepth, payToll, possibleStealThreat, responseRisk, runShield, scoreDamage, scoreExposure, stealDamage, successHitRisk, tagDamage, upgradeDamage, valuable, winningArchives } from './targets.ts'
 import { bank, counters, has, plan, type Plan, remote, skip, spec, stealValue, strength, threat } from '../shared.ts'
 
 function remainingRisk(x: Context) {
@@ -33,7 +34,7 @@ function remainingRisk(x: Context) {
 
 function trashFunds({ v }: Context) {
   return (
-    bank(v, 'azimat') +
+    trashCredits(v, v.focus) +
     bank(v, 'fencer_fueno') +
     bank(v, 'penumbral_toolkit') +
     (v.run?.credits || 0) +
@@ -77,7 +78,8 @@ function accessChoice(x: Context, a: Action, source: string) {
       const site = x.server(v.accessing?.from)
       const hand = r.hand.length - stealGrip(source, site) - (site && has(site.root, 'daniela_jorge_inacio') ? 2 : 0)
       const remaining = site && more ? upgradeDamage(x, site, after.clicks) : 0
-      if (hand < stealDamage(x, source) + scoreDamage(x) + after.damage + remaining)
+      const survives = hand - stealDamage(x, source) - scoreDamage(x) - after.damage - remaining
+      if (survives < 0 || exposedAfterSteal(x, survives, after.clicks))
         return plan(-50, 'Decline the extra cost when stealing would flatline you.')
     }
     return plan(25, source === 'offworld_office'
@@ -100,6 +102,8 @@ function accessChoice(x: Context, a: Action, source: string) {
     return plan(1, 'Use the access ability.')
   }
   if (a.access === 'trash') {
+    const danger = grinderTrash(x, a)
+    if (danger) return danger
     const gripCost = cardHints[a.accessSource ?? '']?.trashWithGrip ?? 0
     if ((x.opponent?.list || (x.hard && v.heist?.job === 'hq' && v.heist.systems)) &&
         x.roots.some(f => f.uid === v.focus?.uid)) {
@@ -165,7 +169,8 @@ function accessChoice(x: Context, a: Action, source: string) {
     const focus = v.focus
     const site = focus && v.servers.find(s => s.root[0]?.uid === focus.uid)
     const denial = site && focus ? remoteDenial(x, site, focus) : 0
-    const benefit = (upgrade ?? (urgent ? 10 : valuable(source))) + denial + (trash ? 3 : 0) + (fee === 0 ? 3 : 0) - (r.credits < fee + 3 ? 1 : 0)
+    const damage = x.skirmish && site && focus ? damageEngine(site, focus) : 0
+    const benefit = (upgrade ?? (urgent ? 10 : valuable(source))) + denial + damage + (trash ? 3 : 0) + (fee === 0 ? 3 : 0) - (r.credits < fee + 3 ? 1 : 0)
     return plan(
       benefit - fee * (trash ? 0.75 : 1.05) + (backup ? backupCards : 0),
       denial ? 'Empty this iced remote to weaken the Corp’s operations.' :
@@ -309,6 +314,7 @@ function gripValue(x: Context, id: string, duplicate: boolean) {
   // still prices all three centrals and the event before committing.
   if (x.opponent?.list && cardHints[id]?.allCentrals === 'access' && !duplicate) return 8
   if (x.opponent?.list && cardHints[id]?.matchCostLimit && !duplicate) return 8
+  if (x.skirmish && resetStack(id) && !duplicate) return resetPriority(x) || 8
   if (cashEvents.has(id)) return 7
   if (duplicate && !worthProgramDiscount(x, id)) return 0
   if (!classes[id]) return installValue(x, id)
@@ -496,6 +502,16 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
   if (iceDecision) return iceDecision
   const source = v.focus?.id ?? ''
   const id = f?.id ?? a.id ?? ''
+  if (source === 'record_reconstructor' && v.run?.server === 'archives') {
+    // Recycling replaces the whole breach. Repeatedly returning a
+    // transaction can fund the Corp forever and hide a facedown prize.
+    const archiveHit = (t: Face) => t.id === 'shock' || t.id === 'breached_dome'
+    const budget = { hand: r.hand.length, clicks: r.clicks, credits: r.credits, runCredits: v.run.credits ?? 0, afterRun: 0 }
+    if (f && archiveHit(f) && v.corp.discard.filter(archiveHit).length > r.hand.length + runShield(x) &&
+        !winningArchives(x, x.server('archives')!, v.corp.discard, budget))
+      return plan(15, 'Avoid damage that could leave too few cards to survive this run.')
+    return a.mode === 'decline' ? plan(10, 'Check Archives.') : skip
+  }
   const hit = cardHints[source]?.successDamage
   if (hit && a.answer === false && saveForWinningRun(x, hit.damage, hit.preventCost))
     return plan(15, 'Take survivable damage to keep the winning steal affordable next turn.')
