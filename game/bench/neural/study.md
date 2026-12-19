@@ -13141,3 +13141,53 @@ training evidence across schedules. Report 6,912 repeated games
 per mode. Count coordinator time once, including process startup,
 verification, staging, both passes, saves and exit. Keep the
 13,824 replayed games out of the learning and strength totals.
+
+### E373 · Ordered menu gradients save part of the PPO cost
+
+Both E349 orders passed `overlap_menu_results.py`. The eight streams
+matched the pinned action, audit, two-pass loss, learned tensor and
+complete state signatures. The four experimental streams also matched
+the locked E300 menu counts. Each arm repeats one 1,728-game workload
+four times for 6,912 replays and 2,451,860 voluntary decisions. These
+are timing results only. Keep them separate from E348 and E372,
+which use different independent workloads.
+
+| 4090, order | Control wall, s | Menu wall, s | Control PPO, s | Menu PPO, s | Rate gain |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0, control first | 212.33 | 200.02 | 171.29 | 160.34 | +6.15% |
+| 1, menu first | 199.89 | 198.78 | 172.18 | 159.78 | +0.56% |
+| Both, summed | 412.22 | 398.80 | 343.48 | 320.13 | +3.36% |
+
+PPO time fell 6.8% while overlapping time fell from 293.16 to
+273.64 seconds. The net saving was 13.42 GPU-seconds. Throughput
+rose from 60,364 to 62,395 replayed games per GPU-hour and from
+5,948 to 6,148 voluntary decisions per GPU-second. Mean activity
+fell from 68.5% over 206 polls to 65.6% over 200. During intervals
+entirely inside concurrent collection and learning it rose from
+74.0% over 120 polls to 76.6% over 109. Fewer concurrent seconds
+can lower whole-run activity even as jobs finish sooner. Two
+orders on one host leave substantial uncertainty about the size
+of the effect. Keep the change experimental.
+
+### E374 · Prepare rollout tables while the other learner updates
+
+After subtracting the learner wait, E348 spent 56.03 seconds staging
+across 16 updates. Test how much of this can proceed during another
+learner's PPO passes. In a private E348 copy, put `host_stage.py`
+beside `duplex_worker.py`, and write `host_stage.inject(original_bytes)`
+as the experimental worker. Never edit a running worker. The injection
+checks the source hash and the dense v2 Resident layout. It runs
+after verification, recovery and complete credit. It holds the host
+tables until the learner gate grants the larger allocator limit.
+All CUDA work for these tables stays after the gate.
+
+Run `python -B bench/neural/test_host_stage.py` with the research
+interpreter. The ten tensors, repeated tails, refusal path and two
+AdamW updates passed. Repeating E372's overlap CPU rehearsal with
+the specialized worker reproduced all 16 games and all eight
+updates, including the committed checkpoint bytes. For the eight
+updates, collection end to learning minus gate waits increased
+from 0.43–0.62 ms to 3.87–5.21 ms. The interval includes bookkeeping
+and synchronization. This shows work moved earlier, with no GPU
+speedup established. Check peak host memory as well as throughput
+before adoption because all CPU tables coexist during the wait.
