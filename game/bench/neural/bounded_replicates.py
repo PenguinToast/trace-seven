@@ -449,15 +449,21 @@ def training(files, hashes, queue, arm, perf, rounds, seed, *, protocol=None, wo
         if stats['disputed']:
             extra.update(('.disputed.json', '.disputes.json', '.referee.json'))
         require(recovery.keys() == extra, key + ' incomplete or stale recovery evidence')
-        if protocol.root == 'cloud-mix-e465':
-            from actor_mix import check
-            from queue_mix import TREATMENT
+        if protocol.root in ('cloud-mix-e465', 'cloud-trace-e513'):
+            if protocol.root == 'cloud-trace-e513':
+                from runner_trace import check
+                from queue_trace import TREATMENT
+                require('actor_mix' not in update, 'Unexpected terminal mix')
+            else:
+                from actor_mix import check
+                from queue_mix import TREATMENT
+                require('runner_trace' not in update, 'Unexpected Runner trace')
             job = Path(queue['args'][0]).name
             require(protocol.key == 'sample' and arm in ('lane0', 'lane1') and job in TREATMENT,
                     'Unexpected Runner actor credit protocol')
             raw = check(update, arm == f'lane{TREATMENT[job]}')
         else:
-            require('actor_mix' not in update, 'Unexpected Runner credit treatment')
+            require(not {'actor_mix', 'runner_trace'} & update.keys(), 'Unexpected Runner credit treatment')
             raw = raw_behavior(protocol, update, arm, epochs)
         if i == 0:
             opening = first_round(proof, update, raw, recovery, hashes[key+'.json'], protocol)

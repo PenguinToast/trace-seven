@@ -5,11 +5,10 @@ import { avoidOptionalLoop } from '../../ai/optionalVisits.ts'
 import type { OpponentList } from '../../ai/opponent.ts'
 import { rank } from '../../ai/policy.ts'
 import { candidates } from '../../ai/simulation/candidates.ts'
-import { branch } from '../../ai/simulation/position.ts'
 import { cards } from '../../catalog.ts'
 import { policyRoll } from '../../policyRoll.ts'
 import type { Action, View } from '../../types.ts'
-import { worlds, type World } from './worlds.ts'
+import { seatEvidence, trainingBranch, worlds, type World } from './worlds.ts'
 import type { StackMemory } from './stackMemory.ts'
 
 type Leaf = string | number
@@ -25,7 +24,7 @@ type Features = (v: View, list: OpponentList, m: Memory, previous?: number[]) =>
 // across worlds, never across alternatives within the same world. Future
 // moves get only that acting seat's view and the opposite starting counts.
 function trial(x: Context, world: World, move: Action, opponent: 'medium' | 'hard', features: Features): Leaf | undefined {
-  const start = branch(x, world)
+  const start = trainingBranch(x, world)
   if (!start) return
   const { g, mem, synthetic } = start
   const selected = start.resolve(move)
@@ -38,11 +37,12 @@ function trial(x: Context, world: World, move: Action, opponent: 'medium' | 'har
   const other: Memory = {}
   for (let i = 0; i < 220; i++) {
     if (g.winner) return g.winner === me ? 1 : -1
-    const side = g.actingSeat, v = g.project(side)
+    const side = g.actingSeat, projected = g.project(side)
     if (side !== me) {
-      g.apply(side, choose(v, opponent, other, lists[side], true, policyRoll(world.seed, v, g.decisionNumber)))
+      g.apply(side, choose(projected, opponent, other, lists[side], true, policyRoll(world.seed, projected, g.decisionNumber)))
       continue
     }
+    const v = seatEvidence(g, projected)
     const position = observeDecision(v, 'hard', mem, lists[side])
     const row = features(v, lists[side], mem, previous)
     if (g.turn > x.v.turn && g.active === me && v.phase === 'action' && !v.run) return row.pack()

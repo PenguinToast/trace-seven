@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { auditor } from './audit.ts'
 import { schedule } from './policy_probe.ts'
-import { continuation, originalReceipt, recoveries } from './recoveries.ts'
+import { continuation, invalidPrefix, originalReceipt, recoveries } from './recoveries.ts'
 
 test('an observation-only dispute must keep its own complete original receipt', () => {
   const referee = { deal: 7, steps: 6, passes: 4, winner: 'corp' as const, digest: '1'.repeat(64) }
@@ -17,9 +17,35 @@ test('an observation-only dispute must keep its own complete original receipt', 
     /terminal evidence/)
 })
 
+const work = { ...schedule('check-retired', 1), live_ice: true, subroutines: true, captions: true,
+  run_history: true, access_links: true, current_links: true, forced_passes: true }
+
+test('a mismatch continuation requires the first illegal choice at the recorded rule step', () => {
+  const prefix = [1, 0]
+  const partial = auditor(work, 'reference')({ deal: 1, choices: prefix, complete: false })
+  assert(partial.passes > 0)
+  const tape = [...prefix, 999, 1]
+  const conflict = { referee: { deal: 1, mismatch: partial.steps }, digest: '1'.repeat(64),
+    native: { i: 1, steps: tape.length + partial.passes, forced_passes: partial.passes, winner: 'corp' } }
+  const result = invalidPrefix(work, 1, tape, conflict)
+  assert.deepEqual(result.prefix, prefix)
+  assert.deepEqual(result.partial, partial)
+  assert.equal(result.invalid.index, prefix.length)
+  assert.equal(result.invalid.choice, 999)
+  assert.deepEqual(continuation(work, 1, result.prefix).slice(0, 2), prefix)
+  assert.deepEqual(tape, [1, 0, 999, 1])
+  assert.throws(() => originalReceipt(1, tape, conflict), /terminal evidence/)
+  assert.throws(() => invalidPrefix(work, 1, tape, { ...conflict, referee: { deal: 1, mismatch: partial.steps + 1 } }),
+    /First illegal choice/)
+  assert.throws(() => invalidPrefix(work, 1, [999, 0, 999, 1], conflict), /First illegal choice/)
+  assert.throws(() => invalidPrefix(work, 1, [...prefix, 0, 999], conflict), /Legal choice/)
+  assert.throws(() => invalidPrefix(work, 1, [...prefix, 999, -1], conflict))
+  assert.throws(() => invalidPrefix(work, 1, tape, { ...conflict, referee: partial }), /mismatch receipt/)
+  const mixed = { ...conflict.referee, ...partial }
+  assert.throws(() => invalidPrefix(work, 1, tape, { ...conflict, referee: mixed }))
+})
+
 test('a retirement replay preserves the complete chosen prefix and refuses an illegal answer', () => {
-  const work = { ...schedule('check-retired', 1), live_ice: true, subroutines: true, captions: true,
-    run_history: true, access_links: true, current_links: true, forced_passes: true }
   const prefix = [1, 0]
   const choices = continuation(work, 1, prefix)
   assert.deepEqual(prefix, [1, 0])

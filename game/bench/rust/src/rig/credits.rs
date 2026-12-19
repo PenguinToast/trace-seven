@@ -28,11 +28,24 @@ pub(crate) fn pay_toll(
     cost: i16,
     contribution: Option<i16>,
 ) -> Result<bool, &'static str> {
-    let paid = pay(g, Purpose::Other, cost, contribution)?;
-    if paid {
-        corp_demand(g, cost);
+    match allocate_toll(g, cost, contribution)? {
+        None => Ok(false),
+        Some(receipts) => receipts.synchronous().map(|()| true),
     }
-    Ok(paid)
+}
+
+/// Finish the allocation before paying GameNET. All spend listeners
+/// observe the final debit and resolve before the Corp effect continues.
+pub(crate) fn allocate_toll(
+    g: &mut Game,
+    cost: i16,
+    contribution: Option<i16>,
+) -> Result<Option<Receipts>, &'static str> {
+    let Some(receipts) = allocate(g, Purpose::Other, cost, contribution)? else {
+        return Ok(None);
+    };
+    corp_demand(g, cost);
+    Ok(Some(receipts))
 }
 
 /// An actual positive spend is the event. Spending from several cards
@@ -561,6 +574,7 @@ pub(crate) fn focus(g: &Game, target: impl FnOnce() -> serde_json::Value) -> ser
 
 /// A synchronous cost cannot suspend for a choice. Callers that can
 /// resume an interrupted action use allocate and supply a continuation.
+#[cfg(test)]
 pub(crate) fn pay(
     g: &mut Game,
     purpose: Purpose,

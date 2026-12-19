@@ -18671,3 +18671,274 @@ These partial rates describe the existing experiment up to its last
 saved training markers. The paired study retains its pinned binaries.
 The new build ran offline on CPU. No strength conclusion or GPU
 speedup follows from this replay.
+
+### E510 · Score the same update on the other learner's decisions
+
+Do two independent PPO updates from the same weights reinforce the
+same choices? Use the first update of each of the four E428 learners.
+The two lanes on a device have distinct game seeds and the same
+teacher-free parent. No development panel, evaluation rival or
+opponent's private value enters the computation.
+
+From game/ use the E509 Windows simulator (SHA-256
+`6a782369f8063b4752c4b1abb6be57384061e376b85d322647a0a10256bead72`).
+Run the following with the CPU training Python, repeating the first
+command for `ppo-428-b` with a corresponding output filename.
+
+    python -B bench/neural/update_transfer.py ppo-428-a --exe SIM --out .neural/update-e510/ppo-428-a-1.npz
+    python -B bench/neural/update_alignment.py .neural/update-e510
+
+Check the sealed archives and all 1,728 game digests. Score the 430
+ordinary games per lane, omitting the two lessons. Replay the actual
+moves through three models, the parent, the fitted update for this
+lane and the simultaneous update from its sibling. Maintain separate
+recurrent memory per model, game and seat, including forced rows.
+Only voluntary decisions enter the calculation below.
+
+At each menu take the child's logit change for the recorded action
+and subtract the parent-policy mean of that change over legal options.
+This is the local derivative of the log probability of that action
+along a linear interpolation of logits. Multiply by the signed .8
+advantage computed from the parent's old values in the same seat.
+Separately substitute final result minus old value. Report 1,000
+times the mean product. A positive score means actions assigned
+positive credit tended to gain probability relative to the others.
+
+| Seat | Signal | Own games | Sibling games [95%] | Difference [95%] |
+| --- | --- | ---: | ---: | ---: |
+| Corp | Actor | .843 | .205 [.161, .250] | .637 [.572, .706] |
+| Corp | Outcome | 1.261 | .237 [.059, .419] | 1.024 [.827, 1.236] |
+| Runner | Actor | .292 | .126 [.109, .144] | .165 [.147, .186] |
+| Runner | Outcome | .332 | .130 [.028, .231] | .202 [.115, .290] |
+
+The sibling actor scores are positive in all four lanes, at 24% of
+the own-game score for Corp and 43% for Runner overall. Mean KL from
+the parent was .001029 vs .001016 for Corp and .000792 vs .000791
+for Runner. The two directions' cosines in the parent distribution,
+summing over the same menus, were .496 and .643 respectively.
+
+An exploratory split uses the typed phase after assigning credit to
+the whole trajectory. It leaves non-action prompts in their own groups.
+
+| Seat | Phase | Choices | Own score | Sibling score [95%] |
+| --- | --- | ---: | ---: | ---: |
+| Corp | Action | 74,415 | 1.215 | .338 [.258, .420] |
+| Corp | Response | 28,944 | .128 | −.049 [−.092, −.003] |
+| Corp | Other | 68,784 | .741 | .169 [.104, .238] |
+| Runner | Action | 91,331 | .869 | .390 [.333, .448] |
+| Runner | Response | 108,282 | .032 | .002 [−.010, .016] |
+| Runner | Other | 222,913 | .181 | .078 [.057, .099] |
+
+The 108,282 Runner responses deserve a separate replication before
+any change to sampling. Rare responses can matter. Keep the full
+menu and all timing decisions. Intervals resample complete games
+2,500 times within lane, conditional on these fitted policies,
+without a multiple comparison correction. This uses CPU FP32
+reconstruction of BF16 behavior. It measures a local training signal
+at the transfer point. Reusing a batch naturally inflates agreement.
+Neither the gap nor the sign of a subgroup estimates a win-rate change.
+
+Rescoring the same .8-trained updates with E512's fixed and response
+traces gave Runner sibling scores of .102 and .106. They are different
+objectives on frozen updates, so test retraining in E513.
+
+### E511 · Resume an ice or server toll after a payment trigger
+
+E509 exposed the original paid ability's phase to a spend listener.
+Two other paths still treated a toll as an indivisible payment.
+Paywall and Manegarm Skunkworks could both stop on a Shackleton Grid
+trigger. Keep the payment receipts, debit once, pay GameNET once
+when applicable, and resolve spend listeners before resuming the
+interrupted encounter or server approach. A flatline stops the resume.
+
+In the TypeScript oracle, use legal Open decks, NBN Reality Plus and
+Esa Afontov. Install the grid and toll on HQ and run with Overclock.
+For the Paywall fixture (`e511/131`), E509 stopped at step 34.
+For the Manegarm fixture (`e511/129`), it stopped at step 35.
+Exercise both answers to the grid. E511 matched all 44 decisions
+in each prefix. Preserve those choices and extend each trace with
+Continue if available and the first legal option otherwise.
+The four complete games matched all 5,126 menus and observations
+and 5,130 state comparisons. The deterministic suffixes test rules
+only. Other synchronous payments, including trace bids, still need
+independent coverage.
+
+Run both Rust suites, formatting and Clippy with all features.
+1,167 ordinary tests and 1,170 listener-audit tests passed.
+Build as in E478 from `50a85c6d` with changes in encounter.rs,
+reactions.rs, rig/credits.rs, run.rs and run/timing.rs.
+The normalized source map SHA-256 is
+`b6d658615e933fb6d3571b1b3c45fd3335f8a1f81bb4366fb54023a15f9cadb8`.
+The Linux executable SHA-256 is
+`ee83e621872a4051d78a44fffc0a040d78395d23290bd6ee63da427dae4d65ee`.
+
+Replay E484's fourth backups using E480. The archive SHA-256s are
+`0aa19277bef3c2c045981c337c64d0c74dc071c6bb27ff8090f375fc16969ac2`
+and
+`aededc9357bf4170f4c2680a289d4f4c81468b700cfade0023554192051d0cbd`.
+All 73 earlier markers matched. Both jobs had 54 updates. The new
+Linux simulator matched all 46,656 accepted games and 37,778,495
+steps. This includes three TS replacements, the E509 case and both
+lanes of A update 26 deal 209. See E514 for the discarded traces.
+
+### E512 · How quickly does Runner credit fade before a reply?
+
+Run `python -B bench/neural/response_clock.py` from game/ with NumPy
+and one BLAS thread. Use only the five pinned E273 and E351 training
+recordings. Filter out forced prompts for both seats. Count g later
+own decisions before the next opposing voluntary choice or terminal.
+At the current actor decay of .8 the weight on the last TD change
+in that sequence is .8^g. On E273 rotation 1, g was at least five
+on 51.47% of Runner and 12.15% of Corp mass, weighting by the squared
+norm of the chosen log probability gradient with respect to logits.
+Mean coefficients were .413 and .752. This counts prompts and does
+not measure an opponent's opportunity to affect the outcome.
+
+On E273 rotation 0 only, calibrate two alternatives. Let z be the
+signed result, v the current seat's pre-action value and δ the change
+to the next own value or to z at terminal. Recurse backwards using
+A(t) = δ(t) + λ(t) A(t+1). Use .9 until the opponent takes a
+voluntary decision and .6 across that boundary. Match its weighted
+RMS with fixed λ = .865, then multiply each alternative by .847
+to recover the original scale. Keep only voluntary Runner entries.
+
+For screening, truncate each trace to 16 future value changes, dropping
+cases without enough subsequent choices. No direct terminal contribution.
+Fit a single through-origin slope for predicting z − v from each
+truncated signal on rotation 0. Also try just the change from v to
+the value 16 choices later. Use uniform weights on E351, which lacks
+logit scores. Intervals resample 432 complete games 2,500 times
+within each recording. Seed 511.
+
+| Recording | Eligible | Ordinary MSE | Fixed | Response | Value change alone | Fixed minus ordinary [95%] |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| E273 1 | 99,213 | .631852 | .627807 | .633174 | .624406 | −.00404 [−.00548, −.00258] |
+| E351 0 | 97,382 | .729990 | .724609 | .729333 | .717434 | −.00538 [−.00621, −.00451] |
+| E351 8 | 107,962 | .633954 | .629007 | .630730 | .621479 | −.00495 [−.00565, −.00424] |
+| E351 15 | 111,410 | .608630 | .604755 | .606095 | .598539 | −.00388 [−.00469, −.00308] |
+
+Fixed decay improved on ordinary and response in all four recordings.
+The endpoint alone did even better. Later events can help predict
+the result regardless of the quality of the original move. These
+figures measure later information, with three E351 rotations from one
+run. Only test the simpler fixed alternative in live self-play.
+Full scaled fixed RMS relative to ordinary ranged from .974 to 1.002
+across the four recordings, with 5.98–7.18% of signs changing.
+
+### E513 · Extend the Runner actor trace in two paired Scratch runs
+
+Use the E428 parent at 245,760 games, its sealed compact 9 training
+and referee code, E511 Rust and two passes of ordered PPO. Rebuild
+from game/ with Bun and `python -IB bench/neural/trace_plan.py`.
+Repeat with `--check`. The 634-file launch has SHA-256
+`e1220c5c1fd0bcbe11dfe03625f0f66644301b2b2345c54332a160183ce5884f`.
+The shared credit builder also reproduces the E465 package.
+
+Use the .865 trace scaled by .847 from E512 for voluntary Runner
+actor decisions only. Score the alternative in every arm. Before
+applying it, reconstruct and check all ordinary .8 advantages and
+.95 returns. Preserve forced observations, both critics, Corp actor
+credit and every legal move. Record the ordinary and applied PPO
+input digests separately. Check first-update actions, independent
+audit, rollout, ordinary credit and alternative statistics within
+each pair before comparing the two learning curves.
+
+Use seed 719 on A with treatment in lane 1 and 727 on B with
+treatment in lane 0. Each pair gets one shared chance schedule
+and a distinct development grid. Each arm gets 40 updates of 432
+verified games, 69,120 games in total. Evaluate the parent and each
+arm after 16 and 40 updates. Compare both seats across Medium,
+Guarded and Past, with Hard separate. Keep the same isolated controls
+on the 144 openings per grid. Run `trace_results.py ATTEMPT` after
+the terminal receipts. Compare paired changes and training time.
+The hypothesis concerns Runner transfer. Reject a change that loses
+ground as Corp or depends on a single grid. No confirmation games.
+
+For the CPU pilot use the E511 Windows build
+`1c4c8484baece6845094704d604742b32130a9dd0d16df8c40185ddddb0c94dd`
+and `window_rehearsal.py DIRECTORY --exe EXE --trace --slot 0 --counts 5`.
+Repeat in a new directory with `--slot 1 --counts 6`. Each arm played
+four two-game updates. The initial comparisons passed in both pairs.
+All 32 training games were verified directly. After omitting one
+and two older weights respectively, the resumes matched the complete
+references through all five panels each.
+
+| Pair | Arm | Voluntary Runner decisions | Counterfactual sign changes | RMS ratio |
+| --- | --- | ---: | ---: | ---: |
+| A | Ordinary | 1,793 | 110 | .997 |
+| A | Longer | 1,903 | 118 | .993 |
+| B | Ordinary | 3,133 | 221 | .973 |
+| B | Longer | 3,109 | 231 | .970 |
+
+The pilot checks interventions and recovery. It cannot estimate
+strength. Queued behind E505 on the retained worker. Require its
+verified proof and sufficient time and transfer allowance before launch.
+
+### E514 · Diagnose an invalid choice after a central access
+
+In E484 A, update 26, game 209, Drafter returned a card to HQ and
+Ryo trashed that card. E496 then missed the next access. The old
+native tape picked index 1 when the referee offered only Leave at
+index 0. Both lanes encountered this on the same opening, at rule
+steps 452 and 404. The retained prefixes include 146 and 133 choices
+and 306 and 271 automatic passes. The fixes already in E499 cover
+both cases. No additional access exception was needed.
+
+For each lane run
+`bun bench/rust/recoveries.ts --conflict PATH/0026.json --invalid-choice --exe E511`.
+An invalid choice has no original terminal referee digest. Require
+the cached and full TypeScript readers to agree on the legal prefix
+and reject the original at the recorded step. Resume with Continue
+or the first legal option to exercise the rest of the game. Check
+every step against Rust. The two diagnostic continuations ended in
+Runner wins after 1,148 and 1,177 steps. The separately verified
+accepted games were Corp wins in 522 and 858 steps. Only the latter
+entered training. The default conflict check still rejects an
+incomplete tape. Both modes retain strict verification of both
+complete E509 trajectories.
+
+E484 generation six contains all 160 training updates. The archive SHA-256s are
+`9cd20a315c4c57174f346ba8a43b4857707073a152afd65310ee800d29bfe236`
+and
+`d0d69c83eff3e8c95d99d130a157fb82432a6075af82639f6845980b2322a6d4`.
+Every generation-four marker was unchanged. Using E480 with E511,
+all 69,120 accepted games matched, including the three replacement
+games and excluding every discarded tape. These totals include E511's
+earlier subset. The training markers below predate evaluation and
+process exit. The replay was offline.
+
+| Job | Games | Checked steps | Voluntary decisions | Seconds to marker | Games/hour |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 34,560 | 28,270,556 | 12,902,053 | 1,976.48 | 62,948 |
+| B | 34,560 | 28,250,818 | 12,938,626 | 1,974.45 | 63,013 |
+
+### E515 · Read full-policy and sampled history from the playing seat
+
+The compact Scratch tests in E479–481, E495 and E501 cover projections,
+ordering, persistent memory and the cached verifier. Full observations,
+belief labels and sampled search still took typed events from the board
+projection. The two event windows agree today. Avoid making future
+display trimming a change to the learner's information.
+
+For the full neural path, take the legal actions and public board from
+the usual seat view and the events and independent count directly from
+`transcript.eventWindow(view.side)`. Reject spectator and omniscient
+inputs and invalid counters. Preserve the original projection for
+scripted rivals and the teacher. In each sampled world, carry over the
+root seat's known cards, anchor their cursor to the synthetic transcript
+and read each simulated decision from that world's own acting seat.
+Do not project a real opponent's private history into search.
+
+Use `bun test` from game/ on history, history_equivalence, sim and
+runAudit in bench/neural and tensor, recoveries, audit and link_probe
+in bench/rust. Test a private look with all displayed history removed,
+a misleading window taken from the other seat, a silent transfer
+whose earlier cause was clipped, and a new sampled game. In a full
+self-play request a private look changed the packed input. Removing
+the entire displayed history after that look preserved every byte.
+
+All 74 tests passed together on the isolated merge tree
+`d7ec9bc7089e6d5cd1348f25d71dccc2608b006f` of `50a85c6d` with
+`origin/main` at `11c045ee`, with the seven changed TypeScript files
+overlaid. These tests leave the serving engine, active compact
+profiles, pinned evaluation rivals and already sealed jobs unchanged.

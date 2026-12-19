@@ -137,7 +137,7 @@ print(json.dumps(native_snapshot(job,{mode == 'complete'!r},{count!r},runpy.run_
 def window_manifest(path, job, terminal=None):
     import window_archive
     if harness_for(job) not in ('queue_window_curve.py', 'queue_tail.py', 'queue_mix.py', 'queue_warm.py',
-                                'queue_soft.py', 'queue_pairing.py'):
+                                'queue_soft.py', 'queue_pairing.py', 'queue_trace.py'):
         raise ValueError('Invalid sparse recovery job')
     manifest = window_archive.validate(path, job, terminal=terminal)
     return manifest['count'], hashlib.sha256(window_archive.encode(manifest)).hexdigest()
@@ -218,6 +218,10 @@ def harness_for(job):
                     if job.get('name') != Path(args[1]).name:
                         raise ValueError('Mismatched critic loss job')
                     return 'queue_soft.py'
+                if flag == '--window-curve' and args[1] in ('.neural/trace-a', '.neural/trace-b'):
+                    if job.get('name') != Path(args[1]).name:
+                        raise ValueError('Mismatched Runner trace job')
+                    return 'queue_trace.py'
                 if flag == '--window-curve' and args[1] in ('.neural/mix-a', '.neural/mix-b'):
                     if job.get('name') != Path(args[1]).name:
                         raise ValueError('Mismatched credit job')
@@ -478,6 +482,9 @@ def plan_inputs(root):
     if 'queue_soft.py' in harnesses:
         harnesses.add('queue_tail.py')
         payload.append(here / 'queue_soft.py')
+    if 'queue_trace.py' in harnesses:
+        harnesses.add('queue_tail.py')
+        payload.append(here / 'queue_trace.py')
     if 'queue_mix.py' in harnesses:
         harnesses.add('queue_tail.py')
         payload.append(here / 'queue_mix.py')

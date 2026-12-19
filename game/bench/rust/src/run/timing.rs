@@ -125,6 +125,8 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
                 Phase::ApproachIce if crate::approach::vacant(g) => "movement",
                 Phase::EncounterIce if run.encounter.is_none() => "movement",
                 Phase::EncounterChoice => encounter_choice_phase(g),
+                Phase::Toll => "approach-server",
+                Phase::RigChoice => crate::rig::choice_phase(g),
                 Phase::Access | Phase::Agenda => "breach",
                 Phase::Effect => crate::effects::run_phase(g),
                 phase => phase.name(),

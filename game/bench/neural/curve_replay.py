@@ -185,6 +185,9 @@ def batches(attempt, exe):
     if spec.root == 'cloud-pairing-e494':
         import pairing_results
         readers[spec.root] = pairing_results
+    if spec.root == 'cloud-trace-e513':
+        import trace_results
+        readers[spec.root] = trace_results
     reader = readers[spec.root]
     devices = reader.report(attempt)['devices']
     jobs, _ = heads.plan(attempt.parent, study=spec)

@@ -22,7 +22,7 @@ import { options } from './options.ts'
 import { observeStack, type StackMemory } from './stackMemory.ts'
 import { writeReply } from './wire.ts'
 import { describe, hypothesis, truth, updateAges } from './hypotheses.ts'
-import { worlds } from './worlds.ts'
+import { seatEvidence, worlds } from './worlds.ts'
 import { drawWorlds } from './resample.ts'
 import { leaves, type Leaf } from './refine.ts'
 import { loadModel, score } from './generative.ts'
@@ -300,10 +300,11 @@ function collect(config: Options) {
       let n = 0
       while (!game.winner) {
         if (++n > maxSteps) throw Error('Possible teacher stall at ' + deal)
-        const side = game.actingSeat, v = game.project(side), list = lists[side]
+        const side = game.actingSeat, display = game.project(side), list = lists[side]
+        const v = seatEvidence(game, display)
         const x = observeDecision(v, 'hard', observed[side], list)
         const row = encode(config.selective ? options(v) : v, list, observed[side], previous[side])
-        const key = choose(v, 'hard', teacher[side], list, true, policyRoll(deal, v, game.decisionNumber))
+        const key = choose(display, 'hard', teacher[side], list, true, policyRoll(deal, display, game.decisionNumber))
         const answer = v.actions.findIndex(a => a.key === key)
         if (answer < 0) throw Error('Missing teacher action')
         rows[side].push(pack(schema.dimensions, row, answer, game))
@@ -410,10 +411,12 @@ export function* play(start: ReturnType<typeof setup>, job: Job, limit: number, 
         continue
       }
     }
-    const v = game.project(side), list = lists[side]
+    const projected = game.project(side), list = lists[side]
+    const neural = pilot === 'net' || pilot === 'past'
+    const mode = neural ? (profiles ? profiles[pilot] : probe) : undefined
+    const v = neural && !mode?.compact ? seatEvidence(game, projected) : projected
     if (audit && side === 'runner') audit.observeRunner(v)
-    if (pilot === 'net' || pilot === 'past') {
-      const mode = profiles ? profiles[pilot] : probe
+    if (neural) {
       if (timing) {
         timing.prompts++
         timing.choices += +(v.actions.length > 1)

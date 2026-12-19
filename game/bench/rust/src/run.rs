@@ -1938,20 +1938,16 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         (Phase::AccessChoice, _) => return breach_cards::resolve(g, a),
         (Phase::Toll, "choice") => {
-            if g.rig.funding.is_some() {
-                if !crate::rig::credits::pay_toll(g, 5, a.contribution)? {
+            if g.rig.funding.is_some() || a.mode == Some("pay") {
+                let Some(receipts) = crate::rig::credits::allocate_toll(g, 5, a.contribution)?
+                else {
                     return Ok(());
-                }
-                return crate::reactions::resume(g);
+                };
+                return receipts.then(g, Phase::Effect, crate::reactions::resume);
             }
             match a.mode {
                 Some("end") => return crate::rig::Stop::Toll.attempt(g),
                 Some("click") => g.clicks[1] -= 2,
-                Some("pay") => {
-                    if !crate::rig::credits::pay_toll(g, 5, None)? {
-                        return Ok(());
-                    }
-                }
                 _ => return Err("Invalid toll choice"),
             }
             return crate::reactions::resume(g);
@@ -2580,6 +2576,57 @@ mod tests {
             }
         }
         assert_eq!(g.credits[1], 11);
+    }
+
+    #[test]
+    fn server_toll_payment_preserves_approach_through_spending_reactions() {
+        let mut g = test_game(
+            Side::Corp,
+            &["manegarm_skunkworks", "shackleton_grid"],
+            3,
+            12,
+        );
+        for _ in 0..2 {
+            pick(&mut g, |a| a.hand == Some(0) && a.server == Some("hq"));
+            if g.phase == Phase::Replace {
+                pick(&mut g, |a| a.mode == Some("decline"));
+            }
+            for _ in 0..2 {
+                pick(&mut g, |a| a.kind == "continue");
+            }
+        }
+        for p in &mut g.servers.sites[0].root {
+            p.rezzed = true;
+        }
+        g.identities[0] = id("gamenet_where_dreams_are_real").unwrap();
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.phase = Phase::ApproachServer;
+        g.deal.runner.hand = vec![id("sure_gamble").unwrap(); 4];
+        g.credits[1] = 5;
+        g.run = Some(Run {
+            server: "hq",
+            credits: 1,
+            publicity: 1,
+            ..Default::default()
+        });
+        let corp = g.credits[0];
+        breach(&mut g).unwrap();
+        pick(&mut g, |a| a.mode == Some("pay"));
+        assert_eq!(g.credits, [corp, 5]);
+        pick(&mut g, |a| a.contribution == Some(1));
+        assert_eq!(g.credits, [corp + 1, 1]);
+        assert_eq!(g.side, Side::Corp);
+        assert_eq!(g.rig.shackleton, Some(("hq", false, 1)));
+        assert_eq!(run_phase(&g, g.run.as_ref().unwrap()), "approach-server");
+        for accept in [false, true] {
+            let mut branch = g.clone();
+            pick(&mut branch, |a| a.answer == Some(accept));
+            assert_eq!(branch.credits, [corp + 1, 1]);
+            assert_eq!(branch.deal.runner.hand.len(), if accept { 0 } else { 4 });
+            assert_eq!(branch.phase, Phase::SelectAccess);
+            assert!(branch.run.as_ref().unwrap().successful);
+        }
     }
 
     #[test]

@@ -10,7 +10,7 @@ import { basename, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { parseArgs } from 'node:util'
 import { Match } from '../../engine.ts'
-import { POLICY_LIMIT } from './tensor.ts'
+import { forcedPasses, POLICY_LIMIT } from './tensor.ts'
 import { auditor } from './audit.ts'
 import { replay } from './policy_probe.ts'
 
@@ -54,15 +54,19 @@ async function verify(exe: string, rows: ReturnType<typeof replay>, steps: numbe
     unsupported: r.firstUnsupported?.reason, rule: r.ruleFailures[0]?.step, tensor: r.tensorFailures[0]?.step }
 }
 
-/** Retain every choice the worker made. Only complete the unplayed suffix.
- * The deterministic continuation is a diagnostic, never a training label. */
-export function continuation(work: Parameters<typeof replay>[0], deal: number, prefix: number[]) {
+function manualGame(work: Parameters<typeof replay>[0], deal: number) {
   assert(work.current_links && work.forced_passes && !work.structured_runs && !work.linked_choices)
   assert(Number.isSafeInteger(deal) && deal >= 0 && deal < work.games && work.pairs.length === work.games)
   const [corp, runner] = work.pairs[deal]
-  const game = new Match(work.seed + '/' + deal, corp, runner, undefined, undefined, false,
+  return new Match(work.seed + '/' + deal, corp, runner, undefined, undefined, false,
     corp.format === runner.format ? corp.format : undefined,
     { corp: { manualWindows: true }, runner: { manualWindows: true } }, 'headless')
+}
+
+/** Retain every choice in the verified prefix. The deterministic continuation
+ * is a diagnostic, never a training label. */
+export function continuation(work: Parameters<typeof replay>[0], deal: number, prefix: number[]) {
+  const game = manualGame(work, deal)
   const choices: number[] = []
   let steps = 0
   while (!game.winner) {
@@ -81,29 +85,76 @@ export function continuation(work: Parameters<typeof replay>[0], deal: number, p
 }
 
 type Disagreement = {
-  referee: Audit['checked'][number]
+  referee: Audit['checked'][number] | { deal: number; mismatch: number }
   native: { i: number; steps: number; forced_passes: number; winner: string }
   digest: string
+}
+
+function checkNative(deal: number, choices: number[], { native, digest }: Disagreement) {
+  assert(native.i === deal && (native.winner === 'corp' || native.winner === 'runner') &&
+    /^[a-f0-9]{64}$/.test(digest), 'Missing original terminal evidence')
+  assert(Array.isArray(choices) && choices.every(n => Number.isSafeInteger(n) && n >= 0))
+  const { steps, forced_passes: passes } = native
+  assert(Number.isSafeInteger(passes) && passes >= 0 && steps === choices.length + passes && steps <= POLICY_LIMIT,
+    'Original action count disagrees with receipt')
 }
 
 // Only a complete original with a terminal TS receipt is comparable here.
 // Never substitute the accepted receipt, even when the two outcomes agree.
 export function originalReceipt(deal: number, choices: number[], conflict: Disagreement) {
   const { native, referee, digest } = conflict
-  assert(native.i === deal && referee.deal === deal && referee.winner, 'Missing original terminal evidence')
-  assert(/^[a-f0-9]{64}$/.test(digest) && /^[a-f0-9]{64}$/.test(referee.digest))
-  for (const [steps, passes] of [[native.steps, native.forced_passes], [referee.steps, referee.passes]]) {
-    assert(Number.isSafeInteger(passes) && passes >= 0 && steps === choices.length + passes && steps <= POLICY_LIMIT,
-      'Original action count disagrees with receipt')
-  }
+  checkNative(deal, choices, conflict)
+  assert(!('mismatch' in referee) && referee.deal === deal && referee.winner, 'Missing original terminal evidence')
+  assert(/^[a-f0-9]{64}$/.test(referee.digest))
+  const { steps, passes } = referee
+  assert(Number.isSafeInteger(passes) && passes >= 0 && steps === choices.length + passes && steps <= POLICY_LIMIT,
+    'Original action count disagrees with receipt')
   assert(digest !== referee.digest || native.steps !== referee.steps || native.winner !== referee.winner,
     'Missing original disagreement')
   return referee
 }
 
+// A mismatch records a rule step, not a policy index. Recover the mapping
+// without consuming a choice for sole Continues. Never infer a boundary from
+// an arbitrary exception, a short tape or a choice after a terminal.
+export function invalidPrefix(work: Parameters<typeof replay>[0], deal: number, choices: number[],
+  conflict: Disagreement, reference = auditor(work, 'reference'), fast = auditor(work)) {
+  checkNative(deal, choices, conflict)
+  const { referee } = conflict
+  assert('mismatch' in referee, 'Expected a mismatch receipt')
+  const { mismatch } = referee
+  assert.deepEqual(referee, { deal, mismatch })
+  assert(Number.isSafeInteger(mismatch) && mismatch >= 0 && mismatch < POLICY_LIMIT)
+  const game = manualGame(work, deal)
+  let step = 0
+  for (const [index, choice] of choices.entries()) {
+    assert(!game.winner, 'Choice beyond terminal')
+    const side = game.actingSeat, { actions } = game.project(side)
+    assert(actions.length, 'Empty legal menu')
+    if (choice >= actions.length) {
+      assert.equal(step, mismatch, 'First illegal choice disagrees with recorded rule step')
+      const prefix = choices.slice(0, index)
+      const request = { deal, choices: prefix, complete: false }
+      const partial = reference(request)
+      assert.deepEqual(fast(request), partial)
+      assert(partial.winner === null && partial.steps === step && partial.passes === step - index)
+      for (const check of [reference, fast]) {
+        assert.throws(() => check({ deal, choices, complete: false }),
+          (e: unknown) => e instanceof Error && 'step' in e && e.step === step)
+      }
+      return { prefix, partial, invalid: { step, index, choice, available: actions.length } }
+    }
+    assert(step < mismatch, 'Legal choice at recorded mismatch')
+    game.apply(side, actions[choice].key)
+    step++
+    step += forcedPasses(game, step).passes
+  }
+  throw Error('No illegal choice on original tape')
+}
+
 // Accept an extracted update from a verified archive. The ready marker
 // binds every input to this update, including the original retry ordinals.
-async function review(path: string, exe: string, disputed: boolean) {
+async function review(path: string, exe: string, disputed: boolean, allowInvalid: boolean) {
   assert(/^\d{4}\.json$/.test(basename(path)), 'Expected a numbered workload')
   const stem = path.slice(0, -5), marker = read(stem + '.ready.json')
   function bound(tag: string) {
@@ -129,11 +180,16 @@ async function review(path: string, exe: string, disputed: boolean) {
   assert(items.length && original.length === work.games && accepted.length === work.games)
   const reference = auditor(work, 'reference'), fast = auditor(work)
   for (const { deal } of items) {
-    const prefix = original[deal]
-    const partial = disputed ? undefined : reference({ deal, choices: prefix, complete: false })
+    const conflict = conflicts[deal]
+    const mismatch = disputed && 'mismatch' in conflict.referee
+    assert(!mismatch || allowInvalid, 'A mismatch receipt requires the --invalid-choice diagnostic')
+    const diagnostic = mismatch ? invalidPrefix(work, deal, original[deal], conflict, reference, fast) : undefined
+    const prefix = diagnostic?.prefix ?? original[deal]
+    const partial = disputed ? diagnostic?.partial : reference({ deal, choices: prefix, complete: false })
     if (partial) assert.equal(partial.winner, null, 'Retired game already terminal')
-    const first = disputed ? prefix : continuation(work, deal, prefix)
-    for (const [kind, choices] of [[disputed ? 'original' : 'continued', first], ['accepted', accepted[deal]]] as const) {
+    const first = partial ? continuation(work, deal, prefix) : prefix
+    const firstKind = diagnostic ? 'invalid-continuation' : disputed ? 'original' : 'continued'
+    for (const [kind, choices] of [[firstKind, first], ['accepted', accepted[deal]]] as const) {
       const request = { deal, choices, complete: true }
       const evidence = reference(request)
       assert.deepEqual(fast(request), evidence)
@@ -142,7 +198,8 @@ async function review(path: string, exe: string, disputed: boolean) {
       const tapes = accepted.slice()
       tapes[deal] = choices
       const result = await verify(exe, replay(work, tapes, deal), evidence.steps)
-      console.log(JSON.stringify({ deal, kind, ...(kind === 'continued' ? { prefix: prefix.length, partial } : {}),
+      console.log(JSON.stringify({ deal, kind,
+        ...(kind !== 'accepted' && partial ? { prefix: prefix.length, partial, invalid: diagnostic?.invalid } : {}),
         evidence, result }))
       if (!result.passed) process.exitCode = 1
     }
@@ -182,11 +239,11 @@ async function run(folder: string, exe: string, onlyDisputes: boolean) {
 if (import.meta.main) {
   const { values } = parseArgs({ options: {
     lane: { type: 'string' }, retired: { type: 'string' }, conflict: { type: 'string' },
-    exe: { type: 'string' }, disputed: { type: 'boolean' },
+    exe: { type: 'string' }, disputed: { type: 'boolean' }, 'invalid-choice': { type: 'boolean' },
   } })
   if (!values.exe || [values.lane, values.retired, values.conflict].filter(Boolean).length !== 1 ||
-      (!values.lane && values.disputed))
-    throw Error('Use --exe BINARY with --lane DIRECTORY [--disputed], --retired UPDATE.json or --conflict UPDATE.json')
+      (!values.lane && values.disputed) || (!values.conflict && values['invalid-choice']))
+    throw Error('Use --exe BINARY with --lane DIRECTORY [--disputed], --retired UPDATE.json or --conflict UPDATE.json [--invalid-choice]')
   if (values.lane) await run(values.lane, values.exe, !!values.disputed)
-  else await review(values.conflict || values.retired!, values.exe, !!values.conflict)
+  else await review(values.conflict || values.retired!, values.exe, !!values.conflict, !!values['invalid-choice'])
 }

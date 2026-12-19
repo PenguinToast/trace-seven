@@ -7,8 +7,9 @@ import { start } from '../../tests/rulings/corpRulingsHelpers.ts'
 import type { View } from '../../types.ts'
 import { encode } from './encode2.ts'
 import { describe } from './hypotheses.ts'
+import { play, setup } from './sim.ts'
 import { observeStack, stackMatches } from './stackMemory.ts'
-import { worlds } from './worlds.ts'
+import { seatEvidence, trainingBranch, worlds } from './worlds.ts'
 
 const corp = decks['starter-corp'], runner = decks['starter-runner']
 const prints = Object.keys(cards).sort()
@@ -68,6 +69,53 @@ test('Private looks condition the same training features and worlds with changed
   assert.deepEqual(training(game.project('corp')), expected)
 })
 
+test('Full training and sampled worlds follow their own seat transcripts when display history is missing or misleading', () => {
+  const game = opening()
+  game.lookAtTop('runner', game.runner.deck.slice(0, 2), { side: 'corp' })
+  game.lookAtTop('corp', game.corp.deck.slice(0, 2))
+  const corpView = game.project('corp'), runnerView = game.project('runner')
+  const missing = { ...corpView, events: undefined, eventCount: undefined, log: [], logMessages: undefined }
+  const v = seatEvidence(game, missing)
+  assert.deepEqual(training(v), training(corpView))
+  assert.equal(missing.events, undefined)
+  const misleading = { ...runnerView, events: corpView.events, eventCount: corpView.eventCount }
+  assert.deepEqual(observeStack(seatEvidence(game, misleading)), observeStack(runnerView))
+  assert.deepEqual(observeStack(seatEvidence(game, misleading)).top, [])
+  assert.throws(() => seatEvidence(game, game.project('omni')), /playing seat/)
+  const x = observeDecision(v, 'hard', {}, runner.cards)
+  const [world] = worlds(x, runner.cards, 2, 0, observeStack(v))
+  assert.ok(world)
+  const start = trainingBranch(x, world)
+  assert.ok(start)
+  const own = start.g.transcript.eventWindow('corp')
+  assert.deepEqual(start.synthetic.events, own.events)
+  assert.equal(start.mem.revealed?.cursor.eventCount, own.eventCount)
+  assert.deepEqual(start.mem.revealed?.top, x.m.revealed?.top)
+  assert.notEqual(start.mem.revealed?.cursor, x.m.revealed?.cursor)
+})
+
+test('Packed full-policy inputs retain private evidence without projected events', () => {
+  const make = setup({ seed: 'history', pool: 'starter', games: 1, parallel: 1, workers: 1, shard: 0,
+    maxSteps: 36, version: 2, headless: true, manual: false })
+  const job = { corp: 'net', runner: 'net', index: 0 } as const
+  function row(look: boolean, strip: boolean) {
+    const state = make(job.index), { game } = state
+    start(game)
+    if (look) game.lookAtTop('corp', game.corp.deck.slice(0, 2))
+    if (strip) {
+      const project = game.project.bind(game)
+      game.project = (...args) => ({ ...project(...args), events: undefined, eventCount: undefined,
+        log: [], logMessages: undefined, logCount: undefined })
+    }
+    const first = play(() => state, job, 1).next()
+    assert.ok(!first.done && 'row' in first.value && first.value.side === 'corp')
+    return first.value.row
+  }
+  const ordinary = row(true, false)
+  assert.notDeepEqual(ordinary, row(false, false))
+  assert.deepEqual(row(true, true), ordinary)
+})
+
 test('Silent movement invalidates stale belief inputs before the next observation, even at unchanged sizes', () => {
   const game = opening()
   game.lookAtTop('runner', game.runner.deck.slice(0, 2), { side: 'corp' })
@@ -124,6 +172,7 @@ test('Silent transfers expose only a linked public reveal to the opposing hand e
   assert.ok(second.kind === 'transfer' && !second.revealEvent)
   assert.ok(!first.handUid && !second.handUid && v.runner.hand.every(f => !f.id))
   const linked = training({ ...v, log: [], logMessages: undefined, logCount: undefined })
+  assert.deepEqual(training(seatEvidence(game, { ...v, events: [second], eventCount: 1 })), linked)
   assert.deepEqual(names(linked.observation.board, 20), [shown.id])
   assert.equal(linked.description.slots.filter(row => row[0] === 3).length, v.runner.hand.length - 1)
   // Replay an expanded seat window. Another public reveal now sits

@@ -1992,12 +1992,17 @@ fn bran(g: &mut Game, a: Action) -> Result<(), &'static str> {
 }
 
 fn pay(g: &mut Game, cost: i16, n: Option<i16>) -> Result<(), &'static str> {
-    if !crate::rig::credits::pay_toll(g, cost, n)? {
+    let Some(receipts) = crate::rig::credits::allocate_toll(g, cost, n)? else {
         current_mut(g).pending = Pending::Funding(cost);
         g.phase = Phase::EncounterChoice;
         return Ok(());
-    }
+    };
+    receipts.then(g, Phase::EncounterChoice, paid_ice)
+}
+
+fn paid_ice(g: &mut Game) -> Result<(), &'static str> {
     current_mut(g).pending = Pending::None;
+    g.side = Side::Runner;
     if matches!(card(current(g).ice).id.as_str(), "n_pot" | "f2p") {
         g.phase = Phase::EncounterIce;
         return crate::breakers::manual(g, None, 1);
@@ -2508,6 +2513,40 @@ mod tests {
             pass(&mut g);
         }
         g
+    }
+
+    #[test]
+    fn paid_ice_toll_waits_for_shackleton_before_resuming_or_flatlining() {
+        let mut g = before_run("paywall", &["sure_gamble"; 4]);
+        g.identities[0] = id("gamenet_where_dreams_are_real").unwrap();
+        let mut grid = g.servers.sites[0].ice[0].clone();
+        grid.id = id("shackleton_grid").unwrap();
+        grid.instance = 2;
+        g.servers.sites[0].root.push(grid);
+        g.credits[1] = 0;
+        g.bad_pub = 1;
+        let mut g = begin(g);
+        let corp = g.credits[0];
+        fire(&mut g);
+        select(&mut g, |a| a.mode == Some("pay"));
+        assert_eq!(g.side, Side::Corp);
+        assert_eq!(focus(&g)["id"], "shackleton_grid");
+        let r = g.run.as_ref().unwrap();
+        assert_eq!(crate::run::run_phase(&g, r), "encounter-ice");
+        assert_eq!((r.credits, g.credits[0]), (0, corp + 1));
+        let mut lethal = g.clone();
+        lethal.deal.runner.hand.pop();
+        select(&mut lethal, |a| a.answer == Some(true));
+        assert_eq!(lethal.reason, Some("flatline"));
+        assert_eq!(lethal.run.as_ref().unwrap().passed_ice, 0);
+        for accept in [false, true] {
+            let mut branch = g.clone();
+            select(&mut branch, |a| a.answer == Some(accept));
+            assert_eq!((branch.phase, branch.side), (Phase::Movement, Side::Runner));
+            assert_eq!(branch.deal.runner.hand.len(), if accept { 0 } else { 4 });
+            assert_eq!(branch.credits[0], corp + 1);
+            assert_eq!(branch.run.as_ref().unwrap().passed_ice, 1);
+        }
     }
 
     #[test]

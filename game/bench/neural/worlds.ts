@@ -1,12 +1,36 @@
 /** Offline rollout positions sampled exclusively from one player's observations. */
 import type { Context } from '../../ai/context.ts'
 import type { OpponentList } from '../../ai/opponent.ts'
-import { information, sample } from '../../ai/simulation/position.ts'
+import { branch, information, sample } from '../../ai/simulation/position.ts'
 import { cards } from '../../catalog.ts'
-import type { Side } from '../../types.ts'
+import type { Match } from '../../engine.ts'
+import { eventCursor } from '../../engine/eventWindow.ts'
+import type { Side, View } from '../../types.ts'
 import { stackMatches, type StackMemory } from './stackMemory.ts'
 
 export type World = NonNullable<ReturnType<typeof sample>>
+
+// Take the board and legal actions from the seat projection, but always
+// follow transfers and their causes in that seat's own typed transcript.
+// Keep the unmodified projection available to frozen scripted opponents.
+export function seatEvidence(game: Match, view: View): View {
+  if (view.corp.deckOrder || view.runner.deckOrder || !view.decklist) throw Error('Expected a playing seat')
+  const { eventCount, events } = game.transcript.eventWindow(view.side)
+  if (eventCount === undefined || !Number.isSafeInteger(eventCount) || eventCount < events.length)
+    throw Error('Invalid seat event window')
+  return { ...view, eventCount, events }
+}
+
+export function trainingBranch(x: Context, world: World) {
+  const start = branch(x, world)
+  if (!start) return
+  const synthetic = seatEvidence(start.g, start.synthetic)
+  // branch carries forward the root seat's known cards. Anchor those
+  // disclosures to the new world's cursor without replaying its setup.
+  if (world.info.evidence.registered && start.mem.revealed)
+    start.mem.revealed.cursor = eventCursor(synthetic)
+  return { ...start, synthetic }
+}
 
 function valid(list: OpponentList, side: Side) {
   return Object.entries(list).every(([id, n]) => cards[id]?.side === side &&

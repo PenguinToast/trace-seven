@@ -56,6 +56,9 @@ def study_for(root):
     if root.name == 'cloud-mix-e465':
         import mix_results
         return mix_results.protocol()
+    if root.name == 'cloud-trace-e513':
+        import trace_results
+        return trace_results.protocol()
     if root.name == 'cloud-tail-e455':
         import tail_results
         return tail_results.protocol()

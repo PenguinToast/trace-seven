@@ -2,9 +2,8 @@
 import type { Context } from '../../ai/context.ts'
 import { observeDecision, rememberAction, type Memory } from '../../ai/memory.ts'
 import type { OpponentList } from '../../ai/opponent.ts'
-import { branch } from '../../ai/simulation/position.ts'
 import type { Action, Side, View } from '../../types.ts'
-import type { World } from './worlds.ts'
+import { seatEvidence, trainingBranch, type World } from './worlds.ts'
 
 // Terminal payoffs are already signed for the root seat. Non-terminal
 // observations belong to the player facing the next decision.
@@ -15,7 +14,7 @@ type Features = (v: View, list: OpponentList, m: Memory, previous?: number[]) =>
 
 function advance(x: Context, world: World, move: Action, features: Features): Leaf | undefined {
   if (!world.info.evidence.registered) return
-  const start = branch(x, world)
+  const start = trainingBranch(x, world)
   if (!start) return
   const { g, mem, synthetic } = start
   const selected = start.resolve(move)
@@ -33,7 +32,7 @@ function advance(x: Context, world: World, move: Action, features: Features): Le
   g.apply(me, selected.key)
   for (let forced = 0; ; forced++) {
     if (g.winner) return g.winner === me ? 1 : -1
-    const side = g.actingSeat, view = g.project(side)
+    const side = g.actingSeat, view = seatEvidence(g, g.project(side))
     const memory = side === me ? mem : other
     const context = observeDecision(view, 'hard', memory, lists[side])
     const row = features(view, lists[side], memory, previous[side])

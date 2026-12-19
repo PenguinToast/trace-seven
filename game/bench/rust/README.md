@@ -613,6 +613,7 @@ files together, including the ready marker, into an isolated directory.
 From `game/` run the command that matches the failure.
 
     bun bench/rust/recoveries.ts --conflict PATH/0006.json --exe EXE
+    bun bench/rust/recoveries.ts --conflict PATH/0026.json --invalid-choice --exe EXE
     bun bench/rust/recoveries.ts --retired PATH/0007.json --exe EXE
 
 Use `--conflict` when both engines reached a terminal and disagreed on
@@ -621,7 +622,14 @@ referee receipt and the separate accepted receipt. It verifies the
 saved inputs against the marker, replays each transcript through both
 TypeScript observation paths and compares Rust at every step, including
 automatic passes. Original choices that no longer form a complete TS
-game fail this check. Inspect their first divergence separately.
+game fail this check.
+
+Add `--invalid-choice` when the referee recorded an out-of-range
+selection. Both TypeScript readers must reject the original at that
+step and agree on the legal prefix. Compare Rust on the prefix plus
+a diagnostic continuation using Continue or the first legal option.
+Complete disputes still require their full terminal receipts. Check
+the accepted replacement independently in either case.
 
 Use `--retired` for an unfinished native game. Keep the exact prefix
 and extend it in TypeScript with Continue or the first legal choice.
