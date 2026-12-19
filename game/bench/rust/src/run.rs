@@ -4,7 +4,9 @@ use crate::deal::CardId;
 use crate::game::{Action, Game, Phase};
 
 pub(crate) mod breach_cards;
+mod timing;
 pub(crate) mod trash;
+pub(crate) use timing::run_phase;
 
 #[derive(Clone, Debug)]
 pub(crate) struct RetainedGrid {

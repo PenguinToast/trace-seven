@@ -566,7 +566,9 @@ impl PromptView {
             focus = g.servers.replacement_focus(g);
         }
         if g.phase == Phase::Program {
-            focus = if g.rig.funding.is_some() {
+            focus = if g.rig.shackleton.is_some() {
+                crate::breakers::focus(g)
+            } else if g.rig.funding.is_some() {
                 crate::rig::credits::focus(g, || g.rig.program_focus())
             } else {
                 g.rig.program_focus()

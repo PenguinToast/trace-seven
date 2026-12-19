@@ -14087,3 +14087,44 @@ diagnostic contributes no additional training games. All 1,098
 listener-audit library tests passed, including a saved middle card,
 the three unsaved hardware targets and held contents in host order.
 Keep pinned comparisons on their original builds.
+
+### E394 · Resume a Runner install at its original timing point
+
+In E383 J, control update 30, deal 211 a rez from Send a Message led
+to a Daily Casts install and an outside payment. The Corp had a
+Shackleton Grid damage decision before the card could enter play.
+Keep the physical source in focus, preserve the interrupted run phase
+through any resulting damage, and return to the pending Runner install
+after a decline or survival. A lethal result ends the game before
+placement. Move the common timing resolver into `run/timing.rs` so
+the engine, verifier and tensor encoder read the same rule state.
+
+The first 175 recorded actions led to the interruption. Diagnostic
+continuations took 335 steps for Yes (flatline) and 1,235 for No.
+Only the separate accepted retry counts toward learning. It ran for
+972 steps including 566 encoded decisions and 406 forced passes.
+The frozen E367 and current TS referees and Rust agreed on menus,
+observations, listeners and wire hashes. All 1,099 Rust library
+tests passed, including a second parent where damage itself creates
+a choice. J's logs were reconstructed from all checked updates on the
+same worker after the diagnostic interrupted its second summary.
+
+Extend `choice_equivalence.ts` to remove the persistent effect and
+value reminders in addition to removing caption lines, changing
+prompts and labels, and collapsing the caption offsets. Run against
+the complete accepted tapes in E383 J recent 23, I recent 14 and J
+control 30, each with `--games 432 --stride 17 --perturb 432`
+and respective starts 419, 279 and 211.
+
+| Round | Steps | Encoded rows | With reminders | Changed compact / full |
+| --- | ---: | ---: | ---: | ---: |
+| J recent 23 | 366,799 | 198,319 | 942 | 0 / 0 |
+| I recent 14 | 357,612 | 191,314 | 1,069 | 0 / 0 |
+| J control 30 | 362,508 | 196,450 | 1,517 | 0 / 0 |
+
+All 1,296 receipts matched. Neither profile changed on any of the
+586,083 encoded rows, including 503,309 voluntary menus and
+2,897,639 options. These checks keep the legal action order and
+seat-local typed evidence fixed. Changing order or removing a
+semantic field is a separate compatibility question. The matched
+outcomes are replay checks, with no new wins credited.

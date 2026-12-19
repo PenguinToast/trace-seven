@@ -119,6 +119,8 @@ function perturb(v: View): View {
     // Keep the seat-local ordinal stream, actions and typed causes intact.
     // Collapse all caption positions as if the renderer produced no lines.
     events: v.events?.map(e => ({ ...e, at: 0, offset: undefined })),
+    choices: v.choices?.map(c => ({ ...c, effect: '', effectMessage: undefined,
+      value: undefined, valueMessage: undefined })),
     servers: v.servers.map((s, i) => ({ ...s, label: 'changed server ' + i })),
     effectChoices: v.effectChoices && { ...v.effectChoices,
       rows: v.effectChoices.rows.map((r, i) => ({ ...r, label: 'changed effect ' + i,
@@ -161,7 +163,7 @@ function main() {
     throw Error('Invalid sample bounds')
   const choices: number[][] = read('.choices'), checks = read('.audit').checked
   const sample = new Set<number>()
-  const stats = { games, start, stride, rows: 0, steps: 0, menus: 0, options: 0, perturbed: 0, perturbedRows: 0,
+  const stats = { games, start, stride, rows: 0, steps: 0, menus: 0, options: 0, perturbed: 0, perturbedRows: 0, reminderRows: 0,
     compact9: profile(), full2: profile(), compact9OnlyGroups: 0, full2OnlyGroups: 0,
     compact9OnlyPairs: 0, full2OnlyPairs: 0 }
   let deal = start
@@ -184,6 +186,7 @@ function main() {
       if (alternate) {
         // Even a sole encoded action can affect the next observation.
         stats.perturbedRows++
+        if (v.choices?.length) stats.reminderRows++
         const voluntary = v.actions.length > 1
         stats.perturbed += +voluntary
         for (const name of ['compact9', 'full2'] as const) {

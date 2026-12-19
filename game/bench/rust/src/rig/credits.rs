@@ -222,6 +222,9 @@ pub(crate) fn resolve_outside(g: &mut Game, a: super::Action) -> Result<(), &'st
             .shackleton = Some(g.serial);
         let phase = match g.phase {
             super::Phase::Funding => "breach",
+            super::Phase::Program => {
+                crate::run::run_phase(g, g.run.as_ref().ok_or("Missing Shackleton run")?)
+            }
             super::Phase::BreakerFunding => {
                 crate::breakers::funding_window(g, g.run.as_ref().ok_or("Missing Shackleton run")?)
             }
@@ -604,17 +607,13 @@ pub(crate) fn allocate(
         && let Some(run) = &g.run
         && !run.ended
     {
-        let grid = crate::servers::roots::sources(g)
+        receipts.outside = crate::servers::roots::sources(g)
             .find(|(site, p)| {
                 run.server == site.0
                     && card(p.id).id == "shackleton_grid"
                     && p.extra.shackleton != Some(g.serial)
             })
             .map(|(site, _)| site);
-        if grid.is_some() && matches!(purpose, Purpose::Install(_)) {
-            return Err("Unsupported Shackleton during an install");
-        }
-        receipts.outside = grid;
     }
     g.credits[1] -= plan.owed;
     let mut installed = false;

@@ -57,6 +57,7 @@ fn source(g: &Game, visible: CardId) -> Option<Source> {
         }
         Phase::RootChoice => g.servers.prompt?.focus_source(g),
         Phase::Identity => crate::identity::focus_source(g),
+        Phase::Program if g.rig.shackleton.is_some() => crate::breakers::focus_source(g),
         Phase::Program if g.rig.funding.is_none() => Some(Source::PendingProgram),
         Phase::Program => crate::rig::credits::focus_source(g, Some(Source::PendingProgram)),
         Phase::Funding => {

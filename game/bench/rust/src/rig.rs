@@ -986,6 +986,8 @@ fn fund_install(g: &mut Game, pending: PendingProgram, n: Option<i16>) -> Result
     if let Some(receipts) = receipts {
         return receipts.then(g, Phase::Program, |g| {
             let pending = g.rig.pending.take().ok_or("Missing paid install")?;
+            // The last payment listener (or its damage) can belong to the Corp.
+            g.side = Side::Runner;
             finish_paid_install(g, pending)
         });
     }
@@ -1133,6 +1135,9 @@ fn select(i: usize, p: &Installed) -> Action {
 }
 
 pub fn replacements(g: &Game, out: &mut Vec<Action>) {
+    if g.rig.shackleton.is_some() {
+        return crate::run::yes_no(out);
+    }
     if g.rig.funding.is_some() {
         out.extend(credits::choices(g).map(|n| Action {
             kind: "choice",
@@ -1173,6 +1178,9 @@ pub fn replacements(g: &Game, out: &mut Vec<Action>) {
 }
 
 pub fn replace(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if g.rig.shackleton.is_some() {
+        return credits::resolve_outside(g, a);
+    }
     if g.rig.funding.is_some() {
         let mut menu = Vec::new();
         replacements(g, &mut menu);
@@ -3351,6 +3359,94 @@ mod tests {
         assert_eq!((g.phase, g.credits[1]), (Phase::Initiation, 0));
         assert_eq!(g.deal.runner.deck.len(), 2);
         assert_eq!(g.rig.pieces.len(), 2);
+    }
+
+    #[test]
+    fn shackleton_interrupts_a_paid_install_before_the_card_enters_play() {
+        let mut g = crate::menu::test_game(Side::Corp, &["shackleton_grid"], 3, 12);
+        let on_archives = |g: &Game| {
+            let mut menu = vec![];
+            g.actions(&mut menu);
+            menu.into_iter()
+                .find(|a| a.server == Some("archives"))
+                .unwrap()
+        };
+        g.apply(on_archives(&g)).unwrap();
+        g.servers.sites[2].root[0].rezzed = true;
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.phase = Phase::Action;
+        g.clicks[RUNNER] = 4;
+        g.credits[RUNNER] = 20;
+        let gamble = id("sure_gamble").unwrap();
+        let hardware = id("t400_memory_diamond").unwrap();
+        g.deal.runner.hand = vec![id("masterwork_v37").unwrap(), hardware, gamble, gamble];
+        g.deal.runner.deck = vec![gamble; 3];
+        play(&mut g, "play");
+        g.bad_pub = 1;
+        g.apply(on_archives(&g)).unwrap();
+        let select = action(&g, "select");
+        let balance = g.credits[RUNNER] - select.credit_cost.unwrap() + 1;
+        g.apply(select).unwrap();
+        let mut menu = vec![];
+        g.actions(&mut menu);
+        g.apply(
+            menu.into_iter()
+                .find(|a| a.contribution == Some(1))
+                .unwrap(),
+        )
+        .unwrap();
+        let timing = |g: &Game| crate::tensor::run_phase(g, g.run.as_ref().unwrap());
+        assert_eq!((g.side, timing(&g)), (Side::Corp, "initiation"));
+        assert_eq!(g.credits[RUNNER], balance);
+        assert_eq!(g.deal.runner.hand, [gamble; 3]);
+        assert_eq!(g.rig.program_id(), Some(hardware));
+        assert_eq!(g.rig.pieces.len(), 1);
+        let mut answers = vec![];
+        g.actions(&mut answers);
+        assert_eq!(
+            answers.iter().map(|a| a.answer).collect::<Vec<_>>(),
+            [Some(true), Some(false)]
+        );
+        let mut lethal = g.clone();
+        lethal.apply(answers[0]).unwrap();
+        assert_eq!(
+            (lethal.reason, timing(&lethal)),
+            (Some("flatline"), "initiation")
+        );
+        assert_eq!(lethal.rig.pieces.len(), 1);
+
+        for accept in [false, true] {
+            let mut branch = g.clone();
+            if accept {
+                // With four cards the Runner survives and Strike Fund interrupts.
+                branch.deal.runner.hand.push(id("strike_fund").unwrap());
+                branch.apply(answers[0]).unwrap();
+                assert_eq!(
+                    (branch.phase, timing(&branch)),
+                    (Phase::Damage, "initiation")
+                );
+                assert_eq!(branch.rig.program_id(), Some(hardware));
+                branch.apply(action(&branch, "choice")).unwrap();
+            } else {
+                branch.apply(answers[1]).unwrap();
+            }
+            assert_eq!(
+                (branch.side, branch.phase),
+                (Side::Runner, Phase::Initiation)
+            );
+            assert_eq!(
+                branch.servers.sites[2].root[0].extra.shackleton,
+                accept.then_some(g.serial)
+            );
+            assert_eq!(
+                branch.credits[RUNNER],
+                if accept { balance + 2 } else { balance }
+            );
+            assert_eq!(branch.rig.program_id(), None);
+            assert_eq!(branch.rig.pieces.len(), 2);
+            assert_eq!(branch.rig.pieces[1].id, hardware);
+        }
     }
 
     #[test]
