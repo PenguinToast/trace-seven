@@ -19771,3 +19771,62 @@ for 100,000 games per hour. E484 differed in policies and schedules,
 which rules out a controlled speed comparison. The E498 handoff
 reverified local and R2 copies before reclaiming 4,631,546,336
 bytes of intermediate weights on the worker.
+
+### E536 · Faster routing checks changed little in a full training run
+
+Run `python -IB bench/neural/guard_results.py ATTEMPT` from game/.
+Recomputing the E498 report matched the verified copy. The terminal
+archives were
+`c09f454440f1ee959a4f9f6ce7f2141b715f819b68de34289193757ca1063758`
+and
+`76cc73790f45c176745e0e20624950957eabdf8adbe40fa08d5f9661d2182f8a`.
+Each arm covered 6,912 accepted games, 2,440,348 voluntary choices,
+2,775,719 encoded observations and 19,797 frames across both GPUs.
+Each matched the other arm and the E470 combined reference on the
+audited trajectories, optimizer and model. No repairs or disputes.
+
+| GPU | Order | Check | Guard seconds | Wall seconds | Games/h | Training activity |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| A | 1 | NumPy | 12.21 | 213.84 | 58,183 | 42.17% |
+| A | 2 | Rust | 4.12 | 211.17 | 58,916 | 44.05% |
+| B | 1 | Rust | 3.94 | 211.78 | 58,747 | 41.64% |
+| B | 2 | NumPy | 11.07 | 210.90 | 58,992 | 39.79% |
+
+The check ran 2.89× faster in Rust. Full throughput rose from 58,585
+to 58,831 verified games per GPU-hour (+0.42%). The second run was
+faster on both devices. After subtracting gate waits, native time
+including the check grew from 299.25 to 305.73 GPU seconds. Residual
+audit time fell from 47.55 to 39.03 seconds. The two PPO passes took
+312.60 vs 314.53 seconds, overlapping collection. The small wall
+difference cannot be separated from run order here. Keep the current
+route check. These timing repeats do not extend the Scratch lineage.
+
+### E537 · Does concurrent collection coincide with slower PPO?
+
+Run `python -IB bench/neural/curve_contention.py ATTEMPT` against
+E494 and E484 separately. Recheck both terminal receipts, ordered
+passes and coordinator timestamps. Infer the latest possible PPO
+start and earliest possible finish using the staging bounds in E463.
+At least 90% of all earlier PPO time on each device coincided with
+collection in the other learner, including verification and credit.
+Every earlier update overlapped. The final learning gate opened
+1.26 to 2.81 seconds after its last collector closed.
+
+Compare 79 earlier updates with the last one on each GPU. Count
+padded board and action slots on both passes. Activity uses samples
+at least one second inside the guaranteed overlap, or inside the
+last PPO interval. Each last interval contributed only four samples.
+
+| Study | GPU | PPO seconds, earlier → last | Slots/s ratio, last ÷ earlier | Activity, earlier → last | Earlier samples |
+| --- | --- | ---: | ---: | ---: | ---: |
+| E494 | A | 20.66 → 9.95 | 2.27 | 53.39% → 94.25% | 668 |
+| E494 | B | 20.22 → 9.23 | 2.35 | 49.93% → 99.00% | 651 |
+| E484 | A | 22.39 → 11.36 | 1.99 | 57.28% → 72.25% | 740 |
+| E484 | B | 22.13 → 10.14 | 2.15 | 55.19% → 81.00% | 708 |
+
+Each final update processed more slots per second than any earlier
+one in that run. The games, work mix, CPU demand and GPU scheduling
+also varied. The operator load trace is separate from the sealed
+archives. E520 tests scheduling directly. Decide on total accepted
+throughput with both learners active. A faster isolated PPO phase
+alone cannot establish a benefit for training.
