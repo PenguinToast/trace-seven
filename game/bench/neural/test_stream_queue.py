@@ -177,6 +177,16 @@ class StreamTests(unittest.TestCase):
         self.job.spec.update(args=['.neural/time-a-source/bench/neural/slots_worker.py'], outputs=[])
         self.assertFalse(self.schedule().probes)
 
+    def test_standalone_interleave_rejection_cannot_skip_output_or_mix_scripts(self):
+        self.plans = self.plans[:1]
+        for (job,) in self.plans[0]:
+            job.spec.update(args=[stream.INTERLEAVE_TRIAL], outputs=[])
+        self.assertEqual(self.schedule().probes, {self.job.key})
+        self.job.spec.update(outputs=['.neural/weights'])
+        self.assertFalse(self.schedule().probes)
+        self.job.spec.update(args=[stream.PHASE_TRIAL], outputs=[])
+        self.assertFalse(self.schedule().probes)
+
     def test_phase_benchmark_requires_an_explicit_cuda_allocator_limit(self):
         job = self.job
         job.spec.update(args=[stream.PHASE_TRIAL], outputs=[])

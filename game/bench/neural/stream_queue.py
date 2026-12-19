@@ -59,7 +59,9 @@ def launch(ssh, job, uid):
 
 # Only independent replay measurements that never produce weights.
 PHASE_TRIAL = '.neural/recent-source/bench/neural/phase_bench.py'
+INTERLEAVE_TRIAL = '.neural/actor-a-source/bench/neural/native_interleave.py'
 REPLAY_ERRORS = {
+    INTERLEAVE_TRIAL: b'RuntimeError: Changed teacher-free actions, receipts, epochs or checkpoint',
     PHASE_TRIAL: b'RuntimeError: Trainer process failed',
     '.neural/time-a-source/bench/neural/edge_scatter.py':
         b'RuntimeError: Changed parameters, moments, metrics or FP32 probe',
@@ -129,8 +131,9 @@ class Schedule:
                               and lane[0].spec['args'][0] in REPLAY_ERRORS for lane in plan)}
         # A standalone disposable timing pair also drains both lanes
         # and has no successor inside this schedule.
-        if not paired and (len(plans) != 1 or any(
-                lane[0].spec['args'][0] != PHASE_TRIAL for lane in plans[0])):
+        if not paired and (len(plans) != 1 or
+                           {lane[0].spec['args'][0] for lane in plans[0]} not in
+                           ({PHASE_TRIAL}, {INTERLEAVE_TRIAL})):
             self.probes.clear()
         self.finished = {}
         self.setup = {}

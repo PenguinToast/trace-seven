@@ -1,12 +1,13 @@
 """Reject concurrency and throughput claims without complete matching trials."""
 from copy import deepcopy
+import json
 from pathlib import Path
 import sys
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from interleave_results import summarize
+from interleave_results import rejected_pair, summarize
 from native_interleave import REFERENCE, compare, digest, timeline
 
 
@@ -51,6 +52,26 @@ class InterleaveTest(unittest.TestCase):
                 row = deepcopy(self.rows[1])
                 row['runs'][1]['events'][event][key] = value
                 timeline(row)
+
+    def test_diagnostic_keeps_rejection_and_requires_both_reference_hashes(self):
+        reference = dict(REFERENCE, complete='b'*64)
+        for trial in self.rows[:2]:
+            for run in trial['runs']:
+                run['proof'] = dict(reference)
+
+        def raw():
+            return ('\n'.join(json.dumps(r) for r in self.rows[:2])
+                    + '\nTraceback (most recent call last):\n'
+                    + 'RuntimeError: Changed teacher-free actions, receipts, epochs or checkpoint\n').encode()
+
+        self.assertEqual(rejected_pair(raw(), 'serial-first', reference), self.rows[:2])
+        with self.assertRaises(RuntimeError):
+            compare(self.rows[:2], 'serial-first')
+        with self.assertRaises(RuntimeError):
+            rejected_pair(raw(), 'serial-first', dict(reference, historical='a'*64))
+        self.rows[1]['runs'][1]['proof']['complete'] = '0'*64
+        with self.assertRaises(RuntimeError):
+            rejected_pair(raw(), 'serial-first', reference)
 
     def test_identical_but_drifted_updates_do_not_pass(self):
         for row in self.rows[:2]:
