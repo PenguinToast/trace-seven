@@ -20241,3 +20241,30 @@ were saved. Preserve the original timing call for short studies and
 pass the new ages only for 240 updates. The recovered report from
 the recorded device samples matched exactly with both versions of
 the timing reader. No games were rerun.
+
+### E545 · How much play actually repeats on matched deals?
+
+Use `python -IB bench/neural/matched_play.py ATTEMPT` on the signed-off
+E513 terminal archives. This reads the archived choices and independent
+referee records. It consumes no simulator or GPU time. Compare the two
+arms on the same training deal, with the same starting seed and both
+registered lists. Require full, clean referee coverage, a choice for
+every step other than forced passes and matching pairs before the first
+optimizer step. Count a game as identical only when its whole choice
+sequence and referee record agree, including winner, step counts and
+observation digest.
+
+| Seed | Identical before training | Later pairs | Identical later | Same winner later | Median common choices for games that diverge |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 719 | 432 / 432 | 16,848 | 223 | 11,445 | 12 |
+| 727 | 432 / 432 | 16,848 | 214 | 11,381 | 11 |
+
+Across the two seed pairs, 437 of 33,696 pairs (1.30%) were
+identical after the first update, even though 67.74% had the same
+winner. The other 33,259 pairs took different actions. Including the
+deliberate opening check, 1,301 of 34,560 matched pairs played out
+identically. The same choices can still have different actor targets
+or behavior probabilities. Do not substitute one trajectory for
+another during PPO. This counts within-pair duplication for E513 only.
+It does not measure repetition across unrelated studies, training
+epochs, evaluation controls or the wall cost of verification.
