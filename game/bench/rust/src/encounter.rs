@@ -393,7 +393,10 @@ pub(crate) fn from_access(g: &mut Game, site: Site, id: CardId) -> Result<(), &'
     if run.access_encounter.is_some() || run.encounter.is_some() || run.access_server() != site.0 {
         return Err("Invalid access encounter");
     }
+    let ice = g.servers.get(site).ok_or("Missing access ice")?;
     run.access_encounter = Some(id);
+    run.access_ice = Some(ice.instance);
+    run.archived_ice = None;
     start(g, site)
 }
 
@@ -1260,20 +1263,29 @@ pub(crate) fn placing(g: &Game) -> bool {
         .is_some_and(|e| matches!(e.pending, Pending::Destination { .. }))
 }
 
+/// Match.detach shortens the attacked route for each removal strictly
+/// inside the Runner's position. The encounter may be on different ice,
+/// or already over while an Ob install replaces more ice on this server.
+/// All indices in a batch refer to the original row.
+pub(crate) fn detach_ice(run: &mut crate::run::Run, server: &str, trash: &[usize]) {
+    if run.server == server
+        && let Some(slot) = run.position.checked_sub(1)
+    {
+        run.position -= trash.iter().filter(|&&i| i < slot).count();
+    }
+}
+
 /// An ordinary outermost installation never moves the Runner outward.
-/// Removing ice inside the current position shortens the remaining route.
 /// Removing the current ice itself leaves its empty position until movement.
 pub(crate) fn outer_install(g: &mut Game, server: &str, trash: &[usize]) {
     let Some(r) = &mut g.run else { return };
+    detach_ice(r, server, trash);
     let Some(e) = &mut r.encounter else { return };
     if e.site.0 != server {
         return;
     }
     let slot = e.site.2;
     let inner = trash.iter().filter(|&&i| i < slot).count();
-    if r.access_encounter.is_none() {
-        r.position -= inner;
-    }
     if trash.contains(&slot) {
         crate::breakers::clear_ice(g, g.phase == Phase::EncounterIce);
         g.run.as_mut().unwrap().encounter = None;
@@ -2026,6 +2038,8 @@ fn resume_access(g: &mut Game) -> Result<(), &'static str> {
     r.access_encounter
         .take()
         .ok_or("Missing suspended access")?;
+    r.access_ice = None;
+    r.archived_ice = None;
     r.encounter = None;
     r.vacated = false;
     r.displaced_boosts.clear();
@@ -2066,8 +2080,8 @@ fn trash_encountered(
         r.approached_ice = None;
         if outer.site.0 == site.0 && site.2 < outer.site.2 {
             outer.site.2 -= 1;
-            if r.access_encounter.is_none() {
-                r.position = r.position.checked_sub(1).ok_or("Invalid Konjin position")?;
+            if r.access_encounter.is_none() && r.position == 0 {
+                return Err("Invalid Konjin position");
             }
         }
         r.suspended_konjin = Some((instance, outer));
@@ -3979,6 +3993,59 @@ mod tests {
                 assert_eq!(paid.phase, Phase::Movement);
                 assert_eq!(paid.run.unwrap().passed_ice, 0);
             }
+        }
+    }
+
+    #[test]
+    fn ob_replacements_shorten_the_route_after_envelopment_leaves() {
+        let mut g = before_run("envelopment", &[]);
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        let mut inner = g.servers.sites[0].ice[0].clone();
+        inner.id = id("stavka").unwrap();
+        inner.instance = 2;
+        g.servers.installed_count = 2;
+        g.servers.sites[0].ice.insert(0, inner);
+        let replacement = id("event_horizon").unwrap();
+        g.deal.corp.deck = vec![replacement];
+        let mut g = begin(g);
+        fire(&mut g);
+        let run = g.run.as_ref().unwrap();
+        assert!(run.encounter.is_none());
+        assert_eq!(run.position, 2);
+        select(&mut g, |a| a.answer == Some(true));
+        select(&mut g, |a| a.kind == "select" && a.id == Some(replacement));
+        select(&mut g, |a| a.server == Some("hq"));
+        for remove in [false, true] {
+            let mut branch = g.clone();
+            select(&mut branch, |a| {
+                if remove {
+                    a.site == Some(("hq", true, 0))
+                } else {
+                    a.mode == Some("decline")
+                }
+            });
+            let run = branch.run.as_ref().unwrap();
+            assert_eq!(branch.phase, Phase::Movement);
+            assert_eq!(run.position, if remove { 1 } else { 2 });
+            assert_eq!(run.passed_ice, 0);
+            let installed = branch.servers.sites[0].ice.last().unwrap();
+            assert!(installed.rezzed && installed.id == replacement);
+            // Moving inward either approaches Stavka or reaches HQ. The
+            // newly installed outermost copy is never on the route.
+            for _ in 0..3 {
+                pass(&mut branch);
+            }
+            if remove {
+                assert_eq!(branch.phase, Phase::ApproachServer);
+            } else {
+                assert_eq!(branch.phase, Phase::Inward);
+                pass(&mut branch);
+                pass(&mut branch);
+                assert_eq!(branch.phase, Phase::ApproachIce);
+            }
+            let run = branch.run.unwrap();
+            assert_eq!(run.position, usize::from(!remove));
+            assert_eq!(run.approached_ice, (!remove).then_some(2));
         }
     }
 

@@ -316,7 +316,7 @@ impl Game {
     pub(crate) fn archive_from_play(&mut self, instance: u32, id: CardId, public: bool) {
         if public
             && let Some(r) = &mut self.run
-            && r.approached_ice == Some(instance)
+            && r.projected_ice() == Some(instance)
             && card(id).kind == Kind::Ice
         {
             r.archived_ice = Some((instance, self.discard[0].len()));

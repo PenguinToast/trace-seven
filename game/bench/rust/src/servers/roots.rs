@@ -2005,9 +2005,14 @@ pub(crate) fn trash_for_ob(g: &mut Game, site: Site) -> (Installed, Option<Yakov
 
 pub(crate) fn archive_installed(g: &mut Game, site: Site) -> Installed {
     let old = uninstall(g, site);
-    g.reactions
-        .selected_to_archives(old.instance, g.discard[0].len());
+    let slot = g.discard[0].len();
+    g.reactions.selected_to_archives(old.instance, slot);
     g.archive_from_play(old.instance, old.id, old.rezzed || old.faceup());
+    // A breach refreshes its candidates after each access. Queue only this
+    // arrival, after any hosted cards, without reopening earlier visits.
+    if let Some(run) = &mut g.run {
+        run.add_archives(slot..slot + 1);
+    }
     old
 }
 
@@ -2469,6 +2474,45 @@ mod tests {
             .find(|a| test(a))
             .unwrap_or_else(|| panic!("{menu:?}"));
         g.apply(*action).unwrap();
+    }
+
+    #[test]
+    fn archives_reoffers_only_the_new_copy_retired_during_a_steal() {
+        let mut g = test_game(Side::Corp, &["seraph", "seraph"], 3, 12);
+        for server in ["hq", "rd"] {
+            g.phase = Phase::Action;
+            answer(&mut g, |a| a.hand == Some(0) && a.server == Some(server));
+        }
+        g.servers.get_mut(("rd", true, 0)).unwrap().rezzed = true;
+        for print in ["seraph", "send_a_message", "hedge_fund"] {
+            g.archive(id(print).unwrap(), true);
+        }
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.run.insert(Default::default()).server = "archives";
+        crate::run::begin_access(&mut g).unwrap();
+        answer(&mut g, |a| a.archives == Some(0));
+        answer(&mut g, |a| a.access == Some("leave"));
+        answer(&mut g, |a| a.archives == Some(1));
+        answer(&mut g, |a| a.access == Some("steal"));
+        answer(&mut g, |a| a.site == Some(("hq", true, 0)));
+
+        // Removing the agenda shifts Hedge Fund down one. The earlier
+        // Seraph stays visited, while the newly retired copy comes last.
+        let run = g.run.as_ref().unwrap();
+        assert_eq!((run.index, run.total), (2, 4));
+        let menu = options(&g);
+        assert_eq!(menu.len(), 2);
+        assert_eq!(
+            (menu[0].archives, menu[0].id),
+            (Some(1), id("hedge_fund").ok())
+        );
+        assert_eq!((menu[1].archives, menu[1].id), (Some(2), id("seraph").ok()));
+        g.apply(menu[1]).unwrap();
+        answer(&mut g, |a| a.access == Some("leave"));
+        assert_eq!(g.run.as_ref().unwrap().focused(&g), id("hedge_fund").ok());
+        answer(&mut g, |a| a.access == Some("leave"));
+        assert!(g.run.is_none());
     }
 
     #[test]

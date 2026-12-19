@@ -605,13 +605,8 @@ pub(crate) fn retire_ice(g: &mut Game, mut site: Site) -> Result<Site, &'static 
                 return Err("Unsupported nested removal of unique ice");
             }
             roots::archive_installed(g, old);
-            // Match detach(): only an ice strictly inside the current
-            // position shifts the run. The new copy can be on either side.
-            if let Some(r) = &mut g.run
-                && r.server == old.0
-                && old.2 + 1 < r.position
-            {
-                r.position -= 1;
+            if let Some(r) = &mut g.run {
+                crate::encounter::detach_ice(r, old.0, &[old.2]);
             }
             if old.0 == site.0 && old.2 < site.2 {
                 site.2 -= 1;
@@ -1244,7 +1239,6 @@ fn finish(g: &mut Game, mut pending: Pending) -> Result<(), &'static str> {
             && r.encounter.is_none()
             && let Some(slot) = r.position.checked_sub(1)
         {
-            r.position -= pending.trash.iter().filter(|&&i| i < slot).count();
             r.vacated |= pending.trash.contains(&slot);
         }
         if g.run.is_some() {

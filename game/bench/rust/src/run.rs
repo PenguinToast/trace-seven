@@ -81,6 +81,9 @@ pub struct Run {
     // An access may outlive both the accessed card and the encountered
     // ice. Own the continuation here, outside either physical piece.
     pub(crate) access_encounter: Option<CardId>,
+    // A forced encounter during a breach never advances the run route.
+    // Bind its projected ice by installation, separately from the access source.
+    pub(crate) access_ice: Option<u32>,
     pub remaining: Vec<usize>,
     pub total: usize,
     pub index: usize,
@@ -162,17 +165,24 @@ pub struct Run {
 }
 
 impl Run {
-    /// During a paid window or detached subroutine, the approached ice
+    pub(crate) fn projected_ice(&self) -> Option<u32> {
+        if self.access_encounter.is_some() {
+            self.access_ice
+        } else {
+            self.approached_ice
+        }
+    }
+
+    /// During a paid window or detached subroutine, the projected ice
     /// can already be in Archives. Never substitute a different encounter
     /// or a newly trashed copy of the same print.
     pub(crate) fn public_departed_ice(&self, g: &Game) -> Option<usize> {
         let (instance, slot) = self.archived_ice?;
         (!self.ended
             && self.encounter.is_none()
-            && self.access_encounter.is_none()
             && self.suspended_konjin.is_none()
             && self.replacement_ice.is_none()
-            && self.approached_ice == Some(instance)
+            && self.projected_ice() == Some(instance)
             && g.archives_public.get(slot) == Some(&true))
         .then_some(slot)
     }
@@ -709,6 +719,8 @@ pub(crate) fn finish_after_pass(g: &mut Game) -> Result<(), &'static str> {
     if let Some(r) = &mut g.run {
         r.displaced_boosts.clear();
         if r.access_encounter.take().is_some() {
+            r.access_ice = None;
+            r.archived_ice = None;
             r.encounter = None;
         }
         if g.resolving.is_some_and(|id| {

@@ -201,6 +201,28 @@ mod tests {
         assert_eq!(g.servers.sites[3].root[0].power, 0);
     }
 
+    fn steal_after_accessing_recall(g: &mut Game) {
+        g.archive(id("offworld_office").unwrap(), true);
+        let mut run = Run::default();
+        run.server = "archives";
+        run.roots.push(0);
+        g.run = Some(run);
+        crate::run::begin_access(g).unwrap();
+        choose(g, |a| a.site == Some(("archives", false, 0)));
+        choose(g, |a| a.access == Some("leave"));
+        choose(g, |a| a.access == Some("steal"));
+    }
+
+    fn finish_lamplighter_access(g: &mut Game) {
+        let run = g.run.as_ref().unwrap();
+        assert_eq!((g.side, g.phase), (Side::Runner, Phase::Access));
+        assert_eq!((run.index, run.total), (3, 3));
+        assert_eq!(run.focused(g), id("lamplighter").ok());
+        assert_eq!(menu(g).len(), 1);
+        choose(g, |a| a.access == Some("leave"));
+        assert!(g.run.is_none());
+    }
+
     #[test]
     fn tao_swap_moves_the_matched_lamplighter_without_matching_its_replacement() {
         let mut g = test_game(Side::Runner, &[], 4, 9);
@@ -210,12 +232,7 @@ mod tests {
         g.servers.sites[2]
             .root
             .push(root(3, "perfect_recall", true));
-        g.archive(id("offworld_office").unwrap(), true);
-        let mut run = Run::default();
-        run.server = "archives";
-        g.run = Some(run);
-        crate::run::begin_access(&mut g).unwrap();
-        choose(&mut g, |a| a.access == Some("steal"));
+        steal_after_accessing_recall(&mut g);
         choose(&mut g, |a| a.site == Some(("archives", true, 0)));
         choose(&mut g, |a| a.site == Some(("hq", true, 0)));
         let order = menu(&g);
@@ -226,7 +243,7 @@ mod tests {
         for a in order {
             let mut branch = g.clone();
             branch.apply(a).unwrap();
-            assert!(branch.run.is_none());
+            finish_lamplighter_access(&mut branch);
             assert!(branch.servers.sites[0].ice.is_empty());
             assert_eq!(branch.servers.sites[2].ice[0].instance, 1);
             assert_eq!(branch.servers.sites[2].root[0].power, 1);
@@ -352,12 +369,7 @@ mod tests {
             .root
             .push(root(2, "perfect_recall", true));
         let agenda = id("offworld_office").unwrap();
-        g.archive(agenda, true);
-        let mut run = Run::default();
-        run.server = "archives";
-        g.run = Some(run);
-        crate::run::begin_access(&mut g).unwrap();
-        choose(&mut g, |a| a.access == Some("steal"));
+        steal_after_accessing_recall(&mut g);
         choose(&mut g, |a| a.site == Some(("archives", true, 0)));
         assert_eq!(g.phase, Phase::Identity);
         assert_eq!(crate::identity::run_phase(&g), "breach");
@@ -366,8 +378,8 @@ mod tests {
         choose(&mut g, |a| a.answer == Some(false));
         assert_ne!(g.identity.corp_used, Some(g.serial));
         assert_eq!(g.servers.sites[2].root[0].power, 1);
-        assert!(g.run.is_none());
         assert!(!reactions::resolving(&g, "steal") && !reactions::resolving(&g, "trash"));
+        finish_lamplighter_access(&mut g);
     }
 
     #[test]

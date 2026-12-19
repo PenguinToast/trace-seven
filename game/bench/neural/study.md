@@ -12737,3 +12737,40 @@ Queued behind E355 on the same supervised worker. On completion use
 per experimental stream, plus the exact E349 read counts, action,
 referee, PPO and saved state signatures. Count no repeated games as
 new learning. Retain ordinary reductions pending the GPU measurement.
+
+### E365 · Resolve the three original E322 divergences
+
+Track the physical ice of an access encounter separately from
+the access source and the approached installation. If the ice moves
+to Archives, keep a pump's target linked to that public copy only.
+Do not reveal a hidden copy or link another instance of the same
+print. Retire the reference on return to the breach or run end.
+Update the attacked route on each batch of ice removals independently
+of the current encounter. During an Archives breach add newly
+discarded installations to the remaining accesses without reopening
+previous visits.
+
+| Development game | First disagreement | Verified replay |
+| --- | --- | --- |
+| A control 22/184 | Step 697, pump address 0 vs 69 | All 640 recorded choices, 974 steps |
+| A control 27/76 | Step 958, position 2 vs 1 during Ob | 603 recorded choices, legal continuation from step 972 through 1,243 steps |
+| B boost 12/283 | Step 503, four vs five Archives options | 276 recorded choices, legal continuation from step 510 through 525 steps |
+
+In the latter two cases a recorded index became illegal after the
+first divergence. Preserve the original disputes and verify only the
+valid prefixes followed by deterministic referee choices. No invalid
+suffix qualifies as training data. The nine accepted recoveries still
+matched through 8,677 steps. The other six provisional test branches
+matched through 4,795 steps including continuations. A separate E344
+control recovery at update 12, deal 397 also matched all 692 accepted
+steps and a 592-step test branch including all 148 provisional choices.
+
+From `game/` use the E358 Bun preload and listener build with
+`.neural/e358-rules/check365.ts` and `.neural/e365-fresh/fresh.ts`.
+The updated reaction suite matched 1,039 scenarios, 74,802 steps
+and 369 of 369 listener registrations. Two Lamplighter tests previously
+ended the breach immediately. Reference play confirmed a third access
+after both Tao orders and the Ob decline. Require its single legal
+leave action. Formatting, Clippy with warnings denied, 1,112 ordinary
+and 1,115 listener tests passed. This closes the observed cases only.
+Continue auditing new deployments against the independent referee.

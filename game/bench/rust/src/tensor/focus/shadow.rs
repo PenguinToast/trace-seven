@@ -814,6 +814,26 @@ mod tests {
         }
         assert_eq!(g.phase, Phase::EncounterIce);
         let ice = id("karuna").unwrap();
+        // A forced encounter during access has no approached installation.
+        // It can still offer a pump after the encountered copy moved.
+        let mut breach = g.clone();
+        let run = breach.run.as_mut().unwrap();
+        run.approached_ice = None;
+        run.encounter = None;
+        run.position = 0;
+        crate::encounter::from_access(&mut breach, site, id("ganked").unwrap()).unwrap();
+        breach.archive(ice, true);
+        crate::encounter::outer_install(&mut breach, "hq", &[0]);
+        breach.run.as_mut().unwrap().vacated = true;
+        roots::trash_installed(&mut breach, site);
+        assert_eq!(target(&breach), Some(1));
+        assert_eq!(breach.run.as_ref().unwrap().approached_ice, None);
+        breach.archives_public[1] = false;
+        assert_eq!(target(&breach), None);
+        breach.archives_public[1] = true;
+        breach.run.as_mut().unwrap().access_encounter = None;
+        assert_eq!(target(&breach), None);
+
         g.archive(ice, false);
         g.archive(ice, true);
         crate::encounter::outer_install(&mut g, "hq", &[0]);

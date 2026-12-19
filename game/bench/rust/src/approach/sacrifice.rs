@@ -215,14 +215,11 @@ pub(crate) fn trash(g: &mut Game, site: Site, after: AfterTrash) -> Result<(), &
     // The trash itself can displace the approached or encountered ice.
     // Freeze the timing before changing that position (Match.offerPriority).
     let receipt = ob::prepare_trash(g, site, ob::After::Ice(after))?;
-    let r = g.run.as_ref().ok_or("Missing run for sacrifice")?;
+    g.run.as_ref().ok_or("Missing run for sacrifice")?;
     if site.1 {
         let vacate = matches!(after, AfterTrash::Mic)
             && receipt.timing.resume == Phase::ApproachIce
             && location(g) == Some(site);
-        if r.encounter.is_none() && r.server == site.0 && site.2 + 1 < r.position {
-            g.run.as_mut().unwrap().position -= 1;
-        }
         if vacate {
             // An already passed replacement must not inherit this approach.
             g.run.as_mut().unwrap().vacated = true;
