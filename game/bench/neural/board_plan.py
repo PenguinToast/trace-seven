@@ -1,5 +1,7 @@
 """E355. Lock joint board-gradient timing to the two verified E349 orders."""
 import argparse
+from collections.abc import Callable
+from dataclasses import dataclass
 from hashlib import sha256
 import json
 import os
@@ -26,92 +28,113 @@ SOURCES = ('board_trial.py', 'board_adjoint.py', 'board_device.py', 'test_board_
 MODEL = '04ba76197971923aa9d725a7f9b04a0e4beb804bcf08bb06f888f26af587d32f'
 
 
-def jobs():
-    specs = [dict(name=f'board-{i}', args=[PREFIX + SOURCES[0], '--order', job['args'][-1]], outputs=[])
+@dataclass(frozen=True)
+class Variant:
+    name: str
+    arm: str
+    target: Path
+    plan: str
+    launch: str
+    sources: tuple[str, ...]
+    model: str
+    proof: dict
+    inject: Callable[[bytes], bytes]
+
+
+def inject(data):
+    import board_adjoint
+    return board_adjoint.inject(data)
+
+
+BOARD = Variant('board', 'joint', TARGET, PLAN, LAUNCH, SOURCES, MODEL, board_trial.PROOF, inject)
+
+
+def jobs(variant=BOARD):
+    specs = [dict(name=f'{variant.name}-{i}', args=[PREFIX + variant.sources[0], '--order', job['args'][-1]], outputs=[])
              for i, job in enumerate(prior.jobs()[0])]
     return specs, [[job['name']] for job in specs]
 
 
-def verify(root, original, hashes):
+def verify(root, original, hashes, variant=BOARD):
     plan, groups, files = read_plan(root)
-    specs, lanes = jobs()
+    specs, lanes = jobs(variant)
     require(plan == dict(original, inputs=plan['inputs'], jobs=specs) and groups == lanes and files == hashes
             and (root/'jobs.json').read_bytes() == windows_json(plan)
             and (root/'lanes.json').read_bytes() == windows_json(groups)
             and (root/'files.json').read_bytes() == json.dumps(files, sort_keys=True).encode(),
-            'Changed E355 package')
+            'Changed gradient package')
     members(root, plan, files)
     key, launch = index.fingerprint([plan, groups, files]), dual_queue.plan(root)[1]
     pins = dict(plan=key, launch=launch, inputs=plan['inputs'], files=len(files))
-    require((key, launch) == (PLAN, LAUNCH), 'Unexpected E355 pins ' + str(pins))
+    require((key, launch) == (variant.plan, variant.launch), 'Unexpected gradient pins ' + str(pins))
     return pins
 
 
-def build(check=False):
-    require(Path.cwd() == HERE.parents[1] and TARGET.resolve() == Path.cwd()/TARGET, 'Expected game directory')
+def build(check=False, variant=BOARD):
+    target = variant.target
+    require(Path.cwd() == HERE.parents[1] and target.resolve() == Path.cwd()/target, 'Expected game directory')
     original, lanes, files = read_plan(prior.TARGET)
     require(index.fingerprint([original, lanes, files]) == prior.PLAN
             and dual_queue.plan(prior.TARGET)[1] == prior.LAUNCH and files[prior.MODEL] == prior.ADAPTED_SHA,
             'Changed E349 source')
     scripts = {}
-    for name in SOURCES:
+    for name in variant.sources:
         path = HERE/name
-        require(path.resolve(strict=True) == path and PREFIX+name not in files, 'Unexpected E355 module')
+        require(path.resolve(strict=True) == path and PREFIX+name not in files, 'Unexpected gradient module')
         data = path.read_bytes().replace(b'\r\n', b'\n')
         compile(data, name, 'exec')
         scripts[PREFIX+name] = data
-    hashes = files | {prior.MODEL: MODEL, **{name: sha256(data).hexdigest() for name, data in scripts.items()}}
+    hashes = files | {prior.MODEL: variant.model, **{name: sha256(data).hexdigest() for name, data in scripts.items()}}
     if check:
-        return verify(TARGET, original, hashes)
-    if os.path.lexists(TARGET):
-        raise FileExistsError(TARGET)
-    import board_adjoint
-    with tempfile.TemporaryDirectory(dir=TARGET.parent.resolve()) as tmp:
-        root = Path(tmp)/TARGET.name
+        return verify(target, original, hashes, variant)
+    if os.path.lexists(target):
+        raise FileExistsError(target)
+    with tempfile.TemporaryDirectory(dir=target.parent.resolve()) as tmp:
+        root = Path(tmp)/target.name
         overlay = root/'overlay'
         members(prior.TARGET, original, files, overlay=overlay)
         model = overlay/prior.MODEL
-        model.write_bytes(board_adjoint.inject(model.read_bytes()))
+        model.write_bytes(variant.inject(model.read_bytes()))
         for name, data in scripts.items():
             with (overlay/name).open('xb') as output:
                 output.write(data)
-        specs, groups = jobs()
+        specs, groups = jobs(variant)
         cloud_queue.build(root, [dict(j, inputs=list(scripts)) for j in specs], files, overlay/'bun')
         (root/'lanes.json').write_bytes(windows_json(groups))
         (root/'jobs.json').write_bytes(windows_json(read_plan(root)[0]))
-        result = verify(root, original, hashes)
+        result = verify(root, original, hashes, variant)
         overlay.rename(Path(tmp)/'assembled')
-        root.rename(TARGET)
+        root.rename(target)
         return result
 
 
-def read_trial(rows, order, slot, samples):
-    require(len(rows) == 4 and rows[0] == board_trial.PROOF, 'Missing exact device proof')
+def read_trial(rows, order, slot, samples, variant=BOARD):
+    require(len(rows) == 4 and rows[0] == variant.proof, 'Missing exact device proof')
     summary = summarize(rows[1:], order, slot, samples)
-    summary['arms']['joint'] = summary['arms'].pop('menu')
-    summary['order'] = order.replace('menu', 'joint')
+    summary['arms'][variant.arm] = summary['arms'].pop('menu')
+    summary['order'] = order.replace('menu', variant.arm)
     return summary
 
 
-def report(attempt):
-    require(attempt.parent.resolve() == TARGET.resolve(), 'Expected E355')
-    pins = build(check=True)
-    specs, _ = jobs()
+def report(attempt, variant=BOARD):
+    require(attempt.parent.resolve() == variant.target.resolve(), 'Unexpected gradient plan')
+    pins = build(check=True, variant=variant)
+    specs, _ = jobs(variant)
     receipts = index.receipts(attempt/'campaign.log', attempt, pins['launch'], [j['name'] for j in specs])
     results = []
     for slot, spec in enumerate(specs):
         name = spec['name']
         rows = index.records(attempt, name, receipts[name])
-        result = read_trial(rows, spec['args'][-1], slot, attempt/'load.jsonl')
+        result = read_trial(rows, spec['args'][-1], slot, attempt/'load.jsonl', variant)
         results.append(dict(archive=receipts[name], **result))
     pooled = {}
-    for kind in ('control', 'joint'):
+    for kind in ('control', variant.arm):
         totals = {k: sum(r['arms'][kind][k] for r in results) for k in
                   ('seconds', 'learning_s', 'ppo_s', 'rollout_s', 'overlap_s', 'outside_s')}
         ref = board_trial.trial.REFERENCE
         pooled[kind] = dict(**totals, games_per_gpu_hour=4*ref['games']*3600/totals['seconds'],
                             decisions_per_gpu_second=4*ref['choices']/totals['seconds'])
-    return dict(plan=pins, devices=results, pooled=pooled, preflight=board_trial.PROOF,
+    return dict(plan=pins, devices=results, pooled=pooled, preflight=variant.proof,
                 note='Repeated workload with separate device preflight. No new training games.')
 
 

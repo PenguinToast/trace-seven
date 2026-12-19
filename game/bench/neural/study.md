@@ -13742,3 +13742,36 @@ alone tied zero. Both had 87 groups with exactly identical action
 rows, all involving different physical copies. The proposed public
 status experiment in E360 remains relevant. The diagnostic makes
 no change to policy features, action order, game rules or results.
+
+### E388 · Reduce catalogue gradients in encounter order on the GPU
+
+E355 took the two read paths together. Here change just the backward
+of the padded catalogue read in the original E349 learner. Encode
+each design and its ordinal as a signed 32-bit sort key. Find the
+start of each design by binary search. Use FP32 embedding bags to
+sum the incoming gradients directly in that order, including real
+zero IDs, detached dummy IDs and repeated tails. No index data has
+to come back to the CPU. Reject more than 262,144 slots per lookup
+or more than 8,191 padded identities. The two PPO passes, policy,
+action order and simulator are unchanged. Never mix this historical
+timing replay into new game totals or a strength comparison.
+
+Run `python -B bench/neural/bag_plan.py` once beside the E349 package,
+then `--check` to revalidate all 621 members and both launch orders.
+The local CPU fixture is the E349 overlay with the pinned model
+substitution and three additional modules from `bag_plan.BAGS`.
+From that overlay run `bench/neural/bag_trial.py --cpu-smoke GAME
+--order control-first` and again with `menu-first` (GAME is the
+absolute game directory). Both orders matched across 32 tiny game
+starts with final fingerprint
+`fd6d28ed08f63694b02044c0379f6eab77b2b91ea4370e0cb6c450a2330eb788`.
+The cancellation, strided, high-frequency and bounds fixtures passed
+on CPU. The shared reader also reproduced E355 at 60,201 vs 62,125
+games per GPU-hour.
+
+Queued after E383. Require an independent CUDA preflight on **each**
+device, two complete gradient reductions per minibatch, matching
+rollouts and matching learning evidence before accepting any timing
+via `bag_plan.py --results ATTEMPT`. A CPU proof or another trial's
+proof is invalid. The old wire label `menu` maps to `bags` only in
+this experiment. No CUDA result or speed claim yet.

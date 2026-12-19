@@ -18,6 +18,17 @@ class BoardTrial(unittest.TestCase):
             with self.subTest(changes=changes), self.assertRaises(RuntimeError):
                 board_trial.coverage(dict(counts, **changes), False)
 
+    def test_catalogue_results_require_their_own_gpu_proof(self):
+        from bag_plan import BAGS
+        with patch('board_plan.summarize') as checked:
+            for proof in (board_trial.PROOF, dict(BAGS.proof, device='cpu'), dict(BAGS.proof, position_bits=17)):
+                with self.assertRaises(ValueError):
+                    read_trial([proof, 1, 2, 3], 'menu-first', 1, 'path', BAGS)
+            checked.assert_not_called()
+            checked.return_value = dict(arms=dict(control=1, menu=2))
+            summary = read_trial([BAGS.proof, 1, 2, 3], 'menu-first', 1, 'path', BAGS)
+            self.assertEqual(summary, dict(arms=dict(control=1, bags=2), order='bags-first'))
+
     def test_require_device_preflight_before_accepting_original_evidence(self):
         with patch('board_plan.summarize') as checked:
             for preflight in (None, dict(board_trial.PROOF, device='cpu'), dict(board_trial.PROOF, guard=33),
