@@ -126,7 +126,25 @@ test('Silent transfers expose only a linked public reveal to the opposing hand e
   const linked = training({ ...v, log: [], logMessages: undefined, logCount: undefined })
   assert.deepEqual(names(linked.observation.board, 20), [shown.id])
   assert.equal(linked.description.slots.filter(row => row[0] === 3).length, v.runner.hand.length - 1)
-  const clipped = training({ ...v, events: [first, second] })
+  // Replay an expanded seat window. Another public reveal now sits
+  // immediately before the transfer, with the same display position.
+  // Only the ordinal of the original reveal identifies the card in grip.
+  const original = revealed.events!.at(-1)
+  assert.ok(original?.kind === 'reveal')
+  const other = game.runner.deck.find(p => p.id !== shown.id)!
+  const intervening = { ...original, ids: [other.id] }
+  const events = [original, intervening, first, second].map(e => ({ ...e, at: 0, offset: undefined }))
+  const expanded = { ...v, log: [], logMessages: undefined, logCount: undefined,
+    eventCount: v.eventCount! + 1, events }
+  const after = training(expanded)
+  assert.deepEqual(after.observation, linked.observation)
+  assert.deepEqual(after.samples, linked.samples)
+  assert.equal(after.samples.length, 2)
+  for (const sample of after.samples) assert.ok(sample.runner.hand!.includes(shown.id))
+  assert.deepEqual(names(after.description.board, 20), [shown.id])
+  // Expire the cause but keep the nearer reveal. Falling back to the
+  // adjacent event would now put a different card in a hidden hand.
+  const clipped = training({ ...expanded, events: events.slice(1) })
   assert.deepEqual(names(clipped.observation.board, 20), [])
   assert.equal(clipped.description.slots.filter(row => row[0] === 3).length, v.runner.hand.length)
 })
