@@ -534,7 +534,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
         {focus && !identityFocus && !compactSource && !lessonSource && !funding && !trace && !psi && !(reading && reading.card === focus.id) && (
           <>
             {access ? (
-              <AccessCard key={reveal?.at ?? focus.uid} face={focus} access={reveal} inspect={() => open('detail')} />
+              <AccessCard key={reveal?.ordinal ?? focus.uid} face={focus} access={reveal} inspect={() => open('detail')} />
             ) : !cascadeFocus && !cardHeading && focusLink()}
             {chosen && <TokenSummary face={focus} stats={cardStats(focus, { strength: true, language })} />}
             {chosen && <AbilityLimitDetails face={focus} />}

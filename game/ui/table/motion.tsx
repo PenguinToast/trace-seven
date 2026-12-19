@@ -328,7 +328,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       const before = p[far].hand.length, after = v[far].hand.length
       const drawn = draws.find(d => d.side === far)?.count ?? 0
       const returned = transfers.filter(e => e.side === far && e.destination === 'hand').length
-      const key = [b.id, far, v.turn, events.at(-1)?.at ?? v.events?.at(-1)?.at, before, after].join('/')
+      const key = [b.id, far, v.turn, v.eventCount ?? v.events?.at(-1)?.at, before, after].join('/')
       const plan = prepareSleeves(positions.current, far, before, after, drawn, returned, key)
       change.current = before !== after || plan.leaving.length ? plan : undefined
     }
@@ -363,7 +363,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       const slot = drop && source ? { ...source, box: drop, width: drop.width, strip: drop.height, angle: 0, clip: 'inset(0px)' } : source
       return { box, slot }
     }
-    if (v !== p && showPile)
+    if (v !== p && showPile && step > previousStep)
       landings.push(...hostArrivals(hostChanges(p, v, events, step === previousStep + 1), cardArt, installOrigin))
     const movements: Animation[] = []
     if (p !== v && (v.heist || v.mission)) track(animateObjective(table.current!, p, v))

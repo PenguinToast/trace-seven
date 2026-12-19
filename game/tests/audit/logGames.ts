@@ -150,6 +150,9 @@ function game(c: string, r: string, index: number) {
           prices.set(at, cost)
         }
         const actions = boardEvents(before, view)
+        assert.equal(actions.length, view.eventCount! - before.eventCount!, 'Dropped event from current decision')
+        const kept = (view.events?.length ?? 0) - actions.length
+        if (kept) assert.deepEqual(view.events!.slice(0, kept), before.events!.slice(-kept))
         for (const list of [added, actions, view.boardReceipts, view.resources, view.statChanges])
           for (const record of list ?? []) checkAction(record.action)
         checkAction(view.resultAction)

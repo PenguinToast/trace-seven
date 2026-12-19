@@ -678,10 +678,11 @@ export type View = {
   prepared?: string
   log: string[]
   logMessages?: import('./engine/logMessages.ts').StructuredLog[]
-  // Total events visible to this viewer on this branch. Absent on older recordings.
+  // Total captions. Event at/offset fields locate related transcript rows.
   logCount?: number
-  // Number of ordinals covered by the live event window, even without captions.
-  eventSpan?: number
+  // Last viewer-local event ordinal. The array is a contiguous suffix.
+  // Absent on recordings that only stored caption positions.
+  eventCount?: number
   events?: BoardEvent[]
   prompt?: string
   promptMessage?: Message

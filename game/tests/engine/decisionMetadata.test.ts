@@ -97,7 +97,7 @@ test('Simultaneous draws only identify visible hands after The Class Act changes
   for (const seat of ['corp', 'runner', 'omni', 'spectator'] as const) {
     const v = g.project(seat)
     const draws = v.events!.filter(e => e.kind === 'draw').slice(-2)
-    assert.deepEqual(draws.map(({ at, ...event }) => event), [
+    assert.deepEqual(draws.map(({ at, cause, ...event }) => event), [
       { kind: 'draw', side: 'corp', count: 1, ...(seat === 'corp' || seat === 'omni' ? { uids: [corp.uid] } : {}) },
       { kind: 'draw', side: 'runner', count: 1, ...(seat === 'runner' || seat === 'omni' ? { uids: [handUid] } : {}) },
     ])
@@ -415,7 +415,7 @@ test('Stargate offers each revealed position in order without tracking other R&D
       assert.ok(reveal.action?.key)
       assert.deepEqual(reveal, {
         kind: 'reveal', side: 'runner', ids: [first.id, second.id, third.id],
-        from: 'deck', source: gate.id, at: reveal.at,
+        from: 'deck', source: gate.id, at: reveal.at, cause: { kind: 'card', id: gate.id, uid: gate.uid },
         action: { kind: 'ability', key: reveal.action.key, id: gate.id, uid: gate.uid },
       })
     }
@@ -437,7 +437,8 @@ test('Chrysopoeian Skimming’s private look does not broadcast a public reveal'
   const action = runner.events!.find(e => e.kind === 'play' && e.id === 'chrysopoeian_skimming')!.action
   assert.ok(action)
   assert.deepEqual(peek, { kind: 'look', side: 'runner', deck: 'corp', revealed: true,
-    ids: g.corp.deck.slice(0, 3).map(p => p.id), at: peek.at, action })
+    ids: g.corp.deck.slice(0, 3).map(p => p.id), at: peek.at, action,
+    cause: { kind: 'card', id: action.id, uid: action.uid, playAt: runner.events!.find(e => e.kind === 'play')!.at } })
   assert.ok(!JSON.stringify(g.moveOutcomes).includes(top.id))
   for (const seat of ['corp', 'spectator'] as const)
     assert.ok(!g.project(seat).events?.some(e => e.kind === 'look' || e.kind === 'reveal'))

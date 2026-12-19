@@ -33,6 +33,8 @@ export function readLegacy(data: unknown): Tape {
         restoreView(v)
       }
       if (!view(v, positionBudget())) throw Error()
+      const previous = tape.views[i - 1]?.eventCount
+      if (previous !== undefined && (v.eventCount === undefined || v.eventCount < previous)) throw Error()
       if (!compact) stripViewMessages(v)
       promoteView(v, true)
     } catch {

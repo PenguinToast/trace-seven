@@ -4,6 +4,7 @@ import { decide, type Memory } from '../../ai.ts'
 import { observeDecision, rememberAction } from '../../ai/memory.ts'
 import { run } from '../../ai/runner/runs.ts'
 import { repeatsStop } from '../../ai/runner/retries.ts'
+import * as L from '../../engine/logMessages.ts'
 import { skip } from '../../ai/shared.ts'
 import { add, fixture, mock, next, play, put, rez } from '../rulings/rigCases.ts'
 import { decisionView } from './pilot.ts'
@@ -31,6 +32,12 @@ test('A toll unknown to the planner cannot lure the Runner back with the same ba
   assert.equal(act(memory).kind, 'run')
   play(g.makeRun('hq'))
   assert.equal(g.runner.credits, 6)
+  // No intervening decision. Captions can roll off before the Runner
+  // next chooses a route, without obscuring the actual stop.
+  for (let i = 0; i < 24; i++) {
+    g.log(L.runner(L.msg('Pass priority')), 'runner')
+    g.transcript.endStep()
+  }
   assert.equal(act(memory).kind, 'credit')
   g.turn++
   g.runner.credits = 8

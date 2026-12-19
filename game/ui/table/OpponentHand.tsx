@@ -196,7 +196,7 @@ function RunnerHQ({ controls, slots, matchId, style }: { controls: BoardControls
   const { v } = controls
   const fan = useRef<HTMLDivElement>(null)
   const previous = useRef<Fan>(undefined)
-  const faces = hqOrder(v.corp.hand, v.events, v.focus?.uid, matchId, slots)
+  const faces = hqOrder(v.corp.hand, v.events, v.focus?.uid, matchId, slots, v.eventCount)
   // Unrelated revisions mustn't end a turn or the closing shuffle.
   const focus = faces.some(f => f.id) ? v.focus?.uid : undefined
   const sequence = faces.map(f => f.id ? f.id + '/' + f.uid : '').join(',')

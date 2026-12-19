@@ -2,6 +2,7 @@
 // Inspect actual outcomes independently of the policy's own retry memory.
 import { decide, type Memory } from '../ai.ts'
 import { Match } from '../engine.ts'
+import { coversEvents, eventCursor, eventsSince } from '../engine/eventWindow.ts'
 import { constructedPairs, library } from '../lists.ts'
 import { policyRoll } from '../policyRoll.ts'
 import type { Side } from '../types.ts'
@@ -34,7 +35,7 @@ for (let i = 0; i < 900; i++) {
   // compare the physical copies across returns to HQ.
   const installs = new Map<object, { server: string; turn: number; count: number }>()
   const corpStreaks: { turn: number; action: string }[] = []
-  let decisions = 0, at = 0
+  let decisions = 0, cursor = eventCursor(g.transcript.project('runner'))
   while (!g.winner) {
     if (++decisions > 4000) throw Error('Possible stall at ' + seed)
     const side = g.actingSeat, v = g.project(side)
@@ -59,8 +60,9 @@ for (let i = 0; i < 900; i++) {
     }
     g.apply(side, pick.action.key)
     const transcript = g.transcript.project('runner')
-    for (const e of transcript.events ?? []) {
-      if (e.at <= at || (e.kind !== 'run' && e.kind !== 'successfulRun') || !e.outcome) continue
+    if (!coversEvents(transcript, cursor)) throw Error('Retry audit missed board events at ' + seed)
+    for (const e of eventsSince(transcript, cursor)) {
+      if ((e.kind !== 'run' && e.kind !== 'successfulRun') || !e.outcome) continue
       const { server, kind, sourceUid, sourceId } = e.outcome
       if (kind === 'success') {
         stats.successes++
@@ -76,7 +78,7 @@ for (let i = 0; i < 900; i++) {
       stops.turns.push(v.turn)
       if (stops.turns.length >= 3 && v.turn - stops.turns.at(-3)! <= 3) repeated.add(stops)
     }
-    at = transcript.logCount
+    cursor = eventCursor(transcript)
   }
   stats.games++
   stats.corpTurns += g.turn

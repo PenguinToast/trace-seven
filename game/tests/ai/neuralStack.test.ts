@@ -3,6 +3,7 @@ import test from 'node:test'
 import { observeCards } from '../../ai/revealed.ts'
 import type { Memory } from '../../ai.ts'
 import { observeStack, rebaseStack } from '../../bench/neural/stackMemory.ts'
+import * as L from '../../engine/logMessages.ts'
 import { placeOnDeck } from '../../engine/cards/shared/deck.ts'
 import { fixture, identity, install, start, step } from '../rulings/corpRulingsHelpers.ts'
 import { add, fixture as rig, play, put, run } from '../rulings/rigCases.ts'
@@ -32,8 +33,7 @@ test('A Q-Loop look is private. Draws advance its prefix and silent shuffles exp
   assert.deepEqual(known.top, ['swift', 'cleaver'])
   g.shuffle('runner')
   const empty = observeStack(g.project('runner'), after)
-  assert.equal(empty.at, after.at)
-  assert.ok(empty.offset > after.offset)
+  assert.equal(empty.cursor.eventCount, after.cursor.eventCount! + 1)
   assert.deepEqual(empty.top, [])
   assert.deepEqual(observeStack(g.project('runner'), empty), empty)
   assert.deepEqual(observeStack(g.project('runner'), known).top, [])
@@ -42,7 +42,7 @@ test('A Q-Loop look is private. Draws advance its prefix and silent shuffles exp
 test('The two private deck observations stay separate and survive missing captions', () => {
   const { g } = preview('cleaver', 'cleaver')
   const memory: Memory = {}
-  const seat = () => ({ ...g.project('runner'), log: [], logMessages: undefined })
+  const seat = () => ({ ...g.project('runner'), log: [], logCount: undefined, logMessages: undefined })
   let stack = observeStack(seat())
   observeCards(seat(), memory)
   assert.deepEqual(stack.top, ['cleaver', 'cleaver'])
@@ -56,6 +56,56 @@ test('The two private deck observations stay separate and survive missing captio
   observeCards(seat(), memory)
   assert.deepEqual(observeStack(seat(), stack).top, [])
   assert.deepEqual(memory.revealed?.top, ['hedge_fund', 'hedge_fund'])
+})
+
+test('Caption overflow keeps known draws, but a missed shuffle expires R&D knowledge even at the same deck size', () => {
+  const { g, known } = preview()
+  g.lookAtTop('corp', g.corp.deck.slice(0, 2), { side: 'runner' })
+  const before = g.project('runner')
+  const m: Memory = {}
+  observeCards(before, m)
+  for (let i = 0; i < 24; i++) {
+    g.log(L.runner(L.msg('Pass priority')), 'runner')
+    g.transcript.endStep()
+  }
+  const noisy = g.project('runner')
+  assert.ok(noisy.logCount! - before.logCount! > noisy.log.length)
+  assert.equal(noisy.eventCount, before.eventCount)
+  assert.deepEqual(observeStack(noisy, known).top, known.top)
+  observeCards(noisy, m)
+  assert.deepEqual(m.revealed?.top, ['hedge_fund', 'hedge_fund'])
+
+  g.shuffle('corp')
+  for (let i = 0; i < 24; i++) {
+    g.shuffle('runner')
+    g.transcript.endStep()
+  }
+  const gap = g.project('runner')
+  assert.equal(gap.logCount, noisy.logCount)
+  assert.equal(gap.corp.deck, noisy.corp.deck)
+  assert.ok(gap.events!.every(e => e.kind === 'shuffle' && e.side === 'runner'))
+  observeCards(gap, m)
+  assert.deepEqual(m.revealed?.top, [])
+})
+
+test('Old seat views still advance through silent shuffles. An old bot save cannot pin an unverified draw', () => {
+  const { g } = preview()
+  const legacy = () => ({ ...g.project('runner'), eventCount: undefined })
+  const prior = observeStack(legacy())
+  assert.deepEqual(prior.top, ['swift', 'cleaver'])
+  g.shuffle('runner')
+  assert.deepEqual(observeStack(legacy(), prior).top, [])
+
+  const seat = g.project('runner')
+  const saved = JSON.parse(JSON.stringify({ revealed: {
+    side: 'runner', top: ['offworld_office'], size: seat.corp.deck, handSize: seat.corp.hand.length,
+    at: seat.logCount, offset: seat.events!.at(-1)!.offset,
+  } })) as Memory
+  observeCards(seat, saved)
+  assert.deepEqual(saved.revealed?.top, [])
+  g.lookAtTop('corp', g.corp.deck.slice(0, 1), { side: 'runner' })
+  observeCards(g.project('runner'), saved)
+  assert.deepEqual(saved.revealed?.top, ['hedge_fund'])
 })
 
 test('Hyoubu reveals the top card to both seats. Grip reveals and unordered tutors give no stack order', () => {
@@ -86,7 +136,7 @@ test('Same-size reorder, unexplained movement and dropped transcript invalidate 
   const { g, known } = preview('cleaver', 'cleaver')
   const v = g.project('runner')
   assert.deepEqual(observeStack({ ...v, runner: { ...v.runner, deck: v.runner.deck - 1 } }, known).top, [])
-  assert.deepEqual(observeStack({ ...v, logCount: known.at + v.log.length + 1 }, known).top, [])
+  assert.deepEqual(observeStack({ ...v, eventCount: v.eventCount! + v.events!.length + 1 }, known).top, [])
   placeOnDeck(g, g.runner.deck[0], 'bottom')
   assert.equal(g.runner.deck.length, known.size)
   assert.deepEqual(observeStack(g.project('runner'), known).top, [])
@@ -99,7 +149,7 @@ test('A hypothetical branch restores the same seat only, against a fresh transcr
   add(g, 'swift', 'deck')
   const branch = rebaseStack(g.project('runner'), known)
   assert.deepEqual(branch.top, known.top)
-  assert.notEqual(branch.at, known.at)
+  assert.notDeepEqual(branch.cursor, known.cursor)
   assert.throws(() => rebaseStack(g.project('corp'), known), /Incompatible/)
   play(g.draw('runner', 1))
   assert.throws(() => rebaseStack(g.project('runner'), known), /Incompatible/)

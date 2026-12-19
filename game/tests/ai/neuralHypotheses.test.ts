@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { eventCursor } from '../../engine/eventWindow.ts'
 import { choose, type Memory } from '../../ai.ts'
 import { observeDecision } from '../../ai/memory.ts'
 import { describe, hypothesis, truth, updateAges } from '../../bench/neural/hypotheses.ts'
@@ -33,7 +34,7 @@ test('Both seats condition on registrations and exclude known hand and deck copi
     const v = g.project(side)
     const known = g[other].hand[0].id
     const m: Memory = { revealed: { side, top: [g.corp.deck[0].id], size: v.corp.deck,
-      hand: [known], handSize: v[other].hand.length, at: v.logCount!, offset: 0 } }
+      hand: [known], handSize: v[other].hand.length, cursor: eventCursor(v) } }
     const x = observeDecision(v, 2, m, list), ages = new Map<string, number>()
     const stack = { ...observeStack(v), top: [g.runner.deck[0].id] }
     const d = describe(x, list, ages, stack)

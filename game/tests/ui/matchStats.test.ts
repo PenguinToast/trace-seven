@@ -27,6 +27,11 @@ test('either seat sees post-setup draws even when the last mulligan and mandator
     const recording = tape(frames.map(f => f[seat]!), seat, moves)
     const visible = restorePlayback(playbackTape(recording))
     const stats = matchStats(visible)!
+    const withoutCaptions = visible.views.map(v => ({
+      ...v, log: [], logMessages: undefined, logCount: undefined,
+      events: v.events?.map(e => ({ ...e, at: 0, offset: undefined })),
+    }))
+    assert.deepEqual(matchStats({ ...visible, views: withoutCaptions }), stats)
     assert.equal(stats.corp.draws, 2)
     assert.equal(stats.runner.draws, 0)
     assert.equal(stats.corp.basicDraw, seat === 'runner' ? undefined : 1)
@@ -48,10 +53,10 @@ test('either seat sees post-setup draws even when the last mulligan and mandator
   assert.equal(older.runner.basicDraw, 0)
 })
 
-test('scorecard branches keep independent silent event offsets and incomplete counts', () => {
+test('older scorecard branches keep independent silent event offsets and incomplete counts', () => {
   const start = fixture().project('corp')
   const first: BoardEvent = { at: 1, offset: 1, kind: 'install', side: 'corp', id: 'palisade' }
-  const opening = { ...start, turn: 1, logCount: 1, log: ['hidden'], events: [first] }
+  const opening = { ...start, turn: 1, eventCount: undefined, logCount: 1, log: ['hidden'], events: [first] }
   const parent = advanceTotals(undefined, opening, { kind: 'opening' })
   const next = { ...opening, events: [first, { ...first, offset: 2 }] }
   const selected = advanceTotals(parent, next, { kind: 'credit', actor: 'corp' })
@@ -65,6 +70,25 @@ test('scorecard branches keep independent silent event offsets and incomplete co
   const gap = advanceTotals(replayed, { ...opening, logCount: 10 }, { kind: 'draw', actor: 'corp' })
   const closed = advanceTotals(gap, { ...opening, logCount: 11 }, { kind: 'concede', actor: 'runner' })
   assert.deepEqual(finishTotals(closed), { corp: { basicCredit: 0, basicDraw: 1 }, runner: {} })
+})
+
+test('an old branch resumes onto an event cursor and counts identical events without captions', () => {
+  const plant: BoardEvent = { at: 1, offset: 1, kind: 'install', side: 'corp', id: 'palisade' }
+  const v = { ...fixture().project('corp'), turn: 1, eventCount: undefined, logCount: 1, events: [plant] }
+  const base = advanceTotals(undefined, v, { kind: 'opening' })
+  const extra = { ...plant, offset: 2 }
+  const resumed = { ...v, eventCount: 2, events: [plant, extra] }
+  const move = { kind: 'credit', actor: 'corp' } as const
+  const first = advanceTotals(base, resumed, move)
+  assert.equal(first.logCount, undefined)
+  assert.equal(first.eventCount, 2)
+  assert.equal(finishTotals(first).corp.installs, 2)
+  const next = { ...resumed, eventCount: 3, events: [extra], logCount: undefined, logMessages: undefined, log: [] }
+  const second = advanceTotals(first, next, move)
+  assert.equal(finishTotals(second).corp.installs, 3)
+  assert.equal(finishTotals(advanceTotals(second, next, move)).corp.installs, 3)
+  const gap = advanceTotals(first, { ...next, eventCount: 4 }, move)
+  assert.deepEqual(finishTotals(gap).corp, { basicDraw: 0, basicCredit: 2 })
 })
 
 test('a redirected run, interrupted ice and repeated split payments count once per occurrence', () => {
@@ -85,7 +109,7 @@ test('a redirected run, interrupted ice and repeated split payments count once p
   ]
   const view = (n: number, patch: Partial<View>): View => ({
     ...opening, turn: 1, side: 'runner', active: 'runner', logCount: n, log: Array(n).fill(''),
-    logMessages: [], eventSpan: n, events: events.slice(0, n), ...patch,
+    logMessages: [], eventCount: n, events: events.slice(0, n), ...patch,
   })
   const views = [
     view(0, { turn: 0, side: 'corp', active: 'corp' }),

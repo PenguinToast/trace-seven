@@ -1,3 +1,4 @@
+import { knownCards } from '../../ai/revealed.ts'
 import type { Memory } from '../../ai.ts'
 import { cards } from '../../catalog.ts'
 import type { Action, Face, View } from '../../types.ts'
@@ -92,9 +93,10 @@ export function encode(v: View, opponent: Readonly<Record<string, number>>, memo
     s.root.forEach((f, j) => face(f, 16, site, j + 1))
   })
   if (focus && !row(focus.uid)) face(focus, 18)
-  if (memory.revealed?.side === v.side) {
-    memory.revealed.top.forEach((id, i) => { if (id) print(id, 19, 1, i + 1) })
-    memory.revealed.hand?.slice().sort().forEach(id => print(id, 20, 1))
+  const revealed = knownCards(v, memory)
+  if (revealed) {
+    revealed.top.forEach((id, i) => { if (id) print(id, 19, 1, i + 1) })
+    revealed.hand?.slice().sort().forEach(id => print(id, 20, 1))
   }
   pickProgress?.orderedPrints?.forEach((id, i) => print(id, 21, 1, i + 1))
 

@@ -1,5 +1,5 @@
 import type { BoardEvent, CascadeRow, ResourceChange, Side, View } from '../types.ts'
-import { eventOffset, eventsSince } from './logWindow.ts'
+import { coversEvents, eventCursor, eventsSince, type EventCursor } from './eventWindow.ts'
 import { advanceBasicClicks, type BasicClicks, type PlaybackMove } from './playbackMove.ts'
 
 type SeatTotals = { spent: number; nonPool: number; draws: number; installs: number; plays: number; agendas: number }
@@ -9,19 +9,17 @@ export type MatchTotals = Record<Side, Partial<SeatTotals & BasicClicks>> & Part
 
 // Typed turn events separate setup from play. Older recordings supply
 // that boundary in the structured caption for the start of a turn.
-export type StatsView = Pick<View, 'turn' | 'logCount' | 'eventSpan' | 'events' | 'receipts'> & {
+export type StatsView = Pick<View, 'turn' | 'logCount' | 'eventCount' | 'events' | 'receipts'> & {
   log?: readonly string[]
   logMessages?: readonly { turn?: number }[]
   resources?: readonly Pick<ResourceChange, 'side' | 'reason' | 'kind' | 'amount'>[]
   cascades?: readonly { seq: number; rows: readonly Pick<CascadeRow, 'status'>[] }[]
 }
 
-// Each viewer has a separate log cursor. Keep only counts, never moves,
+// Each viewer has a separate event cursor. Keep only counts, never moves,
 // card identities, transcript text or the previous board.
-export type TotalsState = {
+export type TotalsState = EventCursor & {
   turn: number
-  logCount?: number
-  offset?: number
   cascades?: Record<number, number>
   clicks: Readonly<Partial<Record<Side, BasicClicks>>>
   details?: Details
@@ -42,8 +40,9 @@ function countClicks(previous: TotalsState | undefined, move: PlaybackMove | und
 
 // Once a receipt or part of the event window is missing the branch cannot
 // provide complete totals. Replay jumps still use visible awards.
-function receiptTotals(previous: TotalsState | undefined, view: StatsView, width: number): Details | undefined {
-  if (!view.receipts || view.logCount === undefined || view.logCount - (previous?.logCount ?? 0) > width) return
+function receiptTotals(previous: TotalsState | undefined, view: StatsView): Details | undefined {
+  const start = previous ?? (view.eventCount === undefined ? { logCount: 0 } : { eventCount: 0 })
+  if (!view.receipts || !coversEvents(view, start)) return
   if (!previous) return { corp: seat(), runner: seat(), runs: 0, successfulRuns: 0, broken: 0, fired: 0 }
   const old = previous.details
   if (old) return { ...old, corp: { ...old.corp }, runner: { ...old.runner } }
@@ -53,29 +52,24 @@ function receiptTotals(previous: TotalsState | undefined, view: StatsView, width
 export function advanceTotals(previous: TotalsState | undefined, view: StatsView, move: PlaybackMove | undefined,
   award?: (event: Award, turn: number) => void): TotalsState {
   if (previous && move?.kind === 'preference') return previous
-  const { turn, logCount } = view
-  const width = view.log?.length || view.logMessages?.length || 0
-  const state: TotalsState = { turn, clicks: countClicks(previous, move) }
-  if (logCount !== undefined) state.logCount = logCount
-  const offset = eventOffset(view)
-  if (offset) state.offset = offset
-  const totals = receiptTotals(previous, view, view.eventSpan ?? width)
+  const { turn } = view
+  const state: TotalsState = { ...eventCursor(view), turn, clicks: countClicks(previous, move) }
+  const totals = receiptTotals(previous, view)
   if (totals) state.details = totals
   if (!totals && !award) return state
-  const events = previous ? eventsSince(view, previous.logCount, previous.offset) : view.events ?? []
+  const events = previous ? eventsSince(view, previous) : view.events ?? []
   // The final mulligan and first mandatory draw can share one move.
-  let boundary = 0
-  if (turn !== previous?.turn) {
-    const start = events.find(e => e.kind === 'turn' && e.turn === turn)
-    if (start) boundary = start.at
-    else if (logCount !== undefined) {
-      // Older recordings stored the turn marker only on the caption.
-      const header = view.logMessages?.findLastIndex(m => m.turn === turn) ?? -1
-      if (header >= 0) boundary = logCount - width + header + 1
-    }
+  let eventTurn = turn
+  let legacyBoundary: number | undefined
+  if (events.some(e => e.kind === 'turn')) eventTurn = previous?.turn ?? 0
+  else if (view.eventCount === undefined && view.logCount !== undefined && turn !== previous?.turn) {
+    // Only legacy tapes need the caption to locate the change of turn.
+    const header = view.logMessages?.findLastIndex(m => m.turn === turn) ?? -1
+    if (header >= 0) legacyBoundary = view.logCount - view.logMessages!.length + header + 1
   }
   for (const e of events) {
-    const eventTurn = e.at < boundary ? previous?.turn ?? 0 : turn
+    if (e.kind === 'turn') eventTurn = e.turn
+    if (legacyBoundary !== undefined) eventTurn = e.at < legacyBoundary ? previous?.turn ?? 0 : turn
     if ((e.kind === 'score' && e.side === 'corp') || (e.kind === 'steal' && e.side === 'runner')) {
       if (totals) totals[e.side].agendas++
       award?.(e, eventTurn)

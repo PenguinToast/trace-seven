@@ -14,6 +14,7 @@ import { boardFlash, midX, midY, visibleBox } from './motionElements.ts'
 import { beam } from './beam.ts'
 import { afterBoardScroll, appendEffect, prepareFlight, clearFlight } from './motionLifecycle.ts'
 import { accessSweep, hqArrival, hqLift, linkHQ, pulseHQ } from './hqPulse.ts'
+import { eventOrdinal } from '../../engine/eventWindow.ts'
 import { useFaceArt, spec } from './presentation.ts'
 import { bridgeArrival } from './runBridge.ts'
 import { rigCopies, sourceDetails } from './choiceLabels.ts'
@@ -26,7 +27,8 @@ function currentAccess(v: View) {
   // engine has disclosed to this viewer, never a previous public card.
   const id = v.focus?.id ?? v.accessing?.id
   if (!id) return
-  const seen = v.events?.flatMap(e => e.kind === 'run' && e.access ? [{ at: e.at, ...e.access }] : [])
+  const seen = v.events?.flatMap((e, i, events) => e.kind === 'run' && e.access
+    ? [{ ordinal: eventOrdinal(events, i, v.eventCount), ...e.access }] : [])
   const card = seen?.at(-1)
   if (card?.id !== id) return
   const before = seen?.at(-2)
@@ -122,21 +124,21 @@ export function useAccessScan({ view }: Snapshot, timeline: string, shown: boole
   const notice = !view.focus && !!view.accessing && view.phase === 'access'
   const target = view.run?.replacement?.target
   const previousTarget = useRef(target)
-  const last = useRef({ timeline, at: access?.at, id: access?.id })
+  const last = useRef({ timeline, ordinal: access?.ordinal, id: access?.id })
   useLayoutEffect(() => {
     const bridge = !!target && target !== previousTarget.current && access?.from === target
     previousTarget.current = target
     if (last.current.timeline !== timeline) {
-      last.current = { timeline, at: access?.at, id: access?.id }
+      last.current = { timeline, ordinal: access?.ordinal, id: access?.id }
       return
     }
     if (!access || !(shown || notice)) {
       last.current.id = undefined
       return
     }
-    if (last.current.at === access.at) return
+    if (last.current.ordinal === access.ordinal) return
     const direct = !!view.priorAccess && last.current.id === view.priorAccess.id
-    last.current = { timeline, at: access.at, id: access.id }
+    last.current = { timeline, ordinal: access.ordinal, id: access.id }
     // Playback omits the waiting lamp. Echo the public access in place
     // on its server, without changing the size of the replay panel.
     const card = notice ? document.querySelector<HTMLElement>('.task [data-access-notice]') ??
@@ -158,7 +160,7 @@ export function useAccessScan({ view }: Snapshot, timeline: string, shown: boole
     }
     if (card) return prepareFlight(card, start)
     if (inHQ && table) return afterBoardScroll(table, start)
-  }, [access?.at, timeline, shown, notice, target])
+  }, [access?.ordinal, timeline, shown, notice, target])
   return access
 }
 

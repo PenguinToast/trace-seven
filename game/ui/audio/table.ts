@@ -1,3 +1,4 @@
+import { eventRewind } from '../../engine/eventWindow.ts'
 import { rival } from '../../protocol.ts'
 import type { BoardEvent, Cascade, Face, View } from '../../types.ts'
 import type { Cue } from './effects.ts'
@@ -77,7 +78,7 @@ function priority(cue: Cue) {
 }
 
 export function tableSounds(before: View, after: View, events: readonly BoardEvent[]): Beat[] {
-  if (before.winner || before.side !== after.side || (after.logCount ?? 0) < (before.logCount ?? 0)) return []
+  if (before.winner || before.side !== after.side || eventRewind(before, after)) return []
   const beats = new Map<Cue, Beat>()
   function add(cue: Cue, count?: number) {
     const prior = beats.get(cue)

@@ -269,7 +269,8 @@ test('Sabotage records the actual split once and keeps the trashed cards private
     const [from, to] = await replayViews(seat, [before[seat], after[seat]])
     const [event] = boardEvents(from, to)
     assert.deepEqual(boardEvents(from, to), [{
-      kind: 'sabotage', side: 'corp', hq: 1, rd: 2, at: event.at, ...(seat === 'corp' && { ids }),
+      kind: 'sabotage', side: 'corp', hq: 1, rd: 2, at: event.at,
+      cause: { kind: 'rule', rule: 'setup' }, ...(seat === 'corp' && { ids }),
     }])
     assert.equal(event.kind, 'sabotage')
     assert.deepEqual(rdLosses(event, seat), seat === 'corp'
@@ -338,9 +339,10 @@ test('Runner replays preserve Sprint’s HQ shuffle without linking either card 
     return view.events!.find(e => e.kind === 'shuffle')!
   }
   const shuffle = await replay()
-  const action = before.events!.find(e => e.kind === 'play' && e.id === sprint.id)!.action
-  assert.equal(action?.uid, sprint.uid)
-  assert.deepEqual(shuffle, { kind: 'shuffle', side: 'corp', source: sprint.id, from: 'hand', count: 2, at: shuffle.at, action })
+  const played = before.events!.find(e => e.kind === 'play' && e.id === sprint.id)!
+  assert.equal(played.action?.uid, sprint.uid)
+  assert.deepEqual(shuffle, { kind: 'shuffle', side: 'corp', source: sprint.id, from: 'hand', count: 2, at: shuffle.at,
+    action: played.action, cause: { kind: 'card', id: sprint.id, uid: sprint.uid, playAt: played.at } })
   after.events = after.events!.map(e => e.kind === 'shuffle' ? { kind: e.kind, side: e.side, at: e.at } : e)
   assert.deepEqual(await replay(), { kind: 'shuffle', side: 'corp', at: shuffle.at })
 })
@@ -413,7 +415,7 @@ test('Ezam swaps two slots on the same server without revealing the other ice in
   assert.equal(ice[0].counters?.advancement, 2)
   assert.equal(ice[0].id, undefined)
   assert.deepEqual(boardEvents(a, b), [
-    { kind: 'iceSwap', side: 'corp', first: ezam.uid, second: hidden.uid, at: b.logCount },
+    { kind: 'iceSwap', side: 'corp', first: ezam.uid, second: hidden.uid, at: b.logCount, cause: { kind: 'rule', rule: 'setup' } },
   ])
 })
 
@@ -923,6 +925,34 @@ test('A semantic selection survives changed display wording and menu order in a 
   assert.deepEqual(JSON.parse(await replayJSON(reopened.tape).text()), first)
 })
 
+test('a resumed recording counts identical events even if no caption changes', async () => {
+  const cause = { kind: 'card', id: 'jailbreak', uid: 'event1' } as const
+  const line = { kind: 'other', raw: 'Card ability', message: msg('Card ability'), cause } as const
+  const draw = { kind: 'draw', side: 'runner', count: 1, source: cause.id, at: 1 } as const
+  const old = { ...fixture().frame().runner, logCount: 1, log: [line.raw], logMessages: [line],
+    eventCount: undefined, events: [draw] }
+  const added = { ...draw, at: 2, cause }
+  const resumed = { ...old, logCount: 2, log: [], logMessages: [], eventCount: 3, events: [draw, added, added] }
+  const repeated = { ...resumed, eventCount: 4, events: [added, added] }
+  await assert.rejects(importReplay(json(recording('runner', [repeated, resumed]))), /move 1/)
+  const { tape } = await importReplay(json(recording('runner', [old, resumed, repeated], ['Opening deal', 'Draw', 'Draw'])))
+  const file = JSON.parse(await replayJSON(tape).text())
+  assert.equal(file.steps[0].board.events[0].via, 'card')
+  assert.equal(file.steps[1].board.events[0].source, draw.source)
+  assert.equal(file.steps[2].board.eventDrop, 2)
+  assert.equal(file.steps[2].board.events.length, 1)
+  const { tape: restored } = await importReplay(json(file))
+  const [a, b, c] = restored.views
+  assert.deepEqual(boardEvents(a, b), [added, added])
+  assert.deepEqual(boardEvents(b, c), [added])
+  assert.deepEqual(JSON.parse(await replayJSON(restored).text()), file)
+  for (const eventCount of [null, 2, 3, 5, 1.5]) {
+    const invalid = structuredClone(file)
+    invalid.steps[2].board.eventCount = eventCount
+    await assert.rejects(importReplay(json(invalid)), /move 2/)
+  }
+})
+
 test('Playback patches preserve earlier boards while rolling the visible log forward', async () => {
   const { tape } = await importReplay(json(flatline('corp')))
   const first = tape.views[0]
@@ -931,6 +961,7 @@ test('Playback patches preserve earlier boards while rolling the visible log for
   first.log = ['Opening deal', 'Keep']
   first.logMessages = first.log.map(log)
   first.logCount = 2
+  delete first.eventCount // caption-based recordings also roll their event window
   // The synthetic window replaces the original install and rez lines.
   delete first.boardReceipts
   first.events = [

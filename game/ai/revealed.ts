@@ -1,5 +1,5 @@
 import { cards } from '../catalog.ts'
-import { eventOffset, eventStart, eventsSince } from '../engine/logWindow.ts'
+import { atCursor, coversEvents, eventCursor, eventsSince, type EventCursor } from '../engine/eventWindow.ts'
 import { assetTriggers, cardHints } from '../registry.ts'
 import type { Action, BoardEvent, Side, View } from '../types.ts'
 import type { Memory } from './memory.ts'
@@ -13,26 +13,30 @@ export type RevealedCards = {
   // Distinct prints in the opposing hand, without order or copy IDs.
   hand?: string[]
   handSize: number
-  at: number
-  offset: number
+  cursor: EventCursor
   access?: { index: number; retained: number }
   pick?: number
   declined?: number
 }
 const limit = 8
 const startOrder = (id?: string) => cardHints[id ?? '']?.optionalStartDraw === 'afterOrder'
-const offset = (v: View) => eventOffset(v) ?? 0
+
+export function knownCards(v: View, m: Memory) {
+  const known = m.revealed
+  return known?.side === v.side && atCursor(v, known.cursor) ? known : undefined
+}
 
 // Advance only on this seat's transcript, including silent movements
 // after its last caption. An unexplained change or missing window expires
 // the prediction. Rewinding restores the cursor together with its cards.
 export function observeCards(v: View, m: Memory) {
-  const end = v.logCount
-  if (end === undefined) { delete m.revealed; return }
-  const start = eventStart(v)
+  const cursor = eventCursor(v)
+  if ((cursor.eventCount ?? cursor.logCount) === undefined) { delete m.revealed; return }
   const old = m.revealed
-  const current = old?.side === v.side && old.at >= start && old.at <= end &&
-    (old.at !== end || old.offset <= offset(v)) ? old : undefined
+  // Older saved memories have only a caption ordinal. Rebuild from
+  // visible events when that checkpoint cannot establish continuity.
+  const current = old?.side === v.side && old.cursor && coversEvents(v, old.cursor) ? old : undefined
+  const pending = current ? eventsSince(v, current.cursor) : v.events ?? []
   const rival = v.side === 'corp' ? 'runner' : 'corp'
   let top = current?.top ?? []
   let size = current?.size
@@ -55,8 +59,8 @@ export function observeCards(v: View, m: Memory) {
   }
   // The Runner may get no menu between the mandatory draw and the
   // Corp installing over the asset. Include cards that left play.
-  const mayOrder = (at: number) => v.servers.some(s => s.root.some(f => f.rezzed && startOrder(f.id))) ||
-    v.events?.some(e => e.at >= at && (e.kind === 'return' ||
+  const mayOrder = (index: number) => v.servers.some(s => s.root.some(f => f.rezzed && startOrder(f.id))) ||
+    pending.some((e, i) => i >= index && (e.kind === 'return' ||
       ((e.kind === 'trash' || e.kind === 'remove') && e.zone === 'installed')) && startOrder(e.id))
   function remove(pos: number, n: number) {
     if (size !== undefined) size -= n
@@ -90,8 +94,9 @@ export function observeCards(v: View, m: Memory) {
     } else if (e.kind === 'recover' || (e.kind === 'transfer' && e.destination === 'hand')) {
       if (handSize !== undefined) handSize++
       if (e.kind === 'transfer' && e.revealed) {
-        const at = e.revealAt ?? e.at
-        const reveal = v.events?.findLast(t => t.at === at && t.kind === 'reveal')
+        // This flag guarantees the immediately preceding event revealed
+        // the transferred copy, even if captions appeared between them.
+        const reveal = v.events?.[v.events.indexOf(e) - 1]
         if (reveal?.kind === 'reveal' && reveal.ids?.length === 1) hold(reveal.ids[0])
       }
     } else if ('zone' in e && e.zone === 'hand' && (e.kind === 'trash' ||
@@ -100,13 +105,13 @@ export function observeCards(v: View, m: Memory) {
         e.kind === 'mulligan' || e.kind === 'discard' || (e.kind === 'shuffle' && e.from === 'hand') ||
         (e.kind === 'sabotage' && e.hq)) hand = handSize = undefined
   }
-  function event(e: BoardEvent) {
+  function event(e: BoardEvent, index: number) {
     observeHand(e)
     // A filtered install menu may omit cards from this seat's private look.
     if (e.kind === 'look' && e.side === v.side && e.deck === 'corp') return look(e.ids.slice(0, limit))
     if (e.kind === 'order' && e.side === 'corp') return reset()
     if (v.side === 'runner' && (
-      (e.kind === 'turn' && e.side === 'corp' && mayOrder(e.at)) ||
+      (e.kind === 'turn' && e.side === 'corp' && mayOrder(index)) ||
       (e.kind === 'play' && e.side === 'corp' && cardHints[e.id]?.rdTop === 'order') ||
       (e.kind === 'run' && e.action?.kind === 'subroutine' && cardHints[e.action.id]?.rdTop === 'order')
     )) return reset()
@@ -118,7 +123,7 @@ export function observeCards(v: View, m: Memory) {
         cardHints[e.source ?? '']?.rdTop && cards[e.ids[0]]?.side === 'corp') {
       // Start triggers resolve in the Corp's chosen order. A private
       // reorder after the reveal leaves no public movement or caption.
-      if (v.side === 'runner' && assetTriggers.turnStart.includes(e.source!) && mayOrder(e.at)) return reset()
+      if (v.side === 'runner' && assetTriggers.turnStart.includes(e.source!) && mayOrder(index)) return reset()
       look(e.ids.slice(0, limit))
       if (cardHints[e.source!]?.rdTop === 'trashOne') group = e.ids
       return
@@ -174,7 +179,7 @@ export function observeCards(v: View, m: Memory) {
       reset()
   }
 
-  for (const e of eventsSince(v, current?.at ?? start, current?.offset)) event(e)
+  pending.forEach(event)
   if (size !== undefined && size !== v.corp.deck) {
     reset()
     if (rival === 'corp') hand = undefined
@@ -200,16 +205,16 @@ export function observeCards(v: View, m: Memory) {
   // Keep the checkpoint shareable through unrelated decisions.
   if (current && top === current.top && access === current.access && pick === current.pick &&
       hand === current.hand && actual === current.handSize &&
-      current.at > end - 8 && current.size === v.corp.deck) return
+      atCursor(v, current.cursor) && current.size === v.corp.deck) return
   // Advance even an emptied checkpoint. Reprocessing an old access
   // against a smaller pile can resurrect a card that was hosted or moved.
-  m.revealed = { side: v.side, at: end, offset: offset(v), top: top.slice(0, v.corp.deck), size: v.corp.deck,
+  m.revealed = { side: v.side, cursor, top: top.slice(0, v.corp.deck), size: v.corp.deck,
     hand: hand?.length ? hand : undefined, handSize: actual, access, pick, declined }
 }
 
 export function rememberCards(v: View, a: Action, m: Memory) {
-  const rd = m.revealed
-  if (!rd || v.logCount === undefined) return
+  const rd = knownCards(v, m)
+  if (!rd) return
   const hint = cardHints[v.focus?.id ?? '']
   if (a.mode === 'decline' && hint?.installFromTop) rd.declined = v.turn
   else if (a.deckPosition && a.id && cards[a.id].side === 'corp') {
@@ -219,7 +224,5 @@ export function rememberCards(v: View, a: Action, m: Memory) {
       rd.top = [...(v.pickProgress?.orderedPrints ?? []), a.id, ...rest.map(t => t.id!)].slice(0, limit)
       delete rd.declined
     } else rd.pick = a.deckPosition - 1
-  } else return
-  rd.at = v.logCount
-  rd.offset = offset(v)
+  }
 }

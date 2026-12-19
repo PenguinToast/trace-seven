@@ -10,7 +10,8 @@ import { heistDeal } from '../../heist/setup.ts'
 import { archiveStep, expandArchive, readStored, type ArchiveBase } from '../../server/boardStorage.ts'
 import type { Match } from '../../server/model.ts'
 import { deal, restorePosition } from '../../server/recording.ts'
-import type { Side } from '../../types.ts'
+import { eventsSince } from '../../engine/eventWindow.ts'
+import type { BoardEvent, Side } from '../../types.ts'
 
 // Captured from uninterrupted play on release 183 (1dba96b2). Each cold
 // restore must reproduce the ordered semantic choices and full-information
@@ -46,6 +47,8 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
   Reflect.deleteProperty(game, 'timingVersion')
   let base: ArchiveBase | undefined
   let previous: Side | undefined
+  let historicalEvents: BoardEvent[] = []
+  let eventCount = 0
   let priorBoard: ReturnType<typeof packBoard> | undefined
   for (let rev = 0; rev < prior.moves; rev++) {
     assert.equal(game.winner, undefined, 'premature win at revision ' + rev)
@@ -60,6 +63,12 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
     // oracle unchanged by hashing exactly the fields release 183 published.
     const restored = game.project('omni')
     assert.deepEqual(packBoard(restored), written.boards.omni, 'Cold restore at revision ' + rev)
+    // Rebuild release 183's caption-sized window from consecutive moves.
+    const floor = restored.logCount! - restored.log.length
+    historicalEvents.push(...eventsSince(restored, { eventCount }))
+    historicalEvents = historicalEvents.filter(e => e.at > floor || (e.at === floor && e.offset))
+    eventCount = restored.eventCount!
+    delete restored.eventCount
     delete restored.resultAction
     delete restored.receipts
     delete restored.boardReceipts
@@ -67,7 +76,7 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
     if (!restored.clickChanges?.some(c => c.source)) delete restored.clickChanges
     delete restored.runner.memorySources
     restored.logMessages = restored.logMessages?.map(({ cause, action, ...caption }) => caption)
-    const events = restored.events?.filter(e => e.kind !== 'turn' && e.kind !== 'order' && (e.kind !== 'look' || e.revealed))
+    const events = historicalEvents.filter(e => e.kind !== 'turn' && e.kind !== 'order' && (e.kind !== 'look' || e.revealed))
     restored.events = events?.map(({ cause, action, ...event }) => {
       if (event.kind === 'look') return { kind: 'reveal', side: event.side, at: event.at }
       if (event.kind === 'play') delete event.grantedBy

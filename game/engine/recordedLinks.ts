@@ -7,7 +7,7 @@ export function resourceBank(change: Pick<ResourceChange, 'kind' | 'amount' | 'r
   return change.bankUid ?? (change.amount < 0 && !change.reason ? change.sourceUid : undefined)
 }
 
-type Window = Pick<View, 'logMessages' | 'logCount'>
+type Window = Pick<View, 'logMessages' | 'logCount' | 'eventCount'>
 
 // Only the explicitly owned caption in this viewer's window is usable.
 // A silent event has its own cause even when it shares a caption's cursor.
@@ -24,9 +24,15 @@ export function playOwner(view: Window, at: number, id: string) {
   return cause?.kind === 'card' && cause.id === id ? cause.playAt : undefined
 }
 
+// Counted events have their own lifetime. A migrated row without a cause
+// keeps its explicit fields even when a caption still happens to be visible.
+function eventCause(view: Window, e: BoardEvent) {
+  return view.eventCount !== undefined || e.offset ? e.cause : captionCause(view, e.at)
+}
+
 export function trashOwner(view: Window, e: Extract<BoardEvent, { kind: 'trash' }>) {
   if (e.owner !== undefined || !e.role) return e.owner
-  const cause = e.offset ? e.cause : captionCause(view, e.at)
+  const cause = eventCause(view, e)
   if (cause?.kind === 'entry') return cause.at
 }
 
@@ -87,7 +93,7 @@ function sourceLink(row: Source, id: 'source' | 'sourceId' | 'id', cause: Effect
 export function recordedLinks(view: View, mode: 'compact' | 'expand') {
   const write = mode === 'compact'
   for (const event of view.events ?? []) {
-    const cause = event.offset ? event.cause : captionCause(view, event.at)
+    const cause = eventCause(view, event)
     if (event.kind === 'prevent' || event.kind === 'psi' || event.kind === 'trace')
       sourceLink(event, 'id', cause, write)
     else if ('source' in event || 'via' in event) sourceLink(event as Source, 'source', cause, write)

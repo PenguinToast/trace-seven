@@ -67,7 +67,7 @@ test('recorded causes can precede the log window but cannot disclose hidden prin
     at: 40, offset: 1, cause: entry(40) } as const
   const limit = { stat: 'handSize', side: 'corp', from: 5, to: 7, cause: entry(40) } as const
   const board = { ...packBoard({
-    ...fixture().frame().corp, logCount: 40, log: [caption.raw], logMessages: [caption], events: [movement],
+    ...fixture().frame().corp, logCount: 40, log: [caption.raw], logMessages: [caption], eventCount: undefined, events: [movement],
     statChanges: [limit],
     resources: [{ side: 'corp', kind: 'credits', amount: 1, source: 'Gain credit', sourceMessage: msg('Gain credit'),
       owner: 'unannounced', cause: { kind: 'rule', rule: 'credit' } }],
@@ -105,9 +105,9 @@ test('public actions survive compact playback and expired captions without namin
   const line = { ...event(msg('Card ability')), cause: { kind: 'hidden' } as const, action }
   const cause = { kind: 'card', id, uid, playAt: 1 } as const
   const original = {
-    ...fixture().frame().runner, logCount: 1, log: [line.raw], logMessages: [line],
+    ...fixture().frame().runner, logCount: 1, log: [line.raw], logMessages: [line], eventCount: 2,
     events: [
-      { kind: 'play', at: 1, side: 'runner', id, uid, action },
+      { kind: 'play', at: 1, side: 'runner', id, uid, cause: line.cause, action },
       { kind: 'aside', at: 1, offset: 1, side: 'corp', from: 'deck', ids: ['offworld_office'], cause, action },
     ],
     boardReceipts: [{ kind: 'clickCost', at: 1, side: 'runner', amount: -1, action }],
@@ -131,6 +131,7 @@ test('public actions survive compact playback and expired captions without namin
     { boardReceipts: [{ ...board.boardReceipts![0], action: { ...action, uid: 'runner2' } }] },
     { resources: [{ ...board.resources![0], action: { ...action, id: 'jailbreak' } }] },
     { events: [{ ...board.events![0], uid: 'runner2' }] },
+    { events: [{ ...board.events![0], grantedBy: { ...action, key: 'other-play-key' } }] },
     { runner: { ...board.runner, hand: [{ uid }] } },
   ]) {
     const invalid = { ...board, ...patch }
@@ -149,7 +150,7 @@ test('a saved effect borrows only its own disclosed print or copy and keeps inde
   const parent = { kind: 'entry', at: 1 } as const
   const line = event(msg('Card ability'))
   const original = {
-    ...fixture().frame().runner, logCount: 2, log: [line.raw, line.raw],
+    ...fixture().frame().runner, logCount: 2, log: [line.raw, line.raw], eventCount: undefined,
     logMessages: [{ ...line, cause }, { ...line, cause: parent }],
     events: [
       { kind: 'draw', side: 'runner', count: 1, source: cause.id, at: 1 },
@@ -180,7 +181,7 @@ test('a breach replacement can borrow its caption without changing the ongoing r
   const replacement = { server: 'hq', source }
   const line = event(msg('Card ability'))
   const original = {
-    ...fixture().frame().runner, logCount: 1, log: [line.raw],
+    ...fixture().frame().runner, logCount: 1, log: [line.raw], eventCount: undefined,
     logMessages: [{ ...line, cause: { kind: 'card', ...source } }],
     run: { server: 'hq', phase: 'breach', position: 0, replacement },
     events: [{ kind: 'run', side: 'runner', at: 1, replacement }],
@@ -192,6 +193,39 @@ test('a breach replacement can borrow its caption without changing the ongoing r
   assert.deepEqual(restoreView(compact).events, original.events)
   original.logMessages[0].cause.uid = 'runner2'
   assert.deepEqual(packBoard(original).events, original.events)
+})
+
+test('counted events keep their own disclosures when either captions or earlier events disappear', () => {
+  const cause = { kind: 'card', id: 'jailbreak', uid: 'event1', playAt: 1 } as const
+  const original = {
+    ...fixture().frame().runner, logCount: 81, log: [], logMessages: [], eventCount: 3,
+    events: [
+      { kind: 'play', side: 'runner', id: cause.id, uid: cause.uid, at: 1 },
+      { kind: 'draw', side: 'runner', count: 1, source: cause.id, at: 2, cause },
+      { kind: 'trash', side: 'corp', role: 'result', owner: 2, at: 3, cause: { kind: 'entry', at: 2 } },
+    ],
+  } satisfies import('../../types.ts').View
+  const board = { ...packBoard(original), actions: [] }
+  checkStoredBoard(board)
+  assert.ok(view(board, positionBudget(playbackVersion)))
+  assert.ok(!('source' in board.events![1]))
+  assert.ok(!('owner' in board.events![2]))
+  assert.deepEqual(restoreView(structuredClone(board)).events, original.events)
+  // A still-visible play must match even though its caption is long gone.
+  assert.throws(() => checkStoredBoard({ ...board,
+    events: [{ ...board.events![0], uid: 'event2' }, ...board.events!.slice(1)] }))
+  const line = event(msg('Card ability'))
+  const clipped = { ...board, logCount: 3, logMessages: [compactLog(line), compactLog({ ...line, cause }), compactLog(line)],
+    events: board.events!.slice(1) }
+  checkStoredBoard(clipped)
+  assert.ok(view(clipped, positionBudget(playbackVersion)))
+  assert.deepEqual(restoreView(structuredClone(clipped)).events, original.events.slice(1))
+  // These rows cannot borrow the caption's cause when their own is missing.
+  assert.throws(() => restoreView({ ...clipped, events: [{ ...clipped.events[0], cause: undefined }] }), /source link/)
+  for (const eventCount of [1, -1, 2.5, '3', null]) {
+    assert.throws(() => checkStoredBoard({ ...clipped, eventCount }))
+    assert.equal(view({ ...clipped, eventCount }, positionBudget(playbackVersion)), false)
+  }
 })
 
 test('a joint cost discloses individual public copies but at most one anonymous source', () => {
