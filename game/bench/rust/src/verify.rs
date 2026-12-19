@@ -548,8 +548,8 @@ impl PromptView {
             }
             if r.access_encounter.is_some()
                 || crate::reactions::ordering(g)
-                || (r.stolen_focus.is_some()
-                    && (r.include_root.is_some() || g.phase == Phase::Trigger))
+                || r.include_root.is_some()
+                || (r.stolen_focus.is_some() && g.phase == Phase::Trigger)
             {
                 focus = Value::Null;
             } else if let Some(hand) = r.vaporframe {

@@ -2262,18 +2262,12 @@ pub(crate) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
             } else {
                 let hand = g.deal.corp.hand.len();
                 draw(g, 1);
-                // PoÃ©tri can interrupt a breach. The newly drawn card can
-                // fill a pending HQ access or shift the next R&D slot.
+                // A Grid can draw during any installation. Rebase the
+                // remaining central accesses, regardless of the caller.
                 if g.winner.is_none()
-                    && matches!(
-                        crate::reactions::install_parent(g),
-                        Some(super::AfterInstall::Agenda(
-                            crate::corp::agendas::Placement::Poetri,
-                            _
-                        ))
-                    )
                     && !g.effect.aside_access
                     && let Some(run) = &mut g.run
+                    && run.in_breach()
                 {
                     run.central_draw(hand..g.deal.corp.hand.len(), g.deal.corp.deck.len());
                 }

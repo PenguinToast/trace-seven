@@ -172,7 +172,9 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
         {
             "success"
         }
-        Phase::IceRez | Phase::Finished if g.servers.rez_resume == Some(Phase::Agenda) => "breach",
+        // A free rez from a stolen agenda holds the breach open through
+        // its child installs, including the Runner's inclusion decision.
+        _ if g.servers.rez_resume == Some(Phase::Agenda) => "breach",
         Phase::IceRez if crate::reactions::current(g, "passIce") => "movement",
         // The trash and its benefit share the priority snapshot. Preserve
         // it across a click decision, an additional cost or a run interrupt.

@@ -68,35 +68,33 @@ pub(super) fn options(g: &Game, site: Site, out: &mut Vec<Action>) {
     });
 }
 
-// Keep the rez suspended until the entire install (including replacements,
-// Grid and Shelter) finishes. Breach installs retain their access-specific
-// continuation and restrictions.
+// Keep the rez suspended through the entire install, including a nested
+// root's breach inclusion decision and both players' install reactions.
 pub(crate) fn install_parent(g: &Game) -> Option<Phase> {
     g.servers.rez_resume.filter(|phase| {
         g.servers.barrier_source.is_some()
-            && matches!(phase, Phase::Initiation | Phase::ApproachIce)
+            && matches!(
+                phase,
+                Phase::Initiation | Phase::ApproachIce | Phase::Agenda
+            )
     })
 }
 
 pub(super) fn choose(g: &mut Game, site: Site, a: Action) -> Result<(), &'static str> {
     if let Some(slot) = g.servers.barrier_source {
         let pick = source(g, slot);
+        // HQ follows physical copies in servers::place via leave_hq. In
+        // Archives, remove the pending card without changing this access's
+        // total until the steal reactions finish.
         if (g.phase == Phase::Agenda || g.servers.rez_resume == Some(Phase::Agenda))
             && let Some(r) = &mut g.run
+            && r.access_server() == "archives"
+            && let Some(i) = pick.archives
         {
-            if r.server == "hq" && r.central > 0 && pick.hand.is_some() {
-                return Err("Unsupported HQ multiaccess during Ablative Barrier install");
-            }
-            if r.server == "archives"
-                && let Some(i) = pick.archives
-            {
-                // Update the pending copies but preserve the stolen agenda's
-                // count through any remaining reactions (e.g. Poétrï).
-                r.remaining.retain(|&j| j != i);
-                for j in &mut r.remaining {
-                    if *j > i {
-                        *j -= 1;
-                    }
+            r.remaining.retain(|&j| j != i);
+            for j in &mut r.remaining {
+                if *j > i {
+                    *j -= 1;
                 }
             }
         }

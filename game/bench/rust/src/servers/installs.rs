@@ -15,6 +15,15 @@ pub(crate) enum SplitRez {
     Tucana(i16),
 }
 
+/// CR 7.4.6a suspends the installation before the reactions are matched.
+/// This can be a child (e.g. A Teia's bonus), not the steal's own install.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Inclusion {
+    pub(super) target: NonZeroU32,
+    pub(super) from_hq: bool,
+    pub(super) after: AfterInstall,
+}
+
 /// Resolve the Runner's installation listeners before the next instruction.
 /// An Ob search can itself interrupt a run or a simultaneous trash order.
 #[derive(Clone, Copy, Debug)]
@@ -72,7 +81,10 @@ impl AfterInstall {
             Self::Synapse(resume) => resume.run_phase(),
             // Within a run an agenda placement interrupts access. Response
             // is the internal return phase, not a run timing point.
-            Self::Agenda(..) | Self::Vaporframe | Self::Split(SplitRez::Tucana(_), _) => "breach",
+            Self::Agenda(..)
+            | Self::Vaporframe
+            | Self::Rez(Phase::Agenda)
+            | Self::Split(SplitRez::Tucana(_), _) => "breach",
             _ => self.phase().name(),
         }
     }

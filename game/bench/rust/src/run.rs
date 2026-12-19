@@ -135,7 +135,7 @@ pub struct Run {
     pub(crate) stolen: bool,
     pub(crate) stolen_focus: Option<CardId>,
     // CR 7.4.6a. The Runner chooses without seeing the new root card.
-    pub(crate) include_root: Option<std::num::NonZeroU32>,
+    pub(crate) include_root: Option<Box<crate::servers::Inclusion>>,
     // HQ card chosen for Vaporframe. The accessed card remains in Archives.
     pub(crate) vaporframe: Option<usize>,
     pub(crate) recovering: bool,
@@ -216,6 +216,12 @@ impl Run {
         self.other_root
             .or(self.breach_server)
             .unwrap_or(self.server)
+    }
+
+    pub(crate) fn in_breach(&self) -> bool {
+        !self.ended
+            && self.other_root.is_none()
+            && (self.breached_target || self.breach_server.is_some())
     }
 
     /// Before accesses are fixed, Conduit is a live modifier, not an

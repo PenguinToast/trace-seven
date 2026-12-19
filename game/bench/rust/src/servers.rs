@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 
 pub(crate) mod funding;
 mod installs;
-pub(crate) use installs::{AfterInstall, SplitRez};
+pub(crate) use installs::{AfterInstall, Inclusion, SplitRez};
 pub(crate) mod roots;
 
 pub type Site = (&'static str, bool, usize);
@@ -1444,31 +1444,31 @@ fn place(g: &mut Game, pending: Pending) -> Result<(), &'static str> {
         _ => crate::approach::barrier::install_parent(g).map(AfterInstall::Rez),
     };
     if let Some(after) = after {
-        // CR 7.4.6a interrupts placement before matching install listeners.
-        // Keep the new physical card private through the inclusion choice.
-        if let AfterInstall::Agenda(crate::corp::agendas::Placement::Poetri, target) = after
-            && !pending.ice
-            && !g.effect.aside_access
-            && let Some(run) = &mut g.run
-            && run.access_server() == server
-            && run.other_root.is_none()
-        {
-            run.include_root = Some(target);
-            g.side = Side::Runner;
-            g.phase = Phase::AccessChoice;
-            return Ok(());
-        }
         if matches!(after, AfterInstall::Rez(_)) {
             // Never project the card now occupying the original slot.
             g.servers.barrier_source = None;
         }
-        return installs::placed(
-            g,
-            placed,
-            pending.site,
-            matches!(pending.origin, Origin::Hq(_)),
-            after,
-        );
+        let from_hq = matches!(pending.origin, Origin::Hq(_));
+        if !pending.ice
+            && !g.effect.aside_access
+            && let Some(run) = &mut g.run
+            && run.in_breach()
+            && run.access_server() == server
+        {
+            if run.include_root.is_some() {
+                return Err("Overlapping breach inclusion decisions");
+            }
+            run.include_root = Some(Box::new(Inclusion {
+                target: std::num::NonZeroU32::new(g.servers.installed_count)
+                    .ok_or("Missing breached root")?,
+                from_hq,
+                after,
+            }));
+            g.side = Side::Runner;
+            g.phase = Phase::AccessChoice;
+            return Ok(());
+        }
+        return installs::placed(g, placed, pending.site, from_hq, after);
     }
     if installs::identity(g) == Some(reactions::Install::Bangun)
         && card(pending.id).kind == Kind::Agenda
@@ -1493,16 +1493,16 @@ fn place(g: &mut Game, pending: Pending) -> Result<(), &'static str> {
 }
 
 pub(crate) fn include_root(g: &mut Game, include: bool) -> Result<(), &'static str> {
-    use crate::corp::agendas::Placement;
-    let target = g
+    let placement = g
         .run
         .as_mut()
         .and_then(|r| r.include_root.take())
-        .ok_or("Missing Poetri placement")?;
-    let site = reactions::installed_site(g, target).ok_or("Missing newly installed root")?;
+        .ok_or("Missing breach placement")?;
+    let site =
+        reactions::installed_site(g, placement.target).ok_or("Missing newly installed root")?;
     let run = g.run.as_mut().unwrap();
-    if site.1 || site.0 != run.access_server() {
-        return Err("Changed Poetri root");
+    if site.1 || !run.in_breach() || site.0 != run.access_server() {
+        return Err("Changed breach root");
     }
     // Keep the current total fixed until the next access. Flagship and
     // Adrian can also prevent the Runner from accessing a new card.
@@ -1510,15 +1510,9 @@ pub(crate) fn include_root(g: &mut Game, include: bool) -> Result<(), &'static s
         run.roots.push(site.2);
     }
     let server = g.servers.iter().position(|s| s.id == site.0).unwrap();
-    g.phase = Phase::Agenda;
+    g.phase = placement.after.phase();
     g.side = Side::Corp;
-    installs::placed(
-        g,
-        site,
-        server,
-        true,
-        AfterInstall::Agenda(Placement::Poetri, target),
-    )
+    installs::placed(g, site, server, placement.from_hq, placement.after)
 }
 
 fn note_remote_install(g: &mut Game, server: &'static str, id: CardId, bonus: bool) {

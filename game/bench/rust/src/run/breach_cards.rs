@@ -584,6 +584,11 @@ mod tests {
         g.apply(menu(g)[index]).unwrap();
     }
 
+    fn pick(g: &mut Game, test: impl Fn(&Action) -> bool) {
+        let a = menu(g).into_iter().find(test).unwrap();
+        g.apply(a).unwrap();
+    }
+
     #[test]
     fn ganked_offers_only_local_rezzed_ice_and_resumes_the_next_rd_access() {
         let mut corp = test_game(Side::Corp, &["virtual_service_agent"], 3, 8);
@@ -890,10 +895,6 @@ mod tests {
 
     #[test]
     fn poetri_rebases_unvisited_hq_and_roots_before_the_next_access() {
-        fn pick(g: &mut Game, test: impl Fn(&Action) -> bool) {
-            let a = menu(g).into_iter().find(test).unwrap();
-            g.apply(a).unwrap();
-        }
         let mut g = test_game(Side::Runner, &[], 3, 5);
         g.identities[0] = id("poetri_luxury_brands_all_the_rage").unwrap();
         let agenda = id("melies_city_luxury_line").unwrap();
@@ -1440,6 +1441,120 @@ mod tests {
     }
 
     #[test]
+    fn send_a_message_waits_for_a_teia_breach_inclusion_before_grid() {
+        let mut g = test_game(
+            Side::Corp,
+            &[
+                "ablative_barrier",
+                "tranquility_home_grid",
+                "send_a_message",
+                "palisade",
+                "regolith_mining_license",
+            ],
+            3,
+            5,
+        );
+        g.identities[0] = id("a_teia_ip_recovery").unwrap();
+        pick(&mut g, |a| a.hand == Some(0) && a.server == Some("new"));
+        pick(&mut g, |a| a.mode == Some("decline"));
+        for _ in 0..2 {
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        pick(&mut g, |a| a.hand == Some(0) && a.server == Some("remote1"));
+        pick(&mut g, |a| a.kind == "rez");
+        for _ in 0..2 {
+            pick(&mut g, |a| a.kind == "continue");
+        }
+        pick(&mut g, |a| a.hand == Some(0) && a.server == Some("remote1"));
+        pick(&mut g, |a| a.mode == Some("decline"));
+        g.serial += 1;
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.clicks[1] = 3;
+        g.run = Some(Run {
+            server: "remote1",
+            roots: vec![0, 1],
+            ..Run::default()
+        });
+        begin_access(&mut g).unwrap();
+        pick(&mut g, |a| a.site == Some(("remote1", false, 0)));
+        pick(&mut g, |a| a.access == Some("leave"));
+        pick(&mut g, |a| a.access == Some("steal"));
+        pick(&mut g, |a| a.site == Some(("remote1", true, 0)));
+        pick(&mut g, |a| a.id == id("palisade").ok());
+        pick(&mut g, |a| a.server == Some("new"));
+        pick(&mut g, |a| a.id == id("regolith_mining_license").ok());
+        pick(&mut g, |a| a.mode == Some("decline"));
+        assert_eq!((g.phase, g.side), (Phase::AccessChoice, Side::Runner));
+        assert_eq!(
+            crate::tensor::run_phase(&g, g.run.as_ref().unwrap()),
+            "breach"
+        );
+        assert!(g.servers.prompt.is_none());
+        assert!(
+            menu(&g)
+                .iter()
+                .all(|a| a.id.is_none() && a.answer.is_some())
+        );
+        for include in [false, true] {
+            let mut b = g.clone();
+            pick(&mut b, |a| a.answer == Some(include));
+            assert_eq!((b.phase, b.side), (Phase::RootChoice, Side::Corp));
+            let run = b.run.as_ref().unwrap();
+            assert_eq!((run.index, run.total), (2, 2));
+            assert!(!b.servers.sites[3].root[1].seen);
+            pick(&mut b, |a| a.first_option == Some(true));
+            assert_eq!(b.credits[0], g.credits[0] + 2);
+            assert!(b.servers.agenda.is_none() && b.servers.rez_offer.is_none());
+            if include {
+                let run = b.run.as_ref().unwrap();
+                assert_eq!((run.index, run.total), (3, 3));
+                assert_eq!(run.visible_access(&b), id("regolith_mining_license").ok());
+            } else {
+                assert!(b.run.is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn barrier_grid_draw_refills_hq_after_installing_the_last_unvisited_copy() {
+        let mut corp = test_game(Side::Corp, &["tranquility_home_grid"], 3, 5);
+        pick(&mut corp, |a| a.server == Some("new"));
+        pick(&mut corp, |a| a.kind == "rez");
+        let mut g = test_game(Side::Runner, &[], 3, 5);
+        g.servers = corp.servers;
+        g.servers.sites[0]
+            .ice
+            .push(unrezzed_ice("ablative_barrier"));
+        let agenda = id("send_a_message").unwrap();
+        g.deal.corp.hand = vec![id("regolith_mining_license").unwrap()];
+        g.deal
+            .corp
+            .hand
+            .insert(g.deal.chance.clone().random(2), agenda);
+        g.deal.corp.deck = vec![id("palisade").unwrap()];
+        g.run = Some(Run {
+            server: "hq",
+            central: 2,
+            ..Run::default()
+        });
+        begin_access(&mut g).unwrap();
+        pick(&mut g, |a| a.access == Some("steal"));
+        pick(&mut g, |a| a.site == Some(("hq", true, 0)));
+        pick(&mut g, |a| a.hand == Some(0));
+        pick(&mut g, |a| a.server == Some("remote1"));
+        pick(&mut g, |a| a.mode == Some("decline"));
+        assert!(g.deal.corp.hand.is_empty());
+        let mut credits = g.clone();
+        pick(&mut credits, |a| a.first_option == Some(true));
+        assert!(credits.run.is_none());
+        pick(&mut g, |a| a.first_option == Some(false));
+        let run = g.run.as_ref().unwrap();
+        assert_eq!((run.index, run.total), (2, 2));
+        assert_eq!(run.visible_access(&g), id("palisade").ok());
+    }
+
+    #[test]
     fn send_a_message_keeps_wave_search_inside_the_breach_until_finished() {
         let mut g = rd(&["send_a_message"]);
         let ice = id("palisade").unwrap();
@@ -1700,10 +1815,6 @@ mod tests {
 
     #[test]
     fn poetri_inclusion_precedes_tranquility_and_preserves_the_current_total() {
-        fn pick(g: &mut Game, test: impl Fn(&Action) -> bool) {
-            let a = menu(g).into_iter().find(test).unwrap();
-            g.apply(a).unwrap();
-        }
         let mut g = test_game(
             Side::Corp,
             &[
