@@ -407,6 +407,46 @@ mod tests {
     }
 
     #[test]
+    fn laboratory_cloud_eater_marks_only_the_copy_whose_live_rez_resolves() {
+        for derez_first in [false, true] {
+            let mut g = ready("lightning_laboratory", "cloud_eater", false);
+            let mut p = g.servers.sites[0].ice[0].clone();
+            p.instance = 2;
+            g.servers.sites[0].ice.push(p.clone());
+            p.instance = 3;
+            p.id = id("brasilia_government_grid").unwrap();
+            p.rezzed = true;
+            g.servers.sites[0].root.push(p);
+            g.identity.agendas.lab.push((0, None));
+            play(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+            play(&mut g, |a| a.answer == Some(true));
+            for i in [0, 1] {
+                play(&mut g, |a| a.site == Some(("hq", true, i)));
+            }
+            play(&mut g, |a| {
+                a.trigger == Some("rez") && a.archives == Some(0)
+            });
+            assert_eq!(g.servers.sites[0].ice[0].extra.cloud_eater_rez, None);
+            if !derez_first {
+                play(&mut g, |a| a.site == Some(("hq", true, 0)));
+            }
+            play(&mut g, |a| {
+                a.trigger_subject == Some(TriggerSubject::Archive(0))
+            });
+            // Derezzing the survivor cancels its pending intrinsic. A mark
+            // set before payment remains on that installation.
+            play(&mut g, |a| a.kind == "select");
+            let survivor = &g.servers.sites[0].ice[0];
+            assert_eq!((survivor.instance, survivor.rezzed), (2, false));
+            assert_eq!(
+                survivor.extra.cloud_eater_rez,
+                (!derez_first).then_some(g.serial)
+            );
+            assert_eq!((g.phase, g.side), (Phase::Initiation, Side::Runner));
+        }
+    }
+
+    #[test]
     fn laboratory_retired_subtypes_keep_their_own_prompt_and_never_change_the_survivor() {
         for archived_first in [false, true] {
             let mut g = ready("lightning_laboratory", "lycian_multi_munition", false);

@@ -11393,3 +11393,108 @@ Both E289 jobs began 7–13 seconds before the last E310 backup
 receipts. Both E298 memory jobs began 5–7 seconds before the last
 E289 receipt. The queue moved on while publication finished.
 These were small benchmark archives.
+
+### E324 · Write each observation once for CPU staging
+
+From `game/` with CUDA disabled, set `OMP_NUM_THREADS`,
+`MKL_NUM_THREADS` and `TRACE7_POLICY_THREADS` to 1. Repeat for
+`0001.json`.
+
+```sh
+python -IB bench/neural/page_bench.py .neural/actor-e272/segment-a/0000.json --exe .neural/progress-e112b.exe --repeat 2
+```
+
+Keep valid observations in a single int16 allocation with alignment
+gaps. Every menu begins on a 288-word boundary. This allows 32-word
+board and 36-word menu views to share storage. Keep the actor packer
+and original seat order. Index only the credited rows after recovery.
+On a device the entire storage would have to transfer once before
+creating views. Uploading both views separately would double the cost.
+
+The replay matched 864 games, 682,407 steps, 348,293 observation rows
+and 308,326 voluntary decisions. Check the recorded rows, GAE, behavior
+digest, logical board and menu contents, metadata and samples from two
+shuffled passes. Test replacement of one deal separately. Neither
+rotation needed a repair. Both layouts used the same synthetic scores
+and histories. Exclude transport, inference, verification and PPO.
+
+| Rotation | Stage seconds | CPU pack, record, credit and stage seconds | Extra upload |
+| --- | ---: | ---: | ---: |
+| 0 | 0.841 → 0.143 | 3.304 → 2.599 | 98.7 MB |
+| 1 | 0.954 → 0.153 | 3.540 → 3.081 | 100.7 MB |
+
+Each row uses the medians from control, page, page, control. A repeat
+of rotation 0 after simplifying the offset expression and ordering the
+sampled batches gave 3.366 → 2.526 s. The first two medians imply
+about 0.58 s saved per rotation before extra transfer. This alone
+does not justify a GPU trial. Keep the prototype out of training.
+
+### E325 · Fire a retired Cloud Eater without changing the survivor
+
+An archived Cloud Eater still enters the shared rez window in the
+original order. Its turn marker cannot affect a later encounter from
+Archives. The next move clears it. Do not set the marker on the copy
+still on the server. Exercise Brasília Grid before and after the live
+copy's reaction and check suppression by Hush. Retain the rejection
+for an unrecognized printed rez effect and for unsupported nested
+removals.
+
+Use `verify.py` and `summarize.py` under
+`.neural/pending-unique-e325/` with the new listener build. The
+six E320 stops now agree through 8,993 decisions. Across the old and
+new cases, excluding one duplicate tape, TypeScript and Rust agreed
+on 46,292 menus and tensors and 46,325 state and listener checks in
+31 complete games and two prefixes. The Rust suites passed 1,091
+and 1,094 tests including the new ordering regression. Both Clippy
+runs and scoped formatting passed. E322 remains pinned to E320 with
+the existing independent verification and recovery path.
+
+Windows release replay of E286 using E315's command also passed all
+27,648 accepted games, 22,003,840 steps and 11,470,250 policy rows
+with zero stops, disagreements or regressions. The replay took 44.16 s
+on five workers. This excludes inference and PPO. The executable
+SHA-256 was `c03cdf7565738543a119db5462892a2545378cb96f28eb1f2c428b0acdeff481`.
+
+### E326 · How much time must the actor recover?
+
+On the first three committed E298 control blocks per GPU, use the
+second verified backup from the attempt ending in `e286` under
+`cloud-turn-e298`. Read the six 1,024-start updates in the
+247808, 249856 and 251904 training logs. Count ordinary finishes,
+exclude practice from the numerator, sum the first PPO pass's choice
+counts and use both passes in elapsed time. These are TypeScript
+iteration clocks excluding process launches, panels and publication.
+
+| 4090 | Ordinary | Practice | Voluntary | Elapsed s | Read s | PPO s | Ordinary/h |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 5,532 | 612 | 843,087 | 473.35 | 235.55 | 141.46 | 42,073 |
+| 1 | 5,554 | 590 | 850,882 | 468.46 | 238.16 | 137.25 | 42,681 |
+
+The read metric includes waiting, simulation and decoding. It
+accounts for 49.8% and 50.8% of elapsed training time. Leave this
+paired memory comparison unchanged.
+
+Separately, consider the E319 Rust measurements. At 100,000 games/h
+each process has 62.208 seconds per 1,728 games in steady state.
+Rollout including residual verification plus credit took 78.71 and
+76.81 seconds. Staging, both PPO passes and saves took 62.15 and
+63.90. With exactly one actor and one learner in flight, unlimited
+independent updates, no startup, no drain and no contention, the
+longer phase would limit throughput to 79,036 and 80,986 games/h.
+These are conditional calculations. E312 measures the actual schedule.
+Even in that ideal case the collectors need 1.27× and 1.23× their
+measured rate, and GPU 1's learner still needs 1.03×. Account for
+slowdowns during overlap before sizing further changes.
+
+E322 was selected after E312 and staged as a 2,062,664-byte input
+delta against E286. The worker reproduced the full 125,060,699-byte
+archive. The previous memory, menu and interleave jobs retain their
+own input hashes and share the same supervised lease deadline.
+Before admitting more output, retire only worker duplicates from
+completed jobs. For E236 and E286, check pinned plan selections,
+terminal journals, local archive and per-step hashes, live R2
+completion markers, object sizes and ETags, job exits and inactive
+slots. Recheck files against the worker markers under each freeze
+lock. The 176 intermediate worker copies freed 5,507,777,152 bytes.
+Midpoints and endpoints remain on the worker and all generations in
+the four verified terminal archives remain recoverable.

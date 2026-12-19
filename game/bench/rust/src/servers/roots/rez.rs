@@ -232,14 +232,15 @@ fn ice(g: &mut Game, targets: &[Target], after: AfterRez) -> Result {
             ..
         } = target
         {
-            if card(id).id != "lycian_multi_munition" {
-                return Err("Unsupported printed rez instruction in Archives");
-            }
-            w.push(
-                Source::archive(g, archive)?,
-                "rez",
-                crate::approach::retired_rez,
-            );
+            let printed: Handler = match card(id).id.as_str() {
+                "lycian_multi_munition" => crate::approach::retired_rez,
+                // Cloud Eater still orders and fires. Its turn mark belongs
+                // to this archived copy, which cannot encounter and loses
+                // the mark on its next move. Never mark the surviving ice.
+                "cloud_eater" => |_, _| Ok(()),
+                _ => return Err("Unsupported printed rez instruction in Archives"),
+            };
+            w.push(Source::archive(g, archive)?, "rez", printed);
         }
         let harmonic = card(id).subtypes.iter().any(|s| s == "harmonic");
         let mut observe = |source, rule| match target {
