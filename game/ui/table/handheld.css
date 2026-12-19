@@ -9,7 +9,7 @@
     /* During a multi-effect choice, three servers can share the hand's
        column and use the vacant reader space. Remotes need the full row. */
     @media (min-width: 600px) and (max-height: 800px) {
-      &:not([data-reading]):has(.commands[data-effects], .upfrontEffects) > .arena:has(.sites:not([data-crowded])) {
+      &:not([data-reading]) > .arena:has(.sites:not([data-crowded])):has(~ .desk .commands[data-effects], ~ .desk .upfrontEffects) {
         grid-row: arena-start / reader-end;
         grid-column: reader;
         margin-bottom: calc(var(--fan-space) + 4px);

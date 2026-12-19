@@ -35,6 +35,7 @@ export function rigDrag(origin: HTMLElement, orderRig: BoardControls['orderRig']
   const reduced = () => document.documentElement.classList.contains('still')
   let initial: ReturnType<typeof measure> | undefined
   let proposed: string[][] | undefined
+  let landingTop: number | undefined
   let last = ''
 
   function measure() {
@@ -52,6 +53,7 @@ export function rigDrag(origin: HTMLElement, orderRig: BoardControls['orderRig']
     }
   }
   function preview(next?: string[][], newRow = false) {
+    if (!newRow || !next) landingTop = undefined
     const key = JSON.stringify(next ?? [])
     if (key === last) return
     last = key
@@ -83,7 +85,12 @@ export function rigDrag(origin: HTMLElement, orderRig: BoardControls['orderRig']
     const x = p.clientX - (box.left - rig.scrollLeft - initial.x)
     const y = p.clientY - (box.top - rig.scrollTop - initial.y)
     const { groups, rows, newRow } = initial
-    if (hit?.closest('.rigNewRow') || (rig.querySelector('.rigNewRow[data-landing]') && y >= newRow.top)) {
+    const bar = hit?.closest('.rigNewRow')
+    // Inserting the row can scroll the mat and move the rig under a
+    // stationary finger. Keep the screen edge the player actually crossed
+    // as well as the original edge in rig coordinates until they leave.
+    if (bar || (landingTop !== undefined && (p.clientY >= landingTop || y >= newRow.top))) {
+      if (bar) landingTop ??= bar.getBoundingClientRect().top
       preview(moveRig(rows, moving, rows.length, 0), true)
     } else {
       const nearest = <T extends { box: DOMRect }>(items: T[]) =>

@@ -80,6 +80,16 @@ type Mat = {
   rows: Map<HTMLElement, { x: number; y: number; width: number; glide?: Glide }>
 }
 
+// Follow the fan's auto margin. CardRows already covers the vertical
+// movement inside the rig when hosting.
+function rowLayout(part: HTMLElement) {
+  const anchor = part.matches('.hand, .rig') ? part.querySelector<HTMLElement>('.cardWrap') : null
+  return {
+    x: part.offsetLeft + (anchor?.offsetLeft ?? 0) - part.scrollLeft,
+    y: part.offsetTop + (part.matches('.hand') ? anchor?.offsetTop ?? 0 : 0), width: part.clientWidth,
+  }
+}
+
 function form(el: HTMLElement, site: Server, start: Server | undefined, scroll: number, corp: boolean) {
   // A real remote grows from the install target. Without a placeholder
   // (e.g. on the Runner's mat), open the frame from the edge of the row.
@@ -262,25 +272,24 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
         }
         for (const part of arena.querySelectorAll<HTMLElement>(':scope > *')) {
           if ((pinned && part === hand) || !part.offsetHeight) continue
-          // Reveals and new prompts can move the mat without resizing
-          // a server. Follow the fan's auto margin. CardRows already
-          // covers the vertical movement inside the rig when hosting.
-          const anchor = part.matches('.hand, .rig') ? part.querySelector<HTMLElement>('.cardWrap') : null
-          next.rows.set(part, {
-            x: part.offsetLeft + (anchor?.offsetLeft ?? 0) - part.scrollLeft,
-            y: part.offsetTop + (part.matches('.hand') ? anchor?.offsetTop ?? 0 : 0), width: part.clientWidth,
-          })
+          next.rows.set(part, rowLayout(part))
         }
         next.panel = fitPanel(arena, current?.panel)
       }
       if (!old) {
-        // On a cold open the fallback font can make every server wider.
-        // Refresh the initial positions once, after the typefaces settle.
+        // Fallback fonts can widen servers and wrap the rig onto another
+        // row. Don't replay that reflow under the player's next tap.
         if (!still && document.fonts.status === 'loading') void document.fonts.ready.then(() => {
-          if (last.current !== next || !row.isConnected) return
+          const mat = last.current
+          if (!mat || !row.isConnected) return
+          // A prompt may already have updated the mat. Keep its glides.
+          for (const [part, slot] of mat.rows) Object.assign(slot, rowLayout(part))
+          if (mat !== next) return
           if (next.panel) next.panel = fitPanel(arena)
           for (const el of next.sites.keys()) next.sites.set(el, layout(el, corp))
           next.scroll = row.scrollLeft
+          next.bottom = mobile ? matBottom(arena) : arena.scrollHeight - arena.clientHeight
+          next.scrollTop = Math.min(next.bottom, arena.scrollTop)
         })
         if (row.closest('[data-lesson]'))
           for (const el of next.sites.keys()) if (el.dataset.central) revealServer(el, corp)
