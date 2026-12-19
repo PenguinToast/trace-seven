@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import index_replicates as index
 from phase_bench import ACTOR_LIMIT, LEARNER_LIMIT, ORDERS, check_case, compare, digest, require
 import phase_plan
-from training_phases import slot_load
+from training_phases import phase_load, slot_load
 
 
 def summarize(rows, order, slot, load):
@@ -44,7 +44,8 @@ def summarize(rows, order, slot, load):
         choices = sum(p['choices'] for p in proof.values())
         results[trial['mode']] = dict(seconds=duration, games=games, games_h=games*3600/duration,
                                       voluntary_s=choices/duration, overlap_s=overlap, outside_s=outside,
-                                      phases_s=clocks, samples=samples)
+                                      phases_s=clocks, samples=samples,
+                                      interiors=phase_load(load, trial, slot, 'phases'))
     return dict(slot=slot, order=order, results=results, proof=proof,
                 ratio=results['serial']['seconds']/results['overlap']['seconds'])
 

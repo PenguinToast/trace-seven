@@ -870,6 +870,14 @@ fn pay(
             if !p.full {
                 return Ok(());
             }
+            // The quote caps the number of pumps. After applying the paid
+            // boost, include any strength change from its payment reactions
+            // before funding another boost or the first break.
+            if strength(g, p.slot) >= encounter::strength(current(g)) {
+                p.pumps = 0;
+            } else if p.pumps == 0 {
+                return Ok(());
+            }
         } else {
             let piece = &mut g.rig.pieces[p.slot];
             if p.cost == Extra::Once {
@@ -1983,6 +1991,50 @@ mod tests {
         assert_eq!(g.rig.pieces[0].used, Some(g.serial));
         assert_eq!(g.credits[1], cash);
         assert_eq!(g.run.as_ref().unwrap().credits, 0);
+    }
+
+    #[test]
+    fn automatic_pumps_recheck_strength_after_shackleton_damage() {
+        let mut start = encounter("sandstone", &["rising_tide"]);
+        let mut grid = start.servers.sites[0].ice[0].clone();
+        grid.id = id("shackleton_grid").unwrap();
+        grid.instance += 1;
+        grid.extra = Default::default();
+        start.servers.sites[0].root.push(grid);
+        start.run.as_mut().unwrap().credits = 1;
+        let cash = start.credits[1];
+        for (fourth, spent) in [("penrose", 3), ("sure_gamble", 4)] {
+            let mut g = start.clone();
+            g.deal.runner.hand = ["steelskin_scarring", "keiko", "fermenter", fourth]
+                .map(|name| id(name).unwrap())
+                .to_vec();
+            let full = menu(&g)
+                .into_iter()
+                .find(|a| a.dynamic == Some("auto-pump-and-break"))
+                .unwrap();
+            assert_eq!((full.boost_credits, full.credit_cost), (Some(4), Some(5)));
+            g.apply(full).unwrap();
+            let spend = menu(&g)
+                .into_iter()
+                .find(|a| a.contribution == Some(1))
+                .unwrap();
+            g.apply(spend).unwrap();
+            for (side, phase) in [
+                (Side::Corp, Phase::BreakerFunding),
+                (Side::Runner, Phase::Damage),
+            ] {
+                assert_eq!((g.side, g.phase), (side, phase));
+                let yes = menu(&g)
+                    .into_iter()
+                    .find(|a| a.answer == Some(true))
+                    .unwrap();
+                g.apply(yes).unwrap();
+            }
+            assert_eq!(g.phase, Phase::EncounterIce);
+            assert_eq!((current(&g).broken, strength(&g, 0)), (1, 5));
+            assert_eq!(g.credits[1], cash - spent);
+            assert_eq!(g.run.as_ref().unwrap().credits, 0);
+        }
     }
 
     #[test]

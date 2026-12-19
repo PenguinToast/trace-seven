@@ -4,11 +4,12 @@ Run from game/ with python -B bench/neural/segment_plan.py. Use --check
 to revalidate an existing package against the same four working scripts.
 """
 import argparse
+import ast
 from hashlib import sha256
 import json
 import ntpath
 import os
-from pathlib import Path, PureWindowsPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 import sys
 import tempfile
 
@@ -28,6 +29,21 @@ SCRIPTS = ('submission_bench.py', 'actor_meter.py', 'segment_bench.py', 'catalog
 
 def read_plan(root):
     return [json.loads((root / name).read_bytes()) for name in ('jobs.json', 'lanes.json', 'files.json')]
+
+
+def control_reference(folder, module):
+    """Recompute the Linux control key from the verified package without importing its worker."""
+    tree = ast.parse((folder / 'bench/neural' / module).read_bytes())
+    fn, = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == 'reference_hash']
+    loop, = [node for node in fn.body if isinstance(node, ast.For)]
+    ref = sha256()
+    for pattern in ast.literal_eval(loop.iter):
+        if PureWindowsPath(pattern).anchor or '..' in PureWindowsPath(pattern).parts:
+            raise ValueError('Control dependency outside package')
+        for path in sorted(folder.glob(pattern), key=lambda p: PurePosixPath(p.relative_to(folder).as_posix())):
+            ref.update(path.relative_to(folder).as_posix().encode() + b'\0')
+            ref.update(path.read_bytes().replace(b'\r\n', b'\n') + b'\0')
+    return ref.hexdigest()
 
 
 def members(root, plan, manifest, *, overlay=None, replace=()):

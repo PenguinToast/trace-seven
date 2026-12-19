@@ -603,16 +603,17 @@ pub(crate) fn retire_ice(g: &mut Game, mut site: Site) -> Result<Site, &'static 
             }) {
                 return Err("Unsupported nested removal of unique ice");
             }
-            let retired = roots::uninstall(g, old);
-            g.archive_from_play(retired.instance, retired.id, true);
+            roots::archive_installed(g, old);
+            // Match detach(): only an ice strictly inside the current
+            // position shifts the run. The new copy can be on either side.
+            if let Some(r) = &mut g.run
+                && r.server == old.0
+                && old.2 + 1 < r.position
+            {
+                r.position -= 1;
+            }
             if old.0 == site.0 && old.2 < site.2 {
                 site.2 -= 1;
-                if let Some(r) = &mut g.run
-                    && r.server == site.0
-                    && old.2 < r.position
-                {
-                    r.position -= 1;
-                }
             }
         }
     }

@@ -1,5 +1,6 @@
 """Exercise the longer Recent schedule and evidence without training or loading weights."""
 from copy import deepcopy
+from hashlib import sha256
 import json
 from pathlib import Path, PurePosixPath
 import sys
@@ -9,6 +10,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from critic_replicates import Member
+from segment_plan import control_reference
 import recent_plan as plan
 import turn_plan
 import recent_replicates as recent
@@ -17,6 +19,25 @@ from test_structure_replicates import PINS
 
 
 class LongRecent(unittest.TestCase):
+    def test_frozen_reference_tracks_arena_in_linux_path_order(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            neural = root / 'bench/neural'
+            neural.mkdir(parents=True)
+            source = neural / 'controls.py'
+            source.write_text("raise RuntimeError('never import')\n"
+                              "def reference_hash():\n    for pattern in ('bench/neural/*.ts', "
+                              "'bench/neural/arena.py'):\n        pass\n")
+            (neural / 'Z.ts').write_bytes(b'z\r\n')
+            (neural / 'a.ts').write_bytes(b'a\n')
+            arena = neural / 'arena.py'
+            arena.write_bytes(b'first')
+            expected = sha256(b'bench/neural/Z.ts\0z\n\0bench/neural/a.ts\0a\n\0'
+                              b'bench/neural/arena.py\0first\0').hexdigest()
+            self.assertEqual(control_reference(root, source.name), expected)
+            arena.write_bytes(b'second')
+            self.assertNotEqual(control_reference(root, source.name), expected)
+
     def test_seed_and_evaluation_bindings(self):
         jobs = []
         for old, seed in plan.PREVIOUS.seeds.items():

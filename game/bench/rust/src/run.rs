@@ -593,6 +593,13 @@ fn start(
     });
     g.phase = Phase::Initiation;
     let mut window = crate::reactions::Window::interrupt(g, "runStart", Phase::RootChoice, |g| {
+        // During runStart, removing the outermost ice leaves the original
+        // position visible. At the end, approach from outside the new row.
+        if let Some(r) = &mut g.run
+            && let Some(s) = g.servers.iter().find(|s| s.id == r.server)
+        {
+            r.position = s.ice.len();
+        }
         g.side = Side::Runner;
         Ok(())
     });

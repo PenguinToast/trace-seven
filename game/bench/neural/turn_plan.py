@@ -4,11 +4,10 @@ From game/ use python -B bench/neural/turn_plan.py, then --check to verify.
 This module has no worker deployment or lease acquisition path.
 """
 import argparse
-import ast
 from hashlib import sha256
 import json
 import os
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 import sys
 import tempfile
 
@@ -19,7 +18,7 @@ import dual_queue
 from dual_report import require
 from index_replicates import fingerprint
 from scale import arguments
-from segment_plan import members, read_plan, windows_json
+from segment_plan import control_reference, members, read_plan, windows_json
 import structure_replicates as structure
 
 
@@ -109,19 +108,12 @@ def additions(directory):
 def identities(folder):
     """Calculate the packaged worker's POSIX fingerprints without executing its code."""
     neural = folder / 'bench/neural'
-    tree = ast.parse((neural / 'train.py').read_bytes())
-    fn, = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == 'reference_hash']
-    loop, = [node for node in fn.body if isinstance(node, ast.For)]
-    ref = sha256()
-    for pattern in ast.literal_eval(loop.iter):
-        for path in sorted(folder.glob(pattern), key=lambda p: PurePosixPath(p.relative_to(folder).as_posix())):
-            ref.update(path.relative_to(folder).as_posix().encode() + b'\0')
-            ref.update(path.read_bytes().replace(b'\r\n', b'\n') + b'\0')
-    source = sha256(ref.hexdigest().encode())
+    ref = control_reference(folder, 'train.py')
+    source = sha256(ref.encode())
     for path in sorted(neural.glob('*.py'), key=lambda p: p.name):
         if not path.name.startswith('test_') and path.name != 'curve.py':
             source.update(path.read_bytes().replace(b'\r\n', b'\n'))
-    return ref.hexdigest(), source.hexdigest()
+    return ref, source.hexdigest()
 
 
 def build(check=False):

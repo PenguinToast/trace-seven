@@ -34,10 +34,6 @@ pub(super) fn start(g: &mut Game, i: usize) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn laboratory_rez(g: &mut Game, site: Site) -> Result<(), &'static str> {
-    rez::single(g, site, rez::AfterRez::Priority)
-}
-
 fn laboratory_derez(g: &mut Game, last: Site) -> Result<(), &'static str> {
     turn::derez_lycian(g, last);
     crate::rig::hosts::after_derez(g, last, crate::reactions::resume)
@@ -233,25 +229,7 @@ impl Choice {
                     }
                     return laboratory_derez(g, last);
                 }
-                // Both pieces become active before the simultaneous rez event.
-                // Preserve selection order even when the two titles match.
-                for site in sites.into_iter().flatten() {
-                    let id = g.servers.get(site).ok_or("Missing Laboratory ice")?.id;
-                    // Free means no discount or additional payment. Only an
-                    // existing active namesake needs uniqueness cleanup.
-                    if sites.iter().all(Option::is_some) && rez::replaces(g, site, id) {
-                        return Err("Unsupported grouped unique ice replacement");
-                    }
-                    crate::servers::supported_ice(id)?;
-                    g.servers.get_mut(site).unwrap().rezzed = true;
-                }
-                if let [Some(one), Some(two)] = sites {
-                    rez::laboratory(g, [one, two])?;
-                } else {
-                    for site in sites.into_iter().flatten() {
-                        laboratory_rez(g, site)?;
-                    }
-                }
+                return rez::laboratory(g, sites);
             }
             Self::Pass(trash) => {
                 if trash {
@@ -354,6 +332,77 @@ mod tests {
             assert_eq!((g.credits[0], g.tags, g.bad_pub), (0, 1, 0));
             assert_eq!((g.phase, g.side), (Phase::Initiation, Side::Runner));
             assert!(!crate::reactions::resolving(&g, "rez"));
+        }
+    }
+
+    #[test]
+    fn laboratory_rebases_both_picks_when_the_active_namesake_leaves() {
+        for old in 0..3 {
+            for unique_first in [false, true] {
+                let mut g = ready("lightning_laboratory", "tyr", false);
+                let mut ice = g.servers.sites[0].ice[0].clone();
+                ice.instance = 2;
+                ice.id = id("ping").unwrap();
+                g.servers.sites[0].ice.push(ice.clone());
+                ice.instance = 3;
+                ice.id = id("tyr").unwrap();
+                ice.rezzed = true;
+                g.servers.sites[0].ice.insert(old, ice);
+                g.identity.agendas.lab.push((0, None));
+                play(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+                play(&mut g, |a| a.answer == Some(true));
+                play(&mut g, |a| {
+                    a.id == id(if unique_first { "tyr" } else { "ping" }).ok()
+                });
+                assert!(g.discard[0].is_empty());
+                play(&mut g, |a| a.kind == "select");
+                let row = &g.servers.sites[0].ice;
+                assert_eq!((row[0].instance, row[1].instance), (1, 2));
+                assert!(row.iter().all(|p| p.rezzed));
+                assert_eq!(g.discard[0], [id("tyr").unwrap()]);
+                assert_eq!(g.archives_public, [true]);
+                assert_eq!(g.tags, 1);
+                assert_eq!(g.run.as_ref().unwrap().position, 2);
+                assert_eq!((g.side, g.phase), (Side::Runner, Phase::Initiation));
+            }
+        }
+    }
+
+    #[test]
+    fn laboratory_publishes_both_rezzes_even_if_the_first_copy_is_already_in_archives() {
+        for first in [0, 1] {
+            let mut g = ready("lightning_laboratory", "tyr", false);
+            let mut p = g.servers.sites[0].ice[0].clone();
+            p.instance = 2;
+            g.servers.sites[0].ice.push(p.clone());
+            p.instance = 3;
+            p.id = id("working_prototype").unwrap();
+            p.rezzed = true;
+            g.servers.sites[1].root.push(p);
+            g.identity.agendas.lab.push((0, None));
+            play(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+            play(&mut g, |a| a.answer == Some(true));
+            for i in [first, 1 - first] {
+                play(&mut g, |a| a.site == Some(("hq", true, i)));
+            }
+            assert_eq!(g.discard[0], [id("tyr").unwrap()]);
+            assert_eq!(g.servers.sites[0].ice.len(), 1);
+            assert_eq!(g.servers.sites[0].ice[0].instance, 2 - first as u32);
+            // detach shifts an inner loss immediately. An outer loss is
+            // reflected at the end of the runStart window instead.
+            assert_eq!(g.run.as_ref().unwrap().position, 1 + first);
+            let mut menu = vec![];
+            g.actions(&mut menu);
+            assert_eq!(menu.len(), 2);
+            assert_eq!(menu[0].trigger_subject, Some(TriggerSubject::Archive(0)));
+            assert_eq!(
+                menu[1].trigger_subject,
+                Some(TriggerSubject::Server(("hq", true, 0)))
+            );
+            g.apply(menu[first]).unwrap();
+            assert_eq!(g.servers.sites[1].root[0].power, 2);
+            assert_eq!(g.run.as_ref().unwrap().position, 1);
+            assert_eq!((g.side, g.phase), (Side::Runner, Phase::Initiation));
         }
     }
 

@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import index_replicates as index
 import interleave_plan as plan
 from native_interleave import REFERENCE, compare, require, timeline
-from training_phases import slot_load
+from training_phases import phase_load, slot_load
 
 
 def summarize(rows, order, slot, load):
@@ -26,7 +26,8 @@ def summarize(rows, order, slot, load):
         require(.85 * seconds <= samples['sampled_s'] <= seconds + .1, 'Incomplete activity samples')
         modes[mode] = dict(**stats, games=2 * REFERENCE['games'],
                            games_h=2 * REFERENCE['games'] * 3600 / seconds,
-                           voluntary_s=2 * REFERENCE['choices'] / seconds, samples=samples)
+                           voluntary_s=2 * REFERENCE['choices'] / seconds, samples=samples,
+                           interiors=phase_load(load, trial, slot, 'events'))
     return dict(slot=slot, order=order, results=modes, ratio=modes['serial']['seconds']/modes['overlap']['seconds'])
 
 

@@ -94,6 +94,29 @@ def slot_load(path, jobs, slot):
     return _timed_load(path, [j for j in jobs if j['slot'] == slot], slot)
 
 
+def phase_load(path, trial, slot, events):
+    """Attribute interior samples after the scheduling reader has verified both timelines."""
+    offset = trial['unix_start'] - trial['start']
+    spans = []
+    for run in trial['runs']:
+        rows = run[events]
+        for i in range(0, len(rows), 4):
+            r, c, p, s = [row['clock'] for row in rows[i:i+4]]
+            spans.extend(((r, c, 'rollout'), (p, s, 'learning')))
+    edges = sorted({t for a, b, _ in spans for t in (a, b)})
+    groups = {}
+    for a, b in zip(edges, edges[1:]):
+        active = [kind for left, right, kind in spans if left <= a and b <= right]
+        if not active:
+            continue
+        if len(set(active)) != len(active):
+            raise ValueError('Overlapping work of the same kind')
+        kind = 'both' if len(active) == 2 else active[0]
+        groups.setdefault(kind, []).append(dict(start=offset+a, end=offset+b))
+    return {kind: _timed_load(path, [dict(slot=slot, blocks=blocks)], slot, interior=True)
+            for kind, blocks in groups.items()}
+
+
 def _windows(jobs):
     """A job can pause for several evaluation panels between training blocks."""
     for job in jobs:
@@ -114,7 +137,7 @@ def _windows(jobs):
         yield job['slot'], start, end
 
 
-def _timed_load(path, jobs, slot):
+def _timed_load(path, jobs, slot, *, interior=False):
     windows = list(_windows(jobs))
     with path.open(encoding='utf8') as f:
         header = json.loads(next(f))
@@ -141,9 +164,10 @@ def _timed_load(path, jobs, slot):
         if not math.isfinite(t) or t < 0 or t <= previous:
             raise ValueError('Nonmonotone device samples')
         previous = t
-        # Keep boundary polls out of the simultaneous measurements only.
+        # Trial totals keep boundary polls. Phase attribution excludes
+        # one monitor interval at both edges to avoid straddling a switch.
         when = start + t
-        margin = interval if slot is None else 0
+        margin = interval if slot is None or interior else 0
         inside = [(i, device) for i, (device, left, right) in enumerate(windows)
                   if left + margin <= when < right - margin]
         expected = {0, 1} if slot is None else {slot}

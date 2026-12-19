@@ -1,13 +1,16 @@
 """The overlap experiment may move whole phases, never individual training rows."""
 from copy import deepcopy
+import json
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import phase_bench as bench
 import phase_results
+from gpu_load import METRICS
 
 
 def case(mode, start):
@@ -28,7 +31,25 @@ def case(mode, start):
 
 
 class SchedulingTests(unittest.TestCase):
-    def test_only_opposite_phases_can_overlap_and_wait_time_counts(self):
+    def test_phase_activity_excludes_boundaries_waits_and_idle_polls(self):
+        ids = ['a', 'b']
+        samples = [dict(devices=ids, gated=True, interval=1, start_unix=200),
+                   dict(identity={k: dict(uuid=k) for k in ids})]
+        for t in range(1, 48):
+            gpu = {k: dict.fromkeys(METRICS, t if k == 'b' else 0) for k in ids}
+            samples.append(dict(t=t, gpu=gpu, busy=[True, t != 12], container={}))
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'load.jsonl'
+            path.write_text(''.join(json.dumps(row)+'\n' for row in samples))
+            stats = phase_results.phase_load(path, case('overlap', 0), 1, 'phases')
+            self.assertEqual({k: v['samples'] for k, v in stats.items()},
+                             dict(rollout=13, both=8, learning=3))
+            self.assertEqual(stats['both']['sampled_s'], 5)
+            self.assertEqual(stats['learning']['gpu']['util_pct']['mean'], 43)
+            self.assertNotIn('both', phase_results.phase_load(path, case('serial', 0), 1, 'phases'))
+
+    @patch('phase_results.phase_load', return_value={})
+    def test_only_opposite_phases_can_overlap_and_wait_time_counts(self, interiors):
         s, p = case('serial', 0), case('overlap', 66)
         self.assertEqual(bench.check_case(s), 0)
         self.assertEqual(bench.check_case(p), 15)
@@ -40,6 +61,7 @@ class SchedulingTests(unittest.TestCase):
             rows = [s, p, dict(order='serial-first', cpu_smoke=False, verified=bench.digest(proof))]
             with patch.object(phase_results, 'slot_load', side_effect=[dict(sampled_s=62), dict(sampled_s=45)]):
                 report = phase_results.summarize(rows, 'serial-first', 1, None)
+                interiors.assert_called_with(None, p, 1, 'phases')
                 self.assertEqual(report['ratio'], 65/47)
                 self.assertEqual(report['results']['overlap']['games_h'], 4096*3600/47)
             with patch.object(phase_results, 'slot_load', return_value=dict(sampled_s=20)):

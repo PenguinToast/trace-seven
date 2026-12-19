@@ -11034,3 +11034,153 @@ small local sample. Part of the test overlapped local checks.
 It excludes inference, controls and startup. Keep this experimental
 option separate from E298's full observations. No active panel,
 control cache, frozen input package or game server changed.
+
+### E314 · Recheck paid breaker strength after reactions
+
+E286, paired-a, joint update 4, deal 145 first diverged at step 595.
+The later invalid selection at step 1,029 hid the initial error. Paying
+for Rising Tide through Shackleton Grid damaged the Runner. After
+Steelskin Scarring resolved, Penrose in the heap had changed the
+breaker's strength. The initial pump quote is a limit. Recompute
+strength after each paid boost, stop buying boosts when strong enough
+and leave the subroutine intact if the limit runs out first. The
+paired unit case replaces Penrose with Sure Gamble and checks the
+extra credit spent.
+
+The old trajectory retained 602 of 626 selections before the first
+illegal one. A deterministic legal suffix finished in a Runner win
+after 1,514 steps. The independently accepted replacement remained a
+Corp win after 1,045 steps. Verified both against TypeScript, with
+2,559 menus and tensors and 2,561 listener comparisons. Only the
+originally accepted replacement counts for training.
+
+### E315 · Resolve simultaneous free rez selections by instance
+
+E286, paired-a, control update 7, deal 268 stopped while Lightning
+Laboratory rezzed two copies of unique Týr. Resolve uniqueness after
+each pick. Look up later selections by physical instance as slots
+move. Keep both rez occurrences even when the first copy has moved
+to Archives. Rebase the ice position on removal and refresh it at
+the end of the run-start reaction window.
+
+The original 654 selections through step 923 now replay. A legal
+continuation finished with a Corp win at step 1,234. The accepted
+repair still wins as Runner at step 1,418. Also tested both orders
+when rezzing two copies at once and both orders with an older active
+copy on the attacked server. In that last case the run position
+moved from three to two. These six terminal traces matched TypeScript
+over 8,628 steps and 8,634 listener comparisons, including repeated
+prefixes. Retain explicit stops for an intrinsic rez effect on a
+copy already retired within the group or a Brasília boost targeting
+such a copy. The referee and recovery path remain required.
+
+The two static x86-64 Linux binaries built from the E315 manifest
+`4e0ca4713535c594e2202a537b56c926cc8b2cb333e3ac64f2504613b9340ea7`
+matched E299's previous regular and listener results exactly and
+passed all four E314–315 cases. Reproduction inputs and logs are
+under `.neural/linux-e315/`. SHA-256 for the training binary is
+`45cb8465caced455b729757c6dfee97741eff46e47c8bd4b8cf10e66a88a74cd`.
+For the listener build it is
+`e19f1094e9e05bfa04821e77b5c8a2fd1b44292ec783a34e6aced5c1a9d09a5f`.
+
+On Windows, repeat with `rate_progress.py ATTEMPT --controller
+ATTEMPT/campaign.log --replay EXE --workers 5` against both E286
+final receipts. All 27,648 accepted games, including both replacements,
+matched over 22,003,840 steps and 11,470,250 policy rows. No mismatch
+or unsupported step. The 45.46 seconds are fixed-answer native replay
+only. Active cloud inputs stayed frozen.
+
+### E316 · Opposing pre-action values did not improve both seats
+
+Both E286 final R2 receipts verified. All eight panels recomputed
+exactly. E280's reader had inherited the E243 control fingerprint,
+but the packaged arena changed to collect the opposing history.
+Recompute the Linux reference from verified inputs before launching.
+The three Paired packages share the same new reference. All three
+pass `paired_plan.py --release N --check` for N = 205, 283, 286,
+and E298 passes `turn_plan.py --check` with the same fingerprint
+implementation. Existing archives, references for earlier studies
+and caches are unchanged.
+
+From game/ use `python -B bench/neural/bounded_replicates.py ATTEMPT
+--controller ATTEMPT/campaign.log --json` with the completed E286
+attempt. Each arm trained on 6,912 games per seed from the same
+Scratch parent. Both independent first-round rollout and ordinary
+credit comparisons matched. Development wins out of 288 games per
+opponent per seat follow. Transfer totals the three opponents other
+than Hard. No cap adjudications or confirmation deals.
+
+| Seat | Opponent | Control | Joint | Change in points | Seed 379 | Seed 383 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Corp | Medium | 197 | 192 | −1.74 | −2.08 | −1.39 |
+| Corp | Guarded | 219 | 227 | +2.78 | +2.08 | +3.47 |
+| Corp | Past | 172 | 176 | +1.39 | −1.39 | +4.17 |
+| Corp | Transfer | 588 | 595 | +0.81 | −0.46 | +2.08 |
+| Corp | Hard | 99 | 113 | +4.86 | +6.25 | +3.47 |
+| Runner | Medium | 128 | 124 | −1.39 | −7.64 | +4.86 |
+| Runner | Guarded | 145 | 155 | +3.47 | +6.94 | 0.00 |
+| Runner | Past | 193 | 171 | −7.64 | −8.33 | −6.94 |
+| Runner | Transfer | 466 | 450 | −1.85 | −3.01 | −0.69 |
+| Runner | Hard | 86 | 86 | 0.00 | +3.47 | −3.47 |
+
+All per-seed paired 95% intervals include zero. Corp Hard intervals
+are [−1.99, +14.49] and [−5.67, +12.62] points. Runner Hard intervals
+are [−4.59, +11.53] and [−12.20, +5.25]. For transfer they are
+[−6.33, +5.40] and [−2.29, +6.46] as Corp and [−8.32, +2.30] and
+[−5.58, +4.19] as Runner. Keep ordinary GAE. The Hard gain as Corp
+does not carry over to Runner, and both seeds lost Runner transfer.
+
+The complete trainer clocks total 2,302.87 device-seconds, or
+43,221 accepted games/hour and 4,344 voluntary decisions/s per GPU.
+The earlier progress clock ended at each final marker, omitting
+5.72 seconds of trainer shutdown across the four arms.
+
+| Phase | Device-seconds |
+| --- | ---: |
+| Rollout with independent checks and repairs | 875.46 |
+| Credit | 131.37 |
+| Staging | 106.45 |
+| Two PPO passes | 1,167.85 |
+| Saving | 2.58 |
+| Outside updates | 19.17 |
+
+The independent audit tail accounted for 223.73 seconds within
+rollout. Even hiding every phase except staging, learning and
+saving would leave 19.95 seconds per 432 games, about 77,950
+games/hour. Reaching 100,000 requires those phases to fall by
+at least 22% to 15.55 seconds with no other exposed time.
+
+The two-second monitor sampled 945 and 922 active job polls.
+Mean GPU kernel activity including panels was 35.4% and 35.2%.
+Within common training interiors the first 198 samples averaged
+50.6% and 53.5%, the next 223 averaged 53.8% and 52.5%.
+The two first-to-last active poll intervals (1,888 and 1,842
+seconds) give about 26,684 games per device-hour including panels.
+This excludes a further 345.57 seconds from the last terminal
+freeze until both R2 receipts, with another 65.43 seconds until
+the first E309 launch. The isolated controller had to finish
+before the next one could claim the worker. Put independent work
+inside the same streaming schedule where possible. Only the
+journaled freeze and the timed-pair barrier need to block the
+next experiment inside a schedule. Keep final upload verification
+and the lease guard.
+
+### E317 · Attribute GPU samples to overlap only when both phases ran
+
+The offline E309 and E312 readers now split each device's schedule
+at every rollout, collection, learning and save boundary. Report
+activity, memory and power separately for rollout alone, learning
+alone and simultaneous work under `interiors`. Use the worker's
+monotonic clock anchored to its wall clock. Exclude one monitor
+interval on each side of a phase boundary, all uncovered time and
+idle polls. An interval too short to measure contributes no
+samples. Keep gaps out of elapsed sample coverage and verify
+whole-process coverage independently. The inclusive time still
+counts waiting, staging, startup, synchronization and saving.
+
+Run `python -B bench/neural/phase_results.py ATTEMPT` on E309
+or `python -B bench/neural/interleave_results.py ATTEMPT` on E312
+after both terminal receipts. A high activity fraction can coincide
+with slower phases under contention. Decide by total accepted games
+and voluntary choices per wall time at matching training evidence.
+No timing copies enter the training lineage.

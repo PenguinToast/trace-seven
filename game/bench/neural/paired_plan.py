@@ -17,7 +17,7 @@ import queue_paired
 from bounded_replicates import FOCUS, PAIRED, PAIRED_FIXED, PAIRED_286
 from dual_report import digest, require
 from index_replicates import fingerprint
-from segment_plan import members, read_plan, windows_json
+from segment_plan import control_reference, members, read_plan, windows_json
 
 
 SOURCE = Path('.neural') / FOCUS.root
@@ -64,7 +64,12 @@ def verify(root, base, manifest, protocol=PAIRED):
         expected.pop(FOCUS.exe)
         expected[protocol.exe] = BINARIES[protocol.exe][1]
     require(files == expected, 'Changed paired actor source or dependency')
-    members(root, plan, files)
+    with tempfile.TemporaryDirectory(dir=root.parent) as tmp:
+        overlay = Path(tmp)
+        members(root, plan, files, overlay=overlay)
+        worker = (overlay / PREFIX).parents[1]
+        require(control_reference(worker, 'controls.py') == protocol.reference,
+                'Changed paired development control reference')
     _, signature, payload = dual_queue.plan(root)
     require(all(cloud_queue.harness_for(j) == 'queue_paired.py' for j in pair)
             and [p.name for p in payload[2:]] == ['queue_pack.py', 'queue_native.py', 'queue_catalogue.py',

@@ -1,7 +1,9 @@
 //! Match the entire published group in occurrence order, then in board
 //! order. Only the reaction stack may resume a suspended caller.
 use super::*;
+use crate::game::TriggerSubject;
 use crate::reactions::{self, Handler, Rez, RezSource, Source, Window, on_rez, triggers};
+use std::num::NonZeroU32;
 
 type Result<T = ()> = std::result::Result<T, &'static str>;
 
@@ -30,16 +32,6 @@ impl AfterRez {
             },
         )
     }
-}
-
-pub(super) fn replaces(g: &Game, site: Site, id: CardId) -> bool {
-    card(id).unique
-        && g.servers.iter().any(|s| {
-            s.ice
-                .iter()
-                .enumerate()
-                .any(|(i, p)| (s.id, true, i) != site && p.rezzed && p.id == id)
-        })
 }
 
 fn intrinsic(g: &mut Game, a: Action) -> Result {
@@ -143,24 +135,61 @@ pub(super) fn root(g: &mut Game, printed: Option<Site>, after: AfterRez) -> Resu
 
 pub(crate) fn single(g: &mut Game, site: Site, after: AfterRez) -> Result {
     let site = crate::servers::retire_ice(g, site)?;
-    ice(g, &[site], after)
+    ice(g, &[Target::Live(site)], after)
 }
 
-pub(super) fn laboratory(g: &mut Game, targets: [Site; 2]) -> Result {
-    ice(g, &targets, AfterRez::Priority)
+#[derive(Clone, Copy)]
+enum Target {
+    Live(Site),
+    Retired(usize),
 }
 
-fn ice(g: &mut Game, targets: &[Site], after: AfterRez) -> Result {
+// rezFreeGroup reveals in pick order, including immediate uniqueness
+// cleanup, but publishes both occurrences against the final active board.
+pub(super) fn laboratory(g: &mut Game, sites: [Option<Site>; 2]) -> Result {
+    let mut picks = sites.into_iter().flatten();
+    let Some(first) = picks.next() else {
+        return Ok(());
+    };
+    let selected = |site| {
+        let p = g.servers.get(site).ok_or("Missing Laboratory ice")?;
+        crate::servers::supported_ice(p.id)?;
+        NonZeroU32::new(p.instance).ok_or("Missing Laboratory installation")
+    };
+    let one = selected(first)?;
+    let two = picks.next().map(selected).transpose()?;
+    g.servers.get_mut(first).unwrap().rezzed = true;
+    let Some(two) = two else {
+        return single(g, first, AfterRez::Priority);
+    };
+    crate::servers::retire_ice(g, first)?;
+    let second = reactions::installed_site(g, two).ok_or("Missing second Laboratory ice")?;
+    // Only this second uniqueness check can retire the first installation.
+    // Keep the actual Archives slot, including any earlier replacement.
+    let archive = g.discard[0].len();
+    g.servers.get_mut(second).unwrap().rezzed = true;
+    let second = crate::servers::retire_ice(g, second)?;
+    let target = match reactions::installed_site(g, one) {
+        Some(site) => Target::Live(site),
+        None if g.archives_public.get(archive) == Some(&true) => Target::Retired(archive),
+        None => return Err("Missing first Laboratory ice"),
+    };
+    ice(g, &[target, Target::Live(second)], AfterRez::Priority)
+}
+
+fn ice(g: &mut Game, targets: &[Target], after: AfterRez) -> Result {
     let sites = listeners(g, true);
     let mut w = after.window(g);
     g.rig.ice_rez = Some(g.serial);
     for &target in targets {
-        let id = g
-            .servers
-            .get(target)
-            .ok_or("Missing ice at publication")?
-            .id;
-        let suppressed = crate::rig::hosts::suppressed(g, target);
+        let (id, site) = match target {
+            Target::Live(site) => (
+                g.servers.get(site).ok_or("Missing ice at publication")?.id,
+                Some(site),
+            ),
+            Target::Retired(i) => (g.discard[0][i], None),
+        };
+        let suppressed = site.is_some_and(|s| crate::rig::hosts::suppressed(g, s));
         // A priority payment outside approach can still owe liability.
         // Ob explicitly paid it before publication. Grouped free rezzes
         // and install-and-rez agendas waive these additional costs.
@@ -176,12 +205,33 @@ fn ice(g: &mut Game, targets: &[Site], after: AfterRez) -> Result {
         {
             return Err("Unsupported nested rez publicity prevention");
         }
-        if triggers(id).rez && !suppressed {
-            w.push(Source::installed(g, target)?, "rez", intrinsic);
-        } else {
-            crate::approach::on_rez(g, target)?;
+        if let Some(site) = site {
+            if triggers(id).rez && !suppressed {
+                w.push(Source::installed(g, site)?, "rez", intrinsic);
+            } else {
+                crate::approach::on_rez(g, site)?;
+            }
+        } else if triggers(id).rez {
+            return Err("Unsupported intrinsic rez of a retired Laboratory target");
         }
         let harmonic = card(id).subtypes.iter().any(|s| s == "harmonic");
+        let mut observe = |source, rule| match target {
+            Target::Live(site) => {
+                w.push_installed(g, source, "rez", site, listener(rule, harmonic))
+            }
+            Target::Retired(i) => {
+                if rule == Rez::Brasilia {
+                    return Err("Unsupported Brasilia boost on retired ice");
+                }
+                w.push_for(
+                    source,
+                    "rez",
+                    Some(TriggerSubject::Archive(i)),
+                    listener(rule, harmonic),
+                );
+                Ok(())
+            }
+        };
         for side in [Side::Runner, Side::Corp] {
             let Some(rule) = on_rez(g.identities[side as usize], RezSource::Identity(side), true)
             else {
@@ -199,35 +249,18 @@ fn ice(g: &mut Game, targets: &[Site], after: AfterRez) -> Result {
             {
                 continue;
             }
-            w.push_installed(
-                g,
-                Source::identity(g, side),
-                "rez",
-                target,
-                listener(rule, harmonic),
-            )?;
+            observe(Source::identity(g, side), rule)?;
         }
         for (i, p) in g.rig.active(g.serial) {
-            if p.host == Some(target)
+            if site.is_some()
+                && p.host == site
                 && let Some(rule) = on_rez(p.id, RezSource::Hosted, true)
             {
-                w.push_installed(
-                    g,
-                    Source::rig(g, i)?,
-                    "rez",
-                    target,
-                    listener(rule, harmonic),
-                )?;
+                observe(Source::rig(g, i)?, rule)?;
             }
         }
         for &(source, rule) in &sites {
-            w.push_installed(
-                g,
-                Source::installed(g, source)?,
-                "rez",
-                target,
-                listener(rule, harmonic),
-            )?;
+            observe(Source::installed(g, source)?, rule)?;
         }
     }
     w.start(g)

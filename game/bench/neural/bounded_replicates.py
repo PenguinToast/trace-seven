@@ -52,7 +52,8 @@ PAIRED = heads.Study(
     {'control': {'paired_actor': 'control'}, 'joint': {'paired_actor': 'joint'}},
     'df272db162f8b85cbc69fe7e0056f6597257d2fe8165e6f4789680b5af8ef680',
     'fd9c134122029cd7a76d3648d26447f8b96aad207a05c6d7181dd298137d6a22',
-    FOCUS.reference)
+    # All three Paired packages changed arena.py, part of the Linux control key.
+    '3313ba5a018971eea3397876dc3b0fa935d5e08d1fd6e9f0cf34acb8a4d35a88')
 PAIRED_FIXED = heads.Study(
     'cloud-paired-e284', 'paired', PAIRED.seeds, PAIRED.rounds, '.neural/progress-e283', PAIRED.arms,
     '8a4c1d08bacf8f20400265b245690f68496e7e2c4f708ec39e43c616507c06b2',

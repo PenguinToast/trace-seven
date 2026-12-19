@@ -30,12 +30,14 @@ class InterleaveTest(unittest.TestCase):
         self.rows = [timing('serial'), timing('overlap'),
                      dict(order='serial-first', cpu_smoke=False, verified=digest(REFERENCE))]
 
-    def test_counts_process_time_once_and_requires_monitor_coverage(self):
+    @patch('interleave_results.phase_load', return_value={})
+    def test_counts_process_time_once_and_requires_monitor_coverage(self, interiors):
         self.assertEqual(timeline(self.rows[0])['overlap_s'], 0)
         self.assertEqual(timeline(self.rows[1]), dict(seconds=36, overlap_s=14, rollout_s=16,
                                                      learning_s=24, outside_s=10))
         with patch('interleave_results.slot_load', side_effect=[dict(sampled_s=56), dict(sampled_s=35)]):
             data = summarize(self.rows, 'serial-first', 0, None)
+            interiors.assert_called_with(None, self.rows[1], 0, 'events')
             self.assertEqual(data['results']['overlap']['games_h'], 345600)
             self.assertEqual(data['ratio'], 57/36)
         with patch('interleave_results.slot_load', return_value=dict(sampled_s=5)):
