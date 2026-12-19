@@ -148,7 +148,7 @@ def window_manifest(path, job, terminal=None):
         import span_window as window_archive
     if harness_for(job) not in ('queue_window_curve.py', 'queue_tail.py', 'queue_mix.py', 'queue_warm.py',
                                 'queue_soft.py', 'queue_pairing.py', 'queue_trace.py', 'queue_order.py',
-                                'queue_peer.py', 'queue_span.py'):
+                                'queue_peer.py', 'queue_span.py', 'queue_switch.py'):
         raise ValueError('Invalid sparse recovery job')
     manifest = window_archive.validate(path, job, terminal=terminal)
     return manifest['count'], hashlib.sha256(window_archive.encode(manifest)).hexdigest()
@@ -227,6 +227,14 @@ def harness_for(job):
                 if (len(args) != 10 or args[2::2] != [flag, '--scratch', '--past', '--exe']
                         or args[3] not in orders or job['outputs'] != [args[1], args[1] + '-controls']):
                     raise ValueError('Expected a matched reference panel and learner')
+                if flag == '--window-curve' and (args[1].startswith('.neural/switch-') or
+                                                job.get('name') in ('switch-a', 'switch-b')):
+                    name = job.get('name')
+                    if (name not in ('switch-a', 'switch-b') or args[1] != '.neural/'+name
+                            or args[5] != f'.neural/study/{name}/parent.pt'
+                            or args[7] != '.neural/long-d/horizon-past.pt'):
+                        raise ValueError('Mismatched switch continuation')
+                    return 'queue_switch.py'
                 if flag == '--window-curve' and args[1] in ('.neural/warm-a', '.neural/warm-b'):
                     name = Path(args[1]).name
                     if (job.get('name') != name or args[5] != f'.neural/study/{name}/parent.pt'
@@ -513,6 +521,9 @@ def plan_inputs(root):
     if 'queue_span.py' in harnesses:
         harnesses.add('queue_warm.py')
         payload.extend(here / name for name in ('queue_span.py', 'span_window.py'))
+    if 'queue_switch.py' in harnesses:
+        harnesses.add('queue_warm.py')
+        payload.append(here / 'queue_switch.py')
     if 'queue_peer.py' in harnesses:
         harnesses.add('queue_warm.py')
         payload.append(here / 'queue_peer.py')

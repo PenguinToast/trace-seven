@@ -62,6 +62,9 @@ def study_for(root):
     if root.name == SPAN_ROOT:
         import span_results
         return span_results.protocol()
+    if root.name == 'cloud-switch-e546':
+        import switch_results
+        return switch_results.protocol()
     if root.name == 'cloud-soft-e484':
         import soft_results
         return soft_results.protocol()
@@ -169,9 +172,10 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
     span = spec.root == SPAN_ROOT
     mid, end = (120, 240) if span else (16, 40)
     paths = panel_paths(mid, end)
-    warm = span or spec.root == 'cloud-warm-e475' or spec.root in PEER_GROUPS
+    independent = span or spec.root == 'cloud-switch-e546'
+    warm = independent or spec.root == 'cloud-warm-e475' or spec.root in PEER_GROUPS
     if warm:
-        require(matched is (not span) and omitted is not None
+        require(matched is (not independent) and omitted is not None
                 and args[args.index('--scratch')+1] == f'.neural/study/{name}/parent.pt'
                 and queue['parent'] == hashes['scratch.pt'] == plan.PARENTS[name], 'Wrong warm input')
     pairing = spec.root == 'cloud-pairing-e494'
@@ -189,7 +193,7 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
         runs[lane], first = verify_lane(files, hashes, queue, i, rounds, seed, study['performance'][lane],
                                         protocol=spec, seeds=plan.SEEDS, omitted=omitted, matched=matched)
         del rounds
-        if (warm and not span) or spec.root in ('cloud-soft-e484', 'cloud-order-e521') or pairing:
+        if (warm and not independent) or spec.root in ('cloud-soft-e484', 'cloud-order-e521') or pairing:
             # Includes ordered TS checks and repair hashes, excludes both
             # optimization passes and all worker timestamps.
             if i == 0:

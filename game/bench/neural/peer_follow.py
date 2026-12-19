@@ -1,4 +1,4 @@
-"""Run one E541 dual pair or E542 after its pinned predecessor on the retained lease.
+"""Run one E541 pair, E542 or E546 after its pinned predecessor on the retained lease.
 
 The operator starts one process per group. Use --run only after CPU recovery
 has passed. This launcher cannot create, switch, renew or end a rental.
@@ -20,6 +20,9 @@ from stream_follow import check
 
 
 def predecessor(group):
+    if group == 'switch':
+        import span_plan
+        return span_plan.TARGET, span_plan.LAUNCH, 'span.verified.json'
     if group == 'ab':
         return lean_plan.TARGET, lean_plan.LAUNCH, 'lean.verified.json'
     check(group in ('cd', 'span'), 'Unknown group')
@@ -51,6 +54,20 @@ def signed_off(group, earlier, filename, *, recover_probe=False):
         return False
     check(path.resolve(strict=True) == path and path.is_file(), 'Unexpected predecessor receipt')
     data = json.loads(path.read_bytes())
+    if group == 'switch':
+        import heads_replicates
+        import span_results
+        spec = span_results.protocol()
+        terminal = heads_replicates.receipts(earlier/'campaign.log', earlier, study=spec)
+        check(data['games_per_seed'] == {'120': 51840, '240': 103680}
+              and [item['job'] for item in data['devices']] == list(spec.seeds)
+              and all(item['archive'] == terminal[item['job']]
+                      and follow.d.digest(earlier/(item['job']+'.tar.gz')) == item['archive']
+                      and set(item['training']) == {'lane0', 'lane1'}
+                      and all(lane['games'] == 103680 and lane['updates'] == 240
+                              for lane in item['training'].values()) for item in data['devices']),
+              'Expected two verified 480-update continuations')
+        return True
     if group == 'ab':
         check(data['exact'] is True and data['pins']['launch'] == lean_plan.LAUNCH,
               'Previous benchmark did not reproduce its control')
@@ -91,7 +108,11 @@ def admit(group, receipt, lease):
 
 def launch(group, folder, after, receipt, instance, tools, *, run=False):
     folder, after, receipt = folder.absolute(), after.absolute(), receipt.absolute()
-    if group == 'span':
+    if group == 'switch':
+        import switch_plan as plan
+        import switch_results as reader
+        protocol, build = reader.protocol, plan.build
+    elif group == 'span':
         import span_plan as plan
         import span_results as reader
         protocol, build = reader.protocol, plan.build
@@ -137,12 +158,12 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False):
                 break
             time.sleep(20)
         follow.pin_sequence(sequence, receipt, instance, write=False)
-        # E532 has no training weights. Both peer packages use sparse windows.
+        # E532 has no training weights. E542 retires superseded weights online.
         follow.run(folder, receipt, plan.LAUNCH, instance, tools, after=after, quoted=True,
                    retire_window=previous if group in ('cd', 'span') else None)
 
     result = reader.report(folder)
-    prefix = 'span' if group == 'span' else 'peer'
+    prefix = group if group in ('switch', 'span') else 'peer'
     save(folder/(prefix+'.verified.json'), result)
     if group == 'cd':
         devices = peer_results.report(after)['devices'] + result['devices']
@@ -157,7 +178,7 @@ def launch(group, folder, after, receipt, instance, tools, *, run=False):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('group', choices=('ab', 'cd', 'span'))
+    p.add_argument('group', choices=('ab', 'cd', 'span', 'switch'))
     p.add_argument('folder', type=Path)
     p.add_argument('--after', type=Path, required=True)
     p.add_argument('--receipt', type=Path, required=True)

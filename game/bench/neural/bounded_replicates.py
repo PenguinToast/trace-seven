@@ -288,6 +288,13 @@ def paired_digest(update, arm, epochs):
 
 
 def check_boost_timer(timer, arm, i, protocol, *, seed=None, workload=None):
+    if protocol.root == 'cloud-switch-e546':
+        from switch_results import assignment
+        require(protocol.key == 'sample' and protocol.arms[arm] == {}
+                and timer.get('warm_rate') == assignment(seed, arm, workload)
+                and timer.get('effective_lr') == 3e-6 and timer.get('ppo_no_prefill') is True,
+                'Wrong switch parent or rate')
+        return
     if protocol.root == SPAN_ROOT:
         import span_rate
         require(protocol.key == 'sample' and protocol.arms[arm] == {}

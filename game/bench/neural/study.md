@@ -20268,3 +20268,59 @@ or behavior probabilities. Do not substitute one trajectory for
 another during PPO. This counts within-pair duplication for E513 only.
 It does not measure repetition across unrelated studies, training
 epochs, evaluation controls or the wall cost of verification.
+
+### E546 · Measure sustained throughput while training four new Scratch policies
+
+E493's combined ordered actor and queued PPO implementation improved
+accepted throughput by 9.4% on short controlled phases. Check how much
+of that gain survives ordinary self-play on the two 4090s. Continue the
+same two E475 parents as E542, independently of the E542 updates. Keep
+the inherited AdamW ages (30,624 and 31,504), rate 0.000003, model,
+both PPO passes, 384 slots, 12 audit workers and E534 simulator.
+The four seeds 809, 811, 821 and 823 each get a distinct 40 × 432
+schedule on the same registration grid. All 69,120 planned accepted
+games contribute to training. Every update still requires the
+independent TypeScript checks and any required replay.
+
+Use five updates per learner per period. GPU A uses stock, combined,
+combined, stock, combined, stock, stock, combined. GPU B uses the
+opposite order. Each learner advances its own optimizer and RNG.
+Select the implementation by absolute update even after restoration.
+Release the old CUDA graphs on each change. Retaining both sets of
+captures could fill the 26% actor memory allowance. Preserve replay and
+fallback counters including ordinary frames inside combined periods.
+Count the graph captures again in the full clock.
+
+Report both complete clocks and the six middle completions of each
+ten, three per learner. The latter run from the second save to the
+eighth. This excludes each learner's first collection and the final
+handoff, including on repeated periods. New shapes can still require
+capture. Require simultaneous activity on both devices within each
+corresponding pair of interiors. Pool by GPU-seconds for each
+implementation (34,560 games overall and 20,736 interior). Report
+voluntary decisions/s alongside accepted games/h. Keep evaluation
+separate and report all-in rates through the panels. Suppress the
+timing comparison after a restart.
+
+The CPU rehearsals for A and B restored prefixes of five and six
+completions, including one and two omitted checkpoints. Reconstructing
+the remaining three and two updates matched the uninterrupted learner
+results and all five development panels per device. The final worker
+diff from that rehearsal is confined to graph retirement in
+`switch_overlay.py`. CPU rehearsal uses stock throughout. The 40-step
+counter tests use simulated captures and cover both directions of
+switching. GPU memory, throughput and strength remain unmeasured here.
+
+From `game/`, verify with `python -IB bench/neural/switch_plan.py
+--check --deals`. The package has 640 files and launch
+`15d648c35db469675dd9674288002c449bb37278413af326f9ed2507c2e9595b`.
+The trusted operator queued `peer_follow.py switch` after E542 under
+the original lease and budget controls. The E543 cleanup guard may
+retire E541 CD's duplicate lane inputs only after verified completion,
+archive checks and E542 deployment. No candidate or confirmation
+results are reused. After completion use `switch_results.py ATTEMPT`
+to compare parents, updates 16 and 40 in both seats against Medium,
+Guarded, Past and Hard. Each device shares one development grid across
+its two seeds. Each model uses both implementations, so the playing
+results measure the entire continuation. Only the clocks compare
+implementations.
