@@ -264,6 +264,7 @@
   background: #102230;
 }
 .focusCard.bare {
+  position: relative;
   padding: 4px 0;
   text-align: left;
   justify-content: start;

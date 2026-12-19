@@ -36,9 +36,20 @@
 }
 .abilityInspect img { width: 100%; height: 100%; position: absolute; inset: 0; object-fit: cover; object-position: 50% 24%; }
 .abilityInspect svg.glyph { position: absolute; bottom: 0; right: 0; width: 17px; height: 17px; padding: 2px; background: #061420df; border-radius: 4px 0 0; }
+.abilityCopy {
+  position: absolute; top: 0; left: 0;
+  min-width: 19px; padding: 0 2px; border-radius: 0 0 4px;
+  color: #e9fffa; background: #071a29;
+  font: 13px/16px cond; text-align: center;
+}
+.abilityUse[data-keycap] + .abilityInspect .abilityCopy { left: auto; right: 0; border-radius: 0 0 0 4px; }
+:is(.abilityLabel, .focusCard) .srOnly {
+  position: absolute; clip-path: inset(50%); overflow: hidden;
+  width: 1px; height: 1px; white-space: nowrap;
+}
 .table .desk .abilityInspect:hover { border-color: white; }
-.table .desk .abilityUse[data-keycap]::before { position: absolute; inset: 0 auto auto 0; translate: none; }
-.abilityOffers:has(> :nth-child(3)) .abilityUse[data-shared-break] .abilityLabel > span { display: none; }
+.table .desk .abilityOffer .abilityUse[data-keycap]::before { position: absolute; inset: 0 auto auto 0; translate: none; }
+.abilityUse[data-shared-break] .abilityLabel > span { display: none; }
 @container (max-width: 210px) {
   .table .desk .abilityOffer .abilityUse { grid-template-columns: minmax(0, 1fr); padding-right: 4px; }
   .abilityPrice { text-align: left; }
@@ -80,5 +91,40 @@
   .table .desk .abilityInspect.bare { width: 32px; height: 36px; left: 3px; }
   .abilityLabel b { font-size: .91rem; }
 }
+/* Let a whole quote fit beside the portrait. The inline grid includes
+   the full-price reserve, so longer costs drop below as one unit. */
+@container (max-width: 142px) {
+  .table .desk .abilityOffer .breakConfirm[data-shared-break] {
+    display: block; min-height: 46px; align-content: start; padding-block: 4px;
+  }
+  .breakConfirm[data-shared-break] .abilityLabel {
+    display: block; min-height: 0; align-content: normal;
+  }
+  .breakConfirm[data-shared-break] .abilityLabel::before {
+    content: ""; float: left; width: 42px; height: 36px;
+  }
+  .breakConfirm[data-shared-break] .abilityPrice { display: block; margin-top: 2px; }
+  .breakConfirm[data-shared-break] .quoteSlot {
+    display: inline-grid; max-width: 100%; vertical-align: top;
+  }
+  /* The condensed numerals vary slightly even with tabular-nums. */
+  .breakConfirm[data-shared-break] .quoteSlot:has(.breakSum) { min-width: 4em; }
+}
+@container (max-width: 114px) {
+  .breakConfirm[data-shared-break] .abilityLabel::before { width: 34px; }
+}
+.table .desk .task .abilityOffer[data-shared] .abilityUse {
+  padding: 7px 10px; min-height: 44px; line-height: 1.2;
+  grid-template-columns: minmax(0, 1fr) fit-content(44%);
+}
+.table .desk .task .abilityOffer[data-shared] .abilityUse[data-keycap] { padding-left: 32px; }
+.abilityOffer[data-shared] .abilityLabel { display: block; grid-column: 1; min-height: 0; }
+.abilityOffer[data-shared] .abilityLabel:lang(ja) { line-break: normal; }
+.abilityOffer[data-shared] .abilityLabel > span { display: block; font-size: 1em; color: inherit; }
+.abilityOffer[data-shared] .abilityUse:not(:has(.abilityPrice)) .abilityLabel { grid-column: 1/-1; }
+@container (max-width: 210px) {
+  .abilityOffer[data-shared] :is(.abilityLabel, .abilityPrice) { grid-column: 1/-1; text-align: left; }
+}
+.table .desk [data-ability-tip] .abilityOffer[data-shared] .abilityUse { padding-bottom: 30px; }
 .table .desk .abilityUse[aria-pressed=true] { outline: 2px solid var(--mint); outline-offset: -3px; }
 .abilityLabel:lang(ja) { line-break: anywhere; text-spacing-trim: space-all; }

@@ -1,6 +1,18 @@
 import { messages } from './messages.ts'
 
 export const triggerOrder = messages({
+  'One effect': [
+    'Un efecte', 'Ein Effekt', 'Un efecto', 'Un effet', 'Un effetto', '効果1つ',
+    '효과 하나', 'Jeden efekt', 'Um efeito', 'Один эффект', '一项效果', '一項效果',
+  ],
+  'Both effects': [
+    'Tots dos efectes', 'Beide Effekte', 'Ambos efectos', 'Les deux effets', 'Entrambi gli effetti', '両方の効果',
+    '효과 둘 다', 'Oba efekty', 'Ambos os efeitos', 'Оба эффекта', '两项效果', '兩項效果',
+  ],
+  'Number of effects': [
+    'Nombre d’efectes', 'Anzahl der Effekte', 'Número de efectos', 'Nombre d’effets', 'Numero di effetti', '効果の数',
+    '효과 수', 'Liczba efektów', 'Número de efeitos', 'Количество эффектов', '效果数量', '效果數量',
+  ],
   'Use shown order': [
     'Segueix l’ordre mostrat', 'Angezeigte Reihenfolge verwenden', 'Usar el orden mostrado', 'Suivre l’ordre affiché',
     'Usa l’ordine mostrato', '表示順に解決', '표시된 순서대로 해결', 'Użyj wyświetlonej kolejności',

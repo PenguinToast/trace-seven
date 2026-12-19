@@ -11,7 +11,7 @@ import { TriggerAbility, TurnOrder } from './TurnOrder.tsx'
 import { orderDescription, triggerPlaces } from './Reaction.tsx'
 import { rigCopies, sourceDetails } from './choiceLabels.ts'
 
-export type TriggerEntry = { a: Action; face: Face; name: string; detail: string; place: string }
+export type TriggerEntry = { a: Action; face: Face; name: string; copy?: number; detail: string; place: string }
 
 // Eligibility, amounts and consequences come from the current menu.
 // Share a description only when the effects actually read alike.
@@ -38,23 +38,24 @@ export function TriggerQueue({ board, actions, counts, face, label }: {
   const { v, pressed, control } = board
   const [show, setShow] = useState(false)
   const sites = triggerPlaces(v)
-  const copies = v.actions.some(a => isDeclineRestMode(a.mode)) ? rigCopies(v.rig) : undefined
+  const copies = rigCopies(v.rig)
+  const detailed = v.actions.some(a => isDeclineRestMode(a.mode))
   const entries = actions.map(a => {
     const f = face(a)
     const name = display(f)
     const site = sites.get(f.uid)
     const full = label(a)
     const count = counts?.get(a)
-    const copy = copies?.get(f.uid)
-    const place = count ? '' : copy ? ['#' + copy, sourceDetails(v, f, language)].filter(Boolean).join(' · ')
-      : site ? translate(site) : full === name ? '' :
+    const copy = count ? undefined : copies.get(f.uid)
+    const place = copy && detailed ? sourceDetails(v, f, language) :
+      count || copy ? '' : site ? translate(site) : full === name ? '' :
       full.startsWith(name + ' · ') ? full.slice(name.length + 3) : full
     const amount = a.triggerIncome
     const held = amount && f.counters?.credit
     const detail = amount
       ? '+' + amount + '₡' + (held ? ' · ' + t('{0}₡ left', { 0: held - amount }) : '')
       : orderDescription(a, f, language)
-    return { a, face: f, name: identityName(name) + (count ? ' ×' + count : ''), detail, place }
+    return { a, face: f, name: identityName(name) + (count ? ' ×' + count : ''), copy, detail, place }
   })
   function renderGroup(group: TriggerEntry[]) {
     const { name, a } = group[0]

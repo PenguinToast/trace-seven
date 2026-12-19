@@ -387,6 +387,16 @@ In English, exercised inspection without spending, selecting and clearing subrou
 
 Separate checks covered prepared responses, card modes and multiple access tools with different counters. Checked early answers, optional draws and rapid inputs on desktop, portrait and short landscape phones. The localized table checks used game projections and recorded command keys. Selected interaction checks also applied moves in real matches. Coverage is representative of ability types. Physical devices, screen readers, every card combination and a human translation review remain untested.
 
+### Shared card headings, numbered artwork and effect order
+
+Exercised representative decisions in English and all 12 language packs across the 80 Chromium and WebKit configurations below, including every Duo size, short landscape phones and both hands on the six flat squares. Checked the inspection and action targets, accessible copy numbers, costs, wrapping and scrolling. Covered multi-effect cards, early and optional answers, prepared responses, damage prevention, access tools, turn-start triggers, blocked abilities and mixed breaker payments. Separate installed copies stayed selectable. Inspecting a heading or numbered portrait sent no move.
+
+At 264px wide the four-breaker grid went from 146px to 108px in English and 146px to 127px in Japanese. Long Russian prices still needed the previous height. Selecting a partial break kept the buttons in place and the full boost calculation readable. On the 660×660 Japanese table, the first Red Level Clearance decision went from 386px to 244px in Chromium. Both steps and the tagged Planogram choices fit at that size in both browsers. Some translations still scroll at 600×600. Planogram used 30px less height on the Japanese square and 10px more on the 390×844 English phone.
+
+Tapping an effect on tagged Planogram committed both in the chosen order by default. Switching to one, inspecting and reconnecting preserved the choice. Checked all four original move keys and the ordinary untagged pair. A game test interrupted each applicable order with an optional draw. In the browser checks, rapid taps at the same coordinates could hit the existing double-click guard. Separating fixtures and pausing after linking ice allowed the early response and hosted-card run checks to complete.
+
+Most language checks rendered game projections and recorded commands. Also exercised emulated taps, mouse and keyboard input, and applied moves in live prevention and hosted-card sequences. Physical devices, screen readers, every possible card combination and human translation review remain untested.
+
 ## Responsive UI checks
 
 Run Chrome profiling in the background. The [gameplay benchmark](bench/play.mjs) uses headless Chrome and verifies hardware compositing and rasterization. Keep offscreen results separate from display measurements. Only opt into a visible window when the person using the machine requests it.

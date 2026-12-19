@@ -3,7 +3,40 @@ import test from 'node:test'
 import { labeled, msg } from '../../engine/messages.ts'
 import { board, cardMenu } from '../../ui/table/board.ts'
 import { commandLabels } from '../../ui/table/commandLabels.ts'
-import { add, fixture, install, live, scored, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { upfrontPair } from '../../ui/table/upfrontPair.ts'
+import { add, fixture, identity, install, live, scored, start, step } from '../rulings/corpRulingsHelpers.ts'
+
+test('Planogram commits the chosen count and first effect, even through an optional draw', () => {
+  function planogram(tags: number) {
+    const g = fixture()
+    identity(g, 'the_zwicky_group_invisible_hands')
+    g.runner.tags = tags
+    const operation = add(g, 'predictive_planogram')
+    start(g)
+    step(g, 'play', operation)
+    const v = g.project('corp')
+    return { g, pair: upfrontPair(v.focus?.id, v.actions.slice().reverse()) }
+  }
+  assert.equal(planogram(0).pair, undefined)
+  for (const count of ['one', 'both'] as const) for (const first of ['gain', 'draw']) {
+    const { g, pair } = planogram(1)
+    const row = pair?.choices.find(r => r.one.mode === first)
+    assert.ok(row)
+    const hand = g.corp.hand.length, credits = g.corp.credits
+    g.apply('corp', row[count].key)
+    const earns = count === 'both' || first === 'gain'
+    if (earns) {
+      // Zwicky interrupts the gain. The three Planogram cards should
+      // already be in HQ only if the Corp chose to draw first.
+      const decline = g.project('corp').actions.find(a => a.pickPurpose === 'draw' && a.answer === false)
+      assert.ok(decline)
+      assert.equal(g.corp.hand.length - hand, first === 'draw' ? 3 : 0)
+      g.apply('corp', decline.key)
+    }
+    assert.equal(g.corp.credits - credits, earns ? 3 : 0)
+    assert.equal(g.corp.hand.length - hand, count === 'both' || first === 'draw' ? 3 : 0)
+  }
+})
 
 test('Roughneck spends the quoted clicks even when the Corp declines to remove bad publicity', () => {
   const g = fixture()

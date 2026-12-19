@@ -7,8 +7,9 @@ import { richText } from '../shared.tsx'
 import { cardLocations, fundingName, zoneLabel } from './choiceLabels.ts'
 import { useFaceArt } from './presentation.ts'
 import type { TableShortcuts } from './useTableShortcuts.ts'
-import { AbilityButton } from './AbilityButton.tsx'
-import { printedAbility } from './encounterOffers.ts'
+import { AbilityButton, readSource } from './AbilityButton.tsx'
+import { ChoiceSource } from '../cards/ChoiceSource.tsx'
+import { printedAbility, sharedAbilitySource } from './encounterOffers.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './prepareResponse.css'
 
@@ -38,6 +39,11 @@ export function PrepareResponse({ controls, view, offer, disabled, choose, keybo
   const direct = msg(when === 'rez' ? 'Ask on rez' : when === 'act' ? 'Ask if they act' : 'Ask on pass')
   const places = cardLocations(view)
   const source = (a: Action) => a.card && (a.kind === 'rez' ? zoneLabel(places.get(a.card), language) : fundingName(view, a.card, places, language))
+  const abilities = actions.filter(printedAbility).map(a => {
+    const spot = places.get(a.card!)
+    return { a, face: spot?.face ?? { id: a.id, uid: a.card! }, copy: spot?.copy }
+  })
+  const shared = sharedAbilitySource(abilities.map(e => e.face))
   function label(a: Action) {
     const name = source(a)
     const action = actionLabel(a)
@@ -84,10 +90,11 @@ export function PrepareResponse({ controls, view, offer, disabled, choose, keybo
           <Glyph name={a.kind === 'ask' ? 'pause' : 'fastForward'} />{actionLabel(a)}
         </button>)}
       </div>
-      {actions.some(printedAbility) && <div className="abilityOffers">
-        {actions.filter(printedAbility).map(a => <AbilityButton key={a.key}
-          controls={controls} face={places.get(a.card!)?.face ?? { id: a.id, uid: a.card! }}
-          name={source(a)} verb={richText(a.terms ? translate(a.terms.effect) : actionLabel(a))}
+      {shared && <ChoiceSource face={shared} copy={abilities[0].copy} onBoard inspect={() => readSource(controls, shared)} />}
+      {!!abilities.length && <div className="abilityOffers">
+        {abilities.map(({ a, face, copy }) => <AbilityButton key={a.key}
+          controls={controls} face={face} shared={!!shared} copy={copy}
+          name={copy ? undefined : source(a)} verb={richText(a.terms ? translate(a.terms.effect) : actionLabel(a))}
           price={a.terms?.cost && <strong>{richText(translate(a.terms.cost))}</strong>}
           detail={a.terms?.detail && richText(translate(a.terms.detail))}
           data-prepare={a.kind} aria-label={text(label(a))} aria-pressed={a.key === selected?.key}

@@ -1,5 +1,5 @@
-import { choiceLabels } from '../modeLabels.ts'
-import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
+import { choiceLabels, upfrontModes } from '../modeLabels.ts'
+import type { CardContext, Definition, Flow, Game, Piece, RuleChoice } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { shuffleIntoRD } from '../shared/selection.ts'
@@ -76,15 +76,13 @@ const hanseiReviewRule = cardRule('hansei_review', function* ({ g, p }: CardCont
 
 const planogramOrder = ask({ card: 'predictive_planogram', choose: 'credits-or-draw-order' },
   ({ g, p }: CardContext) => {
-    const labels = [
-      { value: 'gain', ...labeled(msg('Gain {0}₡', 3)) },
-      { value: 'draw', ...labeled(msg('Draw {0} cards', 3)) },
+    const [credits, cards] = upfrontModes.predictive_planogram.choices
+    const labels: RuleChoice[] = [
+      { value: credits.first, ...labeled(msg('Gain {0}₡', 3)) },
+      { value: cards.first, ...labeled(msg('Draw {0} cards', 3)) },
     ]
-    if (g.runner.tags)
-      labels.push(
-        { value: 'gain-draw', ...labeled(choiceLabels.predictive_planogram['gain-draw']) },
-        { value: 'draw-gain', ...labeled(choiceLabels.predictive_planogram['draw-gain']) },
-      )
+    if (g.runner.tags) for (const { both } of [credits, cards])
+      labels.push({ value: both, ...labeled(choiceLabels.predictive_planogram[both]) })
     return g.choose('corp', g.runner.tags ? msg('Runner tagged. Choose one effect or both.') : msg('Choose one effect'), labels, p, 'mode')
   },
   function* ({ g, p }, i): Flow {

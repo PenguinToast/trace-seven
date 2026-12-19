@@ -1324,5 +1324,13 @@
       "As Runner, tap a server name or ice to inspect it. Tap the rest of the server to run. Drag rig cards or whole groups onto a new row.",
       "Open Match in the desktop header or Menu on mobile. One-click play, grouping and shortcuts are in Settings → Table."
     ]
+  },
+  {
+    "id": "grouped-card-choices",
+    "title": "Card choices",
+    "changes": [
+      "In the action panel, tap the heading above a card’s effects to inspect it. Copy numbers now appear on the art.",
+      "When the Runner is tagged, Predictive Planogram defaults to both effects. Tap the one to resolve first, or switch to One effect."
+    ]
   }
 ]

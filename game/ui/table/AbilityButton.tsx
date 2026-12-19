@@ -13,27 +13,35 @@ export function readSource(board: BoardControls, face: Face) {
   board.inspect({ title: titleMessage(face), faces: [face], detail: face, standalone: true })
 }
 
-export function AbilityButton({ controls, face, name, verb, price, detail, blocked, className = '', ...button }:
+export function CopyBadge({ copy }: { copy?: number }) {
+  return copy ? <span className="abilityCopy" aria-hidden="true">#{copy}</span> : null
+}
+
+export function AbilityButton({ controls, face, copy, shared, name, verb, price, detail, blocked, className = '', ...button }:
   ComponentProps<'button'> & {
     controls: BoardControls; face: Face; name?: string; verb: ReactNode; price?: ReactNode; detail?: ReactNode
-    blocked?: UnavailableAction
+    blocked?: UnavailableAction; copy?: number; shared?: boolean
   }) {
   const { title, t } = useLanguage()
   const label = name ?? title(face)
+  const source = label + (copy ? ' #' + copy : '')
   const art = useFaceArt()(face)
   const body = <>
-    <span className="abilityLabel"><b>{label}</b><span>{verb}</span></span>
+    <span className="abilityLabel">
+      <b className={shared ? 'srOnly' : undefined}>{label}{copy && <span className="srOnly"> #{copy}</span>}</b>
+      <span>{verb}</span>
+    </span>
     {price != null && <span className="abilityPrice">{price}</span>}
     {detail && <span className="abilityNote">{detail}</span>}
   </>
-  return <div className="abilityOffer">
-    {blocked ? <UnavailableButton action={blocked} className="abilityUse">{() => body}</UnavailableButton>
+  return <div className="abilityOffer" data-shared={shared || undefined}>
+    {blocked ? <UnavailableButton action={blocked} source={source} className="abilityUse">{() => body}</UnavailableButton>
       : <button {...button} className={'abilityUse ' + className} data-preview={art}
         data-action-note={button['aria-description']} {...controls.preview.link(undefined, face.uid)}>{body}</button>}
-    <button className="abilityInspect bare" aria-label={t('Inspect') + ' ' + label}
+    {!shared && <button className="abilityInspect bare" aria-label={t('Inspect') + ' ' + source}
       data-preview={art} aria-haspopup="dialog" {...controls.preview.link(undefined, face.uid)}
       onClick={() => readSource(controls, face)}>
-      {art && <img alt="" src={art} draggable={false} />}<Glyph name="search" />
-    </button>
+      {art && <img alt="" src={art} draggable={false} />}<Glyph name="search" /><CopyBadge copy={copy} />
+    </button>}
   </div>
 }
