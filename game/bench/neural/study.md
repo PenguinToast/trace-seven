@@ -16443,3 +16443,40 @@ updates used ordered reductions directly.
 These are provisional trainer rates on the original E428 binary,
 before evaluation. The replay establishes compatibility on these
 tapes. It cannot establish end-to-end speed or learning quality.
+
+### E454 · Keep run timing across nested encounter reactions
+
+E428 device A, lane 0, update 0025, deal 87. Knowledge Seeker
+resolved a purge. Two Physarum Entanglers let the other seat
+choose a listener order. At step 575 Rust exposed the interruption
+as the run phase. The TypeScript oracle kept the encounter active.
+Resolve the parent encounter window through the same function for
+direct prompts and interrupted effects. Preserve movement during
+pass resolution. The new regression covers both orders. It failed
+before the change.
+
+The original game ended in a Corp win after 960 encoded decisions
+and 440 forced passes. Its wrong observation digest triggered the
+independent check despite the matching winner and step count. The
+training job replaced the game before learning. Its accepted tape
+also ends in a Corp win, with 409 decisions and 236 forced passes.
+The new Windows release matched both digests and all 4,802 rules
+and tensor records for this original tape and both E453 examples.
+
+Check generation 4 against generation 3 before extending the E453
+replay. The source map uses the E453 inventory procedure.
+
+- Source map SHA-256 is `d1110621b636597f6f958835f5dfbd699aca4875684ad7574d329d6075a3917d`.
+- Static Linux x86-64 musl SHA-256 is `f49fa5ecba5d3dbf9e53530cc8af7c402e37453ddf3492bdf568f67ada6a5477`.
+- Windows release SHA-256 is `83cfea9e5fb98ec35f5cd984ac74b0f7ac21a075270aa89352a01e77d38a8332`.
+
+All 1,143 Windows tests passed and all 1,146 with listener
+instrumentation. Scoped formatting and all-feature Clippy passed.
+
+The new static release matched all three original diagnostics,
+including the stopped prefix, and their accepted replacements.
+Across 47,952 accepted games from the two fourth-generation
+backups, all 39,021,892 steps, 20,541,475 encoded decisions and
+18,480,417 forced passes agreed with the stored independent
+TypeScript evidence. This fixed-action check does not change the
+active experiment.

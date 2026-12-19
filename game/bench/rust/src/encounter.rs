@@ -4768,6 +4768,45 @@ mod tests {
     }
 
     #[test]
+    fn nested_purge_order_keeps_encounter_timing_until_the_last_listener() {
+        let mut g = before_run("knowledge_seeker", &[]);
+        let mut host = g.servers.sites[0].ice[0].clone();
+        host.id = id("palisade").unwrap();
+        host.instance = 2;
+        g.servers.sites[1].ice.push(host);
+        let program = id("physarum_entangler").unwrap();
+        for _ in 0..2 {
+            crate::rig::place(&mut g, program, 0, Some(("rd", true, 0))).unwrap();
+        }
+        let mut g = begin(g);
+        let site = current(&g).site;
+        g.servers.get_mut(site).unwrap().extra.virus = Some(2);
+        g.deal.corp.deck = vec![id("hedge_fund").unwrap(); 4];
+        fire(&mut g);
+        for i in 1..=3 {
+            select(&mut g, |a| a.deck_position == Some(i));
+        }
+        assert_eq!((g.phase, g.side), (Phase::Trigger, Side::Runner));
+        assert_eq!(
+            crate::run::run_phase(&g, g.run.as_ref().unwrap()),
+            "encounter-ice"
+        );
+        let ice = g.servers.get(site).unwrap();
+        assert!(ice.rezzed);
+        assert_eq!(ice.extra.virus, Some(0));
+        let order = menu(&g);
+        assert_eq!(order.len(), 2);
+        for choice in order {
+            assert_eq!(choice.trigger, Some("purge"));
+            let mut branch = g.clone();
+            branch.apply(choice).unwrap();
+            assert_eq!(branch.discard[1], [program; 2]);
+            assert!(!branch.servers.get(site).unwrap().rezzed);
+            assert!(branch.run.is_none());
+        }
+    }
+
+    #[test]
     fn drafter_waits_for_shelter_then_the_grid_before_passing_ice() {
         let mut g = begin(equipped("drafter", &["lago_paranoa_shelter"]));
         let mut grid = g.servers.sites[0].ice[0].clone();

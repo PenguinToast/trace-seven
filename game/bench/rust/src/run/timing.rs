@@ -1,6 +1,16 @@
 //! Timing shared by interrupted effects, verification and policy projections.
 use crate::game::{Game, Phase};
 
+// Encounter choices and the nested listeners they start share one run
+// window, even when the other seat has to order the listeners.
+fn encounter_choice_phase(g: &Game) -> &'static str {
+    if crate::encounter::resolving_pass(g) {
+        "movement"
+    } else {
+        "encounter-ice"
+    }
+}
+
 /// A pending choice replaces the decision phase, but the run still reports
 /// the timing point where that choice interrupted it.
 pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
@@ -52,8 +62,8 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
     match g.phase {
         Phase::RootChoice if run.replacement_ice.is_some_and(|p| p.pending_jack) => "encounter-ice",
         Phase::EncounterIce if run.encounter.is_none() => "movement",
-        Phase::EncounterChoice if crate::encounter::resolving_pass(g) => "movement",
-        Phase::EncounterChoice | Phase::Break => "encounter-ice",
+        Phase::EncounterChoice => encounter_choice_phase(g),
+        Phase::Break => "encounter-ice",
         Phase::AccessChoice if run.include_root.is_some() && run.encounter.is_some() => {
             "encounter-ice"
         }
@@ -114,6 +124,7 @@ pub(crate) fn run_phase(g: &Game, run: &crate::run::Run) -> &'static str {
             match resume {
                 Phase::ApproachIce if crate::approach::vacant(g) => "movement",
                 Phase::EncounterIce if run.encounter.is_none() => "movement",
+                Phase::EncounterChoice => encounter_choice_phase(g),
                 Phase::Access | Phase::Agenda => "breach",
                 Phase::Effect => crate::effects::run_phase(g),
                 phase => phase.name(),
