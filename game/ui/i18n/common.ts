@@ -3,6 +3,17 @@ import { messages } from './messages.ts'
 // Catalan, German, Spanish, French, Italian, Japanese, Korean, Polish,
 // Portuguese, Russian, Simplified Chinese, Traditional Chinese.
 export const common = messages({
+  'Full ruling': [
+    'Resolució completa', 'Vollständige Regelantwort', 'Aclaración completa', 'Décision complète', 'Chiarimento completo',
+    '裁定全文', '판정 전문', 'Pełne orzeczenie', 'Decisão completa', 'Полное разъяснение', '完整裁定', '完整裁定',
+  ],
+  'English ruling with corrections in brackets': [
+    'Resolució en anglès amb correccions entre claudàtors', 'Englische Regelantwort mit Korrekturen in eckigen Klammern',
+    'Aclaración en inglés con correcciones entre corchetes', 'Décision en anglais avec corrections entre crochets',
+    'Chiarimento in inglese con correzioni tra parentesi quadre', '英語の裁定（角括弧内は訂正箇所）', '영어 판정 (대괄호 안은 수정 내용)',
+    'Orzeczenie po angielsku z poprawkami w nawiasach kwadratowych', 'Decisão em inglês com correções entre colchetes',
+    'Разъяснение на английском с поправками в квадратных скобках', '英文裁定（方括号内为修订内容）', '英文裁定（方括號內為修訂內容）',
+  ],
   department: ['Departament', 'Bereich', 'Departamento', 'Département', 'Dipartimento', '学科', '학과', 'Wydział', 'Departamento', 'Кафедра', '科室', '科室'],
   'Chinese card faces': [
     'Cartes en xinès', 'Chinesische Kartenbilder', 'Cartas en chino', 'Cartes en chinois', 'Carte in cinese',

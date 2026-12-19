@@ -106,7 +106,7 @@ export function Modal({
 }
 type Rulings = Record<
   string,
-  { row: number; verified: boolean; value: string; source?: string; tested: boolean }[]
+  { row: number; verified: boolean; value: string; source?: string; edited?: boolean; tested: boolean }[]
 >
 let rulingData: Promise<Rulings> | undefined
 function RulingList({ id }: { id: string }) {
@@ -133,6 +133,7 @@ function RulingList({ id }: { id: string }) {
       {open && rows.map(r => {
         const key = r.source ? 'ruling/' + r.row : r.value
         const text = locale !== 'en' && language.hasKey(key) ? t(catalogKey(key)) : r.value
+        const full = 'ruling/full/' + r.row
         return (
           <div key={r.row}>
             <small>
@@ -141,8 +142,13 @@ function RulingList({ id }: { id: string }) {
                 : text !== r.value && ' · ' + t('Trace Seven translation')}
             </small>
             <p className="rulesText">{displayKeywords(r.source ? language.rulingNames(text) : names(text), undefined, language, r.value)}</p>
+            {r.source && locale !== 'en' && language.hasKey(full) && <details lang={locale}>
+              <summary>{t('Full ruling')} · {t('Trace Seven translation')}</summary>
+              <p className="rulesText">{richText(language.rulingNames(t(catalogKey(full))))}</p>
+            </details>}
             {(r.source || text !== r.value) && <details lang="en">
-              <summary lang={locale}>{r.source ? t('Original ruling in English') : t('English')}</summary>
+              <summary lang={locale}>{r.edited ? t('English ruling with corrections in brackets')
+                : r.source ? t('Original ruling in English') : t('English')}</summary>
               <p className="rulesText">{richText(r.source ?? r.value)}</p>
             </details>}
             {r.tested && <small>{t('Engine test passed')}</small>}

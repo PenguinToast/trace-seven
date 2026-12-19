@@ -84,16 +84,14 @@ for (const row of published) {
   // Mark the correction in the displayed text and preserve the source file.
   if (row.source_row === 581 && row.card_id === 'aniccam')
     value = value.replace('Networking adding itself to HQ', 'Networking adding itself to [the grip]')
-  // Front Company only limits the initial target. Of the two examples
-  // in this question only AgInfusion can redirect to a remote.
-  if (row.source_row === 950) value = value.replace('Slipstream or AgInfusion: New Miracles for a New World', '[AgInfusion: New Miracles for a New World]')
-  // Skorpios #1403 gives the correct outcome but names the Corp discard pile.
-  if (row.source_row === 1403) value = value.replaceAll('Archives', '[the heap]')
+  // Mark editorial corrections to otherwise current answers in brackets.
+  // The raw answer and its reviewed digest are retained independently.
+  if (entry?.edited && !/\[[^\]]+\]/.test(entry.edited)) throw Error('Unmarked correction ' + row.source_row)
   ;(index[row.card_id] ??= []).push({
     row: row.source_row,
     verified: update?.verified ?? row.nsg_rules_team_verified,
     value: entry?.en ?? update?.value ?? value,
-    ...(entry && { source: value }),
+    ...(entry && { source: entry.edited ?? value, ...(entry.edited && { edited: true }) }),
     tested: !!cases[row.source_row],
   })
 }
@@ -104,10 +102,13 @@ for (const locale of translated) {
   const pack = JSON.parse(await readFile('data/languages/' + locale + '.json', 'utf8'))
   const gaps = rulings.filter(r => {
     const key = r.source ? 'ruling/' + r.row : r.value
-    return !Object.hasOwn(pack, key) || !pack[key].trim() || (r.source && pack[key] === r.value)
+    if (!Object.hasOwn(pack, key) || !pack[key].trim()) return true
+    if (!r.source) return false
+    const full = pack['ruling/full/' + r.row]
+    return pack[key] === r.value || !full?.trim() || full === r.source
   })
   for (const key of Object.keys(pack).filter(key => key.startsWith('ruling/')))
-    if (!historical[key.slice(7)]?.en) throw Error(locale + ' orphaned translation ' + key)
+    if (!historical[key.replace(/^ruling\/(?:full\/)?/, '')]?.en) throw Error(locale + ' orphaned translation ' + key)
   if (gaps.length) throw Error(locale + ' missing rulings ' + gaps.map(r => r.row).join(', '))
 }
 await writeFile('public/rulings.json', JSON.stringify(index))
