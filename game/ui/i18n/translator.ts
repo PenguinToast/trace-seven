@@ -1,3 +1,6 @@
+import { formatChecks } from './formatChecks.ts'
+import { deckSelection } from './deckSelection.ts'
+import { formatFields } from './formatFields.ts'
 import type { Message } from '../../engine/messages.ts'
 import { display, type DisplayText } from './slots.ts'
 import { catalogKey, formatMessage, translated, type Locale, type Translate } from './messages.ts'
@@ -19,7 +22,7 @@ import { editor } from './editor.ts'
 import { community } from './community.ts'
 import { authorErrors } from './authorErrors.ts'
 
-export const rows = { ...common, ...shell, ...workshop, ...lobby, ...table, ...historyHelp, ...puzzleSetup, ...soloChoices, ...playerHistory, ...editor, ...puzzleReplies, ...community, ...authorErrors, Identity: common.identity }
+export const rows = { ...common, ...shell, ...workshop, ...lobby, ...deckSelection, ...formatFields, ...formatChecks, ...table, ...historyHelp, ...puzzleSetup, ...soloChoices, ...playerHistory, ...editor, ...puzzleReplies, ...community, ...authorErrors, Identity: common.identity }
 
 export type Catalog = Record<string, string>
 export const placeholders = (text: string) => text.match(/\{\w+\}/g)?.sort().join()

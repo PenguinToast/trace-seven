@@ -25,7 +25,7 @@ dialog[open]:has(> div > .deckSetup) {
 .deckSetup h2 { margin: 0 auto 0 0; }
 .deckSetup .segments button { padding-inline: 12px; }
 .deckSetup input { color: white; font-size: max(1rem, 16px); }
-.identityTools, .deckSetup > header, .deckSetup > footer { flex: none; }
+.identityTools, .deckSetup > .formatFields, .deckSetup > header, .deckSetup > footer { flex: none; }
 .identityTools .ws-search { flex: 1 1 290px; }
 .identityFactions { gap: 4px; }
 .identityFactions button {
@@ -34,6 +34,7 @@ dialog[open]:has(> div > .deckSetup) {
   --c: var(--faction, #fff);
 }
 .identityFactions button[aria-pressed=true] { color: var(--c); background: #a0cff51a; }
+.identityPanel { display: contents; }
 .identityScroll {
   overflow: auto; flex: 1; min-height: 118px; scrollbar-gutter: stable;
   margin-inline: -5px; padding: 0 5px 5px;
@@ -100,7 +101,6 @@ dialog[open]:has(> div > .deckSetup) {
   .deckSetup h2 { width: 100%; padding-right: 36px; }
   .deckSetup .segments { flex: 1 0 auto; }
   .deckSetup .segments button { padding-inline: 6px; gap: 5px; }
-  .deckSetup .formatPicker { flex: 1 0 auto; }
   .deckSetup > footer .primary svg { display: none; }
 }
 @media (max-width: 355px) {
@@ -110,18 +110,41 @@ dialog[open]:has(> div > .deckSetup) {
 @media (max-height: 470px) and (min-width: 500px) {
   .deckSetup {
     display: grid; gap: 6px 12px;
-    grid-template: "head tools" auto "head results" 1fr "action results" auto / min(34%, 240px) minmax(0,1fr);
+    grid-template: "formats formats" auto "head results" auto "action results" minmax(0, 1fr) / min(34%, 240px) minmax(0,1fr);
   }
   .deckSetup > header { grid-area: head; align-content: start; padding: 0; gap: 5px; }
-  .deckSetup > header > :is(h2, .segments, .formatPicker) { width: 100%; flex: auto; }
+  .deckSetup > header > :is(h2, .segments) { width: 100%; flex: auto; }
   .deckSetup .segments button { padding: 4px; gap: 5px; }
-  .deckSetup .formatPicker { padding-block: 5px; }
-  .identityTools { grid-area: tools; gap: 4px; }
-  .identityTools .ws-search { margin-right: 36px; }
+  .deckSetup > .formatFields { grid-area: formats; padding-right: 38px; }
+  .identityTools { gap: 4px; }
   .identityFactions button { padding: 2px 5px; min-height: 30px; }
-  .identityScroll { grid-area: results; min-height: 0; }
+  .identityPanel { grid-area: results; }
   .deckSetup[data-fixed] .identityCount { padding-right: 36px; }
-  .deckSetup > footer { grid-area: action; grid-template-columns: minmax(0,1fr); gap: 4px; padding: 0; }
+  .deckSetup > footer { grid-area: action; align-self: end; max-height: 100%; overflow: auto; grid-template-columns: minmax(0,1fr); gap: 4px; padding: 0; }
   .deckSetup > footer :is(input, .primary) { padding: 6px; }
   .deckSetup > footer .primary svg { display: none; }
+}
+
+/* Search and faction filters scroll with the results when vertical space is
+   scarce. Keep the selected identity and primary action within reach. */
+@media (max-height: 720px), (vertical-viewport-segments: 2) {
+  .identityPanel { display: block; min-height: 0; flex: 1; overflow: auto; }
+  .identityScroll { min-height: 0; overflow: visible; margin: 0; padding: 6px 0; }
+  .deckSetup[data-fixed] .identityPanel { flex: auto; }
+}
+@media (max-height: 400px) and (min-width: 500px) {
+  .deckSetup h2 { font-size: 1.25rem; }
+  .deckSetup .segments button { font-size: 1rem; min-height: 34px; }
+  .deckSetup .identityChosen .bare { font-size: 1rem; }
+}
+@media (max-height: 620px) and (max-width: 680px) {
+  .identityFactions { display: flex; flex-wrap: nowrap; overflow: auto; }
+  .identityFactions button { flex: 1 0 auto; padding-inline: 8px; }
+  .identityTools { gap: 4px; }
+}
+@media (max-height: 400px) and (min-width: 500px) and (max-width: 620px) {
+  .deckSetup .segments button svg { display: none; }
+  @container formats (min-width: 386px) {
+    .deckSetup .formatGrid[data-pool] { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1.28fr) minmax(0, 1fr) auto; }
+  }
 }

@@ -1,8 +1,9 @@
+import { formatLabel } from '../formatLabel.ts'
 import { pending, visibleLimit } from '../disabled.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { cards, deckStats, fixedList, formats, validate, type Deck } from '../../catalog.ts'
+import { cards, deckStats, fixedList, validate, type Deck } from '../../catalog.ts'
 import { deckEndpoint, exportOctgn, fetchDeck, readDeck } from '../deckExchange.ts'
 import { AmbiguousCard, exportList, parseList } from '../deckText.ts'
 import { defaultFormat, FormatPicker } from '../formatRules.tsx'
@@ -17,7 +18,7 @@ const maxLength = 256 * 1024
 const tooLarge = 'Choose a single deck under 256 KB.'
 const message = (e: unknown) => e instanceof AmbiguousCard ? e : e instanceof Error ? errorMessage(e) : 'Couldn’t read this deck.'
 
-function Summary({ deck }: { deck: Deck }) {
+function Summary({ deck, showFormat }: { deck: Deck; showFormat?: boolean }) {
   const cardArt = useCardArt()
   const { t, card, quantity } = useLanguage()
   const identity = card(cards[deck.identity])
@@ -27,7 +28,7 @@ function Summary({ deck }: { deck: Deck }) {
     <div>
       <h3>{deck.name || t('Untitled deck')}</h3>
       <span>{identity.title}</span>
-      <div>{quantity(deckStats(deck).size, 'card')} · {t(formats[deck.format])} · {issues
+      <div>{quantity(deckStats(deck).size, 'card')}{showFormat && ' · ' + formatLabel(deck.format, t)} · {issues
         ? <span className="ws-warning">{quantity(issues, 'issue')}</span>
         : <b><Glyph name="check" /> {t('Legal')}</b>}</div>
     </div>
@@ -175,7 +176,7 @@ export function ExportDeck({ deck, close }: { deck: Deck; close: () => void }) {
   return <Modal label={t('Export deck')} close={close}>
     <div className="deckExchange">
       <h2>{t('Export deck')}</h2>
-      <Summary deck={deck} />
+      <Summary deck={deck} showFormat />
       <textarea ref={field} aria-label={t('Decklist to copy')} readOnly value={text} spellCheck={false}
         onFocus={e => e.target.select()} />
       <div className="exchangeFiles">

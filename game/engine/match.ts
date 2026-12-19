@@ -1,5 +1,5 @@
 import { ruleIndex } from './ruleIndex.ts'
-import { currentCardPool } from './cardPool.ts'
+import { currentCardPool, soloCardFormat } from './cardPool.ts'
 import { firstBreakerIncrease } from './breakRequirements.ts'
 import { cardSubtype, cardStrength } from './cardStats.ts'
 import { ruleOrigin, originAction, projectOrigin, type ActionOrigin, type LogOrigin, type PrivateCard } from './logOrigin.ts'
@@ -398,7 +398,7 @@ export class Match implements Game {
     presentation: 'full' | 'headless' = 'full') {
     this.seed = seed
     this.spectators = spectators
-    this.publicFormat = publicFormat ?? (corp.format === 'unlimited' || runner.format === 'unlimited' ? 'unlimited' : undefined)
+    this.publicFormat = publicFormat ?? soloCardFormat(corp.format, runner.format)
     if (presentation === 'headless') this.headless = true
     this.transcript = new Transcript(this, spectators)
     this.lists = { corp: Object.freeze({ ...corp.cards }), runner: Object.freeze({ ...runner.cards }) }

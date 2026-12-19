@@ -1,48 +1,60 @@
 button.bare.formatLabel {
   gap: .35em;
-  min-height: 28px;
+  min-height: 28px; min-width: 0; max-width: 100%;
   padding: 2px 1px;
-  font: inherit;
-  text-transform: inherit;
-  letter-spacing: inherit;
-  white-space: nowrap;
+  font: inherit; text-transform: inherit; letter-spacing: inherit;
+  text-align: start; white-space: normal; overflow-wrap: anywhere;
 }
-.formatLabel svg { width: 16px; height: 16px; }
-.formatHint { display: block; margin-top: 6px; color: var(--dim); }
-.formatGuide section {
-  display: grid;
+.formatLabel svg { width: 16px; height: 16px; flex: none; }
+.formatFields { container: formats / inline-size; width: 100%; min-width: 0; }
+.formatGrid {
+  display: grid; align-items: end; gap: 6px;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 5px;
-  border-top: 1px solid var(--line);
-  padding: 12px;
 }
-.formatGuide section[data-current] {
-  border-color: transparent;
-  background: #73f5d711;
-  box-shadow: inset 3px 0 var(--mint);
+.formatGrid[data-pool] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr) auto; }
+.formatFields .formatField {
+  display: grid; min-width: 0; gap: 4px; margin: 0;
+  align-self: stretch; grid-template-rows: auto 1fr;
+  font: .94rem/1.1 cond, sans-serif; color: var(--dim);
+  letter-spacing: normal; text-transform: none; overflow-wrap: anywhere;
 }
-.formatGuide section > small { white-space: nowrap; letter-spacing: .03em; }
-.formatGuide section > p {
-  grid-column: 1 / -1;
-  margin: 0;
-  line-height: 1.35;
+.formatValue, .formatNone {
+  display: flex; align-items: center; min-height: 36px; position: relative;
+  font: 1rem/1.12 cond, sans-serif;
 }
-.formatGuide section > .deck-inspect {
-  grid-column: 1 / -1;
-  justify-self: start;
-  min-height: 36px;
-  padding-inline: 0;
+.formatFields .formatValue select {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; min-height: 0;
+  padding: 0 9px; font-size: 16px; color: transparent;
 }
-.formatGuide details { border-top: 1px solid var(--line); }
-.formatGuide summary { cursor: pointer; padding: 12px; }
-.formatGuide summary:hover, .formatGuide details[open] summary { color: var(--mint); }
-.formatGuide details > p { margin: 0 12px 8px; }
-.formatGuide details > section { border: none; padding-block: 6px; }
+.formatValue select :is(optgroup,option) { color: #edf6fa; background-color: #102837; }
+.formatValue .selectValue { visibility: hidden; }
+.formatValue select + span {
+  position: relative; padding: 6px 24px 6px 9px; pointer-events: none;
+  min-width: 0; color: #eff9fc; white-space: normal;
+}
+.formatValue select:disabled + span { opacity: .55; }
+.formatGrid .bare.formatInfo {
+  padding: 0; width: 36px; min-height: 36px; color: var(--c);
+}
+.formatDetails { overflow-wrap: anywhere; }
+.formatDetails summary { color: var(--mint); cursor: pointer; padding: 8px 0; }
+.formatDetails h3 { margin: 14px 0 8px; }
+.formatDetails .ban-sides > div { min-width: 0; }
+.formatDetails .ban-sides button { white-space: normal; overflow-wrap: anywhere; }
 @media (pointer: coarse) {
   button.bare.formatLabel { min-height: 36px; }
+  .formatValue, .formatNone, .formatGrid .bare.formatInfo { min-height: 44px; }
+  .formatGrid .bare.formatInfo { width: 44px; }
 }
-button.formatPicker { justify-content: space-between; gap: 6px; padding-inline: 10px; text-align: left; }
-.formatPicker svg { width: 14px; }
-.formatPicker strong { margin-left: 4px; font-size: 1.2rem; }
-.formatSummary { display: block; margin-top: 4px; color: var(--dim); font-size: .94rem; }
+@container formats (max-width: 385px) {
+  .formatGrid[data-pool] {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  }
+  .formatField[data-field=family] { grid-column: 1 / -2; }
+  .formatField[data-field=list] { grid-column: 2 / -1; }
+  .formatInfo { grid-column: -2; grid-row: 1; }
+}
+@media (forced-colors: active) {
+  .formatFields .formatValue select { color: FieldText; }
+  .formatValue select + span { visibility: hidden; }
+}

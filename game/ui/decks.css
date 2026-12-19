@@ -223,7 +223,6 @@
 }
 @media (max-height: 360px) {
   .practice .deck-modes svg { display: none; }
-  .practice .deck-modes button { white-space: nowrap; }
 }
 @media (max-width: 500px) and (max-height: 680px), (max-height: 360px) {
   .practice.sheet { padding-block: 5px; }

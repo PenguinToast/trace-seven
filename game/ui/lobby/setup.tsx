@@ -3,7 +3,7 @@ import { pending } from '../disabled.ts'
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useLanguage } from '../i18n/language.tsx'
-import { fixedList, formats } from '../../catalog.ts'
+import { fixedList, knownFormat } from '../../catalog.ts'
 import { roomTitleLimit, sides, tableName, type RoomDefaults } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
 import type { Message } from '../../engine/messages.ts'
@@ -22,8 +22,7 @@ import { sideName } from '../playerName.ts'
 
 export function formatNote(format: string) {
   if (fixedList(format)) return 'Both players get a preset deck.'
-  if (format === 'system_gateway') return 'Choose a System Gateway deck.'
-  return 'Choose a faction sparring deck or another legal deck.'
+  return 'Choose your deck after joining.'
 }
 
 export function usePlayer(user: string | null) {
@@ -127,7 +126,7 @@ function RoomForm({ user, enter, online, defaults }: Setup & { defaults: RoomDef
   const { name, field } = usePlayer(user)
   const [title, setTitle] = useState('')
   const [side, choose] = useState<Side>(defaults?.side ?? 'runner')
-  const [format, select] = useState(defaults && Object.hasOwn(formats, defaults.format) ? defaults.format : defaultFormat)
+  const [format, select] = useState(defaults && knownFormat(defaults.format) ? defaults.format : defaultFormat)
   const [page, show] = useState<'access' | 'share'>()
   const [openDecklists, setOpenDecklists] = useState(defaults?.openDecklists ?? false)
   const [livePointers, setPointers] = useState(defaults?.livePointers ?? true)
@@ -191,9 +190,8 @@ function RoomForm({ user, enter, online, defaults }: Setup & { defaults: RoomDef
               </button>)}
           </ChoiceGroup>
         </fieldset>
-        <fieldset>
-          <legend>{t('Format')}</legend>
-          <FormatPicker format={format} onChange={select} describe includeFixed />
+        <fieldset disabled={pending(busy)}>
+          <FormatPicker format={format} onChange={select} includeFixed />
         </fieldset>
       </div>
       <div className="mpOptions">

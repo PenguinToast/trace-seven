@@ -1,3 +1,4 @@
+import { LegalityBadge } from '../formatRules.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Glyph } from '../icons.tsx'
@@ -39,7 +40,7 @@ export function CardBrowser({ selection, actions, counts, close }: {
           <button aria-label={t('Next card')} title={t('Next card') + ' (→)'} onClick={() => step(1)}><Glyph name="chevron" /></button>
         </div>}
         <div className="ws-detail">
-          {blocked && <span className="ws-warning">{blocked}</span>}
+          {blocked ? <span className="ws-warning">{blocked}</span> : <LegalityBadge card={card} format={actions.deck.format} />}
           <Quantity {...actions} card={card} count={counts[card.id] ?? 0} />
         </div>
       </header>

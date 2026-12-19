@@ -1,4 +1,5 @@
-import { cards } from '../../../catalog.ts'
+import { cards, historicalFormat } from '../../../catalog.ts'
+import { cardPool } from '../../cardPool.ts'
 import { type CardContext, type Definition, type Game, type Piece, duringRun, choosePrints } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { preventDamage } from '../../actionTerms.ts'
@@ -311,6 +312,14 @@ export const destinyRunner: Record<string, Definition> = {
       // Choose with the identities revealed, before seeing the opening grip.
       // The directives only become active once setup is complete.
       openingStack: function* (g, p) {
+        // Some early editions include only Adam's original three.
+        if (g.publicFormat && historicalFormat(g.publicFormat)) {
+          const omitted = directives.findIndex(id => !cardPool(g).has(id))
+          if (omitted >= 0) {
+            p.marks.omitDirective = omitted
+            return
+          }
+        }
         p.marks.omitDirective = -1
         return yield* adam({ g, p })
       },

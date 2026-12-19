@@ -4,7 +4,7 @@ import { catalogKey, formatMessage, type Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { memo, useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { useCardArt } from '../cards/artwork.ts'
-import { catalogOnly, printedInfluence, cardLegality, cards, copyLimit, decks, freeProgramCopy, factionLocked, fixedList, formats, type Card, type Deck } from '../../catalog.ts'
+import { catalogOnly, printedInfluence, cardRestrictions, cardLegality, cards, copyLimit, decks, freeProgramCopy, factionLocked, fixedList, formats, type Card, type Deck } from '../../catalog.ts'
 import { supported } from '../../registry.ts'
 import { factionName, prettify, typeLabel } from '../cards/labels.ts'
 import { DisabledButton } from '../DisabledButton.tsx'
@@ -32,8 +32,8 @@ export function restriction(deck: DeckRules, card: Card, t: Translate = formatMe
     return list.identity === card.id || list.cards[card.id] ? '' : t('Outside {format}', { format: t(formats[deck.format]) })
   }
   const status = cardLegality(card, deck.format)
-  if (status === 'banned') return t('Banned in {format}', { format: t(formats[deck.format]) })
-  if (status === 'outside') return t('Outside {format}', { format: t(formats[deck.format]) })
+  if (status === 'banned') return t('Banned')
+  if (status === 'outside') return t('Outside pool')
   if (card.type !== 'identity' && factionLocked(cards[deck.identity], card))
     return t('{side} only', { side: t(factionName(card.faction)) })
   return ''
@@ -69,11 +69,11 @@ export function Quantity({ card, count: n, deck, setCount, choose }: CardRowProp
   if (fixedList(deck.format)) return n ? <span>×{n}</span> : null
   if (!n && blocked) return null
   const id = cards[deck.identity]
-  const max = copyLimit(id, card)
+  const max = copyLimit(id, card, deck.format)
   const add = t('Add') + ' ' + title
   const limit = t('Limit {n} per deck', { n: max })
   const reason = blocked || (card.type === 'identity' ? t('Choose an identity')
-    : n < max ? undefined : max < card.copies ? display(identityName(name(id), id.title) + ' · ' + limit) : limit)
+    : n < max ? undefined : copyLimit(id, card) < card.copies ? display(identityName(name(id), id.title) + ' · ' + limit) : limit)
   return <div className="ws-qty" data-active={!!n}>
     <button disabled={visibleLimit(!n, 'count')} aria-label={t('Remove') + ' ' + title} onClick={() => setCount(card.id, n - 1)}>
       <Glyph name="minus" />
@@ -91,11 +91,12 @@ export function Quantity({ card, count: n, deck, setCount, choose }: CardRowProp
 export const CardRow = memo(function CardRow(props: CardRowProps & { inspect: (card: Card) => void }) {
   const cardArt = useCardArt()
   const { card, compact, count, deck, inspect } = props
-  const { title: name, t } = useLanguage()
+  const { title: name, t, translate } = useLanguage()
   const title = name(card)
   const id = cards[deck.identity]
-  const max = copyLimit(id, card)
+  const max = copyLimit(id, card, deck.format)
   const warning = restriction(deck, card, t) || (count > max ? t('Limit {n}', { n: max }) : '')
+  const effects = !warning && cardRestrictions(card, deck.format).map(translate).join(' · ')
   const influence = card.faction !== id.faction && card.type !== 'identity' ? printedInfluence(card, deck.cards) : 0
   const exemption = freeProgramCopy(id.id, card) ? ' · ' + t('First copy of each program costs no influence') : ''
   const perCopy = influence ? t('{0} influence per copy', { 0: influence }) + exemption : undefined
@@ -110,13 +111,14 @@ export const CardRow = memo(function CardRow(props: CardRowProps & { inspect: (c
   const price = card.points != null ? <span title={t('Advancements / points')}>{card.advancement} / {card.points}<Glyph name="points" /></span>
     : card.cost != null ? <span title={t('Cost')}>{card.cost}<Glyph name="credits" /></span> : null
   const description = [card.points != null ? t('Advancements / points') + ' ' + card.advancement + ' / ' + card.points
-    : card.cost != null && t('Cost') + ' ' + card.cost, type, subtypes, faction, perCopy, warning]
+    : card.cost != null && t('Cost') + ' ' + card.cost, type, subtypes, faction, perCopy, warning, effects]
   return <div className="ws-card" data-faction={card.faction}>
     <button className="bare ws-inspect" data-preview={cardArt(card.art)}
       aria-label={t('Inspect') + ' ' + title} aria-description={description.filter(Boolean).join(' · ')}
       onClick={() => inspect(card)}>
       {compact ? <span>
         <strong>{title}</strong>
+        {effects && <small className="legality">{effects}</small>}
         {warning ? <span className="ws-warning">{warning}</span> :
           <span className="ws-stats">{price}{subtypes && <span className="ws-subtype">{subtypes}</span>}{dots}</span>}
       </span> : <>
@@ -128,6 +130,7 @@ export const CardRow = memo(function CardRow(props: CardRowProps & { inspect: (c
               <span key={card.subtypes[i]}>{i > 0 && ' • '}<span>{s}</span></span>)}</span>}
             {type} · <span className="ws-faction">{faction} {dots}</span>
           </span>
+          {effects && <small className="legality">{effects}</small>}
           {warning && <span className="ws-warning">{warning}</span>}
         </span>
       </>}

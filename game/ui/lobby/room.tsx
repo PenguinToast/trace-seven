@@ -12,11 +12,11 @@ import { SettingsHelp } from '../SettingsHelp.tsx'
 import { BackGallery, cardBackHelp, type BackChoice } from '../cards/CardBackSettings.tsx'
 import { Sleeve } from '../cards/Sleeve.tsx'
 import { errorMessage } from '../../engine/messageError.ts'
-import { joinMessages, type Message } from '../../engine/messages.ts'
+import type { Message } from '../../engine/messages.ts'
 import { rpc, type Connection } from '../client.ts'
 import { RoomPushTip } from './JoinPushSettings.tsx'
 import type { Library } from '../deckPicker.tsx'
-import { DeckRule, FormatLabel, points } from '../formatRules.tsx'
+import { FormatLabel, points } from '../formatRules.tsx'
 import { Glyph, Icon } from '../icons.tsx'
 import type { Navigation } from '../navigation.ts'
 import { playerName, sideName } from '../playerName.ts'
@@ -231,7 +231,6 @@ export function WaitingRoom({ conn, nav, room: r, all, profile, autoShareReplay,
           {!opponent && <Invite id={r.id} />}
           {r.watchInvite && <Invite key={r.watchInvite} id={r.watchInvite} watch />}
         </div>}
-        {issues.length > 0 && <p role="alert">{t('Choose a new deck.')} <DeckRule rule={joinMessages(issues, ' ')} /></p>}
         {(valid || ready) && <div className={'mpReady ' + first}>
           <div>
             <div role="status">{status}</div>
@@ -251,7 +250,7 @@ export function WaitingRoom({ conn, nav, room: r, all, profile, autoShareReplay,
             {ready ? t('Cancel ready') : <><Glyph name="check" />{t(consent)}</>}
           </button>
         </div>}
-        <RoomDeck key={first} side={first} all={all} deck={valid ? deck : undefined} format={r.format}
+        <RoomDeck key={first} side={first} all={all} deck={deck} issues={issues} format={r.format}
           disabled={disabled} choose={deck => send('deck', { deck })} workshop={() => nav.room(r.id, 'deck')} />
       </> : r.seats[first] ? (
         <p role="status">{t('Both seats are taken.')}</p>

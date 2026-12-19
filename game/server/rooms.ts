@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { Client } from 'pg'
 import { msg } from '../engine/messages.ts'
-import { decks, fixedList, formats, validate } from '../catalog.ts'
+import { decks, fixedList, knownFormat, validate } from '../catalog.ts'
 import { rival, roomTitleLimit, roomVisitInterval, tableName, type ChatEvent, type RoomDefaults } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
@@ -22,7 +22,7 @@ export async function readRoomDefaults(db: Client, owner: string) {
 }
 
 export async function openRoom(db: Client, store: MatchStore, quota: Limits, player: Seat, p: Fields) {
-  check(typeof p.format === 'string' && Object.hasOwn(formats, p.format))
+  check(typeof p.format === 'string' && knownFormat(p.format))
   check(p.title === undefined || plain(p.title, roomTitleLimit),
     msg('Use up to {0} characters for the room name, without control characters.', roomTitleLimit))
   check(p.private === undefined || typeof p.private === 'boolean')

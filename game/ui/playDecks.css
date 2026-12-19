@@ -48,6 +48,8 @@ dialog[open]:has(> div > .deckBrowse) {
   height: min(730px, calc(min(94dvh, var(--dialog-height)) - 2 * var(--pad) - 2px));
 }
 .deckBrowseHead { padding-right: 38px; color: var(--c); flex-wrap: nowrap; }
+.deckBrowseHead > div, .deckIssues { min-width: 0; overflow-wrap: anywhere; }
+.deckIssues { margin: 0; padding-left: 1.25rem; color: #ffcc91; font-size: .94rem; }
 .deckBrowseHead > div { display: flex; align-items: center; flex-wrap: wrap; gap: 0 12px; }
 .deckBrowseHead h2 { color: white; margin: 0; }
 .deckBrowseHead button { margin-left: auto; flex: none; max-width: 50%; font-size: .92rem; min-height: 34px; padding: 3px 8px; gap: 6px; }
@@ -69,7 +71,8 @@ dialog[open]:has(> div > .deckBrowse) {
 .deckChoice strong { display: flex; gap: 4px; align-items: center; color: white; font: 1.24rem/1.15 cond; margin-bottom: 2px; }
 .deckChoice .glyph { flex: none; font-size: .7em; color: var(--c); }
 .deckChoice:hover strong { color: var(--c); }
-.deckTitle .useDeck { flex: none; min-width: 62px; color: var(--c); background: none; border-color: color-mix(in srgb, var(--c) 45%, transparent); }
+.deckTitle .useDeck { flex: none; min-width: 62px; max-width: 40%; overflow-wrap: anywhere;
+  color: var(--c); background: none; border-color: color-mix(in srgb, var(--c) 45%, transparent); }
 .deckTitle .useDeck[aria-current=true] { border: 0; background: none; padding: 0; }
 .deckChoices .deckPreview, .deckChoices .deckTitle { gap: 9px; }
 

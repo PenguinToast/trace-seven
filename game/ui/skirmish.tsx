@@ -1,9 +1,9 @@
-import { catalogKey } from './i18n/messages.ts'
+import { DisabledButton } from './DisabledButton.tsx'
 import { pending } from './disabled.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
-import { useState } from 'react'
-import { cards, fixedList, validate } from '../catalog.ts'
+import { useMemo, useState } from 'react'
+import { cards, fixedList, deckIssues } from '../catalog.ts'
 import { library, skirmishOpponents, sparringSets } from '../lists.ts'
 import { adaptiveLevel, sides, rival } from '../protocol.ts'
 import type { Side } from '../types.ts'
@@ -26,35 +26,36 @@ function sparringDeck(side: Side, set: SparringSet = 'faction', identity?: strin
 export function Practice({ all, solo, initial, online, workshop }: {
   all: Library; solo: Navigation['solo']; initial: string; online: boolean; workshop: () => void
 }) {
-  const { t } = useLanguage()
+  const { t, translate } = useLanguage()
   const [dealing, deal] = useState(false)
   const [selection, choose] = useState(() => {
-    const id = all[initial] && !validate(all[initial]).length ? initial : sparringDeck('runner')
-    return { id, side: all[id].side }
+    const key = initial || sparringDeck('runner')
+    const deck = all[key]
+    const side = deck?.side ?? 'runner'
+    const options = deck && !fixedList(deck.format) && !sparringSet(key)
+      ? skirmishOpponents(all, deck) : {}
+    const enemy = Object.keys(options).find(k => options[k].format === deck.format)
+      ?? sparringDeck(rival(side), sparringSet(key))
+    return { key, side, enemy }
   })
-  const setDeck = (id: string) => choose({ id, side: all[id].side })
-  // A profile update can remove the selected deck or make it unplayable.
-  const selected = all[selection.id]
-  const key = selected && !validate(selected).length ? selection.id : sparringDeck(selection.side)
-  const [enemy, setEnemy] = useState('')
+  const { key, side, enemy } = selection
+  const setDeck = (key: string) => choose(prev => ({ ...prev, key }))
+  const setEnemy = (enemy: string) => choose(prev => ({ ...prev, enemy }))
+  // Keep both IDs across profile sync. Only a teaching pair has a compulsory
+  // opponent. Switching back to constructed play restores the chosen AI.
+  const deck = all[key]?.side === side ? all[key] : undefined
+  const fixed = deck && fixedList(deck.format)
+  const against = fixed ? deck.format + '-' + rival(side) : enemy
+  const bots = useMemo(() => filterDecks(all, rival(side), d => !fixedList(d.format)), [all, side])
+  const bot = fixed ? all[against] : bots[against]
+  const issues = useMemo(() => [deck, bot].map(d => d ? deckIssues(d) : []), [deck, bot])
+  const missing = (id: string) => t(all[id] ? 'This deck changed elsewhere.' : 'This deck was deleted elsewhere.')
+  const unavailable = !deck ? missing(key) : !bot ? missing(against)
+    : issues[0].length ? translate(issues[0][0]) : issues[1].length ? translate(issues[1][0]) : ''
   const [preferred, setLevel] = useStored('skirmish-level', 1)
   const level = Number.isInteger(preferred) && preferred >= 0 && preferred <= adaptiveLevel ? preferred : 1
-  const deck = all[key]
-  const { side } = deck
-  const bots = skirmishOpponents(all, deck)
-  const against = bots[enemy]
-    ? enemy
-    : sparringSet(key)
-    ? sparringDeck(rival(side), sparringSet(key))
-    : Object.keys(bots).find((k) => bots[k].format === deck.format) ?? Object.keys(bots)[0]
   const spar = sparringSet(key) === sparringSet(against) ? sparringSet(key) : undefined
-  const own = {
-    side, workshop, selected: key, lists: filterDecks(all, side),
-    choose: (next: string) => {
-      if (!fixedList(deck.format)) setEnemy(against)
-      setDeck(next)
-    },
-  }
+  const own = { side, workshop, selected: key, lists: useMemo(() => filterDecks(all, side), [all, side]), choose: setDeck }
   return (
     <section className="practice sheet">
       <header className="row">
@@ -67,8 +68,7 @@ export function Practice({ all, solo, initial, online, workshop }: {
               aria-pressed={side === s}
               onClick={() => {
                 if (s === side) return
-                setEnemy(key)
-                setDeck(against)
+                choose({ side: s, key: against, enemy: fixed ? sparringDeck(side) : key })
               }}
             >
               <Icon name={s} />
@@ -83,51 +83,54 @@ export function Practice({ all, solo, initial, online, workshop }: {
           key={set}
           aria-pressed={spar === set}
           onClick={() => {
-            setDeck(sparringDeck(side, set, deck.identity))
-            setEnemy(sparringDeck(rival(side), set, bots[against].identity))
+            setDeck(sparringDeck(side, set, deck?.identity))
+            setEnemy(sparringDeck(rival(side), set, bot?.identity))
           }}
         >
           {t(sparringLabels[set])}
         </button>)}
       </ChoiceGroup>
-      {key !== selection.id && <p role="status">{t('Your saved deck')} {selected ? t('needs edits') : t('was deleted')}. {t(catalogKey(deck.name))} {t('is selected.')}</p>}
-      {enemy && !all[enemy] && <p role="status">{t('The opponent’s saved deck was deleted.')} {library[against] ? t(catalogKey(bots[against].name)) : bots[against].name} {t('is selected.')}</p>}
       <div className="duel matchSeats">
         {[key, against].map((id, i) => {
-          const d = all[id]
+          const seat = i ? rival(side) : side
+          const d = i ? bot : deck
           const select = i ? setEnemy : setDeck
           const caption = t(i ? 'AI opponent' : 'Your deck')
-          return <section key={i ? 'ai' : 'player'} className={'deckSeat ' + d.side} aria-label={caption}>
+          return <section key={i ? 'ai' : 'player'} className={'deckSeat ' + seat} aria-label={caption}>
             <div className="seatHeading">
-              <small>{caption} · {t(sideName(d.side))}</small>
-              {!i ? <ChangeDeck {...own} /> : !fixedList(d.format) &&
-                <ChangeDeck side={d.side} selected={id} lists={bots} opponent choose={setEnemy} workshop={workshop} />}
+              <small>{caption} · {t(sideName(seat))}</small>
+              {!i ? <ChangeDeck {...own} /> : !fixed &&
+                <ChangeDeck side={seat} selected={id} lists={bots} opponent choose={setEnemy} workshop={workshop} />}
             </div>
             {spar && <ChoiceGroup value={id} className="segments factions" role="group" aria-label={t('{0} faction', { 0: caption })}>
-              {Object.entries(sparringSets[spar]).filter(([, list]) => list.side === d.side)
+              {Object.entries(sparringSets[spar]).filter(([, list]) => list.side === seat)
                 .map(([k, list]) => <button key={k} aria-pressed={id === k}
                   onClick={() => select(k)}>{t(faction(list))}</button>)}
             </ChoiceGroup>}
-            <DeckPreview key={id} id={id} deck={d} opponent={!!i} />
+            {d ? <DeckPreview key={id} id={id} deck={d} opponent={!!i} issues={issues[i]} />
+              : <p role="status">{missing(id)} {t('Choose a new deck.')}</p>}
           </section>
         })}
       </div>
-      {fixedList(deck.format) && (
+      {fixed && (
         <p>{t('Teaching decks come in pairs. Play to')} <LessonText>{points(deck.format)}</LessonText>.</p>
       )}
-      {deck.format !== bots[against].format && <p><LessonText>Skirmish checks each deck against its own format. Play to 7 agenda points.</LessonText></p>}
+      {deck && bot && deck.format !== bot.format && <p><LessonText>Skirmish checks each deck against its own format. Play to 7 agenda points.</LessonText></p>}
       <div className="row practice-start">
         <Level value={level} change={setLevel} skirmish />
-        <button className="primary" disabled={pending(!online || dealing)} onClick={async () => {
+        {unavailable ? <DisabledButton className="primary" label={t('Start match')} reason={unavailable}>
+          {t('Start match')} <Icon name="arrow" />
+        </DisabledButton> : <button className="primary" disabled={pending(!online || dealing)} onClick={async () => {
+          if (!deck || !bot) return
           deal(true)
           try {
-            await solo({ deck, enemy: bots[against] === library[against] ? against : bots[against], side, level })
+            await solo({ deck, enemy: bot === library[against] ? against : bot, side, level })
           } finally {
             deal(false)
           }
         }}>
           {!online ? t('Connecting…') : dealing ? t('Dealing…') : <>{t('Start match')} <Icon name="arrow" /></>}
-        </button>
+        </button>}
       </div>
     </section>
   )

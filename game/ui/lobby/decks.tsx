@@ -1,7 +1,8 @@
 import { type NativeDisabled } from '../disabled.ts'
 import { useMemo, useState } from 'react'
 import { useLanguage } from '../i18n/language.tsx'
-import { decks, fixedList, validate, type Deck } from '../../catalog.ts'
+import { decks, fixedList, type Deck } from '../../catalog.ts'
+import type { Message } from '../../engine/messages.ts'
 import type { Side } from '../../types.ts'
 import type { Library } from '../deckPicker.tsx'
 import { DeckBrowser, DeckPreview } from '../playDecks.tsx'
@@ -13,15 +14,16 @@ function choices(all: Library, side: Side, format: string) {
   const lists: Library = {}
   for (const [key, deck] of Object.entries(all)) {
     if (deck.side !== side || fixedList(deck.format) !== fixedList(format)) continue
-    const candidate = { ...deck, format }
-    if (!validate(candidate).length) lists[key] = candidate
+    // Submit a room-specific copy. Never retag or filter a saved deck away.
+    lists[key] = { ...deck, format }
   }
   return lists
 }
 
-export function RoomDeck({ all, deck, side, format, disabled, choose, workshop }: {
+export function RoomDeck({ all, deck, issues, side, format, disabled, choose, workshop }: {
   all: Library
   deck?: Deck
+  issues: Message[]
   side: Side
   format: string
   disabled: NativeDisabled
@@ -33,7 +35,7 @@ export function RoomDeck({ all, deck, side, format, disabled, choose, workshop }
   const lists = useMemo(() => choices(all, side, format), [all, side, format])
   const key = deck && Object.keys(lists).find(k => lists[k].identity === deck.identity &&
     lists[k].name === deck.name && sameJson(lists[k].cards, deck.cards))
-  const picked = key ? lists[key] : deck
+  const picked = key ? lists[key] : deck && { ...deck, format }
   return <>
     {picked ? (
       <section className={'deckSeat ' + side} aria-label={t('Your deck')}>
@@ -42,7 +44,9 @@ export function RoomDeck({ all, deck, side, format, disabled, choose, workshop }
           {!fixedList(format) && <button className="changeDeck" disabled={disabled}
             onClick={() => open(true)} aria-haspopup="dialog"><Glyph name="swap" /> {t('Change deck')}</button>}
         </div>
-        <DeckPreview key={key ?? picked.identity} id={key ?? ''} deck={picked} />
+        <DeckPreview key={key ?? picked.identity} id={key ?? ''} deck={picked} issues={issues} inRoom />
+        {fixedList(format) && !!issues.length && <button disabled={disabled}
+          onClick={() => choose(decks[format + '-' + side])}>{t('Use preset deck')}</button>}
       </section>
     ) : (
       <button className={'primary mpChoose ' + side} disabled={disabled}

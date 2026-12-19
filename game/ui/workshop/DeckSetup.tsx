@@ -31,6 +31,7 @@ export function DeckSetup({ deck, initialName, room, apply, close }: {
   const [side, choose] = useState<Side>(deck?.side ?? room?.side ?? 'runner')
   const [format, setFormat] = useState(deck?.format ?? (room && !fixedList(room.format) ? room.format : defaultFormat))
   const [card, pick] = useState(() => (deck && cards[deck.identity]) ?? firstIdentity(side, format))
+  const [chosen, markChosen] = useState(!!deck)
   const [detail, inspect] = useState(false)
   const title = t(deck ? 'Edit deck' : 'New deck')
   const printed = localize(card).title
@@ -42,9 +43,8 @@ export function DeckSetup({ deck, initialName, room, apply, close }: {
 
   function changeFormat(next: string) {
     setFormat(next)
-    // Keep the identity of an edited deck, even if it needs replacing.
-    // A new deck always starts with a legal identity.
-    if (fixedList(next) || (!deck && cardLegality(card, next) !== 'legal')) pick(firstIdentity(side, next))
+    // Only the suggested identity can change automatically.
+    if (fixedList(next) || (!chosen && cardLegality(card, next) !== 'legal')) pick(firstIdentity(side, next))
   }
   function submit() {
     if (!unchanged) apply({ ...deck, side, format, identity: card.id, name: deckName, cards: deck?.cards ?? {} })
@@ -59,13 +59,14 @@ export function DeckSetup({ deck, initialName, room, apply, close }: {
             {sides.map(s =>
               <button key={s} className={s} aria-pressed={side === s} onClick={() => {
                 if (s === side) return
+                markChosen(false)
                 choose(s)
                 pick(firstIdentity(s, format))
               }}><Icon name={s} />{t(sideName(s))}</button>)}
           </ChoiceGroup>}
-          <FormatPicker format={format} onChange={changeFormat} original={deck?.format} />
         </header>
-        <IdentityGallery key={side + format} legal={legal} format={format} card={card} pick={pick} />
+        <FormatPicker format={format} onChange={changeFormat} original={deck?.format} />
+        <IdentityGallery key={side + format} legal={legal} format={format} card={card} pick={id => { markChosen(true); pick(id) }} />
         <footer>
           <div className="identityChosen" aria-live="polite">
             <button className="bare" data-preview={card.art} aria-label={t('Inspect selected identity') + ' · ' + printed}

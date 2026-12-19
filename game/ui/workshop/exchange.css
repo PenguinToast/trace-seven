@@ -28,7 +28,8 @@
 .exchangeSummary b { white-space: nowrap; }
 .deckExchange footer { border-top: 1px solid var(--line); padding-top: 14px; justify-content: space-between; }
 .deckExchange footer a { display: flex; gap: 4px; align-items: center; text-underline-offset: 4px; padding: 9px 0; }
-.deckExchange fieldset { min-inline-size: 0; }
+.deckExchange footer:has(.formatFields) { flex-wrap: wrap; justify-content: end; }
+.deckExchange fieldset { flex: 1 0 100%; min-inline-size: 0; }
 .deckExchange fieldset button { max-width: 100%; }
 @media (max-width: 490px) {
   .deckExchange .exchangeFiles { flex-wrap: wrap; gap: 6px; }
@@ -39,7 +40,7 @@
 }
 @media (max-height: 520px) and (min-width: 540px) {
   dialog:has(.deckExchange) { width: min(96%, 880px); padding: 12px; }
-  .deckExchange { grid-template-columns: 1fr 1fr; gap: 10px 20px; }
+  .deckExchange { grid-template-columns: repeat(2,minmax(0, 1fr)); gap: 10px 20px; }
   .deckExchange h2 { grid-column: 1 / -1; font-size: 1.45rem; }
   .deckExchange textarea { grid-area: 2 / 1 / 4; height: 100%; resize: none; }
   .deckExchange > p, .deckExchange .exchangeResult, .deckExchange > .exchangeSummary { grid-column: 2; }

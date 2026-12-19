@@ -1418,5 +1418,12 @@
       "Open card details to read rulings for earlier sets in your language and check the original English answer.",
       "When you resume or rewind a match, you keep its original card pool and choices even after menu updates."
     ]
+  },
+  {
+    "id": "earlier-formats-and-eternal",
+    "title": "Play earlier formats and Eternal",
+    "changes": [
+      "In Decks and Multiplayer, choose a current or earlier card pool for Standard, Startup or Eternal and a matching restriction list."
+    ]
   }
 ]

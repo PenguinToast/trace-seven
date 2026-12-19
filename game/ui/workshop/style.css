@@ -40,15 +40,14 @@
 }
 .ws-name svg { color: var(--c); font-size: 1rem; flex: none; }
 .ws-format { margin-top: 8px; }
-.ws-format .formatPicker { flex: 1; }
-.ws-format button { min-height: 36px; padding-block: 4px; }
+
 .workshop-save {
   grid-area: save; min-width: 0; background: #102432; border: 1px solid var(--line);
   border-top: none; padding: 4px var(--pad) 10px;
 }
 .ws-budget.bare {
   width: 100%; justify-content: space-between; padding: 5px 1px;
-  color: var(--dim); font-size: .84rem; text-align: left; gap: 4px;
+  color: var(--dim); font-size: .84rem; text-align: left; gap: 4px; flex-wrap: wrap;
 }
 .ws-budget b { display: block; color: white; font: 1.1rem cond; }
 .ws-status { color: var(--mint); display: flex; gap: 4px; align-items: center; }
@@ -334,7 +333,7 @@
     .ws-hero { grid-template-columns: 44px minmax(0, 1fr); gap: 8px; margin-top: 4px; }
     .ws-hero > div { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 3px 12px; }
     .ws-hero > div > span { grid-area: 2 / 2; }
-    .ws-format { grid-area: 1 / 2; margin: 0; }
+
     .workshop-save { display: flex; align-items: center; gap: 12px; }
     .workshop-save > .row { margin: 0; }
     .workshop-save .row button { height: auto; padding-inline: 7px; }

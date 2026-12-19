@@ -1,190 +1,209 @@
+import { memo, useMemo, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { banLists, cardLegality, cardRestrictions, cards, fixedList, formatId, formatRestrictions, formatSpec, setNames, type Card } from '../catalog.ts'
+import { historyList, historyPool, historyPools, type HistoryFamily } from '../formatHistory.ts'
+import { english, type Message } from '../engine/messages.ts'
+import { sides } from '../protocol.ts'
+import { familyLabel, formatLabel, listLabel, poolLabel, tournamentFamilies } from './formatLabel.ts'
 import { catalogKey } from './i18n/messages.ts'
 import { display } from './i18n/slots.ts'
 import { useLanguage } from './i18n/language.tsx'
-import { useId, useState } from 'react'
-import { createPortal } from 'react-dom'
-import { banLists, cardLegality, cards, fixedList, formats, type Card } from '../catalog.ts'
-import { english, joinMessages, msg, type Message } from '../engine/messages.ts'
-import { sides } from '../protocol.ts'
 import { Glyph } from './icons.tsx'
-import { Details, dismissMenu, Modal } from './shared.tsx'
-import { LessonContent, LessonText } from './table/LessonText.tsx'
-import { Readout } from './table/Readout.tsx'
+import { Select } from './Select.tsx'
+import { Details, Modal } from './shared.tsx'
+import { LessonContent } from './table/LessonText.tsx'
 import './formats.css'
 
-export const defaultFormat = 'standard'
+const poolsFor = (family: HistoryFamily) => historyPools.filter(pool => pool.family === family)
+function latest(family: HistoryFamily) {
+  const pool = poolsFor(family)[0]
+  return formatId(pool, pool.list)
+}
+export const defaultFormat = latest('standard')
 export const points = (format: string) => format === 'starter' ? '6 agenda points' : '7 agenda points'
 
-// Pools match the shipped catalog. Ban counts and restrictions come from
-// the same balance updates that the deck validator uses.
-const summaries: Record<string, string> = {
-  standard: 'Broad tournament pool with the Standard ban list.',
-  startup: 'Smaller tournament pool. System Gateway, Elevation and Vantage Point, with Startup bans and an agenda limit.',
-  core: 'Build with System Gateway and Elevation. No bans.',
-  system_gateway: 'Build with System Gateway alone. No bans.',
-  open: 'Open NSG cards without tournament bans.',
-  unlimited: 'All cards for constructed play in this game. No bans. Normal deckbuilding limits apply.',
+const guides = {
   starter: 'Learn with two short, preset System Gateway decks. The first to 6 agenda points wins.',
   boosted: 'Add the System Gateway boosters to the First game decks. Both decks are preset. Play to 7 agenda points.',
-}
-
+} as const
+const house = ['open', 'unlimited']
 const boxes = ['system_gateway', 'core']
-const teaching = Object.keys(summaries).filter(fixedList)
-
-function rules(format: string) {
-  const pool = format === 'standard'
-    ? 'The main tournament format. Includes the Startup sets plus Ashes, Borealis and Liberation.'
-    : format === 'startup'
-    ? 'The smaller tournament pool includes System Gateway, Elevation and Vantage Point.'
-    : summaries[format]
-  return joinMessages([msg(catalogKey(pool)), ...(banLists[format]?.restrictions ?? [])], ' ')
-}
+const listKinds = { ban: 'Ban list', balance: 'Balance update', points: 'Points list',
+  mwl: 'Restrictions', sunset: 'Restrictions', other: 'Restrictions' } as const
 
 export function DeckRule({ rule }: { rule: Message }) {
   const { translate } = useLanguage()
   return <LessonContent source={english(rule)}>{translate(rule)}</LessonContent>
 }
 
-type FormatChoice = {
-  format: string
-  onChange?: (format: string) => void
-  includeFixed?: boolean
-  original?: string
-  describe?: boolean
+// The same visible value wraps in both the native and customizable select.
+// The select still owns focus, keyboard navigation, and the platform picker.
+function Field({ label, text, value, change, children, name }: {
+  label: string; text: string; value: string; name: string
+  change: (value: string) => void; children: ReactNode
+}) {
+  return <label className="formatField" data-field={name}>
+    <span>{label}</span>
+    <span className="formatValue">
+      <Select aria-label={label} value={value} onChange={e => change(e.target.value)}>{children}</Select>
+      <span aria-hidden="true">{text}</span>
+    </span>
+  </label>
 }
 
-export function FormatPicker({ format, original, includeFixed, onChange, describe }: FormatChoice) {
-  const { t, translate } = useLanguage()
-  const id = useId()
-  const presets = teaching.filter(k => includeFixed || k === format || k === original)
-  const [open, show] = useState(false)
-  const list = banLists[format]
-  const label = t(formats[format])
+const PoolOptions = memo(function PoolOptions({ family }: { family: HistoryFamily }) {
+  const { t } = useLanguage()
+  const pools = poolsFor(family)
+  return [...new Set(pools.map(pool => pool.date.slice(0, 4)))].map(year =>
+    <optgroup label={year} key={year}>{pools.filter(p => p.date.startsWith(year)).map(pool =>
+      <option key={pool.id} value={pool.id}>{poolLabel(pool, t)}</option>)}</optgroup>)
+})
 
-  function choice(id: string, grouped = false) {
-    return <section key={id} data-current={id === format || undefined}>
-      <h3>{t(formats[id])}</h3>
-      {id === format ? <small><Glyph name="check" /> {t('Current')}</small> :
-        onChange && <button aria-label={t('Use') + ' ' + t(formats[id])} onClick={e =>
-          dismissMenu(e.currentTarget, () => { onChange(id); show(false) })
-        }>{t('Use')}</button>}
-      {!grouped && <p><DeckRule rule={rules(id)} /></p>}
-      <FormatRules format={id} />
-    </section>
+type FormatChoice = {
+  format: string
+  onChange: (format: string) => void
+  includeFixed?: boolean
+  original?: string
+}
+
+export function FormatPicker({ format, original, includeFixed, onChange }: FormatChoice) {
+  const { t } = useLanguage()
+  const spec = formatSpec(format)
+  const family = house.includes(format) ? format : spec?.pool.family ?? format
+  const presets = Object.keys(guides).filter(k => includeFixed || k === format || k === original)
+  function options(keys: readonly string[]) {
+    return keys.map(key => <option key={key} value={key}>{familyLabel(key, t)}</option>)
   }
-  return <>
-    {describe ? <button type="button" className="formatPicker" aria-haspopup="dialog"
-      aria-label={t('Change format') + ' · ' + label} aria-describedby={id}
-      onClick={e => { e.currentTarget.focus({ preventScroll: true }); show(true) }}>
-      <span><small>{t('Format')}</small> <strong>{label}</strong>
-        <span className="formatSummary" id={id}>{t(catalogKey(summaries[format]))}</span>
-      </span>
-      <Glyph name="chevron" />
-    </button> : <Readout className={onChange ? 'formatPicker' : 'bare formatLabel'}
-      label={label + ' · ' + t(points(format))}
-      aria-label={onChange ? t('Change format') + ' · ' + label : label + ' · ' + t('Compare formats')}
-      help={<>{translate(rules(format))} {list && t('{n} cards banned.', { n: list.banned.length })}
-        <span className="formatHint">{t('Select to compare formats.')}</span></>}
-      open={() => show(true)}>
-      {onChange ? <><span>{label}</span><Glyph name="chevron" /></> : <>{label}<Glyph name="info" /></>}
-    </Readout>}
-    {open && createPortal(
-      <Modal label={t('Game formats')} close={() => show(false)}>
-        <div className="formatGuide">
-          <h2>{t('Game formats')}</h2>
-          <p><LessonText>{presets.includes('starter')
-            ? 'Play to 7 agenda points, or 6 in First game.' : 'Play to 7 agenda points.'}</LessonText></p>
-          {choice('standard')}
-          {choice('startup')}
-          {choice('open')}
-          {choice('unlimited')}
-          <details open={boxes.includes(format)}>
-            <summary>{t('Boxed sets')}</summary>
-            <p>{t('Build with System Gateway alone or add Elevation. No bans.')}</p>
-            {boxes.map(id => choice(id, true))}
-          </details>
-          {presets.length > 0 && <details open={fixedList(format)}>
-            <summary>{t('Preset decks')}</summary>
-            {presets.map(id => choice(id))}
-          </details>}
-        </div>
-      </Modal>, document.body)}
-  </>
+  const pool = spec?.pool
+  const list = spec?.list
+  const freeId = pool && formatId(pool, '')
+  const lists = pool?.lists.filter(Boolean).map(id => historyList(id)!) ?? []
+  const kind = lists.length && lists.every(v => v.kind === lists[0].kind) ? listKinds[lists[0].kind] : 'Restrictions'
+  const free = t('No list') + (freeId && house.includes(freeId) ? ' · ' + familyLabel(freeId, t)
+    : pool && !pool.lists.includes('') ? ' · ' + t('Custom') : '')
+  return <div className="formatFields">
+    <div className="formatGrid" data-pool={!!pool || undefined}>
+      <Field name="family" label={t('Format')} value={family} text={familyLabel(family, t)}
+        change={key => {
+          const tournament = tournamentFamilies.find(f => f === key)
+          onChange(tournament ? latest(tournament) : key)
+        }}>
+        {options(tournamentFamilies)}
+        <optgroup label={t('House formats')}>{options(house)}</optgroup>
+        <optgroup label={t('Boxed sets')}>{options(boxes)}</optgroup>
+        {presets.length > 0 && <optgroup label={t('Preset decks')}>{options(presets)}</optgroup>}
+      </Field>
+      {pool && <>
+        <Field name="pool" label={t(pool.family === 'eternal' ? 'Through' : 'Card pool') + ' · ' + pool.date.slice(0, 4)}
+          value={pool.id} text={poolLabel(pool, t)} change={id => {
+            const next = historyPool(id)!
+            onChange(formatId(next, house.includes(format) ? '' : next.list))
+          }}>
+          <PoolOptions family={pool.family} />
+        </Field>
+        {lists.length ? <Field name="list" label={t(kind)} value={list?.id ?? ''}
+          text={list ? listLabel(list, t) : house.includes(format) ? t('No list') : free}
+          change={id => onChange(formatId(pool, id))}>
+          {lists.map(v => <option key={v.id} value={v.id}>{listLabel(v, t)}</option>)}
+          <option value="">{free}</option>
+        </Field> : <div className="formatField" data-field="list">
+          <span>{t('Restrictions')}</span><span className="formatNone">{t('No list')}</span>
+        </div>}
+      </>}
+      <FormatInfo format={format} />
+    </div>
+  </div>
 }
 
 export function FormatLabel({ format }: { format: string }) {
-  return <FormatPicker format={format} includeFixed />
+  return <FormatInfo format={format} labelled />
+}
+
+function FormatInfo({ format, labelled }: { format: string; labelled?: boolean }) {
+  const { t } = useLanguage()
+  const [open, show] = useState(false)
+  const label = formatLabel(format, t)
+  const title = t('Format') + ' · ' + label
+  return <>
+    <button type="button" className={'bare ' + (labelled ? 'formatLabel' : 'formatInfo')} aria-label={title}
+      aria-haspopup="dialog" title={title} onClick={e => { e.currentTarget.focus({ preventScroll: true }); show(true) }}>
+      {labelled && <span>{label}</span>}<Glyph name="info" />
+    </button>
+    {open && createPortal(<Modal label={title} close={() => show(false)} wide>
+      <FormatDetails format={format} />
+    </Modal>, document.body)}
+  </>
 }
 
 export function LegalityBadge({ card, format }: { card: Card; format: string }) {
-  const { t } = useLanguage()
+  const { t, translate } = useLanguage()
   if (fixedList(format)) return null
   const status = cardLegality(card, format)
-  if (status === 'legal') return null
-  return (
-    <small className={'legality ' + status}>
-      {t(status === 'banned' ? 'Banned in {format}' : 'Outside {format}', { format: t(formats[format]) })}
-    </small>
-  )
+  const caption = status === 'legal' ? cardRestrictions(card, format).map(translate).join(' · ')
+    : t(status === 'banned' ? 'Banned' : 'Outside pool')
+  return caption ? <small className={'legality ' + status}>{caption}</small> : null
 }
 
-export function FormatRules({ format }: { format: string }) {
-  const { card: localize, t, translate, locale } = useLanguage()
-  const list = banLists[format]
-  const [open, setOpen] = useState(false)
-  const [detail, pick] = useState('')
-  if (!list) return null
-  const view = t('View {n} banned cards', { n: list.banned.length })
-  const name = translate(list.heading)
-  const effective = locale === 'en' ? list.effective
-    : new Date(list.effective).toLocaleDateString(locale, { dateStyle: 'medium', timeZone: 'UTC' })
-  return (
-    <>
-      <button className="bare deck-inspect" aria-haspopup="dialog" onClick={() => setOpen(true)}
-        aria-label={view + ' · ' + t(formats[format])}>
-        {view} <Glyph name="chevron" />
-      </button>
-      {open && (
-        <Modal label={name} close={() => setOpen(false)} wide>
-          <div className="ban-list">
-            <small>{t('Effective {date}', { date: display(effective) })}</small>
-            <h2>{name}</h2>
-            {list.restrictions.map((rule) => (
-              <p key={rule.key}><DeckRule rule={rule} /></p>
-            ))}
-            <p>
-              <LessonText values={{ format: t(formats[format]) }}>{'These cards and identities are banned in {format}.'}</LessonText>{' '}
-              <a href={list.source} target="_blank" rel="noreferrer">
-                {t('Read the NSG update')} <Glyph name="launch" />
-              </a>
-            </p>
-            <div className="ban-sides">
-              {sides.map((side) => {
-                const banned = list.banned.map((k) => cards[k]).filter((card) => card.side === side)
-                return (
-                  <div key={side} className={side}>
-                    <small>
-                      {t(side === 'corp' ? 'Corp' : 'Runner')} · {banned.length}
-                    </small>
-                    {banned.map((card) => (
-                      <button key={card.id} data-preview={card.art} onClick={() => pick(card.id)}>
-                        {localize(card).title}
-                      </button>
-                    ))}
-                  </div>
-                )
-              })}
-            </div>
+function FormatDetails({ format }: { format: string }) {
+  const { t, locale, title, quantity } = useLanguage()
+  const [detail, pick] = useState<Card>()
+  const spec = formatSpec(format)
+  const list = spec?.list
+  const sets = spec?.pool.sets ?? (format === 'core' ? ['system_gateway', 'elevation'] : ['system_gateway'])
+  const heading = formatLabel(format, t)
+  const { count, banned, other } = useMemo(() => {
+    let count = 0
+    const banned: Card[] = [], other: Card[] = []
+    const order = new Intl.Collator(locale)
+    const byName = (a: Card, b: Card) => order.compare(title(a), title(b))
+    for (const c of Object.values(cards)) {
+      const status = cardLegality(c, format)
+      if (status === 'banned') banned.push(c)
+      if (status === 'legal') {
+        count++
+        if (cardRestrictions(c, format).length) other.push(c)
+      }
+    }
+    return { count, banned: banned.sort(byName), other: other.sort(byName) }
+  }, [format, locale, title])
+  function group(group: Card[], heading: string, effects: boolean) {
+    if (!group.length) return null
+    return <section>
+      <h3>{heading}</h3>
+      <div className="ban-sides">
+        {sides.map(side => {
+          const rows = group.filter(c => c.side === side)
+          return rows.length > 0 && <div key={side} className={side}>
+            <small>{t(side === 'corp' ? 'Corp' : 'Runner')} · {rows.length}</small>
+            {rows.map(card => <button key={card.id} data-preview={card.art} onClick={() => pick(card)}>
+              <span>{title(card)}{effects && <LegalityBadge card={card} format={format} />}</span>
+            </button>)}
           </div>
-          {detail && (
-            <Modal close={() => pick('')} label={localize(cards[detail]).title} wide>
-              <Details card={cards[detail]}>
-                <LegalityBadge card={cards[detail]} format={format} />
-              </Details>
-            </Modal>
-          )}
-        </Modal>
-      )}
-    </>
-  )
+        })}
+      </div>
+    </section>
+  }
+  const date = (iso: string) => display(new Date(iso).toLocaleDateString(locale, { dateStyle: 'medium', timeZone: 'UTC' }))
+  const source = banLists[format]?.source
+  if (format === 'starter' || format === 'boosted') return <><h2>{heading}</h2><p>{t(guides[format])}</p></>
+  return <div className="ban-list formatDetails">
+    <h2>{heading}</h2>
+    <details>
+      <summary>{t('Sets')} · {sets.length} · {quantity(count, 'card')}</summary>
+      {spec && <p>{t(spec.pool.family === 'eternal' ? 'No rotation' : 'Card pool')} · {date(spec.pool.date)}</p>}
+      <ul>{sets.map(id => <li key={id}>{t(catalogKey(setNames[id] ?? id))}</li>)}</ul>
+    </details>
+    {spec && spec.pool !== poolsFor(spec.pool.family)[0] && <p>{t('Historical pools use current card text and gameplay rules.')}</p>}
+    {list ? <>
+      <p>{t(listKinds[list.kind])} · {t('Effective {date}', { date: date(list.date) })}{' '}
+        {source && <a href={source} target="_blank" rel="noreferrer">{t('Read the NSG update')} <Glyph name="launch" /></a>}
+      </p>
+      {formatRestrictions(format).map(rule => <p key={rule.key}><DeckRule rule={rule} /></p>)}
+      {group(other, t('Restrictions'), true)}
+      {group(banned, t('{n} banned', { n: banned.length }), false)}
+    </> : <p>{t('No extra restrictions')}</p>}
+    {detail && <Modal close={() => pick(undefined)} label={title(detail)} wide>
+      <Details card={detail}><LegalityBadge card={detail} format={format} /></Details>
+    </Modal>}
+  </div>
 }

@@ -7,7 +7,7 @@ import { useCardArt } from './cards/artwork.ts'
 import { IdentityImage } from './cards/IdentityRules.tsx'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { cards, fixedList, deckStats, deckIssues, type Deck } from '../catalog.ts'
+import { cards, historicalFormat, fixedList, deckStats, deckIssues, type Deck } from '../catalog.ts'
 import { library, sparring } from '../lists.ts'
 import type { RoomInfo } from '../protocol.ts'
 import { DeckCatalog } from './deckCatalog.tsx'
@@ -90,9 +90,9 @@ export function Editor({ all, put, play, room }: {
   }, [deck.cards, byTitle])
   const deckList = useMemo(() => [identity, ...groups.flatMap(g => g.group)], [identity, groups])
   const inspectDeck = useInspectCards(deckList, inspect)
-  const rules = useMemo(() => ({ side: deck.side, format: deck.format, identity: deck.identity,
-    cards: deck.format === 'unlimited' && deck.side === 'corp' ? deck.cards : undefined }),
-    [deck.side, deck.format, deck.identity, deck.format === 'unlimited' && deck.side === 'corp' ? deck.cards : undefined])
+  const allianceCounts = deck.side === 'corp' && (deck.format === 'unlimited' || historicalFormat(deck.format)) ? deck.cards : undefined
+  const rules = useMemo(() => ({ side: deck.side, format: deck.format, identity: deck.identity, cards: allianceCounts }),
+    [deck.side, deck.format, deck.identity, allianceCounts])
   const choose = useCallback((identity: string) => edit({ identity }), [edit])
   const actions = { deck: rules, setCount, choose }
   const close = () => { open(''); notify(undefined) }
@@ -173,11 +173,11 @@ export function Editor({ all, put, play, room }: {
             {restriction(deck, identity) ? t('Change ineligible identity')
               : secondaryIdentity(name, title, identity.title) ?? t('Change identity')}
           </button>
-          <div className="ws-format">
-            <FormatPicker format={deck.format} onChange={format => edit({ format })} />
-            {sparring[key] && !dirty && <InspectDeck id={key} deck={deck} compact />}
-          </div>
+          {sparring[key] && !dirty && <InspectDeck id={key} deck={deck} compact />}
         </div>
+      </div>
+      <div className="ws-format">
+        <FormatPicker format={deck.format} original={all[key]?.format} onChange={format => edit({ format })} />
       </div>
       {fixedList(deck.format) && <p>{t('Preset list. Change format to customize it.')}</p>}
       {conflict && <p role="status">{t(all[key] ? 'This deck changed elsewhere.' : 'This deck was deleted elsewhere.')} {t('Save or Test will keep your draft as a new copy.')}</p>}

@@ -7,6 +7,7 @@ import deckData from './data/decks.json' with { type: 'json' }
 import restrictionData from './data/banLists.json' with { type: 'json' }
 import { formerSystemTitles, heistCards } from './heist/physical.ts'
 import { mediaUrl } from './mediaUrl.ts'
+import { historyPools, historyList, inHistoryPool, type HistoryList, type HistoryPool } from './formatHistory.ts'
 import type { Side } from './types.ts'
 
 export type Card = {
@@ -62,6 +63,50 @@ export const formats = labelsById({
   unlimited: 'Unlimited',
 })
 export const fixedList = (format: string) => format === 'starter' || format === 'boosted'
+
+// Legacy IDs are edition pins. Never replace these with a moving "latest" rule.
+// A new edition gets a different ID in profiles, room settings and saved games.
+export function formatId(pool: HistoryPool, listId: string) {
+  if (pool.id === 'standard-vantage_point') {
+    if (listId === 'standard_balance_update_26_08') return 'standard'
+    if (!listId) return 'open'
+  }
+  if (pool.id === 'startup-vantage_point' && listId === 'startup_balance_update_26_09') return 'startup'
+  if (pool.id === 'eternal-vantage_point' && !listId) return 'unlimited'
+  return 'history:' + pool.id + ':' + listId
+}
+
+type FormatSpec = { pool: HistoryPool; list?: HistoryList }
+// Store just the supported pairings, never a second copy of the card catalog.
+const editions = new Map<string, FormatSpec>()
+for (const pool of historyPools) {
+  editions.set(formatId(pool, ''), { pool })
+  for (const id of pool.lists) {
+    if (!id) continue
+    const list = historyList(id)
+    if (!list || list.family !== pool.family) throw Error('Invalid list for ' + pool.id + ': ' + id)
+    editions.set(formatId(pool, id), { pool, list })
+  }
+}
+export const formatSpec = (id: string) => editions.get(id)
+export const knownFormat = (id: string) => Object.hasOwn(formats, id) || editions.has(id)
+export const historicalFormat = (id: string) => editions.has(id) && !Object.hasOwn(formats, id)
+
+export function listName(list?: HistoryList) {
+  if (!list) return msg('No list')
+  const label = list.kind === 'mwl' ? 'MWL ' + list.version
+    : list.kind === 'sunset' ? 'Sunset ' + list.version : list.version
+  return msg('{0}', opaque(label))
+}
+
+export function formatName(id: string) {
+  if (Object.hasOwn(formats, id)) return msg(formats[id])
+  const spec = formatSpec(id)
+  if (!spec) return msg('Choose a known format.')
+  const { pool, list } = spec
+  const family = pool.family === 'eternal' ? msg('Eternal') : msg(formats[pool.family])
+  return msg('{0} · {1} · {2}', family, msg(catalogKey(pool.name)), listName(list))
+}
 
 export const factions = labelsById({
   anarch: 'Anarch',
@@ -180,7 +225,50 @@ export function cardReference(message: Message) {
     return { id, text: print.title, ...(face && { face }) }
 }
 
+// One restricted design, including the identity, may be used up to its
+// normal copy limit. Eternal points buy a whole playset. MWL influence
+// adjustments instead apply per copy, even in faction or on a free import.
+const restrictedRule = msg('Choose at most one restricted title, including your identity.')
+const pointsRule = (limit: number) => msg('Spend at most {0} list points. Count each title once.', limit)
+const agendaRule = (format: string, limit: number) => msg(
+  '{0} allows at most {1} agendas worth 3 or more printed points. Count every copy.', formatName(format), limit)
+
+export function formatRestrictions(format: string): Message[] {
+  if (banLists[format]) return banLists[format]!.restrictions
+  const list = formatSpec(format)?.list
+  if (!list) return []
+  const out: Message[] = []
+  if (list.maxBigAgendas != null) out.push(agendaRule(format, list.maxBigAgendas))
+  if (list.restricted.length) out.push(restrictedRule)
+  if (list.pointLimit != null) out.push(pointsRule(list.pointLimit))
+  if (Object.keys(list.penalty).length)
+    out.push(msg('Each listed copy lowers your influence limit, to a minimum of 1.'))
+  if (Object.keys(list.universal).length)
+    out.push(msg('Each listed copy costs extra influence, even in faction.'))
+  return out
+}
+
+export function cardRestrictions(card: Card, format: string): Message[] {
+  const list = formatSpec(format)?.list
+  const out: Message[] = []
+  if (!list || !cards[card.id]) return out
+  const { id } = card
+  if (list.restricted.includes(id)) out.push(msg('Restricted title'))
+  if (list.points[id]) out.push(msg('List points · {0}', list.points[id]))
+  if (list.penalty[id]) out.push(msg('Influence limit −{0} per copy', list.penalty[id]))
+  if (list.universal[id]) out.push(msg('+{0} influence per copy', list.universal[id]))
+  if (list.copyLimits[id]) out.push(msg('Copies per deck · {0}', list.copyLimits[id]))
+  return out
+}
+
 export function cardLegality(card: Card, format: string): 'legal' | 'banned' | 'outside' {
+  if (historicalFormat(format)) {
+    const { pool, list } = formatSpec(format)!
+    if (!cards[card.id] || !inHistoryPool(pool.id, card.id)) return 'outside'
+    if (list && (list.banned.includes(card.id) || list.bannedSubtypes.some(t => card.subtypes.includes(t))))
+      return 'banned'
+    return 'legal'
+  }
   if (bans[format]?.has(card.id)) return 'banned'
   return card.formats.includes(format) ? 'legal' : 'outside'
 }
@@ -188,8 +276,10 @@ export function cardLegality(card: Card, format: string): 'legal' | 'banned' | '
 const ampere = 'ampere_cybernetics_for_anyone'
 const nova = 'nova_initiumia_catalyst_impetus'
 
-export function copyLimit(identity: Card, card: Card) {
-  return identity.id === ampere || identity.id === nova ? 1 : card.copies
+export function copyLimit(identity: Card, card: Card, format?: string) {
+  const limit = format && cards[card.id] && formatSpec(format)?.list?.copyLimits[card.id]
+  const copies = identity.id === ampere || identity.id === nova ? 1 : card.copies
+  return limit ? Math.min(limit, copies) : copies
 }
 
 export function factionLocked(identity: Card, card: Card) {
@@ -233,9 +323,21 @@ export function deckStats(deck: Deck) {
   let size = 0,
     influence = 0,
     points = 0
+  const list = historicalFormat(deck.format) ? formatSpec(deck.format)?.list : undefined
+  let listPoints = 0, penalty = 0, universal = 0
+  const restricted: string[] = []
+  function include(key: string, n: number) {
+    if (!list) return
+    if (list.restricted.includes(key)) restricted.push(key)
+    listPoints += list.points[key] ?? 0
+    penalty += (list.penalty[key] ?? 0) * n
+    universal += (list.universal[key] ?? 0) * n
+  }
+  if (id) include(id.id, 1)
   for (const [key, n] of Object.entries(deck.cards)) {
     const card = cards[key]
     if (!card || !Number.isSafeInteger(n) || n < 1) continue
+    if (key !== deck.identity) include(key, n)
     size += n
     points += (card.points ?? 0) * n
     if (card.faction !== id?.faction) influence += (n - +freeProgramCopy(deck.identity, card)) * printedInfluence(card, deck.cards)
@@ -250,7 +352,14 @@ export function deckStats(deck: Deck) {
         ? 14
         : 18
       : 2 * Math.floor(Math.max(size, minimum, 40) / 5) + 2
-  return { size, influence, points, minimum, limit: id?.limit ?? null, required }
+  const limit = id?.limit == null ? null : penalty ? Math.max(1, id.limit - penalty) : id.limit
+  return {
+    size, influence: influence + universal, points, minimum, limit, required,
+    ...(list?.pointLimit != null && { listPoints, pointLimit: list.pointLimit }),
+    ...(list?.restricted.length && { restricted }),
+    ...(penalty > 0 && { penalty }),
+    ...(universal > 0 && { universal }),
+  }
 }
 
 export function validate(deck: Deck): string[] {
@@ -260,7 +369,7 @@ export function validate(deck: Deck): string[] {
 export function deckIssues(deck: Deck): Message[] {
   if (!deck || typeof deck.name !== 'string' || !deck.name.trim() || deck.name.length > 120)
     return [msg('Give the deck a name of 1 to 120 characters.')]
-  if (typeof deck.format !== 'string' || !Object.hasOwn(formats, deck.format))
+  if (typeof deck.format !== 'string' || !knownFormat(deck.format))
     return [msg('Choose a known format.')]
   if (deck.side !== 'runner' && deck.side !== 'corp') return [msg('Choose Runner or Corp.')]
   if (
@@ -285,11 +394,12 @@ export function deckIssues(deck: Deck): Message[] {
   }
 
   const errors: Message[] = []
-  const list = banLists[format]
+  const pinned = banLists[format]
+  const list = pinned ?? formatSpec(format)?.list
   function checkCard(c: Card) {
     const status = cardLegality(c, format)
-    if (status === 'banned') errors.push(msg('{0} is banned by {1}.', cardName(c), list!.heading))
-    if (status === 'outside') errors.push(msg('{0} is ineligible for {1}.', cardName(c), msg(formats[format])))
+    if (status === 'banned') errors.push(msg('{0} is banned by {1}.', cardName(c), pinned?.heading ?? listName(formatSpec(format)?.list)))
+    if (status === 'outside') errors.push(msg('{0} is ineligible for {1}.', cardName(c), formatName(format)))
   }
   checkCard(id)
   let big = 0
@@ -302,7 +412,7 @@ export function deckIssues(deck: Deck): Message[] {
     }
     if (c.type === 'identity' || c.side !== side) errors.push(msg('Remove {0} from your {1} deck.', cardName(c), msg(side)))
     checkCard(c)
-    const cap = copyLimit(id, c)
+    const cap = copyLimit(id, c, format)
     if (!Number.isSafeInteger(n) || n < 1 || n > cap)
       errors.push(msg('{0} requires a whole quantity of 1 to {1}, or remove it.', cardName(c), cap))
     if (c.type === 'agenda' && (c.points ?? 0) >= 3) big += n
@@ -314,8 +424,12 @@ export function deckIssues(deck: Deck): Message[] {
   for (const [faction, count] of factionAgendas)
     if (count > 2) errors.push(msg('{1} allows only two different {0} agendas.', msg(factions[faction]), cardAlias('Ampère')))
   if (side === 'corp' && list?.maxBigAgendas != null && big > list.maxBigAgendas)
-    errors.push(msg('{0} You have {1}.', list.restrictions[0], big))
-  const { size, minimum, limit, influence, required, points } = deckStats(deck)
+    errors.push(msg('{0} You have {1}.', agendaRule(format, list.maxBigAgendas), big))
+  const { size, minimum, limit, influence, required, points, restricted, listPoints, pointLimit } = deckStats(deck)
+  if (restricted && restricted.length > 1)
+    errors.push(msg('{0} · {1} / {2}', restrictedRule, cardName(cards[restricted[0]]), cardName(cards[restricted[1]])))
+  if (pointLimit != null && listPoints! > pointLimit)
+    errors.push(msg('{0} You have {1}.', pointsRule(pointLimit), listPoints!))
   if (size < minimum) errors.push(msg('Add {0} more cards to reach {1}.', minimum - size, minimum))
   if (limit !== null && influence > limit)
     errors.push(msg('Cut {0} influence to stay within {1}.', influence - limit, limit))

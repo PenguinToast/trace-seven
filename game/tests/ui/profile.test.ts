@@ -58,7 +58,7 @@ test('Conflict summaries localize the saved cards and story without changing dec
   const data = { custom: { corp: edited }, campaign: { ...campaign, line: 2 } }
   const remote = { ...base, version: 2, data: { custom: {}, campaign: { ...campaign, line: 5 } } }
   const result = reconcile({ base, data }, remote, true, zh)
-  assert.equal(result.conflicts[0].local, [edited.name, zh.name('Haas-Bioroid: Precision Design'), zh.t('Standard')].join(' · '))
+  assert.equal(result.conflicts[0].local, [edited.name, zh.name('Haas-Bioroid: Precision Design'), '標準賽制', '制高點', '26.08'].join(' · '))
   assert.equal(result.conflicts[0].remote, zh.t('Deleted') + ' · ' + corp.name)
   assert.equal(result.conflicts[1].local, '第1章 · 開場 · 第3句臺詞')
   assert.equal(result.conflicts[1].remote, '第1章 · 開場 · 第6句臺詞')

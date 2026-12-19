@@ -3,7 +3,7 @@ import { pending, visibleLimit } from './disabled.ts'
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLanguage } from './i18n/language.tsx'
 import { replayExpired, rival, type Brief, type RoomInfo } from '../protocol.ts'
-import { formats } from '../catalog.ts'
+import { formatLabel } from './formatLabel.ts'
 import type { Side } from '../types.ts'
 import type { Connection } from './client.ts'
 import type { Navigation } from './navigation.ts'
@@ -107,7 +107,7 @@ function MyTable({ table, rooms, nav }: { table: Brief | RoomInfo; rooms: RoomIn
     const status = !opponent ? 'Open seat' : opponent.ready ? 'Opponent ready' : 'Preparing'
     const unread = roomUnread(table)
     return <RoomRow side={side} table={table}
-      detail={t(sideName(side)) + ' · ' + t(formats[table.format]) + ' · ' + t(status)}
+      detail={t(sideName(side)) + ' · ' + formatLabel(table.format, t) + ' · ' + t(status)}
       action={unread ? t('{count} new', { count: unread }) : t('Return')} open={() => nav.room(table.id)} />
   }
   if (table.winner) {
@@ -123,7 +123,7 @@ function MyTable({ table, rooms, nav }: { table: Brief | RoomInfo; rooms: RoomIn
 
 function Listing({ room: r, nav, watch }: { room: RoomInfo; nav: Navigation; watch: (r: RoomInfo) => void }) {
   const { t } = useLanguage()
-  const format = t(formats[r.format])
+  const format = formatLabel(r.format, t)
   const { corp, runner } = r.seats
   const match = r.match
   if (r.spectators && (match || !hasSeat(r))) {

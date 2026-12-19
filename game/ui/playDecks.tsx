@@ -1,19 +1,22 @@
 import { catalogKey } from './i18n/messages.ts'
 import { opaque } from '../engine/messageFormat.ts'
 import { type NativeDisabled } from './disabled.ts'
+import { DisabledButton } from './DisabledButton.tsx'
 import type { Language } from './i18n/translator.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { cards, fixedList, formats, validate, type Deck } from '../catalog.ts'
+import { cards, deckIssues, fixedList, type Deck } from '../catalog.ts'
+import type { Message } from '../engine/messages.ts'
 import { library, sparring } from '../lists.ts'
 import type { Side } from '../types.ts'
 import { IdentityArt, IdentityRules } from './cards/IdentityRules.tsx'
 import { cardMentions } from './cards/cardMentions.tsx'
 import { deckGroup, deckGroupOrder, deckGroups, deckPlan, faction, InspectDeck, type DeckGroup, type Library } from './deckPicker.tsx'
 import { deckSummary } from './deckSummary.ts'
-import { FormatLabel } from './formatRules.tsx'
+import { DeckRule, FormatLabel } from './formatRules.tsx'
+import { formatLabel } from './formatLabel.ts'
 import { Glyph } from './icons.tsx'
 import { Pagination } from './Pagination.tsx'
 import { sideName } from './playerName.ts'
@@ -51,7 +54,9 @@ function DeckDetails({ id, deck, opponent, query, inspect }: Preview & {
 
 type BrowseRow = { expanded: boolean; toggle: () => void; action: ReactNode; query: string }
 
-export function DeckPreview({ id, deck, opponent, row }: Preview & { row?: BrowseRow }) {
+export function DeckPreview({ id, deck, opponent, row, issues, inRoom }: Preview & {
+  row?: BrowseRow; issues?: Message[]; inRoom?: boolean
+}) {
   const { t, card: localize } = useLanguage()
   const [detail, inspect] = useState('')
   const [open, expand] = useState(false)
@@ -72,7 +77,7 @@ export function DeckPreview({ id, deck, opponent, row }: Preview & { row?: Brows
         <button className="bare deckChoice" aria-expanded={expanded} onClick={row.toggle}>
           <span>
             <strong>{name} <Glyph name="chevron" /></strong>
-            {subtitle}{deck.format !== 'standard' && ' · ' + t(formats[deck.format])}
+            {subtitle}{!inRoom && ' · ' + formatLabel(deck.format, t)}
           </span>
         </button>
         {row.action}
@@ -85,11 +90,15 @@ export function DeckPreview({ id, deck, opponent, row }: Preview & { row?: Brows
       </button>
       <InspectDeck id={id} deck={deck} />
     </div>}
+    {!!issues?.length && (expanded || !row) && <ul className="deckIssues">
+      {(expanded ? issues : issues.slice(0, 1)).map((rule, i) =>
+        <li key={i}><DeckRule rule={rule} /></li>)}
+    </ul>}
     {expanded && <>
       <DeckDetails id={id} deck={deck} opponent={opponent} inspect={inspect} query={row?.query} />
       <div className="deckMeta">
         {row && <span>{t(deckGroups[deckGroup(id)])}</span>}
-        <FormatLabel format={deck.format} />
+        {!inRoom && <FormatLabel format={deck.format} />}
         {row && <InspectDeck id={id} deck={deck} />}
       </div>
     </>}
@@ -112,14 +121,16 @@ type Choices = {
 
 function indexDecks(lists: Library, language: Language) {
   const { t } = language
-  return Object.entries(lists).filter(([id, d]) => library[id] || !validate(d).length)
+  return Object.entries(lists)
     .map(([id, deck]) => {
       const group = deckGroup(id)
-      const words = normalize([deck.name, deckGroups[group], t(deckGroups[group]), formats[deck.format], t(formats[deck.format]), deck.plan,
+      const issues = deckIssues(deck)
+      const words = normalize([deck.name, deckGroups[group], t(deckGroups[group]), deck.format, formatLabel(deck.format, t), deck.plan,
         library[id] && t(catalogKey(deck.name)), deck.plan && deckPlan(deck.plan, language)].join(' '))
-      return { id, deck, group, words }
+      return { id, deck, group, words, issues }
     })
-    .sort((a, b) => deckGroupOrder.indexOf(a.group) - deckGroupOrder.indexOf(b.group))
+    .sort((a, b) => Number(!!a.issues.length) - Number(!!b.issues.length) ||
+      deckGroupOrder.indexOf(a.group) - deckGroupOrder.indexOf(b.group))
 }
 
 export function DeckBrowser({ side, lists, selected, choose, opponent, disabled, format, workshop, close }: Choices & {
@@ -138,9 +149,10 @@ export function DeckBrowser({ side, lists, selected, choose, opponent, disabled,
     d.words.includes(term) || deckContains(d.deck, term, language) || searchCards(term, [cards[d.deck.identity]], language).length))
   const { results, visible, pagination } = useDeckPages(hits, selected, query, group)
   const title = t(opponent ? 'Choose AI deck' : 'Choose deck')
-  const drafts = Object.keys(lists).length - index.length
-  function use(id: string) {
+  function use({ id, issues }: typeof index[number]) {
     if (disabled) return
+    // Enter in search can reach a single ineligible hit too.
+    if (issues.length) { expand(id); return }
     if (selected !== id) choose(id)
     close()
   }
@@ -149,7 +161,7 @@ export function DeckBrowser({ side, lists, selected, choose, opponent, disabled,
       <div className="deckBrowseHead">
         <div>
           <h2>{title}</h2>
-          <span>{t(sideName(side))}{format && ' · ' + t(formats[format]) + ' ' + t('legal')}</span>
+          <span>{t(sideName(side))}{format && ' · ' + formatLabel(format, t)}</span>
         </div>
         {workshop && <button className="workshopLink" onClick={workshop}>{t('Deck workshop')} <Glyph name="arrow" /></button>}
       </div>
@@ -161,7 +173,7 @@ export function DeckBrowser({ side, lists, selected, choose, opponent, disabled,
             if (e.key === 'Escape' && query) { e.preventDefault(); search('') }
             if (e.key === 'Enter') {
               e.preventDefault()
-              if (hits.length === 1) use(hits[0].id)
+              if (hits.length === 1) use(hits[0])
               else results.current?.querySelector<HTMLButtonElement>('.useDeck')?.focus()
             }
           }} />
@@ -178,22 +190,26 @@ export function DeckBrowser({ side, lists, selected, choose, opponent, disabled,
         <span role="status">{quantity(hits.length, 'deck')}</span>
       </ChoiceGroup>
       <div className="deckResults" ref={results}>
-        {!!drafts && <p>{drafts === 1 ? t('1 saved deck needs edits in the workshop.')
-          : t('{n} saved decks need edits in the workshop.', { n: drafts })}</p>}
         {!hits.length && <div className="ws-empty">
           <h3>{t(index.length ? 'No matching decks' : 'No playable decks')}</h3>
           {!!index.length && <button onClick={() => { filter(''); search('') }}>{t('Show all decks')}</button>}
         </div>}
         <div className="deckChoices">
-          {visible.map(({ id, deck }) => <article key={id} data-current={id === selected || undefined}>
-            <DeckPreview deck={deck} id={id} opponent={opponent} row={{
-              query, expanded: expanded === id, toggle: () => expand(expanded === id ? '' : id),
-              action: <button className="useDeck" disabled={disabled} aria-current={id === selected || undefined}
-                aria-label={t('Use') + ' ' + (library[id] ? t(catalogKey(deck.name)) : deck.name)} onClick={() => use(id)}>
-                {id === selected ? <><Glyph name="check" />{t('Current')}</> : t('Use')}
-              </button>,
-            }} />
-          </article>)}
+          {visible.map(item => {
+            const { id, deck, issues } = item
+            const name = library[id] ? t(catalogKey(deck.name)) : deck.name
+            return <article key={id} data-current={id === selected || undefined}>
+              <DeckPreview deck={deck} id={id} issues={issues} inRoom={!!format} opponent={opponent} row={{
+                query, expanded: expanded === id, toggle: () => expand(expanded === id ? '' : id),
+                action: issues.length ? <DisabledButton className="useDeck" label={name + ' · ' + t('Ineligible')}
+                  reason={language.translate(issues[0])}>{t('Ineligible')}</DisabledButton> :
+                  <button className="useDeck" disabled={disabled} aria-current={id === selected || undefined}
+                    aria-label={t('Use') + ' ' + name} onClick={() => use(item)}>
+                    {id === selected ? <><Glyph name="check" />{t('Current')}</> : t('Use')}
+                  </button>,
+              }} />
+            </article>
+          })}
         </div>
       </div>
       <Pagination label={t('Deck selection pages')} {...pagination} />

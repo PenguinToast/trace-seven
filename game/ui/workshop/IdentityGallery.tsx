@@ -1,7 +1,7 @@
 import { visibleLimit } from '../disabled.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef, useState } from 'react'
-import { cardLegality, cards, decks, fixedList, formats, type Card } from '../../catalog.ts'
+import { cardLegality, cards, decks, fixedList, type Card } from '../../catalog.ts'
 import { sparringSets } from '../../lists.ts'
 import { supported } from '../../registry.ts'
 import type { Side } from '../../types.ts'
@@ -48,7 +48,7 @@ function IdentityTile({ card, format, pick, selected, legal, inspect, query }: C
         </div>
       </div>
     </header>
-    {!legal && <LegalityBadge card={card} format={format} />}
+    <LegalityBadge card={card} format={format} />
     <IdentityRules card={card} query={query} />
   </article>
 }
@@ -74,7 +74,7 @@ export function IdentityGallery({ card, format, pick, legal }: Choice & { legal:
     c.side === card.side && c.formats.length && !legal.includes(c) && visible(c)), language) : []
 
   useLayoutEffect(() => { scroll.current!.scrollTop = 0 }, [query, faction])
-  return <>
+  return <div className="identityPanel">
     {!fixed && <div className="identityTools">
       <div className="ws-search">
         <Glyph name="search" />
@@ -97,7 +97,7 @@ export function IdentityGallery({ card, format, pick, legal }: Choice & { legal:
     <div className="identityScroll" ref={scroll} role="group" aria-label={t('Identities')}>
       <div role="status" className="identityCount">
         {fixed ? t('Preset list. Change format to customize it.')
-          : quantity(matches.length, 'identity') + ' · ' + t(formats[format])}
+          : quantity(matches.length, 'identity')}
       </div>
       {!matches.length && !blocked.length && <div className="ws-empty">
         <h3>{t('No matching identities')}</h3>
@@ -115,5 +115,5 @@ export function IdentityGallery({ card, format, pick, legal }: Choice & { legal:
           onClick={() => { pick(detail); inspect(undefined) }}>{t('Select identity')}</button>}
       </Details>
     </Modal>}
-  </>
+  </div>
 }

@@ -24,7 +24,7 @@ export function useDeckPages<T extends { id: string }>(hits: T[], selected: stri
     focusFirst.current = false
   }, [page, query, filter])
   useLayoutEffect(() => {
-    results.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
+    results.current?.querySelector('[aria-current], article[data-current]')?.scrollIntoView({ block: 'nearest' })
   }, [])
   return {
     results,

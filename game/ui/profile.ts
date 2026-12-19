@@ -1,3 +1,4 @@
+import { formatLabel } from './formatLabel.ts'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { accountStorageKey, tab, local, sameJson as same, stored } from './storage.ts'
 import { catalogKey, type Translate } from './i18n/messages.ts'
@@ -9,7 +10,7 @@ import { eligibleAnimations } from '../achievements.ts'
 import { animatedCards, sanitizeCardAnimations } from '../cardAnimations.ts'
 import { isPlaymat, profileArt, type Appearance } from '../appearance.ts'
 import { seenTips, type GameTipId } from '../gameTips.ts'
-import { cards, formats, type Deck } from '../catalog.ts'
+import { cards, type Deck } from '../catalog.ts'
 import { emptyCardStyles, grantStyles, mergeStyles, validCardStyles, type CardStyles } from '../cardStyles.ts'
 import { getChapter } from '../story/index.ts'
 import { contactIds, network } from '../heist/contacts.ts'
@@ -143,7 +144,7 @@ const english: ProfileText = language('en')
 
 function deckInfo({ t, card }: ProfileText, d?: Deck, other?: Deck, before?: Deck) {
   if (!d) return t('Deleted') + ' · ' + (before?.name || t('Untitled deck'))
-  const parts = [d.name, card(cards[d.identity]).title, t(formats[d.format])]
+  const parts = [d.name, card(cards[d.identity]).title, formatLabel(d.format, t)]
   if (other) {
     const ids = Object.keys({ ...d.cards, ...other.cards })
       .filter((k) => d.cards[k] !== other.cards[k])

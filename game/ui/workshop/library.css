@@ -67,11 +67,11 @@ dialog[open]:has(> div > .ws-library) {
 .ws-library-row strong { display: block; color: #f0f6f3; font-size: 1.21rem; }
 .ws-library-row strong svg { color: var(--c); }
 .ws-library-row button b { display: block; color: #ffdf84; }
-.ws-library-meta { display: grid; justify-items: end; }
+.ws-library-meta { display: grid; justify-items: end; max-width: min(235px, 35cqw); }
 @container (max-width: 480px) {
   .ws-library-filters { grid-template-columns: minmax(0, 1fr); }
   .ws-library-row { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 4px; padding-right: 7px; }
-  .ws-library-meta { grid-column: 1 / -1; }
+  .ws-library-meta { grid-column: 1 / -1; max-width: 100%; }
   .ws-library-row > .ws-deck-action { grid-area: 1 / 2; align-self: start; }
   .ws-library-row > .ws-load { min-height: 42px; }
   .ws-library-meta {

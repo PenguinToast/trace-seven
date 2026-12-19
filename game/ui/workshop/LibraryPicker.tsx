@@ -1,10 +1,11 @@
+import { formatLabel } from '../formatLabel.ts'
 import { catalogKey, type Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { IdentityArt } from '../cards/IdentityRules.tsx'
 import { secondaryIdentity } from '../cards/names.ts'
 import { ChoiceGroup } from '../ChoiceGroup.tsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { cards, formats, validate } from '../../catalog.ts'
+import { cards, validate } from '../../catalog.ts'
 import type { Side } from '../../types.ts'
 import { deckGroup, deckGroupOrder, deckGroups, factions, type Library } from '../deckPicker.tsx'
 import { FormatLabel } from '../formatRules.tsx'
@@ -30,8 +31,8 @@ function indexDecks(all: Library, localize: LocalizeCard, t: Translate) {
     const subtitle = identity
       ? [factions[identity.faction] && t(factions[identity.faction]), secondaryIdentity(name, localize(identity).title, identity.title)].filter(Boolean).join(' · ')
       : t('Choose an identity')
-    const words = normalize([name, deck.name, subtitle, t(formats[deck.format]), deck.side, t(sideName(deck.side)), headings[group], t(headings[group]), identity?.title, identity?.faction,
-      identity?.faction === 'haas_bioroid' ? 'hb' : '', formats[deck.format]].join(' '))
+    const words = normalize([name, deck.name, subtitle, formatLabel(deck.format, t), deck.side, t(sideName(deck.side)), headings[group], t(headings[group]), identity?.title, identity?.faction,
+      identity?.faction === 'haas_bioroid' ? 'hb' : '', deck.format].join(' '))
     return { id, deck, name, group, identity, needsEdits, subtitle, words }
   }).sort((a, b) => deckGroupOrder.indexOf(a.group) - deckGroupOrder.indexOf(b.group))
 }
@@ -105,7 +106,7 @@ export function LibraryPicker({ all, selected, load, create, manage, feedback, f
               <div key={id} className={'ws-library-row ' + deck.side}>
                 {identity && <IdentityArt card={identity} inspect={() => inspect(identity.id)} />}
                 <button className="ws-load" onClick={() => load(id)} aria-current={selected === id || undefined}
-                  aria-label={[name, t(sideName(deck.side)), subtitle, t(formats[deck.format]), needsEdits && t('Needs edits')].filter(Boolean).join(' · ')}>
+                  aria-label={[name, t(sideName(deck.side)), subtitle, formatLabel(deck.format, t), needsEdits && t('Needs edits')].filter(Boolean).join(' · ')}>
                   <span>
                     <strong>{name} {selected === id && <Glyph name="check" />}</strong>
                     {subtitle}

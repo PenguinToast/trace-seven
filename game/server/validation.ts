@@ -1,6 +1,6 @@
 import { cardName, english, joinMessages, msg, type Message } from '../engine/messages.ts'
 import { DatabaseError } from 'pg'
-import { cards, formats, deckIssues, type Deck } from '../catalog.ts'
+import { cards, knownFormat, deckIssues, type Deck } from '../catalog.ts'
 import { isCardBack } from '../protocol.ts'
 import { supported } from '../registry.ts'
 import type { Side } from '../types.ts'
@@ -65,7 +65,7 @@ export function cleanDeck(d: unknown, side: Side, requiredFormat?: string): Deck
     d.side === side &&
       plain(name, 120) &&
       typeof format === 'string' &&
-      Object.hasOwn(formats, format) &&
+      knownFormat(format) &&
       (requiredFormat === undefined || requiredFormat === format) &&
       typeof identity === 'string' &&
       Object.hasOwn(cards, identity) &&

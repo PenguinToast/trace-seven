@@ -1,4 +1,4 @@
-import { cards, type Card } from '../catalog.ts'
+import { cards, cardLegality, historicalFormat, type Card } from '../catalog.ts'
 import firstPools from './cardPool2026.json' with { type: 'json' }
 
 // IDs are permanent. Never repoint a version or regenerate its manifest
@@ -50,12 +50,45 @@ export function cardPool(g: PublicGame) {
     pool = buildPool(firstPools, version)
     pools.set(version, pool)
   }
-  return pool
+  return g.publicFormat?.startsWith('history:') ? historicalPool(pool, g.publicFormat, version) : pool
+}
+
+// Only a new edition scopes the menu. All legacy IDs keep their original
+// ordering and memberships, including the old modern/Unlimited distinction.
+type Pool = ReturnType<typeof buildPool>
+const editions = new Map<string, Pool>()
+function historicalPool(pool: Pool, format: string, version: number): Pool {
+  const key = version + '/' + format
+  const saved = editions.get(key)
+  if (saved) return saved
+  if (!historicalFormat(format)) throw Error('Unknown saved format: ' + format)
+  const all = Object.freeze(pool.all.filter(card => cardLegality(card, format) === 'legal'))
+  const ids = new Set(all.map(c => c.id))
+  const types = new Set(all.flatMap(c => c.subtypes))
+  const edition = Object.freeze({
+    ...pool, all,
+    modern: Object.freeze(pool.modern.filter(c => ids.has(c.id))),
+    subtypes: Object.freeze(pool.subtypes.filter(type => types.has(type))),
+    has: (id: string) => ids.has(id),
+    rootPrice: Math.max(0, ...all.filter(c => c.type === 'asset' || c.type === 'upgrade').map(c => c.cost ?? 0)),
+    defense: (id: string, identity: string, announced: string | undefined) =>
+      announced === format && ids.has(id) && !firstPools.fixedCorp.includes(identity),
+  })
+  editions.set(key, edition)
+  return edition
+}
+
+// Agree on a shared edition by its ID. For mixed solo decks, never expose
+// which historical cards are in either deck through the public menu.
+export function soloCardFormat(corp: string, runner: string) {
+  if (historicalFormat(corp) && corp === runner) return corp
+  if (corp === 'unlimited' || runner === 'unlimited' || historicalFormat(corp) || historicalFormat(runner))
+    return 'unlimited'
 }
 
 export function publicPrints(g: PublicGame) {
   const pool = cardPool(g)
-  return g.publicFormat === 'unlimited' ? pool.all : pool.modern
+  return g.publicFormat === 'unlimited' || g.publicFormat?.startsWith('history:') ? pool.all : pool.modern
 }
 
 // Only a public build, previously saved pin, or an old naming decision

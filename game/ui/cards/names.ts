@@ -48,7 +48,10 @@ export function secondaryIdentity(deckName: string, printed: LocalizedTitle, ori
 export function secondaryIdentity(deckName: string, printed: string, original: string): string | undefined
 export function secondaryIdentity(deckName: string, printed: string, original: string) {
   const identity = identityName(printed, original)
-  return deckName.trim().normalize() === identity.normalize() ? undefined : identity
+  // A release or collection prefix can accompany the full identity title.
+  // Match whole labels only. A word inside a custom name can be incidental.
+  const labels = deckName.trim().normalize().split(/\s+·\s+/u)
+  return labels.includes(identity.normalize()) || labels.includes(printed.normalize()) ? undefined : identity
 }
 
 // Drop only identity subtitles. Other titles can also contain a colon.

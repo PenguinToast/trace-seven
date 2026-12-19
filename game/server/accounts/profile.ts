@@ -1,5 +1,5 @@
 import { validCollection } from '../../heist/model.ts'
-import { cards, formats } from '../../catalog.ts'
+import { cards, knownFormat } from '../../catalog.ts'
 import { grantStyles, validCardStyles } from '../../cardStyles.ts'
 import { eligibleAnimations } from '../../achievements.ts'
 import { animatedCards, isCardAnimations } from '../../cardAnimations.ts'
@@ -20,7 +20,7 @@ function validDraft(deck: unknown) {
     plain(deck.name, 256) &&
     (deck.plan === undefined || plain(deck.plan, 8192, true)) &&
     typeof deck.format === 'string' &&
-    Object.hasOwn(formats, deck.format) &&
+    knownFormat(deck.format) &&
     (deck.side === 'corp' || deck.side === 'runner') &&
     typeof deck.identity === 'string' &&
     cards[deck.identity]?.type === 'identity' &&
