@@ -12178,3 +12178,207 @@ process starts, waits, verification, learning, saves and child exit.
 Conversion and archiving are separate. A resumed run can retain
 learning progress but does not qualify for this speed comparison.
 The pilot is queued behind E344. Confirmation stays sealed.
+
+### E349 · Measure ordered menu gradients under concurrent load
+
+Repeat E312 with overlap and the same fast independent verifier in
+both arms. Change only E300's sparse ordered training gradients.
+Run the two orders on opposite GPUs. Before any GPU measurement pin
+the exact serialized signature predicted in E347, alongside the
+original tensors, PPO losses, audit and action signatures. Require
+the previously measured E300 menu population on every experimental
+pass. No diagnostic substitution can satisfy this comparison.
+
+Build or recheck from `game/` with
+`python -B bench/neural/overlap_menu_plan.py [--check]`.
+The resulting 618 inputs were verified on the retained worker and
+queued after E348. Use `python -B bench/neural/overlap_menu_results.py
+ATTEMPT` after both jobs finish. Invalid timing or training evidence
+fails the trial. A recognized checkpoint comparison failure can only
+clear a disposable job with no outputs, recovery or backups.
+
+In the isolated CPU package use `overlap_menu.py --order control-first
+--cpu-smoke GAME` and repeat with `menu-first`, where GAME is the
+absolute checkout game directory. Each arm replayed the same 1,293
+choices twice. All eight proofs matched. CPU times in execution order
+were 20.62 / 20.42 s and 19.96 / 21.75 s. Treat these as protocol
+checks. The repeated workload contributes no new training games.
+
+### E350 · Resume interrupted root installs during a breach
+
+Rust now preserves the exact installed copy, origin and enclosing
+install when a card enters the root of the server under breach.
+The Runner makes the CR 7.4.6a decision before either side's install
+triggers. The optional prompt reveals neither a new card ID nor a
+focus target. Send a Message into Ablative Barrier now uses the
+ordinary HQ departure and install paths. This also covers a Grid draw
+adding an eligible card before the next random HQ access.
+
+On 36 constructed Open games the E343 binary stopped at 12 A Teia
+guards and seven HQ multiaccess guards and returned 13 different
+menus involving Tucana or Vaporframe. Four controls passed. E350
+matched all 36 through terminal, including both trigger orders and
+Shelter. The oracle compared 17,297 menus and compact-9 tensors,
+17,333 states and listener checks, and 3,496 random samples.
+All 20 E343 regression games also passed. These targeted counts
+do not estimate failure frequency in ordinary play.
+
+From `game/bench/rust` run the breach tests in
+`src/run/breach_cards.rs` and the full default and listener-audit
+suites. Both modes passed formatting and Clippy with 1,104 and
+1,107 tests respectively. The reaction suite matched all 1,039
+cases over 74,802 steps and exercised all 369 registrations.
+Local scripted deals and comparison reports are retained under
+`target/e350`. Recheck each `full/*.jsonl` with
+`target/e350/audit-final.exe verify`. Existing queued packages
+retain their sealed simulators.
+
+### E351 · Estimate how long the outcome influences Runner values
+
+Reconstruct E286 paired-a control rounds 0, 8 and 15 for seed 379
+using the model before each update. Run `bench/neural/runner_horizon.py`
+with `--archive` pointing to that paired-a archive,
+`--exe .neural/reaction-e298/win299.exe`, `--runtime` pointing to Bun
+and `--out` pointing to a fresh directory. All 1,296 games matched
+their archived TypeScript audit digests and endpoints. All fixed
+trajectory FP32 actor advantages stayed identical.
+
+There were 130,100 Corp and 337,458 Runner voluntary decisions.
+The ratio was 2.594 [2.525, 2.662]. Matching the remaining decision
+horizon implied Runner value λ of .98284. Moving from .95 to .98
+reduced the game-mean absolute terminal coefficient gap from .17389
+to .12227, a change of −.05162 [−.05707, −.04620]. It fell in 1,040
+games. Runner MSE against the frozen values rose from .05249 to
+.11386 and 13.99% of residuals changed sign.
+
+The pre-tanh output derivative RMS ratio was 1.473 with equal game
+weight. Its reciprocal was .67891 [.67090, .68678]. Pooling the
+387,565 Runner value rows gave .65869 [.65479, .66277]. The former
+rounded to .68 restores equal-game RMS to 1.002× but leaves pooled
+RMS at 1.032× and mean absolute derivative at 1.122×. E353 uses .66
+because PPO computes the loss over valid rows. This gives 1.002×
+pooled RMS and .972× equal-game RMS. Neither predicts the shared
+gradient or optimizer step. Intervals are 5,000 paired whole-game
+resamples within three blocks of one seed. In ten CPU pairs with
+reversed orders, median credit time was .10615 vs .10595 s, excluding
+the cost of calculating both sets of targets and staging weights.
+
+### E352 · Merge board gradients only where moves need them
+
+Start from the byte-checked E300 model. Read source and destination
+through local pointers. Read the previous action once per observation
+instead of multiplying a one-hot mask by the board. Preserve BF16
+rounding at the old matrix product. Copy the live attention gradient
+once, add the previous action gradient, then add the two ordered menu
+sums together. Never mutate the attention slice. Test shared targets,
+empty rows and cancellations that reveal changes of summation order.
+
+Run `python -B bench/neural/board_adjoint.py .neural/actor-e272/segment-a
+--exe .neural/gap-e294/win294.exe` with CUDA disabled and one policy
+thread. The four accepted tapes contain 1,728 games, 694,124 observations
+and 1,440,032 allocated recurrent steps across 1,408 minibatches.
+Of 160,070,368 allocated board slots, 4,743,916 were menu destinations
+and 1,433,120 held a prior. There were no collisions on these tapes,
+so their union is 3.86%. Counting nominal FP32 reads and writes for
+the merge alone gives 864.182 GB for E300 and 255.356 GB for a fused
+implementation. These figures exclude other operations, caches and
+the CPU reference's sparse work buffers. They do not measure bus traffic.
+
+On two real deals the stock, menu and joint CPU graphs agreed on
+outputs, pre- and post-clip gradients and AdamW state across both
+FP32 passes. BF16 covered selected 32-row batches from both seats,
+including tails. A full-size CPU BF16 pass was stopped for cost.
+Also compare hostile overlapping menu and prior fixtures in both
+precisions. There is no change to inference.
+
+### E353 · Test longer Runner credit without changing action credit
+
+Add `--runner-critic LAMBDA WEIGHT` to the ordinary compact-9
+teacher-free Scratch run with streaming audits, forced passes,
+resident training, no prefill and two full passes. The three settings
+are `.95 1`, `.98 1` and `.98 .66`. Keep both actor decays at .8
+and Corp value decay at .95. Keep the original denominator for the
+weighted value loss. The scaled Runner coefficient is .165. Reject
+mixed credit treatments, changed resume settings and any change in
+actor advantages on a fixed rollout. Bind both the original behavior
+and actual targets and weights to the record. Pin the earlier trainer
+for E344 and E348 so their sealed packages remain reproducible.
+
+For a CPU smoke use the two E348 lane commands with the new trainer
+and each setting in a fresh directory. In each arm both learners
+completed two rounds of two games. All 24 games passed independent
+verification without repairs. The reference reproduced E348's four
+sets of losses, model tensors and AdamW state exactly. Across the
+three arms, initial actions, trajectories and original behavior were
+identical within each lane. The longer decay changed 1,030 of the
+first 1,037 Runner targets across the lanes. Restoring with one
+scaled learner a round behind reproduced the uninterrupted final
+choices, checkpoints, PPO records and RNG states exactly.
+
+No playing-strength result follows from these tests. Compare both
+longer-horizon variants against the common control on paired training
+seeds and development deals, tracking both seats and independent
+opponents alongside Hard. Keep confirmation sealed.
+
+### E354 · Guard the GPU merge at the observed rounding boundary
+
+Keep E300's FP32 board and local pointer checks. Use a single writer
+for each destination among both move channels and the previous action.
+Add a previous action at most once. Two prior markers overflow the
+local board and are rejected by gather without a host read. Preserve
+the separate ordered channel sums and clone the live attention slice.
+
+The first CUDA attempt disagreed with ordinary deterministic padded
+gather in 106 of 176,256 gradient elements on 49 identical pointers,
+with maximum absolute error 3.815e−6. On the worker in FP32 and BF16
+the ordered joint and E300 implementations agreed with each other.
+The first tested difference from ordinary gather was at 32 repetitions
+on a single destination. Preserve that failed case. The largest
+multiplicity in the four measured E300 tapes was 15. E300 remains
+a replay study with full training signatures required.
+
+In `board_device.py` fall back to ordinary shared padded gather for
+both move channels whenever the padded menu has 32 or more entries.
+This conservative bound needs no CPU readback. Keep the individual
+prior read. E352's layout then gives 1,235 narrow minibatches and 173
+wide, with 133,297,376 out of 160,070,368 board slots (83.3%) still
+eligible for the fused merge. The all-sparse traffic estimate in E352
+does not apply to this hybrid.
+
+Run `python -B bench/neural/test_board_device.py` for the CPU checks.
+With `TRITON_INTERPRET=1` the same tests exercised the actual kernel
+on CPU under Triton 3.5.1. All four passed including the boundary,
+collisions, accumulation order and alias checks. The binary compiled
+for SM89 and passed ABI checks at column buckets 1, 16, 32, 64, 128,
+256, 512 and 1,024. Use the explicit `--cuda` test in a separate
+process before accepting any E355 timing. The first live retry was
+deferred when the second pair of training runs started.
+
+### E355 · Compare the guarded board adjoint during overlap
+
+Build with a Torch-enabled Python from `game/` using
+`python -B bench/neural/board_plan.py`. Recheck with `--check`.
+After both jobs finish pass `--results ATTEMPT`. The worker reuses
+the two E349 orders. Its internal menu arm now runs the guarded
+joint adjoint. The report labels it joint. Before either clock starts
+require the standalone parity test in FP32 and BF16 on that GPU.
+Then require the exact narrow and wide batch and slot populations
+from E354 on each experimental stream, along with both E349 passes,
+actions, audits and complete optimizer and model evidence. A missing
+or failed device proof cannot qualify.
+
+On CPU the stock-first order took 19.71 s stock and 19.13 s joint.
+The reverse order took 19.71 s joint and 18.74 s stock. All eight
+streams matched on 1,293 voluntary choices and complete signatures.
+This is a protocol check only. Queue both orders after E349 on the
+retained worker. The device proof, full GPU equivalence and throughput
+are still pending.
+
+Separately, the first 30 and 31 updates preserved by E322's third
+verified snapshots accounted for 26,352 new accepted games. Both
+passes consumed 55.5% of training wall time on each slot. Rollout
+took 34.2% and 34.9%, including residual audits and repairs. Credit
+took 5.7% and 5.5%. Staging took 4.1% and 3.5%. The first two 32-round
+arms later reached 52,108 and 52,199 games/GPU-hour on worker markers.
+These intermediate rates exclude evaluation and do not compare playing
+strength. Keep the reversed arms and endpoint panels intact.

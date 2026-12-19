@@ -184,6 +184,16 @@ class StreamTests(unittest.TestCase):
         self.assertEqual(self.schedule().probes, {self.job.key})
         self.job.spec.update(outputs=['.neural/weights'])
         self.assertFalse(self.schedule().probes)
+        self.job.spec.update(args=[stream.MENU_OVERLAP_TRIAL], outputs=[])
+        self.assertFalse(self.schedule().probes)
+        for (job,) in self.plans[0]:
+            job.spec.update(args=[stream.MENU_OVERLAP_TRIAL], outputs=[])
+        self.assertEqual(self.schedule().probes, {self.job.key})
+        self.job.spec.update(args=[stream.BOARD_TRIAL], outputs=[])
+        self.assertFalse(self.schedule().probes)
+        for (job,) in self.plans[0]:
+            job.spec.update(args=[stream.BOARD_TRIAL], outputs=[])
+        self.assertEqual(self.schedule().probes, {self.job.key})
         self.job.spec.update(args=[stream.PHASE_TRIAL], outputs=[])
         self.assertFalse(self.schedule().probes)
 
