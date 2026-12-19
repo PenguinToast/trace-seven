@@ -5,6 +5,7 @@ import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { checkoutMediaPath, mediaEntries, objectName } from '../server/mediaManifest.ts'
+import { historicalArt } from '../server/historicalArt.ts'
 import { systemArt } from '../server/systemArt.ts'
 import { mediaPaths } from './media-paths.mjs'
 
@@ -13,7 +14,7 @@ export async function stageMedia(output) {
   if (output) await mkdir(resolve(output, 'objects'), { recursive: true })
   const assets = []
   for (const path of [...paths].sort()) {
-    const drawing = systemArt.get(path)
+    const drawing = systemArt.get(path) ?? historicalArt(path)
     let bytes
     if (drawing) bytes = Buffer.from(drawing)
     else {

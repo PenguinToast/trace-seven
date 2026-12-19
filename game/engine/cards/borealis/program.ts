@@ -256,7 +256,7 @@ const worldTreeTrashCardTarget = ask({ card: 'world_tree', choose: 'card-to-tras
   function* ({ g, p }, old): Flow {
     if (!old) return
     const type = old.faceup ? old.card.type : undefined
-    return yield* worldTreeRule.resolve({ g, p, type, old }, g.trash(old))
+    return yield* worldTreeRule.resolve({ g, p, type, old }, g.trashAsCost(old))
   })
 
 const abaasyRule = cardRule('abaasy', function* ({ g }: { g: Game }): Flow {

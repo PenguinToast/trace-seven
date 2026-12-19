@@ -130,6 +130,7 @@ function accessCandidates(breach: Breach, excluded?: Set<string>) {
   const r = g.run!, server = site.id
   const limited = modifierSources(g, 'oneOtherAccess', 'corp').find(t => def(t).mod?.oneOtherAccess?.(g, t))
   const newCard = (p: Piece) =>
+    !(r.flags.noAccess || r.flags.singleAccess && r.accessed) &&
     !visited.has(p.uid + ':' + p.zone) &&
     !r.flags['skip:' + p.uid] &&
     r.flags['excluded:' + p.uid] !== g.flags['breach:' + server] &&
@@ -139,7 +140,7 @@ function accessCandidates(breach: Breach, excluded?: Set<string>) {
   const automatic: Piece[] = []
   let independent = false, shortcuts = false
   if (server === 'archives') {
-    const smart = !excluded && !individualOrder && !limited && !r.flags.accessLimit && !g.manualTiming('runner')
+    const smart = !excluded && !individualOrder && !limited && !r.flags.accessLimit && !r.flags.singleAccess && !g.manualTiming('runner')
     const observers = smart ? archivesObservers(g) : []
     shortcuts = observers.some(t => {
       const timing = def(t).declineRest?.timing
@@ -152,7 +153,7 @@ function accessCandidates(breach: Breach, excluded?: Set<string>) {
     }
     independent = smart && visible.length > 1 && visible.every(p => independentAccess(g, p, observers))
   }
-  if (!excluded && individualOrder && visible.length && !limited && !r.flags.accessLimit && !g.manualWindows.runner &&
+  if (!excluded && individualOrder && visible.length && !limited && !r.flags.accessLimit && !r.flags.singleAccess && !g.manualWindows.runner &&
       visible.every(p => p.faceup && p.zone === 'discard' && p.card.type !== 'agenda' && !def(p).access) &&
       !archivesObservers(g).length) {
     automatic.push(...visible)
@@ -167,7 +168,7 @@ function accessCandidates(breach: Breach, excluded?: Set<string>) {
       ? g.corp.deck.filter(newCard)
       : []
   const accessed = r.accessed - breach.start
-  const total = limited || r.flags.accessLimit ? undefined
+  const total = limited || r.flags.accessLimit || r.flags.singleAccess ? undefined
     : accessed + visible.length + Math.min(hidden.length, Math.max(n, 0))
   return { breach, visible, hidden, limited, independent, shortcuts, automatic, accessed, total }
 }

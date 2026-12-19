@@ -39,7 +39,7 @@ test('A single deck merges reprints, keeps repairable cards, and drops unrelated
 
 test('Import rejects unavailable cards, invalid counts and ambiguous decks without silently dropping entries', () => {
   const read = (cards: unknown) => parseNetrunnerDBDeck({ cards }, 'standard')
-  assert.throws(() => read({ 30001: 1, '01001': 1, '01002': 3 }), /01001.*01002/)
+  assert.throws(() => read({ 30001: 1, '99998': 1, '99999': 3 }), /99998.*99999/)
   assert.throws(() => read({ 30001: 1, 30030: 99, '01050': 1 }), /Sure Gamble/)
   for (const count of [0, -1, 2.5, '3', null]) {
     assert.throws(() => read({ 30001: 1, 30030: count }), /Sure Gamble/)

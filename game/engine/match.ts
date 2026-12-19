@@ -3,7 +3,7 @@ import { ruleOrigin, originAction, projectOrigin, type ActionOrigin, type LogOri
 import { advancementAdjustment, scoreCandidate, scoreReason } from './agenda.ts'
 import { pointTotal, pointValue, winGoal } from './playerStats.ts'
 import { explainCardActions } from './unavailable.ts'
-import { catalogKey, cardName, english, labeled, msg, serverName, serverSlot, type Message } from './messages.ts'
+import { catalogKey, cardName, english, joinMessages, labeled, msg, serverName, serverSlot, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
 import { collectPrice, quotePrice, recordPrice, type Price, type PricePart } from './priceDetails.ts'
 /** Native generators run one obligation at a time. The named stages
@@ -75,7 +75,7 @@ import {
   InvalidInstall, type InstallState, canInstall, destinations, installDestination,
   planServerInstall, quoteInstall, validateProgramReview,
 } from './installPlan.ts'
-import { enforceMemory } from './memory.ts'
+import { enforceMemory, programMemory } from './memory.ts'
 import { rez, rezFreeGroup, rezShortfallHint } from './rez.ts'
 import { extraClickPrice, isEventOrOperation, playAdjustment, playReason } from './playPlan.ts'
 import { accessAudience, boardView, decisionView, isVisible, publicCard, publicAction, runSource, runView, type Viewer } from './projection.ts'
@@ -125,7 +125,7 @@ type PlayResolution =
   | CardEffect & { playing: 'play' }
 type PriorityResolution =
   | { state: PriorityWindow; run?: Run; interrupt: 'payment' }
-  | PriorityWindow & { interrupt: 'fullBreak' }
+  | PriorityWindow & { interrupt: 'fullBreak' | 'weakHost' }
   | { state: PriorityWindow; hardware?: true; interrupt: PriorityOrigin }
   | PriorityWindow & { interrupt: 'usedHardware' }
   | PriorityWindow & { interrupt: 'end-run' }
@@ -160,6 +160,14 @@ type AccessCardResolution =
   | Omit<RevealAccess, 'access'> & { event: 'access' }
 
 type Table = { g: Match }
+type TrashMode = 'faceup' | 'sabotage' | 'damage' | 'replace' | 'cost'
+type RigProtection = Table & {
+  direct: Map<Piece, Side | 'game'>
+  mode?: TrashMode
+  receipt?: TrashReceipt
+  p: Piece
+  targets: Piece[]
+}
 // A click action remains in progress through any number of decisions.
 // Its actor is the active player. A basic action implies its own source.
 type ActiveAction = { kind: string; target?: Piece; source?: ResourceSource }
@@ -371,7 +379,7 @@ export class Match implements Game {
     presentation: 'full' | 'headless' = 'full') {
     this.seed = seed
     this.spectators = spectators
-    this.publicFormat = publicFormat
+    this.publicFormat = publicFormat ?? (corp.format === 'unlimited' || runner.format === 'unlimited' ? 'unlimited' : undefined)
     if (presentation === 'headless') this.headless = true
     this.transcript = new Transcript(this, spectators)
     this.lists = { corp: Object.freeze({ ...corp.cards }), runner: Object.freeze({ ...runner.cards }) }
@@ -580,6 +588,7 @@ export class Match implements Game {
     if (!amount) return
     const total = (p.counters[counter] ?? 0) + amount
     p.counters[counter] = total
+    if (counter === 'virus' && amount > 0) this.noteVirus(p)
     const at = action === 'boost' ? this.resources.boostPayment() : this.resources.bankOwner(p, action)
     const detail = { kind: 'counter', uid: p.uid, counter, amount } as const
     if (at && typeof at === 'object') this.transcript.detail(at, { ...detail, initial: true })
@@ -656,6 +665,8 @@ export class Match implements Game {
       for (const p of zone)
         if (!activeOnly || this.activeCorpInstall(p)) cards.push(p)
     }
+    for (const p of this.corp.other)
+      if (p.host && p.zone === 'installed' && (!activeOnly || this.activeCorpInstall(p))) cards.push(p)
     for (const server of this.servers) {
       append(server.ice)
       append(server.root)
@@ -721,7 +732,7 @@ export class Match implements Game {
       for (const p of this.corp.scored) cards.push(p)
       for (const p of this.runner.scored) if (def(p).stolenActive) cards.push(p)
     }
-    for (const p of this[side].other) if (p.marks.resolving) cards.push(p)
+    for (const p of this[side].other) if (p.marks.resolving || p.host && def(p).hostedCondition) cards.push(p)
   }
   protectedBy(p: Piece) {
     const r = this.run
@@ -732,6 +743,8 @@ export class Match implements Game {
     return r.protectedAccess?.card === p ? r.protectedAccess.source : r.protectedTitles?.get(p.id)
   }
   mod(key: string, target?: Piece, side?: Side, contribute?: ModifierObserver): number {
+    if (key === 'preventBreak' && target && ['sentry', 'code gate', 'barrier'].some(type =>
+      this.flags['blockSubtype:' + type] && this.subtype(target, type))) return 1
     if (key === 'cannotTrash' && target?.owner === 'corp') {
       if ((this.run?.flags.noTrash && duringRun(this)) || this.protectedBy(target)) return 1
     }
@@ -762,13 +775,17 @@ export class Match implements Game {
     const from = ice?.rezzed && ice.zone === 'installed' && p.owner === 'runner' && p.zone === 'installed' && p.faceup
       ? this.strength(p) : undefined
     if (typeof change === 'function') change()
+    else if (r && def(p).breaker?.pumpRun) {
+      const key = 'strength:' + p.uid
+      r.flags[key] = (r.flags[key] || 0) + change
+    }
     else if (r?.phase === 'encounter-ice') r.boosts[p.uid] = (r.boosts[p.uid] || 0) + change
     else if (r && this.mod('retainBoost', p)) {
       const key = 'retained:' + p.uid
       r.flags[key] = (r.flags[key] || 0) + change
     }
     payment ??= this.resources.boostPayment()
-    if (typeof change === 'number' && ice) this.transcript.statLink('strength', p, change, 'encounter', payment)
+    if (typeof change === 'number' && ice) this.transcript.statLink('strength', p, change, def(p).breaker?.pumpRun ? 'run' : 'encounter', payment)
     if (ice && from !== undefined) {
       const to = this.strength(p), target = this.strength(ice)
       if (typeof change === 'function') this.transcript.statLink('strength', p, to - from, p.uid, payment)
@@ -784,13 +801,13 @@ export class Match implements Game {
   handSize(side: Side, contribute?: ModifierObserver) {
     return (
       5 -
-      this[side].core +
+      this[side].core - (side === "runner" ? this.flags.handSizePenalty || 0 : 0) +
       this.mod('handSize', this[side].identity, side, contribute) +
       this.mod('opposingHandSize', this[side].identity, other(side), contribute)
     )
   }
   memory() {
-    return this.rig.reduce((sum, p) => sum + (printed(p)?.memory ?? 0), 0)
+    return this.rig.reduce((sum, p) => sum + (printed(p) ? programMemory(this, p) : 0), 0)
   }
   maxMemory(contribute?: ModifierObserver) {
     return 4 + this.mod('mu', undefined, 'runner', contribute)
@@ -1014,6 +1031,13 @@ export class Match implements Game {
     if (++this.transitions > 512) throw Error('Excessive simultaneous ability resolutions · ' + window.event)
     return yield* resolveReactions(this, window, this.delayed)
   }
+  delayForTurn(p: Piece) {
+    this.delayed.push(p.snapshot({ marks: { ...p.marks, untilEndOfTurn: 1 } }))
+  }
+  noteVirus(p: Piece) {
+    if (this.deckIncludes('runner', d => !!d.tracksVirus) ||
+        this.runner.hand.some(q => def(q).tracksVirus)) p.marks.gainedVirus = this.serial
+  }
   groupBreakDeclines(side: Side) {
     return !!this.declinedDuringBreak && this.policy(side, 'encounter-ice') === 'smart'
   }
@@ -1114,6 +1138,7 @@ export class Match implements Game {
       delete this.run.flags['noBreak' + p.uid]
       delete this.run.flags[p.uid]
       delete this.run.flags['retained:' + p.uid]
+      delete this.run.flags['strength:' + p.uid]
       delete this.run.boosts[p.uid]
     }
     // A card picked from an unordered tutor menu was already known to
@@ -1204,6 +1229,9 @@ export class Match implements Game {
   private *settleUninstall(): Flow {
     if (this.payments.pending) return yield* this.payments.settle(this)
   }
+  *trashAsCost(p: Piece): Flow {
+    return yield* this.trashBatch([p], undefined, 'cost')
+  }
   *trash(p: Piece, faceup = false, receipt?: TrashReceipt): Flow {
     return yield* this.trashBatch([p], undefined, faceup ? 'faceup' : undefined, receipt)
   }
@@ -1211,12 +1239,38 @@ export class Match implements Game {
     return yield* this.trashBatch(cards, actor, mode)
   }
   private *trashBatch(cards: Piece[], actor: TrashActor = this.effectSide ?? this.active,
-    mode?: 'faceup' | 'sabotage' | 'damage' | 'replace', receipt?: TrashReceipt, damage?: EventRef): Flow {
+    mode?: TrashMode, receipt?: TrashReceipt, damage?: EventRef): Flow {
     if (!cards.length) return
-    const group = ++this.trashSerial
     // Attribution belongs to this instruction only. A prohibited trash
     // must leave the target untouched for later instructions.
     const direct = new Map(cards.map(p => [p, typeof actor === 'function' ? actor(p) : actor]))
+    if (mode !== 'damage' && mode !== 'cost' && mode !== 'replace' &&
+        cards.some(p => p.owner === 'runner' && p.zone === 'installed'))
+      return yield* this.offerRigProtection(direct, mode, receipt)
+    return yield* this.applyTrash(direct, mode, receipt, damage)
+  }
+  private *offerRigProtection(direct: RigProtection['direct'], mode?: TrashMode, receipt?: TrashReceipt): Flow {
+    const targets = [...direct.keys()].filter(p => direct.get(p) !== 'game' && p.zone === 'installed' &&
+      p.faceup && p.owner === 'runner' && (p.card.type === 'hardware' || p.card.type === 'program'))
+    const p = targets.length && this.activeCards().find(p => this.abilitiesOf(p).protectRigByTrashingSelf)
+    if (p) return yield* Match.protectRig({ g: this, direct, mode, receipt, targets, p })
+    return yield* this.applyTrash(direct, mode, receipt)
+  }
+  private static readonly protectRig = ask({ choose: 'prevent-rig-trash' },
+    ({ g, p, targets }: RigProtection) => g.pick('runner', msg('Trash {0} to protect a card?', cardName(p)), targets, true, p),
+    function* (data, protectedCard): Flow {
+      const { g, p, direct, mode, receipt } = data
+      if (!protectedCard) return yield* g.applyTrash(direct, mode, receipt)
+      direct.delete(protectedCard)
+      direct.delete(p)
+      const payment = abilityFlow({ g, side: 'runner', source: g.resources.ability(p) }, () => g.trashAsCost(p))
+      return yield* Match.rigProtectionPaid.resolve(data, payment)
+    })
+  private static readonly rigProtectionPaid = mechanic('rig-protection',
+    ({ g, direct, mode, receipt }: RigProtection) => g.offerRigProtection(direct, mode, receipt), child => child.trash)
+  private *applyTrash(direct: RigProtection['direct'], mode?: TrashMode, receipt?: TrashReceipt, damage?: EventRef): Flow {
+    if (!direct.size) return
+    const group = ++this.trashSerial
     for (const [p, who] of direct) {
       if (p.owner !== 'corp' || who !== 'runner') continue
       if (this.mod('cannotTrash', p)) {
@@ -1389,6 +1443,7 @@ export class Match implements Game {
     if (side === 'corp' && pl.deck.length < n) this.exhausted(n, owner)
     const taken = Math.min(n, pl.deck.length)
     if (taken > 0) {
+      publish({ kind: 'drawn', cards: pl.deck.slice(0, taken) })
       this.drawIntoHand(side, taken, owner)
       if (this.serial > 0) return yield* this.emit('draw', pl.identity)
     }
@@ -1469,9 +1524,15 @@ export class Match implements Game {
     }
   }
   *damage(amount: number | DamageFormula, type: DamageType = 'net', from?: Piece | { entry: EventRef }, cost = false): Flow {
-    const n = typeof amount === 'number' ? amount : amount.base + amount.bonus
+    let n = typeof amount === 'number' ? amount : amount.base + amount.bonus
+    if (!cost && type === 'meat' && n > 0 && (this.effectSide ?? (from && 'owner' in from && from.owner)) === 'corp')
+      n += this.mod('corpMeatBonus')
     this.flags.damageBatch = (this.flags.damageBatch || 0) + 1
     if (n <= 0) return
+    // A first-damage interrupt counts earlier attempts even before installation.
+    if (this.rig.some(p => def(p).firstDamage === type) ||
+        this.deckIncludes('runner', d => d.firstDamage === type))
+      this.flags['attempt:' + type] = (this.flags['attempt:' + type] || 0) + 1
     const source = from && 'id' in from ? from : undefined
     // Snapshot disclosure and the exact play or firing subroutine before
     // prevention can move the card or change the current ability.
@@ -2112,6 +2173,8 @@ export class Match implements Game {
     if (this.run?.ended) return this.closeWindow(state)
     if (this.payments.pending)
       return yield* Match.priorityResolution.resolve({ state, run: this.run, interrupt: 'payment' }, this.payments.settle(this))
+    if (this.rig.some(p => p.host && def(p).when?.weakHost?.(this, p)))
+      return yield* Match.priorityResolution.resolve({ ...state, interrupt: 'weakHost' }, this.emit('weakHost'))
     return yield* this.offerPriority(state, this.run)
   }
 
@@ -2121,7 +2184,7 @@ export class Match implements Game {
         const { state, run } = progress
         return yield* state.g.offerPriority(state, run)
       }
-      case 'fullBreak': {
+      case 'fullBreak': case 'weakHost': {
         const { interrupt: _, ...state } = progress
         return yield* state.g.priority(state)
       }
@@ -2385,7 +2448,7 @@ export class Match implements Game {
   private *dealHand(side: Side, setup?: MissionSetup): Flow {
     this.shuffle(side, 'opening')
     if (setup) this.installs.lastRemote = Math.max(this.installs.lastRemote, prepare(this, side, setup))
-    return yield* Match.openingResolution.resolve({ g: this, side, setup, deal: 'hand' }, this.draw(side, 5))
+    return yield* Match.openingResolution.resolve({ g: this, side, setup, deal: 'hand' }, this.draw(side, 5 + this.mod('openingHand', undefined, side)))
   }
   private static readonly openingResolution = mechanic('opening', function* (progress: OpeningResolution): Flow {
     switch (progress.deal) {
@@ -2427,15 +2490,16 @@ export class Match implements Game {
     const held = side === 'runner' ? fixed ?? 0 : 0
     for (const p of g[side].hand.slice(held)) g.move(p, 'deck')
     g.shuffle(side, 'opening')
-    return yield* Match.openingResolution.resolve({ ...data, deal: 'mulligan' }, g.draw(side, 5 - held))
+    return yield* Match.openingResolution.resolve({ ...data, deal: 'mulligan' }, g.draw(side, 5 + g.mod('openingHand', undefined, side) - held))
   })
-  private static readonly keepHand = domainQuestion({ choose: 'mulligan' }, ({ side, fixed }: Mulligan): Decision => {
+  private static readonly keepHand = domainQuestion({ choose: 'mulligan' }, ({ g, side, fixed }: Mulligan): Decision => {
+    const size = 5 + g.mod('openingHand', undefined, side)
     const held = side === 'runner' ? fixed ?? 0 : 0
     return {
       side,
       phase: 'mulligan',
-      ...promptFields(held ? msg('Keep all five or redraw three? The two marked cards stay.') : msg('Keep these five cards or redraw once?')),
-      options: [action('keep', msg('Keep hand')), action('mulligan', held ? msg('Redraw {0}', 5 - held) : msg('Redraw hand'))],
+      ...promptFields(size !== 5 ? joinMessages([msg('Keep hand'), msg('Redraw {0}', size - held)]) : held ? msg('Keep all five or redraw three? The two marked cards stay.') : msg('Keep these five cards or redraw once?')),
+      options: [action('keep', msg('Keep hand')), action('mulligan', held ? msg('Redraw {0}', size - held) : msg('Redraw hand'))],
     }
   }, Match.redraw)
 
@@ -2461,6 +2525,10 @@ export class Match implements Game {
       lastSteal: prev.steal ?? 0,
       lastTrash: prev.runnerTrash ?? 0,
     })
+    if (side === 'runner' && prev.handSizePenalty) this.flags.handSizePenalty = prev.handSizePenalty
+    if (side === 'corp' && prev.runs && this.deckIncludes('corp', d => !!d.remembersRuns)) this.flags.lastRuns = prev.runs
+    if (side === 'runner') for (const key of Object.keys(prev))
+      if (key.startsWith('blockSubtype:')) this.flags[key] = prev[key]
     for (const site of this.servers) this.flags['lastSuccess:' + site.id] = prev['success:' + site.id] || 0
     this.blockedIceSubtypes = undefined
     if (this.turnChoices) this.turnChoices = this.turnChoices.filter(t => t.through >= this.serial)
@@ -2481,7 +2549,7 @@ export class Match implements Game {
       case 'start-window': {
         const { g, side } = progress
         for (const p of g.activeCards(side)) {
-          const refill = def(p).recurring
+          const refill = def(p).recurringAmount?.(g, p) ?? def(p).recurring
           if (refill) g.store(p, Math.max(0, refill - (p.counters.credit || 0)))
         }
         return yield* Match.turnStartResolution.resolve({ g, side, timing: 'turnStart' }, g.emit('turnStart'))
@@ -2838,7 +2906,7 @@ export class Match implements Game {
   }
   *jackOut(): Flow {
     const r = this.run
-    if (!r) return
+    if (!r || r.flags.noJackOut) return
     r.flags.stopJack = 0
     return yield* Match.runInterruptResolution.resolve({ g: this, run: r, event: 'jackOut' }, this.emit('jackOut'))
   }
@@ -2936,6 +3004,7 @@ export class Match implements Game {
       if (attacked) return yield* finishRun({ g, previousRun: attacked.previousRun })
     }, child => child.breach);
   *access(p: Piece, scope?: BreachStep | { protectAgenda: Piece }): Flow {
+    if (this.run?.flags.noAccess || this.run?.flags.singleAccess && this.run.accessed) return
     const step = scope && 'breach' in scope ? scope : undefined
     let protectedRun: Run | undefined
     if (scope && 'protectAgenda' in scope && p.card.type === 'agenda' && this.run) {

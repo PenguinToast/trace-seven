@@ -4,7 +4,11 @@ import { systemPrintings } from './heist/physical.ts'
 import { systemDefinition } from './heist/systemLimits.ts'
 import { encounterData } from './engine/encounterData.ts'
 import { hostingData } from './engine/hostingData.ts'
-import { cards } from './catalog.ts'
+import { ice, breakers } from './engine/cards/historical/ice.ts'
+import { agendas } from './engine/cards/historical/agendas.ts'
+import { corp } from './engine/cards/historical/corp.ts'
+import { runner } from './engine/cards/historical/runner.ts'
+import { cards, historicalIds } from './catalog.ts'
 import { registry, type CardHints, type Definition, type TurnAction } from './engine/api.ts'
 import { ashes } from './engine/cards/ashes/index.ts'
 import { borealis } from './engine/cards/borealis/index.ts'
@@ -28,6 +32,13 @@ for (const { sets, byType } of cycles) {
         throw Error('Card is in the wrong cycle or type: ' + id)
       registry[id] = inferQuestion(definition)
     }
+  }
+}
+for (const group of [ice, breakers, corp, runner, agendas]) {
+  for (const [id, definition] of Object.entries(group)) {
+    if (Object.hasOwn(registry, id) || !historicalIds.has(id) || !cards[id])
+      throw Error('Invalid or unlisted historical definition: ' + id + '. Run data/historicalRules.mjs.')
+    registry[id] = inferQuestion(definition)
   }
 }
 // The ordinary agenda, hardware and upgrade rules handle interactions.

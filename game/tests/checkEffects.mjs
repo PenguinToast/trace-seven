@@ -200,6 +200,8 @@ function printedBranch(node) {
   if (ts.isPropertyAccessExpression(node) && cardNames.has(node.name.text))
     return ['registry', 'cards', 'winLabels'].includes(node.expression.getText())
   if (!ts.isStringLiteralLike(node)) return false
+  // The breach phase and its log message predate the identically named breaker.
+  if (node.text === 'breach' || node.text === 'Breach {servers}') return false
   const parent = node.parent
   if (!cardNames.has(node.text)) return embeddedTitle.test(node.text)
   if (ts.isCaseClause(parent)) return parent.parent.parent.expression.getText() !== 'mode'

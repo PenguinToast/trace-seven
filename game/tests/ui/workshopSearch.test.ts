@@ -8,7 +8,7 @@ import zhPack from '../../data/languages/zh-Hant.json' with { type: 'json' }
 import frPack from '../../data/languages/fr.json' with { type: 'json' }
 import { library } from '../../lists.ts'
 
-const pool = Object.values(cards)
+const pool = Object.values(cards).filter(c => c.formats.includes('open'))
 const names = (query: string) => searchCards(query, pool).map(card => card.title)
 
 test('Workshop ranks names ahead of rules text, including alternate faces and unaccented spellings', () => {

@@ -70,7 +70,7 @@ export class Interruption {
     return !this.child && !!this.position.choice.card && this.position.choice.card === this.source?.id
   }
   get paying() { return !!this.funding || this.event === 'payment' }
-  get trash() { return this.event === 'trash' }
+  get trash() { return this.event === 'trash' || this.choice === 'prevent-rig-trash' || this.mechanic === 'rig-protection' }
   get damage() { return this.mechanic === 'damage' || this.event === 'damage' }
   get tag() { return this.mechanic === 'tag' || this.mechanic === 'mission' || this.event === 'tag' }
   get draw() { return this.mechanic === 'draw' || this.event === 'draw' }

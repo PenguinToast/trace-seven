@@ -11,7 +11,7 @@ import { Opening, PlayGuide, guideCopy } from './ui/entryPages.ts'
 import { mediaEntries } from './server/mediaManifest.ts'
 import { mediaPaths } from './deploy/media-paths.mjs'
 import { supported } from './registry.ts'
-import { cards, formats, validate } from './catalog.ts'
+import { cards, formats, historicalIds, validate } from './catalog.ts'
 import { library } from './lists.ts'
 import { storyVersion, chapterCount } from './story/index.ts'
 import { version, replaySchema } from './version.ts'
@@ -41,9 +41,13 @@ for (const d of Object.values(library)) {
 const index = Object.fromEntries([...supported].map((id) => [id, []]))
 const source = JSON.parse(await readFile('../library/raw/netrunnerdb-rulings.json', 'utf8')).data
 const rows = JSON.parse(await readFile('../reference/rulings-index.json', 'utf8')).rows
-const { cases, exceptions, missing } = await rulingChecks(rows.filter((r) => cards[r.card_id]))
-for (const row of rows) {
-  if (!cards[row.card_id]) continue
+// The translated ruling library covers the original Open NSG pool. Keep
+// legacy source rows out of the inspector until reviewed and translated.
+const published = rows.filter(r => cards[r.card_id] && !historicalIds.has(r.card_id))
+const pending = rows.filter(r => cards[r.card_id] && historicalIds.has(r.card_id))
+console.log(pending.length + ' historical rulings pending review and translation')
+const { cases, exceptions, missing } = await rulingChecks(published)
+for (const row of published) {
   let value = source[row.source_row - 1].ruling
   value = value
     .replace(/<span class="icon icon-([\w-]+)">/g, '[$1]')
@@ -84,6 +88,7 @@ const manifest = {
   formats,
   decks: Object.keys(library),
   rulings: rulings.length,
+  pendingHistoricalRulings: pending.map(r => r.source_row),
   cases,
   exceptions,
   missing,

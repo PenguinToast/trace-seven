@@ -1,3 +1,4 @@
+import { canAdvance } from '../../pieces.ts'
 import { publicCondition } from '../../publicQuestion.ts'
 import { reply, ask, mechanic } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
@@ -17,7 +18,7 @@ export const R = 'runner'
 
 export const own = publicCondition((g: Game, p: Piece) => p.owner === g.active)
 
-export const canAdvance = (c: Piece) => c.card.type === 'agenda' || registry[c.id].advanceable
+export { canAdvance }
 
 export const type = (p: Piece | undefined, t: string) => p?.card.type === t || !!p?.card.subtypes.includes(t)
 

@@ -1,5 +1,5 @@
 import { catalogKey } from '../i18n/messages.ts'
-import { cards, type Card, type Deck } from '../../catalog.ts'
+import { cards, cardSets, setNames, type Card, type Deck } from '../../catalog.ts'
 import { factionName, prettify, typeLabel } from '../cards/labels.ts'
 import type { Language } from '../i18n/translator.ts'
 import type { LocalizedCard } from '../i18n/cards.ts'
@@ -28,14 +28,14 @@ function indexCard(card: Card, language: SearchLanguage) {
   if (translation.alias) titles.push(normalize(translation.alias))
   const types = [card.type, ...card.subtypes]
   if (card.subtypes.includes('icebreaker')) types.push('ice breaker')
-  const fields = [card.side, card.faction, card.set, ...types, ...types.map(plural)]
+  const fields = [card.side, card.faction, ...cardSets(card), ...cardSets(card).map(s => setNames[s] ?? s), ...types, ...types.map(plural)]
   if (faces.some(face => face.text.includes('[mu]'))) fields.push('mu')
   if (card.faction === 'haas_bioroid') fields.push('hb')
   if (card.unique) fields.push('unique')
   const rules = faces.map(face => normalize(text(face.text)))
   if (typeof language !== 'function') {
     const { t } = language
-    fields.push(t(catalogKey(prettify(card.side))), t(factionName(card.faction)), t(catalogKey(prettify(card.set))),
+    fields.push(t(catalogKey(prettify(card.side))), t(factionName(card.faction)), ...cardSets(card).map(s => t(catalogKey(setNames[s] ?? prettify(s)))),
       ...types.map(type => typeLabel(type, t)))
     if (card.unique) fields.push(t('Unique'))
     for (const face of [translation, ...translation.faces.slice(0, card.faces.length)])

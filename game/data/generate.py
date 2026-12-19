@@ -64,20 +64,12 @@ def face(code, data, index=None):
     }
 
 
-cards = []
-for entry in nsg['cards']:
-    key = entry['id']
-    if entry['designed_by'] != 'null_signal_games' and key not in standard:
-        continue
+def card_record(key, code, designer, formats):
     data = defs[key]
-    code = entry['nsg_printing_ids'][-1]
-    formats = [fmt for fmt, pool in pools.items() if key in pool]
-    if code not in ('30076', '30077'):
-        formats.append('open')
-    cards.append({
+    return {
         'id': key, 'code': code, **face(code, data),
-        'faces': [face(code, other, index) for index, other in enumerate(data.get('faces', []))],
-        'designer': entry['designed_by'],
+        'faces': [face(code, {'title': data['title'], **other}, index) for index, other in enumerate(data.get('faces', []))],
+        'designer': designer,
         'artist': raw[code].get('illustrator') or '',
         'type': raw[code]['type_code'],
         'side': data['side_id'],
@@ -97,7 +89,20 @@ for entry in nsg['cards']:
         'minSize': data.get('minimum_deck_size', 0),
         'limit': data.get('influence_limit'),
         'influence': data.get('influence_cost'),
-    })
+    }
+
+
+cards = []
+for entry in nsg['cards']:
+    key = entry['id']
+    if entry['designed_by'] != 'null_signal_games' and key not in standard:
+        continue
+    data = defs[key]
+    code = entry['nsg_printing_ids'][-1]
+    formats = [fmt for fmt, pool in pools.items() if key in pool]
+    if code not in ('30076', '30077'):
+        formats.append('open')
+    cards.append(card_record(key, code, entry['designed_by'], formats))
 assert len(cards) == len(set(c['id'] for c in cards)) == 613
 for fmt, pool in pools.items():
     assert {c['id'] for c in cards if fmt in c['formats']} == pool
@@ -107,9 +112,40 @@ write('cards.json', cards)
 # of a supported card. The main catalog already carries the preferred codes.
 preferred = {c['id']: c['code'] for c in cards}
 assert all(printings[code] == key for key, code in preferred.items())
+reference = json.loads((lib.parent / 'reference/catalog.json').read_text())
+sets = {row['id']: row for row in reference['card_sets']}
+archive_cards = []
+membership = {}
+for row in sorted(reference['printings'], key=lambda p: (sets[p['card_set_id']]['date_release'], p['id'])):
+    code, key = row['id'], row['card_id']
+    membership.setdefault(key, set()).add(row['card_set_id'])
+    if key not in preferred:
+        preferred[key] = code
+        archive_cards.append(card_record(key, code, row['released_by'], []))
+assert set(preferred) == set(defs)
+write('historicalCards.json', archive_cards)
+write('setIndex.json', {'names': {k: v['name'] for k, v in sets.items()},
+                        'reprints': {k: sorted(v) for k, v in membership.items() if len(v) > 1}})
 write('olderPrintings.json', {code: key for code, key in sorted(printings.items())
                               if key in preferred and code != preferred[key]})
 index_art(cards)
+
+# Original box lists use one faction and all the neutral cards on its
+# side, in their physical quantities. Reprints resolve to live designs.
+box = [row for row in raw.values() if row['pack_code'] == 'core']
+original_decks = {}
+for row in box:
+    if row['type_code'] != 'identity':
+        continue
+    faction, side = row['faction_code'], row['side_code']
+    original_decks['original-' + faction] = {
+        'name': '2012 · ' + row['title'], 'format': 'unlimited', 'side': side,
+        'identity': printings[row['code']],
+        'cards': {printings[c['code']]: c['quantity'] for c in box
+                  if c['type_code'] != 'identity' and c['faction_code'] in (faction, 'neutral-' + side)},
+    }
+assert len(original_decks) == 7
+write('originalDecks.json', original_decks)
 
 starters = read('learn-to-play/starter-decks.json')['seats']
 decks = {}

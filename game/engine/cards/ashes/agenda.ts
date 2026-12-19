@@ -5,7 +5,7 @@ import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, msg, serverName } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
-import { def, printed } from '../../pieces.ts'
+import { canAdvance, def, printed } from '../../pieces.ts'
 import { iceAbilityLock } from '../../persistentChoices.ts'
 import { approachServers } from '../../approach.ts'
 import { purge } from '../../purge.ts'
@@ -86,7 +86,7 @@ export const agendaCards: Record<string, Definition> = {
       if (corpTiming.beforeDraw(ctx)) return corpTiming.earlyAdvance(g)
       if (window === 'approach-ice' && g.run?.ice?.rezzed) {
         const ice = g.run.ice
-        return !!def(ice).advanceable || (!ice.counters.advancement &&
+        return canAdvance(ice) || (!ice.counters.advancement &&
           g.activeCards('corp').some(t => def(t).boostsAdvancedIce?.(t, ice)))
       }
       return (

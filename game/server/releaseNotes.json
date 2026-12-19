@@ -1386,5 +1386,13 @@
       "Card choices in matches and replays now use the same translated names as the cards.",
       "In Deck workshop, tap a dimmed + to see why you can’t add a copy. Tap an identity portrait in the library to inspect it without switching decks."
     ]
+  },
+  {
+    "id": "original-core-and-genesis",
+    "title": "Original Core Set and Genesis",
+    "changes": [
+      "In Unlimited, play the seven 2012 faction decks or build your own with cards from the original Core Set, Genesis and Open NSG.",
+      "In Deck workshop, browse every archived set. Cards marked Catalog only are available to inspect."
+    ]
   }
 ]

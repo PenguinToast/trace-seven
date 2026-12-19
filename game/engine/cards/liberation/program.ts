@@ -393,7 +393,7 @@ const laserPointerOnEncounterConfirm = ask({ card: 'laser_pointer', choose: 'tra
   ({ g, p }: CardContext) => g.yes('runner', msg('Trash {0} to bypass this ice?', cardName(p)), p, 'optional'),
   function* ({ g, p }, answer): Flow {
     if (answer) {
-      return yield* laserPointerRule.resolve({ g, p }, g.trash(p))
+      return yield* laserPointerRule.resolve({ g, p }, g.trashAsCost(p))
     }
   })
 
@@ -431,7 +431,7 @@ const cupellationRule = cardRule('cupellation', function* (state: CupellationPro
       const { g, p, cards, cost } = state
       const entry = g.effect('payment', L.line('runner', 'economy', accessBonus(g, cards, L.credits(cost)), L.card(p)))
       g.claimPayment(entry)
-      return yield* cupellationRule.resolve({ payment: 'hardware', g, cards }, g.trash(p))
+      return yield* cupellationRule.resolve({ payment: 'hardware', g, cards }, g.trashAsCost(p))
     }
     case 'hardware': {
       const { g, cards } = state
@@ -573,6 +573,6 @@ type Cupellation = { g: Game; p: Piece; t: Piece; hosted: Piece[] }
 function* clearCupellationHost(data: Cupellation): Flow {
   const { g, p, t, hosted } = data
   const card = hosted.shift()
-  if (card) return yield* cupellationRule.resolve({ ...data, payment: 'hosted' }, g.trash(card))
+  if (card) return yield* cupellationRule.resolve({ ...data, payment: 'hosted' }, g.trashAsCost(card))
   g.host(p, t)
 }

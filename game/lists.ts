@@ -1,6 +1,7 @@
 import type { Deck } from './catalog.ts'
 import { decks, fixedList, validate } from './catalog.ts'
 import challengers from './data/challengers.json' with { type: 'json' }
+import originals from './data/originalDecks.json' with { type: 'json' }
 import worlds from './data/worlds.json' with { type: 'json' }
 import archetypes from './data/archetypes.json' with { type: 'json' }
 import sparringCorp from './data/sparringCorp.json' with { type: 'json' }
@@ -30,6 +31,7 @@ export const library: Record<string, Deck> = Object.assign(
   challengers,
   archetypes,
   worlds,
+  originals,
 )
 export const bots = library
 

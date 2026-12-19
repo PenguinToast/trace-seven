@@ -168,7 +168,7 @@ const maglectricTrashHardwareConfirm = ask({ card: 'maglectric_rapid_748_mod', c
   ({ g, p }: CardContext) => g.yes('runner', msg('Trash this hardware to derez a Corp card?'), p),
   function* ({ g, p }, answer): Flow {
     if (!answer) return
-    return yield* maglectricRapid748ModRule.resolve({ g, p }, g.trash(p))
+    return yield* maglectricRapid748ModRule.resolve({ g, p }, g.trashAsCost(p))
   })
 
 const madaniInstallTarget = ask({ card: 'madani', choose: 'hosted-program-to-install' },

@@ -14,8 +14,9 @@ test('Every printed prevention offer prices the actual reduction, cost and benef
   const covered = new Set<string>()
   function menu(g: ReturnType<typeof fixture>, d: Decision) {
     const actions = d.options.map((o, i) => publicAction(g, o, String(i)))
-    const amount = g.flags['damage:net']
-    const hit = amount ? { amount, type: 'net' as const, prevented: 0 } : undefined
+    const type = g.flags['damage:meat'] ? 'meat' as const : 'net' as const
+    const amount = g.flags['damage:' + type]
+    const hit = amount ? { amount, type, prevented: 0 } : undefined
     const shown = preventionMenu(actions, hit)
     assert.ok(shown, d.prompt)
     covered.add(d.focus!.id)
@@ -85,6 +86,25 @@ test('Every printed prevention offer prices the actual reduction, cost and benef
     assert.equal(m.runner.credits, credits - (pay ? 8 : 0))
     assert.equal(m.winner, pay ? undefined : 'corp')
   }
+
+  for (const [id, type, amount] of [
+    ['net_shield', 'net', 1], ['deus_x', 'net', 2], ['crash_space', 'meat', 3], ['plascrete_carapace', 'meat', 4],
+  ] as const) {
+    const h = fixture(), p = put(h, id)
+    const credits = h.runner.credits
+    play(h.damage(amount, type), d => {
+      const { offers } = menu(h, d)
+      return Number(offers.find(o => o.left === 0)!.action.key)
+    })
+    assert.equal(h.runner.credits, credits - +(id === 'net_shield'))
+    assert.equal(p.zone, id === 'net_shield' ? 'installed' : 'discard')
+  }
+  // Mandatory prevention has no offer and occurs at most once per turn.
+  const h = fixture()
+  const suit = put(h, 'muresh_bodysuit')
+  covered.add(suit.id)
+  play(h.damage(1, 'meat'))
+  assert.throws(() => play(h.damage(1, 'meat')), () => h.winCondition === 'flatline')
 
   const preventers = new Set(Object.keys(registry).filter(id => registry[id].on?.beforeDamage))
   for (const { card, choose } of catalog().choices)

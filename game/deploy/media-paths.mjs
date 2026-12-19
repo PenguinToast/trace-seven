@@ -1,7 +1,8 @@
 import { sleeveArt, locationMats, locationThumb, characterPortraits } from '../appearance.ts'
 import { styleArtPaths } from '../cardStyles.ts'
 import translatedArt from '../data/translatedArt.json' with { type: 'json' }
-import { cards } from '../catalog.ts'
+import { workshopCards as cards, historicalIds } from '../catalog.ts'
+import { historicalPrintPaths } from '../historicalPrints.ts'
 import { systemArtPaths } from '../heist/physical.ts'
 import { printedPath } from '../server/mediaManifest.ts'
 import { script } from '../story/recordedLines.ts'
@@ -24,13 +25,13 @@ export function mediaPaths() {
     ...scenePaths(),
     ...Object.values(translatedArt).flatMap(prints => Object.values(prints)),
     '/voice/silence.mp3', ...[...script.keys()].map(key => '/voice/' + key + '.mp3'),
-    ...systemArtPaths,
+    ...systemArtPaths, ...historicalPrintPaths(),
     ...styleArtPaths,
   ])
   for (const card of Object.values(cards)) {
     for (const face of [card, ...card.faces]) {
       const large = fullArt(face.art)
-      if (large === face.art) throw Error('Missing full-size art for ' + face.title)
+      if (large === face.art && !historicalIds.has(card.id)) throw Error('Missing full-size art for ' + face.title)
       if (!printedPath.test(face.art) || !printedPath.test(large)) throw Error('Invalid printed art path')
       paths.add(face.art)
       paths.add(large)

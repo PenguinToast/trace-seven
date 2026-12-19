@@ -68,7 +68,7 @@ export function* isolatedPhase(g: Match, side: Side, phase: Flow): Flow {
 // before reactions start. A nested trigger can never commit to its grandparent.
 export type Settlement =
   | { kind: 'installed'; card: Piece }
-  | { kind: 'trashed' | 'damage' | 'ordered'; cards: Piece[] }
+  | { kind: 'trashed' | 'damage' | 'ordered' | 'drawn'; cards: Piece[] }
   | { kind: 'rez-quote'; cost: number; discount?: { payment: RezPayment; amount: number } }
   | { kind: 'rez-extra'; payment: RezPayment }
   | { kind: 'advance-payer'; payer: Piece | 'pool' }

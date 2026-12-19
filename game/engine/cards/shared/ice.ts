@@ -1,3 +1,4 @@
+import { resolveTrace, type TraceOrigin } from './events.ts'
 import { activated, needCounter } from '../../activated.ts'
 import { needPayment } from '../../requirements.ts'
 import { runChoice } from '../../persistentChoices.ts'
@@ -9,10 +10,10 @@ import { reply, ask, mechanic } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, creditMessage, joinMessages, labeled, msg, type Message } from '../../messages.ts'
 import { choiceLabel, counterStrength, type StealthChange, type PumpCounter } from '../../gameplayMessages.ts'
-import { hasPrintedType as is } from '../../pieces.ts'
+import { canAdvance, hasPrintedType as is } from '../../pieces.ts'
 import { combined, conditional, risk } from '../../encounterData.ts'
 import { choiceValue, combineAbilities, duringRun, orderAs, registry, wrapEffect } from '../../api.ts'
-import type { CardContext, Definition, Effect, Flow, Game, Piece, Value } from '../../api.ts'
+import type { CardContext, Definition, Effect, Flow, Game, Piece, TraceRule, Value } from '../../api.ts'
 import { boostWithCounter, singleBreak, type PerSubCost } from '../../breakers.ts'
 import { turnLimit } from '../../turnLimits.ts'
 
@@ -147,7 +148,7 @@ export const mayDraw = (n = 1): Effect =>
     return yield* sharedMayDrawResolveConfirm({ g, p, n })
   }
 
-export const advanceable = (p: Piece) => is(p, 'agenda') || registry[p.id].advanceable
+export const advanceable = canAdvance
 
 export { purge } from '../../purge.ts'
 
@@ -472,3 +473,12 @@ const sharedBounceResolveTarget = ask({ choose: 'return-to-grip' },
 const stealthBoost = mechanic('stealth-boost', function* ({ g, target, change }: { g: Game; target: Piece; change: StealthChange }): Flow {
     g.boost(target, change)
   }, child => child.paying)
+
+export const trace = (origin: Extract<TraceOrigin, { arrow: number }>, base: number, rule: TraceRule) =>
+  arrow(risk(conditional(rule.success, 'conditional'), resolveTrace(origin, base)), (child, ice) => {
+    if (child.mechanic === 'trace-effects' || child.mechanic === 'trace' || child.choice === 'bid' && child.position.choice.contest === 'trace') {
+      const saved = Reflect.get(child.selection, 'origin')
+      return saved?.print === origin.print && saved.arrow === origin.arrow && child.selection.p === ice
+    }
+    return rule.success.during?.(child, ice) ?? child.ability
+  })

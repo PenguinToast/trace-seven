@@ -984,22 +984,28 @@ Each [decision](engine/effects.ts) pairs the rule that offers a choice with the 
 
 An HMAC-based stream produces reproducible random choices and opaque handles. PostgreSQL transactions bind revisions, branches and duplicate command receipts to the seat. React renders cards and controls. CSS and the Web Animations API animate card movement, runs and scoring. Rules never wait for animation.
 
-The [build manifest](public/manifest.json) identifies the release, deck IDs, card IDs and ruling references. The build checks registration, art and decklists. It requires a translation of each ruling in every language and either a passing named test or an explicit exclusion. The inspector shows the ruling and verification status. Test names and exclusion notes stay in the build manifest. The game includes the field guide and card rulings and does not package the standalone Comprehensive Rules document. Data and legality use the [bundled NSG snapshot](../library/nsg/README.md) of November 16, 2026 and Comprehensive Rules 26.03. There are 606 NSG designs and seven reprints of earlier designs. No legacy-only card pool is required. Uprising booster entries are counted once. Open NSG is an unbanned house format.
+The [build manifest](public/manifest.json) identifies the release, deck IDs, card IDs and ruling references. The build checks registration, art and decklists. It requires a translation of each published ruling in every language and either a passing named test or an explicit exclusion. The inspector shows the ruling and verification status. Test names and exclusion notes stay in the build manifest. The game includes the field guide and card rulings and does not package the standalone Comprehensive Rules document. Data and legality use the [bundled NSG snapshot](../library/nsg/README.md) of November 16, 2026 and Comprehensive Rules 26.03. There are 606 NSG designs and seven reprints of earlier designs. The [historical expansion](CARD_COVERAGE.md) also indexes the 2012 Core Set and later products. Historical rulings awaiting tests and translation are listed separately in the manifest and do not appear in the inspector. Uprising booster entries are counted once. Open NSG is an unbanned house format.
 
 | Content | Count |
 | --- | ---: |
-| Canonical card definitions with modules | 613 |
+| NSG catalog and teaching cards | 613 |
 | System Gateway / Elevation / Vantage Point | 77 / 82 / 66 |
 | Other NSG expansions | 388 |
 | Local NetrunnerDB ruling records shown in the inspector | 864 |
 | Distinct ruling records referenced by passing tests | 859 |
 | Records concerning etiquette, art or flavor text | 5 |
-| Prebuilt legal lists | 23 |
+| Prebuilt legal lists, including the 2012 faction decks | 30 |
 | Story chapters / choice paths / epilogue variants | 10 / 32 / 16 |
 
 **This is a playable beta.** Having a module for every card does not establish conformance with every interaction. Four identities have no in-game ability and use deck or game setup rules. Remaining risks include simultaneous triggers and replacement effects, nesting and changes of position during runs, trigger ownership, attachment movement, and deductions from skipped priority windows. Fast play is intentionally selective. The bots plan around their own lists. Architect also uses an offline model, trained on simulated games, to estimate whether a remote contains an agenda. [AI results](AI.md) compare strategies, difficulties and unfamiliar decks. Unfamiliar combinations can produce poor recommendations. See [campaign and card notes](story/RULES.md) and [acceptance results](CHECKS.md).
 
 Card text, illustrations, frames and proper names remain the property of their respective owners. See the [asset provenance](../library/art/README.md). The local card library does not grant redistribution rights. Campaign illustrations were generated for this project. Barlow font licenses are in `public`. See the [npm dependency notices](NOTICES.md).
+
+### Historical cards
+
+Search **2012** in Decks for the seven original faction lists. **Unlimited** allows supported historical and modern cards together. Use **Filters** and **Entire catalog** to browse every set, including reprints and designs labeled **Catalog only**. These designs have no executable rule and cannot enter a match. See [coverage by product](CARD_COVERAGE.md) and [format rules](FORMATS.md).
+
+Run `python3 data/generate.py` to index the library. After implementing a design in `engine/cards/historical/`, run `node --experimental-strip-types data/historicalRules.mjs` and `node --experimental-strip-types data/coverage.mjs`. Exercise the rule and its saved decisions before enabling it. The original pools, print IDs and name choices in saved matches remain distinct.
 
 ### Card translations
 

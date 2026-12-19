@@ -2,6 +2,9 @@ import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
 export const workshop = messages({
+  'Trash {0} to protect a card?': ['Destruir {0} per protegir una carta?', '{0} zerstören, um eine Karte zu schützen?', '¿Destruir {0} para proteger una carta?', 'Effacer {0} pour protéger une carte ?', 'Eliminare {0} per proteggere una carta?', '{0}をトラッシュしてカード1枚を守りますか？', '{0}을(를) 폐기해 카드 1장을 보호할까요?', 'Skasować {0}, aby ochronić kartę?', 'Destruir {0} para proteger uma carta?', 'Уничтожить {0}, чтобы защитить карту?', '销毁{0}来保护一张卡牌？', '銷毀{0}來保護一張卡牌？'],
+  Unlimited: ['Sense límits','Unbegrenzt','Sin límites','Illimité','Illimitato','無制限','무제한','Bez ograniczeń','Ilimitado','Без ограничений','无限制','無限制'],
+  'Open NSG cards without tournament bans.': ['Cartes d’Open NSG sense prohibicions de torneig.','Open-NSG-Karten ohne Turnierverbote.','Cartas de Open NSG sin prohibiciones de torneo.','Cartes Open NSG sans les interdictions de tournoi.','Carte Open NSG senza i divieti dei tornei.','Open NSGのカードを大会の禁止リストなしで使用。','대회 금지 목록 없이 Open NSG 카드를 사용합니다.','Karty Open NSG bez zakazów turniejowych.','Cartas de Open NSG sem proibições de torneio.','Карты Open NSG без турнирных запретов.','使用开放 NSG 卡池，不受赛事禁牌表限制。','使用開放 NSG 卡池，不受賽事禁牌表限制。'],
   'Card names and deck controls': ['Noms de cartes i controls de baralla','Kartennamen und Decksteuerung','Nombres de cartas y controles de mazos','Noms des cartes et commandes des decks','Nomi delle carte e comandi dei mazzi','カード名とデッキ操作','카드 이름과 덱 조작','Nazwy kart i obsługa talii','Nomes das cartas e controles dos baralhos','Названия карт и управление колодами','卡牌名称与牌组操作','卡牌名稱與牌組操作'],
   'Card choices in matches and replays now use the same translated names as the cards.': [
     'Les opcions de les partides i les repeticions ara mostren els mateixos noms traduïts que les cartes.',

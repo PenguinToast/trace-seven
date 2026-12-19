@@ -1,5 +1,5 @@
 import { originalArtUrl } from '../../mediaUrl.ts'
-import { cards } from '../../catalog.ts'
+import { workshopCards as cards } from '../../catalog.ts'
 import type { Language } from '../i18n/translator.ts'
 import data from '../../data/cardArt.json' with { type: 'json' }
 

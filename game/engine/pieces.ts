@@ -13,6 +13,11 @@ export const def = (p: Piece): RegisteredDefinition => {
   return d
 }
 
+export function canAdvance(p: Piece) {
+  const d = def(p)
+  return p.card.type === 'agenda' || !!d.advanceable && (!d.advanceRezzedOnly || p.rezzed) && (!d.advanceUnrezzedOnly || !p.rezzed)
+}
+
 // Moving an installed card preserves counters and transfers its static effect.
 export function attachInstalled(p: Piece, host: Piece) {
   if (registry[p.id].suppressHost) {

@@ -1,4 +1,5 @@
 import { pack } from './languagePack.ts'
+import { historicalPrint } from '../../historicalPrints.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { cards } from '../../catalog.ts'
@@ -116,9 +117,18 @@ test('Each translated face has one title source and preserves costs and symbols 
     const missing = new Set(Object.keys(titles[locale] ?? {}))
     for (const card of Object.values(cards)) {
       const local = language.card(card)
-      if (card.set !== 'heist') assert.notEqual(local.text, card.text, locale + ' ' + card.id)
+      if (card.set !== 'heist' && /[a-z]/i.test(card.text.replace(/\[[^\]]+\]/g, ''))) assert.notEqual(local.text, card.text, locale + ' ' + card.id)
       for (const [i, face] of [card, ...card.faces].entries()) {
         const key = card.code + (i ? '/' + i : '')
+        const generated = historicalPrint(locale, key)
+        if (generated) {
+          const field = (name: string) => language.catalog['local/' + key + '/' + name] ?? language.catalog['print/' + key + '/' + name]
+          assert.equal(art(face.art), generated)
+          assert.ok(field('title')?.trim(), locale + ' ' + key)
+          assert.equal(language.title({ id: card.id }), field('title'))
+          assert.equal(local.text, field('text') ?? '')
+          continue
+        }
         assert.ok(stock[key], locale + ' ' + key)
         assert.equal(art(face.art), stock[key])
         const title = i ? local.faces[i - 1].title : local.title

@@ -95,7 +95,36 @@ function recordBreak({ g, p, r, indices }: Breaking, s: Run['subs'][number]) {
   r.flags.broken = (r.flags.broken || 0) + 1
 }
 
-function* finishBreak({ g, r, p, creditsPaid, indices, action }: Breaking): Flow {
+// Only this activation's selected rows can be protected. Resolve interrupts
+// before reporting the break, which also keeps full-break reactions honest.
+function* finishBreak(data: Breaking): Flow {
+  const { g, r, indices } = data
+  if (g.servers.some(s => s.root.some(t => def(t).rezBeforeBreak && def(t).when?.beforeBreak?.(g, t, r.ice)))) {
+    for (const i of indices) r.boosts['breaking:' + i] = 1
+    return yield* protectBreak.resolve(data, g.emit('beforeBreak', r.ice))
+  }
+  return yield* reportBreak(data)
+}
+
+const protectBreak = mechanic('protect-subroutine', function* (data: Breaking): Flow {
+  const { r } = data
+  const indices = data.indices.filter(i => {
+    const key = 'breaking:' + i
+    const broken = !!r.boosts[key]
+    delete r.boosts[key]
+    if (!broken) {
+      const row = r.subs[i]
+      row.broken = false
+      delete row.by
+      delete row.settled
+      r.flags.broken--
+    }
+    return broken
+  })
+  return yield* reportBreak({ ...data, indices })
+}, child => child.event === 'beforeBreak')
+
+function* reportBreak({ g, r, p, creditsPaid, indices, action }: Breaking): Flow {
   const ice = r.ice!
   const allBroken = r.subs.every((s) => s.broken)
   // Record resolved targets before triggers can move either card. Never
@@ -125,6 +154,7 @@ function* finishBreak({ g, r, p, creditsPaid, indices, action }: Breaking): Flow
   const entry = g.report({ kind: 'run', side: 'runner', break: result }, text, undefined, undefined, origin)
   if (cost && cost < 0) g.transcript.detail(entry, { kind: 'clicks', side: 'runner', amount: cost })
   if (creditsPaid || (cost && cost > 0)) g.resources.claim(entry, 'break', p === ice ? undefined : p)
+  if (!broken) return
   const full = !r.boosts.fullyBroken && allBroken
   if (full) r.boosts.fullyBroken = 1
   const onBreak = def(p).breaker?.onBreak
@@ -262,9 +292,17 @@ export function* encounterIce(g: Match, ice: Piece, passing?: Site, previousRun?
   r.flags.noEtr = 0
   g.flags.encounters = (g.flags.encounters || 0) + 1
   r.flags.encounters = (r.flags.encounters || 0) + 1
+  if (r.persistent?.length) r.boosts.encounterIndex = r.flags.encounters
   r.lastEncountered = ice.marks
   r.beforeSubs = undefined
   r.phase = 'encounter-ice'
+  for (const source of r.persistent ?? []) {
+    if (!source.marks.grantNext || source.marks.applied) continue
+    const sub = def(source).encounterGrantedSub
+    if (!sub) continue
+    source.marks.applied = 1
+    ;((r.gainedSubs ??= {})[ice.uid] ??= []).push(sub)
+  }
   r.subs = g.subs(ice).map(s => new EncounterRow(s))
   const first = !g.flags['encountered:' + ice.server] || undefined
   g.flags['encountered:' + ice.server] = 1

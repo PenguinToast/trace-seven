@@ -286,7 +286,8 @@ export function lessonTerms(text: string, seen = new Set<Term>(), language?: Glo
     let start = 0
     const link = (text: string, index: number) => {
       const word = text.toLowerCase()
-      if (matchers.titles.has(word) && !allowed) return
+      // A glossary term can itself be a card name (Breach).
+      if (matchers.titles.has(word) && !allowed && !glossaryEntry(text)) return
       const candidates = matchers.aliases.get(word)
       if (!candidates) return
       const meanings = allowed ? candidates.filter(term => allowed.has(term)) : candidates

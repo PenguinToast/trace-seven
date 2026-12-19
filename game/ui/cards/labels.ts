@@ -3,7 +3,7 @@ import { catalogKey, type Translate } from '../i18n/messages.ts'
 import { factions } from '../../catalog.ts'
 export { factions }
 
-export const factionName = (id: string) => factions[id] ?? 'Neutral'
+export const factionName = (id: string) => factions[id] ?? (id === 'adam' ? 'Adam' : id === 'apex' ? 'Apex' : id === 'sunny_lebeau' ? 'Sunny Lebeau' : 'Neutral')
 export const prettify = (s: string) => s === 'ai' || s === 'ap' ? s.toUpperCase()
   : s.replaceAll('_', ' ').replace(/\b\w/g, ch => ch.toUpperCase())
 

@@ -3,6 +3,7 @@ import translatedArt from '../../data/translatedArt.json' with { type: 'json' }
 import type { Locale } from '../i18n/messages.ts'
 import { cards } from '../../catalog.ts'
 import { styleCatalog } from '../../cardStyles.ts'
+import { historicalPrint } from '../../historicalPrints.ts'
 import { mediaUrl } from '../../mediaUrl.ts'
 
 export type Artwork = (art: string) => string
@@ -14,7 +15,8 @@ export const useCardArt = () => useContext(ArtworkContext)
 // which faces are visible. Each view can use its own resolver.
 const localized: Partial<Record<Locale, Record<string, string>>> = translatedArt
 export function translatedPrinting(locale: Locale, code: string) {
-  return localized[locale]?.[code]
+  const path = historicalPrint(locale, code)
+  return path ? mediaUrl(path) : localized[locale]?.[code]
 }
 
 export function artworkFor(equipped: string[], motion = false, locale: Locale = 'en'): Artwork {
@@ -22,7 +24,8 @@ export function artworkFor(equipped: string[], motion = false, locale: Locale = 
   if (!equipped.length && !stock) return originalArt
   const images = new Map<string, string>()
   if (stock) for (const c of Object.values(cards)) {
-    if (stock[c.code]) images.set(c.art, stock[c.code])
+    const front = translatedPrinting(locale, c.code)
+    if (front) images.set(c.art, front)
     for (const [i, face] of c.faces.entries()) {
       const path = stock[c.code + '/' + (i + 1)]
       if (path) images.set(face.art, path)

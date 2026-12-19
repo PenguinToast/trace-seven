@@ -1,5 +1,8 @@
 import { catalogKey, opaque, english, msg, named, type Message } from './engine/messageFormat.ts'
 import cardData from './data/cards.json' with { type: 'json' }
+import historicalCards from './data/historicalCards.json' with { type: 'json' }
+import historicalRules from './data/historicalRules.json' with { type: 'json' }
+import setIndex from './data/setIndex.json' with { type: 'json' }
 import deckData from './data/decks.json' with { type: 'json' }
 import restrictionData from './data/banLists.json' with { type: 'json' }
 import { formerSystemTitles, heistCards } from './heist/physical.ts'
@@ -56,6 +59,7 @@ export const formats = labelsById({
   startup: 'Startup',
   standard: 'Standard',
   open: 'Open NSG',
+  unlimited: 'Unlimited',
 })
 export const fixedList = (format: string) => format === 'starter' || format === 'boosted'
 
@@ -95,8 +99,22 @@ for (const card of cardData) {
   }
 }
 
+// The workshop also indexes unimplemented designs. They never enter the
+// engine catalog, even via puzzle setup, import or name-a-card effects.
+export const workshopCards: Record<string, Card> = Object.assign(Object.create(null), cards)
+export const historicalIds = new Set<string>(historicalCards.map(c => c.id))
+export const setNames: Record<string, string> = setIndex.names
+const reprints: Record<string, string[]> = Object.assign(Object.create(null), setIndex.reprints)
+export const cardSets = (card: Card) => reprints[card.id] ?? [card.set]
+for (const card of Object.values(cards)) if (card.formats.includes('open')) card.formats.push('unlimited')
+for (const c of historicalCards) workshopCards[c.id] = c as Card
+for (const id of historicalRules as string[]) {
+  if (!historicalIds.has(id) || cards[id]) throw Error('Invalid historical card: ' + id)
+  cards[id] = workshopCards[id] = { ...workshopCards[id], formats: ['unlimited'] }
+}
+
 // Lookup includes scenario pieces. Enumeration is deliberately restricted
-// to printed NSG cards (deckbuilding, name-a-card effects and art staging).
+// to playable cards (deckbuilding, name-a-card effects and art staging).
 for (const card of heistCards) {
   const art = mediaUrl(card.art)
   Object.defineProperty(cards, card.id, { value: art === card.art ? card : { ...card, art } })
@@ -169,6 +187,7 @@ export function copyLimit(identity: Card, card: Card) {
 }
 
 export function factionLocked(identity: Card, card: Card) {
+  if (identity.id === 'custom_biotics_engineered_for_success' && card.faction === 'jinteki') return true
   return card.faction !== identity.faction && card.influence === null &&
     !(identity.id === ampere && card.type === 'agenda')
 }
@@ -263,9 +282,9 @@ export function deckIssues(deck: Deck): Message[] {
     if (!Number.isSafeInteger(n) || n < 1 || n > cap)
       errors.push(msg('{0} requires a whole quantity of 1 to {1}, or remove it.', cardName(c), cap))
     if (c.type === 'agenda' && (c.points ?? 0) >= 3) big += n
-    if (c.faction !== id.faction && c.influence === null) {
-      if (factionLocked(id, c)) errors.push(msg('{0} is faction-only.', cardName(c)))
-      else factionAgendas.set(c.faction, (factionAgendas.get(c.faction) ?? 0) + 1)
+    if (factionLocked(id, c)) errors.push(msg('{0} is faction-only.', cardName(c)))
+    else if (c.faction !== id.faction && c.influence === null) {
+      factionAgendas.set(c.faction, (factionAgendas.get(c.faction) ?? 0) + 1)
     }
   }
   for (const [faction, count] of factionAgendas)

@@ -22,6 +22,23 @@ const campus = (server: string) => cue(
 // Use only the public face. Every secret Méliès choice shares face 0 until
 // a successful run on a central reveals which campus the Corp chose.
 const reminders: Record<string, Reminder[]> = {
+  haas_bioroid_engineering_the_future: [cue('First install +1₡')],
+  jinteki_personal_evolution: [cue('Score or steal → 1 net')],
+  nbn_making_news: [cue('2₡ for traces')],
+  weyland_consortium_building_a_better_world: [cue('Transaction → +1₡')],
+  haas_bioroid_stronger_together: [cue('Bioroid strength +1')],
+  jinteki_replicating_perfection: [cue('Run a central first')],
+  nbn_the_world_is_yours: [cue('Hand limit +1')],
+  weyland_consortium_because_we_built_it: [cue('1₡ to advance ice')],
+  cerebral_imaging_infinite_frontiers: [cue('Hand limit = pool')],
+  custom_biotics_engineered_for_success: [cue('No Jinteki cards')],
+  next_design_guarding_the_net: [cue('Start with up to 3 ice')],
+  whizzard_master_gamer: [cue('3₡ for trashing cards')],
+  andromeda_dispossessed_ristie: [cue('9-card opening hand')],
+  noise_hacker_extraordinaire: [cue('Install virus → mill R&D')],
+  gabriel_santiago_consummate_professional: [cue('First HQ success +2₡')],
+  kate_mac_mccaffrey_digital_tinker: [cue('First program or hardware −1₡')],
+  chaos_theory_wunderkind: [cue('Memory +1')],
   a_teia_ip_recovery: [
     cue('Install in both remotes', 'Install in a second remote for free'),
   ],

@@ -107,7 +107,7 @@ export type MoveContext = ReturnContext | 'draw' | 'trash' | 'shuffle'
 export type ShuffleBatch = { from: 'hand' | 'discard'; count: number }
 export type RevealOptions = { by?: Piece; capitalized?: boolean; hideOrigin?: boolean }
 export type LookOptions = { side?: Side; text?: L.StructuredLog; revealed?: true }
-export type CostReason = 'trash' | 'expend' | 'avoidTag' | 'avoidCore' | 'giveTags' | 'removeClick' | 'gainClick' | 'shuffle'
+export type CostReason = 'removeTag' | 'trash' | 'expend' | 'avoidTag' | 'avoidCore' | 'giveTags' | 'removeClick' | 'gainClick' | 'shuffle'
 export type FundingOptions =
   | { purpose?: 'cost'; clicks?: number; reason?: CostReason; receipt?: 'included' }
   | { purpose: 'ability' | 'stealth'; target: Piece; reason?: { strength: number }; receipt?: 'included' }
@@ -609,7 +609,7 @@ export type CardHints = {
 
 // These terms belong to the printed ability. Both fresh play and a
 // restored transaction consult the same definition, including copies.
-export type TraceRule = { consequenceMessage: Message; success: Effect }
+export type TraceRule = { consequenceMessage: Message; success: Effect; failure?: Effect; margin?: true }
 export type CardModes = {
   event: 'play' | 'turnStart' | 'install' | 'success' | 'tag'
   build: (g: Game, p: Piece) => Record<string, {
@@ -622,6 +622,7 @@ export type CardModes = {
 }
 
 export type Definition = {
+  protectRigByTrashingSelf?: boolean
   /** Printed characteristics still apply if the identity's text is blank. */
   reverseIdentity?: { link: number; subtypes: string[] }
   // A printed ability can mandate its own progress before delegating
@@ -726,6 +727,10 @@ export type Definition = {
   // Only these keys survive being trashed by the Runner during access.
   persistent?: { mod?: string[]; on?: string[] }
   revealFromRD?: boolean
+  rezBeforeExpose?: true
+  remembersRuns?: true
+  hostedCondition?: true
+  recurringAmount?: (g: Game, p: Piece) => number
   rezAsNonIce?: (g: Game, p: Piece) => boolean
   replacementSub?: Subroutine & {
     applies: (g: Game, source: Piece) => boolean
@@ -814,7 +819,21 @@ export type Definition = {
   // Describe a card's own strength condition, even if it gives no bonus.
   strengthLabel?: (p: Piece, amount: number) => Message | undefined
   advanceable?: boolean
+  advanceRezzedOnly?: true
+  advanceUnrezzedOnly?: true
+  rezBeforeBreak?: true
+  installsIceOnSelf?: (ice: Piece) => boolean
+  memoryWaived?: (g: Game) => boolean
+  encounterGrantedSub?: Subroutine
+  noAIBreak?: true
+  remembersClickBreak?: true
   hostIce?: boolean
+  hostRezzedIce?: boolean
+  requiresRigHost?: boolean
+  programHost?: (g: Game, host: Piece, target: Piece) => boolean
+  freeHostedMemory?: boolean
+  tracksVirus?: boolean
+  firstDamage?: 'net' | 'meat'
   maxPrintedBreak?: Value | { limit: number; server?: string; advancement?: number }
   // Positive prices cost credits, negative prices cost clicks. Default batch size is one.
   iceBreakCost?: number
@@ -828,11 +847,12 @@ export type Definition = {
   alternateBreak?: { type: string; cost: number; enabled: (g: Game, p: Piece) => boolean; mode?: string }
   breaker?: {
     type: string
+    pumpRun?: true
     pumpCost: number | Value
     pump: number | Value
     breakCost: number | Value
     breaks: number
-    target?: 'marked' | 'hostServer' | 'trojan'
+    target?: 'marked' | 'hostServer' | 'trojan' | 'zero' | 'central' | 'outermost' | 'innermost' | 'equal' | 'host' | 'chosenServer'
     onBreak?: Effect
   }
   rezDiscount?: Value
@@ -910,6 +930,8 @@ export interface Game {
   // A number grants temporary strength. A card can instead pay for a
   // lasting change to the counter its strength depends on.
   boost(p: Piece, change: number | (() => void), payment?: EventRef): void
+  delayForTurn(p: Piece): void
+  noteVirus(p: Piece): void
   groupBreakDeclines(side: Side): boolean
   manualTiming(side: Side): boolean
   choiceMenu(side: Side, question: Message, options: RuleChoice[], focus?: Piece, publicPurpose?: Action['pickPurpose'], context?: Pick<Decision, 'traceBid' | 'psiBid' | 'funding'>): Decision
@@ -965,6 +987,7 @@ export interface Game {
   tag(n: number, asCost?: boolean, source?: Piece): Flow
   uninstall(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'removed' | 'scored', side?: Side): Flow
   removeFromGame(p: Piece, text?: L.StructuredLog): void
+  trashAsCost(p: Piece): Flow
   trash(p: Piece, faceup?: boolean, receipt?: TrashReceipt): Flow
   move(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side?: Side, context?: MoveContext): void
   trashMany(cards: Piece[], actor?: TrashActor, mode?: 'faceup' | 'sabotage'): Flow

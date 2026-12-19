@@ -7,7 +7,7 @@ import { cardName, creditMessage, english, msg, type Message } from '../../messa
 import { activated, type Requirement } from '../../activated.ts'
 import { registry, orderAs, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
 import { addCounters } from './counters.ts'
-import { abilityDisplay, previewTerms, type AbilityLabel } from './abilityDisplay.ts'
+import { abilityDisplay, previewTerms, publicQuote, type AbilityLabel } from './abilityDisplay.ts'
 
 export const C = 'corp'
 
@@ -121,3 +121,12 @@ const sharedInstallResolveTarget = ask({ choose: 'install' },
   function* ({ g, discount }, t): Flow {
     if (t) return yield* g.install(t, undefined, discount)
   })
+
+const cashReward = mechanic('cash-out', ({ g, p, amount }: CardContext & { amount: number }) =>
+  g.gainFrom(p, amount), child => child.trash)
+export function cashOut(clicks: number, payout: (p: Piece) => number): Definition['abilities'] {
+  const display = publicQuote((_g, p) => ({
+    effect: msg('Gain {0}₡', payout(p)), cost: msg('Trash this card'), creditGain: true,
+  }))
+  return ability(display, msg('Trash'), clicks, (g, p) => cashReward.resolve({ g, p, amount: payout(p) }, g.trash(p)))
+}

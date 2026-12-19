@@ -12,6 +12,7 @@ export function addCounters(g: Game, target: Piece, type: Counter, amount = 1, s
   const total = Math.max(0, before + amount)
   const crossing = g.trackPointCounters(target)
   target.counters[type] = total
+  if (type === 'virus' && total > before) g.noteVirus(target)
   if (before === total) return total
   const face = publicCard(target) ? target : undefined
   if (!face && target.zone !== 'installed') return total

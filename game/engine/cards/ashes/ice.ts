@@ -3,13 +3,14 @@ import { addCounters } from '../shared/counters.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg, type Message } from '../../messages.ts'
-import { conditional, risk } from '../../encounterData.ts'
+import { risk } from '../../encounterData.ts'
 import { breakerValue, interfaceReason } from '../../breakRequirements.ts'
 import { quickInterface } from '../../breakers.ts'
 import { choosePrints, orderAs } from '../../api.ts'
-import type { CardContext, Definition, Effect, Flow, Game, Piece, TraceRule, Value } from '../../api.ts'
-import { actionChange, psi, resolveTrace, type TraceOrigin } from '../shared/events.ts'
+import type { CardContext, Definition, Effect, Flow, Game, Piece, Value } from '../../api.ts'
+import { actionChange, psi } from '../shared/events.ts'
 import {
+  trace,
   arrow,
   adv,
   bounce,
@@ -108,15 +109,6 @@ const winchesterTraces = {
 const trebuchetTraces = {
   2: { consequenceMessage: msg('Stop the Runner from stealing or trashing Corp cards this run'), success: lockAccess },
 }
-const trace = (origin: Extract<TraceOrigin, { arrow: number }>, base: number, rule: TraceRule) =>
-  arrow(risk(conditional(rule.success, 'conditional'), resolveTrace(origin, base)), (child, ice) => {
-    if (child.mechanic === 'trace' || child.choice === 'bid' && child.position.choice.contest === 'trace') {
-      const saved = Reflect.get(child.selection, 'origin')
-      return saved?.print === origin.print && saved.arrow === origin.arrow && child.selection.p === ice
-    }
-    return !!rule.success.during?.(child, ice)
-  })
-
 const winchester = [
   namedSub(['winchester', 'trash-program'], {
     ...labeled(msg('Trace[4]. If successful, trash 1 installed program.')),

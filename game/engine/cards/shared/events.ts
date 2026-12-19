@@ -9,7 +9,7 @@ import { bidPaymentEvent } from '../../payments.ts'
 import { reply, ask, domainQuestion, mechanic, offer, publish } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardAlias, english, joinMessages, catalogKey, labeled, msg, named, type Message } from '../../messages.ts'
-import { printed, reverseIdentity } from '../../pieces.ts'
+import { canAdvance, printed, reverseIdentity } from '../../pieces.ts'
 import { centralIds as central, other } from '../../state.ts'
 import type { Side } from '../../../types.ts'
 import { amounts, choiceValue, choosePrints, orderAs, promptFields, registry } from '../../api.ts'
@@ -29,7 +29,7 @@ export const iced = (s: Site) => s.ice.length > 0
 
 export const site = (g: Game) => g.servers.find((s) => s.id === g.run?.server)
 
-export const advanceable = (q: Piece) => q.card.type === 'agenda' || !!registry[q.id].advanceable
+export const advanceable = canAdvance
 
 export const counter = (p: Piece, n: number, key: string) => {
   p.counters[key] = (p.counters[key] || 0) + n
@@ -706,7 +706,7 @@ const traceBid = domainQuestion({ choose: 'bid', contest: 'trace' }, (data: Trac
   const trace = traceInfo(data)
   // Preserve the focus, wording and zero-credit stops of saved decisions.
   const focus = p.card.type === 'ice' ? p : undefined
-  const max = g.money(side)
+  const max = g.money(side, 'trace')
   const info = { ...trace, link: link(g), ...(corp !== undefined && { corp }) }
   const strength = base + (corp ?? 0)
   const contest = side !== R ? msg('Trace {0}', strength) : focus
@@ -718,7 +718,7 @@ const traceBid = domainQuestion({ choose: 'bid', contest: 'trace' }, (data: Trac
 
 function* spendTrace(data: Trace): Flow {
   const side = data.corp === undefined ? C : R
-  if (data.p.card.type !== 'ice' && !data.g.money(side)) return yield* commitTrace(data, 0)
+  if (data.p.card.type !== 'ice' && !data.g.money(side, 'trace')) return yield* commitTrace(data, 0)
   return yield* traceBid(data)
 }
 
@@ -744,8 +744,21 @@ const tracing = mechanic('trace', function* (data: ActiveTrace): Flow {
     L.source(p, L.text('Trace {n} vs link {n2}', { n: strength, n2: resistance }), outcome,
       L.text('Corp paid {credits} / Runner paid {credits2}', { credits: L.credits(corp), credits2: L.credits(runner) })),
   )
-  if (success) return yield* traceRule(data.origin).success(g, p)
+  const rule = traceRule(data.origin)
+  if (success) {
+    if (g.observes('successfulTrace', p))
+      return yield* traceEffects.resolve({ g, p, origin: data.origin, margin: strength - resistance }, g.emit('successfulTrace', p))
+    if (rule.margin) g.flags.traceMargin = strength - resistance
+    return yield* rule.success(g, p)
+  }
+  if (rule.failure) return yield* rule.failure(g, p)
 }, (child, data) => {
   checkTrace(data)
   return 'base' in data ? payingBid(child) : child.event === 'beforeTrace'
 })
+
+const traceEffects = mechanic('trace-effects', ({ g, p, origin, margin }: TraceSource & { margin: number }) => {
+  const rule = traceRule(origin)
+  if (rule.margin) g.flags.traceMargin = margin
+  return rule.success(g, p)
+}, child => child.event === 'successfulTrace')

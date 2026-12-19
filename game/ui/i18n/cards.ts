@@ -1,4 +1,4 @@
-import { cards, type Card } from '../../catalog.ts'
+import { cards, historicalIds, workshopCards, type Card } from '../../catalog.ts'
 import { formerSystemTitles, heistCards } from '../../heist/physical.ts'
 import translations from '../../data/translations.json' with { type: 'json' }
 import gameTitles from '../../data/gameTitles.json' with { type: 'json' }
@@ -26,6 +26,7 @@ const titleKey = (title: string) => nameKey(title).replace(/[“”]/g, '"')
 const mentions = new Map<string, { card: Card; face?: number; short?: boolean; subtitle?: boolean }>()
 const shortTitle = (title: string) => title.split(/\s*:\s+|\s*：\s*/u, 1)[0]
 for (const card of [...Object.values(cards), ...heistCards]) {
+  if (historicalIds.has(card.id)) continue
   // Title-only lookup prefers constructed cards. System forms share a
   // name and their public IDs select the individual printings.
   if (card.set !== 'heist' || !mentions.has(titleKey(card.title))) mentions.set(titleKey(card.title), { card })
@@ -56,6 +57,12 @@ export function literalCardNames(template: string): string[] {
   return template.match(printedNames) ?? []
 }
 
+// Legacy names include ordinary gameplay words such as "Breach". Resolve
+// explicit card slots without rewriting those words in unrelated prose.
+for (const card of Object.values(cards)) {
+  if (historicalIds.has(card.id)) mentions.set(titleKey(card.title), { card })
+}
+
 // Old title-only card slots can use the current system name if no
 // constructed card claims it. Leave ordinary prose and kit names alone.
 for (const [id, title] of formerSystemTitles) {
@@ -73,10 +80,18 @@ export function cardLanguage(locale: Locale, t: Translate = formatMessage) {
   const sheet = sheets[locale]
   const extra = supplied[locale]
   const cache = new WeakMap<Card, LocalizedCard>()
+  function archived(c: Card, field: string) {
+    if (locale === 'en' || !historicalIds.has(c.id)) return
+    for (const prefix of ['local/', 'print/']) {
+      const key = prefix + c.code + '/' + field
+      const value = t(catalogKey(key))
+      if (value !== key) return value
+    }
+  }
   function printed(c: Card, face?: number) {
     if (c.set === 'heist') return t(c.title)
     const key = face ? c.code + '/' + face : c.code
-    return sheet?.[key] ?? fields?.[key]?.title ?? extra?.[key] ?? (face ? c.faces[face - 1]?.title : c.title)
+    return (!face ? archived(c, 'title') : undefined) ?? sheet?.[key] ?? fields?.[key]?.title ?? extra?.[key] ?? (face ? c.faces[face - 1]?.title : c.title)
   }
   function name(english: string) {
     if (nicknames.has(english)) return t(catalogKey(english))
@@ -100,19 +115,19 @@ export function cardLanguage(locale: Locale, t: Translate = formatMessage) {
     const cached = cache.get(c)
     if (cached) return cached
     const row = fields?.[c.code]
-    const text = row?.text && !earlierRules.has(c.id) ? row.text : rules(c.text)
+    const text = archived(c, 'text') ?? (row?.text && !earlierRules.has(c.id) ? row.text : rules(c.text))
     const title = printed(c) ?? c.title
     const faces = c.faces.map((face, i) => ({
       ...face, title: printed(c, i + 1) ?? face.title, text: rules(face.text),
     }))
     if (!row && title === c.title && text === c.text &&
       faces.every((f, i) => f.title === c.faces[i].title && f.text === c.faces[i].text)) return c
-    const result = { ...c, ...row, title, text, faces, gameTranslation: !!extra?.[c.code] || (text !== row?.text && text !== c.text) }
+    const result = { ...c, ...row, alias: row?.alias ?? archived(c, 'alias'), title, text, faces, gameTranslation: !!extra?.[c.code] || (text !== row?.text && text !== c.text) }
     cache.set(c, result)
     return result
   }
   function title(f: Pick<Face, 'id' | 'title' | 'face'>) {
-    const c = f.id && cards[f.id]
+    const c = f.id && (cards[f.id] ?? workshopCards[f.id])
     if (!c) return f.title || t('Facedown')
     // A flipped identity has its own title. A front translation must never
     // replace it, nor a name supplied by the projection for a different face.

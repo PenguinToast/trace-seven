@@ -22,7 +22,8 @@ const summaries: Record<string, string> = {
   startup: 'Smaller tournament pool. System Gateway, Elevation and Vantage Point, with Startup bans and an agenda limit.',
   core: 'Build with System Gateway and Elevation. No bans.',
   system_gateway: 'Build with System Gateway alone. No bans.',
-  open: 'All cards for constructed play in this game. No bans. Normal deckbuilding limits apply.',
+  open: 'Open NSG cards without tournament bans.',
+  unlimited: 'All cards for constructed play in this game. No bans. Normal deckbuilding limits apply.',
   starter: 'Learn with two short, preset System Gateway decks. The first to 6 agenda points wins.',
   boosted: 'Add the System Gateway boosters to the First game decks. Both decks are preset. Play to 7 agenda points.',
 }
@@ -96,6 +97,7 @@ export function FormatPicker({ format, original, includeFixed, onChange, describ
           {choice('standard')}
           {choice('startup')}
           {choice('open')}
+          {choice('unlimited')}
           <details open={boxes.includes(format)}>
             <summary>{t('Boxed sets')}</summary>
             <p>{t('Build with System Gateway alone or add Elevation. No bans.')}</p>

@@ -1,4 +1,4 @@
-import { cards, decks, fixedList, type Card } from '../catalog.ts'
+import { cards, historicalIds, decks, fixedList, type Card } from '../catalog.ts'
 import { ruleIndex } from './ruleIndex.ts'
 import type { Side } from '../types.ts'
 import type { Decision, Game, Option, Piece } from './api.ts'
@@ -21,6 +21,7 @@ const teaching = Object.values(decks).filter(d =>
   d.side === 'corp' && fixedList(d.format) && !cards[d.identity].formats.length)
 function possibleDefense(g: Game, card: Card) {
   const format = g.publicFormat
+  if (!format && historicalIds.has(card.id)) return false
   if (format && fixedList(format)) return Object.hasOwn(decks[format + '-corp'].cards, card.id)
   if (format && !card.formats.includes(format)) return false
   return !teaching.some(d => d.identity === g.corp.identity.id) ||

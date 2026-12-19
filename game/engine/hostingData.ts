@@ -24,6 +24,9 @@ export function hostingData(cards: Record<string, Card>, definitions: Record<str
     if (!attachesTo) continue
     for (const host of prints.filter(attachesTo)) {
       const rule = hosts[host.id] ??= { side: cards[id].side, installed: true, cards: [] }
+      // The puzzle editor supports one child zone per host. Retain storage
+      // for cards with their own uninstalled contents; live installs are separate.
+      if (!rule.installed && definitions[id].requiresRigHost) continue
       if (!rule.installed || rule.side !== cards[id].side)
         throw Error('Conflicting hosting rules for ' + host.id)
       rule.cards?.push(id)

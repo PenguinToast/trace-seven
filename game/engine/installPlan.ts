@@ -1,4 +1,5 @@
 import { needPayment, sourcedReason } from './requirements.ts'
+import { programMemory } from './memory.ts'
 import { InvalidInstall } from './errors.ts'
 import { chooseInstallDestination, describe, installTerms } from './actionTerms.ts'
 import { offer, type Offer } from './effects.ts'
@@ -23,7 +24,7 @@ export type InstallState = {
   plan?: InstallPlan
 }
 
-export const canHostOnIce = (ice: Piece) => !ice.rezzed || !def(ice).noHost
+export const canHostOnIce = (ice: Piece, incoming?: Piece) => ice.rezzed ? !def(ice).noHost : !incoming || !def(incoming).hostRezzedIce
 
 // A facedown Corp card's printed rez cost is never part of its install fee.
 function printedInstallCost(g: Game, p: Piece, server?: string) {
@@ -47,6 +48,7 @@ function installAdjustment(g: Game, p: Piece, observe?: ModifierObserver) {
 
 // Program review needs the unfloored amount when it removes a discount.
 function installPrice(g: Game, p: Piece, discount: number, server?: string) {
+  if (server?.startsWith("host/")) return 0
   return printedInstallCost(g, p, server) + installAdjustment(g, p) - discount
 }
 
@@ -55,7 +57,7 @@ export function installFee(g: Game, p: Piece, discount = 0, server?: string) {
 }
 
 const installQuote = (g: Game, p: Piece, discount = 0, server?: string) =>
-  menuPrice(g, p, printedInstallCost(g, p, server), observe => installAdjustment(g, p, observe), discount)
+  menuPrice(g, p, printedInstallCost(g, p, server), observe => installAdjustment(g, p, observe), server?.startsWith('host/') ? Infinity : discount)
 
 export function quoteInstallFee(g: Match, p: Piece, discount: number, server?: string, host?: PricePart) {
   const base = printedInstallCost(g, p, server)
@@ -69,39 +71,54 @@ export function quoteInstallFee(g: Match, p: Piece, discount: number, server?: s
   return quotePrice(base, parts)
 }
 
+export function iceHost(g: Game, id: string) {
+  if (!id.startsWith('host/')) return
+  return g.installed('corp').find(t => 'host/' + t.uid === id && t.rezzed)
+}
+function destinationName(g: Game, site: { id: string; label: string }) {
+  const host = iceHost(g, site.id)
+  return host ? joinMessages([msg('Host'), cardName(host), serverName(site.label)]) : serverName(site.label)
+}
 export function destinations(g: Game, p: Piece) {
   const local = ['asset', 'agenda'].includes(p.card.type)
   const limit = g.mod('remoteLimit') || Infinity
   return [
     ...g.servers.filter((s) => !local || !central(s.id)),
+    ...(p.card.type !== 'ice' ? [] : g.servers.flatMap(s => s.root
+      .filter(t => t.rezzed && def(t).installsIceOnSelf?.(p))
+      .map(t => ({ id: 'host/' + t.uid, label: s.label })))),
     ...(g.servers.length - 3 < limit ? [{ id: 'new', label: 'New remote' }] : []),
   ].filter((t) => def(p).location?.(t.id) ?? true)
 }
 
 function installHosts(g: Game, p: Piece) {
   if (p.host && p.zone !== 'hosted') return []
-  return g.rig.filter((h) => h.faceup && h !== p && (def(h).hostDiscount?.(g, h, p) ?? 0) > 0)
+  const d = def(p)
+  if (d.hostIce) return []
+  return g.rig.filter(h => h.faceup && h !== p && (d.requiresRigHost
+    ? d.attachesTo?.(h.card)
+    : def(h).programHost?.(g, h, p) || (def(h).hostDiscount?.(g, h, p) ?? 0) > 0))
 }
 
 function hostDiscount(g: Game, p: Piece) {
-  return p.owner === 'runner' ? Math.max(0, ...installHosts(g, p).map(h => def(h).hostDiscount!(g, h, p))) : 0
+  return p.owner === 'runner' ? Math.max(0, ...installHosts(g, p).map(h => (def(h).hostDiscount?.(g, h, p) ?? 0))) : 0
 }
 
 // The drag quote and the actual choice use the same affordable hosts.
 export function affordableHosts(g: Match, p: Piece, discount = 0) {
-  return installHosts(g, p).filter(h => affordableInstall(g, p, discount + def(h).hostDiscount!(g, h, p)))
+  return installHosts(g, p).filter(h => !installFundingReason(g, p, discount + (def(h).hostDiscount?.(g, h, p) ?? 0), undefined, h))
 }
 
 export function affordableInstall(g: Game, p: Piece, discount: number, removed?: Piece[]) {
   return !installFundingReason(g, p, discount, removed)
 }
 
-function installFundingReason(g: Game, p: Piece, discount: number, removed?: Piece[]) {
+function installFundingReason(g: Game, p: Piece, discount: number, removed?: Piece[], host = p.host) {
   const quote = installQuote(g, p, discount)
   const short = needPayment(g, p.owner, quote.cost, 'install', p)
   if (short) return addedCost(quote.parts, undefined, short)
   if (p.card.type !== 'program' || discount === Infinity) return
-  const available = g.maxMemory() - (p.card.memory ?? 0) - (p.host?.card.memory ?? 0)
+  const available = g.maxMemory() - programMemory(g, p, host) - (host ? programMemory(g, host) : 0)
   if (available < 0) return msg('Exceeds your memory limit.')
   if (!removed && g.memory() <= available) return
 
@@ -109,7 +126,7 @@ function installFundingReason(g: Game, p: Piece, discount: number, removed?: Pie
   // install discounts (Principia). Find the most funding we can retain
   // within the remaining memory, without changing the live rig.
   let needed = printedInstallCost(g, p) + installModifiers(g, p) - g.money(p.owner, 'install', p) - discount
-  const sources = g.flags.noSpend ? [] : creditSources(g, 'runner', 'install', p)
+  const sources = (g.flags.noSpend || g.run?.flags.noSpend) ? [] : creditSources(g, 'runner', 'install', p)
   const best = new Array<number>(available + 1).fill(0)
   for (const q of g.rig) {
     if (!q.faceup || q.card.type !== 'program') continue
@@ -117,7 +134,7 @@ function installFundingReason(g: Game, p: Piece, discount: number, removed?: Pie
     needed += hosted
     const value = hosted + (def(p).discountPerProgram?.(q) ?? 0)
     if (!value || removed?.includes(q) || (q.host && removed?.includes(q.host))) continue
-    const size = q.card.memory ?? 0
+    const size = programMemory(g, q)
     for (let n = available; n >= size; n--) best[n] = Math.max(best[n], best[n - size] + value)
   }
   if (best[available] < needed) return msg('You cannot afford the install after freeing memory.')
@@ -137,7 +154,7 @@ function programReview(g: Game, a: Option, p: Piece, discount: number) {
   if (p.card.type !== 'program') return
   const bestDiscount = discount + hostDiscount(g, p)
   const targets = programTrashChoices(g, p, bestDiscount)
-  if (g.memory() + (p.card.memory ?? 0) > g.maxMemory()) a.programInstall = 'required'
+  if (g.memory() + programMemory(g, p) > g.maxMemory()) a.programInstall = 'required'
   else if (targets.length) a.programInstall = 'optional'
   if (targets.length && a.kind === 'play') a.programTargets = targets.map(q => q.uid)
 }
@@ -148,14 +165,14 @@ export function validateProgramReview(a: Pick<Option, 'programInstall' | 'card' 
 }
 
 export function programInstallQuote(g: Match, p: Piece, discount: number): ProgramInstall {
-  const sources = g.flags.noSpend ? [] : g.sources('runner', 'install', p)
+  const sources = (g.flags.noSpend || g.run?.flags.noSpend) ? [] : g.sources('runner', 'install', p)
   const perProgram = discount === Infinity ? undefined : def(p).discountPerProgram
   return {
-    memory: g.memory() + (p.card.memory ?? 0), maxMemory: g.maxMemory(),
+    memory: g.memory() + programMemory(g, p), maxMemory: g.maxMemory(),
     cost: discount === Infinity ? 0 : installPrice(g, p, discount),
     credits: g.money('runner', 'install', p),
     programs: g.rig.filter(q => printed(q)?.type === 'program').map(q => ({
-      uid: q.uid, ...(q.host && { host: q.host.uid }), memory: q.card.memory ?? 0,
+      uid: q.uid, ...(q.host && { host: q.host.uid }), memory: programMemory(g, q),
       discount: perProgram?.(q) ?? 0, credits: sources.includes(q) ? q.counters.credit : 0,
     })),
   }
@@ -198,7 +215,7 @@ export function quoteInstall(g: Game, a: Option, p: Piece, discount: number, ser
   const fee = installFee(g, p, discount, server)
   if (p.owner === 'runner') {
     if (fee && installHosts(g, p).length) return
-    const needsMemory = p.card.type === 'program' && g.memory() + (p.card.memory ?? 0) > g.maxMemory()
+    const needsMemory = p.card.type === 'program' && g.memory() + programMemory(g, p) > g.maxMemory()
     if (def(p).discountPerProgram && needsMemory) return
     if (fee && p.card.type === 'program' && !needsMemory && !replacing.length)
       a.poolAfter = poolAfter(g, 'runner', fee, g.money('runner', 'install', p))
@@ -328,7 +345,7 @@ export function installDestination(
 ): Offer<string> {
   const menu = (): Decision => {
     const options = sites.map((site) => {
-      const a = action('choice', serverName(site.label), undefined, undefined, site.id)
+      const a = action('choice', destinationName(g, site), undefined, undefined, site.id)
       a.pickPurpose = 'install'
       quoteInstall(g, a, p, discount, site.id, split)
       return a
@@ -347,9 +364,10 @@ export function canInstall(g: Match, p: Piece, discount = 0) {
 
 export function installReason(g: Game, p: Piece, discount = 0) {
   if (['event', 'operation', 'identity'].includes(p.card.type)) return msg('This card cannot be installed.')
-  if (def(p).hostIce && !g.servers.some((s) => s.ice.some(canHostOnIce)))
+  if (def(p).hostIce && !g.servers.some((s) => s.ice.some(i => canHostOnIce(i, p))))
     return sourcedReason(g, msg('No eligible ice'), g.servers.flatMap(s => s.ice))
-  if ((p.card.memory ?? 0) > g.maxMemory()) return msg('Exceeds your memory limit.')
+  if (def(p).requiresRigHost && !installHosts(g, p).length) return msg('No eligible installed card')
+  if (programMemory(g, p) > g.maxMemory()) return msg('Exceeds your memory limit.')
   if (p.owner === 'corp' && !g.destinations(p).length) return msg('No eligible server.')
   return def(p).playRestriction?.(g, p) ?? installFundingReason(g, p, discount + hostDiscount(g, p))
 }
@@ -382,16 +400,16 @@ export function offerInstalls(g: Match, side: Side, p: Piece, add: (a: Option) =
     const replacing = conflicts(g, p)
     if (replacing.length) a.replaces = replacing.map(title)
     else if (hosts.length)
-      a.rigHosts = hosts.map(h => ({ uid: h.uid, cost: installFee(g, p, def(h).hostDiscount!(g, h, p)) }))
+      a.rigHosts = hosts.map(h => ({ uid: h.uid, cost: installFee(g, p, (def(h).hostDiscount?.(g, h, p) ?? 0)) }))
     else if (def(p).hostIce)
-      a.iceHosts = g.servers.flatMap(s => s.ice.filter(canHostOnIce).map(ice => ice.uid))
+      a.iceHosts = g.servers.flatMap(s => s.ice.filter(i => canHostOnIce(i, p)).map(ice => ice.uid))
     add(a)
     return
   }
   for (const s of g.destinations(p)) {
     const quote = installQuote(g, p, 0, s.id)
     const fee = quote.cost
-    const a = priced(action('play', joinMessages([msg('Install {0}', cardName(p)), serverName(s.label)], ' → '), p, () => g.install(p, s.id), s.id), fee)
+    const a = priced(action('play', joinMessages([msg('Install {0}', cardName(p)), destinationName(g, s)], ' → '), p, () => g.install(p, s.id), s.id), fee)
     if (quote.added) a.costExplanation = addedCost(quote.parts)
     quoteServerInstall(g, a, p, s.id, fee)
     add(a)

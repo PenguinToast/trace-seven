@@ -2,7 +2,7 @@ import { visibleLimit } from '../disabled.ts'
 import { catalogKey, type Translate } from '../i18n/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
-import type { Card } from '../../catalog.ts'
+import { type Card, cardSets, setNames } from '../../catalog.ts'
 import { Glyph } from '../icons.tsx'
 import { Modal } from '../shared.tsx'
 import { factionName, prettify, typeLabel } from '../cards/labels.ts'
@@ -15,7 +15,7 @@ export function fits(c: Card, f: Filters) {
   return (!f.type || c.type === f.type) &&
     (!f.faction || c.faction === f.faction) &&
     (!f.subtype || c.subtypes.includes(f.subtype)) &&
-    (!f.set || c.set === f.set) &&
+    (!f.set || cardSets(c).includes(f.set)) &&
     (!f.cost || c.cost !== null && c.cost <= Number(f.cost))
 }
 
@@ -35,7 +35,7 @@ type Facet = (typeof facets)[number]
 function facetName(facet: Facet, id: string, all: boolean, t: Translate) {
   if (!id) return t('Any')
   if (facet === 'subtype') return typeLabel(id, t)
-  if (facet === 'set') return t(catalogKey(prettify(id)))
+  if (facet === 'set') return t(catalogKey(setNames[id] ?? prettify(id)))
   if (all && id.startsWith('neutral')) return t(catalogKey(prettify(id)))
   return t(factionName(id))
 }
@@ -47,7 +47,7 @@ function facetChoices(hits: Card[], f: Filters, facet: Facet, t: Translate, loca
   for (const card of hits) {
     if (!fits(card, other)) continue
     counts.set('', counts.get('')! + 1)
-    for (const id of facet === 'subtype' ? card.subtypes : [card[facet]])
+    for (const id of facet === 'subtype' ? card.subtypes : facet === 'set' ? cardSets(card) : [card[facet]])
       counts.set(id, (counts.get(id) ?? 0) + 1)
   }
   return [...counts].map(([id, count]) =>

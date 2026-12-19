@@ -22,7 +22,12 @@ test('CR 3.9.5 · every breaker checks ice type, strength and encounter timing b
       if (p.id === 'tunnel_vision') g.flags['mark:hq'] = 1
       const r = run(g, ice)
       const context = card.title + ' against ' + ice.card.title
-      const matches = card.subtypes.includes(subtype) || card.subtypes.includes('ai')
+      if (p.id === 'knight') g.rehost(ice, p)
+      if (p.id === 'wyrm') r.boosts[ice.uid] = -g.strength(ice)
+      const matches = p.id === 'deus_x' ? ice.card.subtypes.includes('ap')
+        : p.id === 'sharpshooter' ? ice.card.subtypes.includes('destroyer')
+        : p.id === 'gingerbread' ? ice.card.subtypes.includes('tracer')
+        : card.subtypes.includes(subtype) || card.subtypes.includes('ai')
       const menu = () => cardAbilities(g, 'runner', { phase: r.phase }).filter(o => o.card === p.uid)
       // A pump or multi-step shortcut may be legal below strength.
       const direct = () => menu().some(o => o.breakCount || p.id === 'banner')

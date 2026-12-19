@@ -13,7 +13,7 @@ const heldOut = new Set(swiss.map(key))
 test('Every training round covers its whole legal pool and excludes Swiss registrations', () => {
   for (const pool of ['standard', 'open', 'all', 'varied'] as const) {
     const full = pool === 'all' || pool === 'varied'
-    const expected = Object.values(cards).filter(c => full || c.formats.includes(pool))
+    const expected = Object.values(cards).filter(c => full ? !c.formats.length || c.formats.includes('open') : c.formats.includes(pool))
     for (let round = 0; round < (pool === 'varied' ? variedPasses : 2); round++) {
       const seen = new Set<string>()
       for (const [corp, runner] of matchups(pool, round)) {

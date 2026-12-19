@@ -11,8 +11,8 @@ registerHooks({ load(url, context, next) {
   if (!url.endsWith('/engine/effects.ts')) return next(url, context)
   const source = readFileSync(new URL(url), 'utf8')
     .replace('positions.set(decision, position)', '$&; globalThis.observeOffer?.(decision, position)')
-    .replace('return yield* settle(state)', 'globalThis.observeSettlement?.(owner, state); $&')
-    .replace('return domain(owner).settle(state)', 'globalThis.observeSettlement?.(owner, state); $&')
+    .replace('return yield* outcome(owners.at(-1)!, settle(state))', 'globalThis.observeSettlement?.(owner, state); $&')
+    .replace('return outcome(activity, domain(activity.owner).settle(activity.state))', 'globalThis.observeSettlement?.(activity.owner, activity.state); $&')
   return { format: 'module-typescript', shortCircuit: true, source }
 } })
 

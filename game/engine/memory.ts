@@ -1,7 +1,10 @@
 import { reply, ask } from './effects.ts'
 import { msg } from './messages.ts'
-import { printed } from './pieces.ts'
+import { def, printed } from './pieces.ts'
 import type { Flow, Game, Piece } from './api.ts'
+
+export const programMemory = (g: Game, p: Piece, host = p.host) =>
+  host?.faceup && def(host).freeHostedMemory || def(p).memoryWaived?.(g) ? 0 : p.card.memory ?? 0
 
 // CR 10.3.1e. A set is inclusion-minimal when removing even the
 // smallest selected program from the set would free too little memory.
@@ -45,7 +48,7 @@ const selectedProgram = reply(function* (data: Memory, program?: Piece): Flow {
 const selectProgram = ask({ choose: 'free-memory' }, (data: Memory) => {
   const { g, excess, selected } = data
   const smallest = Math.min(...selected.map(p => p.card.memory!))
-  const remaining = g.rig.filter(p => (printed(p)?.memory ?? 0) > 0 && !selected.includes(p))
+  const remaining = g.rig.filter(p => printed(p) && programMemory(g, p) > 0 && !selected.includes(p))
   const valid = remaining.filter(p => canCompleteSelection(remaining, p, excess, smallest))
   return g.pick('runner', msg('Free memory · Trash a program'), valid, false, undefined, { purpose: 'trash' })
 }, selectedProgram)

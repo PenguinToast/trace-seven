@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { brotliCompressSync, constants } from 'node:zlib'
+import { brotliCompressSync, brotliDecompressSync, constants } from 'node:zlib'
 import { complete, coverage, inputId, inventory, observe, openBoundary, position } from './continuation.mjs'
 import contracts from '../../engine/restore/progressContracts.json' with { type: 'json' }
 
@@ -39,8 +39,17 @@ const needed = new Set([...Object.keys(contracts.cards),
   ...Object.keys(contracts.mechanics).filter(m => m !== 'phase-analysis').map(m => '@' + m),
   ...Object.keys(contracts.selections)])
 const rows = []
-const samples = []
-const manifest = []
+// Append a new card batch without resampling a historical position or
+// replacing any of its independent, reviewed expected answers.
+const append = process.argv.includes('--append')
+const samples = append ? JSON.parse(brotliDecompressSync(readFileSync(new URL('positions.br', import.meta.url)))) : []
+const manifest = append ? JSON.parse(readFileSync(new URL('cases.json', import.meta.url))) : []
+if (append) {
+  const previous = inventory(manifest)
+  for (const key of Object.keys(previous.decisions)) needed.delete(key)
+  for (const key of Object.keys(previous.mechanics)) needed.delete('@' + key)
+  for (const key of Object.keys(previous.abilities)) needed.delete(key)
+}
 for (const f of readdirSync(dir).filter(f => f.endsWith('.jsonl')).sort()) {
   for (const line of readFileSync(join(dir, f), 'utf8').trim().split('\n').filter(Boolean))
     rows.push({ item: JSON.parse(line), source: f.slice(0, -6), size: line.length })

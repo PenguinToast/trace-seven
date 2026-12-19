@@ -8,6 +8,8 @@ import { declarationReason } from './persistentChoices.ts'
 import type { Match } from './match.ts'
 import type { Occurrence } from './state.ts'
 
+const extraRez = (g: Match, p: Piece) => p.marks.extraRezTurn === g.serial ? p.marks.extraRez : 0
+
 function rezAdjustment(g: Match, p: Piece, contribute?: ModifierObserver) {
   const intrinsic = g.abilitiesOf(p).cost?.(g, p) ?? 0
   if (intrinsic) contribute?.(p, intrinsic)
@@ -15,13 +17,17 @@ function rezAdjustment(g: Match, p: Piece, contribute?: ModifierObserver) {
 }
 
 export function rezFee(g: Match, p: Piece) {
-  return Math.max(0, (p.card.cost ?? 0) + rezAdjustment(g, p))
+  return Math.max(0, (p.card.cost ?? 0) + rezAdjustment(g, p)) + extraRez(g, p)
 }
 
-export const rezQuote = (g: Match, p: Piece) => menuPrice(g, p, p.card.cost ?? 0, observe => rezAdjustment(g, p, observe))
+export const rezQuote = (g: Match, p: Piece) => {
+  const quote = menuPrice(g, p, p.card.cost ?? 0, observe => rezAdjustment(g, p, observe))
+  quote.cost += extraRez(g, p)
+  return quote
+}
 
 export function rezShortfallHint(g: Match, p: Piece, discount = 0, quote = rezQuote(g, p)) {
-  const cost = Math.max(0, quote.cost - discount - (g.abilitiesOf(p).rezDiscount?.(g, p) ?? 0))
+  const cost = Math.max(discount === Infinity ? 0 : extraRez(g, p), quote.cost - discount - (g.abilitiesOf(p).rezDiscount?.(g, p) ?? 0))
   const short = cost - g.money('corp', 'rez', p)
   if (short <= 0) return
   const reason = g.abilitiesOf(p).rezDiscount
@@ -80,7 +86,13 @@ export function* rez(g: Match, p: Piece, discount = 0, batch?: Occurrence[]): Fl
 }
 
 function* quoteRez(price: Price, free = false): Flow {
-  const { g, p, cost } = price
+  const { g, p } = price
+  const surcharge = free ? 0 : extraRez(g, p)
+  if (surcharge) {
+    price.cost += surcharge
+    price.parts = [...price.parts ?? [], { source: null, amount: surcharge }]
+  }
+  const cost = price.cost
   if (cost < 0 || cost > g.money('corp', 'rez', p)) return
   const extra = g.abilitiesOf(p).additionalRezCost
   if (extra && !free)
@@ -198,7 +210,8 @@ function* reveal({ g, p, batch, source, cost, parts, additional, exchange }: Pri
       additional && additionalCost(additional), exchange && { label: additionalCost(exchange.payment), amount: -exchange.amount })
   g.resources.claim(entry, 'rez', p)
   g.resources.anchor(p, 'rez', entry)
-  if (d.recurring) g.store(p, Math.max(0, d.recurring - (p.counters.credit || 0)), 'rez')
+  const recurring = d.recurringAmount?.(g, p) ?? d.recurring
+  if (recurring) g.store(p, Math.max(0, recurring - (p.counters.credit || 0)), 'rez')
   if (p.card.type === 'ice') g.heistEffects?.iceRezzed(g)
   g.disclose()
   if (p.card.unique)

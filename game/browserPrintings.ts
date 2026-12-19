@@ -25,7 +25,7 @@ export function browserPrintings(media: MediaEntry[]): Plugin {
         }
         return { contents: JSON.stringify(stock), loader: 'json' }
       })
-      build.onLoad({ filter: /[\\/]data[\\/]cards\.json$/ }, async ({ path }) => {
+      build.onLoad({ filter: /[\\/]data[\\/](?:cards|historicalCards)\.json$/ }, async ({ path }) => {
         const cards = JSON.parse(await readFile(path, 'utf8'))
         for (const card of cards) for (const face of [card, ...card.faces]) {
           const url = paths.get(face.art)

@@ -116,7 +116,7 @@ const knickknackTrashCardTarget = ask({ card: 'knickknack_obrian', choose: 'tras
     { purpose: 'trash' },
   ),
   function* ({ g }, q): Flow {
-    if (q) return yield* knickknackObrianRule.resolve({ g, q }, g.trash(q))
+    if (q) return yield* knickknackObrianRule.resolve({ g, q }, g.trashAsCost(q))
   })
 
 const fransofiaWardRule = cardRule('fransofia_ward', function* ({ g, p }: CardContext): Flow {

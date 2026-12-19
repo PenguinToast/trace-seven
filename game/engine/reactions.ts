@@ -75,6 +75,8 @@ export function verifyMatchedAbility(ability: Pending) {
 // An exception to the active-card rule must apply to this occurrence.
 // A single batch can contain different events (e.g. break and fullBreak).
 function eventSources(g: Match, common: Piece[], event: string, retained?: Piece[]) {
+  if (event === 'beforeBreak') common = common.concat(g.installed('corp').filter(p => !p.rezzed && def(p).rezBeforeBreak))
+  if (event === 'beforeExpose') common = common.concat(g.installed('corp').filter(p => !p.rezzed && def(p).rezBeforeExpose))
   const persistent = g.run?.persistent
   const searchDiscards = ruleIndex().discardEvents.has(event)
   if (!persistent && !searchDiscards && !retained?.length) return common
@@ -198,6 +200,10 @@ function matchReactions(g: Match, window: ReactionWindow, delayed: Piece[]): Pen
       const subject = batch && e === 'trash' && t ? t.snapshot() : t
       queue.push(pending(p, e, subject, i < activeCount))
     }
+  }
+  // Strength can change without a paid ability (e.g. entering an encounter).
+  if (event !== 'weakHost') for (const p of common) {
+    if (p.host && def(p).when?.weakHost?.(g, p)) queue.push(pending(p, 'weakHost', p.host, true))
   }
   return queue
 }

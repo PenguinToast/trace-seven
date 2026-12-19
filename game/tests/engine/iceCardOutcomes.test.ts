@@ -7,7 +7,7 @@ import { pick, scored } from '../rulings/corpRulingsHelpers.ts'
 test('Printed ice subroutines match the card in order, including on ice with granted lines', () => {
   for (const card of Object.values(cards)) {
     if (card.type !== 'ice') continue
-    const printed = [...card.text.matchAll(/^\[subroutine\] (.+)$/gm)].map(m => m[1])
+    const printed = [...card.text.matchAll(/^\[subroutine\] *(.+)$/gm)].map(m => m[1])
     const g = fixture(), ice = put(g, card.id, 'hq')
     for (const active of [false, true]) {
       ice.rezzed = active

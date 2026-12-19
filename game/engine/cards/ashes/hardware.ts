@@ -534,7 +534,7 @@ const selectSwitchTarget = ask({ card: 'flip_switch', choose: 'copy-to-trash-for
       { purpose: 'trash', verb: 'Trash', declineLabel: 'Keep all' })
   },
   function* ({ g }, tool?: Piece): Flow {
-    if (tool) return yield* flipSwitchRule.resolve({ ability: 'trace', g, tool }, g.trash(tool))
+    if (tool) return yield* flipSwitchRule.resolve({ ability: 'trace', g, tool }, g.trashAsCost(tool))
   })
 
 const confirmSwitchConfirm = ask({ card: 'flip_switch', choose: 'trash-to-reduce-trace' },
@@ -544,7 +544,7 @@ const confirmSwitchConfirm = ask({ card: 'flip_switch', choose: 'trash-to-reduce
     return g.yes('runner', { prompt, yes: msg('Trash {0}', cardName(p)), no: msg('Keep it') }, p)
   },
   function* ({ g, p }, accepted): Flow {
-    if (accepted) return yield* flipSwitchRule.resolve({ ability: 'trace', g, tool: p }, g.trash(p))
+    if (accepted) return yield* flipSwitchRule.resolve({ ability: 'trace', g, tool: p }, g.trashAsCost(p))
   })
 
 const removeLuckyCharmConfirm = ask({ card: 'lucky_charm', choose: 'prevent-run-end' },
@@ -572,7 +572,7 @@ const simulchipProgramTarget = ask({ card: 'simulchip', choose: 'program-to-tras
     hint: msg('Then install a program from your heap for 3₡ less. You can pick the one you just trashed.'),
   }),
   function* (state, q?: Piece): Flow {
-    if (q) return yield* simulchipRule.resolve({ ...state, cost: 'program' }, state.g.trash(q))
+    if (q) return yield* simulchipRule.resolve({ ...state, cost: 'program' }, state.g.trashAsCost(q))
     return yield* trashSimulchip(state)
   })
 

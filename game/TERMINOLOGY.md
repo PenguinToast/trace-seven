@@ -169,3 +169,20 @@ Printing codes below can be looked up in the print index. Some terms have severa
 The catalog scan used recurring wording, optical character recognition and targeted visual checks of prints. Coverage varies by set and language. This was a terminology review. No native speaker or publisher reviewed every sentence, and some inflections or paraphrases may still need correction. Card images, historical release entries and recorded moves were left intact.
 
 When changing a term, check the label and its definition, the lowercase subtype, plural forms and uses in longer sentences. Check for overloaded words such as priority, AI and lockdown before replacing them. Keep placeholders, numbers, symbols, named cards and action targets intact. Run `npm run check` and the search, language, Field Guide and pile tests. See [responsive checks](CHECKS.md#responsive-ui-checks) for browser coverage.
+
+## Historical printing archive
+
+The 2012 and later printings use the supplied NetrunnerDB translation archive
+and the [Chinese community card catalog](https://gitee.com/chengjianlong1/ringsdb-zh/raw/master/data/nrdb-zh-cards.json).
+For the historical catalog that file includes both FFG and NSG titles.
+The December 14, 2026 snapshot supplies 1,413 historical names and 1,411 rules
+texts. Campaign directives need separate treatment. Traditional Chinese starts
+from ICU script conversion with terminology changes. Prior Chinese names remain
+searchable where available.
+
+Run `python3 data/historicalTranslations.py /path/to/nrdb-zh-cards.json` with
+ICU uconv on PATH. The script verifies the snapshot digest and only regenerates
+the print/ keys. Put revisions in local/<code>/title or local/<code>/text.
+The inspector and generated SVG read the same fields. English retains the
+supplied printing. Translated faces crop the supplied illustration and omit
+flavor text. Catalog-only cards may fall back to English.

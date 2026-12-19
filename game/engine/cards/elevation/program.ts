@@ -17,7 +17,7 @@ export const programCards: Record<string, Definition> = {
               ...labeled(msg('Trash {0} to trash this card and draw 1', cardName(p))),
               pickVerb: 'Trash both · draw 1',
               exec: function* () {
-                return yield* gourmandRule.resolve({ cost: 'self', g, t }, g.trash(p))
+                return yield* gourmandRule.resolve({ cost: 'self', g, t }, g.trashAsCost(p))
               },
             },
           ],

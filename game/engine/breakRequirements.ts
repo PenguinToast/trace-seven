@@ -1,3 +1,4 @@
+import { central } from './state.ts'
 import { registry, type Definition, type Game, type Piece, type Value } from './api.ts'
 import { catalogKey, joinMessages, msg, type Message } from './messages.ts'
 import { clickAmount, type ActionTerms } from './actionTerms.ts'
@@ -47,6 +48,7 @@ const printedLimit = msg('This card can’t break the remaining printed subrouti
 // Target protection and source restrictions exist outside encounters too,
 // for example when inspecting a tool linked to a piece of ice.
 export function iceProtection(g: Game, p: Piece, ice: Piece) {
+  if (['sentry', 'code gate', 'barrier'].some(type => g.flags['blockSubtype:' + type] && g.subtype(ice, type))) return noBreak()
   if (p.owner === 'runner') return breakModifier(g, 'preventBreak', ice, p)
 }
 
@@ -60,6 +62,7 @@ export function cardBreakLock(g: Game, p: Piece) {
 export function breakRestriction(g: Game, p: Piece, left?: number, max?: number) {
   const { ice, subs } = g.run!
   if (!(left ?? subs.some(s => !s.broken && !s.fired))) return msg('No subroutines left to break.')
+  if (def(ice!).noAIBreak && g.subtype(p, 'ai')) return msg('AI programs cannot break this ice.')
   const prevented = iceProtection(g, p, ice!) ?? cardBreakLock(g, p)
   if (prevented) return prevented
   if ((max ?? g.breakLimit(ice!, p)) <= 0) return sourcedReason(g, printedLimit, ice!, p)
@@ -76,6 +79,16 @@ export const breakerValue = (g: Game, p: Piece, ice: Piece | undefined, v: numbe
 export function interfaceReason(g: Game, p: Piece, ice: Piece, b: Interface) {
   const subtype = needIceType(g, b.type, ice)
   if (subtype) return subtype
+  if (b.target === 'host' && p.host !== ice) return msg('Only on the ice hosting this card.')
+  if (b.target === 'chosenServer' && !(g.run && p.marks['server:' + g.run.server])) return msg('Only on the chosen server.')
+  if (b.target === 'zero' && g.strength(ice) > 0) return msg('Requires ice with strength {0} or less.', 0)
+  if (b.target === 'equal' && g.strength(ice) !== g.strength(p)) return msg('Requires strength {0}.', g.strength(ice))
+  if (b.target === 'central' && !central(ice.server)) return msg('Central server only.')
+  if (b.target === 'outermost' || b.target === 'innermost') {
+    const site = g.servers.find(s => s.id === ice.server)
+    if (ice !== site?.ice.at(b.target === 'outermost' ? -1 : 0))
+      return b.target === 'outermost' ? msg('Outermost') : msg('Innermost')
+  }
   if (b.target === 'marked' && !g.flags['mark:' + ice.server])
     return msg('Only on the marked server.')
   if (b.target === 'hostServer' && (!p.host?.server || p.host.server !== ice.server))
@@ -138,7 +151,7 @@ export function printedIceBreak(g: Game, p: Piece, d: Definition, phase: string)
 }
 
 export function outsideBoost(g: Game, p: Piece) {
-  const retained = !!g.run && !!g.mod('retainBoost', p)
+  const retained = !!g.run && !!(def(p).breaker?.pumpRun || g.mod('retainBoost', p))
   return { retained, duration: msg(retained ? 'this run' : 'expires immediately') }
 }
 
@@ -157,7 +170,8 @@ export function printedPump(g: Game, p: Piece, b: Breaker, phase: string, durati
   const amount = breakerValue(g, p, ice, b.pump)
   if (amount <= 0) return
   const price = Math.max(0, breakerValue(g, p, ice, b.pumpCost))
-  const reason = paidTiming(phase) ?? needPayment(g, 'runner', price, 'ability', p)
+  const reason = paidTiming(phase) ?? (b.target === 'chosenServer' && !(g.run && p.marks['server:' + g.run.server])
+    ? msg('Only on the chosen server.') : needPayment(g, 'runner', price, 'ability', p))
   const offer = { effect: msg('+{0} strength', amount), cost: msg('{0}₡', price) }
   const terms = duration ? withDuration(offer, duration) : pumpTerms(offer)(g, p, phase)
   return { amount, price, terms, reason }

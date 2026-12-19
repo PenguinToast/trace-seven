@@ -162,7 +162,7 @@ export function checkBreakerActivation(child: Interruption, origin: 'pump' | 'st
   if (origin === 'pump')
     return !!source && (!!child.card || child.ownChoice) && child.ability
   if (child.event === 'break') return true
-  if (child.choice !== 'break-subroutine' && mechanic !== 'subroutine-break') return false
+  if (child.choice !== 'break-subroutine' && mechanic !== 'subroutine-break' && mechanic !== 'protect-subroutine') return false
   return source ? selection.p === source : selection.p?.card.type === 'ice'
 }
 
@@ -209,7 +209,7 @@ const breaker = mechanic('breaker', function* (state: BreakProgress): Flow {
     }
   }
 }, (child, state) => {
-  const breaking = child.mechanic === 'subroutine-break' || child.choice === 'break-subroutine' || child.event === 'break'
+  const breaking = child.mechanic === 'protect-subroutine' || child.mechanic === 'subroutine-break' || child.choice === 'break-subroutine' || child.event === 'break'
   switch (state.kind) {
     case 'pump': return child.pays('runner', state.p, undefined, 'ability')
     case 'single':
@@ -284,7 +284,10 @@ function* useIce(data: IceBreak): Flow {
   // Only the payment is controlled by the Corp. Carry its activation
   // into the Runner's break even across funding or target selection.
   const source = g.resources.ability(ice)
-  if (self < 0) g.changeClicks('runner', self, ice, 'included')
+  if (self < 0) {
+    g.changeClicks('runner', self, ice, 'included')
+    if (g.run && (g.activeCards('corp').some(p => def(p).remembersClickBreak) || g.deckIncludes('corp', d => !!d.remembersClickBreak))) g.run.flags.clickBreak = 1
+  }
   const cost = self < 0
     ? g.emit('iceBreakClick', ice)
     : abilityFlow({ g, side: 'corp', source }, () => g.fund('runner', self, { receipt: 'included' }))

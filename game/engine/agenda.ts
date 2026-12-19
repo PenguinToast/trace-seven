@@ -35,8 +35,9 @@ export function scoreReason(g: Match, p: Piece) {
 export function* forfeit(g: Game, p: Piece) {
   // Leaving the score area clears counters and may disable point modifiers.
   const points = 0 - pointValue(g, p)
+  const side = g.runner.scored.includes(p) ? 'runner' : 'corp'
   g.move(p, 'other')
   p.marks.removed = 1
-  g.report({ kind: 'forfeit', side: 'corp', id: p.id, uid: p.uid, points }, L.line('corp', 'score', L.text('Corp forfeits {card}', { card: L.card(p) })))
-  yield* g.emit('forfeit', p)
+  g.report({ kind: 'forfeit', side, id: p.id, uid: p.uid, points }, L.line(side, 'score', L.text(side === 'corp' ? 'Corp forfeits {card}' : 'Runner forfeits {card}', { card: L.card(p) })))
+  yield* g.emit(side === 'runner' ? 'runnerForfeit' : 'forfeit', p)
 }

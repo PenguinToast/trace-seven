@@ -121,9 +121,11 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
     return void res.writeHead(307, { Location: mediaPath(entry), 'Cache-Control': 'no-store' }).end()
   }
   const logical = entry?.path ?? url
-  const isFace = entry && heistArtPaths.has(entry.path)
+  const isFace = entry && (heistArtPaths.has(entry.path) || entry.path.startsWith('/historical/'))
   if (isFace) res.setHeader('Content-Security-Policy', locked + '; img-src data:')
-  const svg = isFace && mode === 'local' && (await import('./systemArt.ts')).systemArt.get(logical)
+  const svg = isFace && mode === 'local' && (logical.startsWith('/historical/')
+    ? (await import('./historicalArt.ts')).historicalArt(logical)
+    : (await import('./systemArt.ts')).systemArt.get(logical))
   if (svg) {
     // Scenario faces embed a single approved illustration. No external
     // images, scripts or other document resources are allowed.

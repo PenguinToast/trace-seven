@@ -44,7 +44,7 @@ function runCredits(g: Game, side: Side, purpose: string) {
 // Affordability checks run for each prospective action. Avoid building
 // a funding menu or ordering the sources until a cost is actually paid.
 export function money(g: Game, side: Side, purpose: string, target?: Piece) {
-  if (side === 'runner' && g.flags.noSpend) return 0
+  if (side === 'runner' && (g.flags.noSpend || g.run?.flags.noSpend)) return 0
   let n = poolCredits(g, side, purpose) + runCredits(g, side, purpose)
   for (const p of creditSources(g, side, purpose, target)) n += p.counters.credit
   return n
@@ -133,8 +133,9 @@ type Payment =
 // Bids, fees and ordinary costs all use unrestricted credits. Retain the
 // credit restriction in semantic menu keys so historical offers still match.
 function creditTerms(payment: Payment) {
+  if ('reason' in payment && payment.reason === 'removeTag') return { purpose: 'removeTag' }
   if ('target' in payment) return { purpose: payment.purpose, target: payment.target }
-  return { purpose: '', fees: 'fees' in payment ? payment.fees : undefined }
+  return { purpose: payment.purpose === 'trace' ? 'trace' : '', fees: 'fees' in payment ? payment.fees : undefined }
 }
 
 type Account = { source: 'run' | 'pool' | Piece; total: number; used: number }
@@ -384,7 +385,10 @@ function fundingMenu(data: Allocation) {
     side,
     msg('Pay {0} · How many from {1} ({2} available)?', creditMessage(owed), label, a.total),
     numbers.map(n => ({
-      value: JSON.stringify(['fund', card?.uid ?? a.source, purpose, target?.uid, n]),
+      // Older bids and tag removals had no source-specific restriction.
+      // Keep their replay identity when quoting the now eligible accounts.
+      value: JSON.stringify(['fund', card?.uid ?? a.source,
+        purpose === 'trace' || purpose === 'removeTag' ? '' : purpose, target?.uid, n]),
       mode: n,
       ...labeled(msg('{0}₡ from {1}', n, label)),
     })),
@@ -563,7 +567,7 @@ export class Payments {
     if (choice.choose !== 'funding-source') return invalid()
     const data = selection as Allocation
     if (data.payment.side !== decision.side || data.payment.amount !== snapshot.cost ||
-        decision.side === 'runner' && data.g.flags.noSpend) return invalid()
+        decision.side === 'runner' && (data.g.flags.noSpend || data.g.run?.flags.noSpend)) return invalid()
     const { accounts } = allocation(data)
     const at = data.assigned.length
     if (snapshot.sources.length !== accounts.length || !validFundingPlan(snapshot, plan)) return invalid()

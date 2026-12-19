@@ -20,7 +20,7 @@ export function decoratePick(g: Match, a: Option, p: Piece, details?: PickDetail
   else if (verb === 'trashOrReveal') a.pickVerbMessage = msg(p.zone === 'hand' ? 'Trash' : 'Turn faceup')
   else {
     const { hostFor, discount } = verb
-    const fee = installFee(g, hostFor, discount + def(p).hostDiscount!(g, p, hostFor))
+    const fee = installFee(g, hostFor, discount + (def(p).hostDiscount?.(g, p, hostFor) ?? 0))
     a.pickVerbMessage = joinMessages([msg('Host here'), msg('{0}₡', fee)])
   }
   a.pickVerb = english(a.pickVerbMessage)

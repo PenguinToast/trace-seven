@@ -12,7 +12,13 @@ export function iceSubs(g: Game, ice: Piece, mode?: 'unsuppressed'): Subroutine[
   if (ice.marks.suppressHost && !mode) return base
   const r = g.run
   const before = r?.phase === 'encounter-ice' && displayedIce(r) === ice ? r.beforeSubs : undefined
-  const extra = r?.gainedSubs?.[ice.uid]
+  let extra = r?.gainedSubs?.[ice.uid]
+  if (r?.persistent && r.phase === 'encounter-ice' && displayedIce(r) === ice) {
+    for (const source of r.persistent) {
+      const sub = def(source).encounterGrantedSub
+      if (sub && !source.marks.grantNext && source.uid !== ice.uid) extra = [...(extra ?? []), sub]
+    }
+  }
   return before || extra ? [...(before ?? []), ...base, ...(extra ?? [])] : base
 }
 
@@ -97,7 +103,7 @@ const group = (s: Subroutine) => s.origin ?? (s.native === false ? 'variable' : 
 export function refreshSubs(g: Game) {
   const r = g.run, ice = r?.ice
   if (r?.phase !== 'encounter-ice' || !ice?.rezzed || r.ended || r.flags.bypass || r.flags.redirected) return
-  if (!(registry[ice.id].printedSubs || r.gainedSubs?.[ice.uid] || r.beforeSubs)) return
+  if (!(registry[ice.id].printedSubs || r.gainedSubs?.[ice.uid] || r.beforeSubs || r.persistent)) return
   const next = g.subs(ice)
   if (next.length === r.subs.length && next.every((s, i) => group(s) === group(r.subs[i]))) return
   const old: Record<ReturnType<typeof group>, Run['subs']> = {

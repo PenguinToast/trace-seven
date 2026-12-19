@@ -1,0 +1,1228 @@
+{
+  "names": {
+    "23_seconds": "23 Seconds",
+    "a_study_in_static": "A Study in Static",
+    "all_that_remains": "All That Remains",
+    "blood_and_water": "Blood and Water",
+    "blood_money": "Blood Money",
+    "breaker_bay": "Breaker Bay",
+    "business_first": "Business First",
+    "chrome_city": "Chrome City",
+    "core_set": "Core Set",
+    "council_of_the_crest": "Council of the Crest",
+    "creation_and_control": "Creation and Control",
+    "crimson_dust": "Crimson Dust",
+    "cyber_exodus": "Cyber Exodus",
+    "daedalus_complex": "Daedalus Complex",
+    "data_and_destiny": "Data and Destiny",
+    "democracy_and_dogma": "Democracy and Dogma",
+    "double_time": "Double Time",
+    "down_the_white_nile": "Down the White Nile",
+    "downfall": "Downfall",
+    "draft": "Draft",
+    "earths_scion": "Earth's Scion",
+    "elevation": "Elevation",
+    "escalation": "Escalation",
+    "fear_and_loathing": "Fear and Loathing",
+    "fear_the_masses": "Fear the Masses",
+    "first_contact": "First Contact",
+    "free_mars": "Free Mars",
+    "future_proof": "Future Proof",
+    "honor_and_profit": "Honor and Profit",
+    "humanitys_shadow": "Humanity's Shadow",
+    "intervention": "Intervention",
+    "kala_ghoda": "Kala Ghoda",
+    "kampala_ascendent": "Kampala Ascendent",
+    "magnum_opus": "Magnum Opus",
+    "magnum_opus_reprint": "Magnum Opus Reprint",
+    "mala_tempora": "Mala Tempora",
+    "martial_law": "Martial Law",
+    "midnight_sun": "Midnight Sun",
+    "midnight_sun_booster_pack": "Midnight Sun Booster Pack",
+    "napd_multiplayer": "NAPD Multiplayer",
+    "old_hollywood": "Old Hollywood",
+    "opening_moves": "Opening Moves",
+    "order_and_chaos": "Order and Chaos",
+    "parhelion": "Parhelion",
+    "quorum": "Quorum",
+    "rebellion_without_rehearsal": "Rebellion Without Rehearsal",
+    "reign_and_reverie": "Reign and Reverie",
+    "revised_core_set": "Revised Core Set",
+    "salsette_island": "Salsette Island",
+    "salvaged_memories": "Salvaged Memories",
+    "second_thoughts": "Second Thoughts",
+    "sovereign_sight": "Sovereign Sight",
+    "station_one": "Station One",
+    "system_core_2019": "System Core 2019",
+    "system_gateway": "System Gateway",
+    "system_update_2021": "System Update 2021",
+    "terminal_directive_campaign": "Terminal Directive Campaign",
+    "terminal_directive_cards": "Terminal Directive Cards",
+    "the_automata_initiative": "The Automata Initiative",
+    "the_devil_and_the_dragon": "The Devil and the Dragon",
+    "the_liberated_mind": "The Liberated Mind",
+    "the_source": "The Source",
+    "the_spaces_between": "The Spaces Between",
+    "the_underway": "The Underway",
+    "the_universe_of_tomorrow": "The Universe of Tomorrow",
+    "the_valley": "The Valley",
+    "trace_amount": "Trace Amount",
+    "true_colors": "True Colors",
+    "up_and_over": "Up and Over",
+    "uprising": "Uprising",
+    "uprising_booster_pack": "Uprising Booster Pack",
+    "upstalk": "Upstalk",
+    "vantage_point": "Vantage Point",
+    "what_lies_ahead": "What Lies Ahead",
+    "whispers_in_nalubaale": "Whispers in Nalubaale"
+  },
+  "reprints": {
+    "demolition_run": [
+      "core_set",
+      "revised_core_set"
+    ],
+    "stimhack": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "cyberfeeder": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "corroder": [
+      "core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "datasucker": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "medium": [
+      "core_set",
+      "salvaged_memories"
+    ],
+    "mimic": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "parasite": [
+      "core_set",
+      "salvaged_memories"
+    ],
+    "ice_carver": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "gabriel_santiago_consummate_professional": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "easy_mark": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "forged_activation_orders": [
+      "core_set",
+      "revised_core_set",
+      "system_update_2021"
+    ],
+    "inside_job": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "special_order": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "aurora": [
+      "core_set",
+      "revised_core_set"
+    ],
+    "femme_fatale": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "sneakdoor_beta": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "bank_job": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "crash_space": [
+      "core_set",
+      "revised_core_set"
+    ],
+    "data_dealer": [
+      "core_set",
+      "system_core_2019"
+    ],
+    "diesel": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "modded": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "the_makers_eye": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "tinkering": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "akamatsu_mem_chip": [
+      "core_set",
+      "system_core_2019"
+    ],
+    "rabbit_hole": [
+      "core_set",
+      "revised_core_set"
+    ],
+    "the_personal_touch": [
+      "core_set",
+      "revised_core_set"
+    ],
+    "battering_ram": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "gordian_blade": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "magnum_opus": [
+      "core_set",
+      "revised_core_set"
+    ],
+    "pipeline": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "aesops_pawnshop": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "sacrificial_construct": [
+      "core_set",
+      "revised_core_set"
+    ],
+    "infiltration": [
+      "core_set",
+      "revised_core_set"
+    ],
+    "sure_gamble": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019",
+      "system_gateway"
+    ],
+    "crypsis": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "armitage_codebusting": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "adonis_campaign": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "aggressive_secretary": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "archived_memories": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "biotic_labor": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "shipment_from_mirrormorph": [
+      "core_set",
+      "revised_core_set"
+    ],
+    "heimdall_1_0": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "ichi_1_0": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "viktor_1_0": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "rototurret": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "corporate_troubleshooter": [
+      "core_set",
+      "system_update_2021"
+    ],
+    "jinteki_personal_evolution": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "nisei_mk_ii": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "project_junebug": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "snare": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "neural_emp": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "neural_katana": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "wall_of_thorns": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "nbn_making_news": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "anonymous_tip": [
+      "core_set",
+      "revised_core_set"
+    ],
+    "closed_accounts": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "psychographics": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "sea_source": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "ghost_branch": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "data_raven": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "tollbooth": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "red_herrings": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "sansan_city_grid": [
+      "core_set",
+      "salvaged_memories",
+      "system_update_2021"
+    ],
+    "weyland_consortium_building_a_better_world": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "hostile_takeover": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "beanstalk_royalties": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "scorched_earth": [
+      "core_set",
+      "salvaged_memories"
+    ],
+    "shipment_from_kaguya": [
+      "core_set",
+      "revised_core_set"
+    ],
+    "archer": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "hadrians_wall": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "ice_wall": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "shadow": [
+      "core_set",
+      "revised_core_set"
+    ],
+    "priority_requisition": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "private_security_force": [
+      "core_set",
+      "revised_core_set"
+    ],
+    "melange_mining_corp": [
+      "core_set",
+      "revised_core_set"
+    ],
+    "pad_campaign": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "hedge_fund": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019",
+      "system_gateway"
+    ],
+    "enigma": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "hunter": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "wall_of_static": [
+      "core_set",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "spinal_modem": [
+      "revised_core_set",
+      "what_lies_ahead"
+    ],
+    "imp": [
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021",
+      "what_lies_ahead"
+    ],
+    "morning_star": [
+      "revised_core_set",
+      "what_lies_ahead"
+    ],
+    "peacock": [
+      "revised_core_set",
+      "what_lies_ahead"
+    ],
+    "haas_bioroid_stronger_together": [
+      "revised_core_set",
+      "system_core_2019",
+      "what_lies_ahead"
+    ],
+    "ash_2x3zb9cy": [
+      "revised_core_set",
+      "system_core_2019",
+      "what_lies_ahead"
+    ],
+    "braintrust": [
+      "revised_core_set",
+      "what_lies_ahead"
+    ],
+    "project_atlas": [
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021",
+      "what_lies_ahead"
+    ],
+    "caduceus": [
+      "revised_core_set",
+      "system_core_2019",
+      "what_lies_ahead"
+    ],
+    "liberated_account": [
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021",
+      "trace_amount"
+    ],
+    "e3_feedback_implants": [
+      "salvaged_memories",
+      "trace_amount"
+    ],
+    "notoriety": [
+      "revised_core_set",
+      "system_core_2019",
+      "trace_amount"
+    ],
+    "dyson_mem_chip": [
+      "revised_core_set",
+      "trace_amount"
+    ],
+    "jinteki_replicating_perfection": [
+      "system_core_2019",
+      "trace_amount"
+    ],
+    "fetal_ai": [
+      "system_core_2019",
+      "trace_amount"
+    ],
+    "trick_of_light": [
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021",
+      "trace_amount"
+    ],
+    "emergency_shutdown": [
+      "cyber_exodus",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "chaos_theory_wunderkind": [
+      "cyber_exodus",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "test_run": [
+      "cyber_exodus",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "dinosaurus": [
+      "cyber_exodus",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "project_vitruvius": [
+      "cyber_exodus",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "marked_accounts": [
+      "cyber_exodus",
+      "system_core_2019"
+    ],
+    "pop_up_window": [
+      "cyber_exodus",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "force_of_nature": [
+      "a_study_in_static",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "scrubber": [
+      "a_study_in_static",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "doppelganger": [
+      "a_study_in_static",
+      "revised_core_set"
+    ],
+    "deus_x": [
+      "a_study_in_static",
+      "system_core_2019"
+    ],
+    "all_nighter": [
+      "a_study_in_static",
+      "revised_core_set"
+    ],
+    "underworld_contact": [
+      "a_study_in_static",
+      "revised_core_set"
+    ],
+    "green_level_clearance": [
+      "a_study_in_static",
+      "revised_core_set"
+    ],
+    "oversight_ai": [
+      "a_study_in_static",
+      "system_core_2019"
+    ],
+    "false_lead": [
+      "a_study_in_static",
+      "revised_core_set",
+      "uprising"
+    ],
+    "xanadu": [
+      "humanitys_shadow",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "networking": [
+      "humanitys_shadow",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "hq_interface": [
+      "humanitys_shadow",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "pheromones": [
+      "humanitys_shadow",
+      "revised_core_set"
+    ],
+    "kati_jones": [
+      "humanitys_shadow",
+      "system_core_2019"
+    ],
+    "whirlpool": [
+      "humanitys_shadow",
+      "revised_core_set"
+    ],
+    "hokusai_grid": [
+      "humanitys_shadow",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "bernice_mai": [
+      "humanitys_shadow",
+      "revised_core_set"
+    ],
+    "retrieval_run": [
+      "future_proof",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "darwin": [
+      "future_proof",
+      "revised_core_set"
+    ],
+    "faerie": [
+      "future_proof",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "mr_li": [
+      "future_proof",
+      "revised_core_set"
+    ],
+    "indexing": [
+      "future_proof",
+      "revised_core_set",
+      "salvaged_memories"
+    ],
+    "r_d_interface": [
+      "future_proof",
+      "system_core_2019"
+    ],
+    "eli_1_0": [
+      "future_proof",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "ronin": [
+      "future_proof",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "project_beale": [
+      "future_proof",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "flare": [
+      "future_proof",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "dedicated_response_team": [
+      "future_proof",
+      "revised_core_set"
+    ],
+    "cerebral_overwriter": [
+      "creation_and_control",
+      "uprising"
+    ],
+    "rielle_kit_peddler_transhuman": [
+      "creation_and_control",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "atman": [
+      "creation_and_control",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "paricia": [
+      "creation_and_control",
+      "system_update_2021"
+    ],
+    "self_modifying_code": [
+      "creation_and_control",
+      "uprising"
+    ],
+    "professional_contacts": [
+      "creation_and_control",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "ice_analyzer": [
+      "creation_and_control",
+      "system_core_2019"
+    ],
+    "dirty_laundry": [
+      "creation_and_control",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "daily_casts": [
+      "creation_and_control",
+      "uprising"
+    ],
+    "hostage": [
+      "opening_moves",
+      "system_core_2019"
+    ],
+    "john_masanori": [
+      "opening_moves",
+      "system_core_2019"
+    ],
+    "project_ares": [
+      "opening_moves",
+      "revised_core_set"
+    ],
+    "next_bronze": [
+      "opening_moves",
+      "salvaged_memories"
+    ],
+    "celebrity_gift": [
+      "opening_moves",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "himitsu_bako": [
+      "opening_moves",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "prepaid_voicepad": [
+      "salvaged_memories",
+      "second_thoughts",
+      "system_update_2021"
+    ],
+    "swordsman": [
+      "revised_core_set",
+      "second_thoughts",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "the_cleaners": [
+      "revised_core_set",
+      "second_thoughts"
+    ],
+    "elizabeth_mills": [
+      "revised_core_set",
+      "second_thoughts",
+      "system_core_2019"
+    ],
+    "reina_roja_freedom_fighter": [
+      "mala_tempora",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "hudson_1_0": [
+      "mala_tempora",
+      "revised_core_set"
+    ],
+    "sundew": [
+      "mala_tempora",
+      "system_core_2019"
+    ],
+    "tsurugi": [
+      "system_core_2019",
+      "true_colors"
+    ],
+    "tgtbt": [
+      "revised_core_set",
+      "true_colors"
+    ],
+    "sweeps_week": [
+      "salvaged_memories",
+      "true_colors"
+    ],
+    "punitive_counterstrike": [
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021",
+      "true_colors"
+    ],
+    "quest_completed": [
+      "fear_and_loathing",
+      "system_core_2019"
+    ],
+    "hemorrhage": [
+      "fear_and_loathing",
+      "revised_core_set"
+    ],
+    "blue_level_clearance": [
+      "fear_and_loathing",
+      "system_core_2019"
+    ],
+    "strongbox": [
+      "fear_and_loathing",
+      "revised_core_set"
+    ],
+    "yagura": [
+      "fear_and_loathing",
+      "revised_core_set",
+      "system_core_2019"
+    ],
+    "wraparound": [
+      "fear_and_loathing",
+      "revised_core_set",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "grndl_refinery": [
+      "fear_and_loathing",
+      "revised_core_set"
+    ],
+    "subliminal_messaging": [
+      "fear_and_loathing",
+      "salvaged_memories",
+      "system_update_2021"
+    ],
+    "singularity": [
+      "double_time",
+      "revised_core_set"
+    ],
+    "queens_gambit": [
+      "double_time",
+      "system_core_2019"
+    ],
+    "fall_guy": [
+      "double_time",
+      "revised_core_set"
+    ],
+    "lucky_find": [
+      "double_time",
+      "salvaged_memories"
+    ],
+    "hive": [
+      "double_time",
+      "revised_core_set"
+    ],
+    "house_of_knives": [
+      "honor_and_profit",
+      "system_update_2021"
+    ],
+    "philotic_entanglement": [
+      "honor_and_profit",
+      "system_core_2019"
+    ],
+    "ken_express_tenma_disappeared_clone": [
+      "honor_and_profit",
+      "system_update_2021"
+    ],
+    "legwork": [
+      "honor_and_profit",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "security_testing": [
+      "honor_and_profit",
+      "system_update_2021"
+    ],
+    "next_silver": [
+      "salvaged_memories",
+      "upstalk"
+    ],
+    "lotus_field": [
+      "system_core_2019",
+      "system_update_2021",
+      "upstalk"
+    ],
+    "near_earth_hub_broadcast_center": [
+      "system_update_2021",
+      "upstalk"
+    ],
+    "lamprey": [
+      "system_core_2019",
+      "upstalk"
+    ],
+    "cache": [
+      "salvaged_memories",
+      "the_spaces_between"
+    ],
+    "crisium_grid": [
+      "first_contact",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "quetzal_free_spirit": [
+      "first_contact",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "reversed_accounts": [
+      "system_core_2019",
+      "system_update_2021",
+      "up_and_over"
+    ],
+    "blue_sun_powering_the_future": [
+      "system_core_2019",
+      "up_and_over"
+    ],
+    "hostile_infrastructure": [
+      "all_that_remains",
+      "salvaged_memories"
+    ],
+    "license_acquisition": [
+      "all_that_remains",
+      "system_update_2021"
+    ],
+    "daily_business_show": [
+      "all_that_remains",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "executive_boot_camp": [
+      "all_that_remains",
+      "salvaged_memories"
+    ],
+    "leela_patel_trained_pragmatist": [
+      "all_that_remains",
+      "system_core_2019"
+    ],
+    "cerberus_lady_h1": [
+      "all_that_remains",
+      "salvaged_memories"
+    ],
+    "turtlebacks": [
+      "salvaged_memories",
+      "the_source"
+    ],
+    "excalibur": [
+      "salvaged_memories",
+      "the_source"
+    ],
+    "earthrise_hotel": [
+      "system_core_2019",
+      "system_update_2021",
+      "the_source"
+    ],
+    "clot": [
+      "system_update_2021",
+      "the_valley"
+    ],
+    "career_fair": [
+      "breaker_bay",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "turing": [
+      "breaker_bay",
+      "system_core_2019"
+    ],
+    "oaktown_renovation": [
+      "chrome_city",
+      "system_core_2019",
+      "system_update_2021"
+    ],
+    "corporate_town": [
+      "chrome_city",
+      "system_update_2021"
+    ],
+    "chameleon": [
+      "system_update_2021",
+      "the_underway"
+    ],
+    "contract_killer": [
+      "system_core_2019",
+      "the_underway"
+    ],
+    "spiderweb": [
+      "system_core_2019",
+      "the_underway"
+    ],
+    "explode_a_palooza": [
+      "old_hollywood",
+      "system_core_2019"
+    ],
+    "product_placement": [
+      "system_core_2019",
+      "the_universe_of_tomorrow"
+    ],
+    "public_support": [
+      "system_core_2019",
+      "the_universe_of_tomorrow"
+    ],
+    "spark_agency_worldswide_reach": [
+      "data_and_destiny",
+      "system_core_2019"
+    ],
+    "run_amok": [
+      "kala_ghoda",
+      "system_core_2019"
+    ],
+    "ravana_1_0": [
+      "system_update_2021",
+      "the_liberated_mind"
+    ],
+    "magnet": [
+      "fear_the_masses",
+      "system_update_2021"
+    ],
+    "en_passant": [
+      "intervention",
+      "system_update_2021"
+    ],
+    "haas_bioroid_architects_of_tomorrow": [
+      "intervention",
+      "system_update_2021"
+    ],
+    "steve_cambridge_master_grifter": [
+      "system_update_2021",
+      "terminal_directive_cards"
+    ],
+    "spear_phishing": [
+      "system_core_2019",
+      "terminal_directive_cards"
+    ],
+    "abagnale": [
+      "system_core_2019",
+      "system_update_2021",
+      "terminal_directive_cards"
+    ],
+    "demara": [
+      "system_core_2019",
+      "terminal_directive_cards"
+    ],
+    "ayla_bios_rahim_simulant_specialist": [
+      "system_update_2021",
+      "terminal_directive_cards"
+    ],
+    "egret": [
+      "system_update_2021",
+      "terminal_directive_cards"
+    ],
+    "seidr_laboratories_destiny_defined": [
+      "system_core_2019",
+      "terminal_directive_cards"
+    ],
+    "successful_field_test": [
+      "system_core_2019",
+      "terminal_directive_cards"
+    ],
+    "marilyn_campaign": [
+      "system_core_2019",
+      "system_update_2021",
+      "terminal_directive_cards"
+    ],
+    "mason_bellamy": [
+      "system_core_2019",
+      "terminal_directive_cards"
+    ],
+    "colossus": [
+      "terminal_directive_cards",
+      "uprising"
+    ],
+    "hortum": [
+      "system_core_2019",
+      "system_update_2021",
+      "terminal_directive_cards"
+    ],
+    "paper_trail": [
+      "system_core_2019",
+      "terminal_directive_cards"
+    ],
+    "ipo": [
+      "system_core_2019",
+      "terminal_directive_cards"
+    ],
+    "patchwork": [
+      "reign_and_reverie",
+      "system_core_2019"
+    ],
+    "paragon": [
+      "reign_and_reverie",
+      "system_core_2019"
+    ],
+    "labor_rights": [
+      "magnum_opus",
+      "magnum_opus_reprint"
+    ],
+    "embolus": [
+      "magnum_opus",
+      "magnum_opus_reprint"
+    ],
+    "crowdfunding": [
+      "magnum_opus",
+      "magnum_opus_reprint"
+    ],
+    "timely_public_release": [
+      "magnum_opus",
+      "magnum_opus_reprint"
+    ],
+    "slot_machine": [
+      "magnum_opus",
+      "magnum_opus_reprint"
+    ],
+    "border_control": [
+      "magnum_opus",
+      "magnum_opus_reprint"
+    ],
+    "mystic_maemi": [
+      "uprising",
+      "uprising_booster_pack"
+    ],
+    "swift": [
+      "uprising",
+      "uprising_booster_pack"
+    ],
+    "cybertrooper_talut": [
+      "uprising",
+      "uprising_booster_pack"
+    ],
+    "megaprix_qualifier": [
+      "uprising",
+      "uprising_booster_pack"
+    ],
+    "la_costa_grid": [
+      "uprising",
+      "uprising_booster_pack"
+    ],
+    "digital_rights_management": [
+      "uprising",
+      "uprising_booster_pack"
+    ],
+    "cayambe_grid": [
+      "uprising",
+      "uprising_booster_pack"
+    ],
+    "light_the_fire": [
+      "midnight_sun",
+      "midnight_sun_booster_pack"
+    ],
+    "revolver": [
+      "midnight_sun",
+      "midnight_sun_booster_pack"
+    ],
+    "deep_dive": [
+      "midnight_sun",
+      "midnight_sun_booster_pack"
+    ],
+    "hakarl_1_0": [
+      "midnight_sun",
+      "midnight_sun_booster_pack"
+    ],
+    "anemone": [
+      "midnight_sun",
+      "midnight_sun_booster_pack"
+    ],
+    "vladisibirsk_city_grid": [
+      "midnight_sun",
+      "midnight_sun_booster_pack"
+    ],
+    "azef_protocol": [
+      "midnight_sun",
+      "midnight_sun_booster_pack"
+    ]
+  }
+}

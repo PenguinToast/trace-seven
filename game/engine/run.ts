@@ -83,6 +83,7 @@ export type RunCharge = { source: Piece; credits: number; clicks: number }
 // Menu quotes reuse the active cards across servers. Execution always
 // recalculates both costs after the event or ability has been paid for.
 export function runCosts(g: Game, server: string, sources = g.activeCards('corp')) {
+  if (g.flags.noMoreRuns) return { fee: Infinity, clicks: 0, restriction: msg('No more runs this turn.') }
   let total = 0, clicks = 0
   let charges: RunCharge[] | undefined
   for (const p of sources) {
@@ -464,7 +465,7 @@ export function movementOptions(g: Match) {
   const site = g.servers.find(s => s.id === r.server)!
   return [
     action('continue', r.position > 1 ? msg('Approach next ice') : msg('Approach {0}', serverName(site.label))),
-    action('jack-out', msg('Jack out')),
+    ...(r.flags.noJackOut ? [] : [action('jack-out', msg('Jack out'))]),
   ]
 }
 
@@ -501,6 +502,10 @@ function* reachServer({ g, site, previousRun }: Starting): Flow {
       : blockers.length ? g.resources.originOf(blockers) : ruleOrigin('run')
     g.transcript.from(L.run(L.text('Run on {server} does not count as successful', { server: L.server(site) }), ...g.resources.attribution(blockers)), origin)
   } else {
+    if (r.flags.successHQ) {
+      r.server = 'hq'
+      site = g.servers.find(s => s.id === 'hq')!
+    }
     if (g.flags['mark:' + r.server]) g.flags.markSuccess = (g.flags.markSuccess || 0) + 1
     r.successful = true
     g.flags.success = (g.flags.success || 0) + 1

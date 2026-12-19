@@ -4,7 +4,8 @@ import * as L from './logMessages.ts'
 import type { Decision, Flow, Option, Piece, Site } from './api.ts'
 import type { Match } from './match.ts'
 import { programInstallTotals } from '../programInstall.ts'
-import { affordableInstall, affordableHosts, conflicts, installFee, quoteInstallFee, canHostOnIce, InvalidInstall, programInstallQuote, programTrashChoices } from './installPlan.ts'
+import { programMemory } from './memory.ts'
+import { iceHost, affordableInstall, affordableHosts, conflicts, installFee, quoteInstallFee, canHostOnIce, InvalidInstall, programInstallQuote, programTrashChoices } from './installPlan.ts'
 import { noteInstall } from './turnHistory.ts'
 import { def, installsFaceup } from './pieces.ts'
 import { hqVisible, isVisible } from './projection.ts'
@@ -78,6 +79,13 @@ function* reserveSite(data: CorpInstall, server: string): Flow {
   const { g, p } = data
   if (!g.destinations(p).some((s) => s.id === server)) return
   if (p.zone === 'hand') g.flags.installedHQ = 1
+  const host = iceHost(g, server)
+  if (host) {
+    g.host(host, p, false)
+    p.zone = 'installed'
+    if (data.split) p.marks.rezAllowance = data.discount
+    return yield* finishInstall(g, p)
+  }
   let site = g.servers.find((s) => s.id === server)
   if (!site) {
     const num = ++g.installs.lastRemote
@@ -280,7 +288,7 @@ const hostChosen = reply((data: RunnerInstall, h?: Piece) => {
   const { g, p } = data
   if (h) {
     p.host = h
-    const reduction = def(h).hostDiscount!(g, h, p)
+    const reduction = def(h).hostDiscount?.(g, h, p) ?? 0
     data.discount += reduction
     data.hostPrice = grantedAdjustment(h, -reduction)
   }
@@ -290,7 +298,7 @@ const hostChosen = reply((data: RunnerInstall, h?: Piece) => {
 const chooseHost = ask({ choose: 'install-host' }, (data: RunnerInstall) => {
   const { g, p, discount } = data
   const hosts = affordableHosts(g, p, discount)
-  return g.pick('runner', msg('Where do you want to install {0}?', cardName(p)), hosts, affordableInstall(g, p, discount), p, {
+  return g.pick('runner', msg('Where do you want to install {0}?', cardName(p)), hosts, !def(p).requiresRigHost && affordableInstall(g, p, discount), p, {
     purpose: 'host',
     visibleVerb: { hostFor: p, discount },
     declineLabel: msg('Install separately · {0}₡', installFee(g, p, discount)),
@@ -315,7 +323,7 @@ const chooseIce = ask({ choose: 'host-ice' }, (data: RunnerInstall) => {
   return g.pick(
     'runner',
     msg('Choose ice to host {0}', cardName(p)),
-    g.servers.flatMap((s) => s.ice.filter(canHostOnIce)),
+    g.servers.flatMap((s) => s.ice.filter(i => canHostOnIce(i, p))),
     false, p, { purpose: 'hostOnIce' },
   )
 }, iceChosen)
@@ -371,8 +379,8 @@ const selectedProgram = reply((data: Programs, old?: Piece) => {
 })
 
 function needsMemory({ g, p, replacing }: Programs) {
-  const freed = replacing.reduce((sum, r) => sum + (r.card.memory ?? 0), 0)
-  return g.memory() - freed + (p.card.memory ?? 0) > g.maxMemory()
+  const freed = replacing.reduce((sum, r) => sum + programMemory(g, r), 0)
+  return g.memory() - freed + programMemory(g, p) > g.maxMemory()
 }
 
 const chooseProgram = ask({ choose: 'trash-for-memory' }, (data: Programs) => {

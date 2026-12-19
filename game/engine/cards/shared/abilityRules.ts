@@ -38,7 +38,7 @@ export function drawCards(side: Side, amount: number) {
 
 export const trashSelf = {
   cost: msg('Trash this card'),
-  pay: (g: Game, p: Piece) => g.trash(p),
+  pay: (g: Game, p: Piece) => g.trashAsCost(p),
 }
 
 export const removeSelf = {

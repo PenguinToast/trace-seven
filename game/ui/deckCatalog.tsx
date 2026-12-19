@@ -3,7 +3,7 @@ import { useLanguage } from './i18n/language.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { Select } from './Select.tsx'
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
-import { cards, formats, type Card } from '../catalog.ts'
+import { cards, workshopCards, formats, type Card } from '../catalog.ts'
 import { Glyph } from './icons.tsx'
 import { useStored } from './storage.ts'
 import { typeLabel, prettify } from './cards/labels.ts'
@@ -22,7 +22,7 @@ export function DeckCatalog({ actions, openCard, counts, input, activate }: {
   const language = useLanguage()
   const { t, quantity } = language
   const byTitle = useTitleOrder()
-  const pool = useMemo(() => Object.values(cards).sort(byTitle), [byTitle])
+  const pool = useMemo(() => Object.values(workshopCards).sort(byTitle), [byTitle])
   const [query, find] = useState('')
   const [filters, setFilters] = useState(emptyFilters)
   const [sort, order] = useState('best')

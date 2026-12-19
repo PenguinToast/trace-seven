@@ -1,9 +1,10 @@
+import { canAdvance } from '../../pieces.ts'
 import { ask } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { english, msg, type Message } from '../../messages.ts'
 import type { ActionTerms } from '../../actionTerms.ts'
 import { activated, needCounter, type Requirement } from '../../activated.ts'
-import { orderAs, registry } from '../../api.ts'
+import { orderAs } from '../../api.ts'
 import { abilityDisplay } from './abilityDisplay.ts'
 import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import type { EventRef } from '../../transcript.ts'
@@ -109,7 +110,7 @@ export const iceAt = (g: Game, id?: string) => g.servers.find((s) => s.id === id
 
 const sharedAdvanceResolveTarget = ask({ choose: 'advance-installed-card' },
   ({ g, p, n, restrict }: { g: Game; p: Piece; n: number; restrict: boolean }) => {
-    const pool = restrict ? all(g).filter(t => t.card.type === 'agenda' || registry[t.id].advanceable) : all(g)
+    const pool = restrict ? all(g).filter(canAdvance) : all(g)
     return g.pick('corp', msg('Place {0} advancement counters', n), pool, false, p, { purpose: 'advance' })
   },
   function* ({ g, p, n }, q): Flow {

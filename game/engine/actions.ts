@@ -12,7 +12,7 @@ import { offerInstalls } from './installPlan.ts'
 import type { Match } from './match.ts'
 import type { EventRef } from './transcript.ts'
 import { priorityPhase, type Stop } from './timing.ts'
-import { action, def, priced, printed, warn } from './pieces.ts'
+import { canAdvance, action, def, priced, printed, warn } from './pieces.ts'
 import { rezCandidate, rezQuote, rezReason } from './rez.ts'
 import { addedCost, collectPrice, menuPrice, publicPart, quotePrice, recordPrice } from './priceDetails.ts'
 import { additionalCost, hqRequirement, trashFromHQ, trashResourceCredits, trashResourcePayment } from './actionTerms.ts'
@@ -78,8 +78,9 @@ export function playableHand(g: Match, side: Side) {
   return [...pl.hand, ...pl.other.filter(t => t.host && def(t.host).mod?.hostedAsHand?.(g, t.host, t))]
 }
 
-export const advanceCandidate = (p: Piece) => p.card.type === 'agenda' || def(p).advanceable
+export const advanceCandidate = canAdvance
 export const advanceReason = (g: Match, p: Piece) =>
+  g.flags.cannotAdvance ? msg('Cannot advance this turn.') :
   needClicks(1, g.corp.clicks) ?? needPayment(g, 'corp', advanceCost, 'advance', p)
 
 export function trashResourceTargets(g: Match) {
@@ -207,10 +208,10 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
         add(run)
       }
     }
-    if (pl.tags > 0 && pl.credits >= 2)
+    if (pl.tags > 0 && g.money(side, 'removeTag') >= 2)
       add(
         priced(action('remove-tag', msg('Remove a tag'), undefined, function* () {
-          return yield* basicCost.resolve({ g, kind: 'remove-tag' }, g.fund(side, 2, { receipt: 'included' }))
+          return yield* basicCost.resolve({ g, kind: 'remove-tag' }, g.fund(side, 2, { receipt: 'included', reason: 'removeTag' }))
         }), 2),
       )
   } else {
@@ -363,7 +364,7 @@ export function windowAbilities(
   const timing = priorityCardWindow(g, window, displaced)
   const options = cardAbilities(g, side, timing)
   if (side === 'runner' && timing.phase !== 'encounter-ice' &&
-      (allPumps || (g.run && g.rig.some(p => def(p).mod?.retainBoost))))
+      (allPumps || (g.run && g.rig.some(p => def(p).mod?.retainBoost || def(p).breaker?.pumpRun))))
     options.push(...outsidePumps(g, allPumps ? 'all' : 'retained'))
   return options
 }

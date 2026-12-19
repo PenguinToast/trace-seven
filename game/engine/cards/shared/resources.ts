@@ -1,3 +1,4 @@
+import { canAdvance } from '../../pieces.ts'
 import { addCounters, setCounters } from './counters.ts'
 import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
@@ -7,7 +8,7 @@ import * as L from '../../logMessages.ts'
 import { risk } from '../../encounterData.ts'
 import { central } from '../../state.ts'
 import { activated, type Requirement } from '../../activated.ts'
-import { abilityMode, duringRun, orderAs, registry } from '../../api.ts'
+import { abilityMode, duringRun, orderAs } from '../../api.ts'
 import { abilityDisplay, type AbilityLabel } from './abilityDisplay.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { once, turnLimit } from '../../turnLimits.ts'
@@ -26,7 +27,7 @@ export const server = (g: Game, p: Piece) => g.servers.find((s) => s.id === p.se
 
 export const threat = (g: Game) => Math.max(g.corp.points, g.runner.points)
 
-export const advanceable = (t: Piece) => t.card.type === 'agenda' || registry[t.id].advanceable
+export const advanceable = canAdvance
 
 export const own = publicCondition((g: Game, p: Piece) => g.active === p.owner)
 

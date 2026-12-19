@@ -32,7 +32,7 @@ function dependencies(file) {
     // Only local, unstaged builds render media. Neither the R2 server
     // nor the packed integration server renders original paintings.
     if (dynamic && file === 'build.mjs' && spec.text === './deploy/stage-media.mjs') return
-    if (dynamic && file === 'server/files.ts' && spec.text === './systemArt.ts') return
+    if (dynamic && file === 'server/files.ts' && ['./systemArt.ts', './historicalArt.ts'].includes(spec.text)) return
     edges.add(path.join(path.dirname(file), spec.text))
   }
   function visit(node) {

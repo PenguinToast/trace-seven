@@ -6702,3 +6702,19 @@ Disabling WebGL in the old build removed the large delays in this environment. T
 ### Historical browser checks
 
 The [Python walkthroughs](https://github.com/PenguinToast/trace-seven/tree/e821058338276c2170e1a53edad16ed23b683015/game/design) used earlier versions of the campaign, table controls and guest multiplayer. For current checks, use the [responsive walkthroughs](#responsive-ui-checks), [card interaction checks](CARD_AUDIT.md#reproduce-the-checks) and [mobile match benchmark](tests/audit/mobileMatch.mjs).
+
+### 2012 decks and the historical catalog
+
+On December 19, the Core and Genesis walkthrough passed on all 80 responsive
+configurations listed above. It loaded a 2012 faction deck, switched between
+Open NSG and Unlimited, filtered the entire catalog by Core Set (113 designs),
+inspected and changed quantities, checked the absence of an Add action on a
+reference card, played an event from the hand, selected Expose and targeted
+a hidden remote root. The Runner projection contained the revealed card.
+The mixed touch run needed a retry after a concurrent registry edit.
+
+The first expansion added 338 executable designs. All 107 frozen-position
+tests passed after restoring the existing trace payment keys and preserving
+the smaller card-name lists in older games. Earlier fixtures were retained.
+The generated localized faces were spot-checked in four languages. This
+walkthrough did not cover every decision or exercise physical devices.

@@ -45,6 +45,10 @@ export async function tablePage(width, height, motion = true) {
       '<!doctype html><link rel="stylesheet" href="/game.css"><main class="tablePage"></main>' })
     if (path === '/game.css') return route.fulfill({ contentType: 'text/css', body: css })
     const logical = byFingerprint.get(path) ?? path
+    if (logical.startsWith('/historical/')) {
+      const body = (await import('../../server/historicalArt.ts')).historicalArt(logical)
+      return route.fulfill({ body, contentType: 'image/svg+xml' })
+    }
     if (heistArtPaths.has(logical)) {
       const bytes = (await import('../../server/systemArt.ts')).systemArt.get(logical)
       return bytes ? route.fulfill({ body: bytes, contentType: 'image/svg+xml' }) : route.fulfill({ status: 404 })

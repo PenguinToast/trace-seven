@@ -47,6 +47,12 @@ test('The basic advance action places a counter on facedown cards that permit ad
     g.active = 'corp'
     const p = put(g, c.id, 'new')
     const advance = basics(g, 'corp', []).find(a => a.kind === 'advance' && a.card === p.uid)
+    if (c.text.includes('You can advance this ice if it is rezzed')) {
+      assert.equal(advance, undefined, c.id)
+      p.rezzed = true
+      assert.ok(basics(g, 'corp', []).some(a => a.kind === 'advance' && a.card === p.uid), c.id)
+      continue
+    }
     assert.ok(advance, c.id)
     play(advance.exec!())
     assert.equal(p.counters.advancement, 1)
