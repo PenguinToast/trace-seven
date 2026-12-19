@@ -121,6 +121,9 @@ def receipts(controller, attempt, *, study=None):
 def read_archive(path, job, expected, *, cache_hashes=None, extended=False):
     """Bounded regular GNU/PAX members. Retain only small local evidence."""
     prefix = job['outputs'][0] + '/'
+    roots = tuple(path+'/' for path in job['outputs'])
+    require(len(roots) in (1, 2) and (cache_hashes is None or len(roots) == 2),
+            'Expected a training directory and optional separate controls')
     hashes, files, seen = {}, {}, set()
     # The longer Rate pair has 64 optimizer checkpoints and a 13 MB schedule.
     archive_limit = (2560 if extended else 1280) << 20
@@ -140,7 +143,7 @@ def read_archive(path, job, expected, *, cache_hashes=None, extended=False):
             require(path not in seen and len(seen) < 2048 and entry.size <= 64 << 20
                     and stream.tell() + entry.size <= archive_limit and (
                         path == f"reports/{job['name']}.log" or (
-                            path.startswith((prefix, job['outputs'][1] + '/'))
+                            path.startswith(roots)
                             and re.fullmatch(r'\.neural/(?:[\w-][.\w-]*/)*[\w-][.\w-]*\.(pt|jsonl?|log)', path))),
                     'Unexpected, duplicate or oversized output')
             seen.add(path)
@@ -157,8 +160,8 @@ def read_archive(path, job, expected, *, cache_hashes=None, extended=False):
                 if path.startswith(prefix):
                     require(entry.size > 0, 'Missing checkpoint bytes')
                     hashes[key] = h.hexdigest()
-                elif cache_hashes is not None and path.startswith(job['outputs'][1] + '/'):
-                    cache_hashes[path.removeprefix(job['outputs'][1] + '/')] = h.hexdigest()
+                elif cache_hashes is not None and path.startswith(roots[1]):
+                    cache_hashes[path.removeprefix(roots[1])] = h.hexdigest()
             require(not any(archive._read(stream, -entry.size % 512)), 'Bad member padding')
     require(f"reports/{job['name']}.log" in seen, 'Missing worker log')
     return files, hashes

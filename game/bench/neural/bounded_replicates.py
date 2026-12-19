@@ -150,7 +150,7 @@ def provenance(job, pins, files, hashes, *, protocol=None):
     return queue, study, args, order
 
 
-def worker(queue, hashes, arm, seed, *, protocol=None):
+def worker(queue, hashes, arm, seed, *, protocol=None, workload=None):
     """Check command and saved config against one recipe, including the placement of the sole extra flag."""
     protocol = protocol or BOUNDED
     root = queue['args'][0]
@@ -165,13 +165,14 @@ def worker(queue, hashes, arm, seed, *, protocol=None):
     settings.update(protocol.arms[arm])
     if protocol.key == 'paired':
         del settings['overlap_credit']
-    cmd = [root+'/workload.json', root+'/'+arm]
+    workload = 'workload.json' if workload is None else workload
+    cmd = [root+'/'+workload, root+'/'+arm]
     for key, value in settings.items():
         cmd.append('--' + key.replace('_', '-'))
         if value is not True:
             cmd.append(str(value))
     identity = dict(args=cmd, worker=queue['worker'], torch=queue['torch'], experiment=hashes['experiment.json'],
-                    initial=hashes['scratch.pt'], workload=hashes['workload.json'])
+                    initial=hashes['scratch.pt'], workload=hashes[workload])
     settings.update(workload=cmd[0], output=cmd[1], checkpoint_sha256=identity['initial'],
                     workload_sha256=identity['workload'], profile=PROFILE, access_links=True,
                     width=64, depth=2, bucket=True, belief_mode='none', reference=False, joint_recovery=False,
@@ -343,9 +344,9 @@ def focus_recovery(files, key):
     return evidence
 
 
-def training(files, hashes, queue, arm, perf, rounds, seed, *, protocol=None):
+def training(files, hashes, queue, arm, perf, rounds, seed, *, protocol=None, workload=None):
     protocol = protocol or BOUNDED
-    identity, settings = worker(queue, hashes, arm, seed, protocol=protocol)
+    identity, settings = worker(queue, hashes, arm, seed, protocol=protocol, workload=workload)
     require(json.loads(files[arm+'/args.json']) == settings, arm + ' training settings')
     mode = protocol.arms[arm].get('block_sample')
     if mode is not None:

@@ -1,0 +1,128 @@
+"""Read one E348 child from an authenticated archive without loading weights.
+
+The caller pins the queue, ordered registration schedules, worker and initial
+transfer. Child clocks include waits for the peer. Use the coordinator clock
+for joint throughput, never a sum of concurrent child times or rates.
+"""
+from dataclasses import replace
+import json
+import math
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bounded_replicates as bounded
+from dual_pair_report import GAMES, same_time
+from dual_report import digest, require
+from native_audit import POLICY_LIMIT, _can_replace
+from queue_duplex import SEEDS
+
+
+PROTOCOL = replace(bounded.SAMPLE, rounds=4, arms={'lane0': {}, 'lane1': {}})
+
+
+def _recovery(files, key, spec, verified):
+    """Check both intermediate tapes in order. Replaced deals run from their opening."""
+    replayed, disputed = verified['replayed'], verified['disputed']
+    require(all(type(i) is int and 0 <= i < GAMES for i in replayed + disputed)
+            and sorted(set(replayed)) == replayed and sorted(set(disputed)) == disputed
+            and set(disputed) <= set(replayed), key+' recovery order')
+    if not replayed:
+        return
+    retired = sorted(set(replayed) - set(disputed))
+    for tag, ids in (('retry', retired), ('referee', disputed)):
+        if ids:
+            subset = dict(spec, games=len(ids), parallel=min(spec['parallel'], len(ids)),
+                          ordinals=ids, pairs=[spec['pairs'][i] for i in ids])
+            actual = json.loads(files[f'{key}.{tag}.json'])
+            require(json.dumps(actual) == json.dumps(subset), key+' changed recovery workload')
+    after = json.loads(files[key+'.choices.json'])
+    for tag, ids in (('disputed', disputed), ('provisional', retired)):
+        if not ids:
+            continue
+        before = json.loads(files[f'{key}.{tag}.json'])
+        require(isinstance(before, list) and len(before) == GAMES
+                and all(before[i] == after[i] for i in range(GAMES) if i not in ids)
+                and all(isinstance(trace, list) and len(trace) <= POLICY_LIMIT
+                        and all(type(a) is int and a >= 0 for a in trace) for trace in before),
+                key+' changed unrelated deal or malformed recovery tape')
+        if tag == 'disputed':
+            details = json.loads(files[key+'.disputes.json'])
+            require(set(details) == set(map(str, ids)), key+' wrong disputed games')
+            for i in ids:
+                d = details[str(i)]
+                native, ref = d['native'], d['referee']
+                original = dict(deal=i, steps=native['steps'], passes=native['forced_passes'],
+                                winner=native['winner'], digest=d['digest'])
+                require(native['i'] == i and _can_replace(i, original) and _can_replace(i, ref)
+                        and original != ref and len(before[i]) == original['steps'] - original['passes'],
+                        key+' missing original discrepancy')
+        after = before
+
+
+def verify_lane(files, hashes, queue, slot, rounds, seed, perf):
+    """Validate four original updates against one lane's own schedule and receipts.
+
+    Pass the normalized rounds from heads_replicates.workload(..., links='current').
+    The return contract is bounded_replicates.training, including first-round proof.
+    """
+    job = Path(queue['args'][0]).name
+    require(job in SEEDS and type(slot) is int and slot in (0, 1)
+            and type(seed) is int and seed == SEEDS[job][slot]
+            and len(rounds) == PROTOCOL.rounds, 'Invalid duplex child')
+    workloads = {f'{job}-{j}': hashes[f'lane{j}-workload.json'] for j in range(2)}
+    expected = dict(parent=queue['parent'], initial=hashes['scratch.pt'], workloads=workloads,
+                    seeds=list(SEEDS[job]), profile='v9-pass', teacher_free=True, simultaneous=True)
+    require(len(set(workloads.values())) == 2 and expected['initial'] != expected['parent']
+            and digest(files['experiment.json']) == hashes['experiment.json']
+            and json.dumps(json.loads(files['experiment.json']), sort_keys=True) == json.dumps(expected, sort_keys=True),
+            'Changed duplex experiment')
+    arm = f'lane{slot}'
+    workload = arm+'-workload.json'
+    raw = files[workload]
+    name = f'{job}-{slot}'
+    require(digest(raw) == hashes[workload] and set(json.loads(raw)) == {'rounds'}
+            and json.dumps(bounded.heads.workload(raw, name, PROTOCOL, links='current')) == json.dumps(rounds),
+            arm+' wrong training workload')
+    keys = [f'{arm}/{i:04d}' for i in range(PROTOCOL.rounds)]
+    for suffix in ('.ready.json', '.pt'):
+        require({k for k in hashes if k.startswith(arm+'/') and k.endswith(suffix)}
+                == {k+suffix for k in keys}, arm+' incomplete or stale training artifacts')
+    require(len({hashes[k+'.pt'] for k in keys} | {hashes['scratch.pt']}) == len(keys)+1,
+            arm+' repeated checkpoint')
+    wall = 0.
+    segments = []
+    for key, spec in zip(keys, rounds, strict=True):
+        marker = json.loads(files[key+'.ready.json'])
+        log = marker['log']
+        verify, = (r for r in log if 'verified' in r)
+        update, = (r for r in log if 'iteration' in r)
+        first, last = (r['ppo'] for r in log if 'ppo' in r)
+        timer = log[-1]
+        events = [r.keys() & {'iteration', 'ppo', 'total_s', 'verified'} for r in log]
+        require([e for e in events if e] == [{'verified'}, {'iteration'}, {'ppo'}, {'ppo'}, {'total_s'}],
+                key+' out-of-order update')
+        require(all(type(x) in (float, int) and math.isfinite(x) and x >= 0
+                    for x in (marker['segment'], marker['wall_s'], timer['total_s'],
+                              verify['native_s'], verify['recovery_s'], verify['audit_s']))
+                and 0 < timer['total_s'] <= marker['wall_s']-wall+.00001
+                and 0 < timer['rollout_s'] <= timer['total_s']
+                and sum(verify[k] for k in ('native_s', 'recovery_s', 'audit_s')) <= timer['rollout_s']
+                and same_time(update['decisions_per_second'], update['decisions']/timer['rollout_s'])
+                and same_time(timer['games_s'], GAMES/timer['total_s'])
+                and same_time(timer['decisions_s'], update['decisions']/timer['total_s']),
+                key+' inconsistent child clock')
+        wall = marker['wall_s']
+        # A resumed host can have a different monotonic clock origin.
+        if not segments or segments[-1] != marker['segment']:
+            require(marker['segment'] not in segments, key+' noncontiguous restored prefix')
+            segments.append(marker['segment'])
+        for epoch in (first, last):
+            require(type(epoch['steps']) is int and type(epoch['choices']) is int
+                    and 0 <= epoch['clip_fraction'] <= 1 and epoch['behavior_kl'] >= 0
+                    and min(epoch[k] for k in ('entropy', 'change_loss', 'value_mse')) >= 0,
+                    key+' invalid full PPO pass')
+        _recovery(files, key, spec, verify)
+    require(perf['wall_s'] == wall and 'epoch2' in perf, arm+' wrong endpoint clock or missing second pass')
+    return bounded.training(files, hashes, queue, arm, perf, rounds, seed,
+                            protocol=PROTOCOL, workload=workload)

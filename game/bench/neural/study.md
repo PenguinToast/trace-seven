@@ -12081,3 +12081,100 @@ Mean training activity actually fell from 49.74% to 46.59%
 Use verified throughput and repeat with the faster verifier before
 changing the default. The version-specific sparse kernel remains
 an opt-in experiment.
+
+### E347 · Overlap and reference serialization on the two 4090s
+
+E312 finished both schedules on both devices. Each repeated the same
+1,728-game, 612,965-choice trajectory twice per schedule. Both jobs
+exited 1 on the final comparison. Preserve these runs as **rejected**.
+The controller records the error and both original log hashes. It
+requires a disposable pair with no outputs, no recovery records,
+no pending backups and the exact recognized failure. It never marks
+a failed trial complete. After the monitor drained, E322 took over
+the same healthy machine.
+
+Reproduce the separate diagnostic with
+`python -B bench/neural/interleave_results.py E312_ATTEMPT
+--diagnose-against E310_ATTEMPT` from `game/`. The original
+success reader still requires its original receipts. All eight
+runs match the original schedule, action, graph, referee, loss
+and ordered tensor evidence. All eight also match one another
+on the serialized checkpoint signature. Only the comparison
+against the older serialization failed.
+
+E310 used a command-line device name. E312's in-process command
+uses the literal `cuda`, shared with the RNG key. The protocol 2
+pickle encodes the second occurrence as a reference. Independently
+start with each of the two verified E310 archives. Reproduce the
+original signature for every arm, inspect the opcodes, substitute
+that single shared reference and shift the later memo indices
+in memory. Do not execute the pickle. This predicts the exact
+observed complete signature for both schedules on both 4090s.
+No tensors, training inputs or logical metadata values change.
+
+| GPU | Order | Serial → overlap games/h | Serial → overlap mean activity | Change |
+| --- | --- | ---: | ---: | ---: |
+| 0 | Serial first | 47,069 → 64,227 | 53.34% → 73.48% | +36.45% |
+| 1 | Overlap first | 47,614 → 64,076 | 51.79% → 72.77% | +34.57% |
+
+Across 262 serial and 194 overlapping polls the means were 52.57%
+and 73.12%. Peak device memory rose from 13,372 to 17,471 MiB.
+These are whole-device polls. E345's 35% comes from a different
+training recipe. The matched timing diagnostic rose from 47,340
+to 64,152 games/GPU-hour and from 4,665 to 6,321 voluntary choices/s.
+All repeated work is excluded from the unique training count.
+The schedule changes neither on-policy freshness nor audit coverage.
+
+Across both slots, wall time fell from 525.63 to 387.88 GPU-seconds.
+Concurrent work hid 245.49 s. Collector time increased from 247.06
+to 284.41 s and learning from 264.69 to 341.83 s. There were only
+0.05 seconds between successive learner windows in the overlapping
+trials. Do not open another collector earlier on this evidence.
+At these measured phase costs, eliminating all idle time would
+still cap the alternating schedule at about 72,795 games/GPU-hour.
+To reach 100,000 for 6,912 games the total allowance is 248.83
+GPU-seconds. Even assuming perfect overlap, learning needs to take
+at least 27.2% less time and collection at least 12.5% less.
+Measure faster PPO under concurrent load.
+
+### E348 · Run independent Scratch streams on each device
+
+From `game/`, run `python -B bench/neural/duplex_plan.py` followed
+by `--check` on the existing E344 package. Both devices use the
+same pinned Scratch 245,760 conversion and compact-9 control
+settings. Use four fresh chance streams and policy seeds 457/461
+and 463/467, with identical ordered registered deck pairs covering
+all 613 prints per round. Each learner independently plays four
+rounds of 432 games with two full passes, for 6,912 new games in
+the pilot. No imitation targets, shared rollout buffers, policy
+lag, tactical overrides or development scores enter training.
+
+Each device has a separate pair of interpreters. Allow one collector
+and one learner at a time. Release the next collector after the
+current audit, repairs and credit. Release the next learner only
+after the preceding optimizer and model have a durable ready marker.
+The allocator caps remain 26% per collecting process and 66% for
+the one learning process. Keep both streams in one recoverable job.
+Revalidate both prefixes before either starts. Only the first lane
+may be ahead by one commit. A new invocation starts with empty
+coordination files and never reuses a prior timing window.
+
+CPU smoke used both orders in separate disposable copies of the
+package. Add `--smoke` to the first `queue_duplex.py` command with
+the local simulator path, then also add `--serial` in the other
+copy. The two learners took 1,593 and 1,171 voluntary decisions
+over four games each. There were no repairs. All four updates
+reproduced the serial action tapes, rollouts, losses and checkpoint
+bytes. The coordinator measured 28.47 s serial and 18.98 s overlapping
+with 6.94 s of concurrent phases. Tiny CPU timings validate the
+protocol and cannot establish useful GPU throughput.
+
+Read both terminal archives with `python -B bench/neural/duplex_results.py
+ATTEMPT`. Require distinct initial trajectories and endpoints, full
+ordered workload evidence, verified repairs and both passes. Check
+the four phase boundaries against each commit and the sampled GPU
+windows. Count both streams once per coordinator clock, including
+process starts, waits, verification, learning, saves and child exit.
+Conversion and archiving are separate. A resumed run can retain
+learning progress but does not qualify for this speed comparison.
+The pilot is queued behind E344. Confirmation stays sealed.
