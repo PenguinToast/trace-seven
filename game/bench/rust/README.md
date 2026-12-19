@@ -2361,3 +2361,17 @@ single program. The game discards its contents in physical order.
 Choosing the child alone leaves the host installed. See E436 in the
 [training study](../neural/study.md) for the original failure traces,
 the alternative choices and the complete Linux replay population.
+
+### Tag removal while approaching ice
+
+A connection installed during a run records the interrupted timing
+before taking ownership of the tag and install offer. This lets a
+nested removal and the Corp's install retain the run phase even
+when priority passes to the other player. Once both players finish,
+resume the interrupted rez. Check the install and decline branches
+with the following command from game/.
+
+    cargo test --offline --locked --manifest-path bench/rust/Cargo.toml ping_keeps_approach
+
+E447 in the [training study](../neural/study.md) compares the full
+rejected trace and its accepted replacement to the TypeScript referee.

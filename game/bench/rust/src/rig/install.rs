@@ -89,7 +89,14 @@ fn parent(g: &mut Game, request: InstallRequest) -> Result<Parent> {
 
 pub(super) fn paid(g: &mut Game, id: CardId, paid: i16, request: InstallRequest) -> Result {
     let topan = offers::via_topan(g);
-    let mut phase = choice_phase(g);
+    // Snapshot the interrupted run before parent() takes the tag and
+    // install offer. Nested installs can later outlive the original prompt.
+    let mut phase = match &g.run {
+        Some(run) if g.rig.offer.is_some_and(offers::Offer::connection) => {
+            crate::run::run_phase(g, run)
+        }
+        _ => choice_phase(g),
+    };
     let parent = parent(g, request)?;
     if matches!(parent, Parent::Event(_) | Parent::Success) && g.run.is_some() {
         phase = "success";

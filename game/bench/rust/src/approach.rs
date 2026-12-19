@@ -2974,6 +2974,54 @@ mod tests {
     }
 
     #[test]
+    fn ping_keeps_approach_through_a_nested_runner_and_corp_install() {
+        let mut g = approach(false);
+        g.identities = [
+            id("synapse_global_faster_than_thought").unwrap(),
+            id("sebastiao_souza_pessoa_activist_organizer").unwrap(),
+        ];
+        g.points[0] = 3;
+        g.servers.sites[1].ice[1] = installed("ping");
+        g.deal.runner.hand = vec![id("valentina_ferreira_carvalho").unwrap()];
+        g.deal.corp.hand = vec![id("moon_pool").unwrap()];
+        let timing = |g: &Game| crate::run::run_phase(g, g.run.as_ref().unwrap());
+        let pick = |g: &mut Game, select: fn(&Action) -> bool| {
+            g.apply(menu(g).into_iter().find(select).unwrap()).unwrap();
+        };
+        pass(&mut g);
+        pick(&mut g, |a| a.site == Some(("rd", true, 1)));
+        assert_eq!((timing(&g), g.tags), ("approach-ice", 1));
+        pick(&mut g, |a| a.hand == Some(0));
+        assert_eq!(timing(&g), "approach-ice");
+        pick(&mut g, |a| a.first_option == Some(false));
+        assert_eq!((g.phase, g.side, g.tags), (Phase::Identity, Side::Corp, 0));
+        assert_eq!(timing(&g), "approach-ice");
+        for install in [false, true] {
+            let mut branch = g.clone();
+            if install {
+                pick(&mut branch, |a| a.hand == Some(0));
+                assert_eq!(timing(&branch), "approach-ice");
+                pick(&mut branch, |a| a.server == Some("new"));
+            } else {
+                pick(&mut branch, |a| a.mode == Some("decline"));
+            }
+            assert_eq!(
+                (branch.phase, branch.side),
+                (Phase::ApproachIce, Side::Corp)
+            );
+            assert!(crate::rig::install_phase(&branch).is_none());
+            for event in ["rez", "tag", "install", "removeTag"] {
+                assert!(!crate::reactions::resolving(&branch, event));
+            }
+            pass(&mut branch);
+            assert_eq!(
+                (timing(&branch), branch.side),
+                ("approach-ice", Side::Runner)
+            );
+        }
+    }
+
+    #[test]
     fn ping_resumes_the_corp_rez_window_after_reality_plus() {
         let mut g = approach(false);
         g.identities[0] = id("nbn_reality_plus").unwrap();

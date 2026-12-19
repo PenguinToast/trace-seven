@@ -15945,3 +15945,54 @@ changed zero of 196,450 rows. The separate menu permutation changed
 matched after restoring row order, including the remembered actions.
 The ordinal exceptions and sampling limits in E432 still apply.
 See E418 for the separate compact 10 check.
+
+For each seat, take the union of its 432 registered identities
+and card IDs with positive counts. These exactly matched that side
+of `data/cards.json`. Corp covered 28 identities and 312 other cards.
+Runner covered 22 identities and 251 other cards. All 613 prints were
+registered. This does not imply every printed effect fired.
+
+### E447 · Retain the interrupted run through nested tag reactions
+
+Read generation 2 of E423, ten committed updates per device. Check
+the local archive hashes against both R2 receipts. Recompute the
+weight, input, choice and referee file hashes against each marker,
+including the recovered game. The first 4,320 starts on A had no
+disputes. B had one dispute and one recovery in 4,320 starts. These
+are partial results. Keep both original scores and the original
+training packages fixed.
+
+For B older 0001 deal 266, replay the **disputed** choices with
+`bench/rust/oracle.ts` in policy mode, listeners enabled, compact 9,
+both registered decks and seed `corp-lag-b/1/0/266`. Expand sole
+Continue windows. E436 first disagreed on the state and the view at
+step 378. Ping's rez gave a tag on approach to HQ. Sebastião installed
+Valentina, who removed the tag and triggered Synapse. The Corp still
+had to select an HQ card and destination. Rust displayed run end to
+the model while TypeScript retained approach. Both reached a Runner
+win on step 551. Checking only the winner would miss the error.
+
+Snapshot the shared run timing before consuming the interrupted
+connection install offer. Carry it in the existing install frame.
+The regression reproduced the false run end, then passed for both
+installing and declining. The full oracle trace now matches on 551
+ordered menus and inputs, 552 states and listener checks, and 147
+chance samples. Production training wire digests on the local ordinary
+and static Linux builds matched both the original disputed trace
+and its independently accepted replacement, a 700-step Corp win.
+The two tapes already differ at decision index 60. The timing fix
+does not explain the difference in outcomes.
+
+The E447 Linux build has source inventory
+`18f09faee1bcc3bc17e2e8e5f497777095bbb0b22d20df8b6bef788f649f3b21`
+and ELF `5629cde8bcfdb0f22bb4988f10a53ae37ba968f49f5e3e195d9e8654265ad8a1`.
+Repeat the E436 replay checks on the first 20 E423 updates. All
+8,640 accepted games matched for 6,848,456 steps including 3,558,330
+encoded inputs. Keep the independent check before every update.
+
+The same build reproduced the complete batch signatures and
+individual TypeScript receipts of all 96,768 historical games in
+E436. Both ordinary and listener configurations passed all tests
+(1,136 and 1,139 respectively). Formatting and listener Clippy passed.
+With `--physical-orders` the listener suite report was identical to
+E436 across all 1,053 cases and 122 additional orderings.
