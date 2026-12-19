@@ -13292,3 +13292,38 @@ streams is needed to distinguish them. Avoid adding their speedups
 together. The 100,000 target allows 248.83 GPU-seconds per 6,912
 games. Even the lowest observed two-pass PPO total alone exceeds
 that by 68.74 seconds. Work on learning cost as well as overlap.
+
+### E378 · Separate upload and evaluation idle time from training
+
+E367 staged a 21,996,947-byte input delta for a 115,711,297-byte
+archive. Roughly four minutes elapsed between the staging marker and
+the delta confirmation. That includes local preparation and remote
+reconstruction. During one three-second interval the remote file
+grew by 131,072 bytes. Both GPUs were idle then. The observation
+does not establish whether the host, the route or the uploader
+limited the transfer.
+
+Prestage E372 from the E348 input directory on this worker. Both
+E372 launches already use the same 125,070,599-byte archive. Their
+verified shared input files are hard links to that immutable source.
+Each plan still checks its own archive digest and copies the seed
+to independent workspaces. No output, control or learner state is
+shared. If an input is missing, use the normal staging path.
+
+Recovered 3,722,679,884 bytes of duplicate input archives and Bun
+runtimes from completed workers after checking terminal evidence,
+inactive lanes, successful exits and matching input hashes. Recovered
+another 2,440,950,096 bytes from 78 E344 intermediate worker copies.
+Verified both local archive hashes, all 96 update hashes, terminal
+journals, R2 completion markers, object sizes and ETags and the
+selected worker files against their own receipts. Retained the
+initial weights and updates 1, 8 and 16 on each worker, along with
+both complete archives locally and on R2. Free space was 17.81 GB.
+
+The structured E367 jobs then completed their full reference panels
+and entered the transferred compact panels. The last 60 polls at
+that check averaged 9.9% and 8.3% device activity. No training update
+had committed in either job. Keep this time in the campaign clock
+and separate from training throughput. Test scheduling immutable
+reference evaluations alongside learning with independent CPU
+budgets before changing any locked comparisons.
