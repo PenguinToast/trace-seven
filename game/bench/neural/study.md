@@ -15046,3 +15046,61 @@ perfect overlap, the observed PPO times need at least a 1.53× and
 1.51× speedup respectively. Removing the 13.22 seconds of recovered
 work on A alone cannot close the gap. Compare further speedups with
 both passes, the independent referee and development transfer intact.
+
+### E422 · How long does the E398 transfer keep improving?
+
+Both terminal R2 archives passed `curve_results.py`. Each learner
+started from the same teacher-free transfer. Each device used its own
+12 × 12 development grid with both seats. The two learners on a device
+share the grid. No game hit the evaluation cap. Each of the eight warm
+panels reused exactly 1,008 controls. Confirmation stays sealed.
+
+The triples give wins at transfer, after 6,912 games and after 17,280
+games. Gains compare update 40 with update 16, paired by opening,
+in percentage points with 95% intervals for that seed. There are only
+two development grids. The four-seed averages below are descriptive.
+
+| Seed | Seat | Medium + Guarded /288 | Gain [95%] | Hard /144 | Gain [95%] |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 541 | Corp | 172 / 190 / 212 | +7.6 [2.1, 13.2] | 47 / 47 / 56 | +6.2 [−2.2, 14.7] |
+| 541 | Runner | 129 / 138 / 144 | +2.1 [−4.0, 8.2] | 40 / 48 / 49 | +0.7 [−8.7, 10.1] |
+| 547 | Corp | 172 / 201 / 200 | −0.3 [−6.3, 5.6] | 47 / 64 / 58 | −4.2 [−14.2, 5.8] |
+| 547 | Runner | 129 / 142 / 137 | −1.7 [−8.7, 5.2] | 40 / 40 / 43 | +2.1 [−6.4, 10.6] |
+| 557 | Corp | 173 / 196 / 217 | +7.3 [0.9, 13.7] | 49 / 54 / 58 | +2.8 [−6.3, 11.8] |
+| 557 | Runner | 148 / 167 / 158 | −3.1 [−8.9, 2.7] | 40 / 53 / 54 | +0.7 [−8.5, 9.9] |
+| 563 | Corp | 173 / 190 / 210 | +6.9 [0.8, 13.1] | 49 / 42 / 63 | +14.6 [6.4, 22.8] |
+| 563 | Runner | 148 / 150 / 161 | +3.8 [−2.7, 10.3] | 40 / 49 / 54 | +3.5 [−5.3, 12.2] |
+
+Break down the changes from update 16 to 40 in percentage points. Transfer combines Medium, Guarded and Past.
+
+| Seed | Seat | Medium | Guarded | Past | Transfer |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 541 | Corp | +2.1 [−7.7, 11.8] | +13.2 [5.2, 21.2] | −4.9 [−14.6, 4.9] | +3.5 [−1.8, 8.7] |
+| 541 | Runner | +8.3 [−1.6, 18.3] | −4.2 [−11.4, 3.0] | +9.7 [1.2, 18.2] | +4.6 [−0.3, 9.6] |
+| 547 | Corp | −2.1 [−11.0, 6.9] | +1.4 [−6.1, 8.9] | +13.2 [4.9, 21.4] | +4.2 [−0.7, 9.1] |
+| 547 | Runner | −0.7 [−10.8, 9.4] | −2.8 [−11.6, 6.1] | +0.7 [−8.1, 9.4] | −0.9 [−6.3, 4.4] |
+| 557 | Corp | +15.3 [5.8, 24.8] | −0.7 [−8.3, 6.9] | −2.8 [−12.4, 6.9] | +3.9 [−1.2, 9.1] |
+| 557 | Runner | −5.6 [−13.9, 2.8] | −0.7 [−9.0, 7.6] | −1.4 [−9.3, 6.6] | −2.5 [−7.5, 2.4] |
+| 563 | Corp | +4.2 [−4.7, 13.0] | +9.7 [2.2, 17.3] | +8.3 [−0.2, 16.9] | +7.4 [2.4, 12.4] |
+| 563 | Runner | +2.8 [−6.1, 11.6] | +4.9 [−4.3, 14.0] | +0.0 [−8.4, 8.4] | +2.5 [−2.8, 7.9] |
+
+Against Medium and Guarded, Corp increased from 67.4% to 72.8%.
+Three of four paired intervals exclude zero. Runner moved from 51.8%
+to 52.1%, with two seeds improving and two declining. Past accounts
+for 13 of Runner's 16 additional transfer wins. Against Hard, Corp rose
+from 35.9% to 40.8% and Runner from 33.0% to 34.7%. Every Runner
+estimate against Hard was positive and each interval includes zero.
+Longer training alone does little for Runner in this window. Keep
+testing improvements against multiple opponents in both seats.
+
+| Device | Accepted starts | Training seconds | Voluntary choices/s | Games/h | Five panels, seconds | Through panels, games/h |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 34,560 | 2,085.85 | 6,217 | 59,648 | 825.71 | 42,662 |
+| B | 34,560 | 2,056.37 | 6,311 | 60,503 | 799.41 | 43,504 |
+
+The complete coordinator clocks include both child exits. Across both
+devices the two-pass rate was 60,072 accepted games per GPU-hour and
+6,264 voluntary decisions per GPU-second before evaluation. Through the
+five panels the rate was 43,079 games per GPU-hour. These clocks exclude
+packaging, deployment, final archive transfer and the gap between jobs.
+The training rate needs a further 1.66× to reach 100,000.
