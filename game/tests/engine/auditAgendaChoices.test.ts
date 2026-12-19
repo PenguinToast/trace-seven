@@ -312,14 +312,16 @@ test('Lightning Laboratory can reserve its counter, or spend it to derez two wit
     const g = board(), p = scored(g, 'lightning_laboratory', 1)
     const target = install(g, 'palisade', 'rd')
     const first = live(g, 'ice_wall', 'rd'), second = live(g, 'enigma', 'rd')
+    const saved = live(g, 'tollbooth', 'rd')
     run(g)
     exercise(g.emit('runStart'), d => spend && d.options.some(o => o.answer) ? yes(d) : refuse(d))
     assert.equal(p.counters.agenda, +!spend)
     assert.ok(!target.rezzed)
     g.run = undefined
-    exercise(g.emit('turnEnd'))
+    exercise(g.emit('turnEnd'), d => pick(d, first, second))
     assert.equal(first.rezzed, !spend)
     assert.equal(second.rezzed, !spend)
+    assert.ok(saved.rezzed)
   }
 })
 
@@ -411,12 +413,25 @@ test('Timely Public Release can insert from HQ between two ice or outside them a
   for (const position of [2, 3]) {
     const g = board(), a = install(g, 'ice_wall', 'hq'), b = live(g, 'palisade', 'hq')
     const target = add(g, 'tollbooth'), p = scored(g, 'timely_public_release', 1)
+    const archived = add(g, 'enigma', 'discard')
     g.corp.credits = 0
     use(g, p, d => pick(d, target, new RegExp('HQ.*position ' + position), 'Decline'))
     assert.deepEqual(g.servers.find(s => s.id === 'hq')!.ice, position === 2 ? [a, target, b] : [a, b, target])
+    assert.ok(g.corp.discard.includes(archived))
     assert.equal(p.counters.agenda || 0, 0)
     assert.equal(g.corp.credits, 0)
   }
+})
+
+test('Armored Servers lets the Runner choose which grip card to give up to jack out', () => {
+  const g = board(), p = scored(g, 'armored_servers', 1)
+  const paid = add(g, 'diesel'), saved = add(g, 'corroder')
+  const r = run(g)
+  use(g, p)
+  exercise(g.jackOut(), d => pick(d, paid))
+  assert.ok(r.ended)
+  assert.deepEqual(g.runner.hand, [saved])
+  assert.ok(g.runner.discard.includes(paid))
 })
 
 test('Dedicated Neural Net cannot claim a later HQ run after matching the first bid', () => {
@@ -465,16 +480,18 @@ test('Explode-a-palooza can be stolen without awarding the Corp credits', () => 
 })
 
 test('Lotus Haze can move a rezzed region to a central or remote without another region', () => {
-  for (const remote of [true, false]) {
+  for (const [destination, id] of [['Server 1', 'remote1'], ['Server 3', 'remote3'], ['Archives', 'archives']]) {
     const g = board(), p = scored(g, 'lotus_haze', 3)
     const grid = live(g, 'crisium_grid', 'hq')
     install(g, 'crisium_grid', 'rd')
-    const asset = install(g, 'pad_campaign', 'new')
+    install(g, 'pad_campaign', 'new')
+    install(g, 'la_costa_grid', 'new')
+    install(g, 'nico_campaign', 'new')
     use(g, p, d => {
-      assert.ok(d.options.every(o => o.label !== 'R&D'))
-      return pick(d, grid, remote ? 'Server 1' : 'Archives')
+      assert.ok(d.options.every(o => o.label !== 'R&D' && o.label !== 'Server 2'))
+      return pick(d, grid, destination)
     })
-    assert.equal(grid.server, remote ? asset.server : 'archives')
+    assert.equal(grid.server, id)
     assert.ok(grid.rezzed)
     assert.equal(p.counters.agenda, 2)
   }

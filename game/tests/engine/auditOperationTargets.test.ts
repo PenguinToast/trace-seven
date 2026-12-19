@@ -213,3 +213,94 @@ test('Touch-ups can stop after one selection without shuffling the other eligibl
   assert.equal(b.zone, 'hand')
   assert.equal(g.runner.hand.length, before - 1)
 })
+
+test('Peer Review shows the Runner only the HQ cards the Corp did not conceal', () => {
+  const g = fixture()
+  const hidden = add(g, 'project_atlas'), visible = add(g, 'archer')
+  const op = add(g, 'peer_review')
+  exercise(g.play(op), d => d.options.some(o => o.mode === 'decline') ? pass(d) : pick(d, hidden))
+  const log = g.project('runner').log
+  assert.ok(log.some(line => line.includes(visible.card.title)))
+  assert.ok(!log.some(line => line.includes(hidden.card.title)))
+  assert.equal(hidden.zone, 'hand')
+  assert.equal(g.corp.credits, 5 + 7 - op.card.cost!)
+})
+
+test('Replanting can leave the returned card in HQ and install two different cards', () => {
+  const g = fixture()
+  g.corp.clicks = 3
+  const keep = live(g, 'ice_wall', 'rd'), back = live(g, 'pad_campaign')
+  const a = add(g, 'hostile_takeover'), b = add(g, 'project_atlas')
+  exercise(g.play(add(g, 'replanting')), d => pick(d, a, b, back, /new remote/i))
+  assert.equal(back.zone, 'hand')
+  assert.ok(keep.rezzed)
+  assert.equal(a.zone, 'installed')
+  assert.equal(b.zone, 'installed')
+  assert.notEqual(a.server, b.server)
+})
+
+test('Threat Assessment returns only the targeted Runner card to the top of the stack', () => {
+  for (const program of [true, false]) {
+    const g = fixture()
+    g.flags.lastTrash = 1
+    const a = install(g, 'corroder'), b = install(g, 'kati_jones')
+    const target = program ? a : b
+    exercise(g.play(add(g, 'threat_assessment')), d => pick(d, target, /Top of stack/i))
+    assert.equal(g.runner.deck[0], target)
+    assert.equal((program ? b : a).zone, 'installed')
+    assert.equal(g.runner.tags, 0)
+  }
+})
+
+test('Realloc leaves the third ice rezzed and refunds only the two selected printed costs', () => {
+  for (const expensive of [true, false]) {
+    const g = fixture()
+    g.corp.clicks = 3
+    const first = live(g, 'diviner', 'rd'), cheap = live(g, 'ice_wall', 'hq'), costly = live(g, 'palisade', 'archives')
+    const second = expensive ? costly : cheap, op = add(g, 'realloc')
+    exercise(g.play(op), d => pick(d, first, second))
+    assert.ok(!first.rezzed && !second.rezzed)
+    assert.ok((expensive ? cheap : costly).rezzed)
+    assert.equal(g.corp.credits, 5 - op.card.cost! + first.card.cost! + second.card.cost!)
+  }
+})
+
+test('Hangeki lets the Runner steal only the agenda the Corp chose to offer for access', () => {
+  for (const first of [true, false]) {
+    const g = fixture()
+    const a = install(g, 'hostile_takeover', 'new'), b = install(g, 'project_atlas', 'new')
+    g.flags.lastTrash = 1
+    const op = add(g, 'hangeki')
+    exercise(g.play(op), d => pick(d, first ? a : b, 'Access'))
+    assert.deepEqual(g.runner.scored, [first ? a : b])
+    assert.equal((first ? b : a).zone, 'installed')
+    assert.ok(op.marks.removed)
+  }
+})
+
+test('Hansei Review lets the Corp choose which HQ card goes to Archives after earning ten credits', () => {
+  for (const agenda of [true, false]) {
+    const g = fixture()
+    const a = add(g, 'project_atlas'), b = add(g, 'archer')
+    const op = add(g, 'hansei_review')
+    exercise(g.play(op), d => {
+      assert.equal(g.corp.credits, 5 - op.card.cost! + 10)
+      return pick(d, agenda ? a : b)
+    })
+    assert.equal(a.zone, agenda ? 'discard' : 'hand')
+    assert.equal(b.zone, agenda ? 'hand' : 'discard')
+  }
+})
+
+test('Self-Growth Program returns exactly two of three installed cards to the grip', () => {
+  for (const program of [true, false]) {
+    const g = fixture()
+    const first = install(g, 'kati_jones'), chip = install(g, 'akamatsu_mem_chip'), breaker = install(g, 'corroder')
+    g.runner.tags = 1
+    exercise(g.play(add(g, 'self_growth_program')), d => pick(d, first, program ? breaker : chip))
+    assert.equal(first.zone, 'hand')
+    assert.equal(chip.zone, program ? 'installed' : 'hand')
+    assert.equal(breaker.zone, program ? 'hand' : 'installed')
+    assert.equal(g.runner.tags, 1)
+  }
+})

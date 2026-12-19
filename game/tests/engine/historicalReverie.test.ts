@@ -291,10 +291,11 @@ test('Neurostasis moves chosen programs into stack; Hangeki grants an actual acc
   start(g)
   g.corp.credits = 20
   const trap = install(g, 'neurostasis', 'new'),
-    x = install(g, 'corroder')
+    x = install(g, 'corroder'), keep = install(g, 'datasucker')
   trap.counters.advancement = 1
-  exercise(registry[trap.id].access!(g, trap))
+  exercise(registry[trap.id].access!(g, trap), d => pick(d, x))
   assert.equal(x.zone, 'deck')
+  assert.equal(keep.zone, 'installed')
   const q = live(g, 'pad_campaign'),
     op = add(g, 'hangeki')
   g.flags.lastTrash = 1

@@ -573,3 +573,26 @@ for (const id of ['crick', 'ablative_barrier']) test(`${cards[id].title} disting
     assert.equal(agenda.zone, 'hand')
   }
 })
+
+test('Archer’s additional rez cost removes only the chosen agenda and its points', () => {
+  const g = fixture(), ice = put(g, 'archer', 'hq')
+  const small = add(g, 'hostile_takeover'), large = add(g, 'project_atlas')
+  g.addToScore(small, 'corp')
+  g.addToScore(large, 'corp')
+  const before = g.corp.credits
+  play(g.rez(ice), d => d.options.findIndex(o => o.card === small.uid))
+  g.check()
+  assert.ok(ice.rezzed)
+  assert.deepEqual(g.corp.scored, [large])
+  assert.equal(g.corp.points, 2)
+  assert.equal(g.corp.credits, before - 4)
+})
+
+test('Bloop can pay its rez cost with a harmonic on another server and leave the local harmonic active', () => {
+  const g = fixture(), local = rez(g, 'echo'), distant = rez(g, 'pulse', 'rd')
+  const ice = put(g, 'bloop', 'hq')
+  play(g.rez(ice), d => d.options.findIndex(o => o.card === distant.uid))
+  assert.ok(ice.rezzed && local.rezzed)
+  assert.ok(!distant.rezzed)
+  assert.equal(distant.zone, 'installed')
+})

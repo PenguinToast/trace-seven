@@ -334,12 +334,13 @@ test('GameDragon Pro retains strength bought between encounters with variable or
 test('Faust can discard one card to boost between encounters with System Seizure', () => {
   const g = fixture(), p = put(g, 'faust'), ice = rez(g, 'ice_wall')
   play(g.play(add(g, 'system_seizure')))
-  const grip = add(g, 'sure_gamble'), r = run(g, ice)
+  const payment = add(g, 'sure_gamble'), keep = add(g, 'corroder'), r = run(g, ice)
   r.phase = 'movement'
   const offers = windowAbilities(g, 'runner', 'movement').filter(o => o.card === p.uid)
   assert.equal(offers.length, 1)
-  play(offers[0].exec!())
-  assert.equal(grip.zone, 'discard')
+  play(offers[0].exec!(), d => d.options.findIndex(o => o.card === payment.uid))
+  assert.deepEqual(g.runner.hand, [keep])
+  assert.ok(g.runner.discard.includes(payment))
   assert.equal(g.strength(p), 4)
   assert.ok(!r.subs[0].broken)
 })

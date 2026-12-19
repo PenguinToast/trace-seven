@@ -245,9 +245,11 @@ test('NRDB 266 · Austerity and Load Testing drain clicks, shortages can be refu
 test('NRDB 258 · Warroid triggers on its own removal and Reporting pays each side for remaining and surrendered cards', () => {
   const g = fixture()
   const a = live(g, 'warroid_tracker', 'hq')
-  for (let n = 0; n < 4; n++) install(g, 'daily_casts')
-  exercise(g.trashMany([a], 'runner'))
-  assert.equal(g.rig.length, 2)
+  const access = install(g, 'access_to_globalsec'), casts = install(g, 'daily_casts')
+  const connection = install(g, 'kati_jones'), hardware = install(g, 'clone_chip')
+  exercise(g.trashMany([a], 'runner'), d => pick(d, casts, hardware))
+  assert.deepEqual(new Set(g.rig), new Set([access, connection]))
+  assert.ok(g.runner.discard.includes(casts) && g.runner.discard.includes(hardware))
   const q = g.rig[0],
     start = g.runner.credits,
     corp = g.corp.credits

@@ -97,7 +97,10 @@ test('Housekeeping fires once per turn and Cyberdex purges on access or paid sel
   const g = fixture()
   exercise(g.play(add(g, 'housekeeping')))
   const grip = g.runner.hand.length
-  const d = install(g, 'datasucker')
+  const discarded = g.runner.hand[1]
+  const d = add(g, 'datasucker')
+  exercise(g.install(d, undefined, Infinity), q => pick(q, discarded))
+  assert.equal(discarded.zone, 'discard')
   install(g, 'mimic')
   assert.equal(g.runner.hand.length, grip - 1)
   d.counters.virus = 2

@@ -687,3 +687,20 @@ test('Both seats see Azmari’s last name and Targeted Marketing’s current nam
   exercise(g.emit('turnEnd'), d => pick(d, 'Hardware'))
   assert.equal(g.project('runner').choices?.find(c => c.source === p.uid)?.value, 'Hardware')
 })
+
+test('Freedom chooses which installed card pays for trashing the accessed ice', () => {
+  for (const fromProgram of [true, false]) {
+    const g = fixture()
+    identity(g, 'freedom_khumalo_crypto_anarchist')
+    const program = install(g, 'datasucker')
+    const wall = live(g, 'ice_wall', 'rd')
+    program.counters.virus = wall.counters.virus = 2
+    const accessed = add(g, 'ice_wall')
+    g.active = 'runner'
+    exercise(g.access(accessed), d => pick(d, fromProgram ? program : wall, /Trash/))
+    assert.equal(accessed.zone, 'discard')
+    assert.equal(program.counters.virus, fromProgram ? 1 : 2)
+    assert.equal(wall.counters.virus, fromProgram ? 2 : 1)
+    assert.ok(wall.rezzed)
+  }
+})

@@ -16,10 +16,19 @@ registerHooks({
     if (!url.endsWith('/engine/effects.ts')) return next(url, context)
     let source = readFileSync(new URL(url), 'utf8')
     for (const [old, replacement] of [
-      ['offer.take(index, decision)', 'offer.take(globalThis.choiceTrial(choice, data, decision, index), decision)'],
       [
-        'answers.get(decision)!(index, decision)',
-        'answers.get(decision)!(globalThis.choiceTrial(choice, selection, decision, index), decision)',
+        'return yield* answer(data, offer.take(index, decision))',
+        `const i = globalThis.choiceTrial(choice, data, decision, index)
+        if (i === "omit effect") return
+        if (i === "start forbidden run") return yield* answer(data, data.g.servers.find(s => s.id === "hq"))
+        return yield* answer(data, offer.take(i, decision))`,
+      ],
+      [
+        'const value = answers.get(decision)!(index, decision)\n    let play = question(choice).answer(selection, value)',
+        `const i = globalThis.choiceTrial(choice, selection, decision, index)
+        let play = i === "omit effect" ? (function*(){})() :
+          question(choice).answer(selection, i === "start forbidden run" ?
+            selection.g.servers.find(s => s.id === "hq") : answers.get(decision)!(i, decision))`,
       ],
     ]) {
       if (source.split(old).length !== 2) throw Error('Decision boundary changed: ' + old)
@@ -47,6 +56,8 @@ const routeAudit = process.argv.includes('--routes')
 const catalogOnly = process.argv.includes('--catalog')
 const { privateBoard } = await import('../../server/model.ts')
 const { routes } = await import('./interactionRoutes.mjs')
+const { isVisible } = await import('../../engine/projection.ts')
+const { choiceValue } = await import('../../engine/api.ts')
 const { semanticIds } = await import('../../engine/choices.ts')
 const routeErrors = new Set()
 let decisions = 0,
@@ -63,6 +74,17 @@ function checkRoutes(c, data, d) {
   const old = g.current
   try {
     semanticIds(d)
+    // Numbering identical buttons distinguishes the inputs but cannot tell
+    // the Runner which *public* Corp card the button means.
+    if (g.cardPoolVersion >= 7 && d.side === 'runner' && d.phase === 'choice') {
+      const publicCards = new Map([...g.corp.discard, ...g.installed('corp')]
+        .filter(p => isVisible('runner', p)).map(p => [p.uid, p]))
+      for (const o of d.options) {
+        const p = publicCards.get(o[choiceValue])
+        if (p && !o.id && !o.card && o.label === g.hiddenName(p))
+          throw Error('Public target labeled as hidden: ' + p.id)
+      }
+    }
     g.current = d
     const v = privateBoard(g.project(d.side, false), d.side)
     for (const [a] of routes(v)) {
@@ -86,6 +108,7 @@ function checkRoutes(c, data, d) {
   }
 }
 const offered = new Map(),
+  selectors = new Map(),
   reached = new Map()
 let test, occurrence, trial
 globalThis.choiceTrial = (c, data, d, i) => {
@@ -104,8 +127,13 @@ globalThis.choiceTrial = (c, data, d, i) => {
   const option = o => answerCategory(rule, o, data, d, c)
   if (trial) {
     if (n !== trial.n || rule !== trial.rule || option(d.options[i]) !== trial.key) return i
-    const index = d.options.findIndex(o => option(o) === trial.other)
-    if (index < 0) return i
+    const { other } = trial
+    const forced = other === 'omit effect' || other === 'start forbidden run'
+    if (forced && d.options.length !== 1) return i
+    const index = forced ? other : typeof other === 'number'
+      ? (i + other) % d.options.length
+      : d.options.findIndex(o => option(o) === other)
+    if (!forced && (index === i || index < 0)) return i
     trial.hit = true
     trial.steps = 0
     return index
@@ -114,7 +142,15 @@ globalThis.choiceTrial = (c, data, d, i) => {
   const key = option(d.options[i])
   if (!reached.has(rule)) reached.set(rule, new Set())
   reached.get(rule).add(key)
-  if (answers.length < 2) return i
+  if (answers.length < 2) {
+    const id = rule + '\t' + key
+    if (!selectors.has(id)) selectors.set(id, { rule, key, candidates: [], example: test.name })
+    // Many titles in a public naming menu share one purpose. Probe nearby
+    // legal targets; the persisted evidence never identifies a private copy.
+    const others = Array.from({ length: Math.min(8, d.options.length - 1) }, (_, j) => j + 1)
+    selectors.get(id).candidates.push({ test, n, others })
+    return i
+  }
   for (const name of answers) {
     const scenario = rule + '\t' + name
     if (!offered.has(scenario)) offered.set(scenario, { rule, key: name, candidates: [], example: test.name })
@@ -188,6 +224,17 @@ const rows = []
 const locations = []
 const toRestore = new Set()
 const gaps = []
+for (const [id, data] of selectors) {
+  if (offered.has(id)) continue
+  // Require an actual substitution whenever any scenario offers another
+  // target. A successful omission with a lone target cannot stand in for it.
+  const multiple = data.candidates.filter(c => c.others.length)
+  // When Bravado has no legal destination the effect is already empty.
+  // Detect the opposite mistake: falling back to an unprotected HQ.
+  const probe = id === 'bravado/run-server\tskip' ? 'start forbidden run' : 'omit effect'
+  data.candidates = multiple.length ? multiple : data.candidates.map(c => ({ ...c, others: [probe] }))
+  offered.set(id, data)
+}
 for (const [id, { rule, key, candidates, example }] of offered) {
   let witness
   outer: for (const candidate of candidates) {
@@ -203,7 +250,7 @@ for (const [id, { rule, key, candidates, example }] of offered) {
       if (at?.[1] !== pathToFileURL(resolve(test.file)).href) continue
       locations.push([id, test.file, at[2]].join('\t'))
       toRestore.add(test)
-      witness = [test.file, test.name, other]
+      witness = [test.file, test.name, typeof other === 'number' ? 'other target' : other]
       break outer
     }
   }
@@ -216,10 +263,10 @@ if (!process.argv[2]) process.stdout.write(output)
 if (unseen.length) console.error('Unanswered card decisions:', unseen)
 if (gaps.length) console.error('Missing outcome assertions:', gaps)
 if (unseen.length || failed || gaps.length || !rows.length) process.exit(1)
-const table = 'Decision\tAnswer\tSuite\tTest\tSubstituted answer\n' + output
+const table = 'Decision\tAnswer\tSuite\tTest\tChanged answer or effect\n' + output
 const file = 'bench/choice-outcomes.tsv'
 if (process.argv[2] === '--check' && readFileSync(file, 'utf8') !== table)
   throw Error('Review the choice witnesses with --write')
 if (process.argv[2] === '--write') writeFileSync(file, table)
 if (process.argv.includes('--locations')) process.stdout.write(locations.sort().join('\n') + '\n')
-console.error(rows.length, 'answer substitutions broke assertions,', toRestore.size, 'restored scenarios passed')
+console.error(rows.length, 'choice changes broke assertions,', toRestore.size, 'restored scenarios passed')

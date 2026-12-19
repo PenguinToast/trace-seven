@@ -9,7 +9,7 @@ import type { Access, Match } from './match.ts'
 import type { UnavailableAction, View } from '../types.ts'
 import { poolAfter } from './payments.ts'
 import { def, modifierSources, programLocked } from './pieces.ts'
-import { isVisible } from './projection.ts'
+import { accessCardDisplay } from './projection.ts'
 import { declineFaceupDiscards, declinedInArchives, declineRestOption, declineTiming } from './declineRest.ts'
 
 export type BreachStep = {
@@ -254,7 +254,7 @@ function orderMenu({ breach, visible, hidden, limited, total, accessed, automati
     ...(p.zone === 'discard' && p.faceup && p.card.type === 'agenda' && {
       pickVerb: archivesStealHint(g, p),
     }),
-    ...(isVisible('runner', p) ? { ...labeled(cardName(p)), id: p.id } : { ...labeled(g.hiddenMessage(p)) }),
+    ...accessCardDisplay(g, p),
   }))
   if (hidden.length)
     options.push({

@@ -45,8 +45,13 @@ test('NRDB 205 · Ayla sets aside cards privately before the opening hand and ke
   assert.equal(g.hosted(g.runner.identity).length, 6)
   const h = reopen(g)
   for (const x of [h, g]) {
-    for (let i = 0; i < 2; i++) x.apply('runner', x.project('runner').actions[0].key)
-    assert.equal(x.hosted(x.runner.identity).length, 4)
+    const pool = x.hosted(x.runner.identity)
+    const back = [pool[1], pool[3]]
+    for (const card of back) {
+      const actions = x.project('runner').actions
+      x.apply('runner', (actions.find(a => a.card === card.uid) ?? actions[0]).key)
+    }
+    assert.deepEqual(x.hosted(x.runner.identity), pool.filter(card => !back.includes(card)))
     assert.equal(x.runner.hand.length, 5)
     const aside = x.hosted(x.runner.identity)
     step(x, 'keep')

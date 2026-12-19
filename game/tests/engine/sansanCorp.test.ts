@@ -124,7 +124,7 @@ test('Batty resolves a chosen subroutine following unequal bids', () => {
   const g = fixture()
   const batty = live(g, 'marcus_batty', 'rd')
   const wall = live(g, 'ice_wall', 'rd')
-  live(g, 'ice_wall', 'rd')
+  live(g, 'data_raven', 'rd')
   const r = run(g)
   use(g, batty, d => pick(d, wall, d.side === 'corp' ? /^1/ : /^0/))
   assert.ok(r.ended)

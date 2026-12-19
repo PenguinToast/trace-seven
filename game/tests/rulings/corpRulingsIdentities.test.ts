@@ -871,11 +871,16 @@ test('NRDB 1186 1187 1188 · Phoenix triggers before breach and only on success 
   exercise(g.makeRun('rd'), pass)
   assert.equal(g.corp.hand.length, 5)
   live(g, 'tithe', 'hq')
+  const chosen = g.corp.hand[1]
   exercise(g.makeRun('hq'), (d) => {
-    if (d.focus?.id === 'anoetic_void' && d.options[0].pickPurpose === 'trash') assert.equal(g.run!.phase, 'success')
+    if (d.side === 'corp' && d.options.some(o => o.card === chosen.uid && o.pickPurpose === 'trash')) {
+      assert.equal(g.run!.phase, 'success')
+      return pick(d, chosen)
+    }
     if (d.phase === 'access') assert.equal(g.corp.hand.length, 4)
     return pass(d)
   })
+  assert.equal(chosen.zone, 'discard')
   assert.equal(g.runner.credits, 6)
 })
 test('NRDB 1189 · Topan and Masterwork offer both orders upon completing an install', () => {

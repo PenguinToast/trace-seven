@@ -176,11 +176,14 @@ test('NRDB 240 · Warroid counts separate trash batches including its own, but n
 test('NRDB 254 · Helheim can pay on a bare server and applies to later ice', () => {
   const g = board(),
     p = live(g, 'helheim_servers', 'hq'),
-    h = add(g, 'hedge_fund')
+    h = add(g, 'hedge_fund'), ice = add(g, 'ice_wall')
   run(g).server = 'hq'
   use(g, p, d => pick(d, h))
   assert.equal(h.zone, 'discard')
-  assert.equal(g.strength(live(g, 'ice_wall', 'hq')), 3)
+  assert.equal(ice.zone, 'hand')
+  exercise(g.install(ice, 'hq'))
+  exercise(g.rez(ice))
+  assert.equal(g.strength(ice), 3)
 })
 test('NRDB 268 272 · Troll triggers Fractal and Cyberdelia only if the encounter reaches its paid window', () => {
   for (const clicks of [0, 2]) {

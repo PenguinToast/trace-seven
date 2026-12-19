@@ -172,3 +172,204 @@ for (const site of ['hq', 'rd']) {
     assert.ok(p.marks.removed)
   })
 }
+
+test('Because I Can shuffles the chosen remote root and leaves the other intact', () => {
+  const g = runner()
+  const leave = install(g, 'pad_campaign', 'new')
+  const target = install(g, 'project_atlas', 'new')
+  const upgrade = install(g, 'crisium_grid', target.server)
+  const site = target.server!
+  exercise(g.play(add(g, 'because_i_can')), d => {
+    const choice = d.options.findIndex(o => o.mode === site || o.answer === true)
+    return choice >= 0 ? choice : pass(d)
+  })
+  assert.equal(target.zone, 'deck')
+  assert.equal(upgrade.zone, 'deck')
+  assert.equal(leave.zone, 'installed')
+  assert.equal(g.runner.points, 0)
+})
+
+for (const id of ['blackmail', 'high_stakes_job']) {
+  test(id + ' can reach the agenda on R&D instead of the one on HQ', () => {
+    const g = runner()
+    const leave = add(g, 'project_atlas')
+    const target = add(g, 'hostile_takeover', 'deck')
+    const wall = install(g, 'ice_wall', 'rd')
+    install(g, 'ice_wall', 'hq')
+    if (id === 'blackmail') exercise(g.badPublicity(1))
+    const event = add(g, id)
+    exercise(g.play(event), d => {
+      if (id === 'blackmail' && g.run) assert.ok(!d.options.some(o => o.kind === 'rez'))
+      return d.options.some(o => o.mode === 'rd') ? pick(d, 'R&D') : pass(d)
+    })
+    assert.equal(target.zone, 'scored')
+    assert.equal(leave.zone, 'hand')
+    assert.ok(!wall.rezzed)
+    assert.equal(g.runner.credits, 30 - event.card.cost! + (id === 'high_stakes_job' ? 12 : 0))
+  })
+}
+
+test('Running Interference doubles the price actually paid to rez the approached ice', () => {
+  const g = runner()
+  const wall = install(g, 'ice_wall', 'rd')
+  const leave = install(g, 'ice_wall', 'hq')
+  exercise(g.play(add(g, 'running_interference')), d => {
+    const choice = d.options.findIndex(o => o.mode === 'rd' || o.kind === 'rez')
+    return choice >= 0 ? choice : pass(d)
+  })
+  assert.ok(wall.rezzed)
+  assert.ok(!leave.rezzed)
+  assert.equal(g.corp.credits, 28)
+})
+
+test('Kompromat can derez only ice protecting the chosen server', () => {
+  const g = runner()
+  const target = live(g, 'pop_up_window', 'rd')
+  const leave = live(g, 'pop_up_window', 'hq')
+  const event = add(g, 'kompromat')
+  exercise(g.play(event), d => {
+    const choice = d.options.findIndex(o => o.mode === 'rd' || (d.focus === event && o.card === target.uid))
+    return choice >= 0 ? choice : pass(d)
+  })
+  assert.ok(!target.rezzed)
+  assert.ok(leave.rezzed)
+  assert.equal(g.corp.badPub, 0)
+  assert.ok(event.marks.removed)
+})
+
+test('Spot the Prey can expose a remote card and then steal from HQ instead', () => {
+  const g = runner()
+  const exposed = install(g, 'pad_campaign', 'new')
+  const agenda = add(g, 'project_atlas')
+  exercise(g.play(add(g, 'spot_the_prey')), d =>
+    d.phase === 'choice' ? pick(d, exposed, 'HQ') : pass(d),
+  )
+  assert.equal(agenda.zone, 'scored')
+  assert.equal(exposed.zone, 'installed')
+  assert.ok(g.project('runner').events!.some(e => e.kind === 'reveal' && e.ids?.includes(exposed.id)))
+})
+
+test('Front Company blocks Bravado on the only iced remote until the first central run', () => {
+  const g = runner()
+  g.active = 'corp'
+  live(g, 'front_company', 'new')
+  const agenda = install(g, 'project_atlas', 'new')
+  install(g, 'ice_wall', agenda.server)
+  g.active = 'runner'
+  const first = add(g, 'bravado')
+  exercise(g.play(first), pass)
+  assert.ok(!g.flags.runs)
+  assert.equal(agenda.zone, 'installed')
+  assert.equal(g.runner.credits, 30 - first.card.cost!)
+  exercise(g.makeRun('hq'), pass)
+  exercise(g.play(add(g, 'bravado')), pass)
+  assert.equal(g.flags.runs, 2)
+  assert.equal(agenda.zone, 'scored')
+  assert.equal(g.runner.credits, 30 - 2 * first.card.cost! + 7)
+})
+
+test('Chain Reaction can trash ice and a root card while sparing a third Corp card', () => {
+  const g = runner()
+  for (const site of ['rd', 'hq', 'archives']) exercise(g.makeRun(site), pass)
+  const wall = install(g, 'ice_wall', 'rd')
+  const asset = install(g, 'pad_campaign', 'new')
+  const spare = install(g, 'crisium_grid', 'hq')
+  const breaker = install(g, 'corroder')
+  const resource = install(g, 'daily_casts')
+  exercise(g.play(add(g, 'chain_reaction')), d => pick(d, wall, asset, breaker))
+  assert.equal(wall.zone, 'discard')
+  assert.equal(asset.zone, 'discard')
+  assert.equal(spare.zone, 'installed')
+  assert.equal(breaker.zone, 'discard')
+  assert.equal(resource.zone, 'installed')
+})
+
+test('Credit Kiting discounts the selected resource while leaving an affordable program in grip', () => {
+  const g = runner()
+  exercise(g.makeRun('archives'), pass)
+  const event = add(g, 'credit_kiting')
+  const casts = add(g, 'daily_casts')
+  const breaker = add(g, 'corroder')
+  exercise(g.play(event), d => pick(d, casts))
+  assert.equal(casts.zone, 'installed')
+  assert.equal(breaker.zone, 'hand')
+  assert.equal(g.runner.tags, 1)
+  assert.equal(g.runner.credits, 30 - event.card.cost!)
+})
+
+test('Moshing can save a fourth grip card and replace the chosen three', () => {
+  const g = runner()
+  const costs = ['corroder', 'mimic', 'daily_casts'].map(id => add(g, id))
+  const saved = add(g, 'sure_gamble')
+  const draw = g.runner.deck.slice(0, 3)
+  const event = add(g, 'moshing')
+  exercise(g.play(event), d => pick(d, ...costs))
+  assert.deepEqual(g.runner.hand, [saved, ...draw])
+  assert.ok(costs.every(p => p.zone === 'discard'))
+  assert.equal(g.runner.credits, 33 - event.card.cost!)
+})
+
+test('Glut Cipher lets the Corp keep one of six cards faceup in Archives', () => {
+  const g = runner()
+  const choices = ['ice_wall', 'hedge_fund', 'pad_campaign', 'crisium_grid', 'hostile_takeover']
+    .map(id => add(g, id, 'discard'))
+  const spared = add(g, 'project_atlas', 'discard')
+  for (const p of [...choices, spared]) p.faceup = true
+  // An empty HQ means all five selected cards are trashed back from HQ.
+  exercise(g.play(add(g, 'glut_cipher')), d => d.side === 'corp' ? pick(d, ...choices) : pass(d))
+  assert.equal(g.runner.points, 0)
+  assert.equal(g.corp.hand.length, 0)
+  assert.equal(spared.zone, 'discard')
+  assert.ok(spared.faceup)
+  assert.ok(choices.every(p => p.zone === 'discard' && !p.faceup))
+})
+
+test('Labor Rights can recover an old heap card instead of one of the freshly trashed cards', () => {
+  const g = runner()
+  const old = add(g, 'corroder', 'discard')
+  const a = add(g, 'daily_casts', 'deck')
+  const b = add(g, 'sure_gamble', 'deck')
+  const c = add(g, 'mimic', 'deck')
+  const event = add(g, 'labor_rights')
+  exercise(g.play(event), d => pick(d, old, a, c))
+  assert.ok(event.marks.removed)
+  assert.deepEqual(g.runner.discard, [b])
+  assert.equal(g.runner.hand.length, 1)
+  assert.ok([old, a, c].every(t => g.runner.deck.includes(t) || g.runner.hand.includes(t)))
+})
+
+test('Reshape swaps just the chosen two ice across three protected centrals', () => {
+  const g = runner()
+  const a = install(g, 'ice_wall', 'hq')
+  const b = install(g, 'pop_up_window', 'rd')
+  const c = install(g, 'wall_of_static', 'archives')
+  exercise(g.play(add(g, 'reshape')), d => pick(d, a, c))
+  assert.deepEqual([a.server, b.server, c.server], ['archives', 'rd', 'hq'])
+  assert.ok([a, b, c].every(t => !t.rezzed))
+})
+
+test('Syn Attack lets the Corp discard its own choice of two cards from a larger HQ', () => {
+  const g = runner()
+  const a = add(g, 'ice_wall')
+  const b = add(g, 'project_atlas')
+  const c = add(g, 'hedge_fund')
+  exercise(g.play(add(g, 'syn_attack')), d => pick(d, /Discard 2/, a, c))
+  assert.deepEqual(g.corp.hand, [b])
+  assert.ok([a, c].every(t => t.zone === 'discard' && !t.faceup))
+})
+
+test('Eye for an Eye trashes the selected grip card as the price of trashing an HQ operation', () => {
+  const g = runner()
+  const cost = add(g, 'daily_casts')
+  const saved = add(g, 'corroder')
+  const operation = add(g, 'hedge_fund')
+  exercise(g.play(add(g, 'eye_for_an_eye')), d => {
+    const trash = d.options.findIndex(o => o.accessSource === 'eye_for_an_eye')
+    if (trash >= 0) return trash
+    return d.phase === 'choice' ? pick(d, cost) : pass(d)
+  })
+  assert.equal(g.runner.tags, 1)
+  assert.equal(operation.zone, 'discard')
+  assert.equal(cost.zone, 'discard')
+  assert.equal(saved.zone, 'hand')
+})

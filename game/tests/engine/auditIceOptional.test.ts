@@ -689,3 +689,33 @@ test('Mycoweb can resolve any of the four distinct subroutines on another copy',
     assert.equal(r.ended, false)
   }
 })
+
+test('Metamorph swaps only the chosen pair of ice or root cards and preserves their counters', () => {
+  for (const root of [false, true]) {
+    const { g, p, fire } = setup('metamorph')
+    const sites = ['hq', 'rd', 'archives']
+    const walls = sites.map(site => put(g, 'ice_wall', site))
+    const upgrades = sites.map(site => put(g, 'crisium_grid', site))
+    const choices = root ? upgrades : walls
+    choices[1].counters.advancement = 2
+    fire(0, d => {
+      const pick = d.focus === p ? choices[1] : choices[2]
+      const i = d.options.findIndex(o => o.card === pick.uid)
+      return i >= 0 ? i : next(d)
+    })
+    assert.deepEqual(choices.map(t => t.server), ['hq', 'archives', 'rd'])
+    assert.equal(choices[1].counters.advancement, 2)
+    assert.deepEqual((root ? walls : upgrades).map(t => t.server), sites)
+    assert.equal(p.server, 'hq')
+  }
+})
+
+for (const [id, first, second] of [
+  ['sagittarius', 'corroder', 'mimic'], ['taurus', 'cyberfeeder', 'docklands_pass'],
+]) test(`${cards[id].title} trashes only the Corp’s chosen target when the successful trace is below five`, () => {
+  const { g, fire } = setup(id)
+  const a = put(g, first), b = put(g, second)
+  fire(0, d => d.traceBid ? 0 : d.options.findIndex(o => o.card === b.uid))
+  assert.equal(b.zone, 'discard')
+  assert.equal(a.zone, 'installed')
+})

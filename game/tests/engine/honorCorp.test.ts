@@ -96,11 +96,13 @@ test('Tenma swaps ice across servers and Diversified Portfolio counts occupied r
   const line = live(g, 'tenma_line')
   const a = install(g, 'ice_wall', 'rd')
   const b = install(g, 'ice_wall', 'new')
+  const spare = install(g, 'enigma', 'hq')
   g.corp.clicks = 1
   const remote = b.server
   use(g, line, d => pick(d, a, b))
   assert.equal(b.server, 'rd')
   assert.equal(a.server, remote)
+  assert.equal(spare.server, 'hq')
   const start = g.corp.credits
   exercise(g.play(add(g, 'diversified_portfolio')))
   assert.equal(g.corp.credits, start)

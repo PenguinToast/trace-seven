@@ -308,9 +308,12 @@ test('Audrey highlights a useful pump, then a break, then moves on without anoth
   const pump = encounter.options.findIndex((a) => a.card === b.uid && a.dynamic === 'pump' && !a.secondary)
   assert.ok(pump >= 0)
   const pick = run.next(pump).value!
-  const chosen = pick.options.findIndex((a) => a.card === m.runner.hand[0].uid)
+  const [keep, payment] = m.runner.hand
+  const chosen = pick.options.findIndex((a) => a.card === payment.uid)
   assert.ok(chosen >= 0)
   const strong = run.next(chosen).value!
+  assert.ok(m.runner.hand.includes(keep))
+  assert.ok(m.runner.discard.includes(payment))
   assert.ok(strong.options.some((a) => a.card === b.uid && a.dynamic === 'pump' && a.secondary))
   const use = strong.options.findIndex((a) => a.card === b.uid && !a.secondary)
   assert.ok(use >= 0)

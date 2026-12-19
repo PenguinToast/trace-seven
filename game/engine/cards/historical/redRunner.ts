@@ -2,8 +2,9 @@ import { type CardContext, type Definition, type Game, type Piece, type Flow, du
 import { ask, cardRule } from '../../effects.ts'
 import { preventDamage } from '../../actionTerms.ts'
 import { needUnused, needEncounter } from '../../activated.ts'
-import { cardName, labeled, msg, serverName } from '../../messages.ts'
+import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
 import { printed } from '../../pieces.ts'
+import { accessCardDisplay } from '../../projection.ts'
 import { needClicks, needPayment } from '../../requirements.ts'
 import { toolBreak } from '../../breakers.ts'
 import {
@@ -166,7 +167,14 @@ const watched = ask(
       R,
       msg('Access'),
       [
-        ...root.map(t => ({ value: t.uid, ...labeled(g.hiddenMessage(t)) })),
+        ...root.map(t => {
+          const display = accessCardDisplay(g, t)
+          // Keep the slot for installed copies and the UID as the sole choice
+          // identity so saved decisions retain their original keys.
+          const label = t.zone === 'installed' && 'id' in display
+            ? joinMessages([display.labelMessage, g.hiddenMessage(t)]) : display.labelMessage
+          return { value: t.uid, ...labeled(label) }
+        }),
         ...(hidden.length ? [{ value: 'hidden', ...labeled(g.run!.server === 'hq' ? msg('HQ') : msg('R&D')) }] : []),
       ],
       p,

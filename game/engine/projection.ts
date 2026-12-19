@@ -1,5 +1,5 @@
 import { attachmentSuppression, suppressionMessage } from './suppression.ts'
-import { catalogKey, cardName, msg, type Message } from './messages.ts'
+import { catalogKey, cardName, labeled, msg, type Message } from './messages.ts'
 import { def, runnerScoreActive } from './pieces.ts'
 import { describeSub, displayedIce, displayedSubs, replacementSub } from './encounterSubs.ts'
 import { hasPurgeEffect } from './purge.ts'
@@ -42,6 +42,11 @@ export function isVisible(viewer: Viewer, p: Piece) {
 
 export function publicCard(p?: Piece): p is Piece {
   return !!p && p.zone !== 'deck' && p.zone !== 'hand' && isVisible('spectator', p)
+}
+
+// Root and Archives choices name the card only when visible to the Runner.
+export function accessCardDisplay(g: Game, p: Piece) {
+  return isVisible('runner', p) ? { ...labeled(cardName(p)), id: p.id } : labeled(g.hiddenMessage(p))
 }
 
 export function runSource(g: Game, d: Decision): View['runSource'] {

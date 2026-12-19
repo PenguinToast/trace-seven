@@ -133,10 +133,46 @@ for (const id of ['fairchild_3_0', 'fairchild']) test(`${cards[id].title} gives 
 test('Each Harvester row draws three cards then discards excess grip cards', () => {
   const { g, resolve } = encounter('harvester', 4)
   for (const i of [0, 1]) {
-    resolve(i)
+    const old = g.runner.hand.slice()
+    const drawn = g.runner.deck.slice(0, 3)
+    const discards = [old[1], ...drawn.slice(1, 2 + i)]
+    let pick = 0
+    resolve(i, d => {
+      assert.equal(d.side, 'runner')
+      const target = discards[pick++]
+      const index = d.options.findIndex(o => o.card === target?.uid)
+      return index >= 0 ? index : next(d)
+    })
     assert.equal(g.runner.deck.length, 5 - i * 3)
     assert.equal(g.runner.discard.length, 2 + i * 3)
     assert.equal(g.runner.hand.length, 5)
+    for (const card of [...old, ...drawn])
+      assert.equal(card.zone, discards.includes(card) ? 'discard' : 'hand')
+  }
+})
+
+for (const [id, side, rows] of [
+  ['bloop', 'corp', [1, 2]], ['stavka', 'corp', [0, 1]], ['grim', 'corp', [0]],
+  ['anvil', 'runner', [1]], ['tribunal', 'runner', [0, 1, 2]],
+  ['information_overload', 'runner', [0, 1]],
+] as const) test(`${cards[id].title} lets the ${side} choose which installed cards survive its trash subroutines`, () => {
+  const g = fixture()
+  if (id === 'bloop') rez(g, 'echo', 'rd')
+  if (id === 'information_overload') g.runner.tags = 2
+  const ice = rez(g, id)
+  const rig = ['corroder', 'mimic', 'gordian_blade', 'cyberfeeder'].map(card => put(g, card))
+  const r = run(g, ice)
+  r.phase = 'encounter-ice'
+  const targets = side === 'corp' ? [rig[2], rig[1]] : [rig[3], rig[2], rig[1]]
+  for (const [i, row] of rows.entries()) {
+    play(g.fireSub(ice, r.subs[row]), d => {
+      assert.equal(d.side, side)
+      if (side === 'corp') assert.ok(d.options.every(o => o.card !== rig[3].uid))
+      const index = d.options.findIndex(o => o.card === targets[i].uid)
+      return index >= 0 ? index : next(d)
+    })
+    for (const card of rig)
+      assert.equal(card.zone, targets.slice(0, i + 1).includes(card) ? 'discard' : 'installed')
   }
 })
 

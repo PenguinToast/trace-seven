@@ -415,15 +415,17 @@ test('After paying for Georgia Emelyov, the Corp must move her to a different se
 test('Anoetic Void requires two credits and two HQ cards to end the run', () => {
   for (const accept of [false, true]) {
     const g = board(), a = add(g, 'hedge_fund'), b = add(g, 'ice_wall')
+    const prize = add(g, 'hostile_takeover')
     live(g, 'anoetic_void', 'rd')
     const r = run(g)
     r.position = 0
     r.phase = 'approach-server'
-    exercise(g.emit('approachServer'), accept ? yes : refuse)
+    exercise(g.emit('approachServer'), d => accept ? pick(d, a, b, 'Yes') : refuse(d))
     assert.equal(!!r.ended, accept)
     assert.equal(g.corp.credits, accept ? 28 : 30)
     assert.equal(a.zone, accept ? 'discard' : 'hand')
     assert.equal(b.zone, a.zone)
+    assert.ok(g.corp.hand.includes(prize))
   }
 })
 
