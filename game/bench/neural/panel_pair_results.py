@@ -87,7 +87,7 @@ def _training(files, hashes, queue, study, order, specs, seed):
     return training, proofs['serial']
 
 
-def _hits(files, name, games=heads.GAMES):
+def _hits(files, name, games=heads.GAMES, *, first='full'):
     hits = 0
     for opponent in FINAL:
         rows = [json.loads(line) for line in files[f'{name}/{opponent}.log'].splitlines()]
@@ -95,16 +95,33 @@ def _hits(files, name, games=heads.GAMES):
         n = receipt['control_cache_hits']
         count = games if opponent == 'hard' else 2*games
         require(receipt['control_games'] == count and receipt['challenger_games'] == 2*games
-                and n in (0, count) and (name == 'full' or n == count)
+                and n in (0, count) and (name == first or n == count)
                 and [r['arena']['games'] for r in rows if 'arena' in r]
                 == ([] if n else [count])+[2*games], name+' changed control or challenger workload')
         hits += n
     return hits
 
 
+def checked_panel(files, cache, queue, name, path, sha, protocol):
+    root = queue['args'][0]
+    deals = Path(root).name+'-dev'
+    cmd = ['--pool', 'dev', '--checkpoint', path, '--games', '144', '--deals', deals,
+           '--workers', '12', '--parallel', '144', '--baseline', 'hard', '--runtime', 'bun',
+           '--groups', '1', '--control-cache', root+'-controls', '--temperature', '0.6',
+           '--max-steps', '6000', '--sample', '--manual', '--binary', '--profile', '--headless',
+           '--deterministic']
+    expected = dict(common=cmd, checkpoint=sha, past=queue['past'], opponents=list(FINAL))
+    if name != 'full':
+        cmd.append('--compact')
+        expected['profiles'] = {'net': bounded.PROFILE}
+    require(json.loads(files[name+'/plan.json']) == expected, name+' changed panel')
+    return heads.panel(files, name, sha, queue['past'], deals, protocol,
+                       profile=bounded.PROFILE, cache_hashes=cache)
+
+
 def _panels(files, hashes, cache, queue, study):
     args = queue['args']
-    root, deals = args[0], Path(args[0]).name+'-dev'
+    root = args[0]
     reference = args[args.index('--scratch')+1]
     checkpoints = {'full': (reference, queue['parent']),
                    'serial-direct': (root+'/scratch.pt', hashes['scratch.pt']),
@@ -114,18 +131,7 @@ def _panels(files, hashes, cache, queue, study):
             'Wrong cache or hit counts')
     panels = {}
     for name, (path, sha) in checkpoints.items():
-        cmd = ['--pool', 'dev', '--checkpoint', path, '--games', '144', '--deals', deals,
-               '--workers', '12', '--parallel', '144', '--baseline', 'hard', '--runtime', 'bun',
-               '--groups', '1', '--control-cache', root+'-controls', '--temperature', '0.6',
-               '--max-steps', '6000', '--sample', '--manual', '--binary', '--profile', '--headless',
-               '--deterministic']
-        expected = dict(common=cmd, checkpoint=sha, past=queue['past'], opponents=list(FINAL))
-        if name != 'full':
-            cmd.append('--compact')
-            expected['profiles'] = {'net': bounded.PROFILE}
-        require(json.loads(files[name+'/plan.json']) == expected, name+' changed panel')
-        panels[name] = heads.panel(files, name, sha, queue['past'], deals, PROTOCOL,
-                                   profile=bounded.PROFILE, cache_hashes=cache)
+        panels[name] = checked_panel(files, cache, queue, name, path, sha, PROTOCOL)
     require(all(hashes['serial-direct/'+o+'.jsonl'] == hashes['overlap-direct/'+o+'.jsonl'] for o in FINAL),
             'Changed direct games under overlap')
     changes = {label: list(heads.compare(panels[prior], panels['after']))
@@ -162,23 +168,27 @@ def _load(path, slot, r):
     return data
 
 
+def inputs(name, slot, args, queue, exp, files, hashes, pins, seed, order, protocol, workloads):
+    require(name == list(protocol.seeds)[slot] and queue['args'] == args[1:] and '4090' in queue['device']
+            and queue['worker'] == SCRIPTS['native.py'] == pins[args[0].replace('native_trial.py','native.py')]
+            and queue['trial'] == SCRIPTS['native_trial.py'] == pins[args[0]]
+            and queue['parent'] == pins[args[args.index('--scratch')+1]]
+            and queue['past'] == pins[args[args.index('--past')+1]]
+            and queue['simulator'] == pins[protocol.exe], 'Wrong queue, trainer, device or references')
+    expected = dict(parent=queue['parent'], initial=hashes['scratch.pt'], workload=workloads[name],
+                    seed=seed, profile='v9-pass', teacher_free=True, order=list(order))
+    require(exp == expected and exp['teacher_free'] is True and exp['initial'] != exp['parent']
+            and hashes['workload.json'] == workloads[name], 'Changed training inputs')
+    return heads.workload(files['workload.json'], name, protocol, links='current')
+
+
 def device(attempt, job, sha, slot, pins):
     name, args = job['name'], job['args']
     seed, order = PAIRS[name]
     cache = {}
     files, hashes = heads.read_archive(attempt/(name+'.tar.gz'), job, sha, cache_hashes=cache)
     queue, exp, study = (json.loads(files[k+'.json']) for k in ('queue', 'experiment', 'study'))
-    require(name == list(PAIRS)[slot] and queue['args'] == args[1:] and '4090' in queue['device']
-            and queue['worker'] == SCRIPTS['native.py'] == pins[args[0].replace('native_trial.py','native.py')]
-            and queue['trial'] == SCRIPTS['native_trial.py'] == pins[args[0]]
-            and queue['parent'] == pins[args[args.index('--scratch')+1]]
-            and queue['past'] == pins[args[args.index('--past')+1]]
-            and queue['simulator'] == pins[PROTOCOL.exe], 'Wrong queue, trainer, device or references')
-    expected = dict(parent=queue['parent'], initial=hashes['scratch.pt'], workload=WORKLOADS[name],
-                    seed=seed, profile='v9-pass', teacher_free=True, order=list(order))
-    require(exp == expected and exp['teacher_free'] is True and exp['initial'] != exp['parent']
-            and hashes['workload.json'] == WORKLOADS[name], 'Changed training inputs')
-    specs = heads.workload(files['workload.json'], name, PROTOCOL, links='current')
+    specs = inputs(name, slot, args, queue, exp, files, hashes, pins, seed, order, PROTOCOL, WORKLOADS)
     training, proof = _training(files, hashes, queue, study, order, specs, seed)
     changes = _panels(files, hashes, cache, queue, study)
     clock = _clock(study, files, order)

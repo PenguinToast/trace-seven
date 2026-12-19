@@ -287,6 +287,29 @@ def training(files, hashes, queue, arm, performance, rounds, seed, study=HEADS, 
                 disputed=performance['disputed']), config, opening
 
 
+def exact_report(rows, expected):
+    """Frozen Linux scores may differ by one bit from a Windows libm calculation."""
+    if evaluate(rows, games=GAMES, details=True) == expected:
+        return True
+    # Keep exact verification even on another platform. Opt in on Windows
+    # with the name of a trusted WSL distribution containing Python 3.
+    import os
+    import subprocess
+    distro = os.environ.get('TRACE7_SCORE_WSL')
+    if sys.platform != 'win32' or not distro:
+        return False
+    require(re.fullmatch(r'[\w][\w.-]*', distro), 'Invalid scoring distribution')
+    program = """import json,sys
+sys.path.insert(0,'.')
+from scorecard import evaluate
+json.dump(evaluate(json.load(sys.stdin), games=144, details=True),sys.stdout,allow_nan=False)
+"""
+    result = subprocess.run(['wsl.exe', '-d', distro, '--exec', 'python3', '-IBc', program],
+                            cwd=Path(__file__).resolve().parent, input=json.dumps(rows, allow_nan=False).encode(),
+                            stdout=subprocess.PIPE, check=True, timeout=60)
+    return json.loads(result.stdout) == expected
+
+
 def panel(files, name, checkpoint, past, deals, study=HEADS, *, profile=PROFILE, cache_hashes=None):
     rows = []
     for opponent in ('guarded', 'past', 'medium', 'hard'):
@@ -315,7 +338,7 @@ def panel(files, name, checkpoint, past, deals, study=HEADS, *, profile=PROFILE,
             and settings['runtime'] == 'bun' and settings['groups'] == 1 and all(settings['controls'].values())
             and all(settings[k] for k in ('manual', 'deterministic', 'sample', 'split_controls', 'binary', 'headless'))
             and not any(settings.get(k) for k in ('selective', 'search', 'routes', 'refinement', 'ensemble', 'run_audit'))
-            and json.loads(files[name + '/report.json']) == evaluate(rows, games=GAMES, details=True),
+            and exact_report(rows, json.loads(files[name + '/report.json'])),
             name + ' development protocol or score mismatch')
     return {k: v for k, v in settings.items() if k not in ('profiles', 'checkpoint')}, games
 

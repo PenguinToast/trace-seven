@@ -21,6 +21,20 @@ class EvidenceTest(unittest.TestCase):
         self.attempt = Path(tmp.name) / heads.HEADS.root / 'attempt-test'
         self.attempt.mkdir(parents=True)
 
+    def test_linux_score_retry_requires_exact_report_and_explicit_distribution(self):
+        windows = {'wins': 103, 'paired95': [-.25, -.1352216187180594]}
+        linux = dict(windows, paired95=[-.25, -.13522161871805938])
+        with patch.object(heads, 'evaluate', return_value=windows), patch.object(sys, 'platform', 'win32'), \
+                patch('subprocess.run') as run, patch.dict('os.environ', TRACE7_SCORE_WSL='') as env:
+            run.return_value.stdout = json.dumps(linux).encode()
+            self.assertFalse(heads.exact_report([], linux))
+            env['TRACE7_SCORE_WSL'] = 'Ubuntu-24.04'
+            self.assertTrue(heads.exact_report([], windows))
+            run.assert_not_called()
+            self.assertTrue(heads.exact_report([], linux))
+            self.assertFalse(heads.exact_report([], dict(linux, wins=104)))
+            self.assertFalse(heads.exact_report([], dict(linux, paired95=[-.25, -.1352216187180593])))
+
     def test_terminal_receipts_belong_to_this_attempt_and_plan(self):
         controller = self.attempt.parent / 'controller.log'
         log = (f'dual plan cloud-heads-e117 {heads.HEADS.launch}\nattempt ignored\n'

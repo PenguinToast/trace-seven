@@ -13524,3 +13524,97 @@ For the previous E379 timing study run
 checks terminal hashes, workload pins, complete updates, reference
 and endpoint games, controls and timing without loading weights.
 It withholds the pooled comparison if either pair resumed.
+
+### E384 · Two Runner value-horizon replications on the structured engine
+
+G and H each completed three uninterrupted arms from the same
+teacher-free transfer. Every arm committed 16 × 432 starts and two
+complete PPO passes. The 41,472 accepted starts include the matched
+first rollout three times per seed. Every later round also used the
+same registrations and seed within that comparison. The verifier independently
+recovered five stops and two disputes before training. No development games
+reached the cap. Confirmation remains sealed.
+
+Use the E367 result command with `--load`. On Windows, set
+`$env:TRACE7_SCORE_WSL='Ubuntu-24.04'` for an exact Linux retry on
+a score mismatch. In H longer-after, only the upper bound of the
+Corp equal-mix paired interval differed on Windows, by one ULP.
+The same Python scorecard under Linux reproduced all sixteen reports
+exactly. The retry is opt-in and retains strict equality. Independently
+verify the model, input, control, deal and audit hashes as usual.
+
+Each cell below counts G / H wins at 6,912 games. Each rival supplied
+144 paired openings per seed. Longer changes Runner critic decay from
+.95 to .98. Scaled also changes its weight from 1 to .66. Initial is
+the compact transfer before the first game.
+
+| Seat | Rival | Initial | Control | Longer | Scaled |
+|---|---|---:|---:|---:|---:|
+| Corp | Hard | 47 / 42 | 48 / 52 | 46 / 53 | 54 / 56 |
+| Corp | Medium | 82 / 78 | 86 / 88 | 95 / 80 | 97 / 86 |
+| Corp | Guarded | 96 / 89 | 113 / 98 | 104 / 102 | 102 / 97 |
+| Corp | Past | 77 / 72 | 87 / 88 | 90 / 94 | 88 / 95 |
+| Runner | Hard | 35 / 46 | 37 / 45 | 38 / 53 | 48 / 44 |
+| Runner | Medium | 51 / 67 | 72 / 67 | 70 / 72 | 68 / 75 |
+| Runner | Guarded | 72 / 74 | 84 / 75 | 83 / 80 | 78 / 71 |
+| Runner | Past | 93 / 93 | 101 / 100 | 102 / 94 | 106 / 105 |
+
+Mean paired changes in percentage points versus control follow.
+Each interval applies to the deals of one training seed. G and H
+have independent openings. Two seeds give little information about
+the distribution of training effects.
+
+| Treatment | Seat | Rival | 3,456 | 6,912 | G endpoint 95% | H endpoint 95% |
+|---|---|---|---:|---:|---:|---:|
+| Longer | Corp | Hard | +6.6 | −0.3 | −9.6 to +6.8 | −7.6 to +9.0 |
+| Longer | Runner | Hard | +2.4 | +3.1 | −7.2 to +8.5 | −3.0 to +14.1 |
+| Longer | Corp | Medium + Guarded | +0.5 | −0.7 | −6.0 to +6.0 | −7.4 to +4.6 |
+| Longer | Runner | Medium + Guarded | +1.0 | +1.2 | −6.6 to +4.5 | −1.9 to +8.8 |
+| Scaled | Corp | Hard | +2.1 | +3.5 | −4.9 to +13.2 | −6.7 to +12.2 |
+| Scaled | Runner | Hard | −2.4 | +3.5 | −0.6 to +15.9 | −9.4 to +8.1 |
+| Scaled | Corp | Medium + Guarded | −1.0 | −0.5 | −6.3 to +6.3 | −7.0 to +4.9 |
+| Scaled | Runner | Medium + Guarded | −2.4 | −1.0 | −9.4 to +2.5 | −4.8 to +7.6 |
+
+Keep the original decay. Scaled gained 11 Runner wins against Hard
+in G and lost one in H. It lost ten against Medium and Guarded
+combined in G and gained four in H. Adding Past changed the mean
+effect on that broader field to +0.5 points. Longer had a small
+positive Runner estimate on both Hard and the field, with conflicting
+seed effects on transfer. The large midpoint Corp estimate against
+Hard disappeared. No policy is selected on this comparison.
+
+| Endpoint gain per training hour, pp | Control G / H | Longer G / H | Scaled G / H |
+|---|---:|---:|---:|
+| Corp vs Hard | +5.4 / +43.6 | −5.2 / +57.7 | +30.3 / +75.8 |
+| Runner vs Hard | +10.7 / −4.4 | +15.7 / +36.7 | +56.3 / −10.8 |
+| Corp vs Medium + Guarded | +56.2 / +41.4 | +54.9 / +39.3 | +45.5 / +43.3 |
+| Runner vs Medium + Guarded | +88.3 / +2.2 | +78.4 / +28.8 | +49.8 / +13.5 |
+
+Rates divide change from the initial compact transfer by observed
+training time. Arms took 462–578 seconds each. Do not extrapolate
+these noisy rates to long runs. Total training wall was 3,035.02
+GPU-seconds, including process startup, review of streamed games,
+recovery and saves. That is 49,192 accepted starts per GPU-hour
+(G 49,010 and H 49,375) and 4,911 voluntary decisions/s. The earlier
+49,336 figure ended at the last update marker. PPO used 1,473.69 s,
+rollout 1,203.98 s, credit 218.36 s, staging 108.35 s and saves
+4.09 s. Both rollout and optimization need to improve for 100k.
+
+GPU activity averaged 54.6 / 53.1% in training, 38.7 / 36.7% in
+native play and 78.3 / 80.0% in PPO. It fell to 8.8 / 8.1% during
+development matches. These are interior device polls. Development
+played 18,432 challenger games and 2,016 controls, with 1,317 of
+2,328 challenger arena seconds in read/wait. From device launch to
+terminal backup, throughput fell to 25,571 starts per GPU-hour.
+The next two jobs began about 142 and 92 seconds after their respective
+receipts (24,584 starts per GPU-hour launch to launch). Check E372
+and E379 for useful overlap before changing either schedule.
+
+For the predeclared E383 memory trial run
+`python -B bench/neural/compact_recent_results.py ATTEMPT` after
+both terminal receipts. The reader checks the two distinct memory
+digests, the common opening, training evidence and warm controls.
+It recomputes paired changes from each rival's outcomes and uses
+the actual checkpoint clock for each interval. Restarts suppress
+hourly comparisons. Both orders, ten panels and the shared GRU
+digests matched the CPU rehearsals.

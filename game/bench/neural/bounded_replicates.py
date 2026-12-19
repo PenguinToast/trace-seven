@@ -187,6 +187,8 @@ def worker(queue, hashes, arm, seed, *, protocol=None, workload=None):
                     width=64, depth=2, bucket=True, belief_mode='none', reference=False, joint_recovery=False,
                     pump_gae=False, live_ice=False, subroutines=False, corp_text=False, run_history=False,
                     transfer=False, split_cohorts=False, pipeline=False, pinned_readback=False, pack_readout=False)
+    if protocol.key == 'recent':
+        settings.update(initial_sha256=identity['initial'], start_iteration=0)
     return identity, settings
 
 
@@ -313,6 +315,15 @@ def horizon_digest(update, options, epochs):
 
 
 def raw_behavior(protocol, update, arm, epochs):
+    if protocol.key == 'recent':
+        require(arm in protocol.arms and not {'runner_critic', 'decision_critic', 'uncertainty_gae',
+                'paired_actor', 'robust_actor'} & update.keys(), 'Unexpected treatment in memory study')
+        if arm == 'control':
+            return standard_digest(update, arm)
+        shared = update.get('baseline_behavior_sha256', '')
+        require(re.fullmatch('[0-9a-f]{64}', shared) and shared != update['behavior_sha256'],
+                'Missing shared GRU or augmented memory digest')
+        return shared
     if protocol.key == 'horizon':
         return horizon_digest(update, protocol.arms[arm]['runner_critic'], epochs)
     if protocol.key in ('boost', 'sample'):
@@ -330,7 +341,7 @@ def raw_behavior(protocol, update, arm, epochs):
 def first_round(proof, update, raw, recovery, schedule, protocol):
     opening = dict(proof, behavior=raw, decisions=update['decisions'], recovery=recovery)
     opening.pop('epochs')
-    if protocol.key in ('focus', 'paired', 'boost', 'sample', 'horizon'):
+    if protocol.key in ('focus', 'paired', 'boost', 'sample', 'horizon', 'recent'):
         opening['schedule'] = schedule
     if protocol.key == 'paired':
         opening['population'] = {seat: {k: update['paired_actor'][seat][k] for k in ('rows', 'decisions', 'prior')}
