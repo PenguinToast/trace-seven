@@ -5,7 +5,7 @@ import { add, fixture, put, rez } from '../rulings/rigCases.ts'
 import { browser, runTable } from './runTable.mjs'
 
 const button = (seat, name) => seat.p.getByRole('button', { name })
-const resolve = seat => seat.click(button(seat, /^Resolve \d+ in order$/))
+const resolve = seat => seat.click(button(seat, /^Use shown order$/))
 
 async function campaigns(width) {
   const g = fixture()
@@ -34,24 +34,27 @@ async function campaigns(width) {
   const table = await runTable(g, width)
   const {corp, runner} = table
   const p = corp.p
-  const edit = () => corp.press(button(corp, 'Edit order'))
-  const rows = p.locator('.orderEditor li')
+  const rows = p.locator('.turnOrder li')
   try {
-    await edit()
     assert.equal(await rows.count(), 7)
-    const csr = button(corp, /^Move CSR Campaign .* up/)
+    const csr = button(corp, /^Move CSR Campaign /)
     if (width === 1440) await csr.press('Home')
-    else await corp.press(csr)
+    else {
+      await corp.press(csr)
+      await corp.press(rows.first().locator('.triggerNumber'))
+    }
     assert.match(await rows.first().innerText(), /CSR Campaign/)
-    const bladderwort = button(corp, /^Move Bladderwort .* up/)
+    const bladderwort = button(corp, /^Move Bladderwort /)
     if (width === 1440) {
+      await bladderwort.hover()
       const target = await rows.nth(1).locator('.triggerNumber').boundingBox()
-      const handle = rows.nth(2).locator('.triggerNumber')
-      await handle.hover()
       await p.mouse.down()
       await p.mouse.move(target.x + 8, target.y + 8, {steps: 4})
       await p.mouse.up()
-    } else await corp.press(bladderwort)
+    } else {
+      await corp.press(bladderwort)
+      await corp.press(rows.nth(1).locator('.triggerNumber'))
+    }
     assert.match(await rows.nth(1).innerText(), /Bladderwort/)
     await resolve(corp)
     assert.equal(corp.view().reaction.queued[0].uid, damage.uid)
@@ -67,8 +70,7 @@ async function campaigns(width) {
     assert.equal(g.corp.hand.length, 1)
     assert.equal(nico.counters.credit, 3)
     assert.equal(await button(corp, 'Repeat last order').count(), 0)
-    await corp.press(button(corp, 'Review order'))
-    assert.match(await p.locator('.orderEditor').innerText(), /1 new · 1 changed · 1 no longer pending/)
+    assert.match(await p.locator('.turnOrder').innerText(), /1 new · 1 changed · 1 no longer pending/)
     assert.match(await rows.nth(2).innerText(), /trash Nico and draw 1/)
     await resolve(corp)
     await corp.click(button(corp, 'Stop order'))
@@ -96,7 +98,6 @@ async function firstDraw(width) {
   const table = await runTable(g, width)
   const {corp, runner} = table
   try {
-    await runner.press(button(runner, 'Edit order'))
     await resolve(runner)
     const picker = runner.p.locator('dialog[open]')
     assert.match(await picker.innerText(), /Next · Rezeki/)

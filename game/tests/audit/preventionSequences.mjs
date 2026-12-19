@@ -31,7 +31,7 @@ async function shieldAmbush(width, all) {
     await runner.pick(pass)
     assert.doesNotMatch(await panel(runner), /Urtica Cipher/)
     await corp.pick(pass)
-    assert.match(await panel(runner), /spending all 3 trashes/i)
+    assert.match(await panel(runner), /Trash AirbladeX/i)
     for (const seat of [corp, runner]) {
       const strip = await seat.p.locator('.incomingDamage').innerText()
       assert.match(strip, /Urtica Cipher/i)

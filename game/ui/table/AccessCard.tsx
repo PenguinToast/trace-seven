@@ -207,8 +207,8 @@ export function accessCommand(a: Action, access: Access, label: string, only: bo
 
 export type AccessCopy = { number: number; detail: string; hint?: string }
 
-// Keep distinct choices and their original board shortcuts. Only share the
-// heading when the same ability has the same terms on every displayed copy.
+// Keep distinct choices and their original board shortcuts. Only group the
+// copies when the same ability has the same terms on every displayed copy.
 export function AccessCommands({ v, actions, button }: {
   v: View; actions: Action[]; button: (a: Action, copy?: AccessCopy) => ReactNode
 }) {
@@ -222,17 +222,12 @@ export function AccessCommands({ v, actions, button }: {
     if (group.length === 1) return button(first)
     const name = title({ id: first.accessSource })
     const verb = translate(first.pickVerbMessage ?? msg(first.pickVerb!))
-    const after = first.poolAfter === undefined ? undefined : translate(msg('{0}₡ left', first.poolAfter))
     // On a hosting choice, emphasize how long that host stays in play.
     // Keep counters and the source names when those distinguish other copies.
     const temporary = first.pickPurpose === 'host' ? v.choices?.filter(c =>
       c.leavesAtRunEnd && group.some(a => a.accessUid === c.card)) ?? [] : []
     return <div key={first.key} className="accessCopies" role="group" aria-label={language.text(name + ' · ' + verb)}>
-      <div className="accessTerms">
-        <b>{name}</b><span>{richText(verb)}</span>
-        {after && <small>{richText(after)}</small>}
-      </div>
-      <div className="accessOptions">
+      <div className="abilityOffers accessOptions">
         {group.map(a => {
           const uid = a.accessUid!
           const linked = temporary.find(c => c.card === uid)

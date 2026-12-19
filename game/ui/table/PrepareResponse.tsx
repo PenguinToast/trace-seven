@@ -7,9 +7,13 @@ import { richText } from '../shared.tsx'
 import { cardLocations, fundingName, zoneLabel } from './choiceLabels.ts'
 import { useFaceArt } from './presentation.ts'
 import type { TableShortcuts } from './useTableShortcuts.ts'
+import { AbilityButton } from './AbilityButton.tsx'
+import { printedAbility } from './encounterOffers.ts'
+import type { BoardControls } from './useTableControls.ts'
 import './prepareResponse.css'
 
 type Props = {
+  controls: BoardControls
   keyboard: TableShortcuts
   view: View
   offer: NonNullable<View['prepare']>
@@ -17,7 +21,7 @@ type Props = {
   choose: (key: string) => void
 }
 
-export function PrepareResponse({ view, offer, disabled, choose, keyboard }: Props) {
+export function PrepareResponse({ controls, view, offer, disabled, choose, keyboard }: Props) {
   const language = useLanguage()
   const { t, translate, label: actionLabel, text } = language
   const { preparing: open, setPreparing: expand } = keyboard
@@ -80,7 +84,16 @@ export function PrepareResponse({ view, offer, disabled, choose, keyboard }: Pro
           <Glyph name={a.kind === 'ask' ? 'pause' : 'fastForward'} />{actionLabel(a)}
         </button>)}
       </div>
-      {actions.filter(a => a.card).map(a => {
+      {actions.some(printedAbility) && <div className="abilityOffers">
+        {actions.filter(printedAbility).map(a => <AbilityButton key={a.key}
+          controls={controls} face={places.get(a.card!)?.face ?? { id: a.id, uid: a.card! }}
+          name={source(a)} verb={richText(a.terms ? translate(a.terms.effect) : actionLabel(a))}
+          price={a.terms?.cost && <strong>{richText(translate(a.terms.cost))}</strong>}
+          detail={a.terms?.detail && richText(translate(a.terms.detail))}
+          data-prepare={a.kind} aria-label={text(label(a))} aria-pressed={a.key === selected?.key}
+          disabled={disabled} onClick={() => commit(a.key)} />)}
+      </div>}
+      {actions.filter(a => a.card && !printedAbility(a)).map(a => {
         const face = places.get(a.card!)?.face
         const image = face && art(face)
         return <button key={a.key} data-prepare={a.kind} aria-label={text(label(a))}

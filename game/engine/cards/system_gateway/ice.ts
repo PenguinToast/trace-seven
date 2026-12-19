@@ -25,7 +25,7 @@ export const iceCards: Record<string, Definition> = {
   bran_1_0: { subs: [bran, end, end], iceBreakCost: -1 },
   diviner: {
     subs: [
-      arrow(risk({ damage: 1, end: 'conditional' }, function* (g, p) {
+      arrow(risk({ damage: 1, end: 'conditional', endOnOddCost: true }, function* (g, p) {
         return yield* divinerRule.resolve({ damage: [], g }, g.damage(1, 'net', p))
       }), child => !!child.card),
     ],

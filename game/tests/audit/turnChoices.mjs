@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { reachable, responsive } from './responsive.mjs'
 import { action, button, card, choiceMatch, notice, step } from './choiceMatch.mjs'
 
-const destination = (page, id) => page.locator('[data-site=' + id + '].reachable .sitename')
+const destination = (page, id) => page.locator('[data-site=' + id + '].reachable :is(.sitename[data-action], .siteRun)')
 
 responsive('Turn choices', async ({ server, open, press, choose, touch, viewport, feature, t }) => {
   const { id, corp, runner, view, move } = await choiceMatch(server, t, 'turns', {

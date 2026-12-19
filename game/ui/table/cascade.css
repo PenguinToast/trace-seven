@@ -104,3 +104,7 @@
   .task .cascade [data-status] { line-height: 1.12; gap: 4px; }
   .task:has(.clickCount) .cascade { max-height: max(82px, 35dvh); }
 }
+.task .cascade:not(:has(header)) [data-status=resolving]:not([data-prevented]) {
+  grid-template-columns: 1.3em minmax(0, 1fr);
+}
+.task .cascade:not(:has(header)) [data-status=resolving]:not([data-prevented]) > strong { display: none; }

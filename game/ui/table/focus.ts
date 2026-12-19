@@ -52,7 +52,7 @@ export function handChoiceTarget(table: HTMLElement) {
 // Keyboard navigation starts at the first legal destination as usual.
 export function serverChoice(row: HTMLElement | null, keyboard: boolean) {
   if (!row) return
-  const choices = row.querySelectorAll<HTMLElement>('[data-action].sitename, .addSite')
+  const choices = row.querySelectorAll<HTMLElement>('[data-action].sitename, .siteRun, .addSite')
   if (!keyboard && row.scrollLeft > 0) {
     const bounds = row.getBoundingClientRect()
     for (const choice of choices) {
@@ -167,7 +167,7 @@ function frameDecision(table: HTMLElement, mark: HTMLElement | null) {
   tray?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   if (mark) reveal(mark)
   else if (!tray) {
-    const target = runTarget() ?? table.querySelector<HTMLElement>('.site.target button.sitename, .addSite') ??
+    const target = runTarget() ?? table.querySelector<HTMLElement>('.site.target .sitename[data-action], .site.target .siteRun, .addSite') ??
       table.querySelector<HTMLElement>('.hand .picked .face')
     if (target) reveal(target)
   }

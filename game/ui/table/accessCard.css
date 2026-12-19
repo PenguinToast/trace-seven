@@ -81,7 +81,7 @@
   font: 16px/1.32 bar;
   overflow-wrap: anywhere;
 }
-.task[data-accessing] .commands [data-access] {
+.task[data-accessing] .commands > [data-access] {
   justify-content: center;
   text-align: center;
   padding-inline: 7px;
@@ -92,11 +92,6 @@
 }
 .table .task[data-accessing] .commands:has([data-access]:nth-child(2)) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.task[data-accessing] .commands [data-access]:first-child:has(+ [data-access-tool]),
-.task[data-accessing] .commands:has([data-access-tool]:nth-child(2)) [data-access-tool]:last-child:nth-child(even),
-.task[data-accessing] .commands:not(:has([data-access-tool]:nth-child(2))) [data-access-tool]:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
 }
 .task[data-accessing] .accessRoute {
   min-width: 0;
@@ -110,7 +105,7 @@
 }
 .task[data-accessing] [data-access-tool] b { color: var(--mint); }
 .task[data-accessing] .commands > .accessCopies,
-.task[data-accessing] .commands > [data-access]:first-child:has(+ .accessCopies) {
+.task[data-accessing] .commands > [data-access]:first-child:has(+ :is(.accessCopies, .abilityOffer)) {
   grid-column: 1 / -1;
 }
 .accessCopies {
@@ -120,22 +115,6 @@
   background: #0c202f;
   text-transform: none;
   overflow-wrap: anywhere;
-}
-.accessTerms {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 2px 8px;
-  padding: 1px 3px 6px;
-  font: 16px/1.12 cond;
-}
-.accessTerms b { color: var(--mint); font-weight: normal; }
-.accessTerms small { margin-left: auto; font: 14px/1.12 cond; color: var(--dim); }
-.accessOptions { display: flex; flex-wrap: wrap; gap: 5px; }
-.task[data-accessing] .commands .accessOptions button {
-  min-width: 0;
-  flex: 1 1 98px;
-  padding: 5px 3px;
 }
 .accessCopy {
   display: grid;
@@ -165,17 +144,17 @@
 @media (max-height: 400px), (max-width: 350px) {
   .accessTicks { display: none; }
 }
-.task[data-accessing] .commands [data-access=trash] {
+.task[data-accessing] .commands > [data-access=trash] {
   color: #ffbf8f;
   background: #332529;
   border-color: #dc946a88;
 }
-.task[data-accessing] .commands [data-access=trash]:hover:not(:disabled) { background: #593432; }
-.task[data-accessing] .commands [data-access=leave]:first-child:not(:has(+ [data-access=steal])) {
+.task[data-accessing] .commands > [data-access=trash]:hover:not(:disabled) { background: #593432; }
+.task[data-accessing] .commands > [data-access=leave]:first-child:not(:has(+ [data-access=steal])) {
   background: var(--mint);
   color: #0b2432;
 }
-.task[data-accessing] .commands [data-access=leave]:first-child:hover:not(:disabled):not(:has(+ [data-access=steal])) { background: white; }
+.task[data-accessing] .commands > [data-access=leave]:first-child:hover:not(:disabled):not(:has(+ [data-access=steal])) { background: white; }
 .accessBeam {
   z-index: 4;
   color: #d8fff4;
@@ -211,7 +190,7 @@
   .accessRules { max-height: 16dvh; font: 15px/1.28 bar; padding: 7px 10px 9px; }
   .accessTitle { font-size: 1.2rem; }
   .task[data-accessing]:has(.accessReceipt, .psiResult, [data-access-tool]) .accessCard { min-height: clamp(60px, 9dvh, 80px); }
-  .task[data-accessing] .commands [data-access] { padding-block: 4px; }
+  .task[data-accessing] .commands > [data-access] { padding-block: 4px; }
   .accessReceipt img { width: 26px; height: 36px; }
 }
 /* On a phone, reserve space for the lesson and the choice. The Read
@@ -232,7 +211,7 @@
   .task[data-accessing]:has(.accessReceipt, .psiResult, [data-access-tool]) .accessCard { min-height: 50px; gap: 1px; }
   .task[data-accessing] .accessRoute { font-size: 14px; }
   .accessCard .sameTitle { padding: 1px 5px; }
-  .task[data-accessing] .commands [data-access] { padding: 4px 2px; }
+  .task[data-accessing] .commands > [data-access] { padding: 4px 2px; }
   .accessReceipt { font: 15px/1.1 cond; }
   .accessReceipt img { width: 24px; height: 34px; }
   .task[data-accessing]:has(.accessReceipt, .psiResult, [data-access-tool]) .accessTitle i::before { content: var(--read-card); font: 14px cond; }

@@ -24,6 +24,7 @@ type Props = {
   owner?: Side
   handIndex?: number
   destination?: { action: Action; site: string; runHint?: string; description?: string; confirm?: boolean }
+  inspectIce?: boolean
   zone?: TableControls['zone']
   hostCaption?: string
   scoreRow?: boolean
@@ -37,7 +38,7 @@ const noPlays: readonly Action[] = []
 
 // Resolve this copy against the current decision. Event handlers retain the
 // actual objects from that decision. The tile receives only display data.
-function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination, zone, hostCaption, scoreRow, stack, copyNumber, rigDrop, programDrop }: Props) {
+function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination, inspectIce, zone, hostCaption, scoreRow, stack, copyNumber, rigDrop, programDrop }: Props) {
   const language = useLanguage()
   const lastClick = useRef<string>(undefined)
   const {
@@ -52,8 +53,9 @@ function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination,
   const fromPile = zone?.discard && menu.piles[zone.discard].has(f)
   const plays = zone?.discard && !fromPile ? noPlays : menu.plays.get(f.uid) ?? noPlays
   // When the server is also a destination, review a playable card before
-  // spending anything. Its server name and Select tab still choose the site.
-  const reviewPlay = !!destination && plays.some(a => menu.cards.has(a))
+  // spending anything. The action tab still chooses the site.
+  const reviewPlay = (!!destination || !!inspectIce) && plays.some(a => menu.cards.has(a))
+  const readIce = !!inspectIce && !plays.length
   const dest = reviewPlay ? undefined : destination
   const picked = (chosen ?? controls.reading)?.uid === f.uid && !zone
   const inHand = i !== undefined || (!!zone && our.hand.includes(f))
@@ -98,7 +100,7 @@ function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination,
   const repeated = f.suppressed && group?.links.length === 1 && group.links[0].from.face?.id === f.suppressed.source
   const choiceNote = repeated ? undefined : group?.note
   const showOptions = () => {
-    if (pay) return inspect({ title: language.title(readingFace(f)), faces: [f], detail: f })
+    if (pay || readIce) return inspect({ title: language.title(readingFace(f)), faces: [f], detail: f, standalone: readIce })
     if (picked) return open(controls.reading ? 'readCard' : 'detail')
     if (zone && !plays.length) return inspect({ ...zone, detail: f })
     select(f)
@@ -157,7 +159,7 @@ function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination,
       }
       lastClick.current = f.uid
       if (e.shiftKey || e.ctrlKey) showOptions()
-      else if (blocked) showOptions()
+      else if (blocked || readIce) showOptions()
       else if (direct) {
         if (dest) controls.playAt(direct, dest.site)
         else if (intent.partial) controls.breakSelected(direct)
@@ -201,7 +203,7 @@ function useCard({ controls, face: f, owner = 'corp', handIndex: i, destination,
       'data-hand-choice': i !== undefined && controls.handChoice && plays.some(isCardPick) || undefined,
       'data-prepared': (!inZone && controls.preparedCard === f.uid) || undefined,
       'data-shortcut': !dest && !inZone ? controls.runKey(direct) : undefined,
-      'aria-haspopup': controls.editor || intent?.dialog || dest?.confirm ? 'dialog' as const : undefined,
+      'aria-haspopup': readIce || controls.editor || intent?.dialog || dest?.confirm ? 'dialog' as const : undefined,
       'data-run-play': v.run && plays.length > 0 && (!!v.window || isMovementDecision(v)) || undefined,
       'data-opened-window': v.pause?.key && plays.some(a => a.key === v.pause!.key) || undefined,
       'data-draggable': canDrag || undefined,

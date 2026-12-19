@@ -89,7 +89,8 @@ async function attach(width) {
       await close(seat)
     }
     await runner.pick(a => a.kind === 'run' && a.server === 'hq')
-    await use(runner, bug)
+    // One subroutine, one payment. The full offer covers the printed break.
+    await runner.pick(a => a.card === bug.uid && a.dynamic === 'auto-pump-and-break')
     assert.equal(bug.counters.virus, 0)
     await runner.pick(a => a.kind === 'continue')
     assert.ok(g.flags.success)

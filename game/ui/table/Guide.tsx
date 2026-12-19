@@ -314,7 +314,7 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
       <details hidden={!show.has(topics.controls)}>
         <summary>{t(topics.controls.title)}</summary>
         <p><LessonText>Open Settings → Animation speed and choose Relaxed for more time to follow each play. Reduce motion keeps the readouts still.</LessonText></p>
-        <p><LessonText>{'Right-click a playable card for its actions. Double right-click, Shift-click or use {info} to inspect it. Open Match or Menu to turn off one-click actions or choose which credits to spend. The back arrow leaves the table without conceding.'}</LessonText></p>
+        <p><LessonText>{'Right-click a playable card for its actions. Double right-click, Shift-click or use {info} to inspect it. Open Settings → Table to turn off one-click actions. Use Timing to choose which credits to spend. The back arrow leaves the table without conceding.'}</LessonText></p>
         <p><LessonText>{'Between clicks in multiplayer, choose Respond to act before the next play. Pause next {pause} stops once at your next chance to act. Use the arrow beside it to open Timing and choose when to pause, even on the other player’s turn.'}</LessonText></p>
         <p><LessonText>{gameTips['keyboard-hints'].guide[0]}</LessonText></p>
         <p><LessonText>Undo takes back one decision immediately. Its arrow opens Rewind. When you can’t undo directly, select Rewind in the same spot. Choose the first decision to undo. Set Timing before replaying to catch a skipped window.</LessonText></p>

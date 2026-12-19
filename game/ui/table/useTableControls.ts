@@ -19,6 +19,7 @@ import type { Boundary } from './matchBoundary.ts'
 import { recommend } from '../../ai.ts'
 import { titleMessage } from '../cards/names.ts'
 import { coachTip, lessonHint } from '../../story/coach.ts'
+import { TablePreferences } from './TablePreferences.tsx'
 import { AccountStorage, local, stored, tab, useStored } from '../storage.ts'
 import type { RigOrder } from './rigOrder.ts'
 import type { Review } from './Review.tsx'
@@ -89,14 +90,15 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
   const tip = useMemo(() => showTip ? coachTip({ ...v, decklist: snap.decklist }) : undefined,
     [showTip, v, snap.decklist])
   const [selected, setSelected] = useState<Face>(),
-    [zone, inspect] = useState<{ title: string | Message; faces: Face[]; side?: Side; discard?: Side; detail?: Face; host?: Face; links?: string }>()
+    [zone, inspect] = useState<{ title: string | Message; faces: Face[]; side?: Side; discard?: Side; detail?: Face; standalone?: boolean; host?: Face; links?: string }>()
   const [more, setMore] = useState(false),
     [popup, open] = useState(''),
     [pending, setPending] = useState<Pending>()
   const queued = useRef(0)
   const [advice, setAdvice] = useState<ReturnType<typeof recommend>>()
   const [drag, setDrag] = useState('')
-  const [quick, setQuick] = useStored('quickPlay', true)
+  const { quick, groupRig, stackCopies } = useContext(TablePreferences)!
+  useLayoutEffect(() => setAdvice(undefined), [quick])
   // Only persist a player's choice. An unset mode follows the full log's
   // width each time it opens. Preserve the original toggle's true/false.
   const [timeMode, showTimes] = useState<LogTimeMode | undefined>(() => {
@@ -109,14 +111,12 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     showTimes(mode)
   }
   const [detailedLog, setDetailedLog] = useStored('detailedLog', false)
-  const [stackCopies, setStackCopies] = useStored('stackCopies', true)
   const scope = useContext(AccountStorage) ?? 'guest'
-  const [groupRig, setGroupRig] = useStored(scope + '.groupRig', true)
   const rigKey = scope + '.rigOrder.' + b.id
   const [arranged, arrange] = useState<{ key: string; order: RigOrder }>()
   const rigOrder = useMemo(() => arranged?.key === rigKey ? arranged.order : stored<RigOrder>(rigKey, {}, tab), [arranged, rigKey])
-  function orderRig(type: string, uids: string[]) {
-    const order = { ...rigOrder, [type]: uids }
+  function orderRig(rows: string[][]) {
+    const order = { ...rigOrder, [groupRig ? 'groupedRows' : 'mixedRows']: rows }
     tab.set(rigKey, JSON.stringify(order))
     arrange({ key: rigKey, order })
   }
@@ -626,7 +626,7 @@ export function useTableControls({ editor, puzzle, snap, waiting, command, revie
     decision,
     lesson: useShallowStable({ tutorial, setTutorial, coaching, tip, instruction, scripted, practiceHint, toggleHint: panel.toggleHint }),
     options: useShallowStable({ detailedLog, setDetailedLog, timeMode, setTimeMode: panel.setTimeMode, advice, setAdvice,
-      requestHint: panel.requestHint, more, setMore, setQuick, setStackCopies, setGroupRig }),
+      requestHint: panel.requestHint, more, setMore }),
     picker: {
       picks, picking, decisionId, eligible, showPicks: panel.showPicks,
       grip: canPickGrip && !snap.rewind && grip?.decision === decisionId ? grip : undefined,

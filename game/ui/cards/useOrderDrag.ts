@@ -8,6 +8,7 @@ export function useOrderDrag(
   position: (list: HTMLOListElement, x: number, y: number) => number,
   drop: (from: number, to: number) => void,
   disabled = false,
+  tap?: (from: number) => void,
 ) {
   const list = useRef<HTMLOListElement>(null)
   const [drag, show] = useState<{ from: number; to: number }>()
@@ -18,7 +19,16 @@ export function useOrderDrag(
   function grab(e: Press, from: number) {
     if (disabled || active.current || !e.isPrimary || e.button !== 0) return
     const el = list.current!, start = e.nativeEvent
-    const top = el.scrollTop
+    // An inline order shares its scroll area with the rest of the decision.
+    // In a card picker the list itself is the scroll area.
+    let area: HTMLElement = el
+    for (let node: HTMLElement | null = el; node; node = node.parentElement) {
+      if ((node === el || node.scrollHeight > node.clientHeight) && /auto|scroll/.test(getComputedStyle(node).overflowY)) {
+        area = node
+        break
+      }
+    }
+    const top = area.scrollTop
     const events = new AbortController()
     const options = { signal: events.signal, capture: true }
     let point = start, frame = 0, to = from
@@ -28,13 +38,15 @@ export function useOrderDrag(
 
     function aim(p: PointerEvent, scroll: boolean) {
       const box = el.getBoundingClientRect()
+      const visible = area === el ? box : area.getBoundingClientRect()
+      const first = Math.max(box.top, visible.top), last = Math.min(box.bottom, visible.bottom)
       const { clientX: x, clientY: y } = p
-      if (x < box.left || x > box.right || y < box.top || y > box.bottom) return -1
+      if (x < box.left || x > box.right || y < first || y > last) return -1
       if (scroll) {
-        const before = el.scrollTop
-        if (y < box.top + 22) el.scrollTop -= 7
-        else if (y > box.bottom - 22) el.scrollTop += 7
-        if (el.scrollTop !== before) frame = requestAnimationFrame(track)
+        const before = area.scrollTop
+        if (y < visible.top + 22 && (area === el || box.top < visible.top)) area.scrollTop -= 7
+        else if (y > visible.bottom - 22 && (area === el || box.bottom > visible.bottom)) area.scrollTop += 7
+        if (area.scrollTop !== before) frame = requestAnimationFrame(track)
       }
       // Keep the last preview across the narrow gaps between cards.
       const next = position(el, x, y)
@@ -59,7 +71,7 @@ export function useOrderDrag(
     }
     function cancel() {
       finish()
-      el.scrollTop = top
+      area.scrollTop = top
     }
     active.current = cancel
     el.addEventListener('pointermove', p => {
@@ -67,14 +79,17 @@ export function useOrderDrag(
       point = p
       if (!frame) frame = requestAnimationFrame(track)
     }, options)
-    // A trackpad may move the rows under a stationary pointer. A press
-    // without a drag must still leave the order alone.
-    el.addEventListener('scroll', () => {
+    // Scrolling under a stationary pointer is neither a tap nor a drop.
+    area.addEventListener('scroll', () => {
       if (point !== start && !frame) frame = requestAnimationFrame(track)
     }, options)
     el.addEventListener('pointerup', p => {
       if (p.pointerId !== start.pointerId) return
-      if (stationary(p)) return finish()
+      if (stationary(p)) {
+        finish()
+        if (area.scrollTop === top) tap?.(from)
+        return
+      }
       const next = aim(p, false)
       if (next < 0) return cancel()
       finish()

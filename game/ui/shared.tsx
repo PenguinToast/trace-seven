@@ -69,6 +69,11 @@ export function Modal({
     return () => {
       d.close()
       prev?.focus({ preventScroll: true })
+      // Unfolding can replace Menu with the app bar while a dialog is open.
+      if (prev?.matches('.playMenu, nav button') && !prev.getClientRects().length) {
+        const buttons = prev.closest('.tablePage')?.querySelectorAll<HTMLButtonElement>('.playMenu, .matchOptions, nav .appSettings')
+        if (buttons) [...buttons].find(button => button.getClientRects().length)?.focus({ preventScroll: true })
+      }
       // Escape restores keyboard focus. Leave the opener's help closed
       // so it doesn't cover the cards or controls the player returns to.
       const tip = prev instanceof HTMLButtonElement ? prev.popoverTargetElement : null
@@ -251,9 +256,8 @@ export function Details({ card: c, face, actions, children }: { card?: Card; fac
     </div>
   )
 }
-export function Settings({ audio, animation, report, children }: {
+export function Settings({ audio, animation, children }: {
   children?: ReactNode
-  report: ReactNode
   audio: ReturnType<typeof useAudioSettings>
   animation: ReturnType<typeof useAnimationSpeed>
 }) {
@@ -261,7 +265,6 @@ export function Settings({ audio, animation, report, children }: {
   const { reduce, setReduced, animateArt, setAmbient, systemReduced } = useMotionPreferences()
   return (
     <>
-      <header className="settingsHeading"><h2>{t('Settings')}</h2>{report}</header>
       <div className="settingsPicker">
         <LocaleSettings />
         <OpponentHandSettings />

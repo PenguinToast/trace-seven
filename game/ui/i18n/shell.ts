@@ -3,6 +3,26 @@ import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
 export const shell = messages({
+  General: ['General', 'Allgemein', 'General', 'Général', 'Generali', '一般', '일반', 'Ogólne', 'Geral', 'Общие', '通用', '一般'],
+  'Table settings': [
+    'Configuració de la taula', 'Tischeinstellungen', 'Ajustes de la mesa', 'Paramètres de la table',
+    'Impostazioni del tavolo', 'テーブル設定', '테이블 설정', 'Ustawienia stołu', 'Configurações da mesa',
+    'Настройки стола', '牌桌设置', '牌桌設定',
+  ],
+  'Right-click a playable card for its actions. Double right-click, Shift-click or use {info} to inspect it. Open Settings → Table to turn off one-click actions. Use Timing to choose which credits to spend. The back arrow leaves the table without conceding.': [
+    'Fes clic dret en una carta que puguis jugar per veure’n les accions. Fes doble clic dret, Maj + clic o prem {info} per examinar-la. Obre Configuració → Taula per desactivar les accions d’un sol clic. A Pauses pots triar quins crèdits gastes. La fletxa enrere et permet sortir de la taula sense rendir-te.',
+    'Ein Rechtsklick auf eine spielbare Karte zeigt ihre Aktionen. Mit einem doppelten Rechtsklick, Umschalt + Klick oder {info} öffnest du die Kartendetails. Unter „Einstellungen → Spieltisch“ kannst du Ein-Klick-Aktionen abschalten. Unter „Zeitfenster“ kannst du wählen, welche Credits du ausgibst. Mit dem Zurück-Pfeil verlässt du den Tisch, ohne aufzugeben.',
+    'Haz clic derecho en una carta que puedas jugar para ver sus acciones. Haz doble clic derecho, Mayús + clic o pulsa {info} para examinarla. Abre Ajustes → Mesa para desactivar las acciones con un clic. En Pausas puedes elegir qué créditos gastar. La flecha de regreso sale de la mesa sin rendirte.',
+    'Faites un clic droit sur une carte jouable pour voir ses actions. Pour l’examiner, faites un double clic droit, Maj + clic ou utilisez {info}. Ouvrez Paramètres → Table pour désactiver les actions en un clic. Dans Pauses, vous pouvez choisir les crédits à dépenser. La flèche de retour quitte la table sans abandonner.',
+    'Fai clic destro su una carta giocabile per vederne le azioni. Per esaminarla fai doppio clic destro, Maiusc + clic o usa {info}. Apri Impostazioni → Tavolo per disattivare le azioni con un clic. In Pause puoi scegliere i crediti da spendere. La freccia indietro ti fa lasciare il tavolo senza arrenderti.',
+    'プレイできるカードを右クリックすると、取れるアクションが表示されます。右ダブルクリック、Shift＋クリック、または{info}で詳細を表示します。「設定 → テーブル」でワンクリック操作をオフにできます。「タイミング」で使うクレジットを選べます。戻る矢印で投了せずに卓を離れられます。',
+    '사용할 수 있는 카드를 오른쪽 클릭하면 가능한 행동이 표시됩니다. 자세히 보려면 오른쪽 버튼을 두 번 클릭하거나 Shift 키를 누른 채 클릭하거나 {info}를 누르세요. 설정 → 테이블에서 한 번 클릭 동작을 끌 수 있습니다. 타이밍에서 사용할 크레딧을 고를 수 있습니다. 뒤로 가기 화살표로 기권하지 않고 테이블을 떠납니다.',
+    'Kliknij grywalną kartę prawym przyciskiem, aby zobaczyć jej akcje. Aby ją obejrzeć, kliknij dwukrotnie prawym przyciskiem, kliknij z klawiszem Shift lub użyj {info}. W sekcji Ustawienia → Stół możesz wyłączyć akcje jednym kliknięciem. W sekcji Okna akcji możesz włączyć wybór wydawanych kredytów. Strzałka wstecz pozwala odejść od stołu bez poddawania partii.',
+    'Clique com o botão direito em uma carta jogável para ver suas ações. Para examiná-la, clique duas vezes com o botão direito, use Shift + clique ou selecione {info}. Abra Configurações → Mesa para desativar ações com um clique. Em Pausas, você pode escolher quais créditos gastar. A seta de retorno sai da mesa sem desistir.',
+    'Щёлкните правой кнопкой по доступной для игры карте, чтобы увидеть её действия. Для осмотра дважды щёлкните правой кнопкой, щёлкните с Shift или нажмите {info}. В разделе «Настройки → Стол» можно отключить действия одним нажатием. В разделе «Паузы» можно включить выбор кредитов для оплаты. Стрелка назад позволяет уйти из-за стола, не сдаваясь.',
+    '右键点击可操作的卡牌即可看到可用操作。双击右键、按住 Shift 点击或使用{info}即可查看卡牌。在“设置 → 牌桌”中可以关闭单击操作。在“时机”中可以选择花费哪些信用点。返回箭头可让你离桌而不认输。',
+    '在可操作的卡牌上按右鍵即可查看可用動作。按兩下右鍵、按住 Shift 點擊或使用{info}即可檢視卡牌。在「設定 → 牌桌」中可以關閉單擊操作。在「時機」中可以選擇花費哪些信用點。返回箭頭可讓你離桌而不認輸。',
+  ],
   // Home and navigation
   'Unofficial Netrunner game': [
     'Netrunner no oficial', 'Inoffizielles Netrunner-Spiel', 'Netrunner no oficial', 'Jeu Netrunner non officiel',

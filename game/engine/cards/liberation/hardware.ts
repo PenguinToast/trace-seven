@@ -239,6 +239,10 @@ const airbladexJsrfEdOnBeforeDamageChoice = ask({ card: 'airbladex_jsrf_ed', cho
     msg('1 power per damage. Spending all {0} trashes this card.', p.counters.power),
     Array.from({ length: limit + 1 }, (_, i) => ({
       value: String(i), mode: i,
+      ...(i > 0 && { terms: {
+        effect: msg('Prevent {0}', i), cost: msg('{0} power', i),
+        ...(i === p.counters.power && { detail: msg('Trash {0}', cardName(p)) }),
+      } }),
       ...labeled(i ? msg(i === p.counters.power ? 'Prevent {0} [trash]' : 'Prevent {0}', i) : msg('Spend none')),
     })),
     p, 'preventDamage',

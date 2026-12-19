@@ -1,7 +1,7 @@
-import { useCallback, useLayoutEffect, useMemo, useState } from 'react'
-import { useStored } from '../storage.ts'
+import { useCallback, useLayoutEffect, useContext, useState } from 'react'
+import { TablePreferences } from './TablePreferences.tsx'
 import { focusTarget } from './focus.ts'
-import { readBindings, serverShortcut, shortcutForKey, shortcutKey, slots, type Bindings, type Shortcut } from './shortcuts.ts'
+import { serverShortcut, shortcutForKey, shortcutKey, slots, type Bindings, type Shortcut } from './shortcuts.ts'
 import type { TableControls, TableProps } from './useTableControls.ts'
 import { useShallowStable, useTableEvents } from './useTableEvents.ts'
 
@@ -12,12 +12,12 @@ const waitingKeys: Shortcut[] = ['hold', 'timing', 'prepare', 'cancelPrepare', '
 const locations = {
   prepare: '.prepareChoices button[data-prepare]',
   subs: '.breakPicker .subRow[aria-pressed]',
-  servers: '.serverrow .sitename[data-action], .serverrow .addSite',
+  servers: '.serverrow .sitename[data-action], .serverrow .siteRun, .serverrow .addSite',
   board: ':is(.rig, .serverrow, .scoreTray) .face.available:not(.lit, [data-blocked])',
   actions: [
-    '.commands [data-action]', '.commands > button', '.basicActions [data-action]', '.triggerPayouts > div:first-child button', '.turnOrder > div:first-child button',
-    '.breakPicker button:not([popovertarget])', '.traceBid fieldset button:not(.traceStep button)', '.fundingPanel [data-action]',
-    '.breakConfirm[data-full-break]', '.windowPlay', '.windowTools button', '.commitDiscards', '.respondNow',
+    '.commands [data-action]', '.commands > button', '.basicActions [data-action]', '.triggerPayouts > div:first-child button', '.turnOrder > button',
+    '.breakPicker button:not([popovertarget], .abilityInspect)', '.traceBid fieldset button:not(.traceStep button)', '.fundingPanel [data-action]',
+    '.abilityUse', '.leaveDamage', '.windowPlay', '.windowTools button', '.commitDiscards', '.respondNow',
   ].join(', '),
 }
 
@@ -106,9 +106,7 @@ export function showKeys(table: HTMLElement, keys: Bindings, group: Area | undef
 export function useTableShortcuts(match: TableProps, controls: TableControls) {
   const { keyboardMove, motion, covered, onMove, options, board, back } = controls
   const { v, chosen, disabled, drag, breaks, open, select, decisionId } = board
-  const [saved, bind] = useStored<Partial<Bindings>>('tableKeys', {})
-  const keys = useMemo(() => readBindings(saved), [saved])
-  const [enabled, enable] = useStored('tableKeysEnabled', true)
+  const { keys, bind, enabled, enable } = useContext(TablePreferences)!
   const [show, setShow] = useState(false)
   const [navigated, setNavigated] = useState(false)
   const [preparing, setPreparing] = useState(false)

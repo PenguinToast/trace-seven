@@ -1,5 +1,5 @@
 import { useLanguage } from './i18n/language.tsx'
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CloseGames } from './CloseGames.tsx'
 import { ReportButton, ReportForm } from './BugReport.tsx'
 import { DiscordLink } from './DiscordLink.tsx'
@@ -15,6 +15,8 @@ import type { useAudioSettings } from './audio.ts'
 import type { Connection } from './client.ts'
 import type { Navigation } from './navigation.ts'
 import { Learn } from './campaign/learning.tsx'
+import { TableHeader, TableOptions, TablePreferences, TablePreferencesProvider } from './table/TablePreferences.tsx'
+import { ShortcutDialog } from './table/Shortcuts.tsx'
 import { BoardJumps } from './table/BoardJumps.tsx'
 import { Guide } from './table/Guide.tsx'
 import { Glyph, Icon } from './icons.tsx'
@@ -106,7 +108,7 @@ function AppTools({ account, profile, conn, audio, nav, close }: SessionFrame & 
       <button className="bare" aria-label={sound} title={sound} onClick={() => mute(!muted)}>
         <Icon name={muted ? 'mute' : 'sound'} />{close && sound}
       </button>
-      <button className="bare" aria-label={t('Settings')} title={t('Settings and bug reports')} aria-haspopup="dialog" onClick={() => open('settings')}>
+      <button className="bare appSettings" aria-label={t('Settings')} title={t('Settings and bug reports')} aria-haspopup="dialog" onClick={() => open('settings')}>
         <Icon name="settings" />{close && t('Settings')}
       </button>
       {close && <ReportButton open={() => open('report')} />}
@@ -167,6 +169,29 @@ function HomeButton({ home, go }: { home: boolean; go: Navigation['go'] }) {
   </button>
 }
 
+function SettingsPanel({ conn, audio, nav, table, viewing }: Pick<SessionFrame, 'conn' | 'audio' | 'nav'> & {
+  table: boolean
+  viewing: boolean
+}) {
+  const { t } = useLanguage()
+  const [onTable, select] = useState(table)
+  const [editing, edit] = useState(false)
+  const preferences = useContext(TablePreferences)!
+  return <>
+    <header className="settingsHeading"><h2>{t('Settings')}</h2><ReportButton open={() => nav.open('report')} /></header>
+    <div className="settingsSections" role="group" aria-label={t('Settings')}>
+      <button aria-pressed={!onTable} onClick={() => select(false)}>{t('General')}</button>
+      <button aria-pressed={onTable} onClick={() => select(true)}>{t('Table')}</button>
+    </div>
+    {onTable ? <TableOptions viewing={viewing} shortcuts={() => edit(true)} /> : (
+      <Settings animation={conn.animation} audio={audio}>
+        {conn.accountId && <JoinPushSettings key={conn.accountId} accountId={conn.accountId} online={conn.online} />}
+      </Settings>
+    )}
+    {editing && <ShortcutDialog keyboard={preferences} close={() => edit(false)} />}
+  </>
+}
+
 export function Frame({
   account, conn, profile, nav, audio, title, children, shown, position, guideChapter, guideTip, opponentOffline, room,
   back = () => nav.go('home'),
@@ -190,8 +215,10 @@ export function Frame({
   const mat = page === 'table' ? profile.playmat : undefined
   const destination = page === 'profile' ? title : page
   const locationMat = mat && isLocationMat(mat)
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
+  const header = useMemo(() => ({ slot, settings: () => open('settings') }), [slot, open])
   const rain = mat !== 'Plain' && (!locationMat || mat === 'Mumbad')
-  return (
+  return <TablePreferencesProvider>
     <div className={'screen ' + page + 'Page'} data-location-mat={locationMat || undefined} style={mat && playmatStyle(mat)}>
       {animateArt && rain && page !== 'home' && page !== 'camp' && <div className="rain" />}
       <UpdateNotice localReplay={route.page === 'file'} />
@@ -209,11 +236,12 @@ export function Frame({
         {shown && <BoardJumps side={shown.side} />}
         <span className="grow" />
         <Signal warning={connectionWarning(conn.online, opponentOffline)} />
+        {shown && <span className="tableHeader" ref={setSlot} />}
         <AppTools {...{ account, conn, profile, nav, audio }} />
         {page !== 'table' && <span className="navLight" aria-hidden="true"
           key={'light-' + destination + ('room' in route && route.room ? '-room' : '')} />}
       </nav>
-      {children}
+      <TableHeader value={shown ? header : null}>{children}</TableHeader>
       {popup === 'learn' && <Learn games={games} close={() => open(undefined)} play={startLesson} />}
       {popup === 'report' && <Modal label={t('Report a bug')} close={() => open(undefined)}>
         {conn.user
@@ -227,10 +255,8 @@ export function Frame({
             <Guide mission={shown?.mission?.id} chapter={guideChapter} goal={shown?.[shown.side].goal}
               firstTip={popup === 'tips' ? guideTip : undefined} />
           ) : (
-            <Settings animation={conn.animation} audio={audio}
-              report={<ReportButton open={() => open('report')} />}>
-              {conn.accountId && <JoinPushSettings key={conn.accountId} accountId={conn.accountId} online={conn.online} />}
-            </Settings>
+            <SettingsPanel conn={conn} audio={audio} nav={nav} table={!!shown}
+              viewing={!!shown && (route.page !== 'table' || !!route.viewing || position?.move !== undefined)} />
           )}
         </Modal>
       )}
@@ -241,5 +267,5 @@ export function Frame({
         </button>
       )}
     </div>
-  )
+  </TablePreferencesProvider>
 }
