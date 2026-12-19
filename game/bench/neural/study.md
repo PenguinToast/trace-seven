@@ -14501,3 +14501,34 @@ After the E403 repair the same worker and journal reached verified
 R2 snapshots at 61 updates on A and 21 on B. These cover 26,352 and
 9,072 accepted games respectively, with two TS replays on A and one
 on B. These intermediate counts do not establish playing strength.
+
+### E405 · Isolate CPU contention between replay and evaluation
+
+Use the frozen E392 TypeScript source, the accepted E403 B update 13
+and the 144 Hard vs Hard rows in E379 A's verified serial-direct panel.
+Filter to the scripted pair and sort the JSON array by deal index.
+From game/ on Linux with Bun 1.4.4 use
+`taskset -c 0-15 python3 -B bench/neural/panel_cpu.py SOURCE 0013.json controls.json --bun BUN`.
+Keep the corresponding choices, audit and ready files alongside the
+round. Leave network inference and all GPU work outside this diagnostic.
+
+Run 12 TypeScript referee processes on 432 complete games and 12
+separate control workers. Use identical partitions, including 12
+simultaneous games on each panel worker. Change only CPU scheduling.
+Start fresh processes each time and reverse the order on the second
+pass. All eight runs reproduced all 432 audit receipts and all 144
+scripted outcomes, including seat, decks, steps and victory condition.
+
+| WSL on 16 logical CPUs, means of two | Referee s | Panel s | Both finished s |
+| --- | ---: | ---: | ---: |
+| Sequential | 16.33 | 12.23 | 28.56 |
+| Concurrent | 29.02 | 25.25 | 29.03 |
+| Concurrent with panel nice +10 | 23.02 | 28.26 | 28.26 |
+| Concurrent with panel on CPUs 0–5 | 30.18 | 30.45 | 30.99 |
+
+Lower panel priority saved 20.7% of referee time but only 2.6% of
+elapsed time in this CPU test. Restricting affinity made the second
+run several seconds slower. This host lacks the rental's CPU quota
+and the replay delivered full games to each worker at once. Check
+the entire queue window with learner, GPU and real cold panels
+before changing priorities.
