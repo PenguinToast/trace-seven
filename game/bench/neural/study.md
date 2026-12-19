@@ -15733,3 +15733,37 @@ Before using a separate sparse protocol in production research,
 bind exact progress and terminal status in the operator's publication,
 restore and score readers. Keep legacy validators strict. The E439
 estimates assume the original evidence sizes, excluding the manifest.
+
+### E442 · Gate the ordered actor on complete fixed GPU workloads
+
+Assemble `python -B bench/neural/actor_cuda_plan.py` from E428, then
+repeat with `--check`. Use the E436 simulator, E398 A0 and B1 first
+updates from E438, and the trusted locally produced E428 compact 9
+transfer. The staged Linux package has 643 members and 125,889,035
+bytes. The two jobs only write measurements. Queue on the retained
+host after E428, with no training updates, panels or leases of their own.
+
+| Workload | Observations | Voluntary | Batches | Full at 384 | Under 64 | Dynamic |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A0 | 165,752 | 145,541 | 1,182 | 144 | 589 | 20 |
+| B1 | 167,950 | 147,275 | 1,151 | 124 | 538 | 0 |
+
+Both CPU rehearsals reproduced the TS transcripts for all 864
+games over 659,279 steps. Pin the ordered dispatches and answer
+digests from those full replays. The CPU model checks used the
+first four batches of 384 on each device workload and matched
+across arms in both orders. CUDA BF16 parity and timing remain
+separate measurements.
+
+For the GPU trial time one cold pair then four warm pairs. Reverse
+the order within each successive pair and start with opposite
+arms on the devices. Use all rows including dynamic fallbacks and
+late small batches. Measure packing, the CPU guard, forward,
+log probabilities, and readback of values and state. Sampling and
+hashing occur outside that timer. Both graph pools remain allocated.
+Require identical histories, outputs and sampled actions across
+arms and agreement with the archived draws. Record a numerical
+rejection separately and withhold speedup in that case. From game/
+use `python -B bench/neural/actor_cuda_results.py ATTEMPT` on the
+terminal reports. Forward measurements do not count as accepted
+training games or establish an improvement to end-to-end throughput.
