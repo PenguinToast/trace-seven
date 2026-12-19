@@ -12568,6 +12568,35 @@ probe suites matched all 57 cases and 3,256 steps. Twelve focused
 replays completed over 10,398 steps and five intentional prefixes
 matched all 276 steps. Do not change the queued simulator binaries.
 
+### E359 · Check sparse host and server message reductions
+
+From `game/`, run `python -B bench/neural/link_census.py
+.neural/actor-e272/segment-a --exe .neural/gap-e294/win294.exe`.
+Reconstruct E300's 1,728 accepted games, 694,124 observations and both
+PPO passes, including repeated tail states. Across 1,408 minibatches
+with 160,070,368 board slots, 26,016,140 of 320,140,736 possible
+messages were live (8.13%). They reached 9,785,132 distinct slots.
+No destination received both types on these tapes. The maximum
+contributors including null sends to self were 26 and 28.
+
+`link_reduce.py` assigns each occupied destination one writer,
+visiting each channel in source order. A channel with at least 32
+contributors retains the ordinary operation. Keep the sign of empty
+gradients. Six original layouts with seeded synthetic messages and
+gradients matched CPU bytes in both directions on 69,834,240 scalar
+positions per direction across FP32 and BF16. The four CPU tests also
+cover the surrounding learned projections and two AdamW steps.
+
+The first CUDA variant disagreed on 19 FP32 scalars with 11 slots and
+three senders, maximum difference 4.77e-7. In deterministic CUDA,
+accumulate the server channel separately before adding the rounded
+host result. Keep the CPU order distinct. On the retained 4090,
+`python -B bench/neural/link_reduce.py --cuda` then passed all eight
+ordered and four fallback comparisons, including mixed destinations
+and cancellation. This was isolated from training during the E344
+starting panels. The proof checks values synchronously. Timing needs
+a staged eligibility check and complete audited update comparisons.
+
 ### E361 · Reuse verified checkpoint ranges inside R2
 
 Keep complete, independently restorable objects. Order the native
