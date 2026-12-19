@@ -19288,3 +19288,45 @@ warm interval. Use the paired variant for a future integrated
 comparison with enough CPU headroom. This single order cannot
 separate all effects of warming the host. It measures neither PPO
 throughput nor model improvement. Keep already pinned jobs unchanged.
+
+### E525 · Restore the CUDA context before loading the shared-cast kernel
+
+E491 failed before either timed comparison. Both workers reported
+`CUDA error: invalid device context` from the module loader in the
+disposable gradient check. There are no measurements or checkpoints
+to use from that comparison. Preserve the two negative receipts with
+`python -IB bench/neural/join_rejected.py ATTEMPT`. Check the E491
+package, both launches, slot-specific errors and log hashes. Only the
+pinned pair with no output files, earlier upload or reported results
+can drain as rejected. A different launch or failure must stop.
+
+In a separate cold process on one retained 4090, the first backward
+module load had no current CUDA context. A call to
+`torch.cuda.mem_get_info(device)` established one on the autograd
+thread. With that change the check replayed 186,939 observations from
+E428 B0 update 13 and tested the 631 rows of deal 402. Both BF16 and
+FP32 matched all 1,031 comparisons per precision, including optimizer
+state. The high fan-in link fallback remained active. The cancellation
+and 257-slot checks passed. This diagnostic did not time training.
+
+From game/ run `python -IB bench/neural/join_retry_plan.py` and repeat
+with `--check`. E525 uses the original 655 inputs with one line added
+to the cached CUDA launcher's cold path in `join_cast.py`. Keep the
+original E491 source intact for reproducing its package. The new
+launch SHA-256 is
+`d26554b6b1b5f9850a77275a5ceac1dd00b0b75ff8c612e88a6d37a4354281cf`.
+Retain the reversed phase order, full E470 comparison and E428 tensor
+checks. Use `join_retry_results.py ATTEMPT` and then `--activity`
+only after both terminal uploads. There is no speed estimate yet.
+
+E494 went ahead on the same worker. For this handoff only, allow
+1.15 GB of current transfer headroom with at least 1.30 GB forecast
+after 15 minutes of expiry before new use. E484 had transferred
+1.068 GB across both terminal chains. The E494 staging delta was
+2,003,626 bytes. Keep the actual per-transfer admission checks, rolling
+project budget, lease watchdog and subsequent job gates unchanged.
+
+The E525 CPU rehearsal passed both preflights and compared 32 short
+training games across both phase orders without drift. CPU takes the
+ordinary fallback. Only the live comparison can measure CUDA dispatch,
+equality of the full updates and throughput.

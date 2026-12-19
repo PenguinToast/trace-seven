@@ -1,6 +1,7 @@
 """Detached scheduling with real lane threads and journals, no SSH or storage service."""
 from base64 import b64encode
 from contextlib import nullcontext
+from dataclasses import replace
 from hashlib import sha256
 from itertools import count
 from pathlib import Path
@@ -217,6 +218,110 @@ class StreamTests(unittest.TestCase):
                 else:
                     with self.assertRaisesRegex(RuntimeError, 'Unrecognized nested'):
                         stream.collect_rejection(None, job, Mock())
+
+    def join_plan(self):
+        plan = []
+        for slot, suffix in enumerate('ab'):
+            spec = dict(name='join-491-' + suffix, outputs=[],
+                        args=['.neural/bounded-ab-source/bench/neural/queue_join.py', '--slot', str(slot)])
+            plan.append([async_cloud.Job('226e719044bd293124aaa195c5dedcdaf147b0d13a18772ee0bb47c2e1e7283b',
+                                         slot, slot, spec, self.job.folder, Mock(_records=Mock(return_value=[])))])
+        return plan
+
+    @staticmethod
+    def join_log(slot):
+        return (b'Traceback (most recent call last):\n'
+                b"    return _cuda_load_module(binary.asm['cubin'], [meta.name])[meta.name]\n"
+                b'           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n'
+                b'  File "torch/cuda/_utils.py", line 100, in _check_cuda\n'
+                b'    raise RuntimeError(f"CUDA error: {error_message}")\n'
+                b'RuntimeError: CUDA error: invalid device context\n'
+                b'Traceback (most recent call last):\n'
+                b'    subprocess.run([sys.executable, \'-IB\', *sys.argv, \'--preflight\'], check=True)\n'
+                b"subprocess.CalledProcessError: Command '['/opt/conda/bin/python', '-IB', "
+                b"'.neural/bounded-ab-source/bench/neural/queue_join.py', '--slot', "
+                + f"'{slot}', '--preflight']' returned non-zero exit status 1.\n".encode())
+
+    def test_join_rejection_uses_both_pinned_errors_and_excludes_measurements(self):
+        import join_rejected as reader
+
+        root = self.root.resolve()/'cloud-join-e491'
+        attempt = root/'attempt-case'
+        attempt.mkdir(parents=True)
+        lines = ['dual plan '+root.name+' '+stream.JOIN_LAUNCH, 'attempt '+str(attempt)]
+        for slot, name in enumerate(('join-491-a', 'join-491-b')):
+            raw = self.join_log(slot)
+            (attempt/(name+'.failed.log')).write_bytes(raw)
+            lines.extend([f'device {slot} {name} 1', f'starting {name} restored markers 0 2',
+                          f'rejected {name} {sha256(raw).hexdigest()} 3'])
+        log = attempt/'campaign.log'
+        log.write_text('\n'.join(lines))
+        with patch.object(reader.plan, 'TARGET', root), patch.object(reader.plan, 'build', return_value={}):
+            result = reader.report(attempt)
+            self.assertFalse(result['accepted'])
+            self.assertIsNone(result['comparisons'])
+            self.assertEqual(len(result['failures']), 2)
+            for changed in [lines[:-1], lines+['join-491-b completed 1 0 bad 4'], lines+['rejected join-491-a bad 4']]:
+                log.write_text('\n'.join(changed))
+                with self.assertRaises(ValueError):
+                    reader.report(attempt)
+
+    def test_join_failure_drains_only_exact_standalone_pair_without_archives(self):
+        self.plans = [self.join_plan()]
+        schedule = self.schedule()
+        schedule.budget = Mock()
+        expected = {}
+
+        def reply(ssh, command):
+            job, = [j for (j,) in self.plans[0] if f'reports/{j.name}.log' in command]
+            raw = self.join_log(job.slot)
+            digest = sha256(raw).hexdigest()
+            expected[job.key, job.name] = digest
+            return f'{digest}  reports/{job.name}.log\n{b64encode(raw).decode()}'
+
+        with patch.object(stream, 'state', return_value='1'), patch.object(stream, 'launch') as launch, \
+                patch.object(stream.d, 'execute', side_effect=reply):
+            self.assertEqual(schedule.run(), {})
+        self.assertEqual(len(expected), 2)
+        self.assertEqual(schedule.rejected, expected)
+        self.assertFalse(schedule.queue.items())
+        self.freeze.assert_not_called()
+        launch.assert_not_called()
+        self.finish.assert_called_once_with(self.plans[0])
+        for (job,) in self.plans[0]:
+            self.assertEqual((job.folder / (job.name + '.failed.log')).read_bytes(), self.join_log(job.slot))
+
+    def test_join_requires_pinned_plan_and_exact_jobs(self):
+        pair = self.join_plan()
+        self.plans = [pair, self.plans[1]]
+        self.assertFalse(self.schedule().probes)
+        self.plans = [pair]
+        self.assertFalse(self.schedule(paired=True).probes)
+        self.plans = [[[replace(j, key='f'*64)] for (j,) in pair]]
+        self.assertFalse(self.schedule().probes)
+        job = pair[0][0]
+        for bad in (replace(job, index=1), replace(job, spec=dict(job.spec, name='other')),
+                    replace(job, spec=dict(job.spec, args=[stream.JOIN_TRIAL, '--slot', '1'])),
+                    replace(job, spec=dict(job.spec, outputs=['.neural/weights']))):
+            self.plans = [[[bad], pair[1]]]
+            self.assertFalse(self.schedule().probes)
+            with self.assertRaises(RuntimeError):
+                stream.collect_rejection(None, bad, Mock())
+        job.archive._records.return_value = ['earlier upload']
+        with self.assertRaisesRegex(RuntimeError, 'earlier uploads'):
+            stream.collect_rejection(None, job, Mock())
+
+    def test_join_rejects_other_preflight_failures_or_results(self):
+        raw = self.join_log(0)
+        stream.check_join_failure(0, b'compiler warning\n' + raw)
+        stream.check_join_failure(0, b'\n'.join(line for line in raw.splitlines() if b'^' not in line))
+        for bad in (self.join_log(1), raw.replace(b'--preflight', b'--cpu-smoke'),
+                    raw.replace(b'invalid device context', b'out of memory'),
+                    raw.replace(b'raise RuntimeError', b'raise OtherError'),
+                    raw.replace(b'_cuda_load_module', b'_other'), raw.replace(b'status 1.', b'status 2.'),
+                    b'ValueError: other\n' + raw, b'  {"arm":"stock"}\n' + raw, raw + b'other\n'):
+            with self.subTest(bad=bad), self.assertRaisesRegex(RuntimeError, 'Unrecognized join'):
+                stream.check_join_failure(0, bad)
 
     def test_slots_rejects_only_a_change_in_its_verified_signature(self):
         job = self.job

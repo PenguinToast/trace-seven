@@ -63,6 +63,8 @@ INTERLEAVE_TRIAL = '.neural/actor-a-source/bench/neural/native_interleave.py'
 MENU_OVERLAP_TRIAL = '.neural/actor-a-source/bench/neural/overlap_menu.py'
 BOARD_TRIAL = '.neural/actor-a-source/bench/neural/board_trial.py'
 BAG_TRIAL = '.neural/actor-a-source/bench/neural/bag_trial.py'
+JOIN_TRIAL = '.neural/bounded-ab-source/bench/neural/queue_join.py'
+JOIN_LAUNCH = '226e719044bd293124aaa195c5dedcdaf147b0d13a18772ee0bb47c2e1e7283b'
 REPLAY_ERRORS = {
     BAG_TRIAL: b'RuntimeError: Changed actions, audits, PPO or complete checkpoint',
     BOARD_TRIAL: b'RuntimeError: Changed actions, audits, PPO or complete checkpoint',
@@ -78,11 +80,44 @@ REPLAY_ERRORS = {
 }
 
 
+def _join_job(job):
+    slot = job.slot
+    return (job.key == JOIN_LAUNCH and type(slot) is int and slot in (0, 1)
+            and type(job.index) is int and job.index == slot
+            and job.spec == dict(name='join-491-' + 'ab'[slot],
+                                 args=[JOIN_TRIAL, '--slot', str(slot)], outputs=[]))
+
+
+def check_join_failure(slot, raw):
+    """Recognize only E491's failed CUDA module load before either timed arm."""
+    if type(slot) is not int or slot not in (0, 1):
+        raise RuntimeError('Unexpected join trial slot')
+    command = ['/opt/conda/bin/python', '-IB', JOIN_TRIAL, '--slot', str(slot), '--preflight']
+    outer = f"subprocess.CalledProcessError: Command '{command}' returned non-zero exit status 1.".encode()
+    inner = b'RuntimeError: CUDA error: invalid device context'
+    source = b"    return _cuda_load_module(binary.asm['cubin'], [meta.name])[meta.name]"
+    cause = b'    raise RuntimeError(f"CUDA error: {error_message}")'
+    trace = b'Traceback (most recent call last):'
+    lines = raw.splitlines()
+    if (trace not in lines or lines[-1] != outer
+            or any(line.lstrip().startswith(b'{') for line in lines)
+            or [line for line in lines[lines.index(trace):] if line and not line.startswith(b' ')]
+               != [trace, inner, trace, outer]
+            or [line for line in lines if b'Error:' in line] != [inner, outer]):
+        raise RuntimeError('Unrecognized join preflight failure')
+    before = lines[lines.index(trace):lines.index(inner)]
+    if source not in before or cause not in before[before.index(source)+1:]:
+        raise RuntimeError('Unrecognized join preflight source')
+
+
 def collect_rejection(ssh, job, budget):
     """Preserve a negative result, separate from every success or recovery receipt."""
     if job.spec['outputs'] != [] or job.archive._records():
         raise RuntimeError('Cannot discard job outputs or earlier uploads')
-    expected = REPLAY_ERRORS[job.spec['args'][0]]
+    trial = job.spec['args'][0]
+    if trial == JOIN_TRIAL and not _join_job(job):
+        raise RuntimeError('Unexpected join trial specification')
+    expected = None if trial == JOIN_TRIAL else REPLAY_ERRORS[trial]
     base = 'reports/' + job.name
     budget.reserve(100_000)
     data = d.execute(ssh, f'cd {job.directory} && test ! -e active{job.slot} && '
@@ -93,10 +128,13 @@ def collect_rejection(ssh, job, budget):
     header, payload = data.splitlines()
     raw = base64.b64decode(payload, validate=True)
     digest = sha256(raw).hexdigest()
-    if (not raw or len(raw) > 65536 or header.split() != [digest, base + '.log']
-            or raw.splitlines()[-1] != expected):
+    if not raw or len(raw) > 65536 or header.split() != [digest, base + '.log']:
         raise RuntimeError('Unrecognized or corrupted benchmark failure')
-    if job.spec['args'][0] == PHASE_TRIAL:
+    if trial == JOIN_TRIAL:
+        check_join_failure(job.slot, raw)
+    elif raw.splitlines()[-1] != expected:
+        raise RuntimeError('Unrecognized or corrupted benchmark failure')
+    if trial == PHASE_TRIAL:
         # A nested trainer can fail for many reasons. Only an allocator
         # limit in this no-output timing trial is a recognized negative.
         errors = [line for line in raw.splitlines() if b'Error: ' in line]
@@ -141,6 +179,10 @@ class Schedule:
                            {lane[0].spec['args'][0] for lane in plans[0]} not in
                            ({PHASE_TRIAL}, {INTERLEAVE_TRIAL}, {MENU_OVERLAP_TRIAL}, {BOARD_TRIAL}, {BAG_TRIAL})):
             self.probes.clear()
+        # E491 is not a general replay exception. Only its pinned, standalone
+        # pair may retain a preflight failure instead of a terminal snapshot.
+        if not paired and len(plans) == 1 and all(len(lane) == 1 and _join_job(lane[0]) for lane in plans[0]):
+            self.probes.add(JOIN_LAUNCH)
         self.finished = {}
         self.setup = {}
         self.background = []
