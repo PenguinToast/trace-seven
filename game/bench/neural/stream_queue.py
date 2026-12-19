@@ -62,7 +62,9 @@ PHASE_TRIAL = '.neural/recent-source/bench/neural/phase_bench.py'
 INTERLEAVE_TRIAL = '.neural/actor-a-source/bench/neural/native_interleave.py'
 MENU_OVERLAP_TRIAL = '.neural/actor-a-source/bench/neural/overlap_menu.py'
 BOARD_TRIAL = '.neural/actor-a-source/bench/neural/board_trial.py'
+BAG_TRIAL = '.neural/actor-a-source/bench/neural/bag_trial.py'
 REPLAY_ERRORS = {
+    BAG_TRIAL: b'RuntimeError: Changed actions, audits, PPO or complete checkpoint',
     BOARD_TRIAL: b'RuntimeError: Changed actions, audits, PPO or complete checkpoint',
     MENU_OVERLAP_TRIAL: b'RuntimeError: Changed actions, audits, PPO or complete checkpoint',
     INTERLEAVE_TRIAL: b'RuntimeError: Changed teacher-free actions, receipts, epochs or checkpoint',
@@ -137,7 +139,7 @@ class Schedule:
         # and has no successor inside this schedule.
         if not paired and (len(plans) != 1 or
                            {lane[0].spec['args'][0] for lane in plans[0]} not in
-                           ({PHASE_TRIAL}, {INTERLEAVE_TRIAL}, {MENU_OVERLAP_TRIAL}, {BOARD_TRIAL})):
+                           ({PHASE_TRIAL}, {INTERLEAVE_TRIAL}, {MENU_OVERLAP_TRIAL}, {BOARD_TRIAL}, {BAG_TRIAL})):
             self.probes.clear()
         self.finished = {}
         self.setup = {}

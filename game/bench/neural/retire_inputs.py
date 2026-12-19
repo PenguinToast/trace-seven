@@ -1,0 +1,190 @@
+"""Preview, then retire ONLY verified deployed input duplicates of closed native dual jobs.
+
+The trusted operator must first authenticate the worker, verify terminal archives,
+and exclude concurrent deployments or reuse on this plan. Pass the independently
+pinned dual launch digest. Save the shared delta base unless explicitly retiring
+it. On interruption run a fresh preview. No local or remote discovery of jobs.
+"""
+import base64
+import json
+from pathlib import Path
+import re
+import shlex
+import zlib
+
+import dual_queue as d
+import segment_plan
+
+
+def _inputs(root, launch):
+    paths = [root / p for p in ('jobs.json', 'lanes.json', 'files.json', 'inputs.tar.gz')]
+    if any(not p.is_file() or p.resolve(strict=True) != p.absolute() for p in paths):
+        raise ValueError('Expected canonical local package files')
+    stamps = [p.stat() for p in paths]
+    groups, key, _ = d.plan(root)
+    if launch != key:
+        raise ValueError('Changed dual launch')
+    plan, lanes, files = segment_plan.read_plan(root)
+    if groups != d.partition(plan['jobs'], lanes):
+        raise ValueError('Changed job assignment')
+    segment_plan.members(root, plan, files)
+    if any((s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns) !=
+           (t.st_dev, t.st_ino, t.st_size, t.st_mtime_ns, t.st_ctime_ns)
+           for s, t in zip(stamps, (p.stat() for p in paths))):
+        raise ValueError('Local package changed during verification')
+    outputs, sources = set(), set()
+    for job in plan['jobs']:
+        args = job['args']
+        if (not args[0].endswith('/native_trial.py') or args[0] not in files
+                or not job['outputs'] or args[1] != job['outputs'][0]):
+            raise ValueError('Expected native dual jobs')
+        sources.add(args[0].split('/bench/')[0])
+        outputs.update(job['outputs'])
+        if '--control-cache' in args:
+            outputs.add(args[args.index('--control-cache') + 1])
+    # members() has already checked canonical paths, type, suffix and every hash.
+    allow = {}
+    for path, sha in files.items():
+        directory = '/'.join(path.split('/')[:2])
+        if directory in outputs:
+            raise ValueError('Input overlaps a result directory')
+        if (directory in sources or path == 'bun'
+                or re.fullmatch(r'\.neural/progress-e[0-9]+[a-z]?', path)
+                or re.fullmatch(r'\.neural/long-[def]/(?:horizon-(?:scratch|past)|(?:scratch|imitation)-\d{6})\.pt', path)):
+            allow[path] = sha
+    return lanes, allow, plan['inputs']
+
+
+def make(root: Path, launch: str, *, seed=False, commit=None) -> str:
+    """Build a bounded, self-contained Linux worker command for dual_queue.execute."""
+    if (type(seed) is not bool or not re.fullmatch('[a-f0-9]{64}', launch)
+            or commit is not None and not re.fullmatch('[a-f0-9]{64}', commit)):
+        raise ValueError('Invalid plan or preview token')
+    payload = [launch, *_inputs(Path(root), launch), seed, commit]
+    encoded = base64.b64encode(zlib.compress(json.dumps(payload, separators=(',', ':')).encode())).decode()
+    cmd = 'python -IBc ' + shlex.quote(_WORKER + '\nmain(' + repr(encoded) + ')\n')
+    if len(cmd) > 60000:
+        raise ValueError('Manifest too large for a single SSH request')
+    return cmd
+
+
+def retire(ssh, root: Path, launch: str, *, seed=False, commit=None) -> dict:
+    """Preview by default. Pass commit=preview['token'] with the same arguments."""
+    row = json.loads(d.execute(ssh, make(root, launch, seed=seed, commit=commit)))
+    if (row['launch'] != launch or row['seed'] is not seed or row['committed'] is not (commit is not None)
+            or not re.fullmatch('[a-f0-9]{64}', row['token'])
+            or commit is not None and row['token'] != commit):
+        raise ValueError('Unexpected retirement response')
+    return row
+
+
+_WORKER = r'''
+import base64, fcntl, hashlib, json, os, stat, zlib
+from contextlib import contextmanager, ExitStack
+
+DIR = os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW
+def check(ok, reason):
+    if not ok:
+        raise RuntimeError(reason)
+
+def canonical(fd, path):
+    check(os.readlink('/proc/self/fd/' + str(fd)) == path, 'Moved or aliased path')
+
+@contextmanager
+def parent(root, path):
+    fd, base = root
+    *parts, leaf = path.split('/')
+    with ExitStack() as stack:
+        for part in parts:
+            fd = os.open(part, DIR, dir_fd=fd)
+            stack.callback(os.close, fd)
+            base += '/' + part
+        canonical(fd, base)
+        yield fd, leaf, base + '/' + leaf
+
+def stamp(s):
+    check(stat.S_ISREG(s.st_mode) and s.st_nlink == 1, 'Expected regular single-link file')
+    return (s.st_dev, s.st_ino, s.st_mode, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+
+def identity(fd, leaf):
+    return stamp(os.stat(leaf, dir_fd=fd, follow_symlinks=False))
+
+def verify(root, path, expected):
+    # Missing input paths, including removed source subtrees, are harmless.
+    with ExitStack() as stack:
+        try:
+            fd, leaf, full = stack.enter_context(parent(root, path))
+            before = identity(fd, leaf)
+        except FileNotFoundError:
+            return None
+        with os.fdopen(os.open(leaf, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd), 'rb') as f:
+            canonical(f.fileno(), full)
+            check(stamp(os.fstat(f.fileno())) == before, 'Changed before read')
+            digest = hashlib.sha256()
+            for block in iter(lambda: f.read(1 << 20), b''):
+                digest.update(block)
+            check(stamp(os.fstat(f.fileno())) == before == identity(fd, leaf), 'Changed during read')
+            check(digest.hexdigest() == expected, 'Unexpected digest at ' + path)
+        return before
+
+def idle(roots):
+    for fd, base in roots.values():
+        canonical(fd, base)
+        check(not any(p.startswith('active') for p in os.listdir(fd)), 'Active worker')
+
+def main(encoded):
+    launch, lanes, files, archive, seed, commit = json.loads(zlib.decompress(base64.b64decode(encoded)))
+    with ExitStack() as stack:
+        roots = {}
+        for slot in (['0','1','inputs'] if seed else ['0','1']):
+            base = '/tmp/trace7-' + hashlib.sha256((launch + '/' + slot).encode()).hexdigest()[:24]
+            try:
+                fd = os.open(base, DIR)
+            except FileNotFoundError:
+                if slot == 'inputs':
+                    continue
+                raise
+            stack.callback(os.close, fd)
+            canonical(fd, base)
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            roots[slot] = fd, base
+        idle(roots)
+        markers = []
+        for slot, jobs in enumerate(lanes):
+            for job in jobs:
+                path = 'reports/' + job + '.exit'
+                info = verify(roots[str(slot)], path, hashlib.sha256(b'0\n').hexdigest())
+                check(info is not None, 'Missing terminal marker')
+                markers.append((str(slot), path, info))
+
+        pending, slots = [], {}
+        for slot, root in roots.items():
+            items = {} if slot == 'inputs' else files.copy()
+            items['inputs.tar.gz'] = archive
+            n = size = 0
+            for path, sha in sorted(items.items()):
+                info = verify(root, path, sha)
+                if info is not None:
+                    pending.append((slot, path, info))
+                    n += 1
+                    size += info[3]
+            slots[slot] = dict(files=n, bytes=size, missing=len(items)-n)
+        token = hashlib.sha256(json.dumps([launch, seed, markers, pending]).encode()).hexdigest()
+        if commit is not None:
+            check(commit == token, 'Stale preview, preview again')
+        idle(roots)
+        for slot, path, info in markers + pending:
+            with parent(roots[slot], path) as (fd, leaf, _):
+                check(identity(fd, leaf) == info, 'Changed during verification')
+        if commit is not None:
+            for slot, path, info in pending:
+                idle(roots)
+                for owner, marker, old in markers:
+                    with parent(roots[owner], marker) as (m, name, _):
+                        check(identity(m, name) == old, 'Terminal marker changed')
+                with parent(roots[slot], path) as (fd, leaf, _):
+                    check(identity(fd, leaf) == info, 'Changed before unlink')
+                    os.unlink(leaf, dir_fd=fd)
+        print(json.dumps(dict(launch=launch, seed=seed, token=token, committed=commit is not None,
+                             slots=slots, total_bytes=sum(s['bytes'] for s in slots.values()))))
+'''

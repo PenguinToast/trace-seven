@@ -1,0 +1,177 @@
+"""Local-only fixtures. Run on Linux for the directory-descriptor safety tests."""
+from contextlib import redirect_stdout
+from io import StringIO
+import json
+import os
+from pathlib import Path
+import shlex
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import retire_inputs as r
+
+
+SCRIPT = '.neural/demo-source/bench/neural/native_trial.py'
+FROZEN = '.neural/long-f/scratch-245760.pt'
+EXTRA = '.neural/long-d/history.jsonl'
+
+
+class Package(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.data = {'bun': b'\x7fELF runtime', '.neural/progress-e367': b'\x7fELF simulator',
+                     FROZEN: b'plain bytes', SCRIPT: b'# inert', EXTRA: b'leave this evidence alone'}
+        for name, body in self.data.items():
+            dst = self.root / 'overlay' / name
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(body)
+        jobs = [dict(name=j, args=[SCRIPT, '.neural/' + j, '--duplex', '--scratch', FROZEN],
+                     inputs=list(self.data), outputs=['.neural/' + j]) for j in ('job-a', 'job-b', 'job-c')]
+        r.d.queue.build(self.root, jobs, [], self.root / 'overlay/bun')
+        self.lanes = [['job-a', 'job-c'], ['job-b']]
+        (self.root / 'lanes.json').write_text(json.dumps(self.lanes))
+        self.key = r.d.plan(self.root)[1]
+
+
+class MakerTests(Package):
+    def test_pins_manifest_archive_and_preview(self):
+        cmd = r.make(self.root, self.key)
+        self.assertEqual(shlex.split(cmd)[:2], ['python', '-IBc'])
+        with self.assertRaisesRegex(ValueError, 'launch'):
+            r.make(self.root, '0' * 64)
+        for token in ('', 'Z' * 64, 'x; echo'):
+            with self.assertRaises(ValueError):
+                r.make(self.root, self.key, commit=token)
+        manifest = self.root / 'files.json'
+        original = manifest.read_bytes()
+        manifest.write_text(json.dumps({**json.loads(original), SCRIPT: '1' * 64}))
+        with self.assertRaisesRegex(ValueError, 'Changed input'):
+            r.make(self.root, self.key)
+        manifest.write_bytes(original)
+        with (self.root / 'inputs.tar.gz').open('ab') as f:
+            f.write(b'changed')
+        with self.assertRaisesRegex(ValueError, 'inputs have changed'):
+            r.make(self.root, self.key)
+
+    def test_no_output_alias_or_non_native_job(self):
+        jobs = self.root / 'jobs.json'
+        data = json.loads(jobs.read_bytes())
+        data['jobs'][0]['args'].extend(['--control-cache', '.neural/long-d'])
+        jobs.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, 'overlaps'):
+            r.make(self.root, r.d.plan(self.root)[1])
+        data['jobs'][0]['args'][0] = SCRIPT.replace('native_trial', 'different')
+        jobs.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, 'native dual'):
+            r.make(self.root, r.d.plan(self.root)[1])
+
+
+@unittest.skipUnless(sys.platform == 'linux', 'Worker requires Linux /proc, flock and openat')
+class WorkerTests(Package):
+    def setUp(self):
+        super().setUp()
+        self.archive = (self.root / 'inputs.tar.gz').read_bytes()
+        self.a, self.b, self.seed = [self.root / Path(r.d.directory_for(self.key, slot)).name
+                                    for slot in ('0', '1', 'inputs')]
+        for slot in (self.a, self.b, self.seed):
+            slot.mkdir()
+            (slot / 'inputs.tar.gz').write_bytes(self.archive)
+        for folder, jobs in zip((self.a, self.b), self.lanes):
+            (folder / 'reports').mkdir()
+            for job in jobs:
+                (folder / 'reports' / (job + '.exit')).write_bytes(b'0\n')
+            for name, body in self.data.items():
+                path = folder / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(body)
+            (folder / SCRIPT).with_name('untracked.py').write_bytes(b'# inert')
+
+    def run_worker(self, **kwargs):
+        # Never run the generated command against real worker paths, even on a developer host.
+        worker = r._WORKER.replace("'/tmp/trace7-'", repr(str(self.root / 'trace7-')))
+        self.assertNotIn('/tmp/', worker.replace(str(self.root), ''))
+        def local(_, cmd):
+            code = shlex.split(cmd)[2]
+            self.assertIn(str(self.root), code)
+            out = StringIO()
+            with redirect_stdout(out):
+                exec(code, {})
+            return out.getvalue()
+        with patch.object(r, '_WORKER', worker), patch.object(r.d, 'execute', local):
+            return r.retire(None, self.root, self.key, **kwargs)
+
+    def test_preview_then_exact_inputs_only_and_seed_opt_in(self):
+        checkpoint = self.a / '.neural/job-a/0000.pt'
+        checkpoint.parent.mkdir()
+        checkpoint.write_bytes(self.data[FROZEN])
+        preview = self.run_worker()
+        self.assertEqual(preview, self.run_worker())
+        self.assertEqual(preview['total_bytes'],
+                         2 * (len(self.archive) + sum(len(b) for k, b in self.data.items() if k != EXTRA)))
+        with self.assertRaisesRegex(RuntimeError, 'Stale preview'):
+            self.run_worker(seed=True, commit=preview['token'])
+        result = self.run_worker(commit=preview['token'])
+        self.assertEqual(result, dict(preview, committed=True))
+        self.assertEqual(self.run_worker()['total_bytes'], 0)
+        for folder in (self.a, self.b):
+            self.assertFalse((folder / 'inputs.tar.gz').exists())
+            self.assertFalse((folder / SCRIPT).exists())
+            self.assertTrue((folder / SCRIPT).with_name('untracked.py').is_file())
+            self.assertTrue((folder / EXTRA).is_file())
+            self.assertTrue((folder / FROZEN).parent.is_dir())
+        self.assertEqual(checkpoint.read_bytes(), self.data[FROZEN])
+        seed = self.run_worker(seed=True)
+        self.assertEqual(seed['total_bytes'], len(self.archive))
+        self.run_worker(seed=True, commit=seed['token'])
+        self.seed.rmdir()
+        self.assertEqual(self.run_worker(seed=True)['total_bytes'], 0)
+
+    def test_all_jobs_terminal_and_idle_on_both_slots(self):
+        token = self.run_worker(seed=True)['token']
+        for folder in (self.b, self.seed):
+            active = folder / 'active1'
+            active.symlink_to('dangling')
+            with self.assertRaisesRegex(RuntimeError, 'Active'):
+                self.run_worker(commit=token, seed=True)
+            active.unlink()
+        marker = self.a / 'reports/job-c.exit'
+        marker.unlink()
+        with self.assertRaisesRegex(RuntimeError, 'Missing terminal'):
+            self.run_worker(commit=token, seed=True)
+        marker.write_bytes(b'1\n')
+        with self.assertRaisesRegex(RuntimeError, 'digest'):
+            self.run_worker(commit=token, seed=True)
+        self.assertTrue((self.b / 'bun').is_file())
+
+    def test_reject_alias_changed_or_missing_member_after_preview(self):
+        token = self.run_worker()['token']
+        p = self.b / FROZEN
+        os.link(p, self.root / 'extra')
+        with self.assertRaisesRegex(RuntimeError, 'single-link'):
+            self.run_worker(commit=token)
+        (self.root / 'extra').unlink()
+        p.write_bytes(b'new input')
+        with self.assertRaisesRegex(RuntimeError, 'digest'):
+            self.run_worker(commit=token)
+        p.unlink()
+        p.parent.rmdir()
+        with self.assertRaisesRegex(RuntimeError, 'Stale preview'):
+            self.run_worker(commit=token)
+        self.assertTrue((self.a / 'bun').is_file())
+        new = self.run_worker()
+        self.assertEqual(new['slots']['1']['missing'], 1)
+        p.parent.symlink_to((self.a / FROZEN).parent, target_is_directory=True)
+        with self.assertRaises(OSError):
+            self.run_worker(commit=new['token'])
+        p.parent.unlink()
+        self.run_worker(commit=new['token'])
+        self.assertFalse((self.a / 'bun').exists())
+
+
+if __name__ == '__main__':
+    unittest.main()

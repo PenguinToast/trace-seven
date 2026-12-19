@@ -13980,3 +13980,33 @@ do not use this sampler for ordinary self-play. Leave the historical
 rivals and their controls pinned. The Hard and Medium optional-loop
 guard still includes projected text and Guarded reads prose. These
 are evaluation dependencies separate from the policy tensors.
+
+### E391c · Recover an interrupted summary and reclaim closed deployments
+
+E383 I received another diagnostic on stderr in the second arm at
+update 14, deal 279, step 327. All 64 updates checked against their
+files. The 192 second-arm entries agreed with the markers. Preserve
+the original report, exit marker and mixed log before resuming the
+unchanged worker. Both histories now count as restored runs. Check
+their development results independently of timing. The reattached
+observer verified 60 I and 52 J updates in its latest snapshots.
+
+Use `retire_inputs.retire(ssh, root, launch)` only on an inactive
+deployment with verified terminal receipts, a complete local input
+package and exclusive control of staging. Verify the exact plan and
+archive before preview. The default keeps the shared delta seed.
+For a retired base only, pass `seed=True` consistently to preview
+and removal. Pass the resulting token as `commit` to recheck file
+identity, digests, inactivity and terminal status. Leave any
+unexpected path, link, replacement or changed marker alone.
+No general workspace deletion or age cutoff. On this host six
+completed plans released 1,788,225,276 bytes. A separate pass verified
+the local and R2 archives for 22 more old checkpoint copies and
+removed 688,473,104 bytes from the worker. Keep the original archives.
+
+E388 is eligible for a recorded rejection only on a matched pair of
+disposable timing jobs with empty output lists. The exact final
+checkpoint mismatch message must be present. Keep the original
+failure log and digest. A CUDA preflight failure, unrecognized
+exception, missing receipt or failure of a learner still stops
+the queue.
