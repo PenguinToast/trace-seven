@@ -14160,3 +14160,48 @@ menus. A group member was selected in 376. The perturbation changes
 captions and leaves that order intact. Reordering otherwise identical
 alternatives needs a stable public semantic identifier before it can
 be considered equivalent. Never substitute private choice values.
+
+### E396 · Short-term attention did not replicate on compact Scratch
+
+Both E383 terminal archives and all 13 R2 generations verified on
+the original worker. Run `python -B bench/neural/compact_recent_results.py ATTEMPT`
+from game/ with `TRACE7_SCORE_WSL=Ubuntu-24.04` on this operator.
+The first 155,015 and 156,671 decisions matched within I and J,
+respectively. All four arms passed 32 updates and two PPO passes per
+update. The referee accepted 55,296 training starts with 20,806,291
+voluntary decisions, including five replayed games, two disputed.
+All 14 panels finished uncapped. Each seed played 1,008 fixed
+controls once, then reused them six times. All 16,128 candidate
+games were live. The scheduling and summary interruptions make
+both pairs unsuitable for a per-hour comparison.
+
+Each cell lists baseline GRU wins followed by GRU plus attention
+wins at 13,824 training games. Each single rival has 144 openings
+per seed and seat. Transfer combines Medium, Guarded and Past.
+
+| Seat and rival | I (503) | J (509) | Recent minus GRU, pp I / J |
+| --- | ---: | ---: | ---: |
+| Corp Hard | 53 → 52 | 53 → 52 | −0.69 / −0.69 |
+| Corp Medium | 90 → 99 | 86 → 82 | +6.25 / −2.78 |
+| Corp Guarded | 119 → 117 | 110 → 106 | −1.39 / −2.78 |
+| Corp Past | 88 → 99 | 96 → 91 | +7.64 / −3.47 |
+| Corp transfer | 297 → 315 | 292 → 279 | +4.17 / −3.01 |
+| Runner Hard | 49 → 45 | 52 → 52 | −2.78 / 0.00 |
+| Runner Medium | 67 → 72 | 79 → 69 | +3.47 / −6.94 |
+| Runner Guarded | 81 → 80 | 79 → 74 | −0.69 / −3.47 |
+| Runner Past | 106 → 94 | 111 → 110 | −8.33 / −0.69 |
+| Runner transfer | 254 → 246 | 269 → 253 | −1.85 / −3.70 |
+
+The primary Runner comparison against Medium and Guarded was
+148 → 152 of 288 in I (+1.39 pp, paired 95% interval −4.87 to
++7.64) and 158 → 143 in J (−5.21 pp, −11.22 to +0.80). The mean
+was −1.91 pp. At eight updates the estimates were +2.08 and +1.74,
+and at 16 they were −0.35 and +2.43. Every endpoint interval in
+the table includes zero. These intervals group opponents within
+each opening and condition on a single training seed.
+
+Keep the ordinary compact GRU. The four earlier full-profile starts
+in E339 used different observations. Do not pool them with I and J.
+The baseline itself improved from 82 to 106 of 288 against Hard as
+Corp and 83 to 101 as Runner. That leaves both seats well below the
+70% target. Keep confirmation closed.
