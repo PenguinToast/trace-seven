@@ -29,6 +29,7 @@ def verify(args, specs, run):
     mode = run['mode']
     root = args.directory
     path = root/(mode+'-direct')
+    require(pair.queue.read(path/'timer.json') == {'seconds': run['panel_seconds']}, 'Wrong panel timer')
     rows = []
     for opponent in profile.FINAL:
         n = args.games * (1 if opponent == 'hard' else 2)
@@ -54,6 +55,22 @@ def verify(args, specs, run):
     return evidence
 
 
+def summarize(runs, order, smoke):
+    """Both concurrent launches use the overlap clock. Keep distinct treatment names."""
+    require(tuple(runs) == order and order in (('overlap', 'nice', 'serial'), ('serial', 'nice', 'overlap')),
+            'Expected all three schedules in launch order')
+    summary, previous, decisions = {}, None, None
+    for name, run in runs.items():
+        require(run['mode'] == name, 'Changed schedule')
+        kind = 'overlap' if name == 'nice' else name
+        summary[name], population = pair.panel_overlap_clock._run(dict(run, mode=kind), kind, smoke)
+        if previous is not None:
+            require(previous['end'] <= run['start'] and previous['unix_end'] <= run['unix_start']
+                    and decisions == population, 'Interleaved runs or changed decision counts')
+        previous, decisions = run, population
+    return summary
+
+
 def child(args, kind, name):
     require(os.nice(0) == 0, 'Expected default CPU priority')
     if kind == 'panel':
@@ -66,7 +83,11 @@ def child(args, kind, name):
 
 
 def main(argv):
+    recheck = argv[0] == '--recheck'
+    if recheck:
+        argv = argv[1:]
     part = argv[:2] if argv[0] in ('--train', '--panel') else []
+    require(not (part and recheck), 'Cannot launch a child during verification')
     argv = argv[len(part):]
     args = pair.arguments(argv)
     os.environ['TRACE7_POLICY_THREADS'] = '2' if args.smoke else '6'
@@ -77,29 +98,41 @@ def main(argv):
     import native_trial as trial
 
     root = args.directory
-    require(not root.exists(), 'Use a fresh timing workspace')
+    require(recheck or not root.exists(), 'Use a fresh timing workspace')
     trial.torch.set_num_threads(2)
     base = trial.schema(2, 'bun')
-    specs = pair.prepare(trial, args, argv[1:], base)
     order = ('overlap', 'nice', 'serial') if root.name == 'panel-a' else ('serial', 'nice', 'overlap')
+    if recheck:
+        require(pair.queue.read(root/'queue.json')['args'] == argv[1:], 'Different launch arguments')
+        specs = trial.schedules(pair.queue.read(root/'workload.json'), args.iterations, args.slots)
+        records = [json.loads(line) for line in Path('reports/priority.log').read_bytes().splitlines()
+                   if line.startswith(b'{')]
+        require(len(records) == 6, 'Missing or ambiguous timing records')
+    else:
+        specs = pair.prepare(trial, args, argv[1:], base)
     evidence, runs = {}, {}
-    for mode in order:
+    for i, mode in enumerate(order):
         # Retain the E379 coordinator clock. Only the panel child changes
         # scheduling priority, before torch, Bun or any reader thread starts.
-        with patch.object(pair, '__file__', __file__):
-            run = pair.schedule(args, argv, mode)
+        if recheck:
+            run = records[2*i]
+            require(run['mode'] == mode and 'updates' not in run, 'Unexpected schedule record')
+        else:
+            with patch.object(pair, '__file__', __file__):
+                run = pair.schedule(args, argv, mode)
         runs[mode] = run
         evidence[mode] = verify(args, specs, run)
         require(evidence[mode] == evidence[order[0]], 'Changed reference or accepted trajectory')
-        print(json.dumps(dict(verified=mode, evidence=evidence[mode])), flush=True)
+        receipt = dict(verified=mode, evidence=evidence[mode])
+        if recheck:
+            require(records[2*i+1] == receipt, 'Archived timing evidence changed')
+        print(json.dumps(receipt), flush=True)
     perf = pair.verify_training(trial, root, specs, base, [runs['serial'], runs['overlap']])
     trial.check_prefix(root/'overlap', root/'nice', len(specs), identical_updates=True)
-    summary = {}
-    for name, run in runs.items():
-        kind = 'serial' if name == 'serial' else 'overlap'
-        summary[name], _ = pair.panel_overlap_clock._run(run, kind, args.smoke)
+    summary = summarize(runs, order, args.smoke)
     result = dict(summary=summary, runs=runs, evidence=evidence, performance=perf)
-    pair.queue.receipt(root/'priority.json', result)
+    if not recheck:
+        pair.queue.receipt(root/'priority.json', result)
     print(json.dumps(dict(summary=summary), allow_nan=False), flush=True)
 
 

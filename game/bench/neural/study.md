@@ -14580,6 +14580,33 @@ the next dual campaign. The repaired B learner is working on the
 second device. Its competing CPU demand can vary, so this cannot
 substitute for a counterbalanced trial on both devices.
 
+All three schedules completed. The first reporting pass rejected
+the new `nice` label after the three evidence checks. Keep the raw
+labels and apply the existing overlap clock to both concurrent modes.
+Run `panel_priority.py --recheck` with the same arguments and the
+original `reports/priority.log` on the worker. That path collected
+the saved proofs again without launching any training or evaluation.
+Each schedule matched the others on all 2,160 panel rows, four
+checkpoints and the full update evidence. Against historical E379
+A, the game rows matched after excluding the two cache identifiers
+that bind the runtime path. Checkpoints and update evidence matched
+the original digests. Leave the reference caches separate.
+
+| Schedule, in run order | Learner s | Panel s | Wall s | Games/GPU-hour | Choices/s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ordinary overlap | 177.26 | 262.42 | 262.42 | 23,705 | 2,312 |
+| Panel nice +10 | 164.60 | 243.51 | 243.51 | 25,546 | 2,492 |
+| Sequential | 129.60 | 196.50 | 326.10 | 19,076 | 1,861 |
+
+Each denominator includes one cold evaluation through the last
+child exit. Count only the 1,728 accepted training starts and 606,850
+voluntary decisions per schedule. These timing replays contribute
+no new policy training. Residual TS wait fell from 17.44 to 6.98
+seconds with lower evaluator priority. The observed 7.8% throughput
+gain merits a reversed-order replication. Keep ordinary priority as
+the default until replicated. The serial arm ran last under different
+competing load. These rates do not estimate uninterrupted training.
+
 ### E408 · Check the first opponent rotation and resolve its disagreement
 
 E392 A completed 27,648 accepted starts across both arms on seed 521.
@@ -14597,6 +14624,16 @@ rotation matched across arms. After 13,824 starts in each arm:
 Against Past, Corp went from 90 to 103 wins and Runner from 101
 to 104. Adding Past to Medium and Guarded gives equal Corp totals
 of 287/432. No promotion from one seed. Keep B independent.
+
+The two A learner processes consumed 2,161.65 seconds in all,
+including rollout, verification, credit, two PPO passes and saving.
+This is 46,045 accepted games per GPU-hour on A. All five panels
+took 1,014.59 seconds, with 533.27 seconds inside a learner window.
+The 2,645.83 seconds through final panel exit correspond to 37,619
+accepted training games per GPU-hour. Do not count panel games or
+R2 transfer time in those figures. The second arm had less concurrent
+evaluation and the other GPU had a recovery. Avoid attributing the
+arm timing difference to rival age.
 
 Both replays occurred on the older arm. Only update 15, deal 61 was
 a disagreement. A winning psi bid limited access to the physical
