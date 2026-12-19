@@ -33,14 +33,11 @@ pub(crate) const UNTAIAN: &str = "pt_untaian_lifes_building_blocks";
 const SYNAPSE: &str = "synapse_global_faster_than_thought";
 
 #[derive(Debug, Clone)]
-pub(crate) enum BreachTag {
-    Moved(Option<CardId>),
-    Plaza,
-}
+struct MovedTag(Option<CardId>);
 
 #[derive(Debug, Clone, Default)]
 pub struct Abilities {
-    pub(crate) breach_tag: Option<BreachTag>,
+    moved_tag: Option<MovedTag>,
     pub(crate) synapse: Option<synapse::Offer>,
     pub(crate) campus: Option<&'static str>,
     campus_recover: bool,
@@ -480,31 +477,20 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
         }
         return crate::corp::finish_agenda(g);
     }
-    if let Some(pending) = g.identity.breach_tag.take() {
+    if let Some(MovedTag(source)) = g.identity.moved_tag.take() {
         g.side = Side::Runner;
         g.phase = Phase::Access;
-        return match pending {
-            BreachTag::Moved(source) => {
-                // The trap still finishes, but it cannot be trashed from HQ.
-                if source.is_some_and(|id| card(id).id == "byte")
-                    && crate::encounter::take(
-                        g,
-                        3,
-                        false,
-                        Side::Corp,
-                        crate::encounter::Resume::Access,
-                    )?
-                {
-                    g.run.as_mut().unwrap().stolen_focus = source;
-                    return Ok(());
-                }
-                if g.winner.is_none() {
-                    crate::run::next(g)?;
-                }
-                Ok(())
-            }
-            BreachTag::Plaza => crate::reactions::resume(g),
-        };
+        // The trap still finishes, but it cannot be trashed from HQ.
+        if source.is_some_and(|id| card(id).id == "byte")
+            && crate::encounter::take(g, 3, false, Side::Corp, crate::encounter::Resume::Access)?
+        {
+            g.run.as_mut().unwrap().stolen_focus = source;
+            return Ok(());
+        }
+        if g.winner.is_none() {
+            crate::run::next(g)?;
+        }
+        return Ok(());
     }
     if crate::reactions::resolving(g, "steal") {
         return crate::reactions::resume(g);
@@ -994,7 +980,7 @@ pub fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                     && r.central_draw(hand..g.deal.corp.hand.len(), g.deal.corp.deck.len())
                 {
                     g.identity.access_reality = false;
-                    g.identity.breach_tag = Some(BreachTag::Moved(source));
+                    g.identity.moved_tag = Some(MovedTag(source));
                 }
             }
             _ => return Err("Missing Reality Plus reward"),

@@ -1608,13 +1608,6 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
             if (p.trash.is_some() || tool.is_some() || action.access_event)
                 && (r.root || r.access_server() != "archives") =>
         {
-            let plaza = r.root
-                && p.id == "public_access_plaza"
-                && g.points.iter().any(|&n| n >= 2)
-                && g.servers
-                    .get((r.access_server(), false, r.slot.unwrap()))
-                    .unwrap()
-                    .rezzed;
             let daniela = !r.standalone && r.trash_grip(g) != 0;
             let grid = r.root
                 && p.id == "mahkota_langit_grid"
@@ -1622,10 +1615,7 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
                     .get((r.access_server(), false, r.slot.unwrap()))
                     .unwrap()
                     .rezzed;
-            let printed_payout = matches!(
-                p.id.as_str(),
-                "calvin_b4l3y" | "nanoetching_matrix" | "vaporframe_fabricator"
-            );
+            let printed_payout = trash::batch_payout(id) || p.id == "vaporframe_fabricator";
             let payout = printed_payout
                 && r.root
                 && g.servers
@@ -1701,11 +1691,7 @@ fn access_action(g: &mut Game, action: Action, carnivore: bool) -> Result<(), &'
             }
             let gourmand = tool.is_some() && !lampades && !carnivore;
             g.archive(id, true);
-            let intrinsic = if p.id == "public_access_plaza" {
-                Some(plaza)
-            } else {
-                printed_payout.then_some(payout)
-            };
+            let intrinsic = printed_payout.then_some(payout);
             trash::open(g, id, gourmand, intrinsic, listeners)
         }
         _ => Err("Invalid access action"),

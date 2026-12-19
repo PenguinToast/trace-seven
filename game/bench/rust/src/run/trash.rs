@@ -156,6 +156,12 @@ pub(crate) fn charm_target(g: &Game, site: Site) -> bool {
     })
 }
 
+/// These printed abilities can run in any Runner trash window. Vaporframe's
+/// install still requires an access continuation.
+pub(super) fn batch_payout(id: CardId) -> bool {
+    Offer::asset(id).is_some() || card(id).id == "public_access_plaza"
+}
+
 /// Match.trashBatch moves every direct target before either player can act.
 /// Each receipt sees surviving sources, then all the removed roots which
 /// saw their own trash, in removal order. Window deduplicates oncePerTrash
@@ -191,7 +197,7 @@ pub(crate) fn batch(
         let site = targets[i];
         let p = g.servers.get(site).ok_or("Missing trash target")?;
         let live = !site.1 && p.rezzed && !crate::rig::fire::blank(g, site.0);
-        if live && triggers(p.id).trash && Offer::asset(p.id).is_none() {
+        if live && triggers(p.id).trash && !batch_payout(p.id) {
             return Err("Unsupported active printed trash payout outside access");
         }
         active.push(live);
@@ -282,8 +288,9 @@ fn printed(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return Ok(());
     }
     if card(id).id == "public_access_plaza" {
-        if crate::identity::take_tag(g)? {
-            g.identity.breach_tag = Some(crate::identity::BreachTag::Plaza);
+        // A rezzed Plaza is ordered even below threat. Check the threshold
+        // when it fires, including after another effect in the same batch.
+        if g.points.iter().any(|&points| points >= 2) && crate::identity::take_tag(g)? {
             return Ok(());
         }
         return reactions::resume(g);
@@ -567,6 +574,61 @@ mod tests {
                 assert_eq!(end.clicks[1], u8::from(!deny));
                 assert_eq!(end.delayed.next_clicks, i8::from(!deny));
                 assert!(Offer::current(&end).is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn charm_orders_the_trashed_plaza_and_resumes_run_end_after_a_connection() {
+        let plaza = id("public_access_plaza").unwrap();
+        let mut g = installed_cards(&["whitespace", "public_access_plaza"]);
+        g.identities = [
+            id("epiphany_analytica_nations_undivided").unwrap(),
+            id("sebastiao_souza_pessoa_activist_organizer").unwrap(),
+        ];
+        g.deal.runner.hand = vec![id("dr_nuka_vrolyck").unwrap()];
+        g.archive(plaza, true);
+        let event = id("charm_offensive").unwrap();
+        g.resolving = Some(event);
+        g.run = Some(Run {
+            server: "archives",
+            successful: true,
+            charm: vec![plaza],
+            ..Run::default()
+        });
+        super::super::finish(&mut g);
+        let trash = menu(&g).into_iter().find(|a| a.id == Some(plaza)).unwrap();
+        for points in [1, 2] {
+            let mut game = g.clone();
+            game.points[1] = points;
+            game.apply(trash).unwrap();
+            assert_eq!(game.discard[0], [plaza, plaza]);
+            let order = menu(&game);
+            assert_eq!(order.len(), 2);
+            assert_eq!(order[0].archives, Some(1));
+            for action in order {
+                let mut branch = game.clone();
+                branch.apply(action).unwrap();
+                if points == 2 {
+                    assert_eq!(
+                        (branch.side, branch.phase),
+                        (Side::Runner, Phase::RigChoice)
+                    );
+                    assert_eq!(branch.identity.power, u8::from(action.archives.is_none()));
+                    let run = branch.run.as_ref().unwrap();
+                    assert_eq!(crate::tensor::run_phase(&branch, run), "run-end");
+                    let install = menu(&branch)
+                        .into_iter()
+                        .find(|a| a.hand == Some(0))
+                        .unwrap();
+                    branch.apply(install).unwrap();
+                    assert_eq!(branch.rig.pieces.len(), 1);
+                }
+                assert_eq!(branch.tags, u8::from(points == 2));
+                assert_eq!(branch.identity.power, 1);
+                assert!(branch.run.is_none());
+                assert_eq!(branch.discard[1], [event]);
+                assert_eq!((branch.phase, branch.side), (Phase::Response, Side::Runner));
             }
         }
     }

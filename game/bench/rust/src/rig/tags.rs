@@ -88,6 +88,10 @@ pub(crate) fn take(g: &mut Game, count: u8, privileged: bool) -> Result<bool, &'
         Window::nested(g, "tag", Phase::RigChoice, |_| Ok(()))
     } else if reactions::current(g, "install") && !g.rig.installs.is_empty() {
         Window::new("tag", Phase::RigChoice, super::install::resume)
+    } else if reactions::current(g, "trash") && reactions::running_archive(g).is_some() {
+        // A printed trash ability can tag during access, run-end or a
+        // standalone batch. Restore the immediate owner, not an access.
+        Window::nested(g, "tag", Phase::RigChoice, reactions::resume)
     } else {
         Window::new("tag", Phase::RigChoice, crate::identity::after_tag)
     };

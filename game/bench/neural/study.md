@@ -14561,6 +14561,13 @@ operator for the complete comparison. Timing copies add zero new
 training games. CPU agreement alone cannot establish CUDA parity
 or a throughput gain.
 
+Preflight on the idle first 4090 passed the pinned driver's
+`--prove cuda` checks, including all four catalogue cases, the
+ordered and fallback link paths and the mixed pointer gradient.
+The worker reconstructed the 125,282,145-byte package with a
+51,949-byte input delta and checked its original SHA-256. This
+does not replace the two full timing arms on each device.
+
 ### E407 · Compare panel priority during real GPU work
 
 Use a new deployment of the verified E379 A package plus
@@ -14674,3 +14681,19 @@ of all 241 original decisions and four other choices through terminal
 states. Together the six branches cover 6,953 steps and 2,609
 decisions. Check the listener windows, menus and compact observations
 as well as the final outcome. Keep the original accepted games intact.
+
+### E411 · Keep a tag response inside its parent trash resolution
+
+The Linux E410 build replayed all 27,648 starts in E392 A against the
+accepted TS receipts. The B check reached a previously recovered
+game at update 17 on the older arm, deal 31. At step 487, Charm
+Offensive trashed a rezzed Public Access Plaza at run end. The
+original simulator rejected its ability outside an access. Another
+copy in Archives makes the source slot significant.
+
+Share resolution of that printed effect between access and other
+Runner trash batches. Check threat when the ability resolves and
+resume the owning trash window after the tag. Preserve the independent
+Corp order choice and nested responses. Keep access-only installation
+effects guarded. Check both the accepted recovery and a continuation
+of all 241 original decisions. Neither diagnostic changes training.
