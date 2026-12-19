@@ -340,26 +340,12 @@ pub(crate) fn corp_trash_rd(
     slot: usize,
     finish: fn(&mut Game) -> Result<(), &'static str>,
 ) -> Result<(), &'static str> {
-    use crate::reactions::{self, Source, Window};
+    use crate::reactions::{Window, hq};
     let id = g.deal.corp.deck.remove(slot);
     let receipt = g.discard[0].len();
     g.archive(id, false);
-    let mut w = Window::nested(g, "trash", g.phase, finish);
-    // An intrinsic still joins the manual order, even if only Runner
-    // trash pays it. Revalidate the discarded copy by Archives position.
-    if reactions::triggers(id).trash {
-        w.push(Source::archive(g, receipt)?, "trash", |g, _| {
-            reactions::resume(g)
-        });
-    }
-    if g.active.is_corp() && corp(g) == NUVEM && g.identity.corp_used != Some(g.serial) {
-        w.push(Source::identity(g, Side::Corp), "trash", |g, _| {
-            g.identity.corp_used = Some(g.serial);
-            g.credits[0] += 2;
-            reactions::resume(g)
-        });
-    }
-    w.start(g)
+    let window = Window::nested(g, "trash", g.phase, finish);
+    hq::resolve(g, receipt, 0, window)
 }
 
 /// The played window happens on announcement, before any card text. It

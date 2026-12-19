@@ -1,8 +1,6 @@
-//! Corp trash instructions from HQ and sabotage from HQ plus R&D. A discard
+//! Corp trash instructions from HQ and R&D, including sabotage. A discard
 //! or resolving operation going to Archives isn't a trash receipt.
-use super::{Action, Finish, Game, Result, Side, Source, Window, resume, triggers};
-
-const CLONES: &str = "au_co_the_gold_standard_in_clones";
+use super::{Action, Finish, Game, Result, Side, Source, Trash, Window, resume, triggers};
 
 /// Slots refer to the original hand, in receipt order. Move the whole batch
 /// before matching, and suspend the caller's choice until the window drains.
@@ -61,17 +59,37 @@ fn batch(g: &mut Game, slots: &[usize], public: bool, from_rd: usize, finish: Fi
             run.leave_top_rd(from_rd);
         }
     }
-    let mut window = Window::new("trash", g.phase, finish);
+    let window = Window::new("trash", g.phase, finish);
+    resolve(g, first, slots.len(), window)
+}
+
+/// Match oncePerTrash on the first *eligible* receipt. HQ cards precede
+/// R&D cards, and each intrinsic precedes listeners for that receipt.
+pub(crate) fn resolve(g: &mut Game, first: usize, from_hq: usize, mut window: Window) -> Result {
+    let identity = Source::active_identity(g, Side::Corp);
     for slot in first..g.discard[0].len() {
         // Printed Corp trash abilities only pay out on Runner trash. Even
         // an inert ability is a distinct choice in a manual reaction window.
         if triggers(g.discard[0][slot]).trash {
             window.push(Source::archive(g, slot)?, "trash", |g, _| resume(g));
         }
-        // Match the identity on the first receipt only, after its intrinsic
-        // and before the next card's intrinsic (TS oncePerTrash).
-        if slot == first && !slots.is_empty() && crate::identity::corp(g) == CLONES {
-            window.push(Source::identity(g, Side::Corp), "trash", power);
+        let Some(source) = identity else { continue };
+        match triggers(source.id).on_trash {
+            Some(Trash::Clones) if slot == first && from_hq > 0 => {
+                window.push(source, "trash", power);
+            }
+            Some(Trash::Nuvem)
+                if slot == first + from_hq
+                    && g.active.is_corp()
+                    && g.identity.corp_used != Some(g.serial) =>
+            {
+                window.push(source, "trash", |g, _| {
+                    g.identity.corp_used = Some(g.serial);
+                    g.credits[0] += 2;
+                    resume(g)
+                });
+            }
+            _ => {}
         }
     }
     window.start(g)
@@ -91,6 +109,8 @@ mod tests {
     use super::*;
     use crate::{catalog::id, game::Phase, menu::test_game};
 
+    const CLONES: &str = "au_co_the_gold_standard_in_clones";
+
     fn done(g: &mut Game) -> Result {
         g.phase = Phase::Response;
         Ok(())
@@ -105,6 +125,58 @@ mod tests {
     fn pick(g: &mut Game, find: impl Fn(&Action) -> bool) {
         let a = choices(g).into_iter().find(find).unwrap();
         g.apply(a).unwrap();
+    }
+
+    #[test]
+    fn marrow_sabotage_uses_the_corp_turn_and_actual_trash_origin_for_nuvem() {
+        let mut g = test_game(Side::Corp, &["the_basalt_spire", "hedge_fund"], 3, 9);
+        g.identities[0] = id("nuvem_sa_law_of_the_land").unwrap();
+        pick(&mut g, |a| a.kind == "play" && a.hand == Some(0));
+        g.servers.sites[3].root[0].advancement = 5;
+        crate::rig::place(&mut g, id("marrow").unwrap(), 0, None).unwrap();
+        let top = id("tocsin").unwrap();
+        g.deal.corp.deck = vec![top, top];
+        let funds = g.credits[0];
+        pick(&mut g, |a| a.kind == "score");
+        let mut hq = g.clone();
+        pick(&mut hq, |a| a.hand == Some(0));
+        assert_eq!(hq.discard[0], [id("hedge_fund").unwrap()]);
+        assert_eq!(hq.credits[0], funds);
+
+        pick(&mut g, |a| a.mode == Some("decline"));
+        assert_eq!(g.discard[0], [top]);
+        assert_eq!(g.credits[0], funds + 2);
+        assert_eq!((g.phase, g.side), (Phase::Response, Side::Corp));
+        pick(&mut g, |a| a.kind == "ability" && a.corp_score == Some(0));
+        assert_eq!(g.discard[0], [top, top]);
+        assert_eq!(g.credits[0], funds + 2);
+    }
+
+    #[test]
+    fn sabotage_matches_nuvem_once_after_the_first_rd_intrinsic() {
+        let mut g = test_game(Side::Corp, &["nanoetching_matrix"], 3, 8);
+        g.identities[0] = id("nuvem_sa_law_of_the_land").unwrap();
+        g.deal.corp.deck = vec![id("vaporframe_fabricator").unwrap(); 2];
+        g.phase = Phase::Effect;
+        sabotage_trash(&mut g, &[0], 3, done).unwrap();
+        let menu = choices(&g);
+        assert_eq!(
+            menu.iter().map(|a| a.archives).collect::<Vec<_>>(),
+            [Some(0), Some(1), None, Some(2)]
+        );
+        assert_eq!(menu[2].id, Some(g.identities[0]));
+        assert_eq!(g.credits[0], 8);
+        pick(&mut g, |a| a.archives == Some(2));
+        pick(&mut g, |a| a.archives == Some(1));
+        pick(&mut g, |a| a.archives == Some(0));
+        assert_eq!((g.phase, g.credits[0]), (Phase::Response, 10));
+
+        let mut other = test_game(Side::Runner, &[], 4, 5);
+        other.identities[0] = g.identities[0];
+        other.deal.corp.deck = vec![id("tocsin").unwrap()];
+        let funds = other.credits[0];
+        sabotage_trash(&mut other, &[], 1, done).unwrap();
+        assert_eq!(other.credits[0], funds);
     }
 
     #[test]

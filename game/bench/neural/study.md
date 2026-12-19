@@ -19623,3 +19623,35 @@ path on both sides. Separate CPU tests emulate fixed graph buffers,
 including a weight change through an unversioned copy, high fan-in,
 overflow and a retry. The full CUDA comparison is queued after E525
 on the existing lease. No measured speedup or default change yet.
+
+### E533 · Match trash reactions on the first eligible card in a batch
+
+E494 B lane 1 update 0032, deal 134 needed replay through TypeScript.
+Both E489 and E529 ended the accepted tape on the right winner and
+step yet hashed different observations. After scoring The Basalt
+Spire, Marrow made the Corp sabotage. The Corp chose R&D at step
+1,080. At step 1,081 Rust had 9 credits and TypeScript had 11.
+The sabotage path checked HQ identity reactions and missed Nuvem's
+first eligible R&D trash on the Corp turn.
+
+Ordinary R&D trash and sabotage now share the same matcher. Keep
+HQ before R&D and put each card's own reaction before any listener
+matched to that card. Consult the generated identity trigger and
+check the active turn, original zone and once-per-turn usage.
+Both new tests failed under the previous implementation. All 1,178
+default and 1,181 listener tests passed with formatting and Clippy.
+
+Replay the two tapes with `bench/rust/recoveries.ts --conflict`
+and `policy_probe.ts --deal 134 --listeners`. Each matched all
+1,333 steps, 1,334 states and listener checks and 176 chance samples.
+As a separate rule check choose HQ at step 1,080, then Continue or
+the first choice. Nuvem did not pay. Both engines agreed for 1,941
+steps, 1,942 state and listener checks and 176 chance samples.
+
+Run `curve_replay.py --snapshot` on the two E530 archives with the
+E533 Linux build
+`6872e90c283bf3d46c3885acfe6fd12fa7b53fb23764e5f46bb20ff51ae4582a`.
+It passed all 69,120 accepted tapes across 56,419,362 steps including
+29,977,971 policy input rows. These rows include 4,046,919 forced
+observations. The next question is why the original play of deal
+273 in B lane 1 update 0039 needed replacement.
