@@ -27,15 +27,15 @@ class MenuPlanTest(unittest.TestCase):
         self.rounds = [dict(games=1, parallel=1, pairs=[[{}, {}]], seed=str(i)) for i in range(2)]
         self.workload.write_text(json.dumps(dict(rounds=self.rounds)))
 
-    def trial(self, order, corrupt=None, *, referee=False):
+    def trial(self, order, corrupt=None, *, referee=False, socket=False):
         output = self.workload.parent / (corrupt or order)
         args = self.harness.arguments([str(self.workload), str(output), '--lane', 'scratch',
                                        '--exe', __file__, '--checkpoint', __file__, '--parallel', '1',
                                        '--seed', '53', '--catalogue-padding',
-                                       '--referee-order' if referee else '--menu-order', order])
+                                       '--socket-order' if socket else '--referee-order' if referee else '--menu-order', order])
 
         def launch(cmd, *, stdout, **kwargs):
-            self.assertEqual(Path(cmd[3]).name, 'referee_bench.py' if referee else 'menu_pointer.py')
+            self.assertEqual(Path(cmd[3]).name, 'socket_bench.py' if socket else 'referee_bench.py' if referee else 'menu_pointer.py')
             self.assertIn('--overlap-credit', cmd)
             self.assertIn('--catalogue-padding', cmd)
             mode, folder = cmd[4], Path(cmd[6])
@@ -46,7 +46,7 @@ class MenuPlanTest(unittest.TestCase):
 
             save('args.json', dict(output=str(folder), catalogue_padding=True, overlap_credit=True))
             for i, spec in enumerate(self.rounds):
-                change = corrupt if i == 0 and mode in ('menu', 'referee') else None
+                change = corrupt if i == 0 and mode in ('menu', 'referee', 'socket') else None
                 key = f'{i:04}'
                 save(key + '.json', dict(spec, forced_passes=True, captions=True, run_history=True))
                 save(key + '.choices.json', [[int(change == 'choices')]])
@@ -60,8 +60,11 @@ class MenuPlanTest(unittest.TestCase):
                 rows = [dict(arena=arena), dict(actor=meter.result('stock')),
                         dict(iteration=i, teacher_free=True, games=1, decisions=1, corp_wins=1,
                              behavior_sha256='b'*64, rollout_sha256='a'*64)]
-                if referee:
-                    fast = mode == 'referee' and change != 'swap'
+                if socket and change != 'absent':
+                    size = (1 << 20) if mode == 'socket' else 0
+                    rows.insert(0, dict(shadow_transport=mode, round=i, requested=size, effective=2*size))
+                if referee or socket:
+                    fast = (mode == 'referee' or socket) and change != 'swap'
                     rows.insert(0, dict(referee='audit_fast.ts' if fast else 'audit.ts',
                                         script_sha256=('a' if fast else 'b')*64))
                 for _ in range(2):
@@ -112,6 +115,21 @@ class MenuPlanTest(unittest.TestCase):
         for corrupt in ('swap', 'choices', 'checkpoint'):
             with self.subTest(corrupt=corrupt), self.assertRaises(ValueError):
                 self.trial('referee-first', corrupt, referee=True)
+            self.assertFalse((self.workload.parent / corrupt / 'comparison.json').exists())
+
+    def test_socket_runs_require_fast_verification_and_a_complete_primary_transport(self):
+        old = prefill_plan.scripts()[menu_plan.PREFIX + 'submission_bench.py']
+        exec(compile(menu_plan.harness(old, socket=True), self.harness.__file__, 'exec'), vars(self.harness))
+        for order, modes in menu_plan.SOCKET_ORDERS.items():
+            report = self.trial(order, socket=True)
+            self.assertEqual(tuple(r['mode'] for r in report['runs']), modes)
+            self.assertEqual(report['no_prefill_over_socket']['ppo_s'], 1.)
+            for row in report['runs']:
+                self.assertEqual(row['socket_stdout'], row['mode'] == 'socket')
+                self.assertEqual(row['referee_sha256'], 'a'*64)
+        for corrupt in ('absent', 'swap', 'choices', 'checkpoint'):
+            with self.subTest(corrupt=corrupt), self.assertRaises(ValueError):
+                self.trial('socket-first', corrupt, socket=True)
             self.assertFalse((self.workload.parent / corrupt / 'comparison.json').exists())
 
     def test_drift_in_any_earlier_update_prevents_paired_result(self):

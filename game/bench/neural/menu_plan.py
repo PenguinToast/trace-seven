@@ -1,4 +1,4 @@
-"""Freeze E300 or the E310 verifier comparison (--referee) from the verified E248/E288 inputs. Run locally from game/ with -B.
+"""Freeze E300, E310 (--referee) or E331 (--socket) from the verified E248/E288 inputs. Run locally from game/ with -B.
 
 In E300 only the two gather sites, paired comparison selector and new disposable
 worker differ. No runtime source rewriting. Use --check to revalidate.
@@ -27,6 +27,12 @@ REFEREE_LAUNCH = '68dc3e871e1207f3be6e03da51b557ab238d9dbf5d4299cc614c1e5d1ad458
 REFEREE_ORDERS = {'no-prefill-first': ('no-prefill', 'referee'), 'referee-first': ('referee', 'no-prefill')}
 
 
+SOCKET = Path('.neural/cloud-socket-e331')
+SOCKET_PLAN = 'f5bcde3ab582be03d3846905f3c709efb264c369a756371e290dd69651564927'
+SOCKET_LAUNCH = 'f52e46e46c9a2da3805b241b6063e6e451411c742be96be7a5e27c0daecb2007'
+SOCKET_ORDERS = {'no-prefill-first': ('no-prefill', 'socket'), 'socket-first': ('socket', 'no-prefill')}
+
+
 def referee_files():
     # Package the exact two files measured in E308, alongside E248's
     # original implementation. All imports other than tensor stay intact.
@@ -45,13 +51,16 @@ def referee_files():
     return changes
 
 
-def harness(data, *, referee=False):
+def harness(data, *, referee=False, socket=False):
     """Rename E288's paired mode while retaining its independent exact comparisons."""
     if sha256(data).hexdigest() != '72fd55fba3da0a77abef856e6fca484e5d08e7d46f3b644cd23c391e69708179':
         raise ValueError('Expected the E288 comparison harness')
-    label = b'referee' if referee else b'menu'
-    worker = b'referee_bench' if referee else b'menu_pointer'
-    purpose = b'independent TS verification' if referee else b'menu gradients'
+    if referee and socket:
+        raise ValueError('Choose only one intervention')
+    label = b'socket' if socket else b'referee' if referee else b'menu'
+    worker = b'socket_bench' if socket else b'referee_bench' if referee else b'menu_pointer'
+    purpose = (b'Linux policy output transport' if socket else
+               b'independent TS verification' if referee else b'menu gradients')
     return (data.replace(b"('padding-first', 'no-prefill-first')", b"('no-prefill-first', '" + label + b"-first')")
             .replace(b"prefill_order == 'no-prefill-first', prefill_order == 'padding-first'",
                      label + b"_order == '" + label + b"-first', " + label + b"_order == 'no-prefill-first'")
@@ -67,10 +76,11 @@ def harness(data, *, referee=False):
             .replace(b'Compare PPO allocation prefill', b'Compare ' + purpose + b' with PPO prefill off'))
 
 
-def jobs(base, *, referee=False):
-    label = 'referee' if referee else 'menu'
+def jobs(base, *, referee=False, socket=False):
+    label = 'socket' if socket else 'referee' if referee else 'menu'
+    orders = SOCKET_ORDERS if socket else REFEREE_ORDERS if referee else MENU_ORDERS
     result = []
-    for job, order in zip(base['jobs'], REFEREE_ORDERS if referee else MENU_ORDERS, strict=True):
+    for job, order in zip(base['jobs'], orders, strict=True):
         args = job['args'].copy()
         name = job['name'].replace('prefill-', label + '-', 1)
         args[2] = '.neural/' + name
@@ -80,7 +90,7 @@ def jobs(base, *, referee=False):
     return result, [[job['name']] for job in result]
 
 
-def _assemble(root, *, check=False, referee=False):
+def _assemble(root, *, check=False, referee=False, socket=False):
     import cloud_queue
     import dual_queue
     from dual_pair_report import PREFILL_PLAN, PREFILL_LAUNCH
@@ -93,7 +103,7 @@ def _assemble(root, *, check=False, referee=False):
         raise ValueError('Changed E288 inputs or launcher')
     overlay = root / 'overlay'
     members(SOURCE, base, files, overlay=None if check else overlay)
-    worker = HERE / ('referee_bench.py' if referee else 'menu_pointer.py')
+    worker = HERE / ('referee_bench.py' if referee or socket else 'menu_pointer.py')
     if worker.resolve(strict=True) != worker or not worker.is_file():
         raise ValueError('Expected regular benchmark source')
     # In check mode, read only the two scripts from the verified archive.
@@ -103,18 +113,23 @@ def _assemble(root, *, check=False, referee=False):
     if len(inputs) != 2 or any(sha256(data).hexdigest() != files[name] for name, data in inputs.items()):
         raise ValueError('Changed E288 source')
     changes = {
-        PREFIX + 'submission_bench.py': harness(inputs[PREFIX + 'submission_bench.py'], referee=referee),
+        PREFIX + 'submission_bench.py': harness(inputs[PREFIX + 'submission_bench.py'], referee=referee, socket=socket),
         PREFIX + worker.name: worker.read_bytes().replace(b'\r\n', b'\n'),
     }
-    if referee:
+    if referee or socket:
         changes.update(referee_files())
+        if socket:
+            bridge = HERE / 'socket_bench.py'
+            if bridge.resolve(strict=True) != bridge or not bridge.is_file():
+                raise ValueError('Expected regular transport benchmark source')
+            changes[PREFIX + bridge.name] = bridge.read_bytes().replace(b'\r\n', b'\n')
     else:
         changes[PREFIX + 'model.py'] = menu_pointer.inject(inputs[PREFIX + 'model.py'])
     for name, data in changes.items():
         if not check:
             (overlay / name).write_bytes(data)
         files[name] = sha256(data).hexdigest()
-    pair, groups = jobs(base, referee=referee)
+    pair, groups = jobs(base, referee=referee, socket=socket)
     if check:
         return dict(base, inputs=read_plan(root)[0]['inputs'], jobs=pair), groups, files
     info = cloud_queue.build(root, [dict(j, inputs=[j['args'][0]]) for j in pair], files, overlay / 'bun')
@@ -124,7 +139,7 @@ def _assemble(root, *, check=False, referee=False):
     return plan, groups, files
 
 
-def _verify(root, expected, *, referee=False):
+def _verify(root, expected, *, referee=False, socket=False):
     import dual_queue
     from dual_pair_report import registrations
     from index_replicates import fingerprint
@@ -141,22 +156,26 @@ def _verify(root, expected, *, referee=False):
                   inputs=plan['inputs'], files=len(manifest), bytes=(root / 'inputs.tar.gz').stat().st_size,
                   pins=pins, games=sum(r['games'] for r in rounds))
     expected_ids = (REFEREE_PLAN, REFEREE_LAUNCH) if referee else (MENU_PLAN, MENU_LAUNCH)
+    if socket:
+        expected_ids = SOCKET_PLAN, SOCKET_LAUNCH
     if (result['plan'], result['launch']) != expected_ids:
         raise ValueError('Unexpected plan or launch digest ' + str(result))
     return result
 
 
-def build(check=False, *, referee=False):
-    target = REFEREE if referee else TARGET
+def build(check=False, *, referee=False, socket=False):
+    if socket and referee:
+        raise ValueError('Conflicting comparison settings')
+    target = SOCKET if socket else REFEREE if referee else TARGET
     if Path.cwd() != HERE.parents[1] or SOURCE.resolve() != Path.cwd() / SOURCE:
         raise ValueError('Run from game/ with the original E288 directory')
     if check:
-        return _verify(target, _assemble(target, check=True, referee=referee), referee=referee)
+        return _verify(target, _assemble(target, check=True, referee=referee, socket=socket), referee=referee, socket=socket)
     if os.path.lexists(target):
         raise FileExistsError(target)
     with tempfile.TemporaryDirectory(dir=target.parent.resolve()) as tmp:
         work = Path(tmp) / target.name
-        result = _verify(work, _assemble(work, referee=referee), referee=referee)
+        result = _verify(work, _assemble(work, referee=referee, socket=socket), referee=referee, socket=socket)
         (work / 'overlay').rename(Path(tmp) / 'assembled')
         work.rename(target)
         return result
@@ -166,6 +185,8 @@ if __name__ == '__main__':
     sys.path.insert(0, str(HERE))
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check', action='store_true')
-    parser.add_argument('--referee', action='store_true')
+    kind = parser.add_mutually_exclusive_group()
+    kind.add_argument('--referee', action='store_true')
+    kind.add_argument('--socket', action='store_true')
     args = parser.parse_args()
-    print(json.dumps(build(args.check, referee=args.referee), indent=2))
+    print(json.dumps(build(args.check, referee=args.referee, socket=args.socket), indent=2))

@@ -11247,7 +11247,7 @@ not measure transfer overlap with a gigabyte training archive.
 
 Read both E310 terminal archives with `python -B bench/neural/dual_pair_report.py
 ATTEMPT --controller ATTEMPT/campaign.log --json --load`. Each process
-accepted 4 × 432 compact-9 games, 612,965 voluntary decisions, no
+accepted 4 × 432 compact-6 games, 612,965 voluntary decisions, no
 disputes or replacements. Both orders reproduced the archived training
 trajectory. Both arms kept the same PPO allocation settings. The only
 intervention was the E308 TypeScript verifier with cached registrations
@@ -11498,3 +11498,149 @@ slots. Recheck files against the worker markers under each freeze
 lock. The 176 intermediate worker copies freed 5,507,777,152 bytes.
 Midpoints and endpoints remain on the worker and all generations in
 the four verified terminal archives remain recoverable.
+
+### E327 · Avoid repeated allocation and subtype parsing in Rust
+
+Append little-endian words without zeroing the destination first.
+Cache the printed barrier, code gate and sentry flags by visible print.
+Dynamic subtypes still take precedence. Neither change alters what
+the player can see. This build is separate from the locked experiments.
+
+Replay Paired A blocks 0004 and 0007 from E286 with pre-recorded
+inputs, 432 deals each. The old and new executables emitted identical
+streams (1,141,477,082 and 1,209,202,176 bytes, 355,838 decisions total)
+and matched the archived deal receipts with one and four threads.
+Time with output discarded, excluding Python decoding and inference.
+Windows one-thread medians fell from 1.024 to 0.891 and from 1.023 to
+0.934 seconds. All 14 pairs improved. Four-thread medians fell from
+0.341 to 0.335 and 0.382 to 0.360 seconds, with 12 of 14 faster.
+Replaying both full E286 archives with the E315 procedure checked
+27,648 accepted games, 22,003,840 steps and 11,470,250 decisions,
+including two recoveries. No disputes or early stops.
+
+### E328 · Does recent memory help especially on longer games?
+
+Run `python -B bench/neural/transfer_probe.py --json` with NumPy.
+Use the six paired 4,096-game Recent and GRU seeds from E168b,
+E222 and E253. Split openings by the median step count of the
+independent Hard control within opponent, seat and seed. Split ties
+fractionally. This avoids conditioning on when the candidate ended
+its own game. As a sensitivity check, classify the same openings by
+the other independent opponent's control. Intervals use the six
+paired seed differences and Student's t with five degrees of freedom.
+These are exploratory development comparisons.
+
+Against Medium and Guarded, Corp went from 1,181 to 1,157 wins out
+of 1,728 and Runner from 946 to 996. Recent minus GRU in percentage
+points on short and long openings, then long minus short with 95%
+intervals, gave the following results.
+
+| Seat | Short | Long | Difference | Other opponent's split |
+| --- | ---: | ---: | ---: | ---: |
+| Corp | −0.52 | −2.26 | −1.74 [−7.97, +4.49] | +1.16 [−7.17, +9.49] |
+| Runner | +1.39 | +4.40 | +3.01 [−4.62, +10.63] | −2.78 [−11.64, +6.09] |
+
+Runner's long minus short estimates against Hard and Past were
++4.63 [−2.84, +12.10] and −0.23 [−9.51, +9.05]. At 16,384 games
+on seeds E and F, the independent opponents gave 420 to 401 Corp
+wins in 576 games (21 fewer points wins, two more flatlines) and
+310 to 331 Runner wins (30 fewer opposing scores, nine more
+flatlines). The Runner difference fell from +4.86 to +0.35 when
+switching splits. Duration mixes opponent behaviour, decks and
+openings. This evidence does not justify a duration curriculum.
+No G/H results or confirmation deals entered this analysis.
+
+### E329 · Can preparing credit in parallel hide the cost of hashing?
+
+Run `python -IB bench/neural/credit_bench.py` on E272 segment A
+blocks 0000 and 0001 with `--exe .neural/progress-e112b.exe --repeat 3`.
+Set OMP_NUM_THREADS, MKL_NUM_THREADS and TRACE7_POLICY_THREADS to
+one. Replay fixed choices with synthetic policy statistics and history.
+Both implementations matched the digest on 348,293 rows including
+308,326 voluntary choices. Stock and threaded times were 0.857 and
+0.808 seconds, then 0.888 and 0.860 seconds. The mean saving was
+39 ms. Isolated hashing took 0.575 and 0.598 seconds over 1.117 and
+1.146 GB. The digest starts with the outcome, so computing this same
+digest must wait for the last result. Leave training unchanged.
+
+### E330 · Compare ways to move large simulator responses
+
+Build both `bench/rust/Cargo.toml` and `bench/rust/bridge/Cargo.toml`
+using `cargo build --release --offline --locked --manifest-path PATH`.
+The separate library exposes a synchronous benchmark callback. The
+borrowed buffer is valid only during that call. Keep it out of training
+because a native failure would also bring down the Python process.
+
+Use six policy threads and `python -IB bench/neural/bridge_bench.py`
+on E272 segment A blocks 0000 through 0003 with `--exe EXE --library LIB
+--repeat 2`. The Windows callback matched all 1,728 archived deals and
+the dispatch order. Wall time was 13.66 s by pipe and 12.53 s in
+process, with individual speed ratios 0.97, 1.13, 1.13 and 1.15.
+The library stays loaded. Process launch contributes to these times.
+
+On Ubuntu under WSL compare E327's 0004 and 0007 tapes with
+`--wire-sha256 HASH --repeat 4` and either `--library LIB` or
+`--alternative large-pipe` or `--alternative socket`. Alternate order
+within each pair. Verify the whole response on every run. Output hashes
+were `011e3b2596f97d5d54edf85bd400afceb6c415645c8192bda9225c778e914a65`
+and `17e83f08a7da5e0881c2993f66bae6b31bff4e3bca7cfe2287b336867d0f2aaf`.
+
+| Transport | 0004 speed relative to pipe | 0007 |
+| --- | ---: | ---: |
+| In-process callback | 1.666× | 1.766× |
+| 1 MiB pipe | 1.341× | 1.316× |
+| Anonymous Unix socket with 1 MiB requested send buffer | 1.554× | 1.503× |
+
+These timings include simulation, communication and hashing. They
+exclude inference, independent verification and learning. Background
+CPU load varied between experiments. The socket keeps the Rust
+worker isolated and merits a paired GPU test.
+
+### E331 · Test the socket on the two-GPU training path
+
+`python -B bench/neural/menu_plan.py --socket --check` pins the E310
+compact-6 actor and fast independent verifier. Only the shadow-policy
+response channel changes. Record the installed buffer size. Keep the
+same policy, training inputs, six actor threads, 384 slots, 12 audit
+workers and both PPO passes. Each GPU runs both modes in opposite
+orders, four blocks of 432 games per mode. Compare digests, actions,
+graph use, recovery, updates and checkpoints before interpreting time.
+Use `dual_pair_report.py ATTEMPT --controller ATTEMPT/campaign.log
+--json --load` on the completed pair.
+
+With the actual pinned Linux executable and wrapper on E272 segment A,
+both paths matched all 1,728 deal receipts, 694,124 action rows, batch
+boundaries and full wire hashes. The kernel reported a 2 MiB buffer.
+Fixed-action replay with per-deal and full-stream hashing took 11.11 s
+by pipe and 8.25 s by socket. This preflight cannot predict the gain
+under simultaneous GPU training and verification.
+
+### E332 · GRU controls on independent G and H openings
+
+Both E298 Scratch controls started at 245,760 games. Seeds 607 and
+617 each completed 16,384 scheduled starts and five development
+panels without hitting the step cap. At the endpoint each seat had
+288 paired games per opponent across the two seeds.
+
+| Rival | Corp parent → control | Runner parent → control |
+| --- | ---: | ---: |
+| Hard | 126 → 127 | 97 → 101 |
+| Medium | 184 → 172 | 156 → 146 |
+| Guarded | 200 → 201 | 179 → 170 |
+| Past | 179 → 186 | 198 → 192 |
+
+Against the three transfer rivals, Corp went from 563 to 559 of 864
+and Runner from 533 to 508. Paired changes in percentage points on
+G and H were −1.85 [−6.75, +3.04] and +0.93 [−4.65, +6.50] as Corp,
+−4.17 [−9.39, +1.06] and −1.62 [−6.54, +3.30] as Runner. Runner
+transfer fell on both seeds at all four checkpoints. The individual
+95% intervals all include zero. Wait for matched memory arms before
+drawing conclusions about the architecture.
+
+The two trainers used 2,563.26 device seconds including 1,763.14 for
+rollout and credit and 739.29 for PPO. This gives 1,760 voluntary
+choices/s and 46,021 starts per GPU-hour. Of 32,768 starts, 3,257
+were exercises. Counting ordinary games only gives 41,447/h.
+These rates exclude evaluation and backup. The next two learners
+started within four seconds of freezing the controls while their
+verified uploads finished in the background.

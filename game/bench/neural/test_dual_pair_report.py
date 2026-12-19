@@ -134,7 +134,7 @@ class DualPairTest(unittest.TestCase):
         import menu_pointer
         args = ['--menu-order', 'no-prefill-first']
         self.assertIs(reader.learner_bench(args), menu_pointer)
-        for flag in ('--segment-order', '--combined-order', '--prefill-order', '--menu-order'):
+        for flag in ('--segment-order', '--combined-order', '--prefill-order', '--menu-order', '--socket-order'):
             with self.subTest(flag=flag), self.assertRaisesRegex(ValueError, 'Mixed learner'):
                 reader.learner_bench(args + [flag, 'menu-first'])
 

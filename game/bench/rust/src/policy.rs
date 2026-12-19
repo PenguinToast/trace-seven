@@ -58,21 +58,18 @@ const MAGIC: u32 = 0x37545003;
 // Manual policy steps include all forced passes and Archives accesses.
 // Match tensor.ts and native_audit.py. Never infer a winner at the cap.
 const POLICY_LIMIT: u32 = 24_000;
-fn push(out: &mut Vec<u8>, words: &[u32]) {
+// Store whole little-endian words while assembling each frame. This
+// lets Vec append a row directly without zero-filling it before the copy.
+fn push(out: &mut Vec<[u8; 2]>, words: &[u32]) {
     for w in words {
-        out.extend(w.to_le_bytes())
+        let [a, b, c, d] = w.to_le_bytes();
+        out.extend([[a, b], [c, d]]);
     }
 }
 
-fn append_row(buf: &mut Vec<u8>, slot: &Slot) {
+fn append_row(buf: &mut Vec<[u8; 2]>, slot: &Slot) {
     push(buf, &[slot.deal as u32, slot.words.len() as u32]);
-    // Grow once per row. On little-endian targets the compiler can turn
-    // these adjacent stores into a vector copy without a byte cast.
-    let start = buf.len();
-    buf.resize(start + slot.words.len() * 2, 0);
-    for (dst, word) in buf[start..].chunks_exact_mut(2).zip(&slot.words) {
-        dst.copy_from_slice(&word.to_le_bytes());
-    }
+    buf.extend(slot.words.iter().map(|w| w.to_le_bytes()));
 }
 
 type Shard = Vec<Option<Slot>>;
@@ -235,10 +232,11 @@ impl<'a> Session<'a> {
                 }
                 append_row(&mut buf, row);
             }
+            let buf = buf.as_flattened_mut();
             let len = u32::try_from(buf.len() - 16).map_err(|_| "Policy frame too large")?;
             buf[4..8].copy_from_slice(&len.to_le_bytes());
             output
-                .write_all(&buf)
+                .write_all(buf)
                 .and_then(|_| output.flush())
                 .map_err(|e| e.to_string())?;
             if n == 0 {

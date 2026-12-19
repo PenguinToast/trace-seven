@@ -261,6 +261,25 @@ pub(crate) fn current_ice(g: &Game) -> Option<crate::servers::Site> {
     (g.servers.get(site)?.instance == instance).then_some(site)
 }
 
+// Only the printed flags are immutable. Current ice can still gain
+// subtypes, and a hidden face must not consult its private print.
+static PRINTED_TYPES: std::sync::LazyLock<Vec<[i16; 3]>> = std::sync::LazyLock::new(|| {
+    (1..=crate::catalog::count())
+        .map(|id| {
+            let mut flags = [0; 3];
+            for t in &card(id as CardId).subtypes {
+                match t.as_str() {
+                    "barrier" => flags[0] = 1,
+                    "code gate" => flags[1] = 1,
+                    "sentry" => flags[2] = 1,
+                    _ => {}
+                }
+            }
+            flags
+        })
+        .collect()
+});
+
 fn face(id: Option<CardId>, zone: i16) -> Face {
     let mut row = [0; 32];
     row[1] = zone;
@@ -268,14 +287,7 @@ fn face(id: Option<CardId>, zone: i16) -> Face {
     row[6] = id.is_none() as i16;
     if let Some(id) = id {
         row[0] = id as i16;
-        for t in &card(id).subtypes {
-            match t.as_str() {
-                "barrier" => row[23] = 1,
-                "code gate" => row[24] = 1,
-                "sentry" => row[25] = 1,
-                _ => {}
-            }
-        }
+        row[23..26].copy_from_slice(&PRINTED_TYPES[id as usize - 1]);
     }
     row
 }
