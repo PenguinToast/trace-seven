@@ -13108,7 +13108,10 @@ combined rate improves. Measure total time on the same deals.
 
 Run `python -B bench/neural/cycle_plan.py` from `game/` to prepare
 two plans, or add `--check` to revalidate both. Each uses the same
-620 E348 inputs. Run the two plans in order with the paired
+620 E348 inputs. Launch keys cover raw bytes. For reproduction,
+keep CRLF in the two generated JSON manifests, `queue_catalogue.py`
+and `queue_duplex.py`. Keep LF in the other Python payloads.
+Run the two plans in order with the paired
 `stream_follow.py --then` barrier. Each slot keeps its own device,
 Scratch parent, two independent seeds, registrations, deals,
 simulator, referee, credit rule, two PPO passes and memory caps.
@@ -13238,6 +13241,16 @@ observations. Rerunning E360 on 162 archived games verified 125,224
 steps, 62,210 rows and 54,556 voluntary menus. The alternate history
 with changed presentation matched on 2,384 sampled menus.
 
+Recheck the whole rotation with `python -B bench/neural/current_replay.py
+.neural/e210-pinned/scratch/0000.json --exe EXE --runtime bun
+--workers 6 --repeat 1`. With the rebuilt E376 native debug executable
+all 432 original transcripts passed, covering 335,484 steps and
+172,505 policy rows with no recoveries. Fresh TypeScript verification
+also passed for compact 8 and 9. Their projected digests differ on all
+432 games, as expected for different address features. Reversing the
+order reproduced each profile's own digests. Both preserved the exact
+choices, voluntary and forced step counts and terminal results.
+
 Registered-world search now restores per-card turn usage from the
 complete ordered vector of visible limits. The four current multi-limit
 definitions use one applicability condition per card. Reject a partial
@@ -13250,3 +13263,32 @@ part of its optional-loop guard. Preserve that frozen opponent for
 comparisons. This behavior is outside Scratch self-play. Keep the
 opponent snapshot and regenerated controls tied to the engine revision
 when measuring transfer across presentation changes.
+
+### E377 · Sparse link reductions under concurrent load
+
+E364 passed `python -B bench/neural/link_plan.py --results ATTEMPT`
+on both devices. Each order passed the E359 preflight and the
+historical workload, actions, referee, losses and complete training
+state checks. The measured clocks include eligibility scans and
+compilation during training.
+
+| 4090, order | Control wall, s | Links wall, s | Control PPO, s | Links PPO, s | Rate gain |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0, control first | 214.09 | 197.59 | 174.28 | 155.50 | +8.35% |
+| 1, links first | 195.40 | 203.08 | 166.73 | 162.08 | −3.78% |
+| Both, summed | 409.49 | 400.67 | 341.01 | 317.58 | +2.20% |
+
+The two-pass PPO time fell 6.9%. Total throughput rose from 60,767 to
+62,104 repeated games per GPU-hour and from 5,988 to 6,119 voluntary
+decisions per GPU-second. Mean device activity fell from 69.2% over
+205 polls to 63.6% over 200. This is the same repeated workload as
+E373 and E375. Keep the results out of the new self-play count.
+
+All three candidate implementations shortened PPO on both devices.
+The largest observed difference between their pooled rates was under
+0.5%, smaller than the spread in their separate controls. Hold the
+default unchanged. A longer direct comparison with independent
+streams is needed to distinguish them. Avoid adding their speedups
+together. The 100,000 target allows 248.83 GPU-seconds per 6,912
+games. Even the lowest observed two-pass PPO total alone exceeds
+that by 68.74 seconds. Work on learning cost as well as overlap.
