@@ -22,14 +22,18 @@ function latest(family: HistoryFamily) {
   return formatId(pool, pool.list)
 }
 export const defaultFormat = latest('standard')
+// A saved preference may name an edition we still support but no longer offer.
+// Use only the picker's tournament editions or, in rooms, teaching presets.
+export function newFormat(context: 'deck' | 'room', preferred?: string) {
+  return preferred && (formatSpec(preferred) || (context === 'room' && fixedList(preferred)))
+    ? preferred : defaultFormat
+}
 export const points = (format: string) => format === 'starter' ? '6 agenda points' : '7 agenda points'
 
 const guides = {
   starter: 'Learn with two short, preset System Gateway decks. The first to 6 agenda points wins.',
   boosted: 'Add the System Gateway boosters to the First game decks. Both decks are preset. Play to 7 agenda points.',
 } as const
-const house = ['open', 'unlimited']
-const boxes = ['system_gateway', 'core']
 const listKinds = { ban: 'Ban list', balance: 'Balance update', points: 'Points list',
   mwl: 'Restrictions', sunset: 'Restrictions', other: 'Restrictions' } as const
 
@@ -71,18 +75,18 @@ type FormatChoice = {
 export function FormatPicker({ format, original, includeFixed, onChange }: FormatChoice) {
   const { t } = useLanguage()
   const spec = formatSpec(format)
-  const family = house.includes(format) ? format : spec?.pool.family ?? format
+  const family = spec?.pool.family ?? format
+  // Keep an existing boxed deck's exact pool available while editing it.
+  const box = [format, original].find(id => id === 'system_gateway' || id === 'core')
   const presets = Object.keys(guides).filter(k => includeFixed || k === format || k === original)
   function options(keys: readonly string[]) {
     return keys.map(key => <option key={key} value={key}>{familyLabel(key, t)}</option>)
   }
   const pool = spec?.pool
   const list = spec?.list
-  const freeId = pool && formatId(pool, '')
   const lists = pool?.lists.filter(Boolean).map(id => historyList(id)!) ?? []
   const kind = lists.length && lists.every(v => v.kind === lists[0].kind) ? listKinds[lists[0].kind] : 'Restrictions'
-  const free = t('No list') + (freeId && house.includes(freeId) ? ' · ' + familyLabel(freeId, t)
-    : pool && !pool.lists.includes('') ? ' · ' + t('Custom') : '')
+  const free = t('No list') + (pool && !pool.lists.includes('') ? ' · ' + t('Custom') : '')
   return <div className="formatFields">
     <div className="formatGrid" data-pool={!!pool || undefined}>
       <Field name="family" label={t('Format')} value={family} text={familyLabel(family, t)}
@@ -91,20 +95,19 @@ export function FormatPicker({ format, original, includeFixed, onChange }: Forma
           onChange(tournament ? latest(tournament) : key)
         }}>
         {options(tournamentFamilies)}
-        <optgroup label={t('House formats')}>{options(house)}</optgroup>
-        <optgroup label={t('Boxed sets')}>{options(boxes)}</optgroup>
+        {box && options([box])}
         {presets.length > 0 && <optgroup label={t('Preset decks')}>{options(presets)}</optgroup>}
       </Field>
       {pool && <>
         <Field name="pool" label={t(pool.family === 'eternal' ? 'Through' : 'Card pool') + ' · ' + pool.date.slice(0, 4)}
           value={pool.id} text={poolLabel(pool, t)} change={id => {
             const next = historyPool(id)!
-            onChange(formatId(next, house.includes(format) ? '' : next.list))
+            onChange(formatId(next, next.list))
           }}>
           <PoolOptions family={pool.family} />
         </Field>
         {lists.length ? <Field name="list" label={t(kind)} value={list?.id ?? ''}
-          text={list ? listLabel(list, t) : house.includes(format) ? t('No list') : free}
+          text={list ? listLabel(list, t) : free}
           change={id => onChange(formatId(pool, id))}>
           {lists.map(v => <option key={v.id} value={v.id}>{listLabel(v, t)}</option>)}
           <option value="">{free}</option>

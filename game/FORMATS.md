@@ -9,19 +9,17 @@ Checked against [Null Signal Games](https://nullsignal.games/players/supported-f
 | Format | Card pool | Restrictions |
 | --- | --- | --- |
 | First game and Boosted starter | Exact teaching lists, including the teaching identities | None |
-| System Gateway | System Gateway | None |
-| Core Sets | System Gateway and Elevation | None |
 | Startup | Core Sets and Vantage Point | [26.09](https://nullsignal.games/blog/startup-balance-update-26-09/), effective September 21, 2026. 5 bans. |
 | Standard | Startup sets plus Ashes, Borealis and Liberation | [26.08](https://nullsignal.games/blog/standard-balance-update-26-09/), effective August 1, 2026. 32 bans. |
 | Eternal | All released constructed sets through Vantage Point | [26.03](https://nullsignal.games/blog/eternal-point-list-update-26-03/), effective March 2, 2026. 7 bans and a 7-point budget. |
-| Open NSG | NSG constructed pool | None |
-| Unlimited | All released constructed sets through Vantage Point, excluding campaign, draft and multiplayer exclusives | None |
 
-The workshop and multiplayer room setup default to **Standard**. Choose **Startup** for the smaller tournament pool. For play with only the introductory boxes, choose **Boxed sets** and select **System Gateway** or **Gateway + Elevation** (Core Sets). The latter includes all seven faction sparring decks. Boxed sets have no tournament bans or Startup agenda cap. The saved format IDs remain `system_gateway` and `core`. Preset teaching games have their own entries.
+The workshop and multiplayer room setup default to **Standard**. Choose **Startup** for the smaller tournament pool. **Eternal** includes earlier releases. Preset teaching games have their own entries.
+
+Older decks and rooms may use System Gateway alone (`system_gateway`) or Gateway + Elevation (`core`). Both retain their original pool with no tournament bans or Startup agenda cap. You can keep the original edition when editing these decks. Neither pool is offered for new decks or rooms.
 
 Under Startup 26.09, a Corp deck may include up to four agendas with a printed value of three or more points. Count each copy. NBN: Reality Plus is legal in both Startup and Standard.
 
-A ban applies to all printings of a card, including identities. A card from a set outside the selected pool is ineligible even if absent from the ban list. The two teaching identities are exclusive to the fixed decks. Open NSG still enforces deck size, copy, influence, faction and agenda requirements. Unlimited uses the same construction rules and expands the pool. Both are house formats. The [Eternal tournament rules](https://nullsignal.games/players/supported-formats/) use a different legality list. See [registration by product](CARD_COVERAGE.md).
+A ban applies to all printings of a card, including identities. A card from a set outside the selected pool is ineligible even if absent from the ban list. The two teaching identities are exclusive to the fixed decks. See [registration by product](CARD_COVERAGE.md).
 
 ## Playing an earlier format
 
@@ -33,7 +31,7 @@ Choose a **card pool** by the release that introduced it. The pool includes earl
 | Startup | System Gateway, March 2021 | 8 | 7 |
 | Eternal | Magnum Opus, November 2018 | 15 | 11 |
 
-A design qualifies if any of its printings was in the selected pool. Use any art for that design. For example, Revised Core retained Sure Gamble but dropped Account Siphon. Adding a reprint can leave the number of eligible designs unchanged. Current Standard with No list gives the Open NSG pool. Current Eternal with No list gives Unlimited. Choosing No list leaves ordinary deck construction rules in force.
+A design qualifies if any of its printings was in the selected pool. Use any art for that design. For example, Revised Core retained Sure Gamble but dropped Account Siphon. Adding a reprint can leave the number of eligible designs unchanged. At **Vantage Point**, **Standard → No list** keeps the Open NSG rules (`open`), and **Eternal → No list** keeps Unlimited (`unlimited`). Choosing No list leaves ordinary deck construction rules in force.
 
 Play uses the current game engine, timing rules and card text. The archive covers deck construction. It cannot reproduce every historical erratum, local event date or experimental tournament. Boxed sets and teaching decks keep their own rules. The separate tournament formats Snapshot and Random Access Memories are outside this archive.
 

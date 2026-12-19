@@ -1448,5 +1448,13 @@
       "In Skirmish and Multiplayer, the deck picker shows playable decks first. Reveal the rest to see why you can’t use them.",
       "If no deck fits a multiplayer room, build or import one under the room’s rules and return with it selected."
     ]
+  },
+  {
+    "id": "choosing-a-format",
+    "title": "Choosing a format",
+    "changes": [
+      "In Decks and Multiplayer, House formats and Boxed sets are no longer options for new decks or rooms. Existing decks and games keep their rules.",
+      "To play Open NSG, choose Standard with Vantage Point and No list. For Unlimited, choose Eternal with the same settings."
+    ]
   }
 ]

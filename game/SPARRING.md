@@ -1,6 +1,6 @@
 # Faction sparring
 
-After the teaching games, open **Skirmish → Faction sparring**. Pick a faction on each side and use **Guide & decklist** to inspect the cards and plan your opening. Switch seats to try the same matchup from the other side. In multiplayer, choose Standard, Startup or **Boxed sets → Gateway + Elevation** and select a faction deck. The workshop can export a list or save your own version.
+After the teaching games, open **Skirmish → Faction sparring**. Pick a faction on each side and use **Guide & decklist** to inspect the cards and plan your opening. Switch seats to try the same matchup from the other side. In multiplayer, choose current Standard or Startup and select a faction deck. The workshop can export a list or save your own version.
 
 The seven **Faction sparring** decks use System Gateway and Elevation and meet both [competitive ban lists](FORMATS.md). They play to seven agenda points, with normal flatline and R&D exhaustion rules. Each Runner has 40 cards, each Corp 44 cards and 18 agenda points. These are original teaching lists for the seven main factions. The neutral identities with singleton deck rules are outside this set.
 
@@ -8,7 +8,7 @@ The seven **Faction sparring** decks use System Gateway and Elevation and meet b
 
 Ready to try another way to play your faction? Switch to **Advanced sparring** in Skirmish. Both seats keep their factions and get new identities. The rules and score target stay the same. Each Runner has 45 cards, each Corp 49 cards and 20 agenda points. The [seven lists](data/advancedSparring.json) use the full Standard card pool and obey the Standard ban list.
 
-Use **All decks** to play across sets, for instance to defend against a mid-run install with a Corp you already know. Both sets have an opening guide and advice on facing the opponent. They’re available in Standard and Open NSG multiplayer rooms. Search for “advanced” in the workshop to find, copy or export these lists.
+Use **All decks** to play across sets, for instance to defend against a mid-run install with a Corp you already know. Both sets have an opening guide and advice on facing the opponent. They’re available in Standard multiplayer rooms with or without the current list. Search for “advanced” in the workshop to find, copy or export these lists.
 
 | Faction | Deck | Try this |
 | --- | --- | --- |

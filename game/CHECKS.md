@@ -1,5 +1,12 @@
 # Trace Seven · Beta test results
 
+## Tournament format choices · December 19, 2026
+
+- Checked new decks, imports, editing old editions, preset games and room creation across all 80 [responsive configurations](#responsive-ui-checks) and 13 languages. All 1,040 combinations passed. A separate sweep of the same size checked saved deck labels, Skirmish, the room chooser and lobby listings. Repeated the shared defaults checks in 20 English and Japanese combinations and exercised keyboard, mouse and touch in ten sample cases.
+- Confirmed that a remembered boxed format falls back to Standard for a new room or standalone import. An existing boxed deck can keep its original pool, and importing for an existing boxed room uses that room’s rules. All 190 tournament editions keep their IDs. At Vantage Point, No list in Standard or Eternal keeps the exact Open NSG or Unlimited pool. All 66 related tests passed.
+- These browser checks used Chromium and WebKit with simulated requests, safe areas and screen segments. They covered short landscape phones and all Duo layouts. Physical devices, OS picker sheets, screen readers and live room submissions were outside this pass.
+- Concurrent AI and engine edits interrupted the shared build and type check. Ran `npm run check` and the production build from the committed source plus these changes, using the existing media manifest. Both passed, with 1,399 ruling rows covered and none missing. Restarted this checkout on port 4310 and verified the served CSS and JavaScript against the build and their content hashes.
+
 ## Playable decks and the room workshop · December 19, 2026
 
 - Exercised the shared chooser in Multiplayer and Skirmish across all 80 [responsive configurations](#responsive-ui-checks) and 13 languages. Checked playable and ineligible decks, no playable decks, empty filters, reasons, details, changed selections, AI decks and independent pagination with more than 20 decks in each list. All 1,040 combinations passed after fixing a long Russian label on short landscape screens. An English pass in all 80 configurations included the applicable keyboard, hover and touch interactions.

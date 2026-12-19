@@ -3,14 +3,14 @@ import { pending } from '../disabled.ts'
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useLanguage } from '../i18n/language.tsx'
-import { fixedList, knownFormat } from '../../catalog.ts'
+import { fixedList } from '../../catalog.ts'
 import { roomTitleLimit, sides, tableName, type RoomDefaults } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
 import type { Message } from '../../engine/messages.ts'
 import { errorMessage } from '../../engine/messageError.ts'
 import { rpc } from '../client.ts'
 import { ChoiceGroup } from '../ChoiceGroup.tsx'
-import { defaultFormat, FormatPicker } from '../formatRules.tsx'
+import { FormatPicker, newFormat } from '../formatRules.tsx'
 import { Glyph, Icon } from '../icons.tsx'
 import { useMotionPreferences } from '../motionPreferences.tsx'
 import { dismissMenu, Modal } from '../shared.tsx'
@@ -126,7 +126,7 @@ function RoomForm({ user, enter, online, defaults }: Setup & { defaults: RoomDef
   const { name, field } = usePlayer(user)
   const [title, setTitle] = useState('')
   const [side, choose] = useState<Side>(defaults?.side ?? 'runner')
-  const [format, select] = useState(defaults && knownFormat(defaults.format) ? defaults.format : defaultFormat)
+  const [format, select] = useState(newFormat('room', defaults?.format))
   const [page, show] = useState<'access' | 'share'>()
   const [openDecklists, setOpenDecklists] = useState(defaults?.openDecklists ?? false)
   const [livePointers, setPointers] = useState(defaults?.livePointers ?? true)

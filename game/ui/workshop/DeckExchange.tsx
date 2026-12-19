@@ -4,10 +4,10 @@ import { useLanguage } from '../i18n/language.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { secondaryIdentity } from '../cards/names.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { cards, deckStats, fixedList, validate, type Deck } from '../../catalog.ts'
+import { cards, deckStats, validate, type Deck } from '../../catalog.ts'
 import { deckEndpoint, exportOctgn, fetchDeck, readDeck } from '../deckExchange.ts'
 import { AmbiguousCard, exportList, parseList } from '../deckText.ts'
-import { defaultFormat, FormatPicker, SeatEdition } from '../formatRules.tsx'
+import { FormatPicker, newFormat, SeatEdition } from '../formatRules.tsx'
 import type { WorkshopRoom } from '../deckDraft.ts'
 import { DisabledButton } from '../DisabledButton.tsx'
 import { Glyph } from '../icons.tsx'
@@ -57,7 +57,7 @@ export function ImportDeck({ initialFormat, room, load, focusField, close }: {
   const language = useLanguage()
   const { t } = language
   const card = language.locale === 'en' ? undefined : language.card
-  const [format, setFormat] = useState(fixedList(initialFormat) ? defaultFormat : initialFormat)
+  const [format, setFormat] = useState(room?.format ?? newFormat('deck', initialFormat))
   const [input, edit] = useState('')
   const [sourceFile, setSourceFile] = useState<{ filename: string; deckName: string }>()
   const [busy, setBusy] = useState(false)

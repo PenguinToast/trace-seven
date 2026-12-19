@@ -76,7 +76,7 @@ From the game directory, run `node --experimental-strip-types story/benchmark.ts
 
 ## Beyond the campaign
 
-The catalog includes 606 NSG designs, plus the seven NSG reprints in the bundled Standard pool. Open NSG uses that pool without bans or the two learning identities. System Gateway, Core Sets, Startup and Standard use the local November 2026 legality snapshot. Open NSG is a house format. The two starter formats require the published lists exactly.
+The catalog includes 606 NSG designs, plus the seven NSG reprints in the bundled Standard pool. Standard with Vantage Point and No list uses that pool without bans or the two learning identities. System Gateway, Core Sets, Startup and Standard use the local November 2026 legality snapshot. The two starter formats require the published lists exactly.
 
 ## Rulings and coverage
 

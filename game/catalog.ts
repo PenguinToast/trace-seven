@@ -100,8 +100,8 @@ export function listName(list?: HistoryList) {
 }
 
 export function formatName(id: string) {
-  if (Object.hasOwn(formats, id)) return msg(formats[id])
   const spec = formatSpec(id)
+  if (Object.hasOwn(formats, id) && (!spec || spec.list)) return msg(formats[id])
   if (!spec) return msg('Choose a known format.')
   const { pool, list } = spec
   const family = pool.family === 'eternal' ? msg('Eternal') : msg(formats[pool.family])
@@ -407,7 +407,7 @@ export function deckIssues(deck: Deck): Message[] {
       entries.length === Object.keys(template.cards).length &&
       entries.every(([k, n]) => Object.hasOwn(template.cards, k) && template.cards[k] === n)
       ? []
-      : [msg('Starter games require the exact NSG list. To customize it, choose System Gateway and a faction identity.')]
+      : [msg('Starter games require the exact NSG list. To customize it, change format and choose a faction identity.')]
   }
 
   const errors: Message[] = []

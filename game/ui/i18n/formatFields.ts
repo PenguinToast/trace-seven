@@ -1,6 +1,20 @@
 import { messages } from './messages.ts'
 
 export const formatFields = messages({
+  'Starter games require the exact NSG list. To customize it, change format and choose a faction identity.': [
+    'Les partides inicials requereixen la llista exacta de NSG. Per personalitzar-la, canvia de format i tria una identitat de facció.',
+    'Für Einführungsspiele brauchst du die unveränderte NSG-Deckliste. Zum Anpassen wechsle das Format und wähle eine Fraktionsidentität.',
+    'Las partidas iniciales requieren la lista exacta de NSG. Para personalizarla, cambia de formato y elige una identidad de facción.',
+    'Les parties d’initiation exigent la liste exacte de NSG. Pour la personnaliser, changez de format et choisissez une identité de faction.',
+    'Le partite introduttive richiedono la lista esatta di NSG. Per personalizzarla, cambia formato e scegli un’identità di fazione.',
+    '入門対戦ではNSG指定のデッキリストをそのまま使います。編集するにはフォーマットを変更して派閥のIDを選んでください。',
+    '입문 대전에서는 NSG가 지정한 덱 목록을 그대로 사용해야 합니다. 덱을 수정하려면 형식을 바꾸고 세력 ID를 선택하세요.',
+    'Gra wprowadzająca wymaga dokładnej listy kart NSG. Aby ją zmodyfikować, zmień format i wybierz tożsamość frakcji.',
+    'As partidas iniciais exigem a lista exata da NSG. Para personalizá-la, mude de formato e escolha uma identidade de facção.',
+    'Для вводной партии нужен точный список карт NSG. Чтобы изменить его, смените формат и выберите роль фракции.',
+    '入门对局必须使用 NSG 官方预设牌表。如要自定义牌组，请更改赛制并选择一张派系特性牌。',
+    '入門對局必須使用 NSG 官方預設牌表。若要自訂牌組，請變更賽制並選擇一張派系身分牌。',
+  ],
   "Card pool": [
     "Cartes disponibles", "Kartenpool", "Cartas disponibles", "Cartes disponibles",
     "Carte disponibili", "カードプール", "카드 풀", "Pula kart",

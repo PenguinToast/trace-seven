@@ -26,7 +26,7 @@ export function listLabel(list: HistoryList | undefined, t: Translate) {
 // Library and room summaries show the saved versions, never a moving "latest".
 export function formatLabel(id: string, t: Translate) {
   const spec = formatSpec(id)
-  if (!spec || id === 'open' || id === 'unlimited') return familyLabel(id, t)
+  if (!spec) return familyLabel(id, t)
   const { pool, list } = spec
   return display([familyLabel(pool.family, t), poolLabel(pool, t), listLabel(list, t)].join(' · '))
 }

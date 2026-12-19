@@ -1,6 +1,39 @@
 import { messages } from './messages.ts'
 
 export const deckSelection = messages({
+  'Choosing a format': [
+    'Tria del format', 'Format wählen', 'Elegir un formato', 'Choisir un format',
+    'Scegliere un formato', 'フォーマットの選択', '형식 선택', 'Wybór formatu',
+    'Escolher um formato', 'Выбор формата', '选择赛制', '選擇賽制',
+  ],
+  'In Decks and Multiplayer, House formats and Boxed sets are no longer options for new decks or rooms. Existing decks and games keep their rules.': [
+    'A Baralles i Multijugador, ja no pots triar Formats casolans ni Caixes per a baralles o sales noves. Les baralles i partides existents conserven les seves regles.',
+    'Unter Decks und Mehrspieler stehen Hausformate und Boxen für neue Decks oder Räume nicht mehr zur Auswahl. Für bestehende Decks und Partien gelten weiterhin dieselben Regeln.',
+    'En Mazos y Multijugador, ya no puedes elegir Formatos caseros ni Cajas para nuevos mazos o salas. Los mazos y las partidas existentes conservan sus reglas.',
+    'Dans Decks et Multijoueur, les options Formats maison et Boîtes ne sont plus proposées pour les nouveaux decks ou salons. Les decks et parties existants gardent leurs règles.',
+    'In Mazzi e Multigiocatore, Formati della casa e Scatole non sono più disponibili per nuovi mazzi o stanze. I mazzi e le partite esistenti mantengono le loro regole.',
+    '「デッキ」と「オンライン対戦」でデッキやルームを新しく作るとき、「独自フォーマット」と「ボックスセット」は選択肢に表示されなくなりました。既存のデッキや対戦のルールは変わりません。',
+    '덱과 멀티플레이에서 새 덱이나 방을 만들 때 자체 형식과 박스 세트가 선택지에서 빠졌습니다. 기존 덱과 게임에는 이전 규칙이 그대로 적용됩니다.',
+    'W sekcjach Talie i Gra online przy tworzeniu talii lub pokoju nie ma już opcji Formaty domowe i Zestawy pudełkowe. Zasady istniejących talii i rozgrywek pozostają bez zmian.',
+    'Em Baralhos e Multijogador, as opções Formatos da casa e Conjuntos em caixa não aparecem mais ao criar baralhos ou salas. Os baralhos e as partidas existentes mantêm suas regras.',
+    'В разделах «Колоды» и «Сетевая игра» при создании колоды или комнаты больше нет пунктов «Домашние форматы» и «Коробочные наборы». Для существующих колод и партий правила прежние.',
+    '在“牌组”和“多人对战”中，新建牌组或房间时不再显示“自订赛制”和“盒装系列”选项。已有牌组和对局的规则不变。',
+    '在「牌組」和「多人對戰」中，建立牌組或房間時不再顯示「自訂賽制」和「盒裝系列」選項。現有牌組和對局的規則不變。',
+  ],
+  'To play Open NSG, choose Standard with Vantage Point and No list. For Unlimited, choose Eternal with the same settings.': [
+    'Per jugar a Open NSG, tria Standard amb Vantage Point i Sense llista. Per jugar a Sense límits, tria Eternal amb les mateixes opcions.',
+    'Für „Offenes NSG-Format“ wähle Standard mit Vantage Point und „Keine Liste“. Für „Unbegrenzt“ wähle Eternal mit denselben Einstellungen.',
+    'Para jugar en Abierto NSG, elige Standard con Vantage Point y Sin lista. Para Sin límites, elige Eternal con las mismas opciones.',
+    'Pour jouer au Format ouvert NSG, choisissez Standard avec Vantage Point et Aucune liste. Pour Illimité, choisissez Eternal avec les mêmes réglages.',
+    'Per giocare in Formato aperto NSG, scegli Standard con Vantage Point e Nessuna lista. Per Illimitato, scegli Eternal con le stesse impostazioni.',
+    '「NSGオープン」で遊ぶには「スタンダード」で「Vantage Point」と「リストなし」を選びます。「無制限」で遊ぶには「エターナル」で同じ設定を選びます。',
+    'NSG 오픈으로 플레이하려면 스탠다드에서 Vantage Point와 목록 없음을 선택하세요. 무제한으로 플레이하려면 이터널에서 같은 설정을 선택하세요.',
+    'Aby grać według zasad „Format otwarty NSG”, wybierz Standard, Vantage Point i Bez listy. Dla formatu „Bez ograniczeń” wybierz Eternal z tymi samymi ustawieniami.',
+    'Para jogar no formato Aberto NSG, escolha Standard com Vantage Point e Sem lista. Para Ilimitado, escolha Eternal com as mesmas opções.',
+    'Чтобы играть по правилам «Открытый формат NSG», выберите «Стандарт», Vantage Point и «Без списка». Для игры «Без ограничений» выберите Eternal с теми же настройками.',
+    '要使用“NSG 开放赛制”的规则，请在标准赛制中选择“制高点”和“无列表”。要使用“无限制”的规则，请在永恒赛制中选择相同设置。',
+    '要使用「NSG 開放賽制」的規則，請在標準賽制中選擇「制高點」和「無清單」。要使用「無限制」的規則，請在永恆賽制中選擇相同設定。',
+  ],
   'Your draft will be saved as a copy.': [
     'L’esborrany es desarà com a còpia.', 'Dein Entwurf wird als Kopie gespeichert.',
     'El borrador se guardará como copia.', 'Votre brouillon sera enregistré comme copie.',
