@@ -74,13 +74,14 @@ export function migrateAccountStorage(session: { user: string; accountId?: strin
 }
 export function useStored<T>(key: string, fallback: T) {
   const scope = useContext(AccountStorage)
-  const privateKey = scope && ['draft', 'chapter-loadout', 'nickname'].includes(key)
+  const roomDraft = key.startsWith('roomDraft.')
+  const privateKey = roomDraft || scope && ['draft', 'chapter-loadout', 'nickname'].includes(key)
   const storage = privateKey ? tab : local
-  if (privateKey) key = scope + '.' + key
+  if (privateKey && scope) key = scope + '.' + key
   const [data, set] = useState<T>(() => stored(key, fallback, storage))
   useEffect(() => {
-    storage.set(key, JSON.stringify(data))
-  }, [key, data, storage])
+    storage.set(key, roomDraft && data === null ? null : JSON.stringify(data))
+  }, [key, data, storage, roomDraft])
   return [data, set] as const
 }
 export function guestToken() {

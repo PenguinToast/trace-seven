@@ -3,7 +3,10 @@
   grid-template-columns: minmax(0, 1fr);
   gap: clamp(10px, 1.7dvh, 16px);
 }
-.deckExchange h2 { margin: 0 44px 0 0; }
+.deckExchange h2 { margin: 0 44px 0 0; text-wrap: balance; }
+@media (max-width: 359px) {
+  .deckExchange h2 { font-size: 1.45rem; }
+}
 .deckExchange p { color: var(--dim); margin: 0; line-height: 1.4; text-wrap: pretty; }
 .deckExchange textarea {
   min-height: 90px; height: clamp(110px, 21dvh, 210px); resize: vertical;
@@ -14,8 +17,10 @@
   display: flex; align-items: center; gap: 9px;
 }
 .exchangeFiles { color: var(--dim); font-size: .9rem; }
+.deckExchange .exchangeFiles { flex-wrap: wrap; }
+.exchangeFiles .bare { margin-left: auto; }
 .exchangeFiles button { flex: none; padding: 7px 10px; gap: 6px; }
-.exchangeFiles span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.exchangeFiles span { flex: 1 1 110px; min-width: 0; overflow-wrap: anywhere; }
 .exchangeResult { display: flex; align-items: center; min-height: 82px; }
 .exchangeResult [role=alert] { color: var(--warn); max-height: 16dvh; overflow: auto; overflow-wrap: anywhere; }
 .exchangeSummary {
@@ -26,9 +31,12 @@
 .exchangeSummary h3 { color: white; }
 .exchangeSummary > div > div { margin-top: 4px; }
 .exchangeSummary b { white-space: nowrap; }
+.exchangeSummary .ws-warning { display: inline; }
 .deckExchange footer { border-top: 1px solid var(--line); padding-top: 14px; justify-content: space-between; }
 .deckExchange footer a { display: flex; gap: 4px; align-items: center; text-underline-offset: 4px; padding: 9px 0; }
 .deckExchange footer:has(.formatFields) { flex-wrap: wrap; justify-content: end; }
+.deckExchange footer:has(.seatEdition) { flex-wrap: wrap; }
+.deckExchange footer:has(.seatEdition) > button { flex: 1 0 auto; white-space: normal; max-width: 100%; }
 .deckExchange fieldset { flex: 1 0 100%; min-inline-size: 0; }
 .deckExchange fieldset button { max-width: 100%; }
 @media (max-width: 490px) {

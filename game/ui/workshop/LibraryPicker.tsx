@@ -37,7 +37,8 @@ function indexDecks(all: Library, localize: LocalizeCard, t: Translate) {
   }).sort((a, b) => deckGroupOrder.indexOf(a.group) - deckGroupOrder.indexOf(b.group))
 }
 
-export function LibraryPicker({ all, selected, load, create, manage, feedback, focusField, close }: {
+export function LibraryPicker({ all, selected, load, create, manage, feedback, focusField, close, copies }: {
+  copies?: boolean
   focusField: boolean
   all: Library
   selected: string
@@ -65,7 +66,7 @@ export function LibraryPicker({ all, selected, load, create, manage, feedback, f
   return <Modal label={t('Deck library')} close={close}>
     <div className="ws-library">
       <div className="ws-library-title">
-        <h2>{t('Deck library')} <span role="status">{quantity(hits.length, 'deck')}</span></h2>
+        <h2>{t(copies ? 'Edit a copy' : 'Deck library')} <span role="status">{quantity(hits.length, 'deck')}</span></h2>
         <button className="primary" aria-haspopup="dialog" onClick={create}><Glyph name="plus" /> {t('New deck')}</button>
       </div>
       <div className="ws-library-filters">
@@ -86,12 +87,12 @@ export function LibraryPicker({ all, selected, load, create, manage, feedback, f
             input.current?.focus()
           }}><Glyph name="close" /></button>}
         </div>
-        <ChoiceGroup value={side} className="segments" role="group" aria-label={t('Deck side')}>
+        {!copies && <ChoiceGroup value={side} className="segments" role="group" aria-label={t('Deck side')}>
           {(['', 'corp', 'runner'] as const).map(s =>
             <button key={s} className={s} aria-pressed={s === side} onClick={() => setSide(s)}>
               {t(s ? sideName(s) : 'Both')}
             </button>)}
-        </ChoiceGroup>
+        </ChoiceGroup>}
       </div>
       <div className="ws-library-results" ref={results}>
         {!hits.length && <div className="ws-empty">
@@ -117,7 +118,7 @@ export function LibraryPicker({ all, selected, load, create, manage, feedback, f
                   <b><Glyph name={deck.side} /> {t(sideName(deck.side))}</b>
                   <FormatLabel format={deck.format} />
                 </div>
-                <DeckActions id={id} name={name} manage={manage} />
+                {!copies && <DeckActions id={id} name={name} manage={manage} />}
               </div>)}
           </section>
         })}

@@ -1,7 +1,7 @@
 .deckPage { container-type: inline-size; }
+.editor.page, .deckExchange { --warn: #ffd490; }
 .editor.page {
   --pad: clamp(9px, 1.35vw, 20px);
-  --warn: #ffd490;
   display: grid;
   grid-template:
     "deck catalog" minmax(0, 1fr)
@@ -55,6 +55,16 @@
 .workshop-save > .row { gap: 6px; margin-top: 5px; flex-wrap: nowrap; }
 .workshop-save .row button { padding: 7px 12px; }
 .workshop-save .primary { flex: 1; }
+.workshop-save .row[data-room] > button {
+  height: auto; min-width: 0; flex: 1 1 auto; white-space: normal; overflow-wrap: anywhere;
+}
+dialog[open]:has(.roomWorkshopStart) { width: min(94%, 420px); }
+.roomWorkshopStart { display: grid; grid-template-columns: minmax(0,1fr); gap: 9px; }
+.roomWorkshopStart h2 { margin: 0 36px 0 0; }
+.roomWorkshopStart > button { width: 100%; }
+.seatEdition { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; color: var(--c); }
+.seatEdition .formatLabel { color: inherit; }
+.ws-library-filters:not(:has(.segments)) .ws-search { grid-column: 1 / -1; }
 .ws-empty { grid-column: 1 / -1; display: grid; gap: 10px; justify-items: center; text-align: center; padding: var(--pad); color: var(--dim); }
 
 .editor .collection {

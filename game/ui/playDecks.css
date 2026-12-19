@@ -59,7 +59,17 @@ dialog[open]:has(> div > .deckBrowse) {
 .deckBrowseGroups button { min-height: 34px; padding: 4px 12px; font-size: .94rem; }
 .deckBrowseGroups span { font-size: .92rem; margin-left: auto; color: var(--dim); }
 .deckResults { overflow: auto; min-height: 120px; scrollbar-gutter: stable; margin-inline: -3px; padding: 0 3px; }
-.deckResults > p { font-size: .95rem; margin: 0 0 8px; color: var(--dim); }
+.deckIssuesToggle.bare { width: 100%; justify-content: start; text-align: left; color: var(--c); padding-inline: 4px; }
+.deckIssuesToggle[aria-expanded=true] .glyph { rotate: 90deg; }
+.deckBrowse[data-compact] { height: auto; display: flex; }
+@media (min-height: 496px) {
+  .deckBrowse[data-few] { height: auto; max-height: calc(min(94dvh, var(--dialog-height)) - 2 * var(--pad) - 2px); }
+}
+.deckNoPlayable { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+.deckNoPlayable h3 { margin: 0; font: 1.25rem/1.15 cond; }
+.deckNoMatches { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-block: 6px; }
+.deckNoMatches button { color: var(--c); }
+.deckResults .pagination { margin-block: 10px; }
 .deckChoices > article { border-bottom: 1px solid var(--line); padding: 7px 8px; overflow-wrap: anywhere; }
 .deckChoices article[data-current] { box-shadow: inset 3px 0 var(--c); background: color-mix(in srgb, var(--c) 7%, transparent); }
 .deckChoices article:has(.deckChoice[aria-expanded=true]) { background-color: #91c5da12; }
@@ -106,4 +116,13 @@ dialog[open]:has(> div > .deckBrowse) {
   .deckBrowseGroups span { width: 100%; }
   .deckResults { grid-area: results; min-height: 0; }
   .deckBrowse > .pagination { grid-area: page; }
+  .deckBrowse[data-compact] .deckBrowseHead { display: flex; }
+  .deckBrowse[data-empty]:not([data-compact]) {
+    grid-template: "head search" auto "help groups" auto "help results" minmax(80px,1fr) "help page" auto / min(35%, 240px) minmax(0,1fr);
+  }
+  .deckBrowse[data-empty] .deckBrowseGroups { max-height: min(20dvh, 68px); }
+  .deckNoPlayable { grid-area: help; overflow: auto; overflow-wrap: anywhere; }
+  .deckNoPlayable > * { flex: none; }
+  .deckBrowse:not([data-compact]) .deckNoPlayable .primary { font-size: 1rem; padding-inline: 6px; }
+  .deckBrowse:not([data-compact]) .deckNoPlayable .primary .glyph { display: none; }
 }

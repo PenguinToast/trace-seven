@@ -1,7 +1,20 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { library } from '../../lists.ts'
-import { copyName } from '../../ui/deckDraft.ts'
+import { copyName, resolveDraft } from '../../ui/deckDraft.ts'
+
+test('Profile updates cannot move a room draft to another side or list or overwrite a divergent edit', () => {
+  const d = { ...library['spar-anarch'], format: 'history:standard-elevation:standard_ban_list_25_10' }
+  const draft = { key: 'saved', d, base: d }
+  const rename = { ...d, name: 'Another name' }
+  assert.deepEqual(resolveDraft(draft, rename, true), { deck: rename, dirty: false, conflict: false })
+  for (const changed of [{ ...d, format: 'standard' }, { ...library['spar-hb'], format: d.format }]) {
+    assert.deepEqual(resolveDraft(draft, changed, true), { deck: d, dirty: true, conflict: true })
+    assert.equal(resolveDraft(draft, changed).deck, changed)
+  }
+  assert.deepEqual(resolveDraft({ ...draft, d: rename }, undefined, true),
+    { deck: rename, dirty: true, conflict: true })
+})
 
 test('Duplicating a copy suggests an unused name that fits the deck and account limits', () => {
   const original = { ...library['spar-hb'], name: 'a'.repeat(112) + '🌱 Garden' }

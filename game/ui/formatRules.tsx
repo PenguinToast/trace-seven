@@ -10,6 +10,8 @@ import { display } from './i18n/slots.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { Glyph } from './icons.tsx'
 import { Select } from './Select.tsx'
+import type { DeckSeat } from './deckDraft.ts'
+import { sideName } from './playerName.ts'
 import { Details, Modal } from './shared.tsx'
 import { LessonContent } from './table/LessonText.tsx'
 import './formats.css'
@@ -117,6 +119,14 @@ export function FormatPicker({ format, original, includeFixed, onChange }: Forma
 
 export function FormatLabel({ format }: { format: string }) {
   return <FormatInfo format={format} labelled />
+}
+
+export function SeatEdition({ seat }: { seat: DeckSeat }) {
+  const { t } = useLanguage()
+  return <div className={'seatEdition ' + seat.side}>
+    <b>{t(sideName(seat.side))}</b>
+    <FormatLabel format={seat.format} />
+  </div>
 }
 
 function FormatInfo({ format, labelled }: { format: string; labelled?: boolean }) {

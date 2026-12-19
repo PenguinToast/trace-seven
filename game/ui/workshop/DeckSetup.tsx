@@ -3,9 +3,10 @@ import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
 import { cardLegality, cards, fixedList, type Deck } from '../../catalog.ts'
 import { sparring } from '../../lists.ts'
-import { sides, type RoomInfo } from '../../protocol.ts'
+import { sides } from '../../protocol.ts'
+import type { DeckSeat } from '../deckDraft.ts'
 import type { Side } from '../../types.ts'
-import { defaultFormat, FormatPicker, LegalityBadge } from '../formatRules.tsx'
+import { defaultFormat, FormatPicker, LegalityBadge, SeatEdition } from '../formatRules.tsx'
 import { Glyph, Icon } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
 import { Details, identityName, Modal } from '../shared.tsx'
@@ -22,7 +23,7 @@ function firstIdentity(side: Side, format: string) {
 export function DeckSetup({ deck, initialName, room, apply, close }: {
   deck?: Deck
   initialName?: string
-  room?: RoomInfo
+  room?: DeckSeat
   apply: (deck: Deck) => void
   close: () => void
 }) {
@@ -55,7 +56,7 @@ export function DeckSetup({ deck, initialName, room, apply, close }: {
       <div className={'deckSetup ' + side} data-fixed={fixed || undefined}>
         <header>
           <h2>{title}</h2>
-          {!deck && <ChoiceGroup value={side} className="segments" role="group" aria-label={t('Deck side')}>
+          {!deck && !room && <ChoiceGroup value={side} className="segments" role="group" aria-label={t('Deck side')}>
             {sides.map(s =>
               <button key={s} className={s} aria-pressed={side === s} onClick={() => {
                 if (s === side) return
@@ -65,7 +66,8 @@ export function DeckSetup({ deck, initialName, room, apply, close }: {
               }}><Icon name={s} />{t(sideName(s))}</button>)}
           </ChoiceGroup>}
         </header>
-        <FormatPicker format={format} onChange={changeFormat} original={deck?.format} />
+        {room ? <div className="formatFields"><SeatEdition seat={room} /></div> :
+          <FormatPicker format={format} onChange={changeFormat} original={deck?.format} />}
         <IdentityGallery key={side + format} legal={legal} format={format} card={card} pick={id => { markChosen(true); pick(id) }} />
         <footer>
           <div className="identityChosen" aria-live="polite">

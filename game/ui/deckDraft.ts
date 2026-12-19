@@ -8,9 +8,11 @@ import { sameJson, uid, useStored } from './storage.ts'
 // Keep the persisted draft and the version it was based on across reloads.
 type Draft = { key: string; d: Deck; base?: Deck }
 
-// An untouched draft follows profile updates. A divergent edit must save as a copy.
-function resolveDraft({ base, d }: Draft, latest?: Deck) {
-  const deck = base && latest && sameJson(base, d) ? latest : d
+// An untouched draft follows profile updates unless they would move the
+// player off their room's side or edition. A conflict must save as a copy.
+export function resolveDraft({ base, d }: Draft, latest?: Deck, pinned = false) {
+  const compatible = !pinned || latest?.side === d.side && latest.format === d.format
+  const deck = base && latest && compatible && sameJson(base, d) ? latest : d
   const dirty = !sameJson(deck, latest)
   const conflict = !!base && dirty && !sameJson(base, latest)
   return { deck, dirty, conflict }
@@ -30,28 +32,38 @@ export function copyName(deck: Deck, all: Library, t: Translate = formatMessage,
   }
 }
 
-export function useDeckDraft(all: Library, put: (key: string, deck?: Deck) => void, t: Translate) {
-  const [draft, setDraft] = useStored<Draft>('draft', {
-    key: 'spar-anarch',
-    d: all['spar-anarch'],
-    base: all['spar-anarch'],
-  })
+export type DeckSeat = Pick<Deck, 'side' | 'format'>
+export type WorkshopRoom = DeckSeat & {
+  id: string
+  blocked?: 'Loading…' | 'Reconnecting…' | 'Your seat or room changed. Return to the room to choose a deck.'
+  choose: (deck: Deck) => Promise<void>
+  back: () => void
+}
+
+export function useDeckDraft(all: Library, put: (key: string, deck?: Deck) => void, t: Translate, room?: WorkshopRoom) {
+  const storageKey = room ? ['roomDraft', room.id, room.side, room.format].join('.') : 'draft'
+  const initial = room ? '' : 'spar-anarch'
+  const [saved, setDraft] = useStored<Draft | null>(storageKey, null)
+  const fallback = { key: initial, d: all[initial] ?? library['spar-anarch'], base: all[initial] }
+  const draft = saved ?? fallback
   const { key } = draft
+  const pinned = !!room
   const latest = all[key]
-  const { deck, dirty, conflict } = useMemo(() => resolveDraft(draft, latest), [draft, latest])
+  const { deck, dirty, conflict } = useMemo(() => resolveDraft(draft, latest, pinned), [draft, latest, pinned])
 
   // Rows can keep the same handlers between edits. Read the current list at
   // dispatch so a second quick edit includes the first, even on another row.
   const edit = useCallback((patch: Partial<Deck> | ((deck: Deck) => Partial<Deck>)) => {
-    setDraft(current => {
-      const { deck, conflict } = resolveDraft(current, latest)
+    setDraft(value => {
+      const current = value ?? { key: initial, d: latest ?? library['spar-anarch'], base: latest }
+      const { deck, conflict } = resolveDraft(current, latest, pinned)
       const source = conflict ? current.base : latest
       const d = { ...deck, ...(typeof patch === 'function' ? patch(deck) : patch) }
       // Restore the play guide if the player puts the original list back.
       d.plan = source?.identity === d.identity && sameJson(source.cards, d.cards) ? source.plan : undefined
       return { key: current.key, base: source, d }
     })
-  }, [latest, setDraft])
+  }, [latest, initial, pinned, setDraft])
 
   const setCount = useCallback((id: string, count: number) => edit(deck => {
     const cards = { ...deck.cards, [id]: count }
@@ -77,12 +89,13 @@ export function useDeckDraft(all: Library, put: (key: string, deck?: Deck) => vo
     return store(uid(), { ...source, name }, select)
   }
 
-  function commit() {
+  function persist() {
     if (conflict || library[key] || !latest) {
       const name = conflict || library[key]?.name === deck.name ? copyName(deck, all, t, key) : deck.name
-      return duplicate(deck, name, true)
+      const d = { ...deck, name }
+      return { key: store(uid(), d, true), deck: d }
     }
-    return store(key, deck, true)
+    return { key: store(key, deck, true), deck }
   }
 
   function rename(id: string, name: string) {
@@ -102,5 +115,6 @@ export function useDeckDraft(all: Library, put: (key: string, deck?: Deck) => vo
     else load(deck.side === 'corp' ? 'spar-hb' : 'spar-anarch')
   }
 
-  return { key, deck, dirty, conflict, edit, setCount, load, start, commit, duplicate, rename, deleteDeck }
+  return { key, deck, dirty, conflict, edit, setCount, load, start, commit: () => persist().key, persist,
+    finish: () => setDraft(null), duplicate, rename, deleteDeck }
 }

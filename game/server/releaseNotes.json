@@ -1440,5 +1440,13 @@
     "changes": [
       "In new matches, exchanged agendas keep their counters. Point bonuses that work only in the Corp’s score area no longer count toward the Runner’s score."
     ]
+  },
+  {
+    "id": "playable-deck-picker",
+    "title": "Find a playable deck",
+    "changes": [
+      "In Skirmish and Multiplayer, the deck picker shows playable decks first. Reveal the rest to see why you can’t use them.",
+      "If no deck fits a multiplayer room, build or import one under the room’s rules and return with it selected."
+    ]
   }
 ]

@@ -2,11 +2,14 @@ import { formatLabel } from '../formatLabel.ts'
 import { pending, visibleLimit } from '../disabled.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useCardArt } from '../cards/artwork.ts'
+import { secondaryIdentity } from '../cards/names.ts'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { cards, deckStats, fixedList, validate, type Deck } from '../../catalog.ts'
 import { deckEndpoint, exportOctgn, fetchDeck, readDeck } from '../deckExchange.ts'
 import { AmbiguousCard, exportList, parseList } from '../deckText.ts'
-import { defaultFormat, FormatPicker } from '../formatRules.tsx'
+import { defaultFormat, FormatPicker, SeatEdition } from '../formatRules.tsx'
+import type { WorkshopRoom } from '../deckDraft.ts'
+import { DisabledButton } from '../DisabledButton.tsx'
 import { Glyph } from '../icons.tsx'
 import { Modal } from '../shared.tsx'
 import type { LocalizeCard } from './search.ts'
@@ -18,16 +21,16 @@ const maxLength = 256 * 1024
 const tooLarge = 'Choose a single deck under 256 KB.'
 const message = (e: unknown) => e instanceof AmbiguousCard ? e : e instanceof Error ? errorMessage(e) : 'Couldn’t read this deck.'
 
-function Summary({ deck, showFormat }: { deck: Deck; showFormat?: boolean }) {
+function Summary({ deck, showFormat, issues = validate(deck).length }: { deck: Deck; showFormat?: boolean; issues?: number }) {
   const cardArt = useCardArt()
   const { t, card, quantity } = useLanguage()
   const identity = card(cards[deck.identity])
-  const issues = validate(deck).length
+  const subtitle = secondaryIdentity(deck.name, identity.title, cards[deck.identity].title)
   return <div className={'exchangeSummary ' + deck.side}>
     <img src={cardArt(identity.art)} alt="" />
     <div>
       <h3>{deck.name || t('Untitled deck')}</h3>
-      <span>{identity.title}</span>
+      {subtitle && <span>{subtitle}</span>}
       <div>{quantity(deckStats(deck).size, 'card')}{showFormat && ' · ' + formatLabel(deck.format, t)} · {issues
         ? <span className="ws-warning">{quantity(issues, 'issue')}</span>
         : <b><Glyph name="check" /> {t('Legal')}</b>}</div>
@@ -44,7 +47,8 @@ function preview(input: string, format: string, card?: LocalizeCard, name?: stri
   } catch (e) { return { error: message(e) } }
 }
 
-export function ImportDeck({ initialFormat, load, focusField, close }: {
+export function ImportDeck({ initialFormat, room, load, focusField, close }: {
+  room?: WorkshopRoom
   focusField: boolean
   initialFormat: string
   load: (deck: Deck) => void
@@ -62,7 +66,13 @@ export function ImportDeck({ initialFormat, load, focusField, close }: {
   const file = useRef<HTMLInputElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const result = useMemo(() => preview(input, format, card, sourceFile?.deckName), [input, format, card, sourceFile])
-  const problem = error || result.error
+  const wrongSide = (deck?: Deck) => room && deck && deck.side !== room.side
+    ? room.side === 'corp' ? 'Import a Corp deck for this seat.' : 'Import a Runner deck for this seat.'
+    : undefined
+  const seatIssue = wrongSide(result.deck)
+  const problem = error || result.error || seatIssue
+  const issues = useMemo(() => result.deck ? validate(result.deck).length : undefined, [result.deck])
+  const use = room && !room.blocked && (result.endpoint || issues === 0)
   useEffect(() => {
     if (focusField) field.current?.focus()
     return () => request.current?.abort()
@@ -89,7 +99,7 @@ export function ImportDeck({ initialFormat, load, focusField, close }: {
     finally { setBusy(false) }
   }
   async function submit() {
-    if (busy) return
+    if (busy || seatIssue) return
     if (result.deck) return load(result.deck)
     if (!result.endpoint) return
     const controller = request.current = new AbortController()
@@ -98,7 +108,11 @@ export function ImportDeck({ initialFormat, load, focusField, close }: {
     setError('')
     try {
       const deck = await fetchDeck(result.endpoint, format, controller.signal, card)
-      if (!controller.signal.aborted) load(deck)
+      if (!controller.signal.aborted) {
+        const issue = wrongSide(deck)
+        if (issue) setError(issue)
+        else load(deck)
+      }
     } catch (e) {
       setError(controller.signal.reason === 'timeout' ? 'NetrunnerDB timed out. Try again or paste the list.' : message(e))
     } finally {
@@ -129,20 +143,22 @@ export function ImportDeck({ initialFormat, load, focusField, close }: {
           if (selected) void openFile(selected)
         }} />
         <button onClick={() => file.current?.click()} disabled={pending(busy)}><Glyph name="folder" /> {t('Open file')}</button>
-        <span>{sourceFile?.filename || t('Text, Markdown, OCTGN or JSON')}</span>
         {input && !busy && <button className="bare" onClick={() => { change(''); field.current?.focus() }}>{t('Clear')}</button>}
+        {(sourceFile || !input) && <span>{sourceFile?.filename || t('Text, Markdown, OCTGN or JSON')}</span>}
       </div>
       <div className="exchangeResult" aria-live="polite">
         {problem ? <p role="alert">{importProblem(problem, language)}</p>
-          : result.deck ? <Summary deck={result.deck} />
+          : result.deck ? <Summary deck={result.deck} issues={issues} />
           : result.endpoint ? <p>{t('Import will request this')} {result.endpoint.includes('/decklist/') ? t('published list') : t('shared deck')} {t('from NetrunnerDB.')}</p>
-          : <p>{t('Opens as a new draft. Your saved decks stay intact.')}</p>}
+          : !room && <p>{t('Opens as a new draft. Your saved decks stay intact.')}</p>}
       </div>
       <footer>
-        <fieldset disabled={pending(busy)}><FormatPicker format={format} onChange={setFormat} /></fieldset>
-        <button className="primary" disabled={pending(busy) || visibleLimit(!(result.deck || result.endpoint), 'input')} onClick={submit}>
-          {t(busy ? 'Reading…' : 'Import deck')} <Glyph name="arrow" />
-        </button>
+        {room ? <SeatEdition seat={room} /> :
+          <fieldset disabled={pending(busy)}><FormatPicker format={format} onChange={setFormat} /></fieldset>}
+        {seatIssue ? <DisabledButton label={t('Import deck')} reason={t(seatIssue)}>{t('Import deck')}</DisabledButton> :
+          <button className="primary" disabled={pending(busy) || visibleLimit(!(result.deck || result.endpoint), 'input')} onClick={submit}>
+            {t(busy ? 'Reading…' : use ? 'Import & use' : 'Import deck')} <Glyph name="arrow" />
+          </button>}
       </footer>
     </div>
   </Modal>

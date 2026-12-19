@@ -20,7 +20,15 @@ export function useDeckPages<T extends { id: string }>(hits: T[], selected: stri
   useLayoutEffect(() => {
     const list = results.current!
     list.scrollTop = 0
-    if (focusFirst.current) list.querySelector<HTMLButtonElement>('.ws-load, .useDeck')?.focus({ preventScroll: true })
+    if (focusFirst.current) {
+      // An ineligible page shares the chooser's scroll container. Focus
+      // its first expandable row without opening a reason popover.
+      const first = list.querySelector<HTMLButtonElement>('.ws-load, .useDeck')
+      if (first?.ariaDisabled === 'true') {
+        first.closest('article')?.scrollIntoView({ block: 'start' })
+        first.closest('article')?.querySelector<HTMLButtonElement>('.deckChoice')?.focus({ preventScroll: true })
+      } else first?.focus({ preventScroll: true })
+    }
     focusFirst.current = false
   }, [page, query, filter])
   useLayoutEffect(() => {

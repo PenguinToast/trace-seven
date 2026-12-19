@@ -20,6 +20,7 @@ import { Editor } from './ui/decks.tsx'
 import { Practice } from './ui/skirmish.tsx'
 import { Lobby } from './ui/lobby.tsx'
 import { RoomJoinNotice } from './ui/lobby/RoomJoinNotice.tsx'
+import { RoomWorkshop } from './ui/lobby/workshop.tsx'
 import { useHostActivity } from './ui/lobby/useHostActivity.ts'
 import { usePuzzleCatalog } from './ui/puzzleCatalog.ts'
 import { PuzzlePages } from './ui/puzzleBuilder/Pages.tsx'
@@ -133,6 +134,7 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
   const { voiceLevel } = audio
   const { page, room } = route
   const all = { ...library, ...custom }
+  const play = (k: string) => { pick(k); go('practice') }
   const heist = pendingHeist(games, profile.heist)
   const title = page === 'home' ? 'São Paulo' : page === 'camp' ? 'Second Shift' : destinations[page]
   return (
@@ -145,17 +147,9 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
       {page === 'safehouse' && <HeistHome match={heist} frame={frame} />}
       {page === 'heist' && <HeistScreen key={heist?.id ?? profile.heist.attempts} match={heist} frame={frame} />}
       {page === 'lobby' && <Lobby {...{ conn, all, nav, profile }} target={room} autoShareReplay={profile.autoShareReplay} />}
-      {page === 'deck' && (
-        <Editor
-          room={room ? conn.lobby.rooms.find(r => r.id === room) : undefined}
-          all={all}
-          put={put}
-          play={(k) => {
-            pick(k)
-            go('practice')
-          }}
-        />
-      )}
+      {page === 'deck' && (room
+        ? <RoomWorkshop key={room} id={room} conn={conn} back={() => nav.room(room)} {...{ all, put, play }} />
+        : <Editor {...{ all, put, play }} />)}
       {page === 'archive' && <MatchHistory guest={!conn.user} nav={nav} online={conn.online} onImport={nav.historyFile} />}
     </Frame>
   )
