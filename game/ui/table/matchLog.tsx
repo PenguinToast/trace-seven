@@ -12,7 +12,7 @@ import { boardRaid, formerSystemTitles, prizeId, systemId } from '../../heist/ph
 import { control } from '../../heist/systems.ts'
 import { displayLog } from '../i18n/log.ts'
 import type { StructuredLog, LogEvent, LogPart } from '../../engine/logMessages.ts'
-import { collectLog, logWindow, replayLogTail } from '../../logEvents.ts'
+import { collectLog, replayLogTail } from '../../logEvents.ts'
 import type { Snapshot } from '../../protocol.ts'
 import type { Playback } from './Review.tsx'
 import type { Side, View } from '../../types.ts'
@@ -324,16 +324,23 @@ const Entries = memo(function Entries({
   ))
 })
 
-const replayBatch = 32
-const liveRows = 12
+const logBatch = 32
 const followDistance = 12
 
 // Keep the first visible row at the same distance from the top, even as
 // the decision panel changes height. A receipt arriving late can remount it.
 function readingPosition(el: HTMLElement) {
   const { top, height } = el.getBoundingClientRect()
-  const row = Array.from(el.querySelectorAll<HTMLElement>('.eventLine, .eventTurn'))
-    .find(row => row.getBoundingClientRect().bottom > top)
+  // The rows are chronological even in the bottom-anchored scrollport.
+  // Avoid measuring the entire history on every scroll.
+  const rows = el.querySelectorAll<HTMLElement>('.eventLine, .eventTurn')
+  let lo = 0, hi = rows.length
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1
+    if (rows[mid].getBoundingClientRect().bottom <= top) lo = mid + 1
+    else hi = mid
+  }
+  const row = rows[lo]
   if (!row) return
   return { row, offset: row.getBoundingClientRect().top - top, scroll: el.scrollTop, height }
 }
@@ -364,7 +371,7 @@ function tintChanges(stream: HTMLElement, groups: Group[], batch: ChangeStep) {
     target.animate({ opacity: [1, 0] }, { duration: duration(315), easing: 'ease-in-out' }).id = 'boardFeedback'
 }
 
-export const RecentLog = memo(function RecentLog({ view, history, liveStep, heist, replay, solver, open, detailed, timed, unread, hidden }: { hidden?: boolean; timed: boolean; solver?: Side; unread?: boolean; detailed: boolean; view: View; history: ChangeStep[]; liveStep?: ChangeStep; heist?: Heist; replay?: Playback; open: () => void }) {
+export const RecentLog = memo(function RecentLog({ view, log, liveStep, heist, replay, solver, open, detailed, timed, unread, hidden }: { hidden?: boolean; timed: boolean; solver?: Side; unread?: boolean; detailed: boolean; view: View; log: Feedback['log']; liveStep?: ChangeStep; heist?: Heist; replay?: Playback; open: () => void }) {
   const language = useLanguage()
   const { t } = language
   const art = useLogArt()
@@ -373,51 +380,38 @@ export const RecentLog = memo(function RecentLog({ view, history, liveStep, heis
   const stream = useRef<HTMLDivElement>(null)
   const seen = useRef(liveStep)
   const position = useRef<ReturnType<typeof readingPosition>>(undefined)
-  const [held, hold] = useState<{ lines: StructuredLog[]; count: number; updates: number; start: number }>()
+  const { history, lines: available, start, loadEarlier } = log
+  const [held, hold] = useState<{ start: typeof start; since: number; count: number; updates: number }>()
   const earlier = useRef<HTMLSpanElement>(null)
-  // Compact lines are at least 26px high. Cover a tall screen on the
-  // first paint of a move, before the observer can load another batch.
-  const initialRows = replay ? Math.max(replayBatch, Math.ceil(window.innerHeight / 26)) : 0
   const [extra, setExtra] = useState(0)
-  const rows = initialRows + extra
-  // While reading, retain the start of the window so a turn change can't
-  // evict the anchored row or close its receipt. Never join across a gap.
-  const count = view.logCount ?? view.log.length
-  const lines = useMemo(() => {
-    if (replay) return
-    const window = logWindow(view)
-    if (held) {
-      const added = count - held.count
-      if (!added) return held.lines
-      if (added > 0 && added <= window.length) return held.lines.concat(window.slice(-added))
-    }
-    return window.slice(-liveRows)
-  }, [held, count, view.log, view.logMessages, !!replay])
+  // Retain the oldest loaded caption while reading, even as new moves
+  // arrive. Only expand within the same uninterrupted run of decisions.
+  const count = view.logCount ?? available.length
+  const initialRows = replay ? Math.max(logBatch, Math.ceil(window.innerHeight / 26)) : logBatch
+  const rows = initialRows + extra + (held && held.start === start ? count - held.since : 0)
   const { groups, more } = useMemo(() => {
-    if (!replay) {
-      const groups = groupsOf(language, lines!, true, history, view, heist, undefined, solver)
-      // The source window can still include the heading that just
-      // rolled offscreen. Keep its key on the remaining rows without
-      // displaying it. Keep that same key while reading history.
-      if (groups[0]?.start === 0) {
-        if (held) groups[0].start = held.start
-        else if (view.logMessages) {
-          for (let i = view.logMessages.length - lines!.length - 1; i >= 0; i--) {
-            if (view.logMessages[i].turn === undefined) continue
-            groups[0].start = count - view.logMessages.length + i + 1
-            break
-          }
-        }
-      }
-      return { groups, more: false }
+    if (replay) {
+      const tail = replayLogTail(replay.tape.views, replay.index, rows, true)
+      return { groups: groupsOf(language, tail.lines, true, history, view, heist, replay, solver), more: tail.more }
     }
-    const tail = replayLogTail(replay.tape.views, replay.index, rows, true)
-    return { groups: groupsOf(language, tail.lines, true, history, view, heist, replay, solver), more: tail.more }
-  }, [lines, count, view.side, held?.start, history, replay?.tape.views, replay?.index, rows, heist, solver, language])
+    const first = Math.max(0, available.length - rows)
+    const groups = groupsOf(language, available.slice(first), first > 0 || log.partial, history, view, heist, undefined, solver)
+    // A heading outside this batch still owns its rows. Use its key so
+    // loading it won't remount a receipt the reader has already opened.
+    if (groups[0]?.start === 0) {
+      for (let i = first - 1; i >= 0; i--) {
+        if (available[i].turn === undefined) continue
+        groups[0].start = count - available.length + i + 1
+        break
+      }
+    }
+    return { groups, more: first > 0 }
+  }, [available, count, log.partial, view.side, history, replay?.tape.views, replay?.index, rows, heist, solver, language])
 
   function latest() {
     position.current = undefined
     hold(undefined)
+    setExtra(0)
     stream.current!.scrollTop = 0
   }
   function restore() {
@@ -447,7 +441,7 @@ export const RecentLog = memo(function RecentLog({ view, history, liveStep, heis
     position.current = readingPosition(el)
     if (!anchor && position.current) {
       clearTint(el)
-      hold({ lines: lines!, count, updates: 0, start: groups[0].start })
+      hold({ start, since: count, count, updates: 0 })
     }
   }
   useLayoutEffect(() => {
@@ -477,16 +471,16 @@ export const RecentLog = memo(function RecentLog({ view, history, liveStep, heis
     seen.current = liveStep
     const el = stream.current!
     if (held) {
-      if (count < held.count || count - held.count > view.log.length) return latest()
+      if (held.start !== start || count < held.count) return latest()
       restore()
       if (count > held.count || next && liveStep && groups.some(g => g.entries.some(e => e.receipt?.step === liveStep.step)))
-        hold({ lines: lines!, count, updates: held.updates + 1, start: held.start })
+        hold({ ...held, count, updates: held.updates + 1 })
     } else if (next) {
       el.scrollTop = 0
       if (liveStep) tintChanges(el, groups, liveStep)
       else clearTint(el)
     }
-  }, [liveStep, groups, lines, count, held, detailed, timed, view.side])
+  }, [liveStep, groups, start, count, held, detailed, timed, view.side, log.loading, log.failed])
   // Zero is the newest end of this column-reverse scrollport.
   useLayoutEffect(() => {
     if (!replay) return
@@ -497,11 +491,13 @@ export const RecentLog = memo(function RecentLog({ view, history, liveStep, heis
     if (!earlier.current) return
     // Also fills tall or resized panels without a scroll gesture.
     const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) setExtra(n => n + replayBatch)
+      if (!entry.isIntersecting || !stream.current?.clientHeight) return
+      if (more) setExtra(n => n + logBatch)
+      else loadEarlier?.()
     }, { root: stream.current, rootMargin: '200px 0px 0px' })
     observer.observe(earlier.current)
     return () => observer.disconnect()
-  }, [more, rows])
+  }, [more, rows, loadEarlier, hidden])
   useLayoutEffect(() => {
     if (hover) preview(undefined)
   }, [groups])
@@ -519,7 +515,8 @@ export const RecentLog = memo(function RecentLog({ view, history, liveStep, heis
       <div className="recentWindow">
         <div className="recentStream" ref={stream} onScroll={replay ? undefined : scrolled}>
           <div>
-            {more && <span ref={earlier} className="earlierEvents" aria-hidden="true" />}
+            {(more || !replay && loadEarlier) && <span ref={earlier} className="earlierEvents" aria-hidden="true" />}
+            {!replay && !more && (log.loading || log.failed) && <LogStatus log={log} />}
             <Entries live={!replay && !view.winner} timed={timed} detailed={detailed} groups={groups} preview={preview} inspect={inspect} compact puzzle={!!solver} feedback={!replay && !held} />
           </div>
           {!groups.length && <p>{t('Waiting for opening hands.')}</p>}
@@ -531,6 +528,15 @@ export const RecentLog = memo(function RecentLog({ view, history, liveStep, heis
   )
 })
 
+function LogStatus({ log: { failed, retry } }: { log: Feedback['log'] }) {
+  const { t } = useLanguage()
+  return <div className="eventStatus" role="status">
+    {failed || !retry
+      ? <>{t('Recent events only.')} {retry && <button onClick={retry}>{t('Retry')}</button>}</>
+      : t('Loading earlier turns…')}
+  </div>
+}
+
 export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.side : undefined, replay, close, detailed, setDetailed, timeMode, setTimeMode }: {
   timeMode?: LogTimeMode; setTimeMode: (value: LogTimeMode) => void
   detailed: boolean; setDetailed: (value: boolean) => void; snap: Snapshot; log: Feedback['log']; solver?: Side; replay?: Playback; close: () => void
@@ -540,7 +546,7 @@ export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.si
   const [defaultMode, setDefaultMode] = useState<LogTimeMode>()
   const mode = timeMode ?? defaultMode
   const timed = !!mode && mode !== 'off'
-  const { history, failed, retry } = log
+  const { history, failed } = log
   const partial = !replay && log.partial
   const lines = useMemo(() => replay ? collectLog(replay.tape.views.slice(0, replay.index + 1), true) : log.lines,
     [replay?.tape.views, replay?.index, log.lines])
@@ -673,17 +679,7 @@ export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.si
             <Glyph name="diamond" /> {t('Highlights')}
           </button>
         </div>
-        {partial && (
-          <div className="eventStatus" role="status">
-            {failed || !retry ? (
-              <>
-                {t('Recent events only.')} {retry && <button onClick={retry}>{t('Retry')}</button>}
-              </>
-            ) : (
-              t('Loading earlier turns…')
-            )}
-          </div>
-        )}
+        {partial && <LogStatus log={log} />}
         <div className="eventBody">
           <div className="eventPane">
             <div

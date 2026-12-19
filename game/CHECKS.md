@@ -1,5 +1,12 @@
 # Trace Seven · Beta test results
 
+## Scrolling through the board log · December 19, 2026
+
+- On the saved Arissana vs. MirrorMorph final board, Chromium and WebKit reached all 580 captions from an initial 32, back to the opening hands. All 474 grouped rows matched the full log in order. Only one additional archive request was needed.
+- On disposable copies of the game, checked the first 212 captions, a live move while reading, the new update count, **Latest**, card inspection, expandable details, search in the full log and the final board. Tested a slow or failed initial load, **Retry**, socket interruption, reconnect and rewind. The first visible caption stayed available when a new move arrived before history loaded. A stale failure after rewind was ignored.
+- Checked all 80 [responsive configurations](#responsive-ui-checks), including short landscape phones and every Duo layout, with a second pass after changing how the board locates the visible row. In these positions, 25 layouts had enough space for the board feed in at least one state. All 80 opened and searched the full log. Checked rotation, both hand preferences, desktop wheel, taps and a simulated Chromium swipe. Repeated scrolls used the scroll position directly. After adjusting how a retry restores the reading position, repeated the saved match and failure checks in both browsers. Physical devices and screen readers were untested.
+- The 49 focused log, playback, rewind and archive tests passed with gameplay auditing. The production build, types, release history and all 12 language packs passed. The restarted server on port 4310 served the matching engine, browser, manifest and assets.
+
 ## Skirmish table title · December 19, 2026
 
 - Verified the player-facing title in a saved Arissana vs. MirrorMorph Skirmish with the old Practice title. The table and replay use the mode and difficulty. New games and rematches save the corrected title. No existing records were rewritten.

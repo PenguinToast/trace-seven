@@ -7,7 +7,7 @@ import { rpc, spectatorSession } from '../client.ts'
 import type { ChangeStep } from './changeSummary.ts'
 import { projectLogPage } from './logHistory.ts'
 
-export type LogStart = { step: number; opening?: StructuredLog[] }
+export type LogStart = { step: number; lines: StructuredLog[] }
 type Loaded = {
   start: LogStart
   lines: StructuredLog[]
@@ -23,6 +23,7 @@ const captions = (lines: (StructuredLog | string)[]) =>
 // captions alone. Keep live details in that case, including the latest one.
 export function useLiveLog(snap: Snapshot, open: boolean, start: LogStart | undefined, added: StructuredLog[], observed: ChangeStep[], draftLog?: StructuredLog[]) {
   const [loaded, save] = useState<Loaded>()
+  const [requested, requestEarlier] = useState<LogStart>()
   const current = loaded?.start === start ? loaded : undefined
   const { brief, perspective, admin, view } = snap
   const { id: match, branch } = brief
@@ -33,10 +34,10 @@ export function useLiveLog(snap: Snapshot, open: boolean, start: LogStart | unde
   // retries the interrupted load once, even if its decision didn't change.
   const session = spectatorSession(brief)
   const failed = !!current?.failed && current.failed.session === session
-  // A run of silent decisions can leave fewer than twelve new lines in
-  // the tail. Finish that history before displaying ungrouped older lines.
-  const fetch = !draftLog && !!start && !start.opening && !failed && (!current ||
-    (earlier === undefined ? !!current.failed : open || current.lines.length + added.length < 12))
+  // Read the prefix once, going forwards so the server can reuse its
+  // archive cursor. Both the board and the searchable log share the result.
+  const fetch = !draftLog && !!start?.step && !failed && (!current ||
+    (earlier === undefined ? !!current.failed : open || requested === start))
   useEffect(() => {
     if (!start || !fetch) return
     let active = true
@@ -81,11 +82,18 @@ export function useLiveLog(snap: Snapshot, open: boolean, start: LogStart | unde
   }, [start, fetch, earlier, match, branch, perspective, op, near, session])
   const history = useMemo(() => current?.history
     ? observed.filter(b => b.step > current.start.step).concat(current.history) : observed, [current, observed])
-  const initial = start?.opening ?? (current && !current.failed && earlier === undefined ? current.lines : undefined)
-  const lines = useMemo(() => draftLog ?? (initial ? initial.concat(added) : logWindow(view)), [draftLog, initial, added, view])
+  const complete = start?.step === 0 || !!current && earlier === undefined && !current.failed
+  // Freeze the window we joined on until the archive supplies at least as
+  // many lines. New moves cannot evict a row during a slow or failed load.
+  const initial = current && (complete || current.lines.length >= current.start.lines.length) ? current.lines : start?.lines
+  const lines = useMemo(() => draftLog ?? (initial ? initial.concat(added) : logWindow(view)),
+    [draftLog, initial, added, view.log, view.logMessages])
   // A previous server can supply just the recent window for a draft.
   // No saved match exists to fetch earlier pages from, even on retry.
-  const partial = draftLog ? (view.logCount ?? 0) > lines.length : !initial
-  const retry = draftLog ? undefined : () => save(current?.history ? { ...current, failed: undefined } : undefined)
-  return { history, lines, partial, failed, retry }
+  const partial = draftLog ? (view.logCount ?? 0) > lines.length : !complete
+  return useMemo(() => ({
+    history, lines, start, partial, failed, loading: fetch,
+    loadEarlier: partial && start && !draftLog && !fetch && !failed ? () => requestEarlier(start) : undefined,
+    retry: draftLog ? undefined : () => save(current?.history ? { ...current, failed: undefined } : undefined),
+  }), [history, lines, start, partial, failed, fetch, draftLog, current])
 }

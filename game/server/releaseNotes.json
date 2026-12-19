@@ -1371,5 +1371,12 @@
       "In match results, the Economy timeline now marks point gains and losses, including forfeits. Select a flag to replay the move.",
       "At turn start, Keep my pass now skips repeat offers even after a one-time pause or a change of programs in your heap or rig."
     ]
+  },
+  {
+    "id": "scroll-back-in-match-log",
+    "title": "Scroll back in the match log",
+    "changes": [
+      "On the board, scroll up in the match log to load earlier turns. Select Latest to follow play again."
+    ]
   }
 ]

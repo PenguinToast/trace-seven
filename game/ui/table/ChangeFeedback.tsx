@@ -79,7 +79,7 @@ function stepChanges(position: Position, language: Language, before?: Position &
   }
   // Freeze the history request at the join point. Later snapshots append
   // locally even while the first request is in flight. A gap starts over.
-  const start = tape ? undefined : follow ? before.start : { step, opening: !step ? logWindow(view) : undefined }
+  const start = tape ? undefined : follow ? before.start : { step, lines: logWindow(view) }
   const added = !tape && follow ? before.added.concat(lines) : []
   const liveStep = !tape && follow ? batch : undefined
   // A discard can offer an install before its log caption arrives. Speak
