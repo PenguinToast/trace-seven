@@ -19123,3 +19123,39 @@ This moved blocks by 1.14 and 1.12 batch positions on average,
 kept all batch shapes and cost about 14 ms per pass on CPU before
 verification. It measures seat exposure only. Test the effect on
 learning independently.
+
+### E520 · Measure CUDA scheduling on two independent learners per GPU
+
+The last training curve had two processes alternating rollout and
+learning. Compare ordinary CUDA contexts with one private MPS server
+per treatment GPU. Each arm repeats the E470 combined implementation
+on the same four updates of each learner, 6,912 accepted games per
+implementation if complete. Preserve both PPO passes, the ordered
+actor, queued PPO, audit and saves. Start with ordinary contexts on
+slot 0 and reverse the order on slot 1. Require sampled simultaneous
+training on both devices in each order. Exclude gaps between phases.
+
+Build with `python -IB bench/neural/mps_plan.py` and repeat with
+`--check`. The 647-file package has launch SHA-256
+`1c4034eba3d1a2b6745d82bf2b7cb825a0b8c8dcf79c714c1b4bc2efffba899d`.
+The same package builder reproduces the original E498 and E505
+launch hashes. The two CPU rehearsals ran eight games per arm per
+device. All 2,853 and 3,953 voluntary decisions per arm matched.
+
+Use a unique private pipe and log directory, one foreground process
+and one visible GPU by UUID. The two training children must report
+their actual CUDA context, driver and SM count before entering the
+gates. Check the daemon PID, server identity and exact live client
+PIDs in the treatment. Require MPS off in ordinary contexts. Follow
+[NVIDIA's controller reference](https://docs.nvidia.com/deploy/mps/610/appendix-tools-and-interface-reference.html)
+and [client termination guidance](https://docs.nvidia.com/deploy/mps/latest/when-to-use-mps.html).
+Never administer the default endpoint. A worker without supported
+private admission fails the experiment.
+
+After both slots finish use `mps_results.py ATTEMPT`. Compare
+session wall time including setup and shutdown, worker wall, native
+rollout and learning, and report utilization separately. Suppress
+speed ratios on any trajectory or training drift across arms or
+against E470. The CPU rehearsal exercises packaging, gates and
+comparison logic only. It cannot validate CUDA membership, predict
+throughput or establish a playing strength gain.

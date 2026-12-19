@@ -5,21 +5,18 @@ Run guard_plan.py from game/, then --check. With Torch and Bun use
 """
 import argparse
 import json
-import os
 from pathlib import Path
-import subprocess
 import sys
-import tempfile
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import cloud_queue
+import integrated_fork
 import dual_queue
 from index_replicates import fingerprint
 import integrated_plan as base
 import queue_guard as trial
 from queue_integrated import digest, require
-from segment_plan import members, read_plan, windows_json
+from segment_plan import members, read_plan
 
 
 TARGET = Path('.neural/cloud-guard-e498')
@@ -83,62 +80,20 @@ def overlay(folder):
     return original, expected
 
 
-def verify(root, original, expected):
-    config, groups, files = read_plan(root)
-    specs, lanes = jobs()
-    require(config == dict(original, inputs=config['inputs'], jobs=specs)
-            and groups == lanes and files == expected
-            and (root/'jobs.json').read_bytes() == windows_json(config)
-            and (root/'lanes.json').read_bytes() == windows_json(groups)
-            and (root/'files.json').read_bytes() == json.dumps(files, sort_keys=True).encode(),
-            'changed E498 inputs')
-    members(root, config, files)
-    pins = dict(plan=fingerprint([config, groups, files]), launch=dual_queue.plan(root)[1],
-                inputs=config['inputs'], files=len(files), bytes=(root/'inputs.tar.gz').stat().st_size)
-    require((pins['plan'], pins['launch']) == (PLAN, LAUNCH), 'unexpected E498 pins '+str(pins))
-    return pins
-
-
 def build(check=False):
-    require(Path.cwd() == HERE.parents[1] and all(p.resolve() == Path.cwd()/p for p in (base.TARGET, TARGET)),
-            'expected local game/ and study folders')
-    if not check and os.path.lexists(TARGET):
-        raise FileExistsError(TARGET)
-    with tempfile.TemporaryDirectory(dir=TARGET.parent.resolve()) as tmp:
-        root = Path(tmp)/TARGET.name
-        folder = root/'overlay'
-        original, files = overlay(folder)
-        if check:
-            return verify(TARGET, original, files)
-        specs, groups = jobs()
-        cloud_queue.build(root, [dict(j, inputs=[j['args'][0]]) for j in specs], files, folder/'bun')
-        (root/'lanes.json').write_bytes(windows_json(groups))
-        (root/'jobs.json').write_bytes(windows_json(read_plan(root)[0]))
-        pins = verify(root, original, files)
-        folder.rename(Path(tmp)/'assembled')
-        root.rename(TARGET)
-        return pins
+    return integrated_fork.build(sys.modules[__name__], check)
 
 
 def smoke(exe):
     from guard_results import check_report
-    pins = build(check=True)
-    require(digest(base.read(exe)) == trial.base.WINDOWS, 'expected Windows E459')
-    config, _, files = read_plan(TARGET)
-    results = []
-    with tempfile.TemporaryDirectory(dir=TARGET.parent.resolve()) as tmp:
-        members(TARGET, config, files, overlay=Path(tmp))
+
+    def prepare(root):
         library = base.read(LIBRARY/'actor_guard.dll')
         require(digest(library) == trial.WINDOWS, 'wrong pilot library')
-        with (Path(tmp)/'.neural/actor_guard.dll').open('xb') as out:
+        with (root/'.neural/actor_guard.dll').open('xb') as out:
             out.write(library)
-        for slot, job in enumerate(config['jobs']):
-            command = [sys.executable, '-IB', *job['args'], '--cpu-smoke', str(exe.absolute())]
-            data = subprocess.check_output(command, cwd=tmp, env=dict(os.environ, CUDA_VISIBLE_DEVICES='-1'))
-            result = check_report(slot, [json.loads(r) for r in data.splitlines()], cpu=True)
-            require(not result['drift'], 'CPU guard comparison diverged')
-            results.append(result)
-    return dict(pins=pins, devices=results)
+
+    return integrated_fork.smoke(sys.modules[__name__], exe, check_report, prepare)
 
 
 if __name__ == '__main__':
