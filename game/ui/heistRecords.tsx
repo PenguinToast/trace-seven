@@ -10,7 +10,7 @@ import { missionGoal } from './heistContracts.tsx'
 import { CorpFiles } from './heistOpposition.tsx'
 import { debrief, HeistPath } from './heistProgress.tsx'
 import { Network } from './heistRoute.tsx'
-import { runnerName } from './heistRunners.tsx'
+import { useHeistText } from './heistCards.tsx'
 import { levels } from './heistSymbols.ts'
 import { Glyph } from './icons.tsx'
 import { two } from './shared.tsx'
@@ -19,7 +19,7 @@ import './heistRecords.css'
 const matchupCount = runnerIds.length * factionKeys.length
 
 function Matchups({ c }: { c: Collection }) {
-  const { t } = useLanguage()
+  const { t, runnerName } = useHeistText()
   const available = availableRunners(c)
   return <div className="matchupBook">
     <h3>{t('Highest security beaten')} <small>{Object.keys(c.records ?? {}).length}/{matchupCount} {t('matchups')}</small></h3>
@@ -72,12 +72,12 @@ function Career({ c }: { c: Collection }) {
 }
 
 function CurrentRoute({ match, next }: { match: Brief; next: Heist }) {
-  const { t } = useLanguage()
+  const { t, names } = useLanguage()
   const done = ended(match)
   const site = raid(next)
   return <section className="nextLead">
     <small>{t('Heist')} {two(next.attempt)} {t('· Security')} {levels[next.security - 1]}</small>
-    <h3>{t(done ? debrief(match) : runnerFor(next).title)}</h3>
+    <h3>{done ? t(debrief(match)) : names(runnerFor(next).title)}</h3>
     <HeistPath h={next} winner={done ? match.winner : undefined} />
     {!done && site && <p>{t(missionGoal(site))}</p>}
     {next.sites && (next.job === 'hq' || next.sites.some(s => s.result)) && <Network h={next} summary />}
@@ -88,13 +88,13 @@ function CurrentRoute({ match, next }: { match: Brief; next: Heist }) {
 export function RecordBook({ c, last, match, next, review, close }: {
   c: Collection; last?: Brief; match?: Brief; next?: Heist; review?: (id: string) => void; close: () => void
 }) {
-  const { t } = useLanguage()
+  const { t, names } = useLanguage()
   const overview = <div className="heistOverview">
     <Career c={c} />
     {match && next && <CurrentRoute match={match} next={next} />}
     {last?.heist && <div className="lastHeist">
       <div>
-        <small>{t('Last heist ·')} {runnerFor(last.heist).title} {t('· Security')} {levels[last.heist.security - 1]}</small>
+        <small>{t('Last heist ·')} {names(runnerFor(last.heist).title)} {t('· Security')} {levels[last.heist.security - 1]}</small>
         <strong>{t(debrief(last))}{last.score && last.heist.job === 'hq' && ' · ' + last.score.runner + '–' + last.score.corp}</strong>
       </div>
       {review && !replayExpired(last) && <button onClick={() => review(last.id)}>{t('View result')} <Glyph name="arrow" /></button>}

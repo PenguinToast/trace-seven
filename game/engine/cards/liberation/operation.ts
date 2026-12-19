@@ -3,7 +3,7 @@ import { setCounters } from '../shared/counters.ts'
 import { describe, gainCredits } from '../../actionTerms.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, resolved, cardRule } from '../../effects.ts'
-import { cardName, labeled, msg } from '../../messages.ts'
+import { cardAlias, cardName, labeled, msg } from '../../messages.ts'
 import { selectCards } from '../shared/selection.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import {
@@ -364,7 +364,7 @@ const pivotPlayTarget = ask({ card: 'pivot', choose: 'play-or-install-from-hq' }
     g.corp.hand.filter((t) => g.canPlay(t) || g.canInstall(t)),
     true,
     undefined,
-    { purpose: 'install', hint: msg('Use any eligible card in HQ and pay its usual costs.'), declineLabel: 'Finish Pivot' },
+    { purpose: 'install', hint: msg('Use any eligible card in HQ and pay its usual costs.'), declineLabel: msg('Finish {0}', cardAlias('Pivot')) },
   ),
   function* ({ g }, q): Flow {
     if (q) {

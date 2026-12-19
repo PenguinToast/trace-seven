@@ -2,7 +2,7 @@ import { previewTerms } from '../shared/abilityDisplay.ts'
 import { activated, needUnused, needHosted } from '../../activated.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { cardName, msg } from '../../messages.ts'
+import { cardAlias, cardName, msg } from '../../messages.ts'
 import { abilityOffer, describe } from '../../actionTerms.ts'
 import { selectCards } from '../shared/selection.ts'
 import { hostedInstallChoices, hostedInstallOffer, hostedInstallTerms } from '../../installPlan.ts'
@@ -146,7 +146,7 @@ export const hardwareCards: Record<string, Definition> = {
 }
 
 const detenteHostCardConfirm = ask({ card: 'detente', choose: 'host-random-hq-card' },
-  ({ g, p }: CardContext) => g.yes('runner', msg('Host a random HQ card faceup on Détente?'), p),
+  ({ g, p }: CardContext) => g.yes('runner', msg('Host a random HQ card faceup on {0}?', cardAlias('Détente')), p),
   function* ({ g, p }, answer): Flow {
     const h = g.corp.hand
     if (answer)
@@ -207,7 +207,7 @@ const maglectricDerezTarget = ask({ card: 'maglectric_rapid_748_mod', choose: 'r
   })
 
 const blingHostConfirm = ask({ card: 'bling', choose: 'host-top-of-stack' },
-  ({ g, p }: CardContext) => g.yes('runner', msg('Host the top stack card on Bling?'), p),
+  ({ g, p }: CardContext) => g.yes('runner', msg('Host the top stack card on {0}?', cardName(p)), p),
   function* ({ g, p }, accepted): Flow {
     if (accepted) g.host(p, g.runner.deck[0])
   })
@@ -221,7 +221,7 @@ const madaniProgramTarget = ask({ card: 'madani', choose: 'program-to-host' },
     const programs = g.runner.hand.filter(t => is(t, 'program'))
     return g.pick(
       'runner',
-      picked.length ? msg('Host another program?') : msg('Host programs on Madani'),
+      picked.length ? msg('Host another program?') : msg('Host programs on {0}', cardName(p)),
       programs,
       true,
       p,

@@ -14,7 +14,8 @@ import { FormatLabel } from './formatRules.tsx'
 import { Glyph } from './icons.tsx'
 import { Pagination } from './Pagination.tsx'
 import { sideName } from './playerName.ts'
-import { Details, identityName, Modal } from './shared.tsx'
+import { secondaryIdentity } from './cards/names.ts'
+import { Details, Modal } from './shared.tsx'
 import { useDeckPages } from './useDeckPages.ts'
 import { deckContains, normalize, searchCards } from './workshop/search.ts'
 import './playDecks.css'
@@ -54,7 +55,8 @@ export function DeckPreview({ id, deck, opponent, row }: Preview & { row?: Brows
   const preview = useRef<HTMLDivElement>(null)
   const card = cards[deck.identity]
   const name = library[id] ? t(deck.name) : deck.name
-  const subtitle = <><span className="ws-faction">{t(faction(deck))}</span> · {identityName(localize(card).title, card.title)}</>
+  const identity = secondaryIdentity(name, localize(card).title, card.title)
+  const subtitle = <><span className="ws-faction">{t(faction(deck))}</span>{identity && ' · ' + identity}</>
   const expanded = row ? row.expanded : open
   useLayoutEffect(() => {
     // A row near the bottom can expand below the visible part of the list.

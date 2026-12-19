@@ -49,7 +49,7 @@ const payout: Effect = orderAs('fixed', function* (g) {
 
 const subChoices = (source: Piece, list: Subroutine[]) =>
   list.map((s, i) => ({
-    value: 'sub/' + source.uid + '/' + i, mode: i, ...labeled(joinMessages([msg('#{0}', i + 1), msg(s.label)])), subEffect: s.effect.subEffect,
+    value: 'sub/' + source.uid + '/' + i, mode: i, ...labeled(joinMessages([msg('#{0}', i + 1), describeSub(s).labelMessage])), subEffect: s.effect.subEffect,
   }))
 
 const hendrik = { kind: 'ambush', cost: 2, base: 1, core: true, preventWithClicks: true } as const
@@ -255,7 +255,7 @@ const zatoTrashIceConfirm = ask({ card: 'zato_city_grid', choose: 'trash-ice-to-
 type Upgrade = CardContext
 const mavirusPurgeConfirm = ask({ card: 'mavirus', choose: 'purge-virus-counters' },
   ({ g, p }: CardContext) => g.yes(C, {
-    prompt: p.rezzed ? msg('Purge virus counters? Mavirus does 1 net damage either way.') : msg('Purge virus counters?'),
+    prompt: p.rezzed ? msg('Purge virus counters? {0} does 1 net damage either way.', cardName(p)) : msg('Purge virus counters?'),
     yes: msg('Purge'), no: msg('Decline'),
   }, p, 'purge'),
   function* (state, accepted): Flow {

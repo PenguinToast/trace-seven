@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { playerSections, type PlayerPrivacy } from '../../playerCard.ts'
+import { DisabledButton } from '../DisabledButton.tsx'
 import { Glyph } from '../icons.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { routeUrl } from '../routeUrl.ts'
@@ -22,6 +23,17 @@ export function Audience({ audience }: Pick<PlayerPrivacy, 'audience'>) {
     {audience === 'private' ? phrase('Private', 'Private profile')
       : audience === 'link' ? t('Link only') : phrase('Public', 'Public profile')}
   </span>
+}
+
+export function PreviewButton({ preview, reason, pending }: {
+  preview(): void; reason?: string; pending?: boolean
+}) {
+  const { t } = useLanguage()
+  const label = t('View as visitor')
+  const content = <><Glyph name="watch" />{label}</>
+  return reason
+    ? <DisabledButton label={label} reason={t(reason)}>{content}</DisabledButton>
+    : <button data-pc="preview" disabled={pending} onClick={preview}>{content}</button>
 }
 
 export type PrivacyDraft = { privacy: PlayerPrivacy; revision: number; rotate: boolean }
@@ -47,7 +59,7 @@ export function PrivacyEditor({ draft, set, saved, busy, online, error, cancel, 
   }
   return <fieldset className="pcPrivacy pcBody" disabled={busy}>
     <header className="pcRow"><h2>{t('Profile privacy')}</h2>
-      <button disabled={!online} onClick={preview}><Glyph name="watch" />{t('View as visitor')}</button>
+      <PreviewButton preview={preview} reason={online ? undefined : 'Reconnecting…'} />
     </header>
     <div className="pcAudiences" role="group" aria-label={t('Privacy')}>
       {(['private', 'link', 'public'] as const).map(key =>
@@ -71,7 +83,9 @@ export function PrivacyEditor({ draft, set, saved, busy, online, error, cancel, 
         {t('Replace link')} · {t('The old link will stop working.')}</label>)}
     {error && <p ref={alert} role="alert">{diagnostic(error)}</p>}
     <footer className="pcRow"><button onClick={cancel}>{t('Cancel')}</button>
-      <button className="primary" disabled={!online} onClick={save}>{t('Save')}</button></footer>
+      {online ? <button className="primary" onClick={save}>{t('Save')}</button>
+        : <DisabledButton label={t('Save')} reason={t('Reconnecting…')}>{t('Save')}</DisabledButton>}
+    </footer>
   </fieldset>
 }
 

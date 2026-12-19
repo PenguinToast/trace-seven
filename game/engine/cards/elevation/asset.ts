@@ -1,7 +1,7 @@
 import { publicQuestion } from '../../publicQuestion.ts'
 import { publishRez } from '../../effects.ts'
 import { ask, reply, resolved, cardRule } from '../../effects.ts'
-import { msg } from '../../messages.ts'
+import { cardName, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { addCounters } from '../shared/counters.ts'
 import { amounts } from '../shared/events.ts'
@@ -207,7 +207,7 @@ const plutusCards = selectCards('plutus',
   ({ g, p }: CardContext) => ({
     side: C, pieces: g.corp.hand, count: 3,
     prompt: msg('Reveal and trash 3 cards from HQ'),
-    focus: p, purpose: 'trash', verb: 'Trash', hint: msg('This pays the extra cost to rez Plutus.'),
+    focus: p, purpose: 'trash', verb: 'Trash', hint: msg('This pays the extra cost to rez {0}.', cardName(p)),
   }),
   function* (_: object, chosen: Piece[]): Flow<RezPayment> { return publishRez({ kind: 'reveal-trash', cards: chosen }) })
 

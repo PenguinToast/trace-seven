@@ -3,7 +3,7 @@ import { activated, needCounter } from '../../activated.ts'
 import { abilityLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { describe } from '../../actionTerms.ts'
-import { cardName, joinMessages, msg } from '../../messages.ts'
+import { cardAlias, cardName, joinMessages, msg } from '../../messages.ts'
 import { abilityMode, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -76,7 +76,7 @@ export const programCards: Record<string, Definition> = {
       ),
       abilityMode(
         'trash',
-        customBreak('sentry', 1, () => undefined, 'trash Revolver', selfTrash),
+        customBreak('sentry', 1, () => undefined, msg('trash {0}', cardAlias('Revolver')), selfTrash),
       ),
     ),
   },
@@ -119,7 +119,7 @@ export const programCards: Record<string, Definition> = {
     suppressHost: true,
     install: hush,
     abilities: click(
-      'Move Hush to different ice',
+      msg('Move {0} to different ice', cardAlias('Hush')),
       msg('Move'),
       function* (g, p) {
         return yield* hushRehostTarget({ g, p })

@@ -24,7 +24,7 @@ export const hardwareCards: Record<string, Definition> = {
         ? [
             {
               kind: 'choice',
-              ...labeled(msg('Carnivore · trash 2 cards from grip to trash this card')),
+              ...labeled(msg('{0} · trash 2 cards from grip to trash this card', cardName(p))),
               pickVerb: 'Trash this + 2 from grip',
               exec: function* () {
                 p.marks.used = g.serial

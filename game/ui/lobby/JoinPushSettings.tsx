@@ -98,8 +98,10 @@ export function JoinPushSettings({ accountId, online, tip }: Props & { tip?: str
     : enabled ? 'Alerts are on until you sign out.' : 'Alerts are off.'
   return <fieldset className="joinPush">
     <legend>{t('Opponent alerts')}</legend>
-    <p>{t('Notify me on this device when someone takes the other seat, even with Trace Seven closed.')}</p>
-    {!tip && <p>{t('With alerts on, you can go offline while waiting for a public game. Your open seat stays listed as Mobile for up to 12 hours after your last activity.')}</p>}
+    {status?.publicKey && (supported || install) && <>
+      <p>{t('Notify me on this device when someone takes the other seat, even with Trace Seven closed.')}</p>
+      {!tip && supported && !denied && !install && <p>{t('With alerts on, you can go offline while waiting for a public game. Your open seat stays listed as Mobile for up to 12 hours after your last activity.')}</p>}
+    </>}
     <p role={error ? 'alert' : 'status'}>{t(message)}</p>
     <div>
       {error ? <button disabled={!online} onClick={() => refresh(n => n + 1)}>{t('Retry')}</button> : <>

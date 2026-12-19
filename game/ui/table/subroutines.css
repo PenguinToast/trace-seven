@@ -3,6 +3,12 @@
   gap: 4px;
   min-width: 0;
 }
+/* Keep the shared count and price legend beside the offers as the
+   decision panel scrolls. The heading stops at the last offer. */
+:is(.breakPicker, .breakGroup):has([data-shared-break]) > :is(.breakHeading, .breakKey) {
+  position: sticky; top: 0; z-index: 2; background: #10212f;
+}
+:is(.breakPicker, .breakGroup):has([data-shared-break]) button { scroll-margin-top: 2.5rem; }
 .breakHeading {
   min-height: 30px;
   display: flex;

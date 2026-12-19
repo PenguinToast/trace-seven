@@ -2,7 +2,7 @@ import { needRun } from '../../activated.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
-import { cardName, msg } from '../../messages.ts'
+import { cardAlias, cardName, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { optionalWhen, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
@@ -333,7 +333,7 @@ const muslihatRevealConfirm = ask({ card: 'muslihat_multifarious_marketeer', cho
   })
 
 const dewiFlipConfirm = ask({ card: 'dewi_subrotoputri_pedagogical_dhalang', choose: 'flip-identity' },
-  ({ g, p }: CardContext) => g.yes(R, p.marks.face ? msg('Flip Dewi and draw a card?') : msg('Flip Dewi and gain a credit?'), p),
+  ({ g, p }: CardContext) => g.yes(R, p.marks.face ? msg('Flip {0} and draw a card?', cardAlias('Dewi')) : msg('Flip {0} and gain a credit?', cardAlias('Dewi')), p),
   function* ({ g, p }, accepted): Flow {
     if (!accepted) return
     const draw = p.marks.face

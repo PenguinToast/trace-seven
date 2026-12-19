@@ -27,7 +27,7 @@ function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
   const reader = anchor.closest('.choiceReader')?.getBoundingClientRect()
   const notice = anchor.closest('.logNotice')
   const standaloneTerm = anchor.matches('.lessonTerm') && !anchor.closest('dialog[open], .desk')
-  const pane = reader || notice || standaloneTerm || anchor.closest('.adminDesk, .safehouse, .heistSheet, .heistSpot, .cardQuickMenu, .siteEdge, .pcToolbar')
+  const pane = reader || notice || standaloneTerm || anchor.closest('.adminDesk, .matchArchive, .playerCard, .mp, .editor, .unavailableAction, .safehouse, .heistSheet, .heistSpot, .cardQuickMenu, .siteEdge, .pcToolbar')
     ? paneBounds(rect) : undefined
   // A modal already avoids hinges and safe areas. Its popovers enter
   // the top layer independently, so position them within the same pane.
@@ -172,6 +172,7 @@ export function Readout({ icon, label, localizedLabel, heading, help, onTipChang
       onPointerCancel={cancel}
       onContextMenu={e => e.preventDefault()}
       onClick={e => {
+        if (button['aria-disabled']) e.stopPropagation()
         if (press.current.held && e.detail) {
           e.preventDefault()
           e.stopPropagation()
@@ -216,7 +217,7 @@ export function Readout({ icon, label, localizedLabel, heading, help, onTipChang
         window.addEventListener('resize', hide, { signal })
         // Tab can scroll before or after focus. Bring the anchor into view
         // and ignore queued scroll events while its position is unchanged.
-        const focusedRow = (panel || anchor.closest('.siteEdge, .heistReport')) && anchor.matches(':focus-visible')
+        const focusedRow = (panel || anchor.closest('.siteEdge, .heistReport, .matchArchive, .playerCard, .unavailableAction')) && anchor.matches(':focus-visible')
         if (focusedRow) anchor.scrollIntoView({ block: 'nearest', inline: 'nearest' })
         const start = focusedRow && anchor.getBoundingClientRect()
         window.addEventListener('scroll', e => {

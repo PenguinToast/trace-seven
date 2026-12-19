@@ -2,6 +2,7 @@ import { errorMessage } from '../engine/messageError.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { Pagination } from './Pagination.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
+import { SettingsHelp } from './SettingsHelp.tsx'
 import { useCardArt } from './cards/artwork.ts'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { cards } from '../catalog.ts'
@@ -48,7 +49,7 @@ function ImportButton({ open }: { open: (file: File) => Promise<void> }) {
   const [error, report] = useState<ReturnType<typeof errorMessage>>('')
   return <>
     <button onClick={() => picker.current?.click()} disabled={busy} title={t('Open a .json or .json.gz replay on this device')}>
-      <Glyph name="folder" /> {t(busy ? 'Opening replay…' : 'Import replay')}
+      <Glyph name="folder" /> {t(busy ? 'Opening replay…' : 'Open replay file')}
     </button>
     <input ref={picker} hidden type="file" accept=".json,.gz,application/json,application/gzip"
       onChange={async e => {
@@ -114,8 +115,9 @@ function MatchRow({ game: g, date, time, disabled, restored, open, showResult, e
       {reason && (g.winner ? t(reason) : reason)}
     </div>
     {status === 'Expired' && g.openExpiresAt !== undefined ? <footer className="expired">
-      <time dateTime={new Date(g.openExpiresAt).toISOString()}>
-        {t('Expired {date}', { date: date.format(g.openExpiresAt) + ' · ' + time.format(g.openExpiresAt) })}
+      <time dateTime={new Date(g.openExpiresAt).toISOString()}
+        aria-label={t('Expired {date}', { date: date.format(g.openExpiresAt) + ' · ' + time.format(g.openExpiresAt) })}>
+        <span>{date.format(g.openExpiresAt)}</span> · <span>{time.format(g.openExpiresAt)}</span>
       </time>
     </footer> : expired ? <footer className="expired">
       {g.totals && <button className="recordOpen" disabled={disabled} aria-haspopup="dialog"
@@ -266,12 +268,20 @@ export function MatchHistory({ nav, online, guest, onImport }: {
       nav.browseArchive({ ...previous, page, top: 0 }, previous)
     }} />
   const empty = current && !query && !current.counts[0]
+  const guestLimit = t('Guest results expire 30 days after the last move.')
+  const policy = [
+    t('Lessons, puzzles and campaign matches expire after 7 days without a move. Skirmish, multiplayer and Heist matches expire after 30 days.'),
+    guest ? guestLimit : t('Replays expire 90 days after a match ends. Results stay in your history.'),
+    t('Imported files open locally.'),
+  ].join(' ')
   return <main className="matchArchive" ref={main}>
     <header className="archiveHeading">
       <h1>{t('Match history')}</h1>
-      <p>{t('Lessons, puzzles and campaign matches expire after 7 days without a move. Skirmish, multiplayer and Heist matches expire after 30 days.')} {t(guest ? 'Guest results expire 30 days after the last move.'
-        : 'Replays expire 90 days after a match ends. Results stay in your history.')} {t('Imported files open locally.')}</p>
       <ImportButton open={file => onImport(file, position())} />
+      <p className="archivePolicy">
+        {guest ? guestLimit : t('Unfinished games and replays expire. Completed results stay in your history.')}
+        <SettingsHelp id="archive-expiry" label={t('Game and replay expiry')} help={policy} />
+      </p>
     </header>
     {exporting && <ExportReplay game={exporting} close={() => exportGame(undefined)} />}
     {result && <SavedResult game={result} close={() => showResult(undefined)} />}

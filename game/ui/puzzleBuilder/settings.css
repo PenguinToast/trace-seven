@@ -77,6 +77,10 @@
 .pSettings .ps-muted { color:var(--ps-faint); font-size:14px; line-height:1.3 }
 .pSettings .ps-hints { grid-template-columns:1fr 1fr; align-items:stretch }
 .pSettings .ps-hints textarea { flex:auto }
+.ps-timing button { display:flex; align-items:center; gap:6px; overflow-wrap:anywhere; text-align:left }
+.ps-timing button span { margin-left:auto; color:var(--ps-faint); text-align:right }
+.ps-timing button [data-custom] { color:var(--ps-ink) }
+.ps-timing button svg { flex:none }
 .pSettings .ps-fact { display:grid; grid-template-columns:1fr 38px; gap:6px; align-items:start; border-bottom:1px solid var(--ps-line); padding-bottom:12px }
 .pSettings .ps-fact button:where(:not(.selectValue)) { padding:0; color:var(--ps-faint) }
 .pSettings .ps-factChoices { display:grid; grid-template-columns:1fr 1fr; gap:6px }

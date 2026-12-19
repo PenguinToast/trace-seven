@@ -240,7 +240,7 @@ export const programCards: Record<string, Definition> = {
               kind: 'choice',
               creditCost: 1,
               poolAfter: poolAfter(g, 'runner', 1, money(g, p)),
-              ...labeled(msg('Host on Cupellation · 1₡')),
+              ...labeled(msg('Host on {0} · 1₡', cardName(p))),
               pickPurpose: 'host',
               pickVerb: 'Host · 1₡',
               exec: function* () {
@@ -398,7 +398,7 @@ const laserPointerOnEncounterConfirm = ask({ card: 'laser_pointer', choose: 'tra
   })
 
 const pichacaoOnPassIceConfirm = ask({ card: 'pichacao', choose: 'gain-click' },
-  ({ g, p }: CardContext) => g.yes('runner', msg('Gain 1 click from Pichação?'), p),
+  ({ g, p }: CardContext) => g.yes('runner', msg('Gain 1 click from {0}?', cardName(p)), p),
   function* ({ g, p }, answer): Flow {
     if (answer) {
       g.changeClicks('runner', 1, p)
@@ -447,7 +447,7 @@ const cupellationRule = cardRule('cupellation', function* (state: CupellationPro
   state.payment === 'breach' ? child.pays('runner', state.p, state.cost, 'ability') : child.trash)
 
 const cupellationOnBreachConfirm = ask({ card: 'cupellation', choose: 'pay-and-trash-for-extra-accesses' },
-  ({ g, p }: CardContext) => g.yes('runner', msg('Pay 1 and trash Cupellation to access 2 more cards?'), p),
+  ({ g, p }: CardContext) => g.yes('runner', msg('Pay 1 and trash {0} to access 2 more cards?', cardName(p)), p),
   function* ({ g, p }, answer): Flow {
     if (answer) {
       const { cards, cost } = cupellationAccess
@@ -497,7 +497,7 @@ type MuseSearch = CardContext & { zone: typeof museZones[number]['value'] }
 const museInstallChoice = ask({ card: 'muse', choose: 'search-zone' },
   ({ g, p }: CardContext) => g.choose(
     'runner',
-    msg('Where should Muse search?'),
+    msg('Where should {0} search?', cardName(p)),
     [...museZones],
     p,
   ),

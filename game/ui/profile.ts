@@ -191,7 +191,7 @@ export function reconcile({ base, data }: Changes, remote: Profile, keepLocal = 
   const playmat = merge(base.data.playmat, data.playmat ?? base.data.playmat, remote.data.playmat,
     v => t('Playmat') + ' · ' + t(v ?? 'Default'))
   const autoShareReplay = merge(base.data.autoShareReplay, data.autoShareReplay ?? base.data.autoShareReplay,
-    remote.data.autoShareReplay, enabled => t('Share replay view') + ' · ' + t(enabled === false ? 'Off' : 'On'))
+    remote.data.autoShareReplay, enabled => t(enabled === false ? 'Automatic replay sharing off' : 'Automatic replay sharing on'))
   // Clearing a printing is an explicit edit. An older tab that omitted
   // the whole field did not change any selection.
   const before = base.data.cardStyles ?? emptyCardStyles

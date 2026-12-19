@@ -73,14 +73,14 @@ function SecurityPicker({ h, playable, level }: { h: Heist; playable: Security; 
 export function Crew({ h, c, runner, level }: {
   h: Heist; c: Collection; runner: (r: RunnerKey) => void; level: (s: Security) => void
 }) {
-  const { t } = useLanguage()
+  const { t, runnerName } = useHeistText()
   const next = c.unlocked.length === signatures.length && challenge(c, h)
   const first = trainingRaid(h)
   return <div className="raidCrew" data-first={first || undefined}>
     <RunnerPicker h={h} runner={runner} collection={c} />
     {!first && <SecurityPicker h={h} playable={maxSecurity(c)} level={level} />}
     {next && <button className="raidNextRunner" onClick={() => runner(next.runner)}>
-      {runnerFor({ ...h, runner: next.runner }).title} · {next.cleared}/{Object.keys(corps).length} {t('Corp factions cleared on')} {levels[h.security - 1]} <Glyph name="swap" />
+      {runnerName(next.runner)} · {next.cleared}/{Object.keys(corps).length} {t('Corp factions cleared on')} {levels[h.security - 1]} <Glyph name="swap" />
     </button>}
   </div>
 }

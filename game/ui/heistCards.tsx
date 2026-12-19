@@ -3,9 +3,9 @@ import { useCardArt } from './cards/artwork.ts'
 import { useState } from 'react'
 import { cards, type Card } from '../catalog.ts'
 import { factions, factionOf } from '../heist/roster.ts'
-import { factions as names } from './deckPicker.tsx'
-import { factionSupport, kitFor, kits, type ChoiceGain } from '../heist/kits.ts'
-import { heistEdition, type Heist, type Job } from '../heist/model.ts'
+import { factions as factionNames } from './deckPicker.tsx'
+import { factionSupport, kitFor, kits, runnerKitFor, type ChoiceGain } from '../heist/kits.ts'
+import { heistEdition, type Heist, type Job, type RunnerKey } from '../heist/model.ts'
 import { raidGoal } from '../heist/timing.ts'
 import { Glyph } from './icons.tsx'
 import { handoff, type HeistSlot } from './heistMotion.ts'
@@ -78,7 +78,8 @@ export function useHeistText() {
   const { t, phrase, list, card, names } = useLanguage()
   const cardName = (id: string) => card(cards[id]).title
   const kitName = (id: string) => kitTitle(card(cards[id]))
-  return { t, phrase, list, card, cardName, kitName, names }
+  const runnerName = (id: RunnerKey) => names(runnerKitFor(id).title)
+  return { t, phrase, list, card, cardName, kitName, runnerName, names }
 }
 
 // Each successful pickup replaces the next slot in the fixed-size deck.
@@ -145,19 +146,19 @@ export function CardLink({ id, note, state, thumbnail }: { id: string; note?: st
 }
 
 export function Kit({ id, h }: { id: string; h?: Heist }) {
-  const { t } = useLanguage()
+  const { t, names } = useLanguage()
   const kit = kitFor(h ?? { edition: heistEdition }, id)
   const local = factionSupport(id, factionOf(h?.runner ?? 'criminal'))
   return <>
-    <p>{t(kit.plan)}</p>
+    <p>{names(t(kit.plan))}</p>
     {!h && local ? <>
       <p>{t('One shared support card and one from your faction.')}</p>
       <div className="heistLinks">
         <CardLink id={kit.support[0]} note={t('All Runners')} />
-        {factions.map(f => <CardLink key={f} id={factionSupport(id, f)} note={t(names[f])} />)}
+        {factions.map(f => <CardLink key={f} id={factionSupport(id, f)} note={t(factionNames[f])} />)}
       </div>
     </> : <div className="heistLinks">{kit.support.map(s => <CardLink key={s} id={s}
-      note={t(s === local ? names[factionOf(h?.runner ?? 'criminal')] : 'Support')} />)}</div>}
+      note={t(s === local ? factionNames[factionOf(h?.runner ?? 'criminal')] : 'Support')} />)}</div>}
   </>
 }
 
@@ -166,11 +167,11 @@ export function HeistCard({ id, note, tipKey = tips[id] ?? kits[id]?.plan, selec
   unlock?: string; preview?: boolean; pending?: boolean; h?: Heist
   slot?: HeistSlot; states?: GearState[]
 }) {
-  const { card, t } = useLanguage()
+  const { card, t, names } = useLanguage()
   const [inspect, show] = useState(false)
   const c = card(cards[id])
   const art = useCardArt()(c.art)
-  const tip = tipKey && t(tipKey)
+  const tip = tipKey && names(t(tipKey))
   const inspectLabel = t('Inspect') + ' ' + c.title
   const read = () => show(true)
   return <div className="heistCard" data-selected={selected || undefined} data-pending={pending || undefined}>

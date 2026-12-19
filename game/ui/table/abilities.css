@@ -56,6 +56,7 @@
 }
 .table .desk .abilityInspect:hover { border-color: white; }
 .table .desk .abilityOffer .abilityUse[data-keycap]::before { position: absolute; inset: 0 auto auto 0; translate: none; }
+.table .desk .abilityOffer .breakConfirm[data-shared-break] { min-height: 48px; }
 .abilityUse[data-shared-break] .abilityLabel > span { display: none; }
 @container (max-width: 210px) {
   .table .desk .abilityOffer .abilityUse { grid-template-columns: minmax(0, 1fr); padding-right: 4px; }

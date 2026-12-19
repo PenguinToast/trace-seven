@@ -1,5 +1,6 @@
 import { namedCard, type LogPart, type StructuredLog } from '../../engine/logMessages.ts'
 import { cardReference, type Message } from '../../engine/messages.ts'
+import { historicalCardCaption } from '../../engine/legacyCardCaptions.ts'
 import type { Language } from './translator.ts'
 import { amountSymbol } from './quantities.ts'
 import type { GameSymbol } from '../symbols.ts'
@@ -33,6 +34,9 @@ export function messageParts(message: Message, lookup: (key: string, args?: Mess
     else parts.push({ kind, text })
   }
   function append(message: Message, kind: LogPart['kind']) {
+    // Structured recordings and resumed games can reach this renderer
+    // without going through the legacy replay importer.
+    message = historicalCardCaption(message) ?? message
     const { key, args } = message
     if (!args) {
       const text = lookup(key)

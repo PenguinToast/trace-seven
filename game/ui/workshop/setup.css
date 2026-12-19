@@ -98,9 +98,9 @@ dialog[open]:has(> div > .deckSetup) {
 @media (max-width: 540px) {
   .deckSetup > header { padding: 0; }
   .deckSetup h2 { width: 100%; padding-right: 36px; }
-  .deckSetup .segments { flex: 1; }
+  .deckSetup .segments { flex: 1 0 auto; }
   .deckSetup .segments button { padding-inline: 6px; gap: 5px; }
-  .deckSetup .formatPicker { flex: 1; }
+  .deckSetup .formatPicker { flex: 1 0 auto; }
   .deckSetup > footer .primary svg { display: none; }
 }
 @media (max-width: 355px) {

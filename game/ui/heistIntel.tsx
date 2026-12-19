@@ -31,7 +31,7 @@ export function iceReport(ice: IceClass, t: Translate) {
 }
 
 export function FinaleIntel({ h, open }: { h: Heist; open?: () => void }) {
-  const { t } = useLanguage()
+  const { t, names } = useLanguage()
   const plan = planFor(h, t)
   const ice = h.dossier?.ice
   const scout = h.job !== 'hq'
@@ -41,7 +41,7 @@ export function FinaleIntel({ h, open }: { h: Heist; open?: () => void }) {
       {t('View finale intel')} <Glyph name="arrow" /></button> : <small>{t('Finale intel')}</small>}
     <div className="intelReports">
       {plan ? <Readout className="heistTipLink" label={t('Corp plan') + ' · ' + t(plan.title)}
-        help={t('HQ report.') + ' ' + plan.summary}>
+        help={t('HQ report.') + ' ' + names(plan.summary)}>
         <Glyph name="hq" />{t(plan.title)} · {t(plan.focus)}
       </Readout> : <span className="intelUnknown"><Glyph name="hq" />{t(scout ? 'HQ breach reveals plan' : 'Plan unknown')}</span>}
       {ice ? <Readout className="heistTipLink" label={t('Main ice') + ' · ' + t(iceName(ice).toLowerCase())} help={iceReport(ice, t)}>

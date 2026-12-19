@@ -266,7 +266,7 @@ const sisyphusProtocolRule = cardRule('sisyphus_protocol', function* ({ g, t }: 
 }, child => child.pays('corp', undefined, 1) || child.trash)
 
 const stokeRevealConfirm = ask({ card: 'stoke_the_embers', choose: 'reveal-installed-agenda' },
-  ({ g, p }: CardContext) => g.yes('corp', msg('Reveal Stoke the Embers?'), p),
+  ({ g, p }: CardContext) => g.yes('corp', msg('Reveal {0}?', cardName(p)), p),
   function* ({ g, p }, accepted): Flow {
     if (!accepted) return
     g.revealCards('corp', [p])

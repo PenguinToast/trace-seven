@@ -28,6 +28,7 @@ export class EncounterRow implements EncounterSub {
   get fired() { return this.status === 'fired' }
   set fired(value: boolean) { this.status = value ? 'fired' : undefined }
   get label() { return this.instruction.label }
+  get labelMessage() { return this.instruction.labelMessage }
   get effect() { return this.instruction.effect }
   get origin() { return this.instruction.origin }
   get native() { return this.instruction.native ?? true }
@@ -80,12 +81,12 @@ export function displayedSubs<T>(g: Game, ice: Piece, replacement: Subroutine | 
 }
 
 export function describeSub(instruction: Subroutine, noEnd?: number) {
-  const { label, effect: { subEffect } } = instruction
-  if (!noEnd || !subEffect?.end) return { ...labeled(msg(label)), subEffect }
+  const { labelMessage = msg(instruction.label), effect: { subEffect } } = instruction
+  if (!noEnd || !subEffect?.end) return { ...labeled(labelMessage), subEffect }
   const { end, ...rest } = subEffect
   const simple = end === 'run' && !Object.keys(rest).length
   const prevented = msg('Can’t end the run this encounter.')
-  return { ...labeled(simple ? prevented : joinMessages([msg(label), prevented])), subEffect: rest }
+  return { ...labeled(simple ? prevented : joinMessages([labelMessage, prevented])), subEffect: rest }
 }
 
 // CR 9.8.3–4. An ice's variable subroutines disappear last-in first-out.

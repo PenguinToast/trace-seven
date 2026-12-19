@@ -25,7 +25,7 @@ export function blank(side: Side, t: Translate): PublishedPuzzle {
   }
 }
 
-export function sample(side: Side, t: Translate): PublishedPuzzle {
+export function sample(side: Side, t: Translate, names = (text: string) => text): PublishedPuzzle {
   const p = blank(side, t)
   p.corp.hand = ['hedge_fund']
   p.corp.deck = ['hedge_fund', 'maskirovka', 'offworld_office', 'hedge_fund']
@@ -42,16 +42,16 @@ export function sample(side: Side, t: Translate): PublishedPuzzle {
     p.clicks = 2
     p.target = { kind: 'steal', card: p.art, server: 'remote1' }
     p.hints = [t('Check the ice type.'), t('1₡ breaks up to 2 barrier subroutines')]
-    p.insight = t('This barrier can end the run. Spend 1 credit to break it with Cleaver.')
+    p.insight = names(t('This barrier can end the run. Spend 1 credit to break it with Cleaver.'))
   } else {
     p.title = t('Final advance')
     p.clicks = 1
     p.target = { kind: 'score', card: p.art, server: 'remote1' }
     p.servers[1].root = [{ id: p.art, counters: { advancement: 3 } }]
     p.hints = [t('4 advancement counters to score'), t('Advance the agenda you want to score this turn.')]
-    p.insight = t(
+    p.insight = names(t(
       'Spend 1 click and 1 credit to place an advancement counter on an agenda. Once it has enough counters, you can score it for free on your turn. Offworld Office needs 4 counters and is worth 2 agenda points.'
-    )
+    ))
   }
   return p
 }

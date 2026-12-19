@@ -2,7 +2,7 @@ import { namedSub } from '../../encounterSubs.ts'
 import { addCounters } from '../shared/counters.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
-import { labeled, msg, type Message } from '../../messages.ts'
+import { cardName, labeled, msg, type Message } from '../../messages.ts'
 import { conditional, risk } from '../../encounterData.ts'
 import { breakerValue, interfaceReason } from '../../breakRequirements.ts'
 import { quickInterface } from '../../breakers.ts'
@@ -346,7 +346,7 @@ const konjinEncounterTarget = ask({ card: 'konjin', choose: 'ice-to-encounter' }
     defenses(g).filter((t) => t.rezzed && t !== p),
     true,
     p,
-    { verb: 'Encounter', hint: msg('Afterward, if the run continues, the Runner returns to Konjin.') },
+    { verb: 'Encounter', hint: msg('Afterward, if the run continues, the Runner returns to {0}.', cardName(p)) },
   ),
   function* ({ g }, q): Flow {
     if (q) yield* g.encounterIce(q)

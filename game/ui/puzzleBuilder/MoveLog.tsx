@@ -8,6 +8,7 @@ import { alignTimeline, timeline, type TimelineStep } from '../../puzzles/timeli
 import { idOf, type PublishedPuzzle } from '../../puzzles/types.ts'
 import { stableJSON } from '../../stableJSON.ts'
 import { ChoiceGroup } from '../ChoiceGroup.tsx'
+import { DisabledButton } from '../DisabledButton.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Icon, richText } from '../shared.tsx'
@@ -81,7 +82,18 @@ export function MoveLog({ draft, rec, index, select, choose }: Props) {
   const condition = test(step)
   const card = cards[state?.card ?? idOf(draft[who(step)].identity)]
   const invalid = (s: TimelineStep, n: number) => s.kind === 'solver' && s.after > (reviews[n]?.validCount ?? 0)
-  const blocked = step?.kind === 'solver' && step.after - 1 > (reviews[index]?.validCount ?? 0)
+  const firstInvalid = (reviews[index]?.validCount ?? 0) + 1
+  const blocked = step?.kind === 'solver' && step.after > firstInvalid
+  function inspect(intent: 'board' | 'branch') {
+    const board = intent === 'board'
+    const label = t(board ? 'View board' : 'Branch here')
+    const className = board ? 'pbViewBoard' : 'pbFork'
+    const content = <><Icon name={board ? 'watch' : 'branch'} /><span>{label}</span></>
+    return blocked && !busy
+      ? <DisabledButton className={className} label={label} reason={t('Fix move #{n} first.', { n: firstInvalid })}>{content}</DisabledButton>
+      : <button className={className} disabled={busy} onClick={() => choose(step, intent)} aria-label={label}
+          title={board ? label : undefined}>{content}</button>
+  }
   const legacy = actionRepliesOnly(draft)
   const canFork = lines.length < 8 && (!legacy || step?.kind === 'opponent' && !!step.legacy)
 
@@ -215,12 +227,10 @@ export function MoveLog({ draft, rec, index, select, choose }: Props) {
         <div className="pbStepTools">
           <button aria-label={t('Previous')} disabled={pos < 0} onClick={() => setPosition(pos-1)}><Icon name="previous" /></button>
           <button aria-label={t('Next')} disabled={pos+1 >= active.length} onClick={() => setPosition(pos+1)}><Icon name="chevron" /></button>
-          <button disabled={busy || blocked} onClick={() => choose(step,'board')} aria-label={t('View board')} title={t('View board')}>
-            <Icon name="watch" /><span>{t('View board')}</span></button>
+          {inspect('board')}
           {step?.kind === 'opponent' && <button disabled={busy} onClick={() => choose(step,'edit')} aria-label={t('Edit reply')} title={t('Edit reply')}>
             <Icon name="edit" /><span>{t('Edit reply')}</span></button>}
-          {canFork && <button className="pbFork" disabled={busy || blocked} onClick={() => choose(step,'branch')}>
-            <Icon name="branch" />{t('Branch here')}</button>}
+          {canFork && inspect('branch')}
         </div>
         <p>{lines.length === 8 ? t('Up to 8 lines and 24 replies per line.') : !canFork ?
           t('These imported plans control actions between turns.') : t('Start a new line before this move. The original stays intact.')}</p>

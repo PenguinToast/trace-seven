@@ -209,7 +209,7 @@ export function Goal({ puzzle: p, change }: Props) {
       <h3>{t('Starting position')}</h3>
       <div className="ps-row ps-opening">
         <label>
-          {t('Starting turn')}
+          {t('Active player')}
           <Select value={openingSide(p)} onChange={e => {
             const active = e.target.value as Puzzle['side']
             update({ active: active === p.side ? undefined : active })
@@ -230,12 +230,18 @@ export function Goal({ puzzle: p, change }: Props) {
         {amount(t('Tags'), p.runner.tags ?? 0, 0, 99, tags => update({ runner: { ...p.runner, tags } }))}
       </div>
       <TurnHistory puzzle={p} change={change} />
-      <h3>{t('Starting timing')}</h3>
-      <div className="ps-row ps-hints">
-        {(['corp', 'runner'] as const).map(side =>
-          <button key={side} aria-haspopup="dialog" aria-label={timingLabel(side)} onClick={() => openTiming(side)}>
-            {t(side === 'runner' ? 'Runner' : 'Corp')} <Icon name="chevron" />
-          </button>)}
+      <h3>{t('Timing')}</h3>
+      <div className="ps-row ps-hints ps-timing">
+        {(['corp', 'runner'] as const).map(side => {
+          const settings = p.timing?.[side]
+          const mode = settings?.manualWindows ? 'All windows'
+            : Object.values(settings?.stops ?? {}).some(policy => policy !== 'smart') ? 'Custom' : 'Default'
+          return <button key={side} aria-haspopup="dialog" aria-label={timingLabel(side) + ' · ' + t(mode)}
+            onClick={() => openTiming(side)}>
+            {t(side === 'runner' ? 'Runner' : 'Corp')}
+            <span data-custom={mode !== 'Default' || undefined}>{t(mode)}</span><Icon name="chevron" />
+          </button>
+        })}
       </div>
       <h3>{t('Puzzle')}</h3>
       <div className="ps-row ps-entry">

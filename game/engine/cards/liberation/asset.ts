@@ -394,7 +394,7 @@ const federalDrawConfirm = ask({ card: 'federal_fundraising', choose: 'draw-extr
 const warmReceptionTarget = ask({ card: 'warm_reception', choose: 'derez-partner' },
   ({ g, p }: CardContext) => g.pick(
     C,
-    msg('Derez Warm Reception and another card?'),
+    msg('Derez {0} and another card?', cardName(p)),
     g.installed(C).filter((t) => t.rezzed && t !== p),
     true,
     p,

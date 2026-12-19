@@ -45,6 +45,13 @@
 .routeStep[data-step=done] .routeStop { color: var(--mint); background: #194645; }
 .routeStop svg { position: absolute; left: .12em; top: 50%; translate: 0 -50%; font-size: .83em; }
 .routeStep[data-step=done] .routeStop > span { position: relative; left: .39em; }
+.objectiveRoute:has(.routeStops) { flex-wrap: wrap; gap: .25em .45em; }
+.routeStops { display: flex; min-width: 0; }
+.routeStops .routeStep:first-child { margin-left: 0; }
+.routeCaption { display: block; margin-top: 2px; font: .84em/1.12 bar; }
+@media (max-height: 650px) {
+  .players:not([data-expanded]) .routeCaption { display: none; }
+}
 .objectiveBody .objectiveRoute { margin-block: .3em; }
 .raidStatus:has(.objectiveRoute) {
   container-type: inline-size;

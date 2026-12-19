@@ -103,7 +103,7 @@ function usePlanKey() {
 }
 
 export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame }) {
-  const { t, kitName } = useHeistText()
+  const { t, kitName, runnerName } = useHeistText()
   const { nav, profile, conn } = frame
   const c = profile.heist
   const [panel, show] = useState<'runners' | 'collection' | 'records'>()
@@ -135,8 +135,8 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
       <div>
         <small><Glyph name="heist" /> {t('Heist')} {two(attempted)} · {t(completed ? 'Debrief' : active ? 'In progress' : attempted < 3 ? 'Ready to plan' : districts[districtFor(attempted, c.citySeed)].name)}</small>
         <div className="heistHeading"><h1>{t('Safehouse')}</h1><HeistTips /></div>
-        {!hasBrief && <p>{c.attempts <= 2
-          ? t('{name} joined your crew.', { name: runnerFor({ edition: heistEdition, runner: joined }).title }) + ' '
+        {!hasBrief && <p>{joined
+          ? t('{name} joined your crew.', { name: runnerName(joined) }) + ' '
           : ''}{t('Starting signature')} · {kitName(signature)}</p>}
       </div>
       <div className="homeHeistActions">
@@ -218,7 +218,7 @@ function Intel({ h, view, fitting }: { h: Heist; view?: View; fitting?: boolean 
       <div>
       <CardLink id={boss.identity} note={t('Commander')} />
       {boss.scoredAgenda && <CardLink id={boss.scoredAgenda} note={t('Scored · 1 pt')} />}
-      <span>{t(boss.summary)}</span></div>
+      <span>{language.names(t(boss.summary))}</span></div>
     </section>}
     {h.corp && h.division && !boss && (!view || h.job === 'hq') && <CorpBrief id={h.division} faction={h.corp} />}
     {usesEquipment(h) && <div className="heistSignals">
@@ -241,7 +241,7 @@ function Intel({ h, view, fitting }: { h: Heist; view?: View; fitting?: boolean 
     {(!!ids.length || plan || security) && <section>
       <h3>{[security && t(rules[h.rule].title), plan && t('Corp plan'), !!ids.length && t('Known ice')].filter(Boolean).join(' · ')}</h3>
       {security && <SecurityRule h={h} />}
-      {plan && <p><LessonContent>{plan.summary}</LessonContent></p>}
+      {plan && <p><LessonContent localizeNames>{plan.summary}</LessonContent></p>}
       <div className={'heistLinks' + (fitting ? ' heistIceList' : '')}>{ids.map(id => {
         const card = cards[id]
         // Printed values only. The Corp can still advance or modify the ice.
@@ -425,7 +425,7 @@ function Refit({ h, choose }: { h: Heist; choose: (id: string) => void }) {
 function Equipment({ h, pending, choose, intel, pack }: {
   h: Heist; pending?: string; choose: (id: string) => void; intel: () => void; pack: () => void
 }) {
-  const { t, kitName, list } = useHeistText()
+  const { t, kitName, names, list } = useHeistText()
   const gear = h.gear!
   const deck = validGear(gear, h) ? heistDeck(h).cards : undefined
   const omitted = deck && [...runnerFor(h).breakers, 'mutual_favor'].filter(id => !deck[id])
@@ -482,7 +482,7 @@ function Equipment({ h, pending, choose, intel, pack }: {
     </div>
     <span className="srOnly" role="status">{!!omitted?.length && t('Left out of your Headquarters deck · {cards}', { cards: list(omitted.map(kitName)) })}</span>
     <div className="heistLinks gearFallbacks">
-      {opensWithBoomerang(h) && <small>{t('Boomerang starts in hand')}</small>}
+      {opensWithBoomerang(h) && <small>{names(t('Boomerang starts in hand'))}</small>}
       {Object.entries(runnerFor(h).fallbacks).map(([id, n]) => <CardLink key={id} id={id} note={n + '×'} />)}
       {omitted?.includes('mutual_favor') && <CardLink id="mutual_favor" state="out" />}
     </div>
@@ -688,7 +688,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
           <HeistPath h={h} winner={done ? match?.winner : undefined} />}
         {draft ? <LootDraft key={match!.id} before={previous!} options={options} picked={picked!} choose={chooseLoot}
           chosen={reward === picked} owned={c.unlocked.includes(options[0])} /> :
-          previous && h.sites && <span className="raidByline">{runnerFor(h).title} · {kitName(h.signature)}</span>}
+          previous && h.sites && <span className="raidByline">{language.names(runnerFor(h).title)} · {kitName(h.signature)}</span>}
         {match && !done && <button className="bare heistAbandon" aria-haspopup="dialog"
           disabled={!conn.online} onClick={() => askAbandon(true)}>{t('Abandon heist')}</button>}
       </div>
@@ -801,7 +801,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
       <section className="starterPreview">
         <h2>{t('Deck changes')}</h2>
         {start?.lostLender && <strong>{t('Lender')} · {network[start.lostLender].person} → {lender ? network[lender].person : t('No loan')}</strong>}
-        {!sideboard && <strong>{runnerFor(h).title} · {kitName(h.signature)}</strong>}
+        {!sideboard && <strong>{language.names(runnerFor(h).title)} · {kitName(h.signature)}</strong>}
         {sideboardFor(h).map((id, i) => review[i] !== id && <p key={i}>
           {i === 0 && t('In hand') + ' · '}<del>{kitName(review[i])}</del> → {kitName(id)}
         </p>)}
@@ -815,7 +815,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
       <section className="starterPreview">
         <h2>{t('Deck changes')}</h2>
         <HeistCard id={proposed.signature} h={proposed} unlock={proposed.signature}
-          note={runnerFor(proposed).title + ' · ' + t('Starting signature')} />
+          note={language.names(runnerFor(proposed).title) + ' · ' + t('Starting signature')} />
         <small>{t('Replace all six')} · {t('Editable cards')}</small>
         <del>{slots(h)}</del>
         <strong>{slots(proposed)}</strong>

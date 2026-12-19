@@ -1378,5 +1378,13 @@
     "changes": [
       "On the board, scroll up in the match log to load earlier turns. Select Latest to follow play again."
     ]
+  },
+  {
+    "id": "card-names-and-deck-controls",
+    "title": "Card names and deck controls",
+    "changes": [
+      "Card choices in matches and replays now use the same translated names as the cards.",
+      "In Deck workshop, tap a dimmed + to see why you can’t add a copy. Tap an identity portrait in the library to inspect it without switching decks."
+    ]
   }
 ]

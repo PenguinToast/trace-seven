@@ -12,28 +12,28 @@ import { Readout } from './table/Readout.tsx'
 import './heistOpposition.css'
 
 export function RivalName({ h, faction }: { h: Heist; faction: CorpKey }) {
-  const { t, cardName } = useHeistText()
+  const { t, cardName, names } = useHeistText()
   const boss = h.job === 'hq' && bossFor(h)
   const rival = boss || opponent(h)
   const title = cardName(rival.identity)
   const short = faction === 'hb' ? 'HB' : corps[faction].name
-  return <Readout className="heistTipLink rivalName" label={title} help={t(rival.summary)}>
+  return <Readout className="heistTipLink rivalName" label={title} help={names(t(rival.summary))}>
     <span>{identityName(title)}</span>
     <span>{t(short)}</span>
   </Readout>
 }
 
 export function CorpBrief({ id, faction }: { id: Division; faction: CorpKey }) {
-  const { t } = useLanguage()
+  const { t, names } = useLanguage()
   const { identity, summary } = divisions[id]
   return <div className="corpBrief">
     <CardLink id={identity} note={t(corps[faction].name)} />
-    <span>{t(summary)}</span>
+    <span>{names(t(summary))}</span>
   </div>
 }
 
 export function CorpFiles({ seen = {}, recent }: { seen: Collection['opposition']; recent?: Division }) {
-  const { t, cardName } = useHeistText()
+  const { t, cardName, names } = useHeistText()
   const cardArt = useCardArt()
   const known = (id: Division) => seen[id] !== undefined
   const initial = recent && known(recent) ? recent : factionKeys.flatMap(f => lineups[f]).find(known) ?? 'jinteki'
@@ -67,7 +67,7 @@ export function CorpFiles({ seen = {}, recent }: { seen: Collection['opposition'
       <div className="possiblePlans">
         <small>{t('Possible plans')}</small>
         {divisions[selected].plans.map(plan => <Readout key={plan} className="heistTipLink"
-          label={t(corpPlans[plan].title)} help={t(corpPlans[plan].summary)}>{t(corpPlans[plan].title)}</Readout>)}
+          label={t(corpPlans[plan].title)} help={names(t(corpPlans[plan].summary))}>{t(corpPlans[plan].title)}</Readout>)}
       </div>
     </div> : <p className="divisionDetail">{t('Finish a heist against')} {t(corps[faction].name)} {t('to open a file, win or lose.')}</p>}
     <p className="fileRule">

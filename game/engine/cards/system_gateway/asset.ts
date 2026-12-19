@@ -3,7 +3,7 @@ import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { cardRule } from '../../effects.ts'
 import { termsOffer } from '../../actionTerms.ts'
-import { msg } from '../../messages.ts'
+import { cardName, msg } from '../../messages.ts'
 import { removeSelf } from '../shared/abilityRules.ts'
 import { shuffleIntoRD } from '../shared/selection.ts'
 import { orderAs } from '../../api.ts'
@@ -104,7 +104,7 @@ function clearinghouseDamage(_g: Game, p: Piece) {
 }
 
 function clearinghouseChoices({ g, p, amount = clearinghouseDamage(g, p) }: CardContext & { amount?: number }, mode?: 'preview') {
-  const prompt = msg('Trash Clearinghouse to do {0} meat damage?', amount)
+  const prompt = msg('Trash {1} to do {0} meat damage?', amount, cardName(p))
   return g.yes('corp', mode === 'preview' ? {
     prompt, yes: msg('Trash to do {0} meat damage', amount), no: msg('Decline'),
   } : prompt, p)

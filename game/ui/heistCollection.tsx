@@ -9,7 +9,7 @@ import { defeated, factionOf, mastered, mastery, masteryGoal, runnerIds } from '
 import { factions as factionNames } from './deckPicker.tsx'
 import { HeistBook } from './heistBook.tsx'
 import { KitGallery, KitTile, LootGallery } from './heistLoot.tsx'
-import { masteryRequirement, runnerName } from './heistRunners.tsx'
+import { masteryRequirement } from './heistRunners.tsx'
 import { useHeistText } from './heistCards.tsx'
 import { Glyph } from './icons.tsx'
 import './heistCollection.css'
@@ -60,7 +60,8 @@ type ChooseKit = (id: string, as?: RunnerKey) => void
 function MasteryGallery({ c, runner, signature, choose }: {
   c: Collection; runner?: RunnerKey; signature: string; choose?: ChooseKit
 }) {
-  const { t, kitName } = useHeistText()
+  const language = useHeistText()
+  const { t, kitName, runnerName } = language
   const [pick, select] = useState(() => runnerIds.find(r => mastery[r] === signature) ?? runner ?? 'criminal')
   const id = mastery[pick], faction = factionOf(pick)
   const as = runner && factionOf(runner) === faction ? runner : pick
@@ -70,7 +71,7 @@ function MasteryGallery({ c, runner, signature, choose }: {
     header={<small>{t('Runner signatures ·')} {earned.length}/{runnerIds.length}</small>}
     status={runnerName(pick) + ' · ' + t(factionNames[faction])}
     plan={unlocked && choose && { label: runner === as ? t('Use this signature') : t('Plan as {name}', { name: runnerName(as) }), choose: () => choose(id, as) }}
-    footer={<span>{!unlocked ? masteryRequirement(c, pick, t) : !choose && signature === id ? t('Your current signature') :
+    footer={<span>{!unlocked ? masteryRequirement(c, pick, language) : !choose && signature === id ? t('Your current signature') :
       t('Available to all {faction} Runners.', { faction: t(factionNames[faction]) })}</span>}>
     {runnerIds.map(r => {
       const owned = earned.includes(r)

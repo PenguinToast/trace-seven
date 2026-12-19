@@ -8,7 +8,7 @@ import type { Interruption } from '../../interruption.ts'
 import { bidPaymentEvent } from '../../payments.ts'
 import { reply, ask, domainQuestion, mechanic, offer, publish } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
-import { english, joinMessages, labeled, msg, named, type Message } from '../../messages.ts'
+import { cardAlias, english, joinMessages, labeled, msg, named, type Message } from '../../messages.ts'
 import { printed, reverseIdentity } from '../../pieces.ts'
 import { centralIds as central, other } from '../../state.ts'
 import type { Side } from '../../../types.ts'
@@ -306,7 +306,7 @@ export function* installRemote(g: Game, zone: RemoteInstall['zone'] = 'hand'): F
 
 const chooseRemoteCard = ask({ choose: 'install-in-remote' }, ({ g, zone }: RemoteInstall) => {
   const list = g.corp[zone].filter(t => root(t) && g.canInstall(t) && g.destinations(t).some(s => !central.includes(s.id)))
-  const hint = zone === 'discard' ? msg('The card gets 2 advancement counters. Then Kakurenbo leaves the game.') : undefined
+  const hint = zone === 'discard' ? msg('The card gets 2 advancement counters. Then {0} leaves the game.', cardAlias('Kakurenbo')) : undefined
   return g.pick(C, msg('Install in the root of a remote server?'), list, true, undefined,
     { installDiscount: 0, hint, declineLabel: 'Skip install' })
 },

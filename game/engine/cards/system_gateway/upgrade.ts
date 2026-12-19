@@ -78,7 +78,7 @@ function manegarmCosts(g: Game, allModes = false) {
 function manegarmChoices({ g, p, allModes }: CardContext & { allModes?: boolean }, mode?: 'preview') {
   const labels = manegarmCosts(g, allModes)
   const prompt = mode === 'preview' ? msg('Spend {0} clicks or pay {1}₡ to keep running?', tollClicks, toll)
-    : labels.length === 1 ? msg('{0} requires {1} or {2}₡ to pass. You can’t pay either cost.', cardName(p), clicks(tollClicks), toll) : msg('Pay to pass Manegarm Skunkworks?')
+    : labels.length === 1 ? msg('{0} requires {1} or {2}₡ to pass. You can’t pay either cost.', cardName(p), clicks(tollClicks), toll) : msg('Pay to pass {0}?', cardName(p))
   return g.choose('runner', prompt, labels, p, 'mode')
 }
 

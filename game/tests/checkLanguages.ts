@@ -1,13 +1,14 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import ts from 'typescript'
-import { checkGameplay } from './checkGameplay.ts'
+import { checkGameplay, embeddedCardName, messageValues } from './checkGameplay.ts'
 import { lessons } from '../story/lessons.ts'
 import { puzzles } from '../puzzles/index.ts'
 import releaseNotes from '../server/releaseNotes.json' with { type: 'json' }
 import { translated, type Locale } from '../ui/i18n/messages.ts'
 import { language, placeholders, rows, type Catalog } from '../ui/i18n/translator.ts'
 import { glossaryForms } from '../ui/i18n/glossaryForms.ts'
+import { literalCardNames } from '../ui/i18n/cards.ts'
 import { shortClauses } from '../ui/i18n/abilityShort.ts'
 import { glossaryEntry, lessonTerms, type Term } from '../ui/table/lessonTerms.ts'
 import { cards } from '../catalog.ts'
@@ -17,14 +18,15 @@ import { heistCards } from '../heist/physical.ts'
 // the interface must still be able to display them after a language change.
 const keys = new Map<string, string>()
 const gameplay = new Map<string, string>()
+const directLabels = new Map<string, string>()
 const problems: string[] = []
-const attributes = new Set(['title', 'aria-label', 'placeholder', 'alt'])
+const attributes = new Set(['title', 'aria-label', 'aria-description', 'placeholder', 'alt'])
 const literals = new Set(['Trace Seven', 'Second', 'Shift', 'Enter', 'Esc'])
 
 // Include inferred literal unions (e.g. a variable choosing between two
 // warnings). Unbounded content such as story lines is audited as data.
 const paths = ['engine.ts', 'catalog.ts', 'decisionLabels.ts', 'main.tsx', 'server.ts']
-for (const dir of ['ui', 'server', 'engine', 'heist', 'puzzles']) {
+for (const dir of ['ui', 'server', 'engine', 'heist', 'puzzles', 'ai']) {
   for (const name of readdirSync(dir, { recursive: true, encoding: 'utf8' }))
     if (/\.tsx?$/.test(name) && !/^admin/i.test(name)) paths.push(join(dir, name))
 }
@@ -35,8 +37,8 @@ const checker = program.getTypeChecker()
 
 function inspect(path: string) {
   const file = program.getSourceFile(path)!
-  checkGameplay(path, file, problems, gameplay)
-  if (path.startsWith('engine/') || path.startsWith('heist/')) return
+  checkGameplay(path, file, problems, gameplay, checker)
+  if (path.startsWith('engine/') || path.startsWith('heist/') || path.startsWith('ai/')) return
   const location = (node: ts.Node) => path + ':' + (file.getLineAndCharacterOfPosition(node.getStart()).line + 1)
   function message(node: ts.Node | undefined, raw = false): void {
     if (!node) return
@@ -63,10 +65,27 @@ function inspect(path: string) {
     const type = checker.getTypeAtLocation(key)
     const variants = type.isUnion() ? type.types : [type]
     const slots = new Set<string>()
+    const outer = key.parent.parent
+    // Authored prose may resolve names after translation. Do not apply
+    // that transformation to labels interpolating player-entered text.
+    const resolvesNames = ts.isCallExpression(outer) && outer.expression.getText().split('.').at(-1) === 'names'
     for (const variant of variants) {
       if (!variant.isStringLiteral()) continue
       if (/[a-z]/i.test(variant.value)) keys.set(variant.value, location(key))
+      // Both liveGoal renderers and the split agenda lesson resolve names
+      // on their text fragments. Banner here means the profile background.
+      if (!resolvesNames &&
+          !(variant.value === 'Banner' && (path === 'ui/profile.ts' || path === 'ui/account/Personalize.tsx')) &&
+          !(path === 'ui/table/raidGoals.ts' && /Jeitinho|Deep Dive/.test(variant.value)) &&
+          !(path === 'ui/campaign/learning.tsx' && variant.value === 'Only one side gets Offworld Office’s {points}.'))
+        directLabels.set(variant.value, location(key))
       for (const hit of variant.value.matchAll(/\{(\w+)\}/g)) slots.add(hit[1])
+    }
+    if (args && ts.isObjectLiteralExpression(args)) {
+      for (const value of messageValues(args)) {
+        const name = embeddedCardName(value, checker)
+        if (name) problems.push(location(value) + ' · resolve the card name before interpolating ' + name)
+      }
     }
     if (!variants.every(v => v.isStringLiteral())) return
     const values = args && checker.getTypeAtLocation(args)
@@ -103,6 +122,9 @@ function inspect(path: string) {
 }
 
 for (const path of paths) inspect(path)
+for (const [key, where] of gameplay) {
+  if (literalCardNames(key).length) problems.push(where + ' · use a public card slot in ' + key)
+}
 for (const { id, title, intel = [], insight, hints } of puzzles) {
   for (const key of [title, ...intel, insight, ...hints])
     if (typeof key === 'string') keys.set(key, 'puzzle · ' + id)
@@ -152,6 +174,12 @@ for (const locale of translated) {
   for (const [key, where] of gameplay) {
     if (!hasKey(key) && !Object.hasOwn(catalog, '[subroutine] ' + key))
       problems.push(where + ' · ' + locale + ' missing gameplay key ' + key)
+  }
+  for (const [key, where] of new Map([...directLabels, ...gameplay])) {
+    for (const name of literalCardNames(t(key))) {
+      if (lang.name(name) !== name)
+        problems.push(where + ' · ' + locale + ' embeds ' + name + ' outside a card slot in ' + key)
+    }
   }
   for (const [key, where] of keys)
     if (!hasKey(key)) problems.push(where + ' · ' + locale + ' missing ' + key)

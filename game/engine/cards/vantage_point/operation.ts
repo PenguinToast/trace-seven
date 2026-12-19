@@ -1,3 +1,4 @@
+import { describeSub } from '../../encounterSubs.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { describe, gainCredits } from '../../actionTerms.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
@@ -262,7 +263,7 @@ const unleashSub = ask({ card: 'unleash', choose: 'subroutine-to-fire' },
     C,
     msg('Resolve one subroutine?'),
     [
-      ...g.subs(q).map((s, i) => ({ value: i, mode: i, ...labeled(msg(s.label)), subEffect: s.effect.subEffect })),
+      ...g.subs(q).map((s, i) => ({ value: i, mode: i, ...describeSub(s) })),
       { value: 'decline', ...labeled(msg('Decline')), mode: 'decline' },
     ],
     q, 'fireSub',

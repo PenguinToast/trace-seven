@@ -24,6 +24,19 @@ export function effectSlots(progress: Progress | undefined, actions: Action[]): 
   return [...slots, ...rest]
 }
 
+// Only omit the first count for a structured question that already
+// states the same limit. Older recordings and other prompts keep it.
+export function needsEffectStep(progress: Progress, prompt: View['promptMessage']) {
+  if (progress.step !== 1) return true
+  switch (prompt?.key) {
+    case 'Choose up to 3 different effects': return progress.limit !== 3
+    case 'Choose one effect':
+    case 'Another asset is rezzed. Choose one effect.':
+    case 'Passed 1 ice. Choose one effect.': return progress.limit !== 1
+    default: return true
+  }
+}
+
 export function EffectStep({ progress, optional }: { progress: Progress; optional: boolean }) {
   const { t } = useLanguage()
   const { step, limit } = progress

@@ -1,4 +1,4 @@
-import { joinMessages, msg, serverName as serverMessage } from '../../engine/messages.ts'
+import { cardAlias, joinMessages, msg, serverName as serverMessage } from '../../engine/messages.ts'
 import { deadline, pushBy } from '../../heist/timing.ts'
 import { serverName, theftTarget } from '../../heist/contacts.ts'
 import { relayGuards, warehouseGuards, type IceClass } from '../../heist/plans.ts'
@@ -179,7 +179,7 @@ export function prepRun(x: Context, s: Server, via: string) {
     }
     if (equipped(x, s.id === 'hq' ? lanes.hq : lanes.rd))
       return plan(24, has(v.runner.hand, 'mutual_favor')
-        ? msg('Your rig covers {0}. A success lets Mutual Favor fetch and install another breaker in one click.', serverMessage(s.label))
+        ? msg('Your rig covers {0}. A success lets {1} fetch and install another breaker in one click.', serverMessage(s.label), cardAlias('Mutual Favor'))
         : msg('Start at {0} with your matching breaker.', serverMessage(s.label)))
     return plan(16, 'Leave time to breach the other central this turn.')
   }
@@ -353,7 +353,7 @@ function cacheAdvice(x: Context) {
       const tutor = has(r.hand, 'mutual_favor') && time >= 5 && r.credits + time >= 10
       if (!s.ice.length || (s.ice.length === 1 && time >= 2 && (covered || tutor)))
         return { push: true, reason: msg('Consider the bonus. Only {0} remains and {1}', serverMessage(s.label),
-          msg(s.ice.length && !covered ? 'Mutual Favor can fetch its breaker.' : 'you have a route to it.')) }
+          s.ice.length && !covered ? msg('{0} can fetch its breaker.', cardAlias('Mutual Favor')) : msg('you have a route to it.')) }
       if (time >= 6)
         return { push: true, reason: msg('Only {0} remains. You have time to draw for its breaker and try again if stopped.', serverMessage(s.label)) }
     }

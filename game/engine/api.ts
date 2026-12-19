@@ -113,7 +113,7 @@ export type FundingOptions =
   | { purpose: 'ability' | 'stealth'; target: Piece; reason?: { strength: number }; receipt?: 'included' }
   | { purpose: 'install' | 'rez' | 'play' | 'trash'; target: Piece }
   | { purpose: 'psi' | 'trace' }
-export type Subroutine = { label: string; native?: boolean; origin?: 'run' | 'before'; effect: Effect }
+export type Subroutine = { label: string; labelMessage?: Message; native?: boolean; origin?: 'run' | 'before'; effect: Effect }
 export type EncounterSub = Subroutine & {
   broken: boolean
   fired: boolean

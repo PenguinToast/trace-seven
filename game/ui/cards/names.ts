@@ -39,6 +39,13 @@ export function identityName(printed: string, original = printed) {
   return subtitle && (parentPrintings.has(printed) || parentCorporations.has(original.split(separator, 1)[0])) ? subtitle : name
 }
 
+// User deck names stay literal, even after switching languages. Only the
+// secondary label can be omitted when the localized name already appears.
+export function secondaryIdentity(deckName: string, printed: string, original: string) {
+  const identity = identityName(printed, original)
+  return deckName.trim().normalize() === identity.normalize() ? undefined : identity
+}
+
 // Drop only identity subtitles. Other titles can also contain a colon.
 export function compactName(face: Face, printed: string) {
   const card = face.id && cards[face.id]

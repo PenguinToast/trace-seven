@@ -1,7 +1,7 @@
 import { needCounter } from '../../activated.ts'
 import { ask, resolved, cardRule } from '../../effects.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
-import { cardName, labeled, msg, serverName } from '../../messages.ts'
+import { cardAlias, cardName, labeled, msg, serverName } from '../../messages.ts'
 import { drawCards, income, removeTag, trashSelf } from '../shared/abilityRules.ts'
 import { combinedCost } from '../../actionTerms.ts'
 import * as L from '../../logMessages.ts'
@@ -187,7 +187,7 @@ export const resourceCards: Record<string, Definition> = {
       applies: (g, p) => g.firstEncounters.some(
         ice => ice.rezzed && ice.zone === 'installed' && bankharSite(g, p, ice.server),
       ),
-      ...labeled(msg('Bankhar · 1 net damage instead.')),
+      ...labeled(msg('{0} · 1 net damage instead.', cardAlias('Bankhar'))),
       effect: risk({ damage: 1, replacement: '1 net damage' }, function* (g, ice) { yield* g.damage(1, 'net', ice) }),
     },
     on: {

@@ -1,3 +1,4 @@
+import { DisabledButton } from '../DisabledButton.tsx'
 import { AbilityGrid } from './AbilityGrid.tsx'
 import { english, joinMessages, msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -133,27 +134,31 @@ export function Subroutines({ controls, ice, manual, full, other, disabled, keyb
         const terms = new Set<Term>()
         const instruction = translate(sub.labelMessage ?? msg('@legacy', sub.label))
         const line = displayKeywords(instruction, terms, language, sub.label, true)
+        const label = tr(action ? 'Break' : 'Select') + ' ' + tr('Subroutine') + ' ' + (i + 1) + ' · ' + text(instruction)
+        const body = <>
+          <span aria-hidden="true" className="subSheen" />
+          <span aria-hidden="true" className="subNumber">{selected ? <Glyph name="check" /> : i + 1}</span>
+          <span className="subText">{line}</span>
+        </>
         return (
           <div className="subChoice" key={i}>
-            <button
+            {!available ? <DisabledButton className="subRow" data-sub={i} label={label}
+              reason={tr(n ? 'No single ability can break these together' : 'Cannot break with this ability')}>
+              {body}
+            </DisabledButton> : <button
               className="subRow"
               data-sub={i}
               data-number-key={(numbered && keyboard.keys[slots[i]] === String(i + 1)) || undefined}
               {...control(action)}
-              aria-label={tr(action ? 'Break' : 'Select') + ' ' + tr('Subroutine') + ' ' + (i + 1) + ' · ' + text(instruction)}
+              aria-label={label}
               aria-pressed={manual.length ? undefined : selected}
-              disabled={disabled || !available}
-              title={available ? undefined : n ? tr('No single ability can break these together') : tr('Cannot break with this ability')}
+              disabled={disabled}
               onClick={() => {
                 if (action) pressed(action.key)
                 else if (max === 1 && !selected) breaks.pick([i])
                 else toggle(i)
               }}
-            >
-              <span aria-hidden="true" className="subSheen" />
-              <span aria-hidden="true" className="subNumber">{selected ? <Glyph name="check" /> : i + 1}</span>
-              <span className="subText">{line}</span>
-            </button>
+            >{body}</button>}
             <Readout className="subExplain bare" aria-label={translate(msg('Explain subroutine {0}', i + 1))}
               localizedLabel label={translate(msg('Subroutine {0}', i + 1))}
               help={<>{tr(subroutine.help)}{[...terms].filter(t => t !== subroutine).map(t => (
@@ -244,13 +249,21 @@ type ButtonProps = { controls: BoardControls; keyboard: TableShortcuts; disabled
 
 export function BreakOffers({ actions, live, ...props }: ButtonProps & { actions: Action[]; live?: number }) {
   const prices = useBreakPrices(props.controls, actions, live)
-  return <>
-    {(prices.sharedKey || actions.length > 2) && <div className="breakKey">
-      {actions.length > 2 && !props.other.length && <b>{prices.verb}</b>}
+  const common = sharesBreakVerb(prices, props.other)
+  return <div className="breakGroup">
+    {(prices.sharedKey || common) && <div className="breakKey">
+      {common && <b>{prices.verb}</b>}
       {prices.sharedKey && <CostHelp entries={prices.entries} />}
     </div>}
     <BreakButtons {...props} prices={prices} />
-  </>
+  </div>
+}
+
+// Different modes on the same card or a mixed set of run abilities
+// must retain their verbs. All other quotes share the selected count.
+function sharesBreakVerb({ entries }: Prices, other: Action[]) {
+  return !other.length && entries.length >= 2 &&
+    new Set(entries.map(e => e.face.uid)).size === entries.length
 }
 
 function BreakButtons({ controls, prices, keyboard, disabled, other, heading }: ButtonProps & { prices: Prices }) {
@@ -260,7 +273,7 @@ function BreakButtons({ controls, prices, keyboard, disabled, other, heading }: 
   const offers = [...entries, ...extra]
   const sources = offers.map(e => e.face)
   const shared = sharedAbilitySource(heading ? [heading, ...sources] : sources)
-  const commonVerb = !shared && !other.length && entries.length >= 3
+  const commonVerb = sharesBreakVerb(prices, other)
   // Only these offers hide the changing verb and reserve a full price per
   // copy. Reprice them in place. Extra modes still need their own sizing.
   const reservedQuotes = commonVerb && entries.every(e => (n ? e.reserve : e)?.price != null) &&
@@ -304,7 +317,9 @@ function BreakButtons({ controls, prices, keyboard, disabled, other, heading }: 
           terms={terms} verb={!terms ? richText(label(a)) : undefined}
           className="runAbility" data-run-ability={face.uid} data-kind={a.kind} {...controls.control(a)}
           data-trash={terms?.cue === 'trash' || a.abilityMode === 'trash' || undefined}
-          disabled={!!n || (disabled && controls.repeatOffer !== a)}
+          blocked={n ? { terms: terms ?? { effect: a.labelMessage ?? msg('@legacy', a.label) },
+            reason: msg('Clear the selected subroutines to use this ability.') } : undefined}
+          disabled={disabled && controls.repeatOffer !== a}
           onClick={e => {
             if (e.detail < 2 || controls.repeatOffer === a) controls.pressed(a.key)
           }} />

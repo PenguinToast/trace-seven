@@ -13,7 +13,9 @@ import { useFieldOpener } from './device.ts'
 import { InspectDeck, type Library } from './deckPicker.tsx'
 import { FormatPicker } from './formatRules.tsx'
 import { Glyph } from './icons.tsx'
-import { Modal, identityName } from './shared.tsx'
+import { secondaryIdentity } from './cards/names.ts'
+import { DisabledButton } from './DisabledButton.tsx'
+import { Modal } from './shared.tsx'
 import { Budget } from './workshop/budget.tsx'
 import { typeLabel, factionName, prettify } from './cards/labels.ts'
 import { useTitleOrder, CardRow, restriction, useInspectCards, type CardSelection } from './workshop/cards.tsx'
@@ -30,7 +32,7 @@ export function Editor({ all, put, play, room }: {
   room?: RoomInfo
 }) {
   const cardArt = useCardArt()
-  const { t, card: localize } = useLanguage()
+  const { t, card: localize, translate } = useLanguage()
   const byTitle = useTitleOrder()
   const draft = useDeckDraft(all, put, t)
   const { deck, key, dirty, conflict, edit, setCount } = draft
@@ -165,7 +167,7 @@ export function Editor({ all, put, play, room }: {
             data-invalid={!!restriction(deck, identity) || undefined} onClick={() => open('edit')}>
             <Glyph name="swap" />
             {restriction(deck, identity) ? t('Change ineligible identity')
-              : name === identityName(title, identity.title) ? t('Change identity') : identityName(title, identity.title)}
+              : secondaryIdentity(name, title, identity.title) ?? t('Change identity')}
           </button>
           <div className="ws-format">
             <FormatPicker format={deck.format} onChange={format => edit({ format })} />
@@ -189,11 +191,13 @@ export function Editor({ all, put, play, room }: {
       <Budget deck={deck} errors={errors} />
       <div className="row">
         <button className="primary" disabled={!dirty && !copy} onClick={() => draft.commit()}>{saveLabel}</button>
-        <button disabled={!!errors.length} title={t(errors.length ? 'Resolve deck issues to play' : 'Test in Skirmish')}
+        {errors.length ? <DisabledButton label={t('Test')} reason={translate(errors[0])}>
+          <Glyph name="play" /> {t('Test')}
+        </DisabledButton> : <button title={t('Test in Skirmish')}
           onClick={() => {
             // Persist the new draft key before navigation unmounts the workshop.
             play(dirty ? flushSync(() => draft.commit()) : key)
-          }}><Glyph name="play" /> {t('Test')}</button>
+          }}><Glyph name="play" /> {t('Test')}</button>}
       </div>
     </footer>
     {catalogReady && <DeckCatalog key={session} actions={actions} openCard={inspect} counts={deck.cards} input={search} activate={catalog} />}

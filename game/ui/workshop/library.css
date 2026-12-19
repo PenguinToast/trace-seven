@@ -48,7 +48,9 @@ dialog[open]:has(> div > .ws-library) {
   overflow-wrap: anywhere;
 }
 .ws-library-row > .ws-load, .ws-library-row > .ws-load:hover:not(:disabled) { background: none; }
-/* The row loads a deck except for its format help and deck actions. */
+/* The portrait, format help and deck actions sit above the load target. */
+.ws-library-row:has(> .identityArt) { padding-left: 66px; min-height: 62px; }
+.ws-library-row > .identityArt { position: absolute; left: 8px; top: 7px; width: 48px; height: 48px; }
 .ws-library-row > .ws-load::after {
   content: '';
   position: absolute;
@@ -62,7 +64,6 @@ dialog[open]:has(> div > .ws-library) {
 }
 .ws-library-row > .ws-load:active:not(:disabled) { scale: none; }
 .ws-library-row > .ws-load > *, .ws-library-row .formatLabel { position: relative; z-index: 1; }
-.ws-library-row img { width: 44px; aspect-ratio: 5/7; border-radius: 5%; }
 .ws-library-row strong { display: block; color: #f0f6f3; font-size: 1.21rem; }
 .ws-library-row strong svg { color: var(--c); }
 .ws-library-row button b { display: block; color: #ffdf84; }
@@ -72,8 +73,6 @@ dialog[open]:has(> div > .ws-library) {
   .ws-library-row { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 4px; padding-right: 7px; }
   .ws-library-meta { grid-column: 1 / -1; }
   .ws-library-row > .ws-deck-action { grid-area: 1 / 2; align-self: start; }
-  .ws-library-row:has(img) { padding-left: 66px; }
-  .ws-library-row > .ws-load > img { position: absolute; left: 8px; top: 7px; width: 48px; }
   .ws-library-row > .ws-load { min-height: 42px; }
   .ws-library-meta {
     display: flex;

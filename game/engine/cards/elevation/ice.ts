@@ -1,3 +1,4 @@
+import { describeSub } from '../../encounterSubs.ts'
 import { placeOnDeck } from '../shared/deck.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { publish } from '../../effects.ts'
@@ -227,7 +228,7 @@ const mycowebFireSubroutineChoice = ask({ card: 'mycoweb', choose: 'subroutine-t
   ({ g, q }: { g: Game; q: Piece }) => g.choose(
     'corp',
     msg('Choose a subroutine'),
-    g.subs(q).map((s, i) => ({ value: i, mode: i, ...labeled(msg(s.label)), subEffect: s.effect.subEffect })),
+    g.subs(q).map((s, i) => ({ value: i, mode: i, ...describeSub(s) })),
     q, 'fireSub',
   ),
   function* ({ g, q }, i): Flow {

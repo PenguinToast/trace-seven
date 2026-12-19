@@ -61,7 +61,7 @@ export function ProfilePanel({
         <label>
           <input type="checkbox" checked={profile.data.autoShareReplay !== false}
             onChange={e => profile.setAutoShareReplay(e.target.checked)} />
-          {tr('Share my replay view with my opponent')}
+          {tr('Automatically share my replay view with my opponent')}
         </label>
         <p>{tr('When a multiplayer game ends, your opponent can see and download your private cards and decisions. If you both share, you can also see deck order. Sharing closes rewind and can’t be undone.')}</p>
       </section>

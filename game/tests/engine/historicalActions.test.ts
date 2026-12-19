@@ -22,7 +22,7 @@ test('reviewed historical action owners recover exact labels, prices and catalog
     ['Trash · 0 cr', joinMessages([msg('Trash'), msg('{0} cr', '0')])],
     ['Trash · 3 cr', joinMessages([msg('Trash'), msg('{0} cr', '3')])],
     ['Bypass Palisade? Spending the last counter removes Malandragem from the game.',
-      msg('Bypass {0}?{1}', cardAlias('Palisade'), msg(' {0}', msg('Spending the last counter removes Malandragem from the game.')))],
+      msg('Bypass {0}?{1}', cardAlias('Palisade'), msg(' {0}', msg('Spending the last counter removes {0} from the game.', cardAlias('Malandragem'))))],
     ['Access · Manegarm Skunkworks · trash 2 cards from grip to trash this card',
       joinMessages([msg('Access'), cardAlias('Manegarm Skunkworks'), msg('trash 2 cards from grip to trash this card')])],
   ] as const

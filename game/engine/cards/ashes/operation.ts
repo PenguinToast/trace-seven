@@ -1,7 +1,7 @@
 import { choiceLabels } from '../modeLabels.ts'
 import { clickAmount, describe } from '../../actionTerms.ts'
 import { ask, domainQuestion, reply, cardRule } from '../../effects.ts'
-import { joinMessages, labeled, msg, serverName } from '../../messages.ts'
+import { cardAlias, joinMessages, labeled, msg, serverName } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
 import { trashFromHand } from '../shared/selection.ts'
 import { cards } from '../../../catalog.ts'
@@ -212,7 +212,7 @@ const gameOverChooseTargetsChoice = ask({ card: 'game_over', choose: 'card-type-
   ({ g }: CardContext) => {
     const groups = types.map(type => gameOverTargets(g, type))
     return g.choose(C,
-      msg('Game Over · Trash which type? Icebreakers are safe. The Runner can pay 3₡ per card to save it.'),
+      msg('{0} · Trash which type? Icebreakers are safe. The Runner can pay 3₡ per card to save it.', cardAlias('Game Over')),
       types.map((type, i) => {
         const effect = msg(type), count = groups[i].length
         return { value: type, mode: type, ...describe(joinMessages([effect, msg('{0}', count)]), {
@@ -240,7 +240,7 @@ const gameOverSaveTarget = ask({ card: 'game_over', choose: 'card-to-save' },
       : type === 'event' ? msg('events') : msg('programs')
     return g.pick(
       R,
-      msg('Game Over · Save any {0} for 3₡ each?', group),
+      msg('{1} · Save any {0} for 3₡ each?', group, cardAlias('Game Over')),
       targets.filter((t) => !spared.includes(t)),
       true,
       undefined,

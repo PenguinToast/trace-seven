@@ -41,12 +41,15 @@ export function LootDraft({ before, options, picked, choose, owned, chosen }: {
                 <small>{trial ? '1×' : id === 'jeitinho' ? '3×' : '2×'} {t('in deck ·')} {cards[id].cost}{t('₡ to install')}</small>
                 <span>{t('Replaces')} {trial ? '1 ' + outgoing : kept === outgoing ? '2 ' + kept : list([kept, outgoing])}
                   {id === 'jeitinho' && ' + 1 ' + kitName('daily_casts')}</span>
-                <div className="heistLinks">{support.map(card => <CardLink key={card} id={card} />)}</div>
+                <div className="heistLinks gainNames">
+                  <span>{t('Adds deck options')}</span>
+                  {support.map(card => <CardLink key={card} id={card} />)}
+                </div>
               </div>
             </section>
           })}
         </div>
-        <p>{t('Both cards below your pick become deck options. You can change loot until the next job starts.')}</p>
+        <p>{t('You can change your pick until the next job starts.')}</p>
       </section>
     </Modal>}
   </>

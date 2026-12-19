@@ -91,7 +91,7 @@ export const choiceLabels = {
   semak_samun: { damage: msg('Suffer 3 net damage') },
   seraph: { credits: msg('Lose 3 credits'), net: msg('Suffer 2 net damage'), tag: msg('Take 1 tag') },
   valentao: liabilityLabels,
-  wall_to_wall: { return: msg('Return Wall to Wall to HQ') },
+  wall_to_wall: { return: msg('Return {0} to HQ', cardAlias('Wall to Wall')) },
 }
 
 // The same option can be chosen with no target. Check the actor's

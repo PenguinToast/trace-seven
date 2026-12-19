@@ -5,6 +5,7 @@ import { Frame, SignInPrompt, type SessionFrame } from '../Frame.tsx'
 import { homeArt } from '../art/sources.ts'
 import { useCardArt } from '../cards/artwork.ts'
 import { ChoiceGroup } from '../ChoiceGroup.tsx'
+import { DisabledButton } from '../DisabledButton.tsx'
 import { rpc } from '../client.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { levels as securityLevels } from '../heistSymbols.ts'
@@ -13,8 +14,9 @@ import { sideName } from '../playerName.ts'
 import { levels } from '../puzzleLibrary.ts'
 import { AchievementLink, Achievements } from '../achievements.tsx'
 import { Personalize, ProfileBanner } from './Personalize.tsx'
-import { Audience, PlayerLink, PrivacyEditor, type PrivacyDraft } from './PlayerPrivacy.tsx'
+import { Audience, PlayerLink, PreviewButton, PrivacyEditor, type PrivacyDraft } from './PlayerPrivacy.tsx'
 import { PlayerRecords } from './PlayerRecords.tsx'
+import { syncIssue } from './player.tsx'
 import './playerCard.css'
 
 const modes = { multi: 'Multiplayer', skirmish: 'Skirmish', solo: 'Solo progress', created: 'Creations' }
@@ -184,14 +186,17 @@ export function PlayerCardScreen({ frame, playerKey }: { frame: SessionFrame; pl
     finally { setBusy(false) }
   }
 
+  const previewReason = !conn.online ? 'Reconnecting…' : profile.dirty ? syncIssue(profile, true) : undefined
+  const linkLabel = <><Glyph name="link" />{t('Profile link')}</>
   const tools = card && <>
     <AchievementLink frame={frame} />
     <button data-pc="personalize" onClick={() => nav.browseProfile('personalize')}><Glyph name="edit" />{t('Personalize')}</button>
     <button data-pc="privacy" onClick={() => setDraft({ privacy: card.privacy, revision: card.revision, rotate: false })}>
       <Glyph name="lock" />{t('Privacy')}</button>
-    <button data-pc="preview" disabled={!conn.online || profile.dirty} onClick={() => showPreview(true)}>
-      <Glyph name="watch" />{t('View as visitor')}</button>
-    {card.key && <button aria-haspopup="dialog" disabled={!conn.online} onClick={() => showLink(true)}><Glyph name="link" />{t('Profile link')}</button>}
+    <PreviewButton reason={previewReason} pending={profile.dirty} preview={() => showPreview(true)} />
+    {card.key && (conn.online
+      ? <button aria-haspopup="dialog" onClick={() => showLink(true)}>{linkLabel}</button>
+      : <DisabledButton label={t('Profile link')} reason={t('Reconnecting…')}>{linkLabel}</DisabledButton>)}
   </>
   let body: ReactNode
   if (playerKey !== undefined) body = <Visitor frame={frame} playerKey={playerKey} />

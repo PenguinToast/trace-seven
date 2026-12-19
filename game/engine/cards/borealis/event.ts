@@ -1,7 +1,7 @@
 import { addCounters } from '../shared/counters.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, resolved, cardRule } from '../../effects.ts'
-import { cardName, msg } from '../../messages.ts'
+import { cardAlias, cardName, msg } from '../../messages.ts'
 import { describe, termsOffer } from '../../actionTerms.ts'
 import { grantAccess, replaceBreach } from '../shared/runs.ts'
 import { duringRun, orderAs } from '../../api.ts'
@@ -87,7 +87,7 @@ export const eventCards: Record<string, Definition> = {
     ai: { drawOnGripTrash, refill: steelskin },
     when: { selfTrash: (_g, p) => !!p.marks.trashedFromHandOrDeck },
     play: draw(R, steelskin.draw),
-    trash: trashHand('steelskin_scarring', msg('Draw 2 cards for trashing Steelskin Scarring?'), { type: 'draw', amount: drawOnGripTrash }),
+    trash: trashHand('steelskin_scarring', msg('Draw 2 cards for trashing {0}?', cardAlias('Steelskin Scarring')), { type: 'draw', amount: drawOnGripTrash }),
   },
   carpe_diem: {
     ai: { optionalRun: 'mark', refill: carpeDiem },
