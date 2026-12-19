@@ -15322,3 +15322,41 @@ prefixes, 12,318 listener checkpoints and 335 windows. This covers
 all 246 first options in these 94 observed menus. For the last group
 we verify only the selected index. The continuation is bounded at
 24 more decisions, so use complete games for long-range effects.
+
+### E430 · Separate gains and losses on unchanged openings
+
+From game/ use a Python environment with NumPy and run
+`python -B bench/neural/turnover.py --json`. Read the six original
+development archives by SHA-256 without loading model objects.
+Match registrations, rival and opening at both checkpoints. Count
+Medium and Guarded together. Report Past separately. Each row is a
+descriptive total of 1,152 paired outcomes.
+
+| Sample | Seat | Before | After | Gained | Lost |
+| --- | --- | ---: | ---: | ---: | ---: |
+| E398, updates 16 to 40 | Corp | 777 | 839 | 190 | 128 |
+| E398, updates 16 to 40 | Runner | 597 | 600 | 172 | 169 |
+| E392 and E383 controls, 16 to 32 | Corp | 777 | 816 | 170 | 131 |
+| E392 and E383 controls, 16 to 32 | Runner | 602 | 609 | 156 | 149 |
+
+Within E398, resample the 144 openings on each grid 10,000 times,
+retaining both learners and rivals together. Runner gained one net
+win on A and two on B. The paired 95% intervals in percentage points
+were [−4.69, +5.21] and [−4.17, +4.69]. The two learners' changes
+on the same opponent and deal correlated just 0.069 and 0.066.
+These intervals condition on the two learners on each grid.
+
+Against Past, Runner added 13 of 576 wins on E398 and 15 of 576 in
+the shorter control window. The latter uses different schedules
+and fresh openings. Treat it as a sensitivity check. Sorting E398
+by the parent model's game duration against the same rival gives
+−11, −1 and +15 net Runner wins by third. Sorting by the other
+grid's duration on the same registrations flips those to +16, +2
+and −15. Avoid a duration curriculum on this evidence.
+
+The reversals could include ordinary trajectory variation. They
+cannot by themselves establish forgetting. After the Corp age
+experiment, test an independent teacher-free Corp at the same
+training age. Preassign the opponent schedule by seed before seeing
+its scores. Preserve the masked slots, own-policy data budget and
+all audits. Report both seats on new development openings.
