@@ -19499,3 +19499,127 @@ All 1,176 default Rust tests and 1,179 tests with listener auditing
 passed, along with formatting and all-feature Clippy. All 84 targeted
 Bun tests passed with upstream `11c045ee` in isolated merge tree
 `a2fa75af6a7ac9f65160c1c28d9d1e90fa75fe61`.
+
+### E530 · Did the favorite actually win less often after reassigning opponents?
+
+After E494's terminal uploads run `python -B bench/neural/pairing_balance.py`
+from game/ with one BLAS thread. Reproduce the E500 forecast from
+13,760 earlier E449 A games. Check both the identity ratings and the
+1,518-entry E504 strength table. The pairing algorithm only used the
+identities. Apply the full registration model to each arm's actual
+pair, scoring its own predicted favorite against the audited winner.
+An exact tie earns half a point. Exclude both lessons and the shared
+first rotation. Compare matched slots, resampling whole rotations
+2,500 times within each grid conditional on the recorded policies.
+
+The initial calculation used the two generation 6 snapshots
+`3894417b6f2830faa7c5b9586fdc2373dc1fdf40d9894e62d363872712680ded`
+and
+`89139789d841105d56a1495b4ce4a6da1f3474561ab0c24ebde63b682c41ffaa`.
+Each contains 80 updates. Changes are percentage points in favorite
+win rate, paired minus ordinary. The last column gives mean absolute
+distance of the forecast from 50%, also in points.
+
+| Seed | Slots | Games per arm | Ordinary | Paired | Change [95%] | Distance before → after |
+| --- | --- | ---: | ---: | ---: | --- | --- |
+| 701 | All | 16,770 | 67.66% | 66.50% | −1.16 [−2.10, −.15] | 16.49 → 14.90 |
+| 701 | Reassigned | 8,016 | 68.40% | 64.85% | −3.56 [−5.22, −2.01] | 16.77 → 13.43 |
+| 701 | Unchanged | 8,754 | 66.98% | 68.01% | +1.04 [−.15, 2.28] | 16.24 → 16.24 |
+| 701 | Reassigned, unseen pairs | 4,847 | 68.83% | 65.32% | −3.51 [−5.84, −1.23] | 16.73 → 13.41 |
+| 709 | All | 16,770 | 66.81% | 66.59% | −.22 [−1.06, .63] | 16.49 → 14.94 |
+| 709 | Reassigned | 8,002 | 66.91% | 65.33% | −1.57 [−2.91, −.31] | 16.67 → 13.41 |
+| 709 | Unchanged | 8,768 | 66.72% | 67.73% | +1.02 [.10, 1.98] | 16.33 → 16.33 |
+| 709 | Reassigned, unseen pairs | 4,836 | 67.31% | 65.41% | −1.90 [−3.86, .00] | 16.77 → 13.60 |
+
+The unseen sample uses rotations 16–39, zero based, and excludes a
+slot if either exact pair occurred in fitting. Individual registrations
+repeat. On reassigned slots the model's Brier loss rose from .2046
+to .2216 and from .2100 to .2204. Corp win rate changed by +.14 and
+−.27 points. Some of the effect disappeared across the whole schedule.
+The policies diverge after the first update and even the unchanged
+slots can yield different winners. Of the 885 original identity
+pairings by format, A lost 76 and gained 25. B lost 95 and gained 22.
+Keep E504's coverage constraint for any follow-up. Use independent
+playing strength to decide whether the curriculum helps.
+
+### E531 · Check the first two value estimates after a choice
+
+Run `python -B bench/neural/bootstrap_alignment.py .neural/update-e510`
+from game/ on the four E510 and E516 files with one BLAS thread.
+Each sample contains 1,720 games in four training lanes. Group only
+by the current seat and current phase. Retain the full voluntary
+chronology for that seat. Let v0 be the pre-move estimate, v1 and v2
+the next two such estimates and z the signed result. Fill missing
+estimates with z after terminal. Project each of the first two value
+changes on the sibling update's centered logit change as in E510.
+Multiply by 1,000. Moving the .20 bootstrap weight on v1 to v2 changes
+the .8 advantage by .20 × (v2 − v1). It preserves the weight of every
+later term. No optimization or reward change was made.
+
+| Sample | Action phase | Choices | First change | Second change | Ordinary score | Shift in score [95%] | Score using z − v0 [95%] |
+| --- | --- | ---: | ---: | ---: | ---: | --- | --- |
+| E428 | Corp | 74,415 | .228 | .075 | .338 | +.015 [.004, .026] | .311 [−.073, .676] |
+| E398 | Corp | 73,466 | .237 | .064 | .316 | +.013 [.003, .023] | .590 [.219, .971] |
+| E428 | Runner | 91,331 | .613 | −.340 | .390 | −.068 [−.079, −.057] | .382 [.011, .779] |
+| E398 | Runner | 90,223 | .701 | −.317 | .448 | −.063 [−.077, −.049] | −.146 [−.575, .285] |
+
+The mean second term opposed the first on Runner actions in all
+eight lanes. The proposed shift flipped the advantage sign on
+4.85% and 4.87% of those actions. It reduced agreement with the
+sibling's update. Both siblings learned from the same critic, so
+agreement cannot by itself tell us which estimate is better.
+
+Regress z − v0 on an intercept, v0 and one or both of v1 − v0 and
+v2 − v0. Fit within each seat and phase on the opposite sample. Clip
+the reconstructed signed prediction to [−1, 1]. Check whether adding
+a term lowers test Brier loss. Below, exclude terminal padding from
+both fitting and scoring to isolate cases where both predictions are
+available. Intervals resample 430 entire games within each lane,
+2,500 times with fixed fits. Changes are multiplied by 1,000.
+
+| Test | Action phase | Choices | Add v1 given v2 [95%] | Add v2 given v1 [95%] |
+| --- | --- | ---: | --- | --- |
+| E428 | Corp | 73,025 | −.031 [−.094, .036] | −1.014 [−1.236, −.780] |
+| E398 | Corp | 72,043 | −.044 [−.096, .009] | −1.193 [−1.410, −.980] |
+| E428 | Runner | 90,685 | −.242 [−.378, −.108] | −.403 [−.639, −.167] |
+| E398 | Runner | 89,596 | +.084 [−.253, .426] | −.692 [−.891, −.499] |
+
+The second estimate adds information in both samples. Even including
+terminal padding, changes from adding v2 were −.705 and −1.029 on
+Runner actions. The first one's incremental benefit varied. Both
+samples share a parent and deck roster. Information acquired later
+can improve a forecast without improving the original move. Keep
+E513 unchanged. A subsequent comparison could vary only the first
+bootstrap term and measure both seats against independent opponents.
+
+### E532 · Skip unused belief output and reuse card features during self-play
+
+Build the isolated E470 fork with `python -IB bench/neural/lean_plan.py`
+from game/, repeat with `--check` and run `--cpu-smoke WINDOWS_E459`
+with CPU Torch and Bun. The 647-file package has launch SHA-256
+`54011045abfa279340123dbf2be6a4628042ab48820d75a9520c4fb722937003`.
+
+Compare E470's combined ordered actor and queued two-pass learner
+to the same configuration with lean inference. Cache the projected
+card table separately for ordinary and ordered graphs, updating
+its contents at fixed addresses after every optimizer update and
+at every recovery. Skip the unused belief readout on the actor.
+Keep the learner unchanged. Check tensor versions and storage,
+recompute the table on dynamic fallback, and compare coverage with
+the independent dispatch counts for each update.
+
+Slot A runs ordinary then lean and B reverses the order. Each phase
+covers four updates per learner and two learners per GPU. Verify
+`lean_results.py ATTEMPT` against the concurrent control and E470's
+historical combined run. Require exact choices, behavior, independent
+referee receipts, graph routes, both PPO passes, RNG states and
+checkpoint tensor hashes before publishing any speed ratio.
+Measure the native stage after subtracting collector waits, device
+wall including startup and saves, and concurrent device activity.
+
+The CPU rehearsal matched both small schedules, with 2,853 and 3,953
+voluntary decisions per arm. The rehearsal runs the ordinary CPU
+path on both sides. Separate CPU tests emulate fixed graph buffers,
+including a weight change through an unversioned copy, high fan-in,
+overflow and a retry. The full CUDA comparison is queued after E525
+on the existing lease. No measured speedup or default change yet.
