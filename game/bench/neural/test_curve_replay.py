@@ -3,10 +3,12 @@ from io import BytesIO
 from pathlib import Path
 import struct
 import sys
+import tempfile
+from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from curve_replay import check_frames
+from curve_replay import check_frames, _receipt
 
 
 def frame(i, mark):
@@ -37,6 +39,24 @@ def fixture(changed=0):
 
 
 class ReplayTests(unittest.TestCase):
+    def test_intermediate_requires_unique_receipt_bound_to_plan_and_attempt(self):
+        spec = SimpleNamespace(root='run', launch='pin', seeds={'a', 'b'}, rounds=40)
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))/'attempt-1'
+        folder.mkdir()
+        header = ['dual plan run pin', r'attempt D:\test\attempt-1']
+        row = 'b backed up 2 31 sha 1.5'
+
+        def check(lines):
+            (folder/'campaign.log').write_text('\n'.join(lines))
+            return _receipt(folder, spec, 'sha')
+
+        self.assertEqual(check([*header, row]), ('b', 2, 31))
+        for lines in ([*header, row, row], [*header, row.replace('31', '81')],
+                      [*header, 'b completed 2 80 sha 1.5'], [*header, row, *header],
+                      ['dual plan run other', header[1], row], [header[0], 'attempt /wrong', row]):
+            with self.subTest(lines=lines), self.assertRaises(ValueError):
+                check(lines)
+
     def test_reordered_refill_preserves_per_deal_hashes(self):
         wire, choices, expected = fixture()
         output = BytesIO()

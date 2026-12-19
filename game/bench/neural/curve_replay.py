@@ -4,6 +4,8 @@ From game/ with the corresponding archives, run
 python -IB bench/neural/curve_replay.py ATTEMPT --exe PATH --sha256 HASH.
 Compares ordered policy frames, selected action indices, terminal outcomes,
 steps and forced passes to the original independent TypeScript receipts.
+Add --snapshot PATH for one backed-up, nonterminal sparse archive from that
+attempt. It can be a private copy if the worker is rotating the live file.
 Only accepted choices are available here. Disputed originals need a separate
 targeted replay. No policy inference or checkpoint deserialization.
 """
@@ -106,6 +108,65 @@ def replay(task):
     return dict(job=label, seed=config['seed'], **counts)
 
 
+def _task(exe, name, stem, files):
+    marker = json.loads(files[stem+'.ready.json'])
+    parts = []
+    for suffix in ('.json', '.choices.json', '.audit.json'):
+        raw = files[stem+suffix]
+        require(digest(raw) == marker['files'][suffix], 'Changed accepted tape')
+        parts.append(raw)
+    return (exe, name+'/'+stem, *parts)
+
+
+def _receipt(attempt, spec, archive):
+    """Bind one immutable snapshot to this attempt, even after the live file rotates."""
+    import re
+    lines = (attempt/'campaign.log').read_text().splitlines()
+    require(len(lines) >= 3 and lines[0] == f'dual plan {spec.root} {spec.launch}'
+            and lines[1].startswith('attempt ') and re.split(r'[/\\]', lines[1][8:])[-1] == attempt.name
+            and not any(s.startswith(('dual plan ', 'attempt ')) for s in lines[2:]), 'Wrong campaign')
+    matches = []
+    for line in lines[2:]:
+        fields = line.split()
+        if len(fields) != 7 or fields[1:3] != ['backed', 'up'] or fields[5] != archive:
+            continue
+        name, generation, count = fields[0], int(fields[3]), int(fields[4])
+        require(name in spec.seeds and generation > 0 and 0 < count <= 2 * spec.rounds,
+                'Unrecognized intermediate backup')
+        matches.append((name, generation, count))
+    require(len(matches) == 1, 'Missing or ambiguous intermediate backup')
+    return matches[0]
+
+
+def snapshot_batch(attempt, exe, path):
+    """Check one committed prefix. No terminal claims or panel measurements."""
+    import curve_results as base
+    import heads_replicates as heads
+    import window_archive
+    spec = base.study_for(attempt.parent)
+    jobs, _ = heads.plan(attempt.parent, study=spec)
+    require(path.is_file() and not path.is_symlink(), 'Missing snapshot')
+    with path.open('rb') as f:
+        archive = file_digest(f, 'sha256').hexdigest()
+    name, generation, count = _receipt(attempt, spec, archive)
+    job, = (j for j in jobs if j['name'] == name)
+    require('--window-curve' in job['args'], 'Expected a sparse checkpoint job')
+    record = window_archive.validate(path, job, terminal=False)
+    files, _ = heads.read_archive(path, job, archive, extended=True, curve=True)
+    require(record['count'] == count and len(record['markers']) == count, 'Wrong backup count')
+    if name == 'tail-b' and count >= 39:
+        import tail_repair
+        import tail_results
+        repair = tail_repair.verify_archive(path, files)
+        require(repair['marker_sha256'] == tail_results.REPAIRED_MARKER, 'Wrong repair marker')
+    tasks = []
+    for i in range(count):
+        stem = f'lane{i%2}/{i//2:04d}'
+        require(digest(files[stem+'.ready.json']) == record['markers'][stem], 'Changed update marker')
+        tasks.append(_task(exe, name, stem, files))
+    return tasks, {name: archive}, dict(job=name, generation=generation, updates=count)
+
+
 def batches(attempt, exe):
     import curve_results as base
     import heads_replicates as heads
@@ -129,24 +190,23 @@ def batches(attempt, exe):
         for lane in base.LANES:
             for i in range(spec.rounds):
                 stem = f'{lane}/{i:04d}'
-                marker = json.loads(files[stem+'.ready.json'])
-                parts = []
-                for suffix in ('.json', '.choices.json', '.audit.json'):
-                    raw = files[stem+suffix]
-                    require(digest(raw) == marker['files'][suffix], 'Changed accepted tape')
-                    parts.append(raw)
-                tasks.append((exe, name+'/'+stem, *parts))
+                tasks.append(_task(exe, name, stem, files))
         del files
     require(len(tasks) == 160, 'Missing updates')
     return tasks, {d['job']: d['archive'] for d in devices}
 
 
-def verify(attempt, exe, expected, workers):
+def verify(attempt, exe, expected, workers, snapshot=None):
     def check_binary():
         with exe.open('rb') as f:
             require(file_digest(f, 'sha256').hexdigest() == expected, 'Changed simulator')
     check_binary()
-    tasks, archives = batches(attempt, exe)
+    if snapshot is None:
+        tasks, archives = batches(attempt, exe)
+        metadata = {}
+    else:
+        tasks, archives, info = snapshot_batch(attempt, exe, snapshot)
+        metadata = dict(snapshot=info)
     check_binary()
     start = monotonic()
     totals = dict(games=0, steps=0, rows=0, passes=0)
@@ -156,9 +216,9 @@ def verify(attempt, exe, expected, workers):
             for k in totals:
                 totals[k] += row[k]
     check_binary()
-    require(totals['games'] == 69120 and totals['rows'] + totals['passes'] == totals['steps'],
+    require(totals['games'] == 432*len(tasks) and totals['rows'] + totals['passes'] == totals['steps'],
             'Incomplete aggregate')
-    return dict(simulator=expected, archives=archives, seconds=monotonic()-start, **totals)
+    return dict(simulator=expected, archives=archives, seconds=monotonic()-start, **totals, **metadata)
 
 
 if __name__ == '__main__':
@@ -167,5 +227,6 @@ if __name__ == '__main__':
     parser.add_argument('--exe', type=Path, required=True)
     parser.add_argument('--sha256', required=True)
     parser.add_argument('--workers', type=int, default=6, choices=range(1, 33))
+    parser.add_argument('--snapshot', type=Path)
     args = parser.parse_args()
-    print(json.dumps(verify(args.attempt, args.exe.resolve(strict=True), args.sha256, args.workers)))
+    print(json.dumps(verify(args.attempt, args.exe.resolve(strict=True), args.sha256, args.workers, args.snapshot)))

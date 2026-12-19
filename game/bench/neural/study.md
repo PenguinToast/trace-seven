@@ -17351,3 +17351,38 @@ event counts and gaps in the typed history fail the check.
 This covers encoding and memory. Sampling a reordered cumulative
 distribution can still change a seeded play. Keep profile and
 runtime boundaries in the control cache.
+
+### E480 · Extend projection checks to all deals and replay live backups
+
+Using the E479 trees, run both history and choice equivalence on
+all of E464 A0 update 0. Split into twelve blocks of 36. For block
+i from 0 through 11, start at 36 times i with stride 17. This
+covers all 432 deals once. It includes E479's A0 sample. For example,
+from game/ in each tree, substitute the same paths and start index.
+
+    bun bench/neural/history_equivalence.ts TAPE 36 START 17
+    bun bench/neural/choice_equivalence.ts TAPE --games 36 --start START --stride 17 --perturb 36 --reorder
+
+Across 339,108 steps, 170,384 encoded decisions, 149,734 voluntary
+menus and 883,815 options on those menus, all four profiles matched
+across revisions. The compact 9 and full v2 permutation moved 835,448
+options and changed the selected index 145,971 times. The compact 10
+and 11 checks moved the selected index 146,213 times. The structured
+observer saw 9,485 run starts and 6,459 successes, including events
+on skipped Continues. Compact 10 differed from compact 9 on server
+features on 5,856 inputs. Compact 11 changed an ordinal on one menu.
+Every within-profile check passed after restoring option order.
+
+For earlier feedback on simulator changes, use the E476 command
+with `--snapshot PATH` on an immutable copy of a nonterminal sparse
+archive. The reader binds it to a unique backup generation in the
+selected attempt and checks the plan, job, window, commit count and
+every accepted tape. For tail-b it also checks the E477 receipt once
+the repaired marker is present. A checkpoint with all 80 updates can
+still be nonterminal while evaluation runs. These checks give no
+strength results and cannot authorize retirement.
+
+With the E478 Linux build, E455 A generation 5 (80 updates) and B
+generation 3 (36 updates) reproduced all 50,112 accepted games,
+40,627,422 steps, 21,477,579 policy decisions and 19,149,843 forced
+passes. B's third generation predates the interrupted update.
