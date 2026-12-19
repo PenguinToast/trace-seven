@@ -14359,3 +14359,36 @@ using the original transitions for future features while retaining
 compact 9 for historical checkpoints. These games were already
 counted in E394. Neither the policy nor the training binary receives
 an event tape.
+
+### E401 · Separate evaluation and training in the GPU activity samples
+
+In the opening of E392 on the dual 4090 host, each learner had six
+Rust policy threads and twelve streaming TS referees. Each concurrent
+development panel added twelve TS workers. The shared CPU quota
+allowed 30.72 cores. Compare the first twelve update markers per GPU
+with the two-second monitor, keeping samples with both slots busy.
+Use the later first update marker plus three seconds through the
+earlier last direct panel file write minus three seconds as a proxy
+for simultaneous panels. Start the second window six seconds after
+the later last direct write. Include an update only if its entire
+logged timer fits the window.
+
+| Window | Samples | GPU 0 / 1 active | Mean cores | CPU periods throttled | Updates 0 / 1 | Games per GPU-hour |
+|---|---:|---:|---:|---:|---:|---:|
+| Both direct panels | 178 | 35.3% / 34.4% | 23.24 | 23.0% | 5 / 5 | 30,600 |
+| After direct panels | 85 | 47.1% / 42.1% | 12.12 | 0% | 4 / 3 | 43,697 |
+
+All included updates verified 432 games with zero replays. Mean
+update duration fell from 50.82 to 35.59 seconds. Native collection
+fell from 21.51 to 16.22 seconds, residual audit wait from 4.01 to
+2.39 and the two PPO passes together from 17.73 to 13.15. Rates
+divide verified games by summed update seconds. These provisional
+windows exclude startup, partial updates and panel completion costs.
+They cannot establish sustained throughput or the benefit of
+serializing evaluation. Policies, deal lengths and warmup also vary.
+
+Test lower CPU scheduling priority for evaluation workers against
+ordinary overlap and serial evaluation. Hold the panel layout,
+cold controls, seeds and learner constant. Compare full elapsed time
+through both evaluation and training, verifying decisions, outcomes
+and weights. Keep the locked E392 and E398 schedules unchanged.
