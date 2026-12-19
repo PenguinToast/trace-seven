@@ -12597,6 +12597,35 @@ and cancellation. This was isolated from training during the E344
 starting panels. The proof checks values synchronously. Timing needs
 a staged eligibility check and complete audited update comparisons.
 
+### E360 · Find public choices the encoders cannot distinguish
+
+Run `bun bench/neural/choice_equivalence.ts
+.neural/e210-pinned/scratch/0000.json --games 54 --start 0
+--stride 17 --perturb 4` from `game/`. Repeat with 108 games
+and start 54. The samples are disjoint for this rotation. All 162
+reference receipts matched over 125,224 steps, 62,210 observations
+and 54,556 voluntary menus with 323,877 options. In a second history
+with changed captions and no projected log, neither encoder changed
+on the 2,384 voluntary menus checked.
+
+Both compact 9 and full v2 had 119 groups with identical action rows
+in 56 menus. All involved different copies. Another 45 groups relied
+on local answer order. After resolving addresses to projected pieces
+and their incoming messages, the ordinary linked policy had structural
+ties on 9,052 menus in compact 9 and 8,949 in full v2. Of 17,191 tied
+compact groups, 107 did not tie in full. No full-only group appeared.
+These comparisons neither test trained logits nor establish that
+copies are interchangeable.
+
+Two limitations deserve a controlled input experiment. On deal 360,
+decision 148, only one of two Arruaceiras Crew copies had spent its
+once-per-turn effect. Full board column 18 distinguishes them while
+compact 9 loses it. Across different states, Valentina's second option
+can mean declining or removing a tag with the same 36-column action
+row. The state and menu still differ. Test public limit flags and
+versioned public answer roles separately before changing any frozen
+inputs. Keep private engine data and presentation strings out.
+
 ### E361 · Reuse verified checkpoint ranges inside R2
 
 Keep complete, independently restorable objects. Order the native
@@ -12633,9 +12662,9 @@ Read the E331 and E341 terminal archives with
 `python -B bench/neural/dual_pair_report.py ATTEMPT --controller
 ATTEMPT/campaign.log --json --load` from `game/`. Each device
 played the same four rounds of 432 compact-6 games under each mode.
-All 694,124 voluntary decisions, independent referee evidence,
-action tapes, PPO passes and training tensors matched the paired
-reference. Do not count repetitions as new learning or infer strength.
+Of 694,124 observations, 612,965 required voluntary choices.
+Independent referee evidence, action tapes, PPO passes and training
+tensors matched the paired reference. Do not count repetitions as new learning or infer strength.
 
 | Treatment | GPU | Reference → trial games/h | Reference → trial activity | Actor time, s |
 | --- | --- | ---: | ---: | ---: |
