@@ -8,6 +8,7 @@ import { observeDecision, rememberAction } from '../../ai/memory.ts'
 import { centralPrizes } from '../../ai/runner/prizes.ts'
 import { scoreExposure } from '../../ai/runner/targets.ts'
 import { placeOnDeck } from '../../engine/cards/shared/deck.ts'
+import * as L from '../../engine/logMessages.ts'
 import type { Action, Side } from '../../types.ts'
 import { add, fixture, next, play, put, rez, use } from '../rulings/rigCases.ts'
 import { decisionView, hardPilot } from './pilot.ts'
@@ -172,6 +173,35 @@ test('A breaker seen in grip opens a scoring server until the Runner loses that 
   play(g.damage(1, 'net', g.corp.identity))
   assert.equal(stopped(), true)
   assert.ok(!m.revealed?.hand)
+})
+
+test('A revealed transfer identifies only the known grip card across an intervening bookkeeping event', () => {
+  const g = fixture()
+  g.active = 'corp'
+  const breaker = add(g, 'cleaver', 'deck')
+  const hidden = add(g, 'swift', 'deck')
+  g.revealCards('runner', [breaker])
+  g.log(L.runner(L.msg('Pass priority')))
+  g.move(breaker, 'hand')
+  g.move(hidden, 'hand')
+  const seat = menu(g)
+  const events = seat.events!
+  const transfer = events.find(e => e.kind === 'transfer' && e.revealed)
+  assert.ok(transfer?.kind === 'transfer' && transfer.revealEvent)
+  assert.equal(transfer.handUid, undefined)
+  const index = events.indexOf(transfer)
+  // Give the intervening caption a typed receipt in the recorded view.
+  const recorded = { ...seat, eventCount: seat.eventCount! + 1,
+    events: events.toSpliced(index, 0, { kind: 'effect', type: 'system', at: transfer.at }) }
+  const legacy = { ...seat, eventCount: undefined,
+    events: events.with(index, { ...transfer, revealEvent: undefined }) }
+  const list = { cleaver: 1, swift: 1, sure_gamble: 8 }
+  for (const view of [recorded, legacy]) {
+    assert.ok(view.runner.hand.every(card => !card.id))
+    assert.deepEqual(observeDecision(view, 'hard', {}, list).opponent?.held, ['cleaver'])
+  }
+  const clipped = { ...recorded, events: recorded.events.slice(index) }
+  assert.deepEqual(observeDecision(clipped, 'hard', {}, list).opponent?.held ?? [], [])
 })
 
 test('A filtered private look remembers skipped operations without giving the Runner that information', () => {

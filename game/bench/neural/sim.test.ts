@@ -60,7 +60,7 @@ function check(options: Parameters<typeof setup>[0], job: Parameters<typeof play
   for (let step = 0; step < options.maxSteps; step++) {
     const side = game.actingSeat, v = game.project(side), list = lists[side], mode = expected[side]
     if (mode === 'hard') {
-      game.apply(side, choose(v, 'hard', memory[side], list, true, policyRoll(deal, v)))
+      game.apply(side, choose(v, 'hard', memory[side], list, true, policyRoll(deal, v, game.decisionNumber)))
       continue
     }
     prompts++

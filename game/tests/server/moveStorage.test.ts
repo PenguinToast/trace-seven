@@ -1,14 +1,49 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decks } from '../../catalog.ts'
+import { policyRoll } from '../../policyRoll.ts'
 import { playBotTurn, type BotTurn } from '../../server/botTurn.ts'
 import { matchStore } from '../../server/matchStore.ts'
+import { snapshot, type Head } from '../../server/model.ts'
 import { gameSchema } from '../../server/schema.ts'
 import { testDB } from './testServer.ts'
 
 const seats = () => ({
   corp: { owner: 'AI', name: 'Corp', ready: true, deck: decks['starter-corp'] },
   runner: { owner: 'player', name: 'Runner', ready: true, deck: decks['starter-runner'] },
+})
+
+test('The same bot decision keeps its private roll across cold recovery and replaying a move after rewind', async t => {
+  const { db } = await testDB(t)
+  await db.query(gameSchema)
+  let store = matchStore(db)
+  let m = await store.create(seats(), 'Practice', { level: 1, seed: 'bot-rewind' })
+  const keep = async (side: 'corp' | 'runner') => {
+    const v = (await store.head(m)).frame[side]
+    await store.move(m, side, v.actions.find(a => a.kind === 'keep')!.key)
+  }
+  const sample = async () => {
+    const head: Head = await store.head(m)
+    assert(head.decisionNumber !== undefined)
+    const roll = policyRoll(m.seed, head.frame.corp, head.decisionNumber)
+    assert(roll !== undefined)
+    assert.doesNotMatch(JSON.stringify(snapshot(m, 'runner', head)), /"decisionNumber"/)
+    return roll
+  }
+  await keep('corp')
+  const target = m.head
+  await keep('runner')
+  const original = m.head
+  const roll = await sample()
+  store = matchStore(db)
+  m = await store.get('matches', m.id)
+  assert.equal(await sample(), roll)
+  await store.requestRewind(m, 'runner', target)
+  await keep('runner')
+  assert(m.head > original)
+  assert.equal(await sample(), roll)
+  await store.move(m, 'runner', 'concede')
+  assert.doesNotMatch(JSON.stringify(await store.playback(m, 'runner', 'runner')), /"decisionNumber"/)
 })
 
 test('planning never holds a transaction and stale timers cannot advance the board or AI memory', async t => {

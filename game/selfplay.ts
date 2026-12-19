@@ -73,7 +73,7 @@ for (const c of levels)
             const level = side === 'corp' ? c : r
             const list = level === 'hard' ? library[side === 'corp' ? rd : cd].cards : undefined
             const before = performance.now()
-            const key = choose(view, level, memories[side], list, true, policyRoll(seed, view, process.env.AI_SALT))
+            const key = choose(view, level, memories[side], list, true, policyRoll(seed, view, game.decisionNumber, process.env.AI_SALT))
             latency += performance.now() - before
             if (process.env.AI_TRACE === id)
               console.log(

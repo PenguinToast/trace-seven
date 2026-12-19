@@ -114,7 +114,12 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   lastRewind?: Snapshot['lastRewind']
   reopened?: true
 }
-export type Head = { rev: number; parent: number; side?: Side; recordedAt?: number; frame: Frame }
+export type Head = {
+  rev: number; parent: number; side?: Side; recordedAt?: number; frame: Frame
+  // Live offers only. Keep the engine's private decision number out of
+  // seat views and playback, independent of the recording revision.
+  decisionNumber?: number
+}
 
 // Pending actions and rewind votes live outside the recording. Keep only
 // one representation of each caption on disk, including across reconnects.

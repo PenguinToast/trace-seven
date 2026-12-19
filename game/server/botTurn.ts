@@ -17,6 +17,7 @@ export type BotTurn = { match: Match; head: Head; side: Side }
 function plan({ match, head, side }: BotTurn, metrics?: BotContext['metrics']) {
   try {
     checkRevision(match.revision)
+    if (head.decisionNumber === undefined) throw Error('No live decision for the opponent')
     const memory = structuredClone(match.memory)
     const view = { ...seatView(head.frame, side), decklist: match.seats[side].deck?.cards }
     const lesson = lessonStep(match, view)
@@ -27,7 +28,7 @@ function plan({ match, head, side }: BotTurn, metrics?: BotContext['metrics']) {
     try {
       const tier = match.adaptive?.tier ?? match.level!
       const practice = skirmishBot(match, side)
-      const roll = practice ? policyRoll(match.seed, view) : undefined
+      const roll = practice ? policyRoll(match.seed, view, head.decisionNumber) : undefined
       const key = choose(view, tier, memory, practiceOpponentList(match, side), practice, roll)
       return { key, memory }
     } finally {

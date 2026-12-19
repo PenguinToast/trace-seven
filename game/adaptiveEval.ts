@@ -42,7 +42,7 @@ for (const side of sides) for (const level of levels) {
         for (let decision = 0; !g.winner; decision++) {
           if (decision === 4000) throw Error('Stalled ' + seed)
           const s = g.actingSeat, v = g.project(s)
-          const roll = policyRoll(seed, v, process.env.AI_SALT)
+          const roll = policyRoll(seed, v, g.decisionNumber, process.env.AI_SALT)
           const key = s === side
             ? proxy(v, level, memory[s], undefined, true, roll)
             : opponent(v, state.tier, memory[s], undefined, true, roll)

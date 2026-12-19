@@ -212,7 +212,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     if (m.puzzle && side && m.seats[side].owner === 'AI' && parent === (m.puzzleOpeningThrough ?? 0))
       m.puzzleOpeningThrough = m.head
     const saved = await saveMatch(db, m, { parent, side, frame: bytes, decision })
-    const head = { rev: m.head, parent, side, recordedAt, frame: f, projected: true }
+    const head = { rev: m.head, parent, side, recordedAt, frame: f, projected: true,
+      ...(game && !game.winner && { decisionNumber: game.decisionNumber }) }
     heads.set(m, { head, saved: writing && !m.winner ? saved : undefined })
     if (game && !m.winner) cache(m, { game, base, counts, link: { parent, side } })
     else release(m.id)
@@ -255,7 +256,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     if (!m.winner) {
       try {
         const { game, base } = await restorePosition(m, step)
-        const current = { rev, parent, side, recordedAt: base.state.recordedAt, frame: game.frame(!!m.room), projected: true }
+        const current = { rev, parent, side, recordedAt: base.state.recordedAt, frame: game.frame(!!m.room),
+          projected: true, decisionNumber: game.decisionNumber }
         heads.set(m, { head: current })
         return current
       } catch (error) {

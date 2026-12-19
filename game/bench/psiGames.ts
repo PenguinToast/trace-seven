@@ -58,7 +58,7 @@ function game(seed: string, c: string, r: string, pending: string[]) {
     const policy = side === 'corp' ? corp : runner
     let action: Action
     if (v.psiBid) {
-      const roll = policyRoll(seed, v, process.env.AI_SALT)!
+      const roll = policyRoll(seed, v, g.decisionNumber, process.env.AI_SALT)!
       const options = v.actions.filter(a => a.pickPurpose === 'psiBid')
       const guess = side === 'corp' ? predictedCorp(v) : 0
       const counter = side === 'corp' ? 1 : predictedCorp(v)
