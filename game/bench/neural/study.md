@@ -14128,3 +14128,35 @@ All 1,296 receipts matched. Neither profile changed on any of the
 seat-local typed evidence fixed. Changing order or removing a
 semantic field is a separate compatibility question. The matched
 outcomes are replay checks, with no new wins credited.
+
+### E395 · Check the Linux training build on ten complete rotations
+
+Build the uninstrumented release binary from commit `0a3c0424` using
+Rust 1.97.0 for x86_64-unknown-linux-musl, offline with Cargo.lock,
+the 132 source and data files normalized to LF, and the same remapped
+paths as E385. The static executable is 4,713,224 bytes with SHA-256
+`0007b07809fe047b5f23878a59cadc37772fb794a90b0e39a8478581368d20d9`.
+The operator manifest digest is
+`8ce2934b1a4414c2a0161385a17da600866255145d54be55c22c8ad52e757bd3`.
+Build and diagnostic outputs stay outside Git.
+
+From game/ on this operator run
+`wsl -d Ubuntu-24.04 --exec python3 -IB .neural/linux-e394/check.py`.
+Replay E394's three complete rounds and E385's seven complete
+rotations with the original ordered actions. Require the v9 policy
+wire, empty target channels, exact population and a terminal outcome
+for every game. Hash each ordered decision frame and chosen index,
+then compare the digest, winner, step and pass counts against the
+TS referee. All 4,320 games matched over 3,450,550 steps, comprising
+1,811,090 encoded decisions and 1,639,460 forced passes. The seven
+earlier streams also matched E385 byte for byte by SHA-256. These are
+accepted tapes. The failed prefixes and diagnostic continuations
+have their own checks in E391a, E393 and E394. Keep E383 and E392 on
+their frozen binaries.
+
+One presentation limit remains measurable. In E394 each encoder
+needed a local ordinal for alternatives in 386 of 503,309 voluntary
+menus. A group member was selected in 376. The perturbation changes
+captions and leaves that order intact. Reordering otherwise identical
+alternatives needs a stable public semantic identifier before it can
+be considered equivalent. Never substitute private choice values.
