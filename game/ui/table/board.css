@@ -737,9 +737,19 @@ button[data-aimed] {
 .rig .rigGroups {
   --rig-gap: 8px;
   width: 100%;
+  flex-direction: column;
+  gap: 8px;
+}
+.rigRow {
+  display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px 16px;
+}
+@container rig (width > 700px) {
+  .rig:not([data-dense]) .rigRow {
+    column-gap: clamp(16px, (100cqw - .715 * var(--rig-count) * var(--h) - 76px) / 3 + 16px, 32px);
+  }
 }
 .rigGroup {
   display: flex;
@@ -755,13 +765,36 @@ button[data-aimed] {
   justify-content: center;
   gap: var(--rig-gap);
 }
-.rigGroup > span {
-  color: #bfd2df;
-  font: 500 13px/14px bar;
+.rigLabel {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: #cde1ec;
+  font: 15px/16px cond;
   text-shadow: 0 1px 4px #020e17;
   text-align: center;
 }
-.rigGroup:only-child > span { display: none; }
+.rigLabel::before, .rigLabel::after {
+  content: "";
+  height: 7px;
+  flex: 1;
+  border: solid currentColor;
+  border-width: 1px 0 0 1px;
+  opacity: .55;
+  translate: 0 3px;
+}
+.rigLabel::after { border-width: 1px 1px 0 0; }
+.rig:not([data-rows]) .rigGroup:only-child > span { display: none; }
+.rigLabel[tabindex] {
+  /* Include the gaps above and below the label in the touch target. */
+  padding-block: 4px;
+  margin-block: -4px;
+  touch-action: pinch-zoom;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.rigLabel[tabindex]:is(:hover, :focus-visible) { color: var(--mint); }
 .rigStack { display: flex; gap: var(--rig-gap); }
 .rigStack:has(.rigCopy) { padding-top: 9px; }
 @container rig (height > 0px) {
@@ -775,7 +808,7 @@ button[data-aimed] {
     --rig-max: min(var(--normal-height), (100cqw - 76px) / (.715 * var(--rig-count)));
   }
   .rig[data-dense] .rigGroup { max-width: min(100%, calc(5.1 * var(--h) + 52px)); }
-  .rig[data-dense] .rigGroup[data-type=program] { margin-inline: 15%; }
+  .rig[data-dense]:not([data-rows]) .rigGroup[data-type=program] { margin-inline: 15%; }
 
 }
 .hand {

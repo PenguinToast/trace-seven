@@ -137,11 +137,23 @@ test('a Konjin bid changes only the commitment, and the run finishes once after 
     assert.deepEqual(resolution.active?.map(scope => 'mechanic' in scope && scope.mechanic), ['encounter', 'trigger'])
     assert.deepEqual(resolution.active?.[0].progress?.passing, { $server: 'hq' })
     assert.equal(resolution.active?.[1].progress?.event, 'encounter')
-    assert.deepEqual(resolution.active?.[1].control?.source, { $source: uid })
+    // No public effect of the ability has resolved. A private bid must
+    // neither create a new public cursor nor change the Runner's view.
+    const source = resolution.active![1].control!.source as { $source: string; action: { key: string; kind: string } }
+    assert.equal(source.$source, uid)
+    assert.equal(source.action.kind, 'ability')
+    const action = { ...source.action, id: 'konjin', uid }
     assert.doesNotMatch(JSON.stringify(saved.delta), /"active"|"currentAction"/)
     game = restorePosition(base, table)
     assert.equal(game.actingSeat, 'runner')
     take('choice', 2)
+    for (const side of ['corp', 'runner'] as const) {
+      const v = game.project(side)
+      const bid = v.events!.findLast(e => e.kind === 'psi')!
+      const cause = v.logMessages!.at(bid.at - v.logCount! - 1)!.cause
+      assert.deepEqual(cause, { kind: 'card', id: 'konjin', uid })
+      assert.deepEqual(bid.action, action)
+    }
     assert.equal(game.corp.credits, 4 - corp)
     assert.equal(game.runner.credits, 3)
     take('jack-out')

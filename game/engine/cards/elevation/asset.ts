@@ -7,7 +7,7 @@ import { addCounters } from '../shared/counters.ts'
 import { amounts } from '../shared/events.ts'
 import { optionalWhen, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece, RezPayment } from '../../api.ts'
-import { campaignOrder } from '../shared/gateway.ts'
+import { campaignOrder, campaignText } from '../shared/gateway.ts'
 import { firstSteal } from '../shared/corpTiming.ts'
 import { selectCards } from '../shared/selection.ts'
 import { drawCards, income, trashSelf } from '../shared/abilityRules.ts'
@@ -69,6 +69,7 @@ export const assetCards: Record<string, Definition> = {
     }),
   },
   otto_campaign: {
+    orderText: campaignText(2, msg('{0}[click]', '+2')),
     rez: orderAs('fixed', function* (g, p) {
       g.store(p, 6, 'rez')
     }),

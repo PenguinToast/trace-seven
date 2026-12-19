@@ -4,6 +4,7 @@ import { winLabels } from '../outcomes.ts'
 import type { Client } from 'pg'
 import type { Match as Game } from '../engine.ts'
 import { parseStop, pauseForKey, pauseSettings, stops, timingMode, toggleFunding, type InitialTiming } from '../engine/timing.ts'
+import { recordRewards, resumeDive, selectCardAnimations } from './rewards.ts'
 import { readTiming, saveTiming } from './accounts/timing.ts'
 import { forgetTurn } from '../engine/turnPass.ts'
 import { boardMoves, checkTargetCard, runnerShortcut } from '../boardMoves.ts'
@@ -159,7 +160,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     m.score = { turn: game.turn, corp: game.corp.points, runner: game.runner.points }
   }
   type Decision = Pick<View, 'turn' | 'phase'> & { caption?: Message }
-  async function add(m: Match, game: Game, fact: PlaybackMove, decision?: Decision) {
+  async function add(m: Match, game: Game, fact: PlaybackMove, decision?: Decision, before?: View) {
     const f = game.frame(!!m.room)
     // Private timing preferences do not advance the game or its deadline.
     if (fact.kind !== 'preference') summarize(m, game)
@@ -186,16 +187,18 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       m.solved = true
       m.puzzleSolvedAt = Date.now()
     }
-    await append(m, f, fact, game, decision)
+    await append(m, f, fact, game, decision, before)
     return f
   }
-  async function append(m: Match, f: Frame, fact: PlaybackMove, game?: Game, decision?: Decision) {
+  async function append(m: Match, f: Frame, fact: PlaybackMove, game?: Game, decision?: Decision, before?: View) {
     const side = fact.kind === 'opening' ? undefined : fact.actor
     const parent = m.head
     const current = live.get(m.id)
     const cached = current?.base.rev === parent && current.game === game ? current : undefined
     if (game && !game.winner) checkPlayable(game)
     const previous = parent < 0 ? undefined : cached?.base ?? await readArchiveBase(db, m.id, parent)
+    if (game && before && fact.kind !== 'preference')
+      await recordRewards(db, m, before, f, game.moveOutcomes)
     const recordedAt = fact.kind === 'preference' ? undefined : Math.floor(Date.now() / 1000) * 1000
     const { bytes, base } = traceSync('game.encode', () =>
       archiveStep({ frame: f, recordedAt, menu: game?.menu(), build: version, caption: decision?.caption }, fact, m.revision, previous, game))
@@ -209,7 +212,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     if (m.puzzle && side && m.seats[side].owner === 'AI' && parent === (m.puzzleOpeningThrough ?? 0))
       m.puzzleOpeningThrough = m.head
     const saved = await saveMatch(db, m, { parent, side, frame: bytes, decision })
-    const head = { rev: m.head, parent, side, recordedAt, frame: f, projected: true }
+    const head = { rev: m.head, parent, side, recordedAt, frame: f, projected: true,
+      ...(game && !game.winner && { decisionNumber: game.decisionNumber }) }
     heads.set(m, { head, saved: writing && !m.winner ? saved : undefined })
     if (game && !m.winner) cache(m, { game, base, counts, link: { parent, side } })
     else release(m.id)
@@ -223,6 +227,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       const { side, turn, active, heist, corp, runner, servers, rig } = v
       return { side, turn, active, heist, corp, runner, servers, rig, actions: [], receipts: v.receipts,
         decision: 'corp', phase: 'finished', winner: 'corp', winCondition: 'concession', reason: winLabels.concession,
+        resultCause: { kind: 'rule', rule: 'concession' },
+        eventCount: v.eventCount, events: v.events,
         log: [...v.log, 'runner concedes'], logMessages: [...v.logMessages, concede('runner')],
         logCount: v.logCount === undefined ? undefined : v.logCount + 1 }
     }
@@ -250,7 +256,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     if (!m.winner) {
       try {
         const { game, base } = await restorePosition(m, step)
-        const current = { rev, parent, side, recordedAt: base.state.recordedAt, frame: game.frame(!!m.room), projected: true }
+        const current = { rev, parent, side, recordedAt: base.state.recordedAt, frame: game.frame(!!m.room),
+          projected: true, decisionNumber: game.decisionNumber }
         heads.set(m, { head: current })
         return current
       } catch (error) {
@@ -471,6 +478,10 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     release(m.id)
     const game = await restore(target)
     Object.assign(m, target, { version })
+    if (m.rewardCandidates) m.rewardCandidates = m.rewardCandidates.filter(goal => goal.rev <= to)
+    if (m.hedgeTurns) m.hedgeTurns = m.hedgeTurns.filter(play => play.rev <= to)
+    if (m.responseTurns) m.responseTurns = m.responseTurns.filter(payment => payment.rev <= to)
+    if (m.diveSteals) m.diveSteals = m.diveSteals.filter(steal => steal.rev <= to)
     if (m.puzzle) {
       if (to < (m.puzzleOpeningThrough ?? 0)) m.puzzleOpeningThrough = to
       if (restart && to === 0) {
@@ -664,6 +675,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       )
       if (m.pendingTiming) game.applyTiming(m.pendingTiming)
       const mode = game.playbackMode(s, key)
+      resumeDive(m, game)
       const result = traceSync('game.apply', () => game.apply(s, key, plan))
       if (key === 'concede') delete m.rewind
       const playbackMove = resolvedMove(playedMove(privateBoard(before, s), key, plan, s, mode), result)
@@ -690,7 +702,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       const frame = await add(m, game, playbackMove, {
         turn: before.turn, phase: before.phase,
         caption: result === 'deferred' ? undefined : extraCaption(playbackMove, before, key, plan),
-      })
+      }, before)
       if (owner) await saveTiming(db, owner, s, stop ?? { manualWindows: game.manualWindows[s] })
       observations?.push(metrics => metrics.moved(m, before, frame[s], before.actions.some(a => a.key === key)))
       if (queued && next && next !== 'waiting') {
@@ -739,6 +751,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   }
   return {
     get, save, saveRoom, deleteRoom, archive, latestHeist, listRooms, spectatorRoom, portraits: livePortraits(db),
+    selectCardAnimations: (owner: string, value: unknown) => selectCardAnimations(db, owner, value),
     readEdition: (owner: string, id: string, key: unknown) => readEdition(db, owner, id, key, true),
     recordEdition: (match: string, edition: Edition) => recordEdition(db, match, edition),
     getPuzzle: (id: string) => getPuzzle(db, id), puzzleAttempt,

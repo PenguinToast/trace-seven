@@ -1,0 +1,59 @@
+import type { ComponentProps, ReactNode } from 'react'
+import type { Face, UnavailableAction } from '../../types.ts'
+import { UnavailableButton } from '../cards/Unavailable.tsx'
+import { compactName, titleMessage } from '../cards/names.ts'
+import { Glyph } from '../icons.tsx'
+import { useLanguage } from '../i18n/language.tsx'
+import { richText } from '../richText.tsx'
+import type { ActionTerms } from '../../engine/actionTerms.ts'
+import { buttonTerms } from './buttonTerms.ts'
+import { useFaceArt } from './presentation.ts'
+import type { BoardControls } from './useTableControls.ts'
+import './abilities.css'
+
+// Inspection must not select a board action or clear a subroutine selection.
+export function readSource(board: BoardControls, face: Face) {
+  board.inspect({ title: titleMessage(face), faces: [face], detail: face, standalone: true })
+}
+
+export function CopyBadge({ copy }: { copy?: number }) {
+  return copy ? <span className="abilityCopy" aria-hidden="true">#{copy}</span> : null
+}
+
+export function AbilityButton({ controls, face, copy, shared, name, verb, price, detail, terms, blocked, className, ...button }:
+  Omit<ComponentProps<'button'>, 'className' | 'style'> & {
+    className?: 'breakConfirm' | 'runAbility' | 'resolveTrigger'
+    controls: BoardControls; face: Face; name?: string; price?: ReactNode; detail?: ReactNode
+    blocked?: UnavailableAction; copy?: number; shared?: boolean
+  } & ({ terms: ActionTerms; verb?: ReactNode } | { terms?: ActionTerms; verb: ReactNode })) {
+  const { title, t, translate } = useLanguage()
+  if (terms) {
+    const short = buttonTerms(terms)
+    verb ??= richText(translate(short.effect))
+    if (short.cost) price ??= <strong>{richText(translate(short.cost))}</strong>
+    if (short.prevention?.gain) price ??= <strong data-gain>{richText(translate(short.prevention.gain))}</strong>
+    if (short.detail) detail ??= richText(translate(short.detail))
+  }
+  const full = title(face)
+  const label = !name || name === full ? compactName(face, full) : name
+  const source = (name ?? full) + (copy ? ' #' + copy : '')
+  const art = useFaceArt()(face)
+  const body = <>
+    <span className="abilityLabel">
+      <b className={shared ? 'srOnly' : undefined}>{label}{copy && <span className="srOnly"> #{copy}</span>}</b>
+      <span>{verb}</span>
+    </span>
+    {price != null && <span className="abilityPrice">{price}</span>}
+    {detail && <span className="abilityNote">{detail}</span>}
+  </>
+  return <div className="abilityOffer" data-shared={shared || undefined}>
+    {blocked ? <UnavailableButton action={blocked} source={source} className="abilityUse">{() => body}</UnavailableButton>
+      : <button {...button} className={className ? 'abilityUse ' + className : 'abilityUse'} data-preview={art}
+        data-action-note={button['aria-description']} {...controls.preview.link(undefined, face.uid)}>{body}</button>}
+    {!shared && <button className="abilityInspect bare" aria-label={t('Inspect') + ' ' + source}
+      data-preview={art} aria-haspopup="dialog" {...controls.preview.link(undefined, face.uid)}
+      onClick={() => readSource(controls, face)}>
+      {art && <img alt="" src={art} draggable={false} />}<Glyph name="search" /><CopyBadge copy={copy} />
+    </button>}
+  </div>
+}

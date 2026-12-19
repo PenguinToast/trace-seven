@@ -22,9 +22,10 @@ export function TurnJump({ row, hasHand, canRun, onTip }: {
     const hand = hasHand && arena.querySelector('.hand')
     // A row of identical Run tabs can remain onscreen after the names
     // scroll away. Any readable target counts, even after a sideways pan.
-    const names = canRun || onTip ? [...servers.querySelectorAll(canRun ? '.sitename[data-action]' : '.sitename')] : []
+    const names = canRun || onTip ? [...servers.querySelectorAll(canRun ? '.site.reachable .sitename' : '.sitename')] : []
     const crossings = onTip && hand && names.length ? trackCrossings(arena, onTip) : undefined
     const visible = new Set<Element>()
+    // The table also contains a pinned fan outside the scrolling arena.
     const observer = new IntersectionObserver(entries => {
       for (const e of entries) {
         if (e.intersectionRatio >= .5) visible.add(e.target)
@@ -34,7 +35,7 @@ export function TurnJump({ row, hasHand, canRun, onTip }: {
       const jump = canRun && names.length && !atServers ? 'servers' : hand && !atHand ? 'hand' : undefined
       setJump(jump)
       crossings?.observe(atHand ? 'hand' : atServers ? 'servers' : undefined, jump)
-    }, { root: arena, threshold: .5 })
+    }, { root: arena.parentElement, threshold: .5 })
     for (const name of names) observer.observe(name)
     if (hand) observer.observe(hand)
     if (!names.length && !hand) setJump(undefined)
@@ -45,7 +46,7 @@ export function TurnJump({ row, hasHand, canRun, onTip }: {
   return <button className="bare runnerJump" aria-label={run ? t('Show servers to run') : t('Show hand')}
     onClick={e => {
       const target = row.current?.parentElement?.querySelector<HTMLElement>(
-        run ? '.sitename[data-action]' : '.hand .face',
+        run ? '.site.reachable .sitename' : '.hand .face',
       )
       if (!target || !e.detail) return focusTarget(target)
       followPlay(target)

@@ -26,7 +26,7 @@ export function ShortcutGuide({ keyboard, breakers, edit }: {
   </div>
 }
 
-export function ShortcutDialog({ keyboard, close }: { keyboard: TableShortcuts; close: () => void }) {
+export function ShortcutDialog({ keyboard, close }: { keyboard: Pick<TableShortcuts, 'keys' | 'bind' | 'enabled' | 'enable'>; close: () => void }) {
   const { t } = useLanguage()
   const { keys, bind, enabled, enable } = keyboard
   const [editing, edit] = useState<Shortcut>()

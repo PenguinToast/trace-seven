@@ -3,6 +3,7 @@ import { stableJSON } from '../stableJSON.ts'
 import type { View } from '../types.ts'
 import { choiceValue, sourcePiece, type Option, type Piece } from './api.ts'
 import { InvalidPick } from './groupPick.ts'
+import type { Pending } from './reactions.ts'
 
 // Learn actual resolutions, including Smart's tail, starting at the first
 // order prompt. Keep at most one list per seat and type of turn. This state
@@ -15,9 +16,13 @@ export class TurnOrder {
   private initial = new Map<string, Source>()
   private prior?: Source[]
   private resolved: Source[] = []
-  private remaining: string[] = []
+  // Turn-start history uses copy IDs. Elsewhere one copy can react more
+  // than once, even to the same event. Keep the exact matched occurrences.
+  private remaining: (string | Pending)[] = []
+  private offered?: Map<Option, Pending>
 
-  constructor(history: TurnOrders, slot: string, options: Option[]) {
+  constructor(history?: TurnOrders, slot = '', options: Option[] = []) {
+    if (!history) return
     this.prior = history.get(slot)
     history.set(slot, this.resolved)
     for (const a of options) {
@@ -31,7 +36,7 @@ export class TurnOrder {
   }
 
   menu(options: Option[]): OrderView {
-    const cards = options.map(a => a.card!)
+    const cards = options.filter(a => a.trigger).map(a => a.card!)
     const prior = this.prior
     if (!prior?.length || this.resolved.length)
       return { cards, previous: false, added: [], changed: [], missing: 0 }
@@ -46,24 +51,34 @@ export class TurnOrder {
       added, changed, missing: prior.length - matched.length }
   }
 
+  // Rebuilt with the question after a restart. Never persist menu keys or
+  // include a joint decline appended after the actual triggers.
+  offer(options: Option[], pending: Pending[]) {
+    this.offered = new Map(pending.map((p, i) => [options[i], p]))
+  }
+
   schedule(options: Option[], selected: Option[]) {
     // The caller looked up each wire key in this decision. A complete
     // permutation leaves no implicit answers for new or nested windows.
-    if (selected.length !== options.length || new Set(selected).size !== options.length)
+    const required = options.filter(a => a.trigger)
+    if (selected.length !== required.length || new Set(selected).size !== required.length ||
+        selected.some(a => !required.includes(a) || this.offered && !this.offered.has(a)))
       throw new InvalidPick('Include each pending ability exactly once')
-    this.remaining = selected.map(a => a.card!)
+    this.remaining = selected.map(a => this.offered ? this.offered.get(a)! : a.card!)
+    this.offered = undefined
   }
 
   cancel() { this.remaining = [] }
 
   get queued() { return this.remaining }
 
-  next(list: { card: Piece }[]): number | undefined {
+  next(list: Pending[]): number | undefined {
     if (!this.remaining.length) return
     // A nested effect can derez, remove or reinstall another source.
     // Even if it wasn't next, let the player reconsider the survivors.
-    if (list.length === this.remaining.length && list.every(p => this.remaining.includes(p.card.uid))) {
-      const i = list.findIndex(p => p.card.uid === this.remaining[0])
+    const key = (p: Pending) => typeof this.remaining[0] === 'string' ? p.card.uid : p
+    if (list.length === this.remaining.length && list.every(p => this.remaining.includes(key(p)))) {
+      const i = list.findIndex(p => key(p) === this.remaining[0])
       if (i >= 0) return i
     }
     this.cancel()

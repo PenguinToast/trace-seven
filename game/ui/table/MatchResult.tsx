@@ -1,7 +1,7 @@
 import { LessonText } from './LessonText.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { winCondition } from '../../outcomes.ts'
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react'
 import { canViewReplay, rival, type Brief, type RoomInfo, type Snapshot } from '../../protocol.ts'
 import { SiteScene } from '../art/SiteScene.tsx'
 import { StoryPainting } from '../campaign/scene.tsx'
@@ -30,6 +30,7 @@ import type { MatchReview } from './Review.tsx'
 import type { Boundary } from './matchBoundary.ts'
 import { boundaryHeading, chapterShot } from './boundaryArt.ts'
 import { resultUsesPoints } from './boundaryPolicy.ts'
+import { VictoryStage } from './VictoryStage.tsx'
 import './matchResult.css'
 
 // A flatline or concession in a side job can end the entire heist. Keep
@@ -52,8 +53,9 @@ function ResultScene({ b, chapter }: { b: Brief; chapter?: Chapter }) {
 }
 
 export function MatchResult({
-  snap, chapter, puzzle, continueStory, fromBriefing, nav, voiceLevel, reviewed, review, online, room, heistCollection, boundary,
+  snap, chapter, puzzle, continueStory, fromBriefing, nav, voiceLevel, reviewed, review, online, room, heistCollection, boundary, awards,
 }: {
+  awards?: ReactNode
   snap: Snapshot
   chapter?: Chapter
   puzzle?: PuzzleListing
@@ -120,9 +122,9 @@ export function MatchResult({
   const [revealed, reveal] = useState(false)
   useEffect(() => {
     if (!outcome || !autoplay || !moving) return
-    const timer = window.setTimeout(() => reveal(true), boundary.ms * .35)
+    const timer = window.setTimeout(() => reveal(true), boundary.ms * (boundary.finale ? .8 : .35))
     return () => window.clearTimeout(timer)
-  }, [moving, autoplay, outcome, boundary?.ms])
+  }, [moving, autoplay, outcome, boundary?.ms, boundary?.finale])
   const speaking = !moving || revealed
 
   return (
@@ -145,12 +147,14 @@ export function MatchResult({
         if ((e.target as Element).closest('.panel')) boundary.skip()
       } : undefined}>
       {moving && <button type="button" className="skipResult" aria-label={t('Skip result animation')}>{t('Skip')}</button>}
+      {moving && boundary.finale && <VictoryStage finale={boundary.finale} view={view} choices={snap.cardAnimations} />}
       {film && <ResultScene b={b} chapter={chapter} />}
       <article className={'panel matchStats ' + b.winner}>
         <div className="recapScroll" ref={scroll} data-multiplayer={!!b.room || undefined}>
           <ScoreHeader view={view} points={points}
             heading={<h1 className={chapter || b.heist || lesson || puzzle ? 'milestone' : undefined}>{t(heading)}</h1>}
             context={context} />
+          {awards}
           {b.heist && <HeistResult m={b} />}
           {b.opponent && <div className="resultOpponent">
             {t('vs')} <bdi>{playerName(b.opponent)}</bdi>

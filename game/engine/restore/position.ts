@@ -21,7 +21,7 @@ import { PositionLinks } from './positionLinks.ts'
 import { prepared, responsePass, responseRequest } from './positionTiming.ts'
 import { currentAction, turnFlags } from './positionActions.ts'
 import {
-  type Codec, type Data, type Wire, expect, single, record, shape, stateRecord, list, string, count, integer, flags, bool, side,
+  type Codec, type Data, type Wire, expect, single, record, shape, stateRecord, eventRef, cardAction, list, string, count, integer, flags, bool, side,
   literal, component, byName, both, handle, orderedSet, dictionary, damage, textOr, either,
 } from './positionSchema.ts'
 
@@ -85,8 +85,8 @@ function job(game: Game, links: PositionLinks, context?: RestoreContext) {
   })
 }
 
-// Only the ongoing event ordinal is absent from the board. Read every
-// audience's own event stream, including earlier private reveals.
+// The board stores each audience’s event count and tail, including
+// private reveals. Only the current silent caption offset lives here.
 function transcript(game: Game, boards: Boards): Codec<Wire<typeof history>> {
   return {
     write(t) {
@@ -106,7 +106,8 @@ function transcript(game: Game, boards: Boards): Codec<Wire<typeof history>> {
         Object.assign(h, {
           logMessages: board.logMessages, events: board.events ?? [], count: board.logCount,
           boardReceipts: board.boardReceipts ?? [], statChanges: board.statChanges,
-          previous: board.logCount, fatal: board.flatline, offset: offsets[h.viewer],
+          previous: board.logCount, offset: offsets[h.viewer],
+          eventCount: board.eventCount, previousEvents: board.eventCount ?? board.events?.length ?? 0,
         })
       }
       return result
@@ -144,13 +145,13 @@ const declaration = shape({ source: string, id: string, rule: literal(
 
 function run(links: PositionLinks) {
   const { piece, instruction, marks } = links
-  const declarations = shape({ choice: declaration }, { installation: marks,
+  const declarations = shape({ choice: declaration }, { action: cardAction, installation: marks,
     applies: either(v => !!v && 'freeSteal' in v, shape({ freeSteal: string }), shape({ encounter: {
       write: (v: object) => links.write(v), read: (v: unknown) => links.read(v),
     } }, { noEtr: yes })) })
   const related = shape({}, {
     declarations: list(declarations), encounterInstruction: shape({ index: count, sub: instruction }),
-    wouldEnd: shape({}, { source: piece, row: { write: links.write, read: links.read } }),
+    wouldEnd: shape({}, { source: piece, action: cardAction, row: { write: links.write, read: links.read } }),
   })
   const core = stateRecord({
     server: string, phase: literal('initiation', 'approach-ice', 'encounter-ice', 'movement', 'approach-server',
@@ -166,7 +167,7 @@ function run(links: PositionLinks) {
     movementChoice: either(v => v?.state === 'open', shape({ state: literal('open') }),
       shape({ state: literal('queued', 'interrupted'), choice: literal('continue', 'jack-out') }, { id: string })),
     lastEncountered: marks,
-    preventEnd: string, source: piece, publicSource: handle,
+    preventEnd: string, source: piece, publicSource: handle, startEntry: eventRef, playEntry: eventRef, action: cardAction, noSuccessEntry: eventRef, noSuccessAction: cardAction,
     replacement: shape({ server: string, source: handle }, { target: string, total: count }),
   })
   return { core, related }
@@ -210,9 +211,15 @@ function position(game: Game, boards: Boards, links: PositionLinks, context?: Re
     corp: player(links, boards, 'corp'), runner: player(links, boards, 'runner'), rig: list(piece),
     payments: payment(links), transcript: transcript(game, boards), firstEncounters: list(piece),
   }, {
+    actionIndex: count, resultAction: cardAction,
+    pointCrossing: shape({ side, entry: eventRef }, { action: cardAction }),
+    fatal: either(v => v.kind === 'damage',
+      shape({ kind: literal('damage'), amount: count, type: damage, grip: count, tags: count },
+        { source: string, audience: literal('corp', 'runner', 'omni') }),
+      shape({ kind: literal('handSize'), limit: integer })),
     publicFormat: string, declinedDuringBreak: orderedSet(string), blockedIceSubtypes: orderedSet(string),
     turnChoices: list(shape({ through: integer, choice: declaration }, {
-      installation: marks, applies: literal('nextMainAccess'), mutes: yes,
+      action: cardAction, installation: marks, applies: literal('nextMainAccess'), mutes: yes,
     })),
     distinctAction: shape({ fallbackCredits: integer }, { source: piece }), currentAction: currentAction(links),
     responseBaseline: response, responseRequest,
@@ -228,9 +235,9 @@ function position(game: Game, boards: Boards, links: PositionLinks, context?: Re
       { event: literal(...Object.values(nextEvents).flat()), key: string, changed: yes,
         amount: count, interruptedBy: piece, prompt: single(validMessageData, 'question') })),
     turnPasses: shape({}, { corp: pass, runner: pass }),
-    accessing: shape({ piece, access }, { audience: literal('runner') }), accessedRoot: string,
+    accessing: stateRecord({ piece, access }, { audience: literal('runner') }), accessedRoot: string,
     mission, heist: job(game, links, context), objective: puzzle, turnOrders: byName(list(links.orderSource)),
-    agendaWin: shape({ source: string, previous: integer }, { from: string }),
+    agendaWin: shape({ source: string, previous: integer }, { from: string, entry: eventRef, deepDive: literal(1, 2) }),
     incoming: shape({ type: damage, amount: count }, { id: string, audience: literal('corp', 'runner', 'omni', 'spectator') }),
     failedDraw: count,
   })
@@ -295,8 +302,9 @@ export function loadPosition(game: Game, root: Position, boards: Boards, links: 
   // Current images omit the previous decision's private resource ledger.
   // Older copies are skipped by the extensible root. Reuse each board
   // while restoring the transcript, before another action can run.
-  Object.assign(game, { resources: new Resources(game) })
+  Object.assign(game, { resources: new Resources(game), actionIndex: 0, moveOutcomes: [] })
   Object.assign(game, position(game, boards, links, context).read(fields))
+  for (const side of sides) for (const p of game[side].other) game.transcript.restorePlay(p)
   const intent = game.priorityIntent
   if (intent && intent.window !== 'movement') {
     // A resumed old game keeps its timing version, but subsequent saves

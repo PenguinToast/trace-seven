@@ -5,6 +5,8 @@ import type { Language } from './i18n/translator.ts'
 import { runnerKitFor } from '../heist/kits.ts'
 import type { Connection } from './client.ts'
 import { campaignId, defaultCardBack, isCardBack, type CardBack } from '../protocol.ts'
+import { eligibleAnimations } from '../achievements.ts'
+import { animatedCards, sanitizeCardAnimations } from '../cardAnimations.ts'
 import { isPlaymat, profileArt, type Appearance } from '../appearance.ts'
 import { seenTips, type GameTipId } from '../gameTips.ts'
 import { cards, formats, type Deck } from '../catalog.ts'
@@ -39,6 +41,11 @@ export function guestHeist() {
 export function guestCardBack() {
   const back = stored<unknown>('cardBack', null)
   return isCardBack(back) ? back : undefined
+}
+
+export function guestCardAnimations() {
+  const choices = stored<unknown>('cardAnimations', null)
+  return choices ? sanitizeCardAnimations(choices) : undefined
 }
 
 export function guestPlaymat() {
@@ -77,6 +84,7 @@ async function claimTip(session: Session, id: GameTipId, match?: string) {
 // An older tab's backup may refer to printings outside the current catalog.
 // Keep the rest of its pending changes available for reconciliation.
 function pendingData(data: Data) {
+  if (data.cardAnimations) data = { ...data, cardAnimations: sanitizeCardAnimations(data.cardAnimations) }
   return data.cardStyles === undefined || validCardStyles(data.cardStyles) ? data : { ...data, cardStyles: undefined }
 }
 
@@ -169,6 +177,13 @@ export function reconcile({ base, data }: Changes, remote: Profile, keepLocal = 
     (save, other) => storyPlace(save, t, other))
   const cardBack = merge(base.data.cardBack, data.cardBack ?? base.data.cardBack, remote.data.cardBack,
     back => t('Card back') + ' · ' + t(back ?? defaultCardBack))
+  // Omission by an older client preserves the original choices. A missing
+  // card within a submitted map resets just that card to the standard reveal.
+  const original = base.data.cardAnimations
+  const here = data.cardAnimations ?? original, there = remote.data.cardAnimations ?? original
+  const cardAnimations = (here || there) && sanitizeCardAnimations(Object.fromEntries(animatedCards.map(id =>
+    [id, merge(original?.[id], here?.[id], there?.[id],
+      name => card(cards[id]).title + ' · ' + t(name ?? 'Standard reveal'))])))
   const portrait = merge(base.data.portrait, data.portrait ?? base.data.portrait, remote.data.portrait,
     v => t('Portrait') + ' · ' + (v && cards[v] ? card(cards[v]).title : t(v ?? 'Koi')))
   const banner = merge(base.data.banner, data.banner ?? base.data.banner, remote.data.banner,
@@ -188,6 +203,7 @@ export function reconcile({ base, data }: Changes, remote: Profile, keepLocal = 
           (c.crews?.[id]?.length ? ' (' + c.crews[id]!.map(r => t(runnerKitFor(r).title)).join(', ') + ')' : ''))].join(' · ') : t('No heists'))
   const tips = seenTips(base.data.seenTips, data.seenTips, remote.data.seenTips)
   return { conflicts, data: { custom, campaign, ...(heist && { heist }), ...(cardBack && { cardBack }),
+    ...(cardAnimations && { cardAnimations }),
     ...(portrait && { portrait }), ...(banner && { banner }), ...(playmat && { playmat }),
     ...(tips.length && { seenTips: tips }),
     ...(autoShareReplay !== undefined && { autoShareReplay }),
@@ -201,7 +217,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
   const [dataState, set] = useState<{ data: Data; base?: Profile; remote?: Profile }>(() => {
     if (!session.user)
       return { data: { heist: guestHeist(), custom: stored('custom', {}), campaign: stored(campaignKey, initial),
-        cardBack: guestCardBack(), playmat: guestPlaymat(), cardStyles: guestCardStyles(), seenTips: guestTips() } }
+        cardStyles: guestCardStyles(), seenTips: guestTips() } }
     const local = stored<Changes | null>(key, null, tab)
     if (local && (session.accountId || local.base.user === session.user))
       return { data: pendingData(local.data), remote: session,
@@ -209,6 +225,17 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
     return { base: session, data: session.data }
   })
   const { data, base, remote } = dataState
+  // Existing Overdrive collections predate server awards. Count both sources
+  // and keep equipped printings. Animation ownership comes only from play.
+  const cardStyles = useMemo(() => {
+    const owned = grantStyles(data.cardStyles ?? emptyCardStyles, conn.lobby.rewards ?? [])
+    // Keep pre-account choices available to signup, without displaying them in guest games.
+    return user ? owned : { ...owned, equipped: emptyCardStyles.equipped }
+  }, [user, data.cardStyles, conn.lobby.rewards])
+  const rewards = useMemo(() => [...new Set([...(conn.lobby.rewards ?? []), ...cardStyles.unlocked])],
+    [conn.lobby.rewards, cardStyles.unlocked])
+  const cardAnimations = useMemo(() => eligibleAnimations(data.cardAnimations ?? {}, rewards),
+    [data.cardAnimations, rewards])
   const knownTips = useMemo(() => seenTips(data.seenTips, remote?.data.seenTips), [data.seenTips, remote?.data.seenTips])
   const claimingTips = useRef(new Set<GameTipId>())
   const saveTip = useCallback(async (id: GameTipId, match?: string) => {
@@ -268,7 +295,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
   function setCardStyles(styles: CardStyles) {
     if (!validCardStyles(styles)) return conn.report('Unknown card style.')
     const before = data.cardStyles ?? emptyCardStyles
-    editStyles(current => mergeStyles(before, styles, current))
+    editStyles(current => user ? mergeStyles(before, styles, current) : grantStyles(current, styles.unlocked))
   }
   function setHeist(heist: Collection, unlocks: string[] = []) {
     if (!user) {
@@ -281,10 +308,10 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
     else change({ heist })
   }
   function setAppearance(patch: Partial<Appearance>) {
-    if (!user && patch.cardBack && !local.set('cardBack', JSON.stringify(patch.cardBack)))
-      conn.report('Browser storage unavailable. Your guest card back may reset when you leave.')
-    if (!user && patch.playmat && !local.set('playmat', JSON.stringify(patch.playmat)))
-      conn.report('Browser storage unavailable. Your playmat may reset when you leave.')
+    if (!user) return
+    // Editors send only touched cards, with undefined for an explicit reset.
+    if (patch.cardAnimations)
+      patch = { ...patch, cardAnimations: sanitizeCardAnimations({ ...data.cardAnimations, ...patch.cardAnimations }) }
     change(patch)
   }
   useLayoutEffect(() => {
@@ -292,8 +319,6 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
     function refresh(e: StorageEvent) {
       if (e.key === 'heist' || e.key === null) change({ heist: guestHeist() })
       if (e.key === 'custom' || e.key === null) change({ custom: stored('custom', {}) })
-      if (e.key === 'cardBack' || e.key === null) change({ cardBack: guestCardBack() })
-      if (e.key === 'playmat' || e.key === null) change({ playmat: guestPlaymat() })
       if (e.key === 'cardStyles' || e.key === null) change({ cardStyles: guestCardStyles() })
       if (e.key === 'tipHistory' || e.key === 'seenTips' || e.key === null) change({ seenTips: guestTips() })
     }
@@ -331,13 +356,13 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
       send(true)
       try {
         const confirmArtwork = !!(data.portrait || data.banner || data.playmat)
-        const result = await request<{ version: number; autoShareReplay?: boolean | null; artworkSaved?: boolean }>('profile', {
+        const result = await request<{ version: number; autoShareReplay?: boolean | null; artworkSaved?: boolean; cardAnimationsSaved?: boolean }>('profile', {
           user, ...(session.user !== null && { accountId: session.accountId }), version: base.version, data, confirmArtwork,
         })
         // An older server may acknowledge the profile but ignore this setting.
         if (data.autoShareReplay !== undefined && result.autoShareReplay !== data.autoShareReplay)
           throw Error('The server could not confirm replay sharing. Retry sync before finishing your game.')
-        if (confirmArtwork && !result.artworkSaved)
+        if ((confirmArtwork && !result.artworkSaved) || (data.cardAnimations && !result.cardAnimationsSaved))
           throw Error('The server could not save your artwork. Retry sync.')
         set((s) => ({ ...s, base: { user: base.user, version: result.version, data } }))
       } catch (e: any) {
@@ -384,9 +409,10 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
     custom: data.custom || {},
     save: data.campaign || initial,
     cardBack: isCardBack(data.cardBack) ? data.cardBack : defaultCardBack,
+    canPersonalize: !!user, cardAnimations, rewards,
     art: profileArt(data),
     playmat: isPlaymat(data.playmat) ? data.playmat : 'Default' as const,
-    cardStyles: data.cardStyles ?? emptyCardStyles,
+    cardStyles,
     heist: data.heist ? upgradeCollection(data.heist) : emptyCollection,
     setHeist,
     setCardStyles,

@@ -13,7 +13,7 @@ import { duringRun, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece, Site } from '../../api.ts'
 import { addCounters, setCounters } from '../shared/counters.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
-import { advance, agendaGainOrder, agendaLimit, all, both, count, forfeit, free, gain, installRez, isCorp, once, paid } from '../shared/extras.ts'
+import { advance, agendaGainOrder, agendaLimit, all, both, count, forfeit, free, installRez, isCorp, once, paid, scoreCredits } from '../shared/extras.ts'
 
 const programs = (g: Game) => g.rig.filter((t) => printed(t)?.type === 'program')
 const otherQualifier = (g: Game, p: Piece) =>
@@ -48,7 +48,7 @@ export const agendaCards: Record<string, Definition> = {
     interrupted: (_, child) => !child.install,
     score: function* (g, p) {
       const top = g.corp.deck.slice(0, 5)
-      g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(top, ' / ')), 'corp')
+      g.lookAtTop('corp', top, { text: L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(top, ' / ')) })
       return yield* architectInstallFreeTarget({ g, p })
     },
   },
@@ -156,7 +156,7 @@ export const agendaCards: Record<string, Definition> = {
       needUnused,
     ),
   },
-  bellona: { ai: { stealCost: { credits: bellonaFee } }, score: gain(5), stealFee: () => bellonaFee },
+  bellona: { ai: { stealCost: { credits: bellonaFee } }, ...scoreCredits(5), stealFee: () => bellonaFee },
   transport_monopoly: {
     turnLimits: [agendaLimit('Prevent run success')],
     smartStop: ({ game, window }) =>
@@ -166,8 +166,10 @@ export const agendaCards: Record<string, Definition> = {
     abilities: paid(
       { effect: msg('Prevent successful run') },
       msg('Prevent'),
-      function* (g) {
+      function* (g, _p, payment) {
         g.run!.flags.noSuccess = 1
+        g.run!.noSuccessAction = g.effectAction
+        g.run!.noSuccessEntry = payment
       },
       (g, p) => needRun(g) ?? needUnused(g, p),
     ),

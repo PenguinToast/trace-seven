@@ -64,18 +64,18 @@ export function liftHand(batch: CardFlight, slot: HandSlot, delay: number, ms = 
   return mask
 }
 
-// During a carry, animating clip-path repaints the mask through the flip.
+// Animating clip-path repaints the mask through a flip or staggered cut.
 // Slide viewport-sized clips apart instead. Their absolute offsets are
 // top, -bottom and 0, so the card follows its original path throughout.
-export function liftCarry(batch: CardFlight, slot: HandSlot) {
-  if (typeof slot.clip === 'string') return liftHand(batch, slot, 0)
+export function liftCarry(batch: CardFlight, slot: HandSlot, delay = 0, ms = 120) {
+  if (typeof slot.clip === 'string') return liftHand(batch, slot, delay, ms)
   const { top, bottom } = slot.clip
   let parent = batch.layer
   for (const dy of [top, -top - bottom, bottom]) {
     if (!dy) continue
     const edge = part(parent, 'trashLift', 0, 0)
     edge.style.overflow = 'clip'
-    batch.fx(edge, [{ transform: `translateY(${dy}px)` }, { transform: 'none' }], 120)
+    batch.fx(edge, [{ transform: `translateY(${dy}px)` }, { transform: 'none' }], ms, delay)
     parent = edge
   }
   return parent

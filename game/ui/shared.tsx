@@ -14,11 +14,9 @@ import { playSpeeds } from '../playSpeed.ts'
 import type { useAnimationSpeed } from './animationSpeed.ts'
 import { useMotionPreferences } from './motionPreferences.tsx'
 import { OpponentHandSettings } from './opponentHandPreference.tsx'
+import { ActionHandSettings } from './actionHand.tsx'
 import { SettingsHelp } from './SettingsHelp.tsx'
 import { AudioSettings } from './audio/Settings.tsx'
-import { CardBackSettings, type BackChoice } from './cards/CardBackSettings.tsx'
-import { PlaymatSettings } from './account/Personalize.tsx'
-import type { PlayerProfile } from './account/player.tsx'
 import type { useAudioSettings } from './audio.ts'
 import { PrintedRules } from './cards/PrintedRules.tsx'
 import { richText } from './richText.tsx'
@@ -71,6 +69,11 @@ export function Modal({
     return () => {
       d.close()
       prev?.focus({ preventScroll: true })
+      // Unfolding can replace Menu with the app bar while a dialog is open.
+      if (prev?.matches('.playMenu, nav button') && !prev.getClientRects().length) {
+        const buttons = prev.closest('.tablePage')?.querySelectorAll<HTMLButtonElement>('.playMenu, .matchOptions, nav .appSettings')
+        if (buttons) [...buttons].find(button => button.getClientRects().length)?.focus({ preventScroll: true })
+      }
       // Escape restores keyboard focus. Leave the opener's help closed
       // so it doesn't cover the cards or controls the player returns to.
       const tip = prev instanceof HTMLButtonElement ? prev.popoverTargetElement : null
@@ -253,27 +256,20 @@ export function Details({ card: c, face, actions, children }: { card?: Card; fac
     </div>
   )
 }
-export function Settings({ audio, animation, guestBacks, profile, report, children }: {
+export function Settings({ audio, animation, children }: {
   children?: ReactNode
-  report: ReactNode
   audio: ReturnType<typeof useAudioSettings>
   animation: ReturnType<typeof useAnimationSpeed>
-  guestBacks?: BackChoice
-  profile: PlayerProfile
 }) {
   const { t } = useLanguage()
   const { reduce, setReduced, animateArt, setAmbient, systemReduced } = useMotionPreferences()
   return (
     <>
-      <header className="settingsHeading"><h2>{t('Settings')}</h2>{report}</header>
       <div className="settingsPicker">
         <LocaleSettings />
         <OpponentHandSettings />
+        <ActionHandSettings />
       </div>
-      {guestBacks && <>
-        <CardBackSettings {...guestBacks} />
-        <PlaymatSettings profile={profile} status={guestBacks.status} />
-      </>}
       <fieldset className="playSpeed" aria-label={t('Animation speed')} aria-describedby="speed-note">
         <legend><span className="settingName">
           {t('Animation speed')}

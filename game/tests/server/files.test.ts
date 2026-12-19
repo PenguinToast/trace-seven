@@ -75,7 +75,7 @@ test('Only the public home and guides advertise entry points, even before the ap
     assert.deepEqual(links, targets.has(path) ? ['/', targets.get(path)] : [...targets.keys()])
   }
   for (const path of ['/match/a1', '/match/a1/replay', '/replay/a1', '/multiplayer/room', '/multiplayer/room/decks',
-    '/profile', '/admin', '/history', '/puzzles/edit/a1', '/puzzles/mine']) {
+    '/profile', '/profile/personalize', '/profile/achievements', '/admin', '/history', '/puzzles/edit/a1', '/puzzles/mine']) {
     const response = await get(path)
     assert.equal(response.headers.get('x-robots-tag'), 'noindex')
     assert.equal(response.headers.get('link'), null)
@@ -91,6 +91,7 @@ test('Game links round-trip through the browser routes and serve only the app sh
     { page: 'camp' }, { page: 'practice' }, { page: 'heist' }, { page: 'safehouse' }, { page: 'puzzles' },
     { page: 'lobby' }, { page: 'deck' }, { page: 'archive' },
     { page: 'lobby', room: 'rm_A-b' }, { page: 'deck', room: 'rm_A-b' },
+    { page: 'profile', profileTab: 'personalize' },
     { page: 'table', match: 'a1' }, { page: 'table', match: 'a1', replay: true }, { page: 'shared', match: 'a1' },
   ]
   for (const route of routes) {

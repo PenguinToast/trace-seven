@@ -139,9 +139,9 @@
   touch-action: pinch-zoom;
   touch-action: pan-up pinch-zoom;
 }
-.arena .rigStack:has([data-dragging]) .cardWrap { opacity: .24; }
+.arena .rigStack[data-moving] .cardWrap { opacity: .24; }
 .arena .rigStack .face[data-dragging] { opacity: 1; }
-.arena .rigCards:has([data-dragging]) .cardWrap { scale: none; }
+.arena .rig[data-arranging] .cardWrap { scale: none; }
 .rigStack[data-insert] {
   border-radius: 5px;
   outline: 2px solid var(--mint);
@@ -150,3 +150,31 @@
   box-shadow: 0 0 12px color-mix(in srgb, var(--mint) 35%, transparent);
 }
 .dragFace.cardback { position: fixed; height: auto; border-radius: 6%; }
+.rigLabel.dragFace {
+  background: #102230;
+  aspect-ratio: auto;
+  border-radius: 5px;
+  padding: 8px 12px;
+  translate: 0 -14px;
+}
+.rigNewRow {
+  display: none;
+  position: sticky;
+  bottom: 0;
+  z-index: 11;
+  background: #0a1e30f0;
+  border: 1px dashed var(--mint);
+  border-radius: 5px;
+  color: var(--mint);
+  text-align: center;
+  font: 15px/28px cond;
+}
+.rig[data-arranging] .rigNewRow { display: block; }
+.rigNewRow[data-landing] { color: #051723; background: var(--mint); }
+/* Preview the extra row in the original desktop rig slot. Growing the
+   board itself while the pointer is down would move the drop targets. */
+.rig[data-rows]:has(.rigNewRow[data-landing]) {
+  --rig-rows: 2;
+  --rig-min: 42px;
+  --rig-clearance: 108px;
+}

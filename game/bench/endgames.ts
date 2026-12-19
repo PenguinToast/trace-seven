@@ -39,7 +39,7 @@ function compare(seed: string, exhaustedOnly = false) {
       const side = game.actingSeat, v = game.project(side)
       const pilot = side === 'corp' ? corp : runner
       const list = side === 'corp' ? r.cards : c.cards
-      const { action, reason } = pilot(v, 2, memory[side], list, true, policyRoll(seed, v))
+      const { action, reason } = pilot(v, 2, memory[side], list, true, policyRoll(seed, v, game.decisionNumber))
       if (game.active === 'runner' && game.turn !== inspected) {
         inspected = game.turn
         for (const s of game.servers) for (const t of s.root) {

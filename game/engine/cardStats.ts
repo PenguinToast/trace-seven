@@ -30,7 +30,7 @@ export function cardStrength(g: Match, p: Piece, contribute?: ModifierObserver, 
         if ((c.rule !== 'strengthen' && c.rule !== 'weaken') || !c.amount) continue
         if ('through' in held) unnamedTurn -= c.amount
         else unnamedRun -= c.amount
-        parts.push({ source: { id: c.id, uid: c.source }, value: c.amount })
+        parts.push({ action: held.action, source: { id: c.id, uid: c.source }, value: c.amount })
       }
       if (unnamedTurn) parts.push({ source: 'turn', value: unnamedTurn })
       if (unnamedRun) parts.push({ source: 'run', value: unnamedRun })
@@ -53,9 +53,9 @@ export function cardSubtype(g: Match, p: Piece, type: string, parts?: Parts): bo
     return true
   }
   if (g.run?.boosts['type:' + type + ':' + p.uid]) {
-    if (parts) for (const { choice } of activeDeclarations(g, p))
+    if (parts) for (const { choice, action } of activeDeclarations(g, p))
       if (choice.rule === 'iceType' && choice.subtype === type)
-        parts.push({ source: { id: choice.id, uid: choice.source }, value })
+        parts.push({ action, source: { id: choice.id, uid: choice.source }, value })
     return true
   }
   return !!g.mod('subtype:' + type, p, undefined, parts && (source => parts.push({ source, value })))
@@ -81,8 +81,8 @@ function subroutines(g: Match, ice: Piece, parts: Parts, attached?: Piece) {
     }
     return msg(instruction.label)
   })
-  if (noEnd) for (const { choice } of activeDeclarations(g, ice))
-    if (choice.rule === 'noEnd') parts.push({ source: { id: choice.id, uid: choice.source }, value: 1 })
+  if (noEnd) for (const { choice, action } of activeDeclarations(g, ice))
+    if (choice.rule === 'noEnd') parts.push({ action, source: { id: choice.id, uid: choice.source }, value: 1 })
   if (attached) {
     // Keep the variable and granted rows separate from the attachment
     // hiding them. Removing it alone accounts for their return.

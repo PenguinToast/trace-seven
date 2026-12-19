@@ -1,15 +1,15 @@
-import type { Side, StatChange } from '../types.ts'
+import type { CardAction, Side, StatChange } from '../types.ts'
 import type { Piece } from './api.ts'
 import type { Match } from './match.ts'
-import type { History, LogRef } from './transcript.ts'
-import { cardOrigin, projectOrigin, ruleOrigin, type LogOrigin } from './logOrigin.ts'
+import type { History, EventRef } from './transcript.ts'
+import { cardOrigin, originAction, projectOrigin, ruleOrigin, type LogOrigin } from './logOrigin.ts'
 import { isVisible } from './projection.ts'
 import { sampleCardStats } from './cardStats.ts'
 import { samplePlayerStats } from './playerStats.ts'
 
 type Stat = StatChange['stat']
 type Value = StatChange['from']
-export type Contribution = { source: Piece | { id: string; uid?: string } | string; value: number | string }
+export type Contribution = { action?: CardAction; source: Piece | { id: string; uid?: string } | string; value: number | string }
 export type SampleStat = (stat: Stat, target: Piece | Side, value: Value, parts: Contribution[]) => void
 type Part = { origin: LogOrigin; value: number | string }
 type Sample = {
@@ -29,13 +29,13 @@ function sample(g: Match, visit: (key: string, value: Sample) => void) {
     const side = typeof target === 'string' ? target : target.owner
     const privateTarget = typeof target !== 'string' && stat !== 'suppression' && !isVisible('spectator', target)
     const bySource = new Map<string, Part>()
-    for (const { source, value } of parts) {
-      const id = typeof source === 'string' ? source : source.uid ?? source.id
+    for (const { source, value, action } of parts) {
+      const id = action ? 'effect/' + action.key : typeof source === 'string' ? source : source.uid ?? source.id
       const previous = bySource.get(id)
       if (previous && typeof previous.value === 'number' && typeof value === 'number') previous.value += value
       else {
         const origin = typeof source === 'string' ? ruleOrigin(source) :
-          'zone' in source ? g.resources.cardOrigin(source) : cardOrigin(source, undefined, source.uid)
+          'zone' in source ? g.resources.cardOrigin(source) : { ...cardOrigin(source, undefined, source.uid), action }
         bySource.set(id, { origin, value })
       }
     }
@@ -53,14 +53,14 @@ function sample(g: Match, visit: (key: string, value: Sample) => void) {
 export class StatTracker {
   private before = new Map<string, Sample>()
   private direct = new Map<string, Direct[]>()
-  private lifecycle = new Map<string, LogRef | null>()
+  private lifecycle = new Map<string, EventRef | null>()
   private awards = new Map<Side, Map<string, number>>()
 
   constructor(g: Match) {
     sample(g, (key, value) => this.before.set(key, value))
   }
 
-  activate(uid: string, entry: LogRef) {
+  activate(uid: string, entry: EventRef) {
     this.lifecycle.set(uid, this.lifecycle.has(uid) ? null : entry)
   }
 
@@ -89,10 +89,11 @@ export class StatTracker {
       if (from === to && (stat !== 'handSize' && stat !== 'maxMemory' || !this.lifecycle.size && !this.direct.has(key))) return
       if (typeof from === 'object' && JSON.stringify(from) === JSON.stringify(to)) return
       const emit = (next: Value, origin: LogOrigin) => {
+        const action = originAction(origin)
         for (const h of histories) {
           if ((before.private || after.private) && !h.hasSeatView(side)) continue
           h.statChanges!.push({ stat, side, ...(uid && { uid }), from, to: next,
-            cause: projectOrigin(origin, h.viewer) } as StatChange)
+            ...(action && { action }), cause: projectOrigin(origin, h.viewer) } as StatChange)
         }
         from = next
       }
@@ -126,7 +127,7 @@ export class StatTracker {
       // A console can raise the limit before its own core damage lowers
       // it. Keep the two links in resolution order, local to each viewer.
       if (steps.length > 1 && steps.every(s => 'entry' in s.origin)) {
-        const ordinal = ({ origin }: Direct) => 'entry' in origin ? origin.entry.omni : 0
+        const ordinal = ({ origin }: Direct) => 'entry' in origin ? origin.entry.events?.omni ?? origin.entry.omni : 0
         steps.sort((a, b) => ordinal(a) - ordinal(b))
       }
       for (const { amount, origin } of steps) if (typeof from === 'number') emit(from + amount, origin)

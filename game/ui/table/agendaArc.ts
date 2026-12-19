@@ -4,6 +4,8 @@ import type { BoardEvent, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { duration } from '../animationSpeed.ts'
 import { awardMessage, departingHQ, type Award } from './agendaFeedback.ts'
+import { drawAccent } from './playAccent.ts'
+import { orbitalTag, kineticTiming } from './kineticStrike.ts'
 import { arcTally } from './counterCircuit.ts'
 import { boardFlash, midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
 import { clearFlight, finishDeparture, groupFlights } from './motionLifecycle.ts'
@@ -58,7 +60,7 @@ export function animatePointChange(table: Element, side: View['side'], before: n
 // Stagger arrivals within one beat. Only the last arrival on each track
 // lights the change in the total. All entries stay in the match log.
 export function animateAgendas(awards: Award[], previous: View, events: BoardEvent[], positions: Map<string, DOMRect>,
-  cardArt: Artwork, advance?: string) {
+  cardArt: Artwork, advance?: string, lock = false) {
   const table = document.querySelector('.table')
   if (!table || document.documentElement.classList.contains('still')) return
   const mat = table.querySelector('.arena')!.getBoundingClientRect()
@@ -68,6 +70,7 @@ export function animateAgendas(awards: Award[], previous: View, events: BoardEve
     const play = award.uid && events.find((e): e is Play => e.kind === 'play' && e.uid === award.uid)
     const last = index === group.findLastIndex(a => a.side === award.side)
     return animateAgenda(table, mat, award, previous, positions, cardArt, {
+      lock: lock && award.kind === 'score' && award.id === 'orbital_superiority',
       index, count: group.length, last, play: play || undefined, advance: award === awards.at(-1) ? advance : undefined,
     })
   })
@@ -75,8 +78,8 @@ export function animateAgendas(awards: Award[], previous: View, events: BoardEve
 }
 
 function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: View, positions: Map<string, DOMRect>,
-  cardArt: Artwork, { index, count, last, play, advance }: {
-    index: number; count: number; last: boolean; play?: Play; advance?: string
+  cardArt: Artwork, { index, count, last, play, advance, lock }: {
+    lock: boolean; index: number; count: number; last: boolean; play?: Play; advance?: string
   }) {
   const choice = table.querySelector('dialog[open] .choiceAward[data-agenda="' + CSS.escape(award.uid ?? award.id) + '"] img')
   if (choice) {
@@ -109,13 +112,14 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
   layer.className = 'agendaArc ' + award.side
   layer.dataset.side = award.side
   layer.dataset.agenda = award.uid ?? award.id
+  const accent = lock && !dest.result && count === 1 ? orbitalTag() : undefined
   if (!dest.result) {
     const cell = Math.floor((mat.width - 12) / count) - 14
     const preferred = count > 1 ? 146 : Math.max(116, Math.min(172, innerHeight * .19))
     // On a short landscape mat, leave room for the title by cropping the
     // art vertically. Shrinking a portrait card would break names mid-word.
-    const compact = mat.height < 205
-    const width = Math.min(cell, compact ? 142 : Math.min(mat.height * .56, preferred))
+    const compact = !accent && mat.height < 205
+    const width = Math.min(accent ? mat.width / (accent.width + .14) : cell, compact ? 142 : Math.min(mat.height * .56, preferred))
     layer.style.setProperty('--size', Math.max(78, width) + 'px')
     if (compact) {
       layer.classList.add('arcCompact')
@@ -135,6 +139,7 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
   if (pickup?.back && back) back.append(departingArt(pickup))
   const front = document.createElement('div')
   front.className = 'arcCard'
+  if (accent) front.dataset.orbital = ''
   front.style.backgroundImage = 'url(' + cardArt(cards[award.id].art) + ')'
   const label = document.createElement('div')
   const verb = document.createElement('span')
@@ -149,9 +154,11 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
 
   const moves: Animation[] = []
   function fx(el: Element, frames: Keyframe[], ms: number, delay = 0, easing = 'ease-out') {
-    moves.push(el.animate(frames, {
+    const move = el.animate(frames, {
       duration: duration(ms), delay: duration(delay), easing, fill: 'backwards',
-    }))
+    })
+    moves.push(move)
+    return move
   }
   const { width, height } = front.getBoundingClientRect()
   if ((pickup || hand) && layer.classList.contains('arcCompact')) {
@@ -165,7 +172,7 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
   const tx = midX(dest.box), ty = midY(dest.box)
   const clamp = (x: number, margin: number, bound: number) => Math.max(margin, Math.min(x, bound - margin))
   const toward = x + Math.sign(tx - x) * Math.min(70, Math.abs(tx - x) / 4)
-  let hx = mat.left + clamp(toward - mat.left, width * .58, mat.width)
+  let hx = mat.left + clamp(toward - mat.left, width * (accent ? 1.06 : .58), mat.width)
   let hy = mat.top + clamp(y + 8 - mat.top, height * .55, mat.height)
   if (count > 1) {
     hx = midX(mat) + (index - (count - 1) / 2) * (width + 14)
@@ -198,7 +205,8 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
   const bend = ty > hy ? -24 : 40
   const shrink = dest.row ? dest.box.width / width : .21
   const flip = hand ? 0 : 70
-  const durationMs = 506 - flip
+  const pause = accent ? kineticTiming.tag : 0
+  const durationMs = 506 - flip + pause
   const flight = Array.from({ length: 17 }, (_, i) => {
     const t = i / 16, u = t * t * (3 - 2 * t), bow = 4 * u * (1 - u)
     return {
@@ -222,23 +230,25 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
     fx(label, [{ opacity: 0, translate: '0 20%' }, { opacity: 1, translate: '0 0' }], 105, 75)
   } else fx(front, [
     { opacity: 1, transform: halfway(90), easing: 'cubic-bezier(.2,.65,.27,1)' },
-    { opacity: 1, transform: turn(hx, hy, 1.03, -4, -9), offset: .25, easing: 'ease-out' },
+    { opacity: 1, transform: turn(hx, hy, 1.03, -4, -9), offset: .25 * (durationMs - pause) / durationMs, easing: 'ease-out' },
+    ...(accent ? [{ opacity: 1, transform: turn(hx, hy, 1, 0), offset: 205 / durationMs }] : []),
     ...flight,
   ], durationMs, flip, 'linear')
-  fx(foil, [
+  if (accent) drawAccent(accent, front, (el, frames) => fx(el, frames, pause, 255, 'linear'))
+  else fx(foil, [
     { opacity: 0, translate: '-95%' }, { opacity: .9, offset: .38 }, { opacity: 0, translate: '95%' },
   ], 190, 90, 'linear')
-  trace(svg, moves, `M${hx} ${hy} Q${(hx + tx) / 2} ${(hy + ty) / 2 + bend * 2} ${tx} ${ty}`, 272, 298)
-  trace(svg, moves, `M${tx} ${ty}m-4 -6l-8 -12 m17 11l8 -14 M${tx} ${ty}m-4 6l-7 13 m15 -12l9 14`, 470, 155)
+  trace(svg, moves, `M${hx} ${hy} Q${(hx + tx) / 2} ${(hy + ty) / 2 + bend * 2} ${tx} ${ty}`, 272 + pause, 298)
+  trace(svg, moves, `M${tx} ${ty}m-4 -6l-8 -12 m17 11l8 -14 M${tx} ${ty}m-4 6l-7 13 m15 -12l9 14`, 470 + pause, 155)
 
   const hue = getComputedStyle(layer).getPropertyValue('--c').trim()
   if (last) {
-    moves.push(...pointLights(dest.track, previous[award.side].points, 480))
-    moves.push(boardFlash(dest.track, { color: hue, ms: 310, delay: 480, peak: .23, easing: 'ease-out' }))
+    moves.push(...pointLights(dest.track, previous[award.side].points, 480 + pause))
+    moves.push(boardFlash(dest.track, { color: hue, ms: 310, delay: 480 + pause, peak: .23, easing: 'ease-out' }))
   }
   if (dest.row) fx(dest.row, [
     { opacity: dest.result ? 1 : .55 }, { opacity: 1, borderColor: hue, offset: .24 }, {},
-  ], 300, 450)
+  ], 300, 450 + pause)
   const total = installed?.counters?.advancement
   // Briefly finish the counter at its old slot. Controls are already live.
   const tally = advance && total && prior && origin === prior ? arcTally(advance, total) : undefined

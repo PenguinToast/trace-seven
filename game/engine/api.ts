@@ -1,4 +1,5 @@
-import type { GainReceipt, LogRef, TrashReceipt } from './transcript.ts'
+import type { GainReceipt, EventRef, TrashReceipt } from './transcript.ts'
+import type { LogOrigin } from './logOrigin.ts'
 import type { Interruption } from './interruption.ts'
 import { offer, type Offer } from './effects.ts'
 import type { RegisteredDefinition } from './publicQuestion.ts'
@@ -7,7 +8,7 @@ import { cardName, english, labeled, msg, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
 import type { Card, CardTitle } from '../catalog.ts'
 import type { WinCondition } from '../outcomes.ts'
-import type { BoardDetail, Side, Action, BreachReplacement, CascadeRow, DamageFormula, DamageType, SubEffect, PlayEvent, UnavailableAction, View } from '../types.ts'
+import type { BoardDetail, EffectType, Side, Action, CardAction, BreachReplacement, CascadeRow, DamageFormula, DamageType, SubEffect, PlayEvent, UnavailableAction, View } from '../types.ts'
 import type { ChoiceWindow, NextEvent, Stop } from './timing.ts'
 import type { TurnOrder } from './turnOrder.ts'
 import type { Viewer } from './projection.ts'
@@ -25,6 +26,9 @@ type Orientation = 'facedown' | 'faceup' | 'rezzed'
 // Rez reveals a card until derez. An independent faceup state (e.g.
 // Bangun's agendas) and a rez can never coexist on the same piece.
 export class Piece {
+  // Public action that put this copy into resolution. Moving it ends the link.
+  declare playAction?: CardAction
+  declare playEntry?: EventRef
   #orientation: Orientation
   uid: string
   id: string
@@ -74,7 +78,10 @@ export class Piece {
   // An effect can outlive a physical card's move. Snapshots retain the
   // old installation's marks and counters by reference.
   snapshot(changes?: Partial<Pick<Piece, 'marks' | 'host'>>): Piece {
-    return new Piece(changes ? { ...this, ...changes } : this, this.#orientation)
+    const copy = new Piece(changes ? { ...this, ...changes } : this, this.#orientation)
+    if (copy.marks.resolving && this.playAction) copy.playAction = this.playAction
+    if (copy.marks.resolving && this.playEntry) copy.playEntry = this.playEntry
+    return copy
   }
 }
 export type CardContext = { g: Game; p: Piece }
@@ -99,6 +106,7 @@ export type ReturnContext = 'privateSwap' | 'hqSwap' | 'hostedShuffle'
 export type MoveContext = ReturnContext | 'draw' | 'trash' | 'shuffle'
 export type ShuffleBatch = { from: 'hand' | 'discard'; count: number }
 export type RevealOptions = { by?: Piece; capitalized?: boolean; hideOrigin?: boolean }
+export type LookOptions = { side?: Side; text?: L.StructuredLog; revealed?: true }
 export type CostReason = 'trash' | 'expend' | 'avoidTag' | 'avoidCore' | 'giveTags' | 'removeClick' | 'gainClick' | 'shuffle'
 export type FundingOptions =
   | { purpose?: 'cost'; clicks?: number; reason?: CostReason; receipt?: 'included' }
@@ -154,7 +162,7 @@ export type Run = {
   subs: EncounterSub[]
   successful: boolean
   ended: boolean
-  wouldEnd?: { source?: Piece; row?: CascadeRow }
+  wouldEnd?: { source?: Piece; action?: CardAction; row?: CascadeRow }
   preventEnd?: string // Public print that prevented this attempt
   accessed: number
   stolen: number
@@ -164,6 +172,11 @@ export type Run = {
   flags: Record<string, number>
   source?: Piece
   publicSource?: View['runSource']
+  startEntry?: EventRef
+  playEntry?: EventRef
+  action?: CardAction
+  noSuccessAction?: CardAction
+  noSuccessEntry?: EventRef
   replacement?: BreachReplacement
 }
 export type PriorityIntent =
@@ -214,6 +227,7 @@ export type Decision = ({ prompt: string; promptMessage: Message } | { prompt?: 
   programInstall?: View['programInstall']
   reviewTarget?: boolean
   priorAccess?: View['priorAccess']
+  blockedAccess?: UnavailableAction[]
   pause?: { reason: NonNullable<View['pause']>['reason']; option?: Option }
   pickGroup?: View['pickGroup']
   pickProgress?: View['pickProgress']
@@ -305,6 +319,7 @@ export function hintFields(message?: Message) {
 export type Question = Message | {
   prompt: Message
   yes?: Message
+  yesTerms?: Action['terms']
   no?: Message
   /** Identifies equivalent opportunities within one automatic break, scoped to the source card. */
   repeatDuringBreak?: string
@@ -856,6 +871,7 @@ export interface Game {
   runner: PlayerState
   /** The card responsible for the currently resolving ability, including copied effects. */
   readonly effectSource?: Piece
+  readonly effectAction?: CardAction
   readonly spendingBlocker?: Piece
   active: Side
   turn: number
@@ -876,7 +892,7 @@ export interface Game {
   removeTags(n: number, source?: Piece, purpose?: 'basic' | 'rez' | 'endRun'): Flow
   badPublicity(n: number): Flow
   removeBadPublicity(n: number, host?: Piece): void
-  finish(side: Side, condition: WinCondition, detail?: L.Message): never
+  finish(side: Side, condition: WinCondition, detail?: L.Message, origin?: { entry: EventRef }): never
   memory(): number
   maxMemory(contribute?: ModifierObserver): number
   handSize(side: Side, contribute?: ModifierObserver): number
@@ -893,7 +909,7 @@ export interface Game {
   spendBreakCounter(p: Piece, counter: 'power' | 'virus', n?: number): void
   // A number grants temporary strength. A card can instead pay for a
   // lasting change to the counter its strength depends on.
-  boost(p: Piece, change: number | (() => void), payment?: LogRef): void
+  boost(p: Piece, change: number | (() => void), payment?: EventRef): void
   groupBreakDeclines(side: Side): boolean
   manualTiming(side: Side): boolean
   choiceMenu(side: Side, question: Message, options: RuleChoice[], focus?: Piece, publicPurpose?: Action['pickPurpose'], context?: Pick<Decision, 'traceBid' | 'psiBid' | 'funding'>): Decision
@@ -920,16 +936,18 @@ export interface Game {
   disclose(): void
   turnFace(p: Piece, faceup: boolean): void
   revealCards(side: Side, pieces: Piece[], options?: RevealOptions): void
+  lookAtTop(deck: Side, top: Piece[], options?: LookOptions): void
   attribution(target?: Piece, source?: Piece | Piece[], publicPrints?: CardTitle[]): L.Message[]
   hiddenMessage(p: Piece): L.Message
-  log(text: L.StructuredLog): LogRef
+  effect(type: EffectType, text: L.StructuredLog, origin?: LogOrigin): EventRef
   log(text: L.StructuredLog, audience?: Side): void
   logPlayNote(p: Piece, note: Message): void
-  claimPayment(entry: LogRef): void
-  logBoard(detail: BoardDetail | BoardDetail[], text: L.StructuredLog, source?: Piece | Piece[]): LogRef
+  claimPayment(entry: EventRef): void
+  trackPointCounters(card: Piece): ((entry: EventRef) => void) | undefined
+  logBoard(detail: BoardDetail | BoardDetail[], text: L.StructuredLog, source?: Piece | Piece[]): EventRef
   logSelection(side: Side, text: L.StructuredLog): void
-  report(event: PlayEvent, text: L.StructuredLog, audience?: undefined, detail?: BoardDetail): LogRef
-  report(event: PlayEvent, text: L.StructuredLog, audience?: Side, detail?: BoardDetail): void
+  report(event: PlayEvent, text: L.StructuredLog, audience?: undefined, detail?: BoardDetail, origin?: LogOrigin): EventRef
+  report(event: PlayEvent, text: L.StructuredLog, audience?: Side, detail?: BoardDetail, origin?: LogOrigin): void
   drawTogether(): Flow
   draw(side: Side, n: number): Flow
   gain(side: Side, n: number, source?: Piece | string, receipt?: GainReceipt): void
@@ -963,7 +981,7 @@ export interface Game {
   score(p: Piece): Flow
   addToScore(p: Piece, side?: Side, bonusPoints?: number): void
   canScore(p: Piece): boolean
-  access(p: Piece, restriction?: { protectAgenda: Piece }): Flow
+  access(p: Piece, scope?: { protectAgenda: Piece }): Flow
   breach(server: string, scope?: 'off-run'): Flow
   encounterIce(p: Piece): Flow
   fireSub(ice: Piece, sub: Subroutine): Flow

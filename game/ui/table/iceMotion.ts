@@ -1,12 +1,13 @@
 import { useCardArt } from '../cards/artwork.ts'
 import { useLayoutEffect, useRef } from 'react'
 import type { View } from '../../types.ts'
-import { boardEvents } from '../../logEvents.ts'
+import { boardEvents, eventRewind } from '../../engine/eventWindow.ts'
+import { playBreakSound } from '../audio.ts'
 import { groupBreaks } from './breakFeedback.ts'
 import { animateIceFaces } from './iceRez.ts'
 import { animateBreak, lightSubs } from './iceSignal.ts'
 import { animateBoost } from './strengthSync.ts'
-import { afterBoardScroll } from './motionLifecycle.ts'
+import { afterBoardScroll, clearOnInteraction } from './motionLifecycle.ts'
 
 const rezzed = (v: View) => new Set(v.servers.flatMap(s => s.ice.filter(f => f.rezzed).map(f => f.uid)))
 
@@ -36,8 +37,7 @@ export function useIceMotion(view: View, timeline: string) {
     previous.current = view
     if (view === p) return
     const { rez, signal } = effects.current
-    if (view.winner || document.documentElement.classList.contains('still') ||
-        (view.logCount ?? 0) < (p.logCount ?? 0)) {
+    if (view.winner || document.documentElement.classList.contains('still') || eventRewind(p, view)) {
       cancel(rez)
       cancel(signal)
       stopSignal.current?.()
@@ -66,9 +66,19 @@ export function useIceMotion(view: View, timeline: string) {
     // clears. Measure the endpoints after those layout effects run.
     if (hits.length || boosts) stopSignal.current = afterBoardScroll([], () => {
       const delay = boosts ? animateBoost(boosts, view, signal) : 0
-      for (const { hit, boosts: own } of hits) animateBreak(hit, signal, own === boosts ? delay : 0)
+      // One sound covers the batch. Follow the final break, just as
+      // the strength roll follows the last boost. Offscreen hits are dry.
+      let impactMs = 0
+      for (const { hit, boosts: own } of hits) impactMs = animateBreak(hit, signal, own === boosts ? delay : 0)
       for (const move of signal) move.id = 'boardMotion'
-      return undefined
+      if (!hits.length) return
+      const stop = playBreakSound(view, { impactMs, boosted: delay > 0 && hits.at(-1)?.boosts === boosts })
+      const last = signal.at(-1)
+      if (!stop || !last) return stop
+      return clearOnInteraction(last, () => {
+        // Let the last crack finish when the animation ends, even in fast replay.
+        if (last.playState !== 'finished') stop()
+      })
     })
     for (const move of [...rez, ...signal]) move.id = 'boardMotion'
   }, [timeline, view])

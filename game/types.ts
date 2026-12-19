@@ -31,6 +31,7 @@ export type SubEffect = Readonly<{
   // Exact public replacement in this window, before any prevention.
   replacement?: string
   end?: 'run' | 'unless' | 'conditional'
+  endOnOddCost?: true
   noSteal?: true
   damage?: number
   damagePerTag?: true
@@ -212,6 +213,8 @@ export type Action = {
   poolAfter?: number // guaranteed pool balance immediately after this payment
   trashFromHQ?: number // additional cards the Corp must trash to remove this resource
   breakCount?: number
+  // This printed activation also powers this copy's offered full break.
+  fullBreakActivation?: true
   abilityMode?: string
   // Live presentation order within a copy. Never identifies a choice.
   abilityOrder?: number
@@ -332,8 +335,8 @@ export type DrawEvent = {
   // viewers. An intervening move can invalidate a handle before rendering.
   uids?: readonly string[]
 }
-// The engine uses a LogRef. A projected event carries only this viewer's
-// ordinal. Nested reactions and movements without an owner stay separate.
+// Layout of costs and results in the transcript. These ordinals point to
+// the owning caption in this viewer's log. CardAction identifies the cause.
 export type ActionLink<Owner = number> = { owner: Owner; role: 'cost' | 'result' }
 export type TrashEvent = Partial<ActionLink> & {
   kind: 'trash'
@@ -417,6 +420,7 @@ export type TransferEvent = {
   revealed?: true
   // Only needed when another line intervened for this viewer.
   revealAt?: number
+  revealEvent?: number
 }
 // Neither bid is revealed until both players commit. Public funds are
 // quoted before payment, including any run credits and restrictions.
@@ -465,8 +469,8 @@ export type PlayEvent =
   | { kind: 'prevent'; side: Side; id: string; uid: string; effect: string; effectMessage?: Message; intercept?: 'endRun' | 'encounter' }
   | { kind: 'psi'; id: string; uid: string; corp: number; runner: number; effect?: string; effectMessage?: Message }
   | (TraceBid & { kind: 'trace'; corp: number; runner: number; success: boolean })
-  | { kind: 'play'; side: Side; id: string; uid?: string; zone?: string; clickCost?: number }
-  | { kind: 'resolve'; side: Side; id: string; uid: string; destination: 'discard' | 'removed'; owner?: number }
+  | { kind: 'play'; side: Side; id: string; uid?: string; action?: CardAction; grantedBy?: CardAction; zone?: string; clickCost?: number }
+  | { kind: 'resolve'; side: Side; id: string; uid: string; destination: 'discard' | 'removed'; owner?: number; ownerEvent?: number }
   | { kind: 'forfeit'; side: Side; id: string; uid?: string; points?: number }
   | { kind: 'remove'; side: Side; id?: string; uid?: string; zone?: string; from?: string }
   // The now-public handle, source server and value on entry. Older
@@ -477,28 +481,38 @@ export type PlayEvent =
   | { kind: 'discard'; side: Side; count: number }
   | { kind: 'mulligan'; side: Side }
   | RevealEvent
-  | { kind: 'aside'; side: Side; from?: 'deck' }
+  | { kind: 'aside'; side: Side; from?: 'deck'; ids?: string[] }
+  // Only the named seat and full-information recordings see this ordered prefix.
+  | { kind: 'look'; side: Side; deck: Side; ids: string[]; revealed?: true }
   | ShuffleEvent
   | { kind: 'purge'; side: Side; removed?: VirusRemoval[]; clickCost?: number }
   | { kind: 'iceSwap'; side: Side; first: string; second: string }
-  | { kind: 'run'; side: Side; start?: RunStart; redirect?: RunRedirect; replacement?: BreachReplacement; outcome?: RunOutcome; boost?: BreakerBoost; break?: SubroutineBreak; bypass?: boolean; access?: CardAccess; blockedSteal?: string }
+  | { kind: 'run'; side: Side; replacedBy?: { id: string; uid: string }; start?: RunStart; redirect?: RunRedirect; replacement?: BreachReplacement; outcome?: RunOutcome; boost?: BreakerBoost; break?: SubroutineBreak; bypass?: boolean; access?: CardAccess; blockedSteal?: string }
   | { kind: 'successfulRun'; remote: boolean; outcome?: RunOutcome }
-export type SeatEvent = PlayEvent | DamageHit | DrawEvent | TrashEvent | SabotageEvent | InstallEvent | ReturnEvent
-// Ordinals count only this viewer's log entries. An offset orders silent
-// movements after that line. They have no caption, even across decisions.
-// Captions and silent effects carry their immediate cause. An attached
-// receipt inherits the cause at its ordinal. Old recordings may lack it.
+  | { kind: 'order'; side: Side }
+  | { kind: 'turn'; side: Side; turn: number }
+// Each effect groups the typed receipts from one resolution, even when
+// the same card pays twice or grants several effects in one decision.
+export const effectTypes = ['payment', 'funding', 'gain', 'board', 'runEnd', 'handLimit', 'audit', 'system', 'tags', 'badPub', 'damage'] as const
+export type EffectType = typeof effectTypes[number]
+export type EffectEvent = { kind: 'effect'; type: EffectType }
+export type SeatEvent = EffectEvent | PlayEvent | DamageHit | DrawEvent | TrashEvent | SabotageEvent | InstallEvent | ReturnEvent
+// One public invocation, shared across perspectives and independent of captions.
+export type CardAction = Readonly<{ kind: 'play' | 'ability' | 'subroutine'; key: string; id: string; uid: string }>
+export type PublicOutcome = (Exclude<PlayEvent, { kind: 'look' }> | SabotageEvent) & { action?: CardAction }
 export type CardCause =
-  | { kind: 'card'; id: string; uid?: string; face?: number }
+  | { kind: 'card'; id: string; uid?: string; face?: number; playAt?: number; playEvent?: number }
   | { kind: 'hidden' }
 export type EffectCause = CardCause
   | { kind: 'sources'; sources: CardCause[] }
   | { kind: 'rule'; rule: string }
+  | { kind: 'event'; event: number }
+  // Caption projection and older recordings only.
   | { kind: 'entry'; at: number }
-export type BoardEvent = Readonly<SeatEvent & { at: number; offset?: number; cause?: EffectCause }>
+export type BoardEvent = Readonly<SeatEvent & { at: number; offset?: number; action?: CardAction; cause?: EffectCause }>
 // Continuous effects are evaluated at decision boundaries. A change has
 // an explicit action link or the sources contributing to the new value.
-export type StatChange = { side: Side; uid?: string; cause: EffectCause } & (
+export type StatChange = { action?: CardAction; side: Side; uid?: string; cause: EffectCause } & (
   | { stat: 'strength' | 'advancement' | 'suppression' | 'faceup' | 'handSize' | 'maxMemory' | 'points' | 'goal'; from: number; to: number }
   | { stat: 'mission'; from: MissionView; to: MissionView }
   | { stat: 'iceTypes'; from: string[]; to: string[] }
@@ -520,15 +534,17 @@ export type BoardDetail =
 type LegacyBoardDetail =
   | { kind: 'boost' | 'resolve'; uid: string }
   | { kind: 'transfer'; side: Side; eventAt: number; offset: number }
-export type BoardReceipt = Readonly<(BoardDetail | LegacyBoardDetail) & { at: number }>
+export type BoardReceipt = Readonly<(BoardDetail | LegacyBoardDetail) & { at: number; event?: number; action?: CardAction }>
 
 export type ResourceChange = {
+  action?: CardAction
   cause?: EffectCause
   // Numeric owners are visible transcript ordinals. Earlier tapes have no owner.
   owner?: number | 'unannounced' | 'bank' | 'movement' | 'payment' | 'legacy'
   // Gains already described by their caption. Earlier tapes also classified payments.
   activation?: 'boost' | 'break' | 'refund' | 'credit' | 'system'
   fundingAt?: number
+  fundingEvent?: number
   side: Side
   kind: 'credits' | 'runCredits' | 'storedCredits' | 'tags' | 'badPub'
   amount: number
@@ -575,7 +591,9 @@ export type CascadeRow = {
 }
 export type Cascade = {
   seq: number
-  // Last instruction actually fired, in this viewer's transcript. A
+  event?: number
+  action?: CardAction
+  // Display anchor for the last instruction fired, in this viewer's transcript. A
   // pre-receipt save can resume in the middle of an instruction.
   owner?: number | 'legacy'
   ice: { uid: string; id: string }
@@ -598,6 +616,7 @@ export type PersistentChoice = {
 }
 // Display only. These controls have no key, targets or executable choice.
 export type UnavailableAction = {
+  access?: 'steal' | 'trash'
   kind?: 'play' | 'install' | 'advance' | 'rez' | 'score' | 'trash-resource' | 'break' | 'pump' | 'expend'
   abilityMode?: string
   abilityOrder?: number
@@ -638,6 +657,8 @@ export type View = {
   centralRuns?: string[]
   /** Includes a successful remote even when no access decision followed. */
   successfulRun?: true
+  /** On the Corp turn, whether the last Runner turn had a success. */
+  lastSuccessfulRun?: true
   turn: number
   active: Side
   decision: Side
@@ -668,8 +689,11 @@ export type View = {
   prepared?: string
   log: string[]
   logMessages?: import('./engine/logMessages.ts').StructuredLog[]
-  // Total events visible to this viewer on this branch. Absent on older recordings.
+  // Total captions. Event at/offset fields locate related transcript rows.
   logCount?: number
+  // Last viewer-local event ordinal. The array is a contiguous suffix.
+  // Absent on recordings that only stored caption positions.
+  eventCount?: number
   events?: BoardEvent[]
   prompt?: string
   promptMessage?: Message
@@ -680,7 +704,7 @@ export type View = {
     pending?: string[]
     // The deciding seat alone sees its saved and scheduled order.
     order?: { cards: string[]; previous: boolean; added: string[]; changed: string[]; missing: number }
-    queued?: { id: string; uid: string }[]
+    queued?: { id: string; uid: string; subject?: string }[]
   }
   effectChoices?: {
     step: number
@@ -725,7 +749,11 @@ export type View = {
   manualWindows?: boolean
   stops?: import('./engine/timing.ts').Policies
   window?: import('./engine/timing.ts').Stop
-  agendaWin?: { source: string; from?: string; previous: number }
+  // Local ordinal of the decisive award. Older recordings may only have
+  // the agenda and, briefly, a Deep Dive count.
+  resultAction?: CardAction
+  resultCause?: EffectCause
+  agendaWin?: { source: string; from?: string; previous: number; at?: number; event?: number; deepDive?: 1 | 2 }
   failedDraw?: number
   winner?: Side
   winCondition?: import('./outcomes.ts').WinCondition

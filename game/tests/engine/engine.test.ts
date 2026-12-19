@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { cards } from '../../catalog.ts'
+import { captionCause } from '../../engine/recordedLinks.ts'
 import { registry } from '../../registry.ts'
 import type { Side } from '../../types.ts'
-import { activate, add, exercise, fixture, identity, install, run } from '../rulings/corpRulingsHelpers.ts'
+import { activate, add, agenda, exercise, fixture, identity, install, run, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { reopen } from './restore.ts'
 
 test('An exhausted draw reports the needed and remaining counts without exposing R&D', () => {
   const g = fixture()
@@ -59,7 +61,7 @@ test('An accessed trap reports damage after prevention and stays the source acro
 })
 
 test('A private damage source stays private in the final view and shared log', () => {
-  const g = fixture()
+  const g = fixture(true)
   const hidden = add(g, 'neurospike')
   assert.throws(() => exercise(g.damage(6, 'net', hidden)))
   const f = g.frame()
@@ -67,6 +69,98 @@ test('A private damage source stays private in the final view and shared log', (
   assert.deepEqual(f.omni?.flatline, f.corp.flatline)
   assert.ok(f.runner.flatline && !('source' in f.runner.flatline))
   assert.ok(f.runner.log.every((line) => !line.includes(hidden.card.title)))
+  for (const v of [f.corp, f.runner, f.omni!, f.spectator!]) {
+    const hit = v.events!.findLast(e => e.kind === 'damage')!
+    assert.deepEqual(v.logMessages!.at(-1)!.cause, { kind: 'entry', at: hit.at })
+    assert.deepEqual(captionCause(v, hit.at), v === f.corp || v === f.omni
+      ? { kind: 'card', id: hidden.id } : { kind: 'hidden' })
+  }
+})
+
+test('After reloading a prevention decision the remaining damage belongs to the exact operation played', () => {
+  const g = fixture(true)
+  const office = agenda(g, 'offworld_office')
+  activate(g, install(g, 'prana_condenser', 'new'))
+  const op = add(g, 'neurospike')
+  start(g)
+  step(g, 'score', office)
+  step(g, 'play', op)
+  const resumed = reopen(g)
+  resumed.apply('corp', resumed.project('corp').actions.find(a => a.answer)!.key)
+  for (const viewer of ['corp', 'runner', 'spectator', 'omni'] as const) {
+    const v = resumed.project(viewer)
+    const play = v.events!.find(e => e.kind === 'play' && e.uid === op.uid)!
+    const prevention = v.events!.findLast(e => e.kind === 'prevent')!
+    const counter = v.boardReceipts!.findLast(e => e.kind === 'counter' && e.uid === prevention.uid)!
+    assert(counter.action?.kind === 'ability' && counter.action.id === 'prana_condenser' && counter.action.uid === prevention.uid)
+    assert.deepEqual(prevention.action, counter.action)
+    const hit = v.events!.findLast(e => e.kind === 'damage')!
+    assert.equal(hit.amount, 1)
+    assert.equal(hit.sourceUid, undefined)
+    assert(play.action?.kind === 'play' && play.action.id === op.id && play.action.uid === op.uid)
+    assert.deepEqual(hit.action, play.action)
+  }
+})
+
+test('AirbladeX spends its last counter, trashes itself and prevents Tithe’s damage in one activation', () => {
+  const g = fixture(true)
+  const shield = install(g, 'airbladex_jsrf_ed')
+  shield.counters.power = 1
+  activate(g, install(g, 'tithe', 'rd'))
+  g.active = 'runner'
+  start(g)
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+  step(g, 'continue')
+  const resumed = reopen(g)
+  resumed.apply('runner', resumed.project('runner').actions.find(a => a.mode === 1)!.key)
+  for (const viewer of ['corp', 'runner', 'spectator', 'omni'] as const) {
+    const v = resumed.project(viewer)
+    const spent = v.boardReceipts!.find(e => e.kind === 'counter' && e.uid === shield.uid && e.amount === -1)!
+    const trash = v.events!.find(e => e.kind === 'trash' && e.uid === shield.uid)!
+    const prevention = v.events!.find(e => e.kind === 'prevent' && e.uid === shield.uid)!
+    assert(spent.at < trash.at && trash.at < prevention.at)
+    assert(spent.action?.kind === 'ability' && spent.action.id === shield.id && spent.action.uid === shield.uid)
+    assert.deepEqual(trash.action, spent.action)
+    assert.deepEqual(prevention.action, spent.action)
+    assert(!v.events!.some(e => e.kind === 'damage'))
+  }
+})
+
+test('Damage from a trash cost retains the public activation but never an expended HQ handle', () => {
+  for (const expend of [false, true]) {
+    const g = fixture(true)
+    const p = expend ? add(g, 'angelique_garza_correa') : install(g, 'prana_condenser', 'new')
+    if (!expend) {
+      activate(g, p)
+      p.counters.power = 2
+    }
+    const uid = p.uid
+    const other = add(g, p.id)
+    const message = agenda(g, 'send_a_message')
+    start(g)
+    step(g, 'score', message)
+    step(g, expend ? 'expend' : 'ability', p)
+    assert.equal(p.zone, 'discard')
+    for (const viewer of ['corp', 'runner', 'spectator', 'omni'] as const) {
+      const v = g.project(viewer)
+      const hit = v.events!.findLast(e => e.kind === 'damage')!
+      assert.equal(hit.source, p.id)
+      assert.equal(hit.sourceUid, undefined)
+      if (expend) {
+        assert.deepEqual(captionCause(v, hit.at), { kind: 'card', id: p.id })
+        assert.equal(hit.action, undefined)
+      } else {
+        const trash = v.events!.find(e => e.kind === 'trash' && e.uid === uid)!
+        assert(hit.action?.kind === 'ability' && hit.action.id === p.id && hit.action.uid === uid)
+        assert.deepEqual(hit.action, trash.action)
+      }
+      if (viewer === 'runner' || viewer === 'spectator') {
+        const data = JSON.stringify(v)
+        assert(!data.includes(other.uid))
+        if (expend) assert(!data.includes(uid))
+      }
+    }
+  }
 })
 
 test('private R&D prompt restores exactly, hidden hand and seed excluded; stale and wrong-seat moves fail', () => {

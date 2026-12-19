@@ -1,3 +1,4 @@
+import { eventByNumber, eventNumber } from '../../engine/eventWindow.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { add, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
@@ -41,7 +42,7 @@ test('Leech names the exact copy, and its encounter boost expires under the enco
     step(g, 'ability', p)
     assert.deepEqual(g.project('runner').statChanges, [{
       stat: 'strength', side: 'corp', uid: ice.uid, from: 2 - i, to: 1 - i,
-      cause: { kind: 'card', id: 'leech', uid: p.uid },
+      cause: { kind: 'card', id: 'leech', uid: p.uid }, action: g.project('runner').logMessages!.at(-1)!.action,
     }])
   }
   step(g, 'continue')
@@ -60,8 +61,10 @@ test('A lasting strength change remembers its removed source through a restore a
   start(g)
   g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
   g.apply('runner', g.project('runner').actions.find(a => a.label === 'Yes')!.key)
+  const action = g.project('runner').events!.findLast(e => e.kind === 'remove' && e.uid === charm.uid)?.action
+  assert.equal(action?.uid, charm.uid)
   const change = {
-    stat: 'strength', side: 'corp', uid: ice.uid, from: 2, to: -4,
+    stat: 'strength', side: 'corp', uid: ice.uid, from: 2, to: -4, action,
     cause: { kind: 'card', id: 'devil_charm', uid: charm.uid },
   }
   assert.deepEqual(g.project('runner').statChanges, [change])
@@ -100,7 +103,9 @@ test('Direct Access suppresses both identities while Pelangi points to its own s
   step(g, 'play', event)
   const suppression = g.project('runner').statChanges!.filter(s => s.stat === 'suppression')
   assert.deepEqual(suppression.map(s => s.uid), [g.corp.identity.uid, g.runner.identity.uid])
-  for (const s of suppression) assert.deepEqual(s.cause, { kind: 'card', id: event.id, uid: event.uid })
+  const view = g.project('runner')
+  const playEvent = eventNumber(view, view.events!.find(e => e.kind === 'play' && e.uid === event.uid)!)
+  for (const s of suppression) assert.deepEqual(s.cause, { kind: 'card', id: event.id, uid: event.uid, playEvent })
   g.apply('runner', g.project('runner').actions.find(a => a.mode === 'hq')!.key)
   step(g, 'ability', pelangi)
   g.apply('runner', g.project('runner').actions.find(a => a.label === 'sentry')!.key)
@@ -110,8 +115,8 @@ test('Direct Access suppresses both identities while Pelangi points to its own s
     assert.equal(change.stat, 'iceTypes')
     assert.equal(change.uid, ice.uid)
     assert.deepEqual(change.to, ['barrier', 'sentry'])
-    assert.equal(change.cause.kind, 'entry')
-    assert.match(v.log.at(change.cause.at - v.logCount! - 1)!, /Pelangi/)
+    assert.equal(change.cause.kind, 'event')
+    assert.equal(eventByNumber(v, change.cause.event)?.action?.uid, pelangi.uid)
   }
 })
 

@@ -180,7 +180,8 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], named: Card
           const arc = losses.hq && losses.rd ? (key === 'hq' ? -18 : 18) : 0
           const cards = key === 'hq' ? cuts : []
           for (const { box, lift } of cards) {
-            arrival = Math.max(arrival, sever(overlay, box, end, departingArt(lift.slot), 'corp', count++ * stagger, lost > 1, lift))
+            arrival = Math.max(arrival, sever(overlay, box, end, departingArt(lift.slot), 'corp',
+              count++ * stagger, lost > 1, lift, 'sabotage'))
           }
           const backs = Math.min(amount, 5) - cards.length
           if (backs) {
@@ -189,7 +190,7 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], named: Card
             const raised = fromHand && source.el?.closest('.opponentHand')
               ? { x: source.x, y: Math.max(source.y, Math.min(source.y + 46, sites.rd.y - 78)) } : undefined
             arrival = Math.max(arrival, shred(overlay, source, end, backs, sites.room, count++ * stagger,
-              arc, 'corp', raised, fromHand ? sleeves : []))
+              arc, 'corp', raised, fromHand ? sleeves : [], 'sabotage'))
           }
           // Keep each total on its pile. The cards can come from opposite
           // ends of a hand, and a compact board can pan as the choice closes.
@@ -240,7 +241,8 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], named: Card
         const source = sites?.rd ?? pileDestination(table, 'corp', mat, 'deck')
         if (source.el) anchors.push(source.el)
         // Let any chosen HQ cards complete their own cuts first.
-        arrival = revealLoss(overlay, { side, mat, end, art: cardArt }, source, archives[0], arrival)
+        arrival = revealLoss(overlay, { side, mat, end, art: cardArt }, source, archives[0],
+          arrival, losses.rd ? 'sabotage' : undefined)
       } else if (archives.length) {
         recap = recapLosses(overlay, { side, mat, end, art: cardArt }, table, archives, arrival + 85)
       }

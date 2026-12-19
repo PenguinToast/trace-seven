@@ -107,7 +107,13 @@ test('one opening plus one delta per move preserves every perspective across res
       for (const key of ['program', 'current', 'menu', 'route', 'answers', 'reissued']) assert.ok(!(key in root))
       assert.ok(base.state.engine!.resolution.choice.choose)
       assert.ok(!('pending' in base.state.engine!))
-      assert.doesNotMatch(JSON.stringify(base.state.engine!.resolution),
+      // A public card action has its own opaque key. Menu keys must stay out.
+      const progress = JSON.stringify(base.state.engine!.resolution, function (field, value) {
+        if (field === 'key' && ['play', 'ability', 'subroutine'].includes(this.kind) &&
+            typeof value === 'string' && /^[A-Za-z0-9_-]{14}$/.test(value)) return undefined
+        return value
+      })
+      assert.doesNotMatch(progress,
         /"(stage|handler|cleanup|question|caption|choices|publicPurpose|options|key)"\s*:/)
       checkRuleState(base.state.engine)
       assert.deepEqual(persisted(restorePosition(base, game).frame(false)), persisted(frame), 'resume at step ' + i)

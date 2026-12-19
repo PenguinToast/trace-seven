@@ -236,8 +236,7 @@ dialog:has(> div > .seatPortraitDetail) {
 .seatRibbon:has(> .seatPortrait) .seatCopy:not(:has(.tagMarker)) h3 {
   margin-right: var(--name-extension, -20px);
 }
-@media (max-width: 679px), (max-height: 780px) and (max-width: 1080px),
-       (max-height: 650px), (vertical-viewport-segments: 2) {
+@container style(--compact-table: yes) {
   .table .players .pilot:has(> .seatHead) { --seat-edge: 5px; }
   .seatRibbon { --ident-inset: 7px; --portrait-size: 31px; --name-extension: 0; }
   .seatRibbon .seatPortrait.bare { top: 1px; }

@@ -370,3 +370,13 @@ export const startGuardSchema = `
   );
   CREATE INDEX IF NOT EXISTS game_start_guards_expiry ON game_start_guards(expires);
 `
+
+// A guest keeps the same opaque owner on signup. Unlocks can outlive
+// every match and replay, and cannot be overwritten by profile writers.
+export const playerRewardsSchema = `
+  CREATE TABLE IF NOT EXISTS player_rewards (
+    owner text NOT NULL,
+    id text NOT NULL,
+    PRIMARY KEY (owner, id)
+  );
+`

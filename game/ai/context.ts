@@ -1,3 +1,4 @@
+import { knownCards } from './revealed.ts'
 import { scout, type OpponentList } from './opponent.ts'
 import { corpStrategy } from './corp/strategy.ts'
 import { levels } from '../protocol.ts'
@@ -66,7 +67,7 @@ export function context(v: View, difficulty: Difficulty | number, m: Readonly<Me
   // inherit the practice bot's planning or its opponent list.
   const skirmish = practice && !v.mission && !v.heist
   const list = skirmish && tier === 2 ? opponentList : undefined
-  const revealed = list && m.revealed?.side === v.side ? m.revealed : undefined
+  const revealed = list ? knownCards(v, m) : undefined
   const opponent = depth === 2 ? scout(v, m.shown, list, revealed?.hand) : undefined
   const rd = revealed?.top
   let faces: Map<string, Face> | undefined

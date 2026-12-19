@@ -1,7 +1,8 @@
 import type pg from 'pg'
 import { connectPrimary } from './primary.ts'
-import { accountSchema, bugReportMailSchema, bugReportSchema, lobbyChatSchema, originalGameSchema, playerCardSchema, puzzleAuthorSchema, puzzleCatalogSchema, puzzleSocialSchema, puzzleStatsSchema, reportPathSchema, startGuardSchema, storageUpgradeSchema } from './schema.ts'
+import { accountSchema, bugReportMailSchema, bugReportSchema, lobbyChatSchema, originalGameSchema, playerCardSchema, playerRewardsSchema, puzzleAuthorSchema, puzzleCatalogSchema, puzzleSocialSchema, puzzleStatsSchema, reportPathSchema, startGuardSchema, storageUpgradeSchema } from './schema.ts'
 import { publicOrigin } from './network.ts'
+import { seedHeistRewards } from './rewards.ts'
 import { seedPuzzles, verifyRuntimeSchema } from './initialize.ts'
 
 // A standalone game takes the exclusive schema lock. Active game replicas
@@ -83,6 +84,13 @@ export async function openStorage(connectionString = process.env.DATABASE_URL) {
     } else {
       // The public runtime only reads the migration owner's catalog.
       await db.query('SELECT id FROM puzzle_catalog LIMIT 0')
+    }
+    if (!(await db.query("SELECT to_regclass('player_rewards') AS ready")).rows[0].ready) {
+      if (initialized) throw Error('Run server/initDatabase.ts as the database owner to install player_rewards.')
+      await db.query('BEGIN')
+      await db.query(playerRewardsSchema)
+      await seedHeistRewards(db)
+      await db.query('COMMIT')
     }
     for (const [table, sql] of [['bug_reports', bugReportSchema], ['bug_report_mail', bugReportMailSchema], ['lobby_messages', lobbyChatSchema],
       ['accounts', accountSchema], ['puzzle_drafts', puzzleAuthorSchema], ['puzzle_comments', puzzleSocialSchema],

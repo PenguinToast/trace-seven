@@ -25,7 +25,7 @@ LOCAL_BUN = GAME / '.neural/runtime/node_modules/@oven/bun-windows-x64/bin/bun.e
 TS_ROOTS = ('bench/neural/sim.ts', 'bench/rust/policy.ts', 'bench/rust/audit.ts')
 TS_AREAS = ('engine/', 'ai/', 'heist/', 'puzzles/', 'story/', 'bench/neural/', 'bench/rust/')
 TS_FILES = {name + '.ts' for name in (
-    'ai cardCounters catalog decisionLabels engine lists mediaUrl outcomes policyRoll '
+    'ai cardAnimations cardCounters catalog decisionLabels engine lists mediaUrl outcomes policyRoll '
     'programInstall protocol registry stableJSON types bench/guarded').split()}
 ASSETS = {'data/' + name + '.json' for name in (
     'advancedSparring archetypes banLists belief cards challengers decks openBelief '

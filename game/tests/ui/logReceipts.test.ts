@@ -514,7 +514,7 @@ test('A silent break cannot reuse a prior boost on join. The final manual break 
 test('A hidden source keeps the amount in the receipt without disclosing its identity', () => {
   const g = fixture(true)
   const hidden = install(g, 'regolith_mining_license', 'new')
-  const at = g.log(corp(msg('Card ability')))
+  const at = g.effect('board', corp(msg('Card ability')))
   g.gain('corp', 2, hidden, { at })
   const view = g.project('runner')
   const receipt = receipts(view).get(view.log.length)
@@ -539,7 +539,9 @@ test('An identical gain by the same breaker keeps its detail after the refund, e
   const view = g.project('runner')
   const end = view.logCount!
   const lines = logWindow(view).slice(-2)
-  assert.deepEqual(lines[0], lines[1])
+  const { action, ...refund } = lines[0]
+  assert.ok(action?.kind === 'ability' && action.uid === breaker.uid)
+  assert.deepEqual(refund, lines[1])
   // The break event itself can be outside this window. Only the marked
   // refund can omit a duplicate detail, even with identical captions.
   const clipped = { ...view, log: view.log.slice(-2), logMessages: lines, events: [] }

@@ -1,4 +1,5 @@
 import type { RigOrder } from './rigOrder.ts'
+import { finaleFor } from './boundaryPolicy.ts'
 import type { BoardControls } from './useTableControls.ts'
 import type { OpponentFit } from './OpponentHand.tsx'
 import { observeResize } from './observeLayout.ts'
@@ -8,6 +9,7 @@ import { useMotionPreferences } from '../motionPreferences.tsx'
 import { advanceFlight, groupFlights, stopBoardAnimations, type FlightStop } from './motionLifecycle.ts'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { Action } from '../../types.ts'
+import { isAnimatedCard } from '../../cardAnimations.ts'
 import type { BoardPlan, Snapshot } from '../../protocol.ts'
 import { rival } from '../../protocol.ts'
 import { handPicks } from '../cards/pickMotion.ts'
@@ -18,6 +20,8 @@ import { departingHQ, isAward } from './agendaFeedback.ts'
 import { holdHand } from './handPickup.ts'
 import { animateAgendas, animatePointChange } from './agendaArc.ts'
 import { CounterMotion } from './counterCircuit.ts'
+import { kineticTiming, orbitalTag } from './kineticStrike.ts'
+import { spotlight } from './receiptAccent.ts'
 import { animateDamage } from './damageMotion.ts'
 import { animateDraw, markHandArrivals } from './drawMotion.ts'
 import { drawBatches } from './drawFeedback.ts'
@@ -43,7 +47,7 @@ import type { Review } from './Review.tsx'
 import { animateDepartures } from './changeMotion.ts'
 import { CardRows } from './cardRows.ts'
 import { useOpponentMotion } from './opponentMotion.ts'
-import { flightTile, installedSelector, visibleBox } from './motionElements.ts'
+import { dockedHandBounds, flightTile, installedSelector, visibleBox } from './motionElements.ts'
 import { holdGlides } from './glide.ts'
 import type { SleevePlan } from './sleeveMotion.ts'
 import { departingAccess } from './hqReturn.ts'
@@ -137,9 +141,15 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const { view: p, step: previousStep } = prev.current
     if (p !== v) origins.current = positions.current
     const rewound = branch.current !== timeline
-    const events = rewound || p === v || p.winner ? [] : boardEvents(p, v)
+    // The victory scene owns the last move. Don't start a second score
+    // flight or damage readout over it or measure destinations beneath it.
+    const finale = !reduce && finaleFor(v, snap.cardAnimations)
+    const events = rewound || p === v || p.winner || finale ? [] : boardEvents(p, v)
     const awards = events.filter(isAward)
     const hits = events.filter(e => e.kind === 'damage')
+    const kinetic = snap.cardAnimations?.corp?.orbital_superiority === 'Kinetic strike'
+    const lock = !reduce && kinetic && step > previousStep && v.resources?.some(r =>
+      r.kind === 'tags' && r.amount > 0 && r.sourceId === 'orbital_superiority')
     const showPile = !v.winner && !awards.length && !hits.length
     // An empty hand has no row. Keep an outgoing slot for the final
     // departure, or let the first incoming card find its slot after fit.
@@ -190,7 +200,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       else pileFlights.add(stop)
     }
     function showDamage() {
-      const stop = animateDamage(hits, p, v, positions.current, cardArt, grip)
+      const stop = animateDamage(hits, p, v, positions.current, cardArt, grip, kinetic)
       if (grip) receiptFlight.current = stop
       else pileFlights.add(stop)
     }
@@ -228,14 +238,14 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
         if (hold) table.current!.append(hold)
         const id = requestAnimationFrame(() => {
           hold?.remove()
-          stopArc.current = animateAgendas(awards, p, events, origins, cardArt, advance)
+          stopArc.current = animateAgendas(awards, p, events, origins, cardArt, advance, lock)
         })
         stopArc.current = () => { cancelAnimationFrame(id); hold?.remove() }
       }
       if (hits.length) {
         // Only one illustrated receipt occupies the mat. The Runner
         // already sees the cut at each lost card's original Grip slot.
-        grip = damage.show(playback?.index ?? b.revision, hits, v.side === 'corp' && !v.winner && !archived.length)
+        grip = damage.show(v, playback?.index ?? b.revision, hits, v.side === 'corp' && !v.winner && !archived.length)
         flight.current = undefined
       } else if (v.winner && !p.winner) damage.reset()
       prev.current = { view: v, step }
@@ -293,7 +303,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       const slips = spread ? discards.filter(d => d.side !== far) : discards
       if (!still && slips.length) pileFlights.add(animateDiscards(slips, p, positions.current, picker, cardArt))
     }
-    if (document.documentElement.classList.contains('still')) {
+    if (finale || document.documentElement.classList.contains('still')) {
       if (archived.length) showTrash()
       showDiscards(true)
       if (grip) showDamage()
@@ -318,7 +328,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       const before = p[far].hand.length, after = v[far].hand.length
       const drawn = draws.find(d => d.side === far)?.count ?? 0
       const returned = transfers.filter(e => e.side === far && e.destination === 'hand').length
-      const key = [b.id, far, v.turn, events.at(-1)?.at ?? v.events?.at(-1)?.at, before, after].join('/')
+      const key = [b.id, far, v.turn, v.eventCount ?? v.events?.at(-1)?.at, before, after].join('/')
       const plan = prepareSleeves(positions.current, far, before, after, drawn, returned, key)
       change.current = before !== after || plan.leaving.length ? plan : undefined
     }
@@ -331,9 +341,12 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       const fromHand = pending && play?.side === v.side && play.uid === pending.uid && play.zone === 'hand'
       const busy = !!(publicEvents || awards.length || hits.length || dealing || trash.length || transfers.length || discards.length || shuffles.length || reveals.length)
       plays.update(p, v, individual, positions.current, busy, cardArt, fromHand ? pending.drop : undefined,
-        frame.matPool?.batches.length === 1 ? frame.matPool.batches[0] : undefined)
+        frame.matPool?.batches.length === 1 ? frame.matPool.batches[0] : undefined, snap.cardAnimations)
       if (play) flight.current = undefined
     }
+    // Tag prevention can resolve in a later decision, after the score arc.
+    if (lock && p !== v && !v.winner && !awards.length && !hits.length)
+      track(spotlight(table.current!, cardArt, 'orbital_superiority', orbitalTag(), kineticTiming.tag, 'orbitalLock'))
     const arriving = new Map(installs.map(e => [e.uid, e]))
     const landings: (() => void)[] = []
     function installOrigin(uid: string, old?: DOMRect) {
@@ -350,7 +363,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       const slot = drop && source ? { ...source, box: drop, width: drop.width, strip: drop.height, angle: 0, clip: 'inset(0px)' } : source
       return { box, slot }
     }
-    if (v !== p && showPile)
+    if (v !== p && showPile && step > previousStep)
       landings.push(...hostArrivals(hostChanges(p, v, events, step === previousStep + 1), cardArt, installOrigin))
     const movements: Animation[] = []
     if (p !== v && (v.heist || v.mission)) track(animateObjective(table.current!, p, v))
@@ -397,7 +410,12 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
         // The incoming Runner card can spend a decision off the mat
         // while its host or memory payment is chosen.
         const { box, slot } = installOrigin(key, old)
-        const stop = animateInstall(el, install, box, slot)
+        // Even if this view knows private cards, only a new faceup
+        // install on the Runner's rig can show that seat's design.
+        const design = install.side === 'runner' && install.id && isAnimatedCard(install.id) &&
+          v.rig.some(f => f.uid === key && f.id === install.id && !f.facedown)
+          ? snap.cardAnimations?.runner?.[install.id] : undefined
+        const stop = animateInstall(el, install, box, slot, design)
         if (stop) {
           landings.push(stop)
           continue
@@ -450,7 +468,14 @@ export function useHandMotion(motion: ReturnType<typeof useTableMotion>, board: 
   // Auto can mount, resize or collapse the fan between game revisions.
   // Snapshot it after layout, and drop origins as the player scrolls away.
   const resized = useRef<() => void>(undefined)
-  useLayoutEffect(() => observeResize(() => resized.current?.(), table.current!.querySelector('.arena')!), [table])
+  useLayoutEffect(() => {
+    const locate = () => resized.current?.()
+    const stop = observeResize(locate, table.current!.querySelector('.arena')!)
+    // Swapping corners moves the fan without changing either box's size.
+    const preference = new MutationObserver(locate)
+    preference.observe(document.documentElement, { attributeFilter: ['data-action-hand'] })
+    return () => { stop(); preference.disconnect() }
+  }, [table])
   useLayoutEffect(() => {
     const el = table.current!
     const mat = el.querySelector('.arena')!
@@ -470,7 +495,7 @@ export function useHandMotion(motion: ReturnType<typeof useTableMotion>, board: 
       // transitions on several cards without changing either row's layout.
       if (event.propertyName !== 'transform' && event.propertyName !== 'scale') return
       const card = (event.target as Element).querySelector<HTMLElement>(':scope > .face[data-uid]')
-      if (card) rememberHandCard(card, mat.getBoundingClientRect(), positions.current)
+      if (card) rememberHandCard(card, dockedHandBounds(hand) ?? mat.getBoundingClientRect(), positions.current)
     }
     // A sideways pan of the rig or server row cannot move either fan.
     const scrolled = (e: Event) => {

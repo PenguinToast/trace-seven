@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { useEffect, useMemo, useState } from 'react'
 import { MotionPreferences, useMotionPreferences } from './ui/motionPreferences.tsx'
 import { OpponentHandProvider } from './ui/opponentHandPreference.tsx'
+import { ActionHandProvider } from './ui/actionHand.tsx'
 import { artworkFor, ArtworkContext } from './ui/cards/artwork.ts'
 import { grantStyles } from './cardStyles.ts'
 import { pastOverdrive } from './heist/overdrive.ts'
@@ -13,7 +14,6 @@ import { useConnection } from './ui/client.ts'
 import { useAudioSettings } from './ui/audio.ts'
 import { Accounts } from './ui/account.tsx'
 import { PlayerCardScreen } from './ui/account/PlayerCard.tsx'
-import { syncStatus } from './ui/account/player.tsx'
 import { useProfile, type SessionControl } from './ui/profile.ts'
 import { Campaign } from './ui/campaign/campaign.tsx'
 import { Editor } from './ui/decks.tsx'
@@ -39,7 +39,7 @@ function App({ account }: { account: SessionControl }) {
   const conn = useConnection(account)
   const language = useLanguage()
   const profile = useProfile(account, conn, language)
-  const nav = useNavigation(conn, profile.cardBack)
+  const nav = useNavigation(conn, profile)
   useHostActivity(conn)
   const { cardStyles, heist } = profile
   const { animateArt } = useMotionPreferences()
@@ -78,11 +78,7 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
   const [spotlight, selectMode] = useState<HomeMode>()
   const [deck, pick] = useState('')
   const [reviewed, markReviewed] = useState('')
-  const backs = {
-    current: profile.cardBack, select: profile.setCardBack,
-    status: account.session.user ? t('Account') + ' · ' + t(syncStatus(profile, conn.online)) : t('Guest · This browser only'),
-  }
-  const frame = { account, conn, profile, nav, audio, backs }
+  const frame = { account, conn, profile, nav, audio }
 
   if (!conn.user) {
     const reason = route.page === 'table' && route.viewing ? 'spectator'
@@ -148,7 +144,7 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
       {page === 'practice' && <Practice workshop={() => go('deck')} all={all} initial={deck} solo={solo} online={conn.online} />}
       {page === 'safehouse' && <HeistHome match={heist} frame={frame} />}
       {page === 'heist' && <HeistScreen key={heist?.id ?? profile.heist.attempts} match={heist} frame={frame} />}
-      {page === 'lobby' && <Lobby {...{ conn, all, nav, backs }} target={room} autoShareReplay={profile.autoShareReplay} />}
+      {page === 'lobby' && <Lobby {...{ conn, all, nav, profile }} target={room} autoShareReplay={profile.autoShareReplay} />}
       {page === 'deck' && (
         <Editor
           room={room ? conn.lobby.rooms.find(r => r.id === room) : undefined}
@@ -173,7 +169,9 @@ createRoot(document.querySelector('#root')!).render(
   <LanguageProvider>
     <MotionPreferences>
       <OpponentHandProvider>
-        <Accounts>{(account) => <App account={account} />}</Accounts>
+        <ActionHandProvider>
+          <Accounts>{(account) => <App account={account} />}</Accounts>
+        </ActionHandProvider>
       </OpponentHandProvider>
     </MotionPreferences>
   </LanguageProvider>,

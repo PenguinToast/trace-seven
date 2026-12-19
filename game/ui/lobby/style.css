@@ -527,7 +527,7 @@ dialog[open]:has(> div > :is(.mpSetup, .mpSetupOptions)) {
   .mpSetup { gap: 10px; }
   .mpPair { gap: 6px; }
   .mpRoom footer { gap: 0; font-size: .91rem; margin-top: -10px; padding-bottom: 2px; }
-  .mpRoom footer button { gap: 5px; padding-inline: 6px; }
+  .mpRoom footer > button { gap: 5px; padding-inline: 6px; }
 }
 @container room (max-width: 650px) {
   .mpSeat { --avatar: 58px; padding: 10px; gap: 7px; }
@@ -541,6 +541,8 @@ dialog[open]:has(> div > :is(.mpSetup, .mpSetupOptions)) {
 @container room (max-width: 496px) {
   .mpReady button, .mpChoose, .mpEnter button { width: 100%; }
   .mpRoom footer { flex-wrap: nowrap; font: 1rem cond; }
+  .mpRoom footer:has(.animationSettings) { flex-wrap: wrap; }
+  .mpRoom footer:has(.animationSettings) > button { flex: 1 0 45%; }
   .mpReady { grid-template-columns: minmax(0, 1fr); font-size: .9rem; text-align: center; }
 }
 @media (max-width: 540px), (horizontal-viewport-segments: 2) {
@@ -564,8 +566,8 @@ dialog[open]:has(> div > :is(.mpSetup, .mpSetupOptions)) {
   .mpSetup label { gap: 6px; }
 }
 @container room (max-width: 336px) {
-  .mpRoom footer button { padding-inline: 4px; font-size: .94rem; }
-  .mpRoom footer button svg { display: none; }
+  .mpRoom footer > button { padding-inline: 4px; font-size: .94rem; }
+  .mpRoom footer > button svg { display: none; }
   .mpSeat [data-online] { font: .97rem cond; }
 }
 @media (horizontal-viewport-segments: 2) {

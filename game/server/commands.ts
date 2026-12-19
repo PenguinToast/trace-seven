@@ -492,7 +492,7 @@ export async function handleCommand(
       const swap = op === 'swapRematch'
       if (!m.room) {
         check(!swap)
-        return soloRematch(store, quota, m, side, player, p.cardBack)
+        return soloRematch(store, quota, m, side, player, p)
       }
       check(!m.votes.length || swap === !!m.swapSides, 'Both players must agree on sides for the rematch.')
       vote(m.votes, side, p.accept)

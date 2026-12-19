@@ -117,7 +117,7 @@ For viewport effects, pass the elements whose scrolling would invalidate the coo
 
 For a batch of zone transfers, mark the table as preparing only if at least one card enters a hand. The fan might mount mid-flight and needs to hide the incoming sleeve. Transfers between piles can wait for the same pan without marking anything.
 
-Keep a settled hand slot's top and bottom crop as distances. [A carried play](handPickup.ts) slides the clipping edges apart using transforms, keeping the card's coordinates unchanged. If the source is caught mid-flight with a painted clip path, preserve that exact crop instead. Other flights can request the CSS inset with `handClip`.
+Keep a settled hand slot's top and bottom crop as distances. [A carried play](handPickup.ts) slides the clipping edges apart using transforms, keeping the card's coordinates unchanged. If the source is caught mid-flight with a painted clip path, preserve that exact crop instead. A lifted hand card is already opaque. Let the lift animate transform and the queued exit animate translate, scale and opacity. Competing keyframes on the same property can prevent Chrome from compositing the lift. Other flights can request the CSS inset with `handClip`.
 
 [Retarget an automatic pan](focus.ts) when the mat’s measured layout height shrinks. A moving hand can briefly inflate the scroll range. Aiming past its resting position lets the browser clamp the scroll on every frame of the glide, which interrupts flights starting during that glide. Use the bottom measured for the board update, without reading geometry during the pan.
 
@@ -128,6 +128,55 @@ When keeping the bottom of the hand in view, skip scroll writes of one pixel or 
 Call `measureFlightMat` with the other takeoff measurements. Pass the result to `trackReceipt` or as an anchor to `finishDeparture`. This avoids reading layout just after overlay insertion on a board at its scroll origin. If the board is already scrolled, the tracker needs the range after the hand starts moving so it can distinguish a clamp from player input.
 
 `trackFlight` owns all animations in the batch. It cleans up on completion or cancellation of the longest animation, or an explicit `end`. Use `startTogether` when two surfaces have to match frame for frame. `input: 'finish'` accelerates a running batch without seeking it. Supply `advance` only if you can check that the destination remains valid. Use `groupFlights` to keep ownership of effects still finishing across revisions.
+
+### Give a played card a distinctive reveal
+
+List the choices for a canonical card ID in [cardAnimations.ts](../../cardAnimations.ts). Each name is a stable cosmetic key with a matching [design](playDesigns.ts) and a translated display label. The standard reveal needs no key. Missing choices, unknown names and designs for a different card all keep the standard reveal.
+
+Use the side and ID from the viewer's public `play` event to select the playing seat's design. Both seats see the same choice across printings and languages. No hand inspection, render subscription or preload is needed. A compact caption, public group or lockdown dock keeps its own presentation. Some actions can paint a separate effect on the mat behind the receipt.
+
+Build a [PlayAccent](playAccent.ts) with [`design(width, draw)`](accentPaths.ts). It keeps only static paths and keyframes after first use, shared by previews and matches in the same tab. Create new DOM nodes for each reveal. Never keep a reference to a seat, match or running animation in a design.
+
+Choose a gesture and palette from the card's illustration and its effect in the game. Check it against the print at table size as well as in the enlarged preview.
+
+Use up to four layers of static SVG paths for a play. A fifth can carry the final impact in a victory scene. For gradients and groups, use a layer’s `svg` field with bundled illustration code only. Never insert text or values from a match into SVG markup. The renderer gives each flight its own gradient IDs. By default they sit behind the print. An inset effect starts on the illustration and can extend past the sides, leaving the title, cost and rules clear. The print spans x = −50 to 50 and y = −70 to 70. A percentage translation uses the print as its reference box. Keep the painted paths within the height of the print and declare the total horizontal span (including travel) in card widths. The reveal skips an effect that would exceed the measured mat width. Keep paths simple. A layer can include a static gradient for reflected light. Avoid filters, font glyphs and external resources.
+
+Use only transform and opacity keyframes, with transparent endpoints. Offsets 0 and 1 correspond to `cardReveal.face` and `cardReveal.release`. The flight applies speed and owns interruption and cleanup. Leave card movement, captions, counters, decisions and the destination to their existing owners. To animate a different kind of event, first identify its public source and the flight that already owns that moment.
+
+For an installed asset, require a fresh rez receipt and a public, rezzed face on the same copy. Never select a design from the Corp's private pre-rez face. [Root power](rootPower.ts) uses the Corp's choice in both views and keeps the effect on the installed card after the usual turn or unlock. It accepts only inset designs like [Molten core](moltenCore.ts). Anchor the effect to the illustration. Let it reach past the sides of the print, keeping the cost, title, tokens and rules clear. Layout containment on the overlay keeps distant fragments from lengthening the scroll area. This uses the same paths and timing as the personalization preview. The last layer shares the existing pulse's cancellation path. No extra geometry reads or enlarged card are needed.
+
+For example, two ticks can share one layer if they move together.
+
+```ts
+const marks = design(1.4, () => [{
+  art: [line('M-68 0h14M54 0h14', '#73f5d7', 2)],
+  frames: [frame(0, 0, 'scaleX(.7)', 'ease-out'), frame(.5, 1, 'scaleX(1)'), frame(1, 0, 'scaleX(1)')],
+}])
+```
+
+### Other public actions
+
+For a Runner install, match the receipt to a faceup copy on the rig. [Switchblade](switchblade.ts) swings out past Jeitinho’s edges when the card lands, even from the heap. [Install motion](installMotion.ts) keeps the same input, cancellation and offscreen behavior as a standard install. Knowing a private ID never suffices.
+
+Chastushka's [Shattered glass](shatteredGlass.ts) lights the leading fist and sends two groups of shards spinning apart. The run relay holds the public face for another 420 ms at Quick speed after the opponent's sleeve turns over. [Run uplink](runUplink.ts) adds the same interval to the signal from the ribbon. If following HQ scrolls the ribbon away, the card and signal start at the opposite edge of the mat. Input still interrupts the flight.
+
+End of the Line's [Polar night](polarNight.ts) keeps the figure visible between two curtains of violet and green light. If the public play and a matching nonlethal hit arrive together, the aurora crosses the mat behind the damage receipt. With a prevention window the effect decorates the print. A fatal hit can carry the light onto the source card in the finale. None of these effects adds a delay to a player's decision.
+
+[Blast radius](blastRadius.ts) follows the outcome. The reveal for Measured Response shows the skimmer flying past. Use the mat behind the receipt if the card has no room. Mount damage backdrops after reading landing geometry, in the same frame. Reserve the debris and impact for a positive, attributed damage event. Payment, refusal and prevention can resolve in later snapshots. An option to take damage is not evidence of a hit. The Corp’s choice and the fresh public damage receipt suffice without consulting either hand or carrying over a pending effect.
+
+Deep Dive’s [Undertow](undertow.ts) runs on the public play. The [spotlight](receiptAccent.ts) follows the chooser summary on the deciding seat, clear of the access buttons, or the public group on the other seat. When the Runner wins on points with Undertow equipped, look up `agendaWin.at` in the viewer’s log. Show the [winning dive](FinalePrint.tsx) if the winning steal’s cause names Deep Dive and identifies its play with `playAt`. Older replays without `at` can use `agendaWin.deepDive`. Either access can win. Double dip requires two steals from the same play. `agendaWin.source` identifies the stolen agenda.
+
+Use the Corp’s [Kinetic strike](kineticStrike.ts) on a tag or a positive damage receipt that names Orbital Superiority. A tag extends the hold of the [score arc](agendaArc.ts). A later tag uses the spotlight. On a nonlethal hit the [damage flight](damageMotion.ts) shows the strike first, then the losses. In the flatline scene the pulse collapses on the fourth impact. A score with no such effect retains the standard presentation. Both rewards offer all their outcomes in the same preview and never publish an outcome selection.
+
+### Animate a win condition
+
+Add the explicit condition and its winning side to [boundaryPolicy.ts](boundaryPolicy.ts) and its scene to [VictoryStage](VictoryStage.tsx). The four built-in scenes play independently of equipment and awards. For a card-specific points finish, check the winning seat’s equipped design and decisive receipt. During a live finale, keep the log and the announcement while skipping board pulses beneath the scene. A title in the log or a card on the board is insufficient. [Match boundaries](matchBoundary.ts) own the result clock and Skip. [VictoryPulse](effects.tsx) uses the same scene for forward playback and spectators, dismisses on input and stays quiet when seeking or opening a finished match.
+
+The condition identifies [Superdeep Borehole](BoreholeWin.tsx) and [Jeitinho](JeitinhoWin.tsx). Jeitinho allows extra time for the three strokes. The last one splits two identical static, diagonally clipped views of the city. Keep the foreground prints separate from the scenery.
+
+For a [flatline](FlatlineWin.tsx), only use the fatal damage source in this viewer's transcript. A missing source or a hand-size flatline gets the monitor alone. When the source is End of the Line, the Corp's equipped Polar night spreads from the illustration during the pulse. For Measured Response with Blast radius equipped, the skimmer breaks apart as the pulse collapses. Center the flash and the pressure front on the hull. Keep the printed vehicle veiled through the fade so it does not reappear intact. The two burning sections rotate and fall beyond the card edges. Reserve room on both sides. Neither design adds time to the finish. [R&D exhaustion](ExhaustionWin.tsx) shows the failed read. A draw can fail with cards still in R&D. Use the public remaining and required counts if available, never card faces.
+
+[Table motion](motion.tsx) retires earlier flights and skips new board animations and card measurements for a dedicated ending. An ordinary score or damage animation could otherwise cover the scene. Size it within the active viewport segment. Use the stage's `--end-time` for opacity and transform keyframes. The scene fades from 72% to 88% as the receipt appears at its final position. Keep the discrete pointer handoff separate from the fade so the latter can run on the compositor. Scenes need no timer, geometry reads, frame callbacks or state of their own.
 
 ### Show a public group
 
@@ -177,6 +226,12 @@ See the [discard checks and frame measurements](../../bench/discard-results.md) 
 ## Replace feedback in place
 
 The shared [card reveal and recap](lossMotion.ts) gets its names and visibility from the [viewer’s receipts](cardLoss.ts). R&D losses carry their original Archives orientation. Damage losses are public and ordered. Keep duplicate titles even if a reaction moves a card again. Only the Runner can anchor a cut to a specific grip slot. In the Corp view, start at the anonymous fan or grip counter and reserve room for the damage breakdown. Count new arrivals separately from the names in a recap spanning several hits.
+
+Choose the [cut](cutDesigns.ts) from the confirmed loss. Net damage shears along a stepped seam, meat damage fractures outward and sabotage ignites charges on the opposite diagonal. Keep the straight slash for ordinary trash, core damage and unclassified losses. Use a specific Grip slot’s own hit for a visible loss. Only style a shared damage cut when all the new losses agree. An earlier hit still on the receipt cannot change it.
+
+[Sever](trashCut.ts) clips each half once, then animates transforms and opacity on the flight clock. Draw one strike across anonymous backs. Map its contour into each sleeve’s coordinates at full spread so the edges still line up when tilted. Bring a fan from a Grip counter inside the mat before the cut. Keep HQ and R&D separate. Never use private IDs to match public damage losses to individual sleeves.
+
+Reuse the [card carry](handPickup.ts) with the same delay and duration for a rectangular hand crop. Moving the clip boundaries avoids repainting the masks as neighboring cards lift. Preserve an existing nonrectangular crop when taking over a card already in flight. At a 55 ms stagger the meat shockwave fades exactly when the next trail begins. Keep its last, invisible pose for 33 ms on the flight clock so the two animations change state separately.
 
 Single losses and ordinary plays share the [lift, turn, settle and release times](cardFlight.ts) from takeoff. A damage strike comes first. A private card turns back over after release. Scale the cues together with animation speed and replay rate. Keep the reading time for a group independent. Use solid fills for the labels and eye to avoid compiling gradient shaders when the first card appears. Keep the printed list on its own opacity layer while the damage readout is mounted so it can return without repainting the header. The transient flash above the seat or result has a resting opacity of zero. Let it release its animation layer when it ends. An invisible, forward-filled animation can keep unrelated content on a large composited surface until a later unmount. Preserve the stationary outline in reduced motion.
 

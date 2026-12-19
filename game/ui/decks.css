@@ -312,3 +312,13 @@
   }
 }
 .screen:is(.practicePage, .lobbyPage, .archivePage, .puzzlesPage) { padding-bottom: var(--safe-bottom); }
+
+/* Compare both decks without scrolling one under the sticky start bar.
+   Spend spare height on easier tap targets and center shorter setups. */
+@container style(--flat-square: yes) {
+  .screen.practicePage { display: flex; flex-direction: column; }
+  .practice.sheet { display: block; margin-block: auto; }
+  .practice .matchSeats { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block: 12px; }
+  .practice .deckSeat :is(.changeDeck, .factions button, .deckExtras button) { min-height: 44px; }
+  [data-action-hand=left] .practice-start.row { flex-direction: row-reverse; }
+}

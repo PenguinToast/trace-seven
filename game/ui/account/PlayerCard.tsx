@@ -11,6 +11,7 @@ import { levels as securityLevels } from '../heistSymbols.ts'
 import { Glyph } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
 import { levels } from '../puzzleLibrary.ts'
+import { AchievementLink, Achievements } from '../achievements.tsx'
 import { Personalize, ProfileBanner } from './Personalize.tsx'
 import { Audience, PlayerLink, PrivacyEditor, type PrivacyDraft } from './PlayerPrivacy.tsx'
 import { PlayerRecords } from './PlayerRecords.tsx'
@@ -50,12 +51,12 @@ function Creations({ entries, frame }: { entries: Creation[]; frame: SessionFram
     </button>)}</>
 }
 
-function Card({ frame, card, privacy, tools }: {
+function Card({ frame, card, privacy, tools, choice: [selected, select] }: {
   frame: SessionFrame; card: PlayerCard; privacy?: PlayerPrivacy; tools?: ReactNode
+  choice: [Mode | undefined, (mode: Mode) => void]
 }) {
   const { t } = useLanguage()
   const visible = (Object.keys(modes) as Mode[]).filter(k => card[k] !== undefined)
-  const [selected, select] = useState<Mode>()
   const mode = selected && visible.includes(selected) ? selected : visible[0]
   const audience = privacy?.[mode] ? privacy.audience : 'private'
   const record = mode === 'multi' || mode === 'skirmish' ? card[mode] : undefined
@@ -92,6 +93,7 @@ function LoadState({ online, error, retry }: { online: boolean; error?: string; 
 function Visitor({ frame, playerKey, privacy }: { frame: SessionFrame; playerKey?: string; privacy?: PlayerPrivacy }) {
   const { t } = useLanguage()
   const { online } = frame.conn
+  const choice = useState<Mode>()
   const [card, setCard] = useState<PlayerCard | null>()
   const [error, report] = useState('')
   const [attempt, retry] = useState(0)
@@ -108,16 +110,16 @@ function Visitor({ frame, playerKey, privacy }: { frame: SessionFrame; playerKey
     return () => { active = false; document.removeEventListener('visibilitychange', refresh) }
   }, [online, playerKey, privacy, attempt])
   if (!online || card === undefined) return <LoadState online={online} error={error} retry={() => retry(n => n + 1)} />
-  return card ? <Card frame={frame} card={card} />
+  return card ? <Card frame={frame} card={card} choice={choice} />
     : <div className="pcEmpty" role="status"><Glyph name="lock" /><h2>{t('Profile unavailable')}</h2></div>
 }
 
 export function PlayerCardScreen({ frame, playerKey }: { frame: SessionFrame; playerKey?: string }) {
   const { t } = useLanguage()
   const { nav, profile, conn, account } = frame
+  const choice = useState<Mode>()
   const [card, setCard] = useState<OwnPlayerCard>()
   const [draft, setDraft] = useState<PrivacyDraft>()
-  const [editing, setEditing] = useState(false)
   const [preview, showPreview] = useState(false)
   const [link, showLink] = useState(false)
   const [error, report] = useState('')
@@ -125,17 +127,18 @@ export function PlayerCardScreen({ frame, playerKey }: { frame: SessionFrame; pl
   const [revision, refresh] = useState(0)
   const screen = useRef<HTMLElement>(null)
   const owner = playerKey === undefined && !!conn.user
-  const panel = preview ? 'preview' : draft ? 'privacy' : editing ? 'personalize' : ''
-  const previous = useRef(panel)
+  const tab = owner && nav.route.page === 'profile' ? nav.route.profileTab : undefined
+  const panel = tab === 'heist' ? 'achievements' : tab ?? (preview ? 'preview' : draft ? 'privacy' : '')
+  const previous = useRef('')
   useLayoutEffect(() => {
-    if (previous.current === panel || !card) return
+    if (previous.current === panel || (!card && !tab)) return
     const last = previous.current
     previous.current = panel
     window.scrollTo(0, 0)
     screen.current?.scrollTo(0, 0)
     const target = screen.current?.querySelector<HTMLButtonElement>('[data-pc="' + last + '"]')
     ;(target ?? screen.current)?.focus({ preventScroll: true })
-  }, [panel, card])
+  }, [panel, card, tab])
 
   useEffect(() => {
     if (!owner || !conn.online || panel || busy) return
@@ -151,12 +154,24 @@ export function PlayerCardScreen({ frame, playerKey }: { frame: SessionFrame; pl
 
   function back() {
     if (busy) return
-    if (preview) showPreview(false)
+    if (tab) nav.leaveProfileTab()
+    else if (preview) showPreview(false)
     else if (draft) { report(''); setDraft(undefined) }
-    else if (editing) setEditing(false)
     else if (nav.route.profileBack) history.back()
     else nav.go('home')
   }
+  // Tapping a choice can leave focus on the document or the Back button.
+  // Let any open dialog or tooltip handle its own Escape first.
+  useEffect(() => {
+    if (!panel) return
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || document.querySelector('dialog[open], :popover-open')) return
+      e.preventDefault()
+      back()
+    }
+    window.addEventListener('keydown', escape)
+    return () => window.removeEventListener('keydown', escape)
+  }, [panel, back])
   async function save() {
     if (!draft || busy) return
     setBusy(true)
@@ -170,7 +185,8 @@ export function PlayerCardScreen({ frame, playerKey }: { frame: SessionFrame; pl
   }
 
   const tools = card && <>
-    <button data-pc="personalize" onClick={() => setEditing(true)}><Glyph name="edit" />{t('Personalize')}</button>
+    <AchievementLink frame={frame} />
+    <button data-pc="personalize" onClick={() => nav.browseProfile('personalize')}><Glyph name="edit" />{t('Personalize')}</button>
     <button data-pc="privacy" onClick={() => setDraft({ privacy: card.privacy, revision: card.revision, rotate: false })}>
       <Glyph name="lock" />{t('Privacy')}</button>
     <button data-pc="preview" disabled={!conn.online || profile.dirty} onClick={() => showPreview(true)}>
@@ -179,7 +195,10 @@ export function PlayerCardScreen({ frame, playerKey }: { frame: SessionFrame; pl
   </>
   let body: ReactNode
   if (playerKey !== undefined) body = <Visitor frame={frame} playerKey={playerKey} />
-  else if (!card) body = <LoadState online={conn.online} error={error} retry={() => refresh(n => n + 1)} />
+  else if (tab && conn.lobbyReady && conn.user) body = tab === 'personalize'
+    ? <Personalize name={conn.user} profile={profile} nav={nav} />
+    : <Achievements key={tab} frame={frame} heist={tab === 'heist'} />
+  else if (!card || tab) body = <LoadState online={conn.online} error={error} retry={() => refresh(n => n + 1)} />
   else if (preview) body = <>
     <div className="pcRow pcPreview"><strong><Glyph name="watch" /> {t(draft ? 'Unsaved preview' : 'Visitor preview')}</strong>
       <button className="bare" onClick={back}><Glyph name="back" />{t(draft ? 'Privacy' : 'My profile')}</button>
@@ -191,16 +210,14 @@ export function PlayerCardScreen({ frame, playerKey }: { frame: SessionFrame; pl
   </>
   else if (draft) body = <PrivacyEditor draft={draft} set={setDraft} saved={card.privacy} busy={busy}
     online={conn.online} error={error} cancel={back} save={save} preview={() => showPreview(true)} />
-  else if (editing) body = <Personalize name={card.name} profile={profile} close={back} />
   else body = <>
-    <Card frame={frame} card={card} privacy={card.privacy} tools={tools} />
+    <Card frame={frame} card={card} choice={choice} privacy={card.privacy} tools={tools} />
     {link && card.key && <PlayerLink key={card.key} audience={card.privacy.audience} playerKey={card.key} close={() => showLink(false)} />}
   </>
-  const title = owner ? editing ? 'Personalize' : 'My profile' : 'Player profile'
+  const title = !owner ? 'Player profile' : tab === 'personalize' ? 'Personalize' : tab ? 'Achievements' : 'My profile'
   return <Frame {...frame} title={title} back={back}>
     {!owner && playerKey === undefined ? <main className="onlineGate"><SignInPrompt account={account} reason="profile" /></main>
-      : <main ref={screen} tabIndex={-1} aria-label={t('Player profile')} className="playerCard" onKeyDown={e => {
-        if (e.key === 'Escape' && panel && !e.defaultPrevented && !document.querySelector('dialog[open]')) back()
-      }}><div className="pcInner">{body}</div></main>}
+      : <main ref={screen} tabIndex={-1} aria-label={t('Player profile')} className="playerCard" data-panel={panel}>
+        <div className="pcInner">{body}</div></main>}
   </Frame>
 }

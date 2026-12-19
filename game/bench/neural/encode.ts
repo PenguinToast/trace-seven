@@ -1,3 +1,4 @@
+import { knownCards } from '../../ai/revealed.ts'
 import type { Memory } from '../../ai.ts'
 import { cards } from '../../catalog.ts'
 import type { Action, Face, View } from '../../types.ts'
@@ -23,11 +24,12 @@ function kind(a: Action) {
   return kinds.indexOf(a.kind) + 1 || 127
 }
 
-// Some card-specific answers are described only by their projected caption.
-// Two small coordinates supplement structured fields. No keys or copy IDs.
-function caption(text?: string) {
+// Mode names are public engine discriminators. The two coordinates never
+// depend on captions, translated terms, wire keys or private rule values.
+function optionCode(a: Action) {
+  const mode = typeof a.mode === 'string' ? a.mode : a.abilityMode ?? a.trigger ?? a.dynamic
   let n = 0
-  if (text) for (let i = 0; i < text.length; i++) n = Math.imul(n, 31) + text.charCodeAt(i)
+  for (const c of mode ?? '') n = Math.imul(n, 31) + c.charCodeAt(0)
   return n
 }
 
@@ -92,13 +94,15 @@ export function encode(v: View, opponent: Readonly<Record<string, number>>, memo
     s.root.forEach((f, j) => face(f, 16, site, j + 1))
   })
   if (focus && !row(focus.uid)) face(focus, 18)
-  if (memory.revealed?.side === v.side) {
-    memory.revealed.top.forEach((id, i) => { if (id) print(id, 19, 1, i + 1) })
-    memory.revealed.hand?.slice().sort().forEach(id => print(id, 20, 1))
+  const revealed = knownCards(v, memory)
+  if (revealed) {
+    revealed.top.forEach((id, i) => { if (id) print(id, 19, 1, i + 1) })
+    revealed.hand?.slice().sort().forEach(id => print(id, 20, 1))
   }
   pickProgress?.orderedPrints?.forEach((id, i) => print(id, 21, 1, i + 1))
 
-  const prompt = caption(v.promptMessage?.key ?? v.prompt)
+  const purpose = v.actions[0].pickPurpose
+  const common = purpose && v.actions.every(a => a.pickPurpose === purpose) ? purposes.indexOf(purpose) + 1 : 0
   const state = [
     +(v.side === 'runner'), +(v.active === 'runner'), v.turn, phase(v.phase), phase(v.window),
     c.credits, c.clicks, c.points, c.goal - c.points, c.deck, c.hand.length, c.handSize, c.badPub ?? 0,
@@ -110,7 +114,7 @@ export function encode(v: View, opponent: Readonly<Record<string, number>>, memo
     v.incomingDamage?.amount ?? 0, traceBid?.base ?? 0, traceBid?.corp ?? 0, traceBid?.link ?? 0,
     funding?.cost ?? 0, +!!psiBid, accessing?.index ?? 0, accessing?.total ?? 0,
     pickProgress?.picked.length ?? 0, pickProgress?.limit ?? 0, v.effectChoices?.step ?? 0,
-    +!!v.reaction?.ordering, (prompt & 31) - 16, ((prompt >>> 5) & 31) - 16,
+    +!!v.reaction?.ordering, common, v.effectChoices?.limit ?? 0,
     +!!v.earlyChoice, +!!v.movementChoice,
   ]
 
@@ -121,14 +125,29 @@ export function encode(v: View, opponent: Readonly<Record<string, number>>, memo
     const target = row(a.target) || row(a.triggerSubject) || server(destination) ||
       row(a.breakQuote?.ice) || (a.subIndex !== undefined ? row(run?.ice) : 0)
     const id = card(a.id ?? a.accessSource) || (source ? board[source - 1][0] : 0)
-    const code = caption(a.label)
+    const code = optionCode(a)
     return [id, kind(a), source, target, slot(destination), a.creditCost === null ? -1 : a.creditCost ?? 0,
       a.clickCost ?? 0, a.installCost ?? a.serverInstall?.cost ?? 0, a.breakCount ?? 0, a.boostCredits ?? 0,
       a.pickGain ?? a.triggerIncome ?? 0, a.deckPosition ?? 0, (a.subIndex ?? -1) + 1,
       (a.abilityIndex ?? -1) + 1, typeof a.mode === 'number' ? a.mode : 0,
       a.answer === undefined ? 0 : a.answer ? 1 : -1, +(a.mode === 'decline' || a.mode === 'done'),
-      +!!a.secondary, +!!a.playWarning, +!!a.earlyAnswer, +(a.dynamic === 'pump'),
+      +!!a.secondary, a.trashFromHQ ?? 0, +!!a.earlyAnswer, +(a.dynamic === 'pump'),
       +!!a.subEffect?.end, (code & 63) - 32, ((code >>> 6) & 63) - 32]
   })
+  // Some printed alternatives have no public mode. Keep their ordinal
+  // only among otherwise identical answers. A reordered distinct move
+  // retains its own features and no private copy ID is ever encoded.
+  if (v.phase === 'choice') {
+    const groups = new Map<string, number[][]>()
+    for (const [i, row] of actions.entries()) {
+      if (v.actions[i].kind !== 'choice') continue
+      const key = row.join(',')
+      const group = groups.get(key)
+      if (group) group.push(row)
+      else groups.set(key, [row])
+    }
+    for (const group of groups.values()) if (group.length > 1)
+      group.forEach((row, index) => { row[23] = 33 + index })
+  }
   return { state, board, actions }
 }

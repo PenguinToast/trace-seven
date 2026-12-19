@@ -19,7 +19,7 @@ import { abilityMode, choosePrint, duringRun, orderAs } from '../../api.ts'
 import type { CardContext, Decision, Definition, Effect, Flow, Game, Piece, Site } from '../../api.ts'
 import { publicCard } from '../../projection.ts'
 import { link } from '../shared/events.ts'
-import { campaignOrder } from '../shared/gateway.ts'
+import { campaignOrder, campaignText } from '../shared/gateway.ts'
 import {
   C,
   R,
@@ -181,7 +181,7 @@ export const resourceCards: Record<string, Definition> = {
       beforeDraw: function* (g, p) {
         used(g, p)
         const options = g.runner.deck.slice(0, g.flags.drawing + 1)
-        if (options.length) g.log(L.event(L.msg('Top of stack'), L.list(options)), R)
+        if (options.length) g.lookAtTop(R, options)
         return yield* classActBottomCardTarget({ g, p })
       },
     },
@@ -296,6 +296,7 @@ export const resourceCards: Record<string, Definition> = {
   },
   daily_casts: {
     ai: { startPayout: castsPayout },
+    orderText: campaignText(castsPayout),
     install: loaded(8),
     ...onStart(orderAs(campaignOrder(castsPayout), function* (g, p) {
       const n = Math.min(credit(p), castsPayout)

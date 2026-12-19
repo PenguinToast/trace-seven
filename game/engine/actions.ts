@@ -10,7 +10,7 @@ import { breakers, outsidePumps, rankPumps, checkBreakerActivation } from './bre
 import { handReason, isEventOrOperation, playQuote } from './playPlan.ts'
 import { offerInstalls } from './installPlan.ts'
 import type { Match } from './match.ts'
-import type { LogRef } from './transcript.ts'
+import type { EventRef } from './transcript.ts'
 import { priorityPhase, type Stop } from './timing.ts'
 import { action, def, priced, printed, warn } from './pieces.ts'
 import { rezCandidate, rezQuote, rezReason } from './rez.ts'
@@ -139,7 +139,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
   }
   add(
     action('credit', msg('Gain 1 credit'), undefined, function* () {
-      const entry = g.log(L.lower(L.line(side, 'economy', L.gain(side, 1))))
+      const entry = g.effect('gain', L.lower(L.line(side, 'economy', L.gain(side, 1))))
       g.transcript.detail(entry, { kind: 'clickCost', side, amount: -1 })
       g.gain(side, 1, undefined, { at: entry, activation: 'credit' })
       return yield* g.emit('basicCredit', pl.identity)
@@ -238,11 +238,11 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
 
 // Older paused selections have no recorded owner. Never guess one from
 // a log cursor that may already include reactions and private captions.
-type TrashCost = { g: Match; p: Piece; remaining: number; owner?: LogRef }
+type TrashCost = { g: Match; p: Piece; remaining: number; owner?: EventRef }
 type BasicCost =
   | { kind: 'remove-tag'; g: Match }
   | { kind: 'advance'; g: Match; p: Piece; payer?: Piece | 'pool' }
-  | { kind: 'trash-resource'; g: Match; p: Piece; remaining?: number; owner?: LogRef }
+  | { kind: 'trash-resource'; g: Match; p: Piece; remaining?: number; owner?: EventRef }
 
 const basicCost = mechanic('basic-action', function* (data: BasicCost): Flow {
   const { g } = data
@@ -260,7 +260,7 @@ const basicCost = mechanic('basic-action', function* (data: BasicCost): Flow {
   }
   if (data.remaining !== undefined) return yield* payTrashCost({ g, p, remaining: data.remaining, owner: data.owner })
   const hq = quotePrice(0, collectPrice(g, p, trashResourceAdjustment(g, p)).parts)
-  const entry = g.log(L.line('corp', 'economy', trashResourcePayment, ...g.attribution(undefined, p),
+  const entry = g.effect('payment', L.line('corp', 'economy', trashResourcePayment, ...g.attribution(undefined, p),
     hq.paid > 0 && trashFromHQ(hq.paid)))
   if (hq.paid) {
     const contributions = hq.parts.map(part => hqRequirement(part.amount, publicPart(part).label))

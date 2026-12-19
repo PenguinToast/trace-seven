@@ -1,3 +1,4 @@
+import { captionOrdinal } from '../../engine/recordedLinks.ts'
 import { cards } from '../../catalog.ts'
 import { amount, line, type StructuredLog } from '../../engine/logMessages.ts'
 import { cardName, joinMessages, labeled, msg, type Message } from '../../engine/messages.ts'
@@ -49,7 +50,8 @@ export function groupBreakLog(previous: View, current: View, lines: StructuredLo
   // Card-funded breaks can log a separate withdrawal immediately before
   // the activation. Only a recorded debit from that bank may fill a gap.
   const paid = payments.flatMap(row => row.deltas.filter(d => d.reason === 'paid'))
-  const withdrawal = (n: number) => paid.some(d => d.fundingAt === n)
+  const withdrawal = (n: number) => paid.some(d =>
+    (d.fundingEvent !== undefined ? captionOrdinal(current, d.fundingEvent) : d.fundingAt) === n)
   while (withdrawal(first - 1)) first--
   let cursor = activations[0].at
   let strength = 0, breaks = 0, from: number | undefined, to: number | undefined

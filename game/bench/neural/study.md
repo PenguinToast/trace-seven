@@ -12382,3 +12382,77 @@ took 5.7% and 5.5%. Staging took 4.1% and 3.5%. The first two 32-round
 arms later reached 52,108 and 52,199 games/GPU-hour on worker markers.
 These intermediate rates exclude evaluation and do not compare playing
 strength. Keep the reversed arms and endpoint panels intact.
+
+### E356 · Separate training decisions from captions
+
+Merge origin/main at 4ea0c0d8 with the research branch at ab359510.
+Keep both the zero-based engine decision counter used for opponent
+sampling and the manual headless referee shortcut. No automatic timing
+policy was added. Keep old experiments on their pinned engines and
+opponent snapshots. New scripted opponents use the new decision seed.
+Regenerate their controls and remeasure a baseline under the new
+engine before comparing win rates. Never splice these games into
+the old panels.
+
+Read structured, seat-visible history. The transcript now offers
+`eventWindow(side)` for offline audits that need the events and their
+count without rendering a log. The run audit follows that stream
+after every applied step. Stack and reveal memory use the upstream
+per-seat cursor, including silent movement. Drop stale knowledge at
+gaps, rewinds and seat changes. The projected events are already
+audience-filtered. Never infer attribution from caption positions,
+the last visible line or privileged game objects. Logging changes
+must also leave belief examples and sampled worlds invariant.
+
+The full encoder now uses common pick purpose and choice limit
+in state 44–45, required HQ discards in action 18 and a public mode,
+ability mode, trigger or dynamic discriminator in action 22–23.
+Otherwise indistinguishable printed answers keep a local ordinal.
+Selection and execution still use the original ordered legal menu.
+Compact rules keep their existing discriminator, slots and historical
+coordinates, including fixed server codes independent of UI labels.
+The compact-9 prior action remains the seat's compact-8 selection.
+The diagnostic oracle no longer serializes question or answer text.
+
+The old full-v2 and new full-v2 observations are different. Keep
+full loads strict and use the original source to evaluate an old full
+player. The existing explicit `--transfer` can still initialize a
+compact learner. Only the pre-merge to post-merge fingerprint pair
+on manual compact 6 and 9 with forced passes is recognized as the
+same compact input. Check every other field and the printed card
+feature checksum as before. Never rewrite a stored schema. The
+archived compact-9 checkpoint at E286 round 7 loaded with all 104
+model tensors identical. The original full Scratch 245,760 checkpoint
+initialized compact-9 with explicit transfer. Direct full load, implicit
+conversion and an unverified compact profile all failed as expected.
+
+| Archived manual profile | Games | Encoded decisions | Forced passes | Total steps |
+| --- | ---: | ---: | ---: | ---: |
+| Compact 6, E300 | 1,728 | 694,124 | 665,564 | 1,359,688 |
+| Compact 9, E286 | 1,296 | 536,754 | 490,980 | 1,027,734 |
+
+All post-change fast referee replays matched their archived digests,
+sampled indices, lengths and winners. A separate original-versus-merged
+reference pass compared the ordered compact-9 menus through all
+1,027,734 steps, including 2,582 order prompts and 180 psi prompts.
+All 3,294,609 offered entries matched on 29 identity and cost fields.
+There were 2,802 new break quotes and 94 new terms. The executable
+selective-break plans did not change. These counts describe the
+tested deals. They cannot establish parity on every possible board.
+
+From `game/`, the retained local scripts in `.neural/causal-e356/`
+are `replay.py verified6`, `v9.py verified`, `v9.py semantic` and
+`summary.py`. Run the TypeScript tests in `bench/neural`,
+`bench/rust`, `tests/ai/neural*.test.ts` and the engine event,
+decision, Corp outcome and steal-cause tests. Update the listener
+hook to the structured prevention flow. The unchanged E350 binary
+matched all 1,039 scenarios over 74,802 steps with 369/369 listener
+registrations exercised. The coverage report was byte-identical.
+
+Separately, during the E322 evaluation gap the corrected E354 device
+proof matched ordinary forward and backward tensors exactly in FP32
+and BF16 on eight shapes, including widths of 31, 32 and 49 moves and
+the 516-move stress case. The queued E355 job repeats the device proof
+before timing. Reclaimed 1,860,962,401 bytes by checking and removing
+only duplicate input bundles from 14 completed worker plans. All local
+packages, live inputs and checkpoints remain intact.

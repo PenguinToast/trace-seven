@@ -31,6 +31,39 @@
     0 12px 32px #0008,
     0 0 45px #7affe68a;
 }
+.playAccent {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: 0;
+}
+.playAccent[data-inset] { z-index: auto; }
+.polarNight, .responseHit, .responseFlyby {
+  position: fixed;
+  pointer-events: none;
+  z-index: 3;
+  overflow: hidden;
+}
+.responseHit, .responseFlyby { container-type: size; }
+/* Center the illustration without stretching the car on a wide mat. */
+:is(.responseHit, .responseFlyby) .playAccent {
+  inset: 50% auto auto 50%;
+  width: min(51%,100cqh);
+  aspect-ratio: 5 / 7;
+  translate: -50% -30%;
+}
+.polarNight {
+  opacity: .88;
+  mask-image: linear-gradient(90deg, transparent, black 12%, black 88%, transparent);
+}
+/* Expand only the illustrated part of the card across the mat. */
+.polarNight .playAccent { height: 240%; top: -24%; }
+.playAccent > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
 .flash strong {
   font: 1.33rem cond;
   text-align: center;
@@ -43,6 +76,8 @@
 }
 .flash[data-compact] {
   transform: none !important;
+  translate: -50% -50% !important;
+  scale: none !important;
 }
 .flash[data-compact] .playFace { display: none; }
 .flash[data-relay] .playFace { height: clamp(94px, 15vh, 142px); }
@@ -121,4 +156,19 @@
   margin-inline: .26em;
   background: currentColor;
   clip-path: polygon(0 42%, 77% 42%, 53% 11%, 61% 0, 100% 50%, 61% 100%, 53% 89%, 77% 58%, 0 58%);
+}
+
+.receiptFocus, .receiptPrint { position: absolute; inset: 0; z-index: 12; pointer-events: none; }
+.table > .receiptFocus { grid-area: 1 / 2 / 2 / 3; }
+@media (max-width: 1080px), (max-height: 650px), (orientation: portrait),
+       (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
+  .table > .receiptFocus { grid-area: arena; }
+}
+.receiptPrint { container-type: size; display: grid; place-items: center; }
+.receiptPrint .playFace { width: min(45cqw, 63cqh, 192px); height: auto; }
+.receiptPrint .playFace > img { display: block; }
+.pickSheet { position: relative; }
+.receiptFocus .playFace::before {
+  content: ''; position: absolute; inset: -4% -61%; z-index: -1;
+  background: radial-gradient(ellipse closest-side, #071525 71%, transparent);
 }

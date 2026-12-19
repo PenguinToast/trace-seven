@@ -91,38 +91,63 @@ test('local publication checks sessions and a changed invitation before sending 
   assert.deepEqual(received, [1])
 })
 
-test('Each player locks in a public back at ready. Swapping sides changes only the new deal.', async t => {
-  const { peer } = await localServer(t)
+test('Each player locks in public card designs at ready. Swapping sides changes only the new deal.', async t => {
+  const { peer, db } = await localServer(t)
   const [a, b, guest] = [await peer('a'), await peer('b'), await peer('c')]
   const policy = { private: true, spectators: true, fullInfo: true }
   const room = await create(a, b, policy)
   const setup = { room, ready: true, ...policy }
   const original = { corp: 'Orbit', runner: 'Koi' }
   await assert.rejects(a.send('ready', { ...setup, cardBack: 'https://example.org/custom.webp' }), /card back/)
-  await a.send('ready', { ...setup, cardBack: 'Orbit' })
+  const corp = { hedge_fund: 'Bull market', sure_gamble: 'Chip toss', superdeep_borehole: 'Molten core',
+    vulture_fund: 'Carrion wings', end_of_the_line: 'Polar night' }
+  const runner = { hedge_fund: 'Vault lock', sure_gamble: 'High cards', creative_commission: 'Spray paint',
+    wildcat_strike: 'Picket line', jeitinho: 'Switchblade', chastushka: 'Shattered glass' }
+  // Publish choices even for the opposite side or an asset absent from the deck.
+  const cardAnimations = { corp, runner }
+  await db.query(`INSERT INTO player_rewards VALUES
+    ($1,'bull_run'),($1,'all_in'),($1,'rock_bottom'),($1,'junk_bonds'),($1,'cold_calculation'),
+    ($2,'triple_lock'),($2,'full_house'),($2,'full_palette'),($2,'nothing_to_lose'),($2,'hat_trick'),($2,'burn_after_reading')`,
+  [peerSeat('a').owner, peerSeat('b').owner])
+  const ready = { ...setup, cardBack: 'Orbit' }
+  await assert.rejects(a.send('ready', { ...ready, cardAnimations: { ...corp, hidden: 'Chip toss' } }), /card animation/)
+  await a.send('ready', { ...ready, cardAnimations: runner })
+  assert.equal((await b.send('inspect', { room })).seats.corp.cardAnimations, undefined)
+  await a.send('ready', { ...ready, cardAnimations: corp })
+  await assert.rejects(a.send('ready', { ...ready, cardAnimations: corp }), /already ready/)
+  assert.deepEqual((await b.send('inspect', { room })).seats.corp.cardAnimations, corp)
   assert.equal((await b.send('inspect', { room })).seats.corp.cardBack, 'Orbit')
-  await b.send('ready', { ...setup, side: 'corp', cardBack: 'Koi' })
+  await b.send('ready', { ...setup, side: 'corp', cardBack: 'Koi', cardAnimations: runner })
   const { match } = await a.send('inspect', { room })
   const { watch, move, stamp } = session(match)
   const first = await watch(a)
   assert.deepEqual(first.cardBacks, original)
+  assert.deepEqual(first.cardAnimations, cardAnimations)
   assert.deepEqual((await watch(b)).cardBacks, original)
   for (const perspective of ['public', 'corp', 'runner', 'omni']) {
     const snap = await guest.send('spectate', { match, perspective, fullKey: first.fullKey })
     assert.deepEqual(snap.cardBacks, original)
+    assert.deepEqual(snap.cardAnimations, cardAnimations)
   }
   await move(a, 'keep')
   await move(b, 'keep')
   await move(a, 'credit')
   await move(a, 'undo')
-  assert.deepEqual((await watch(b)).cardBacks, original)
+  const afterUndo = await watch(b)
+  assert.deepEqual(afterUndo.cardBacks, original)
+  assert.deepEqual(afterUndo.cardAnimations, cardAnimations)
   await move(a, 'concede')
   for (const player of [a, b]) await player.send('swapRematch', stamp(await watch(player)))
-  await a.send('ready', { ...setup, cardBack: 'Trace' })
+  assert.equal((await a.send('inspect', { room })).seats.runner.cardAnimations, undefined)
+  await a.send('ready', { ...setup, cardBack: 'Trace', cardAnimations: corp })
   await b.send('ready', { ...setup, cardBack: 'Koi' })
   const next = await a.send('inspect', { room })
-  assert.deepEqual((await session(next.match).watch(a)).cardBacks, { corp: 'Koi', runner: 'Trace' })
-  assert.deepEqual((await b.send('replay', { match, perspective: 'runner' })).cardBacks, original)
+  const swapped = await session(next.match).watch(a)
+  assert.deepEqual(swapped.cardBacks, { corp: 'Koi', runner: 'Trace' })
+  assert.deepEqual(swapped.cardAnimations, { runner: corp })
+  const replay = await b.send('replay', { match, perspective: 'runner' })
+  assert.deepEqual(replay.cardBacks, original)
+  assert.deepEqual(replay.cardAnimations, cardAnimations)
 })
 
 test('legacy public rooms offer public viewing with consent and follow only the current branch', { timeout: 30000 }, async t => {

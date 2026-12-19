@@ -1,3 +1,4 @@
+import { AbilityGrid } from './AbilityGrid.tsx'
 import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useId, useLayoutEffect, useRef } from 'react'
@@ -7,9 +8,14 @@ import { richText } from '../shared.tsx'
 import { cardLocations, fundingName, zoneLabel } from './choiceLabels.ts'
 import { useFaceArt } from './presentation.ts'
 import type { TableShortcuts } from './useTableShortcuts.ts'
+import { AbilityButton, readSource } from './AbilityButton.tsx'
+import { ChoiceSource } from '../cards/ChoiceSource.tsx'
+import { printedAbility, sharedAbilitySource } from './abilitySources.ts'
+import type { BoardControls } from './useTableControls.ts'
 import './prepareResponse.css'
 
 type Props = {
+  controls: BoardControls
   keyboard: TableShortcuts
   view: View
   offer: NonNullable<View['prepare']>
@@ -17,7 +23,7 @@ type Props = {
   choose: (key: string) => void
 }
 
-export function PrepareResponse({ view, offer, disabled, choose, keyboard }: Props) {
+export function PrepareResponse({ controls, view, offer, disabled, choose, keyboard }: Props) {
   const language = useLanguage()
   const { t, translate, label: actionLabel, text } = language
   const { preparing: open, setPreparing: expand } = keyboard
@@ -34,6 +40,11 @@ export function PrepareResponse({ view, offer, disabled, choose, keyboard }: Pro
   const direct = msg(when === 'rez' ? 'Ask on rez' : when === 'act' ? 'Ask if they act' : 'Ask on pass')
   const places = cardLocations(view)
   const source = (a: Action) => a.card && (a.kind === 'rez' ? zoneLabel(places.get(a.card), language) : fundingName(view, a.card, places, language))
+  const abilities = actions.filter(printedAbility).map(a => {
+    const spot = places.get(a.card!)
+    return { a, face: spot?.face ?? { id: a.id, uid: a.card! }, copy: spot?.copy }
+  })
+  const shared = sharedAbilitySource(abilities.map(e => e.face))
   function label(a: Action) {
     const name = source(a)
     const action = actionLabel(a)
@@ -80,7 +91,15 @@ export function PrepareResponse({ view, offer, disabled, choose, keyboard }: Pro
           <Glyph name={a.kind === 'ask' ? 'pause' : 'fastForward'} />{actionLabel(a)}
         </button>)}
       </div>
-      {actions.filter(a => a.card).map(a => {
+      {shared && <ChoiceSource face={shared} copy={abilities[0].copy} onBoard inspect={() => readSource(controls, shared)} />}
+      {!!abilities.length && <AbilityGrid>
+        {abilities.map(({ a, face, copy }) => <AbilityButton key={a.key}
+          controls={controls} face={face} shared={!!shared} copy={copy}
+          name={copy ? undefined : source(a)} terms={a.terms} verb={!a.terms ? richText(actionLabel(a)) : undefined}
+          data-prepare={a.kind} aria-label={text(label(a))} aria-pressed={a.key === selected?.key}
+          disabled={disabled} onClick={() => commit(a.key)} />)}
+      </AbilityGrid>}
+      {actions.filter(a => a.card && !printedAbility(a)).map(a => {
         const face = places.get(a.card!)?.face
         const image = face && art(face)
         return <button key={a.key} data-prepare={a.kind} aria-label={text(label(a))}

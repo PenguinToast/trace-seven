@@ -1,5 +1,6 @@
 import { appendLabel, english, labeled, msg, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
+import type { PrivateCard } from './logOrigin.ts'
 import type { Side } from '../types.ts'
 import { duringRun, type Game, registry, type Piece, type Option, type Flow } from './api.ts'
 import type { RegisteredDefinition } from './publicQuestion.ts'
@@ -48,8 +49,11 @@ export function hasPrintedType(p: Piece | undefined, type: string) {
 export const sub = (p: Piece, t: string) => !!(reverseIdentity(p) ?? printed(p))?.subtypes.includes(t)
 export const title = (p: Piece) => p.card.title
 // Resolved prevention by a public card may leave no balance or zone change.
-export function prevented(g: Game, p: Piece, effect: L.Message, side = p.owner, intercept?: 'endRun' | 'encounter') {
-  return g.report({ kind: 'prevent', side, id: p.id, uid: p.uid, effect: L.english(effect), effectMessage: effect, ...(intercept && { intercept }) }, L.source(p, effect))
+export function prevented(g: Game, p: Piece, effect: L.Message, side = p.owner, intercept?: 'endRun' | 'encounter',
+  origin?: PrivateCard) {
+  const uid = origin?.visible.uid ?? p.uid
+  return g.report({ kind: 'prevent', side, id: p.id, uid, effect: L.english(effect), effectMessage: effect,
+    ...(intercept && { intercept }) }, L.source(p, effect), undefined, undefined, origin)
 }
 export function preventRunEnd(g: Game, p: Piece, source?: Piece) {
   g.run!.preventEnd = p.id

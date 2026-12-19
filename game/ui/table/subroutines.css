@@ -156,59 +156,14 @@ button.subNumber {
 .subRow .sr-only { position: absolute; clip-path: inset(50%); }
 .breakChipPrice { display: block; white-space: nowrap; letter-spacing: 0; }
 .breakChipPrice svg { width: .87em; height: .95em; vertical-align: -.1em; }
-.breakOffers { display: grid; gap: 5px; margin-top: 4px; }
-.breakConfirm {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) fit-content(68%);
-  align-items: center;
-  text-align: left;
-  min-height: 52px;
-  padding: 5px 10px;
-  gap: 2px 8px;
-  background: linear-gradient(105deg, #17413f, #102f35);
-  border-color: #53baac;
-  color: #f1fffc;
-  font: 1rem/1.1 cond;
-  overflow-wrap: anywhere;
-}
-.breakLabel { display: grid; gap: 1px; }
-.breakLabel b { font: 1.1em/1.05 cond; color: var(--mint); }
-.breakLabel b + span { color: #c5dfe0; font-size: .93em; }
-.breakConfirm strong {
-  color: #ffda8e;
-  font: 1.08em/1.08 cond;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-  text-wrap: balance;
-}
-.breakConfirm:hover:not(:disabled) { background: #20544f; border-color: var(--mint); }
-/* Wrap whole offers at their translated name or price before wrapping text. */
-.breakOffers.multi { display: flex; flex-wrap: wrap; container-type: inline-size; }
-.breakConfirm[data-trash] { background: #382526; color: var(--ember); border-color: var(--ember); }
-.breakConfirm[data-trash] :is(b, strong) { color: var(--ember); }
-.breakConfirm[data-trash]:hover:not(:disabled) { background: #51312d; border-color: #ffc095; }
-.multi .breakConfirm {
-  flex: 1 1 max-content;
-  min-width: min(100%, 4em);
-  max-width: 100%;
-  display: flex;
-  flex-direction: column;
-  text-align: center;
-  padding-inline: 5px;
-}
-.multi .breakConfirm strong { margin-block: auto; text-align: center; font-size: 1em; }
-.breakConfirm:has(.breakMath) .breakLabel { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 7px; }
-.breakOffers:not(.multi) .breakConfirm:has(.breakMath) { row-gap: 1px; align-content: center; }
-.breakOffers:not(.multi) .breakConfirm:has(.breakMath) strong { grid-column: 2; grid-row: 1 / 3; }
 .breakMath { grid-column: 1; color: #c5dfe0; font: .93em/1.1 cond; text-wrap: balance; }
-.commands button:has(.commandBreak) { grid-column: 1 / -1; }
-.commandBreak .breakMath { display: block; color: inherit; margin-top: 2px; }
 .breakAmount { white-space: nowrap; }
+.quoteSlot .gripAmount { white-space: normal; }
+.gripAmount > span { white-space: nowrap; }
 .breakAmount svg { width: .95em; height: 1em; vertical-align: -.1em; }
-.multi .breakLabel { justify-content: center; }
 .breakSum { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .breakSum .breakMath { font-size: .94em; font-variant-numeric: inherit; white-space: nowrap; }
-.breakSum .breakMath > span { margin-inline: .16em; }
+.breakSum .breakMath > span { margin-inline: .1em; }
 .breakKey { display: flex; align-items: center; gap: 6px; margin-top: 5px; font: .9rem/1.1 cond; color: #c5dfe0; }
 .breakKey > b { color: var(--mint); }
 .breakHeading:has(.costSlot) { gap: 6px; }
@@ -244,50 +199,13 @@ button.subNumber {
 @media (forced-colors: active) {
   .legendText, .breakSum, .boostFirst { background-color: ButtonFace; }
 }
-.breakOffers[data-split] .breakLabel { color: var(--mint); }
-.multi[data-split] .breakConfirm { justify-content: center; padding-block: 3px; gap: 1px; }
-.multi[data-split] .breakConfirm strong { margin-block: 0; }
-.multi[data-split] .breakConfirm strong.boostFirst { font-size: .92em; }
-.multi[data-split]:has(> :nth-child(5)) .breakConfirm { padding-inline: 3px; }
-.breakOffers:not(.multi):has(.breakMath, [data-extra-cost]) { container-type: inline-size; }
-@container (max-width: 24em) {
-  .breakOffers:not(.multi) .breakConfirm[aria-haspopup=dialog] .breakLabel { grid-column: 1 / -1; }
-  .breakOffers:not(.multi) .breakConfirm[aria-haspopup=dialog] strong { grid-row: 2; }
-}
-@container (max-width: 300px) {
-  .multi[data-split] .breakConfirm { padding-inline: 3px; }
-  .breakSum .breakMath > span { margin-inline: .09em; }
-}
-@container (max-width: 20em) {
-  .multi:has(> :nth-child(4):last-child) .breakConfirm { min-width: calc(50% - 2.5px); }
-  .breakOffers:not(.multi) .breakConfirm[data-extra-cost] { grid-template-columns: minmax(0, 1fr); }
-  .breakOffers:not(.multi) .breakConfirm[data-extra-cost] .breakLabel { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 7px; }
-  .breakOffers:not(.multi) .breakConfirm[data-extra-cost] strong { text-align: left; }
-}
-@container (max-width: 260px) {
-  .breakConfirm:has(.breakMath) .breakLabel:is(:lang(ja), :lang(ru)) { font-size: .9em; }
-  /* The split already names both currencies. Give it the whole row. */
-  .breakOffers:not(.multi) .breakConfirm:has(.breakMath svg) { grid-template-columns: minmax(0, 1fr); }
-  .breakConfirm:has(.breakMath svg) strong { display: none; }
-  .breakConfirm:has(.breakMath svg) .breakAmount { color: #ffda8e; }
-}
-@container (max-width: 240px) {
-  .breakOffers:not(.multi) .breakConfirm:has(.breakMath) { padding-inline: 8px; column-gap: 5px; }
-  .breakOffers:not(.multi) .breakConfirm:has(.breakMath) .breakLabel { grid-column: 1 / -1; }
-  .breakOffers:not(.multi) .breakConfirm:has(.breakMath) strong { grid-row: 2; }
-  .breakOffers:not(.multi) .breakMath:lang(ja) { font-size: .86em; }
-}
 .task:has(.breakPicker) h3 { margin-bottom: 3px; }
 .task:has(.breakPicker) .iceStats { margin-bottom: 2px; }
 .task:has(.breakPicker) .commands { margin-top: 7px; }
 .task:has(.breakPicker) .commands [data-kind=continue] { min-height: 52px; }
-.inlineIce { display: none; }
-@media (max-width: 850px), (max-height: 790px) {
-  .inlineIce { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
-  .inlineIce strong { font: 1.16rem cond; }
-  .inlineIce small { color: var(--ember); letter-spacing: 0; }
-  .task:has(.inlineIce) :is(.row > small, h3, .iceStats) { display: none; }
-}
+.inlineIce { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-width: 0; }
+.inlineIce small { color: var(--ember); letter-spacing: 0; }
+.task:has(.inlineIce) .row > small { display: none; }
 @media (max-width: 850px) {
   .desk .task:has(.breakPicker) { max-height: none; padding-block: 6px; }
   .task:has(.breakPicker) .commands [data-kind=continue] { grid-column: 1 / -1; }
@@ -296,7 +214,7 @@ button.subNumber {
 /* Keep Continue visible beneath paid options on short portrait phones.
    Landscape screens use a separate full-height column. */
 @media (orientation: portrait) and (max-height: 640px) {
-  .tablePage .table .desk[data-break-picker]:has(.task :is(.runAbility, .breakOffers.multi)) {
+  .tablePage .table .desk[data-break-picker]:has(.task .abilityOffers) {
     max-height: calc(var(--mat-height) * .65);
   }
 }
@@ -306,6 +224,10 @@ button.subNumber {
   .breakHeading { min-height: 26px; }
   .breakConfirm, .task:has(.breakPicker) .commands [data-kind=continue] { min-height: 46px; padding-block: 3px; }
 }
-@media (max-height: 640px) {
-  .table .desk .task .multi[data-split] .breakConfirm { min-height: 44px; }
-}
+.task .inlineIce .bare.pickContext:has(.pickPortrait) { flex: 1 1 auto; max-width: 100%; }
+.task .inlineIce .pickPortrait { width: 36px; }
+.task .inlineIce > small { font: .94rem cond; text-transform: none; }
+.task .breakOffers + .commands:not(:empty) { margin-top: 6px; }
+.quoteSlot { display: grid; grid-template-columns: minmax(0, 1fr); }
+.quoteSlot > span { grid-area: 1/1; align-self: center; }
+.quoteSlot > [aria-hidden] { visibility: hidden; }

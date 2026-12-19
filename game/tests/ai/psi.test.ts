@@ -7,6 +7,8 @@ import type { Decision, Piece } from '../../engine/api.ts'
 import { psi } from '../../engine/cards/shared/events.ts'
 import { policyRoll } from '../../policyRoll.ts'
 import type { View } from '../../types.ts'
+import { reopen } from '../engine/restore.ts'
+import { start } from '../rulings/corpRulingsHelpers.ts'
 import { add, fixture, play, put, rez, run } from '../rulings/rigCases.ts'
 import { decisionView } from './pilot.ts'
 
@@ -115,16 +117,77 @@ test('A sealed bid cannot change the other pilot’s roll. Repeating a decision 
     const { g, next } = vault(7)
     next()
     const v = next(first)
-    const roll = policyRoll('same-deal', v)
-    const chooseBid = () => choose(v, 'hard', {}, { bellona: 1, adrian_seis: 1 }, true, policyRoll('same-deal', v))
+    const roll = policyRoll('same-deal', v, g.decisionNumber)
+    const withoutHistory = { ...v, events: [], log: [], logMessages: [], logCount: 0, eventCount: 0 }
+    assert.equal(policyRoll('same-deal', withoutHistory, g.decisionNumber), roll)
+    const chooseBid = () => choose(v, 'hard', {}, { bellona: 1, adrian_seis: 1 }, true, roll)
     const key = chooseBid()
     assert.equal(chooseBid(), key)
-    const varied = new Set(Array.from({ length: 40 }, (_, i) => pick(v, policyRoll('same-deal', v, String(i))!).mode))
+    const varied = new Set(Array.from({ length: 40 }, (_, i) => pick(v, policyRoll('same-deal', v, g.decisionNumber, String(i))!).mode))
     assert.equal(varied.size, 3)
     return [roll, v.actions.find(a => a.key === key)!.mode, g.random(100000)]
   }
   assert.deepEqual(project(0), project(2))
   assert.equal(project(1)[2], vault(7).g.random(100000))
+})
+
+test('Two runs against the same Seis give each bidder fresh rolls despite timing stops and cold recovery', () => {
+  function playTurn(manual: boolean) {
+    let g = fixture()
+    const source = rez(g, 'adrian_seis', 'hq')
+    g.corp.badPub = 1
+    start(g)
+    const seats = ['corp', 'runner'] as const
+    if (manual) for (const side of seats) g.apply(side, 'windows')
+    const bids: number[] = [], actions: number[] = []
+    let funding = 0
+    function next() {
+      for (let n = 0; n < 20; n++) {
+        const v = g.project(g.actingSeat)
+        if (v.psiBid || v.phase === 'action') return v
+        if (v.funding) funding++
+        const pass = v.actions.find(a => v.funding ? a.mode === 1 : a.kind === 'continue')
+        assert.ok(pass)
+        g.apply(v.side, pass.key)
+      }
+      throw Error('Run did not reach a bid or the next action')
+    }
+    const roll = (v: View) => {
+      const sample = policyRoll('same-deal', v, g.decisionNumber)
+      assert.ok(sample !== undefined)
+      return sample
+    }
+    // An intervening click separates the ordinary action and psi counters.
+    for (const kind of ['run', 'credit', 'run']) {
+      const v = next()
+      assert.equal(v.side, 'runner')
+      actions.push(roll(v))
+      g.apply('runner', v.actions.find(a => a.kind === kind && (kind !== 'run' || a.server === 'hq'))!.key)
+      if (kind !== 'run') continue
+      for (const side of seats) {
+        const bid = next()
+        assert.equal(bid.side, side)
+        assert.equal(bid.psiBid?.uid, source.uid)
+        assert.equal(g.decisionNumber, Math.floor(bids.length / 2))
+        const sample = roll(bid)
+        bids.push(sample)
+        if (manual) {
+          g.apply(side, 'hold')
+          g.apply(side, 'hold')
+          g = reopen(g)
+          assert.equal(roll(g.project(side)), sample)
+        }
+        // Matching bids leave Seis installed for the next run.
+        g.apply(side, g.project(side).actions.find(a => a.mode === 1)!.key)
+      }
+    }
+    actions.push(roll(next()))
+    assert.equal(funding, manual ? 2 : 0)
+    assert.equal(new Set(bids).size, 4)
+    assert.equal(new Set(actions).size, 4)
+    return { bids, actions, credits: [g.corp.credits, g.runner.credits] }
+  }
+  assert.deepEqual(playTurn(true), playTurn(false))
 })
 
 test('A broke Corp lets the Runner choose which side of Adrian Seis to access', () => {

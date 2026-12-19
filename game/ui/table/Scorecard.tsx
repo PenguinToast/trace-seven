@@ -17,6 +17,7 @@ import { Details, Modal } from '../shared.tsx'
 import { identityArt } from './boundaryArt.ts'
 import { CreditTimeline } from './CreditTimeline.tsx'
 import { cause } from './ending.tsx'
+import { momentAt, pointAction, pointsLabel, type AgendaMoment } from './matchStats.ts'
 import { replayCaption, replayMove } from './ReplayMoves.tsx'
 import { Readout } from './Readout.tsx'
 import type { MatchReview } from './Review.tsx'
@@ -109,36 +110,38 @@ function ResultMove({ view, review, lesson, puzzle, explain, canPlay, replay }: 
   const position = review.expandable && review.tab !== 'Economy' ? undefined : review.position
   const last = file && file.tape.views.length - 1
   const step = position?.step ?? last
-  const award = position?.award ?? review.agendas?.findLast(a => a.step === step)
+  const award = position?.award ?? (review.agendas && step !== undefined ? momentAt(review.agendas, step) : undefined)
   const decisive = explain && winCondition(view) === 'points' ? view.agendaWin : undefined
-  const final = step === last && (!position?.award ||
-    (!!decisive && award?.side === view.winner && award?.id === decisive.source))
+  const final = step === last && (!position?.award || (!!decisive && award?.decisive))
   const outcome = final && explain ? cause(view, language, lesson) : undefined
   const explanation = typeof outcome?.message === 'string' ? <LessonContent>{outcome.message}</LessonContent> : outcome?.message
   const winning = final && decisive
-  const moment = winning && view.winner ? {
+  const moment: Omit<AgendaMoment, 'step'> | undefined = winning && view.winner ? {
     id: winning.source, side: view.winner, turn: view.turn,
-    points: view[view.winner].points - winning.previous,
+    kind: view.winner === 'corp' ? 'score' : 'steal',
+    points: (award?.decisive ? award.points : undefined) ?? view[view.winner].points - winning.previous,
     server: view.servers.find(s => s.id === winning.from)?.label ??
       (award?.id === winning.source ? award.server : undefined),
-  } : !outcome ? award : undefined
+  } : !outcome?.message && !outcome?.source ? award : undefined
   const source = moment?.id ?? outcome?.source
   const card = source && cards[source]
-  const move = file && step !== undefined && replayMove(file.tape, step, puzzle ? view.side : undefined)
-  const side = moment?.side ?? (final ? view.winner : move && move.actor) ?? view.active
-  const action = side === 'corp' ? winning ? 'Winning score' : 'Scored' : winning ? 'Winning steal' : 'Stolen'
+  const move = file && step !== undefined ? replayMove(file.tape, step, puzzle ? view.side : undefined) : undefined
+  const side = moment?.side ?? (final ? view.winner : move?.actor) ?? view.active
+  const action = winning ? side === 'corp' ? 'Winning score' : 'Winning steal' : moment && pointAction[moment.kind]
   const moveName = step !== undefined && t('Move {n}', { n: step })
-  const stamp = moment ? [!winning && (puzzle ? moveName : t('Turn') + ' ' + moment.turn), t(action),
+  const stamp = moment ? [!winning && (puzzle ? moveName : t('Turn') + ' ' + moment.turn), action && t(action),
     moment.server && translate(serverName(moment.server))].filter(Boolean).join(' · ')
     : move && [translate(move.groupMessage), move.actor && t(sideName(move.actor)), moveName].filter(Boolean).join(' · ')
-  const caption = move && replayCaption(move, language)
+  const caption = moment && !card
+    ? [t(sideName(side)), pointsLabel(moment.points), moment.sources && translate(moment.sources)].filter(Boolean).join(' · ')
+    : move && replayCaption(move, language)
   if (!card && !outcome?.message && !move) return null
   return <section className={'statAgenda ' + side} aria-label={t(final ? 'Match outcome' : 'Replay move')}>
     {card ? <button className="decisive" data-card={card.id} data-preview={cardArt(card.art)}
       aria-haspopup="dialog" onClick={() => setInspect(card.id)}>
       <img alt="" src={cardArt(card.art)} />
       <span>{moment && <b>{stamp}</b>}<strong>{title({ id: card.id })}</strong></span>
-      {moment?.points !== undefined && <b>{moment.points > 0 ? '+' : ''}{moment.points}</b>}
+      {moment?.points !== undefined && <b>{pointsLabel(moment.points)}</b>}
     </button> : explanation ? <p>{explanation}</p> :
       <span title={caption || undefined}><b>{stamp}</b><strong>{caption}</strong></span>}
     <button className="bare playStat" data-step={step} disabled={!canPlay}

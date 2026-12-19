@@ -1,6 +1,7 @@
 import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
 import { encounterInstruction } from '../shared/zato.ts'
 import { trashSelf } from '../shared/abilityRules.ts'
+import { preventDamage } from '../../actionTerms.ts'
 import { ask, resolved, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
@@ -70,9 +71,9 @@ const scoreJeitinho = publicQuestion({ card: 'jeitinho', choose: 'score-as-agend
   resolve: function* ({ g, p }, answer): Flow {
     if (answer) {
       g.move(p, 'scored')
-      g.report({ kind: 'score', side: 'runner', id: p.id, uid: p.uid, points: 0 }, L.line('runner', 'score', L.text('Runner scores {card}', { card: L.card(p) })))
+      const entry = g.report({ kind: 'score', side: 'runner', id: p.id, uid: p.uid, points: 0 }, L.line('runner', 'score', L.text('Runner scores {card}', { card: L.card(p) })))
       if (g.runner.scored.filter((t) => is(t, 'assassination') || t.id === 'jeitinho').length >= 3)
-        g.finish('runner', 'jeitinho')
+        g.finish('runner', 'jeitinho', undefined, { entry })
     }
   },
 })
@@ -239,6 +240,10 @@ const airbladexJsrfEdOnBeforeDamageChoice = ask({ card: 'airbladex_jsrf_ed', cho
     msg('1 power per damage. Spending all {0} trashes this card.', p.counters.power),
     Array.from({ length: limit + 1 }, (_, i) => ({
       value: String(i), mode: i,
+      ...(i > 0 && { terms: preventDamage(i, {
+        cost: msg('{0} power', i),
+        ...(i === p.counters.power && { detail: msg('Trash {0}', cardName(p)) }),
+      }) }),
       ...labeled(i ? msg(i === p.counters.power ? 'Prevent {0} [trash]' : 'Prevent {0}', i) : msg('Spend none')),
     })),
     p, 'preventDamage',
@@ -315,7 +320,7 @@ const cataloguerRule = cardRule('cataloguer', function* (state: CataloguerProgre
     case 'replace-breach': {
       const { g, p } = state
       const top = g.corp.deck.slice(0, 4)
-      g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(top)), 'runner')
+      g.lookAtTop('corp', top, { side: 'runner' })
       return yield* cataloguerRule.resolve({ ability: 'arrange', ordered: [], g }, cataloguerOrder({ g, top, source: p }))
     }
     case 'arrange': {

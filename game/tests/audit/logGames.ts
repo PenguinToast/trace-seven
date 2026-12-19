@@ -4,12 +4,15 @@ import assert from 'node:assert/strict'
 import { choose, type Memory } from '../../ai.ts'
 import { worlds2026 } from '../../bench/worlds2026.ts'
 import { Match } from '../../engine.ts'
+import { eventNumber } from '../../engine/eventWindow.ts'
+import { validCardAction } from '../../engine/effectCause.ts'
 import { canPair, library } from '../../lists.ts'
 import { boardEvents, logWindow } from '../../logEvents.ts'
 import { policyRoll } from '../../policyRoll.ts'
 import { findPuzzle } from '../../puzzles/index.ts'
+import { fixture, install, start } from '../rulings/corpRulingsHelpers.ts'
 import { move, start as startPuzzle } from '../puzzles/play.ts'
-import type { BoardDetail, BoardReceipt, BoardEvent, EffectCause, ResourceChange, View } from '../../types.ts'
+import type { BoardDetail, BoardReceipt, BoardEvent, CardAction, EffectCause, ResourceChange, View } from '../../types.ts'
 import { logRows } from '../../ui/table/breakLog.ts'
 import { earlierReplaySteps, projectStep } from '../../ui/table/logHistory.ts'
 import { hasDetails, type ChangeRow, type ChangeStep } from '../../ui/table/changeSummary.ts'
@@ -95,9 +98,32 @@ function game(c: string, r: string, index: number) {
   const memory: Record<'corp' | 'runner', Memory> = { corp: {}, runner: {} }
   let previous = g.frame()
   const lines = new Map(viewers.map(v => [v, logWindow(previous[v]!).slice()]))
+  const plays = new Map(viewers.map(v => [v, new Map<number, Extract<BoardEvent, { kind: 'play' }>>()]))
+  const captions = new Map(viewers.map(v => [v, new Map<number, number>()]))
+  // All perspectives share these public keys, even if their captions
+  // differ or the invoking copy has since left the board.
+  const invocations = new Map<string, CardAction>()
+  const checkAction = (action?: CardAction) => {
+    if (!action) return
+    assert.ok(validCardAction(action), 'Invalid card action')
+    for (const side of ['corp', 'runner'] as const) {
+      assert.ok(!g[side].deck.some(p => p.uid === action.uid), 'Action named a private deck handle')
+      assert.ok(!g[side].hand.some(p => p.uid === action.uid), 'Action named a private hand handle')
+    }
+    const prior = invocations.get(action.key)
+    if (prior) assert.deepEqual(action, prior, 'Action key changed its source')
+    else invocations.set(action.key, action)
+  }
   const links = new Map(viewers.map(v => {
     const opening = previous[v]!
     checkCauses(opening)
+    for (const list of [opening.logMessages, opening.events, opening.boardReceipts, opening.resources, opening.statChanges, opening.cascades])
+      for (const record of list ?? []) checkAction(record.action)
+    checkAction(opening.resultAction)
+    for (const e of opening.events ?? []) if (e.kind === 'play') {
+      plays.get(v)!.set(eventNumber(opening, e)!, e)
+      captions.get(v)!.set(e.at, eventNumber(opening, e)!)
+    }
     return [v, (opening.events ?? []).filter(e => 'role' in e)] as const
   }))
   const tape = [previous.omni!], summaries: ChangeStep[] = []
@@ -106,7 +132,7 @@ function game(c: string, r: string, index: number) {
     assert.ok(step <= 2200, 'Stalled game ' + seed)
     const side = g.actingSeat, turn = previous[side]
     const opponent = decks[side === 'corp' ? r : c]
-    const key = choose(turn, 'hard', memory[side], opponent.cards, true, policyRoll(seed, turn))
+    const key = choose(turn, 'hard', memory[side], opponent.cards, true, policyRoll(seed, turn, g.decisionNumber))
     const selected = turn.actions.find(a => a.key === key)
     g.apply(side, key)
     checkPaymentClaims(g)
@@ -128,8 +154,21 @@ function game(c: string, r: string, index: number) {
           assert.equal(all[at - 1].side, side, 'Click cost attributed to the wrong seat')
           prices.set(at, cost)
         }
-        for (const e of boardEvents(before, view))
+        const actions = boardEvents(before, view)
+        assert.equal(actions.length, view.eventCount! - before.eventCount!, 'Dropped event from current decision')
+        const kept = (view.events?.length ?? 0) - actions.length
+        if (kept) assert.deepEqual(view.events!.slice(0, kept), before.events!.slice(-kept))
+        for (const list of [added, actions, view.boardReceipts, view.resources, view.statChanges, view.cascades])
+          for (const record of list ?? []) checkAction(record.action)
+        checkAction(view.resultAction)
+        const played = plays.get(viewer)!
+        for (const e of actions) {
+          if (e.kind === 'play') {
+            played.set(eventNumber(view, e)!, e)
+            captions.get(viewer)!.set(e.at, eventNumber(view, e)!)
+          }
           if ((e.kind === 'play' || e.kind === 'purge') && e.clickCost) price(e.at, e.clickCost, e.side)
+        }
         for (const fact of view.boardReceipts ?? [])
           if (fact.kind === 'clickCost') price(fact.at, -fact.amount, fact.side)
         assert.deepEqual(new Map(clickCosts), prices)
@@ -152,11 +191,20 @@ function game(c: string, r: string, index: number) {
               assert.ok(!g[side].hand.some(p => p.uid === uid), 'Exposed an opposing hand handle')
           }
         }
-        const checkSource = (cause?: EffectCause) => {
-          if (cause?.kind === 'card' && cause.uid) checkHandle(cause.uid)
-          else if (cause?.kind === 'sources') cause.sources.forEach(checkSource)
+        // Keep all plays in this viewer's history so even an effect
+        // outside the rolling window must point to a real earlier copy.
+        const checkSource = (cause?: EffectCause, through = view.eventCount!, display = false) => {
+          if (cause?.kind === 'sources') for (const card of cause.sources) checkSource(card, through, display)
+          if (cause?.kind !== 'card') return
+          if (cause.uid) checkHandle(cause.uid)
+          assert.equal(display ? cause.playEvent : cause.playAt, undefined)
+          const ref = display ? cause.playAt : cause.playEvent
+          if (ref === undefined) return
+          const play = played.get(display ? captions.get(viewer)!.get(ref)! : ref)
+          assert.ok(ref <= through && play?.id === cause.id && play.uid === cause.uid,
+            'Invalid play reference for ' + cause.id)
         }
-        for (const line of added) checkSource(line.cause)
+        added.forEach((line, i) => checkSource(line.cause, all.length - added.length + i, true))
         for (const change of view.statChanges ?? []) {
           if (change.uid) checkHandle(change.uid)
           checkSource(change.cause)
@@ -166,9 +214,12 @@ function game(c: string, r: string, index: number) {
           if (d.bankUid) checkHandle(d.bankUid)
           checkSource(d.cause)
         }
-        for (const e of boardEvents(before, view)) {
+        for (const e of actions) {
           events.add(e.kind)
-          checkSource(e.cause)
+          if (e.kind === 'play') checkAction(e.grantedBy)
+          if (e.kind === 'run' && e.replacedBy) checkHandle(e.replacedBy.uid)
+          if (e.kind === 'look') assert.ok(viewer === e.side || viewer === 'omni', 'Private look exposed')
+          checkSource(e.cause, eventNumber(view, e)! - 1)
           if ('role' in e) links.get(viewer)!.push(e)
         }
         for (const fact of view.boardReceipts ?? []) {
@@ -228,6 +279,25 @@ function checkSubtype() {
 }
 checkSubtype()
 
+// A policy can decline a private look. Explicitly take it and check
+// the same move from the opposing seat and both spectator modes.
+function checkLook() {
+  const g = fixture(true)
+  g.active = 'runner'
+  install(g, 'prognostic_q_loop')
+  start(g)
+  const expected = g.runner.deck.slice(0, 2).map(p => p.id)
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
+  const before = g.frame()
+  g.apply('runner', before.runner.actions.find(a => a.answer === true)!.key)
+  for (const viewer of viewers) {
+    const looks = boardEvents(before[viewer]!, g.project(viewer)).filter(e => e.kind === 'look')
+    assert.deepEqual(looks.map(e => e.ids), viewer === 'runner' || viewer === 'omni' ? [expected] : [])
+    if (looks.length) coverage.get(viewer)!.events.add('look')
+  }
+}
+checkLook()
+
 // Preserve the two original seeded rounds. Rotate opponents within each
 // compatible pool, then deal any new Corp lists the stride missed.
 let games = 0
@@ -244,9 +314,10 @@ assert.equal(played.size, Object.keys(decks).length)
 // These lists are exhaustive at compile time and exercised at runtime.
 // Keep events and board details distinct even when they share a name.
 const eventKinds: Record<BoardEvent['kind'], true> = {
-  recover: true, transfer: true, prevent: true, psi: true, trace: true, play: true, resolve: true,
+  effect: true, recover: true, transfer: true, prevent: true, psi: true, trace: true, play: true, resolve: true,
   forfeit: true, remove: true, score: true, steal: true, addToScore: true, discard: true, mulligan: true,
-  reveal: true, aside: true, shuffle: true, purge: true, iceSwap: true, run: true, successfulRun: true,
+  reveal: true, aside: true, look: true, shuffle: true, order: true, turn: true,
+  purge: true, iceSwap: true, run: true, successfulRun: true,
   damage: true, draw: true, trash: true, sabotage: true, install: true, return: true,
 }
 const detailKinds: Record<BoardDetail['kind'], true> = {
@@ -256,10 +327,12 @@ const resourceKinds: Record<ResourceChange['kind'], true> = {
   credits: true, storedCredits: true, runCredits: true, badPub: true, tags: true,
 }
 for (const [viewer, { events, resources, facts }] of coverage) {
-  assert.deepEqual(events, new Set(Object.keys(eventKinds)), viewer + ' event coverage')
+  const expected = new Set(Object.keys(eventKinds))
+  if (viewer === 'spectator') expected.delete('look')
+  assert.deepEqual(events, expected, viewer + ' event coverage')
   assert.deepEqual(resources, new Set(Object.keys(resourceKinds)), viewer + ' resource coverage')
   assert.deepEqual(facts, new Set(Object.keys(detailKinds)), viewer + ' board detail coverage')
 }
-console.log({ games, targetedDecisions: 1, decks: played.size, decisions, projections: decisions * viewers.length, details, breaks,
+console.log({ games, targetedDecisions: 2, decks: played.size, decisions, projections: decisions * viewers.length, details, breaks,
   boardEvents: Object.keys(eventKinds).length, boardDetails: Object.keys(detailKinds).length,
   resources: Object.keys(resourceKinds).length })

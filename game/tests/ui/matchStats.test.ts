@@ -5,7 +5,7 @@ import { playedMove, type PlaybackMove } from '../../engine/playbackMove.ts'
 import { playbackTape, restorePlayback } from '../../engine/playback.ts'
 import { replayFormatVersion, type Tape } from '../../protocol.ts'
 import type { BoardEvent, Cascade, ResourceChange, View } from '../../types.ts'
-import { matchStats } from '../../ui/table/matchStats.ts'
+import { matchStats, momentAt } from '../../ui/table/matchStats.ts'
 import { fixture } from '../rulings/corpRulingsHelpers.ts'
 
 function tape(views: View[], perspective: Tape['perspective'] = 'omni', moves?: PlaybackMove[]): Tape {
@@ -27,6 +27,11 @@ test('either seat sees post-setup draws even when the last mulligan and mandator
     const recording = tape(frames.map(f => f[seat]!), seat, moves)
     const visible = restorePlayback(playbackTape(recording))
     const stats = matchStats(visible)!
+    const withoutCaptions = visible.views.map(v => ({
+      ...v, log: [], logMessages: undefined, logCount: undefined,
+      events: v.events?.map(e => ({ ...e, at: 0, offset: undefined })),
+    }))
+    assert.deepEqual(matchStats({ ...visible, views: withoutCaptions }), stats)
     assert.equal(stats.corp.draws, 2)
     assert.equal(stats.runner.draws, 0)
     assert.equal(stats.corp.basicDraw, seat === 'runner' ? undefined : 1)
@@ -48,10 +53,10 @@ test('either seat sees post-setup draws even when the last mulligan and mandator
   assert.equal(older.runner.basicDraw, 0)
 })
 
-test('scorecard branches keep independent silent event offsets and incomplete counts', () => {
+test('older scorecard branches keep independent silent event offsets and incomplete counts', () => {
   const start = fixture().project('corp')
   const first: BoardEvent = { at: 1, offset: 1, kind: 'install', side: 'corp', id: 'palisade' }
-  const opening = { ...start, turn: 1, logCount: 1, log: ['hidden'], events: [first] }
+  const opening = { ...start, turn: 1, eventCount: undefined, logCount: 1, log: ['hidden'], events: [first] }
   const parent = advanceTotals(undefined, opening, { kind: 'opening' })
   const next = { ...opening, events: [first, { ...first, offset: 2 }] }
   const selected = advanceTotals(parent, next, { kind: 'credit', actor: 'corp' })
@@ -65,6 +70,25 @@ test('scorecard branches keep independent silent event offsets and incomplete co
   const gap = advanceTotals(replayed, { ...opening, logCount: 10 }, { kind: 'draw', actor: 'corp' })
   const closed = advanceTotals(gap, { ...opening, logCount: 11 }, { kind: 'concede', actor: 'runner' })
   assert.deepEqual(finishTotals(closed), { corp: { basicCredit: 0, basicDraw: 1 }, runner: {} })
+})
+
+test('an old branch resumes onto an event cursor and counts identical events without captions', () => {
+  const plant: BoardEvent = { at: 1, offset: 1, kind: 'install', side: 'corp', id: 'palisade' }
+  const v = { ...fixture().project('corp'), turn: 1, eventCount: undefined, logCount: 1, events: [plant] }
+  const base = advanceTotals(undefined, v, { kind: 'opening' })
+  const extra = { ...plant, offset: 2 }
+  const resumed = { ...v, eventCount: 2, events: [plant, extra] }
+  const move = { kind: 'credit', actor: 'corp' } as const
+  const first = advanceTotals(base, resumed, move)
+  assert.equal(first.logCount, undefined)
+  assert.equal(first.eventCount, 2)
+  assert.equal(finishTotals(first).corp.installs, 2)
+  const next = { ...resumed, eventCount: 3, events: [extra], logCount: undefined, logMessages: undefined, log: [] }
+  const second = advanceTotals(first, next, move)
+  assert.equal(finishTotals(second).corp.installs, 3)
+  assert.equal(finishTotals(advanceTotals(second, next, move)).corp.installs, 3)
+  const gap = advanceTotals(first, { ...next, eventCount: 4 }, move)
+  assert.deepEqual(finishTotals(gap).corp, { basicDraw: 0, basicCredit: 2 })
 })
 
 test('a redirected run, interrupted ice and repeated split payments count once per occurrence', () => {
@@ -85,7 +109,7 @@ test('a redirected run, interrupted ice and repeated split payments count once p
   ]
   const view = (n: number, patch: Partial<View>): View => ({
     ...opening, turn: 1, side: 'runner', active: 'runner', logCount: n, log: Array(n).fill(''),
-    logMessages: [], events: events.slice(0, n), ...patch,
+    logMessages: [], eventCount: n, events: events.slice(0, n), ...patch,
   })
   const views = [
     view(0, { turn: 0, side: 'corp', active: 'corp' }),
@@ -102,7 +126,10 @@ test('a redirected run, interrupted ice and repeated split payments count once p
   assert.deepEqual([stats.runs, stats.successfulRuns, stats.fired, stats.broken], [1, 1, 1, 1])
   assert.deepEqual(stats.runner, { spent: 5, nonPool: 3, draws: 0, plays: 1, installs: 0, agendas: 1 })
   assert.equal(stats.corp.installs, 1)
-  assert.deepEqual(stats.agendas, [{ step: 4, turn: 1, side: 'runner', id: 'offworld_office', points: 2, server: 'HQ' }])
+  assert.deepEqual(stats.agendas, [
+    { step: 4, turn: 1, side: 'runner', kind: 'steal', id: 'offworld_office', points: 2, server: 'HQ' },
+    { step: 4, turn: 1, side: 'runner', kind: 'addToScore', id: 'offworld_office', points: 2, server: undefined },
+  ])
   const repeated = [...views.slice(0, 4), { ...views[3], resources: undefined }, views[4]]
   assert.equal(matchStats(tape(repeated))!.fired, 1, 'a repeated completed cascade must not fire twice')
 
@@ -112,4 +139,35 @@ test('a redirected run, interrupted ice and repeated split payments count once p
   assert.deepEqual(older.agendas, stats.agendas)
   assert.equal(matchStats(tape(views.slice(0, -1))), undefined)
   assert.equal(matchStats(tape([views[0], views[2], views[1], views[4]])), undefined)
+})
+
+test('score flags keep each signed receipt at its playback move, including delayed points and forfeits', () => {
+  const start = { ...fixture().project('runner'), turn: 1, eventCount: 0, events: [], log: [], statChanges: [] }
+  const views: View[] = [start]
+  function next(events: BoardEvent[], patch: Partial<View> = {}) {
+    const v = views.at(-1)!
+    views.push({ ...v, events: [...v.events!, ...events].slice(-3), eventCount: v.eventCount! + events.length,
+      statChanges: [], ...patch })
+  }
+  const penalty: BoardEvent = { at: 100, kind: 'addToScore', side: 'runner', id: 'nightmare_archive', uid: 'a', points: -1 }
+  next([{ at: 98, kind: 'score', side: 'corp', id: 'megaprix_qualifier', points: 1 },
+    { at: 99, kind: 'turn', side: 'runner', turn: 2 }, penalty], { turn: 2 })
+  next([{ ...penalty, uid: 'b' }], { statChanges: [
+    { stat: 'points', side: 'corp', from: 1, to: 2, cause: { kind: 'card', id: 'megaprix_qualifier' } },
+    { stat: 'goal', side: 'corp', from: 7, to: 6, cause: { kind: 'hidden' } },
+  ] })
+  next([{ at: 101, kind: 'forfeit', side: 'corp', id: 'megaprix_qualifier', points: -2 }])
+  const steal: BoardEvent = { at: 200, kind: 'steal', side: 'runner', id: 'offworld_office', points: 2 }
+  next([steal, { ...steal }], { winner: 'runner', agendaWin: { source: steal.id, previous: 0, event: 7 },
+    statChanges: [{ stat: 'points', side: 'corp', from: 0, to: 1, cause: { kind: 'hidden' } }] })
+  const { corp, runner, agendas } = matchStats(tape(views, 'runner'))!
+  assert.deepEqual([corp.agendas, runner.agendas], [1, 2])
+  assert.deepEqual(agendas.map(a => [a.step, a.turn, a.kind, a.points]), [
+    [1, 1, 'score', 1], [1, 2, 'addToScore', -1], [2, 2, 'addToScore', -1],
+    [2, 2, 'points', 1], [3, 2, 'forfeit', -2], [4, 2, 'steal', 2], [4, 2, 'steal', 2], [4, 2, 'points', 1],
+  ])
+  assert.equal(agendas[3].id, 'megaprix_qualifier')
+  assert.equal(agendas[7].id, undefined)
+  assert.deepEqual(agendas.filter(a => a.decisive), [agendas[6]])
+  assert.equal(momentAt(agendas, 4), agendas[6])
 })

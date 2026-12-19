@@ -12,6 +12,7 @@ import { expandReplay, openReplay, replayJSON, replayOptions } from '../../ui/ta
 import { sabotagedHQ, zoneMoves } from '../../ui/table/zoneMoves.ts'
 import { rdLosses } from '../../ui/table/cardLoss.ts'
 import { boardEvents } from '../../logEvents.ts'
+import { eventNumber } from '../../engine/eventWindow.ts'
 import { sabotage } from '../../engine/cards/shared/events.ts'
 import { add, agenda, exercise, fixture, identity, install, live, pick, start, step, use } from '../rulings/corpRulingsHelpers.ts'
 
@@ -269,7 +270,8 @@ test('Sabotage records the actual split once and keeps the trashed cards private
     const [from, to] = await replayViews(seat, [before[seat], after[seat]])
     const [event] = boardEvents(from, to)
     assert.deepEqual(boardEvents(from, to), [{
-      kind: 'sabotage', side: 'corp', hq: 1, rd: 2, at: event.at, ...(seat === 'corp' && { ids }),
+      kind: 'sabotage', side: 'corp', hq: 1, rd: 2, at: event.at,
+      cause: { kind: 'rule', rule: 'setup' }, ...(seat === 'corp' && { ids }),
     }])
     assert.equal(event.kind, 'sabotage')
     assert.deepEqual(rdLosses(event, seat), seat === 'corp'
@@ -338,7 +340,10 @@ test('Runner replays preserve Sprint’s HQ shuffle without linking either card 
     return view.events!.find(e => e.kind === 'shuffle')!
   }
   const shuffle = await replay()
-  assert.deepEqual(shuffle, { kind: 'shuffle', side: 'corp', source: sprint.id, from: 'hand', count: 2, at: shuffle.at })
+  const played = before.events!.find(e => e.kind === 'play' && e.id === sprint.id)!
+  assert.equal(played.action?.uid, sprint.uid)
+  assert.deepEqual(shuffle, { kind: 'shuffle', side: 'corp', source: sprint.id, from: 'hand', count: 2, at: shuffle.at,
+    action: played.action, cause: { kind: 'card', id: sprint.id, uid: sprint.uid, playEvent: eventNumber(before, played) } })
   after.events = after.events!.map(e => e.kind === 'shuffle' ? { kind: e.kind, side: e.side, at: e.at } : e)
   assert.deepEqual(await replay(), { kind: 'shuffle', side: 'corp', at: shuffle.at })
 })
@@ -393,6 +398,8 @@ test('Earlier reveal logs remain readable without synthesizing public cards from
   assert.deepEqual(zoneMoves(boardEvents(a, b), a, b).reveals, [])
   view.events = [{ kind: 'reveal', side: 'runner', at: view.logCount!, ids: ['not-a-card'] }]
   await assert.rejects(importReplay(json(recordingBeforeReveals)), /move 1/)
+  view.events = [{ kind: 'look', side: 'corp', deck: 'corp', at: view.logCount!, ids: ['hedge_fund'] }]
+  await assert.rejects(importReplay(json(recordingBeforeReveals)), /move 1/)
 })
 
 test('Ezam swaps two slots on the same server without revealing the other ice in a Runner replay', async () => {
@@ -409,7 +416,8 @@ test('Ezam swaps two slots on the same server without revealing the other ice in
   assert.equal(ice[0].counters?.advancement, 2)
   assert.equal(ice[0].id, undefined)
   assert.deepEqual(boardEvents(a, b), [
-    { kind: 'iceSwap', side: 'corp', first: ezam.uid, second: hidden.uid, at: b.logCount },
+    { kind: 'effect', type: 'board', at: b.logCount! - 1, cause: { kind: 'card', id: ezam.id, uid: ezam.uid } },
+    { kind: 'iceSwap', side: 'corp', first: ezam.uid, second: hidden.uid, at: b.logCount, cause: { kind: 'rule', rule: 'setup' } },
   ])
 })
 
@@ -442,7 +450,7 @@ test('AirbladeX replays distinguish an interrupted encounter from later damage p
   }
 })
 
-test('Replay receipt owners must refer to existing lines in that perspective', async () => {
+test('Replay receipts retain event owners in that perspective without caption links', async () => {
   const g = fixture(true)
   g.active = 'runner'
   live(g, 'tithe', 'rd')
@@ -459,15 +467,22 @@ test('Replay receipt owners must refer to existing lines in that perspective', a
   assert.equal(parsed.resources!.find(r => r.amount === 1)?.owner, after.logCount)
   for (const item of [cascade, gain]) {
     const original = item.owner
-    for (const owner of [0, after.logCount! + 1, undefined]) {
+    for (const owner of [0, after.logCount! + 1]) {
       item.owner = owner
       await assert.rejects(importReplay(json(file)), /Invalid position/)
     }
     Object.assign(item, { owner: original })
   }
-  delete after.receipts
   delete cascade.owner
   delete gain.owner
+  const eventsOnly = (await importReplay(json(file))).tape.views[1]
+  assert.ok(cascade.event && gain.cause?.kind === 'event')
+  assert.equal(eventsOnly.cascades![0].event, cascade.event)
+  assert.deepEqual(eventsOnly.resources!.find(r => r.amount === 1)?.cause, gain.cause)
+  delete cascade.event
+  delete gain.cause
+  await assert.rejects(importReplay(json(file)), /Invalid position/)
+  delete after.receipts
   assert.equal((await importReplay(json(file))).tape.views[1].cascades![0].owner, undefined)
 })
 
@@ -607,6 +622,8 @@ test('Replay receipts follow the played card across title changes without guessi
   for (const receipt of after.resources!) {
     delete receipt.sourceId
     delete receipt.owner
+    delete receipt.cause
+    delete receipt.action
     receipt.source = hedge.card.title
   }
   const legacy = await rows()
@@ -636,11 +653,12 @@ test('A replay preserves an identity return from Archives without linking the fa
   assert.deepEqual(result.views[1].corp.identityAbility, undefined)
 })
 
-test('JSON and gzip downloads preserve the recorded perspective, damage, and both card backs across rules changes', async () => {
+test('JSON and gzip downloads preserve the recorded perspective, damage and both seats’ card cosmetics across rules changes', async () => {
   assert.equal(replayOptions.formatVersion, playbackVersion)
   for (const p of ['corp', 'runner', 'omni'] as const) {
+    const cardAnimations = { corp: { hedge_fund: 'Vault lock' }, runner: { sure_gamble: 'Chip toss' } }
     const raw = JSON.stringify({
-      ...flatline(p), decisionMessages: [msg('Opening deal'), joinMessages([msg('corp'), msg('Fire subroutines')])],
+      ...flatline(p), cardAnimations, decisionMessages: [msg('Opening deal'), joinMessages([msg('corp'), msg('Fire subroutines')])],
     })
     const previous = await openReplay({ encoding: 'gzip', data: gzipSync(raw).toString('base64') })
     assert.equal(previous.gzip, undefined)
@@ -656,6 +674,7 @@ test('JSON and gzip downloads preserve the recorded perspective, damage, and bot
       const { tape: restored } = await importReplay(file)
       assert.deepEqual(restored, tape)
       assert.deepEqual(restored.cardBacks, previous.tape.cardBacks)
+      assert.deepEqual(restored.cardAnimations, cardAnimations)
       assert.equal(restored.perspective, p)
       assert.deepEqual(restored.views[1].flatline, previous.tape.views[1].flatline)
       assert.equal(restored.views[1].flatline?.kind, 'damage')
@@ -819,11 +838,14 @@ test('future replay metadata is ignored by both readers and absent from JSON and
   const message = msg('Play {0}', slot)
   tape.views[0].log = [english(message)]
   tape.views[0].logMessages = [{ kind: 'other', raw: english(message), message }]
+  tape.cardAnimations = { runner: { sure_gamble: 'High cards' } }
   const file = JSON.parse(await replayJSON(tape).text())
   const newer = structuredClone(file)
+  newer.cardAnimations.corp = { hedge_fund: 'High cards' }
+  newer.cardAnimations.runner.hedge_fund = 'https://example.org/unknown'
   const [opening, step] = newer.steps
   const saved = opening.board.logMessages[0]
-  for (const field of [newer, newer.cardBacks, opening, opening.board.corp.identity, step.move,
+  for (const field of [newer, newer.cardBacks, newer.cardAnimations, newer.cardAnimations.runner, opening, opening.board.corp.identity, step.move,
     ...step.move.targets, saved, saved.message, saved.message.args[0], saved.message.args[0].args])
     field.futureDetail = { secret: 'private' }
   const bytes = gzipSync(JSON.stringify(newer))
@@ -914,6 +936,34 @@ test('A semantic selection survives changed display wording and menu order in a 
   assert.deepEqual(JSON.parse(await replayJSON(reopened.tape).text()), first)
 })
 
+test('a resumed recording counts identical events even if no caption changes', async () => {
+  const cause = { kind: 'card', id: 'jailbreak', uid: 'event1' } as const
+  const line = { kind: 'other', raw: 'Card ability', message: msg('Card ability'), cause } as const
+  const draw = { kind: 'draw', side: 'runner', count: 1, source: cause.id, at: 1 } as const
+  const old = { ...fixture().frame().runner, logCount: 1, log: [line.raw], logMessages: [line],
+    eventCount: undefined, events: [draw] }
+  const added = { ...draw, at: 2, cause }
+  const resumed = { ...old, logCount: 2, log: [], logMessages: [], eventCount: 3, events: [draw, added, added] }
+  const repeated = { ...resumed, eventCount: 4, events: [added, added] }
+  await assert.rejects(importReplay(json(recording('runner', [repeated, resumed]))), /move 1/)
+  const { tape } = await importReplay(json(recording('runner', [old, resumed, repeated], ['Opening deal', 'Draw', 'Draw'])))
+  const file = JSON.parse(await replayJSON(tape).text())
+  assert.equal(file.steps[0].board.events[0].via, 'card')
+  assert.equal(file.steps[1].board.events[0].source, draw.source)
+  assert.equal(file.steps[2].board.eventDrop, 2)
+  assert.equal(file.steps[2].board.events.length, 1)
+  const { tape: restored } = await importReplay(json(file))
+  const [a, b, c] = restored.views
+  assert.deepEqual(boardEvents(a, b), [added, added])
+  assert.deepEqual(boardEvents(b, c), [added])
+  assert.deepEqual(JSON.parse(await replayJSON(restored).text()), file)
+  for (const eventCount of [null, 2, 3, 5, 1.5]) {
+    const invalid = structuredClone(file)
+    invalid.steps[2].board.eventCount = eventCount
+    await assert.rejects(importReplay(json(invalid)), /move 2/)
+  }
+})
+
 test('Playback patches preserve earlier boards while rolling the visible log forward', async () => {
   const { tape } = await importReplay(json(flatline('corp')))
   const first = tape.views[0]
@@ -922,6 +972,7 @@ test('Playback patches preserve earlier boards while rolling the visible log for
   first.log = ['Opening deal', 'Keep']
   first.logMessages = first.log.map(log)
   first.logCount = 2
+  delete first.eventCount // caption-based recordings also roll their event window
   // The synthetic window replaces the original install and rez lines.
   delete first.boardReceipts
   first.events = [

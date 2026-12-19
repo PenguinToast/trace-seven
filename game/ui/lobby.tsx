@@ -6,7 +6,7 @@ import type { Side } from '../types.ts'
 import type { Connection } from './client.ts'
 import type { Navigation } from './navigation.ts'
 import type { Library } from './deckPicker.tsx'
-import type { BackChoice } from './cards/CardBackSettings.tsx'
+import type { PlayerProfile } from './account/player.tsx'
 import { Glyph, Icon } from './icons.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { clampPage, Pagination } from './Pagination.tsx'
@@ -24,7 +24,7 @@ import { LobbyChat } from './lobby/chat.tsx'
 import { roomUnread } from './chatRead.ts'
 import './lobby/style.css'
 
-type Props = { conn: Connection; all: Library; nav: Navigation; backs: BackChoice; target?: string; autoShareReplay: boolean }
+type Props = { profile: PlayerProfile; conn: Connection; all: Library; nav: Navigation; target?: string; autoShareReplay: boolean }
 
 function RoomRow({ table, side, detail, action, open }: {
   table: RoomInfo | Pick<RoomInfo, 'title' | 'identities'>

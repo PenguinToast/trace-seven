@@ -228,7 +228,7 @@ for (const c of corp)
             }
             const pilot = v.side === 'corp' ? left : right
             const opposing = v.side === 'corp' ? rightDeck : leftDeck
-            const roll = policyRoll(seed, v, aiSalt)
+            const roll = policyRoll(seed, v, g.decisionNumber, aiSalt)
             if (pilot === 'new' && process.env.JUDGMENT === seed && v.actions.length > 1) {
               const evidence = reviewDecision(v, 'hard', mem[v.side], opposing.cards, true, roll)
               console.error(JSON.stringify({ variant, step: steps, turn: v.turn, side: v.side, ...evidence }))

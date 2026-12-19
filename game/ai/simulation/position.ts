@@ -1,9 +1,11 @@
 /** Offline, seat-perspective positions. Nothing in this module takes a live
  * Match, a real seed, or the other player's private observations. */
+import { knownCards } from '../revealed.ts'
 import { remote } from '../shared.ts'
 import { cards, deckCopies, decks, type Deck } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import type { Piece } from '../../engine/api.ts'
+import { eventCursor } from '../../engine/eventWindow.ts'
 import { attachInstalled } from '../../engine/pieces.ts'
 import { turnChoice } from '../../engine/persistentChoices.ts'
 import { openingSerial, removedCopy, type Puzzle, type Slot } from '../../puzzles/types.ts'
@@ -136,8 +138,8 @@ export function information(x: Context, evidence: Evidence = {}) {
   // Reserve disclosed cards before any zone draws from these pools. Only
   // the R&D prefix can include gaps from filtered private looks.
   const held: string[] = [], top: string[] = []
-  const revealed = x.m.revealed
-  if (evidence.registered && revealed?.side === v.side) {
+  const revealed = knownCards(v, x.m)
+  if (evidence.registered && revealed) {
     const hand = (runnerIsUs ? c : r).hand
     if (revealed.size !== c.deck || revealed.handSize !== hand.length) return
     top.push(...revealed.top)
@@ -269,6 +271,7 @@ export function sample(x: Context, info: Information, index: number) {
   if (open) {
     if (c.playedDouble) flags.double = 1
     if (v.successfulRun) flags.success = 1
+    if (v.lastSuccessfulRun) flags.lastSuccess = 1
     for (const server of v.servers) if (server.marked) flags['mark:' + server.id] = 1
     if (v.side === 'runner') {
       flags.runs = Math.max(flags.success ?? 0, Object.values(x.m.runs ?? {}).reduce((n, count) => n + count, 0))
@@ -435,10 +438,9 @@ export function branch(x: Context, w: World) {
         synthetic.active !== v.active || synthetic[v.side].clicks !== v[v.side].clicks) return
     // Keep the seat's remembered disclosures, with the cursor at the start
     // of this branch's new transcript. The other seat begins with no history.
-    if (mem.revealed) {
-      mem.revealed.at = synthetic.logCount ?? 0
-      mem.revealed.offset = 0
-    }
+    const disclosed = knownCards(v, mem)
+    if (disclosed) disclosed.cursor = eventCursor(synthetic)
+    else delete mem.revealed
     delete mem.optionalVisits
     delete mem.attempt
   }

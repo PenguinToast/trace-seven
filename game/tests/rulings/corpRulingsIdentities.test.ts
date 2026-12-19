@@ -747,6 +747,9 @@ test('NRDB 1147 · negative hand size flatlines before Magdalene can install Mem
   step(g, 'end-turn')
   assert.equal(g.winner, 'corp')
   assert.equal(g.reason, 'Flatline')
+  const v = g.project('runner')
+  assert.deepEqual(v.logMessages!.at(-1)!.cause, { kind: 'entry', at: v.logCount! - 1 })
+  assert.deepEqual(v.logMessages!.at(-2)!.cause, { kind: 'rule', rule: 'discard' })
 })
 test('NRDB 1148 1149 · Magdalene can draw with LilyPAD and spend Coalescence before the turn ends', () => {
   const g = fixture()

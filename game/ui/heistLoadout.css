@@ -234,7 +234,7 @@ dialog.wide[open]:has(> div > .boardEditor) {
   .openingName small { letter-spacing: 0; font-size: .65rem; }
   .heistActions > button.heistDeckButton { font: 1rem cond; padding-inline: 7px; gap: 3px; }
 }
-@media (max-width: 674px) and (orientation: portrait), (max-width: 539px) {
+@media (max-width: 674px) and (max-aspect-ratio: 5/4), (max-width: 539px) {
   .heistSheet .heistActions:has(.openingPair) { grid-template-columns: auto minmax(0,1fr); }
   .openingPair { grid-column: 1 / -1; }
   .heistActions > button.heistDeckButton { padding-inline: 12px; }
@@ -248,4 +248,11 @@ dialog.wide[open]:has(> div > .boardEditor) {
 }
 @media (vertical-viewport-segments: 2) and (max-width: 674px) {
   .screen .heistSheet[data-raid]:has(.openingPair) { --actions: 120px; }
+}
+
+/* Reverse the tracks of the sticky footer only. The opening pair, card
+   names and any modal mounted under the footer still read left to right. */
+@container style(--flat-square: yes) {
+  [data-action-hand=left] .heistActions { direction: rtl; }
+  [data-action-hand=left] .heistActions > * { direction: ltr; }
 }

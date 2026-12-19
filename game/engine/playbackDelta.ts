@@ -5,9 +5,9 @@ import type { View } from '../types.ts'
 export const playbackFields = [
   'side', 'turn', 'active', 'decision', 'phase', 'corp', 'runner', 'rig', 'servers',
   'mission', 'puzzleCount', 'heist', 'decklist', 'centralRuns', 'choices', 'receipts', 'boardReceipts', 'resources', 'clickChanges',
-  'statChanges', 'advancements', 'cascades', 'events', 'logMessages', 'logCount', 'incomingDamage',
+  'statChanges', 'advancements', 'cascades', 'events', 'eventCount', 'logMessages', 'logCount', 'incomingDamage',
   'focus', 'accessing', 'priorAccess', 'runSource', 'run', 'traceBid', 'psiBid',
-  'agendaWin', 'failedDraw', 'winner', 'winCondition', 'reason', 'flatline',
+  'agendaWin', 'failedDraw', 'winner', 'winCondition', 'reason', 'flatline', 'resultAction', 'resultCause',
 ] as const satisfies readonly (keyof View)[]
 const boardFields = new Set<string>(playbackFields)
 
@@ -15,7 +15,7 @@ const boardFields = new Set<string>(playbackFields)
 // each new View field at build time, but ignore additions from later builds.
 const liveFields = {
   puzzleApproach: true, unavailable: true, nextUnavailable: true, prohibitedRuns: true,
-  successfulRun: true, actions: true, interchangeable: true, responses: true, responding: true, nextActions: true,
+  successfulRun: true, lastSuccessfulRun: true, actions: true, interchangeable: true, responses: true, responding: true, nextActions: true,
   nextAction: true, movementChoice: true, earlyChoice: true, turnPasses: true, prepare: true, prepared: true, log: true,
   prompt: true, promptMessage: true, reaction: true, effectChoices: true, funding: true,
   pickGroup: true, pickHint: true, pickHintMessage: true, pickSteps: true, pickProgress: true,
@@ -54,13 +54,13 @@ function sites(old: unknown[], next: unknown[]): Board | undefined {
   return patch
 }
 
-// Events have a unique (log index, offset) pair within a window. Verify
-// the overlap as old recordings can predate offsets or change shape.
-function eventOverlap(old: unknown[], next: unknown[]) {
+// Counts distinguish repeated events even when their entire payload is
+// identical. Across the format boundary write a new, self-contained tail.
+function eventOverlap(old: unknown[], next: unknown[], before: unknown, after: unknown) {
   if (!next.length) return 0
-  const start = old.findIndex(e => sameJSON(e, next[0]))
-  const keep = old.length - start
-  return start >= 0 && keep <= next.length && sameJSON(old.slice(start), next.slice(0, keep)) ? keep : 0
+  const keep = typeof before === 'number' && typeof after === 'number' ? next.length - (after - before)
+    : before === after ? old.length - old.findIndex(e => sameJSON(e, next[0])) : 0
+  return keep > 0 && keep <= old.length && keep <= next.length && sameJSON(old.slice(-keep), next.slice(0, keep)) ? keep : 0
 }
 
 function changes(before: Board, now: Board, root: boolean): Board {
@@ -76,7 +76,7 @@ function changes(before: Board, now: Board, root: boolean): Board {
       if (!changed) patch.servers = value
       else if (Object.keys(changed).length) patch.serverChanges = changed
     } else if (root && key === 'events' && Array.isArray(old) && Array.isArray(value)) {
-      const keep = eventOverlap(old, value)
+      const keep = eventOverlap(old, value, before.eventCount, now.eventCount)
       if (!keep) patch.events = value
       else if (keep !== old.length || keep !== value.length) {
         patch.eventDrop = old.length - keep
@@ -146,6 +146,12 @@ export function applyBoard(previous: Board | undefined, input: unknown): Board {
   const result = merge(previous, patch, true)
   result.logMessages = roll(previous.logMessages, logDrop, logMessages, 1024)
   if (eventDrop !== undefined) result.events = roll(previous.events, eventDrop, events, 2048)
+  if (typeof previous.eventCount === 'number') {
+    if (typeof result.eventCount !== 'number') throw Error('Missing replay event count')
+    const added = result.eventCount - previous.eventCount
+    if (added < 0 || (eventDrop !== undefined && Array.isArray(events) && events.length !== added))
+      throw Error('Invalid replay event count')
+  }
   if (serverChanges !== undefined) {
     if (!record(serverChanges) || patch.servers !== undefined || !Array.isArray(previous.servers)) throw Error('Invalid servers')
     const servers = previous.servers.slice()

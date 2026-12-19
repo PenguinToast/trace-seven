@@ -1,10 +1,14 @@
 import { duration } from '../animationSpeed.ts'
-import { useLayoutEffect, useRef } from 'react'
-import type { View } from '../../types.ts'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { finaleFor, finaleMs } from './boundaryPolicy.ts'
+import { VictoryStage, type VictoryView } from './VictoryStage.tsx'
 
-export function VictoryPulse({ view, timeline }: { view: View; timeline: string }) {
+export function VictoryPulse({ view, choices, timeline }: VictoryView & { timeline: string }) {
+  const finale = finaleFor(view, choices)
   const pulse = useRef<HTMLDivElement>(null)
   const previous = useRef(view.winner)
+  const [burst, setBurst] = useState(0)
+  const skip = useCallback(() => setBurst(0), [])
 
   useLayoutEffect(() => {
     const old = previous.current
@@ -13,6 +17,11 @@ export function VictoryPulse({ view, timeline }: { view: View; timeline: string 
     if (document.documentElement.classList.contains('still')) return
     const side = view.winner
     if (!side || old || ring.closest('[data-seek]')) return
+    if (finale) {
+      const ms = duration(finaleMs(finale))
+      setBurst(ms)
+      return skip
+    }
     ring.style.left = '50vw'
     ring.style.top = '50dvh'
     ring.style.color = side === 'corp' ? '#ffb367' : '#66ffe3'
@@ -26,11 +35,12 @@ export function VictoryPulse({ view, timeline }: { view: View; timeline: string 
     )
     animation.id = 'boardMotion'
     return () => animation.cancel()
-  }, [view.winner, timeline])
+  }, [view.winner, timeline, finale, skip])
 
   return (
     <div className="circuit" aria-hidden="true">
       <div className="pulse" ref={pulse} />
+      {burst > 0 && finale && <VictoryStage finale={finale} view={view} choices={choices} ms={burst} skip={skip} />}
     </div>
   )
 }

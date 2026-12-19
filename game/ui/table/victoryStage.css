@@ -1,0 +1,60 @@
+.victoryStage {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  container-type: size;
+  animation: victoryFade var(--end-time) ease both;
+}
+/* Hand input back at the end of the fade. Keep the discrete change
+   separate so the fade can run entirely on the compositor. */
+.table .matchEnd > .victoryStage {
+  pointer-events: auto;
+  animation: victoryFade var(--end-time) ease both, victoryYield 0s calc(var(--end-time) * .88) forwards;
+}
+@keyframes victoryYield { to { pointer-events: none; } }
+.table .matchEnd .victoryStage svg { margin: 0; display: block; }
+.victoryHero { position: relative; }
+.victoryCaption {
+  text-align: center;
+  line-height: 1.2;
+  font-size: clamp(14px, min(4cqh, 5cqw), 25px);
+}
+html:not(.still) .table .matchEnd[data-entering][data-result-style] > .victoryStage ~ :is(.panel, .resultScene) {
+  animation: victoryResult var(--end-time) ease-out both;
+}
+@keyframes victoryFade {
+  0%, 88%, 100% { opacity: 0; }
+  12%, 72% { opacity: 1; }
+}
+@keyframes victoryResult {
+  0%, 71% { opacity: 0; }
+  92%, 100% { opacity: 1; }
+}
+@media (horizontal-viewport-segments: 2) {
+  .victoryStage { left: env(viewport-segment-left 1 0); }
+}
+@media (vertical-viewport-segments: 2) {
+  .victoryStage { top: env(viewport-segment-top 0 1); }
+}
+.still .victoryStage { display: none; }
+
+.victoryStage[data-finale=deep_dive] {
+  background: radial-gradient(ellipse 60% 50% at 50% 40%, #164568, #090f2a 74%, #030818);
+}
+.diveWin {
+  display: grid;
+  justify-items: center;
+  gap: 4cqh;
+  width: 92cqw;
+  color: #d0ffed;
+}
+.diveWin img {
+  display: block;
+  width: min(44cqw, 46cqh, 320px);
+  aspect-ratio: 5/7;
+  border-radius: 5%;
+  box-shadow: 0 8px 40px #020412;
+}

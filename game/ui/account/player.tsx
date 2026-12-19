@@ -6,11 +6,14 @@ import type { FormProps } from './forms.tsx'
 
 export type PlayerProfile = ReturnType<typeof useProfile>
 
-export function syncStatus(profile: PlayerProfile | undefined, online: boolean) {
+export function syncIssue(profile: PlayerProfile | undefined, online: boolean) {
   if (profile?.conflicts?.length) return 'Review conflicting saves'
   if (profile?.error) return 'Sync failed'
   if (!online) return 'Offline'
-  return profile?.dirty ? 'Saving…' : 'Synced'
+}
+
+export function syncStatus(profile: PlayerProfile | undefined, online: boolean) {
+  return syncIssue(profile, online) ?? (profile?.dirty ? 'Saving…' : 'Synced')
 }
 
 export function ProfilePanel({

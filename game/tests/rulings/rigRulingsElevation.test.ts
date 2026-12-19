@@ -92,6 +92,16 @@ test('NRDB 999 · Jeitinho’s bypass installation from the heap costs a click a
   assert.equal(p.zone, 'installed')
   assert.equal(m.runner.credits, 29)
   assert.equal(m.runner.clicks, 3)
+  // This mid-run install is public even though no one played
+  // a card from hand. Both seats and the recording see the same copy.
+  for (const viewer of ['corp', 'runner', 'omni'] as const) {
+    const view = m.project(viewer)
+    const event = view.events!.findLast(e => e.kind === 'install')
+    assert.equal(event?.zone, 'discard')
+    assert.equal(event?.id, 'jeitinho')
+    assert.equal(event?.uid, p.uid)
+    assert(view.rig.some(c => c.uid === p.uid && c.id === 'jeitinho' && !c.facedown))
+  }
 })
 test('NRDB 1000 1001 1002 1003 1004 · Cupellation works after ambushes and from Archives without trashing, stealing, or replacing its host (fixture)', () => {
   for (const source of ['remote', 'archives']) {

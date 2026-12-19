@@ -52,7 +52,7 @@ export function handChoiceTarget(table: HTMLElement) {
 // Keyboard navigation starts at the first legal destination as usual.
 export function serverChoice(row: HTMLElement | null, keyboard: boolean) {
   if (!row) return
-  const choices = row.querySelectorAll<HTMLElement>('[data-action].sitename, .addSite')
+  const choices = row.querySelectorAll<HTMLElement>('[data-action].sitename, .siteRun, .addSite')
   if (!keyboard && row.scrollLeft > 0) {
     const bounds = row.getBoundingClientRect()
     for (const choice of choices) {
@@ -98,6 +98,8 @@ export function reveal(button: HTMLElement, localOnly = false) {
         row.scrollTop += r.top - top - Math.max(6, (bottom - top - r.height) / 2)
     }
   }
+  // A docked fan pans horizontally but never scrolls the board above it.
+  if (hand && getComputedStyle(row).position === 'absolute') return
   const arena = row.closest<HTMLElement>('.arena')!
   const scroller = getComputedStyle(arena).overflowY === 'auto'
   const { top: ceiling, bottom: floor } = scroller
@@ -165,7 +167,7 @@ function frameDecision(table: HTMLElement, mark: HTMLElement | null) {
   tray?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   if (mark) reveal(mark)
   else if (!tray) {
-    const target = runTarget() ?? table.querySelector<HTMLElement>('.site.target button.sitename, .addSite') ??
+    const target = runTarget() ?? table.querySelector<HTMLElement>('.site.target .sitename[data-action], .site.target .siteRun, .addSite') ??
       table.querySelector<HTMLElement>('.hand .picked .face')
     if (target) reveal(target)
   }

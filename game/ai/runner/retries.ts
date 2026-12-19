@@ -1,3 +1,4 @@
+import { coversEvents, eventCursor, eventsSince, type EventCursor } from '../../engine/eventWindow.ts'
 import { cards } from '../../catalog.ts'
 import type { Face, Server, View } from '../../types.ts'
 import type { Context } from '../context.ts'
@@ -18,7 +19,7 @@ export type RunBudget = {
   hq: number
 }
 
-export type RunAttempt = { budget: RunBudget; at: number; started?: boolean }
+export type RunAttempt = { budget: RunBudget; cursor: EventCursor; started?: boolean }
 
 function tool(f: Face): unknown[] {
   // Reinstalling an equivalent Runner copy need not change the route.
@@ -61,8 +62,9 @@ export function repeatsStop(x: Context, s: Server, via: string) {
 }
 
 export function rememberAttempt(x: Context, s: Server, via: string | undefined, m: Memory) {
-  if (x.v.logCount !== undefined)
-    m.attempt = { budget: budget(x, s, via ?? ''), at: x.v.logCount }
+  const cursor = eventCursor(x.v)
+  if ((cursor.eventCount ?? cursor.logCount) !== undefined)
+    m.attempt = { budget: budget(x, s, via ?? ''), cursor }
 }
 
 // Read the actual outcome even if the whole run finished between decisions.
@@ -72,11 +74,9 @@ export function rememberAttempt(x: Context, s: Server, via: string | undefined, 
 export function observeAttempt(v: View, m: Memory) {
   const attempt = m.attempt!
   delete m.attempt
-  const { at, budget: start } = attempt
-  const end = v.logCount
-  if (end === undefined || at < end - v.log.length || at > end) return
-  for (const e of v.events ?? []) {
-    if (e.at <= at) continue
+  const { cursor, budget: start } = attempt
+  if (!cursor || !coversEvents(v, cursor)) return
+  for (const e of eventsSince(v, cursor)) {
     if (e.kind === 'psi' || e.kind === 'trace') return
     if (e.kind !== 'run' && e.kind !== 'successfulRun') continue
     if (e.kind === 'run' && e.redirect) return
@@ -105,7 +105,7 @@ export function observeAttempt(v: View, m: Memory) {
     return
   }
   if (v.run || (!attempt.started && v.phase !== 'action' && v.active === 'runner')) {
-    attempt.at = end
+    attempt.cursor = eventCursor(v)
     m.attempt = attempt
   }
 }

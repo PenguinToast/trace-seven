@@ -80,7 +80,7 @@ function simulate(seed: string, corp: Deck, runner: Deck, block?: Play) {
       v = { ...v, actions: v.actions.filter(a => a.kind !== 'play' || a.id !== block.id) }
     const x = observeDecision(v, 'hard', memory[v.side], v.side === 'corp' ? runner.cards : corp.cards)
     const scores = menu && !block ? new Map<string, number>() : undefined
-    const { action: a } = rank(x, scores, policyRoll(seed, v, process.env.AI_SALT))!
+    const { action: a } = rank(x, scores, policyRoll(seed, v, g.decisionNumber, process.env.AI_SALT))!
     rememberAction(x, a, memory[v.side])
     if (menu && !block) for (const t of v.actions) {
       if (t.kind !== 'play' || !t.id || !cardHints[t.id]?.advancedInstall) continue

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { instrument, registrationCoverage } from './listener_trace.ts'
 import { listenerCounts } from './reaction_check.ts'
 import { plans, probe } from './rez_window_probe.ts'
+import { plans as turnEndPlans } from './turn_end_probe.ts'
 
 // Isolate the module loader. Other probes in the same test process may have
 // already loaded the ordinary engine, which must keep producing version 1.
@@ -192,10 +193,12 @@ test('Damage snapshots and alternating priority stay distinct from queued listen
 })
 
 test('Turn end keeps the matched Class Act but cancels its draw if Poemu trashes it', () => {
-  const tape = (index: number) => read('turn_end_probe.ts', index)
+  const cases = readCases('turn_end_probe.ts')
+  const tape = (index: number) => cases[index]
     .flatMap(r => r.type === 'game' ? [] : r.listeners!.filter(k => k.includes('turnEnd:')))
   const act = 'turnEnd:the_class_act', poemu = 'fire:turnEnd:paladin_poemu'
-  const kept = tape(9), removed = tape(15)
+  const upkeep = (trash: string) => tape([...turnEndPlans()].findIndex(p => p.name === 'upkeep' && p.trash === trash))
+  const kept = upkeep('fencer_fueno'), removed = upkeep('the_class_act')
   assert.ok(kept.indexOf(act) >= 0 && kept.indexOf(act) < kept.indexOf(poemu))
   assert.deepEqual(kept.slice(0, kept.indexOf(poemu) + 1), removed.slice(0, removed.indexOf(poemu) + 1))
   assert.equal(kept.at(-1), 'fire:' + act)
@@ -203,7 +206,9 @@ test('Turn end keeps the matched Class Act but cancels its draw if Poemu trashes
   // One turn for a facedown HQ discard, then the other player's turn
   // for the unconditional end-of-turn derez on ice.
   const restore = 'turnEnd:jinteki_restoring_humanity', ice = 'turnEnd:lycian_multi_munition'
-  assert.deepEqual(tape(31), [restore, 'fire:' + restore, ice, 'fire:' + ice])
+  const jinteki = cases.findIndex(([g]) => g.type === 'game' && g.seed === 'finish-turn/4' &&
+    g.corp.identity === 'jinteki_restoring_humanity')
+  assert.deepEqual(tape(jinteki), [restore, 'fire:' + restore, ice, 'fire:' + ice])
 })
 
 test('All run-end listeners fire, including a trashed Amaze and a delayed Arissana after a second run', () => {

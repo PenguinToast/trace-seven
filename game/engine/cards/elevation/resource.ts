@@ -8,7 +8,7 @@ import { income, trashSelf } from '../shared/abilityRules.ts'
 import { sabotage } from '../shared/events.ts'
 import { bypass } from '../shared/runs.ts'
 import { spendPower } from '../shared/rig.ts'
-import { campaignOrder } from '../shared/gateway.ts'
+import { campaignOrder, campaignText } from '../shared/gateway.ts'
 import {
   R,
   ability,
@@ -74,6 +74,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   open_market: {
+    orderText: campaignText(1),
     install: loaded(6),
     empty: trash,
     creditFor: (g, p, k, t) =>

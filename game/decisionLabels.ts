@@ -30,6 +30,13 @@ type PriorityStep = {
   fires?: boolean
 }
 
+// The remote can disappear before priority returns to either seat (CR 4.6.8e).
+export function runEndingOnPass(v: View) {
+  const r = v.run
+  if (v.window && r && r.traversal !== null && !v.servers.some(s => s.id === r.server))
+    return 'Run ends after both pass'
+}
+
 // Name the step that follows two passes. Use the deciding seat even when
 // watching from the other side. No labels here affect saved choice keys.
 export function priorityStep(v: View): PriorityStep | undefined {
@@ -40,6 +47,11 @@ export function priorityStep(v: View): PriorityStep | undefined {
   const window = v.window ?? (v.phase === 'start-window' || v.phase === 'end-window' || v.phase === 'response'
     ? v.phase : undefined)
   if (!window) return
+  const ending = runEndingOnPass(v)
+  if (ending) return {
+    phase: msg(ending), ...labeled(msg('Pass priority')),
+    detail: msg('The remote is gone. The run ends when both players pass.'),
+  }
   const phase = msg(stops[window])
   const own = v.decision === v.active
   const corp = v.active === 'corp'

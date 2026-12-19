@@ -19,6 +19,7 @@ import { pendingHeist } from './heist.tsx'
 import { two } from './shared.tsx'
 import { finishChapter, isCurrentChapter } from './campaign/save.ts'
 import { Table } from './table/Table.tsx'
+import { AchievementAwards, PendingAchievements } from './achievements.tsx'
 import { MatchResult } from './table/MatchResult.tsx'
 import { useMatchBoundary } from './table/matchBoundary.ts'
 import { useReview } from './table/Review.tsx'
@@ -88,7 +89,7 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
   const start = nav.route.page === 'table' ? nav.route.replay : undefined
   const review = useReview(b, markReviewed, start, nav.review, conn.report)
   useReplayAddress(nav.route, review.playback)
-  const boundary = useMatchBoundary(b, nav.route.page === 'table' && !!nav.route.fresh, review.active)
+  const boundary = useMatchBoundary(b, nav.route.page === 'table' && !!nav.route.fresh, review.active, view, snap.cardAnimations)
   useTableAudio(snap, review.active ? review : undefined, !!boundary)
   const { playback } = review
   const shown = review.shown ?? view
@@ -136,7 +137,7 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
   const toLessons = !fromHistory && !fromBriefing && b.runId === 'lessons'
   const destination = toLessons ? 'Lessons' :
     { camp: 'Campaign', puzzles: 'Puzzles', home: 'Home', lobby: 'Multiplayer', archive: 'Match history', profile: 'Player profile', safehouse: 'Safehouse' }[backPage]
-  const name = puzzle?.title ?? chapter?.title ?? matchTitle(b)
+  const name = puzzle?.title ?? chapter?.title ?? matchTitle(b, t)
   const title = (playback?.solution ? t('Solution') + ' · ' : '') + (chapter && b.chapter ? two(b.chapter) + '　/　' : '') +
     (puzzle ? puzzleTitle(puzzle, t) : b.heist ? heistTitle(b.heist, t) : chapter || b.runId === 'lessons' ? t(name) : name)
 
@@ -180,7 +181,7 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
       <Table
         key={playback?.tape.perspective}
         snap={playback ? { ...snap, view: shown, perspective: playback.tape.perspective,
-          cardBacks: playback.tape.cardBacks } : snap}
+          cardBacks: playback.tape.cardBacks, cardAnimations: playback.tape.cardAnimations } : snap}
         navigation={{
           warning, report: () => nav.open('report'),
           afterAbandon: b.heist ? () => nav.go('heist') : undefined,
@@ -215,6 +216,7 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
         review={review.active ? review : undefined}
         result={showResult && (
           <MatchResult
+            awards={b.winner === b.side && snap.rewards && <AchievementAwards profile={profile} ids={snap.rewards} />}
             {...{ snap, chapter, puzzle, nav, review, reviewed, room, boundary }}
             fromBriefing={fromBriefing}
             continueStory={isStory ? continueStory : undefined}
@@ -224,6 +226,7 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
           />
         )}
       />
+      {!review.active && snap.pendingAchievements && <PendingAchievements ids={snap.pendingAchievements} owned={profile.rewards} />}
       {b.room && <RewindNotice key={b.id} snap={snap} />}
     </Frame>
   )

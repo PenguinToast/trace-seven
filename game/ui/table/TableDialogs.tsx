@@ -1,9 +1,10 @@
-import { useContext } from 'react'
+import { useContext, useLayoutEffect, useState } from 'react'
 import { accountTimingMatch } from '../../protocol.ts'
 import { AccountStorage } from '../storage.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Readout } from './Readout.tsx'
 import { ChoiceInspector } from './ChoiceBadge.tsx'
+import { TableHeader, TableOptions } from './TablePreferences.tsx'
 import { TimingOptions } from './TimingOptions.tsx'
 import { ReportButton } from '../BugReport.tsx'
 import { Glyph } from '../icons.tsx'
@@ -23,6 +24,7 @@ import { DeckInspector } from './DeckInspector.tsx'
 import { MatchLog } from './matchLog.tsx'
 import { BoardCard } from './BoardCard.tsx'
 import { earlyChoicePass } from './board.ts'
+import { turnPassHelp } from './TurnShortcuts.tsx'
 import { capitalize } from './presentation.ts'
 import { HostInspector } from './HostInspector.tsx'
 import { ServerInstall } from './ServerInstall.tsx'
@@ -63,7 +65,7 @@ function TimingDialog({ match, controls }: Props) {
         {t('Pass priority')}
       </button>}
       {pass?.keepTurnPass && <button disabled={controls.board.disabled}
-        title={t('Pass now and at future {0} turn starts while the opportunity stays the same. Cancel at the table anytime.', { 0: t(capitalize(v.active)) })}
+        title={turnPassHelp(v, t)}
         onClick={() => { open(''); pressed(pass.key, false, { keepTurnPass: true }) }}>
         {t('Keep my pass')}
       </button>}
@@ -98,31 +100,37 @@ function TimingDialog({ match, controls }: Props) {
   )
 }
 
-function SettingsDialog({ match, controls, keyboard }: Props & { keyboard: TableShortcuts }) {
+function MatchMenu({ match, controls, keyboard }: Props & { keyboard: TableShortcuts }) {
   const language = useLanguage()
   const { t } = language
   const { snap, command } = match
   const { brief: b } = snap
-  const { v, open, quick, pressed } = controls.board
+  const { v, open, pressed } = controls.board
   const { emptyPurge } = controls.board.menu
-  const { setAdvice, setQuick, setStackCopies, setGroupRig } = controls.options
-  const stacking = <>
-    <label>
-      <input type="checkbox" checked={controls.board.groupRig} onChange={e => setGroupRig(e.target.checked)} />
-      {t('Group Runner cards by type')}
-    </label>
-    <label>
-      <input type="checkbox" checked={controls.board.stackCopies} onChange={e => setStackCopies(e.target.checked)} />
-      {t('Stack matching rig cards and undefended faceup remotes')}
-    </label>
-  </>
+  const header = useContext(TableHeader)
+  const [directLog, setLog] = useState(false)
+  const [directTiming, setTiming] = useState(false)
+  // Chat, a picker and some screen sizes hide the desk's usual links.
+  // Check the actual controls while this menu is open, including on rotation.
+  useLayoutEffect(() => {
+    const table = controls.motion.table.current!
+    const available = (selector: string) => [...table.querySelectorAll<HTMLButtonElement>(selector)]
+      .some(button => !button.matches(':disabled, [aria-disabled=true]') && button.getClientRects().length > 0)
+    const update = () => {
+      setLog(available('.desk .logLink, .desk .compactLog'))
+      setTiming(available('.desk .pauseTools .toolArrow'))
+    }
+    update()
+    window.addEventListener('resize', update)
+    return () => window.removeEventListener('resize', update)
+  }, [controls])
   const { tutorial, setTutorial, coaching, scripted } = controls.lesson
   const navigation = controls.popup === 'menu' && match.navigation
   const close = () => open('')
   const log = () => open('log')
   const hintsKey = keyboard.binding('hints')
   if (snap.spectator) return <Modal menu={!snap.admin} label={t('Game menu')} close={close}>
-    {match.navigation?.render(close, log)}{stacking}
+    {match.navigation?.render(close, log)}
   </Modal>
   return (
     <Modal menu={!!navigation && snap.private !== undefined} label={t(navigation ? 'Game menu' : 'Match')} close={close}>
@@ -134,12 +142,15 @@ function SettingsDialog({ match, controls, keyboard }: Props & { keyboard: Table
       )}
       {navigation && <h3>{t('Match controls')}</h3>}
       <div className="matchControls">
-        {!navigation && <button aria-haspopup="dialog" onClick={log}><Glyph name="log" /> {t('Match log')}</button>}
-        {command && !v.winner && !scripted && v.stops && (
+        {!navigation && <button aria-haspopup="dialog" onClick={() => {
+          if (header) { close(); header.settings() }
+          else open('table-settings')
+        }}><Glyph name="settings" /> {t('Table settings')}</button>}
+        {!navigation && !directLog && <button aria-haspopup="dialog" onClick={log}><Glyph name="log" /> {t('Match log')}</button>}
+        {!directTiming && command && !v.winner && !scripted && v.stops && (
           <button aria-haspopup="dialog" disabled={controls.busy || match.waiting || !!snap.rewind}
             onClick={() => open('timing')}><Glyph name="pause" /> {t('Timing')}</button>
         )}
-        <button aria-haspopup="dialog" onClick={() => open('shortcuts')}><Glyph name="settings" /> {t('Keyboard shortcuts')}</button>
         {keyboard.live && keyboard.enabled && (
           <button className="keyToggle" aria-label={t('Show keyboard shortcuts')} aria-pressed={keyboard.hints}
             aria-keyshortcuts={hintsKey} onClick={() => { keyboard.toggle(); close() }}>
@@ -147,18 +158,6 @@ function SettingsDialog({ match, controls, keyboard }: Props & { keyboard: Table
           </button>
         )}
       </div>
-      <label>
-        <input
-          type="checkbox"
-          checked={quick}
-          onChange={() => {
-            setAdvice(undefined)
-            setQuick(!quick)
-          }}
-        />
-        {t('One-click plays, abilities, rez, advance, score and full breaks')}
-      </label>
-      {stacking}
       {!v.stops && (
         <p>{t('This saved match uses the previous rules. New matches include individual timing controls.')}</p>
       )}
@@ -271,7 +270,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
       {(popup === 'rd' || popup === 'stack') && (
         <DeckInspector side={popup === 'rd' ? 'corp' : 'runner'} snap={snap} controls={controls.board} review={!!review} />
       )}
-      {zone && (
+      {zone && !zone.standalone && (
         <Modal label={zoneTitle} close={() => inspect(undefined)} wide={!zone.host && zone.faces.length > (eligible?.size ? 6 : 5)}>
           <h2>{zoneTitle}</h2>
           <InstallPreference board={controls.board}
@@ -301,7 +300,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
       )}
       {/* Open after the pile even when a shortcut mounts both at once. */}
       {zone?.detail && (
-        <Modal close={() => inspect({ ...zone, detail: undefined })} wide>
+        <Modal close={() => inspect(zone.standalone ? undefined : { ...zone, detail: undefined })} wide>
           <Details card={cards[zone.detail.id || '']} face={zone.detail} />
         </Modal>
       )}
@@ -394,7 +393,11 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
           </button>
         </Modal>
       )}
-      {(popup === 'match' || popup === 'menu') && <SettingsDialog match={match} controls={controls} keyboard={keyboard} />}
+      {popup === 'table-settings' && <Modal label={t('Table settings')} close={() => open('')}>
+        <h2>{t('Table settings')}</h2>
+        <TableOptions shortcuts={() => open('shortcuts')} />
+      </Modal>}
+      {(popup === 'match' || popup === 'menu') && <MatchMenu match={match} controls={controls} keyboard={keyboard} />}
     </>
   )
 }

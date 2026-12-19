@@ -25,7 +25,7 @@ from inference import RolloutGraphs
 from learning import (DEFAULT_MECHANICS_WEIGHT, Sequence, check_mechanics_weight, credit, decision_critic, epoch,
                       pump_advantage, uncertainty_summary)
 from model import (CORP_PROFILE, HISTORY_PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, PROFILE,
-                   Policy, add_layout_options, history_profile, layout_options, schema, save, load)
+                   Policy, add_layout_options, history_profile, layout_options, same_compact_inputs, schema, save, load)
 
 
 SEATS = ('corp', 'runner')
@@ -317,8 +317,10 @@ def initialize(args, spec, device):
     if not args.checkpoint:
         return Policy(spec, width=args.width, depth=args.depth, mechanics=True, **layout_options(args)).to(device), True
     version = torch.load(args.checkpoint, map_location='cpu', weights_only=True, mmap=True)['schema']
-    if version != spec and not (args.transfer and dict(version, profile=spec['profile']) == spec
-                                and 'profile' not in version):
+    # An explicit full-v2 transfer already changes observation profiles.
+    # Validate its source as full, then initialize the compact policy only.
+    source = dict(version, profile=spec['profile']) if args.transfer and 'profile' not in version else version
+    if source != spec and not same_compact_inputs(source, spec):
         raise ValueError('Use --transfer for initialization from a full v2 policy')
     model, state = load(args.checkpoint, version, device)
     layout_options(args, model.config)

@@ -10,7 +10,7 @@ import { redirectRun } from '../../run.ts'
 import { setCounters } from '../shared/counters.ts'
 import { firstInstalledCorpTrash } from '../shared/assets.ts'
 import { actionChange } from '../shared/events.ts'
-import { all, both, count, gain, iceAt, paid, preventScore } from '../shared/extras.ts'
+import { all, both, count, gain, iceAt, paid, preventScore, scoreCredits } from '../shared/extras.ts'
 import { shuffleIntoRD } from '../shared/selection.ts'
 import { drawCards } from '../shared/abilityRules.ts'
 
@@ -99,7 +99,7 @@ export const agendaCards: Record<string, Definition> = {
   },
   greenmail: {
     scoreEffect: 'corp',
-    score: gain(2),
+    ...scoreCredits(2),
     on: { forfeit: gain(4) },
     when: { forfeit: (g, p, t) => p === t },
   },

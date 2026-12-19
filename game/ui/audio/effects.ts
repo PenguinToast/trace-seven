@@ -1,3 +1,4 @@
+import { room, tap, type Tap } from './acoustics.ts'
 import { matchSound, type MatchSound } from './match.ts'
 import type { MultiplayerAlert } from './alerts.ts'
 
@@ -10,19 +11,28 @@ export type Cue =
   | 'mark' | 'purge' | 'turn' | 'win' | 'loss' | 'rewind' | 'request'
   | 'traceHit' | 'traceEvade'
 
+export type BreakSound = { impactMs: number; boosted: boolean }
 type Voice = { cue: Cue | MultiplayerAlert | 'match'; start: number; end: number; mute: (at: number) => void }
 
-export function createEffects(ctx: BaseAudioContext, out: AudioNode, onQuiet: () => void) {
+const reflections: Partial<Record<Voice['cue'], number>> = {
+  score: .45, steal: .45, win: .46, loss: .46, match: .49, success: .43,
+  fire: .25, run: .35, rez: .29, damage: .26, stop: .31,
+}
+
+export function createEffects(ctx: BaseAudioContext, out: AudioNode, onQuiet: () => void, harmony: () => number) {
   const voices = new Set<Voice>()
+  let lastCredit = -Infinity
   // Sweep a narrow band of this noise for paper, relays and static. Read
   // from a different spot on each strike so a handful of cards sounds dealt.
   const grain = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
   const samples = grain.getChannelData(0)
   for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1
   const warm = ctx.createPeriodicWave([0, 0, 0, 0, 0, 0], [0, 1, .26, .08, .036, .018])
+  const metal = ctx.createPeriodicWave(new Float32Array(8), [0, 1, .103, -.012, .033, -.062, .023, .013])
+  const saw = ctx.createPeriodicWave(new Float32Array(13), [0, 1, .81, -.61, -.33, .44, .23, -.42, -.22, .09, .24, .14, .061])
 
-  function play(sound: Cue | MatchSound | MultiplayerAlert, count = 1, delay = 0) {
-    const cue = typeof sound === 'string' ? sound : 'match'
+  function play(sound: Cue | MatchSound | BreakSound | MultiplayerAlert, count = 1, delay = 0, decisive = false) {
+    const cue = typeof sound === 'string' ? sound : 'impactMs' in sound ? 'break' : 'match'
     const start = ctx.currentTime + delay
     // Count queued notes too. A second board update can arrive before the
     // delayed response to the first one. Let actions displace UI taps.
@@ -38,6 +48,9 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode, onQuiet: ()
 
     const channel = ctx.createGain()
     channel.connect(out)
+    const space = reflections[cue]
+    const input = space ? ctx.createGain() : channel
+    if (space) input.connect(channel)
     const sources = new Map<AudioScheduledSourceNode, number>()
     const voice: Voice = {
       cue, start, end: start,
@@ -56,20 +69,22 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode, onQuiet: ()
 
     function envelope(
       source: AudioScheduledSourceNode, signal: AudioNode,
-      at: number, peak: number, length: number, attack: number, pan: number,
+      at: number, peak: number, length: number, attack: number, pan: number, hold = 0,
     ) {
       const gain = ctx.createGain()
       const end = at + length
+      gain.gain.value = 0
       gain.gain.setValueAtTime(0, at)
       gain.gain.linearRampToValueAtTime(peak, at + attack)
+      if (hold > attack) gain.gain.setValueAtTime(peak, at + hold)
       gain.gain.exponentialRampToValueAtTime(peak * .004, end - .006)
       gain.gain.linearRampToValueAtTime(0, end)
       signal.connect(gain)
       if (pan) {
         const stereo = ctx.createStereoPanner()
         stereo.pan.value = pan
-        gain.connect(stereo).connect(channel)
-      } else gain.connect(channel)
+        gain.connect(stereo).connect(input)
+      } else gain.connect(input)
       source.stop(end)
       sources.set(source, end)
       if (end > voice.end) {
@@ -78,10 +93,10 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode, onQuiet: ()
       }
     }
 
-    function tone(t: number, hz: number, peak: number, length: number, to = hz, attack = .006, pan = 0) {
+    function tone(t: number, hz: number, peak: number, length: number, to = hz, attack = .006, pan = 0, shape = warm) {
       const at = start + t
       const source = ctx.createOscillator()
-      source.setPeriodicWave(warm)
+      source.setPeriodicWave(shape)
       source.frequency.setValueAtTime(hz, at)
       if (to !== hz) source.frequency.exponentialRampToValueAtTime(to, at + length * .65)
       source.start(at)
@@ -102,40 +117,83 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode, onQuiet: ()
       envelope(source, filter, at, peak, length, attack, pan)
     }
 
-    // The inharmonic upper partial dies away quickly, leaving the pitch.
+    function touch(hit: Tap, t: number, peak: number, speed = 1, pan = 0) {
+      const rate = speed * (.955 + .09 * Math.random())
+      const source = tap(ctx, hit, rate)
+      const at = start + t
+      const length = source.buffer!.duration / rate
+      source.start(at)
+      envelope(source, source, at, peak, length, .001, pan, length * .74)
+    }
+    // A slightly sharp upper partial keeps a struck note ringing after its attack.
     function glass(t: number, hz: number, peak: number, length: number, pan = 0) {
-      tone(t, hz, peak, length, hz, .005, pan)
-      tone(t, hz * 2.72, peak * .19, length * .36, hz * 2.7, .003, pan)
+      tone(t, hz, peak * .88, length, hz, .006, pan, metal)
+      tone(t, hz * 3.91, peak * .21, length * .31, hz * 3.91, .003, pan, metal)
+      if (length >= .45) tone(t + .013, hz * 2.01, peak * .22, length * .86, hz * 2.006, .019, -pan)
     }
     function latch(t: number, peak = .22) {
-      tone(t, 280, peak, .14, 115, .003)
-      noise(t, 2500, peak, .06, 750)
+      touch('key', t, peak * 2.33, .91)
+      tone(t + .024, 227, peak * .49, .15, 160, .002)
     }
-    // Keep a large batch under a quarter second. The rhythm distinguishes
+    const root = decisive ? 220 : harmony()
+    // Bound the length of a large batch. The rhythm distinguishes
     // a single activation from several without counting out every card.
     const beats = Math.max(1, Math.min(4, count))
-    if (typeof sound !== 'string') matchSound(sound, { tone, noise, glass })
-    else switch (sound) {
+    function crack(impact = 0, boosted = false) {
+      if (boosted && impact >= .08) {
+        if (impact >= .18) touch('key', Math.max(0, impact - .48), .112, 1.12)
+        const slide = Math.min(.18, impact * .8)
+        // Leave a short gap between the slide and the flash.
+        noise(impact - slide, 880, .074, slide * .91, 2310, slide * .68)
+      }
+      // Sound the low hit once. Only the glass tones take this gain.
+      const glassLevel = .75
+      const spacing = .076
+      tone(impact + .003, 147, .138, .289, 80, .007)
+      for (let i = 0; i < beats; i++) {
+        const t = impact + spacing * i
+        const level = i ? .65 - i * .067 : 1
+        noise(t, 4800, .203 * level, .152, 2160, .003)
+        tone(t, 590, .058 * level, .067, 215, .002, 0, saw)
+        tone(t + .004, 2721, .044 * glassLevel * level, .091, 2682, .002, 0, metal)
+      }
+      tone(impact + .011, 1407, .061 * glassLevel, .14, 1407, .002, .28, metal)
+      // One short splinter after the last crack, even for a batch.
+      const lastCrack = impact + spacing * (beats - 1)
+      const shards = [[.009, 3899], [.023, 1816], [.031, 3260], [.052, 2721], [.073, 2253]] as const
+      for (const [i, [lag, hz]] of shards.entries()) {
+        const level = (.057 - .008 * i) * glassLevel
+        tone(lastCrack + lag, hz, level, .115 - .01 * i, hz * .96, .002, i % 2 ? -.45 : .45, metal)
+      }
+    }
+    if (typeof sound !== 'string') {
+      if ('impactMs' in sound) crack(sound.impactMs / 1000, sound.boosted)
+      else matchSound(sound, { tone, noise, glass, touch }, root)
+    } else switch (sound) {
       case 'select':
-        tone(0, 470, .07, .065, 360, .003)
-        noise(0, 1800, .055, .034)
+        touch('deck', 0, .081, 2.1)
+        noise(.007, 2750, .026, .028)
         break
       case 'draw':
         for (let i = 0; i < beats; i++) {
-          const t = i * .077
-          noise(t, 1050, .34, .19, 4100, .056)
-          tone(t + .06, 330, .12, .085, 165, .002)
+          const t = i * (.084 - .006 * i)
+          const pan = (2 * i - beats + 1) * .13
+          noise(t, 1480, .157, .207, 3960, .041, pan)
+          touch('card', t + .043, .42, .82 + i * .07, pan)
+          touch('deck', t + .083, .162, 1.41, pan)
         }
         break
       case 'return':
-        latch(0, .1)
-        noise(.025, 680, .26, .25, 3100, .08)
-        tone(.032, 165, .08, .17, 330, .018)
+        touch('deck', 0, .22, 1.22)
+        noise(.018, 830, .12, .26, 3250, .064)
+        touch('card', .129, .34, 1.17)
         break
       case 'install':
-        noise(0, 1250, .32, .25, 370, .105)
-        latch(.126)
-        tone(.14, 110, .15, .32)
+        touch('card', 0, .31, .91)
+        noise(.014, 1920, .205, .32, 480, .118)
+        touch('key', .103, .416, .88)
+        touch('deck', .151, .33, .83)
+        tone(.137, 98, .13, .44, 76, .019)
         break
       case 'iceSwap':
         noise(0, 640, .18, .34, 2650, .105, -.35)
@@ -143,125 +201,175 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode, onQuiet: ()
         latch(.32, .14)
         break
       case 'play':
-        noise(0, 930, .27, .23, 2500, .073)
-        latch(.09, .14)
-        glass(.092, 330, .15, .38)
+        touch('card', 0, .35, 1.1)
+        noise(.024, 1010, .13, .23, 2230, .07)
+        touch('deck', .108, .32, 1.26)
+        glass(.118, root * 1.5, .105, .43)
         break
       case 'discard':
-        noise(0, 2800, .28, .23, 780, .06)
-        latch(.108, .13)
+        touch('card', 0, .29, 1.02)
+        noise(.003, 3100, .115, .19, 977, .049)
+        touch('snap', .113, .32, .96)
         break
       case 'shuffle':
-        for (let i = 0; i < 6; i++) noise(.027 * i, 1580 + 290 * i, .22, .077, 930)
-        latch(.22, .15)
+        for (let i = 0; i < 9; i++) {
+          const t = .036 * i - .001 * i * i + .018 * Math.random()
+          touch('card', t, .126 + .123 * Math.random(), .61 + .79 * Math.random(), .094 * (i - 4))
+        }
+        touch('deck', .313, .318, 1.31)
+        touch('deck', .407, .17, 1.14)
         break
       case 'trash':
-        latch(0, .16)
-        noise(0, 1540, .39, .33, 300)
-        for (const t of [.036, .062, .11, .18]) noise(t, 3400, .21, .07, 800)
+        touch('snap', 0, .37, .79)
+        noise(.019, 2310, .21, .39, 460)
+        for (const t of [.036, .069, .088, .133, .196]) touch('card', t, .31 - t, 1.32 - t * 3)
+        touch('deck', .18, .25, .9)
         break
       case 'remove':
-        noise(0, 400, .23, .48, 2400, .23)
-        tone(0, 660, .19, .35, 110, .22)
-        glass(.26, 990, .085, .48)
+        touch('card', 0, .46, .72)
+        noise(.044, 840, .16, .57, 4700, .21)
+        for (let i = 0; i < 4; i++)
+          tone(.107 + i * .066, 110 * 2 ** i, .14 - .023 * i, .21, 110 * 2 ** i, .02, (i - 1) * .26, metal)
         break
       case 'run':
-        tone(0, 83, .24, .57, 165, .16)
-        noise(0, 330, .33, .46, 2800, .18)
-        for (let i = 0; i < 4; i++) tone(.08 * i, 165 * (i + 1), .11, .33, 165 * (i + 1), .009, i * .35 - .52)
+        // Seven accelerating pulses cross the field and end three octaves up.
+        touch('key', 0, .37, 1.18)
+        tone(.019, 104, .186, .882, 72, .261)
+        noise(.012, 388, .15, .57, 3630, .257)
+        for (const [i, overtone] of [1, 1.5, 2, 3, 4, 6, 8].entries()) {
+          tone(.105 * i - .0058 * i * i, root * overtone, .092 - i * .008, .329, root * overtone, .007, (i - 3) * .21, metal)
+        }
         break
       case 'success':
-        tone(0, 220, .22, .72)
-        glass(.04, 494, .16, .54, -.4)
-        glass(.132, 660, .17, .78, .4)
-        break
-      case 'jack':
-        noise(0, 2610, .25, .26, 310, .057)
-        tone(0, 440, .167, .275, 165, .038)
-        latch(.16, .12)
-        break
-      case 'stop':
-        latch(0)
-        tone(.008, 119, .2, .54, 74)
-        tone(.078, 231, .14, .24)
-        tone(.078, 220, .12, .24)
+        tone(0, root, .141, .85, root, .023)
+        glass(.012, root * 1.5, .134, .7, -.29)
+        glass(.084, root * 3, .092, .53, .33)
+        glass(.138, root * 4, .096, 1.19, -.19)
         break
       case 'access':
-        noise(0, 2100, .17, .24, 510, .06)
-        glass(.016, 494, .115, .21)
-        glass(.098, 988, .085, .29)
+        // The scan answers the success phrase an octave above its fifth.
+        touch('card', 0, .248, 1.12)
+        noise(0, 1270, .075, .235, 3710, .061)
+        tone(.112, root * 6, .055, .084, root * 6, .003)
+        tone(.167, root * 6, .047, .09, root * 6, .003)
+        tone(.235, root * 3, .092, .213, root * 3, .005)
+        break
+      case 'jack':
+        touch('key', 0, .34, 1.25)
+        noise(.022, 3030, .126, .34, 470, .081)
+        tone(0, root * 2, .081, .27, root * 2, .009, 0, metal)
+        tone(.098, root, .123, .32, root, .016)
+        touch('deck', .18, .21, 1.16)
+        break
+      case 'stop':
+        latch(0, .128)
+        noise(.022, 1090, .169, .18, 2470, .11)
+        touch('snap', .14, .38, .52)
+        touch('deck', .146, .36, .54)
+        tone(.152, 119, .171, .56, 74, .022)
+        tone(.166, 539, .091, .4, 539, .012, 0, metal)
+        tone(.181, 1071, .045, .34)
         break
       case 'rez':
-        noise(0, 360, .3, .27, 2160, .11)
-        tone(0, 110, .18, .32, 330, .12)
-        latch(.156)
-        tone(.174, 165, .17, .56)
+        tone(0, 83, .103, .27, 132, .199, 0, saw)
+        noise(.02, 490, .14, .36, 2410, .142)
+        touch('key', 0, .392, 1.32, -.32)
+        touch('key', .088, .383, 1.13, .32)
+        touch('snap', .181, .42, .62)
+        tone(.192, 91, .191, .83, 64, .02)
+        tone(.218, 344, .082, .69, 327, .011, 0, metal)
+        tone(.224, 487, .067, .59, 493, .012, 0, metal)
         break
       case 'derez':
-        latch(0, .14)
-        tone(.03, 330, .16, .39, 110, .04)
-        noise(.04, 1800, .24, .34, 310, .07)
+        touch('snap', 0, .34, .84)
+        tone(.024, 328, .113, .41, 141, .072, 0, saw)
+        noise(.04, 2650, .18, .41, 322, .087)
+        touch('key', .189, .364, .93)
         break
       case 'break':
-        for (let i = 0; i < beats; i++) {
-          const t = i * .063
-          noise(t, 2870, .35, .12, 1120)
-          tone(t, 590, .145, .097, 190, .002)
-        }
-        glass(beats * .063 - .04, 880, .086, .34, -.42)
-        glass(beats * .063, 1420, .057, .22, .43)
+        crack()
         break
       case 'fire':
-        tone(0, 620, .182, .316, 98)
-        noise(0, 2630, .224, .27, 280)
-        tone(.089, 147, .14, .33)
+        tone(0, 884, .092, .172, 219, .004, 0, saw)
+        noise(.01, 3020, .179, .28, 530)
+        touch('snap', .049, .342, .59)
+        tone(.06, 138, .19, .51, 93)
+        tone(.067, 291, .104, .39, 226, .013, 0, saw)
         break
       case 'prevent':
-        tone(0, 245, .13, .15, 370)
-        glass(.04, 740, .1, .31, -.23)
-        glass(.09, 1110, .07, .35, .23)
+        touch('key', 0, .34, .85)
+        glass(.04, root * 3, .1, .51, -.23)
+        glass(.09, root * 4, .092, .47, .23)
         break
       case 'damage':
-        tone(0, 131, .28, .67, 65)
-        noise(0, 800, .42, .61, 160)
-        tone(.045, 310, .115, .34, 156)
-        noise(.084, 1720, .2, .15, 520)
+        // One hit with a ragged tear as cards leave the grip.
+        tone(0, 131, .194, .67, 65)
+        touch('deck', 0, .31, .67)
+        touch('card', .092, .32, .74)
+        noise(0, 1100, .38, .49, 190)
+        tone(.037, 441, .146, .31, 305, .005, -.32, saw)
+        tone(.049, 484, .118, .34, 270, .008, .32, saw)
+        for (const t of [.068, .113, .194]) noise(t, 2310, .26, .17, 428)
         break
       case 'score':
-      case 'steal': {
-        // One agenda motif, sealed with a clasp or snatched with a swipe.
-        if (cue === 'score') latch(0)
-        else noise(0, 450, .35, .32, 3800, .09)
-        const root = cue === 'score' ? 147 : 220
-        tone(.084, root, .23, .89)
-        glass(.124, root * 2, .148, .77, -.38)
-        glass(.229, root * 3, .16, .86, .38)
-        glass(.38, root * 4, .105, .88)
+        // Same open fifth as a steal, starting an octave lower with a clasp.
+        latch(0, .17)
+        touch('deck', .079, .294, .92)
+        tone(.082, root * .5, .178, 1.24, root * .5, .076)
+        glass(.097, root, .137, .86, -.39)
+        glass(.216, root * 1.5, .137, .88, .37)
+        glass(.379, root * 2, .151, 1.56, -.19)
+        tone(.397, root * 4, .053, 1.29, root * 4.01, .073, .25, metal)
         break
-      }
+      case 'steal':
+        touch('card', .012, .31, 1.16)
+        noise(.033, 610, .187, .41, 4560, .102)
+        tone(.11, root, .188, .93, root, .028)
+        glass(.065, root * 3, .087, .41, .46)
+        glass(.158, root * 2, .134, .82, -.31)
+        glass(.266, root * 3, .097, 1.18, .19)
+        glass(.40, root * 4, .092, 1.34, -.26)
+        break
       case 'credit':
       case 'spend': {
+        // A live audio clock can sleep between effects when music is off.
+        // Keep the tap on every credit. Let the ring recover between bursts.
+        const when = ctx instanceof AudioContext ? performance.now() / 1000 + delay : start
+        const recovery = Math.min(1, Math.max(0, (when - lastCredit - .23) / .63))
+        const ringLevel = .46 + .54 * recovery
+        lastCredit = when
         const gain = cue === 'credit'
-        glass(0, gain ? 660 : 494, .115, .19)
-        glass(.051, gain ? 990 : 330, .125, .32)
+        const strike = Math.random()
+        const gap = .046 + strike * .038
+        const knock = gain ? 0 : gap
+        const ring = gain ? gap : 0
+        touch('key', knock, .268, gain ? 1.44 : 1.15)
+        touch('deck', knock + .008, gain ? .115 : .238, 1.58)
+        const hz = 1344 - 29 * strike
+        const length = gain ? .13 + (.36 - .16 * strike) * ringLevel : .15
+        tone(ring, hz, .055 * ringLevel, length, hz, .002, 0, metal)
+        tone(ring, hz * 2.39, .029 * ringLevel ** 1.35, .204, hz * 2.39, .003, -.24, metal)
+        tone(ring + .009, hz * .991, .025 * ringLevel, .23, hz * .986, .003, .22, metal)
         break
       }
       case 'advance':
         for (let i = 0; i < beats; i++) {
-          const t = .073 * i
-          latch(t, .105)
-          tone(t, 147, .125, .2)
-          glass(t + .023, [440, 494, 587, 660][i], .1, .31)
+          const t = .087 * i
+          touch('key', t, .32, 1 + i * .09)
+          touch('deck', t + .015, .23, 1.21)
+          glass(t + .031, root * [2, 2.25, 8 / 3, 3][i], .092, .44)
         }
         break
       case 'counter':
-        latch(0, .09)
-        tone(.012, 392, .13, .23)
+        latch(0, .12)
+        tone(.022, 392, .075, .31)
         break
       case 'tag':
-        for (const t of [0, .14]) {
-          tone(t, 349, .164, .31)
-          tone(t, 330, .09, .29)
+        // Two short pulses and a longer one as the pitches lock together.
+        for (const t of [0, .09, .205]) {
+          const length = t === .205 ? .43 : .16
+          tone(t, 660, .128, length, 660, .008)
+          tone(t, 698, .089, length, 654, .013)
         }
         break
       case 'clear':
@@ -288,8 +396,9 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode, onQuiet: ()
         noise(.24, 2300, .28, .36, 200)
         break
       case 'turn':
-        tone(0, 220, .14, .44, 220, .07, -.35)
-        tone(.132, 330, .16, .58, 330, .076, .35)
+        glass(0, root, .115, .42, -.35)
+        tone(.104, root * 1.5, .139, .764, root * 1.5, .061, .32)
+        tone(.128, root * 3, .064, .727, root * 3.01, .082, .15, metal)
         break
       case 'win':
         tone(0, 110, .21, 2, 110, .045)
@@ -332,7 +441,18 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode, onQuiet: ()
       default:
         sound satisfies never
     }
+    if (space) {
+      // The room belongs to this channel. Skip and rapid repeats fade
+      // the reflections together with the dry sound.
+      const verb = room(ctx, 'effect')
+      const wet = ctx.createGain()
+      input.connect(verb).connect(wet).connect(channel)
+      wet.gain.value = space
+      wet.gain.setValueAtTime(space, start + (voice.end - start) * .71)
+      wet.gain.linearRampToValueAtTime(0, voice.end)
+    }
     if (last) last.onended = () => {
+      if (space) input.disconnect()
       channel.disconnect()
       voices.delete(voice)
       if (!voices.size) onQuiet()

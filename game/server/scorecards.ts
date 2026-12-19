@@ -1,4 +1,5 @@
 import type { Client } from 'pg'
+import { eventRewind } from '../engine/eventWindow.ts'
 import { advanceTotals, finishTotals, type StatsView, type TotalsState } from '../engine/matchStats.ts'
 import { readPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { guestExpired, replayExpired, sides } from '../protocol.ts'
@@ -47,8 +48,7 @@ export async function recoverTotals(db: Client, id: string): Promise<Backfill | 
       const previous = counts?.[side]
       checkSeatView(view, side)
       check(d.rev === m.head ? view.winner === m.winner : !view.winner)
-      check(!previous || (view.turn >= previous.turn &&
-        (view.logCount === undefined || previous.logCount === undefined || view.logCount >= previous.logCount)))
+      check(!previous || (view.turn >= previous.turn && !eventRewind(previous, view)))
     }
     counts = countPosition(counts, boards, move)
   })

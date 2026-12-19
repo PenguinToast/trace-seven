@@ -1,0 +1,93 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { registry, type Decision } from '../../engine/api.ts'
+import { catalog } from '../../engine/effects.ts'
+import { english } from '../../engine/messages.ts'
+import { publicAction } from '../../engine/projection.ts'
+import { compactAction, restoreAction } from '../../engine/recordedMessages.ts'
+import { preventionMenu } from '../../ui/table/encounterOffers.ts'
+import { add, fixture, next, play, put, rez, run } from '../rulings/rigCases.ts'
+
+// Exercise both printed opt-outs before damage and reactions during damage.
+// A newly registered preventer must account for its quoted and actual effects.
+test('Every printed prevention offer prices the actual reduction, cost and benefit', () => {
+  const covered = new Set<string>()
+  function menu(g: ReturnType<typeof fixture>, d: Decision) {
+    const actions = d.options.map((o, i) => publicAction(g, o, String(i)))
+    const amount = g.flags['damage:net']
+    const hit = amount ? { amount, type: 'net' as const, prevented: 0 } : undefined
+    const shown = preventionMenu(actions, hit)
+    assert.ok(shown, d.prompt)
+    covered.add(d.focus!.id)
+    for (const { action, left, terms } of shown.offers) {
+      assert.equal(terms.prevention?.amount, shown.hit.amount - left)
+      assert.equal(english(terms.effect), 'Prevent ' + (shown.hit.amount - left))
+      assert.deepEqual(restoreAction(compactAction(action)).terms, terms)
+    }
+    const older = actions.map(a => ({ ...a, terms: a.terms && { ...a.terms, prevention: undefined } }))
+    assert.equal(!!preventionMenu(older, hit), shown.skip.mode === 0)
+    assert.equal(preventionMenu([...actions, shown.skip], hit), undefined)
+    return shown
+  }
+  const g = fixture(), shield = put(g, 'airbladex_jsrf_ed'), condenser = rez(g, 'prana_condenser', 'new')
+  const before = g.corp.credits
+  run(g)
+  play(g.damage(4, 'net'), d => {
+    const { offers } = menu(g, d)
+    if (d.side === 'corp') {
+      const offer = offers[0]
+      assert.equal(offer.left, 0)
+      assert.equal(english(offer.terms.prevention!.gain!), 'Gain 3₡ · +1 power')
+      return Number(offer.action.key)
+    }
+    for (const { action, terms } of offers) {
+      assert.equal(english(terms.cost!), action.mode + ' power')
+      assert.equal(!!terms.detail, action.mode === shield.counters.power)
+    }
+    assert.equal(offers.at(-1)!.left, 1)
+    return Number(offers.at(-1)!.action.key)
+  })
+  assert.equal(g.winner, undefined)
+  assert.equal(shield.zone, 'discard')
+  assert.equal(condenser.counters.power, 1)
+  assert.equal(g.corp.credits, before + 3)
+
+  for (const pay of [false, true]) {
+    const h = fixture(), p = put(h, 'mr_hendrik', 'hq')
+    h.runner.clicks = 3
+    const access = () => play(h.access(p), d => {
+      if (d.side === 'corp') return d.options.findIndex(a => a.answer)
+      if (!d.options.some(a => a.answer)) return next(d)
+      const { offers: [offer], skip, hit } = menu(h, d)
+      assert.equal(hit.type, 'core')
+      assert.equal(hit.amount, 1)
+      assert.equal(english(offer.terms.cost!), 'Lose 3 clicks')
+      return Number((pay ? offer.action : skip).key)
+    })
+    if (pay) access()
+    else assert.throws(access, () => h.winCondition === 'flatline')
+
+    assert.equal(h.runner.clicks, pay ? 0 : 3)
+    assert.equal(h.winner, pay ? undefined : 'corp')
+
+    const m = fixture(), response = add(m, 'measured_response')
+    const credits = m.runner.credits
+    const apply = () => play(registry.measured_response.play!(m, response), d => {
+      const { offers: [offer], skip, hit } = menu(m, d)
+      assert.equal(hit.type, 'meat')
+      assert.equal(hit.amount, 4)
+      assert.equal(english(offer.terms.cost!), '8₡')
+      return Number((pay ? offer.action : skip).key)
+    })
+    if (pay) apply()
+    else assert.throws(apply, () => m.winCondition === 'flatline')
+
+    assert.equal(m.runner.credits, credits - (pay ? 8 : 0))
+    assert.equal(m.winner, pay ? undefined : 'corp')
+  }
+
+  const preventers = new Set(Object.keys(registry).filter(id => registry[id].on?.beforeDamage))
+  for (const { card, choose } of catalog().choices)
+    if (card && /prevent.*damage/.test(choose)) preventers.add(card)
+  assert.deepEqual(covered, preventers)
+})

@@ -50,6 +50,9 @@ export function Editor({ all, put, play, room }: {
   const [wide] = useState(() => matchMedia('(width > 689px), (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2)'))
   const [catalogReady, reveal] = useState(wide.matches)
   const catalog = useCallback(() => { reveal(true); setPane('catalog') }, [])
+  // Folding a two-pane workshop should keep the pane the player was using.
+  // Tapping a button doesn't always move focus on touch screens.
+  const activateDeck = () => setPane('deck')
   useEffect(() => {
     if (catalogReady) return
     const check = () => { if (wide.matches) reveal(true) }
@@ -131,12 +134,13 @@ export function Editor({ all, put, play, room }: {
 
   return <section className={'editor page ' + deck.side} data-pane={pane}>
     <ChoiceGroup value={pane} className="workshop-nav segments" role="group" aria-label={t('Deck workshop')}>
-      <button aria-pressed={pane === 'deck'} onClick={() => setPane('deck')}>
+      <button aria-pressed={pane === 'deck'} onClick={activateDeck}>
         <Glyph name="deck" /> {t('My deck')} · {deckStats(deck).size}
       </button>
       <button aria-pressed={pane === 'catalog'} onClick={catalog}><Glyph name="search" /> {t('Catalog')}</button>
     </ChoiceGroup>
-    <article key={'deck' + session} className="panel myDeck" aria-label={t('My deck')}>
+    <article key={'deck' + session} className="panel myDeck" aria-label={t('My deck')}
+      onFocus={activateDeck} onPointerDown={activateDeck}>
       <div className="ws-links">
         <button className="primary" aria-haspopup="dialog" onClick={() => open('new')}><Glyph name="plus" /> {t('New deck')}</button>
         <button aria-haspopup="dialog" {...openLibrary}><Glyph name="deck" /> {t('Decks')}</button>
@@ -192,7 +196,7 @@ export function Editor({ all, put, play, room }: {
           }}><Glyph name="play" /> {t('Test')}</button>
       </div>
     </footer>
-    {catalogReady && <DeckCatalog key={session} actions={actions} openCard={inspect} counts={deck.cards} input={search} />}
+    {catalogReady && <DeckCatalog key={session} actions={actions} openCard={inspect} counts={deck.cards} input={search} activate={catalog} />}
     {dialog === 'library' && <LibraryPicker all={all} selected={key} load={load} focusField={focusField}
       create={() => open('new')} manage={manage} feedback={feedback} close={close} />}
     {change && <ChangeDeck change={change} all={all} dirty={change.id === key && dirty}

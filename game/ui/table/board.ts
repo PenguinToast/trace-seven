@@ -299,7 +299,7 @@ export function panelActions(v: View, available: Action[], context: {
   const manual = !guided && !chosen && encountered?.subs
     ? available.filter(a => a.subIndex !== undefined && encountered.subs![a.subIndex])
     : []
-  const picker = encountered?.subs && (manual.length || (encountered.subs.length > 1 && context.breakOffers))
+  const picker = encountered?.subs?.length && (manual.length || context.breakOffers)
     ? encountered : undefined
   const selecting = !!picker && !!context.picked
   // Keep the disabled fire button in place when switching from a full
@@ -307,7 +307,8 @@ export function panelActions(v: View, available: Action[], context: {
   const list = selecting && !context.fullBreaks ? [] : available.filter(a =>
     !(v.programInstall && !guided && a.mode === 'decline') &&
     !(trace && isTraceSpend(a)) &&
-    !(picker && !chosen && a.breakQuote && a.kind === 'runner-ability' && a.key !== context.advice?.key) &&
+    !(picker && !chosen && a.breakQuote && a.breakQuote.eligible.length > 1 &&
+      a.kind === 'runner-ability' && a.key !== context.advice?.key) &&
     !manual.includes(a) && !(context.automaticPicks && !chosen && isCardPick(a)),
   )
   // Keep the safe exit in the same slot when a paid steal follows

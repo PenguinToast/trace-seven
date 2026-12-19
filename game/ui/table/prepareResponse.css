@@ -72,14 +72,14 @@
   color: var(--dim);
   font-size: .94rem;
 }
-.prepareChoices > button span { flex: 1; min-width: 0; }
+.prepareChoices > button[data-prepare] span { flex: 1; min-width: 0; }
 .prepareChoices > button small, .preparedChoice small {
   display: block;
   color: var(--plan);
   font: .85rem/1.2 bar;
   margin-bottom: 2px;
 }
-.prepareChoices > button img {
+.prepareChoices > button[data-prepare] img {
   width: 26px;
   height: 34px;
   border-radius: 3px;

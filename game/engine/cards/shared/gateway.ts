@@ -1,7 +1,7 @@
 import { gainCredits, payCredits, type ActionTerms } from '../../actionTerms.ts'
 import { publicCondition } from '../../publicQuestion.ts'
 import { reply, ask } from '../../effects.ts'
-import { labeled, msg, type Message } from '../../messages.ts'
+import { joinMessages, labeled, msg, type Message } from '../../messages.ts'
 import { printed } from '../../pieces.ts'
 import { risk } from '../../encounterData.ts'
 export { central } from '../../state.ts'
@@ -28,6 +28,16 @@ export function campaignOrder(installment: number, finalDraw = false): OrderHint
     }
     return 'finalPayout'
   }
+}
+
+// Still quote the last installment when a trash reaction makes its order
+// significant. Only campaignOrder decides what Smart can resolve together.
+export function campaignText(installment: number, afterTrash?: Message) {
+  return { turnStart: (_g: Game, p: Piece) => {
+    const left = p.counters.credit
+    if (left > installment) return msg('Gain {0}₡.', installment)
+    return joinMessages([msg('{0}₡', '+' + left), msg('Trash this card'), ...(afterTrash ? [afterTrash] : [])])
+  } }
 }
 
 export const gain = (n: number): Effect =>

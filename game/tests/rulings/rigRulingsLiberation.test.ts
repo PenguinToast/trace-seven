@@ -324,7 +324,7 @@ test('NRDB 936 · A card returned by Hermes can be accessed later in the same HQ
   assert.equal(q.zone, 'scored')
 })
 test('NRDB 945 968 · Tatu-Bola swaps without trashing other ice and triggers A Teia', () => {
-  const m = F('a_teia_ip_recovery'),
+  const m = F('a_teia_ip_recovery', undefined, true),
     ice = rez(m, 'tatu_bola', 'new'),
     publicUid = ice.uid,
     server = ice.server!

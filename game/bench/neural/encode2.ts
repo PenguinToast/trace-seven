@@ -3,8 +3,8 @@ import { cards } from '../../catalog.ts'
 import type { Face, View } from '../../types.ts'
 import { encode as base } from './encode.ts'
 
-// Keep the original adapter immutable so older training sets and checkpoints
-// remain usable. Columns 20 and 21 are one-based relations, never scalars.
+// The full encoder fingerprint covers the shared semantic menu features.
+// Columns 20 and 21 are one-based relations, never scalars.
 export const dimensions = { state: 48, board: 32, actions: 36 }
 const ids = Object.keys(cards).sort()
 const index = new Map(ids.map((id, i) => [id, i + 1]))

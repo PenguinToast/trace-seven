@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { captionCause } from '../../engine/recordedLinks.ts'
 import { add, agenda, exercise, fixture, install, live, pass, pick, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 test('Argus Crackdown damages successes protected even by unrezzed ice, but leaves bare servers alone', () => {
@@ -135,6 +136,12 @@ test('Measured Response requires threat and a recent success; the Runner can buy
     exercise(g.play(op), d => d.options.findIndex(a => a.answer))
     assert.equal(g.runner.credits, credits === 8 ? 0 : 7)
     assert.equal(g.runner.hand.length, credits === 8 ? 5 : 1)
+    if (credits === 8) {
+      const view = g.project('runner')
+      const playAt = view.events!.findLast(e => e.kind === 'play' && e.uid === op.uid)!.at
+      const prevention = view.events!.findLast(e => e.kind === 'prevent')!
+      assert.deepEqual(captionCause(view, prevention.at), { kind: 'card', id: op.id, uid: op.uid, playAt })
+    }
   }
 })
 
@@ -200,9 +207,12 @@ test('Scapenet removes a chip on a successful trace but a tie protects the targe
     assert.equal(chip.zone, resist === 7 ? 'installed' : 'other')
     assert.equal(!!chip.marks.removed, resist < 7)
     assert.equal(program.zone, 'installed')
-    const result = g.project('runner').events?.find(e => e.kind === 'trace')
+    const view = g.project('runner')
+    const result = view.events?.find(e => e.kind === 'trace')
     assert.ok(result)
     assert.deepEqual([result.id, result.base, result.runner, result.success], ['scapenet', 7, resist, resist < 7])
+    const playAt = view.events!.find(e => e.kind === 'play' && e.uid === op.uid)!.at
+    assert.deepEqual(captionCause(view, result.at), { kind: 'card', id: op.id, uid: op.uid, playAt })
     assert.equal(g.runner.credits, pool - resist)
     assert.ok(!g.runner.discard.includes(chip))
   }

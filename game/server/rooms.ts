@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { Client } from 'pg'
 import { msg } from '../engine/messages.ts'
 import { decks, fixedList, formats, validate } from '../catalog.ts'
@@ -116,7 +117,10 @@ async function setReady(store: MatchStore, quota: Limits, room: Room, side: Side
   // A waiting table (or a rematch) can outlive a ban-list update.
   if (ready) cleanDeck(us.deck, side, room.format)
   const cardBack = ready ? selectCardBack(p.cardBack) : undefined
-  check(!ready || !us.ready || us.cardBack !== cardBack || us.viewingConsent !== consent, 'You are already ready.')
+  const cardAnimations = ready ? await store.selectCardAnimations(us.owner, p.cardAnimations) : undefined
+  check(!ready || !us.ready || us.cardBack !== cardBack || us.viewingConsent !== consent ||
+    !isDeepStrictEqual(us.cardAnimations, cardAnimations), 'You are already ready.')
+  us.cardAnimations = cardAnimations
   us.cardBack = cardBack
   us.ready = ready
   us.viewingConsent = ready ? consent : undefined
@@ -124,6 +128,8 @@ async function setReady(store: MatchStore, quota: Limits, room: Room, side: Side
   if (!us.ready || !opponent?.ready) return
   // A seat can ready up on an older replica during a rolling deployment.
   check(!consent || opponent.viewingConsent === consent, 'Your opponent must review the viewing policy and ready up again.')
+  if (opponent.cardAnimations)
+    opponent.cardAnimations = await store.selectCardAnimations(opponent.owner, opponent.cardAnimations)
   // Do not expose the opposing deck or banned card in the reply.
   check(
     opponent.deck?.format === room.format && !validate(opponent.deck).length,

@@ -1,3 +1,4 @@
+import { eventNumber } from '../../engine/eventWindow.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as L from '../../engine/logMessages.ts'
@@ -85,8 +86,10 @@ test('After Light the Fire! leaves play the hand limit and its animation refer t
     const now = g.project(seat)
     const hit = now.events!.find(e => e.kind === 'damage')!
     const change = boardChanges(before[seat], now).find(c => c.handLimit)!
-    assert.equal(change.handLimit?.damageAt, hit.at)
+    assert.equal(change.handLimit?.damageOrdinal, eventNumber(now, hit))
     assert.equal(change.parts?.[0].logAt, hit.at)
+    const silent = { ...now, log: [], logMessages: [], logCount: 0, events: now.events!.map(e => ({ ...e, at: 0 })) }
+    assert.deepEqual(boardChanges(before[seat], silent).find(c => c.handLimit)?.handLimit, change.handLimit)
     const old = boardChanges(before[seat], { ...now, statChanges: undefined }).find(c => c.handLimit)!
     assert.deepEqual(old.handLimit, { from: 5, to: 4 })
   }
@@ -144,6 +147,26 @@ test('Installing publicly known ice from Archives never identifies the new faced
   assert.ok(boardChanges(after.runner, g.project('runner')).some(c =>
     c.label?.includes(ice.card.title) && c.label.includes('Rezzed'),
   ))
+})
+
+test('A root design needs both a rez receipt and a public face on that copy', () => {
+  const g = fixture()
+  const initial = g.frame()
+  const asset = install(g, 'superdeep_borehole', 'new')
+  const installed = g.frame()
+  activate(g, asset)
+  const active = g.frame()
+  exercise(derez(g, asset))
+  const down = g.frame()
+  for (const seat of ['corp', 'runner'] as const) {
+    const id = (from: typeof installed.runner, to: typeof installed.runner) =>
+      boardChanges(from, to).find(c => c.uid === asset.uid && c.rootPower)?.rootPower?.rezzedId
+    assert.equal(id(initial[seat], installed[seat]), undefined)
+    assert.equal(id(installed[seat], active[seat]), asset.id)
+    assert.equal(id(installed[seat], { ...active[seat], boardReceipts: undefined }), undefined)
+    assert.equal(id(installed[seat], down[seat]), undefined)
+    assert.equal(id(active[seat], down[seat]), undefined)
+  }
 })
 
 test('Rezzing a second Nico keeps its prior face private and its loaded credits on the correct copy', () => {
@@ -631,7 +654,7 @@ test('A revealed transfer follows the exact reveal across a private line and a l
     assert.equal(transfer.handUid, privateView ? card.uid : undefined)
     const hand = boardChanges(prior, view).filter(c => c.label && c.target === 'hand')
     assert.deepEqual(hand.map(c => c.logAt), [reveal, view.logCount])
-    const unlinked = { ...view, events: view.events!.map(e => e === transfer ? { ...e, revealAt: undefined } : e) }
+    const unlinked = { ...view, events: view.events!.map(e => e === transfer ? { ...e, revealAt: undefined, revealEvent: undefined } : e) }
     const transferRow = boardChanges(prior, unlinked).find(c => c.label && c.target === 'hand')!
     assert.equal(transferRow.logAt, undefined)
     assert.equal(transferRow.standalone, 'silent transfer')

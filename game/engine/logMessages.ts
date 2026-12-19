@@ -1,7 +1,7 @@
 import { cardName, english, joinMessages, msg, named, validMessageData, recordedMessage, creditMessage, type NamedCard, type Message } from './messages.ts'
 import { cards } from '../catalog.ts'
-import type { DamageType, EffectCause, Side } from '../types.ts'
-import { validEffectCause } from './effectCause.ts'
+import type { CardAction, DamageType, EffectCause, Side } from '../types.ts'
+import { validCardAction, validEffectCause } from './effectCause.ts'
 
 export { cardName as card, english, joinMessages as join, msg, named as text, type Message }
 
@@ -23,6 +23,7 @@ export type StructuredLog = Omit<LogEvent, 'parts'> & {
   message: Message
   turn?: number
   cause?: EffectCause
+  action?: CardAction
   // A later public note can share the caption of this viewer's earlier play.
   playAt?: number
 }
@@ -119,10 +120,12 @@ export function validLog(value: unknown, raw: string): value is StructuredLog {
   return entry.raw === raw && validFields(entry) && validMessageData(entry.message) && spelling(entry.message, raw) !== false
 }
 
-const logFields = new Set(['raw', 'kind', 'side', 'turn', 'tagChange', 'message', 'playAt', 'cause'])
+const logFields = new Set(['raw', 'kind', 'side', 'turn', 'tagChange', 'message', 'playAt', 'cause', 'action'])
 function validFields(entry: StructuredLog) {
   if (typeof entry.raw !== 'string' || !kinds.includes(entry.kind) ||
       (entry.cause !== undefined && !validEffectCause(entry.cause)) ||
+      (entry.action !== undefined && (!validCardAction(entry.action) ||
+        (entry.cause?.kind === 'hidden' && entry.action.kind !== 'play'))) ||
       (entry.playAt !== undefined && (!Number.isSafeInteger(entry.playAt) || entry.playAt < 1)) ||
       (entry.side !== undefined && entry.side !== 'corp' && entry.side !== 'runner') ||
       (entry.tagChange !== undefined && entry.tagChange !== 'gain' && entry.tagChange !== 'loss')) return false

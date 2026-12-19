@@ -44,6 +44,10 @@ export function list<T>(item: Codec<T>): Codec<T[]> {
   }
 }
 
+export const cardAction = shape({ kind: literal('play', 'ability', 'subroutine'), key: string, id: string, uid: string })
+const viewers = { corp: count, runner: count, omni: count, spectator: count }
+export const eventRef = shape(viewers, { events: shape(viewers), action: cardAction })
+
 export function dictionary<T>(item: Codec<T>): Codec<Record<string, T>> {
   function convert(values: unknown, method: 'read' | 'write') {
     record(values)

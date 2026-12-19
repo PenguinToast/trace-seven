@@ -4,7 +4,7 @@ import type { OpponentList } from '../../ai/opponent.ts'
 import { information, sample } from '../../ai/simulation/position.ts'
 import { cards } from '../../catalog.ts'
 import type { Side } from '../../types.ts'
-import type { StackMemory } from './stackMemory.ts'
+import { stackMatches, type StackMemory } from './stackMemory.ts'
 
 export type World = NonNullable<ReturnType<typeof sample>>
 
@@ -28,7 +28,7 @@ export function worlds(x: Context, opponent: OpponentList, count: number, offset
     if (cards[id]?.side !== 'corp' || (f.id && f.id !== id)) return []
     guards.set(f.uid, id)
   }
-  if (stack && (stack.side !== v.side || stack.size !== v.runner.deck || stack.at !== (v.logCount ?? -1))) return []
+  if (stack && !stackMatches(v, stack)) return []
   const info = information(x, { registered: opponent, guards, remote: x.agendaProbability, stack: stack?.top })
   if (!info) return []
   const result: World[] = []

@@ -72,7 +72,7 @@
 }
 .guideAction:is(:hover, :focus-visible) { background: white; }
 .guideAction:focus-visible { clip-path: none; }
-@media (orientation: portrait) {
+@media (orientation: portrait), (max-width: 1080px) and (max-aspect-ratio: 5/4) {
   .playGuide {
     --shade: linear-gradient(0deg, #050f1a 26%, #051222a3 54%, transparent 77%, #030c16b3);
     background-size: 100% 100%, auto 75%;
@@ -96,4 +96,9 @@
   .playGuide { padding-top: calc(var(--safe-top) + 8px); }
   .playGuide section { height: calc(100dvh - var(--lower-pane-start) - var(--safe-bottom) - 5dvh); overflow: auto; }
   .playGuide h1 { font-size: min(6.4vw, 6dvh); }
+}
+
+/* Public guides work without the game or its hand preference. */
+@container style(--flat-square: yes) {
+  .guideAction { width: 100%; justify-content: center; }
 }

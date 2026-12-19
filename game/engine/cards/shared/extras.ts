@@ -6,6 +6,7 @@ import { activated, needCounter, type Requirement } from '../../activated.ts'
 import { orderAs, registry } from '../../api.ts'
 import { abilityDisplay } from './abilityDisplay.ts'
 import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
+import type { EventRef } from '../../transcript.ts'
 import { turnChoice } from '../../persistentChoices.ts'
 import { turnLimit, usedThisTurn } from '../../turnLimits.ts'
 
@@ -18,6 +19,10 @@ export const gain = (n: number): Effect =>
   orderAs(agendaGainOrder, function* (g, p) {
     yield* g.gainFrom(p, n)
   })
+
+// Quote the scoring reward without marking it as a batchable payout.
+export const scoreCredits = (n: number, reward = gain) =>
+  ({ score: reward(n), orderText: { score: msg('Gain {0}₡.', n) } })
 
 export const count = (n: number): Effect =>
   orderAs('fixed', function* (g, p) {
@@ -36,8 +41,8 @@ export function preventScore(g: Game, source: Piece, card: Piece) {
     turnChoice(g, source, { card, rule: 'scoreLock' })
 }
 
-export const advance = (n: number, restrict = false): Effect =>
-  function* (g, p) {
+export const advance = (n: number, restrict = false) =>
+  function* (g: Game, p: Piece): Flow {
     return yield* sharedAdvanceResolveTarget({ g, p, n, restrict })
   }
 
@@ -52,7 +57,7 @@ export const isCorp = (g: Game, p: Piece) => g.corp.scored.includes(p)
 const agendaCost = 1
 const counter = L.counter(agendaCost, 'agenda')
 export function paid(
-  terms: ActionTerms, badge: Message, fn: Effect, need?: Requirement, click = false,
+  terms: ActionTerms, badge: Message, fn: (g: Game, p: Piece, payment: EventRef) => Flow, need?: Requirement, click = false,
 ): NonNullable<Definition['abilities']> {
   const display = abilityDisplay(terms, Number(click), counter)
   return activated({
@@ -68,9 +73,9 @@ export function paid(
         p.marks.used = g.serial
         if (click) g.changeClicks('corp', -1, p, 'included')
         const spend = { kind: 'counter', uid: p.uid, counter: 'agenda', amount: -agendaCost } as const
-        g.logBoard(click ? [spend, { kind: 'clicks', side: 'corp', amount: -1 }] : spend, L.corp(click ? L.text('Corp spends {clicks} and {counter}', { clicks: L.clicks(1), counter })
+        const payment = g.logBoard(click ? [spend, { kind: 'clicks', side: 'corp', amount: -1 }] : spend, L.corp(click ? L.text('Corp spends {clicks} and {counter}', { clicks: L.clicks(1), counter })
           : L.text('Corp spends {counter}', { counter }), L.card(p)))
-        yield* fn(g, p)
+        yield* fn(g, p, payment)
       },
     },
   ])

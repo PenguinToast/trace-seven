@@ -10,7 +10,8 @@ import { heistDeal } from '../../heist/setup.ts'
 import { archiveStep, expandArchive, readStored, type ArchiveBase } from '../../server/boardStorage.ts'
 import type { Match } from '../../server/model.ts'
 import { deal, restorePosition } from '../../server/recording.ts'
-import type { Side } from '../../types.ts'
+import { eventsSince } from '../../engine/eventWindow.ts'
+import type { BoardEvent, Side } from '../../types.ts'
 
 // Captured from uninterrupted play on release 183 (1dba96b2). Each cold
 // restore must reproduce the ordered semantic choices and full-information
@@ -46,6 +47,8 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
   Reflect.deleteProperty(game, 'timingVersion')
   let base: ArchiveBase | undefined
   let previous: Side | undefined
+  let historicalEvents: BoardEvent[] = []
+  let eventCount = 0
   let priorBoard: ReturnType<typeof packBoard> | undefined
   for (let rev = 0; rev < prior.moves; rev++) {
     assert.equal(game.winner, undefined, 'premature win at revision ' + rev)
@@ -60,27 +63,43 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
     // oracle unchanged by hashing exactly the fields release 183 published.
     const restored = game.project('omni')
     assert.deepEqual(packBoard(restored), written.boards.omni, 'Cold restore at revision ' + rev)
+    // Rebuild release 183's caption-sized window from consecutive moves.
+    const floor = restored.logCount! - restored.log.length
+    historicalEvents.push(...eventsSince(restored, { eventCount }))
+    historicalEvents = historicalEvents.filter(e => e.at > floor || (e.at === floor && e.offset))
+    eventCount = restored.eventCount!
+    delete restored.eventCount
+    delete restored.resultAction
+    delete restored.resultCause
     delete restored.receipts
     delete restored.boardReceipts
     delete restored.statChanges
     if (!restored.clickChanges?.some(c => c.source)) delete restored.clickChanges
     delete restored.runner.memorySources
-    restored.logMessages = restored.logMessages?.map(({ cause, ...caption }) => caption)
-    restored.events = restored.events?.map(({ cause, ...event }) => {
+    restored.logMessages = restored.logMessages?.map(({ cause, action, ...caption }) => caption)
+    const events = historicalEvents.filter(e => e.kind !== 'effect' && e.kind !== 'turn' && e.kind !== 'order' && (e.kind !== 'look' || e.revealed))
+    restored.events = events?.map(({ cause, action, ...event }) => {
+      if (event.kind === 'look') return { kind: 'reveal', side: event.side, at: event.at }
+      if (event.kind === 'play') delete event.grantedBy
+      if (event.kind === 'aside') delete event.ids
+      if (event.kind === 'run') delete event.replacedBy
       if (event.kind === 'play' || event.kind === 'purge') return { ...event, clickCost: undefined }
-      if (event.kind === 'resolve') return { ...event, owner: undefined }
+      if (event.kind === 'resolve') return { ...event, owner: undefined, ownerEvent: undefined }
       if (event.kind === 'forfeit') return { ...event, points: undefined }
       if (event.kind === 'transfer') {
         // Release 183 didn't name faceup Grip discards on the transfer.
         const gripDiscard = event.side === 'runner' && event.from === 'hand' && event.destination === 'discard'
-        return { ...event, id: gripDiscard ? undefined : event.id, revealAt: undefined }
+        return { ...event, id: gripDiscard ? undefined : event.id, revealAt: undefined, revealEvent: undefined }
       }
       if (event.kind === 'run' && event.boost) return { ...event, boost: { ...event.boost, paymentAt: undefined } }
       return event
     })
+    if (!restored.events?.length) delete restored.events
     for (const change of restored.resources ?? []) {
+      delete change.action
       delete change.cause
       delete change.owner
+      delete change.fundingEvent
       delete change.fundingAt
       delete change.activation
       // Only payments and run-event balances had an account handle.
@@ -89,7 +108,11 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
         delete change.bankUid
       }
     }
-    for (const cascade of restored.cascades ?? []) delete cascade.owner
+    for (const cascade of restored.cascades ?? []) {
+      delete cascade.owner
+      delete cascade.event
+      delete cascade.action
+    }
     const board = packBoard(restored)
     const last = priorBoard
     priorBoard = { ...board }
@@ -109,7 +132,8 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
     hash.update(JSON.stringify([actor, menu, index, board], (key, value) => {
       // The older board omitted strength sources and the newer ice
       // annotations. The full comparison above still checks those fields.
-      if (key === 'strengthSources' || key === 'creditLoss' || key === 'granted' && value === true) return undefined
+      if (key === 'strengthSources' || key === 'creditLoss'
+        || (key === 'granted' || key === 'endOnOddCost') && value === true) return undefined
       // Release 183 showed the free rez without the agenda that caused it.
       if (value?.key === '@join' && value.args[0]?.key === 'Corp rezzes {card} for {credits}') {
         const rez = value.args[0]

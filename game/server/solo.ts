@@ -8,7 +8,8 @@ import { ended, planHeist, validCollection, recruited, supplyFor, emptyCollectio
 import { drawOpponent } from '../heist/corp.ts'
 import { heistDeal } from '../heist/setup.ts'
 import { bots, canPair, library } from '../lists.ts'
-import { adaptiveLevel, campaignId, difficulty, levels, rival, sides } from '../protocol.ts'
+import { skirmishTitle } from '../matchSearch.ts'
+import { adaptiveLevel, campaignId, difficulty, isSkirmish, levels, rival, sides } from '../protocol.ts'
 import { isCommunityPuzzle } from '../puzzles/author.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import { chapterCount, getChapter } from '../story/index.ts'
@@ -157,8 +158,21 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
   return { match, value: match.id }
 }
 
+// Older guest clients and archived seats may still carry personal designs.
+// Use the current session's account status, leaving the original deal alone.
+async function soloAppearance(store: MatchStore, seat: Seat, choices: Fields) {
+  if (!seat.account) {
+    delete seat.cardBack
+    delete seat.cardAnimations
+    return
+  }
+  if (choices.cardBack !== undefined) seat.cardBack = selectCardBack(choices.cardBack)
+  seat.cardAnimations = await store.selectCardAnimations(seat.owner,
+    choices.cardAnimations === undefined ? seat.cardAnimations : choices.cardAnimations)
+}
+
 export async function startSolo(store: MatchStore, quota: Limits, player: Seat, p: Fields) {
-  player.cardBack = selectCardBack(p.cardBack)
+  await soloAppearance(store, player, p)
   if (p.heist !== undefined) return startHeist(store, quota, player, p.heist)
   if (p.puzzle !== undefined) return startPuzzle(store, quota, player, p.puzzle, p.puzzleKey)
 
@@ -169,7 +183,7 @@ export async function startSolo(store: MatchStore, quota: Limits, player: Seat, 
   let side = selectSide(p.side)
   let deck = p.deck
   let enemy = typeof p.enemy === 'string' ? bots[p.enemy] : p.enemy
-  let title = 'Practice • ' + difficulty[level]
+  let title = skirmishTitle(level)
   const options: MatchOptions = {}
 
   if (p.runId === 'lessons') {
@@ -218,14 +232,14 @@ export async function startSolo(store: MatchStore, quota: Limits, player: Seat, 
   return { match, value: match.id }
 }
 
-export async function soloRematch(store: MatchStore, quota: Limits, m: Match, side: Side, player: Seat, cardBack: unknown) {
+export async function soloRematch(store: MatchStore, quota: Limits, m: Match, side: Side, player: Seat, p: Fields) {
   check(!m.heist, 'Continue from the heist briefing.')
   // Replays keep the original lists. A retry of an old six-point chapter
   // needs the current lists to match its opening position and win condition.
   const seats = { ...m.seats }
   // A player may have registered since this game was dealt.
   seats[side] = { ...seats[side], account: player.account, name: player.account ? player.name : seats[side].name }
-  if (cardBack !== undefined) seats[side].cardBack = selectCardBack(cardBack)
+  await soloAppearance(store, seats[side], p)
   const storyFlags = matchChoices(m)
   const c = m.campaign === campaignId && m.chapter ? getChapter(m.chapter, storyFlags) : undefined
   if (c && seats.corp.deck?.format === 'starter') {
@@ -234,7 +248,8 @@ export async function soloRematch(store: MatchStore, quota: Limits, m: Match, si
   }
   for (const side of sides) cleanDeck(seats[side].deck, side)
   await quota.start(seats[side].owner)
-  const match = await store.create(seats, m.title, {
+  const title = isSkirmish(m) && m.level !== undefined ? skirmishTitle(m.level) : m.title
+  const match = await store.create(seats, title, {
     level: m.level,
     chapter: m.chapter,
     campaign: m.campaign,

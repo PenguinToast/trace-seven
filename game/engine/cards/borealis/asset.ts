@@ -14,6 +14,7 @@ import { selectCards, trashFromHand } from '../shared/selection.ts'
 
 const poolCapacity = 2
 
+const veraOffer = msg('You may reveal the grip and trash 1 card.')
 const vera: Effect = optionalWhen(g => g.runner.hand.length > 0, function* (g, p) {
   return yield* veraRevealHandConfirm({ g, p })
 })
@@ -142,6 +143,7 @@ export const assetCards: Record<string, Definition> = {
     rezBluff: { beforeSteal: true },
     smartRez: ctx => !!ctx.game.runner.hand.length && corpTiming.beforeSteal(ctx),
     on: { score: vera, steal: vera },
+    orderText: { score: veraOffer, steal: veraOffer },
   },
   hostile_architecture: {
     turnLimits: [turnLimit('Meat damage', g => g.flags.firstInstalledCorpTrash)],

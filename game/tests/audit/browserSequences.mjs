@@ -3,12 +3,49 @@
 import assert from 'node:assert/strict'
 import { privateBoard } from '../../server/model.ts'
 import { add, rez } from '../rulings/rigCases.ts'
+import { fixture, install, step } from '../rulings/corpRulingsHelpers.ts'
 import { deal } from './browserDeals.mjs'
 
 export async function walkthrough(p, press, sent, touch) {
   const button = name => p.getByRole('button', { name, exact: true })
   const face = piece => p.locator('.face[data-uid="' + piece.uid + '"]')
   const confirm = p.locator('[data-commit-picks]:visible').last()
+  // Both buttons pass now. Only one may remember the pass. Check the
+  // rendered emphasis too, including CSS applied by tooltip wrappers.
+  for (const keep of [false, true]) {
+    const g = fixture()
+    install(g, 'nico_campaign', 'new')
+    g.apply('corp', 'stop/response/always')
+    step(g, 'keep')
+    step(g, 'keep')
+    const render = async shortcut => {
+      const view = privateBoard(g.project('corp'), 'corp')
+      await p.mouse.move(0, 0)
+      await p.evaluate(v => window.show(v), view)
+      const commands = p.locator('.task .commands')
+      const pass = commands.locator('[data-kind=continue]')
+      const other = commands.locator('[data-shortcut-command=' + shortcut + ']')
+      const emphasis = button => button.evaluate(el => {
+        const s = getComputedStyle(el)
+        return [s.fontFamily, s.fontSize, s.fontWeight, s.textAlign, s.justifyContent,
+          s.textTransform, s.color, s.backgroundColor, s.backgroundImage, s.borderColor, s.minHeight]
+      })
+      assert.deepEqual(await emphasis(other), await emphasis(pass), shortcut)
+      return { pass, other }
+    }
+    const { pass, other } = await render('keep')
+    await press(keep ? other : pass)
+    const moves = await sent()
+    assert.equal(moves.length, 1)
+    const { key, plan } = moves[0]
+    assert.equal(key, g.project('corp').actions.find(a => a.keepTurnPass).key)
+    assert.equal(!!plan?.keepTurnPass, keep)
+    g.apply('corp', key, plan)
+    assert.equal(!!g.project('corp').turnPasses?.length, keep)
+    await press((await render('plan')).other)
+    assert.deepEqual(await sent(), [], 'Opening a private plan must not pass priority')
+    await press(button('Cancel planning'))
+  }
   async function play({g, target}) {
     const side = target.owner, id = crypto.randomUUID()
     let revision = 0
@@ -96,9 +133,13 @@ export async function walkthrough(p, press, sent, touch) {
     const drawn = add(g, 'palisade', 'deck')
     const move = await play(state)
     const clicks = g.corp.clicks
-    await move(button('Draw 2 cards'))
+    const effect = mode => {
+      const a = g.project('corp').actions.find(a => a.mode === mode)
+      return p.locator('.task .abilityUse[data-action="' + a.key + '"]')
+    }
+    await move(effect('draw-2-cards'))
     assert.equal(drawn.zone, 'hand')
-    await move(button('Gain 1 click'))
+    await move(effect('gain-1-click'))
     assert.equal(g.corp.clicks, clicks + 1)
     assert.equal(state.target.zone, 'discard')
   }

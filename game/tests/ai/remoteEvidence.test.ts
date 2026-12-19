@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { eventCursor } from '../../engine/eventWindow.ts'
 import { context } from '../../ai/context.ts'
 import { rank } from '../../ai/policy.ts'
 import { assessRemote } from '../../ai/remoteBelief.ts'
@@ -55,7 +56,7 @@ test('Preserve the credits for a known Fujii steal when Charlotte can explain th
   function choose() {
     const v = decisionView(g, { phase: 'action', side: 'runner', options: [...g['basics']('runner')] })
     const x = context(v, 'hard', { success: true, revealed: {
-      side: 'runner', top: [top.id], size: v.corp.deck, handSize: 0, at: 0, offset: 0,
+      side: 'runner', top: [top.id], size: v.corp.deck, handSize: 0, cursor: eventCursor(v),
     } }, list)
     const read = assessRemote(v, x.server(hidden.server)!, x.m.seen, x.opponent)
     return { server: rank(x)!.action.server, alternatives: read.advanceableAlternatives }

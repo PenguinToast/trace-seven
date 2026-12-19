@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { moveStack, rigSections, type RigOrder } from '../../ui/table/rigOrder.ts'
+import { moveRig, rigRows, rigSections, type RigOrder } from '../../ui/table/rigOrder.ts'
 import { copyKey, copyGroups, groupByFirst, remoteGroups } from '../../ui/table/duplicateGroups.ts'
 import { fixture, put, rez } from '../rulings/rigCases.ts'
 
@@ -67,14 +67,20 @@ test('Local layouts preserve copy identity, separate modes and never reveal face
     ['program', ['breaker', 'support']], ['resource', ['cash1', 'cash2']], ['facedown', ['known', 'unknown']],
   ])
   const stacks = copyGroups(rig, copyKey).map(stack => stack.map(f => f.uid))
-  const all = moveStack(stacks, 1, 0)!
+  const all = moveRig([stacks.flat()], stacks[1], 0, 0)![0]
   const order = { all, program: ['support', 'removed', 'breaker'] }
   assert.deepEqual(ids(false, order), [['all', ['cash1', 'cash2', 'support', 'breaker', 'known', 'unknown']]])
   assert.deepEqual(ids(true, order)[0], ['program', ['support', 'breaker']])
-  assert.deepEqual(moveStack(stacks, 0, 3), ['cash1', 'cash2', 'breaker', 'support', 'known', 'unknown'])
-  assert.equal(moveStack(stacks, 1, 2), undefined)
-  assert.equal(moveStack(stacks, 0, -1), undefined)
+  assert.deepEqual(moveRig([stacks.flat()], stacks[0], 0, 4)?.[0], ['cash1', 'cash2', 'breaker', 'support', 'known', 'unknown'])
+  assert.equal(moveRig([stacks.flat()], stacks[1], 0, 3), undefined)
+  assert.equal(moveRig([stacks.flat()], stacks[0], 0, -1), undefined)
+  const groupedRows = moveRig([all], ['support', 'breaker'], 1, 0)!
+  assert.deepEqual(groupedRows, [['cash1', 'cash2', 'known', 'unknown'], ['support', 'breaker']])
   rig.push({ id: 'carmen', uid: 'new' })
+  const rows = rigRows(rig, true, { groupedRows })
+  assert.deepEqual(rows[1][0][1].map(f => f.uid), ['support', 'breaker', 'new'])
+  assert.equal(rows[0][1][0], 'facedown')
+  assert.deepEqual(moveRig(groupedRows, groupedRows[1], 0, 2), [all])
   assert.deepEqual(ids(true, order)[0], ['program', ['support', 'breaker', 'new']])
   assert.deepEqual(rig.map(f => f.uid), ['support', 'cash1', 'breaker', 'cash2', 'known', 'unknown', 'new'])
 })

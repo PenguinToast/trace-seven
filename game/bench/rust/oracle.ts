@@ -110,7 +110,6 @@ function legal(v: View) {
       pickPurpose: a.pickPurpose, deckPosition: a.deckPosition, subIndex: a.subIndex, dynamic: a.dynamic,
       creditCost: a.creditCost, clickCost: a.clickCost, installCost: a.installCost, discardCount: a.discardCount,
       breakCount: a.breakCount, boostCredits: a.boostCredits, trigger: a.trigger, triggerSubject: ref(a.triggerSubject),
-      label: a.label,
     }
   })
 }
@@ -241,7 +240,7 @@ export function* trace([corp, runner]: Pair, options: Options, policy?: (v: View
     if (side === 'runner' && v.phase === 'action') lastRunnerAction = v.turn
     const action = v.actions[choice]
     if (!action) throw Error('No legal selection for ' + seed + ' at step ' + step)
-    const view = { ...board(v), side, focus: v.focus && piece(v.focus), accessing: v.accessing, prompt: v.prompt }
+    const view = { ...board(v), side, focus: v.focus && piece(v.focus), accessing: v.accessing }
     yield { type: 'step' as const, step, side, phase: v.phase, window: v.window ?? null,
       state: referee(game), view, actions: legal(v), choice, chance: chance.splice(0),
       ...(tape && { listeners: tape.drain() }),

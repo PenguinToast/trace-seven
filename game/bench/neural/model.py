@@ -714,10 +714,22 @@ def save(path, model, optimizer, step, *, hazard=None, milestones=None, before_p
     temp.replace(path)
 
 
+def same_compact_inputs(stored, requested):
+    """E356 replayed these two exact wire profiles across the semantic menu change.
+
+    Full v2 uses the replaced columns directly. Never retag a full policy,
+    enable reverse loading or ignore a future encoder or vocabulary change.
+    """
+    return (stored.get('version') == 2 and stored.get('profile') in (HISTORY_PROFILE+'-pass', CURRENT_PROFILE+'-pass')
+            and stored.get('encoder') == '8b54ae9ce53962cfb51b0ee516d616d0a778ddba83d5979373394894b54327a9'
+            and requested.get('encoder') == 'a00f4fce899a9c4e336bfe57ac31a0ac1f0113bb19271949da79613b5275ff9e'
+            and dict(stored, encoder=requested['encoder']) == requested)
+
+
 def load(path, spec, device):
     checkpoint = torch.load(path, map_location='cpu', weights_only=True)
     checkpoint.setdefault('metadata', {})
-    if checkpoint['schema'] != spec:
+    if checkpoint['schema'] != spec and not same_compact_inputs(checkpoint['schema'], spec):
         raise ValueError('Incompatible card vocabulary or encoder')
     _check_relation(spec, checkpoint['config'], checkpoint['metadata'])
     model = Policy(spec, **checkpoint['config'])

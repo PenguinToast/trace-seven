@@ -1,4 +1,5 @@
 import { clicks } from './logMessages.ts'
+import type { DamageType } from '../types.ts'
 import { creditMessage, joinMessages, labeled, msg, named, type Message } from './messages.ts'
 
 // Only information visible before accepting the offer belongs here. The
@@ -9,6 +10,16 @@ export type ActionTerms = {
   detail?: Message
   cue?: 'credits' | 'return' | 'tag' | 'draw' | 'charge' | 'trash' | 'remove' | 'run' | 'host' | 'install' | 'weaken' | 'move'
   creditGain?: true
+  // Some printed options avoid the whole hit before the damage window opens.
+  prevention?: { amount: number; avoids?: DamageType; gain?: Message }
+}
+
+export function preventDamage(amount: number,
+  exchange: ({ cost: Message; gain?: never } | { gain: Message; cost?: never }) &
+    { detail?: Message; avoids?: DamageType }): ActionTerms {
+  const { gain, avoids, ...price } = exchange
+  return { effect: msg('Prevent {0}', amount), ...price,
+    prevention: { amount, ...(avoids && { avoids }), ...(gain && { gain }) } }
 }
 
 export const combinedCost = (first: Message, second: Message) => named('{first} + {second}', { first, second })

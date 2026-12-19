@@ -24,8 +24,11 @@ export function hostArrivals(moves: ReturnType<typeof hostChanges>, cardArt: Art
   // One flight per tab. Keep the latest explicit arrival ahead of any
   // position-only changes and retain every copy in the log.
   const tabs: typeof moves = new Map()
-  for (const move of moves.values())
-    if ((move.at ?? 0) >= (tabs.get(move.root.uid)?.at ?? 0)) tabs.set(move.root.uid, move)
+  for (const move of moves.values()) {
+    const prior = tabs.get(move.root.uid)
+    if (!prior || (move.event && prior.event ? move.event >= prior.event : (move.at ?? 0) >= (prior.at ?? 0)))
+      tabs.set(move.root.uid, move)
+  }
   const stops: (() => void)[] = []
   for (const { root, face } of tabs.values()) {
     const tab = document.querySelector<HTMLElement>('.arena .face[data-uid="' + CSS.escape(root.uid) + '"] ~ .hostTab')

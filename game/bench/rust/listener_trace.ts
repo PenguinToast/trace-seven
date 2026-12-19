@@ -116,7 +116,7 @@ export function instrument(source: string, module: 'reactions' | 'match' = 'reac
   if (module === 'match') {
     after('const pending = new Map(this.activeCards().filter(p => this.canPreventDamage(p)).map(p => [p, p.marks]))',
       'this[listenerTape]?.prevention(pending.keys())')
-    after('const prevent = this.controlled(state.side, () => def(p).on!.beforeDamage(this, p), p)',
+    after('const prevent = abilityFlow({ g: this, side: state.side, source }, () => def(p).on!.beforeDamage(this, p))',
       'this[listenerTape]?.interrupt(p)')
   } else {
     after('queue: matchReactions(g, window, delayed), changed: false,\n  }',

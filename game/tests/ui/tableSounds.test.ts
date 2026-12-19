@@ -51,6 +51,9 @@ test('Seamless Launch sounds the play and two placements, even for the seat that
   step(g, 'play', op)
   const after = g.frame()
   const beats = sounds(before.corp, after.corp)
+  const quietLog = { ...after.corp, logCount: undefined, log: [], logMessages: undefined }
+  assert.deepEqual(sounds(before.corp, quietLog), beats)
+  assert.deepEqual(sounds(quietLog, before.corp), [])
   assert.deepEqual(sounds(before.runner, after.runner), beats)
   assert.deepEqual(beats.map(b => b.cue), ['play', 'advance'])
   assert.equal(beats[1].count, 2)

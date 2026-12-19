@@ -1,5 +1,5 @@
 import { Unavailable } from '../cards/Unavailable.tsx'
-import { memo, useEffect, useInsertionEffect, useLayoutEffect, useRef, type CSSProperties } from 'react'
+import { memo, useContext, useEffect, useInsertionEffect, useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { prepareRunTrails } from './trailCanvas.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { bindMotionText } from './motionText.ts'
@@ -17,6 +17,7 @@ import { useHandMotion } from './motion.tsx'
 import { ChoiceReader } from './ChoiceReader.tsx'
 import { DecisionPanel } from './DecisionPanel.tsx'
 import { Players } from './Players.tsx'
+import { TablePreferences, TablePreferencesProvider } from './TablePreferences.tsx'
 import { TableDialogs } from './TableDialogs.tsx'
 import { DamageFeedback } from './DamageFeedback.tsx'
 import { ChangeAnnouncement, useChangeFeedback } from './ChangeFeedback.tsx'
@@ -35,6 +36,11 @@ const Seats = memo(Players)
 const Mat = memo(Arena)
 
 export function Table(match: TableProps) {
+  const table = <TableView {...match} />
+  return useContext(TablePreferences) ? table : <TablePreferencesProvider>{table}</TablePreferencesProvider>
+}
+
+function TableView(match: TableProps) {
   const {
     snap: { brief: b },
     review,
@@ -132,7 +138,7 @@ export function Table(match: TableProps) {
       <span hidden data-motion-backs>
         {sides.map(side => <Sleeve key={side} side={side} back={board.cardBacks?.[side]} />)}
       </span>
-      {(!match.boundary || review) && <VictoryPulse view={v} timeline={motion.timeline} />}
+      {(!match.boundary || review) && <VictoryPulse view={v} choices={match.snap.cardAnimations} timeline={motion.timeline} />}
       <div className="tableEffects" data-motion-layer>
         {!covered && <DamageFeedback impact={impact} />}
         {!covered && matPool && <PublicPool key={motion.timeline + '/' + matPool.step}

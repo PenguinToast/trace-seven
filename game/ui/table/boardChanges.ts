@@ -1,14 +1,15 @@
 import { rdFacedown } from './cardLoss.ts'
-import { cardMotion, iceTypes, recordedMotion, signed, statFeedback, statLabel, statRange, statReasons, statSource, type NumericStat } from './statFeedback.ts'
-import { appendLabel, cardAlias, cardMention, cardName, english, joinMessages as join, labeled, msg, named, serverName, serverSlot, type Message } from '../../engine/messages.ts'
+import { cardMotion, iceTypes, recordedMotion, signed, statFeedback, statLabel, statRange, statReasons, type NumericStat } from './statFeedback.ts'
+import { appendLabel, cardAlias, cardMention, cardName, english, joinMessages as join, labeled, msg, named, serverName, serverSlot, statSource, type Message } from '../../engine/messages.ts'
 import * as L from '../../engine/logMessages.ts'
 import { agendaPointMessage, type Award } from './agendaFeedback.ts'
 import { damageCalculationMessage } from './damageCalculation.ts'
 import { drawnCards } from './drawFeedback.ts'
 import { breakMessage, groupBreaks } from './breakFeedback.ts'
 import { cards } from '../../catalog.ts'
-import { boardEvents, eventMessage } from '../../logEvents.ts'
-import { movementOwner, resourceBank } from '../../engine/recordedLinks.ts'
+import { boardEvents, boardReceipts, eventMessage } from '../../logEvents.ts'
+import { eventByNumber, eventNumber, eventRewind } from '../../engine/eventWindow.ts'
+import { movementOwner, resourceBank, trashOwner } from '../../engine/recordedLinks.ts'
 import { hostChanges } from './hosted.ts'
 import { sides } from '../../protocol.ts'
 import type { ActionLink, Advancement, BoardEvent, ClickChange, Face, RunOutcome, Server, Side, StatChange, SubroutineBreak, View, VirusRemoval } from '../../types.ts'
@@ -20,11 +21,11 @@ import { subroutineChange, type SubroutineChange } from './subroutineChanges.ts'
 type Pile = 'hand' | 'score' | 'discard' | keyof typeof extraPiles
 type Target = Pile | 'card' | 'server' | 'mark' | 'deck' | 'clicks' | 'memory' | 'purge' | 'turn' | 'run' | 'mission'
 export type CounterDelta = { kind: string; amount: number }
-export type RootPower = { from: Face; viewer: Side }
+export type RootPower = { from: Face; viewer: Side; rezzedId?: string }
 export type StrengthChange = { from: number; to: number }
 export type ClickMotion = { from: number; to: number; effects?: ClickChange[] }
 export type MemoryMotion = { from: number; to: number; oldLimit: number; limit: number; filled: boolean }
-export type HandLimitMotion = { from: number; to: number; source?: { id: string; uid?: string }; damageAt?: number }
+export type HandLimitMotion = { from: number; to: number; source?: { id: string; uid?: string }; damageOrdinal?: number }
 export type BoardChange = {
   archiveFacedown?: boolean
   inlineMessage?: Message
@@ -39,6 +40,7 @@ export type BoardChange = {
   label?: string
   compactLabel?: string
   played?: string
+  playedEvent?: number
   destination?: 'discard' | 'removed'
   break?: SubroutineBreak
   bypass?: boolean
@@ -149,7 +151,7 @@ export function recordedStats(view: View): BoardChange[] {
   const spots = locations(view)
   return view.statChanges.map(change => {
     const spot = change.uid && spots.get(change.uid)
-    return statFeedback(change, spot ? slotName(spot) : undefined)
+    return statFeedback(view, change, spot ? slotName(spot) : undefined)
   })
 }
 
@@ -199,7 +201,7 @@ function counterMessage({ kind, amount }: CounterDelta) {
 
 function cardChanges(previous: View, current: View, changes: BoardChange[], now: Map<string, Spot>,
     events: BoardEvent[], boosted: string | undefined, consecutive: boolean) {
-  const facts = current.boardReceipts?.filter(r => r.at > (previous.logCount ?? 0))
+  const facts = boardReceipts(previous, current)
   const arrivals = hostChanges(previous, current, events, consecutive)
   const complete = recordedMotion(current, consecutive)
   const stats = new Map<string, StatChange[]>()
@@ -225,7 +227,8 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
   }
   for (const r of facts ?? []) if (r.kind === 'counter') record(r.uid, {
     kind: r.counter, amount: r.amount, at: r.at, covered: !r.initial && r.counter !== 'advancement' &&
-      !events.some(e => e.kind === 'run' && e.break?.source.uid === r.uid && e.at === r.at),
+      !events.some(e => e.kind === 'run' && e.break?.source.uid === r.uid &&
+        (r.event === undefined ? e.at === r.at : eventByNumber(current, r.event) === e)),
   })
   for (const e of events) if (e.kind === 'purge') for (const victim of e.removed ?? [])
     record(victim.uid, { kind: 'virus', amount: -victim.amount, at: e.at, covered: false })
@@ -401,14 +404,15 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
         })
       }
       if (recorded?.length)
-        (card.parts ??= []).push(...recorded.map(change => statFeedback(change, slotName(spot))))
+        (card.parts ??= []).push(...recorded.map(change => statFeedback(current, change, slotName(spot))))
       if (suppressionChanged) card.suppression = suppressionChanged.to ? 'off' : 'on'
       if (edit) card.subroutines = edit
       if (strength) card.strength = strength
       // A reveal can show the same art without rezzing. Cards entering
       // play already rezzed have their own install motion.
       if (!moved && !host && area === 'root' && a && (poweredUp || poweredDown) && !!a.rezzed !== !!face.rezzed)
-        card.rootPower = { from: a, viewer: current.side }
+        card.rootPower = { from: a, viewer: current.side,
+          rezzedId: rez !== undefined && poweredUp && !face.facedown ? face.id : undefined }
       if (swept && !remaining.length && details.length === 1 && !moved && !subsChanged) card.swept = true
       if (site && !face.id && details.length === 1 && counters[0]?.kind === 'advancement') {
         const amount = counters[0].amount
@@ -600,8 +604,9 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
         else fromLog('discard')
         const facedown = rdFacedown(event, current.side)
         if (facedown !== undefined) changes.at(-1)!.archiveFacedown = facedown
-        if (event.owner && event.role && !event.removed)
-          changes.at(-1)!.movement = { owner: event.owner, role: event.role,
+        const owner = trashOwner(current, event)
+        if (owner && event.role && !event.removed)
+          changes.at(-1)!.movement = { owner, role: event.role,
             card: event.id && event.uid ? { id: event.id, uid: event.uid } : undefined }
         break
       }
@@ -671,6 +676,7 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
     for (let i = first; i < changes.length; i++) {
       const change = changes[i]
       if (!change.label) continue
+      if (change.played) change.playedEvent = eventNumber(current, event)
       if (!event.offset) change.logAt = event.at
       else if (!change.logAt) {
         change.logAt = movementOwner(current, event, previous.logCount ?? 0)
@@ -681,14 +687,15 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
   return { toHand, toDeck, boosted, events }
 }
 
-function handLimitFeedback(side: Side, handLimit: HandLimitMotion, events: BoardEvent[], steps: NumericStat[]): BoardChange {
+function handLimitFeedback(current: View, side: Side, handLimit: HandLimitMotion, events: BoardEvent[], steps: NumericStat[]): BoardChange {
   const causes = steps.flatMap(({ cause, from, to }) => {
-    const event = cause.kind === 'entry' ? events.find(e => !e.offset && e.at === cause.at) : undefined
+    const event = cause.kind === 'event' ? eventByNumber(current, cause.event) :
+      cause.kind === 'entry' ? events.find(e => !e.offset && e.at === cause.at) : undefined
     const core = event?.kind === 'damage' && event.type === 'core'
     const card = cause.kind === 'card' ? cause : core && event.source ? { id: event.source, uid: event.sourceUid }
       : event && 'id' in event && event.id ? { id: event.id, uid: 'uid' in event ? event.uid : undefined } : undefined
     if (card && steps.length === 1) handLimit.source = { id: card.id, uid: card.uid }
-    if (core && steps.length === 1) handLimit.damageAt = event.at
+    if (core && steps.length === 1) handLimit.damageOrdinal = eventNumber(current, event) ?? event.at
     const name = core ? msg('Core damage') : card ? compactName(card.id) : undefined
     return name ? [steps.length === 1 ? name : msg('{0} {1}', name, signed(to - from))] : []
   })
@@ -737,8 +744,7 @@ function clickFeedback(previous: View, current: View, side: Side, nextTurn: bool
 }
 
 export function boardChanges(previous: View, current: View, consecutive = true): BoardChange[] {
-  if (previous === current || previous.side !== current.side ||
-      (current.logCount ?? Infinity) < (previous.logCount ?? 0)) return []
+  if (previous === current || previous.side !== current.side || eventRewind(previous, current)) return []
   const changes: BoardChange[] = []
   const now = locations(current)
   const { toHand, toDeck, boosted, events } = resolvedChanges(previous, current, changes, now)
@@ -752,10 +758,10 @@ export function boardChanges(previous: View, current: View, consecutive = true):
       side, target, ...(message && { ...labeled(message), standalone: target + ' balance' }),
     })
     const clicks = clickFeedback(previous, current, side, nextTurn, consecutive)
-    const facts = current.boardReceipts?.flatMap(r => (r.kind === 'clicks' || r.kind === 'clickCost') &&
-      r.side === side && r.at > (previous.logCount ?? 0) ? [r] : []) ?? []
+    const facts = boardReceipts(previous, current)?.flatMap(r => (r.kind === 'clicks' || r.kind === 'clickCost') &&
+      r.side === side ? [r] : []) ?? []
     for (const event of events) if ((event.kind === 'play' || event.kind === 'purge') && event.side === side && event.clickCost)
-      facts.push({ kind: 'clickCost', side, at: event.at, amount: -event.clickCost })
+      facts.push({ kind: 'clickCost', side, at: event.at, event: eventNumber(current, event), amount: -event.clickCost })
     // The mat shows the balance. Each action owns its price even when a
     // refund cancels it out or a choice delayed the public caption.
     if (clicks) changes.push(clicks)
@@ -767,7 +773,7 @@ export function boardChanges(previous: View, current: View, consecutive = true):
       else clicks.standalone = 'click refresh'
     }
     if (facts.length) {
-      const parts: BoardChange[] = facts.sort((a, b) => a.at - b.at).map(f => {
+      const parts: BoardChange[] = facts.sort((a, b) => a.event && b.event ? a.event - b.event : a.at - b.at).map(f => {
         const amount = clickAmount(f.amount)
         return { side, target: 'clicks', ...(clicks?.label && labeled(amount)), logAt: f.at,
           captioned: true, ...(f.kind === 'clickCost' && { clickCost: -f.amount }) }
@@ -791,7 +797,7 @@ export function boardChanges(previous: View, current: View, consecutive = true):
     const motion = complete ? stats : undefined
     const steps = (stat: NumericStat['stat']) => stats.filter((c): c is NumericStat => c.stat === stat)
     const playerStat = (stat: 'handSize' | 'maxMemory' | 'points' | 'goal', motion?: BoardChange) => {
-      const parts = steps(stat).map(c => statFeedback(c))
+      const parts = steps(stat).map(c => statFeedback(current, c))
       if (motion) {
         if (parts.length) motion.parts = parts
         else if (motion.label) motion.standalone = statReasons[stat]
@@ -799,7 +805,7 @@ export function boardChanges(previous: View, current: View, consecutive = true):
       } else changes.push(...parts)
     }
     const limits = statRange('handSize', motion, before.handSize, after.handSize)
-    playerStat('handSize', limits && handLimitFeedback(side, limits, events, complete ? steps('handSize') : []))
+    playerStat('handSize', limits && handLimitFeedback(current, side, limits, events, complete ? steps('handSize') : []))
     let points = after.points - before.points
     const scores = changes.filter((c): c is BoardChange & { label: string } =>
       c.side === side && c.target === 'score' && !!c.label)
@@ -836,7 +842,7 @@ export function boardChanges(previous: View, current: View, consecutive = true):
     if (b?.ice) changes.push({ side: 'corp', target: 'card', uid: b.ice })
   }
   const mission = current.statChanges?.find(s => s.stat === 'mission')
-  if (mission) changes.push({ ...statFeedback(mission), side: current.side })
+  if (mission) changes.push({ ...statFeedback(current, mission), side: current.side })
   else if (!complete && (differs(previous.mission?.progress, current.mission?.progress) ||
       differs(previous.mission?.targets, current.mission?.targets)))
     changes.push({ side: current.side, target: 'mission', ...labeled(msg('Objective updated')), standalone: 'mission' })

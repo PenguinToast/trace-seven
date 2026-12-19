@@ -61,7 +61,7 @@ function compare(c: string, r: string, seat: Side, seed: string) {
       if (step > 4000) throw Error('Stall ' + seed)
       const side = game.actingSeat, v = game.project(side)
       if (side === other) {
-        game.apply(side, fixed(v, 'hard', rival, ownDeck.cards, true, policyRoll(seed, v, process.env.AI_SALT)))
+        game.apply(side, fixed(v, 'hard', rival, ownDeck.cards, true, policyRoll(seed, v, game.decisionNumber, process.env.AI_SALT)))
         continue
       }
       const x = observeDecision(v, 'hard', memory, opponentDeck.cards)
@@ -71,7 +71,7 @@ function compare(c: string, r: string, seat: Side, seed: string) {
       const off = () => closed ? context(v, 'hard', memory)
         : { ...x, opponent: undefined, strategy: corpStrategy(x.v, 2) }
       const active = on ? x : off()
-      const roll = policyRoll(seed, v, process.env.AI_SALT)
+      const roll = policyRoll(seed, v, game.decisionNumber, process.env.AI_SALT)
       const pick = rank(active, undefined, roll)!
       if (!first && x.opponent) {
         const alternative = rank(on ? off() : x, undefined, roll)!

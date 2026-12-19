@@ -5,7 +5,9 @@ import { banners, characterPortraits, corpPortraits, illustrations, isCharacterP
 import { cards } from '../../catalog.ts'
 import { mediaUrl } from '../../mediaUrl.ts'
 import type { Side } from '../../types.ts'
-import { BackGallery } from '../cards/CardBackSettings.tsx'
+import { AnimationPicker, animationHelp, animationSummary } from '../cards/AnimationPicker.tsx'
+import { animatedCards } from '../../cardAnimations.ts'
+import { BackGallery, cardBackHelp } from '../cards/CardBackSettings.tsx'
 import { Sleeve } from '../cards/Sleeve.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { identityName } from '../cards/names.ts'
@@ -13,7 +15,9 @@ import { ChoiceGroup } from '../ChoiceGroup.tsx'
 import { Glyph } from '../icons.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { useMotionPreferences } from '../motionPreferences.tsx'
-import { Modal } from '../shared.tsx'
+import type { Navigation } from '../navigation.ts'
+import { Modal, dismissMenu } from '../shared.tsx'
+import { Readout } from '../table/Readout.tsx'
 import type { PlayerProfile } from './player.tsx'
 import './personalize.css'
 
@@ -139,28 +143,6 @@ function Landscapes<T extends Playmat>({ options, label, current, select }: {
   </div>
 }
 
-function PlaymatGallery({ current, select }: { current: Playmat; select: (name: Playmat) => void }) {
-  const { t } = useLanguage()
-  return <>
-    <p>{t('Only you see this playmat on the game board, whether you play Corp or Runner.')}</p>
-    <Landscapes options={playmats} current={current} select={select} label={t('Playmat')} />
-  </>
-}
-
-export function PlaymatSettings({ profile, status }: { profile: PlayerProfile; status: string }) {
-  const { t } = useLanguage()
-  return <details className="backSettings pcMatSettings">
-    <summary>
-      <span className="pcMatThumb" style={playmatStyle(profile.playmat, true)} />
-      {t('Your playmat')}<span className="backName">{t(profile.playmat)}</span><Glyph name="chevron" />
-    </summary>
-    <fieldset className="backPicker">
-      <PlaymatGallery current={profile.playmat} select={playmat => profile.setAppearance({ playmat })} />
-      <small role="status">{status}</small>
-    </fieldset>
-  </details>
-}
-
 function TablePreview({ side, pick, design }: { side: Side; pick: (side: Side) => void; design: Appearance }) {
   const { t } = useLanguage()
   const [zoom, setZoom] = useState(false)
@@ -188,12 +170,12 @@ function TablePreview({ side, pick, design }: { side: Side; pick: (side: Side) =
         sample('regolith_mining_license', 9)}</div>{runner ? t('Rig') : t('Server {n}', { n: 1 })}</div>
     </div>
     <div className="pcArtRow pcMatCaption">
-      <div><h3>{t(mat)}</h3>{caption && <p>{caption}</p>}</div>
+      <h3>{t(mat)}</h3>
       {path && <button className="bare pcViewArt" aria-label={t('View artwork')} title={t('View artwork')} aria-haspopup="dialog" onClick={() => setZoom(true)}>
         <Glyph name="launch" /><span>{t('View artwork')}</span>
       </button>}
     </div>
-    {zoom && path && <Modal label={t(mat)} close={() => setZoom(false)}>
+    {zoom && path && <Modal menu label={t(mat)} close={() => setZoom(false)}>
       <div className="pcFullMat">
         <header><h2>{t(mat)}</h2>{caption && <p>{caption}</p>}</header>
         <img src={mediaUrl(path)} alt={caption || t(mat)} />
@@ -202,7 +184,67 @@ function TablePreview({ side, pick, design }: { side: Side; pick: (side: Side) =
   </section>
 }
 
-export function Personalize({ name, profile, close }: { name: string; profile: PlayerProfile; close: () => void }) {
+const visibility: Record<keyof Appearance, string> = {
+  portrait: 'Players and spectators can see your portrait in multiplayer rooms and live games.',
+  banner: 'Anyone who can open your profile sees this artwork.',
+  cardBack: cardBackHelp,
+  playmat: 'Only you see this playmat on the game board, whether you play Corp or Runner.',
+  cardAnimations: animationHelp,
+}
+
+type Category = readonly [keyof Appearance, string, string, ReactNode]
+
+function Categories({ options, tab, pick }: {
+  options: readonly Category[]; tab: keyof Appearance; pick: (tab: keyof Appearance) => void
+}) {
+  const { t } = useLanguage()
+  const [choosing, choose] = useState(false)
+  const opener = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    if (choosing || !opener.current) return
+    // After a rotation the compact picker may have given way to the full row.
+    if (!opener.current.getClientRects().length) opener.current.closest('.pcToolbar')
+      ?.querySelector<HTMLButtonElement>('.pcCategory[aria-pressed=true]')?.focus()
+    opener.current = null
+  }, [choosing])
+  const [, label, value, thumb] = options.find(([key]) => tab === key)!
+  const title = t('Choose a category')
+  return <ChoiceGroup className="pcToolbar" value={tab} role="group" aria-label={t('Personalize')}>
+    {options.map(([key, label, value, thumb]) =>
+      <Readout key={key} className="pcCategory" label={label} localizedLabel aria-pressed={key === tab}
+        aria-describedby={'pc-' + key} heading={label + ' · ' + value}
+        help={visibility[key]} open={key === tab ? undefined : () => pick(key)}>
+        <span className="pcThumb">{thumb}</span>
+        <span>{label}<span hidden id={'pc-' + key}>{value}</span></span>
+        {key === tab && <Glyph name="info" />}
+      </Readout>)}
+    <div className="pcCompact">
+      <button className="pcSwitch" aria-label={label + ' · ' + title} aria-description={value}
+        aria-haspopup="dialog" aria-expanded={choosing}
+        onClick={e => { opener.current = e.currentTarget; e.currentTarget.focus({ preventScroll: true }); choose(true) }}>
+        <span className="pcThumb" key={tab}>{thumb}</span>{label}<Glyph name="chevron" />
+      </button>
+      <Readout className="pcCategoryHelp" label={label} localizedLabel aria-label={t('{0} details', { 0: label })}
+        aria-describedby={'pc-' + tab} heading={label + ' · ' + value} help={visibility[tab]}>
+        <Glyph name="info" />
+      </Readout>
+    </div>
+    {choosing && <Modal menu label={title} close={() => choose(false)}>
+      <h2>{title}</h2>
+      <div className="pcCategories">
+        {options.map(([key, label, value, thumb]) =>
+          <button key={key} aria-pressed={key === tab} aria-label={label} aria-description={value}
+            onClick={e => { pick(key); dismissMenu(e.currentTarget, () => choose(false)) }}>
+            <span className="pcThumb">{thumb}</span>
+            <span>{label}<small>{value}</small></span>
+            {key === tab && <Glyph name="check" />}
+          </button>)}
+      </div>
+    </Modal>}
+  </ChoiceGroup>
+}
+
+export function Personalize({ name, profile, nav }: { name: string; profile: PlayerProfile; nav: Navigation }) {
   const { t } = useLanguage()
   const portraitLabel = usePortraitLabel()
   const [tab, setTab] = useState<keyof Appearance>('portrait')
@@ -210,50 +252,71 @@ export function Personalize({ name, profile, close }: { name: string; profile: P
   // Only write edited fields. Other settings can change in another tab while this editor is open.
   const [edits, set] = useState<Partial<Appearance>>({})
   const patch = (change: Partial<Appearance>) => set(prev => ({ ...prev, ...change }))
-  const saved = { ...profile.art, cardBack: profile.cardBack, playmat: profile.playmat }
-  const design = { ...saved, ...edits }
-  const changed = (Object.keys(edits) as (keyof Appearance)[]).some(k => design[k] !== saved[k])
+  const saved = { ...profile.art, cardBack: profile.cardBack, cardAnimations: profile.cardAnimations, playmat: profile.playmat }
+  const design = { ...saved, ...edits, cardAnimations: { ...saved.cardAnimations, ...edits.cardAnimations } }
+  const changed = (Object.keys(edits) as (keyof Appearance)[]).some(k => k === 'cardAnimations'
+    ? animatedCards.some(id => design.cardAnimations[id] !== saved.cardAnimations[id])
+    : design[k] !== saved[k])
+  const [pending, prompt] = useState<() => void>()
+  const { confirmLeave } = nav
+  useLayoutEffect(() => {
+    if (!changed) return
+    confirmLeave.current = leave => prompt(prev => prev ?? leave)
+    const warn = (e: BeforeUnloadEvent) => { if (confirmLeave.current) e.preventDefault() }
+    window.addEventListener('beforeunload', warn)
+    return () => {
+      confirmLeave.current = undefined
+      window.removeEventListener('beforeunload', warn)
+    }
+  }, [changed, confirmLeave])
+  function finish(save: boolean) {
+    if (save && changed) profile.setAppearance(edits)
+    confirmLeave.current = undefined
+    if (pending) pending()
+    else nav.leaveProfileTab()
+  }
   const options = [
     ['portrait', t('Portrait'), portraitLabel(design.portrait), <span className="pcPortrait"><Portrait name={design.portrait} /></span>],
     ['banner', t('Banner'), t(design.banner), <span className="pcMatThumb" style={playmatStyle(design.banner, true)} />],
     ['cardBack', t('Card back'), t(design.cardBack), <Sleeve side={side} back={design.cardBack} />],
     ['playmat', t('Playmat'), t(design.playmat), <span className="pcMatThumb" style={playmatStyle(design.playmat, true)} />],
+    ['cardAnimations', t('Card animations'), t(animationSummary(design.cardAnimations)), <span className="pcPlayThumb"><Glyph name="play" /></span>],
   ] as const
   return <section className="pcArtEditor" aria-label={t('Personalize')}>
-    <ChoiceGroup className="pcToolbar" value={tab} role="group" aria-label={t('Personalize')}>
-      {options.map(([key, label, value, thumb]) =>
-        <button key={key} aria-pressed={key === tab} aria-label={label} aria-describedby={'pc-' + key}
-          onClick={() => setTab(key)}>
-          {thumb}
-          <span>{label}<span id={'pc-' + key} className="pcEquipped">{value}</span></span>
-        </button>)}
-    </ChoiceGroup>
+    <Categories options={options} tab={tab} pick={setTab} />
     {tab === 'portrait' || tab === 'banner' ? <div className="pcProfileLayout">
       <div className="pcProfilePreview">
         <ProfileBanner name={name} art={design} editing />
-        <p><Glyph name="watch" /> {tab === 'portrait' ? t('Players and spectators can see your portrait in multiplayer rooms and live games.')
-          : t('Anyone who can open your profile sees this artwork.')}</p>
       </div>
       <div className="pcGalleries" key={tab}>
         {tab === 'portrait'
           ? <PortraitPicker current={design.portrait} select={portrait => patch({ portrait })} />
           : <Landscapes options={banners} label={t('Banner')} current={design.banner} select={banner => patch({ banner })} />}
       </div>
-    </div> : <div className="pcTableLayout">
+    </div> : tab === 'cardAnimations' ? <AnimationPicker rewards={profile.rewards} current={design.cardAnimations} side={side}
+      select={change => patch({ cardAnimations: { ...edits.cardAnimations, ...change } })} /> : <div className="pcTableLayout">
       <TablePreview side={side} pick={setSide} design={design} />
       <div className="pcGalleries" key={tab}>
         <section className="pcArtGroup">
           {tab === 'cardBack'
-            ? <BackGallery current={design.cardBack} status="" side={side} select={cardBack => patch({ cardBack })} />
-            : <PlaymatGallery current={design.playmat} select={playmat => patch({ playmat })} />}
+            ? <BackGallery current={design.cardBack} side={side} select={cardBack => patch({ cardBack })} />
+            : <Landscapes options={playmats} label={t('Playmat')} current={design.playmat} select={playmat => patch({ playmat })} />}
         </section>
       </div>
     </div>}
     <div className="pcArtButtons">
-      <button className="bare" onClick={close} aria-label={t('Cancel')} title={t('Cancel')}>
+      <button className="bare" onClick={() => finish(false)} aria-label={t('Cancel')} title={t('Cancel')}>
         <Glyph name="close" /><span>{t('Cancel')}</span>
       </button>
-      <button className="primary" disabled={!changed} onClick={() => { profile.setAppearance(edits); close() }}>{t('Save')}</button>
+      <button className="primary" disabled={!changed} onClick={() => finish(true)}>{t('Save')}</button>
     </div>
+    {pending && <Modal menu label={t('Unsaved changes')} close={() => prompt(undefined)}>
+      <h2>{t('Save changes?')}</h2>
+      <div className="pcLeaveActions">
+        <button onClick={e => dismissMenu(e.currentTarget, () => prompt(undefined))}>{t('Keep editing')}</button>
+        <button className="primary" onClick={() => finish(true)}>{t('Save')}</button>
+        <button className="bare" onClick={() => finish(false)}>{t('Discard changes')}</button>
+      </div>
+    </Modal>}
   </section>
 }

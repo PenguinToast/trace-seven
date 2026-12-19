@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { eventCursor } from '../../engine/eventWindow.ts'
 import assert from 'node:assert/strict'
 import { decide } from '../../ai.ts'
 import { context } from '../../ai/context.ts'
@@ -90,7 +91,7 @@ test('A possible response can wait when Eru reaches past a known miss to a winni
     for (let i = 0; i < 5; i++) add(g, 'sure_gamble')
     const pick = hardPilot(g, 'runner', { sericulture_expansion: 1, measured_response: 1 }, {
       revealed: { side: 'runner', top: ['hedge_fund'], size: g.corp.deck.length, handSize: 1,
-        at: g.project('runner').logCount!, offset: 0 },
+        cursor: eventCursor(g.project('runner')) },
     })
     const attempt = () => play(g.makeRun(site, wide ? eru : undefined), pick)
     if (wide) assert.throws(attempt, () => g.winner === 'runner')

@@ -4,7 +4,7 @@ import type { Game, ModifierObserver, Piece } from './api.ts'
 import type { Match } from './match.ts'
 import { additionalCost, paymentAmount, signedCost } from './actionTerms.ts'
 import { namedReason } from './requirements.ts'
-import type { LogRef } from './transcript.ts'
+import type { EventRef } from './transcript.ts'
 import { cardName, cardReference, joinMessages, msg, type Message } from './messages.ts'
 
 // Save only the public printing as it was when the price was quoted.
@@ -112,7 +112,7 @@ export function publicPart({ source, amount }: PricePart): ModifierPart {
 
 // The action has paid this quote. Only translate its facts here. The
 // resource ledger records which accounts supplied the credits.
-export function recordPrice(g: Match, entry: LogRef, { base, paid, parts }: Price, extra?: Message, exchange?: ModifierPart) {
+export function recordPrice(g: Match, entry: EventRef, { base, paid, parts }: Price, extra?: Message, exchange?: ModifierPart) {
   const modifiers = parts.map(publicPart)
   if (exchange) modifiers.push(exchange)
   if (modifiers.reduce((sum, p) => sum + p.amount, base) !== paid)

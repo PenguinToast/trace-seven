@@ -35,15 +35,16 @@ test('HQ reveals use distinct anonymous slots that survive alias changes and rep
   const log = [access('government_subsidy', 1), access('seamless_launch', 1), access('hedge_fund', 2), access('government_subsidy', 3)]
   for (let i = 0; i < 32; i++) {
     const match = 'match-' + i
-    const a = hqOrder(first, log.slice(0, 2), 'seen-0', match, 3)
-    const b = hqOrder(partial, log.slice(0, 3), 'seen-0', match, 3)
-    const c = hqOrder(full, log, 'seen-0', match, 3)
+    const a = hqOrder(first, log.slice(0, 2), 'seen-0', match, 3, 2)
+    const b = hqOrder(partial, log.slice(0, 3), 'seen-0', match, 3, 3)
+    const c = hqOrder(full, log, 'seen-0', match, 3, 4)
     starts.add(a.indexOf(first[0]))
     assert.equal(a.indexOf(first[0]), b.indexOf(partial[1]))
     assert.equal(b.indexOf(partial[1]), c.indexOf(full[2]))
     assert.equal(b.indexOf(partial[0]), c.indexOf(full[1]))
     assert.equal(b.filter(f => f.id).length, 2)
-    assert.deepEqual(hqOrder(partial, log.slice(1, 3), 'seen-0', match, 3), b)
+    const tail = log.slice(1, 3).map(e => ({ ...e, at: 0 }))
+    assert.deepEqual(hqOrder(partial, tail, 'seen-0', match, 3, 3), b)
     assert.deepEqual(hqOrder(hidden, log, undefined, match, 3), hidden)
     assert.equal(hqOrder(first, log.slice(0, 2), 'seen-0', match, 2)[0], first[0])
   }

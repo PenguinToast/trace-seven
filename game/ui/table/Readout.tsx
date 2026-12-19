@@ -14,6 +14,7 @@ type Props = Pick<ComponentProps<'button'>, 'className' | 'children' | 'aria-pre
   open?: () => void
   passive?: boolean
   preferAbove?: boolean
+  placeTip?: typeof place
 }
 
 // The top layer escapes clipped, scrolling panels. Keep the
@@ -26,7 +27,7 @@ function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
   const reader = anchor.closest('.choiceReader')?.getBoundingClientRect()
   const notice = anchor.closest('.logNotice')
   const standaloneTerm = anchor.matches('.lessonTerm') && !anchor.closest('dialog[open], .desk')
-  const pane = reader || notice || standaloneTerm || anchor.closest('.adminDesk, .safehouse, .heistSheet, .heistSpot, .cardQuickMenu, .siteEdge')
+  const pane = reader || notice || standaloneTerm || anchor.closest('.adminDesk, .safehouse, .heistSheet, .heistSpot, .cardQuickMenu, .siteEdge, .pcToolbar')
     ? paneBounds(rect) : undefined
   // A modal already avoids hinges and safe areas. Its popovers enter
   // the top layer independently, so position them within the same pane.
@@ -99,7 +100,7 @@ function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
 // click or Enter. A stationary hold reads it without opening the pile.
 // Inside an action, a passive span supports hover and hold. A sibling
 // help button offers the same definitions by keyboard or a single tap.
-export function Readout({ icon, label, localizedLabel, heading, help, onTipChange, open, passive, preferAbove, children, ...button }: Props) {
+export function Readout({ icon, label, localizedLabel, heading, help, onTipChange, open, passive, preferAbove, placeTip = place, children, ...button }: Props) {
   const { t } = useLanguage()
   const caption = localizedLabel ? label : t(label)
   const id = useId()
@@ -119,8 +120,8 @@ export function Readout({ icon, label, localizedLabel, heading, help, onTipChang
   useLayoutEffect(() => {
     const el = tip.current
     if (el?.matches(':popover-open'))
-      place(el, el.previousElementSibling as HTMLElement, preferAbove)
-  }, [preferAbove, caption, help])
+      placeTip(el, el.previousElementSibling as HTMLElement, preferAbove)
+  }, [placeTip, preferAbove, caption, help])
   function hide() {
     cancel()
     tip.current?.hidePopover()
@@ -205,7 +206,7 @@ export function Readout({ icon, label, localizedLabel, heading, help, onTipChang
         const { signal } = tracking.current = new AbortController()
         // WebKit can dismiss the parent dialog along with the popover.
         // A single Escape should leave the player on the same row.
-        const panel = anchor.closest<HTMLElement>('dialog[open], .chatPanel')
+        const panel = anchor.closest<HTMLElement>('dialog[open], .chatPanel, .playerCard:has(.achievements, .pcArtEditor)')
         panel?.addEventListener('keydown', event => {
           if (event.key !== 'Escape' || event.isComposing) return
           event.preventDefault()
@@ -229,7 +230,7 @@ export function Readout({ icon, label, localizedLabel, heading, help, onTipChang
       }}
       onToggle={e => {
         if (e.newState !== 'open') return
-        place(e.currentTarget, e.currentTarget.previousElementSibling as HTMLElement, preferAbove)
+        placeTip(e.currentTarget, e.currentTarget.previousElementSibling as HTMLElement, preferAbove)
         e.currentTarget.style.visibility = ''
       }}>
       {heading !== false && <strong>{icon && <Icon name={icon} />}{heading ?? caption}</strong>}

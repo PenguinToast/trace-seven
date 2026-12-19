@@ -299,7 +299,7 @@ function collect(config: Options) {
         const side = game.actingSeat, v = game.project(side), list = lists[side]
         const x = observeDecision(v, 'hard', observed[side], list)
         const row = encode(config.selective ? options(v) : v, list, observed[side], previous[side])
-        const key = choose(v, 'hard', teacher[side], list, true, policyRoll(deal, v))
+        const key = choose(v, 'hard', teacher[side], list, true, policyRoll(deal, v, game.decisionNumber))
         const answer = v.actions.findIndex(a => a.key === key)
         if (answer < 0) throw Error('Missing teacher action')
         rows[side].push(pack(schema.dimensions, row, answer, game))
@@ -471,7 +471,7 @@ export function* play(start: ReturnType<typeof setup>, job: Job, limit: number, 
         } else collection.unavailable++
       }
       if (x && planning && pilot === 'net' && !menu.actions[index]?.plan) {
-        const { preferred, search } = plan(x, memory[side], list, v.actions[index], policyRoll(deal, v),
+        const { preferred, search } = plan(x, memory[side], list, v.actions[index], policyRoll(deal, v, game.decisionNumber),
           count, routes, tried[side], planning, stacks[side]!, (view, opponent, m, last) => {
             const leaf = encode(view, opponent, m, last)
             return { actions: leaf.actions, pack: () => pack(schema.dimensions, leaf).toString('base64') }
@@ -548,7 +548,7 @@ export function* play(start: ReturnType<typeof setup>, job: Job, limit: number, 
     } else if (pilot === 'guarded') {
       game.apply(side, historical(v, 'hard', archive[side]))
     } else {
-      game.apply(side, choose(v, pilot, memory[side], pilot === 'hard' ? list : undefined, true, policyRoll(deal, v)))
+      game.apply(side, choose(v, pilot, memory[side], pilot === 'hard' ? list : undefined, true, policyRoll(deal, v, game.decisionNumber)))
     }
     steps++
   }

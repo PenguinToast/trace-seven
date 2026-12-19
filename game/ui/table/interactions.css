@@ -316,7 +316,7 @@ html:not(:lang(en)) :is(.hand, .icebank) .cardChip.activation {
   opacity: 0;
   transition: opacity .18s;
 }
-.site:where(.aimed, [data-aimed], .reachable:focus-within) .siteFrame::after { opacity: .8; }
+.site:where(.aimed, [data-aimed], .reachable:not([data-run-site]):focus-within) .siteFrame::after { opacity: .8; }
 .site.invasion .siteFrame::after { opacity: 1; }
 .addSite[data-aimed],
 .commands button[data-aimed] {
@@ -341,7 +341,6 @@ html:not(:lang(en)) :is(.hand, .icebank) .cardChip.activation {
 @media (max-width: 850px) {
   .table:not(.guided) .commands > :only-child {
     grid-column: 1 / -1;
-    justify-content: center;
   }
   .table:not(.guided) .focusCard img {
     height: 50px;

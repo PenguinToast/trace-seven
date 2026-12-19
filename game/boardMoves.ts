@@ -3,7 +3,7 @@ import type { BoardPlan } from './protocol.ts'
 import type { Action, MovePlan, View } from './types.ts'
 import { InvalidPick } from './engine/errors.ts'
 import { gripBreakMoves } from './gripBreak.ts'
-import { boardEvents } from './engine/logWindow.ts'
+import { boardEvents } from './engine/eventWindow.ts'
 
 export function runnerShortcut(plan?: BoardPlan) {
   return !!(plan?.runServer || plan?.iceHost || plan?.rigHost || plan?.gripBreak)

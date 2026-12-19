@@ -64,6 +64,14 @@ function settlement(item) {
   return { g, owner, state }
 }
 
+// The reviewed positions kept every event in the caption window. A busy
+// step can now expire earlier events while their captions are still there.
+// Track just that missing prefix, separately for every cold fork and viewer.
+const prefixes = new WeakMap()
+const inWindow = (v, e) => {
+  const floor = v.logCount - v.log.length
+  return e.at > floor || (e.at === floor && e.offset)
+}
 const piece = p => [p.uid, p.id, p.rezzed, p.faceup, p.zone, p.host?.uid, p.counters, p.marks]
 export function position(g, d = g.winner ? null : g.current, frame) {
   const player = p => [p.credits, p.clicks, p.points, p.tags, p.core, p.badPub, piece(p.identity),
@@ -83,8 +91,16 @@ export function position(g, d = g.winner ? null : g.current, frame) {
   return digest([g.active, g.turn, g.serial, g.winner, g.winCondition, d ? committedPsiBids(positionAt(d)) : undefined, g.randomIndex,
     player(g.corp), player(g.runner), g.rig.map(piece), g.servers.map(s => [s.id, s.ice.map(piece), s.root.map(piece)]),
     r && [r.server, r.ice?.uid, r.position, r.phase, r.credits, r.subs.map(s => [s.broken, s.fired])],
-    (views ?? sides.map(side => g.transcript.project(side))).map(v => v.events?.map(e =>
-      [e.kind, e.side, e.id, e.uid, e.uids, e.amount, e.corp, e.runner])),
+    (views ?? sides.map(side => g.transcript.project(side))).map((v, i) => {
+      // These observations were caption-only in the frozen format.
+      // Preserve every original event and the independent board comparison.
+      const prefix = prefixes.get(g)?.[sides[i]] ?? []
+      const events = prefix.concat(v.events ?? []).filter(e => inWindow(v, e))
+        .map(e => e.kind === 'look' && e.revealed ? { kind: 'reveal', side: e.side } : e)
+        .filter(e => e.kind !== 'effect' && e.kind !== 'look' && e.kind !== 'order' && e.kind !== 'turn')
+      return events.length ? events.map(e =>
+        [e.kind, e.side, e.id, e.uid, e.uids, e.amount, e.corp, e.runner]) : undefined
+    }),
     d && [d.side, selectionKey(positionAt(d).choice), semanticIds(d), ...views.map(view)]])
 }
 
@@ -138,8 +154,18 @@ export function openBoundary(item) {
 function applyCold(item, previous, game, token) {
   const actor = game.actingSeat, key = resolveInput(game, token)
   const move = playedMove(game.project(actor), key, {}, actor, game.playbackMode(actor, key))
+  const prior = Object.keys(previous.boards).map(side => [side, game.transcript.project(side)])
   game.apply(actor, key)
   const frame = game.frame(false), rev = previous.rev + 1
+  const prefix = {}
+  for (const [side, before] of prior) {
+    const next = frame[side], events = before.events ?? []
+    const added = next.eventCount - (before.eventCount ?? events.length)
+    const expired = events.length + added - (next.events?.length ?? 0)
+    assert.ok(added >= 0 && expired >= 0 && expired <= events.length, 'Invalid successor event window')
+    prefix[side] = (prefixes.get(game)?.[side] ?? []).concat(events.slice(0, expired)).filter(e => inWindow(next, e))
+  }
+  prefixes.set(game, prefix)
   const { bytes } = archiveStep({ frame, menu: game.winner ? undefined : game.menu(), build: 'successor' },
     move, rev, previous, game)
   const stored = readStored(bytes)
@@ -152,6 +178,18 @@ function applyCold(item, previous, game, token) {
     return { base, game, outcome: position(game) }
   }
   const restored = restoreOffer(base, match(item.match), stored)
+  prefixes.set(restored, prefix)
+  for (const [side, before] of prior) {
+    const after = restored.transcript.project(side)
+    assert.equal(after.eventCount, frame[side].eventCount, 'Lost event count on cold load')
+    if (before.eventCount === undefined) {
+      // Migration numbers the saved tail from 1. Its retained rows, including
+      // any private sources, must survive repacking into the counted stream.
+      const rows = after.events ?? [], start = after.eventCount - rows.length
+      const retained = (before.events ?? []).slice(start)
+      assert.deepEqual(rows.slice(0, retained.length), retained)
+    }
+  }
   const outcome = position(restored)
   assert.equal(outcome, position(game, game.current, frame), 'Successor changed on cold load')
   if (game.current.funding) assert.deepEqual(restored.current.funding, game.current.funding)

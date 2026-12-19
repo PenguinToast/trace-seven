@@ -7,8 +7,9 @@ import type { Memory } from '../ai.ts'
 import type { Adaptation, Skill } from '../ai/adaptive.ts'
 import type { Action, Side, Face, Frame, MissionSetup, View } from '../types.ts'
 import { canPrepare } from '../engine/timing.ts'
-import { defaultCardBack, isCardBack, rival, sides, retiredChapter, guestExpired, openExpired, replayExpired, rewindBlock } from '../protocol.ts'
-import type { BoardPlan, Brief, CardBack, RoomInfo, SeatInfo, HistoryPoint, ReplayLink, Rewind, Snapshot, TableBacks } from '../protocol.ts'
+import type { CardAnimations } from '../cardAnimations.ts'
+import { seatAnimations, tableAnimations, defaultCardBack, isCardBack, rival, sides, retiredChapter, guestExpired, openExpired, replayExpired, rewindBlock } from '../protocol.ts'
+import type { BoardPlan, Brief, CardBack, RoomInfo, SeatInfo, HistoryPoint, ReplayLink, Rewind, Snapshot } from '../protocol.ts'
 import { getChapter, type Flags } from '../story/index.ts'
 import { lessons } from '../story/lessons.ts'
 import { profile as corpProfile } from '../heist/corp.ts'
@@ -24,6 +25,7 @@ export type Seat = {
   owner: string; name: string; account?: boolean; ready: boolean; deck?: Deck
   namesTable?: true
   cardBack?: CardBack
+  cardAnimations?: CardAnimations
   viewingConsent?: RoomConsent | `livePointers:${RoomConsent | 'off'}`
 }
 export type Room = {
@@ -58,6 +60,13 @@ export type Scorecards = { branch: number } & Record<Side, MatchTotals>
 type RecordedPoint = HistoryPoint & { labelMessage: Message }
 export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 'share' | 'shared' | 'totals' | 'totalsPending'> & {
   seats: Record<Side, Seat>
+  // Private award notifications survive rewinds. Ownership outlives the match.
+  rewards?: Partial<Record<Side, string[]>>
+  // A goal qualifies only on the same branch as the win.
+  rewardCandidates?: { side: Side; id: string; rev: number }[]
+  hedgeTurns?: { turn: number; rev: number }[]
+  responseTurns?: { turn: number; rev: number }[]
+  diveSteals?: ({ rev: number } & ({ key: string; playAt?: never } | { playAt: number; key?: never }))[]
   // Game activity is independent of the current branch and its recording.
   lastActiveAt?: number
   scorecards?: Scorecards
@@ -105,7 +114,12 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   lastRewind?: Snapshot['lastRewind']
   reopened?: true
 }
-export type Head = { rev: number; parent: number; side?: Side; recordedAt?: number; frame: Frame }
+export type Head = {
+  rev: number; parent: number; side?: Side; recordedAt?: number; frame: Frame
+  // Live offers only. Keep the engine's private decision number out of
+  // seat views and playback, independent of the recording revision.
+  decisionNumber?: number
+}
 
 // Pending actions and rewind votes live outside the recording. Keep only
 // one representation of each caption on disk, including across reconnects.
@@ -183,8 +197,12 @@ export function seat(m: Match | Room, o: string) {
 function seatBack(s: Seat) {
   return isCardBack(s.cardBack) ? s.cardBack : defaultCardBack
 }
-export function matchBacks(m: Match): TableBacks {
-  return { corp: seatBack(m.seats.corp), runner: seatBack(m.seats.runner) }
+export function matchCosmetics(m: Match) {
+  const { corp, runner } = m.seats
+  return {
+    cardBacks: { corp: seatBack(corp), runner: seatBack(runner) },
+    cardAnimations: tableAnimations({ corp: corp.cardAnimations, runner: runner.cardAnimations }),
+  }
 }
 export function scopedPoint(point: RecordedPoint, s: Side): HistoryPoint {
   const { rev, side, turn, phase } = point
@@ -248,9 +266,15 @@ export function privateBoard(v: View, s: Side): View {
     card: a.card && (aliases.get(a.card) ?? a.card),
     target: a.target && (aliases.get(a.target) ?? a.target),
   })
+  // A blocked access is keyed by the same copy as the decision focus.
+  // Never send the underlying HQ or R&D uid in the explanations map.
+  const maskReasons = (reasons: NonNullable<View['unavailable']>) =>
+    Object.fromEntries(Object.entries(reasons).map(([uid, actions]) => [aliases.get(uid) ?? uid, actions]))
   return {
     ...v, corp,
     focus: v.focus && { ...v.focus, uid: aliases.get(v.focus.uid) ?? v.focus.uid },
+    ...(v.unavailable && { unavailable: maskReasons(v.unavailable) }),
+    ...(v.nextUnavailable && { nextUnavailable: maskReasons(v.nextUnavailable) }),
     actions: v.actions.map(mask),
     ...(v.nextActions && { nextActions: v.nextActions.map(mask) }),
     responses: v.responses?.map(mask),
@@ -465,7 +489,8 @@ export function roomInfo(r: Room, { online, mobile }: RoomPresence, owner?: stri
         return [s, { name: v.name, account: v.account, ready: v.ready, online: connected,
           mobile: (!r.match && !connected && mobile.has(v.owner)) || undefined,
           profileKey: profile?.profileKey, portrait: owner !== undefined && !r.match ? profile?.portrait : undefined,
-          cardBack: v.ready ? seatBack(v) : undefined }]
+          cardBack: v.ready ? seatBack(v) : undefined,
+          cardAnimations: v.ready ? seatAnimations(v.cardAnimations) : undefined }]
       }),
   )
   return {
@@ -565,13 +590,16 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string, viewe
   }
   const r = m.rewind
   const result = brief(m, s)
+  const pending = m.winner ? undefined : m.rewardCandidates?.filter(goal => goal.side === s)
   if (m.winner) {
     result.totals = savedScorecards(m)?.[s]
     if (!result.totals) result.totalsPending = true
   }
   return {
     brief: result,
-    cardBacks: matchBacks(m),
+    rewards: m.rewards?.[s],
+    pendingAchievements: pending?.length ? pending.map(goal => goal.id) : undefined,
+    ...matchCosmetics(m),
     botTier: m.adaptive?.tier,
     ...matchViewing(m),
     spectatorNames: m.spectators ? viewers : undefined,

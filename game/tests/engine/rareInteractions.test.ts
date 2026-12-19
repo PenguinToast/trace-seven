@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { eventByNumber } from '../../engine/eventWindow.ts'
 import * as L from '../../engine/logMessages.ts'
 import assert from 'node:assert/strict'
 import { add, fixture, label, next, options, play, put, rez, run, use } from '../rulings/rigCases.ts'
@@ -167,6 +168,14 @@ test('Afterimage owns the bypass payment across The Twinning’s intervening gai
     assert.equal(at(payment.fundingAt!), 'Spent 2 from Penumbral Toolkit')
     assert.match(at(payment.fundingAt! + 1), /^The Twinning/)
     assert.equal(at(Number(payment.owner)), 'Bypassed Lethe · Afterimage · 2 stealth credits')
+    assert.ok(payment.cause?.kind === 'event')
+    const bypass = eventByNumber(view, payment.cause.event)
+    const funding = eventByNumber(view, payment.fundingEvent)
+    assert.ok(bypass?.kind === 'run' && bypass.bypass)
+    assert.ok(funding?.kind === 'effect' && funding.type === 'funding')
+    assert.equal(payment.action?.id, 'afterimage')
+    assert.deepEqual(bypass.action, payment.action)
+    assert.deepEqual(funding.action, payment.action)
   }
 })
 

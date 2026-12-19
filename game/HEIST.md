@@ -37,6 +37,8 @@ Win at Headquarters on **Security IV** to unlock **Overdrive** art for each syst
 
 If you bring no stolen hardware, you earn the print for the Corp upgrade from the final site you skipped. On the Floodplain, the offline gate never counts. You keep any art you’ve already unlocked. Earning the same print again gives no extra reward.
 
+Your fourteen Overdrive prints also appear under **My profile → Achievements → Heist**. Previously earned prints count, and both galleries share your selections. Guests can earn and preview prints. To equip them, create an account in the browser where you earned them.
+
 **Classic** is the default. Choose **Equip Overdrive** when the new prints appear, or open **Collection → Card art** to set each system separately. You can preview locked prints, inspect a card, equip all unlocked systems or switch back to Classic for free. Each choice covers the agenda, contract, hardware and upgrade. Only the artwork changes.
 
 Overdrive illustrations move while the rules text stays still. Turn off **Settings → Animate backgrounds and card art** to use still prints. **Reduce motion** in the game or on your device also uses still prints.

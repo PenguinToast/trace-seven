@@ -1,9 +1,11 @@
+import { AbilityGrid, abilityGroups } from './AbilityGrid.tsx'
 import { joinMessages, msg, serverName } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
 import type { Snapshot } from '../../protocol.ts'
-import type { Action, Face, View } from '../../types.ts'
+import type { Action, Face, UnavailableAction, View } from '../../types.ts'
+import { UnavailableButton, unavailableKey } from '../cards/Unavailable.tsx'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { fullArt } from '../cards/cardArt.ts'
@@ -14,6 +16,7 @@ import { boardFlash, midX, midY, visibleBox } from './motionElements.ts'
 import { beam } from './beam.ts'
 import { afterBoardScroll, appendEffect, prepareFlight, clearFlight } from './motionLifecycle.ts'
 import { accessSweep, hqArrival, hqLift, linkHQ, pulseHQ } from './hqPulse.ts'
+import { eventOrdinal } from '../../engine/eventWindow.ts'
 import { useFaceArt, spec } from './presentation.ts'
 import { bridgeArrival } from './runBridge.ts'
 import { rigCopies, sourceDetails } from './choiceLabels.ts'
@@ -26,7 +29,8 @@ function currentAccess(v: View) {
   // engine has disclosed to this viewer, never a previous public card.
   const id = v.focus?.id ?? v.accessing?.id
   if (!id) return
-  const seen = v.events?.flatMap(e => e.kind === 'run' && e.access ? [{ at: e.at, ...e.access }] : [])
+  const seen = v.events?.flatMap((e, i, events) => e.kind === 'run' && e.access
+    ? [{ ordinal: eventOrdinal(events, i, v.eventCount), ...e.access }] : [])
   const card = seen?.at(-1)
   if (card?.id !== id) return
   const before = seen?.at(-2)
@@ -122,21 +126,21 @@ export function useAccessScan({ view }: Snapshot, timeline: string, shown: boole
   const notice = !view.focus && !!view.accessing && view.phase === 'access'
   const target = view.run?.replacement?.target
   const previousTarget = useRef(target)
-  const last = useRef({ timeline, at: access?.at, id: access?.id })
+  const last = useRef({ timeline, ordinal: access?.ordinal, id: access?.id })
   useLayoutEffect(() => {
     const bridge = !!target && target !== previousTarget.current && access?.from === target
     previousTarget.current = target
     if (last.current.timeline !== timeline) {
-      last.current = { timeline, at: access?.at, id: access?.id }
+      last.current = { timeline, ordinal: access?.ordinal, id: access?.id }
       return
     }
     if (!access || !(shown || notice)) {
       last.current.id = undefined
       return
     }
-    if (last.current.at === access.at) return
+    if (last.current.ordinal === access.ordinal) return
     const direct = !!view.priorAccess && last.current.id === view.priorAccess.id
-    last.current = { timeline, at: access.at, id: access.id }
+    last.current = { timeline, ordinal: access.ordinal, id: access.id }
     // Playback omits the waiting lamp. Echo the public access in place
     // on its server, without changing the size of the replay panel.
     const card = notice ? document.querySelector<HTMLElement>('.task [data-access-notice]') ??
@@ -158,7 +162,7 @@ export function useAccessScan({ view }: Snapshot, timeline: string, shown: boole
     }
     if (card) return prepareFlight(card, start)
     if (inHQ && table) return afterBoardScroll(table, start)
-  }, [access?.at, timeline, shown, notice, target])
+  }, [access?.ordinal, timeline, shown, notice, target])
   return access
 }
 
@@ -205,32 +209,27 @@ export function accessCommand(a: Action, access: Access, label: string, only: bo
 
 export type AccessCopy = { number: number; detail: string; hint?: string }
 
-// Keep distinct choices and their original board shortcuts. Only share the
-// heading when the same ability has the same terms on every displayed copy.
-export function AccessCommands({ v, actions, button }: {
-  v: View; actions: Action[]; button: (a: Action, copy?: AccessCopy) => ReactNode
+// Keep distinct choices and their original board shortcuts. Only group the
+// copies when the same ability has the same terms on every displayed copy.
+export function AccessCommands({ v, actions, blocked, button }: {
+  v: View; actions: Action[]; blocked?: UnavailableAction[]; button: (a: Action, copy?: AccessCopy) => ReactNode
 }) {
   const language = useLanguage()
   const { t, translate, title } = language
   const copies = rigCopies(v.rig)
   const groups = copyGroups(actions, a => a.accessUid && copies.has(a.accessUid) && a.accessSource && a.pickVerb
     ? JSON.stringify([a.accessSource, a.access, a.label, a.pickPurpose, a.pickVerb, a.creditCost, a.poolAfter]) : undefined)
-  return groups.map(group => {
+  const commands = groups.map(group => {
     const first = group[0]
     if (group.length === 1) return button(first)
     const name = title({ id: first.accessSource })
     const verb = translate(first.pickVerbMessage ?? msg(first.pickVerb!))
-    const after = first.poolAfter === undefined ? undefined : translate(msg('{0}₡ left', first.poolAfter))
     // On a hosting choice, emphasize how long that host stays in play.
     // Keep counters and the source names when those distinguish other copies.
     const temporary = first.pickPurpose === 'host' ? v.choices?.filter(c =>
       c.leavesAtRunEnd && group.some(a => a.accessUid === c.card)) ?? [] : []
     return <div key={first.key} className="accessCopies" role="group" aria-label={language.text(name + ' · ' + verb)}>
-      <div className="accessTerms">
-        <b>{name}</b><span>{richText(verb)}</span>
-        {after && <small>{richText(after)}</small>}
-      </div>
-      <div className="accessOptions">
+      <AbilityGrid className="accessOptions">
         {group.map(a => {
           const uid = a.accessUid!
           const linked = temporary.find(c => c.card === uid)
@@ -241,9 +240,16 @@ export function AccessCommands({ v, actions, button }: {
             hint: linked && detail + ' · ' + translate(linked.effectMessage ?? msg('@legacy', linked.effect)),
           })
         })}
-      </div>
+      </AbilityGrid>
     </div>
   })
+  // Leave keeps its keyboard shortcut. Show unpayable basic routes
+  // beside it, before any alternate tools; these have no move keys.
+  blocked?.forEach((action, i) => commands.splice(action.access === 'steal' ? 0 : 1, 0,
+    <UnavailableButton key={unavailableKey(v.focus!, action, i)} action={action} className="blockedAccess">
+      {({ verb, cost }) => <span className="accessRoute"><b>{richText(verb)}</b>{cost && richText(cost)}</span>}
+    </UnavailableButton>))
+  return abilityGroups(commands)
 }
 
 export function AccessCard({ face, access, inspect }: { face: Face; access: Access; inspect: () => void }) {

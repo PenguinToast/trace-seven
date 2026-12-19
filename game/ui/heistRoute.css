@@ -399,7 +399,7 @@ button.bare.raidInvite {
   .warehousePath > span > svg { font-size: 1.36rem; }
   .warehousePath b { font-size: 1.12rem; }
 }
-@media (orientation: portrait) and (max-width: 760px) {
+@media (max-aspect-ratio: 5/4) and (max-width: 760px) {
   .raidLayout { display: flex; flex-direction: column; }
   .raidPreview { display: contents; }
   .raidObjectives, .raidLayout[data-first] .raidTarget { order: -1; }
@@ -415,7 +415,7 @@ button.bare.raidInvite {
   .heistSheet[data-raid] .raidCrew[data-first] { grid-template-columns: var(--spread); gap: var(--gutter); }
   .heistSheet .raidCrew[data-first] > :first-child { margin: 0; }
 }
-@media (orientation: landscape) and (min-width: 540px) and (max-height: 650px) {
+@media (aspect-ratio > 5/4) and (min-width: 540px) and (max-height: 650px) {
   .raidLayout[data-first] .raidTarget { padding-block: 6px; }
   .raidLayout[data-first] .raidTarget h2 { margin-block: 3px; font-size: 1.24rem; }
   .raidLayout[data-first] .raidSteps p { margin-block: 4px; font-size: .9rem; line-height: 1.24; }

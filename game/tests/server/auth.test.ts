@@ -4,6 +4,7 @@ import { once } from 'node:events'
 import { scryptSync } from 'node:crypto'
 import pg from 'pg'
 import { decks } from '../../catalog.ts'
+import { digest } from '../../server/accounts/credentials.ts'
 import { serializeProfile } from '../../server/accounts/profile.ts'
 import { readTiming, saveTiming } from '../../server/accounts/timing.ts'
 import { localServer, nextPush, peerSeat, testDB, verifiedSignup } from './testServer.ts'
@@ -22,7 +23,7 @@ test('Saved deck names allow complete emoji at the workshop length limit and rej
 
 test('Profile writes preserve earned styles while allowing a return to the original printing', () => {
   const id = 'overdrive_switchboard'
-  const initial = serializeProfile({ cardStyles: { unlocked: [id], equipped: [id] } })
+  const initial = serializeProfile({ cardStyles: { unlocked: [id], equipped: [id] } }, undefined, [id])
   assert.equal(serializeProfile({}, initial), initial)
   const back = serializeProfile({ cardStyles: { unlocked: [], equipped: [] } }, initial)
   assert.deepEqual(JSON.parse(back).cardStyles, { unlocked: [id], equipped: [] })
@@ -144,11 +145,13 @@ test(
     const { url, browserGuest, signed, restart, db } = await localServer(t)
     const call = api(url)
     const guest = await browserGuest('', 'a')
-    const match = await guest.send('solo', { side: 'corp', runId: 'lessons', level: 0 })
+    const cardAnimations = { hedge_fund: 'Vault lock', sure_gamble: 'High cards' }
+    await db.query("INSERT INTO player_rewards VALUES ($1,'full_house'),($1,'triple_lock')", [digest(token)])
+    const match = await guest.send('solo', { side: 'corp', runId: 'lessons', level: 0, cardAnimations })
     const before = await guest.send('watch', { match })
 
     const closed = once(guest.ws, 'close')
-    const claimed = { ...data, cardBack: 'Koi', cardStyles: { unlocked: ['overdrive_probe'], equipped: ['overdrive_probe'] } }
+    const claimed = { ...data, cardBack: 'Koi', cardAnimations, cardStyles: { unlocked: ['overdrive_probe'], equipped: ['overdrive_probe'] } }
     const account = await call('register', { ...await verifiedSignup(db, username), password, token, data: claimed })
     assert.equal(account.status, 200)
     assert.equal((await closed)[0], 4001)
@@ -158,7 +161,9 @@ test(
 
     await restart()
     const owner = await signed(username, account.cookie)
-    assert.deepEqual((await owner.send('watch', { match })).view, before.view)
+    const restored = await owner.send('watch', { match })
+    assert.deepEqual(restored.view, before.view)
+    assert.equal(restored.cardAnimations, undefined)
     assert.deepEqual((await call('account', undefined, account.cookie)).value, {
       user: username, email, hasPassword: true, accountId: account.value.accountId,
       version: 1,
@@ -195,18 +200,23 @@ test(
     })
     const ready = () => Promise.all(devices.map((d) => d.send('inspect', { room })))
     await ready()
-    const updates = ['Koi', 'Orbit'].map((cardBack, i) => ({ ...data, cardBack, campaign: { ...data.campaign, line: 2 + i } }))
+    await db.query("INSERT INTO player_rewards VALUES ($1,'bull_run'),($1,'triple_lock')", [digest(token)])
+    const updates = ['Koi', 'Orbit'].map((cardBack, i) => ({
+      ...data, cardBack, cardAnimations: { hedge_fund: i ? 'Bull market' : 'Vault lock' },
+      campaign: { ...data.campaign, line: 2 + i },
+    }))
     const save = (cookie: string, version: number, data: object) =>
       call('profile', { user: username, version, data }, cookie)
     const results = await Promise.all([save(one.cookie, 1, updates[0]), save(two.cookie, 1, updates[1])])
     assert.deepEqual(results.map((r) => r.status).sort(), [200, 409])
+    assert.equal(results.find(r => r.status === 200)!.value.cardAnimationsSaved, true)
     const accepted = updates[results.findIndex((r) => r.status === 200)]
     const conflict = results.find((r) => r.status === 409)!.value
     assert.deepEqual(conflict.data, accepted)
     assert.equal(conflict.version, 2)
     assert.equal((await save(one.cookie, 2, accepted)).value.version, 2)
     // A tab without a card back picker cannot erase the other device's choice.
-    assert.equal((await save(one.cookie, 2, { ...accepted, cardBack: undefined })).value.version, 2)
+    assert.equal((await save(one.cookie, 2, { ...accepted, cardBack: undefined, cardAnimations: undefined })).value.version, 2)
     assert.equal((await save(one.cookie, 2, { ...accepted, cardBack: '/custom.webp' })).status, 400)
     assert.equal((await save(one.cookie, 2, { campaign: { ...data.campaign, number: 0 } })).status, 400)
     const custom = { ['d'.repeat(64)]: { ...decks['starter-runner'], identity: 'cleaver' } }
@@ -383,13 +393,21 @@ test('activity renews a 90-day login across replicas while an idle device expire
 })
 
 test('Profile artwork accepts only catalog choices and survives saves by older clients', () => {
-  const fields = { portrait: decks['starter-runner'].identity, banner: 'Dawn', playmat: 'Plain', cardBack: 'Skyhook' }
-  const saved = serializeProfile(fields)
+  const fields = { portrait: decks['starter-runner'].identity, banner: 'Dawn', playmat: 'Plain', cardBack: 'Skyhook',
+    cardAnimations: { sure_gamble: 'Chip toss' } }
+  const saved = serializeProfile(fields, undefined, ['all_in'])
+  // An unchanged pre-achievement selection cannot block unrelated edits.
+  assert.equal(serializeProfile(fields, saved), saved)
+  assert.throws(() => serializeProfile({ cardAnimations: { sure_gamble: 'High cards' } }, saved), /locked/)
   assert.deepEqual(JSON.parse(serializeProfile({}, saved)), fields)
   assert.deepEqual(JSON.parse(serializeProfile({ playmat: 'Default' }, saved)), { ...fields, playmat: 'Default' })
+  assert.deepEqual(JSON.parse(serializeProfile({ cardAnimations: {} }, saved)), { ...fields, cardAnimations: {} })
   const illustrated = serializeProfile({ portrait: 'Gabriel Santiago' }, saved)
   assert.deepEqual(JSON.parse(serializeProfile({}, illustrated)), { ...fields, portrait: 'Gabriel Santiago' })
   for (const invalid of [{ portrait: 'cleaver' }, { banner: 'Plain' }, { playmat: 'toString' },
-    { playmat: '/custom.webp' }, { portrait: '/portraits/gabriel.webp' }, { portrait: null }, { cardBack: 'Dawn' }])
+    { playmat: '/custom.webp' }, { portrait: '/portraits/gabriel.webp' }, { portrait: null }, { cardBack: 'Dawn' },
+    { cardAnimations: null }, { cardAnimations: [] }, { cardAnimations: { hedge_fund: 'High cards' } },
+    { cardAnimations: { sure_gamble: 'Chip toss', other: 'private' } },
+    { cardAnimations: JSON.parse('{"__proto__":"Vault lock"}') }])
     assert.throws(() => serializeProfile(invalid, saved), /Unknown/)
 })

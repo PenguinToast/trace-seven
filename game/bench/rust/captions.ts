@@ -2,11 +2,21 @@
  * public option fields. Never parse a key, raw label, translated message or
  * hidden card reference. Keep the templates paired with src/captions.rs. */
 import { cards } from '../../catalog.ts'
-import { serverLabel } from '../../engine/state.ts'
 import type { Action, View } from '../../types.ts'
 import type { compact } from './tensor.ts'
 
 type Row = ReturnType<typeof compact>
+
+// These are frozen compact checkpoint codes, paired with Server in Rust.
+// A change to engine or client server names must not change a tensor.
+function serverLabel(id: string) {
+  if (id === 'hq') return 'HQ'
+  if (id === 'rd') return 'R&D'
+  if (id === 'archives') return 'Archives'
+  if (id === 'new') return 'New remote'
+  if (/^remote[1-9]\d*$/.test(id)) return 'Server ' + id.slice(6)
+  throw Error('Unknown compact server')
+}
 
 function hash(text: string) {
   let n = 0

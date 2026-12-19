@@ -1,7 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import type { Match } from '../../engine.ts'
+import { eventByNumber } from '../../engine/eventWindow.ts'
+import { captionCause } from '../../engine/recordedLinks.ts'
 import { exercise, fixture, identity, install, live, pass, pick, run, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { reopen } from './restore.ts'
 
 function faceIce(g: Match) {
   g.active = 'runner'
@@ -16,6 +19,34 @@ function result(g: Match) {
   assert.ok(cascades?.length)
   return cascades.at(-1)!
 }
+
+test('Each Winchester trace belongs to its own firing row after restoring between bids', () => {
+  let g = fixture(true)
+  const ice = live(g, 'winchester', 'hq')
+  g.lookAtTop('corp', g.corp.deck.slice(0, 1))
+  g.active = 'runner'
+  start(g)
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
+  step(g, 'continue')
+  for (const base of [4, 3, 3]) {
+    assert.equal(g.project('corp').traceBid?.base, base)
+    const before = g.frame()
+    step(g, 'choice')
+    g = reopen(g)
+    step(g, 'choice')
+    for (const seat of ['corp', 'runner', 'omni', 'spectator'] as const) {
+      const view = g.project(seat)
+      const trace = view.events!.findLast(e => e.kind === 'trace')!
+      assert.equal(trace.uid, ice.uid)
+      const row = before[seat]!.cascades!.at(-1)!
+      assert.equal(row.action?.kind, 'subroutine')
+      assert.deepEqual(trace.action, row.action)
+      assert.deepEqual(trace.cause, { kind: 'event', event: row.event })
+      assert.deepEqual(eventByNumber(view, row.event)!.action, row.action)
+      assert.deepEqual(captionCause(view, trace.at), { kind: 'entry', at: row.owner })
+    }
+  }
+})
 
 test('Whitespace resolves in order and reports the capped loss even when GameNET gains credits', () => {
   for (const pool of [1, 10]) {
@@ -85,12 +116,16 @@ test('Prāna Condenser interrupts Tithe without reporting prevented damage or it
   ])
   assert.equal(waiting.rows[0].prevented, undefined)
   assert.equal(waiting.rows[0].status, 'resolving')
+  const v = g.project('runner')
+  assert(!v.events!.some(e => e.kind === 'damage'))
+  assert.deepEqual(v.logMessages!.findLast(line => line.kind === 'damage')!.cause,
+    { kind: 'entry', at: waiting.owner })
 })
 
 test('Bankhar replaces the printed instruction and lethal damage closes the cascade without exposing the grip', () => {
   const g = fixture()
   live(g, 'pharos', 'rd')
-  install(g, 'tsakhia_bankhar_gantulga')
+  const bankhar = install(g, 'tsakhia_bankhar_gantulga')
   g.active = 'runner'
   exercise(g.emit('turnStart'), d => pick(d, 'R&D'))
   g.runner.hand.length = 0
@@ -101,6 +136,10 @@ test('Bankhar replaces the printed instruction and lethal damage closes the casc
   const cascade = result(g)
   assert.equal(cascade.complete, true)
   assert.deepEqual(cascade.rows.map(r => r.status), ['fired', 'skipped', 'skipped'])
+  const fired = g.moveOutcomes.findLast(e => e.kind === 'run' && e.replacedBy)
+  assert(fired?.kind === 'run' && fired.replacedBy?.uid === bankhar.uid)
+  assert.equal(fired.action?.uid, ice.uid)
+  assert.deepEqual(g.project('runner').resultAction, fired.action)
   assert.match(cascade.rows[0].label, /Bankhar/)
   assert.deepEqual(cascade.rows[0].effects, [{ kind: 'damage', type: 'net', amount: 1 }])
 })

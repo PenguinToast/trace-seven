@@ -178,3 +178,18 @@
   .safehouse .safeTools button.safeProgress { width: auto; margin: 0; }
   .safeTools button > span, .safeTools button > svg { display: none; }
 }
+
+/* Group Plan or Resume with the other controls below the city. */
+@container style(--flat-square: yes) {
+  .safehouse { grid-template-rows: auto minmax(0, 1fr) auto auto; }
+  .safehouse .hideout { display: contents; }
+  .hideout > div { padding: 8px var(--pad); }
+  .hideout .homeHeistActions {
+    grid-row: 3;
+    justify-content: space-between;
+    flex-direction: row-reverse;
+    padding-bottom: 0;
+  }
+  .hideout .primary { flex: 0 1 50%; }
+  [data-action-hand=left] .homeHeistActions { flex-direction: row; }
+}

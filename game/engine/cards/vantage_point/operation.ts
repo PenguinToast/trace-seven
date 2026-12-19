@@ -2,7 +2,6 @@ import { choiceLabels } from '../modeLabels.ts'
 import { describe, gainCredits } from '../../actionTerms.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { ask, resolved, cardRule } from '../../effects.ts'
-import * as L from '../../logMessages.ts'
 import { labeled, msg } from '../../messages.ts'
 import { derez } from '../shared/extras.ts'
 import { selectCards } from '../shared/selection.ts'
@@ -29,7 +28,7 @@ export const operationCards: Record<string, Definition> = {
     play: function* (g) {
       const topCards = g.corp.deck.slice(0, 5)
       if (!topCards.length) return
-      g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(topCards)), C)
+      g.lookAtTop(C, topCards)
       return yield* cultivateTrash({ g, topCards })
     },
   },

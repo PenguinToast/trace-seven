@@ -4,6 +4,8 @@ import { english } from '../../engine/messages.ts'
 import { packBoard, playbackWriter, restorePlayback } from '../../engine/playback.ts'
 import { playedMove } from '../../engine/playbackMove.ts'
 import { quotedPayment } from '../../ui/table/breakPayment.ts'
+import { summarizeChanges } from '../../ui/table/changeSummary.ts'
+import type { View } from '../../types.ts'
 import { replayBreak } from '../../ui/table/replayBreak.ts'
 import { fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
 
@@ -54,6 +56,31 @@ test('A saved Marjanah shortcut separates strength from the discounted break usi
   assert.equal(replayBreak({ ...move, subroutines: [1] }, before, after).receipt, undefined)
   assert.doesNotMatch(english(replayBreak({ ...move, breaker: { hidden: true } }, before, after).message), /Marjanah/)
   assert.equal(replayBreak(move, after, after).receipt, undefined)
+})
+
+test('Break payments follow the same event through replay and motion, even without a caption', () => {
+  const silent = (view: View): View => ({
+    ...view, log: [], logCount: undefined, logMessages: undefined,
+    events: view.events!.map(e => ({ ...e, at: 0, offset: undefined })),
+    resources: view.resources?.map(d => ({ ...d, owner: undefined, fundingAt: undefined })),
+    boardReceipts: view.boardReceipts?.map(d => ({ ...d, at: 0 })),
+  })
+  for (const { before, after, move } of [
+    recorded(encounter('palisade', 'marjanah')),
+    recorded(encounter('karuna', 'revolver', 'power'), [0, 1]),
+  ]) {
+    const receipt = replayBreak(move, before, after).receipt
+    assert(receipt && 'payment' in receipt)
+    assert.deepEqual(replayBreak(move, silent(before), silent(after)).receipt, receipt)
+    const costs = (a: View, b: View) => summarizeChanges(a, b).rows.flatMap(r => r.activations?.map(a => a.cost) ?? [])
+    if (move.breaker && 'id' in move.breaker && move.breaker.id === 'marjanah')
+      assert.deepEqual(costs(silent(before), silent(after)), [1, 1])
+    // A matching caption cannot override an explicit link to a different effect.
+    const wrong: View = { ...after, resources: after.resources!.map(d => ({
+      ...d, cause: { kind: 'event', event: 1 },
+    })) }
+    assert.equal(replayBreak(move, before, wrong).receipt, undefined)
+  }
 })
 
 test('Matryoshka reports only a copy that actually flipped on the same host', () => {

@@ -3,10 +3,11 @@ import { type Artwork } from '../cards/artwork.ts'
 import type { BoardEvent, Side, View } from '../../types.ts'
 import { sides } from '../../protocol.ts'
 import { cards } from '../../catalog.ts'
+import { isAnimatedCard, type CardAnimations } from '../../cardAnimations.ts'
 import { duration } from '../animationSpeed.ts'
 import { cardFlight, cardReveal, type CardFlight } from './cardFlight.ts'
 import { midX, midY, previousFace, visibleBox } from './motionElements.ts'
-import { afterBoardScroll, groupFlights, trackFlight } from './motionLifecycle.ts'
+import { afterBoardScroll, appendEffect, clearFlight, groupFlights, trackFlight } from './motionLifecycle.ts'
 import { departureBox } from './pileAnchor.ts'
 import { smallCard } from './cardPose.ts'
 import { takeHandSlot, type HandSlot } from './handOrigins.ts'
@@ -16,6 +17,12 @@ import type { PublicPileBatch } from './publicPileBatches.ts'
 import { isAward } from './agendaFeedback.ts'
 import { relayArrival, relayBox } from './runUplink.ts'
 import { dockLockdown } from './lockdownMotion.ts'
+import { drawAccent, type PlayAccent } from './playAccent.ts'
+import { playDesign } from './playDesigns.ts'
+import { diveTiming } from './undertow.ts'
+import { spotlight } from './receiptAccent.ts'
+import { polarSky } from './polarNight.ts'
+import { blastRadius, flyby } from './blastRadius.ts'
 import './playMotion.css'
 
 type Play = Extract<BoardEvent, { kind: 'play' }>
@@ -34,6 +41,20 @@ function compactPlay(tile: HTMLElement) {
   tile.style.left = midX(mat) + 'px'
   tile.style.maxWidth = mat.width + 'px'
   tile.style.top = mat.top + tile.offsetHeight / 2 + 3 + 'px'
+}
+
+// Keep the effect beneath the receipt and cut cards, clear of controls.
+const sky = { polarNight: polarSky, responseHit: blastRadius, responseFlyby: flyby }
+function backdrop(table: Element, mat: DOMRect, kind: keyof typeof sky) {
+  const { layer, fx, moves } = cardFlight(kind)
+  Object.assign(layer.style, {
+    left: mat.left + 'px', top: mat.top + 'px', width: mat.width + 'px', height: mat.height + 'px',
+  })
+  drawAccent(sky[kind](), layer, (el, frames) => fx(el, frames, 1030))
+  if (kind === 'polarNight')
+    for (const svg of layer.querySelectorAll('svg')) svg.setAttribute('preserveAspectRatio', 'none')
+  appendEffect(table, layer)
+  return clearFlight(layer, moves, table)
 }
 
 // Keep the caption as a source for the run and advancement trails.
@@ -86,7 +107,8 @@ function carry(table: Element, slot: HandSlot, end: DOMRect, play: Play, cardArt
   return trackFlight(batch.moves, () => batch.layer.remove(), [table], { input: 'finish' })
 }
 
-function reveal(table: Element, before: View, play: Play, from: DOMRect | undefined, compact: boolean, cardArt: Artwork, slot?: HandSlot) {
+function reveal(table: Element, before: View, play: Play, from: DOMRect | undefined, compact: boolean,
+  cardArt: Artwork, slot?: HandSlot, accent?: PlayAccent) {
   const flight = cardFlight('playLift', { fill: 'backwards' })
   const { layer, moves, fx } = flight
   const tile = document.createElement('div')
@@ -101,31 +123,52 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
   table.append(tile)
   // A run event lands in the ribbon and leaves its effect readable.
   // Rise from the Runner side so the live server controls stay clear.
-  const relay = !compact && relayBox(table, play.uid)
+  const mat = table.querySelector('.arena')!.getBoundingClientRect()
+  const opponent = before.side !== play.side
+  let relay = !compact && relayBox(table, play.uid)
+  let raisedX = 0
+  let raisedY = opponent ? -38 : 38
+  // Following HQ on a short mat can take the ribbon out of view.
+  // Use the opposite edge for the inset card and the signal's origin.
+  if (!compact && accent?.inset && play.uid && !relay &&
+      table.querySelector('[data-run-source="' + CSS.escape(play.uid) + '"] .relayArt')) {
+    tile.dataset.relay = ''
+    const target = table.querySelector('.site.invasion')?.getBoundingClientRect()
+    const margin = card.offsetWidth * accent.width / 2 + 4
+    const x = target && midX(target) < midX(mat) ? mat.right - margin : mat.left + margin
+    relay = new DOMRect(x - 18, midY(mat), 36, 0)
+    raisedY = 0
+  }
   if (relay) {
     tile.dataset.relay = ''
     tile.style.left = midX(relay) + 'px'
     tile.style.top = midY(relay) + 'px'
     title.hidden = true
+    if (accent?.inset) {
+      card.style.maxHeight = Math.min(mat.height, mat.width * 1.4 / accent.width) + 'px'
+      const h = card.offsetHeight
+      const reach = card.offsetWidth * accent.width / 2
+      raisedX = Math.max(mat.left + reach, Math.min(mat.right - reach, midX(relay))) - midX(relay)
+      const y = Math.max(mat.top + h / 2, Math.min(mat.bottom - h / 2, midY(relay) + h * raisedY / 100))
+      raisedY = (y - midY(relay)) * 100 / h
+    }
   } else if (compact) compactPlay(tile)
   else {
     // The mat can occupy only one corner of a landscape phone. Keep
     // the held card and caption clear of the next decision and seats.
-    const mat = table.querySelector('.arena')!.getBoundingClientRect()
     tile.style.left = midX(mat) + 'px'
     tile.style.top = midY(mat) + 'px'
     tile.style.maxWidth = mat.width * .96 + 'px'
     const space = mat.height * .96 - title.offsetHeight
     if (space < 72) compactPlay(tile)
     else {
-      card.style.maxHeight = space + 'px'
+      card.style.maxHeight = (accent?.inset ? Math.min(space, mat.width * 1.38 / accent.width) : space) + 'px'
       fitFlash(tile)
     }
   }
 
   // From a concealed pile, turn the back over as it rises.
   // A public card from Archives stays faceup.
-  const opponent = before.side !== play.side
   const archived = play.zone === 'discard' && play.uid && before[play.side].discard.find(f => f.uid === play.uid)
   const shown = play.zone === 'hand' && before[play.side].hand.some(f => f.uid === play.uid && f.id === play.id)
   const hidden = slot ? slot.back : opponent && ((play.zone === 'hand' && !shown) || play.zone === 'deck' || (archived && !archived.id))
@@ -141,23 +184,33 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
   const dy = from ? midY(from) - (lifted ? midY(box) : tile.offsetTop) : 38
   const scale = lifted ? lifted.width / box.width : hidden ? .22 : .8
   const angle = lifted?.angle ?? (hidden ? 11 : -5)
+  // A card lifted from a hand is already opaque. Keep its takeoff on
+  // transform alone so the queued exit doesn't compete for the same
+  // properties and force Chrome to sample the flight on the main thread.
   const takeoff = {
-    opacity: lifted ? 1 : relay ? .5 : 0,
+    ...(!lifted && { opacity: relay ? .5 : 0 }),
     transform: `translate(${dx}px,${dy}px) scale(${scale}) rotate(${angle}deg)`,
   }
-  const holdTime = relay ? relayArrival + 80 : cardReveal.release
+  // An inset design stays clear of the server. Hold the face briefly
+  // before it folds into the ribbon, then launch the usual run signal.
+  const pause = relay && accent?.inset ? 420 : 0
+  const rise = (relayArrival + 80) * .55
+  const holdTime = relay ? relayArrival + 80 + pause : cardReveal.release
+  if (pause) tile.dataset.relay = String(pause)
   const docked = !relay && play.side === 'corp' && dockLockdown(tile, card, title, moves, holdTime)
   if (lifted) {
     liftHand(flight, lifted, 0).append(tile)
     table.append(layer)
   }
+  const raised = { opacity: 1, transform: `translate(${raisedX}px,${raisedY}%) scale(1)` }
   const hold = tile.animate(relay ? [
     { ...takeoff, easing: 'ease-out' },
-    { opacity: 1, transform: `translateY(${opponent ? '-' : ''}38%) scale(1)`, offset: .55, easing: 'ease-in-out' },
+    ...(pause ? [{ ...raised, offset: rise / holdTime }] : []),
+    { ...raised, offset: (rise + pause) / holdTime, easing: 'ease-in-out' },
     { opacity: 0, transform: `scale(${relay.width / card.offsetWidth})` },
   ] : [
     { ...takeoff, easing: 'ease' },
-    { opacity: 1, transform: `scale(${cardReveal.peakScale})`, offset: cardReveal.peak / holdTime, easing: 'ease' },
+    { ...(!lifted && { opacity: 1 }), transform: `scale(${cardReveal.peakScale})`, offset: cardReveal.peak / holdTime, easing: 'ease' },
     { transform: 'none', offset: cardReveal.settle / holdTime }, {},
   ], duration(holdTime))
   moves.push(hold)
@@ -165,7 +218,11 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
     turnOver(flight, image, lifted?.back ? departingArt(lifted) : previousFace(play.side), relay ? .65 : 1)
   if ((hidden || lifted) && !tile.hasAttribute('data-compact'))
     fx(title, [{ opacity: 0 }, { opacity: 1 }], 105, hidden ? cardReveal.edge : 100)
-  if (!relay && !docked) moves.push(tile.animate([{}, { opacity: 0, transform: 'translateY(-12px) scale(.93)' }],
+  if (image && accent && !docked) {
+    if (pause) drawAccent(accent, card, (el, frames) => fx(el, frames, pause, rise))
+    else if (!relay && box.width * accent.width <= mat.width) drawAccent(accent, card, fx)
+  }
+  if (!relay && !docked) moves.push(tile.animate([{}, { opacity: 0, translate: '-50% calc(-50% - 12px)', scale: '.93' }],
     { delay: duration(holdTime), duration: duration(250), easing: 'ease', fill: 'forwards' }))
   const stop = trackFlight(moves, () => {
     pickup?.()
@@ -193,10 +250,10 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
       fitFlash(tile)
       // A simultaneous install or counter can reserve the center in a
       // later layout effect of this same frame. Hand off before takeoff.
-      if (lifted && !pickup && hold.pending && tile.hasAttribute('data-compact')) {
+      if (hold.pending && tile.hasAttribute('data-compact') && card.childElementCount) {
         for (const move of card.getAnimations({ subtree: true })) move.cancel()
         card.replaceChildren()
-        pickup = carry(table, lifted, title.getBoundingClientRect(), play, cardArt)
+        if (lifted) pickup = carry(table, lifted, title.getBoundingClientRect(), play, cardArt)
       }
     },
     stop() {
@@ -237,7 +294,8 @@ export class PlayMotion {
 
   // The latest play owns the spotlight. Never infer cleanup from a
   // title or count: another copy or another pile can change mid-effect.
-  update(before: View, after: View, events: BoardEvent[], positions: Map<string, DOMRect>, busy: boolean, cardArt: Artwork, hand?: DOMRect, pool?: PublicPileBatch) {
+  update(before: View, after: View, events: BoardEvent[], positions: Map<string, DOMRect>, busy: boolean,
+    cardArt: Artwork, hand?: DOMRect, pool?: PublicPileBatch, choices?: Partial<Record<Side, CardAnimations>>) {
     const table = document.querySelector<HTMLElement>('.table')!
     const beforeRelay = this.relay
     const play = events.findLast(e => e.kind === 'play')
@@ -256,7 +314,11 @@ export class PlayMotion {
     const uid = after.runSource?.uid
     const box = uid && relayBox(table, uid)
     this.relay = box ? { uid, box } : undefined
-    if (!play && !resolutions.length && !removed.length) return
+    // The Runner can answer Measured Response in a later decision. Only
+    // a fresh, attributed hit warrants a blast, even without a new play.
+    const hit = choices?.corp?.measured_response === 'Blast radius' &&
+      events.some(e => e.kind === 'damage' && e.source === 'measured_response' && e.amount > 0 && !e.lethal)
+    if (!play && !resolutions.length && !removed.length && !hit) return
     const arena = table.querySelector('.arena')!.getBoundingClientRect()
     // Damage and score reveals already identify the card. Its caller
     // can still be heading to Archives, e.g. Sudden Commandment → Myōshu.
@@ -264,15 +326,21 @@ export class PlayMotion {
     const scored = play?.uid && events.some(e => isAward(e) && e.uid === play.uid)
     const source = play?.zone === 'hand' && !scored ? takeHandSlot(positions, play.side, play.uid) : undefined
     const slot = source && hand ? { ...source, box: hand, width: hand.width, strip: hand.height, angle: 0, clip: 'inset(0px)' } : source
+    const accent = play && isAnimatedCard(play.id) ? playDesign(play.id, choices?.[play.side]?.[play.id]) : undefined
     if (play && !delay) {
       // A matching public group already names this play. Carry to its
       // header instead of mounting a second caption over the mat.
       const header = busy && table.querySelector('.publicPool:not([data-play]) :is(.poolSource, .poolName)')
-      if (header) {
+      if (play.id === 'deep_dive' && accent) {
+        this.stops.add(spotlight(table, cardArt, play.id, accent, diveTiming.play, 'undertow'))
+      } else if (header) {
         if (slot) this.stops.add(carry(table, slot, header.getBoundingClientRect(), play, cardArt))
       } else {
         const from = slot?.box ?? hand ?? departureBox(table, before.side, play, positions, arena) ?? identityBox(table, play.side)
-        this.face = reveal(table, before, play, from, busy || !!removed.length, cardArt, slot)
+        const warning = play.id === 'measured_response' && accent
+        this.face = reveal(table, before, play, from, busy || !!removed.length, cardArt, slot, warning ? flyby() : accent)
+        if (warning && this.face.tile.hasAttribute('data-compact'))
+          this.stops.add(backdrop(table, arena, 'responseFlyby'))
       }
     }
     for (const side of sides) {
@@ -319,5 +387,10 @@ export class PlayMotion {
       }))
       this.stops.add(landCards(table, side, 'removed', origins, cardArt))
     }
+    // Landings read the source and pile geometry. Mount the damage
+    // backdrop after those reads so it doesn't force another layout.
+    if (accent && play?.id === 'end_of_the_line' && events.some(e => e.kind === 'damage' && e.source === play.id && !e.lethal))
+      this.stops.add(backdrop(table, arena, 'polarNight'))
+    if (hit) this.stops.add(backdrop(table, arena, 'responseHit'))
   }
 }

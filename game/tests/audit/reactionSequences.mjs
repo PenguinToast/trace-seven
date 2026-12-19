@@ -78,13 +78,12 @@ async function crowded(width) {
   g.corp.credits = 3
   for (let i = 0; i < 5; i++) add(g, 'sure_gamble')
   await resolve(g, width, g.emit('turnStart'), async ({corp, runner}) => {
-    const row = card => corp.p.locator('.commands [data-aim-card="' + card.uid + '"] [data-action]')
+    const row = card => corp.p.locator('.commands [data-aim-card="' + card.uid + '"][data-action]')
     assert.match(await panel(corp), /16 pending/i)
     assert.match(await panel(corp), /8 payouts/i)
     assert.match(await panel(corp), /stops the damage/)
     await corp.click(row(damage))
     assert.equal(g.runner.hand.length, 4)
-    await corp.press(corp.p.getByRole('button', { name: 'Pick one' }))
     const source = row(nico[1])
     if (width === 1440) {
       await source.hover()

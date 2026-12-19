@@ -4,7 +4,10 @@ import { decks, fixedList, deckIssues } from '../../catalog.ts'
 import { defaultCardBack, rival, roomVisitInterval, type RoomInfo, type SeatInfo } from '../../protocol.ts'
 import { hasSeat } from './activity.ts'
 import type { Side } from '../../types.ts'
-import { BackGallery, type BackChoice } from '../cards/CardBackSettings.tsx'
+import { syncIssue, type PlayerProfile } from '../account/player.tsx'
+import { AnimationSettings } from '../cards/AnimationPicker.tsx'
+import { SettingsHelp } from '../SettingsHelp.tsx'
+import { BackGallery, cardBackHelp, type BackChoice } from '../cards/CardBackSettings.tsx'
 import { Sleeve } from '../cards/Sleeve.tsx'
 import { errorMessage } from '../../engine/messageError.ts'
 import { joinMessages, type Message } from '../../engine/messages.ts'
@@ -93,17 +96,21 @@ function Seat({ side, seat, identity, mine }: { side: Side; seat?: SeatInfo; ide
       )}
     </div>
     {identity && <RoomIdentity key={identity} id={identity} />}
-    {choosing && mine && !seat?.ready && <Modal label={t('Your card back')} close={() => choose(false)}>
-      <h2>{t('Your card back')}</h2>
+    {choosing && mine && !seat?.ready && <Modal menu label={t('Your card back')} close={() => choose(false)}>
+      <h2 className="appearanceHeading" aria-label={t('Your card back')}>{t('Your card back')}
+        <SettingsHelp id="room-back" label={t('Your card back')} help={t(cardBackHelp)} />
+      </h2>
       <BackGallery {...mine} side={side} />
     </Modal>}
   </div>
 }
 
-type Props = { conn: Connection; nav: Navigation; room: RoomInfo; all: Library; backs: BackChoice; autoShareReplay: boolean; refresh: () => void }
+type Props = { profile: PlayerProfile; conn: Connection; nav: Navigation; room: RoomInfo; all: Library; autoShareReplay: boolean; refresh: () => void }
 
-export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, refresh }: Props) {
+export function WaitingRoom({ conn, nav, room: r, all, profile, autoShareReplay, refresh }: Props) {
   const { t, diagnostic } = useLanguage()
+  const issue = syncIssue(profile, conn.online)
+  const backs = { current: profile.cardBack, select: profile.setCardBack, status: issue && t(issue) }
   const { name, field } = usePlayer(conn.user)
   const [busy, wait] = useState(false)
   const [error, report] = useState<string | Message>('')
@@ -190,6 +197,7 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
         {r.side && !opponent && <button className="bare" disabled={disabled}
           title={t('Change sides and choose a deck for the new side')}
           onClick={() => send('switch')}><Glyph name="swap" />{t('Switch to {side}', { side: t(sideName(other)) })}</button>}
+        {r.side && !ready && <AnimationSettings profile={profile} side={first} status={backs.status} />}
         {r.side && <button className="bare mpLeave" disabled={disabled}
           onClick={() => opponent ? send('leave') : confirmClose(true)}>
           {t(opponent ? 'Leave seat' : 'Close room')}
@@ -234,7 +242,7 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
             </details>
           </div>
           <button className={ready ? '' : 'primary'} disabled={disabled}
-            onClick={() => send('ready', { ready: !ready, cardBack: backs.current, openDecklists: r.openDecklists, livePointers: r.livePointers,
+            onClick={() => send('ready', { ready: !ready, cardBack: backs.current, cardAnimations: profile.cardAnimations, openDecklists: r.openDecklists, livePointers: r.livePointers,
               spectators: r.spectators, publicSpectators: r.publicSpectators, fullInfo: r.fullInfo, publicFullInfo: r.publicFullInfo })}>
             {ready ? t('Cancel ready') : <><Glyph name="check" />{t(consent)}</>}
           </button>

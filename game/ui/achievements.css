@@ -1,0 +1,252 @@
+.pcNav .pcActions .achievementOpen .glyph, .achievementOpen b { color: #ffda8e; }
+.achievementOpen b { font: inherit; white-space: nowrap; }
+.achievementBanner {
+  display: flex; align-items: center; gap: 16px; padding: 12px var(--pc-pad);
+  text-shadow: 0 2px 5px #04121f, 0 0 16px #04121f;
+}
+.achievementBanner .pcPortrait { width: clamp(40px, 6cqw, 56px); }
+.achievementBanner h1 { margin: 3px 0 0; font: clamp(1.4rem, 4cqw, 2rem)/1.05 cond, sans-serif; }
+.achievementBanner [translate=no] { font: 1rem cond, sans-serif; }
+.achievementTotal {
+  flex: none; margin-inline-start: auto; text-align: right; color: #ffda8e; font: 1.28rem cond, sans-serif;
+  padding: 8px 12px; background: #091723dd;
+}
+.achievementTotal b { color: inherit; font: 1.6rem cond, sans-serif; margin-left: 8px; }
+.achievementTotal span { color: var(--dim); }
+.achievementTotal .pcMeter { margin-top: 4px; width: clamp(60px,15cqw,150px); height: 4px; background: #405461; }
+.achievementTotal .pcMeter > i { background: #ffda8e; }
+.pcInner .rewardFilters { gap: clamp(8px,3cqw,30px); }
+.pcInner .rewardFilters button { min-width: 44px; gap: 5px; font: 1.05rem cond, sans-serif; letter-spacing: 0; }
+.rewardFilters .glyph { width: .9em; flex: none; }
+.achievements .pcBody { padding-top: 4px; }
+.rewardGroup + .rewardGroup { margin-top: 8px; }
+.rewardGroup header { display: flex; justify-content: space-between; align-items: center; gap: 4px; }
+.rewardGroup h2 button {
+  justify-content: start; padding: 3px 0; gap: 8px; border: 0; background: transparent;
+  text-align: start; font: 1.18rem/1.12 cond, sans-serif; letter-spacing: .03em;
+}
+.rewardGroup h2 .glyph { width: 14px; flex: none; color: var(--dim); }
+.rewardGroup [aria-expanded=true] .glyph { transform: rotate(90deg); }
+.rewardGroup h2 b { color: #ffda8e; font: .95rem bar, sans-serif; white-space: nowrap; }
+.rewardGroup header .bare { padding: 4px 0; font: 1rem/1.1 cond, sans-serif; color: var(--mint); white-space: normal; letter-spacing: 0; }
+.achievementList, .printList { display: grid; grid-template-columns: repeat(auto-fill,minmax(200px,1fr)); gap: 8px; }
+
+button.achievement {
+  --state: #adc4d2;
+  min-width: 0; display: flex; text-align: start; justify-content: start; align-items: stretch;
+  overflow-wrap: anywhere; text-transform: none; letter-spacing: normal; gap: 0; padding: 0;
+  background: #0a1b29; border: 1px solid #385463;
+}
+:is(button.achievement,.rewardMark)[data-state=Unlocked] { --state: #ffda8e; }
+:is(button.achievement,.rewardMark)[data-state=Equipped] { --state: var(--mint); }
+button.achievement:not([data-state=Locked]) { border-color: color-mix(in srgb, var(--state) 52%, #123); }
+button.achievement:is(:hover,:focus-visible) { border-color: var(--state); background: #132c3c; }
+.rewardGroup button.achievement {
+  gap: 12px; padding: 6px 10px; align-items: center; white-space: normal;
+  background-image: linear-gradient(108deg,color-mix(in srgb,var(--state) 9%,transparent),transparent 80%);
+}
+.rewardIcon { position: relative; display: grid; flex: none; width: 48px; }
+.rewardIcon .achievementBadge { width: 100%; }
+.rewardIcon > .glyph {
+  position: absolute; right: -5px; bottom: -3px; width: 20px; height: 20px;
+  padding: 3px; border-radius: 50%; background: #091824; color: var(--state);
+}
+.rewardName { display: grid; min-width: 0; gap: 2px; color: #b6cdd9; font: .96rem/1.1 bar, sans-serif; }
+.rewardName strong { font: 1.22rem/1.1 cond, sans-serif; color: white; }
+.printList:lang(ru) strong { font-size: 1.04rem; letter-spacing: -.01em; }
+.rewardDetail h2 { display: flex; gap: 8px; align-items: center; }
+.achievementBadge { flex: none; width: 38px; height: auto; color: var(--c); }
+[data-state=Unlocked] .achievementBadge, [data-state=Equipped] .achievementBadge { color: #ffda8e; }
+.rewardHeading strong { font: 1.2rem/1.1 cond; color: white; }
+.achievementReward {
+  display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 6px;
+  font: 1.09rem/1.15 cond; color: white;
+}
+.rewardMark {
+  display: inline-flex; gap: 5px; align-items: center; color: var(--state,#adc4d2); font: .98rem/1.1 cond, sans-serif;
+}
+.rewardMark .glyph, .achievementReward > .glyph { width: .95em; flex: none; color: inherit; }
+.achievementNotice { display: grid; gap: 6px; margin-block: 10px; color: #ffda8e; }
+.matchStats .achievementNotice button.achievement { margin: 0; }
+.achievementNotice .rewardCopy {
+  flex: 1; min-width: 0; display: grid; grid-template-columns: auto minmax(0,1fr); gap: 3px 10px; padding: 10px;
+}
+.achievementNotice .rewardHeading { display: contents; }
+.achievementNotice .rewardHeading .achievementBadge {
+  grid-row: span 2; align-self: center; width: 40px; margin: 0; color: #ffda8e;
+}
+.printCrop { position: relative; display: block; aspect-ratio: 1; overflow: hidden; }
+.printCrop img { position: absolute; width: 255%; max-width: none; top: -27%; left: -77.5%; }
+[data-state=Locked] .printCrop { filter: saturate(.68); }
+.printList button:is(:hover,:focus-visible) .printCrop { filter: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .rewardGroup h2 .glyph { transition: transform 190ms var(--pc-ease); }
+  /* Reveal only newly included tiles. Keep surviving tiles and their focus in place. */
+  .rewardGroup button.achievement {
+    transition: background-color .16s, border-color .16s, opacity .16s ease-out;
+    @starting-style { opacity: .6; }
+  }
+  .rewardIcon > .glyph, .rewardInfo .rewardMark { transition: color .18s ease-out; }
+}
+
+.achievement + .statTip {
+  width: 328px; padding: 0; border-color: #7095ac; overflow: auto; overscroll-behavior: contain;
+  box-shadow: 0 4px 18px #020711b0;
+}
+.rewardTip { display: block; overflow-wrap: anywhere; font-family: bar, sans-serif; }
+.rewardTipHeading {
+  display: grid; grid-template-columns: 54px minmax(0,1fr) auto; align-items: center; gap: 10px;
+  padding-right: 12px; background: linear-gradient(105deg,#24445a,#102537);
+  font: 15px/1.14 cond, sans-serif; color: #c2d9e8;
+}
+.rewardTipHeading b { display: block; font: 20px/1.18 cond, sans-serif; color: white; }
+.rewardTipHeading .rewardMark { font: 15px/1.15 cond, sans-serif; }
+.rewardTipHeading:lang(ru) { row-gap: 0; }
+.rewardTipHeading:lang(ru) .printCrop { grid-row: 1 / span 2; }
+.rewardTipHeading:lang(ru) > span:nth-child(2) { display: contents; }
+.rewardTipHeading:lang(ru) b { grid-area: 2 / 2 / 3 / -1; font-size: 17px; }
+.achievementList .rewardTipHeading:lang(ru) { grid-template-columns: 54px 1fr; padding-block: 4px; }
+.achievementList .rewardTipHeading:lang(ru) > span:nth-child(2) { display: block; }
+.rewardTip.runner .printCrop img { width: 185%; top: -30%; left: -48%; }
+.rewardTip.corp .printCrop img { width: 205%; top: -33%; left: -52%; }
+.rewardTipRule { display: block; padding: 10px 12px; text-wrap: pretty; }
+.rewardTipCondition {
+  display: flex; gap: 8px; align-items: center; padding: 8px 12px; font: 15px/1.18 bar, sans-serif;
+  color: #ffdc9e; background: #211f19; border-top: 1px solid #574932; text-wrap: balance;
+}
+.rewardTipCondition .glyph { flex: none; width: 17px; }
+.printList .rewardTipCondition { color: #ade8ec; background: #102b36; border-color: #275465; }
+@media (max-height: 430px), (vertical-viewport-segments: 2) {
+  .rewardTipHeading { grid-template-columns: 43px minmax(0,1fr) auto; }
+  .rewardTipHeading b { font-size: 17px; }
+  .rewardTipRule, .rewardTipCondition { padding-block: 5px; }
+}
+@media (max-height: 430px) and (min-width: 520px) {
+  .achievement + .statTip { width: 526px; }
+  .rewardTip { display: grid; grid-template-columns: 154px minmax(0,1fr); }
+  .rewardTip .rewardTipHeading {
+    display: flex; grid-row: span 2; flex-direction: column; justify-content: center;
+    gap: 2px; padding: 4px; text-align: center;
+  }
+  .rewardTipHeading .printCrop { width: 32px; }
+  .rewardTipRule { align-self: center; }
+  .rewardTipRule:last-child { grid-row: span 2; }
+  .rewardTipRule, .rewardTipCondition { font: 15px/1.15 bar, sans-serif; padding-block: 3px; }
+}
+
+dialog[open]:has(> div > :is(.rewardDetail,.printDetail)) { width: min(770px, 96vw); container-type: inline-size; }
+.rewardDetail, .printDetail { overflow-wrap: anywhere; }
+.rewardDetail {
+  display: grid; grid-template: 'heading heading' auto 'preview info' 1fr / minmax(0,1.1fr) minmax(0,1fr);
+  gap: 18px 22px; align-items: center;
+}
+.rewardDetail h2 { grid-area: heading; margin: 0; }
+:is(.printDetail,.rewardDetail) h2 { padding-right: 42px; }
+.rewardInfo { grid-area: info; display: grid; gap: 12px; justify-items: start; }
+.rewardInfo header { display: flex; align-items: center; gap: 4px 12px; flex-wrap: wrap; }
+.rewardInfo h3 { font: 1.6rem cond, sans-serif; color: white; margin: 0; }
+.rewardDetail p { font: 1rem/1.36 bar, sans-serif; color: #c7dbe7; margin: 0; }
+.rewardChallenge { padding-block-start: 8px; border-top: 1px solid var(--line); }
+.rewardChallenge span { color: #ffdc9e; }
+.rewardInfo > button { min-width: min(150px,100%); }
+.rewardInfo > button.bare { border: 1px solid var(--line); }
+.rewardDetail :is(h2, button), .printDetail :is(h2, button) { font-family: cond, sans-serif; }
+.printDetail > p { margin: 12px 0 0; color: #c7dbe7; font: 1rem/1.32 bar, sans-serif; }
+.printDetail .cardGallery { grid-template-columns: minmax(0,40%) minmax(0,1fr); }
+.printDetail .printSwitch { grid-template-columns: auto auto; }
+.printDetail .printForms { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.printDetail .printStatus { align-items: start; flex-wrap: wrap; font-family: bar, sans-serif; }
+.printDetail .printStatus button:is(.bare,.primary), .rewardInfo > button:is(.bare,.primary) {
+  font-family: cond, sans-serif; white-space: normal;
+}
+@container (min-width: 481px) {
+  .printDetail:has(> p) {
+    display: grid; grid-template: 'title title' auto 'preview forms' auto 'preview rule' auto / 40% minmax(0,1fr);
+    column-gap: clamp(12px, 3cqw, 24px);
+  }
+  .printDetail h2 { grid-area: title; }
+  .printDetail:has(> p) .cardGallery { display: contents; }
+  .printDetail:has(> p) .printStage { grid-area: preview; align-self: center; }
+  .printDetail:has(> p) .printSelector { display: block; grid-area: forms; align-self: end; }
+  .printDetail > p { grid-area: rule; border-top: 1px solid var(--line); padding-block-start: 8px; }
+}
+@container playercard (max-width: 610px) {
+  .achievementList, .printList { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+  .rewardGroup button.achievement { gap: 9px; padding: 5px; }
+  .rewardIcon { width: 38px; }
+  .rewardIcon > .glyph { width: 18px; height: 18px; }
+  .rewardName { font: .9rem/1.1 bar, sans-serif; }
+  .rewardName strong { font-size: 1.08rem; }
+  .rewardGroup h2 button { gap: 5px; letter-spacing: 0; font-size: 1rem; }
+  .rewardGroup header .bare { max-width: 42%; font-size: .96rem; }
+}
+@container playercard (max-width: 490px) {
+  .pcNav .pcActions:has(button:nth-child(5)) button:nth-child(5) { grid-column: 1/-1; }
+  .achievementBanner { gap: 9px; padding-block: 10px; }
+  .achievementTotal { font-size: 1rem; padding: 6px; }
+  .achievementTotal b { font-size: 1.1rem; margin-left: 3px; }
+  .pcInner .rewardFilters { justify-content: space-between; gap: 0 4px; }
+  .pcInner .rewardFilters button { flex: auto; font-size: .95rem; gap: 3px; }
+  .rewardGroup + .rewardGroup { margin-top: 2px; }
+  .printList:lang(ru) strong { font-size: clamp(.875rem, 4.2cqw, 1.08rem); letter-spacing: -.02em; }
+}
+@container playercard (max-width: 390px) {
+  .pcInner .rewardFilters:lang(ru) { display: grid; grid-template-columns: 1fr 1fr; }
+}
+@container playercard (max-width: 350px) {
+  .achievementBanner .pcFrame { display: none; }
+  .achievements { --pc-pad: 6px; }
+  .pcInner .rewardFilters:is(:lang(de),:lang(pl)) { display: grid; grid-template-columns: 1fr 1fr; }
+  .rewardGroup button.achievement { padding-inline: 3px; gap: 6px; }
+  .rewardIcon { width: 32px; }
+  .rewardName strong { font-size: 1rem; }
+  .rewardName { font: .93rem/1.08 cond, sans-serif; }
+}
+@container (max-width: 480px) {
+  .printDetail .cardGallery {
+    grid-template: 'card forms' auto 'style style' auto 'action action' auto / 45% minmax(0,1fr);
+    align-items: center;
+  }
+  .printDetail :is(.printStage,.printSelector,.printInfo) { display: contents; }
+  .printDetail .printCard { grid-area: card; justify-self: center; }
+  .printDetail .printSwitch { grid-area: style; }
+  .printDetail .printForms { grid-area: forms; grid-template-columns: 1fr; }
+  .printDetail .printStatus { grid-area: action; padding: 0; }
+  .printDetail .printStatus > span { flex: 1; }
+  .printDetail .printStatus > svg { display: block; }
+  .rewardDetail { grid-template: 'heading' auto 'preview' auto 'info' auto / minmax(0,1fr); gap: 12px; }
+  .rewardDetail .animationStage { padding-block: 6px; }
+  .rewardDetail .playFace { width: min(44%, 18dvh); }
+  .rewardDetail .animationPreview { padding: 10px 0; }
+  .rewardInfo { gap: 8px; }
+  .rewardInfo h3 { font-size: 1.35rem; }
+  .rewardInfo > button { width: 100%; }
+}
+@media (max-width: 350px) and (max-height: 600px) {
+  .rewardDetail { gap: 5px; }
+  .rewardInfo { gap: 6px; }
+  .rewardDetail .animationPreview { padding-block: 4px; }
+  .rewardDetail .animationStage { padding-block: 2px; }
+}
+@media (max-height: 520px), (vertical-viewport-segments: 2) {
+  .achievementBanner { padding-block: 8px; }
+  .rewardDetail { gap: 7px 12px; }
+  @container (min-width: 481px) {
+    .rewardDetail { grid-template-columns: 40% minmax(0,1fr); }
+  }
+  .rewardDetail .animationPreview { gap: 4px; padding-block: 6px; }
+  .rewardDetail .animationStage { padding: 3px; }
+  .rewardDetail .playFace { width: min(44%, 24dvh, 140px); }
+  .rewardDetail h2, .printDetail h2 { font-size: 1.26rem; }
+  .rewardInfo h3 { font-size: 1.12rem; }
+  .rewardInfo { gap: 5px; }
+  .rewardDetail p { font-size: .88rem; }
+  .printDetail > p { margin-top: 6px; font: .94rem/1.18 bar, sans-serif; }
+}
+.achievementPending {
+  position: fixed; z-index: 10; pointer-events: none; inset: calc(var(--safe-top) + 4px) var(--modal-right) auto var(--safe-left);
+  margin-inline: auto; width: fit-content; max-width: min(440px, calc(100vw - var(--safe-left) - var(--modal-right) - 12px));
+  display: flex; align-items: center; gap: 8px; padding: 7px 12px; font: 1rem/1.2 cond;
+  border: 1px solid #ffda8e; background: #101c26f5; color: #ffda8e; text-align: center;
+}

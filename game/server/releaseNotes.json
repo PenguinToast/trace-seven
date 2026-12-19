@@ -1209,5 +1209,167 @@
     "changes": [
       "If you disconnect while starting a solo game or creating a multiplayer room, the game now retries when you reconnect without creating a duplicate."
     ]
+  },
+  {
+    "id": "match-music-and-effects",
+    "title": "Match music and effects",
+    "changes": [
+      "During runs, the music picks up as you approach rezzed ice. When you boost and break in one move, the sound builds up to the crack on impact.",
+      "In Skirmish, multiplayer, Heist and Story, wins and losses now end with distinct musical phrases."
+    ]
+  },
+  {
+    "id": "choose-your-soundtrack",
+    "title": "Choose your soundtrack",
+    "changes": [
+      "In Settings → Audio, choose Night Transit, Daybreak or the original Trace Seven theme. Cycle all plays them in turn. Each track changes rhythm during a run.",
+      "In matches, new sounds make it easier to tell when you gain or spend credits, access a card or take damage."
+    ]
+  },
+  {
+    "id": "low-orbit",
+    "title": "Low Orbit",
+    "changes": [
+      "In Settings → Audio, try Low Orbit, a new piece in 6/8. Piano now leads Daybreak, and Night Transit and Trace Seven have new beats.",
+      "In matches, hear cards slide and click into place. The chimes for successful runs and for scoring or stealing agendas now follow the music."
+    ]
+  },
+  {
+    "id": "echoes-of-trace-seven",
+    "title": "Echoes of Trace Seven",
+    "changes": [
+      "The original Trace Seven theme is back. In Settings → Audio, try Daybreak and Low Orbit to hear two new electronic variations on its opening melody."
+    ]
+  },
+  {
+    "id": "daybreak-and-low-orbit-grooves",
+    "title": "Two new grooves",
+    "changes": [
+      "Daybreak and Low Orbit now have their own melodies. In Settings → Audio, choose Daybreak for a laid-back beat or Low Orbit for a pulsing bass riff."
+    ]
+  },
+  {
+    "id": "card-play-animations",
+    "title": "Card animations",
+    "changes": [
+      "In Personalize (Settings for guests), preview and choose the animation both players see when you play Sure Gamble or Hedge Fund."
+    ]
+  },
+  {
+    "id": "card-animation-achievements",
+    "title": "Achievements",
+    "changes": [
+      "In new matches, custom card animations now require achievements. Open Settings → Achievements to see how to earn each one in Skirmish or multiplayer and track your Overdrive art from Heist."
+    ]
+  },
+  {
+    "id": "achievements-in-my-profile",
+    "title": "Achievements in My profile",
+    "changes": [
+      "Achievements has moved from Settings to My profile. Check each challenge, preview rewards and equip unlocked animations and Heist art there.",
+      "Guests can still earn rewards. Create an account to equip them or choose a card back and playmat."
+    ]
+  },
+  {
+    "id": "more-card-animations",
+    "title": "More card animations",
+    "changes": [
+      "In My profile → Achievements, preview new animations for playing cards and rezzing assets. Complete a challenge in Skirmish or multiplayer and win that match to unlock its animation.",
+      "At the table, winning with Superdeep Borehole now triggers a victory animation, even on your first win.",
+      "In Personalize, Back now lets you save your changes, discard them or keep editing."
+    ]
+  },
+  {
+    "id": "new-victory-animations",
+    "title": "New victory animations",
+    "changes": [
+      "Wins with Jeitinho, by flatline or by exhausting R&D now have their own animations at the table. You can skip them, and no unlock is needed.",
+      "In My profile → Achievements, preview three new card animations and see how to earn them. In Personalize, search by card name or filter by side or unlocked rewards."
+    ]
+  },
+  {
+    "id": "measured-response-blast-radius",
+    "title": "Blast radius",
+    "changes": [
+      "Earn Blast radius, a new Measured Response animation for both the play and the flatline. Preview it and see the challenge in My profile → Achievements."
+    ]
+  },
+  {
+    "id": "deep-dive-orbital-superiority",
+    "title": "New animation challenges",
+    "changes": [
+      "In My profile → Achievements, preview new animations for Deep Dive and Orbital Superiority. Earn them with a winning double steal or a last-minute flatline."
+    ]
+  },
+  {
+    "id": "damage-and-sabotage-cuts",
+    "title": "Damage and sabotage",
+    "changes": [
+      "At the table, cards now split differently when trashed by net damage, meat damage or sabotage. One cut crosses a fan of face-down cards."
+    ]
+  },
+  {
+    "id": "flat-foldable-controls",
+    "title": "Square screens",
+    "changes": [
+      "On foldables opened flat to a nearly square screen, the board now spans the top and actions sit at the lower right. Choose Left hand in Settings → Square screens to move them to the lower left.",
+      "On square screens, the main play button on Home and the larger buttons for adding or removing cards in Deck workshop now sit on the side you choose in Settings."
+    ]
+  },
+  {
+    "id": "table-ability-controls",
+    "title": "Match controls",
+    "changes": [
+      "In the action panel, tap an ability’s art to read the card. At turn start, drag abilities into order or tap one to resolve it.",
+      "As Runner, tap a server name or ice to inspect it. Tap the rest of the server to run. Drag rig cards or whole groups onto a new row.",
+      "Open Match in the desktop header or Menu on mobile. One-click play, grouping and shortcuts are in Settings → Table."
+    ]
+  },
+  {
+    "id": "grouped-card-choices",
+    "title": "Card choices",
+    "changes": [
+      "In the action panel, tap the heading above a card’s effects to inspect it. Copy numbers now appear on the art.",
+      "When the Runner is tagged, Predictive Planogram defaults to both effects. Tap the one to resolve first, or switch to One effect."
+    ]
+  },
+  {
+    "id": "landscape-match-controls",
+    "supersedes": "flat-foldable-controls",
+    "title": "Preferred hand",
+    "changes": [
+      "On phones in landscape and unfolded foldables, move the match controls left or right in Settings → General → Preferred hand. On nearly square screens, the board spans the space above them.",
+      "On square screens, the main play button on Home and the larger buttons for adding or removing cards in Deck workshop now sit on the side you choose in Settings."
+    ]
+  },
+  {
+    "id": "remote-disappears-during-movement",
+    "title": "When a remote disappears",
+    "changes": [
+      "The game no longer freezes if the attacked remote server disappears as the Runner chooses whether to continue or jack out."
+    ]
+  },
+  {
+    "id": "encounters-and-payouts",
+    "title": "Encounters and payouts",
+    "changes": [
+      "After an ice encounter, expand the summary in the action panel to see what happened to each subroutine.",
+      "At turn start, the Collect button shows which copies of a card pay out together."
+    ]
+  },
+  {
+    "id": "simultaneous-abilities",
+    "title": "Simultaneous abilities",
+    "changes": [
+      "Whenever the game asks which ability resolves next, you can drag the numbers to set the order or tap an ability to resolve it now."
+    ]
+  },
+  {
+    "id": "point-changes-and-kept-passes",
+    "title": "Point changes and kept passes",
+    "changes": [
+      "In match results, the Economy timeline now marks point gains and losses, including forfeits. Select a flag to replay the move.",
+      "At turn start, Keep my pass now skips repeat offers even after a one-time pause or a change of programs in your heap or rig."
+    ]
   }
 ]

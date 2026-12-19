@@ -1,10 +1,12 @@
 import { dealSeed, shuffler } from '../../heist/deal.ts'
+import { eventOrdinal } from '../../engine/eventWindow.ts'
 import type { Face, View } from '../../types.ts'
 
 // Only the projected hand can supply a face. Runner-visible handles are
 // reassigned on every access, so use the current breach's receipts to order
 // the known copies, even after a seek, rotation or hiding the fan.
-export function hqOrder(hand: Face[], events: View['events'] = [], focus: string | undefined, match: string, capacity: number) {
+export function hqOrder(hand: Face[], events: View['events'] = [], focus: string | undefined, match: string,
+  capacity: number, eventCount?: number) {
   const known = hand.filter(f => f.id)
   if (!known.length) return hand
   const recent: (Face | undefined)[] = []
@@ -22,7 +24,7 @@ export function hqOrder(hand: Face[], events: View['events'] = [], focus: string
     if (event.start || event.outcome) break
     const access = event.access
     if (access?.from === 'hq') {
-      first = event.at
+      first = eventOrdinal(events, i, eventCount)
       const gone = departed.indexOf(access.id)
       const copy = known.findIndex(f => f.id === access.id)
       if (gone >= 0) {

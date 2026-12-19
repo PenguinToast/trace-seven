@@ -30,6 +30,11 @@ export function explainCardActions(
   const window = deciding || decision.priority ? decision.cardWindow ?? closed : view.responses ? responseWindow : closed
   const waiting = !deciding && decision.priority ? needPriority : undefined
   view.unavailable = unavailableActions(g, view.side, window, view.responses ?? view.actions, active, suppressed, waiting)
+  if (deciding && view.side === 'runner' && view.phase === 'access' && view.focus?.id && decision.blockedAccess) {
+    const byCard = view.unavailable ??= {}
+    const reasons = byCard[view.focus.uid] ??= []
+    reasons.push(...structuredClone(decision.blockedAccess))
+  }
   if (view.nextActions)
     view.nextUnavailable = unavailableActions(g, view.side, clickWindow, view.nextActions, active, suppressed)
 }

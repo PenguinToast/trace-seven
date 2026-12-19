@@ -229,6 +229,9 @@ function* commitPsi(data: Psi, bid: number): Flow {
   if (bid !== 0 && bid !== 1 && bid !== 2) throw Error('Invalid psi bid')
   const { g, copiedFrom, corp } = data
   if (corp === undefined) return yield* askPsi({ ...data, corp: bid })
+  // Both seats bid in the same game, even if a bid was forced. Count
+  // it once before either payment can suspend or trigger another game.
+  g.flags.psiGames = (g.flags.psiGames ?? 0) + 1
   g.disclose()
   return yield* psiGame.resolve({ g, p: psiSource(data), copiedFrom, corp, runner: bid, payer: C },
     g.fund(C, corp, { purpose: 'psi' }))
@@ -568,7 +571,8 @@ export function* setAsideAccess(g: Game, n: number, secondAccess?: Piece): Flow 
     g.move(q, 'other')
     q.marks.setAsideRD = 1
   }
-  if (set.length) g.report({ kind: 'aside', side: set[0].owner, from: 'deck' }, L.event(L.msg('Set aside faceup'), L.list(set)))
+  if (set.length) g.report({ kind: 'aside', side: set[0].owner, from: 'deck', ids: set.map(p => p.id) },
+    L.event(L.msg('Set aside faceup'), L.list(set)))
   const data = { g, set, secondAccess }
   if (g.run?.flags.onlyAccess) return yield* offerSecond(data)
   return yield* firstSetAside(data)

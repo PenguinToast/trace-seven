@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { checkPaymentClaims, checkPayments } from '../audit/paymentAudit.ts'
+import { reopen } from './restore.ts'
 import { add, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 test('A priced play or install requires its own debit, even if it immediately pays out or loads credits', () => {
@@ -43,7 +44,7 @@ test('Equal-price boosts and breaks cannot swap owners, combine or attach to a r
 })
 
 test('A manual break can pay before target selection but cannot detach its debit when it resolves immediately', () => {
-  const g = fixture(true)
+  let g = fixture(true)
   g.active = 'runner'
   live(g, 'karuna', 'hq')
   install(g, 'bukhgalter')
@@ -59,10 +60,17 @@ test('A manual break can pay before target selection but cannot detach its debit
   choose('Run HQ')
   choose('+1 strength')
   choose('+1 strength')
-  assert.equal(choose('Break 1').view.resources![0].owner, 'payment')
-  choose('↳ ')
+  const pending = choose('Break 1').view.resources![0]
+  assert.equal(pending.owner, 'payment')
+  assert.deepEqual(pending.cause, { kind: 'card', id: 'bukhgalter', uid: g.rig[0].uid })
+  g = reopen(g)
+  assert.deepEqual(g.project('runner').resources![0], pending)
+  const resolved = choose('↳ ').view.events!.findLast(e => e.kind === 'run' && e.break)
+  assert.ok(pending.action && resolved)
+  assert.deepEqual(resolved.action, pending.action)
   const { before, view, action } = choose('Break 1')
   const [paid, refund] = view.resources!
+  assert.notEqual(paid.action!.key, pending.action.key)
   assert.throws(() => checkPayments(before, { ...view, resources: [{ ...paid, owner: 'payment' }, refund] }, action), /Wrong total/)
 })
 

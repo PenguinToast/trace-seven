@@ -11,6 +11,21 @@ import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
 import { add, agenda, fixture, identity, install, live, run, start, step } from '../rulings/corpRulingsHelpers.ts'
 import { reopen } from './restore.ts'
 
+test('A discounted basic trash can be unaffordable while the access tool remains legal and owes the same grip tax', () => {
+  const g = fixture()
+  const card = live(g, 'daniela_jorge_inacio', 'rd')
+  install(g, 'demolisher')
+  install(g, 'gourmand')
+  g.runner.credits = 0
+  const access = g.access(card).next()
+  assert(!access.done)
+  const d = access.value
+  assert.deepEqual(d.options.map(o => o.accessSource ?? o.access), ['leave', 'gourmand'])
+  assert.equal(d.blockedAccess![0].access, 'trash')
+  assert.equal(english(d.blockedAccess![0].terms.cost!), '1₡ · return 2 random cards')
+  assert.match(d.options[1].label, /Trash Gourmand.*return 2 random cards/)
+})
+
 test('Petty Cash explains its actual price and first-action restriction privately, in HQ and Archives after restore', () => {
   const p = sample('corp', x => x)
   p.corp.hand = ['petty_cash']

@@ -96,9 +96,12 @@ test('Precision Design logs only an accepted return and uses the Archives visibi
       assert.equal(zh.translate(returns[0].message), '哈斯生化: 精密設計 · 將' +
         (visible ? '對沖基金' : '一張面朝下的牌') + '從檔案庫移回總部')
       const event = events.find(e => e.kind === 'recover')!
-      const { at, offset, ...data } = event
+      const { at, offset, action, ...data } = event
       assert.equal(at, waiting[seat]!.logCount! + 1)
-      assert.deepEqual(data, { kind: 'recover', side: 'corp', source: precision, ...(ownerView && { handUid: archive.uid }) })
+      assert.ok(action?.kind === 'ability' && action.id === precision && action.uid === id.uid)
+      assert.deepEqual(returns[0].action, action)
+      assert.deepEqual(data, { kind: 'recover', side: 'corp', source: precision,
+        cause: { kind: 'card', id: precision, uid: id.uid }, ...(ownerView && { handUid: archive.uid }) })
       assert.deepEqual(after[0].landings, [{ side: 'corp', zone: 'hand', label: 'Archives → HQ' }])
       const rows = summarizeChanges(waiting[seat]!, done[seat]!).rows
       assert.equal(rows.filter(r => r.label.includes('HQ')).length, 1)

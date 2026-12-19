@@ -162,8 +162,7 @@ export function checkPool(view: View, parent: (at: number) => StructuredLog | un
     if (d.reason && gain) assert.fail('Payment or expiry attached to a pool change from ' + gain.source)
     if (d.kind !== 'storedCredits' || d.reason || d.amount >= 0) continue
     const uid = resourceBank(d)
-    const trash = uid && view.events?.find(e => e.kind === 'trash' && e.uid === uid &&
-      (!previous || e.at > previous.logCount!))
+    const trash = uid && (previous ? boardEvents(previous, view) : view.events)?.find(e => e.kind === 'trash' && e.uid === uid)
     // Cashing out can trash a loaded bank before paying its balance. A
     // withdrawal that empties the bank precedes its trash instead.
     if (trash && d.owner === trash.at) {

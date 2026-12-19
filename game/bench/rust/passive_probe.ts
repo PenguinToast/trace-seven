@@ -53,7 +53,12 @@ export function probe(removeTag: boolean) {
       return find(removeTag && v.runner.tags ? 'remove-tag' : 'credit')
     }
     if (phase === 'access') return actions.findIndex(a => a.access === 'leave')
-    if (phase === 'choice') return actions.findIndex(a => a.id === agenda || a.label === 'event')
+    if (phase === 'choice') {
+      // The four printed types have no public mode. Event is the first
+      // alternative in this scripted deal, regardless of its caption.
+      if (actions.length === 4 && actions.every(a => !a.pickPurpose && a.mode === undefined)) return 0
+      return actions.findIndex(a => a.id === agenda)
+    }
     return find('continue')
   }))
 }

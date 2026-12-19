@@ -10,20 +10,23 @@ export function addCounters(g: Game, target: Piece, type: Counter, amount = 1, s
   const before = target.counters[type] || 0
   if (target.zone === 'discard') return before
   const total = Math.max(0, before + amount)
+  const crossing = g.trackPointCounters(target)
   target.counters[type] = total
   if (before === total) return total
   const face = publicCard(target) ? target : undefined
   if (!face && target.zone !== 'installed') return total
   const detail = { kind: 'counter', uid: target.uid, counter: type, amount: total - before } as const
+  let entry
   if (target !== source && publicCard(source) && total > before) {
     const counter = L.counter(total - before, type)
     const card = face ? L.card(face) : L.msg('a facedown card')
-    g.logBoard(detail, L.source(source, L.text(source.owner === 'runner'
+    entry = g.logBoard(detail, L.source(source, L.text(source.owner === 'runner'
       ? 'Runner places {counter} on {card}' : 'Corp places {counter} on {card}', { counter, card })), source)
   } else {
-    g.logBoard(detail, L.counterBalance(face, type, total - before, total),
+    entry = g.logBoard(detail, L.counterBalance(face, type, total - before, total),
       source !== target ? source : g.effectSource ?? target)
   }
+  crossing?.(entry)
   return total
 }
 

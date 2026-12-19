@@ -6,7 +6,6 @@ import { msg } from '../../engine/messages.ts'
 import { decisionView } from '../../tests/ai/pilot.ts'
 import { add, fixture, next, play, put, rez } from '../../tests/rulings/rigCases.ts'
 import type { View } from '../../types.ts'
-import { encode } from '../neural/encode2.ts'
 import { captions } from './captions.ts'
 import { enrich } from './live.ts'
 import { compact } from './tensor.ts'
@@ -22,7 +21,7 @@ function project(v: View, previous?: number[]) {
   before.state.splice(44, 2, ...row.state.slice(44, 46))
   before.actions.forEach((a, i) => a.splice(22, 2, ...row.actions[i].slice(22, 24)))
   assert.deepEqual(row, before)
-  return { row, full: encode(v, deck, {}, previous) }
+  return row
 }
 
 test('Corp actions reproduce v2 hashes for prices, titles, remote labels and scoring', () => {
@@ -36,15 +35,17 @@ test('Corp actions reproduce v2 hashes for prices, titles, remote labels and sco
   const main = decisionView(g, { phase: 'action', side: 'corp', options: basics(g, 'corp', []) })
   const window = decisionView(g, { phase: 'response', side: 'corp', options: windowAbilities(g, 'corp', 'response') })
   const kinds = new Set<string>()
-  for (const v of [main, window]) {
-    const { row, full } = project(v)
-    assert.deepEqual(row.state.slice(44, 46), full.state.slice(44, 46))
-    for (const [i, a] of v.actions.entries()) {
-      kinds.add(a.kind)
-      const pair = row.actions[i].slice(22, 24)
-      assert.deepEqual(pair, full.actions[i].slice(22, 24), a.label)
-      if (a.label === 'Install Ping → HQ · 0₡') assert.deepEqual(pair, [-6, 27])
-    }
+  // Recorded with the full v2 encoder at ab359510, before the switch
+  // to semantic answer codes. No dependence on today's display strings.
+  const legacy = [
+    [[9, 20], [-5, 31], [-23, 25], [-6, 27], [1, 21], [-14, 24], [-17, -11], [14, 23], [-3, -24], [-2, 21], [-14, -22]],
+    [[-21, 17], [22, -15]],
+  ]
+  for (const [index, v] of [main, window].entries()) {
+    const row = project(v)
+    assert.deepEqual(row.state.slice(44, 46), [-16, -16])
+    assert.deepEqual(row.actions.map(a => a.slice(22, 24)), legacy[index])
+    for (const a of v.actions) kinds.add(a.kind)
   }
   for (const kind of ['play', 'score', 'advance', 'rez', 'credit', 'draw', 'purge'])
     assert.ok(kinds.has(kind), kind)
@@ -58,13 +59,13 @@ test('the Runner sees the live encounter pass caption and the previous action ke
   play(g.makeRun('hq'), d => {
     const v = decisionView(g, d)
     if (v.side === 'runner' && v.phase === 'encounter-ice') {
-      const { row, full } = project(v)
+      const row = project(v)
       assert.ok(row.board.some(b => b[1] === 24))
       const i = v.actions.findIndex(a => a.kind === 'continue')
       assert.ok(i >= 0)
       const pair = row.actions[i].slice(22, 24)
-      assert.deepEqual(pair, full.actions[i].slice(22, 24))
-      const prior = project(v, row.actions[i]).row.board.find(b => b[1] === 22)!
+      assert.deepEqual(pair, [17, 15])
+      const prior = project(v, row.actions[i]).board.find(b => b[1] === 22)!
       assert.deepEqual(prior.slice(15, 17), pair)
       seen = true
     }
@@ -81,7 +82,7 @@ test('caption features ignore unexposed prints, label text and private keys whil
     phase: 'choice', side: 'runner',
     options: [option, option, { ...option, mode: 'gain' }, { ...option, mode: 'draw' }],
   })
-  const a = project(view()).row
+  const a = project(view())
   assert.deepEqual(a.actions.slice(0, 2).map(x => x.slice(21, 24)), [[1, 0, 0], [2, 0, 0]])
   assert.notDeepEqual(a.actions[2].slice(22, 24), a.actions[3].slice(22, 24))
   Object.assign(hidden, { id: 'offworld_office', card: cards.offworld_office })
@@ -91,5 +92,5 @@ test('caption features ignore unexposed prints, label text and private keys whil
     o.key = 'private:' + i
   })
   changed.prompt = 'unrelated question'
-  assert.deepEqual(project(changed).row, a)
+  assert.deepEqual(project(changed), a)
 })

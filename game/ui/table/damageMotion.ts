@@ -3,7 +3,10 @@ import { motionCard, motionText } from './motionText.ts'
 import { cards } from '../../catalog.ts'
 import type { DamageHit, Face, View } from '../../types.ts'
 import type { Artwork } from '../cards/artwork.ts'
-import type { CardLoss } from './cardLoss.ts'
+import { damageCut, sharedDamageCut, type CardLoss } from './cardLoss.ts'
+import { duration } from '../animationSpeed.ts'
+import { kineticTiming, orbitalHit } from './kineticStrike.ts'
+import { receiptPrint, spotlight } from './receiptAccent.ts'
 import { cardFlight } from './cardFlight.ts'
 import { readLosses, recapLosses, revealLoss } from './lossMotion.ts'
 import { installedSelector, midX, midY, visibleBox } from './motionElements.ts'
@@ -75,14 +78,20 @@ function source(table: Element, hit: DamageHit, last: DamageHit) {
 }
 
 export function animateDamage(hits: DamageHit[], previous: View, view: View, positions: Map<string, DOMRect>,
-  art: Artwork, named?: CardLoss[]) {
+  art: Artwork, named?: CardLoss[], kinetic = false) {
   const table = document.querySelector<HTMLElement>('.table')!
   const still = document.documentElement.classList.contains('still')
   const { losses, count } = still ? { losses: [], count: 0 } : heapLosses(hits, previous, view, positions)
   const hidden = Math.min(5, count) - losses.length
   const sleeves = departingSleeves(positions, 'runner', hidden)
   return afterBoardScroll(table, () => {
-    if (table.matches('[data-seek]') || document.querySelector('dialog[open], .pickImpact')) return
+    if (table.matches('[data-seek]')) return
+    const strikeMs = !still && kinetic && hits.some(h => h.source === 'orbital_superiority' && !h.lethal && h.amount > 0)
+      ? kineticTiming.hit : 0
+    if (document.querySelector('dialog[open], .pickImpact')) {
+      if (strikeMs) return spotlight(table, art, 'orbital_superiority', orbitalHit(), strikeMs, 'orbitalHit')
+      return
+    }
     const arena = table.querySelector('.arena')!
     const stage = named && measureFlightMat(arena)
     const mat = stage ? stage.box : arena.getBoundingClientRect()
@@ -142,17 +151,21 @@ export function animateDamage(hits: DamageHit[], previous: View, view: View, pos
         visibleBox(table.querySelector('.pilot.runner [data-pile=hand]')) ?? runnerBox(table)
       if (grip) {
         const origin = center(grip)
-        // Pull the departing backs below the damage receipt together.
-        const y = Math.min(mat.bottom - 45, mat.top + header + 45)
-        const raised = hidden && fan && origin.y < y ? { x: origin.x, y } : undefined
+        // A Grip counter can sit against the screen edge, outside the
+        // mat. Bring the shared cut inside and clear of the damage label.
+        const room = Math.min(160, mat.width * .55)
+        const margin = room * .8
+        const x = Math.max(mat.left + margin, Math.min(mat.right - margin, origin.x))
+        const y = Math.min(mat.bottom - 45, Math.max(mat.top + header + 45, origin.y))
+        const raised = hidden && (x !== origin.x || y !== origin.y) ? { x, y } : undefined
         if (faces?.length === 1 && count === 1 && area.height >= 92) {
           strike(last, origin, 0)
-          arrival = revealLoss(flight, scene, origin, faces[0], 150)
+          arrival = revealLoss(flight, scene, origin, faces[0], 150, sharedDamageCut(hits))
           revealed = true
         } else {
           strike(last, raised ?? origin, 0)
-          if (hidden) arrival = shred(flight, origin, heap, hidden, Math.min(160, mat.width * .55),
-            raised ? 52 : 128, 0, 'runner', raised, sleeves)
+          if (hidden) arrival = shred(flight, origin, heap, hidden, room,
+            raised ? 52 : 128, 0, 'runner', raised, sleeves, sharedDamageCut(hits))
         }
       }
     }
@@ -162,7 +175,7 @@ export function animateDamage(hits: DamageHit[], previous: View, view: View, pos
       strike(hit, { x, y: top + width * .3 }, delay)
       const raised = new DOMRect(x - width / 2, top, width, width * 1.4)
       const landing = sever(flight, raised, heap, departingArt(slot), 'runner',
-        delay + 118, count > 1, { slot, ms: 145 })
+        delay + 118, count > 1, { slot, ms: 145 }, damageCut(hit))
       arrival = Math.max(arrival, landing)
       const glow = part('damageLoss', { x, y }, hit)
       glow.style.width = width + 'px'
@@ -187,6 +200,17 @@ export function animateDamage(hits: DamageHit[], previous: View, view: View, pos
     // take a trip to the pile or contribute to its balance badge.
     const recap = faces && !revealed
       ? recapLosses(flight, scene, table, faces, arrival, still) : undefined
+    // Let the rods land before lifting the lost cards. Both parts share
+    // the existing interruptible receipt and its replay speed.
+    if (strikeMs) {
+      for (const move of moves) {
+        const effect = move.effect!
+        effect.updateTiming({ delay: (effect.getTiming().delay ?? 0) + duration(strikeMs * .78) })
+      }
+      const box = receiptPrint(flight, 'orbital_superiority', art, orbitalHit(), strikeMs, 'orbitalHit')
+      const bounds = area.height < 92 ? mat : area
+      Object.assign(box.style, { left: bounds.x + 'px', top: bounds.y + 'px', width: bounds.width + 'px', height: bounds.height + 'px' })
+    }
     if (!moves.length) return
     appendEffect(table, layer)
     if (stage && (revealed || recap)) return readLosses(flight, stage, heap.el ? [heap.el] : [], { recap, still, titles })
