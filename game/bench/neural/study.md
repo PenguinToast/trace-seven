@@ -13877,3 +13877,54 @@ Keep these as information diagnostics. Training an extra input
 solely to fix copy ties has limited support here. These counts
 cannot measure a wider benefit of remembered board state or a
 change in wins. No live policy or opponent changed.
+
+### E391 · Train against an earlier version of the same Scratch learner
+
+The E389 transfer split motivates a general opponent diversity test.
+Use a current frozen clone in the control arm and an older clone in
+the treatment. Neither arm trains on a teacher, a scripted opponent
+or the reserved evaluation rival. Choose the rival seats before
+seeing any draws, outcomes or actions. At 432 deals, use 324 ordinary
+self-play games, 54 with the frozen Corp and 54 with the frozen Runner.
+Each update retains 378 learner sequences per seat. Compare equal
+games, learner decisions and elapsed time separately. The smaller
+PPO population makes a direct comparison against ordinary two-seat
+self-play insufficient to isolate the effect of the older weights.
+
+The isolated overlay in `lagged_trial.inject` accepts the pinned
+E367 training source. Use the standard queue_catalogue worker with
+`--rival-lag 0` or `--rival-lag 8`, packed rollout and streamed audit.
+Omit speculative credit. At iteration i (zero-based), read the
+weights after max(0, i − lag) completed updates of this same arm.
+Check the initial digest or the corresponding ready marker. Load
+in place, keeping separate graph and recurrent storage for each
+network. Both arms pay for the split. Sample the merged scores in
+the original order. Use the original deal number to select the rival
+on every TS recovery even when local game numbers change.
+
+Record and verify both seats. Check terminal labels and bind the
+ordered tensor bytes and actions to the accepted referee digest
+before removing any seat. Keep the full rollout and unfiltered
+behavior hashes. Publish the learner-only behavior hash and counts
+for the optimizer. Both complete PPO passes must agree with this
+population. An excluded seat contributes no losses or observations
+to the learner's sequence. Its actions still affect the game.
+
+Rehearse from game/ with a completed E379 CPU pilot, the same local
+Bun and Rust binaries, one CPU thread per numerical library and
+CUDA disabled. Run `python -B bench/neural/lagged_smoke.py
+.neural/pilot-e379-2 .neural/lagged-e391-proof` with a new output
+directory. The small fixture repeats the two registration pairs
+four times with different deals. The first eight games matched
+exactly across arms including model tensors, AdamW, the two PPO
+reports and all 2,528 learner decisions. Metadata records different
+lags, so the arm containers differ. On the next eight, only deal
+index 2 changed, with the frozen Runner. The arms retained 3,505
+and 3,504 decisions. Restoring the first control update reproduced
+the second checkpoint byte for byte
+(`42c6c47ddf39ed6b1857e069f1522c317140eb90c8356ec6769e5178e79d3347`).
+The second control referee records, chosen moves, learning and RNG
+matched. Timing naturally differed. The smoke reaches a one-update
+age difference only. The schedule test checks the first transition
+past eight updates. CUDA, sustained training and playing strength
+remain to be measured on fresh rotations and multiple seeds.
