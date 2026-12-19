@@ -134,6 +134,8 @@ Online migration 23 adds `player_rewards`. Each permanent unlock stores only an 
 
 Guest games and rematches use Classic backs and standard reveals. The server ignores personal designs from old guest clients and archived seats until the player has an account. Existing games and recordings keep their original designs. Personalization and Achievements belong to the signed-in owner's profile. A visitor link never opens either panel.
 
+Only the server holds the joint printing choices for a match. Waiting rooms publish readied identity choices and return a seat’s deck choices only to its owner. Live snapshots and recordings [filter printing codes](matchPrintings.ts) after projecting the view. A face or an authorized decklist can disclose a design. A declaration, prompt or chat message naming a possible card cannot. The map contains no copy handles or hidden locations. Older clients can omit it.
+
 New account deals and guest signup drop locked animations. Account saves can keep an unchanged selection from before achievements, but changing it requires ownership. The initializer also credits retained Security IV Headquarters wins. Legacy Overdrive printings in a saved account or imported from a guest at signup remain usable. A guest's old browser data cannot prove a win, so those imports never add rows to `player_rewards` or unlock animations.
 
 Online migration 19 adds `player_cards`. A missing row means private, with every optional section off. Only a signed-in owner can change visibility, preview a draft or read the full card. [Privacy settings](server/playerPrivacy.ts) use a separate revision so an old tab or account save cannot silently restore a grant.

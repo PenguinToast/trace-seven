@@ -10,6 +10,7 @@ import { projectLogPage } from './logHistory.ts'
 export type LogStart = { step: number; lines: StructuredLog[] }
 type Loaded = {
   start: LogStart
+  printings?: LogPage['printings']
   lines: StructuredLog[]
   history?: ChangeStep[]
   earlier?: number
@@ -51,10 +52,11 @@ export function useLiveLog(snap: Snapshot, open: boolean, start: LogStart | unde
           save({ start, lines: captions(page) })
           return
         }
-        save({ start, ...projectLogPage(page, near), earlier: page.previous?.step })
+        save({ start, ...projectLogPage(page, near), earlier: page.previous?.step, printings: page.printings })
         return
       }
       let lines: StructuredLog[] = []
+      let printings = current?.printings
       const pages: ChangeStep[][] = []
       for (let after = -1; after < earlier;) {
         const page = await request(earlier, after)
@@ -69,11 +71,12 @@ export function useLiveLog(snap: Snapshot, open: boolean, start: LogStart | unde
         if (last === undefined || last <= after || last > earlier || (page.previous?.step ?? -1) !== after)
           throw Error('Incomplete match log')
         const part = projectLogPage(page, near)
+        if (page.printings) printings = { ...printings, ...page.printings }
         lines.push(...part.lines)
         pages.push(part.history)
         after = last
       }
-      save({ start, lines: lines.concat(current!.lines), history: current!.history!.concat(...pages.reverse()) })
+      save({ start, printings, lines: lines.concat(current!.lines), history: current!.history!.concat(...pages.reverse()) })
     }
     load(start).catch(() => {
       if (active) save({ start, lines: [], ...current, failed: { session } })
@@ -93,6 +96,7 @@ export function useLiveLog(snap: Snapshot, open: boolean, start: LogStart | unde
   const partial = draftLog ? (view.logCount ?? 0) > lines.length : !complete
   return useMemo(() => ({
     history, lines, start, partial, failed, loading: fetch,
+    ...(current?.printings && { printings: current.printings }),
     loadEarlier: partial && start && !draftLog && !fetch && !failed ? () => requestEarlier(start) : undefined,
     retry: draftLog ? undefined : () => save(current?.history ? { ...current, failed: undefined } : undefined),
   }), [history, lines, start, partial, failed, fetch, draftLog, current])

@@ -3,6 +3,7 @@ import { promoteDecisions, promoteView, replayCaption } from '../../engine/promo
 import { restoreDecisions, restoreView, stripViewMessages } from '../../engine/recordedMessages.ts'
 import { english, recordedMessage } from '../../engine/messages.ts'
 import { legacyEnvelope, object, positionBudget, text, view } from '../../engine/replayBoard.ts'
+import { collectReplayPrintings } from '../../engine/replayPrintings.ts'
 import {
   compactReplayVersion, defaultCardBack, isCardBack, maxReplayBytes, playbackVersion, replayFormatVersion, tableAnimations,
   type CompactTape, type PlaybackTape, type Tape,
@@ -26,6 +27,8 @@ export function readLegacy(data: unknown): Tape {
       throw Error('This replay is missing positions or decisions.')
     }
   }
+  const recordPrints = collectReplayPrintings(tape.printings, tape)
+  delete tape.printings
   for (const [i, v] of tape.views.entries()) {
     try {
       if (compact) {
@@ -43,6 +46,7 @@ export function readLegacy(data: unknown): Tape {
     if (tape.perspective !== 'omni' && (v.side !== tape.perspective || v.corp.deckOrder || v.runner.deckOrder ||
         (v.decision !== v.side && v.actions.length)))
       throw Error('The positions do not match the replay perspective.')
+    recordPrints?.(v)
   }
   if (!compact && tape.decisionMessages) tape.decisionMessages = tape.decisionMessages.map(recordedMessage)
   promoteDecisions(tape, true)

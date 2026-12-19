@@ -5,6 +5,7 @@ import { english, joinMessages, labeled, msg, type Message } from '../engine/mes
 import type { Viewer } from '../engine/projection.ts'
 import { basicClickCounter, readPlaybackMove } from '../engine/playbackMove.ts'
 import { archivePlaybackWriter } from '../engine/playback.ts'
+import { collectReplayPrintings } from '../engine/replayPrintings.ts'
 import { archiveProjection, replayProjection } from './boardStorage.ts'
 import { branchCursor, visitBranch, type Reconstruction } from './archiveBranch.ts'
 import type { GameplayTelemetry, ReconstructionReader } from './gameplayTelemetry.ts'
@@ -141,7 +142,8 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
   async function playbackRecording(m: Match, s: Side, perspective: Side | 'omni', path: Decision[], reported?: number,
     bookmark?: LegacyBookmark, clicks?: ReturnType<typeof basicClickCounter>) {
     check(path[0]?.rev === 0 && path.at(-1)?.rev === m.head, 'This recording is incomplete.')
-    const writer = archivePlaybackWriter({ deckFormats: deckFormats(m), version: m.version, perspective, branch: m.branch, ...matchCosmetics(m) },
+    const writer = archivePlaybackWriter({ deckFormats: deckFormats(m), printings: m.printings,
+      version: m.version, perspective, branch: m.branch, ...matchCosmetics(m) },
       () => new Invalid('Replay exceeds 32 MiB. Open the final board or match log instead.'))
     const target = bookmark && path[Math.min(bookmark.move, path.length - 1)]
     const readBoard = archiveProjection(perspective)
@@ -169,7 +171,9 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
     const views: View[] = []
     const decisions: string[] = []
     const decisionMessages: Message[] = []
-    const result: Tape = { formatVersion: replayFormatVersion, version: m.version, perspective, branch: m.branch, ...matchCosmetics(m), views, decisions, decisionMessages }
+    const result: Tape = { formatVersion: replayFormatVersion, deckFormats: deckFormats(m),
+      version: m.version, perspective, branch: m.branch, ...matchCosmetics(m), views, decisions, decisionMessages }
+    const recordPrints = collectReplayPrintings(m.printings, result)
     function describe({ side, rev }: Decision, record: Omit<Recording, 'frame'>) {
       if (!rev) return msg('Opening deal')
       if (side !== perspective && perspective !== 'omni') return msg(side === 'corp' ? 'corp decision' : 'runner decision')
@@ -187,6 +191,7 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
       const message = describe(d, record)
       const decision = english(message)
       bytes += Buffer.byteLength(JSON.stringify(v)) + Buffer.byteLength(JSON.stringify(decision)) + Buffer.byteLength(JSON.stringify(message)) + 3
+      if (recordPrints) bytes += recordPrints(v)
       check(bytes <= maxReplayBytes, 'Replay exceeds 32 MiB. Open the final board or match log instead.')
       views.push(v)
       decisions.push(decision)

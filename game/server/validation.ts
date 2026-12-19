@@ -2,6 +2,7 @@ import { cardName, english, joinMessages, msg, type Message } from '../engine/me
 import { DatabaseError } from 'pg'
 import { cards, knownFormat, deckIssues, type Deck } from '../catalog.ts'
 import { isCardBack } from '../protocol.ts'
+import { isPrinting, validPrintings, type Printings } from '../poolPrintings.ts'
 import { supported } from '../registry.ts'
 import type { Side } from '../types.ts'
 import { publicOrigin } from './network.ts'
@@ -45,6 +46,22 @@ export function selectSide(s: unknown): Side {
 export function selectCardBack(value: unknown) {
   check(value === undefined || isCardBack(value), 'Unknown card back')
   return value
+}
+
+export function selectPrintings(value: unknown) {
+  check(value === undefined || validPrintings(value), 'Unknown profile artwork.')
+  return value
+}
+
+// Store only this player's selected designs in this deck. Ignore saved
+// codes an older replica may not recognize and never trust a rival's pin.
+export function deckPrintings(side: Side, deck?: Deck, choices?: Printings) {
+  const pins: Printings = {}
+  if (deck && choices) for (const [id, code] of Object.entries(choices)) {
+    if (cards[id]?.side === side && (id === deck.identity || deck.cards[id] > 0) && isPrinting(id, code))
+      pins[id] = code
+  }
+  return pins
 }
 
 // Values persisted in JSON must survive PostgreSQL field extraction. Public

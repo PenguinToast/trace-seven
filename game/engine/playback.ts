@@ -7,6 +7,7 @@ import { moveMessage, readPlaybackMove, validPlaybackMove, type PlaybackMove } f
 import { applyBoard, boardDelta, type Board } from './playbackDelta.ts'
 import { archiveBoards, playbackBoard } from './playbackBoard.ts'
 import { object, checkStoredBoard } from './replayBoard.ts'
+import { collectReplayPrintings } from './replayPrintings.ts'
 import { compactView, restoreView } from './recordedMessages.ts'
 
 export { playbackBoard }
@@ -44,7 +45,7 @@ function importedMove(tape: Tape, i: number): PlaybackMove {
   return { kind: 'legacy', actor: tape.views[i - 1].decision, message }
 }
 
-type Header = Pick<PlaybackTape, 'version' | 'perspective' | 'branch' | 'deckFormats' | 'cardBacks' | 'cardAnimations'>
+type Header = Pick<PlaybackTape, 'version' | 'perspective' | 'branch' | 'deckFormats' | 'cardBacks' | 'cardAnimations' | 'printings'>
 
 export function playbackWriter(header: Header, tooLarge = () => new Error('Replay exceeds 32 MiB.')) {
   return writer(header, tooLarge, board => utf8.encode(boardJSON(board)).byteLength)
@@ -56,9 +57,10 @@ export function archivePlaybackWriter(header: Header, tooLarge: () => Error) {
 }
 
 // Request boards lazily so timing-only revisions cost no projection work.
-function writer({ version, perspective, branch, deckFormats, cardBacks, cardAnimations }: Header, tooLarge: () => Error, size: (board: Board) => number) {
+function writer({ version, perspective, branch, deckFormats, cardBacks, cardAnimations, printings }: Header, tooLarge: () => Error, size: (board: Board) => number) {
   const tape: PlaybackTape = { formatVersion: playbackVersion, version, perspective, branch, cardBacks,
     deckFormats, cardAnimations: tableAnimations(cardAnimations), steps: [] }
+  const recordPrints = collectReplayPrintings(printings, tape)
   let previous: Board | undefined
   // Leave space for the RPC envelope and optional report cursor.
   let bytes = 1024 + utf8.encode(JSON.stringify(tape)).byteLength
@@ -73,6 +75,7 @@ function writer({ version, perspective, branch, deckFormats, cardBacks, cardAnim
       const entry = { move: visible, board: change,
         recordedAt: visible.kind === 'private' && !Object.keys(change).length ? undefined : recordedAt }
       bytes += utf8.encode(JSON.stringify(entry)).byteLength + 1
+      if (recordPrints) bytes += recordPrints(board)
       expanded += size(board)
       if (bytes > maxReplayBytes || expanded > maxReplayBytes) throw tooLarge()
       tape.steps.push(entry)
@@ -114,9 +117,12 @@ export function restorePlayback(file: PlaybackTape, validateBoard: (board: unkno
       (deckFormats !== undefined && (!object(deckFormats) ||
         ![deckFormats.corp, deckFormats.runner].every(id => typeof id === 'string' && id.length <= 256))) ||
       (file.cardAnimations !== undefined && !object(file.cardAnimations)) ||
+      (file.printings !== undefined && !object(file.printings)) ||
       (cardBacks !== undefined && (!object(cardBacks) || !isCardBack(cardBacks.corp) || !isCardBack(cardBacks.runner))))
     throw Error('This file is missing a valid replay header.')
   const views: View[] = [], moves: PlaybackMove[] = [], decisionMessages: Message[] = []
+  const art: Pick<Tape, 'printings'> = {}
+  const recordPrints = collectReplayPrintings(file.printings, art)
   let previous: Board | undefined
   // A small patch stream can describe arbitrarily many copies of a large
   // position. Charge the reconstructed size before allocating each copy.
@@ -147,6 +153,7 @@ export function restorePlayback(file: PlaybackTape, validateBoard: (board: unkno
     if (perspective !== 'omni' && (view.side !== perspective || view.corp.deckOrder || view.runner.deckOrder))
       throw Error('The positions do not match the replay perspective.')
     if (view.winCondition && !view.reason) view.reason = winLabels[view.winCondition]
+    recordPrints?.(view)
     views.push(view)
     moves.push(move)
     decisionMessages.push(scopedMessage(move))
@@ -156,7 +163,7 @@ export function restorePlayback(file: PlaybackTape, validateBoard: (board: unkno
       ![opponentClicks.basicDraw, opponentClicks.basicCredit].every(n => Number.isSafeInteger(n) && n >= 0) ||
       opponentClicks.basicDraw + opponentClicks.basicCredit >= steps.length))
     throw Error('This file is missing a valid replay header.')
-  return { formatVersion: replayFormatVersion, version, perspective, branch,
+  return { formatVersion: replayFormatVersion, version, perspective, branch, ...art,
     ...(steps.some(step => step.recordedAt !== undefined) && { recordedAt: steps.map(step => step.recordedAt ?? null) }),
     ...(opponentClicks && { opponentClicks: { basicDraw: opponentClicks.basicDraw, basicCredit: opponentClicks.basicCredit } }),
     deckFormats: deckFormats && { corp: deckFormats.corp, runner: deckFormats.runner },

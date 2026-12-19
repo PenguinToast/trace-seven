@@ -6,7 +6,7 @@ import { useLanguage } from './i18n/language.tsx'
 import { Pagination } from './Pagination.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { SettingsHelp } from './SettingsHelp.tsx'
-import { usePoolArtwork } from './cards/artwork.ts'
+import { useMatchArtwork } from './cards/artwork.ts'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { cards } from '../catalog.ts'
 import { guestExpired, matchPageSize, matchQueryLimit, openExpired, replayExpired, rival, sides, type Brief, type MatchHistoryPage } from '../protocol.ts'
@@ -27,7 +27,7 @@ import './matchHistory.css'
 
 function Seat({ g, side, name }: { g: Brief; side: Side; name: string }) {
   const { t, locale, card: localize } = useLanguage()
-  const cardArt = usePoolArtwork(g.deckFormats?.corp, g.deckFormats?.runner)
+  const cardArt = useMatchArtwork(g.deckFormats?.corp, g.deckFormats?.runner, g.identityPrintings)
   const card = cards[g.identities?.[side] ?? '']
   const title = card && localize(card).title
   return <div className={'recordSeat ' + side}>

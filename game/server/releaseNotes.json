@@ -1536,5 +1536,15 @@
       "Decks and matches now show artwork from the selected card pool. The rules text stays current.",
       "Open a card or visit Personalize to choose the printing you see in every format."
     ]
+  },
+  {
+    "id": "shared-card-printings",
+    "title": "Card art in matches",
+    "changes": [
+      "Decks and matches now show artwork from the selected card pool. The rules text stays current.",
+      "Open a card or visit Personalize to choose the printing you see in every format.",
+      "In new matches and their replays, opponents and spectators see your chosen printing whenever they can see the card. Choose it before you mark yourself ready or start a solo game."
+    ],
+    "supersedes": "card-pool-artwork"
   }
 ]

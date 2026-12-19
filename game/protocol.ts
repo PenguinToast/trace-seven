@@ -2,6 +2,7 @@ import type { BasicClicks, PlaybackMove } from './engine/playbackMove.ts'
 import { sanitizeCardAnimations, type CardAnimations } from './cardAnimations.ts'
 import type { ArchivesPlan, MovePlan, View, Side, Winner, MissionId } from './types.ts'
 import type { Deck } from './catalog.ts'
+import type { Printings } from './poolPrintings.ts'
 import type { RuleChoice } from './ruleChoice.ts'
 import type { Flags } from './story/index.ts'
 import type { LessonKey, LessonTopic, LessonFeature } from './story/lessons.ts'
@@ -73,6 +74,7 @@ export function validRecordedAt(value: number | undefined) {
 }
 export type PlaybackTape = {
   deckFormats?: DeckFormats
+  printings?: Printings
   /** Finished seat stats response only. Never persisted or exported. */
   opponentClicks?: BasicClicks
   formatVersion: typeof playbackVersion
@@ -86,6 +88,8 @@ export type PlaybackTape = {
 }
 export type Tape = {
   deckFormats?: DeckFormats
+  /** Match-start art, only for designs seen from this perspective. */
+  printings?: Printings
   // Populated in memory for v3 playback. Never sent to older clients.
   moves?: PlaybackMove[]
   /** Epoch milliseconds by playback index. Older positions may be undated. */
@@ -179,6 +183,9 @@ export type RoomInfo = {
   seats: Partial<Record<Side, SeatInfo>>
   /** Selected identity codes are visible even when the seats are invite-only. */
   identities?: Partial<Record<Side, string>>
+  identityPrintings?: Printings
+  /** Only the readied seat, while that seat's own list is available. */
+  readyPrintings?: Printings
   spectatorCount?: number
   /** Current viewers, visible to the two seats only. */
   spectatorNames?: string[]
@@ -191,6 +198,7 @@ export type RoomInfo = {
 }
 export type Brief = {
   deckFormats?: DeckFormats
+  identityPrintings?: Printings
   id: string
   room?: string
   title: string
@@ -331,6 +339,7 @@ export type WatchTarget = { match: string; perspective: Perspective; watchKey?: 
 // Each log page starts with the previous board when it begins mid-game.
 // The context board is only for comparison. It contributes no entries.
 export type LogPage = {
+  printings?: Printings
   previous?: { step: number; board: import('./engine/playbackDelta.ts').Board }
   steps: { step: number; board: import('./engine/playbackDelta.ts').Board; recordedAt?: number }[]
 }
@@ -341,6 +350,8 @@ export type PointerTarget = { kind: 'card' | 'server'; id: string; x: number; y:
 export type BoardPointer = { match: string; revision: number; target: PointerTarget | null; side: Side }
 
 export type Snapshot = {
+  /** Owners' choices for designs visible in this perspective. Absent on older tables. */
+  printings?: Printings
   /** This match's permanent unlocks, only for the player occupying this seat. */
   rewards?: string[]
   pendingAchievements?: string[]

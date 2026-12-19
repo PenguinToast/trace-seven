@@ -64,6 +64,7 @@ export function Modal({
   const art = useCardArt()
   const nestedMenu = useContext(Menu)
   const ref = useRef<HTMLDialogElement>(null)
+  useLayoutEffect(() => art.bindPreview?.(ref.current), [art])
   const dismiss = () => dismissMenu(ref.current, close)
   useLayoutEffect(() => {
     const d = ref.current!,

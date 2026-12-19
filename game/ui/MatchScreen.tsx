@@ -1,3 +1,4 @@
+import { MatchArtwork } from './cards/artwork.ts'
 import { catalogKey } from './i18n/messages.ts'
 import { pending } from './disabled.ts'
 import { winCondition } from '../outcomes.ts'
@@ -44,7 +45,7 @@ export function WatchScreen({ frame, snap }: { frame: SessionFrame; snap: Snapsh
   const warning = connectionWarning(conn.online, false)
   const chat = useTableChat(snap)
   useTableAudio(shown)
-  return <Frame {...frame} title={title} back={back} shown={shown.view} room={room}>
+  return <MatchArtwork snap={snap}><Frame {...frame} title={title} back={back} shown={shown.view} room={room}>
     <Table key={perspective + side} snap={shown} result={null} waiting={!conn.online}
       retry={snap.admin ? undefined : () => nav.spectate({ match: snap.brief.id, ...viewing, perspective })}
       navigation={{ warning, render: (close, log) => <PlayNavigation
@@ -66,7 +67,7 @@ export function WatchScreen({ frame, snap }: { frame: SessionFrame; snap: Snapsh
         <button className="bare" onClick={back}>{t('Leave')}</button>
       </>}
     />
-  </Frame>
+  </Frame></MatchArtwork>
 }
 
 function sendMove(b: Brief, key: string, plan: BoardPlan = {}) {
@@ -165,7 +166,7 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
   }
 
   return (
-    <Frame
+    <MatchArtwork snap={snap} tape={playback?.tape}><Frame
       {...frame}
       title={title}
       back={back}
@@ -230,6 +231,6 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
       />
       {!review.active && snap.pendingAchievements && <PendingAchievements ids={snap.pendingAchievements} owned={profile.rewards} />}
       {b.room && <RewindNotice key={b.id} snap={snap} />}
-    </Frame>
+    </Frame></MatchArtwork>
   )
 }

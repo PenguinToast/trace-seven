@@ -1,4 +1,4 @@
-import { ArtworkContext, usePoolArtwork, useCardArt } from '../cards/artwork.ts'
+import { useCardArt } from '../cards/artwork.ts'
 import { Unavailable } from '../cards/Unavailable.tsx'
 import { memo, useContext, useEffect, useInsertionEffect, useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { prepareRunTrails } from './trailCanvas.ts'
@@ -37,9 +37,7 @@ const Seats = memo(Players)
 const Mat = memo(Arena)
 
 export function Table(match: TableProps) {
-  const formats = match.review?.playback?.tape.deckFormats ?? match.snap.brief.deckFormats
-  const art = usePoolArtwork(formats?.corp, formats?.runner)
-  const table = <ArtworkContext.Provider value={art}><TableView {...match} /></ArtworkContext.Provider>
+  const table = <TableView {...match} />
   return useContext(TablePreferences) ? table : <TablePreferencesProvider>{table}</TablePreferencesProvider>
 }
 

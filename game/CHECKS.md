@@ -574,6 +574,15 @@ These were browser simulations. Long prompts, crowded boards and secondary tools
 
 Repeated the Japanese two-effect decision in 128 walks across the regular matrix after giving the three central servers the vacant space above the hand. At all six square and near-square sizes, verified all three names and all four choices were visible with either hand, then checked the board returned to full width. Tried 12 more paired-effect choices in Chromium with and without a remote. Boards with remotes keep the full row. The rebuilt scripts and styles matched the local server.
 
+## Shared printings in new matches · December 19, 2026
+
+- The earlier picker checks below predate locking artwork at Ready or the solo deal. Confirmed the picker and gallery are editable before play. After Ready, the inspector retains the printing, artist, zoom and current localized rules without an edit control.
+- Ran the picker, inspector, gallery, full and compact match logs and history portraits across 80 emulated layouts in all 13 languages. Covered conflicting viewer preferences, previously revealed cards, old recordings, keyboard and touch, zoom, help, rotation, draft changes and reset. The geometry checks used fixtures. Checked actual images separately on desktop, short landscape, square and portrait screens.
+- Tested a built multiplayer room in Chromium and WebKit with two accounts and a public spectator. Changed a profile after Ready, reloaded the room, started the game, inspected both identities, checked hover and replay, and confirmed the Japanese phone used localized faces. In a separate match, neither the Corp nor the spectator saw a hidden Sure Gamble printing. Playing it showed the Runner’s selection in the heap in English and Japanese.
+- The server and replay tests checked hidden hands and ice, side swaps, consent, decklist access, guessed names, rewinds, rematches, invalid codes, anonymous solo play, replay imports and exports, and compatibility with older clients. Live views retain disclosed art only within the same seat, viewing permissions and branch.
+
+Physical devices and screen readers were not tested. The live matches used sample layouts and languages. The full matrix used emulated component fixtures.
+
 ## Pool artwork and print selection · December 19, 2026
 
 - The printing tests checked every eligible design against 93 archived pools with and without their lists. They exercised independent Corp and Runner formats, mixed decks, explicit pins (including the usual printing), invalid codes and hidden cards in 13 languages. Profile and network tests covered guest transfer, per-card sync, older clients and preservation of both format IDs in exported playback.

@@ -7,9 +7,9 @@ import { rival, roomTitleLimit, roomVisitInterval, tableName, type ChatEvent, ty
 import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
 import type { MatchStore } from './matchStore.ts'
-import { id, newWatchInvite, roomActivityMinute, roomViewing, seat, seatOwners, type Match, type Room, type Seat } from './model.ts'
+import { id, identityPrinting, newWatchInvite, roomActivityMinute, roomViewing, seat, seatOwners, type Match, type Room, type Seat } from './model.ts'
 import { appendChat } from './chat.ts'
-import { check, cleanDeck, plain, selectCardBack, selectSide, type Fields } from './validation.ts'
+import { check, cleanDeck, deckPrintings, plain, selectCardBack, selectPrintings, selectSide, type Fields } from './validation.ts'
 
 function newSeat(player: Seat, side: Side, format: string): Seat {
   const deck = fixedList(format) ? cleanDeck(decks[format + '-' + side], side, format) : undefined
@@ -122,9 +122,12 @@ async function setReady(store: MatchStore, quota: Limits, room: Room, side: Side
   // A waiting table (or a rematch) can outlive a ban-list update.
   if (ready) cleanDeck(us.deck, side, room.format)
   const cardBack = ready ? selectCardBack(p.cardBack) : undefined
+  const printings = ready ? deckPrintings(side, us.deck, selectPrintings(p.printings)) : undefined
   const cardAnimations = ready ? await store.selectCardAnimations(us.owner, p.cardAnimations) : undefined
   check(!ready || !us.ready || us.cardBack !== cardBack || us.viewingConsent !== consent ||
-    !isDeepStrictEqual(us.cardAnimations, cardAnimations), 'You are already ready.')
+    !isDeepStrictEqual(us.cardAnimations, cardAnimations) ||
+    !isDeepStrictEqual(us.printings, printings), 'You are already ready.')
+  us.printings = printings
   us.cardAnimations = cardAnimations
   us.cardBack = cardBack
   us.ready = ready
@@ -154,6 +157,8 @@ async function setReady(store: MatchStore, quota: Limits, room: Room, side: Side
   // The ID lets a reconnecting tab carry its read marker over to this
   // match only. From here on the message text lives at the table.
   delete room.messages
+  for (const seat of [us, opponent])
+    seat.printings = identityPrinting(seat.deck?.identity, match.printings)
   room.match = match.id
   return match
 }
@@ -237,6 +242,7 @@ export async function changeRoom(
       }
       case 'deck':
         us.deck = cleanDeck(p.deck, side, room.format)
+        delete us.printings
         us.ready = false
         break
       case 'ready':
@@ -259,7 +265,10 @@ export async function changeRoom(
         // Taking and immediately leaving an open seat must never grant
         // continued access to another pair's link-only game.
         if (op === 'leave' && room.watchInvite) room.watchInvite = newWatchInvite()
-        if (room.seats[other]) room.seats[other].ready = false
+        if (room.seats[other]) {
+          room.seats[other].ready = false
+          delete room.seats[other].printings
+        }
         break
       }
     }
@@ -302,6 +311,7 @@ export async function voteRematch(store: MatchStore, quota: Limits, m: Match) {
     for (const seat of Object.values(room.seats)) {
       seat.ready = false
       delete seat.viewingConsent
+      delete seat.printings
     }
     await store.saveRoom(room)
   }

@@ -19,7 +19,7 @@ import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
 import type { MatchStore, MatchOptions } from './matchStore.ts'
 import { id, matchChoices, priorChoices, skirmishBot, type Match, type PracticeMatch, type Seat } from './model.ts'
-import { check, cleanDeck, identifier, isRecord, selectCardBack, selectSide, type Fields } from './validation.ts'
+import { check, cleanDeck, identifier, isRecord, selectCardBack, selectPrintings, selectSide, type Fields } from './validation.ts'
 
 export { skirmishBot }
 
@@ -161,6 +161,9 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
 // Older guest clients and archived seats may still carry personal designs.
 // Use the current session's account status, leaving the original deal alone.
 async function soloAppearance(store: MatchStore, seat: Seat, choices: Fields) {
+  // Printing preferences are free, including for guests. The actual
+  // deck is assigned later and determines which pins the match keeps.
+  if (choices.printings !== undefined) seat.printings = selectPrintings(choices.printings)
   if (!seat.account) {
     delete seat.cardBack
     delete seat.cardAnimations
@@ -239,7 +242,7 @@ export async function soloRematch(store: MatchStore, quota: Limits, m: Match, si
   // needs the current lists to match its opening position and win condition.
   const seats = { ...m.seats }
   // A player may have registered since this game was dealt.
-  seats[side] = { ...seats[side], account: player.account, name: player.account ? player.name : seats[side].name }
+  seats[side] = { ...seats[side], printings: m.printings, account: player.account, name: player.account ? player.name : seats[side].name }
   await soloAppearance(store, seats[side], p)
   const storyFlags = matchChoices(m)
   const c = m.campaign === campaignId && m.chapter ? getChapter(m.chapter, storyFlags) : undefined

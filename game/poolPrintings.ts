@@ -4,7 +4,7 @@ export type CardPrinting = Readonly<{ code: string; set: string; artist: string;
 export const cardPrintings: Readonly<Partial<Record<string, readonly CardPrinting[]>>> =
   Object.assign(Object.create(null), catalog satisfies Record<string, CardPrinting[]>)
 
-// Free printings are viewer preferences. Only catalog printing codes can
+// Printing preferences are copied at the deal. Only catalog printing codes can
 // be chosen. An omitted card follows the pool, even after a format change.
 export type Printings = Record<string, string>
 export type PrintingEdits = Record<string, string | null>

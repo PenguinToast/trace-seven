@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import { playbackBoard } from '../engine/playbackBoard.ts'
+import { visiblePrintings } from '../matchPrintings.ts'
 import { playerName, type Snapshot, type WatchTarget } from '../protocol.ts'
 import type { View } from '../types.ts'
 import { deckFormats, matchCosmetics, matchViewing, publicFullViewing, seatView, type Head, type Match, type Seat } from './model.ts'
@@ -57,14 +58,16 @@ function readOnly(view: View): View {
   }
 }
 
-export function observerSnapshot(m: Match, head: Head, view: View): Snapshot {
+export function observerSnapshot(m: Match, head: Head, view: View, decklist?: Snapshot['decklist']): Snapshot {
   const name = (seat: Seat) => seat.owner === 'AI' ? seat.name : playerName(seat)
+  const board = readOnly(view)
   return {
     spectator: { corp: name(m.seats.corp), runner: name(m.seats.runner) },
     ...matchCosmetics(m),
     step: head.rev,
     recordedAt: head.recordedAt,
-    view: readOnly(view),
+    view: board, decklist,
+    printings: visiblePrintings(m.printings, board, decklist),
     undo: false,
     brief: {
       deckFormats: deckFormats(m),
@@ -82,8 +85,6 @@ export function viewingSnapshot(m: Match, head: Head, s: Subscription): Snapshot
   const view = perspective === 'public' ? publicView :
     perspective === 'omni' ? head.frame.omni : seatView(head.frame, perspective)
   check(view, 'Perspective unavailable')
-  return {
-    ...observerSnapshot(m, head, view), ...matchViewing(m), perspective,
-    ...(perspective !== 'public' && perspective !== 'omni' && { decklist: m.seats[perspective].deck?.cards }),
-  }
+  const decklist = perspective !== 'public' && perspective !== 'omni' ? m.seats[perspective].deck?.cards : undefined
+  return { ...observerSnapshot(m, head, view, decklist), ...matchViewing(m), perspective }
 }

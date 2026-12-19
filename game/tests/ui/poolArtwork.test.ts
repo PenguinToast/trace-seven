@@ -24,7 +24,7 @@ test('every design admitted by an archived pool has a printing in that pool, ind
   }
 })
 
-test('seats follow their own rules until the viewer explicitly pins a printing, including stock', () => {
+test('deck previews follow their pool until the player explicitly pins a printing, including stock', () => {
   const gamble = cards.sure_gamble
   const hedge = cards.hedge_fund
   assert.equal(defaultCardPrint(gamble, original), '01050')
@@ -46,5 +46,24 @@ test('seats follow their own rules until the viewer explicitly pins a printing, 
     assert.equal(pin.forFormats(original, original)(hedge.art), old(hedge.art))
     assert.equal(old(''), '')
     assert.equal(old('/hidden'), '/hidden')
+  }
+})
+
+test('a match or replay ignores viewer pins and nested deck scopes in every language', () => {
+  const gamble = cards.sure_gamble
+  const hedge = cards.hedge_fund
+  for (const locale of ['en', ...translated] as const) {
+    const viewer = artworkFor([], false, locale, { sure_gamble: '30030', hedge_fund: '01110' })
+    const match = viewer.forMatch('standard', original, { sure_gamble: '20056' })
+    assert.ok(match.locked)
+    assert.equal(match(gamble.art), printArt('20056', locale))
+    assert.equal(match(hedge.art), printArt(hedge.code, locale))
+    assert.equal(match(fullArt(gamble.art)), fullArt(printArt('20056', locale)))
+    assert.equal(match.forFormats!(original, 'standard'), match)
+    assert.equal(match.withPrintings!({}), match)
+    const legacy = viewer.forMatch('standard', original)
+    assert.equal(legacy(gamble.art), printArt('01050', locale))
+    assert.equal(legacy(hedge.art), printArt(hedge.code, locale))
+    assert.equal(match('/hidden'), '/hidden')
   }
 })

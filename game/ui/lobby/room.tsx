@@ -1,4 +1,4 @@
-import { DeckArtwork } from '../cards/artwork.ts'
+import { ArtworkContext, useMatchArtwork, usePoolArtwork } from '../cards/artwork.ts'
 import { display } from '../i18n/slots.ts'
 import { pending } from '../disabled.ts'
 import { useEffect, useState } from 'react'
@@ -19,7 +19,7 @@ import { RoomPushTip } from './JoinPushSettings.tsx'
 import type { Library } from '../deckPicker.tsx'
 import { FormatLabel, points } from '../formatRules.tsx'
 import { Glyph, Icon } from '../icons.tsx'
-import type { Navigation } from '../navigation.ts'
+import { seatAppearance, type Navigation } from '../navigation.ts'
 import { playerName, sideName } from '../playerName.ts'
 import { Portrait } from '../account/Personalize.tsx'
 import { ProfileName } from '../account/ProfileName.tsx'
@@ -123,6 +123,10 @@ export function WaitingRoom({ conn, nav, room: r, all, profile, autoShareReplay,
   const first = r.side || (r.seats.corp ? 'runner' : 'corp')
   const other = rival(first)
   const ready = !!r.seats[first]?.ready
+  const personalArt = usePoolArtwork(r.format, r.format)
+  const publicArt = useMatchArtwork(r.format, r.format, r.identityPrintings)
+  const readyArt = useMatchArtwork(r.format, r.format, r.readyPrintings)
+  const art = !r.side ? publicArt : ready ? readyArt : personalArt
   const opponent = r.seats[other]
   const openSeat = hasSeat(r)
   useEffect(() => {
@@ -178,7 +182,7 @@ export function WaitingRoom({ conn, nav, room: r, all, profile, autoShareReplay,
       : t('Your opponent is offline. Ready will start the match.')
     : ''
 
-  return <DeckArtwork format={r.format}><main data-art-deck={r.format} className="mp mpRoom sheet">
+  return <ArtworkContext.Provider value={art}><main ref={art.bindPreview} data-art-deck={r.format} className="mp mpRoom sheet">
     <section className="mpLead">
       <header className="mpBanner">
         <div className="mpAccess">
@@ -194,7 +198,9 @@ export function WaitingRoom({ conn, nav, room: r, all, profile, autoShareReplay,
       </header>
       <section className="mpPair mpSeats" aria-label={t('Players')} aria-live="polite">
         <Seat side={first} seat={r.seats[first]} identity={r.identities?.[first]} mine={r.side ? backs : undefined} />
-        <Seat side={other} seat={opponent} identity={r.identities?.[other]} />
+        <ArtworkContext.Provider value={publicArt}>
+          <Seat side={other} seat={opponent} identity={r.identities?.[other]} />
+        </ArtworkContext.Provider>
       </section>
       <footer>
         <button className="bare" onClick={back}><Glyph name="back" />{t('All rooms')}</button>
@@ -246,7 +252,8 @@ export function WaitingRoom({ conn, nav, room: r, all, profile, autoShareReplay,
             </details>
           </div>
           <button className={ready ? '' : 'primary'} disabled={disabled}
-            onClick={() => send('ready', { ready: !ready, cardBack: backs.current, cardAnimations: profile.cardAnimations, openDecklists: r.openDecklists, livePointers: r.livePointers,
+            onClick={() => send('ready', { ready: !ready, ...(!ready && seatAppearance(profile)),
+              openDecklists: r.openDecklists, livePointers: r.livePointers,
               spectators: r.spectators, publicSpectators: r.publicSpectators, fullInfo: r.fullInfo, publicFullInfo: r.publicFullInfo })}>
             {ready ? t('Cancel ready') : <><Glyph name="check" />{t(consent)}</>}
           </button>
@@ -272,5 +279,5 @@ export function WaitingRoom({ conn, nav, room: r, all, profile, autoShareReplay,
         <button disabled={disabled} onClick={() => { confirmClose(false); void send('leave') }}>{t('Close room')}</button>
       </div>
     </Modal>}
-  </main></DeckArtwork>
+  </main></ArtworkContext.Provider>
 }

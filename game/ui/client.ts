@@ -6,7 +6,7 @@ import { useAnimationSpeed } from './animationSpeed.ts'
 import type { ChatActivity } from './ChatLog.tsx'
 import { passRoomRead } from './chatRead.ts'
 import { retryConnection } from './reconnect.ts'
-import { receiveBoard } from './seatBoards.ts'
+import { receiveBoard, rememberPrintings } from './seatBoards.ts'
 import { guestToken, local, uid } from './storage.ts'
 import type { SessionControl } from './profile.ts'
 import {
@@ -148,7 +148,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
     const g = snapshot.brief
     if (snapshot.spectator) {
       if (connectionId) spectatorSessions.set(g, connectionId)
-      observe(snapshot)
+      observe(prev => rememberPrintings(prev, snapshot))
       return
     }
     const table = watched.current

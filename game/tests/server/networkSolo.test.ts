@@ -47,12 +47,15 @@ test(
     let a = await peer('a')
     const flags = { contact: 'beto', route: 'conduit', custody: 'decoy', body: 'clinic', tape: 'commission' }
     const cardAnimations = { hedge_fund: 'Bull market' }
+    const pinned = { hedge_fund: '01110' }
     await db.query("INSERT INTO player_rewards VALUES ($1,'bull_run')", [peerSeat('a').owner])
-    const match = await a.send('solo', { side: 'corp', chapter: 10, runId: 'campaign', flags, level: 1, cardBack: 'Koi', cardAnimations })
+    const match = await a.send('solo', { side: 'corp', chapter: 10, runId: 'campaign', flags, level: 1, cardBack: 'Koi',
+      cardAnimations, printings: { ...pinned, sure_gamble: '01050' } })
     await session(match).move(a, 'concede')
     await restart()
     a = await peer('a')
     const archived = (await session(match).watch(a)).brief
+    assert.deepEqual((await session(match).watch(a)).printings, pinned)
     assert.equal(archived.campaign, campaignId)
     assert.deepEqual(archived.storyFlags, flags)
     assert.equal(archived.mission, 'seal')
@@ -64,7 +67,9 @@ test(
     const replay = await a.send('rematch', { match, cardBack: 'Orbit' })
     const { brief: practice, cardBacks, cardAnimations: inherited } = await session(replay).watch(a)
     assert.deepEqual(inherited, { corp: cardAnimations })
-    const reset = await a.send('rematch', { match, cardAnimations: {} })
+    assert.deepEqual((await session(replay).watch(a)).printings, pinned)
+    const reset = await a.send('rematch', { match, cardAnimations: {}, printings: {} })
+    assert.deepEqual((await session(reset).watch(a)).printings, {})
     assert.equal((await session(reset).watch(a)).cardAnimations, undefined)
     assert.deepEqual(cardBacks, { corp: 'Orbit', runner: 'Classic' })
     assert.deepEqual(practice.storyFlags, flags)

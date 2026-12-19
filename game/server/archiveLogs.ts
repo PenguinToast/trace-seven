@@ -4,6 +4,7 @@ import { firstNewLine } from '../engine/logWindow.ts'
 import { msg, type Message } from '../engine/messages.ts'
 import { playbackBoard } from '../engine/playback.ts'
 import { applyBoard, boardDelta } from '../engine/playbackDelta.ts'
+import { collectReplayPrintings } from '../engine/replayPrintings.ts'
 import type { Viewer } from '../engine/projection.ts'
 import { puzzleTurn } from '../puzzles/types.ts'
 import type { LogPage } from '../protocol.ts'
@@ -186,8 +187,19 @@ export function archiveLogs(db: Client) {
     let previous = cursor?.last.board
     const end = Math.min(path.length, start + 1024)
     let bytes = 0
+    const recordPrints = collectReplayPrintings(m.printings, page)
+    if (recordPrints) {
+      let board = page.previous?.board
+      if (board) bytes += recordPrints(board)
+      // Only retain pins visible in the part of the cached tail we send.
+      if (cursor?.tail?.printings) for (const entry of page.steps) {
+        board = applyBoard(board, entry.board)
+        bytes += recordPrints(board)
+      }
+    }
     function append(step: number, raw: LogBoard, recordedAt?: number) {
       const board = logBoard(raw, side)
+      if (recordPrints) bytes += recordPrints(board)
       if (step === first.parent) page.previous = { step, board }
       else {
         const change = boardDelta(previous, board)

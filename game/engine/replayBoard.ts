@@ -470,6 +470,7 @@ export const legacyEnvelope = shape({
   formatVersion: opt(count), version: text, perspective: oneOf('corp', 'runner', 'omni'), branch: count,
   deckFormats: opt(shape({ corp: text, runner: text })),
   cardAnimations: opt(object),
+  printings: opt(object),
   views: Array.isArray, decisions: expanded(list(text, 30_000)), decisionMessages: opt(list(object, 30_000)), cardBacks: opt(shape({ corp: text, runner: text })),
 } satisfies Fields<Omit<Tape, 'reportedMove' | 'moves' | 'recordedAt' | 'opponentClicks'>>)
 

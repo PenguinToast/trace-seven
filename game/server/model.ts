@@ -8,13 +8,15 @@ import { skirmishTitle } from '../matchSearch.ts'
 import type { Action, Side, Face, Frame, MissionSetup, View } from '../types.ts'
 import { canPrepare } from '../engine/timing.ts'
 import type { CardAnimations } from '../cardAnimations.ts'
+import { isPrinting, type Printings } from '../poolPrintings.ts'
+import { visiblePrintings } from '../matchPrintings.ts'
 import { seatAnimations, tableAnimations, defaultCardBack, isCardBack, difficulty, isSkirmish, legacyAdaptiveLevel, rival, sides, retiredChapter, guestExpired, openExpired, replayExpired, rewindBlock } from '../protocol.ts'
 import type { BoardPlan, Brief, CardBack, RoomInfo, SeatInfo, HistoryPoint, ReplayLink, Rewind, Snapshot } from '../protocol.ts'
 import { getChapter, type Flags } from '../story/index.ts'
 import { lessons } from '../story/lessons.ts'
 import { profile as corpProfile } from '../heist/corp.ts'
 import { divisionFor } from '../heist/plans.ts'
-import { check } from './validation.ts'
+import { check, deckPrintings } from './validation.ts'
 import { chatLines, spectatorChatEnabled, type ChatMessage } from './chat.ts'
 
 // Publish only the requesting seat's fields in lobby, history and board views.
@@ -26,6 +28,8 @@ export type Seat = {
   namesTable?: true
   cardBack?: CardBack
   cardAnimations?: CardAnimations
+  // Private ready choices. Merged into the match when both seats are dealt.
+  printings?: Printings
   viewingConsent?: RoomConsent | `livePointers:${RoomConsent | 'off'}`
 }
 export type Room = {
@@ -60,6 +64,8 @@ export type Scorecards = { branch: number } & Record<Side, MatchTotals>
 type RecordedPoint = HistoryPoint & { labelMessage: Message }
 export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 'share' | 'shared' | 'totals' | 'totalsPending'> & {
   seats: Record<Side, Seat>
+  // The original owners' choices survive transfers, reconnects and rewinds.
+  printings?: Printings
   // Private award notifications survive rewinds. Ownership outlives the match.
   rewards?: Partial<Record<Side, string[]>>
   // A goal qualifies only on the same branch as the win.
@@ -382,10 +388,26 @@ export function savedScorecards(m: Match) {
   return m.winner && m.scorecards?.branch === m.branch ? m.scorecards : undefined
 }
 
+export function identityPrinting(id?: string, pins?: Printings): Printings {
+  const code = id && pins?.[id]
+  return id && isPrinting(id, code) ? { [id]: code } : {}
+}
+
+function publicIdentities(corp?: string, runner?: string, corpPins?: Printings, runnerPins?: Printings) {
+  if (!corpPins && !runnerPins) return
+  const choices = { ...identityPrinting(corp, corpPins), ...identityPrinting(runner, runnerPins) }
+  return Object.keys(choices).length ? choices : undefined
+}
+
 export function brief(m: Match, s: Side): Brief {
   const { id, room, title, at, revision, branch, winner, chapter, runId, level } = m
   const other = rival(s)
   const expired = replayExpired(m)
+  const identities = m.seats.corp.deck && m.seats.runner.deck ? {
+    corp: m.seats.corp.deck.identity, runner: m.seats.runner.deck.identity,
+  } : m.identities
+  const pins = m.printings ?? m.identityPrintings
+  const identityPrintings = publicIdentities(identities?.corp, identities?.runner, pins, pins)
   return {
     id,
     room,
@@ -397,9 +419,7 @@ export function brief(m: Match, s: Side): Brief {
     winCondition: m.winCondition,
     reason: m.reason,
     deckFormats: deckFormats(m),
-    identities: m.seats.corp.deck && m.seats.runner.deck ? {
-      corp: m.seats.corp.deck.identity, runner: m.seats.runner.deck.identity,
-    } : m.identities,
+    identities, identityPrintings,
     score: m.score,
     guestExpiresAt: m.guestExpiresAt,
     openExpiresAt: m.openExpiresAt,
@@ -476,6 +496,9 @@ export function roomInfo(r: Room, { online, mobile }: RoomPresence, owner?: stri
   const status = r.match ? 'playing' : r.seats.corp && r.seats.runner ? 'preparing' : 'open'
   const corp = r.seats.corp?.deck?.identity, runner = r.seats.runner?.deck?.identity
   const identities = corp || runner ? { corp, runner } : undefined
+  const identityPrintings = publicIdentities(corp, runner,
+    r.seats.corp?.ready ? r.seats.corp.printings : undefined,
+    r.seats.runner?.ready ? r.seats.runner.printings : undefined)
   const viewing = roomViewing(r)
   const audience = viewing !== 'off' ? viewers?.filter(name => isViewer(r, name)) : undefined
   const spectatorCount = audience?.length || undefined
@@ -484,7 +507,7 @@ export function roomInfo(r: Room, { online, mobile }: RoomPresence, owner?: stri
   const info: RoomInfo = {
     id: masked ? privateRoomId(r.id) : key,
     lastActiveAt: roomActivityMinute(r),
-    title: r.title, format: r.format, private: inviteOnly, status, identities, spectatorCount, seats: {},
+    title: r.title, format: r.format, private: inviteOnly, status, identities, identityPrintings, spectatorCount, seats: {},
     openDecklists: r.openDecklists, livePointers: r.livePointers,
     viewing, fullInfo: viewing !== 'off' && !!r.fullInfo,
     publicFullInfo: !!(viewing === 'public' && r.fullInfo && r.publicFullInfo),
@@ -498,6 +521,7 @@ export function roomInfo(r: Room, { online, mobile }: RoomPresence, owner?: stri
     return info
   }
   const side = owner === undefined ? undefined : seat(r, owner)
+  const us = side && !r.match ? r.seats[side] : undefined
   const spectators = side ? viewing !== 'off' : allowsRoomViewing(r, key)
   const chatId = side && r.chatId
   const seats = Object.fromEntries(
@@ -528,7 +552,8 @@ export function roomInfo(r: Room, { online, mobile }: RoomPresence, owner?: stri
     chat: chatId && !r.match ? chatLines(r, owner!) : undefined,
     match: side || spectators ? r.match : undefined,
     // In play, the seat already receives its decklist on the match snapshot.
-    deck: side && !r.match ? r.seats[side]?.deck : undefined,
+    deck: us?.deck,
+    readyPrintings: side && us?.ready && us.deck ? deckPrintings(side, us.deck, us.printings) : undefined,
   }
 }
 export function guidedLesson(m: Match) {
@@ -601,6 +626,8 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string, viewe
   // Keep the registered list separate from the engine, hints and replay frames.
   // Canonical ordering also hides the order in which a custom deck was built.
   const counts = (m.room ? m.openDecklists : skirmishBot(m, other)) && m.seats[other].deck?.cards
+  const decklist = m.seats[s].deck?.cards
+  const opponentDecklist = counts ? Object.fromEntries(Object.keys(counts).sort().map(id => [id, counts[id]])) : undefined
   const openHands = lesson?.openHands && m.runId === 'lessons' && !m.winner && m.seats[other].owner === 'AI'
   let view = liveTiming(m, seatView(prev.frame, s))
   // Only the learner sees the bot's hand. Leave the saved frame, bot view,
@@ -635,8 +662,8 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string, viewe
     openHands,
     lessonBoard: lesson?.openHands ? lesson.steps.slice(0, (m.lessonPos ?? 0) + 1).flatMap(step => step.reveal ?? []) : undefined,
     lessonWatch: openHands && view.decision === other ? lesson.steps[m.lessonPos ?? 0]?.watch : undefined,
-    decklist: m.seats[s].deck?.cards,
-    opponentDecklist: counts ? Object.fromEntries(Object.keys(counts).sort().map(id => [id, counts[id]])) : undefined,
+    decklist, opponentDecklist,
+    printings: visiblePrintings(m.printings, view, decklist, opponentDecklist),
     undo: m.puzzle ? m.head > (m.puzzleOpeningThrough ?? 0) : !r && canRewindFree(m, s, prev.parent),
     chat: m.room ? chatLines(m, m.seats[s].owner) : undefined,
     lastRewind: m.lastRewind,

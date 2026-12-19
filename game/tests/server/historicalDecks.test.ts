@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { decks, knownFormat } from '../../catalog.ts'
 import { serializeProfile } from '../../server/accounts/profile.ts'
 import { cleanDeck } from '../../server/validation.ts'
+import { playbackVersion } from '../../protocol.ts'
 import { chosenFormat, defaultChoice, latest, roomChoice } from '../../ruleChoice.ts'
 
 test('A regular room choice follows list updates while exact and legacy choices preserve the reviewed edition', () => {
@@ -61,10 +62,32 @@ test('An MWL room starts with the announced edition even if both decks were buil
   await runner.send('deck', { room, deck: { ...deck, format } })
   await corp.send('deck', { room, deck: { ...library['original-jinteki'], format } })
   assert.equal((await runner.send('inspect', { room })).deck.format, format)
-  for (const p of [corp, runner]) await p.send('ready', { room, ready: true })
+  const corpIdentity = { jinteki_personal_evolution: '31050' }
+  const runnerIdentity = { gabriel_santiago_consummate_professional: '20019' }
+  const identities = { ...corpIdentity, ...runnerIdentity }
+  await corp.send('ready', { room, ready: true, printings: { ...identities, hedge_fund: '30075' } })
+  assert.deepEqual((await runner.send('inspect', { room })).identityPrintings, corpIdentity)
+  await runner.send('ready', { room, ready: true, printings: runnerIdentity })
   const info = await runner.send('inspect', { room })
   assert.equal(info.format, format)
   assert.ok(info.match)
-  const { brief } = await session(info.match).watch(runner)
+  assert.deepEqual(info.identityPrintings, identities)
+  assert.equal(info.readyPrintings, undefined)
+  const { watch, stamp, move } = session(info.match)
+  const opening = await watch(runner)
+  const { brief, printings } = opening
+  assert.deepEqual(brief.identityPrintings, identities)
+  assert.deepEqual(printings, identities)
   assert.deepEqual(brief.deckFormats, { corp: format, runner: format })
+  // Public identities survive rejoining and both archive formats. An
+  // unrevealed Corp operation must never enter the Runner's headers.
+  const log = async () => runner.send('log', { ...stamp(await watch(runner)), details: true })
+  assert.deepEqual((await log()).printings, identities)
+  await move(corp, 'concede')
+  assert.deepEqual((await log()).printings, identities)
+  for (const formatVersion of [undefined, playbackVersion]) {
+    const tape = await runner.send('replay', { match: info.match, perspective: 'runner', formatVersion })
+    assert.deepEqual(tape.printings, identities)
+    assert.deepEqual(tape.deckFormats, brief.deckFormats)
+  }
 })

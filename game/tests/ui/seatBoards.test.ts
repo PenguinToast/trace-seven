@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Snapshot } from '../../protocol.ts'
-import { receiveBoard } from '../../ui/seatBoards.ts'
+import { receiveBoard, rememberPrintings } from '../../ui/seatBoards.ts'
 import { fixture, install } from '../rulings/corpRulingsHelpers.ts'
 
 function board(id: string, revision: number): Snapshot {
@@ -78,4 +78,17 @@ test('a private cancellation clears only the selected plan at the same revision'
   const forget = structuredClone(cancel)
   forget.view.turnPasses = ['runner']
   assert.deepEqual(receiveBoard(cleared, 'live', forget).live.view.turnPasses, ['runner'])
+})
+
+test('a brief reveal keeps its artwork only within the same branch and viewing permissions', () => {
+  const before = { ...board('live', 2), printings: { hedge_fund: '01110' } }
+  const after = { ...board('live', 3), printings: {} }
+  assert.equal(receiveBoard({ live: before }, 'live', after).live.printings, before.printings)
+  for (const changed of [
+    { ...after, brief: { ...after.brief, branch: 1 } },
+    { ...after, brief: { ...after.brief, id: 'rematch' } },
+    { ...after, perspective: 'public' as const },
+    { ...after, printings: undefined },
+  ]) assert.equal(rememberPrintings(before, changed), changed)
+  assert.equal(rememberPrintings({ ...before, opponentDecklist: { hedge_fund: 3 } }, after), after)
 })

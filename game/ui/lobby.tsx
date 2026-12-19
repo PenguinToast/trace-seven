@@ -1,4 +1,4 @@
-import { ArtworkContext, usePoolArtwork } from './cards/artwork.ts'
+import { ArtworkContext, useMatchArtwork } from './cards/artwork.ts'
 import { catalogKey } from './i18n/messages.ts'
 import { pending, visibleLimit } from './disabled.ts'
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -30,14 +30,14 @@ import './lobby/style.css'
 type Props = { profile: PlayerProfile; conn: Connection; all: Library; nav: Navigation; target?: string; autoShareReplay: boolean }
 
 function RoomRow({ table, side, detail, action, open }: {
-  table: RoomInfo | Pick<Brief, 'title' | 'identities' | 'deckFormats'>
+  table: RoomInfo | Pick<Brief, 'title' | 'identities' | 'deckFormats' | 'identityPrintings'>
   side: Side | 'watch' | 'lock' | 'lobby'; detail: ReactNode; action: string; open?: () => void
 }) {
   const { t } = useLanguage()
   const { title, identities } = table
   const room = 'seats' in table ? table : undefined
   const formats = 'deckFormats' in table ? table.deckFormats : undefined
-  const art = usePoolArtwork(room?.format ?? formats?.corp, room?.format ?? formats?.runner)
+  const art = useMatchArtwork(room?.format ?? formats?.corp, room?.format ?? formats?.runner, table.identityPrintings)
   const count = room?.spectatorCount ?? 0
   const content = <>
     <ArtworkContext.Provider value={art}><RoomCover identities={identities} icon={side} /></ArtworkContext.Provider>

@@ -11,14 +11,14 @@ import { Modal } from '../shared.tsx'
 import { searchTitles } from '../workshop/search.ts'
 import { IdentityImage } from './IdentityRules.tsx'
 import { CardPrint } from './CardPrint.tsx'
-import { useArtFormat } from './artwork.ts'
+import { useArtFormat, usePrintSelection } from './artwork.ts'
 import { prettify } from './labels.ts'
 import { cardPrintings, defaultCardPrint, selectedPrint, printArt, type CardPrinting } from './printings.ts'
 import './printPicker.css'
 
 type Choices = { printings: Printings; setPrintings: (changes: PrintingEdits) => void }
 export const PrintChoices = createContext<Choices | undefined>(undefined)
-export const printHelp = 'Only you see these choices. Pick a printing to use in every format, or let the card pool choose.'
+export const printHelp = 'Pick a printing for all formats or follow the card pool. Anyone who sees your card sees that printing, even in replays. It’s fixed for the match when you mark yourself ready or start a solo game.'
 
 // Reissues of the same image share a tile. Keep all their product names and
 // keep the exact code when the saved choice or pool belongs to that tile.
@@ -52,8 +52,8 @@ export function PrintZoom({ card, art, print, close }: {
 }) {
   const { t, title } = useLanguage()
   const format = useArtFormat(card)
-  const choices = useContext(PrintChoices)
-  const current = print ?? selectedPrint(card, format, choices?.printings[card.id])
+  const { code } = usePrintSelection(card)
+  const current = print ?? selectedPrint(card, format, code)
   const name = printName(current, t)
   return <Modal label={title(card) + ' · ' + name} close={close}>
     {variants.has(current.code) && <span className="printVariant">{name}</span>}
@@ -118,11 +118,11 @@ export function DetailsPrint({ card, status }: { card: Card; status: string }) {
   const choices = useContext(PrintChoices)
   const format = useArtFormat(card)
   const [open, show] = useState(false)
-  const code = choices?.printings[card.id]
+  const { code, locked } = usePrintSelection(card)
   const print = selectedPrint(card, format, code)
   const set = printName(print, t)
   const credit = <small>{status} · {set}{print.artist && ' · ' + print.artist}</small>
-  if (!choices || !hasPrintChoices(card)) return credit
+  if (locked || !choices || !hasPrintChoices(card)) return credit
   return <div className="printCredit">
     {credit}
     <button type="button" className="bare choosePrint" aria-haspopup="dialog" onClick={e => {

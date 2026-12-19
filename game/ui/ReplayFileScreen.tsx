@@ -1,3 +1,4 @@
+import { MatchArtwork } from './cards/artwork.ts'
 import { catalogKey } from './i18n/messages.ts'
 import { pending } from './disabled.ts'
 import { useLanguage } from './i18n/language.tsx'
@@ -82,13 +83,13 @@ function Player({ frame, file }: Props) {
   }
   useLayoutEffect(() => { window.scrollTo(0, 0) }, [])
   useTableAudio(snap, review)
-  return <Frame {...frame} title={title} back={back} shown={snap.view}>
+  return <MatchArtwork snap={snap} tape={tape}><Frame {...frame} title={title} back={back} shown={snap.view}>
     <Table snap={snap} review={review} result={null}
       navigation={{ render: (close, log) => <PlayNavigation
         {...{ frame, title, back, close, log }} side={snap.view.side} destination={destination}
       /> }}
     />
-  </Frame>
+  </Frame></MatchArtwork>
 }
 
 // Even a structurally valid recording can contain inconsistent positions.

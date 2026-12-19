@@ -683,6 +683,43 @@ test('JSON and gzip downloads preserve the recorded perspective, damage and both
   }
 })
 
+test('Replay printings follow revealed cards across the branch without publishing either hidden hand', async () => {
+  const g = fixture(true)
+  start(g)
+  add(g, 'hedge_fund')
+  add(g, 'matryoshka')
+  const ice = install(g, 'ice_wall', 'hq')
+  const before = g.frame()
+  exercise(g.rez(ice, Infinity))
+  const printings = { hedge_fund: '01110', matryoshka: '33094/5', ice_wall: '01103',
+    diesel: '01034', sure_gamble: '01110', unknown: 'https://example.org/picture' }
+  for (const perspective of ['corp', 'runner', 'omni'] as const) {
+    const expected = { ice_wall: '01103', ...(perspective !== 'runner' && { hedge_fund: '01110' }),
+      ...(perspective !== 'corp' && { matryoshka: '33094/5' }) }
+    const opening = before[perspective]
+    assert.ok(opening)
+    const source = recording(perspective, [opening, g.project(perspective)])
+    const legacy = (await importReplay(json(source))).tape
+    assert.equal(legacy.printings, undefined)
+    const file = JSON.parse(await replayJSON({ ...legacy, printings }).text())
+    assert.deepEqual(file.printings, expected)
+    for (const format of [source, compactTape(legacy), file]) {
+      const { tape } = await importReplay(json({ ...format, printings }))
+      assert.deepEqual(tape.printings, expected)
+      assert.deepEqual(JSON.parse(await replayJSON(tape).text()).printings, expected)
+      // Ice Wall is visible here, but a different design's code isn't valid.
+      const invalid = await importReplay(json({ ...format, printings: { ice_wall: '01050' } }))
+      assert.equal(invalid.tape.printings, undefined)
+    }
+    const { gzip } = await openReplay({ encoding: 'gzip', data: gzipSync(JSON.stringify({ ...file, printings })).toString('base64') })
+    assert.deepEqual(JSON.parse(await expandReplay(await gzip!())).printings, expected)
+    if (perspective === 'runner') {
+      file.steps.pop() // Earlier branch, before the ice was rezzed.
+      assert.deepEqual((await openReplay(file)).tape.printings, { matryoshka: '33094/5' })
+    }
+  }
+})
+
 test('Imported raid replays preserve the edition and the moment a push starts the deadline', async () => {
   const tape = flatline('runner')
   const raid = { edition: 10, job: 'lab' as const, progress: 2, targets: ['remote1'], pushing: false, bonus: false, intel: [] }

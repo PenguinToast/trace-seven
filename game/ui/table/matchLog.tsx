@@ -19,7 +19,7 @@ import type { Side, View } from '../../types.ts'
 import { Details, Icon, Modal, richText, text } from '../shared.tsx'
 import { LogText } from './LogTextParts.tsx'
 import { Glyph } from '../icons.tsx'
-import { useCardArt } from '../cards/artwork.ts'
+import { ArtworkContext, useCardArt, useMatchArtwork, type Artwork } from '../cards/artwork.ts'
 import { pickMotion } from '../cards/pickMotion.ts'
 import { obscured } from '../visibility.ts'
 import { fullArt, previewTranslation } from '../cards/cardArt.ts'
@@ -147,8 +147,15 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
   return groups
 }
 
-function useLogArt() {
-  const cardArt = useCardArt()
+function useLogScope(log: Feedback['log'], replay?: Playback) {
+  const art = useCardArt()
+  const pins = replay ? undefined : log.printings
+  const merged = useMemo(() => pins && { ...art.printings, ...pins }, [art.printings, pins])
+  const historical = useMatchArtwork(art.corp, art.runner, merged)
+  return merged ? historical : art
+}
+
+function useLogArt(cardArt: Artwork) {
   return useCallback((part: LogPart) => {
     const c = cards[part.id!]
     return fullArt(cardArt(part.face ? c.faces[part.face - 1].art : c.art))
@@ -270,7 +277,7 @@ const Entries = memo(function Entries({
   const language = useLanguage()
   const { title, t, locale } = language
   const clock = useLogClock(timed, live)
-  const art = useLogArt()
+  const art = useLogArt(useCardArt())
   const cardLink = useCallback(function cardLink(p: LogPart, className: string, key?: string) {
     if (!p.id || !cards[p.id]) return <span key={key}>{p.text}</span>
     const image = art(p)
@@ -374,7 +381,8 @@ function tintChanges(stream: HTMLElement, groups: Group[], batch: ChangeStep) {
 export const RecentLog = memo(function RecentLog({ view, log, liveStep, heist, replay, solver, open, detailed, timed, unread, hidden }: { hidden?: boolean; timed: boolean; solver?: Side; unread?: boolean; detailed: boolean; view: View; log: Feedback['log']; liveStep?: ChangeStep; heist?: Heist; replay?: Playback; open: () => void }) {
   const language = useLanguage()
   const { t } = language
-  const art = useLogArt()
+  const scope = useLogScope(log, replay)
+  const art = useLogArt(scope)
   const [hover, preview] = useState<LogPart>()
   const [detail, inspect] = useState<LogPart>()
   const stream = useRef<HTMLDivElement>(null)
@@ -502,7 +510,7 @@ export const RecentLog = memo(function RecentLog({ view, log, liveStep, heist, r
     if (hover) preview(undefined)
   }, [groups])
   return (
-    <section hidden={hidden} className={hidden ? undefined : 'tape'}>
+    <ArtworkContext.Provider value={scope}><section hidden={hidden} className={hidden ? undefined : 'tape'} ref={scope.bindPreview}>
       <div className="recentHeader">
         <button className="bare logLink" data-unread={unread || undefined} onClick={open} aria-haspopup="dialog">
           <Icon name="log" /> {t('Match log')} <span aria-hidden="true"><Glyph name="launch" /></span>
@@ -524,7 +532,7 @@ export const RecentLog = memo(function RecentLog({ view, log, liveStep, heist, r
       </div>
       {hover && !detail && <CardPrint className="eventHover" art={art(hover)} />}
       {detail && <Inspect part={detail} close={() => inspect(undefined)} />}
-    </section>
+    </section></ArtworkContext.Provider>
   )
 })
 
@@ -553,7 +561,8 @@ export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.si
   const [chosenTurn, select] = useState('')
   const [query, search] = useState('')
   const [only, highlight] = useState(false)
-  const art = useLogArt()
+  const scope = useLogScope(log, replay)
+  const art = useLogArt(scope)
   const [hover, preview] = useState<LogPart>()
   const [detail, inspect] = useState<LogPart>()
   const [away, setAway] = useState(false)
@@ -635,7 +644,7 @@ export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.si
     if (!turn && !away) bottom()
   }, [lines, history, detailed, timed, !!mode])
   return (
-    <Modal close={close} wide>
+    <ArtworkContext.Provider value={scope}><Modal close={close} wide>
       <section className="matchEvents">
         <header className="eventHeading">
           <div className="eventModes">
@@ -740,6 +749,6 @@ export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.si
         </div>
         {detail && <Inspect part={detail} close={() => inspect(undefined)} />}
       </section>
-    </Modal>
+    </Modal></ArtworkContext.Provider>
   )
 }

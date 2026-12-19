@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import test from 'node:test'
 import { decks } from '../../catalog.ts'
+import { visiblePrintings } from '../../matchPrintings.ts'
 import { applyBoard, type Board } from '../../engine/playbackDelta.ts'
 import type { RoomInfo, Snapshot, LogPage } from '../../protocol.ts'
 import { matchStore } from '../../server/matchStore.ts'
@@ -9,6 +10,23 @@ import { accountNodes } from './publicServer.ts'
 import { localServer, nextRevision, peerSeat, session, viewingClosed, type Peer } from './testServer.ts'
 
 type Policy = { private: boolean; spectators?: boolean; publicSpectators?: boolean; fullInfo?: boolean; publicFullInfo?: boolean }
+
+test('only physical disclosures carry pins across transfers, access and return to hiding', () => {
+  const printings = { hedge_fund: '01110', sure_gamble: '01050', matryoshka: '33094/2' }
+  // Naming an arbitrary card or clicking a hint cannot probe a hidden deck.
+  const guesses = {
+    prompt: 'Sure Gamble',
+    choices: [{ id: 'sure_gamble', source: 's', effect: 'Protection' }],
+    servers: [{ id: 'hq', label: 'HQ', ice: [{ uid: 'slot' }], root: [] }],
+  }
+  assert.deepEqual(visiblePrintings(printings, guesses), {})
+  assert.deepEqual(visiblePrintings(printings, {
+    ...guesses, focus: { uid: 'access', seenId: 'hedge_fund' },
+    rig: [{ uid: 'host', hosted: [{ uid: 'copy', id: 'matryoshka' }] }],
+    events: [{ at: 0, kind: 'reveal', side: 'runner', ids: ['sure_gamble'] }],
+  }), printings)
+  assert.equal(visiblePrintings(undefined, guesses), undefined)
+})
 const identities = { corp: decks['starter-corp'].identity, runner: decks['starter-runner'].identity }
 async function create(corp: Peer, runner: Peer, policy: Policy): Promise<string> {
   const room = await corp.send('room', { format: 'starter', side: 'corp', ...policy })
@@ -105,11 +123,13 @@ test('Each player locks in public card designs at ready. Swapping sides changes 
     wildcat_strike: 'Picket line', jeitinho: 'Switchblade', chastushka: 'Shattered glass' }
   // Publish choices even for the opposite side or an asset absent from the deck.
   const cardAnimations = { corp, runner }
+  const corpPins = { hedge_fund: '01110' }, runnerPins = { sure_gamble: '01050' }
   await db.query(`INSERT INTO player_rewards VALUES
     ($1,'bull_run'),($1,'all_in'),($1,'rock_bottom'),($1,'junk_bonds'),($1,'cold_calculation'),
     ($2,'triple_lock'),($2,'full_house'),($2,'full_palette'),($2,'nothing_to_lose'),($2,'hat_trick'),($2,'burn_after_reading')`,
   [peerSeat('a').owner, peerSeat('b').owner])
-  const ready = { ...setup, cardBack: 'Orbit' }
+  const ready = { ...setup, cardBack: 'Orbit', printings: { ...corpPins, sure_gamble: '30030' } }
+  await assert.rejects(a.send('ready', { ...ready, printings: { hedge_fund: '01050' } }), /artwork/)
   await assert.rejects(a.send('ready', { ...ready, cardAnimations: { ...corp, hidden: 'Chip toss' } }), /card animation/)
   await a.send('ready', { ...ready, cardAnimations: runner })
   assert.equal((await b.send('inspect', { room })).seats.corp.cardAnimations, undefined)
@@ -117,17 +137,29 @@ test('Each player locks in public card designs at ready. Swapping sides changes 
   await assert.rejects(a.send('ready', { ...ready, cardAnimations: corp }), /already ready/)
   assert.deepEqual((await b.send('inspect', { room })).seats.corp.cardAnimations, corp)
   assert.equal((await b.send('inspect', { room })).seats.corp.cardBack, 'Orbit')
-  await b.send('ready', { ...setup, side: 'corp', cardBack: 'Koi', cardAnimations: runner })
+  assert.deepEqual((await a.send('inspect', { room })).readyPrintings, corpPins)
+  assert.equal((await b.send('inspect', { room })).readyPrintings, undefined)
+  await b.send('ready', { ...setup, side: 'corp', cardBack: 'Koi', cardAnimations: runner,
+    printings: { ...runnerPins, hedge_fund: '30075', matryoshka: '33094/2' } })
   const { match } = await a.send('inspect', { room })
   const { watch, move, stamp } = session(match)
   const first = await watch(a)
   assert.deepEqual(first.cardBacks, original)
   assert.deepEqual(first.cardAnimations, cardAnimations)
+  const both = { ...corpPins, ...runnerPins }
+  const stored = JSON.parse((await db.query('SELECT data FROM matches WHERE id=$1', [match])).rows[0].data)
+  assert.deepEqual(stored.printings, both)
+  assert.equal(stored.seats.runner.printings, undefined)
+  assert.deepEqual(first.printings, corpPins)
+  assert.deepEqual((await watch(b)).printings, runnerPins)
+  assert.equal(first.brief.identityPrintings, undefined)
   assert.deepEqual((await watch(b)).cardBacks, original)
   for (const perspective of ['public', 'corp', 'runner', 'omni']) {
     const snap = await guest.send('spectate', { match, perspective, fullKey: first.fullKey })
     assert.deepEqual(snap.cardBacks, original)
     assert.deepEqual(snap.cardAnimations, cardAnimations)
+    assert.deepEqual(snap.printings, perspective === 'corp' ? corpPins :
+      perspective === 'runner' ? runnerPins : perspective === 'omni' ? both : {})
   }
   await move(a, 'keep')
   await move(b, 'keep')
@@ -136,6 +168,7 @@ test('Each player locks in public card designs at ready. Swapping sides changes 
   const afterUndo = await watch(b)
   assert.deepEqual(afterUndo.cardBacks, original)
   assert.deepEqual(afterUndo.cardAnimations, cardAnimations)
+  assert.deepEqual(afterUndo.printings, runnerPins)
   await move(a, 'concede')
   for (const player of [a, b]) await player.send('swapRematch', stamp(await watch(player)))
   assert.equal((await a.send('inspect', { room })).seats.runner.cardAnimations, undefined)
@@ -145,6 +178,7 @@ test('Each player locks in public card designs at ready. Swapping sides changes 
   const swapped = await session(next.match).watch(a)
   assert.deepEqual(swapped.cardBacks, { corp: 'Koi', runner: 'Trace' })
   assert.deepEqual(swapped.cardAnimations, { runner: corp })
+  assert.deepEqual(swapped.printings, {})
   const replay = await b.send('replay', { match, perspective: 'runner' })
   assert.deepEqual(replay.cardBacks, original)
   assert.deepEqual(replay.cardAnimations, cardAnimations)

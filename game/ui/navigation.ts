@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PuzzleVisit } from './puzzleLibrary.ts'
 import type { Deck } from '../catalog.ts'
 import type { Side } from '../types.ts'
-import type { Appearance } from '../appearance.ts'
+import type { PlayerProfile } from './account/player.tsx'
 import { matchErrors, type Brief, type MatchHistoryPage, type WatchTarget } from '../protocol.ts'
 import type { Flags } from '../story/index.ts'
 import type { Collection, Heist, heistEdition, Prep, Security } from '../heist/model.ts'
@@ -64,7 +64,15 @@ function context(route: Route): ReturnContext {
   return { archive, puzzles, fromBriefing: route.fromBriefing, fromHistory: route.fromHistory, fromProfile: route.fromProfile }
 }
 
-export function useNavigation(conn: Connection, { cardBack, cardAnimations }: Pick<Appearance, 'cardBack' | 'cardAnimations'>) {
+type SeatAppearance = Pick<PlayerProfile, 'cardBack' | 'cardAnimations' | 'printings'>
+
+// Send the same choices at every deal, including unsynced edits and guest
+// printings. The server validates them before accepting the seat.
+export function seatAppearance({ cardBack, cardAnimations, printings }: SeatAppearance): SeatAppearance {
+  return { cardBack, cardAnimations, printings }
+}
+
+export function useNavigation(conn: Connection, profile: SeatAppearance) {
   const [route, setRoute] = useState(browserRoute)
   const current = useRef(route)
   const index = useRef<number>(history.state?.index ?? 0)
@@ -275,13 +283,13 @@ export function useNavigation(conn: Connection, { cardBack, cardAnimations }: Pi
     }
   }
   function solo(setup: Solo, fromBriefing = false) {
-    return deal(() => rpc<string>('solo', { ...setup, cardBack, cardAnimations }), fromBriefing)
+    return deal(() => rpc<string>('solo', { ...setup, ...seatAppearance(profile) }), fromBriefing)
   }
   function playPuzzle(puzzle: string, visit?: PuzzleVisit, puzzleKey?: string) {
-    return deal(() => rpc<string>('solo', { puzzle, puzzleKey, cardBack, cardAnimations }), false, visit)
+    return deal(() => rpc<string>('solo', { puzzle, puzzleKey, ...seatAppearance(profile) }), false, visit)
   }
   function soloRematch(b: Brief) {
-    return deal(() => boardCommand<string>(b, 'rematch', { cardBack, cardAnimations }))
+    return deal(() => boardCommand<string>(b, 'rematch', seatAppearance(profile)))
   }
   function startLesson({ key, side }: Exercise) {
     const active = pendingLesson(games, key)

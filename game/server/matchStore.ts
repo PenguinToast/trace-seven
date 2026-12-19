@@ -36,7 +36,7 @@ import { readEdition, recordEdition, type Edition } from './puzzleDrafts.ts'
 import { getPuzzle } from './puzzleCatalog.ts'
 import { matchArchive } from './matchArchive.ts'
 import { guestLifetime, openDeadline, replayLifetime } from './replayRetention.ts'
-import { check, identifier, Invalid } from './validation.ts'
+import { check, deckPrintings, identifier, Invalid } from './validation.ts'
 import { saveMatch, type MatchRow } from './saveMatch.ts'
 import { pipeline } from './pipeline.ts'
 import { gameCommit } from './gameCommit.ts'
@@ -438,6 +438,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   }
 
   async function create(seats: Record<Side, Seat>, title: string, extras: MatchOptions, puzzle?: Puzzle) {
+    const { printings: corpPins, ...corp } = seats.corp
+    const { printings: runnerPins, ...runner } = seats.runner
     const m: Match = {
       id: id(),
       title,
@@ -448,7 +450,11 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       shares: [],
       votes: [],
       version,
-      seats,
+      seats: { corp, runner },
+      printings: {
+        ...deckPrintings('corp', corp.deck, corpPins),
+        ...deckPrintings('runner', runner.deck, runnerPins),
+      },
       memory: {},
       seed: id(),
       ...extras,

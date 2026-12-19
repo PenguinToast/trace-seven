@@ -1,3 +1,4 @@
+import { useCardArt } from './cards/artwork.ts'
 import { catalogKey } from './i18n/messages.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -215,12 +216,13 @@ export function Frame({
   const { animateArt } = useMotionPreferences()
   const mat = page === 'table' ? profile.playmat : undefined
   const destination = page === 'profile' ? title : page
+  const art = useCardArt()
   const locationMat = mat && isLocationMat(mat)
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const header = useMemo(() => ({ slot, settings: () => open('settings') }), [slot, open])
   const rain = mat !== 'Plain' && (!locationMat || mat === 'Mumbad')
   return <TablePreferencesProvider>
-    <div className={'screen ' + page + 'Page'} data-location-mat={locationMat || undefined} style={mat && playmatStyle(mat)}>
+    <div ref={art.bindPreview} className={'screen ' + page + 'Page'} data-location-mat={locationMat || undefined} style={mat && playmatStyle(mat)}>
       {animateArt && rain && page !== 'home' && page !== 'camp' && <div className="rain" />}
       <UpdateNotice localReplay={route.page === 'file'} />
       <nav>
