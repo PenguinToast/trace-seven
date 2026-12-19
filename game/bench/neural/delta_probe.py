@@ -4,8 +4,10 @@ Run from game/ with CPU Torch and one BLAS thread. No policy updates. The
 E510 tables contain scalar scores only. Replay to observe the actual frozen
 features, preserving all recurrent rows in each sampled game. In a fresh
 .neural/delta-e547/ folder this writes the original probe.json and a
-separate post hoc check for overfitting in sensitivity.json.
+separate post hoc check for overfitting in sensitivity.json. Use
+--save-captures to retain the two frozen readout tables as well.
 """
+import argparse
 from contextlib import ExitStack
 from hashlib import file_digest, sha256
 from io import BytesIO
@@ -251,6 +253,9 @@ def sensitivity(captures):
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--save-captures', action='store_true')
+    args = parser.parse_args()
     os.environ['CUDA_VISIBLE_DEVICES'] = '-1'
     import torch
     torch.set_num_threads(4)
@@ -260,7 +265,14 @@ if __name__ == '__main__':
     out.mkdir(exist_ok=True)
     require(out.resolve() == out.absolute() and not (out/'probe.json').exists()
             and not (out/'sensitivity.json').exists(), 'Expected fresh local output')
+    paths = [out/f'lane{i}.npz' for i in range(2)]
+    if args.save_captures:
+        require(not any(p.exists() for p in paths), 'Refusing to replace captures')
     captures = readouts()
+    if args.save_captures:
+        for path, (rows, receipt) in zip(paths, captures, strict=True):
+            with path.open('xb') as f:
+                np.savez(f, receipt=json.dumps(receipt), **rows)
     result = report(captures)
     with (out/'probe.json').open('x') as f:
         json.dump(result, f, allow_nan=False, indent=2)

@@ -20370,3 +20370,78 @@ offline prototype. It labels whole games before recurrent slicing,
 masks forced and lesson rows, and permits detached and shared gradients
 with separate clipping and optimizer state. Leave it out of the GPU
 schedule. This probe did not train a new policy or measure win rate.
+
+### E548 · Is it worth delaying the first actor bootstrap by one choice?
+
+E531 showed that later value forecasts add outcome information.
+Test the narrower credit change without generating another training
+rollout. For each seat in a game, move the .20 weight from the next
+voluntary decision's forecast to the one after that. The resulting
+advantage is A + .20 × (v2 − v1), where A is ordinary .8 actor credit.
+Use the result in place of a missing forecast. Preserve the critic's
+.95 targets, mandatory rows, every later term, and all random draws.
+The isolated E428 adapter `second_value.py` checks both original traces
+before replacing either actor array. A control computes both proofs
+while leaving all arrays alone. Both seats matched E531's shifted
+FP32 calculation on 1,186,569 archived choices, including 13,990 Corp
+and 45,340 Runner sign changes. These are offline reconstructions.
+
+**How noisy is the gradient along a direction learned on other games?**
+
+Use `python -B bench/neural/credit_risk.py .neural/update-e510` with
+one BLAS thread. Reuse all four E510 and E516 tables. Within each
+learner, let X be the per-game sum of advantage times the sibling
+update's centered logit change. Use final result minus initial value
+at each decision instead of advantage for Y. Scale both by 1,000
+divided by that learner's average number of voluntary choices per
+game in that seat. Estimate the squared error of a 430-game mean of
+X as a predictor of the expected Y. Add the sample variance of X
+divided by 430 to the mean of (X − Y) products across distinct games.
+This removes the contribution from pairing a noisy outcome with
+itself. Estimated squared bias can be negative. Retain its sign.
+Average the four learner estimates after calculating the error for
+each direction. Base, shifted and terminal projections agreed with
+the individual E531 lane means.
+
+The table gives change in estimated error from ordinary .8 credit,
+multiplied by 10,000. Negative values favor the alternative. SD
+uses 2,500 resamples of whole registration indices shared across
+learners with each direction held fixed. The longer trace is the
+.865 × .847 Runner treatment from E513.
+
+| Sample | Seat | Choices | Shift | SD | Learners with lower error | Longer trace | SD |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| E398 | Corp | 171,395 | +4.18 | 20.77 | 1/4 | | |
+| E428 | Corp | 172,143 | −3.39 | 16.88 | 1/4 | | |
+| E398 | Runner | 420,505 | −34.03 | 30.41 | 4/4 | −77.52 | 42.81 |
+| E428 | Runner | 422,526 | +6.39 | 20.11 | 2/4 | +8.60 | 24.86 |
+
+The calculation approximates independent draws from a mixture.
+Actual registrations are scheduled. The samples share a parent
+and sibling directions depend on other games in the study. Treat
+the dispersion as sensitivity to game selection. Neither seat has
+consistent evidence for a reduction in projected error.
+
+**What if each credit formula chooses its own direction?**
+
+Retain the E547 captures with `delta_probe.py --save-captures` when
+first producing the probe. Use `readout_direction.py` on the two
+saved tables. A hypothetical linear addition to each logit has a
+selected log probability gradient equal to the chosen readout minus
+the policy-weighted menu mean. On 54 ordinary games, sum these
+vectors weighted by actor credit and normalize to unit length.
+Score the direction against the terminal vector on the other 54
+games and swap folds. Include the terminal choices. Refit both
+directions on each of 4,000 paired game draws.
+
+| Seat | Choices | Ordinary | Shift | Paired difference [95%] |
+| --- | ---: | ---: | ---: | ---: |
+| Corp | 11,071 | 46.31 | 48.31 | +2.00 [−4.40, +8.82] |
+| Runner | 25,643 | −15.92 | −16.07 | −0.15 [−4.81, +6.90] |
+
+Scores use 1,000 times the terminal projection per voluntary choice.
+Higher is better. The longer Runner trace gained 1.48 [−3.64, +8.57]
+against ordinary. Both shifts reversed sign between folds. This
+second test uses the same E428 A source games and an extra linear
+head. Neither test measures PPO playing strength. Keep the current
+credit rule for the longer training runs.
