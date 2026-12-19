@@ -1,4 +1,5 @@
 """Detached scheduling with real lane threads and journals, no SSH or storage service."""
+from base64 import b64encode
 from contextlib import nullcontext
 from hashlib import sha256
 from itertools import count
@@ -85,6 +86,85 @@ class StreamTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'a-1 exited 3'):
                 schedule.run()
         self.prepare.assert_called_once_with(self.plans[0])
+
+    def test_verified_timing_rejections_release_pair_without_success_receipts(self):
+        for (job,), script in zip(self.plans[0], ('edge_scatter.py', 'partial_graph.py'), strict=True):
+            job.spec.update(args=['.neural/time-a-source/bench/neural/' + script], outputs=[])
+        launched = set()
+
+        def reject(ssh, job, budget):
+            payload = b'failure'
+            (job.folder / (job.name + '.failed.log')).write_bytes(payload)
+            return sha256(payload).hexdigest()
+
+        def status(ssh, job):
+            if job.name not in launched:
+                return 'absent'
+            return '1' if job.key == self.job.key else '0'
+
+        def launch(ssh, job, uid):
+            if job.key != self.job.key:
+                for (prior,) in self.plans[0]:
+                    self.assertEqual((prior.folder / (prior.name + '.failed.log')).read_bytes(), b'failure')
+            launched.add(job.name)
+
+        schedule = self.schedule(paired=True)
+        with patch.object(stream, 'state', status), patch.object(stream, 'launch', launch), \
+                patch.object(stream, 'collect_rejection', side_effect=reject) as collect:
+            records = schedule.run()
+        self.assertEqual(launched, {'a-0', 'a-1', 'b-0', 'b-1'})
+        self.assertCountEqual([c.args[1].name for c in collect.call_args_list], ['a-0', 'a-1'])
+        self.assertCountEqual([name for _, name, _ in records], ['b-0', 'b-1'])
+        self.assertCountEqual([i.job for i in schedule.queue.items()], ['b-0', 'b-1'])
+        self.assertFalse(list(self.job.folder.glob('*.tar.gz')))
+        self.assertNotIn(' completed ', (self.job.folder / 'campaign.log').read_text())
+
+    def test_rejected_replay_cannot_restart_or_turn_into_a_success(self):
+        for (job,) in self.plans[0]:
+            job.spec.update(args=['.neural/time-a-source/bench/neural/edge_scatter.py'], outputs=[])
+            (job.folder / (job.name + '.failed.log')).write_bytes(b'prior')
+        for value in ('0', 'absent'):
+            with self.subTest(value=value), patch.object(stream, 'state', return_value=value), \
+                    patch.object(stream, 'launch') as launch:
+                with self.assertRaisesRegex(RuntimeError, 'Changed worker status'):
+                    self.schedule(paired=True).run()
+                launch.assert_not_called()
+                self.freeze.assert_not_called()
+
+    def test_exit_one_in_training_still_stops_the_pair(self):
+        with patch.object(stream, 'state', side_effect=lambda ssh, j: '1' if j.slot else '0'), \
+                patch.object(stream, 'collect_rejection') as collect:
+            with self.assertRaisesRegex(RuntimeError, 'a-1 exited 1'):
+                self.schedule(paired=True).run()
+        collect.assert_not_called()
+        self.prepare.assert_called_once_with(self.plans[0])
+
+    def test_rejection_requires_matching_script_exact_final_error_and_log_digest(self):
+        job = self.job
+        job.spec.update(args=['.neural/time-a-source/bench/neural/edge_scatter.py'], outputs=[])
+        job.archive._records = Mock(return_value=[])
+        path = job.folder / (job.name + '.failed.log')
+        raw = b'Traceback\nRuntimeError: Changed parameters, moments, metrics or FP32 probe\n'
+        digest = sha256(raw).hexdigest()
+        budget = Mock()
+
+        def reply(log, claimed=None):
+            return f'{claimed or sha256(log).hexdigest()}  reports/{job.name}.log\n{b64encode(log).decode()}'
+
+        with patch.object(stream.d, 'execute') as execute:
+            for bad in [reply(raw, '0' * 64), reply(raw + b'RuntimeError: unrelated\n'),
+                        reply(b'RuntimeError: Graph changed PPO metrics, model, AdamW or FP32 probe\n')]:
+                execute.return_value = bad
+                with self.assertRaisesRegex(RuntimeError, 'Unrecognized or corrupted'):
+                    stream.collect_rejection(None, job, budget)
+                self.assertFalse(path.exists())
+            execute.return_value = reply(raw)
+            self.assertEqual(stream.collect_rejection(None, job, budget), digest)
+            self.assertEqual(path.read_bytes(), raw)
+            path.write_bytes(b'other attempt')
+            with self.assertRaisesRegex(RuntimeError, 'Changed rejection'):
+                stream.collect_rejection(None, job, budget)
+            self.assertEqual(path.read_bytes(), b'other attempt')
 
     @staticmethod
     def item(ssh, job, step, previous, terminal):

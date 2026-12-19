@@ -4,6 +4,8 @@ A supervisor supplies the pinned SSH factory, lease checks, and deployment
 function. There is deliberately no path to acquire a rental from this module.
 """
 from concurrent.futures import ThreadPoolExecutor
+import base64
+from hashlib import sha256
 import json
 from pathlib import Path
 import shlex
@@ -55,6 +57,42 @@ def launch(ssh, job, uid):
     d.start(ssh, prefix, f"touch {flag} && trap 'unlink {flag}' EXIT && " + command, base)
 
 
+# Only independent replay measurements that never produce weights.
+REPLAY_ERRORS = {
+    '.neural/time-a-source/bench/neural/edge_scatter.py':
+        b'RuntimeError: Changed parameters, moments, metrics or FP32 probe',
+    '.neural/time-a-source/bench/neural/partial_graph.py':
+        b'RuntimeError: Graph changed PPO metrics, model, AdamW or FP32 probe',
+}
+
+
+def collect_rejection(ssh, job, budget):
+    """Preserve a negative result, separate from every success or recovery receipt."""
+    if job.spec['outputs'] != [] or job.archive._records():
+        raise RuntimeError('Cannot discard job outputs or earlier uploads')
+    expected = REPLAY_ERRORS[job.spec['args'][0]]
+    base = 'reports/' + job.name
+    budget.reserve(100_000)
+    data = d.execute(ssh, f'cd {job.directory} && test ! -e active{job.slot} && '
+                     f'test -d .once-{job.name} && test ! -L {base}.exit && '
+                     f'test "$(cat {base}.exit)" = 1 && test ! -L {base}.log && test -f {base}.log && '
+                     f'test "$(stat -c%s {base}.log)" -le 65536 && sha256sum {base}.log && '
+                     f'base64 -w0 {base}.log')
+    header, payload = data.splitlines()
+    raw = base64.b64decode(payload, validate=True)
+    digest = sha256(raw).hexdigest()
+    if (not raw or len(raw) > 65536 or header.split() != [digest, base + '.log']
+            or raw.splitlines()[-1] != expected):
+        raise RuntimeError('Unrecognized or corrupted benchmark failure')
+    path = job.folder / (job.name + '.failed.log')
+    if not path.exists():
+        with path.open('xb') as out:
+            out.write(raw)
+    if path.is_symlink() or d.digest(path) != digest:
+        raise RuntimeError('Changed rejection evidence')
+    return digest
+
+
 class Schedule:
     def __init__(self, plans, ids, journal, connection, guard, budget, prepare, finish, *, poll=10, period=240,
                  paired=False):
@@ -74,6 +112,10 @@ class Schedule:
         # Timing comparisons need the two lanes on the same workload.
         # Rendezvous on durable freezes only. Uploads continue independently.
         self.boundary = threading.Barrier(2) if paired else None
+        self.rejected = {}
+        self.probes = {plan[0][0].key for plan in plans
+                       if all(len(lane) == 1 and lane[0].spec['outputs'] == []
+                              and lane[0].spec['args'][0] in REPLAY_ERRORS for lane in plan)}
         self.finished = {}
         self.setup = {}
         self.background = []
@@ -110,6 +152,10 @@ class Schedule:
         """Continue at an existing detached process, never after an ambiguous launch."""
         self.guard()
         history = [i for i in self.queue.items() if i.plan == job.key and i.job == job.name]
+        failure = job.folder / (job.name + '.failed.log')
+        rejected_before = failure.exists() or failure.is_symlink()
+        if rejected_before and (history or (job.folder / (job.name + '.freezing')).exists()):
+            raise RuntimeError('Conflicting snapshots and rejection evidence')
         uploading = None
         for item in history:
             job.check(item)
@@ -147,6 +193,8 @@ class Schedule:
                         # the exact same step and kind, even on subsequent exit.
                         if pending is None:
                             status = state(ssh, job)
+                            if rejected_before and status != '1':
+                                raise RuntimeError('Changed worker status after rejection')
                             if status == 'absent' and not announced:
                                 self.queue.check()
                                 if self.stop.is_set():
@@ -167,6 +215,13 @@ class Schedule:
                             announced = True
                             if status == '0':
                                 pending = True
+                            elif (status == '1' and self.boundary is not None and job.key in self.probes
+                                  and not history and not intent.exists()):
+                                digest = collect_rejection(ssh, job, self.budget)
+                                with self.lock:
+                                    self.rejected[job.key, job.name] = digest
+                                self.note(job, 'rejected', job.name, digest, time.time())
+                                return
                             elif status != 'running':
                                 raise RuntimeError(f'{job.name} exited {status}')
                             elif (can_save and time.monotonic() >= check_at
@@ -254,6 +309,13 @@ class Schedule:
         for item in self.queue.items():
             self.log_receipt(item, records[item.key])
         for job in self.jobs.values():
+            rejected = self.rejected.get((job.key, job.name))
+            if rejected is not None:
+                path = job.folder / (job.name + '.failed.log')
+                if (path.is_symlink() or d.digest(path) != rejected
+                        or any(k[:2] == (job.key, job.name) for k in records)):
+                    raise RuntimeError('Invalid rejected benchmark evidence')
+                continue
             terminal, = [r for (key, name, _), r in records.items()
                          if key == job.key and name == job.name and r['complete']]
             if d.digest(job.folder / (job.name + '.tar.gz')) != terminal['sha256']:

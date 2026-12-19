@@ -10619,3 +10619,30 @@ GPU activity averaged 34.73% and 34.28%, with 15.59 of 30.72 CPU
 equivalents. Recalculate older multi-block load reports before
 reuse. Training clocks and wins are unaffected. E288's separate
 interior measurements reproduced exactly.
+
+### E302 · Reject the compact link reduction on both 4090s
+
+E254 passed the CPU fixtures but failed the frozen CUDA comparison
+on both captures. Each logged the ordinary cold result before the
+first compact result failed the exact check for model state, AdamW,
+metrics and the FP32 probe. No candidate timings qualify. Filtering
+the links and flattening the scatter axis can change the grouping
+of contributions at repeated destinations. The failed worker
+logged no candidate deltas, so the first difference remains unknown.
+Keep the ordinary operation. If revisited, record component hashes
+and maximum errors before the guard, then isolate forward and backward
+with real mixed-precision inputs. Keep the exact gate intact.
+
+The paired controller originally stopped on this result. The
+replacement stayed rented and all 36 earlier snapshot receipts and
+12 terminal archives were intact. Both exits and failure log hashes
+were independently checked. Resume the exact same sequence on the
+same devices using the narrow rejection rule in [CLOUD.md](CLOUD.md).
+The graph study uses the original dense model and has its own checks.
+No E254 completion, weight or recovery generation was published.
+
+The two E253 terminal training archives were 232.44 and 232.47 MB.
+Freeze through verified receipt took 54.97 and 55.79 seconds. Both
+subsequent comparison jobs started before those uploads completed.
+The first E254 timing job preceded the last E253 receipt by 12 s.
+Keep checkpoint upload and verification off the GPU scheduling path.

@@ -1094,11 +1094,24 @@ Both lanes must finish and journal their terminal snapshots before
 the next paired deployment starts. The uploader continues in the
 background under the shared eight-item and 6 GB limits. This keeps
 the two GPUs on the same experiment during measurement. Individual
-jobs within each lane advance independently. A failed lane breaks
-the wait on the other side. Preserve the lease hold and all attempts
-for reattachment. The final handoff requires every terminal receipt
-and a matching local archive. Use a separate handoff after verification
-when a new plan needs a previous plan's outputs.
+jobs within each lane advance independently. A failed training lane
+breaks the wait on the other side. Preserve the lease hold and all
+attempts for reattachment. The final handoff requires every accepted
+job's terminal receipt and a matching local archive. Use a separate
+handoff after verification when a new plan needs a previous plan's
+outputs.
+
+In a paired sequence, a numerical mismatch can end a disposable
+E254 or E255 replay as a negative result. Both lanes must contain
+only a single recognized timing script with no declared outputs.
+Require exit code 1, a cleared activity marker, the exact script's
+precision error at the end of its log and no prior recovery record
+or pending freeze. Verify the remote SHA-256 and retain the log as
+`JOB.failed.log` in the attempt. The controller records `rejected`
+in `campaign.log`. Never issue a completion receipt for that job
+or use the rejected run in a speed comparison. Both lanes must
+reach the barrier before starting an independent plan. Check the
+evidence again on reattachment. Other errors still stop the sequence.
 
 ### Stage and verify retained inputs
 
