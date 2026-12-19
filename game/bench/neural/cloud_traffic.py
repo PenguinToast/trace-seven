@@ -1,4 +1,5 @@
 """Operator-only limits for staged SSH file traffic and the private R2 bucket."""
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -10,7 +11,29 @@ import time
 DAY_NS = 86_400 * 10**9
 ARCHIVE_LIMIT = 1_000_000_000_000
 MAX_PAGES = 100
-_lock = Lock()  # One controller per lease, including both lane threads.
+_lock = Lock()
+
+
+@contextmanager
+def _ledger_lock(path):
+    """Serialize the short read-modify-replace even across operator processes.
+
+    A separate inode survives replacing the JSON. Close releases an OS lock
+    after exceptions and process exits. Never hold this across a transfer.
+    """
+    lock = path.with_suffix('.lock')
+    with _lock:
+        if lock.is_symlink():
+            raise RuntimeError('Unsafe transfer lock')
+        with lock.open('a+b') as guard:
+            if os.name == 'nt':
+                import msvcrt
+                guard.seek(0)
+                msvcrt.locking(guard.fileno(), msvcrt.LK_LOCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(guard, fcntl.LOCK_EX)
+            yield
 
 
 class TransferBudget:
@@ -25,7 +48,7 @@ class TransferBudget:
             raise ValueError('Expected a positive transfer limit')
         self.path = receipt.with_suffix('.traffic.json')
         self.max_bytes = max_bytes
-        with _lock:
+        with _ledger_lock(self.path):
             try:
                 self.path.lstat()
             except FileNotFoundError:
@@ -46,7 +69,7 @@ class TransferBudget:
         """Persist the reservation and return total bytes charged in the last 24h."""
         if type(size) is not int or size < 0:
             raise ValueError('Expected a nonnegative transfer size')
-        with _lock:
+        with _ledger_lock(self.path):
             if self.path.is_symlink() or not self.path.is_file():
                 raise RuntimeError('Missing or unsafe transfer ledger')
             entries = json.loads(self.path.read_bytes())

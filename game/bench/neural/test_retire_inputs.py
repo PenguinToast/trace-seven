@@ -107,7 +107,8 @@ class MakerTests(Package):
         timing = source+'bench/neural/bag_trial.py'
         workload = source+'workload.json'
         timeline = '.neural/long-f/scratch-245760.dispatch.jsonl'
-        names = [script, timing, workload, timeline]
+        ordered = source+'bench/neural/ordered_trial.py'
+        names = [script, timing, ordered, workload, timeline]
         target = self.root/'bench'
         for name in names:
             path = target/'overlay'/name
@@ -131,6 +132,13 @@ class MakerTests(Package):
             allowed()
         jobs[0].update(args=[timing, '--order', 'menu-first'], outputs=[])
         self.assertIn(timing, allowed())
+        jobs[0]['args'] = [ordered, '--order', 'control-first']
+        self.assertIn(ordered, allowed())
+        self.assertNotIn(timeline, allowed())
+        jobs[0]['outputs'] = ['.neural/job-a']
+        with self.assertRaises(ValueError):
+            allowed()
+        jobs[0]['outputs'] = []
         jobs[0]['args'][-1] = 'unknown'
         with self.assertRaises(ValueError):
             allowed()

@@ -1,6 +1,7 @@
 """Local ledger and fake object-store checks only."""
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -40,6 +41,35 @@ class Reservations(unittest.TestCase):
                 return 0
         with ThreadPoolExecutor(max_workers=2) as pool:
             self.assertEqual(sorted(pool.map(attempt, range(8))), [0, 0, 0, 2, 4, 6, 8, 10])
+        self.assertEqual(self.budget.reserve(0), 10)
+
+    def test_separate_staging_and_upload_processes_share_the_cap(self):
+        code = """
+from pathlib import Path
+import sys, time
+sys.path.insert(0, sys.argv[1])
+from cloud_traffic import TransferBudget
+budget = TransferBudget(Path(sys.argv[2]), 10)
+save = budget._save
+def slow(data):
+    time.sleep(.025)
+    save(data)
+budget._save = slow
+for _ in range(4):
+    try:
+        print(budget.reserve(2))
+    except RuntimeError as exc:
+        if 'budget exhausted' not in str(exc):
+            raise
+        break
+"""
+        def reserve(_):
+            output = subprocess.check_output([sys.executable, '-IBc', code, str(Path(traffic.__file__).parent),
+                                              str(self.receipt)], timeout=30)
+            return list(map(int, output.split()))
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            totals = [v for rows in pool.map(reserve, range(3)) for v in rows]
+        self.assertEqual(sorted(totals), [2, 4, 6, 8, 10])
         self.assertEqual(self.budget.reserve(0), 10)
 
     def test_no_authorization_on_bad_accounting_or_failed_write(self):

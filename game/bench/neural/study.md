@@ -16182,3 +16182,114 @@ Both seats played against Hard, Medium, Guarded and Past. All 16
 candidate games ran again and all 14 control games were reused.
 The four result files matched byte for byte. This six-game model lost
 all 16 games. Use the run to check integration only.
+
+### E451 · A short Runner gain against older Corps faded
+
+Both E423 terminal archives passed the operator checks. From game/
+run the E423 reader first, save its JSON locally as VERIFIED_JSON,
+then run the independent clock check below.
+
+    python -B bench/neural/rotation_activity.py ATTEMPT VERIFIED_JSON
+
+Both seeds finished all 32 updates of 432 starts in both arms with
+two PPO passes. All 55,296 games passed the independent audit after
+recovery. Seed 593 needed no replays. Seed 599 replayed two control
+and three treatment games with one dispute in each arm. No restarts,
+simulator exceptions or capped evaluation games. Each seed generated
+1,008 fresh controls and reused those controls at all four subsequent
+panels. All 11,520 candidate games were live. Only development data
+were opened.
+
+Each entry below counts wins on the same 144 openings within its
+column. Columns use separate grids. The order in each cell is initial
+transfer / current Corp / older Corp at 13,824 training starts per arm.
+
+| Seat | Opponent | Seed 593 | Seed 599 |
+| --- | --- | ---: | ---: |
+| Corp | Medium | 82 / 79 / 94 | 86 / 85 / 88 |
+| Corp | Guarded | 91 / 104 / 104 | 100 / 113 / 115 |
+| Corp | Past | 86 / 88 / 87 | 79 / 100 / 97 |
+| Corp | Hard | 46 / 45 / 60 | 46 / 61 / 60 |
+| Runner | Medium | 61 / 69 / 75 | 61 / 75 / 76 |
+| Runner | Guarded | 71 / 79 / 73 | 70 / 79 / 74 |
+| Runner | Past | 93 / 107 / 101 | 100 / 101 / 100 |
+| Runner | Hard | 45 / 44 / 48 | 38 / 50 / 48 |
+
+Older minus current in percentage points. Each 95% interval pairs
+outcomes by opening within that seed. M+G averages Medium and Guarded.
+
+| Starts | Seat | Rivals | Seed 593 | Seed 599 |
+| ---: | --- | --- | ---: | ---: |
+| 6,912 | Runner | M+G | +5.21 [−0.06, +10.47] | +2.78 [−3.00, +8.55] |
+| 6,912 | Corp | M+G | −2.08 [−7.54, +3.37] | −4.86 [−10.18, +0.46] |
+| 13,824 | Runner | M+G | 0.00 [−6.76, +6.76] | −1.39 [−7.18, +4.40] |
+| 13,824 | Corp | M+G | +5.21 [−1.10, +11.52] | +1.74 [−3.85, +7.32] |
+| 13,824 | Runner | Hard | +2.78 [−5.85, +11.40] | −1.39 [−9.81, +7.03] |
+| 13,824 | Corp | Hard | +10.42 [+1.21, +19.62] | −0.69 [−10.64, +9.25] |
+
+The prespecified Runner contrast averaged +3.99 points halfway and
+−0.69 at the endpoint. The Corp guardrail was crossed at the midpoint
+on 599. Neither seed crossed it at the end, though the second Corp
+interval still permits a loss over three points. Against all three
+transfer opponents the final mean was −1.27 Runner and +1.85 Corp.
+The Hard Corp gain on 593 did not reproduce on 599. Retain the
+current schedule. Two training seeds leave substantial uncertainty.
+
+Training seconds to midpoint / end were 682 / 1,195 for control and
+603 / 1,173 for older on 593. On 599 the order reversed with 669 /
+1,169 for older and 593 / 1,157 for control. Both first arms took
+longer to midpoint. Use the full wall clock to evaluate scheduling.
+
+Align 1,489 two-second paired GPU samples to the coordinator windows.
+The longest sample gap was 2.14 seconds. Activity is time with an
+active kernel. Training rates include independent verification, repair,
+staging, learning and saves. The last rate also includes all panels
+and coordinator gaps, excluding deployment and final upload.
+
+| GPU | Train alone | Train with own panel | Panel alone | Whole | Training games/h | Through panels games/h |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| A | 50.78% | 38.53% | 8.79% | 41.31% | 41,951 | 35,143 |
+| B | 49.61% | 36.63% | 8.03% | 39.46% | 42,663 | 35,272 |
+
+Both trainers ran together for 2,329.65 seconds and both evaluators
+for 1,036.27 seconds. The two devices together delivered 70,242
+games/h over 2,833.98 seconds. For a narrower diagnostic keep only
+updates whose entire receipt interval was outside all panels or
+inside a single panel on either GPU. Exclude nine boundary updates.
+
+| Overlap | Updates | Rollout s | PPO s | Update s | Logged decisions/s | Games/h per trainer |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| No panels | 98 | 14.92 | 14.14 | 32.95 | 4,302 | 47,204 |
+| During a panel | 21 | 26.06 | 17.73 | 50.45 | 2,681 | 30,825 |
+
+Most of the difference was in rollout. Panel timing, update number
+and host load varied together. A controlled scheduling comparison
+should use identical fixed work and include the final score latency.
+E428 uses two independent learners per device and different work,
+so its rate alone cannot establish the effect of overlapping panels.
+
+The final backups reused 220 whole parts each inside R2. The worker
+sent 27,202,497 additional payload bytes for 3,718,190,017 archived
+bytes. The operator still verified both entire archives on readback.
+After E428 took the stream, revalidate E423 on the operator and in R2,
+retain all midpoints, endpoints and complete archives, and retire 120
+duplicate worker checkpoints plus 1,268 redundant input files.
+The worker verified removal of 4,374,294,500 bytes.
+
+E428 started on both devices and the two first recovery receipts
+were verified while training continued. Stage the immutable E442 and
+E449 archives during training with the same trusted procedure as E427.
+Both SHA-256 checks passed. The two deltas were 12,116,865 and
+1,980,474 bytes for final archives of 125,889,035 and 115,749,973
+bytes. Staging and hash checks took 62.08 and 28.55 seconds. Measure
+the actual handoffs separately. Existing processes retain their code.
+New operator processes serialize reservations in the same 24-hour
+ledger under an OS file lock, released before transfer.
+
+Allow the completed E406 timing pair in the input retirement tool
+only with its recognized driver, order and empty output list. Recheck
+the independent result, both terminal hashes and R2 object identities,
+the drained outbox, original exit markers and every candidate digest.
+The two dedicated lanes released another 661,958,284 verified bytes.
+A fresh preview found no remaining duplicates. Both shared and local
+archives, dispatch records and results were retained.

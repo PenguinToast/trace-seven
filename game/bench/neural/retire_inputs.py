@@ -46,7 +46,8 @@ def _inputs(root, launch):
         timing = (not job['outputs'] and len(args) == 3 and args[1] == '--order' and (
             (args[0] == '.neural/recent-source/bench/neural/phase_bench.py'
              and args[2] in ('serial-first', 'overlap-first')) or
-            (args[0] == '.neural/actor-a-source/bench/neural/bag_trial.py'
+            (args[0] in ('.neural/actor-a-source/bench/neural/bag_trial.py',
+                         '.neural/actor-a-source/bench/neural/ordered_trial.py')
              and args[2] in ('control-first', 'menu-first'))))
         if args[0] not in files or not (ordinary or submission or timing):
             raise ValueError('Expected native dual jobs or recognized benchmarks')

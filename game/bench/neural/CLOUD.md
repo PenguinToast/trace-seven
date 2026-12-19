@@ -1182,6 +1182,14 @@ bytes through the single lease controller. Preserve full hashes,
 the original schedule and the isolated inputs directory. Do not
 interrupt a running trainer to replace its inputs.
 
+Keep the rolling `.traffic.json` file with its lease. The controller,
+upload threads and any separate staging process serialize reservations
+using the same OS lock on `.traffic.lock`. Leave the lock file in
+place across restarts and replacements of the ledger. Reserve before
+transfer and release the lock before network I/O. Older controllers
+already running still use their original process-local lock. Stage
+only between their transfer windows until they have drained.
+
 Use the same command and attempt to reattach after inspection. The
 controller holds an exclusive local lock. It records the lease digest,
 attempt and plan before waiting. Both GPU lanes wait for verified
