@@ -3,6 +3,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 
@@ -42,7 +43,11 @@ def scripts():
     for name, pin in SCRIPTS.items():
         path = HERE / name
         require(path.resolve(strict=True) == path and path.is_file(), 'Unexpected study source')
-        data = path.read_bytes().replace(b'\r\n', b'\n')
+        if name == 'native.py':
+            # Freeze the original E344 worker before the Runner horizon option.
+            data = subprocess.check_output(['git', 'show', 'e470c5cd:game/bench/neural/native.py'], cwd=HERE)
+        else:
+            data = path.read_bytes().replace(b'\r\n', b'\n')
         require(digest(data) == pin, 'Changed sampling module ' + name)
         compile(data, name, 'exec')
         files[PREFIX+name] = data

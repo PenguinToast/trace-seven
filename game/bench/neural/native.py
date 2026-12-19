@@ -391,9 +391,39 @@ def check_queued_state(model, opt):
         raise RuntimeError('Nonfinite queued PPO model or optimizer state')
 
 
+def _runner_targets(sequences, games, options):
+    """Keep identical action credit and measure the old critic target before swapping it."""
+    horizon, weight = options
+    old = []
+    counts = [0, 0]
+    changed = decisions = rows = 0
+    for seq in sequences:
+        side = int(seq.rows[0][4])
+        if side not in (0, 1) or any(r[4] != side for r in seq.rows) or seq.value_weights is not None:
+            raise ValueError('Expected one unweighted history per seat')
+        old.append(seq.returns)
+        counts[side] += 1
+        # Use the same weighted loss code path even for the .95 / 1 control.
+        seq.value_weights = np.full(len(seq.rows), weight if side else 1., dtype=np.float32)
+        if side == 1:
+            advantages = seq.advantages
+            credit(seq, .8, horizon)
+            if not np.array_equal(seq.advantages, advantages):
+                raise RuntimeError('Runner critic changed actor credit')
+            rows += len(seq.rows)
+            decisions += sum(int(r[1] > 1) for r in seq.rows)
+            changed += int(np.count_nonzero(seq.returns != old[-1]))
+    if counts != [games, games]:
+        raise ValueError('Missing seat history for critic horizon')
+    return old, dict(value_lambda=horizon, weight=weight, rows=rows, decisions=decisions, changed=changed)
+
+
 def _prepare_credit(results, trajectories, games, uncertainty, pump_spec, *, robust=False, gru_width=None,
-                    focus=False, paired_actor=None, traces=None, digests=None):
+                    focus=False, paired_actor=None, traces=None, digests=None, runner_critic=None):
     """Pure CPU work. Do not modify rollout data, stage tensors or publish evidence here."""
+    if runner_critic is not None and (robust or uncertainty or focus or paired_actor is not None
+                                      or gru_width is not None or pump_spec is not None):
+        raise ValueError('Runner horizon requires ordinary actor and critic credit')
     if robust and (uncertainty or pump_spec is not None):
         raise ValueError('Robust actor requires standard GAE')
     if focus and (robust or uncertainty or pump_spec is not None or gru_width is not None):
@@ -422,7 +452,10 @@ def _prepare_credit(results, trajectories, games, uncertainty, pump_spec, *, rob
     if len(sequences) != 2 * games:
         raise RuntimeError('Missing one or more seat trajectories')
     clock_info = {}
-    if robust:
+    prior_returns = None
+    if runner_critic is not None:
+        prior_returns, clock_info['runner_critic'] = _runner_targets(sequences, games, runner_critic)
+    elif robust:
         from robust_actor import bound_actor
         standard = [seq.advantages.copy() for seq in sequences]
         clock_info['robust_actor'] = bound_actor(sequences)
@@ -440,7 +473,7 @@ def _prepare_credit(results, trajectories, games, uncertainty, pump_spec, *, rob
     # Preserve the original PPO input digest and separately hash the actual
     # transformed inputs, after any rollout-wide treatment has run.
     behavior = hashlib.sha256()
-    baseline = hashlib.sha256() if standard or gru_width is not None or focus else None
+    baseline = hashlib.sha256() if standard or gru_width is not None or focus or prior_returns else None
     for i, seq in enumerate(sequences):
         logp, values, history = zip(*seq.behavior, strict=True)
         header = len(seq.rows).to_bytes(4, 'little')
@@ -458,11 +491,13 @@ def _prepare_credit(results, trajectories, games, uncertainty, pump_spec, *, rob
                     if payload.ndim != 2 or not 0 < gru_width < payload.shape[1]:
                         raise ValueError('Expected a GRU state followed by a Recent window')
                     payload = np.ascontiguousarray(payload[:, :gru_width])
+                if array is seq.returns and prior_returns is not None:
+                    payload = np.asarray(prior_returns[i], dtype='<f4')
                 baseline.update(payload)
         if baseline is not None:
             baseline.update(np.asarray(standard[i] if standard else seq.advantages, dtype='<f4'))
         behavior.update(np.asarray(seq.advantages, dtype='<f4'))
-        if focus:
+        if focus or prior_returns is not None:
             behavior.update(np.asarray(seq.value_weights, dtype='<f4'))
     if baseline is not None:
         clock_info['baseline_behavior_sha256'] = baseline.hexdigest()
@@ -498,6 +533,20 @@ def _check_recent(args):
                          '--checkpoint with --resumable or an existing --resume')
 
 
+def _check_runner_critic(args):
+    if not hasattr(args, 'runner_critic'):
+        return
+    decay, weight = args.runner_critic
+    if (decay not in (.95, .98) or not .1 <= weight <= 1. or (decay == .95 and weight != 1.)
+            or not getattr(args, 'current_links', False) or not args.forced_passes or not args.stream_audit
+            or args.epochs != 2 or args.audit_workers <= 0 or args.reference or not args.resident
+            or not getattr(args, 'ppo_no_prefill', False) or args.pump_gae or args.action_attention_lr is not None
+            or any(hasattr(args, k) for k in ('recent_seed', 'paired_actor', 'decision_critic',
+                                              'uncertainty_gae', 'robust_actor', 'queued_ppo',
+                                              'conversion_rounds', 'block_sample'))):
+        raise ValueError('Runner critic requires a two-pass compact 9 study, .95/1 or .98 with weight in [.1,1]')
+
+
 def _check_block_sample(args):
     if not hasattr(args, 'block_sample'):
         return
@@ -519,6 +568,7 @@ def _schedule(args):
 
 
 def run(args):
+    _check_runner_critic(args)
     _check_block_sample(args)
     _check_robust_actor(args)
     _check_recent(args)
@@ -591,7 +641,7 @@ def _train(args, audit_session):
         model, state = boundary.read(args, spec, rounds)
         if state['metadata'].get('paired_actor') != getattr(args, 'paired_actor', None):
             raise ValueError('Changed paired actor mode')
-        for key in ('conversion_rounds', 'ppo_no_prefill', 'block_sample'):
+        for key in ('conversion_rounds', 'ppo_no_prefill', 'block_sample', 'runner_critic'):
             if (key in state['metadata']) != hasattr(args, key) or (
                     hasattr(args, key) and (type(state['metadata'][key]) is not type(getattr(args, key))
                                             or state['metadata'][key] != getattr(args, key))):
@@ -607,6 +657,11 @@ def _train(args, audit_session):
         if not teacher_free or model.config.get('action_attention') or model.config.get('relation_attention'):
             raise ValueError('PPO schedule requires ordinary teacher-free Scratch')
         treatment.update({k: vars(args)[k] for k in ('conversion_rounds', 'ppo_no_prefill') if hasattr(args, k)})
+    runner_critic = getattr(args, 'runner_critic', None)
+    if runner_critic is not None:
+        if teacher_free is not True:
+            raise ValueError('Runner critic requires teacher-free Scratch')
+        treatment['runner_critic'] = runner_critic
     if hasattr(args, 'block_sample'):
         if not teacher_free or model.config.get('action_attention') or model.config.get('relation_attention'):
             raise ValueError('Block sampling requires ordinary teacher-free Scratch')
@@ -798,7 +853,8 @@ def _train(args, audit_session):
                     # Locally invalid trajectories may still be replaced.
                     try:
                         prepared = _prepare_credit(results, trajectories, len(jobs), uncertainty, pump_spec,
-                                                   robust=robust, gru_width=gru_width, focus=focus)
+                                                   robust=robust, gru_width=gru_width, focus=focus,
+                                                   runner_critic=runner_critic)
                     except (IndexError, ValueError, RuntimeError):
                         # Always run the independent audit. A surviving error
                         # fails the normal path before any optimizer step.
@@ -833,7 +889,8 @@ def _train(args, audit_session):
             verified = (dict(paired_actor=paired_actor, traces=sim.trace, digests=sim.digests)
                         if paired_actor is not None else {})
             prepared = _prepare_credit(results, trajectories, len(jobs), uncertainty, pump_spec,
-                                       robust=robust, gru_width=gru_width, focus=focus, **verified)
+                                       robust=robust, gru_width=gru_width, focus=focus,
+                                       runner_critic=runner_critic, **verified)
         sequences, masks, digest, behavior, decisions, clock_info = prepared
         del prepared, trajectories
         if masks:
@@ -1002,6 +1059,8 @@ def arguments(argv=None):
                         help='Spread padding across detached copies of catalogue row zero during PPO')
     p.add_argument('--pack-readout', action='store_true',
                    help='run the final policy feed-forward layers on legal moves only (requires --resident)')
+    p.add_argument('--runner-critic', nargs=2, type=float, metavar=('LAMBDA', 'WEIGHT'), default=argparse.SUPPRESS,
+                   help='Set Runner critic horizon and loss weight, preserving actor and Corp credit')
     p.add_argument('--block-sample', choices=('priority', 'uniform'), default=argparse.SUPPRESS,
                    help='Select one intact recurrent block per pair in each audited minibatch')
     p.add_argument('--entropy', type=float, default=.005)
@@ -1011,6 +1070,7 @@ def arguments(argv=None):
     p.set_defaults(profile=True, bucket=True, belief_mode='none')
     opt = p.parse_args(argv)
     try:
+        _check_runner_critic(opt)
         _check_block_sample(opt)
         _check_robust_actor(opt)
         _check_recent(opt)
