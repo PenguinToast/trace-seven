@@ -14608,3 +14608,15 @@ accepted recovery (257 steps), an extension of the original 62-choice
 prefix (514) and a tied bid (911). The repaired native engine matched
 all 1,682 ordered menus and compact 9 frames against TS. This fix
 does not change the archived training or any queued binaries.
+
+### E409 · Recover workspace for the four longer Scratch runs
+
+The first GPU probe found 11.62 GB available while the next dual
+deployment required 12 GB at admission. Recheck the closed campaigns,
+their drained journals, terminal archive digests, local input manifests
+and worker copies. Retire only matching inputs. The eight successful
+operations (E309, E310, E289, E300, E383, E388, E331 and E341) freed
+4,482,164,758 bytes on the host. Four deployments failed the single-link
+check and were left alone. A separate filesystem read showed 17.75 GB
+available after cleanup. Preserve the recent delta bases and every
+training output. See [reclaim deployed inputs](CLOUD.md#reclaim-deployed-benchmark-inputs).

@@ -1,4 +1,4 @@
-"""Preview, then retire ONLY verified deployed input duplicates of closed native dual jobs.
+"""Preview, then retire ONLY verified deployed input duplicates of closed dual jobs.
 
 The trusted operator must first authenticate the worker, verify terminal archives,
 and exclude concurrent deployments or reuse on this plan. Pass the independently
@@ -35,9 +35,21 @@ def _inputs(root, launch):
     outputs, sources = set(), set()
     for job in plan['jobs']:
         args = job['args']
-        if (not args[0].endswith('/native_trial.py') or args[0] not in files
-                or not job['outputs'] or args[1] != job['outputs'][0]):
-            raise ValueError('Expected native dual jobs')
+        # The submission benchmarks take a workload before the result path.
+        # Timing-only jobs have no result directory and publish their log.
+        ordinary = (args[0].endswith('/native_trial.py') and job['outputs']
+                    and args[1] == job['outputs'][0])
+        submission = (args[0] == '.neural/actor-a-source/bench/neural/submission_bench.py'
+                      and len(args) >= 3 and args[1] == '.neural/actor-a-source/workload.json'
+                      and args[1] in files and job['outputs'] == [args[2]]
+                      and args[2] == '.neural/'+job['name'])
+        timing = (not job['outputs'] and len(args) == 3 and args[1] == '--order' and (
+            (args[0] == '.neural/recent-source/bench/neural/phase_bench.py'
+             and args[2] in ('serial-first', 'overlap-first')) or
+            (args[0] == '.neural/actor-a-source/bench/neural/bag_trial.py'
+             and args[2] in ('control-first', 'menu-first'))))
+        if args[0] not in files or not (ordinary or submission or timing):
+            raise ValueError('Expected native dual jobs or recognized benchmarks')
         sources.add(args[0].split('/bench/')[0])
         outputs.update(job['outputs'])
         if '--control-cache' in args:

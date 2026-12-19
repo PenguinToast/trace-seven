@@ -1232,6 +1232,23 @@ inputs, receipts, all local archives and all R2 generations. Missing
 copies after interruption require a new preview. Never resume the
 retired workspace. Use an intact recovery archive if needed.
 
+### Reclaim deployed benchmark inputs
+
+Use `retire_inputs.retire(ssh, root, launch)` to preview redundant
+deployment files after the entire campaign drains. Check the launch
+pin and lease, every upload journal entry and both terminal archives
+against their campaign receipts. For a chain, inspect the head's
+journal and require the same ordered sequence throughout. The tool
+verifies the local package and each prospective worker file before
+allowing deletion. It recognizes native trials, submission benchmarks,
+phase timing and the E388 ordered catalogue trial. Leave an entire
+deployment alone on any shared link or unexpected file identity.
+
+Keep `seed=False` for packages used by later input deltas. Only set
+`seed=True` on retired bases. Inspect the counts and sizes and repeat
+with identical settings and `commit=preview['token']`. This keeps
+dispatch evidence, outputs, local inputs, logs and R2 recovery files.
+
 ### Return a retained worker to the queue
 
 The operator drains uploads and checks local terminal bytes before

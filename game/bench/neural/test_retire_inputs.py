@@ -101,6 +101,40 @@ class MakerTests(Package):
         with self.assertRaisesRegex(ValueError, 'native dual'):
             r.make(self.root, r.d.plan(self.root)[1])
 
+    def test_retiring_benchmarks_keeps_output_and_dispatch_evidence(self):
+        source = '.neural/actor-a-source/'
+        script = source+'bench/neural/submission_bench.py'
+        timing = source+'bench/neural/bag_trial.py'
+        workload = source+'workload.json'
+        timeline = '.neural/long-f/scratch-245760.dispatch.jsonl'
+        names = [script, timing, workload, timeline]
+        target = self.root/'bench'
+        for name in names:
+            path = target/'overlay'/name
+            path.parent.mkdir(exist_ok=True, parents=True)
+            path.write_bytes(b'{}')
+        jobs = [dict(name=key, args=[script, workload, '.neural/'+key],
+                     inputs=names, outputs=['.neural/'+key]) for key in ('job-a', 'job-b')]
+        r.d.queue.build(target, jobs, [], self.root/'overlay/bun')
+        (target/'lanes.json').write_text(json.dumps([['job-a'], ['job-b']]))
+        jobs = json.loads((target/'jobs.json').read_bytes())['jobs']
+
+        def allowed():
+            (target/'jobs.json').write_text(json.dumps(dict(
+                json.loads((target/'jobs.json').read_bytes()), jobs=jobs)))
+            return r._inputs(target, r.d.plan(target)[1])[1]
+
+        self.assertIn(workload, allowed())
+        self.assertNotIn(timeline, allowed())
+        jobs[0]['args'][2] = '.neural/actor-a-source'
+        with self.assertRaises(ValueError):
+            allowed()
+        jobs[0].update(args=[timing, '--order', 'menu-first'], outputs=[])
+        self.assertIn(timing, allowed())
+        jobs[0]['args'][-1] = 'unknown'
+        with self.assertRaises(ValueError):
+            allowed()
+
 
 @unittest.skipUnless(sys.platform == 'linux', 'Worker requires Linux /proc, flock and openat')
 class WorkerTests(Package):
