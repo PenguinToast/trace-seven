@@ -83,12 +83,7 @@ impl Offer {
                 use crate::approach::AfterTrash;
                 let e = current(g);
                 let after = match row::position(e, n)? {
-                    row::Position::StickAndPoke => {
-                        if e.outer.is_some() {
-                            return Err("Unsupported nested Zato gained subroutine");
-                        }
-                        AfterTrash::ZatoStickAndPoke
-                    }
+                    row::Position::StickAndPoke => AfterTrash::ZatoStickAndPoke,
                     row::Position::Thunderbolt => {
                         return Err("Unsupported Zato Thunderbolt subroutine");
                     }
@@ -112,6 +107,7 @@ impl Offer {
                 };
                 g.reactions.close_encounter(current(g).instance)?;
                 begin_fire(g)?;
+                suspend_for_removal(g)?;
                 crate::approach::sacrifice::trash(g, site, after)
             }
         }

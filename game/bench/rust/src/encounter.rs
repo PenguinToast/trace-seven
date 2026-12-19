@@ -38,6 +38,7 @@ pub(crate) fn first_rows(count: u8) -> SubMask {
 #[derive(Clone, Debug)]
 pub(crate) struct SuspendedEncounter {
     pub(crate) departed: u32,
+    approached: Option<u32>,
     outer: Box<Encounter>,
 }
 
@@ -122,7 +123,7 @@ enum Pending {
         used: usize,
     },
     Draw(Site, row::Draw),
-    Horizon(Site, u8),
+    Toll(Site, row::Toll),
     JackOut(Site),
     InspectTop,
     ReturnToDeck,
@@ -290,7 +291,7 @@ pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
         Pending::Draw(site, _)
         | Pending::Arrange { site, .. }
         | Pending::Advance(site, _)
-        | Pending::Horizon(site, _)
+        | Pending::Toll(site, _)
         | Pending::JackOut(site)
         | Pending::Recycle(site)
         | Pending::Trash(site, _)
@@ -352,7 +353,7 @@ pub fn focus(g: &Game) -> Value {
         Pending::Draw(site, _)
         | Pending::Arrange { site, .. }
         | Pending::Advance(site, _)
-        | Pending::Horizon(site, _)
+        | Pending::Toll(site, _)
         | Pending::JackOut(site)
         | Pending::Recycle(site)
         | Pending::Trash(site, _)
@@ -615,10 +616,8 @@ pub(crate) fn declined_bypass(g: &mut Game) -> Result<(), &'static str> {
 
 fn toll(g: &Game) -> i16 {
     match card(current(g).ice).id.as_str() {
-        "paywall" => 1,
-        "gold_farmer" => 3,
-        "f2p" | "loot_box" | "attini" => 2,
-        "event_horizon" | "grubber" | "n_pot" | "lamplighter" | "lionsmane" => 3,
+        "f2p" | "attini" => 2,
+        "n_pot" | "lamplighter" | "lionsmane" => 3,
         _ => 4,
     }
 }
@@ -706,14 +705,7 @@ fn choices(g: &Game) -> [Action; 2] {
     }
     if matches!(
         card(e.ice).id.as_str(),
-        "event_horizon"
-            | "grubber"
-            | "loot_box"
-            | "lamplighter"
-            | "lionsmane"
-            | "paywall"
-            | "gold_farmer"
-            | "attini"
+        "lamplighter" | "lionsmane" | "attini"
     ) {
         return [
             Action {
@@ -796,7 +788,7 @@ pub fn options(g: &Game, out: &mut Vec<Action>) {
         if matches!(
             current(g).pending,
             Pending::Draw(..)
-                | Pending::Horizon(..)
+                | Pending::Toll(..)
                 | Pending::InspectTop
                 | Pending::ReturnToDeck
                 | Pending::Advance(..)
@@ -1062,7 +1054,7 @@ fn printed_options(g: &Game, out: &mut Vec<Action>) {
             return;
         }
         Pending::Draw(_, draw) => return draw.options(out),
-        Pending::Horizon(..) => return row::horizon_options(out),
+        Pending::Toll(_, toll) => return toll.options(out),
         Pending::InspectTop => {
             out.extend([true, false].map(|answer| Action {
                 kind: "choice",
@@ -1252,12 +1244,12 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 },
             );
         }
-        Pending::Horizon(site, i) => {
+        Pending::Toll(site, toll) => {
             current_mut(g).pending = Pending::None;
             if a.mode == Some("pay") {
-                return pay(g, row::HORIZON_COST, None);
+                return pay(g, toll.cost(), None);
             }
-            if row::resolve_horizon(g, site, i)? {
+            if row::resolve_toll(g, site, toll)? {
                 return Ok(());
             }
         }
@@ -1702,8 +1694,7 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                     take(g, 1, false, Side::Corp, Resume::Fired)?;
                 }
             }
-            ("grubber" | "loot_box" | "paywall" | "attini" | "gold_farmer", _)
-            | ("lamplighter", 0) => {
+            ("attini", _) | ("lamplighter", 0) => {
                 // Hush suppresses Attini's threat restriction and leaves
                 // its three printed pay-or-suffer subroutines intact.
                 let locked = name == "attini"
@@ -1718,16 +1709,8 @@ fn resolve(g: &mut Game) -> Result<(), &'static str> {
                 }
                 if name == "attini" {
                     take(g, 1, false, Side::Corp, Resume::Fired)?;
-                } else if name == "lamplighter" {
-                    if crate::identity::take_tag(g)? {
-                        return Ok(());
-                    }
-                } else if i == 1
-                    || matches!(name, "grubber" | "loot_box" | "paywall" | "gold_farmer")
-                {
-                    end = true;
-                } else if g.rig.has_kind(Kind::Program) {
-                    return ask_program(g);
+                } else if crate::identity::take_tag(g)? {
+                    return Ok(());
                 }
             }
             ("semak_samun", 0) => {
@@ -2080,36 +2063,68 @@ fn protected_ice(g: &Game) -> bool {
         || card(e.ice).id == "kessleroid" && !crate::rig::hosts::attached(g, e.site, "hush")
 }
 
+// Trash and its reactions can shift slots and remove strength modifiers.
+// Preserve encounter-local changes, then locate each suspended installation
+// on its original server. A new copy in the old slot cannot take its place.
+fn suspended_modifiers(
+    g: &Game,
+    mut e: &mut Encounter,
+    restoring: bool,
+) -> Result<(), &'static str> {
+    loop {
+        let server = g
+            .servers
+            .iter()
+            .find(|s| s.id == e.site.0)
+            .ok_or("Missing interrupted server")?;
+        if restoring {
+            e.site.2 = server
+                .ice
+                .iter()
+                .position(|p| p.instance == e.instance && p.rezzed)
+                .ok_or("Unsupported movement of Konjin during forced encounter")?;
+        } else if server
+            .ice
+            .get(e.site.2)
+            .is_none_or(|p| p.instance != e.instance)
+        {
+            return Err("Missing interrupted installation");
+        }
+        let bonus = crate::rig::hosts::modifier(g, e.site) + server.rime_bonus(g);
+        e.bonus += if restoring { bonus } else { -bonus };
+        match &mut e.outer {
+            Some(Outer::Priority(parent) | Outer::Movement(parent, _)) => e = parent,
+            None => return Ok(()),
+        }
+    }
+}
+
+// Either side can trash a forced target. Move its caller off the live
+// encounter before outer_install clears it. The inner instance still owns
+// the action target through trash reactions and any detached instruction.
+fn suspend_for_removal(g: &mut Game) -> Result<(), &'static str> {
+    if let Some(Outer::Priority(mut outer)) = current_mut(g).outer.take() {
+        let departed = current(g).instance;
+        suspended_modifiers(g, &mut outer, false)?;
+        let r = g.run.as_mut().unwrap();
+        // Suppress the live board marker on the outer installation.
+        // Only detach_ice adjusts the route, regardless of encounter depth.
+        r.suspended_konjin = Some(SuspendedEncounter {
+            departed,
+            approached: r.approached_ice.take(),
+            outer,
+        });
+    }
+    Ok(())
+}
+
 fn trash_encountered(
     g: &mut Game,
     finish: fn(&mut Game) -> Result<(), &'static str>,
 ) -> Result<(), &'static str> {
     let site = current(g).site;
     let listeners = crate::run::trash::Listeners::collect(g, site)?;
-    if let Some(Outer::Priority(mut outer)) = current_mut(g).outer.take() {
-        let departed = current(g).instance;
-        // The run's position belongs to Konjin, not to the ice it
-        // selected. Only an inner removal on the same route shortens it.
-        let instance = outer.instance;
-        if g.servers
-            .get(outer.site)
-            .is_none_or(|p| p.instance != instance)
-        {
-            return Err("Missing interrupted installation");
-        }
-        outer.bonus -= crate::rig::hosts::modifier(g, outer.site);
-        let r = g.run.as_mut().unwrap();
-        // Suppress the live board marker on the outer installation.
-        // The public action target follows the departing inner copy.
-        r.approached_ice = None;
-        if outer.site.0 == site.0 && site.2 < outer.site.2 {
-            outer.site.2 -= 1;
-            if r.access_encounter.is_none() && r.position == 0 {
-                return Err("Invalid Konjin position");
-            }
-        }
-        r.suspended_konjin = Some(SuspendedEncounter { departed, outer });
-    }
+    suspend_for_removal(g)?;
     outer_install(g, site.0, &[site.2]);
     g.run.as_mut().unwrap().vacated = true;
     let old = crate::servers::roots::archive_installed(g, site);
@@ -2140,19 +2155,11 @@ fn after_displaced(g: &mut Game) -> Result<(), &'static str> {
     g.passed = false;
     if let Some(suspended) = g.run.as_mut().unwrap().suspended_konjin.take() {
         let mut outer = suspended.outer;
-        let instance = outer.instance;
-        if !g
-            .servers
-            .get(outer.site)
-            .is_some_and(|p| p.instance == instance && p.rezzed)
-        {
-            return Err("Unsupported movement of Konjin during forced encounter");
-        }
-        outer.bonus += crate::rig::hosts::modifier(g, outer.site);
+        suspended_modifiers(g, &mut outer, true)?;
         let r = g.run.as_mut().unwrap();
         r.vacated = false;
         r.archived_ice = None;
-        r.approached_ice = Some(instance);
+        r.approached_ice = suspended.approached;
         r.encounter = Some(*outer);
         return priority(g);
     }
@@ -2273,7 +2280,7 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if matches!(
         current(g).pending,
         Pending::Draw(..)
-            | Pending::Horizon(..)
+            | Pending::Toll(..)
             | Pending::InspectTop
             | Pending::ReturnToDeck
             | Pending::Recycle(_)
@@ -2385,9 +2392,7 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
             }
             return after_tag(g);
         }
-        if (current(g).fired >> current(g).before) & 2 != 0
-            || matches!(name, "grubber" | "loot_box" | "paywall" | "gold_farmer")
-        {
+        if (current(g).fired >> current(g).before) & 2 != 0 {
             return crate::rig::Stop::Fire.attempt(g);
         }
         if g.rig.has_kind(Kind::Program) {
@@ -3017,6 +3022,153 @@ mod tests {
         fire(&mut g);
         assert_eq!(g.phase, Phase::Movement);
         assert_eq!(g.run.as_ref().unwrap().passed_ice, 1);
+    }
+
+    fn force_zato_target(mut g: Game, name: &str, same_route: bool) -> Game {
+        let mut ice = g.servers.sites[0].ice[0].clone();
+        ice.id = id(name).unwrap();
+        ice.instance = 2;
+        let mut grid = ice.clone();
+        grid.id = id("zato_city_grid").unwrap();
+        grid.instance = 3;
+        let mut remote = crate::servers::Server {
+            id: "remote1",
+            ice: vec![ice],
+            root: vec![grid],
+        };
+        if same_route {
+            remote.ice.append(&mut g.servers.sites[0].ice);
+        }
+        g.servers.sites.push(remote);
+        g.servers.installed_count = 3;
+        if same_route {
+            select(&mut g, |a| a.kind == "run" && a.server == Some("remote1"));
+            for _ in 0..4 {
+                pass(&mut g);
+            }
+            // The same grid matches twice. Konjin's own grid match must
+            // remain suspended while the inner one asks for its row.
+            select(&mut g, |a| a.site == Some(("remote1", true, 1)));
+        } else {
+            g = begin(g);
+        }
+        if g.rig
+            .pieces
+            .iter()
+            .any(|p| card(p.id).id == "airbladex_jsrf_ed")
+        {
+            select(&mut g, |a| a.answer == Some(false));
+        }
+        select(&mut g, |a| a.contribution == Some(1));
+        select(&mut g, |a| a.contribution == Some(0));
+        select(&mut g, |a| a.site == Some(("remote1", true, 0)));
+        g
+    }
+
+    #[test]
+    fn konjin_grid_payment_tracks_only_the_departed_copy_then_resumes_once() {
+        use crate::tensor::focus::Source;
+        let mut g = before_run("konjin", &[]);
+        g.archive(id("paywall").unwrap(), false);
+        let mut g = force_zato_target(g, "paywall", false);
+        assert_eq!(menu(&g).len(), 2);
+        let balance = g.credits[1];
+        select(&mut g, |a| a.site == Some(("remote1", false, 0)));
+        select(&mut g, |a| a.purpose == Some("fireSub"));
+        select(&mut g, |a| a.answer == Some(true));
+        // Removing Paywall cancels its still-pending encounter loss.
+        assert_eq!(g.credits[1], balance);
+        assert_eq!(g.archives_public, [false, true]);
+        let run = g.run.as_ref().unwrap();
+        assert!(run.encounter.is_none() && run.approached_ice.is_none());
+        assert_eq!(run.public_departed_ice(&g), Some(1));
+        let prompt = g.servers.prompt.unwrap();
+        assert_eq!(prompt.focus_source(&g), Some(Source::Archive(1)));
+        assert_eq!(menu(&g)[0].credit_cost, Some(1));
+        let mut stop = g.clone();
+        select(&mut stop, |a| a.mode == Some("resolve"));
+        assert!(stop.run.is_none());
+
+        g.resolving = Some(id("overclock").unwrap());
+        g.run.as_mut().unwrap().credits = 5;
+        select(&mut g, |a| a.mode == Some("pay"));
+        assert_eq!(g.servers.prompt.unwrap().focus(&g)["id"], "overclock");
+        assert_eq!(g.run.as_ref().unwrap().public_departed_ice(&g), Some(1));
+        select(&mut g, |a| a.contribution == Some(1));
+        assert_eq!(g.credits[1], balance);
+        assert_eq!(current(&g).site, ("hq", true, 0));
+        let run = g.run.as_ref().unwrap();
+        assert_eq!((run.credits, run.passed_ice, run.position), (4, 0, 1));
+        assert_eq!(run.approached_ice, Some(1));
+        assert!(run.archived_ice.is_none() && run.suspended_konjin.is_none());
+        fire(&mut g);
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(g.run.as_ref().unwrap().passed_ice, 1);
+    }
+
+    #[test]
+    fn konjin_airblade_cancels_only_the_selected_grid_or_printed_instruction() {
+        let mut g = equipped("konjin", &["airbladex_jsrf_ed"]);
+        g.rig.pieces[0].power = Some(2);
+        let mut g = force_zato_target(g, "paywall", false);
+        let balance = g.credits[1];
+        select(&mut g, |a| a.site == Some(("remote1", false, 0)));
+        select(&mut g, |a| a.purpose == Some("fireSub"));
+        for cancel_grid in [false, true] {
+            let mut branch = g.clone();
+            select(&mut branch, |a| a.answer == Some(cancel_grid));
+            if !cancel_grid {
+                assert_eq!(branch.side, Side::Corp);
+                select(&mut branch, |a| a.answer == Some(false));
+            }
+            assert_eq!(focus(&branch)["id"], "airbladex_jsrf_ed");
+            select(&mut branch, |a| a.answer == Some(!cancel_grid));
+            assert_eq!(branch.rig.pieces[0].power, Some(1));
+            assert_eq!(branch.credits[1], balance - i16::from(cancel_grid));
+            assert!(branch.discard[0].is_empty());
+            fire(&mut branch);
+            select(&mut branch, |a| a.mode == Some("pay"));
+            assert_eq!(current(&branch).instance, 1);
+            assert_eq!(branch.run.as_ref().unwrap().passed_ice, 0);
+        }
+    }
+
+    #[test]
+    fn konjin_grid_rebases_same_route_and_expires_trashed_rime_strength() {
+        let mut g = force_zato_target(before_run("konjin", &[]), "rime", true);
+        assert_eq!(g.run.as_ref().unwrap().position, 2);
+        let balance = g.credits[1];
+        select(&mut g, |a| a.purpose == Some("fireSub"));
+        select(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.credits[1], balance - 1);
+        assert_eq!(current(&g).site, ("remote1", true, 0));
+        assert_eq!(
+            strength(current(&g)),
+            card(id("konjin").unwrap()).strength.unwrap()
+        );
+        let run = g.run.as_ref().unwrap();
+        assert_eq!((run.encounters, run.position, run.passed_ice), (2, 1, 0));
+        fire(&mut g);
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(g.run.as_ref().unwrap().passed_ice, 1);
+    }
+
+    #[test]
+    fn konjin_grid_end_run_interrupt_either_stops_or_returns_to_konjin() {
+        let mut g = equipped("konjin", &["lucky_charm"]);
+        g.rig.successful_centrals = 1;
+        let mut g = force_zato_target(g, "palisade", false);
+        select(&mut g, |a| a.purpose == Some("fireSub"));
+        select(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.phase, Phase::RigChoice);
+        assert_eq!(g.run.as_ref().unwrap().public_departed_ice(&g), Some(0));
+        let mut stop = g.clone();
+        stop.apply(menu(&stop)[1]).unwrap();
+        assert!(stop.run.is_none());
+        g.apply(menu(&g)[0]).unwrap();
+        assert_eq!(current(&g).site, ("hq", true, 0));
+        assert_eq!(g.run.as_ref().unwrap().passed_ice, 0);
+        assert_eq!(g.servers.removed.last(), Some(&id("lucky_charm").unwrap()));
     }
 
     #[test]

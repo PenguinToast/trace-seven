@@ -20524,3 +20524,56 @@ The trusted operator queued the authorized `--run` after E546.
 Both terminal receipts, matched workload checks, verified backup
 readback, lease and transfer checks precede the handoff. No new
 rental or change in the project cap.
+
+### E550 · Resume Konjin after Zato City Grid removes a forced target
+
+E522 stopped whenever the forced target's server had an active
+Zato City Grid. Open the ordinary ordered encounter window on
+that server instead. Both Runner and Corp trash effects suspend
+the original encounter through reactions, detached instructions,
+payment and prevention. Find each interrupted installation by its
+physical identity on the original server. Reapply live strength
+modifiers after trash while preserving encounter-local changes.
+A canceled trash continues in the inner window. Finishing a forced
+encounter does not pass that ice or move the Runner to its server.
+
+Use a shared payment instruction for Event Horizon, Grubber, Gold
+Farmer, Loot Box and Paywall. Keep the amount and consequence when
+the source leaves play. Detached instructions without an implementation
+(including the row granted by Thunderbolt) and a missing or derezzed
+interrupted Konjin still fail explicitly.
+
+From `game/` the ignored `.neural/central-review/e550-oracle` fixtures
+use the E522 lists with validated substitutions and seed `e522/90`.
+Regenerate with Node and `--import ./bench/rust/listener_preload.ts`
+on `cases.ts` and `rime.ts`. Run `verify.py` and `rime.py` with the
+listener executable. E534 stopped on all 14 new cross-server cases.
+These exercise both Paywall orders, keeping or trashing the ice,
+Overclock funding, ending the run, Ping and optional Piranhas draws.
+On the same server the first revision incorrectly kept Konjin at
+strength 4 after trashing Rime. The TypeScript referee returned 3.
+With the correction both Rime branches, the 14 cross-server games
+and two E522 controls matched through 23,056 menus and network inputs
+and 23,074 states and listener windows. Rust passed 1,184 default and
+1,187 listener tests, formatting and all-feature Clippy.
+
+**Reusable Linux build**
+
+Use [the offline operator build](CLOUD.md) for new simulators.
+The previous E534 source map matched all 133 archived inputs.
+Two unstripped builds differed in 45 private LLVM symbol suffixes.
+Strip symbols and require the full SHA-256 on reproducibility checks.
+Two clean E550 builds in different directories agreed byte for byte.
+The source map is
+`1552f4d27e56fb8de7136d318999c1ca5157324c7f7cd63f1ddc12a6608e80aa`
+and the 4,238,384-byte training binary is
+`0eeb278e2a10fd88ac065a6fbdb389aae2e4f9de7b34728b4f66ea14af631922`.
+
+Replay each E521 generation 6 archive with
+`curve_replay.py ATTEMPT --exe EXE --sha256 HASH --snapshot COPY`.
+Check both receipts and all 160 update manifests. The release build
+matched the TypeScript commitments on all 69,120 accepted games
+across 56,439,454 steps, including 30,088,366 ordered policy frames
+and 26,351,088 forced passes. This is CPU verification of recorded
+actions. It adds no training games and says nothing about rejected
+paths or playing strength. Existing studies keep their pinned binary.

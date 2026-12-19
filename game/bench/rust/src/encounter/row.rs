@@ -320,7 +320,7 @@ pub(crate) enum Prompt {
     Trash(Trash),
     Draw(Draw),
     Trace(u8),
-    Horizon(u8),
+    Toll(Toll),
     Recycle,
 }
 
@@ -341,7 +341,10 @@ impl Prompt {
             ("unsmiling_tsarevna", 2) => Self::Draw(Draw::Optional(2)),
             ("vampyronassa", 3) => Self::Draw(Draw::UpToTwo),
             ("winchester", 0..=2) | ("trebuchet", 1) => Self::Trace(i),
-            ("event_horizon", 0 | 1) => Self::Horizon(i),
+            ("event_horizon", 0) => Self::Toll(Toll::TrashProgram),
+            ("event_horizon", 1) | ("grubber" | "gold_farmer", 0 | 1) => Self::Toll(Toll::End(3)),
+            ("loot_box", 0) => Self::Toll(Toll::End(2)),
+            ("paywall", 0) => Self::Toll(Toll::End(1)),
             _ => return None,
         })
     }
@@ -515,16 +518,31 @@ impl Draw {
     }
 }
 
-pub(crate) const HORIZON_COST: i16 = 3;
+/// The printed price and consequence survive the loss of the source.
+/// Its caller owns both the payment receipts and the end-run continuation.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Toll {
+    End(i16),
+    TrashProgram,
+}
 
-pub(crate) fn horizon_options(out: &mut Vec<Action>) {
-    out.extend(["pay", "resolve"].map(|mode| Action {
-        kind: "choice",
-        mode: Some(mode),
-        purpose: Some("mode"),
-        credit_cost: (mode == "pay").then_some(HORIZON_COST),
-        ..Default::default()
-    }));
+impl Toll {
+    pub(crate) fn cost(self) -> i16 {
+        match self {
+            Self::End(n) => n,
+            Self::TrashProgram => 3,
+        }
+    }
+
+    pub(crate) fn options(self, out: &mut Vec<Action>) {
+        out.extend(["pay", "resolve"].map(|mode| Action {
+            kind: "choice",
+            mode: Some(mode),
+            purpose: Some("mode"),
+            credit_cost: (mode == "pay").then_some(self.cost()),
+            ..Default::default()
+        }));
+    }
 }
 
 /// An ice-specific prohibition only protects against that ice's own rows.
@@ -537,8 +555,8 @@ pub(super) fn stop(g: &Game, site: Site) -> Stop {
     }
 }
 
-pub(super) fn resolve_horizon(g: &mut Game, site: Site, index: u8) -> Result<bool> {
-    if index == 1 {
+pub(super) fn resolve_toll(g: &mut Game, site: Site, toll: Toll) -> Result<bool> {
+    if matches!(toll, Toll::End(_)) {
         stop(g, site).attempt(g)?;
     } else if g.rig.has_kind(Kind::Program) {
         ask(g, Pending::Trash(site, Trash::Program))?;
@@ -596,11 +614,11 @@ pub(super) fn fire(g: &mut Game, site: Site, index: u8) -> Result<bool> {
             Prompt::Trace(i) => trace::start(g, site, i)?,
             Prompt::Recycle if can_recycle(g) => ask(g, Pending::Recycle(site))?,
             Prompt::Recycle => return Ok(false),
-            Prompt::Horizon(i) => {
-                if credits::money(g, credits::Purpose::Other) < HORIZON_COST {
-                    return resolve_horizon(g, site, i);
+            Prompt::Toll(toll) => {
+                if credits::money(g, credits::Purpose::Other) < toll.cost() {
+                    return resolve_toll(g, site, toll);
                 }
-                ask(g, Pending::Horizon(site, i))?;
+                ask(g, Pending::Toll(site, toll))?;
                 g.side = Side::Runner;
             }
         }

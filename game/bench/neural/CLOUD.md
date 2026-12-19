@@ -48,6 +48,25 @@ local referee. Build `trace7-sim` in release mode on Linux x86-64 with
 the locked Cargo dependencies. An x86_64-unknown-linux-musl static build
 also works. Leave listener instrumentation off.
 
+On the Windows operator with the offline Rust 1.97.0 toolchain and
+registry in `.neural/linux-e97/`, use a fresh study name from `game/`.
+
+```text
+python -IB bench/neural/linux_actor.py e550
+python -IB bench/neural/linux_actor.py e550 --check
+```
+
+Both commands default to the worktree. Add `--commit FULL_SHA` to both
+to use a specific Git revision. The build normalizes CRLF, uses a
+temporary source and dependency tree, and strips private symbols so
+ThinLTO's build-specific suffixes stay out of the artifact. Keep
+`.neural/linux-e550/trace7-sim` and `sources.json` together. Supply
+`--expected SHA256` to bind either command to an independent binary
+digest. Older unstripped builds have different hashes. Use `--audit`
+only for a separate instrumented build. Check actual trajectories
+with `curve_replay.py` before changing the simulator for new studies.
+Keep each running study on its original simulator.
+
 Create a fresh `.neural/RUN/` with the Linux executables `bun` and
 `trace7-sim`. Each of `scratch/` and `imitation/` needs its own
 `initial.pt` and `workload.json`. Use compact 6 with forced passes and

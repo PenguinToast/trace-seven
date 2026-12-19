@@ -79,7 +79,7 @@ enum Step {
 enum AfterPayment {
     Psi(bool),
     Trace(crate::encounter::trace::Committed),
-    Horizon,
+    Toll,
     Cayambe,
 }
 
@@ -99,7 +99,7 @@ impl Prompt {
         use crate::tensor::focus::Source;
         match self.step {
             Step::Cayambe(_)
-            | Step::Detached(detached::Choice::Funding)
+            | Step::Detached(detached::Choice::Funding(_))
             | Step::Contest(contests::State::Bid(_))
                 if g.rig.funding.is_some() =>
             {
@@ -155,7 +155,7 @@ impl Prompt {
     pub(crate) fn resolving_ice(self) -> bool {
         matches!(
             self.step,
-            Step::Detached(_) | Step::Paying(AfterPayment::Trace(_) | AfterPayment::Horizon)
+            Step::Detached(_) | Step::Paying(AfterPayment::Trace(_) | AfterPayment::Toll)
         ) && self.resume == Phase::EncounterIce
     }
 
@@ -288,7 +288,7 @@ fn after_payment(g: &mut Game) -> Result<(), &'static str> {
     match after {
         AfterPayment::Psi(different) => contests::paid(g, p, different),
         AfterPayment::Trace(trace) => detached::paid_trace(g, p, trace),
-        AfterPayment::Horizon => detached::finish(g, p.resume),
+        AfterPayment::Toll => detached::finish(g, p.resume),
         AfterPayment::Cayambe => crate::reactions::resume(g),
     }
 }

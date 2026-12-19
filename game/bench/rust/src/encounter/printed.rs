@@ -178,11 +178,8 @@ impl Prompt {
                     if !target.rezzed || a.id != Some(target.id) || site == current(g).site {
                         return Err("Stale forced encounter target");
                     }
-                    if crate::servers::roots::active(g, Some(site.0), "zato_city_grid") {
-                        return Err("Unsupported forced encounter with Zato City Grid");
-                    }
-                    // A Runner effect can trash this target. Save the
-                    // outer encounter independently of the inner window.
+                    // Both the target's own text and its server's listeners
+                    // get a new encounter window, separate from Konjin's.
                     let outer = g.run.as_mut().unwrap().encounter.take().unwrap();
                     return enter(g, site, Some(Outer::Priority(Box::new(outer))));
                 }

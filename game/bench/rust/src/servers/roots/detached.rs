@@ -2,7 +2,7 @@
 //! trash cost. Nanisivik is firing a card in Archives. In both cases retain
 //! the public face and the original window, never a stale server slot.
 use super::*;
-use crate::encounter::row::{self, Draw, HORIZON_COST, Prompt as Instruction, Trash};
+use crate::encounter::row::{self, Draw, Prompt as Instruction, Toll, Trash};
 use crate::encounter::trace::{Advance, Bid, Committed, Outcome};
 use crate::rig::credits::{self, Purpose};
 
@@ -13,8 +13,8 @@ pub(super) enum Choice {
     Recycle,
     Trace(Bid),
     Trash(Trash),
-    Horizon(u8),
-    Funding,
+    Toll(Toll),
+    Funding(Toll),
 }
 
 pub(crate) fn supports(name: &str, row: u8) -> bool {
@@ -64,10 +64,8 @@ pub(crate) fn start(g: &mut Game, id: CardId, row: u8, resume: Phase) -> Result<
             draw.begin(g);
             Choice::Draw(draw)
         }
-        Instruction::Horizon(i) if credits::money(g, Purpose::Other) >= HORIZON_COST => {
-            Choice::Horizon(i)
-        }
-        Instruction::Horizon(i) => return resolve_horizon(g, id, resume, i),
+        Instruction::Toll(t) if credits::money(g, Purpose::Other) >= t.cost() => Choice::Toll(t),
+        Instruction::Toll(t) => return resolve_toll(g, id, resume, t),
     };
     choice.open(g, id, resume);
     Ok(())
@@ -94,8 +92,8 @@ fn stop(g: &mut Game, resume: Phase) -> Result<(), &'static str> {
     }
 }
 
-fn resolve_horizon(g: &mut Game, id: CardId, resume: Phase, row: u8) -> Result<(), &'static str> {
-    if row == 1 {
+fn resolve_toll(g: &mut Game, id: CardId, resume: Phase, toll: Toll) -> Result<(), &'static str> {
+    if matches!(toll, Toll::End(_)) {
         return stop(g, resume);
     }
     if g.rig.has_kind(Kind::Program) {
@@ -128,7 +126,7 @@ impl Choice {
         .open(g);
         g.side = match self {
             Self::Trash(target) => target.side(),
-            Self::Horizon(_) | Self::Funding => Side::Runner,
+            Self::Toll(_) | Self::Funding(_) => Side::Runner,
             Self::Trace(bid) => bid.side(),
             _ => Side::Corp,
         };
@@ -137,7 +135,7 @@ impl Choice {
     pub(super) fn focus(self, g: &Game) -> Option<Value> {
         match self {
             Self::Trace(bid) => bid.focus(g),
-            Self::Funding => Some(credits::focus(g, || Value::Null)),
+            Self::Funding(_) => Some(credits::focus(g, || Value::Null)),
             _ => None,
         }
     }
@@ -153,8 +151,8 @@ impl Choice {
             Self::Draw(draw) => draw.options(out),
             Self::Advance => row::Advance::Optional.options(g, out),
             Self::Recycle => row::recycle_options(g, out),
-            Self::Horizon(_) => row::horizon_options(out),
-            Self::Funding => out.extend(credits::choices(g).map(|n| Action {
+            Self::Toll(toll) => toll.options(out),
+            Self::Funding(_) => out.extend(credits::choices(g).map(|n| Action {
                 contribution: Some(n),
                 ..a
             })),
@@ -180,16 +178,15 @@ impl Choice {
                     return p.settle(g, receipts, AfterPayment::Trace(trace));
                 }
             },
-            Self::Horizon(row) if a.mode == Some("resolve") => {
-                return resolve_horizon(g, p.id, p.resume, row);
+            Self::Toll(toll) if a.mode == Some("resolve") => {
+                return resolve_toll(g, p.id, p.resume, toll);
             }
-            Self::Horizon(_) | Self::Funding => {
-                let Some(receipts) = credits::allocate_toll(g, HORIZON_COST, a.contribution)?
-                else {
-                    Self::Funding.open(g, p.id, p.resume);
+            Self::Toll(toll) | Self::Funding(toll) => {
+                let Some(receipts) = credits::allocate_toll(g, toll.cost(), a.contribution)? else {
+                    Self::Funding(toll).open(g, p.id, p.resume);
                     return Ok(());
                 };
-                return p.settle(g, receipts, AfterPayment::Horizon);
+                return p.settle(g, receipts, AfterPayment::Toll);
             }
             Self::Trash(target) => match target.answer(a)? {
                 row::TrashAction::End => return stop(g, p.resume),
