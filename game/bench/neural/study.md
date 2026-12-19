@@ -14205,3 +14205,37 @@ in E339 used different observations. Do not pool them with I and J.
 The baseline itself improved from 82 to 106 of 288 against Hard as
 Corp and 83 to 101 as Runner. That leaves both seats well below the
 70% target. Keep confirmation closed.
+
+### E397 · Measure missed public runs between encoded observations
+
+Compact 9 increments a server count when the observed target changes.
+That approximation survives changes to captions but can miss a run
+between decisions or count a redirect as another start. Compare the
+same ordered actions against the Runner's structured event window
+after **every** applied step. Reset on the Corp turn event, count a
+start at its original server and a successful outcome at the actual
+destination. An unsuccessful run can still reach a server. Check only
+whether a server with a declared success is missing its reached flag.
+
+From game/ run `bun bench/neural/run_evidence.ts --games 48 --stride 17 --start replayed .neural/nanisivik-e392/0023.json .neural/edge390-trash/0014.json .neural/shackleton-e393/0030.json`.
+All 144 sampled development tapes verified across 114,331 steps,
+45,742 encoded Runner decisions, 17,998 bypassed Runner passes,
+2,922 run starts, four redirects and 2,187 successful outcomes.
+Fourteen windows would have dropped intervening evidence if sampled
+only at encoded Runner decisions. No per-step gap occurred.
+
+| Voluntary Runner menu | Compact 9 | Also observe forced passes |
+|---|---:|---:|
+| Different visit count, all 38,770 menus | 890 | 14 |
+| Different visit count, 7,565 actions outside a run | 370 | 6 |
+| Missing reached flag after success, all menus | 130 | 130 |
+| Games with any visit count mismatch | 73 | 4 |
+
+Both diagnostic trackers see the same prior selected action. Neither
+changes the learner or the Rust wire. Including passes eliminates all
+878 undercounts in this sample. Fourteen menus include an overcount,
+two of those also include an undercount on a different server. Account
+for each redirect once. Test a separate profile using typed starts and
+outcomes in TS and corresponding rule transitions in Rust before
+changing historical checkpoint semantics. No strength inference follows
+from the diagnostic.
