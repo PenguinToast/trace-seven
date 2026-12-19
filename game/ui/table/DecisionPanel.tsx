@@ -119,7 +119,7 @@ function useDeskProps({ match, controls, changes, keyboard }: Props) {
       retry: match.retry && retry, command: !!match.command, navigation: !!match.navigation, warning: match.navigation?.warning }),
     controls: useShallowStable({ board, decision, lesson, options, covered, busy, onMove, back, picks, showPicks,
       logOpen: controls.popup === 'log' }),
-    changes: useShallowStable({ latest, liveStep, incoming, history: changes.log.history }),
+    changes: useShallowStable({ latest, liveStep, incoming, log: changes.log }),
   }
 }
 
@@ -488,7 +488,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
     </button>
   )
   const solver = match.puzzle?.position.side ?? (b.puzzle ? b.side : undefined)
-  const log = <RecentLog key={controls.board.timeline} hidden={logMode === 'hidden'} solver={solver} unread={!!recap.lines} timed={controls.options.timeMode === 'both'} detailed={controls.options.detailedLog} history={changes.history}
+  const log = <RecentLog key={controls.board.timeline} hidden={logMode === 'hidden'} solver={solver} unread={!!recap.lines} timed={controls.options.timeMode === 'both'} detailed={controls.options.detailedLog} log={changes.log}
     liveStep={review ? undefined : changes.liveStep} view={v} heist={b.heist} open={openLog} />
   const decisionSlot = (
     <div className="decisionSlot">
@@ -865,7 +865,7 @@ function DecisionDesk({ match, controls, changes, keyboard }: ReturnType<typeof 
       {offers && <BasicActions board={controls.board} keyboard={keyboard} offers={offers} labels={labels} />}
       {discardOnly && coaching && <div className="task" role="status">{coaching}</div>}
       {review && <>
-        {review.playback && <RecentLog solver={solver} timed={controls.options.timeMode === 'both'} detailed={controls.options.detailedLog} history={changes.history} view={v} heist={b.heist} replay={review.playback} open={openLog} />}
+        {review.playback && <RecentLog solver={solver} timed={controls.options.timeMode === 'both'} detailed={controls.options.detailedLog} log={changes.log} view={v} heist={b.heist} replay={review.playback} open={openLog} />}
         {snap.rewind && <TableTalk snap={snap} offline={waiting} />}
         <ReviewControls b={b} online={!waiting} review={review} log={() => open('log')} references={references} />
       </>}
