@@ -18,7 +18,9 @@ from urllib.parse import urlsplit
 
 SITES = ("https://traceseven.net", "https://netrunner.penguintoast.net")
 MIME = {"game.js": {"text/javascript", "application/javascript"}, "game.css": {"text/css"}}
-MAX_OBJECT = 8 * 1024 * 1024
+MAX_OBJECT = 8 * 1024**2
+# Only the game script includes the full printing and localized image indexes.
+BUNDLE_LIMITS = {"game.js": 12 * 1024**2, "game.css": MAX_OBJECT}
 
 
 class Shell(HTMLParser):
@@ -87,9 +89,11 @@ def check_immutable(headers, path):
     return etag
 
 
-def check_object(site, path, size, sha, types, *, conditional=False):
+def check_object(site, path, size, sha, types, *, conditional=False, limit=MAX_OBJECT):
     # R2 and the CDN choose an opaque ETag. Validate the actual body with SHA-256.
-    headers, body = site.fetch(path, limit=size if size is not None else MAX_OBJECT)
+    if size is not None and not 0 < size <= limit:
+        raise ValueError(f"Invalid release length for {path}")
+    headers, body = site.fetch(path, limit=size if size is not None else limit)
     if (size is not None and len(body) != size) or hashlib.sha256(body).hexdigest() != sha:
         raise ValueError(f"{path} body differs from its SHA-256 URL or release length")
     if not headers.get("Content-Type") or headers.get_content_type() not in types:
@@ -148,7 +152,7 @@ def check_bundles(site, bundles=None, *, pre_cutover=False):
         raise ValueError("The candidate must include both /game.js and /game.css")
     for name, (sha, size) in bundles.items():
         path = f"/static/{sha}.{name.rsplit('.', 1)[1]}"
-        check_object(site, path, size, sha, MIME[name], conditional=True)
+        check_object(site, path, size, sha, MIME[name], conditional=True, limit=BUNDLE_LIMITS[name])
 
 
 def main():
@@ -158,7 +162,7 @@ def main():
     assets = {}
     for name in MIME:
         body = (args.public_dir / name).read_bytes()
-        if not 0 < len(body) <= MAX_OBJECT:
+        if not 0 < len(body) <= BUNDLE_LIMITS[name]:
             raise ValueError(f"Invalid bundle length for {name}")
         assets[name] = (hashlib.sha256(body).hexdigest(), len(body))
     for origin in SITES:

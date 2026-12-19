@@ -8,12 +8,15 @@ import subprocess
 import sys
 
 from bundle_image import BundleError
+from check_public_assets import BUNDLE_LIMITS, MAX_OBJECT
 
 MIME = {"png": "image/png", "jpg": "image/jpeg", "webp": "image/webp", "svg": "image/svg+xml",
         "ico": "image/vnd.microsoft.icon", "mp3": "audio/mpeg", "ttf": "font/ttf", "txt": "text/plain"}
 STATIC_MIME = {**MIME, "js": "text/javascript; charset=utf-8", "css": "text/css; charset=utf-8"}
-MAX_FILE = 8 * 1024**2
-MAX_MANIFEST = 4 * 1024**2
+MAX_FILE = MAX_OBJECT
+MAX_MANIFEST = 8 * 1024**2
+# Historical fronts and backs each have a board and inspector image per locale.
+MAX_ASSETS = 55000
 HEX = re.compile("[0-9a-f]{64}")
 ROUTE = re.compile(r"/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*")
 
@@ -23,7 +26,7 @@ def manifest(raw, *, bundles=False):
         raise BundleError("Invalid media manifest size.")
     value = json.loads(raw)
     if (not isinstance(value, dict) or set(value) != {"version", "assets"} or type(value["version"]) is not int
-            or value["version"] != 1 or not isinstance(value["assets"], list) or not 0 < len(value["assets"]) <= 20000):
+            or value["version"] != 1 or not isinstance(value["assets"], list) or not 0 < len(value["assets"]) <= MAX_ASSETS):
         raise BundleError("Unsupported media manifest.")
     assets, found = {}, set()
     for item in value["assets"]:
@@ -34,9 +37,10 @@ def manifest(raw, *, bundles=False):
             raise BundleError("Unsafe or duplicate media URL.")
         found.add(route)
         ext = route.rsplit(".", 1)[-1]
-        if ((ext not in MIME and not (bundles and route in ("/game.js", "/game.css")))
+        limit = BUNDLE_LIMITS.get(route[1:]) if bundles else None
+        if ((ext not in MIME and limit is None)
                 or not isinstance(digest, str) or not HEX.fullmatch(digest)
-                or type(size) is not int or not 0 < size <= MAX_FILE):
+                or type(size) is not int or not 0 < size <= (limit or MAX_FILE)):
             raise BundleError("Invalid media file identity.")
         key = digest + "." + ext
         if key in assets and assets[key]["size"] != size:

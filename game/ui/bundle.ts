@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { build, type BuildOptions } from 'esbuild-wasm'
 import { browserPrintings, namedMediaUrls } from '../browserPrintings.ts'
+import { historicalDigests } from '../historicalPrints.ts'
 import { cards } from '../catalog.ts'
 import { advanceable, assetTriggers, breakerRates, cardHints, hosting, icePreview, lockdowns, supported, turnActions, turnStamps } from '../registry.ts'
 import type { MediaEntry } from '../server/mediaManifest.ts'
@@ -32,6 +33,7 @@ export async function bundleBrowser(entries: MediaEntry[], entry: Pick<BuildOpti
     define: {
       'process.env.NODE_ENV': '"production"',
       CARD_EMPHASIS: JSON.stringify(printedEmphasis(cards, printings)),
+      HISTORICAL_DIGESTS: JSON.stringify(historicalDigests(new Map(entries.map(e => [e.path, e.sha256])))),
       MEDIA_URLS: JSON.stringify(named),
     },
     plugins: [

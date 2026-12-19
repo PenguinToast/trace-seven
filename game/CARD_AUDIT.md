@@ -137,6 +137,30 @@ The amount, Quick picks and e3 controls each passed across the same 80 layouts a
 
 With 1,251 choices, the amount submit control stayed mounted through 200 edits. On a 48-card Archives menu with five sources and 24 picks, a change took 12 title lookups, down from 106. On a short screen with 40 Komainu subroutines, only the five visible rows animated. These are measurements of work on emulated layouts. Device frame rates and network latency were not measured.
 
+## Historical printings
+
+The board uses each registered face’s NetrunnerDB scan. Inspection uses a separately loaded 750 × 1050 enlargement with vector lettering. Both images share the same printed frame and current rules. Explicitly equipped art still takes precedence. Hidden cards never enter the printing lookup. The 36 excluded Workshop designs retain their original scans.
+
+There are 1,409 historical faces including four identity backs and two teaching cards. English board images retain the lettering on 741 scans. The other 668 replace the fields that changed. The [comparison](data/historicalOverprints.py) uses [2018 English printing records](https://github.com/Null-Signal-Games/netrunner-cards-json/tree/c40fc39f96e87ea693c83ac5cd2fb19052c031fc/pack), [FFG FAQ 4.2](https://images-cdn.fantasyflightgames.com/filer_public/1f/a4/1fa4d5c6-3f6b-47b6-94e7-ba54c3dd70d5/adn_faq_42_hires.pdf#page=2) and the current catalog. The two post-print uniqueness corrections add the diamond. A change to a printed numeric field requires an explicit review. This comparison does not amount to an independent transcription of every scan.
+
+The printer uses the inspector’s translated titles, subtypes and rules. Some existing translations use abbreviated rules. English has 958 flavor texts. Localized flavor text appears where available, including 3,266 records recovered from the supplied archive and 36 translations for Alice, Sunny and Vanity Project. The printer omits an absent flavor translation. Designer credits remain on the frame.
+
+### Generating images
+
+From `game/`, `node --experimental-strip-types data/historicalPaper.mjs` reconstructs 116 text backgrounds from uninked areas of matching prints. It needs `djpeg` and `cwebp`. Textures and watermark strokes hidden on every matching scan are interpolated. [Corp](server/corpPrintFrame.ts) and [Runner](server/runnerPrintFrame.ts) field boundaries keep the art and badges uncovered.
+
+The [HD generator](data/historicalHD.mjs) uses Apple’s local VideoToolbox scaler followed by Lanczos resampling. These are enlargements of 300-pixel-wide inputs. Very small credits and illustration details can remain soft. The [index](data/historicalHD.json) pins both source and result because the model’s output can vary. Neither generating new artwork nor running a model is required during build or play.
+
+The media export rejects absent stock printings, missing game text or plates, unexpected symbols, wrong enlargement hashes and incomplete staged inventories. The bundle keeps both size digests in language order. Card definitions, replay fingerprints and saved choices do not contain image URLs from that bundle.
+
+### Printing checks
+
+All 36,634 historical SVGs matched their prescribed sources and the exported manifest. Negative checks rejected a substituted or missing modern reverse, a missing historical reverse, an unknown locale and an enlargement from the wrong scan. Median SVG size was 64,713 bytes on the board and 163,799 bytes on inspection.
+
+Chromium and WebKit measured each distinct text layout at 300 × 419, sharing results when the fields, ink, symbols and paper were identical. The check included 56,160 HD fields and 854 original emphasis spans on 515 English faces. Minimum sampled text contrast against the paper was 7.81 to 1. A few letter edges extended past their field boundaries by up to five ink pixels in total. They remained visible. Each browser also rendered 14 full-resolution examples. These checks compare the lettering with the catalog and language packs. They do not establish the accuracy of every translation.
+
+On 80 responsive profiles in 13 locales, PAD Campaign loaded the small image on the board and the large image only on inspection. Zoom opened and closed without covering the trash cost. Checks included the active Biotech reverse, hidden Ice Wall, modern Conduit, equipped art and narrow Workshop and install dialogs. Hover or touch hold loaded HD in English and Simplified Chinese on all 80 profiles. A Chromium check that raced lazy loading passed after waiting for the row image to load. The harness used the exported media hashes, language packs without the FAQ and emulated inputs. Physical devices and screen readers remain untested.
+
 ## Earlier audits
 
 For the subsequent review of multi-step choices across 63 cards, see the [walkthroughs and follow-up changes](CHOICE_AUDIT.md). The full-pool results below describe the earlier build.

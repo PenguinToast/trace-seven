@@ -8,11 +8,11 @@ import re
 import subprocess
 import tempfile
 
-from check_public_assets import Shell
+from check_public_assets import BUNDLE_LIMITS, Shell
 
 GHCR = "ghcr.io/penguintoast/netrunner"
 GAME = "/srv/netrunner/game"
-FILES = {"index.html": 256 * 1024, "game.js": 8 * 1024**2, "game.css": 8 * 1024**2}
+FILES = {"index.html": 256 * 1024, **BUNDLE_LIMITS}
 DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 
 

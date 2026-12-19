@@ -5,7 +5,7 @@ import { mediaPath, type MediaEntry } from './server/mediaManifest.ts'
 export function namedMediaUrls(media: MediaEntry[]) {
   return Object.fromEntries(media
     .filter(entry => !entry.path.startsWith('/art/objects/') &&
-      !entry.path.startsWith('/translations/'))
+      !entry.path.startsWith('/historical/') && !entry.path.startsWith('/translations/'))
     .map(entry => [entry.path, mediaPath(entry)]))
 }
 

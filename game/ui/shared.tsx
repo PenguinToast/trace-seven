@@ -234,14 +234,14 @@ export function Details({ card: c, face, actions, children }: { card?: Card; fac
   const system = c?.set === 'heist'
   return (
     <div className={system ? 'details systemDetails' : 'details'}>
-      {c && !multiple && art && (locale !== 'en' && !system && art !== c.art ? <>
+      {c && !multiple && art && (!system && art !== c.art && (locale !== 'en' || historicalIds.has(c.id)) ? <>
         <button type="button" className="bare translatedPrint" aria-haspopup="dialog"
           aria-label={t('View full card') + ' · ' + localized?.title} onClick={() => enlarge(true)}>
-          <img src={art} alt={localized?.title} />
+          <CardPrint art={art} alt={localized?.title} />
           <Glyph name="launch" />
         </button>
         {zoom && <Modal close={() => enlarge(false)} label={localized?.title}>
-          <img className="printZoom" src={art} alt={localized?.title} />
+          <CardPrint className="printZoom" art={art} alt={localized?.title} />
         </Modal>}
       </> : <CardPrint art={art} alt={localized?.title} />)}
       <div>

@@ -3,7 +3,8 @@ import translatedArt from '../../data/translatedArt.json' with { type: 'json' }
 import type { Locale } from '../i18n/messages.ts'
 import { cards } from '../../catalog.ts'
 import { styleCatalog } from '../../cardStyles.ts'
-import { historicalPrint } from '../../historicalPrints.ts'
+import { rememberPrintSizes } from './cardArt.ts'
+import { historicalImages } from '../../historicalPrints.ts'
 import { mediaUrl } from '../../mediaUrl.ts'
 
 export type Artwork = (art: string) => string
@@ -15,8 +16,17 @@ export const useCardArt = () => useContext(ArtworkContext)
 // which faces are visible. Each view can use its own resolver.
 const localized: Partial<Record<Locale, Record<string, string>>> = translatedArt
 export function translatedPrinting(locale: Locale, code: string) {
-  const path = historicalPrint(locale, code)
-  return path ? mediaUrl(path) : localized[locale]?.[code]
+  const pair = historicalImages(locale, code)
+  if (pair) {
+    rememberPrintSizes(pair[0], pair[1])
+    return pair[0]
+  }
+  // The English stock printing is the original image on the card. Every
+  // other language must have its own printing, including reverse faces.
+  if (locale === 'en') return
+  const printing = localized[locale]?.[code]
+  if (!printing) throw Error('Missing card printing: ' + locale + ' ' + code)
+  return printing
 }
 
 export function artworkFor(equipped: string[], motion = false, locale: Locale = 'en'): Artwork {

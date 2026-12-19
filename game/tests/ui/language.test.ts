@@ -124,6 +124,7 @@ test('Each translated face has one title source and preserves costs and symbols 
         if (generated) {
           const field = (name: string) => language.catalog['local/' + key + '/' + name] ?? language.catalog['print/' + key + '/' + name]
           assert.equal(art(face.art), generated)
+          assert.equal(fullArt(generated), historicalPrint(locale, key, true))
           assert.ok(field('title')?.trim(), locale + ' ' + key)
           const localized = i ? local.faces[i - 1] : local
           assert.equal(localized.title, field('title'))

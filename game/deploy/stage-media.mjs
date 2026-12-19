@@ -13,8 +13,11 @@ export async function stageMedia(output) {
   const paths = mediaPaths()
   if (output) await mkdir(resolve(output, 'objects'), { recursive: true })
   const assets = []
-  for (const path of [...paths].sort()) {
-    const drawing = systemArt.get(path) ?? historicalArt(path)
+  // Export each printing's languages together so they share a scan read.
+  for (const path of paths) {
+    const historical = path.startsWith('/historical/')
+    const drawing = historical ? historicalArt(path) : systemArt.get(path)
+    if (historical && !drawing) throw Error('Missing historical card face: ' + path)
     let bytes
     if (drawing) bytes = Buffer.from(drawing)
     else {
@@ -26,6 +29,7 @@ export async function stageMedia(output) {
     assets.push(entry)
     if (output) await writeFile(resolve(output, 'objects', objectName(entry)), bytes)
   }
+  assets.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
   const manifest = JSON.stringify({ version: 1, assets }) + '\n'
   mediaEntries(manifest) // also verifies the declared hash in each printed card URL
   if (output) await writeFile(resolve(output, 'media-manifest.json'), manifest)

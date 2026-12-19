@@ -8,6 +8,7 @@ import { printedPath } from '../server/mediaManifest.ts'
 import { script } from '../story/recordedLines.ts'
 import { scenePaths } from '../ui/art/sources.ts'
 import { fullArt } from '../ui/cards/cardArt.ts'
+import { translated } from '../ui/i18n/messages.ts'
 
 // The media export and browser build can run in different containers.
 // Both must agree on the public inventory without walking the source tree
@@ -23,18 +24,30 @@ export function mediaPaths() {
     ...Object.values(locationMats),
     ...Object.keys(locationMats).map(locationThumb),
     ...scenePaths(),
-    ...Object.values(translatedArt).flatMap(prints => Object.values(prints)),
     '/voice/silence.mp3', ...[...script.keys()].map(key => '/voice/' + key + '.mp3'),
     ...systemArtPaths, ...historicalPrintPaths(),
     ...styleArtPaths,
   ])
+  // Derive the inventory from the catalog. Walking only the supplied
+  // translations would let a missing face silently show an English scan.
   for (const card of Object.values(cards)) {
-    for (const face of [card, ...card.faces]) {
+    const historical = historicalIds.has(card.id)
+    for (const [i, face] of [card, ...card.faces].entries()) {
+      const code = card.code + (i ? '/' + i : '')
       const large = fullArt(face.art)
-      if (large === face.art && !historicalIds.has(card.id)) throw Error('Missing full-size art for ' + face.title)
+      if (large === face.art && !historical) throw Error('Missing full-size art for ' + face.title)
       if (!printedPath.test(face.art) || !printedPath.test(large)) throw Error('Invalid printed art path')
       paths.add(face.art)
       paths.add(large)
+      // historicalPrintPaths enumerates every registered historical face
+      // and locale. Workshop-only designs retain their original scans.
+      if (historical) continue
+      for (const locale of translated) {
+        const path = translatedArt[locale]?.[code]
+        const expected = '/translations/' + locale + '/' + code.replace('/', '-') + '.webp'
+        if (path !== expected) throw Error('Missing or incorrect card face: ' + expected)
+        paths.add(path)
+      }
     }
   }
   return paths

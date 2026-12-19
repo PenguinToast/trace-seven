@@ -31,6 +31,12 @@ export function previewTranslation(art: string, language: Language) {
   return ref.face ? card.faces[ref.face - 1] : card
 }
 
+// Localized stock belongs to a specific language and face. Register it on
+// selection so inspection can reuse the same thumbnail-to-original lookup.
+export function rememberPrintSizes(thumb: string, large: string) {
+  originals.set(thumb, large)
+}
+
 export function fullArt(art: string) {
   return originals.get(art) ?? art
 }
@@ -56,7 +62,7 @@ export function showLoadedPrint(img: HTMLImageElement | null) {
   const thumb = loaded.get(img.getAttribute('src') ?? '')
   if (!thumb) return
   img.style.background = 'center / 100% 100% no-repeat url("' + thumb + '")'
-  img.addEventListener('error', () => { img.src = thumb }, { once: true })
+  img.addEventListener('load', () => { img.style.background = '' }, { once: true })
 }
 
 // A stacked card's action button occupies only its exposed edge. Flights

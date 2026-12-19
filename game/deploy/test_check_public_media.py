@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import check_public_media as checker
 from bundle_image import BundleError, verify_files
+from media_handoff import manifest
 
 
 class CDN:
@@ -97,6 +98,39 @@ class AdmissionTest(unittest.TestCase):
         self.cdn.html = self.cdn.html.replace(self.cdn.integrity(0).encode(), self.cdn.integrity(1).encode())
         with self.assertRaisesRegex(ValueError, "integrity"):
             self.check()
+
+    def test_only_the_game_script_has_a_larger_publication_budget(self):
+        def candidate(records):
+            return json.dumps({"version": 1, "assets": records}).encode()
+        js, css, card = self.cdn.assets[:3]
+        js = dict(js, size=11 * 1024**2)
+        manifest(candidate([js, css]), bundles=True)
+        checker.canonical(js)
+        with self.assertRaises(BundleError):
+            manifest(candidate([js]))
+        for item in (dict(js, size=12 * 1024**2 + 1), dict(js, path="/other/game.js"),
+                     dict(css, size=8 * 1024**2 + 1), dict(card, size=8 * 1024**2 + 1)):
+            records = [a for a in [js, css] if a["path"] != item["path"]] + [item]
+            with self.subTest(path=item["path"]):
+                with self.assertRaises(BundleError):
+                    manifest(candidate(records), bundles=True)
+                with self.assertRaises(ValueError):
+                    checker.canonical(item)
+
+    def test_both_historical_print_sizes_require_embedded_images(self):
+        paths = [self.cdn.add("historical/" + prefix + "zh-Hans/01001.svg") for prefix in ("", "hd/")]
+        self.check(pre_cutover=True)
+        fetch = self.cdn.fetch
+        for blocked in paths:
+            def restrict(path, **kwargs):
+                headers, body = fetch(path, **kwargs)
+                if path == blocked:
+                    name = "Content-Security-Policy"
+                    headers.replace_header(name, headers[name].replace("img-src data:", "img-src 'none'"))
+                return headers, body
+            with self.subTest(path=blocked), patch.object(self.cdn, "fetch", restrict):
+                with self.assertRaisesRegex(ValueError, "SVG image policy"):
+                    self.check(pre_cutover=True)
 
     def test_each_scene_layer_in_the_candidate_is_checked_independently(self):
         layers = ("home-art/heist.webp", "home-art/heist-tile.webp", "heist-art/site-sluice.webp",

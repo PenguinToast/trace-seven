@@ -13,7 +13,7 @@ import re
 import sys
 from pathlib import Path, PurePosixPath
 
-from check_public_assets import MAX_OBJECT, MIME, SITES, Site, check_bundles, check_object
+from check_public_assets import BUNDLE_LIMITS, MAX_OBJECT, MIME, SITES, Site, check_bundles, check_object
 
 
 TYPES = {"jpg": {"image/jpeg"}, "jpeg": {"image/jpeg"}, "png": {"image/png"}, "webp": {"image/webp"},
@@ -28,7 +28,7 @@ def canonical(asset):
     ext = PurePosixPath(path).suffix[1:]
     sha = asset["sha256"]
     if ((ext not in TYPES and path[1:] not in MIME) or not re.fullmatch(r"[a-f0-9]{64}", sha)
-            or type(asset["size"]) is not int or not 0 < asset["size"] <= MAX_OBJECT):
+            or type(asset["size"]) is not int or not 0 < asset["size"] <= BUNDLE_LIMITS.get(path[1:], MAX_OBJECT)):
         raise ValueError("Invalid static manifest entry")
     return f"/static/{sha}.{ext}"
 
@@ -38,6 +38,8 @@ def group(path):
         return "printed card"
     if path.startswith("/translations/"):
         return "translated card"
+    if path.startswith("/historical/"):
+        return "HD historical card" if path.startswith("/historical/hd/") else "historical card"
     if path.startswith("/voice/"):
         return "voice"
     # A small preview can load even when its painting or the layer behind
@@ -114,7 +116,7 @@ def check_site(origin, assets, *, pre_cutover=False):
                 require_cdn_hit(site, path, headers, len(body))
                 checked_hit = True
             if ext == "svg":
-                check_svg(headers, path, kind == "Heist face")
+                check_svg(headers, path, kind in {"Heist face", "historical card", "HD historical card"})
             if kind == "voice":
                 for first, selector in ((0, "bytes=0-1"), (len(body) - 2, "bytes=-2")):
                     head, chunk = site.fetch(path, status=206, limit=2, headers={"Range": selector})
