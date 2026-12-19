@@ -12,9 +12,10 @@ import { searchCards, searchTitles, suggestTitle } from './workshop/search.ts'
 
 const batch = 24
 
-export function DeckCatalog({ actions, openCard, counts, input }: {
+export function DeckCatalog({ actions, openCard, counts, input, activate }: {
   actions: CardActions; counts: Record<string, number>; input: RefObject<HTMLInputElement | null>
   openCard: (selection: CardSelection) => void
+  activate: () => void
 }) {
   const { deck } = actions
   const language = useLanguage()
@@ -101,7 +102,7 @@ export function DeckCatalog({ actions, openCard, counts, input }: {
     find(q)
   }
 
-  return <article className="panel collection" aria-label={t('Catalog')}>
+  return <article className="panel collection" aria-label={t('Catalog')} onFocus={activate} onPointerDown={activate}>
     <div className="ws-tools">
       <div className="ws-search">
         <Glyph name="search" />

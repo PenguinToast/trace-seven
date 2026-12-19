@@ -47,7 +47,7 @@ import type { Review } from './Review.tsx'
 import { animateDepartures } from './changeMotion.ts'
 import { CardRows } from './cardRows.ts'
 import { useOpponentMotion } from './opponentMotion.ts'
-import { flightTile, installedSelector, visibleBox } from './motionElements.ts'
+import { dockedHandBounds, flightTile, installedSelector, visibleBox } from './motionElements.ts'
 import { holdGlides } from './glide.ts'
 import type { SleevePlan } from './sleeveMotion.ts'
 import { departingAccess } from './hqReturn.ts'
@@ -468,7 +468,14 @@ export function useHandMotion(motion: ReturnType<typeof useTableMotion>, board: 
   // Auto can mount, resize or collapse the fan between game revisions.
   // Snapshot it after layout, and drop origins as the player scrolls away.
   const resized = useRef<() => void>(undefined)
-  useLayoutEffect(() => observeResize(() => resized.current?.(), table.current!.querySelector('.arena')!), [table])
+  useLayoutEffect(() => {
+    const locate = () => resized.current?.()
+    const stop = observeResize(locate, table.current!.querySelector('.arena')!)
+    // Swapping corners moves the fan without changing either box's size.
+    const preference = new MutationObserver(locate)
+    preference.observe(document.documentElement, { attributeFilter: ['data-action-hand'] })
+    return () => { stop(); preference.disconnect() }
+  }, [table])
   useLayoutEffect(() => {
     const el = table.current!
     const mat = el.querySelector('.arena')!
@@ -488,7 +495,7 @@ export function useHandMotion(motion: ReturnType<typeof useTableMotion>, board: 
       // transitions on several cards without changing either row's layout.
       if (event.propertyName !== 'transform' && event.propertyName !== 'scale') return
       const card = (event.target as Element).querySelector<HTMLElement>(':scope > .face[data-uid]')
-      if (card) rememberHandCard(card, mat.getBoundingClientRect(), positions.current)
+      if (card) rememberHandCard(card, dockedHandBounds(hand) ?? mat.getBoundingClientRect(), positions.current)
     }
     // A sideways pan of the rig or server row cannot move either fan.
     const scrolled = (e: Event) => {

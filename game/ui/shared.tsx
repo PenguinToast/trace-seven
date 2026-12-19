@@ -14,6 +14,7 @@ import { playSpeeds } from '../playSpeed.ts'
 import type { useAnimationSpeed } from './animationSpeed.ts'
 import { useMotionPreferences } from './motionPreferences.tsx'
 import { OpponentHandSettings } from './opponentHandPreference.tsx'
+import { ActionHandSettings } from './actionHand.tsx'
 import { SettingsHelp } from './SettingsHelp.tsx'
 import { AudioSettings } from './audio/Settings.tsx'
 import type { useAudioSettings } from './audio.ts'
@@ -264,6 +265,7 @@ export function Settings({ audio, animation, report, children }: {
       <div className="settingsPicker">
         <LocaleSettings />
         <OpponentHandSettings />
+        <ActionHandSettings />
       </div>
       <fieldset className="playSpeed" aria-label={t('Animation speed')} aria-describedby="speed-note">
         <legend><span className="settingName">

@@ -1,3 +1,19 @@
+/* Treat the inner screen as one surface until the browser reports a fold.
+   Some browsers don't understand viewport-segments, even in a negation. */
+@media (min-width: 560px) and (max-width: 1080px) and (min-height: 560px)
+       and (min-aspect-ratio: 4/5) and (max-aspect-ratio: 5/4) {
+  :root { --flat-square: yes; }
+  @media (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
+    :root { --flat-square: no; }
+  }
+}
+
+:root { --compact-table: var(--flat-square); }
+@media (max-width: 679px), (max-height: 780px) and (max-width: 1080px),
+       (max-height: 650px), (vertical-viewport-segments: 2) {
+  :root { --compact-table: yes; }
+}
+
 :root {
   --left-pane-end: env(viewport-segment-right 0 0, 0px);
   --right-pane-start: env(viewport-segment-left 1 0, 0px);
@@ -87,8 +103,7 @@
 /* Fold navigation into the match controls only while those controls
    are available. Results and replays still need the app bar. */
 .tools .playMenu { display: none; }
-@media (max-width: 679px), (max-height: 780px) and (max-width: 1080px),
-       (max-height: 650px), (vertical-viewport-segments: 2) {
+@container style(--compact-table: yes) {
   .tablePage:has(> .table > .desk:not([inert]) > .tools:not([hidden]) > .playMenu) {
     --nav: var(--safe-top);
     padding-top: var(--safe-top);

@@ -1,0 +1,118 @@
+/* Keep the same lower corners through rotation and browser bar changes.
+   Only swap the two work areas. Cards, seats and commands keep their order. */
+@container style(--flat-square: yes) {
+  .screen.tablePage > .table {
+    position: relative;
+    --panel-layout: stacked;
+    --desk-width: clamp(248px, var(--usable-width) * .40, 420px);
+    --fan-space: clamp(146px, 25dvh, 265px);
+    --h: clamp(81px, 12dvh, 130px);
+    --decision-limit: calc(var(--mat-height) * .48);
+    grid-template-columns: minmax(0, 1fr) var(--desk-width);
+
+    &, &[data-reading] {
+      grid-template-areas: 'players players' 'arena arena' 'reader desk';
+      grid-template-rows: auto minmax(0, 1fr) minmax(var(--fan-space), auto);
+    }
+    &[data-reading] {
+      > .arena { visibility: visible; }
+      > .choiceReader {
+        grid-area: reader;
+        align-self: end;
+        margin-bottom: var(--fan-space);
+        max-height: min(196px, 21dvh);
+      }
+    }
+    > .players { --tablet-scores: 0; max-height: calc(var(--mat-height) * .32); }
+    .players .scoreTray { display: none; }
+
+    /* Anchor the fan to the table outside the scrolling mat. Keep the
+       original parent for drag gestures, focus, and card motion. */
+    > .arena { position: static; }
+    > .arena .hand {
+      position: absolute;
+      left: var(--gutter);
+      bottom: var(--bottom);
+      width: calc(100% - var(--desk-width) - 3 * var(--gutter));
+      height: var(--fan-space);
+    }
+    &[data-intro-board] .arena { container: none; display: flex; }
+    &[data-intro-board] .arena .sites { --card-size: var(--h); }
+
+    /* The server tabs are farther from the thumb than the main controls.
+       Give each a larger target and reserve its overhang between turns. */
+    &:not(.replay) .sites { --tab-reach: 22px; }
+    &:not(.replay) .siteEdge:not(.installActions) .siteVerb {
+      min-width: min(64px, 100%);
+      min-height: 44px;
+      font-size: 15px;
+    }
+
+    /* A discard already has its own spread and confirmation. */
+    &:is([data-viewing=public], :has(.discardHand)) { --fan-space: 0px; }
+    .discardBar { justify-content: flex-end; }
+
+    > .desk {
+      align-self: end;
+      max-height: var(--decision-limit);
+      --action-anchor: bottom;
+      .chatPreview, .logNotice { right: calc(var(--safe-right) + 8px); }
+      .tools { margin-top: 0; }
+      .tools button, .commands button { min-height: 44px; }
+      .task { min-height: 0; }
+      .inlineLog, .puzzleIntel { display: none; }
+      .compactIntel, .compactLog { display: inline-flex; }
+    }
+    /* Bidding needs both the consequence and a live amount control,
+       but no board targets. Scroll the explanation behind the buttons. */
+    &[data-trace-bid]:not(.replay) {
+      --decision-limit: calc(var(--mat-height) * .60);
+      .traceBid { gap: 6px; }
+      .traceBid fieldset {
+        position: sticky;
+        bottom: 0;
+        gap: 4px;
+        background: #0b1b28;
+        box-shadow: 0 8px #0b1b28;
+      }
+    }
+    /* Replays need room for perspectives and transport together. Keep
+       Moves in the caption, leaving the last row to the viewing tools. */
+    &[data-playback] {
+      --desk-width: clamp(282px, var(--usable-width) * .49, 450px);
+      .arena { --h: clamp(68px, 11dvh, 120px); }
+      .desk { height: auto; }
+      .desk > .tape { display: none; }
+      .desk .task { flex: 0 1 auto; }
+      .scrub { display: block; }
+      .replayCaption { display: flex; }
+      .replayCaption .bare { margin-left: 0; border: 0; }
+      .reviewTools { margin-inline: -9px; }
+      .reviewTools button { min-height: 40px; }
+      .perspectives button { white-space: normal; overflow-wrap: anywhere; }
+    }
+
+    /* Public spectators have no private hand. Put the status opposite
+       the viewing controls and give the saved row back to the board. */
+    &[data-viewing=public]:not(.replay, [data-reading]) > .desk {
+      grid-column: 1 / -1;
+      display: grid;
+      align-items: end;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-areas: 'status tools';
+      column-gap: var(--gutter);
+      .task { grid-area: status; }
+      .tools { grid-area: tools; }
+    }
+  }
+  [data-action-hand=left] .screen.tablePage > .table {
+    grid-template-columns: var(--desk-width) minmax(0, 1fr);
+    grid-template-areas: 'players players' 'arena arena' 'desk reader';
+    > .arena .hand { left: auto; right: var(--gutter); }
+    .discardBar {
+      flex-direction: row-reverse;
+      .resetDiscards { margin: 0 12px 0 0; }
+    }
+    &[data-viewing=public]:not(.replay, [data-reading]) > .desk { grid-template-areas: 'tools status'; }
+  }
+}

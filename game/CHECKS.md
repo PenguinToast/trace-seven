@@ -330,21 +330,36 @@ All 68 [responsive layouts](#responsive-ui-checks) passed with reduced motion, i
 
 The [restart test](tests/server/databaseRestart.test.ts) interrupted PostgreSQL after the board write and before the receipt insert. The recovered move committed once. The [replica tests](tests/server/replicas.test.ts) covered concurrent recovery, receipt eviction and an off-turn setting that leaves the revision unchanged. The [telemetry test](tests/server/gameTelemetry.test.ts) delayed commit by 600 ms with a deferred trigger. The observer reported the PostgreSQL wait as `Timeout` / `PgSleep` and the write succeeded. The [tracing tests](tests/server/tracing.test.ts) exercised recovery and rejection sampling with the ordinary queue full.
 
+## Flat foldable review · December 18, 2026
+
+The goal was to review every major part of the app on an unfolded screen. Keep frequent actions near the preferred lower corner, use the space above them for play and reading, and preserve the player's place when the window crosses square or folds down.
+
+- The match walkthrough passed 252 cases across both seats. These included all 80 regular configurations, both hand choices on continuous squares, the 4:5 and 5:4 limits, windows from 560×560 to 1080×1080, and additional safe areas and hinges. Tried keyboard selection, choosing a server across a cover-screen resize, Back, taking a credit and undo. At 660×659 the board grew from 411 to 647 CSS pixels wide. It now has the same width at 660×660.
+- At the six new sizes in both browsers, played introductory and breaker lessons, paid with restricted credits, made secret and trace bids, and discarded from both seats. The discard check caught a reversed row still aligned to the right. Both browsers passed after fixing its alignment. Also tried animated draws with the board scrolled, card search during an encounter and all nine lessons on sample sizes. Long decisions and crowded boards can still scroll. The full log opens from the match controls.
+- Settings, Home, Skirmish, campaign dialogue and briefing, Safehouse, Heist entry, the public guides and Deck workshop passed walkthroughs across the 80 configurations. Checked translated labels and help, launches, deck quantities, search, list and gallery, card inspection and keeping the active pane when folding. Both regular and illustrated results passed all 80. Checked Skip and Rematch with motion enabled in both browsers.
+- At the six new sizes checked public and full-information viewing, multiplayer results, final boards and replay with both hand settings. Checked perspectives, stepping, seeking, speed, log, sharing and returning to the result. At 600×600 the public controls and replay panel each freed 49 pixels of board height.
+- Reviewed puzzles and their editors, lobby and room setup, chat, player profiles, privacy, personalization, achievements, history, guest account forms, Field guide, report drafts and admin pages. Kept Ready after room disclosures and left text, cards, seats and score order unchanged.
+
+The walkthroughs used emulated input, development builds and disposable matches. Retried interrupted loads, mismatched asset versions and taps inside the repeat guard. The production build, type and language checks and release history passed. Verified the served scripts and styles and repeated guest setup, hand persistence and a match resize in both browsers on port 4310. Physical thumb reach, native pickers, on-screen keyboards, screen readers, external sign-in and every story or card branch remain unverified.
+
 ## Responsive UI checks
 
 Run Chrome profiling in the background. The [gameplay benchmark](bench/play.mjs) uses headless Chrome and verifies hardware compositing and rasterization. Keep offscreen results separate from display measurements. Only opt into a visible window when the person using the machine requests it.
 
-For every UI change, walk through **each affected interaction** in Chromium and WebKit at the 29 sizes below. Use touch for phones and tablets, and pointer and keyboard for desktop. Repeat in Chromium with the eight display and safe-area overrides. Check all ten iPhone Duo sizes as ordinary windows too, since the browser may report no fold.
+For every UI change, walk through **each affected interaction** in Chromium and WebKit at the 35 sizes below. Use touch for phones and tablets, and pointer and keyboard for desktop. Repeat in Chromium with the eight display and safe-area overrides. Check all ten iPhone Duo sizes as ordinary windows too, since the browser may report no fold.
 
 | Layout | CSS viewport sizes |
 | --- | --- |
 | [iPhone Duo](https://webkit.org/blog/18486/webkit-features-for-safari-27-1/) | 382×580, 382×618, 594×368, 594×406, 669×867, 669×902, 951×585, 951×620, 385×571, 385×609 |
+| Flat foldables and square windows | 600×600, 660×660, 660×659, 740×760, 760×740, 800×800 |
 | Other phones | 320×568, 568×320, 375×667, 667×375, 390×844, 844×390, 932×430, 812×320 |
 | Tablets and windows | 540×720, 720×540, 768×1024, 1024×768, 820×1180, 1180×820 |
 | Desktop | 1280×600, 1280×720, 1366×768, 1440×900, 1920×1080 |
 | Chromium with mouse and touch | 1440×900 twice, with the mouse primary and with touch primary. Both report two touch points and support mouse hover. |
 | Chromium display features | Side by side at 1114×720 and stacked at 720×1114 with a 34px hinge. Repeat with a zero-width fold at 951×585 and 669×867. |
 | Chromium safe areas | 47px on both sides and 21px at the bottom at 844×390, 667×320 and 933×392. 47px at the top and 34px at the bottom at 390×844. |
+
+For continuous square screens, try both **Square screens** settings. Resize a phone to the inner screen and back with a decision or dialog open. At 660×660 and 660×659 check that the main action stays on the chosen side. Include horizontal scrolling, long labels, keyboard focus and a crowded board. A reported hinge takes precedence over the hand preference.
 
 Use the [shared Playwright runner](tests/audit/responsive.mjs) for new walkthroughs. The [replay example](tests/audit/replaySharing.mjs) checks the sharing dialog, rotation, move links, guest access, reload and revocation. Run it from the game directory with Playwright, Chromium and WebKit installed. For external installations set `PLAYWRIGHT_MODULE` to the module entry point and `CHROMIUM` and `WEBKIT` to the corresponding executables.
 

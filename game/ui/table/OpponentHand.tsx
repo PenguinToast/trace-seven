@@ -70,8 +70,9 @@ function fitHand(arena: HTMLElement, gap: Element | null, count: number, open: b
     // space-evenly gaps. This budget stays the same after inserting the hand.
     for (const row of arena.children) {
       if (!(row instanceof HTMLElement) || row.classList.contains('opponentHand') || !row.offsetHeight) continue
-      gaps++
       const style = getComputedStyle(row)
+      if (style.position === 'absolute') continue
+      gaps++
       space -= row.getBoundingClientRect().height + parseFloat(style.marginTop) + parseFloat(style.marginBottom)
     }
     // On a scrolling mat the rig sizes its own cards independently of

@@ -292,7 +292,7 @@
   .homeStart { gap: 8px; }
   .homeStart button { font-size: 1.04rem; padding: 9px 14px; }
 }
-@media (orientation: portrait), (max-width: 660px) and (min-height: 590px) {
+@media (orientation: portrait), (max-aspect-ratio: 5/4) and (max-width: 1080px) {
   .home { --home-gap: 2.25dvh; }
   .homeScene { height: 80%; }
   .homeScene[data-scene]::after {
@@ -309,7 +309,7 @@
   .homeReturn b { font-size: 1.04rem; }
   .homeReturn span span { font-size: .82rem; }
 }
-@media (max-width: 760px) and (orientation: portrait), (max-width: 660px) and (min-height: 590px) {
+@media (max-width: 760px) and (max-aspect-ratio: 5/4) {
   .home { padding-inline: 4.2%; --home-gap: clamp(11px, 2.1dvh, 22px); }
   .homeFocus { min-height: min(53dvh, 126vw); padding-top: max(96px, 20dvh); }
   .homeScene { height: min(78%, 136vw); }
@@ -345,7 +345,7 @@
   .homeStart button { font-size: .98rem; }
   .homeStart .primary svg { display: none; }
 }
-@media (orientation: portrait) and (max-height: 705px) {
+@media (max-aspect-ratio: 5/4) and (max-height: 705px) {
   .home { --home-gap: 10px; padding-bottom: max(6px, var(--safe-bottom)); }
   .homeFocus { padding-top: 14dvh; min-height: 0; }
   .homeIntro, .homeStar.bare { min-height: 38px; }
@@ -359,7 +359,7 @@
   .homeTools .bare { min-height: 39px; }
   .guestProgress { font-size: .73rem; text-wrap: pretty; }
 }
-@media (orientation: landscape) and (max-height: 610px) {
+@media (aspect-ratio > 5/4) and (max-height: 610px) {
   .home { --home-gap: clamp(6px, 2dvh, 13px); padding-inline: 3.5%; padding-bottom: var(--safe-bottom); }
   .homeFocus { padding: 0; }
   .spotlight { width: min(64vw, 580px); }
@@ -378,13 +378,13 @@
   .homeReturn b { font-size: 1rem; }
   .homeReturn span span { font-size: .8rem; }
 }
-@media (orientation: landscape) and (max-width: 730px) {
+@media (aspect-ratio > 5/4) and (max-width: 730px) {
   .homeTools .bare { font-size: .9rem; padding: 0; }
   .homeTools svg, .homeStart .primary svg { display: none; }
   .homeModes { gap: 5px; }
   .homeMode { padding: 7px; }
 }
-@media (orientation: landscape) and (max-height: 360px) {
+@media (aspect-ratio > 5/4) and (max-height: 360px) {
   .home { --home-gap: 5px; }
   .homeStart { margin-top: 5px; }
   .homeStart button { min-height: 38px; }
@@ -394,6 +394,12 @@
   .homeMode { min-height: 47px; }
   .homeIntro, .homeStar.bare { min-height: 30px; }
   .homeTools .bare { min-height: 36px; }
+}
+/* Keep the launch action above the modes, near the preferred hand. */
+@container style(--flat-square: yes) {
+  .homeStart { flex-direction: row-reverse; }
+  [data-action-hand=left] .homeStart { flex-direction: row; }
+  .homeStart .primary:only-child { flex: 0 1 50%; }
 }
 @media (horizontal-viewport-segments: 2) {
   .home {

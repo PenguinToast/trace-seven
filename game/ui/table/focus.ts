@@ -98,6 +98,8 @@ export function reveal(button: HTMLElement, localOnly = false) {
         row.scrollTop += r.top - top - Math.max(6, (bottom - top - r.height) / 2)
     }
   }
+  // A docked fan pans horizontally but never scrolls the board above it.
+  if (hand && getComputedStyle(row).position === 'absolute') return
   const arena = row.closest<HTMLElement>('.arena')!
   const scroller = getComputedStyle(arena).overflowY === 'auto'
   const { top: ceiling, bottom: floor } = scroller
