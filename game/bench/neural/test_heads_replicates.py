@@ -224,7 +224,7 @@ class ComparisonTest(unittest.TestCase):
 class TrainingTest(unittest.TestCase):
     def evidence(self, arm='control', job='heads-b', seed=71, *, protocol=None, profile=heads.PROFILE):
         study = replace(protocol or (heads.RATE if job.startswith('rate-') else heads.HEADS), rounds=1)
-        overlap = study.key in ('rate', 'links')
+        overlap = study.key in ('rate', 'links', 'runs')
         root = '.neural/' + job
         queue = dict(args=[root], torch='test', worker='worker')
         args = ('--runtime bun --exe .neural/progress-e116b --captions --forced-passes --stream-audit '
@@ -239,10 +239,10 @@ class TrainingTest(unittest.TestCase):
             i = args.index('--defer-hashes')
             args[i:i] = ['--overlap-credit', '--catalogue-padding']
         initial = 'scratch.pt'
-        if study.key == 'links':
+        if study.key in ('links', 'runs'):
             initial = arm + '.pt'
             args.remove('--run-history')
-            args.append('--' + arm + '-links')
+            args.append('--structured-runs' if arm == 'structured' else '--' + arm + '-links')
         argv = [root + '/workload.json', root + '/' + arm, '--checkpoint', root + '/' + initial, *args]
         config = dict(output=argv[1], workload=argv[0], checkpoint=argv[3], checkpoint_sha256='a',
                       workload_sha256='b', lr=1e-5 if arm == 'higher' else 3e-6, epochs=2,
@@ -256,11 +256,13 @@ class TrainingTest(unittest.TestCase):
                           captions=True, forced_passes=True, defer_hashes=True, bucket=True,
                           cuda_graphs=True, compact_graphs=True, bf16=True)
         spec = dict(seed=job + '/0/0', games=432)
-        if study.key == 'links':
+        if study.key in ('links', 'runs'):
             config.update(access_links=True, run_history=False)
             spec.update(access_links=True, run_history=True)
-            if arm == 'current':
+            if arm in ('current', 'structured'):
                 config['current_links'] = spec['current_links'] = True
+            if arm == 'structured':
+                config['structured_runs'] = spec['structured_runs'] = True
         verification = dict(streamed=True, replayed=[1], disputed=[], native_s=1., recovery_s=1., audit_s=1.)
         audit = dict(verification, checked=[dict(deal=i, digest='a'*64, steps=3, passes=1, winner='runner')
                                             for i in range(432)])

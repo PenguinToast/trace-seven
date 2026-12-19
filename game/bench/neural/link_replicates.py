@@ -32,59 +32,66 @@ LINKS = heads.Study(
 REGISTRATIONS = 'e567650ea3632df4468a9bb7dc435327ca389ffb94204bc7c5f471b80a1cec6f'
 
 
-def profile(arm):
-    return 'manual-compact-' + PROFILES[arm][1:]
+def profile(arm, profiles=PROFILES):
+    return 'manual-compact-' + profiles[arm][1:]
 
 
-def schedule(raw, name, arm):
-    rounds = heads.workload(raw, name, LINKS, links=arm)
+def schedule(raw, name, arm, protocol=None):
+    rounds = heads.workload(raw, name, protocol or LINKS, links=arm)
     ordered = json.dumps([r['pairs'] for r in rounds], separators=(',', ':')).encode()
     require(digest(ordered) == REGISTRATIONS, 'Wrong ordered registration schedule')
     return rounds
 
 
-def provenance(job, pins, files, hashes):
+def provenance(job, pins, files, hashes, protocol=LINKS, profiles=PROFILES):
     args, name = job['args'], job['name']
     queue, exp, study = (json.loads(files[k + '.json']) for k in ('queue', 'experiment', 'study'))
-    # Launch order reverses on B. All contrasts still use current minus access.
-    order = list(PROFILES) if name == 'links-a' else list(reversed(PROFILES))
+    # E208 ran the baseline first on A. E413 runs the treatment first on A.
+    runs = protocol.key == 'runs'
+    order = list(profiles)
+    first_slot = name == next(iter(protocol.seeds))
+    if (runs and first_slot) or (not runs and not first_slot):
+        order.reverse()
+    deals = 'runs-402-dev-' + name[-1] if runs else name + '-dev'
+    option = '--run-order' if runs else '--link-order'
     inputs = {k: args[args.index('--' + k) + 1] for k in ('scratch', 'past', 'exe')}
     frozen = {k: pins[path] for k, path in inputs.items()}
-    initial = {arm: hashes[arm + '.pt'] for arm in PROFILES}
-    n = LINKS.rounds
+    initial = {arm: hashes[arm + '.pt'] for arm in profiles}
+    n = protocol.rounds
     checkpoints = {'full': frozen['scratch']}
-    for arm in PROFILES:
+    for arm in profiles:
         checkpoints[arm + '-before'] = initial[arm]
         checkpoints[arm + '-after'] = hashes[f'{arm}/{n-1:04d}.pt']
     arguments = dict(directory=args[1], **inputs, runtime='bun', control_cache=job['outputs'][1],
                      defer_hashes=True, pinned_readback=False, split_cohorts=False, pipeline=False,
                      study=None, reuse=None, adapt=None, compare_alternating=None, compare_blocking=None,
                      compare_packed=None, compare_dense=None, packed_rollout=True, corp_text=False,
-                     run_history=False, seed=name, deals=name + '-dev', workers=12, threads=6,
+                     run_history=False, seed=name, deals=deals, workers=12, threads=6,
                      iterations=n, slots=384, smoke=False, games=144, parallel=144, device='cuda',
-                     validate=False, link_order=order[0] + '-first', persistent_audit=True,
-                     training_seed=LINKS.seeds[name], overlap_credit=True, catalogue_padding=True)
+                     validate=False, persistent_audit=True,
+                     training_seed=protocol.seeds[name], overlap_credit=True, catalogue_padding=True)
+    arguments['run_order' if runs else 'link_order'] = order[0] + '-first'
     require(queue['args'] == args[1:] and queue['trial'] == pins[args[0]]
             and queue['worker'] == pins[args[0].replace('native_trial.py', 'native.py')]
             and (queue['parent'], queue['past'], queue['simulator']) == tuple(frozen.values())
-            and inputs['exe'] == LINKS.exe and args[args.index('--link-order') + 1] == arguments['link_order']
+            and inputs['exe'] == protocol.exe and args[args.index(option) + 1] == order[0] + '-first'
             and exp == dict(arguments=arguments, rates={'scratch': 3e-6}, frozen=frozen,
-                            workload=hashes['workload.json'], arm='paired-links', transferred=initial)
-            and study['lane'] == 'scratch' and study['profiles'] == PROFILES and study['order'] == order
-            and study['workload'] == exp['workload'] and study['performance'].keys() == PROFILES.keys()
+                            workload=hashes['workload.json'], arm='paired-' + protocol.key, transferred=initial)
+            and study['lane'] == 'scratch' and study['profiles'] == profiles and study['order'] == order
+            and study['workload'] == exp['workload'] and study['performance'].keys() == profiles.keys()
             and study['checkpoints'] == checkpoints and len(set(checkpoints.values()) | {queue['past']}) == 6
             and {k for k in hashes if k.endswith('.ready.json')} ==
             {f'{arm}/{i:04d}.ready.json' for arm in order for i in range(n)}, name + ' provenance')
     return queue, study, arguments
 
 
-def panels(files, cache, study, args, past):
+def panels(files, cache, study, args, past, protocol=LINKS):
     require(len(cache) == len(FINAL), 'Expected four frozen control caches')
     result = {}
     for name, sha in study['checkpoints'].items():
         arm = name.split('-')[0]
         path = args['scratch'] if name == 'full' else args['directory'] + '/' + (
-            arm + '.pt' if name.endswith('-before') else f'{arm}/{LINKS.rounds-1:04d}.pt')
+            arm + '.pt' if name.endswith('-before') else f'{arm}/{protocol.rounds-1:04d}.pt')
         cmd = ['--pool', 'dev', '--checkpoint', path, '--games', '144', '--deals', args['deals'],
                '--workers', '12', '--parallel', '144', '--baseline', 'hard', '--runtime', 'bun',
                '--groups', '1', '--control-cache', args['control_cache'], '--temperature', '0.6',
@@ -93,21 +100,22 @@ def panels(files, cache, study, args, past):
         plan = dict(opponents=list(FINAL), common=cmd, past=past, checkpoint=sha)
         if name != 'full':
             cmd.append('--compact')
-            plan['profiles'] = {'net': profile(arm)}
+            plan['profiles'] = {'net': profile(arm, study['profiles'])}
         require(json.loads(files[name + '/plan.json']) == plan, name + ' panel launch')
-        result[name] = heads.panel(files, name, sha, past, args['deals'], LINKS,
+        result[name] = heads.panel(files, name, sha, past, args['deals'], protocol,
                                    profile=plan.get('profiles', {}).get('net'), cache_hashes=cache)
     return result
 
 
-def comparisons(panels):
-    pairs = [('full', arm + stage) for arm in PROFILES for stage in ('-before', '-after')]
-    pairs += [(arm + '-before', arm + '-after') for arm in PROFILES]
-    pairs += [('access' + stage, 'current' + stage) for stage in ('-before', '-after')]
+def comparisons(panels, profiles=PROFILES):
+    control, treatment = profiles
+    pairs = [('full', arm + stage) for arm in profiles for stage in ('-before', '-after')]
+    pairs += [(arm + '-before', arm + '-after') for arm in profiles]
+    pairs += [(control + stage, treatment + stage) for stage in ('-before', '-after')]
     return [dict(before=a, treatment=b, rows=list(heads.compare(panels[a], panels[b]))) for a, b in pairs]
 
 
-def gain_contrast(games, seat, rivals):
+def gain_contrast(games, seat, rivals, profiles=PROFILES):
     """Pair all four cells within an opening, then average its repeated rivals.
 
     The checked panel has exactly one opening per family pair. This is the
@@ -119,8 +127,9 @@ def gain_contrast(games, seat, rivals):
         return sum(deal.winners[k] == seat for k in keys)
 
     changes = []
-    for a0, a1, c0, c1 in zip(games['access-before'], games['access-after'],
-                              games['current-before'], games['current-after'], strict=True):
+    control, treatment = profiles
+    for a0, a1, c0, c1 in zip(games[control+'-before'], games[control+'-after'],
+                              games[treatment+'-before'], games[treatment+'-after'], strict=True):
         changes.append(((wins(c1) - wins(c0)) - (wins(a1) - wins(a0))) / len(keys))
     mean = fmean(changes) * 100
     interval = None
@@ -135,63 +144,78 @@ def points(change):
     return dict(pp=100 * change['delta'], paired95_pp=[100*x for x in bounds] if bounds else None)
 
 
-def results(panels, training, recorded):
-    contrasts = comparisons(panels)
+def results(panels, training, recorded, profiles=PROFILES, *, field=False):
+    contrasts = comparisons(panels, profiles)
     require(contrasts == recorded, 'Changed paired outcomes or contrasts')
     games = {name: p[1] for name, p in panels.items()}
     full = games['full']
     require(len(full) == len({d.families for d in full}) == 144
             and all(len({d.families[j] for d in full}) == 12 for j in (0, 1)),
             'Expected one opening for each of 12 by 12 families')
-    for access, current, initial, endpoint in zip(*(c['rows'] for c in contrasts[-4:]), strict=True):
+    def rows(c):
+        if field:
+            return heads.compare(panels[c['before']], panels[c['treatment']], field=True)
+        return c['rows']
+
+    for baseline, treatment, initial, endpoint in zip(*(rows(c) for c in contrasts[-4:]), strict=True):
         seat, group = initial['seat'], initial['opponent']
-        rivals = TRANSFER if group == 'transfer' else (group,)
+        rivals = {'transfer': TRANSFER, 'medium+guarded': ('medium', 'guarded')}.get(group, (group,))
         base = paired(full, seat, rivals)
         arms = {}
-        for arm, change in zip(PROFILES, (access, current), strict=True):
+        for arm, change in zip(profiles, (baseline, treatment), strict=True):
             stats = training[arm]
             gain = points(change)
             arms[arm] = dict(before=change['before'], after=change['after'], **gain,
                              pp_per_training_hour=gain['pp'] * 3600 / stats['wall_s'],
                              pp_per_1000_games=gain['pp'] * 1000 / stats['games'])
-        yield dict(seat=seat, opponent=group, games=base['games'], full=base['wins'],
+        row = dict(seat=seat, opponent=group, games=base['games'], full=base['wins'],
                    hard_control=base['hard_wins'], **arms, initial=points(initial),
-                   endpoint=points(endpoint), gain_difference=gain_contrast(games, seat, rivals))
+                   endpoint=points(endpoint), gain_difference=gain_contrast(games, seat, rivals, profiles))
+        if field:
+            first, second = profiles
+            row['families'] = heads.family_effects(games[second+'-after'], games[first+'-after'], seat, rivals)
+        yield row
 
-def trial(attempt, job, pins, sha):
+def trial(attempt, job, pins, sha, protocol=LINKS, profiles=PROFILES):
     name = job['name']
     cache = {}
     files, hashes = heads.read_archive(attempt / (name + '.tar.gz'), job, sha, cache_hashes=cache)
-    queue, study, args = provenance(job, pins, files, hashes)
+    queue, study, args = provenance(job, pins, files, hashes, protocol, profiles)
     runs, settings = {}, []
     for arm in study['order']:
-        rounds = schedule(files['workload.json'], name, arm)
+        rounds = schedule(files['workload.json'], name, arm, protocol)
         runs[arm], config, _ = heads.training(files, hashes, queue, arm, study['performance'][arm],
-                                              rounds, args['training_seed'], LINKS, profile=profile(arm))
+                                              rounds, args['training_seed'], protocol, profile=profile(arm, profiles))
         # No constraint on opening actions. The observation already differs.
         settings.append({k: v for k, v in config.items()
-                         if k not in ('checkpoint', 'checkpoint_sha256', 'profile', 'current_links')})
+                         if k not in ('checkpoint', 'checkpoint_sha256', 'profile', 'current_links', 'structured_runs')})
     require(settings[0] == settings[1], 'Mixed training settings')
-    evaluated = panels(files, cache, study, args, queue['past'])
+    evaluated = panels(files, cache, study, args, queue['past'], protocol)
     return dict(name=name, seed=args['training_seed'], deals=args['deals'], archive=sha,
                 device=queue['device'], order=study['order'], checkpoints=study['checkpoints'],
                 past=queue['past'], workload=study['workload'], controls=evaluated['full'][0]['controls'],
                 training=runs, capped_nonwins={k: sum(len(d.capped) for d in games)
                                                for k, (_, games) in evaluated.items()},
-                rows=list(results(evaluated, runs, study['comparisons'])))
+                rows=list(results(evaluated, runs, study['comparisons'], profiles, field=protocol.key == 'runs')))
 
 
 def report(attempt, controller):
     jobs, pins = heads.plan(attempt.parent, study=LINKS)
     hashes = heads.receipts(controller, attempt, study=LINKS)
     a, b = [trial(attempt, j, pins, hashes[j['name']]) for j in jobs]
+    return summarize(a, b, PROFILES)
+
+
+def summarize(a, b, profiles):
+    anchors = ['full', *(arm+'-before' for arm in profiles)]
     require(a['workload'] != b['workload'] and a['order'] == b['order'][::-1]
             and all(a['controls'][k] != b['controls'][k] for k in FINAL)
-            and all(a['checkpoints'][k] == b['checkpoints'][k] for k in ('full', 'access-before', 'current-before')),
+            and all(a['checkpoints'][k] == b['checkpoints'][k] for k in anchors),
             'Expected distinct paired seeds with shared anchors and reversed order')
     summary = []
     for x, y in zip(a['rows'], b['rows'], strict=True):
         row = dict(seat=x['seat'], opponent=x['opponent'])
+        require(all(y[k] == v for k, v in row.items()), 'Mismatched paired contrasts')
         for key in ('initial', 'endpoint', 'gain_difference'):
             values = x[key]['pp'], y[key]['pp']
             row[key] = dict(mean_pp=fmean(values), range_pp=sorted(values))

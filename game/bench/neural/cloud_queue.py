@@ -121,7 +121,7 @@ def contents(path, job):
 def harness_for(job):
     args = job['args']
     if args[0].endswith('/native_trial.py') and any(
-            flag in args for flag in ('--catalogue', '--rate', '--uncertainty-gae', '--heads', '--link-order',
+            flag in args for flag in ('--catalogue', '--rate', '--uncertainty-gae', '--heads', '--link-order', '--run-order',
                                       '--bounded-order', '--decision-critic-order', '--paired-actor-order',
                                       '--boost-order', '--sample-order', '--horizon-order', '--duplex',
                                       '--panel-pair', '--compact-recent', '--rotation-order', '--curve-rounds')):
@@ -163,6 +163,8 @@ def harness_for(job):
             return 'queue_focus.py'
         if '--bounded-order' in args:
             return 'queue_robust.py'
+        if '--run-order' in args:
+            return 'queue_structured.py'
         if '--link-order' in args:
             return 'queue_links.py'
         if '--heads' in args:
@@ -385,7 +387,7 @@ def plan_inputs(root):
     if 'queue_rate_halves.py' in harnesses:
         harnesses.add('queue_rate.py')
     if harnesses.intersection({'queue_catalogue.py', 'queue_rate.py', 'queue_uncertainty.py', 'queue_heads.py',
-                               'queue_links.py', 'queue_robust.py', 'queue_focus.py', 'queue_paired.py',
+                               'queue_links.py', 'queue_structured.py', 'queue_robust.py', 'queue_focus.py', 'queue_paired.py',
                                'queue_boost.py', 'queue_sample.py', 'queue_horizon.py', 'queue_duplex.py'}):
         payload.append(here / 'queue_catalogue.py')
     if 'queue_duplex.py' in harnesses:
@@ -412,6 +414,8 @@ def plan_inputs(root):
         payload.append(here / 'queue_focus.py')
     if 'queue_links.py' in harnesses:
         payload.append(here / 'queue_links.py')
+    if 'queue_structured.py' in harnesses:
+        payload.append(here / 'queue_structured.py')
     if 'queue_heads.py' in harnesses:
         payload.append(here / 'queue_heads.py')
     signature = hashlib.sha256()

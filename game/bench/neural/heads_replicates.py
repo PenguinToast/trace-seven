@@ -174,7 +174,8 @@ def read_archive(path, job, expected, *, cache_hashes=None, extended=False, stam
 
 
 def workload(raw, name, study=HEADS, *, links=None):
-    require(links in (None, 'access', 'current'), 'Unknown link profile')
+    require(links in (('current', 'structured') if study.key == 'runs' else (None, 'access', 'current')),
+            'Unknown link profile')
     rounds = json.loads(raw)['rounds']
     require(len(rounds) == study.rounds, 'Unexpected number of updates')
     for i, r in enumerate(rounds):
@@ -186,8 +187,10 @@ def workload(raw, name, study=HEADS, *, links=None):
         r.update(parallel=384, forced_passes=True, live_ice=True, subroutines=True, captions=True)
         if links:
             r['access_links'] = True
-            if links == 'current':
+            if links in ('current', 'structured'):
                 r['current_links'] = True
+            if links == 'structured':
+                r['structured_runs'] = True
         r.update(run_history=True, mode='policy', warmup=0)
     return rounds
 
@@ -196,7 +199,8 @@ def training(files, hashes, queue, arm, performance, rounds, seed, study=HEADS, 
     root = queue['args'][0]
     treatment = study.arms[arm]
     rate = treatment.get('lr', 3e-6)
-    links = study.key == 'links'
+    links = study.key in ('links', 'runs')
+    structured = study.key == 'runs' and arm == 'structured'
     overlap = study.key == 'rate' or links
     initial = arm + '.pt' if links else 'scratch.pt'
     cmd = [root + '/workload.json', root + '/' + arm, '--checkpoint', root + '/' + initial,
@@ -209,7 +213,7 @@ def training(files, hashes, queue, arm, performance, rounds, seed, study=HEADS, 
            '--defer-hashes', '--packed-rollout', *([] if links else ['--run-history']),
            '--bf16', '--cuda-graphs', '--compact-graphs']
     if links:
-        cmd.append('--' + arm + '-links')
+        cmd.append('--structured-runs' if structured else '--' + arm + '-links')
     if 'action_attention_lr' in treatment:
         cmd.extend(['--action-attention-lr', str(treatment['action_attention_lr'])])
     identity = dict(args=cmd, worker=queue['worker'], torch=queue['torch'], experiment=hashes['experiment.json'],
@@ -229,7 +233,8 @@ def training(files, hashes, queue, arm, performance, rounds, seed, study=HEADS, 
         # --access-links/--current-links imply history in each generated
         # round, but args.json records whether --run-history was explicit.
         require(config.get('run_history') is (not links) and config.get('access_links', False) is links
-                and config.get('current_links', False) is (links and arm == 'current')
+                and config.get('current_links', False) is (links and arm in ('current', 'structured'))
+                and config.get('structured_runs', False) is structured
                 and all(config.get(k) == v for k, v in expected.items()) and all(config.get(k) is True for k in (
                 'captions', 'forced_passes', 'packed_rollout', 'defer_hashes', 'bucket',
                 'cuda_graphs', 'compact_graphs', 'bf16')) and not any(config.get(k) for k in (

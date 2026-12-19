@@ -232,4 +232,5 @@ class PayloadTest(unittest.TestCase):
             self.assertEqual(payload('--bounded-order'), [*old, 'queue_catalogue.py', 'queue_robust.py'])
             self.assertEqual(payload('--decision-critic-order'), [*old, 'queue_catalogue.py', 'queue_focus.py'])
             self.assertEqual(payload('--link-order'), [*old, 'queue_catalogue.py', 'queue_links.py'])
+            self.assertEqual(payload('--run-order'), [*old, 'queue_catalogue.py', 'queue_structured.py'])
             self.assertEqual(payload('--heads'), [*old, 'queue_catalogue.py', 'queue_heads.py'])

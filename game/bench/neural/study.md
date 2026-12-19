@@ -14763,3 +14763,41 @@ worker exits and every duplicate digest with `retire_rounds.py`.
 The bounded retirement removed 120 intermediate worker copies
 (3,755,323,200 bytes). Keep both full archives, per-arm midpoints
 and endpoints. The separate filesystem read showed 20.10 GB free.
+
+### E413 · Measure learning from the structured Runner history
+
+Pair compact 9 and compact 10 on the same E402 input change. Only
+the Runner's two per-server run fields change. Start the two arms
+from the original 245,760-game Scratch parameters with fresh AdamW.
+Verify both original checkpoints and both E367 evaluation copies at
+each launch. The full policies are references only. Do not pass Past
+or any Hard actions to the learner.
+
+Use seed 569 with structured first and 571 with current first. Each
+arm has 16 updates of 432 games covering all 613 prints every update.
+Keep the streaming TS audit, two complete PPO passes, 3e-6 learning
+rate and the E411 native release. The paired total is 27,648 starts.
+Use independent 144-opening development grids per seed. Compare full,
+both direct transfers and both learned policies against Hard, Medium,
+Guarded and Past with the same 1,008 controls per grid. Report both
+seats, family effects and per-seed paired intervals. Keep confirmation
+closed.
+
+The primary learning contrast is the change in Runner wins against
+Medium and Guarded under structured history minus the same change
+under current history. Subtract each arm's own direct result on the
+same opening. A change in inputs can change play before the first
+gradient. Also report final win differences, Corp transfer, Hard
+separately and gains per training hour.
+
+From game/ run `python -B bench/neural/structured_plan.py` then
+`--check` with Bun 1.4.4. The package pins 631 members at source
+`a559bf53`, including the legacy title vocabulary. After both
+terminal receipts use `python -B bench/neural/structured_results.py ATTEMPT`.
+The CPU rehearsals used the Linux E411 release through WSL, two
+updates of two games per arm, one evaluation opening and both orders.
+All 16 starts passed the TS audit with no replays or disputes. Each
+order produced five panels and eight contrasts. Restoring A's
+structured worker from the first update reproduced the second
+checkpoint, choices, referee outcomes, PPO metrics and RNG state.
+Timing fields varied. These checks establish no playing advantage.
