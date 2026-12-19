@@ -6,6 +6,15 @@
     @media (aspect-ratio < 4/5) {
       &:not(:has(.discardHand)) { --fan-space: max(146px, var(--usable-width) * .27); }
     }
+    /* During a multi-effect choice, three servers can share the hand's
+       column and use the vacant reader space. Remotes need the full row. */
+    @media (min-width: 600px) and (max-height: 800px) {
+      &:not([data-reading]):has(.commands[data-effects], .upfrontEffects) > .arena:has(.sites:not([data-crowded])) {
+        grid-row: arena-start / reader-end;
+        grid-column: reader;
+        margin-bottom: calc(var(--fan-space) + 4px);
+      }
+    }
   }
 }
 
