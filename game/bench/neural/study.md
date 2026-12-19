@@ -21703,3 +21703,58 @@ terminal receipts. Count zero new training games here. Require
 consistent gains across both devices and tape directions before
 a live training comparison with independent verification and saves.
 No GPU timing or policy improvement has been established by this setup.
+
+### E579 · Does the second PPO pass consistently cost more?
+
+From game/ run `python -IB bench/neural/sweep_contention.py ATTEMPT VERIFIED_JSON`
+on the E494 pairing, E513 trace, E521 order and E541 A/B peer terminal
+reports. Reuse the verified duplex gates. The ordered learner check
+requires identical live observations, decisions, board and menu counts
+and the same number of minibatches within an update. Compare the two
+shuffles' allocated board and menu slots separately from their times.
+
+Of 640 updates, separate the first update of each child and each
+GPU's last update after collection drains. That leaves 77 pairs
+per device. Both passes had interior samples in all 616 pairs.
+Weight each update equally for device activity. Use samples at least
+one second inside every possible placement of that pass. Bound overlap
+with the next collector using the native timer, including host work
+and writing choices. The bounds exclude subsequent verification wait
+and credit. Verification can also run while collection is active.
+
+| Study | Mean seconds 1 / 2 | Slower second of 154 | Pass 2 / 1 allocated slots | Device active % 1 / 2 | Pass 2 with native collection |
+| --- | --- | ---: | ---: | --- | --- |
+| E494 | 10.46 / 9.95 | 79 | 0.99969 | 60.5 / 52.6 | 43.66–43.92% |
+| E513 | 11.44 / 10.29 | 60 | 1.00000 | 68.2 / 50.5 | 35.68–35.90% |
+| E521 | 11.68 / 9.78 | 43 | 1.00033 | 69.0 / 52.2 | 28.54–28.78% |
+| E541 A/B | 9.17 / 11.89 | 134 | 0.99999 | 79.0 / 55.7 | 75.48–75.83% |
+
+The first pass overlaps native collection for at least 99.7%
+of its time in each study. On E541, the second pass cost 29.7%
+more per padded slot. The two final updates averaged 4.95 and
+4.85 seconds after collection drained. On E494 the second pass
+cost 21.0% more on one GPU and 25.8% less on the other. Device
+activity also fell in studies where pass two finished sooner.
+Neither ordinal position nor the small padding shifts explain
+a stable penalty. Collector timings depend on the concurrently
+running learner, so the observed overlap cannot establish causality.
+
+Keep both passes. Across all E541 A/B updates the collector gate
+alone averaged 24.96 seconds and the learner gate 23.34. Each
+must fit inside 15.552 seconds on average to reach 100,000 games
+per GPU-hour at this update size. E578 tests whether sharing a
+CUDA context helps the joint window. It uses queued submission
+and a single actor policy. E541 uses ordinary submission and two
+policies. Verify any win under the intended training workload.
+
+The third E541 C/D publications, C `84a717b420c6` and D
+`43e13030bf37`, cover 34 and 35 updates. E577 checked the
+17 and 18 new markers only. No recovery cases through those
+29,808 games. These are interim receipts.
+
+Before E542, E229's two-hour cache preview found 16 stale Rust debug
+profiles on the operator. Cleared only their previewed build files
+(51,599,966,786 logical bytes). Free space rose from 23.84 to
+73.13 GB. All 16 simulator executable digests matched afterward
+and the second preview found no further candidates. The cleanup
+excluded cloud folders, release profiles, data and weights.

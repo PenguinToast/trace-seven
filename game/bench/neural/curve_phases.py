@@ -81,11 +81,11 @@ def summarize(clocks, rows):
                 mean_s_per_update=means, waits_over_50ms=waits)
 
 
-def report(attempt, verified):
+def verified_devices(attempt, verified):
+    """Recheck each device once, retaining only one terminal archive at a time."""
     spec = curve_results.study_for(attempt.parent)
     jobs, _ = heads.plan(attempt.parent, study=spec)
     receipts = heads.receipts(attempt/'campaign.log', attempt, study=spec)
-    devices, clocks, rows = {}, [], []
     for slot, (job, device) in enumerate(zip(jobs, verified['devices'], strict=True)):
         name = job['name']
         require(device['job'] == name and device['slot'] == slot and device['archive'] == receipts[name]
@@ -102,8 +102,16 @@ def report(attempt, verified):
                 for lane, stats in device['training'].items()}
         totals = curve_results.timing(study, files, runs)
         require(totals and totals == device['totals'], 'Report clock mismatch')
-        updates = list(measurements(study['clock'], files))
-        devices[name] = dict(archive=receipts[name], **summarize([totals], updates))
+        yield device, study['clock'], files
+        del files
+
+
+def report(attempt, verified):
+    devices, clocks, rows = {}, [], []
+    for device, clock, files in verified_devices(attempt, verified):
+        totals = device['totals']
+        updates = list(measurements(clock, files))
+        devices[device['job']] = dict(archive=device['archive'], **summarize([totals], updates))
         clocks.append(totals)
         rows.extend(updates)
         del files

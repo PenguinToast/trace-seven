@@ -49,7 +49,7 @@ def summarize(rows):
                 interior_samples=len(busy), activity_pct=fmean(busy) if busy else None)
 
 
-def compare(clock, files, samples):
+def updates(clock, files):
     """Use after duplex_clock.verify. Child files are lane-major, gates are interleaved."""
     phases = iter(curve_phases.measurements(clock, files))
     rows = {}
@@ -67,6 +67,7 @@ def compare(clock, files, samples):
             right = l['clock'] + p['after_gate_low'] + p['ppo']
             require(l['clock'] <= left < right <= s['clock'], 'No certain PPO window')
             rows[index] = dict(key=key, collector=(r['clock'], c['clock']), learning=l['clock'],
+                               phases=p, passes=record['passes'],
                                window=(left, right), seconds=p['ppo'], observations=record['observations'],
                                slots=sum(b['board']+b['actions'] for b in record['passes']),
                                batches=sum(b['forward'] for b in record['passes']))
@@ -75,6 +76,12 @@ def compare(clock, files, samples):
     final = ordered[-1]
     gap = final['learning'] - max(r['collector'][1] for r in ordered)
     require(gap >= 0, 'Collection still active at final learning gate')
+    return ordered, gap
+
+
+def compare(clock, files, samples):
+    ordered, gap = updates(clock, files)
+    final = ordered[-1]
     for i, row in enumerate(ordered):
         left, right = row['window']
         if row is not final:
