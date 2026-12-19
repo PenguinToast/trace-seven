@@ -808,19 +808,6 @@ pub(super) fn resolve(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 offer(g, choice);
                 return Ok(());
             }
-            if matches!(after, AfterMemory::Encounter | AfterMemory::Install) {
-                for &i in &selected {
-                    let p = &g.rig.pieces[i];
-                    if card(p.id).id == "hush"
-                        && g.run
-                            .as_ref()
-                            .and_then(|r| r.encounter.as_ref())
-                            .is_some_and(|e| p.host == Some(e.site) && card(e.ice).id != "f2p")
-                    {
-                        return Err("Unsupported restoring encounter text during memory trash");
-                    }
-                }
-            }
             let own = g.rig.trashed_own;
             trash_programs(g, &mut selected);
             g.rig.trashed_own = own;

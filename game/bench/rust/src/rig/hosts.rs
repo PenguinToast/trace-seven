@@ -117,6 +117,9 @@ pub(super) fn rehost(g: &mut Game, i: usize, site: Site) -> Result<(), &'static 
     Ok(())
 }
 
+/// Every detach, including a return to grip or a memory trash, runs this
+/// before removing the piece. Restoring the host preserves fired printed
+/// rows so the suspended instruction can resume without firing them again.
 pub(super) fn leaving(g: &mut Game, slot: usize) {
     if g.run.as_ref().is_some_and(|r| r.encounter.is_some())
         && card(g.rig.pieces[slot].id).id == "hush"
@@ -260,15 +263,7 @@ pub(crate) fn return_from_ice(g: &mut Game, i: usize) -> Result<(), &'static str
         || g.rig.nested.parent(i).is_some_and(|h| card(g.rig.pieces[h].id).id != "muse")
         || g.rig.nested.children(i).any(|c| g.rig.pieces[c].host.is_some())
     {
-        return Err("Unsupported hosted cards on F2P return");
-    }
-    if let Some(e) = g.run.as_mut().and_then(|r| r.encounter.as_mut()) {
-        // F2P's suppressed text only grants a paid break option. Returning
-        // Hush from the first subroutine cannot reopen that window, and
-        // the printed tag still resolves. Other hosts can change their rows.
-        if p.host == Some(e.site) && card(p.id).id == "hush" && card(e.ice).id != "f2p" {
-            return Err("Unsupported restoring encounter text during F2P return");
-        }
+        return Err("Unsupported hosted cards on return to grip");
     }
     if let Some(id) = uninstall(g, i) {
         g.deal.runner.hand.push(id);

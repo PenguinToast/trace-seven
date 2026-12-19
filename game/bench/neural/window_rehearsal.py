@@ -37,7 +37,8 @@ def deploy(target, exe, *, plan=window_plan, slot=0):
         prior.copy(src, target/src.name)
     job = reference['jobs'][slot]
     driver = {'window_plan': 'queue_window_curve.py', 'tail_plan': 'queue_tail.py',
-              'mix_plan': 'queue_mix.py', 'warm_plan': 'queue_warm.py', 'soft_plan': 'queue_soft.py'}[plan.__name__]
+              'mix_plan': 'queue_mix.py', 'warm_plan': 'queue_warm.py', 'soft_plan': 'queue_soft.py',
+              'pairing_plan': 'queue_pairing.py'}[plan.__name__]
     require(job['args'][-1] == plan.EXE and cloud_queue.harness_for(job) == driver,
             'Unexpected sparse training command')
     job['args'][-1] = str(exe)
@@ -140,13 +141,16 @@ if __name__ == '__main__':
     p.add_argument('--exe', type=Path, required=True)
     p.add_argument('--counts', type=int, nargs='+', choices=range(1, 9), default=[5, 6, 8])
     group = p.add_mutually_exclusive_group()
+    group.add_argument('--pairing', action='store_true', help='Use E494 paired and ordinary registrations')
     group.add_argument('--warm', action='store_true', help='Use E475 parents with the restricted weights reader')
     group.add_argument('--soft', action='store_true', help='Use E484 matched critic losses')
     group.add_argument('--mix', action='store_true', help='Use E465 matched credit and its control')
     group.add_argument('--tail', action='store_true', help='Use E455 matched exploration and its control')
     p.add_argument('--slot', type=int, choices=(0, 1), default=0)
     args = p.parse_args()
-    if args.warm:
+    if args.pairing:
+        import pairing_plan as plan
+    elif args.warm:
         import warm_plan as plan
         os.environ['TORCH_FORCE_WEIGHTS_ONLY_LOAD'] = '1'
     elif args.soft:

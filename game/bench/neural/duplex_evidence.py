@@ -81,7 +81,9 @@ def verify_lane(files, hashes, queue, slot, rounds, seed, perf, *, protocol=PROT
                 'Wrong warm parent checkpoint')
     else:
         require(expected['initial'] != expected['parent'], 'Missing duplex transfer')
-    require(type(matched) is bool and len(set(workloads.values())) == (1 if matched else 2)
+    pairing = protocol.root == 'cloud-pairing-e494'
+    require(type(matched) is bool and (not pairing or matched)
+            and len(set(workloads.values())) == (1 if matched and not pairing else 2)
             and (not matched or seeds[job][0] == seeds[job][1])
             and digest(files['experiment.json']) == hashes['experiment.json']
             and json.dumps(json.loads(files['experiment.json']), sort_keys=True) == json.dumps(expected, sort_keys=True),

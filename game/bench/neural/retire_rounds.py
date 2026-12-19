@@ -101,6 +101,9 @@ def window_reader(root):
     import soft_results
     import warm_results
 
+    if root == 'cloud-pairing-e494':
+        import pairing_results
+        return pairing_results
     reader = {'cloud-window-e449': window_results, 'cloud-tail-e455': tail_results,
               'cloud-mix-e465': mix_results, 'cloud-warm-e475': warm_results,
               'cloud-soft-e484': soft_results}.get(root)
@@ -210,7 +213,8 @@ def retire(ssh, attempt, spec, store, *, commit=None):
             (commit is None or re.fullmatch('[a-f0-9]{64}', commit)), 'Invalid attempt or preview')
     groups, launch, _ = d.plan(root)
     require(launch == spec.launch and [len(lane) for lane in groups] == [1, 1], 'Changed dual deployment')
-    if spec.root in ('cloud-window-e449', 'cloud-tail-e455', 'cloud-mix-e465', 'cloud-warm-e475', 'cloud-soft-e484') or any(
+    if spec.root in ('cloud-window-e449', 'cloud-tail-e455', 'cloud-mix-e465', 'cloud-warm-e475',
+                      'cloud-soft-e484', 'cloud-pairing-e494') or any(
             '--window-curve' in job['args'] for (_, job), in groups):
         return _retire_window(ssh, attempt, spec, store, groups, commit)
     terminal = receipts(attempt/'campaign.log', attempt, study=spec)

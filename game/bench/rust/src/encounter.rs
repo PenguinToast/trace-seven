@@ -4561,6 +4561,43 @@ mod tests {
     }
 
     #[test]
+    fn lethe_keeps_its_fired_rows_when_hush_returns_or_leaves_to_free_memory() {
+        let mut g = equipped("lethe", &["hermes"]);
+        let hush = id("hush").unwrap();
+        crate::rig::place(&mut g, hush, 0, Some(("hq", true, 0))).unwrap();
+        for program in ["cleaver", "cleaver", "buzzsaw", "buzzsaw"] {
+            crate::rig::place(&mut g, id(program).unwrap(), 0, None).unwrap();
+        }
+        assert_eq!((g.rig.memory(), g.rig.max_memory()), (5, 5));
+        let mut g = begin(g);
+        assert_eq!(current(&g).printed_limit, Some(2));
+        fire(&mut g);
+        assert_eq!(current(&g).fired, 3);
+
+        // Returning the console forces a separate Runner memory decision.
+        let mut memory = g.clone();
+        select(&mut memory, |a| a.rig == Some(0));
+        assert_eq!(
+            (memory.phase, memory.side),
+            (Phase::RigChoice, Side::Runner)
+        );
+        select(&mut memory, |a| a.rig == Some(0));
+        assert_eq!(memory.discard[1], [hush]);
+        assert_eq!(memory.deal.runner.hand, [id("hermes").unwrap()]);
+
+        select(&mut g, |a| a.rig == Some(1));
+        assert_eq!(g.deal.runner.hand, [hush]);
+        assert!(g.discard[1].is_empty());
+        for game in [&g, &memory] {
+            assert_eq!((game.phase, game.tags), (Phase::Movement, 0));
+            assert_eq!(
+                (current(game).printed_limit, current(game).fired),
+                (None, 3)
+            );
+        }
+    }
+
+    #[test]
     fn f2p_returns_an_ice_program_without_converting_its_counters_to_strength() {
         for (program, server, bonus) in [
             ("botulus", "hq", 0),

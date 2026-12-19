@@ -50,6 +50,9 @@ def study_for(root):
     if root.name == 'cloud-soft-e484':
         import soft_results
         return soft_results.protocol()
+    if root.name == 'cloud-pairing-e494':
+        import pairing_results
+        return pairing_results.protocol()
     if root.name == 'cloud-mix-e465':
         import mix_results
         return mix_results.protocol()
@@ -137,13 +140,21 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
     if warm:
         require(matched and omitted is not None and args[args.index('--scratch')+1] == f'.neural/study/{name}/parent.pt'
                 and queue['parent'] == hashes['scratch.pt'] == plan.PARENTS[name], 'Wrong warm input')
+    pairing = spec.root == 'cloud-pairing-e494'
+    shared_opening = False
+    if pairing:
+        import pairing_results
+        require(matched and omitted is not None, 'Expected matched window evidence')
+        schedules = pairing_results.schedules(files, name, plan, spec)
+        # E494's identical first updates can serialize to identical bytes.
+        shared_opening = pairing_results.shared_opening(files, omitted)
     runs, openings = {}, {}
     for i, seed in enumerate(seeds):
         lane, label = LANES[i], f'{name}-{0 if matched else i}'
-        rounds = schedule(files[lane+'-workload.json'], label, plan, spec)
+        rounds = schedules[i] if pairing else schedule(files[lane+'-workload.json'], label, plan, spec)
         runs[lane], first = verify_lane(files, hashes, queue, i, rounds, seed, study['performance'][lane],
                                         protocol=spec, seeds=plan.SEEDS, omitted=omitted, matched=matched)
-        if warm or spec.root == 'cloud-soft-e484':
+        if warm or spec.root == 'cloud-soft-e484' or pairing:
             # Includes ordered TS checks and repair hashes, excludes both
             # optimization passes and all worker timestamps.
             if i == 0:
@@ -151,13 +162,12 @@ def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, covera
             else:
                 require(first == before_update, 'Unmatched opening credit, audit, actions or recovery')
         openings[lane] = {k: first[k] for k in ('rollout', 'actions', 'behavior')}
-    # A distinct commitment for every update, including any retired weights.
     commitments = set() if omitted is None else set(omitted.values())
     commitments.update(hashes[f'{a}/{i:04d}.pt'] for a in LANES for i in range(spec.rounds)
                        if omitted is None or f'{a}/{i:04d}.pt' not in omitted)
     # A warm start retains its parent's optimizer and exact checkpoint bytes.
     require(len(commitments | {queue['parent'], queue['past'], hashes['scratch.pt']})
-            == len(LANES)*spec.rounds + (2 if warm else 3),
+            == len(LANES)*spec.rounds + (2 if warm else 3) - int(shared_opening),
             'Repeated checkpoint or frozen reference')
     totals = timing(study, files, runs)
     hits = {label: _hits(files, label, first='direct') for label in PATHS}

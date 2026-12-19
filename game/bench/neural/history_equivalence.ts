@@ -1,4 +1,4 @@
-/** Compare compact 10 and 11 on an independently verified compact 9 tape.
+/** Compare compact 9, 10 and 11 on an independently verified compact 9 tape.
  * bun bench/neural/history_equivalence.ts WORKLOAD.json [games start stride]
  * Keep actual Runner events. Remove the projected history and every old
  * event from the alternate observer, including on skipped Continues. */
@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs'
 import { Match } from '../../engine.ts'
 import type { Side, View } from '../../types.ts'
 import { auditor, type Workload } from '../rust/audit.ts'
-import { forcedPasses, policyObservation, RunHistory, validProfile, type PolicyProfile } from '../rust/tensor.ts'
+import { auditObservation, forcedPasses, policyObservation, RunHistory, validProfile, type PolicyProfile } from '../rust/tensor.ts'
 import { perturb } from './choice_equivalence.ts'
 import { partition, permutation } from './choice_order.ts'
 
@@ -47,10 +47,28 @@ export class HistoryPair extends RunHistory {
   }
 }
 
-function observer(profile: PolicyProfile, history = new RunHistory()) {
+// Detect even a conditional read of the wire key or projected log. Only the
+// engine dispatches by key. Policy inputs and the independent verifier use
+// structured choices, seat events and the remapped index of the chosen action.
+function forbid<T extends object>(value: T, fields: readonly (keyof T)[]) {
+  for (const key of fields) Object.defineProperty(value, key, {
+    enumerable: false,
+    get() { throw Error('Read presentation field ' + String(key)) },
+  })
+  return value
+}
+
+export function blindMenu(changed: View, order: number[]): View {
+  const actions = order.map(i => forbid({ ...changed.actions[i] }, [
+    'key', 'label', 'labelMessage', 'message', 'triggerText', 'triggerMessage', 'costExplanation',
+  ]))
+  return forbid({ ...changed, actions }, ['log', 'logCount', 'logMessages', 'events', 'prompt', 'promptMessage'])
+}
+
+function observer(profile: PolicyProfile, history = new RunHistory(), encode = policyObservation) {
   const prior: Partial<Record<Side, number[]>> = {}
   return (view: View, list: Record<string, number>, pick: number) => {
-    const row = policyObservation(view, list, prior[view.side], profile, history)
+    const row = encode(view, list, prior[view.side], profile, history)
     assert(row.historyActions?.[pick])
     prior[view.side] = row.historyActions[pick]
     return row
@@ -66,10 +84,10 @@ function compare(path: string, games = 16, start = 7, stride = 17) {
     start >= 0 && start < spec.games && stride > 0 && stride <= spec.games)
   const choices: number[][] = read('.choices'), checks = read('.audit').checked
   const verify = auditor(spec, 'reference')
-  const profiles = [{ ...spec, structured_runs: true }, { ...spec, linked_choices: true }]
+  const profiles = [spec, { ...spec, structured_runs: true }, { ...spec, linked_choices: true }]
   const digests = profiles.map(() => createHash('sha256'))
   const stats = { games, decisions: 0, passes: 0, empty: 0, trimmed: 0, starts: 0, successes: 0,
-    moved: [0, 0], movedSelected: [0, 0], serverChanges: 0, ordinalChanges: 0 }
+    moved: [0, 0, 0], movedSelected: [0, 0, 0], serverChanges: 0, ordinalChanges: 0 }
   const sampled = new Set<number>()
   for (let i = 0; i < games; i++) {
     const deal = (start + i * stride) % spec.games
@@ -83,24 +101,26 @@ function compare(path: string, games = 16, start = 7, stride = 17) {
       corp.format === runner.format ? corp.format : undefined,
       { corp: { manualWindows: true }, runner: { manualWindows: true } }, 'headless')
     const histories = new HistoryPair()
-    const baseline = observer(spec)
-    const normal = [observer(profiles[0], histories), observer(profiles[1])]
-    const alternate = [observer(profiles[0], histories.delta), observer(profiles[1])]
+    const normal = profiles.map(p => observer(p, p.structured_runs ? histories : undefined))
+    const alternate = profiles.map(p => observer(p, p.structured_runs ? histories.delta : undefined))
+    const audit = observer(spec, new RunHistory(), auditObservation)
     let next: View | undefined
     for (const choice of tape) {
       const side = game.actingSeat, v: View = next ?? game.project(side)
       const list = side === 'corp' ? runner.cards : corp.cards
-      const clean = baseline(v, list, choice), changed = perturb(v)
+      const clean = normal[0](v, list, choice), changed = perturb(v)
       for (const [k, project] of normal.entries()) {
-        const row = project(v, list, choice)
+        const row = k === 0 ? clean : project(v, list, choice)
         const memory = row.historyActions!
-        // Compact 10 ranks unresolved answers before linking. Compact 11
+        // Compact 9 and 10 rank unresolved answers before linking. Compact 11
         // ranks after linking. Keep the printed order only within ties.
-        const groups = partition(v.actions, k === 0 ? memory : row.actions)
+        const groups = partition(v.actions, k === 2 ? row.actions : memory)
         const order = permutation(v.actions.length, groups)
         const pick = order.indexOf(choice)
-        const moved = alternate[k]({ ...changed, events: undefined, actions: order.map(j => changed.actions[j]) }, list, pick)
-        const at = 'profile ' + (10 + k) + ', deal ' + deal + ', step ' + histories.steps
+        const hidden = blindMenu(changed, order)
+        const moved = alternate[k](hidden, list, pick)
+        const at = 'profile ' + (9 + k) + ', deal ' + deal + ', step ' + histories.steps
+        if (k === 0) assert.deepEqual(audit(hidden, list, pick), moved, at)
         assert.deepEqual(moved.state, row.state, at)
         assert.deepEqual(moved.board, row.board, at)
         assert.deepEqual(moved.actions, order.map(j => row.actions[j]), at)
@@ -108,9 +128,9 @@ function compare(path: string, games = 16, start = 7, stride = 17) {
         digests[k].update(JSON.stringify([deal, histories.steps, side, choice, row.state, row.board, row.actions, memory]) + '\n')
         stats.moved[k] += +order.some((j, index) => j !== index)
         stats.movedSelected[k] += +(pick !== choice)
-        if (k === 0) stats.serverChanges += +row.board.some((r, index) => r[1] === 14 &&
+        if (k === 1) stats.serverChanges += +row.board.some((r, index) => r[1] === 14 &&
           (r[16] !== clean.board[index][16] || r[17] !== clean.board[index][17]))
-        else stats.ordinalChanges += +memory.some((a, j) => a[21] !== clean.historyActions![j][21])
+        if (k === 2) stats.ordinalChanges += +memory.some((a, j) => a[21] !== clean.historyActions![j][21])
       }
       game.apply(side, v.actions[choice].key)
       histories.afterStep(game)
@@ -123,7 +143,7 @@ function compare(path: string, games = 16, start = 7, stride = 17) {
     stats.decisions += tape.length
     for (const key of ['trimmed', 'empty', 'starts', 'successes'] as const) stats[key] += histories[key]
   }
-  return { ...stats, compact10: digests[0].digest('hex'), compact11: digests[1].digest('hex') }
+  return { ...stats, compact9: digests[0].digest('hex'), compact10: digests[1].digest('hex'), compact11: digests[2].digest('hex') }
 }
 
 if (import.meta.main) console.log(JSON.stringify(compare(process.argv[2], ...process.argv.slice(3).map(Number))))

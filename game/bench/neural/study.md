@@ -18006,3 +18006,147 @@ the active rate and critic plans frozen. Both pipeline stages still
 exceed the 15.552 seconds available at 100,000 games per hour. The
 40-update E490 run had lower per-update startup cost and different
 training randomness. Its 64,882 games/h does not measure this treatment.
+
+### E494 · Compare closer deck pairings against ordinary rotations in Scratch
+
+Use `python -IB bench/neural/pairing_plan.py` from game/ with Bun on
+PATH. Repeat with `--check`. The 638-file package has launch SHA-256
+`39cfc65ee62e39ebd3414b7d65f21e5d782ed3e1002d672289d09a0e8bc7ac99`.
+It uses the E428 Scratch transfer from 245,760 games and its reserved
+Past rival, the E489 Linux simulator and the E470 training implementation.
+Both arms use compact 9, the ordered actor and queued two-pass PPO with
+independent TypeScript verification before learning. This is the longer
+use of E493's combined setting. There is no concurrent stock timing arm.
+
+Keep E492's estimates for all 48 identities fixed. Within each seed,
+use the same training initialization, chance namespace and deck counts.
+Leave the entire opening rotation and starter lessons unchanged. Generate
+the full 40 rotations before selecting any prefix. The paired arm may
+move only Runner registrations between slots within format, retaining
+each registration's frequency. Reversing the arm order on the second
+GPU balances which arm trains first. Each learner sees 432 games per
+update covering all 613 designs, for 69,120 games across all four.
+
+| Training seed | Paired lane | Moved slots | Distinct pairs | Estimated favorite over 80% | Log odds SD |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Ordinary, either | — | 0 | 17,108 | 584 | .726 |
+| 701 | 1 | 8,016 | 17,174 | 299 | .626 |
+| 709 | 0 | 8,002 | 17,167 | 292 | .625 |
+
+Each row excludes the 80 starter lessons. These estimates describe
+the 17,200 scheduled games, before training. Verify all four schedule
+hashes against the original generator and E492 transformation. Check
+the first update for matched inputs, decisions, behavior, audit,
+recovery, both PPO passes, random states and model and optimizer
+tensor bytes. Workload metadata can differ. Permit identical checkpoint
+bytes only at this shared opening, then check the remaining commitments
+and graph counters across restarts.
+
+For CPU pilots use the training Python with the E489 Windows executable.
+From game/ run `bench/neural/window_rehearsal.py .neural/PILOT --pairing
+--slot 0 --exe EXE --counts 5 8` and repeat in another directory with
+`--slot 1 --counts 6`. Each pilot uses four updates of two games on
+each lane. Exercise a swapped slot after the opening. CPU runs use
+queued PPO and omit the CUDA actor. Resume with one, two and four
+omitted historical weights respectively for counts 5, 6 and 8. Every
+restore matched uninterrupted weights, evidence and all five panels.
+Count 8 tests recovery after training and before evaluation.
+
+Queued after E491 on the retained worker with the same project guard.
+Use `pairing_results.py ATTEMPT` after upload. Compare paired changes
+at 6,912 and 17,280 games per learner. The primary comparison is Runner
+versus Medium and Guarded. Report Corp, Past and Hard separately and
+check gains per training hour. Keep confirmation sealed. Self-play
+win counts on moved and fixed slots are diagnostics only.
+
+### E495 · Reject reads of display fields in the policy and audit
+
+Extend E479's perturbation to the current compact 9 learner and its
+fast audit projection. Make reads of the displayed log, projected
+events, prompt, labels, wire keys and presentation messages throw on
+the alternate menu. Retain the typed causal links and event count.
+Only the engine needs the original wire key to play the selected move.
+Compact 10 separately consumes fresh Runner events from the transcript
+after every step. Compact 9 retains its existing run features. Keep
+unresolved choices in relative order when their ordinal is meaningful.
+
+On the E475 second backups take the last available update per lane,
+A0, A1 and B0 update 8 and B1 update 7, zero-based. Run the same new
+probe on this checkout and E481's integrated upstream tree including
+`11c045ee`. Use `bun bench/neural/history_equivalence.ts TAPE 24 212 17`
+for each. The three entries in the move arrays now describe compact
+9, 10 and 11 respectively. Their individual hashes include both seats'
+remembered action rows.
+
+All 96 games matched across revisions, covering 42,027 encoded
+decisions and 38,544 forced passes. In each profile 36,471 menus
+changed order and the selected position changed 35,638 times.
+After remapping, all inputs and remembered actions matched within
+profile. The alternate observer consumed 2,081 run starts and 1,424
+successes, with 54,234 empty increments. Relative to compact 9,
+compact 10 changed server features on 1,401 decisions and compact
+11 changed choice ranks on one. This compares observations on fixed
+trajectories. Sampling from reordered probabilities can still change
+a seeded play.
+
+### E496 · Restore suppressed ice when its hosted program leaves mid-encounter
+
+E475 warm-b lane 1, update 7, deal 212 retired when Lethe selected
+Hush to return to grip. In the E489 binary the first 409 rule steps
+included 125 chosen moves and 284 skipped Continues. The TypeScript
+referee can take two additional forced passes after those moves.
+The accepted replacement diverges at choice index 10. Replaying
+only the accepted game hides the original failure.
+
+Use the common host removal path for a return or forced program
+trash after losing memory capacity. The last active Hush leaving
+restores ice text through the existing modifier refresh. Preserve
+fired subroutines so neither return starts the encounter over.
+The regression exercises both removal paths on Lethe.
+
+Extract the numbered JSON files, including the ready marker, from
+that lane of the verified archive. Run from game/ with Bun.
+
+    bun bench/rust/recoveries.ts --retired PATH/0007.json --exe SIM
+
+Check saved hashes, retry ordinals and the two registration lists.
+Extend a legal unfinished prefix using Continue when available and
+the first legal option otherwise. Compare both TS audit paths and
+use expanded verification on the original continuation and the
+separate accepted replacement. Never train on the diagnostic suffix.
+The old binary reproduced the rejection on the former while passing
+the latter. The new one matched all 1,407 and 415 rule steps,
+respectively. Both ended in Runner wins.
+
+Build the LF tree as in E478 from `2aa18237` plus the changes in
+`encounter.rs`, `rig/hosts.rs` and `rig/nested.rs`. The file map digest
+is `bad3ad28c2b0132ff6b5a8a2d5808f3713bfaae5e8c458683d7c5b4389798109`.
+Static Linux binary SHA-256
+`a8f7a20a40ed6761487bd98d965d1dcad0c0b927729afb6ced7dbacc57490d63`.
+Ordinary and listener-audit suites passed 1,155 and 1,158 tests.
+Also check the exact pass-bypassed policy stream using
+`replay-policy` on the original deal seed. Bind each frame length,
+frame bytes and selected index in order. The first 125 rows match
+`22913a7c970fdfb7da64dd28721081f2787172ecfa7da90054ebd799fbddeb9c`.
+The continued 405 choices and 1,002 passes match
+`a87b2e2feab43e1613b28908116abf79acc670ff583ad2d77fd66611ec385369`.
+The accepted 154 choices and 261 passes match
+`2e49808f3ba10878c2e2f413511ea981fe97befaaa5a3b03bbde28c5be18537c`.
+
+Run E480's `curve_replay.py` snapshot check using this Linux build
+on the E475 third backups. Check the first two generations' update
+markers against the third. Count overlapping prefixes only once.
+All 26,004,610 steps matched, including ordered observations,
+choices, passes and winners. The original collectors used one TS
+replacement and recorded zero disputes.
+
+| Job | Updates | Games | Encoded decisions | Forced passes | Voluntary decisions | Games/h so far |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| warm-a | 37 | 15,984 | 7,141,084 | 6,015,815 | 6,159,172 | 61,918 |
+| warm-b | 35 | 15,120 | 6,916,571 | 5,931,140 | 5,951,680 | 60,021 |
+
+These are interim rates from the common start of each device's
+two learners through its latest saved marker, including verification
+and both passes. They measure the pinned E475 run. E496 replay has
+no optimization or inference and cannot establish training speed.
+Leave the running and queued experiments on their original binaries.
