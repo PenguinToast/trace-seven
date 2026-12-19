@@ -11184,3 +11184,61 @@ after both terminal receipts. A high activity fraction can coincide
 with slower phases under contention. Decide by total accepted games
 and voluntary choices per wall time at matching training evidence.
 No timing copies enter the training lineage.
+
+### E318 · Overlapping independent Scratch updates increased throughput by 34.9%
+
+The E309 experiment passed in both orders on the retained dual 4090
+machine. Both final R2 receipts and the shared device monitor verified.
+Use the E317 phase reader on the E309 attempt ending in `9cf0`.
+Both schedules produced identical deals, actions, graph counters,
+PPO metrics, resume metadata and checkpoint tensor bytes including
+AdamW. The pinned E253 trajectories and final tensor storage matched
+as well. These are timing duplicates. They add no strength evidence.
+
+Each device did the same work twice, including both trainer starts,
+collection, credit, two PPO passes per update and local saves. E and F
+each made two updates of 1,024. Their first archived E253 base logs
+(`scratch-247808.*.log`) match the ordered schedule and rollout hashes
+and record 107 + 110 and 102 + 97 practice starts respectively.
+Each timing therefore covers 3,680 ordinary games, 416 exercises and
+563,858 voluntary decisions. Use the whole elapsed time for both rates.
+This uses the original TypeScript learner workload. The Rust path with
+independent TypeScript verification has its own E312 measurement.
+
+| 4090 | Schedule | Seconds | All starts/h | Ordinary games/h | Choices/s | GPU active | Polls |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | Serial first | 317.37 | 46,462 | 41,743 | 1,777 | 33.0% | 159 |
+| 0 | Overlap second | 230.21 | 64,052 | 57,547 | 2,449 | 48.8% | 115 |
+| 1 | Overlap first | 235.88 | 62,514 | 56,165 | 2,390 | 45.6% | 118 |
+| 1 | Serial second | 311.37 | 47,357 | 42,547 | 1,811 | 34.5% | 156 |
+
+Throughput rose 37.9% and 32.0%. Pooling device-seconds, ordinary
+games rose from 42,141 to 56,847/hour. All starts rose from 46,905
+to 63,274/hour and decisions from 1,794 to 2,420/s. Sample-weighted
+activity rose from 33.75% to 47.14%. The process results exclude
+evaluation, cloud publication and queue handoff. Both devices shared
+the host in opposite orders. A sustained all-overlap campaign could
+see different CPU contention.
+
+| Schedule and phase | 4090 #0 activity (polls) | 4090 #1 activity (polls) |
+| --- | ---: | ---: |
+| Serial rollout | 13.8% (97) | 13.1% (94) |
+| Serial learner | 83.9% (42) | 84.9% (42) |
+| Overlap rollout alone | 15.0% (41) | 10.3% (46) |
+| Overlap learner alone | 84.4% (9) | 84.0% (10) |
+| Both phases together | 75.7% (47) | 79.1% (45) |
+
+Concurrent work covered 104.80 and 102.18 seconds. Learning slowed
+from 99.94 to 128.05 seconds and 97.66 to 126.15 seconds, while
+collection still took 202.90 and 208.69 seconds. Peak sampled device
+memory rose from 12,928 to 21,397 MiB on each GPU. The main remaining
+gap is the time spent collecting alone. Favor this scheduling
+direction for independent compatible trainers. Keep the E298 memory
+study fixed. Check E310's faster referee and E312's independently
+verified Rust interleave before adopting either change in a new
+strength experiment.
+
+The last E309 freeze preceded the first E310 launch by 34.00 seconds.
+Publication began during that handoff and the small timing receipts
+finished before launch. This checks the grouped handoff. It does
+not measure transfer overlap with a gigabyte training archive.
