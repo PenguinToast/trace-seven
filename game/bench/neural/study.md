@@ -15180,3 +15180,37 @@ a listener-audit build. The static Linux training build, SHA-256
 repeated the entire E421 fixed-choice check. All 69,120 games matched
 over 56,706,958 steps. Keep the live referee. This check establishes
 replay parity on existing trajectories only.
+
+### E425 · E406 ordered reductions under concurrent load
+
+The two terminal receipts passed `ordered_plan.py --results ATTEMPT`.
+The link, catalogue and menu reductions passed CUDA preflight and
+coverage checks. Both arms reproduced the pinned actions, TS receipts,
+two-pass diagnostics, RNG state and final model and AdamW digests.
+Each arm repeats the same 1,728 games in two processes on each GPU.
+These are timing samples and add zero new training games.
+
+| GPU and order | Games/h, original → ordered | PPO seconds per update | Total seconds | Mean GPU activity |
+| --- | ---: | ---: | ---: | ---: |
+| A, original first | 58,596 → 71,609 | 21.53 → 17.11 | 212.33 → 173.74 | 71.0% → 61.0% |
+| B, ordered first | 63,115 → 67,484 | 20.75 → 17.75 | 197.13 → 184.36 | 70.6% → 55.0% |
+
+Sum both device clocks. PPO time fell from 338.25 to 278.92 seconds
+across 16 updates per arm. End-to-end throughput rose 14.3%, from
+60,771 to 69,485 games per GPU-hour and from 5,988 to 6,847 voluntary
+decisions per GPU-second. The sampled fraction of time with active
+kernels fell on both GPUs as useful throughput increased. The gain
+varied from 6.9% to 22.2% by device and order. The timed sample is
+short and the phases overlap.
+
+Test ordered reductions on longer independent Scratch streams with
+the same audits and both passes before making them the default. Total
+learning time was 310.90 seconds, or 19.43 seconds per update. The
+15.55-second target still requires a 1.25× improvement in this part
+alone. Collection averaged 18.27 seconds per update. Both stages need
+work even at perfect overlap. For a separate fixed-work comparison,
+test independent streams in one CUDA context against the two-process
+scheduler. Hold policies, actor frames, PPO rows, sequence order and
+staging constant. Include setup, synchronization and transfer costs.
+Check model, optimizer, inference and recurrence before interpreting
+a speed change.
