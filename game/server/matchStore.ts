@@ -12,7 +12,7 @@ import { boardMoves, checkTargetCard, runnerShortcut } from '../boardMoves.ts'
 import { countPosition, scorecards, type Counts } from './scorecards.ts'
 import { concede } from '../engine/logMessages.ts'
 import { canRecord, checkRevision } from './limits.ts'
-import { accountTimingMatch, guestExpired, openExpired, replayExpired, rival, sides, type BoardPlan } from '../protocol.ts'
+import { accountTimingMatch, rival, sides, type BoardPlan } from '../protocol.ts'
 import { report } from '../heist/setup.ts'
 import { offerTrial } from '../heist/drafts.ts'
 import { missingKeeps } from '../story/keep.ts'
@@ -30,6 +30,7 @@ import { playedMove, resolvedMove, type PlaybackMove } from '../engine/playbackM
 import { historyPoint, matchHistory } from './history.ts'
 import { livePortraits, refreshSeatNames } from './seatNames.ts'
 import { matchQueries } from './matchQueries.ts'
+import { openActive, retainedRecording, visibleMatch } from './matchSummary.ts'
 import type { Puzzle } from '../puzzles/types.ts'
 import { readEdition, recordEdition, type Edition } from './puzzleDrafts.ts'
 import { getPuzzle } from './puzzleCatalog.ts'
@@ -61,10 +62,10 @@ export type MatchOptions = Partial<Pick<Match,
 export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   const { timeline, clearHistory, matchLog, logPage, history, replay, playback } = matchHistory(db, gameplay)
   const archive = matchArchive(db)
-  // The recorded base and its optional complete counts belong to the same
-  // engine revision. Eviction, rewinds and rollback discard them together.
+  // Keep only one engine and recorded base. A short history of immutable
+  // counters lets a verified rewind resume counting on the surviving line.
   type LivePosition = { game: Game; base: ArchiveBase; counts?: Counts; link: Pick<Head, 'parent' | 'side'> }
-  type Live = LivePosition & Pick<Match, 'branch' | 'recordingEpoch'>
+  type Live = LivePosition & Pick<Match, 'branch' | 'recordingEpoch'> & { recent: Map<number, Counts> }
   const live = new Map<string, Live>()
   let signingKey: Buffer | undefined
   async function choiceKey(m: Match) {
@@ -81,14 +82,10 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   // Keep the lookup and creation serialized until the transaction commits.
   async function puzzleAttempt(owner: string, puzzle: string) {
     if (writing) await db.query("SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':puzzle:' || $1), hashtext($2))", [owner, puzzle])
-    const { rows } = await db.query<{ data: string }>(
-      'SELECT data FROM matches WHERE (c=$1 OR r=$1) AND puzzle_id=$2',
-      [owner, puzzle],
-    )
-    for (const row of rows) {
-      const m: Match = JSON.parse(row.data)
-      if (!guestExpired(m) && !openExpired(m) && !replayExpired(m)) return m.id
-    }
+    const { rows } = await db.query<{ id: string }>(
+      `SELECT id FROM matches m WHERE (c=$1 OR r=$1) AND puzzle_id=$2
+         AND ${visibleMatch('$3')} AND ${retainedRecording('$3')} LIMIT 1`, [owner, puzzle, Date.now()])
+    return rows[0]?.id
   }
   async function latestHeist(owner: string) {
     // Serialize concurrent stage starts, even across serving replicas.
@@ -97,10 +94,9 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   }
   async function listRooms(starting?: string, profiles?: Map<string, RoomProfile>): Promise<Room[]> {
     const { rows } = await db.query(
-      `SELECT r.data, coalesce(m.data::json->>'lastActiveAt', m.data::json->>'at') AS activity
+      `SELECT r.data, (m.summary).activity AS activity
        FROM rooms r LEFT JOIN matches m ON m.id=r.data::json->>'match'
-       WHERE r.data::json->>'match' IS NULL OR r.id=$1 OR (m.id IS NOT NULL AND m.data::json->>'winner' IS NULL
-         AND coalesce((m.data::json->>'openExpiresAt')::bigint > $2, true))`,
+       WHERE r.data::json->>'match' IS NULL OR r.id=$1 OR (NOT (m.summary).finished AND ${openActive('$2')})`,
       [starting ?? null, Date.now()],
     )
     const rooms = rows.map(row => {
@@ -225,7 +221,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     const head = { rev: m.head, parent, side, recordedAt, frame: f, projected: true,
       ...(game && !game.winner && { decisionNumber: game.decisionNumber }) }
     heads.set(m, { head, saved: writing && !m.winner ? saved : undefined })
-    if (game && !m.winner) cache(m, { game, base, counts, link: { parent, side } })
+    if (game && !m.winner) cache(m, { game, base, counts, link: { parent, side } }, cached)
     else release(m.id)
   }
   // An incompatible heist cannot rewind. Append only the owner's concession,
@@ -288,10 +284,15 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   // A write can create, advance or rebuild one live engine. Discard it on
   // rollback so the next decision resumes from the committed head.
   let changedEngine: string | undefined
-  function cache(m: Match, position: LivePosition) {
+  function cache(m: Match, position: LivePosition, previous?: Live) {
     if (writing) changedEngine = m.id
+    const recent = previous?.recent ?? new Map<number, Counts>()
+    if (position.counts) {
+      recent.set(m.head, position.counts)
+      if (recent.size > 32) recent.delete(recent.keys().next().value!)
+    }
     live.delete(m.id)
-    live.set(m.id, { ...position, branch: m.branch, recordingEpoch: m.recordingEpoch })
+    live.set(m.id, { ...position, recent, branch: m.branch, recordingEpoch: m.recordingEpoch })
     if (live.size > 64) release(live.keys().next().value!)
   }
   const commit = gameCommit(db, gameplay)
@@ -392,11 +393,20 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   async function restoreEngine(m: Match, head?: Step) {
     const started = performance.now()
     const cached = cachedEngine(m)
+    let previous = cached
     let outcome: RestoreOutcome
     let position: LivePosition
     try {
       if (!cached) {
         position = await recover(m, head)
+        // Revision numbers aren't reused on a fork. Reuse counts only at
+        // the exact restored ancestor, never across recording replacements.
+        const prior = live.get(m.id)
+        if (prior && prior.branch < m.branch && prior.recordingEpoch === m.recordingEpoch && prior.recent.has(m.head)) {
+          previous = prior
+          position.counts = prior.recent.get(m.head)
+          for (const rev of prior.recent.keys()) if (rev > m.head) prior.recent.delete(rev)
+        }
         outcome = 'cold'
       } else if (cached.base.rev === m.head) {
         position = cached
@@ -410,6 +420,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
           outcome = 'incremental'
         } catch (error) {
           if (!(error instanceof Invalid)) throw error
+          previous = undefined
           position = await recover(m, head)
           outcome = 'fallback'
         }
@@ -423,7 +434,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     }
     gameplay?.restored(outcome, performance.now() - started)
     if (tracingActive()) annotateStep({ outcome })
-    cache(m, position)
+    cache(m, position, previous)
     return position
   }
 
@@ -499,7 +510,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
           (error as NodeJS.ErrnoException).code?.startsWith('Z_'))) throw error
       }
     }
-    release(m.id)
+    // The new branch forces engine recovery even when we have counters
+    // for this ancestor. Leave them available until the target verifies.
     const game = await restore(target)
     Object.assign(m, target, { version, cardPoolVersion: game.cardPoolVersion })
     if (m.rewardCandidates) m.rewardCandidates = m.rewardCandidates.filter(goal => goal.rev <= to)

@@ -64,7 +64,7 @@ function trackReads(t: TestContext, ...clients: pg.Client[]) {
     const query = client.query.bind(client)
     t.mock.method(client, 'query', async (sql: string, values?: unknown[]) => {
       const result = await query(sql, values)
-      if (result.command === 'SELECT' && /\bsteps\b/i.test(sql))
+      if (result.command === 'SELECT' && /\b(?:FROM|JOIN)\s+steps\b/i.test(sql))
         for (const row of result.rows) reads.push({ rev: row.rev, frame: row.frame !== undefined })
       return result
     })

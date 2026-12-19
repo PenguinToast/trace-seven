@@ -1,6 +1,6 @@
 import type pg from 'pg'
 import { connectPrimary } from './primary.ts'
-import { accountSchema, bugReportMailSchema, bugReportSchema, lobbyChatSchema, originalGameSchema, playerCardSchema, playerRewardsSchema, puzzleAuthorSchema, puzzleCatalogSchema, puzzleSocialSchema, puzzleStatsSchema, reportPathSchema, startGuardSchema, standaloneSigningSchema, storageUpgradeSchema } from './schema.ts'
+import { accountSchema, bugReportMailSchema, bugReportSchema, lobbyChatSchema, matchSummarySchema, originalGameSchema, playerCardSchema, playerRewardsSchema, puzzleAuthorSchema, puzzleCatalogSchema, puzzleSocialSchema, puzzleStatsSchema, reportPathSchema, startGuardSchema, standaloneSigningSchema, storageUpgradeSchema } from './schema.ts'
 import { publicOrigin } from './network.ts'
 import { seedHeistRewards } from './rewards.ts'
 import { seedPuzzles, verifyRuntimeSchema } from './initialize.ts'
@@ -103,6 +103,12 @@ export async function openStorage(connectionString = process.env.DATABASE_URL) {
           throw Error('Run server/initDatabase.ts as the database owner to install ' + table + '.')
         throw error
       }
+    }
+    if (!(await db.query(
+      "SELECT 1 FROM pg_attribute WHERE attrelid='matches'::regclass AND attname='summary' AND NOT attisdropped",
+    )).rowCount) {
+      if (initialized) throw Error('Run server/initDatabase.ts as the database owner to install match summaries.')
+      await db.query(matchSummarySchema)
     }
     return db
   } catch (error) {

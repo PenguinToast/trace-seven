@@ -100,6 +100,14 @@ Run the usual database initializer before deploying a build with lobby chat. Mig
 
 Migration 7 adds a checkpoint reference, receipt timestamps, expiry and per-seat indexes, and an allocation pool to the attempt counters. Run the standard initializer before starting replicas. The new columns accept the prior writer’s inserts. Existing receipts age from the upgrade. The indexes are built inside the migration transaction, so plan for a brief write lock on the receipt table.
 
+### Shared match metadata
+
+Migration 25 adds a stored `matches.summary` column. PostgreSQL derives it from each match on writes, including writes from older replicas. The migration rewrites `matches` under an exclusive lock, so reads and writes can pause until the initializer commits. Match documents and replay frames stay unchanged.
+
+The [admin directory](server/adminDirectory.ts) filters and sorts summaries before loading the selected page. Game admission, the open-game picker and puzzle resumption share [expiry checks](server/matchSummary.ts). Lobby rooms use the activity time. Account updates and replay cleanup use the summary to find the rows they need. Deadlines take effect at read time. Account history can still include results after recording expiry. Cleanup rechecks the match under lock before deleting anything.
+
+Search text includes player names and private table titles. Keep the summary on the server with the same access controls and lifetime as the match. A flag indicates whether a finished branch needs a scorecard. Running counters stay in memory.
+
 ### Live choices
 
 Online migration 24 adds `choice_signing` and grants the runtime read access. The [game writer](server/matchStore.ts) derives a separate key for each live match, including games with public puzzle or lesson seeds. Replicas share the database key. Keep the table private and include it in secure database backups. Match archives and replay exports omit both keys.

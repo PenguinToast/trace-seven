@@ -2,6 +2,7 @@ import type { Client } from 'pg'
 import { matchErrors } from '../protocol.ts'
 import { digest } from './accounts/credentials.ts'
 import { publicOrigin } from './network.ts'
+import { retainedRecording, visibleMatch } from './matchSummary.ts'
 import { check } from './validation.ts'
 
 export type Limits = ReturnType<typeof limits>
@@ -38,12 +39,8 @@ export function limits(db: Client) {
     for (const owner of seats) {
       // A deadline frees both slots immediately, even before the daily sweep.
       const { rows } = await db.query(
-        `SELECT count(*) AS retained, count(*) FILTER (WHERE winner IS NULL) AS active
-         FROM matches CROSS JOIN LATERAL json_to_record(data::json)
-           AS recording(winner text, "replayExpired" boolean, "replayExpiresAt" bigint, "guestExpiresAt" bigint, "openExpiresAt" bigint)
-         WHERE (c=$1 OR r=$1) AND ("guestExpiresAt" IS NULL OR "guestExpiresAt" > $2)
-           AND CASE WHEN winner IS NULL THEN "openExpiresAt" IS NULL OR "openExpiresAt" > $2
-                    ELSE "replayExpired" IS NOT TRUE AND ("replayExpiresAt" IS NULL OR "replayExpiresAt" > $2) END`,
+        `SELECT count(*) AS retained, count(*) FILTER (WHERE NOT (m.summary).finished) AS active
+         FROM matches m WHERE (c=$1 OR r=$1) AND ${visibleMatch('$2')} AND ${retainedRecording('$2')}`,
         [owner, Date.now()],
       )
       // Conceding frees an open slot but retains a recording. Only offer

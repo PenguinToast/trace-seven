@@ -168,3 +168,17 @@ test('a warm move and fresh publication reuse the committed link and roll back t
     assert.equal(rowCount, 0)
   }
 })
+
+test('a stale move cannot recreate a deleted game or append orphaned history', async t => {
+  const { db } = await testDB(t)
+  await db.query(gameSchema)
+  const store = matchStore(db)
+  const m = await store.create(seats(), 'Practice', { level: 1 })
+  const key = (await store.head(m)).frame.corp.actions.find(a => a.kind === 'keep')!.key
+  for (const table of ['steps', 'decisions', 'matches'])
+    await db.query('DELETE FROM ' + table + ' WHERE id=$1', [m.id])
+  await assert.rejects(store.write(() => store.move(m, 'corp', key)), /missing or replaced game/)
+  assert.equal(store.publication(m), undefined)
+  for (const table of ['matches', 'steps', 'decisions'])
+    assert.equal((await db.query('SELECT 1 FROM ' + table + ' WHERE id=$1', [m.id])).rowCount, 0)
+})

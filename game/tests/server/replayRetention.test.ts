@@ -82,6 +82,42 @@ test('two warm pods carry the same totals across handoffs as a verified branch s
   assert.deepEqual((await first.read(() => recoverTotals(db, id)))?.scorecards, saved)
 })
 
+test('successive warm rewinds keep both scorecards on the surviving line', async t => {
+  const { db } = await testDB(t)
+  await db.query(gameSchema)
+  const store = matchStore(db)
+  const m = await store.create({
+    corp: { owner: 'corp', name: 'Corp', ready: true, deck: decks['starter-corp'] },
+    runner: { owner: 'runner', name: 'Runner', ready: true, deck: decks['starter-runner'] },
+  }, 'Ranked', { room: 'room' })
+  async function play(side: 'corp' | 'runner', kind: string) {
+    const action = (await store.head(m)).frame[side].actions.find(a => a.kind === kind)!
+    await store.write(() => store.move(m, side, action.key))
+  }
+  async function rewind(to: number) {
+    await store.write(() => store.requestRewind(m, 'corp', to))
+    if (m.rewind) await store.write(() => store.answerRewind(m, 'runner', m.rewind!.proposal, true))
+  }
+  await play('corp', 'keep')
+  await play('runner', 'keep')
+  const start = m.head
+  await play('corp', 'draw')
+  const afterDraw = m.head
+  await play('corp', 'credit')
+  await rewind(afterDraw)
+  await play('corp', 'draw')
+  await rewind(start)
+  await play('corp', 'credit')
+  await store.write(() => store.move(m, 'corp', 'concede'))
+  const saved = (await store.get('matches', m.id)).scorecards!
+  assert.equal(saved.branch, 2)
+  assert.equal(saved.corp.corp.basicDraw, 0)
+  assert.equal(saved.runner.corp.basicCredit, 1)
+  delete m.scorecards
+  await store.save(m)
+  assert.deepEqual((await store.read(() => recoverTotals(db, m.id)))?.scorecards, saved)
+})
+
 test('a cold branch backfills both seats without overwriting a reopened result', async t => {
   const { db } = await testDB(t)
   await db.query(gameSchema)

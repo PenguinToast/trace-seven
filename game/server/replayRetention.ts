@@ -21,7 +21,7 @@ export async function claimGuestGames(db: Client, owner: string, name: string) {
   for (;;) {
     const { rows } = await db.query<{ id: string; data: string }>(`
       SELECT id, data FROM matches WHERE (c=$1 OR r=$1) AND id>$2
-        AND data::json->>'guestExpiresAt' IS NOT NULL ORDER BY id LIMIT 128 FOR UPDATE`, [owner, after])
+        AND (summary).guest_expires IS NOT NULL ORDER BY id LIMIT 128 FOR UPDATE`, [owner, after])
     const ids: string[] = [], data: string[] = []
     for (const row of rows) {
       const m: Match = JSON.parse(row.data)
@@ -82,15 +82,13 @@ function historyOnly(m: Match): Match {
 // Recheck the locked row: another replica may have reopened or pruned it.
 export async function sweepReplays(db: Client, after = '', now = Date.now(), queueTotals?: (id: string) => void,
   expiredRooms: string[] = []) {
+  // Only the applicable recording deadline is set. A legacy recording
+  // without one needs an initial window, even if its guest deadline is later.
   const page = await db.query<{ id: string; due: boolean; missing: boolean }>(`
-    SELECT id, g."guestExpiresAt" <= $2 OR (g.winner IS NULL
-       AND g."replayExpired" IS NOT TRUE AND coalesce(g."openExpiresAt", 0) <= $2) OR (g.winner IS NOT NULL
-       AND g."replayExpired" IS NOT TRUE AND coalesce(g."replayExpiresAt", 0) <= $2) AS due,
-       g.winner IS NOT NULL AND g."replayExpired" IS NOT TRUE
-       AND (g.scorecards IS NULL OR g.scorecards->>'branch' IS DISTINCT FROM g.branch::text) AS missing
-    FROM matches CROSS JOIN LATERAL json_to_record(data::json) AS g(
-      winner text, "openExpiresAt" bigint, "guestExpiresAt" bigint, "replayExpiresAt" bigint,
-      "replayExpired" boolean, scorecards json, branch int)
+    SELECT id, (g.guest_expires <= $2) IS TRUE OR
+      (NOT g.pruned AND coalesce(g.open_expires, g.replay_expires, 0) <= $2) AS due,
+      g.missing_totals AS missing
+    FROM matches m CROSS JOIN LATERAL (SELECT (m.summary).*) g
     WHERE id > $1 ORDER BY id LIMIT 128`, [after, now])
   let changed = 0
   for (const { id, due, missing } of page.rows) {

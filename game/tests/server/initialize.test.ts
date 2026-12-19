@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import pg from 'pg'
 import { createHash } from 'node:crypto'
 import { initializeDatabase, verifyRuntimeSchema } from '../../server/initialize.ts'
+import { adminDirectory } from '../../server/adminDirectory.ts'
 import { isAdmin } from '../../server/adminRole.ts'
 import { getPuzzleStats } from '../../server/puzzleStats.ts'
 import { accountSchema, bugReportSchema, emailSchema, originalGameSchema } from '../../server/schema.ts'
@@ -12,6 +13,30 @@ import { testDB } from './testServer.ts'
 import { puzzles } from '../../puzzles/index.ts'
 
 const lock = "hashtext('netrunner'), hashtext(current_schema())"
+
+test('the admin directory follows pre-upgrade games through finish and expiry under an older writer', async t => {
+  const { db } = await testDB(t)
+  await db.query(originalGameSchema)
+  const game = {
+    id: 'legacy', title: 'Training', at: 1,
+    seats: { corp: { owner: 'AI', name: 'Apprentice' }, runner: { owner: 'guest', name: 'Visitor' } },
+  }
+  await db.query("INSERT INTO matches VALUES ('legacy','AI','guest',$1)", [game])
+  const role = (await db.query('SELECT current_user AS role')).rows[0].role
+  await initializeDatabase(db, role)
+  const browse = (section: 'live' | 'replays') =>
+    adminDirectory(db, { section, query: '@visitor', kind: 'solo', page: 0 })
+  assert.deepEqual((await browse('live')).games.map(g => g.id), [game.id])
+
+  // A finished game ignores the old deadline for open games, but a guest's
+  // expiry still removes it. Older replicas update only the match document.
+  const finished = { ...game, winner: 'corp', openExpiresAt: 2 }
+  await db.query("UPDATE matches SET data=$1 WHERE id='legacy'", [finished])
+  assert.equal((await browse('live')).total, 0)
+  assert.equal((await browse('replays')).total, 1)
+  await db.query("UPDATE matches SET data=$1 WHERE id='legacy'", [{ ...finished, guestExpiresAt: 2 }])
+  assert.equal((await browse('replays')).total, 0)
+})
 
 test('Puzzle stats include earlier attempts once, even when a standalone game adopts the ledger', async t => {
   const { db, url } = await testDB(t)

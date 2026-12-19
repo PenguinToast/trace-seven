@@ -3,6 +3,7 @@ import { adminKinds, adminPageSize, adminSorts, type AdminGame, type AdminPage, 
 import { guestExpired, matchQueryLimit, openExpired, recentActivityWindow, replayExpired } from '../protocol.ts'
 import { digest } from './accounts/credentials.ts'
 import { clusterChannel, presentOwners } from './clusterEvents.ts'
+import { retainedRecording, visibleMatch } from './matchSummary.ts'
 import { isSolo, type Match } from './model.ts'
 import { check, identifier, plain, type Fields } from './validation.ts'
 
@@ -57,10 +58,8 @@ async function users(db: Client, { query, page, asOf, now, order, kind }: Filter
       FROM accounts a LEFT JOIN admin_accounts admins ON admins.owner=a.owner WHERE a.created < $3
     ) ${pagination(order)}
     SELECT b.page, b.total, a.owner, a.username, a.created, p.admin,
-      (SELECT count(*)::int FROM matches m CROSS JOIN LATERAL json_to_record(m.data::json)
-        AS g(at bigint, "guestExpiresAt" bigint, "openExpiresAt" bigint, winner text) WHERE (m.c=a.owner OR m.r=a.owner)
-        AND (g.winner IS NOT NULL OR g."openExpiresAt" IS NULL OR g."openExpiresAt">$5)
-        AND g.at<=$4 AND (g."guestExpiresAt" IS NULL OR g."guestExpiresAt">$5)) AS games
+      (SELECT count(*)::int FROM matches m WHERE (m.c=a.owner OR m.r=a.owner)
+        AND (m.summary).at<=$4 AND ${visibleMatch('$5')}) AS games
     FROM chosen p JOIN accounts a ON a.owner=p.id
     CROSS JOIN bounds b ORDER BY ${order}`, [page, query, new Date(asOf + 1), asOf, now, kind])
   return { ...range(rows), users: rows.map(account) }
@@ -111,7 +110,7 @@ type GameRow = Range & Account & { schema: string; data: string | null; corp: st
 
 async function games(db: Client, { query, page, asOf, now, order, kind, outcome, recent, user }:
   Filter & Pick<AdminRequest, 'outcome' | 'recent' | 'user'>) {
-  // Parse each candidate's metadata once in PostgreSQL. Browse retained
+  // Read the full match only for the chosen page. Browse retained
   // recordings globally, keeping expired results in individual histories.
   // Preserve the account header even when its filter has no matching rows.
   const { rows } = await db.query<GameRow>(`
@@ -120,23 +119,15 @@ async function games(db: Client, { query, page, asOf, now, order, kind, outcome,
       FROM accounts a LEFT JOIN admin_accounts admins ON admins.owner=a.owner
       WHERE $2::text IS NOT NULL AND encode(sha256(convert_to('admin-user:' || a.owner, 'UTF8')), 'hex')=$2
     ), candidates AS MATERIALIZED (
-      SELECT m.id, g.at, coalesce(g."lastActiveAt", g.at) AS activity,
-        ($3::text IS NULL OR (g.winner IS NULL)=($3='live'))
-        AND ($7='' OR $7=CASE
-          WHEN g.room IS NULL AND (m.c='AI' OR m.r='AI') THEN 'solo'
-          WHEN g.room IS NOT NULL AND g.listed IS NOT TRUE AND g."publicSeats" IS NOT TRUE THEN 'private'
-          ELSE 'public' END)
-        AND ($8::bigint IS NULL OR coalesce(g."lastActiveAt", g.at)>$8)
-        AND ($4='' OR strpos(lower(concat_ws(' ', m.id, g.title,
-          '@' || (g.seats#>>'{corp,name}'), '@' || (g.seats#>>'{runner,name}'))),lower($4))>0) AS hit
-      FROM matches m CROSS JOIN LATERAL json_to_record(m.data::json) AS g(
-        at bigint, "lastActiveAt" bigint, title text, seats json, winner text, room text, listed boolean, "publicSeats" boolean,
-        "guestExpiresAt" bigint, "openExpiresAt" bigint, "replayExpiresAt" bigint, "replayExpired" boolean)
+      SELECT m.id, g.at, g.activity,
+        ($3::text IS NULL OR g.finished=($3='finished'))
+        AND ($7='' OR g.kind=$7)
+        AND ($8::bigint IS NULL OR g.activity>$8)
+        AND ($4='' OR strpos(lower(g.search),lower($4))>0) AS hit
+      FROM matches m CROSS JOIN LATERAL (SELECT (m.summary).*) g
       WHERE ($2 IS NULL OR m.c=(SELECT owner FROM player) OR m.r=(SELECT owner FROM player))
-        AND g.at<=$5 AND (g."guestExpiresAt" IS NULL OR g."guestExpiresAt">$6)
-        AND (g.winner IS NOT NULL OR g."openExpiresAt" IS NULL OR g."openExpiresAt">$6)
-        AND ($2 IS NOT NULL OR g.winner IS NULL OR
-          (g."replayExpired" IS NOT TRUE AND (g."replayExpiresAt" IS NULL OR g."replayExpiresAt">$6)))
+        AND g.at<=$5 AND ${visibleMatch('$6')}
+        AND ($2 IS NOT NULL OR ${retainedRecording('$6')})
     ) ${pagination(order)}
     SELECT current_schema() AS schema, b.page, b.total, b.available AS games, player.*, m.data, c.owner AS corp, r.owner AS runner
     FROM bounds b LEFT JOIN player ON true LEFT JOIN chosen p ON true LEFT JOIN matches m ON m.id=p.id

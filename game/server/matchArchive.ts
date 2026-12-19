@@ -3,6 +3,7 @@ import { matchSearchText } from '../matchSearch.ts'
 import { campaignId, currentGames, guestExpired, matchPageSize, openExpired, replayExpired, rival, type Brief, type MatchHistoryPage } from '../protocol.ts'
 import { normalize } from '../searchText.ts'
 import { lobbyGames } from './lobbyGames.ts'
+import { guestActive, visibleMatch } from './matchSummary.ts'
 import { brief, isSolo, savedScorecards, seat, type Match } from './model.ts'
 
 type Stamp = { id: string; xmin: string }
@@ -37,8 +38,12 @@ export function opponentLinks(db: Client) {
 // cleanup that don't advance the board revision. Cache only seat briefs.
 export function matchArchive(db: Client) {
   const cache = new Map<string, Entry>()
-  async function index(owner: string, soloOnly: boolean, view: 'history' | 'lobby' | 'progress' = 'progress', now = Date.now()) {
-    const { rows } = await db.query<Stamp>('SELECT id, xmin::text FROM matches WHERE c=$1 OR r=$1', [owner])
+  async function index(owner: string, soloOnly: boolean, view: 'history' | 'lobby' | 'progress' | 'open' = 'progress', now = Date.now()) {
+    // The open-game picker doesn't need finished history or expired progress.
+    // Other views still need those rows, even after their recordings expire.
+    const filter = view === 'open' ? `NOT (m.summary).finished AND ${visibleMatch('$2')}` : guestActive('$2')
+    const { rows } = await db.query<Stamp>(
+      `SELECT id, xmin::text FROM matches m WHERE (c=$1 OR r=$1) AND ${filter}`, [owner, now])
     const entries: Entry[] = []
     const missing: string[] = []
     // History keeps expired rows. Only earned puzzle credit and the latest
@@ -122,6 +127,8 @@ export function matchArchive(db: Client) {
 
   return {
     page,
+    openGames: async (owner: string, soloOnly: boolean) =>
+      (await index(owner, soloOnly, 'open')).map(entry => entry.game).filter(g => !g.winner && !openExpired(g) && !guestExpired(g)),
     playerGames: (owner: string): Promise<CardGame[]> => index(owner, false),
     lobbyGames: async (owner: string, soloOnly = false) =>
       lobbyGames(currentGames((await index(owner, soloOnly, 'lobby')).map(entry => entry.game))),

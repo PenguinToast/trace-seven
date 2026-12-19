@@ -2,7 +2,7 @@ import { grantPointers, pointerBoard } from './livePointers.ts'
 import type { Client } from 'pg'
 import { ended } from '../heist/model.ts'
 import { playbackTape } from '../engine/playback.ts'
-import { playbackVersion, matchQueryLimit, openExpired, replayExpired, rival } from '../protocol.ts'
+import { playbackVersion, matchQueryLimit, replayExpired, rival } from '../protocol.ts'
 import { parseMove } from './boardMove.ts'
 import { chapterCount } from '../story/index.ts'
 import { playSpeed, type PlaySpeed } from '../playSpeed.ts'
@@ -262,7 +262,7 @@ export async function handleCommand(
       return { value: await context.reportBug(owner, p) }
     case 'openMatches':
       // Refresh across tabs, including active puzzle attempts in the library.
-      return { value: (await store.archive.lobbyGames(owner, !user)).filter(g => !g.winner && !openExpired(g)) }
+      return { value: await store.archive.openGames(owner, !user) }
     case 'matchHistory': {
       const { query, page, status, asOf } = p
       check(plain(query, matchQueryLimit) && (status === 0 || status === 1 || status === 2 || status === 3))

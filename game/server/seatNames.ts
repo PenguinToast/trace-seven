@@ -2,6 +2,7 @@ import type { Client } from 'pg'
 import { profileArt } from '../appearance.ts'
 import { sides, tableName, type Snapshot } from '../protocol.ts'
 import { clusterChannel } from './clusterEvents.ts'
+import { openActive } from './matchSummary.ts'
 import { seat, seatOwners, type RoomProfile, type Match, type Room } from './model.ts'
 
 function rename(table: Room | Match, owner: string, name: string) {
@@ -26,9 +27,9 @@ export async function renameLiveSeats(db: Client, schema: string, owner: string,
     await db.query('UPDATE rooms SET data=$2 WHERE id=$1', [room.id, JSON.stringify(room)])
   }
   for (const row of waiting.rows) await updateRoom(JSON.parse(row.data))
-  const active = await db.query(`SELECT data FROM matches WHERE (c=$1 OR r=$1)
-    AND data::json->>'winner' IS NULL AND data::json->>'room' IS NOT NULL
-    AND coalesce((data::json->>'openExpiresAt')::bigint > $2, true) ORDER BY id FOR UPDATE`, [owner, Date.now()])
+  const active = await db.query(`SELECT data FROM matches m WHERE (c=$1 OR r=$1)
+    AND NOT (m.summary).finished AND (m.summary).has_room AND ${openActive('$2')}
+    ORDER BY id FOR UPDATE`, [owner, Date.now()])
   for (const row of active.rows) {
     const m: Match = JSON.parse(row.data)
     rename(m, owner, name)

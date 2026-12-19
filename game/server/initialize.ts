@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import type pg from 'pg'
 import { checkRuntimeRole } from './runtimeRole.ts'
 import {
-  accountSchema, adminSchema, attemptSchema, bugReportMailSchema, bugReportSchema, choiceSigningSchema, emailSchema, joinPushSchema, legacyBundleSchema, lobbyChatSchema, originalGameSchema,
+  accountSchema, adminSchema, attemptSchema, bugReportMailSchema, bugReportSchema, choiceSigningSchema, emailSchema, joinPushSchema, legacyBundleSchema, lobbyChatSchema, matchSummarySchema, originalGameSchema,
   playerCardSchema, playerRewardsSchema, puzzleAuthorSchema, puzzleCatalogSchema, puzzleSocialSchema, puzzleStatsSchema, releaseChangesSchema, releaseHistorySchema, releaseSchema, replaySharingSchema, reportPathSchema, roomDefaultsSchema, sessionSignInSchema, startGuardSchema, storageUpgradeSchema, timingDefaultsSchema,
 } from './schema.ts'
 import { seedHeistRewards } from './rewards.ts'
@@ -48,6 +48,7 @@ const migrations: Migration[] = [
   { sql: choiceSigningSchema, minimumRuntime: 1, online: true, seed: async db => {
     await db.query('INSERT INTO choice_signing(id,secret) VALUES (true,$1) ON CONFLICT DO NOTHING', [randomBytes(32)])
   } },
+  { sql: matchSummarySchema, minimumRuntime: 1, online: true },
 ]
 const checksums = migrations.map(migration => createHash('sha256').update(migration.sql).digest('hex'))
 const tables = ['puzzle_drafts', 'rooms', 'matches', 'steps', 'decisions', 'receipts', 'accounts', 'sessions', 'account_attempts', 'email_verifications', 'join_push_devices', 'join_push_deliveries']
@@ -95,6 +96,7 @@ async function runtimeGrants(db: pg.Client, role: string) {
        AND has_column_privilege($1::name, 'puzzle_stats', 'restarts', 'UPDATE')
        AND has_function_privilege($1::name, 'puzzle_contribution(matches)', 'EXECUTE')
        AND has_function_privilege($1::name, 'record_puzzle_stats()', 'EXECUTE')
+       AND has_function_privilege($1::name, 'match_summary_for(text,text,text,text)', 'EXECUTE')
        AND has_table_privilege($1::name, 'puzzle_comments', 'SELECT')
        AND has_table_privilege($1::name, 'puzzle_comments', 'INSERT')
        AND has_table_privilege($1::name, 'puzzle_comments', 'DELETE')
@@ -188,6 +190,7 @@ export async function initializeDatabase(db: pg.Client, runtimeRole: string, { d
       await db.query(`GRANT SELECT, INSERT, UPDATE(privacy,revision,link_key) ON player_cards TO ${role}`)
       await db.query(`GRANT SELECT, INSERT, UPDATE(solved,rewinds,restarts) ON puzzle_stats TO ${role}`)
       await db.query(`GRANT EXECUTE ON FUNCTION puzzle_contribution(matches), record_puzzle_stats() TO ${role}`)
+      await db.query(`GRANT EXECUTE ON FUNCTION match_summary_for(text,text,text,text) TO ${role}`)
       await db.query(`GRANT SELECT, INSERT, DELETE ON lobby_messages, puzzle_snapshots, puzzle_comments, game_start_guards TO ${role}`)
       await db.query(`GRANT ${permissions.join(', ')} ON ${tables.join(', ')} TO ${role}`)
       if (!await runtimeGrants(db, runtimeRole)) throw Error('Could not prepare Netrunner runtime grants.')
