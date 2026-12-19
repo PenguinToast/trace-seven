@@ -137,7 +137,7 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
   const toLessons = !fromHistory && !fromBriefing && b.runId === 'lessons'
   const destination = toLessons ? 'Lessons' :
     { camp: 'Campaign', puzzles: 'Puzzles', home: 'Home', lobby: 'Multiplayer', archive: 'Match history', profile: 'Player profile', safehouse: 'Safehouse' }[backPage]
-  const name = puzzle?.title ?? chapter?.title ?? matchTitle(b)
+  const name = puzzle?.title ?? chapter?.title ?? matchTitle(b, t)
   const title = (playback?.solution ? t('Solution') + ' · ' : '') + (chapter && b.chapter ? two(b.chapter) + '　/　' : '') +
     (puzzle ? puzzleTitle(puzzle, t) : b.heist ? heistTitle(b.heist, t) : chapter || b.runId === 'lessons' ? t(name) : name)
 

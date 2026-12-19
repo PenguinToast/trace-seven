@@ -1,6 +1,6 @@
 import { winCondition } from './outcomes.ts'
 import { cards } from './catalog.ts'
-import { difficulty, openExpired, playerName, retiredChapter, type Brief } from './protocol.ts'
+import { difficulty, isSkirmish, openExpired, playerName, retiredChapter, type Brief } from './protocol.ts'
 import { isCommunityPuzzle } from './puzzles/author.ts'
 import { getChapter } from './story/index.ts'
 import { exercise } from './story/course.ts'
@@ -12,7 +12,14 @@ export function heistTitle(h: Heist, t: (label: string) => string) {
   return t('Heist') + ' · ' + t(jobName(h))
 }
 
-export function matchTitle(b: Brief) {
+export function skirmishTitle(level: number, t: (label: string) => string = label => label) {
+  return t('Skirmish') + ' · ' + t(difficulty[level])
+}
+
+export function matchTitle(b: Brief, t?: (label: string) => string) {
+  // Older Skirmishes saved "Practice" in the title. Derive both labels
+  // from the setup, leaving room names and titles without a level alone.
+  if (isSkirmish(b) && b.level !== undefined) return skirmishTitle(b.level, t)
   if (retiredChapter(b)) return 'The Last Address · ' + b.title
   if (b.runId === 'lessons') return exercise(b)?.name ?? b.title
   return b.chapter ? getChapter(b.chapter, b.storyFlags).title : b.title

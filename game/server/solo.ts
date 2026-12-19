@@ -8,7 +8,8 @@ import { ended, planHeist, validCollection, recruited, supplyFor, emptyCollectio
 import { drawOpponent } from '../heist/corp.ts'
 import { heistDeal } from '../heist/setup.ts'
 import { bots, canPair, library } from '../lists.ts'
-import { adaptiveLevel, campaignId, difficulty, levels, rival, sides } from '../protocol.ts'
+import { skirmishTitle } from '../matchSearch.ts'
+import { adaptiveLevel, campaignId, difficulty, isSkirmish, levels, rival, sides } from '../protocol.ts'
 import { isCommunityPuzzle } from '../puzzles/author.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import { chapterCount, getChapter } from '../story/index.ts'
@@ -182,7 +183,7 @@ export async function startSolo(store: MatchStore, quota: Limits, player: Seat, 
   let side = selectSide(p.side)
   let deck = p.deck
   let enemy = typeof p.enemy === 'string' ? bots[p.enemy] : p.enemy
-  let title = 'Practice • ' + difficulty[level]
+  let title = skirmishTitle(level)
   const options: MatchOptions = {}
 
   if (p.runId === 'lessons') {
@@ -247,7 +248,8 @@ export async function soloRematch(store: MatchStore, quota: Limits, m: Match, si
   }
   for (const side of sides) cleanDeck(seats[side].deck, side)
   await quota.start(seats[side].owner)
-  const match = await store.create(seats, m.title, {
+  const title = isSkirmish(m) && m.level !== undefined ? skirmishTitle(m.level) : m.title
+  const match = await store.create(seats, title, {
     level: m.level,
     chapter: m.chapter,
     campaign: m.campaign,

@@ -225,7 +225,7 @@ export type Brief = {
   rematched?: boolean
   swapSides?: boolean
 }
-export function isSkirmish(b: Brief) {
+export function isSkirmish(b: Pick<Brief, 'room' | 'heist' | 'puzzle' | 'chapter' | 'lesson' | 'runId'>) {
   return !b.room && !b.heist && !b.puzzle && !b.chapter && !b.lesson && !b.runId
 }
 export function accountTimingMatch(b: Pick<Brief, 'lesson' | 'runId' | 'puzzle'>) {
