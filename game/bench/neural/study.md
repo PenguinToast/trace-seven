@@ -15996,3 +15996,58 @@ E436. Both ordinary and listener configurations passed all tests
 (1,136 and 1,139 respectively). Formatting and listener Clippy passed.
 With `--physical-orders` the listener suite report was identical to
 E436 across all 1,053 cases and 122 additional orderings.
+
+### E448 · Return a program with multiple faceup Corp cards
+
+Read E423 generation 3 from both devices and repeat the generation 2
+checks through update 24. All prior markers, workloads, choices and
+audits matched the earlier snapshot. On A all 10,368 games passed
+directly. On B the E447 dispute and one additional stopped path needed
+recovery in 10,368 games. Both replacements were independently
+verified before training. Across those 20,736 starts the cumulative
+update clocks were 928.66 and 916.48 seconds, around 40,192 and 40,726
+accepted games per GPU-hour. This includes initial panel contention
+and excludes later scoring and deployment. These are intermediate
+measurements from opposite experimental arms.
+
+Replay B older 0023 deal 243 with seed `corp-lag-b/23/0/243` using
+the **provisional** choices. E447 stopped at F2P's subroutine on step
+990. Heliamphora held Moon Pool and Predictive Planogram. An old
+check rejected every program holding a list of faceup cards. Narrow
+that check to lists containing Runner cards. Return the installed
+program and reuse the normal departure path for Corp cards. The
+regression preserves an earlier facedown copy and checks both new
+faceup copies in order, with no credit for trashing a program.
+
+The TS prefix covered 400 recorded decisions through step 993
+including forced passes. For a diagnostic continuation choose the
+first Continue or credit action when available, otherwise the first
+legal option. With the fix the listener build matched all 1,516
+decisions, 1,517 state and listener checks and 234 chance samples.
+The actual accepted replacement differs at decision index 9 and
+finished in 592 steps. Keep the diagnostic separate from training.
+
+For a timing breakdown, check that each arm has one segment. Divide
+4,320 games by the cumulative tenth marker and 6,048 by the difference
+between markers 24 and 10. Convert each to games per GPU-hour. The
+first intervals gave 31,357 and 31,839. The next intervals gave
+50,318 and 50,867. Workload, initial evaluation and machine contention
+vary across these intervals. This comparison cannot attribute the
+difference to any single optimization.
+
+The updated Linux source inventory is
+`68100c3b4bdf119934c6a82e2fcef636d4e83f365cba515da0825c0f2dbc2f7a`
+and the ELF digest is
+`a033342043ededf391fa624aece931b67d9d4e43d235cc48bdc9d89370a633c9`.
+Both ordinary builds reproduced the original E447 dispute, the E448
+prefix and continuation, and both replacements. The Linux build
+matched all 20,736 accepted E423 games through these backups for
+16,732,198 steps and 8,759,022 encoded inputs. All 1,137 ordinary
+and 1,140 listener tests passed, along with formatting and Clippy.
+
+The complete listener report matched E447 over 1,053 cases and
+122 alternate physical orders. The 27,648 E417 games also retained
+their full batch signatures, including compact 10. Across E417
+and these E423 snapshots, all 48,384 accepted games matched the TS
+receipts. The active cloud comparisons retain their original simulator.
+Use the new build under a new launch signature.

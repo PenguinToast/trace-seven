@@ -4738,6 +4738,24 @@ mod tests {
     }
 
     #[test]
+    fn f2p_returns_the_host_and_releases_multiple_corp_cards_in_order() {
+        let mut g = game(&["heliamphora"]);
+        play(&mut g, "play");
+        let host = id("heliamphora").unwrap();
+        let first = id("moon_pool").unwrap();
+        let second = id("predictive_planogram").unwrap();
+        g.archive(first, false);
+        g.rig.pieces[0].extra_hosts = vec![first, second];
+        hosts::return_from_ice(&mut g, 0).unwrap();
+        assert!(g.rig.pieces.is_empty());
+        assert_eq!(g.deal.runner.hand, [host]);
+        assert_eq!(g.discard[0], [first, first, second]);
+        assert_eq!(g.archives_public, [false, true, true]);
+        assert!(g.discard[RUNNER].is_empty());
+        assert_eq!(g.rig.trashed_program, None);
+    }
+
+    #[test]
     fn f2p_returns_cupellation_but_archives_its_hosted_card_once() {
         let mut g = game(&["cupellation"]);
         play(&mut g, "play");

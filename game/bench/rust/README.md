@@ -2375,3 +2375,13 @@ with the following command from game/.
 
 E447 in the [training study](../neural/study.md) compares the full
 rejected trace and its accepted replacement to the TypeScript referee.
+
+### Returning a program hosting multiple Corp cards
+
+Return the program to the grip and release its faceup Corp cards to
+Archives in hosting order. Preserve earlier copies and their visibility.
+This uses the same removal path as other departures. The returned
+program does not count as trashed. Keep the referee fallback for
+unsupported Runner attachments. Run the focused checks from game/.
+
+    cargo test --offline --locked --manifest-path bench/rust/Cargo.toml f2p_returns

@@ -248,12 +248,12 @@ pub(crate) fn return_to_grip(g: &mut Game, i: usize) -> Result<(), &'static str>
 
 /// The encounter caller enforces memory before firing another subroutine.
 /// Returning a program to grip does not satisfy Simulchip's trash condition.
-/// Cupellation itself returns. Its faceup, uninstalled Corp card is archived
-/// once by remove_source, just as when the host leaves by any other means.
+/// remove_source releases faceup, uninstalled Corp cards to Archives
+/// in hosting order. The host itself returns to grip.
 pub(crate) fn return_from_ice(g: &mut Game, i: usize) -> Result<(), &'static str> {
     let p = &g.rig.pieces[i];
     if (p.host.is_some() && !required(p.id))
-        || !p.extra_hosts.is_empty()
+        || p.extra_hosts.iter().any(|&id| !card(id).side.is_corp())
         // Installed children (Muse programs and GameDRAGON attachments)
         // are removed recursively by remove_source. An installed program
         // can also return from Muse without removing its parent.
