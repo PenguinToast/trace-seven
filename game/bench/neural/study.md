@@ -16936,3 +16936,74 @@ The worker had 14,943,870,976 bytes available after the last pass,
 with E449 still writing. The shared E348/E372 and E367/E379 archives
 remain untouched. E372b contributed only its independent lane copies.
 The total includes no training outputs. Keep the 12 GB handoff guard.
+
+### E467 · Check queued PPO submission on the ordered learner
+
+Use `ordered_submit.inject(name, data)` on the three SHA-pinned
+E428 inputs in a fresh package, identically for both arms. Enable
+`--queued-ppo` only in treatment. Keep both simultaneous training
+processes on each GPU in the same arm and reverse phase order
+between GPUs. Keep two passes, optimizer steps, audit and recovery
+intact. Require `ordered_submit.verify(marker['log'], enabled)`
+on each update. Check every gather and every group of up to 128
+gradient norms against the actual number of minibatches. Require
+finite model and AdamW state at both pass boundaries.
+
+The local deterministic CPU rehearsal reproduced the two control
+checkpoints. The queued arm preserved the trajectories, PPO metrics,
+model and optimizer tensors. Metadata differed. A resumed queued
+second checkpoint matched byte for byte. Injected nonfinite norms
+or optimizer state stopped before checkpoint or marker publication.
+A concurrent GPU comparison is still needed.
+
+### E468 · Compare the new engine projection on the same deals
+
+Checked upstream `11c045ee` against local `3faaba6f` in isolation.
+Use the upstream TS and data with the local bench, simulation and
+transcript hooks, merging the match changes against `4ea0c0d8`.
+Run `choice_equivalence.ts TAPE --games 16 --stride 17 --start 7
+--perturb 16 --reorder` for each E464 tape in both trees with Bun.
+Both the compact 9 and full v2 state, board and action hashes agreed
+across revisions. The altered copies remove projected log messages,
+collapse caption offsets and change prompt and action text. Compare
+seat histories independently. When checking order, keep semantically
+ordered alternatives in place and map selected indices back.
+
+| Tape | Steps | Encoded decisions | Voluntary menus | Options | Moved selections |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A0 update 0 | 13,923 | 6,982 | 6,172 | 35,599 | 5,979 |
+| B1 update 0 | 13,600 | 7,134 | 6,367 | 37,342 | 6,208 |
+| B0 update 13 | 12,549 | 6,564 | 5,701 | 33,805 | 5,559 |
+
+No presentation or order differences across 20,680 encoded decisions
+per revision. The 23 targeted Bun tests also passed in both trees.
+
+Run `bun bench/neural/control_equivalence.ts --deals
+e468-structure-development --manual --games 12` in each tree.
+Each game uses persistent scripted memories. All 60 complete traces
+(49,828 steps) matched including applied keys and plans, both list
+hashes, terminal outcomes and step counts. This covers the Hard mirror
+and both seats against Medium and Guarded. It leaves the frozen rival
+and control cache alone. Guarded still reads English and the Hard
+optional-loop heuristic includes prompt text in its visit key.
+A match on this sample does not authorize cross-version cache reuse.
+
+### E469 · Bring the faster ordered actor into an isolated training comparison
+
+Use `ordered_actor.inject(name, data)` on E428 arena and native
+sources. If evaluating submission too, apply E467 first. Stage the
+pinned E442 dependencies and the adapter identically on all arms.
+Use `--ordered-actor` only with the audited compact 9 CUDA policy.
+Start with a single-factor comparison. Check every update with
+`ordered_actor.verify(marker['log'], enabled)` in addition to
+the ordinary ordered learner and TS checks.
+
+Keep per-game recurrence separate across calls. Share only captured
+graphs within a child. Route uncaptured shapes and boards too wide
+for the ordered reduction through the stock path. Count their rows
+and voluntary choices separately. On retry, remove exactly the
+replaced rows from the accepted total and retain the cost of discarded
+frames. Require the frame deltas to match graph counters, and stop
+on out-of-memory fallback. CPU checks covered the routing and receipt
+logic, including retry and fresh rounds. Integrated CUDA equivalence
+and accepted throughput are open.
