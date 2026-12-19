@@ -641,7 +641,7 @@ pub(super) fn resolve(g: &mut Game, name: &str, a: Action) -> Result<(), &'stati
             } else if g.effect.mode == Some("semak") {
                 // Choosing to end a nonexistent run is legal and does nothing.
                 if a.mode == Some("damage")
-                    && crate::encounter::semak_cost(g, crate::encounter::Resume::Operation)?
+                    && crate::encounter::pay_net_damage(g, 3, crate::encounter::Resume::Operation)?
                 {
                     return Ok(());
                 }

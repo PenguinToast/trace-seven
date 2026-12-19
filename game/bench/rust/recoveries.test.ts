@@ -58,6 +58,24 @@ test('a retirement replay preserves the complete chosen prefix and refuses an il
   assert.throws(() => continuation(work, 1, [...choices, 0]), /beyond terminal/)
 })
 
+test('an extra choice after a win requires both auditors to confirm that exact terminal step', () => {
+  const prefix = continuation(work, 1, [1, 0])
+  const result = auditor(work, 'reference')({ deal: 1, choices: prefix, complete: true })
+  const tape = [...prefix, 0, 1]
+  const conflict = { referee: { deal: 1, mismatch: result.steps }, digest: '1'.repeat(64),
+    native: { i: 1, steps: result.steps + 2, forced_passes: result.passes, winner: 'runner' } }
+  const boundary = invalidPrefix(work, 1, tape, conflict)
+  assert.deepEqual(boundary.partial, result)
+  assert.deepEqual(boundary.prefix, prefix)
+  assert.deepEqual(boundary.invalid, { step: result.steps, index: prefix.length, choice: 0, available: 0 })
+  assert.deepEqual(tape, [...prefix, 0, 1])
+  assert.throws(() => invalidPrefix(work, 1, tape, { ...conflict,
+    referee: { deal: 1, mismatch: result.steps + 1 } }), /First illegal choice/)
+  assert.throws(() => invalidPrefix(work, 1, prefix, { ...conflict,
+    native: { ...conflict.native, steps: result.steps } }), /No illegal choice/)
+  assert.throws(() => invalidPrefix(work, 1, tape, conflict, undefined, () => ({ ...result, winner: null })))
+})
+
 test('recovery replay includes each retired and disputed game once, in its original slot', () => {
   const checked = [0, 1, 2, 3].map(deal => ({ deal, steps: 9, passes: 2, winner: 'corp' as const, digest: 'x' }))
   const audit = { checked, replayed: [1, 3], disputed: [1] }

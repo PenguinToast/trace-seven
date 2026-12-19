@@ -454,6 +454,15 @@ pub(crate) fn take(
     suffer(g, n, core, source, resume)
 }
 
+/// Match.damage(cost=true) skips prevention. Even when a Corp card offers
+/// the choice, the Runner pays and owns the resulting trash and damage.
+pub(crate) fn pay_net_damage(g: &mut Game, n: usize, resume: Resume) -> Result<bool, &'static str> {
+    if g.damage.is_some() {
+        return Err("Unsupported nested damage");
+    }
+    suffer(g, n, false, Side::Runner, resume)
+}
+
 /// Topan and printed install abilities deal Runner-sourced meat or core
 /// damage. Neither opens net prevention, even when installed during a run.
 pub(crate) fn install_damage(
@@ -490,7 +499,7 @@ fn after_hit(g: &Game, resume: Resume, start: usize) -> Resume {
     }
 }
 
-pub(super) fn suffer(
+fn suffer(
     g: &mut Game,
     n: usize,
     core: bool,

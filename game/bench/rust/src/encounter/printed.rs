@@ -152,7 +152,7 @@ impl Prompt {
                         return Ok(());
                     }
                 }
-                Some("net") if take(g, 3, false, Side::Runner, Resume::Fired)? => return Ok(()),
+                Some("net") if pay_net_damage(g, 3, Resume::Fired)? => return Ok(()),
                 _ => (),
             },
             Self::Psi(mut bid) => {

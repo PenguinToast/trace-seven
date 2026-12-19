@@ -20,7 +20,7 @@ pub(crate) use entry::priority;
 pub(crate) mod reactions;
 pub(crate) mod row;
 pub(crate) mod zato;
-pub(crate) use reactions::{Reaction, Resume, take};
+pub(crate) use reactions::{Reaction, Resume, pay_net_damage, take};
 
 // All public row indices in an encounter share this representation. Keep
 // both endpoints valid: Echo may have zero rows, and grants can fill a word.
@@ -2234,7 +2234,7 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
         match a.mode {
             Some("credits") => crate::rig::credits::corp_loss(g, 3),
             Some("net") => {
-                if take(g, 2, false, Side::Runner, Resume::EncounterPriority)? {
+                if pay_net_damage(g, 2, Resume::EncounterPriority)? {
                     return Ok(());
                 }
             }
@@ -2364,7 +2364,7 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
         }
         return after_tag(g);
     }
-    if a.mode == Some("damage") && semak_cost(g, Resume::Fired)? {
+    if a.mode == Some("damage") && pay_net_damage(g, 3, Resume::Fired)? {
         return Ok(());
     }
     if a.mode == Some("spend") {
@@ -2441,12 +2441,6 @@ pub fn apply(g: &mut Game, a: Action) -> Result<(), &'static str> {
         return after_removal(g);
     }
     resolve(g)
-}
-
-// Semak-samun offers unpreventable damage as a cost paid by the Runner.
-// Even outside a run it cannot charge Corp damage triggers such as Âu Cơ.
-pub(crate) fn semak_cost(g: &mut Game, resume: Resume) -> Result<bool, &'static str> {
-    reactions::suffer(g, 3, false, Side::Runner, resume)
 }
 
 #[cfg(test)]
@@ -3679,6 +3673,54 @@ mod tests {
         assert_eq!(g.rig.pieces[0].power, Some(1));
         assert_eq!(g.rig.pieces[0].used, Some(g.serial));
         assert_eq!(g.run.as_ref().unwrap().strength_bonus(2), 0);
+    }
+
+    #[test]
+    fn seraph_cost_skips_prevention_but_its_damage_subroutine_still_opens_it() {
+        let mut g = equipped("seraph", &["airbladex_jsrf_ed"]);
+        g.rig.pieces[0].power = Some(2);
+        g.deal.runner.hand = vec![
+            id("steelskin_scarring").unwrap(),
+            id("always_have_a_backup_plan").unwrap(),
+        ];
+        let mut g = begin(g);
+        // Decline the interruption of the encounter ability itself.
+        select(&mut g, |a| a.answer == Some(false));
+        select(&mut g, |a| a.mode == Some("net"));
+        assert_eq!(g.samples.as_deref(), Some([2, 1].as_slice()));
+        assert!(g.deal.runner.hand.is_empty());
+        assert_eq!(reactions::focus(&g)["id"], "steelskin_scarring");
+        select(&mut g, |a| a.answer == Some(false));
+        assert_eq!((g.phase, g.side), (Phase::EncounterIce, Side::Runner));
+        fire(&mut g);
+        assert_eq!(reactions::focus(&g)["id"], "airbladex_jsrf_ed");
+        assert_eq!(g.rig.pieces[0].power, Some(2));
+        assert_eq!(menu(&g)[0].purpose, Some("preventDamage"));
+        select(&mut g, |a| a.contribution == Some(0));
+        assert_eq!(g.reason, Some("flatline"));
+    }
+
+    #[test]
+    fn cloud_eater_end_choice_is_a_runner_cost_even_with_corp_damage_listeners() {
+        let mut g = before_run("cloud_eater", &["sure_gamble"; 3]);
+        g.servers.sites[0].ice[0].extra.cloud_eater_rez = Some(g.serial);
+        g.identities[0] = id("au_co_the_gold_standard_in_clones").unwrap();
+        let mut prana = g.servers.sites[0].ice[0].clone();
+        prana.id = id("prana_condenser").unwrap();
+        prana.instance = 2;
+        g.servers.sites.push(crate::servers::Server {
+            id: "remote1",
+            root: vec![prana],
+            ice: Vec::new(),
+        });
+        let mut g = begin(g);
+        current_mut(&mut g).broken = 0b111;
+        fire(&mut g);
+        select(&mut g, |a| a.mode == Some("net"));
+        assert_eq!(g.phase, Phase::Movement);
+        assert_eq!(g.samples.unwrap(), [3, 2, 1]);
+        assert_eq!(g.servers.clone_power, 0);
+        assert_eq!(g.servers.sites[3].root[0].power, 0);
     }
 
     #[test]

@@ -115,8 +115,8 @@ export function originalReceipt(deal: number, choices: number[], conflict: Disag
 }
 
 // A mismatch records a rule step, not a policy index. Recover the mapping
-// without consuming a choice for sole Continues. Never infer a boundary from
-// an arbitrary exception, a short tape or a choice after a terminal.
+// without consuming a choice for sole Continues. An extra answer after
+// a win needs its own confirmed terminal prefix, never a continuation.
 export function invalidPrefix(work: Parameters<typeof replay>[0], deal: number, choices: number[],
   conflict: Disagreement, reference = auditor(work, 'reference'), fast = auditor(work)) {
   checkNative(deal, choices, conflict)
@@ -128,16 +128,15 @@ export function invalidPrefix(work: Parameters<typeof replay>[0], deal: number, 
   const game = manualGame(work, deal)
   let step = 0
   for (const [index, choice] of choices.entries()) {
-    assert(!game.winner, 'Choice beyond terminal')
-    const side = game.actingSeat, { actions } = game.project(side)
-    assert(actions.length, 'Empty legal menu')
+    const side = game.actingSeat, actions = game.winner ? [] : game.project(side).actions
+    assert(game.winner || actions.length, 'Empty legal menu')
     if (choice >= actions.length) {
       assert.equal(step, mismatch, 'First illegal choice disagrees with recorded rule step')
       const prefix = choices.slice(0, index)
-      const request = { deal, choices: prefix, complete: false }
+      const request = { deal, choices: prefix, complete: !!game.winner }
       const partial = reference(request)
       assert.deepEqual(fast(request), partial)
-      assert(partial.winner === null && partial.steps === step && partial.passes === step - index)
+      assert(partial.winner === (game.winner ?? null) && partial.steps === step && partial.passes === step - index)
       for (const check of [reference, fast]) {
         assert.throws(() => check({ deal, choices, complete: false }),
           (e: unknown) => e instanceof Error && 'step' in e && e.step === step)
@@ -186,20 +185,23 @@ async function review(path: string, exe: string, disputed: boolean, allowInvalid
     const diagnostic = mismatch ? invalidPrefix(work, deal, original[deal], conflict, reference, fast) : undefined
     const prefix = diagnostic?.prefix ?? original[deal]
     const partial = disputed ? diagnostic?.partial : reference({ deal, choices: prefix, complete: false })
-    if (partial) assert.equal(partial.winner, null, 'Retired game already terminal')
-    const first = partial ? continuation(work, deal, prefix) : prefix
-    const firstKind = diagnostic ? 'invalid-continuation' : disputed ? 'original' : 'continued'
+    if (!disputed) assert.equal(partial?.winner, null, 'Retired game already terminal')
+    const first = partial && !partial.winner ? continuation(work, deal, prefix) : prefix
+    const firstKind = partial?.winner ? 'terminal-prefix'
+      : diagnostic ? 'invalid-continuation' : disputed ? 'original' : 'continued'
     for (const [kind, choices] of [[firstKind, first], ['accepted', accepted[deal]]] as const) {
       const request = { deal, choices, complete: true }
       const evidence = reference(request)
       assert.deepEqual(fast(request), evidence)
       if (kind === 'accepted') assert.deepEqual(evidence, audit.checked[deal])
       if (kind === 'original') assert.deepEqual(evidence, originalReceipt(deal, prefix, conflicts[deal]))
+      if (kind === 'terminal-prefix') assert.deepEqual(evidence, partial)
       const tapes = accepted.slice()
       tapes[deal] = choices
       const result = await verify(exe, replay(work, tapes, deal), evidence.steps)
       console.log(JSON.stringify({ deal, kind,
-        ...(kind !== 'accepted' && partial ? { prefix: prefix.length, partial, invalid: diagnostic?.invalid } : {}),
+        ...(kind !== 'accepted' && partial ? { prefix: prefix.length, invalid: diagnostic?.invalid,
+          ...(partial.winner ? { extraChoices: original[deal].length - prefix.length } : { partial }) } : {}),
         evidence, result }))
       if (!result.passed) process.exitCode = 1
     }

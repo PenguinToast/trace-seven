@@ -19408,3 +19408,51 @@ The E498 waiter also requests the existing sparse retirement at
 handoff. It must first verify both E494 terminal archives locally and
 in R2. Preserve the starting weights and updates 16, 20 and 40 per
 lane. No projected space from this future action is counted above.
+
+### E528 · Net damage paid as a cost and a terminal before the end of a tape
+
+In the first 77 updates of E494, both training jobs together backed
+up 33,264 verified games. The original E489 rollout for Pairing B,
+lane 1, update 0002, deal 176 contained 415 policy answers. Both
+TypeScript auditors reached a Corp win after 409 answers and 576
+forced passes. Rust actually diverged earlier, at step 981. After the
+Runner chose to suffer two net damage on encountering Seraph, Rust
+asked whether to prevent it. The engine took the cost immediately,
+then offered Steelskin Scarring. The later damage subroutine correctly
+offers prevention. The accepted replacement was an independently
+replayed Runner win in 805 steps. Keep both receipts distinct.
+
+For a verified update with its dispute files use from game/
+
+```
+bun bench/rust/recoveries.ts --conflict PATH/0002.json --invalid-choice --exe SIM
+```
+
+An answer beyond the end is a different failure from an invalid menu
+index. Require the precise recorded rule step, complete winning prefix
+and independent agreement about the first extra choice. Never extend
+a won game. Both E489 and E522 failed at 981 on this prefix despite
+matching the replacement. The E528 Linux build matched both games.
+The six extra answers remain invalid. Training keeps only the original
+approved replacement.
+
+Use the same unpreventable Runner cost for Seraph, The Cloud Eater
+and Semak-samun, retaining damage and trash reactions. A Corp source
+offering the cost does not make the Corp the side dealing that damage.
+Two manual compact 9 traces using TS seed `e526/12` exercise Prana
+Condenser both accepting and declining ordinary prevention at 71
+before the Cloud Eater cost at 72. Each checked 1,279 menus and tensors
+and 1,280 states and listener records. All matched. Both full Rust
+suites passed (1,175 and 1,178 tests), as did formatting, all-feature
+Clippy, and 84 Bun tests. Linux simulator SHA-256
+`3ea8cad466710f9797e3f9e0643070d6ab06b0b401d5bb2013a0e4e9ece2c30d`.
+
+The E528 Linux binary also matched E484 generation 6 (69,120 games)
+and E494 generation 4 (25,056 plus 24,624 games). Compare accepted
+tapes via `curve_replay.py --snapshot`. All 51,075,034 policy rows and
+45,572,404 forced passes matched across those 118,800 games. This
+includes all 77 earlier E494 markers unchanged, counted once. E494
+generation 4 contains two original disputes. The other one is a run
+phase difference at step 681 of Pairing A, lane 0, update 0023, deal
+314. The accepted replacement matches but the original still fails
+under E528. Preserve that case for separate verification.
