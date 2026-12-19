@@ -11,7 +11,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from model import (ACCESS_PROFILE, CURRENT_PROFILE, CATALOG, CORP_PROFILE, HISTORY_PROFILE,
-                   STRUCTURED_PROFILE, checkpoint_profile)
+                   CHOICE_PROFILE, STRUCTURED_PROFILE, checkpoint_profile)
 from native import SCRIPT, schedules
 from native_trial import records, summary
 from panel import digest
@@ -71,11 +71,12 @@ def result(folder, rounds, lane, elapsed, checkpoint_hash, plan_hash, profile):
             or any(folder.glob('*.pt')) or any('ppo' in r or r.get('epochs_s') for r in records(folder))):
         raise ValueError('Expected a frozen native rollout with joint recovery')
     structured = profile == STRUCTURED_PROFILE + '-pass'
-    current = profile == CURRENT_PROFILE + '-pass' or structured
+    choices = profile == CHOICE_PROFILE + '-pass'
+    current = profile == CURRENT_PROFILE + '-pass' or structured or choices
     stats = summary(folder, rounds, lane, elapsed, run_history=True,
                     corp_text=profile == CORP_PROFILE + '-pass',
                     access_links=profile == ACCESS_PROFILE + '-pass' or current,
-                    current_links=current, structured_runs=structured)
+                    current_links=current, structured_runs=structured, linked_choices=choices)
     detail = [recovery_ids(folder / f'{i:04d}.json', r) for i, r in enumerate(rounds)]
     return dict(**stats, direct=sum(r['direct'] for r in detail),
                 stopped=stats['replayed']-stats['disputed'], rounds=detail)
@@ -88,7 +89,7 @@ def lanes(args):
 def profile_flags(profile):
     for name, flags in ((HISTORY_PROFILE, ()), (CORP_PROFILE, ('--corp-text',)),
                         (ACCESS_PROFILE, ('--access-links',)), (CURRENT_PROFILE, ('--current-links',)),
-                        (STRUCTURED_PROFILE, ('--structured-runs',))):
+                        (STRUCTURED_PROFILE, ('--structured-runs',)), (CHOICE_PROFILE, ('--linked-choices',))):
         if profile == name + '-pass':
             return flags
     raise ValueError('Use compact 6 through 10 pass checkpoints')

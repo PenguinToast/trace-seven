@@ -8,7 +8,7 @@ import { fixture, next, play, put, rez, run } from '../../tests/rulings/rigCases
 import { encode } from '../neural/encode2.ts'
 import { enrich } from './live.ts'
 import { previews } from './preview.ts'
-import { compact, words } from './tensor.ts'
+import { compact, policyObservation, RunHistory, words } from './tensor.ts'
 
 const opponent = decks['starter-corp'].cards
 
@@ -50,6 +50,15 @@ test('a real partial break restores strength, current ice, live ends and indexed
       const candidate = row.actions[i]
       assert.equal(candidate[3], ice + 1)
       for (const k of [3, 21, 24, 25, 26, 27, 28, 29, 30]) assert.equal(candidate[k], full.actions[i][k])
+    }
+    if (v.actions.some(a => a.subIndex !== undefined)) {
+      const profile = { current_links: true, access_links: true, live_ice: true, subroutines: true,
+        captions: true, run_history: true, forced_passes: true, linked_choices: true }
+      const linked = policyObservation(v, opponent, previous, profile, new RunHistory())
+      for (const [i, a] of v.actions.entries()) if (a.subIndex !== undefined) {
+        assert.equal(linked.actions[i][21], full.actions[i][21])
+        assert.equal(linked.historyActions![i][21], full.actions[i][21])
+      }
     }
     const chosen = (() => {
       if (d.phase === 'choice') {

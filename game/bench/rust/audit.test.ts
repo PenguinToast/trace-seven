@@ -82,13 +82,14 @@ test('Only fully manual headless play can use the acting seat’s sole Continue 
   assert.equal(replay.soleContinueKey(replay.actingSeat), undefined)
 })
 
-for (const version of [2, 6, 7, 8, 9, 10]) for (const forced of [false, true]) {
-  if (version === 10 && !forced) continue
+for (const version of [2, 6, 7, 8, 9, 10, 11]) for (const forced of [false, true]) {
+  if (version >= 10 && !forced) continue
   test('accepted transcript matches policy wire for compact-' + version + ' with forced pass bypass ' + forced, () => {
     const spec = { ...work, games: 1, forced_passes: forced,
       ...(version >= 6 && { live_ice: true, subroutines: true, captions: true, run_history: true }),
       ...(version === 7 && { corp_text: true }), ...(version >= 8 && { access_links: true }),
-      ...(version >= 9 && { current_links: true }), ...(version === 10 && { structured_runs: true }) }
+      ...(version >= 9 && { current_links: true }), ...(version === 10 && { structured_runs: true }),
+      ...(version === 11 && { linked_choices: true }) }
     const choices: number[] = []
     // The random deal selects relinked actions, exercising what the next
     // menu remembers even when the referee skipped intermediate Continues.
@@ -139,7 +140,7 @@ for (const version of [2, 6, 7, 8, 9, 10]) for (const forced of [false, true]) {
     assert.equal(round.seal(), 1)
     if (version >= 6) {
       const old = auditor({ ...spec, run_history: false, corp_text: false, access_links: false, current_links: false,
-        structured_runs: false })
+        structured_runs: false, linked_choices: false })
       assert.notEqual(old({ deal: 0, choices, complete: true }).digest, expected.digest)
     }
     if (version === 9) {
@@ -344,6 +345,9 @@ test('reject malformed or illegal transcripts and bind the chosen index even on 
   assert.throws(() => auditor({ ...history, access_links: true, current_links: 1 as never }), /Invalid audit workload/)
   assert.throws(() => auditor({ ...history, access_links: true, current_links: true, corp_text: true }), /Invalid audit workload/)
   const linked = { ...history, access_links: true, current_links: true, structured_runs: true }
+  const choice = { ...linked, structured_runs: false, forced_passes: true, linked_choices: true }
+  for (const bad of [{ current_links: false }, { forced_passes: false }, { structured_runs: true },
+    { linked_choices: 1 as never }]) assert.throws(() => auditor({ ...choice, ...bad }), /Invalid audit workload/)
   assert.throws(() => auditor(linked), /Invalid audit workload/)
   assert.throws(() => auditor({ ...linked, current_links: false, forced_passes: true }), /Invalid audit workload/)
   assert.throws(() => auditor({ ...linked, forced_passes: true, structured_runs: 1 as never }), /Invalid audit workload/)

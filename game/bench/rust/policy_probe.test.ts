@@ -136,6 +136,7 @@ test('replay requires one complete manual policy trace per scheduled game', () =
   assert.ok(linked[0].type === 'game' && linked[0].tensorProfile === 'manual-compact-9')
   assert.deepEqual(linked, [...replay({ ...current, forced_passes: false }, choices, 1)])
   assert.throws(() => replay({ ...current, structured_runs: true }, bypassed, 1).next(), /requires pass bypass/)
+  assert.throws(() => replay({ ...current, linked_choices: true }, bypassed, 1).next(), /requires pass bypass/)
   assert.throws(() => replay({ ...enriched, current_links: true }, bypassed, 1).next(), /require compact 8/)
   assert.throws(() => replay({ ...current, current_links: 1 as never }, bypassed, 1).next(), /require compact 8/)
   assert.throws(() => replay({ ...enriched, access_links: true, corp_text: true }, bypassed, 1).next(), /without Corp text/)

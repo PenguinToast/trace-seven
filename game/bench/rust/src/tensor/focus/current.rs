@@ -130,6 +130,46 @@ pub(super) fn predict(
 }
 
 impl Encoder {
+    /// Compact 11 reranks only otherwise identical visible choices, after
+    /// captions and current pointers have settled. Indexed subroutines use
+    /// word 21 for the end-the-run effect, not an ordinal.
+    pub fn policy_links(
+        &mut self,
+        g: &Game,
+        menu: &[Action],
+        words: &mut Vec<i16>,
+        linked_choices: bool,
+    ) -> Result<(), &'static str> {
+        self.current_links(g, menu, words)?;
+        if linked_choices {
+            // current_links validates this frame and may move its action
+            // block by one face. Keep the compact 8 history except word 21.
+            let start = 52 + words[0] as usize * 32;
+            let rows = words[start..start + menu.len() * ACTION]
+                .as_chunks_mut::<ACTION>()
+                .0;
+            let eligible = |a: &Action| a.kind == "choice" && a.sub_index.is_none();
+            for (i, a) in menu.iter().enumerate() {
+                if !eligible(a) {
+                    continue;
+                }
+                let (prior, tail) = rows.split_at_mut(i);
+                let row = &mut tail[0];
+                row[21] = 0;
+                for (j, other) in prior.iter_mut().enumerate().rev() {
+                    if eligible(&menu[j]) && other[..21] == row[..21] && other[22..] == row[22..] {
+                        other[21] = other[21].max(1);
+                        self.choices[j][21] = other[21];
+                        row[21] = other[21] + 1;
+                        break;
+                    }
+                }
+                self.choices[i][21] = row[21];
+            }
+        }
+        Ok(())
+    }
+
     /// Compact 9 edits the acting seat's wire frame only. In particular,
     /// choices still contains the compact 8 actions used to build zone 22.
     pub fn current_links(
@@ -366,6 +406,67 @@ mod tests {
             .unwrap();
         e.access_links(g, &menu, &mut words).unwrap();
         (e, menu, words)
+    }
+
+    #[test]
+    fn linked_choices_rerank_only_ties_left_after_target_projection_and_remember_the_new_rank() {
+        let mut g = test_game(Side::Runner, &[], 4, 10);
+        g.discard[1] = vec![id("muse").unwrap(); 3];
+        let menu = [0, 1, 0, 2, 0].map(|slot| Action {
+            kind: "choice",
+            purpose: Some("order"),
+            trigger_subject: Some(crate::game::TriggerSubject::Heap(slot)),
+            ..Default::default()
+        });
+        let mut e = Encoder::default();
+        let mut words = vec![];
+        e.encode(&g, &[], &menu, None, &mut words);
+        e.with_subroutines(&g, &menu, &mut words, true).unwrap();
+        let old = e.choices.clone();
+        assert_eq!(
+            old.iter().map(|a| a[21]).collect::<Vec<_>>(),
+            [1, 2, 3, 4, 5]
+        );
+        let mut expected = words.clone();
+        e.policy_links(&g, &menu, &mut expected, false).unwrap();
+        assert_eq!(e.choices, old);
+        e.policy_links(&g, &menu, &mut words, true).unwrap();
+        let start = 52 + 32 * words[0] as usize;
+        let mut history = old;
+        for (i, rank) in [1, 0, 2, 0, 3].into_iter().enumerate() {
+            expected[start + i * ACTION + 21] = rank;
+            history[i][21] = rank;
+        }
+        assert_eq!(words, expected);
+        assert_eq!(e.choices, history);
+        assert_ne!(words[start + 3], words[start + ACTION + 3]);
+        for i in [1, 4] {
+            let (next, _, _) = compact_eight(&g, Some(e.choices[i]));
+            let previous = next.board.iter().find(|row| row[1] == 22).unwrap();
+            assert_eq!(previous[17], history[i][21]);
+        }
+    }
+
+    #[test]
+    fn linked_choices_use_visible_deck_positions_but_never_private_slots() {
+        let g = test_game(Side::Runner, &[], 4, 10);
+        let mut menu = [Action {
+            kind: "choice",
+            ..Default::default()
+        }; 3];
+        menu[0].stack_slot = Some(19);
+        menu[1].deck_position = Some(2);
+        menu[2].stack_slot = Some(3);
+        let mut e = Encoder::default();
+        let mut words = vec![];
+        e.encode(&g, &[], &menu, None, &mut words);
+        e.with_subroutines(&g, &menu, &mut words, true).unwrap();
+        assert_eq!(e.choices[1][11], 2);
+        e.policy_links(&g, &menu, &mut words, true).unwrap();
+        assert_eq!(
+            e.choices.iter().map(|a| a[21]).collect::<Vec<_>>(),
+            [1, 0, 2]
+        );
     }
 
     #[test]

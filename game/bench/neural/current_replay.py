@@ -1,7 +1,7 @@
 """Verify two training profiles on the same archived choices.
 
-Use --structured-runs on a forced-pass round to compare 9 and 10 instead
-of 8 and 9. The original archive must
+Use --structured-runs or --linked-choices on a forced-pass round to compare
+9 against 10 or 11 instead of 8 against 9. The original archive must
 first replay without recovery. Fresh TypeScript audits check each alternate
 projection. Timings exclude inference, learning and recovery.
 """
@@ -41,16 +41,18 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def compare(path, exe, runtime, workers, repeat, *, structured_runs=False):
+def compare(path, exe, runtime, workers, repeat, *, structured_runs=False, linked_choices=False):
     files = [path, path.with_suffix('.choices.json'), path.with_suffix('.audit.json'), exe]
     inputs = list(map(digest, files))
     spec = json.loads(path.read_bytes())
     if (not spec.get('run_history') or spec.get('corp_text') or 'ordinals' in spec
             or repeat < 1 or workers < 1):
         raise ValueError('Expected a complete manual workload with Runner history and no Corp text')
-    if structured_runs and spec.get('forced_passes') is not True:
-        raise ValueError('Structured runs require a forced-pass workload')
-    versions = (9, 10) if structured_runs else (8, 9)
+    if structured_runs and linked_choices:
+        raise ValueError('Choose one treatment to compare against current links')
+    if (structured_runs or linked_choices) and spec.get('forced_passes') is not True:
+        raise ValueError('Current-link comparisons require a forced-pass workload')
+    versions = (9, 11) if linked_choices else (9, 10) if structured_runs else (8, 9)
     source = replay(path, exe)
     if source['games'] != source['complete']:
         raise ValueError(f'Incomplete source replay {source}')
@@ -66,8 +68,11 @@ def compare(path, exe, runtime, workers, repeat, *, structured_runs=False):
                 if not r:
                     config = dict(spec, access_links=True, current_links=version >= 9)
                     config.pop('structured_runs', None)
+                    config.pop('linked_choices', None)
                     if version == 10:
                         config['structured_runs'] = True
+                    elif version == 11:
+                        config['linked_choices'] = True
                     wire.write_text(json.dumps(config), encoding='utf8')
                 sim = Manual(wire, exe, shadow=True)
                 ends, elapsed = drive(sim, choices)
@@ -96,8 +101,10 @@ if __name__ == '__main__':
     p.add_argument('--runtime', default='bun')
     p.add_argument('--workers', type=positive, default=6)
     p.add_argument('--repeat', type=positive, default=2)
-    p.add_argument('--structured-runs', action='store_true', help='Compare 9-pass and 10-pass')
+    variant = p.add_mutually_exclusive_group()
+    variant.add_argument('--structured-runs', action='store_true', help='Compare 9-pass and 10-pass')
+    variant.add_argument('--linked-choices', action='store_true', help='Compare 9-pass and 11-pass')
     args = p.parse_args()
     for path in args.rounds:
         print(json.dumps(compare(path, args.exe, args.runtime, args.workers, args.repeat,
-                                 structured_runs=args.structured_runs)), flush=True)
+                                 structured_runs=args.structured_runs, linked_choices=args.linked_choices)), flush=True)

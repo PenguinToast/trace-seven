@@ -12,7 +12,7 @@ import panel
 from collect import positive
 from curve import difference
 from model import (ACCESS_PROFILE, CURRENT_PROFILE, CORP_PROFILE, HISTORY_PROFILE, PROFILE,
-                   LIVE_PROFILE, STRUCTURED_PROFILE, SUB_PROFILE, TEXT_PROFILE, load, schema)
+                   CHOICE_PROFILE, LIVE_PROFILE, STRUCTURED_PROFILE, SUB_PROFILE, TEXT_PROFILE, load, schema)
 from scorecard import FINAL, SIDES, TRANSFER, paired, read_rows, load as read_panel
 
 
@@ -24,7 +24,7 @@ ARMS = {'full': None, 'v2': PROFILE, 'v3': LIVE_PROFILE,
         'v7': CORP_PROFILE, 'v7-pass': CORP_PROFILE + '-pass',
         'v8': ACCESS_PROFILE, 'v8-pass': ACCESS_PROFILE + '-pass',
         'v9': CURRENT_PROFILE, 'v9-pass': CURRENT_PROFILE + '-pass',
-        'v10-pass': STRUCTURED_PROFILE + '-pass'}
+        'v10-pass': STRUCTURED_PROFILE + '-pass', 'v11-pass': CHOICE_PROFILE + '-pass'}
 PAIRS = (('v2', 'full'), ('v3', 'v2'), ('v3-pass', 'v2-pass'), ('v3-pass', 'v3'), ('v3-pass', 'full'))
 
 

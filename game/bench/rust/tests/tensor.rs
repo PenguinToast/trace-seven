@@ -29,6 +29,7 @@ fn forced_passes_preserve_every_choice_and_terminal() {
             access_links: false,
             current_links: false,
             structured_runs: false,
+            linked_choices: false,
             games: 1,
             parallel: 1,
             seed: "pass".into(),
@@ -285,6 +286,7 @@ struct Workload {
     access_links: bool,
     current_links: bool,
     structured_runs: bool,
+    linked_choices: bool,
     games: usize,
     parallel: usize,
     seed: String,
@@ -305,6 +307,7 @@ fn policy_run_history_keeps_two_simultaneous_servers_in_separate_deals() {
         (false, 9),
         (true, 9),
         (true, 10),
+        (true, 11),
     ] {
         let access_links = version >= 8;
         let current_links = version >= 9;
@@ -318,6 +321,7 @@ fn policy_run_history_keeps_two_simultaneous_servers_in_separate_deals() {
             access_links,
             current_links,
             structured_runs: version == 10,
+            linked_choices: version == 11,
             games: 2,
             parallel: 2,
             seed: "parallel".into(),
@@ -422,6 +426,7 @@ fn policy_memory_is_private_to_each_seat_and_resets_when_a_slot_is_reused() {
         access_links: false,
         current_links: false,
         structured_runs: false,
+        linked_choices: false,
         games: 3,
         parallel: 2,
         seed: "history".into(),

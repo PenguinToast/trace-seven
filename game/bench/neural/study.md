@@ -16107,3 +16107,78 @@ remain in force. After rechecking the earlier shared outbox, local
 and R2 terminal archives and comparing both deployment seeds before
 and after cleanup, the worker released 1,479,092,724 duplicate E417
 and E416 input bytes. All experiment outputs were retained.
+
+### E450 · Resolve the choice before assigning its ordinal
+
+E432 kept all existing ordinal slots fixed. In the E393 rotation,
+a complete reversal also changed three compact 9 menus that already
+had distinct public source addresses. Each pair used different
+installed copies of Gourmand to trash an accessed card. The temporary
+compact 8 access row had tied the pair. Compact 9 restored the source
+links but had already assigned a position, which the next observation
+remembered in zone 22.
+
+For `manual-compact-11-pass`, group ordinary choices after all public
+links and other action features have settled. Ignore the temporary
+ordinal in column 21. Use zero for a singleton and positions starting
+at one inside each remaining group. Copy the corrected ordinal into
+the acting seat's memory. Leave compact 8 history addresses intact.
+Indexed subroutines still carry the end-the-run flag in that column.
+Use the visible source and target only. No policy feature reads
+wording, translated labels, action keys or private identities.
+
+This variant branches from compact 9. Compact 10's exact Runner
+history remains a separate treatment. The typed event and cause
+streams stay intact in the presentation test. Use the original
+profiles on old weights and on E423, E428, E442 and E449. Run the
+following commands from game/ with a new Rust release build as SIM.
+
+    bun bench/neural/choice_order.ts .neural/shackleton-e393/0030.json
+    python -B bench/neural/current_replay.py .neural/shackleton-e393/0030.json --linked-choices --exe SIM --workers 5 --repeat 1
+
+Check every original compact 9 digest. Independently carry both seats'
+memory through all 432 games, 362,508 steps and 196,450 encoded inputs.
+Change captions, remove the projected log, collapse caption offsets
+and reverse menus while retaining relative order inside unresolved
+groups. Among 168,053 voluntary menus, 167,948 moved, including 24,240
+with choices. After alignment no compact 11 inputs differed, including
+remembered actions. Repeat in the E426 isolated upstream merge with
+the same tensor and diagnostic sources. The reports match exactly.
+
+The new profile changed six action rows, three selected ordinals and
+three subsequent memory rows at zero-based deal/step 13/305, 150/788
+and 340/95. The two copies had the same effective features under the
+ordinary linked policy in each case. This is an input consistency fix.
+The test does not demonstrate stronger play or guarantee the same
+sample under a permutation of a cumulative distribution. Of the 106
+remaining groups, 105 differed in wording and one repeated an answer.
+They still need an ordinal until a visible structured distinction exists.
+
+Repeat the native comparison for the two additional E402 workloads.
+Each original archive contained one recovery. The current Rust build
+completed all three original rounds directly. Both new projections
+passed independent TypeScript checks on the same accepted choices,
+step counts, forced passes and outcomes.
+
+| Workload | Games | Steps | Encoded decisions | Games with different inputs |
+| --- | ---: | ---: | ---: | ---: |
+| E393 0030 | 432 | 362,508 | 196,450 | 3 |
+| E392 0023 | 432 | 366,799 | 198,319 | 3 |
+| E390 0014 | 432 | 357,612 | 191,314 | 5 |
+| Total | 1,296 | 1,086,919 | 586,083 | 11 |
+
+Build with `cargo build --offline --locked --release --manifest-path bench/rust/Cargo.toml`.
+The local Windows executable had SHA-256
+`881801bbefb0f12a77ed92bcdf828980a17c290ce15aa1b829974b76d9b4cfc8`.
+For a CPU integration check use the three E393 registration pairs
+13, 150 and 340 with three parallel games and workload seed
+`order450`. Start from random weights and run
+
+    python -B bench/neural/native.py MINI.json OUTPUT --runtime bun --exe SIM --linked-choices --forced-passes --audit-workers 2 --stream-audit --repair-mismatches --packed-rollout --defer-hashes --epochs 2 --iterations 2 --seed 653 --device cpu
+
+All six games passed without recovery. Repeat a two-opening development
+panel on the final checkpoint with `--compact --manual --deterministic --binary --headless --games 2 --parallel 4 --workers 1 --runtime bun --deals order450-dev`.
+Both seats played against Hard, Medium, Guarded and Past. All 16
+candidate games ran again and all 14 control games were reused.
+The four result files matched byte for byte. This six-game model lost
+all 16 games. Use the run to check integration only.

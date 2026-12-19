@@ -38,7 +38,8 @@ SCRIPT = Path(__file__).resolve().parents[1] / 'rust' / 'policy.ts'
 def manual_features(spec):
     """Preserve the same feature flags for primary, recovery and sharded streams."""
     return {k: spec.get(k, False) for k in ('live_ice', 'subroutines', 'captions', 'run_history',
-                                           'corp_text', 'access_links', 'current_links', 'structured_runs')}
+                                           'corp_text', 'access_links', 'current_links', 'structured_runs',
+                                           'linked_choices')}
 
 
 def read(pipe, size):
@@ -51,7 +52,7 @@ def read(pipe, size):
 class Driver:
     def __init__(self, process, jobs, width, forced_passes=False, *, shadow=False, audit=False, live_ice=False, subroutines=False, captions=False,
                  run_history=False, corp_text=False, access_links=False, current_links=False, structured_runs=False,
-                 on_complete=None, chunks=None, defer_hashes=False, keep_frame=False, lists_wire=False):
+                 linked_choices=False, on_complete=None, chunks=None, defer_hashes=False, keep_frame=False, lists_wire=False):
         self.registrations = None
         self.wire_offset = 0
         if lists_wire:
@@ -73,10 +74,11 @@ class Driver:
         self.run_history = run_history
         self.corp_text = corp_text
         self.structured_runs = structured_runs
+        self.linked_choices = linked_choices
         self.current_links = current_links
         self.access_links = access_links
         manual_profile(forced_passes, live_ice, subroutines, captions, run_history,
-                       corp_text, access_links, current_links, structured_runs)
+                       corp_text, access_links, current_links, structured_runs, linked_choices)
         self.shadow = shadow
         self.hashes = [hashlib.sha256() for _ in jobs] if shadow or audit else None
         if defer_hashes and self.hashes is None:
@@ -96,8 +98,9 @@ class Driver:
         source = self.process.stdout
         header = read(source, HEADER.size)
         magic, size, n, done = HEADER.unpack(header)
-        offset = 32 if self.structured_runs else 28 if self.current_links else 24 if self.access_links else 4 * (
-            self.live_ice + self.subroutines + self.captions + self.run_history + self.corp_text)
+        offset = (36 if self.linked_choices else 32 if self.structured_runs else 28 if self.current_links
+                  else 24 if self.access_links else 4 * (
+                      self.live_ice + self.subroutines + self.captions + self.run_history + self.corp_text))
         if (magic != POLICY_MAGIC + offset + 2*self.shadow + self.forced_passes + self.wire_offset
                 or size > 2**29 or done > len(self.active)
                 or n != min(self.width, self.remaining[0] - done)):
@@ -276,11 +279,13 @@ class Manual:
 
 
 def manual_profile(forced_passes, live_ice=False, subroutines=False, captions=False, run_history=False,
-                   corp_text=False, access_links=False, current_links=False, structured_runs=False):
+                   corp_text=False, access_links=False, current_links=False, structured_runs=False, linked_choices=False):
     if any(type(f) is not bool for f in (forced_passes, live_ice, subroutines, captions, run_history,
-                                         corp_text, access_links, current_links, structured_runs)):
+                                         corp_text, access_links, current_links, structured_runs, linked_choices)):
         raise ValueError('Expected boolean manual profile flags')
-    linked = history_profile(corp_text, access_links, current_links, structured_runs)
+    linked = history_profile(corp_text, access_links, current_links, structured_runs, linked_choices)
+    if linked_choices and not forced_passes:
+        raise ValueError('Linked choices require forced passes')
     if structured_runs and not forced_passes:
         raise ValueError('Structured runs require forced passes')
     if access_links and not run_history:
@@ -299,9 +304,9 @@ def manual_profile(forced_passes, live_ice=False, subroutines=False, captions=Fa
 
 
 def manual_schema(runtime, forced_passes, live_ice=False, subroutines=False, captions=False, run_history=False,
-                  corp_text=False, access_links=False, current_links=False, structured_runs=False):
+                  corp_text=False, access_links=False, current_links=False, structured_runs=False, linked_choices=False):
     profile = manual_profile(forced_passes, live_ice, subroutines, captions, run_history,
-                             corp_text, access_links, current_links, structured_runs)
+                             corp_text, access_links, current_links, structured_runs, linked_choices)
     return dict(schema(2, runtime), profile=profile)
 
 
@@ -577,11 +582,16 @@ def _schedule(args):
 
 
 def _check_structured(args):
-    if getattr(args, 'structured_runs', False):
+    structured = getattr(args, 'structured_runs', False)
+    choices = getattr(args, 'linked_choices', False)
+    if structured and choices:
+        raise ValueError('Choose either --structured-runs or --linked-choices')
+    if structured or choices:
+        flag = '--structured-runs' if structured else '--linked-choices'
         if not args.forced_passes or not getattr(args, 'current_links', False):
-            raise ValueError('--structured-runs requires --forced-passes and current links')
+            raise ValueError(f'{flag} requires --forced-passes and current links')
         if any(hasattr(args, k) for k in ('paired_actor', 'block_sample', 'runner_critic')):
-            raise ValueError('Compact 9 treatments cannot use --structured-runs')
+            raise ValueError(f'Compact 9 treatments cannot use {flag}')
 
 
 def run(args):
@@ -627,6 +637,7 @@ def _train(args, audit_session):
     corp_text = getattr(args, 'corp_text', False)
     current_links = getattr(args, 'current_links', False)
     structured_runs = getattr(args, 'structured_runs', False)
+    linked_choices = getattr(args, 'linked_choices', False)
     access_links = getattr(args, 'access_links', False)
     run_history = args.run_history or corp_text or access_links
     captions = args.captions or run_history
@@ -653,10 +664,14 @@ def _train(args, audit_session):
     subroutines = args.subroutines or captions
     live_ice = args.live_ice or subroutines
     spec = manual_schema(args.runtime, args.forced_passes, live_ice, subroutines, captions, run_history,
-                         corp_text, access_links, current_links, structured_runs)
+                         corp_text, access_links, current_links, structured_runs, linked_choices)
     raw = args.workload.read_bytes()
     rounds = schedules(json.loads(raw), args.iterations, args.parallel)
     for source in rounds:
+        if (type(source.get('linked_choices', False)) is not bool or source.get('linked_choices')
+                and (not linked_choices or source.get('current_links') is not True
+                     or source.get('forced_passes') is not True)):
+            raise ValueError('Choice workload requires --linked-choices, current links and forced passes')
         if (type(source.get('structured_runs', False)) is not bool or source.get('structured_runs')
                 and (not structured_runs or source.get('current_links') is not True
                      or source.get('forced_passes') is not True)):
@@ -772,6 +787,8 @@ def _train(args, audit_session):
             raise ValueError('Current link workload requires --current-links')
         if structured_runs:
             info['structured_runs'] = True
+        if linked_choices:
+            info['linked_choices'] = True
         if run_history:
             info['run_history'] = True
         elif info.get('run_history'):
@@ -1041,8 +1058,11 @@ def arguments(argv=None):
                    help='Use compact 8 with projected access sources and compact 6 history')
     p.add_argument('--current-links', action='store_true', default=argparse.SUPPRESS,
                    help='Use compact 9 with current projected references and compact 8 history')
-    p.add_argument('--structured-runs', action='store_true', default=argparse.SUPPRESS,
-                   help='Use compact 10 with current links and exact Runner server history. Requires --forced-passes')
+    variant = p.add_mutually_exclusive_group()
+    variant.add_argument('--structured-runs', action='store_true', default=argparse.SUPPRESS,
+                         help='Use compact 10 with current links and exact Runner server history. Requires --forced-passes')
+    variant.add_argument('--linked-choices', action='store_true', default=argparse.SUPPRESS,
+                         help='Use compact 11 with disambiguated choices after current links. Requires --forced-passes')
     p.add_argument('--freeze-board', action='store_true', default=argparse.SUPPRESS,
                    help='Hold the transferred card, board and link encoders fixed during both PPO passes')
     p.add_argument('--run-history', action='store_true',
@@ -1112,7 +1132,7 @@ def arguments(argv=None):
                    help='Weight for predicting next-observation changes during PPO (default 0.2, zero disables)')
     p.set_defaults(profile=True, bucket=True, belief_mode='none')
     opt = p.parse_args(argv)
-    if getattr(opt, 'structured_runs', False):
+    if getattr(opt, 'structured_runs', False) or getattr(opt, 'linked_choices', False):
         opt.current_links = True
     try:
         _check_structured(opt)

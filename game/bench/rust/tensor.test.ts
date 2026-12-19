@@ -190,6 +190,30 @@ function accessView(): View {
 const accessRow = (v: View, links = true, previous?: number[]) =>
   observation(v, decks['starter-corp'].cards, previous, true, true, true, new RunHistory(), false, links)
 
+test('Linked access tools shed provisional ordinals in the current menu and seat history', () => {
+  const v = accessView(), other = decks['starter-corp'].cards
+  const base = { current_links: true, access_links: true, live_ice: true, subroutines: true,
+    captions: true, run_history: true, forced_passes: true }
+  const profile = { ...base, linked_choices: true }
+  const choice = (key: string, accessUid: string) => ({ ...v.actions[0], key, accessUid, accessSource: 'gourmand' })
+  v.rig = [{ uid: 'first-tool', id: 'gourmand' }, { uid: 'second-tool', id: 'gourmand' }]
+  v.actions = [choice('one', 'first-tool'), choice('two', 'second-tool')]
+  const old = policyObservation(v, other, undefined, base, new RunHistory())
+  assert.deepEqual(old.actions.map(a => a[21]), [1, 2])
+  const read = (view: View, prev?: number[]) => policyObservation(view, other, prev, profile, new RunHistory())
+  const a = read(v), b = read({ ...v, actions: [...v.actions].reverse() })
+  assert.notEqual(a.actions[0][2], a.actions[1][2])
+  assert.deepEqual(a.actions.map(r => r[21]), [0, 0])
+  assert.deepEqual(a.actions, b.actions.reverse())
+  assert.deepEqual(a.historyActions!.map(r => r[21]), [0, 0])
+  assert.deepEqual(read(v, a.historyActions![0]), read(v, b.historyActions![1]))
+  // Leave genuinely anonymous answers distinguishable within each visible group.
+  v.actions.push(choice('third', 'first-tool'), choice('fourth', 'first-tool'))
+  const grouped = read(v)
+  for (const rows of [grouped.actions, grouped.historyActions!])
+    assert.deepEqual(rows.map(r => r[21]), [1, 0, 2, 3])
+})
+
 test('Access links bind only basic choices to the focused copy and carry its position into seat history', () => {
   const v = accessView()
   v.actions.push(

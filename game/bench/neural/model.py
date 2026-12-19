@@ -25,19 +25,22 @@ CORP_PROFILE = 'manual-compact-7'
 ACCESS_PROFILE = 'manual-compact-8'
 CURRENT_PROFILE = 'manual-compact-9'
 STRUCTURED_PROFILE = 'manual-compact-10'
+CHOICE_PROFILE = 'manual-compact-11'
 COMPACT_BASES = (PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, HISTORY_PROFILE, CORP_PROFILE,
                  ACCESS_PROFILE, CURRENT_PROFILE)
-# The structured Runner history protocol is defined only with forced Continue bypass.
+# These independent compact 9 variants require forced Continue bypass.
 COMPACT_PROFILES = (frozenset(p + suffix for p in COMPACT_BASES for suffix in ('', '-pass'))
-                    | {STRUCTURED_PROFILE + '-pass'})
+                    | {STRUCTURED_PROFILE + '-pass', CHOICE_PROFILE + '-pass'})
 # Credits, clicks, points, cards remaining, hand size, bad publicity,
 # tags, unused memory and server count on the next observation of this seat.
 CHANGES = (5, 6, 7, 9, 10, 12, 13, 14, 15, 17, 18, 20, 21, 23)
 CATALOG = Path(__file__).resolve().parents[2] / 'data' / 'cards.json'
 
 
-def history_profile(corp_text, access_links, current_links=False, structured_runs=False):
-    """Compact 10 keeps the compact 9 menu and uses exact Runner server history."""
+def history_profile(corp_text, access_links, current_links=False, structured_runs=False, linked_choices=False):
+    """Compact 10 changes Runner history. Compact 11 ranks linked choices and remembers that rank."""
+    if type(linked_choices) is not bool or linked_choices and (not current_links or structured_runs):
+        raise ValueError('Linked choices require current links without structured runs')
     if type(structured_runs) is not bool or structured_runs and not current_links:
         raise ValueError('Structured runs require current links')
     if type(current_links) is not bool or current_links and not access_links:
@@ -46,6 +49,8 @@ def history_profile(corp_text, access_links, current_links=False, structured_run
         raise ValueError('Choose at most one of Corp text and access links')
     if structured_runs:
         return STRUCTURED_PROFILE
+    if linked_choices:
+        return CHOICE_PROFILE
     if current_links:
         return CURRENT_PROFILE
     return ACCESS_PROFILE if access_links else CORP_PROFILE if corp_text else HISTORY_PROFILE

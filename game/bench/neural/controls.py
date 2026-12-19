@@ -45,7 +45,7 @@ def validate_profiles(config):
     profiles = config['profiles']
     if (not isinstance(profiles, dict) or set(profiles) != {'net'}
             or not isinstance(profiles['net'], str)
-            or not re.fullmatch(r'manual-compact-(?:[2-9](?:-pass)?|10-pass)', profiles['net'])):
+            or not re.fullmatch(r'manual-compact-(?:[2-9](?:-pass)?|1[01]-pass)', profiles['net'])):
         raise ValueError('Expected one supported compact challenger profile and a full Past')
     if (config.get('pool') != 'dev' or type(config.get('version')) is not int or config['version'] != 2
             or config.get('manual') is not True or config.get('selective', False) is not False

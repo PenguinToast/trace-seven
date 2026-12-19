@@ -60,16 +60,51 @@ class ManualTests(unittest.TestCase):
                     path = Path(directory)/'bad.json'
                     path.write_text(json.dumps(spec))
                     self.assertRaises(ValueError, Manual, path, 'unused')
+
+    def test_choice_links_require_forced_passes_and_ordinary_run_history(self):
+        from contextlib import redirect_stderr
+        from io import StringIO
+        from native import arguments, manual_profile, run
+        from model import COMPACT_PROFILES, CHOICE_PROFILE
+        cli = ['input', 'output', '--linked-choices']
+        opts = arguments([*cli, '--forced-passes', '--epochs', '1'])
+        self.assertTrue(opts.current_links and opts.access_links)
+        self.assertFalse(hasattr(opts, 'structured_runs'))
+        with self.assertRaisesRegex(ValueError, 'independent TypeScript verification'):
+            run(opts)
+        for extra in ([], ['--forced-passes', '--structured-runs'], ['--forced-passes', '--corp-text']):
+            with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+                arguments(cli+extra)
+        flags = dict(forced_passes=True, live_ice=True, subroutines=True, captions=True, run_history=True,
+                     access_links=True, current_links=True, linked_choices=True)
+        self.assertEqual(manual_profile(**flags), CHOICE_PROFILE+'-pass')
+        self.assertIn(CHOICE_PROFILE+'-pass', COMPACT_PROFILES)
+        self.assertNotIn(CHOICE_PROFILE, COMPACT_PROFILES)
+        for invalid in (dict(forced_passes=False), dict(current_links=False), dict(linked_choices=1),
+                        dict(structured_runs=True), dict(access_links=False), dict(run_history=False)):
+            spec = flags | invalid
+            with self.subTest(invalid=invalid):
+                self.assertRaises(ValueError, Driver, None, [], 1, **spec)
+                with tempfile.TemporaryDirectory() as directory:
+                    path = Path(directory)/'bad.json'
+                    path.write_text(json.dumps(spec))
+                    self.assertRaises(ValueError, Manual, path, 'unused')
+
+    def test_driver_cannot_swap_current_link_profiles_in_recovery_or_shadow(self):
+        flags = dict(forced_passes=True, live_ice=True, subroutines=True, captions=True, run_history=True,
+                     access_links=True, current_links=True)
         packet = frame([(0, observation(1))])
-        for version in (9, 10):
-            for wire in (9, 10):
-                magic = POLICY_MAGIC + 4*(wire-2) + 3
-                proc = SimpleNamespace(stdout=BytesIO(magic.to_bytes(4, 'little') + packet[4:]))
-                reader = Driver(proc, [dict(runner='net')], 1, shadow=True, **dict(flags, structured_runs=version == 10))
-                if version == wire:
-                    self.assertEqual(reader.receive(0)['batch'][0]['row'], observation(1).tobytes())
-                else:
-                    self.assertRaises(ValueError, reader.receive, 0)
+        for shadow in (False, True):
+            for version in (9, 10, 11):
+                for wire, offset in ((9, 29), (10, 33), (11, 37)):
+                    magic = POLICY_MAGIC + offset + 2*shadow
+                    proc = SimpleNamespace(stdout=BytesIO(magic.to_bytes(4, 'little') + packet[4:]))
+                    reader = Driver(proc, [dict(runner='net')], 1, shadow=shadow, **flags,
+                                    structured_runs=version == 10, linked_choices=version == 11)
+                    if version == wire:
+                        self.assertEqual(reader.receive(0)['batch'][0]['row'], observation(1).tobytes())
+                    else:
+                        self.assertRaises(ValueError, reader.receive, 0)
 
     def test_current_links_require_independent_verification_before_native_ppo(self):
         from native import arguments, run

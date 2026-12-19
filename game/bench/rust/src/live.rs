@@ -571,6 +571,23 @@ mod tests {
         g.apply(manual).unwrap();
         let choices = frame(&g, None).1;
         assert_eq!(choices.iter().map(|a| a[21]).collect::<Vec<_>>(), [0, 1, 1]);
+        // Compact 11 must keep these end-the-run flags in both the
+        // current choice and the next observation of this seat.
+        let mut encoder = Encoder::default();
+        let mut words = Vec::new();
+        let offered = menu(&g);
+        encoder.encode(&g, &[], &offered, None, &mut words);
+        encoder
+            .with_subroutines(&g, &offered, &mut words, true)
+            .unwrap();
+        let mut expected = words.clone();
+        encoder.current_links(&g, &offered, &mut expected).unwrap();
+        let history = encoder.choices.clone();
+        encoder
+            .policy_links(&g, &offered, &mut words, true)
+            .unwrap();
+        assert_eq!(words, expected);
+        assert_eq!(encoder.choices, history);
         g.apply(menu(&g)[1]).unwrap();
         let (faces, remaining) = frame(&g, Some(choices[1]));
         assert_eq!(&ice(&faces)[13..15], &[2, 1]);

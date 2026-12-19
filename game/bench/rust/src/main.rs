@@ -44,6 +44,8 @@ struct Workload {
     #[serde(default)]
     structured_runs: bool,
     #[serde(default)]
+    linked_choices: bool,
+    #[serde(default)]
     forced_passes: bool,
     games: usize,
     warmup: usize,
@@ -195,6 +197,11 @@ impl Workload {
         }
         if self.structured_runs && (!self.current_links || !self.forced_passes) {
             return Err("Structured runs require compact 9 current links and forced passes".into());
+        }
+        if self.linked_choices
+            && (!self.current_links || !self.forced_passes || self.structured_runs)
+        {
+            return Err("Linked choices require compact 9 with forced passes only".into());
         }
         if self.run_history && !self.captions {
             return Err("Run history requires caption observations".into());
@@ -509,6 +516,27 @@ mod tests {
     }
 
     #[test]
+    fn linked_choices_branch_only_from_compact_nine_pass() {
+        let mut spec = schedule();
+        assert!(!spec.linked_choices);
+        spec.live_ice = true;
+        spec.subroutines = true;
+        spec.captions = true;
+        spec.run_history = true;
+        spec.access_links = true;
+        spec.linked_choices = true;
+        spec.forced_passes = true;
+        assert!(spec.provisional_pairs().is_err());
+        spec.current_links = true;
+        assert!(spec.provisional_pairs().is_ok());
+        spec.structured_runs = true;
+        assert!(spec.provisional_pairs().is_err());
+        spec.structured_runs = false;
+        spec.forced_passes = false;
+        assert!(spec.provisional_pairs().is_err());
+    }
+
+    #[test]
     fn policy_uneven_shards_preserve_refill_order_and_every_wire_byte() {
         let mut spec = schedule();
         assert!(spec.pairs().is_err());
@@ -534,6 +562,7 @@ mod tests {
             (9, false),
             (9, true),
             (10, true),
+            (11, true),
         ] {
             let (live, subs) = (version >= 3, version >= 4);
             spec.run_history = version >= 6;
@@ -541,6 +570,7 @@ mod tests {
             spec.access_links = version >= 8;
             spec.current_links = version >= 9;
             spec.structured_runs = version == 10;
+            spec.linked_choices = version == 11;
             spec.captions = version >= 5;
             spec.subroutines = subs;
             spec.live_ice = live;

@@ -123,7 +123,7 @@ def adaptation(lane, arm, panels, hashes, deals, past):
 
 
 def summary(folder, rounds, lane, elapsed, run_history=False, corp_text=False, access_links=False,
-            current_links=False, structured_runs=False):
+            current_links=False, structured_runs=False, linked_choices=False):
     """Count each accepted game once. Include every retry and audit in elapsed time."""
     records = [json.loads(line) for line in folder.with_suffix('.log').read_bytes().splitlines()]
     updates = [r for r in records if 'iteration' in r]
@@ -144,6 +144,7 @@ def summary(folder, rounds, lane, elapsed, run_history=False, corp_text=False, a
                 or snapshot.get('access_links', False) is not access_links
                 or snapshot.get('current_links', False) is not current_links
                 or snapshot.get('structured_runs', False) is not structured_runs
+                or snapshot.get('linked_choices', False) is not linked_choices
                 or any(snapshot[k] != v for k, v in spec.items())
                 or record['iteration'] != i or record['games'] != n
                 or record['teacher_free'] is not (lane == 'scratch')

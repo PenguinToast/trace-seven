@@ -19,6 +19,7 @@ export const CORP_PROFILE = 'manual-compact-7'
 export const ACCESS_PROFILE = 'manual-compact-8'
 export const CURRENT_PROFILE = 'manual-compact-9'
 export const STRUCTURED_PROFILE = 'manual-compact-10'
+export const CHOICE_PROFILE = 'manual-compact-11'
 export const POLICY_MAGIC = 0x37545003
 // Long manual games can repeatedly access an entire Archives. Match the
 // transport and audit limits in src/policy.rs and neural/native_audit.py.
@@ -34,23 +35,25 @@ export type PolicyProfile = {
   access_links?: boolean
   current_links?: boolean
   structured_runs?: boolean
+  linked_choices?: boolean
 }
 
 export function validProfile(p: PolicyProfile) {
   const flags = [p.forced_passes, p.live_ice, p.subroutines, p.captions, p.run_history, p.corp_text, p.access_links,
-    p.current_links, p.structured_runs]
+    p.current_links, p.structured_runs, p.linked_choices]
   return flags.every(x => x === undefined || typeof x === 'boolean') &&
     (!p.subroutines || p.live_ice === true) && (!p.captions || p.subroutines === true) &&
     (!p.run_history || p.captions === true) && (!p.corp_text || p.run_history === true) &&
     (!p.access_links || (p.run_history === true && !p.corp_text)) && (!p.current_links || p.access_links === true) &&
-    (!p.structured_runs || (p.current_links === true && p.forced_passes === true))
+    (!p.structured_runs || (p.current_links === true && p.forced_passes === true)) &&
+    (!p.linked_choices || (p.current_links === true && p.forced_passes === true && !p.structured_runs))
 }
 
 export function policyMagic(p: PolicyProfile) {
   if (!validProfile(p)) throw Error('Invalid observation profile')
   return POLICY_MAGIC + 4 * (Number(!!p.live_ice) + Number(!!p.subroutines) + Number(!!p.captions) +
     Number(!!p.run_history) + Number(!!p.corp_text) + 2 * Number(!!p.access_links) +
-    Number(!!p.current_links) + Number(!!p.structured_runs)) + Number(!!p.forced_passes)
+    Number(!!p.current_links) + Number(!!p.structured_runs) + 2 * Number(!!p.linked_choices)) + Number(!!p.forced_passes)
 }
 
 export function forcedPasses(game: Match, steps: number, useHeadlessKey = false, history?: RunHistory) {
@@ -367,13 +370,35 @@ function paths(v: View, board: number[][]) {
  * extra facts from the reference. RunHistory is the original compact 8 one.
  * Both projections receive the same already observed previous action here.
  */
-export function inspectLinks(v: View, opponent: List, previous?: readonly number[], history = new RunHistory()) {
+export function inspectLinks(v: View, opponent: List, previous?: readonly number[], history = new RunHistory(),
+  linkedChoices = false) {
   const base = observation(v, opponent, previous, true, true, true, history, false, true)
   const full = encode(v, opponent, {}, previous)
-  return projectedLinks(v, base, full)
+  return projectedLinks(v, base, full, linkedChoices)
 }
 
-function projectedLinks(v: View, base: ReturnType<typeof compact>, full: ReturnType<typeof encode>) {
+// Compact 11 assigns a position only when the final public action rows
+// still tie. A provisional tie can disappear when access tools or targets
+// become known. Erase that position from the remembered choice as well.
+function rankChoices(v: View, rows: number[][], remembered: number[][]) {
+  for (let i = 0; i < rows.length; i++) {
+    // Indexed subroutines use column 21 for the end-the-run effect.
+    if (v.actions[i].kind !== 'choice' || v.actions[i].subIndex !== undefined) continue
+    const row = rows[i]
+    row[21] = 0
+    for (let j = i - 1; j >= 0; j--) {
+      const prior = rows[j]
+      if (v.actions[j].kind !== 'choice' || v.actions[j].subIndex !== undefined ||
+          !row.every((n, k) => k === 21 || prior[k] === n)) continue
+      if (!prior[21]) remembered[j][21] = prior[21] = 1
+      row[21] = prior[21] + 1
+      break
+    }
+    remembered[i][21] = row[21]
+  }
+}
+
+function projectedLinks(v: View, base: ReturnType<typeof compact>, full: ReturnType<typeof encode>, linkedChoices = false) {
   const { prefix, focus, resolve } = paths(v, full.board)
   const board = base.board.slice(0, prefix).map((b, i) => {
     const face = full.board[i]
@@ -403,10 +428,12 @@ function projectedLinks(v: View, base: ReturnType<typeof compact>, full: ReturnT
     if (![0, 1, 2, 3, 24, 25].every(k => row[k] === ref[k])) throw Error('Unaligned projected action ' + i)
     return row
   })
+  if (linkedChoices) rankChoices(v, actions, base.actions)
   return { base, focus, links, row: { state: base.state, board: board.concat(tail), actions } }
 }
 
 function checkHistory(profile: PolicyProfile, history?: RunHistory) {
+  if (profile.linked_choices !== undefined && !validProfile(profile)) throw Error('Invalid linked choice profile')
   if (!!profile.structured_runs !== !!history?.structured || (profile.structured_runs && !profile.current_links))
     throw Error('Mismatched structured run history')
 }
@@ -418,7 +445,7 @@ export function policyObservation(v: View, opponent: List, previous: readonly nu
   checkHistory(profile, history)
   if (profile.current_links) {
     if (!history || !validProfile(profile)) throw Error('Current links require compact 8')
-    const { row, base } = inspectLinks(v, opponent, previous, history)
+    const { row, base } = inspectLinks(v, opponent, previous, history, profile.linked_choices)
     return { ...row, historyActions: base.actions }
   }
   return observation(v, opponent, previous, profile.live_ice, profile.subroutines, profile.captions, history,
@@ -440,7 +467,7 @@ export function auditObservation(v: View, opponent: List, previous: readonly num
   const compact = reduce(v, { state: full.state, board: full.board.map(b => b.slice()),
     actions: full.actions.map(a => a.slice()) }, previous)
   const base = complete(v, compact, true, true, true, history, false, true)
-  const { row } = projectedLinks(v, base, full)
+  const { row } = projectedLinks(v, base, full, profile.linked_choices)
   return { ...row, historyActions: base.actions }
 }
 
@@ -462,8 +489,8 @@ export function auditPacker(opponent: List, profile: PolicyProfile, history?: Ru
       const start = 4 + dimensions.state
       cached = { side: v.side, list: v.decklist, prefix: packed.slice(start, start + size * dimensions.board) }
     }
-    // Keep the original compact-8 choice for history even when the wire
-    // carries compact-9 links. Restore its addresses independently as well.
+    // History keeps compact-8 addresses even with linked choices.
+    // Restore them independently from the current action addresses.
     const selected = (row.historyActions ?? row.actions)[choice]
     if (prefix) {
       if (selected[2]) selected[2] += prefix.length / dimensions.board

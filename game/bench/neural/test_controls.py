@@ -90,7 +90,8 @@ class ControlTest(unittest.TestCase):
             first.commit()
             self.assertEqual(cold, [baseline, live])
             for flags in ({}, {'profiles': {'net': 'manual-compact-3-pass'}},
-                          {'profiles': {'net': 'manual-compact-10-pass'}}):
+                          {'profiles': {'net': 'manual-compact-10-pass'}},
+                          {'profiles': {'net': 'manual-compact-11-pass'}}):
                 other = self.cache(jobs, **kwargs, **flags)
                 calls = []
                 rows = other.run(lambda batch: calls.append(batch) or play(batch))
@@ -103,7 +104,7 @@ class ControlTest(unittest.TestCase):
     def test_refuse_to_ignore_any_non_challenger_profile_or_unsafe_compact_configuration(self):
         config = dict(self.config, profiles={'net': 'manual-compact-2'}, manual=True, version=2)
         for update in (dict(profiles={}), dict(profiles={'past': 'manual-compact-3'}),
-                       dict(profiles={'net': 'manual-compact-10'}),
+                       dict(profiles={'net': 'manual-compact-10'}), dict(profiles={'net': 'manual-compact-11'}),
                        dict(profiles={'net': 'manual-compact-2', 'past': 'manual-compact-2'}),
                        dict(pool='confirm'), dict(registrationPrefix=True), dict(selective=True)):
             with self.subTest(update=update), self.assertRaisesRegex(ValueError, 'compact|Compact'):

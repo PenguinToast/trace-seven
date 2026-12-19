@@ -14,7 +14,7 @@ import { choose as historical } from '../guarded.ts'
 import * as first from './encode.ts'
 import * as second from './encode2.ts'
 import { COMPACT_PROFILE, LIVE_PROFILE, SUB_PROFILE, TEXT_PROFILE, HISTORY_PROFILE, CORP_PROFILE, ACCESS_PROFILE,
-  CURRENT_PROFILE, STRUCTURED_PROFILE, RunHistory, observation, inspectLinks } from '../rust/tensor.ts'
+  CURRENT_PROFILE, STRUCTURED_PROFILE, CHOICE_PROFILE, RunHistory, observation, inspectLinks } from '../rust/tensor.ts'
 import { matchups, type Pool } from './decks.ts'
 import { attack, counters, plan, type Search } from './planning.ts'
 import { breakerLesson, curriculum, openingHandicap } from './curriculum.ts'
@@ -44,7 +44,7 @@ type Probe = { compact: boolean; forcedPasses: boolean; liveIce?: boolean; subro
   captions?: boolean; runHistory?: boolean; corpText?: boolean; accessLinks?: boolean }
 type Base = typeof COMPACT_PROFILE | typeof LIVE_PROFILE | typeof SUB_PROFILE | typeof TEXT_PROFILE
   | typeof HISTORY_PROFILE | typeof CORP_PROFILE | typeof ACCESS_PROFILE | typeof CURRENT_PROFILE
-type Profile = Base | `${Base | typeof STRUCTURED_PROFILE}-pass`
+type Profile = Base | `${Base | typeof STRUCTURED_PROFILE | typeof CHOICE_PROFILE}-pass`
 type Pilots<T> = Partial<Record<'net' | 'past', T>>
 type Options = {
   breakerProbe?: BreakerVariant
@@ -150,16 +150,18 @@ function pilotProfiles(config: Options) {
     throw Error('Invalid timing probe')
   if (profiles === undefined) return
   if (!profiles || typeof profiles !== 'object' || Array.isArray(profiles)) throw Error('Invalid pilot profiles')
-  const modes: Pilots<Probe & { currentLinks: boolean; structuredRuns: boolean }> = {}
+  const modes: Pilots<Probe & { currentLinks: boolean; structuredRuns: boolean; linkedChoices: boolean }> = {}
   for (const [pilot, profile] of Object.entries(profiles)) {
     if ((pilot !== 'net' && pilot !== 'past') || typeof profile !== 'string') throw Error('Invalid pilot profile')
     const forcedPasses = profile.endsWith('-pass')
     const base = forcedPasses ? profile.slice(0, -5) : profile
     const structuredRuns = base === STRUCTURED_PROFILE && forcedPasses
+    const linkedChoices = base === CHOICE_PROFILE && forcedPasses
     if (base !== COMPACT_PROFILE && base !== LIVE_PROFILE && base !== SUB_PROFILE && base !== TEXT_PROFILE &&
-        base !== HISTORY_PROFILE && base !== CORP_PROFILE && base !== ACCESS_PROFILE && base !== CURRENT_PROFILE && !structuredRuns)
+        base !== HISTORY_PROFILE && base !== CORP_PROFILE && base !== ACCESS_PROFILE && base !== CURRENT_PROFILE &&
+        !structuredRuns && !linkedChoices)
       throw Error('Unknown compact profile')
-    const currentLinks = base === CURRENT_PROFILE || structuredRuns
+    const currentLinks = base === CURRENT_PROFILE || structuredRuns || linkedChoices
     const corpText = base === CORP_PROFILE, accessLinks = base === ACCESS_PROFILE || currentLinks
     const runHistory = base === HISTORY_PROFILE || corpText || accessLinks
     const captions = base === TEXT_PROFILE || runHistory
@@ -169,7 +171,7 @@ function pilotProfiles(config: Options) {
         !!probe.corpText !== corpText || !!probe.accessLinks !== accessLinks))
       throw Error('Timing probe disagrees with compact profile')
     modes[pilot] = { compact: true, forcedPasses, liveIce, subroutines, captions, runHistory, corpText, accessLinks,
-      currentLinks, structuredRuns }
+      currentLinks, structuredRuns, linkedChoices }
   }
   if (!modes.net && !modes.past) return
   if (config.version !== 2 || config.manual !== true || config.selective || config.file || config.training ||
@@ -438,7 +440,7 @@ export function* play(start: ReturnType<typeof setup>, job: Job, limit: number, 
       // One projection and one RunHistory update. Keep the original compact
       // choice for zone 22 even when a linked current action is selected.
       const linked = profiles?.[pilot]?.currentLinks || (currentLinks && pilot === 'net')
-        ? inspectLinks(v, list, previous[side], history) : undefined
+        ? inspectLinks(v, list, previous[side], history, profiles?.[pilot]?.linkedChoices) : undefined
       const obs: ReturnType<typeof observation> = linked ? { ...linked.row, historyActions: linked.base.actions }
         : prefix ? suffix(menu, memory[side], previous[side], prefix.length)
         : mode?.compact ? observation(menu, list, previous[side], mode.liveIce, mode.subroutines, mode.captions,

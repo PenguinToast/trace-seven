@@ -210,7 +210,9 @@ impl<'a> Session<'a> {
                 // Compact 8 branches from 6 and skips the Corp text profile.
                 + 2 * u32::from(spec.access_links)
                 + u32::from(spec.current_links)
-                + u32::from(spec.structured_runs))
+                + u32::from(spec.structured_runs)
+                // Compact 11 branches directly from 9, without structured runs.
+                + 2 * u32::from(spec.linked_choices))
             + 2 * u32::from(self.provisional)
             + u32::from(spec.forced_passes);
         let terminal = if spec.forced_passes { 4 } else { 3 };
@@ -413,15 +415,16 @@ impl<'a> Session<'a> {
             encoder.access_links(g, &row.menu, &mut row.words)?;
         }
         if self.spec.current_links
-            && let Err(reason) = encoder.current_links(g, &row.menu, &mut row.words)
+            && let Err(reason) =
+                encoder.policy_links(g, &row.menu, &mut row.words, self.spec.linked_choices)
         {
             if reason == UNRESOLVED_CURRENT && row.steps > 0 && self.provisional {
                 return Err(reason.into());
             }
             return Err(format!("deal {} step {}: {reason}", row.deal, row.steps));
         }
-        // Compact 9 changes only the wire. Keep the compact 8 action for
-        // the next observation by this seat, even for a changed option.
+        // Keep the compact 8 action for this seat's history, except for
+        // compact 11's final choice ordinal. Never copy current pointers.
         std::mem::swap(&mut row.actions, &mut encoder.choices);
         Ok(())
     }

@@ -1,11 +1,46 @@
 """A new projection must consume the entire original game in both pass modes."""
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
-from current_replay import sealed
+from current_replay import compare, sealed
 
 
 class CompleteReplay(unittest.TestCase):
+    def test_compare_choices_against_ordinary_links_even_from_structured_source(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp)/'0000.json'
+            workload = dict(seed='game', live_ice=True, subroutines=True, captions=True,
+                            run_history=True, forced_passes=True, current_links=True,
+                            access_links=True, structured_runs=True)
+            path.write_text(json.dumps(workload))
+            path.with_suffix('.choices.json').write_text('[[1]]')
+            path.with_suffix('.audit.json').write_text(json.dumps(
+                dict(checked=[dict(deal=0, steps=2, passes=1, winner='runner')])))
+            seen = []
+
+            def drive(sim, choices):
+                seen.append(sim.spec)
+                sim.trace = choices
+                sim.digests = ['a'*64 if sim.spec.get('linked_choices') else 'b'*64]
+                return {0: dict(i=0, winner='runner', steps=2, forced_passes=1)}, 0.
+
+            def audit(wire, runtime, workers, results, choices, digests):
+                self.assertEqual(json.loads(wire.read_bytes()), seen[-1])
+                return [dict(digest=digests[0])]
+
+            with patch('current_replay.drive', drive), patch('current_replay.audit_games', audit), \
+                    patch('current_replay.replay', return_value=dict(games=1, complete=1)):
+                report = compare(path, path, 'unused', 1, 1, linked_choices=True)
+            self.assertEqual(report['changed_games'], 1)
+            self.assertEqual(json.loads(path.read_bytes()), workload)
+            workload.pop('structured_runs')
+            variant = dict(workload, linked_choices=True)
+            self.assertEqual(seen, [workload, variant, variant, workload])
+
     def test_no_retirement_extra_pass_or_same_length_substitution(self):
         for skip in (False, True):
             sim = SimpleNamespace(spec={'forced_passes': skip}, trace=[[0, 1], [2]], digests=['a', 'b'])

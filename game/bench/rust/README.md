@@ -2385,3 +2385,18 @@ program does not count as trashed. Keep the referee fallback for
 unsupported Runner attachments. Run the focused checks from game/.
 
     cargo test --offline --locked --manifest-path bench/rust/Cargo.toml f2p_returns
+
+### Resolve visible choice links before assigning ordinals
+
+Use `linked_choices: true` with the compact 9 forced-pass workload
+to request `manual-compact-11-pass`. Omit `structured_runs` for this
+profile. Only choices without a subroutine index are eligible. After
+resolving all visible action links, compare the other 35 words. Word 21
+is zero for unique choices and counts from one inside each remaining
+tie. Preserve the same number in the remembered action. Keep compact
+8 history addresses and the end-the-run effect on indexed subroutines.
+
+Run `bench/neural/current_replay.py --linked-choices --exe SIM ROUND.json`
+with the training Python and Bun to verify both profiles on an accepted
+manual round. See E450 in the [research log](../neural/study.md) for
+the independent presentation and history check.
