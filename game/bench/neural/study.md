@@ -13775,3 +13775,105 @@ rollouts and matching learning evidence before accepting any timing
 via `bag_plan.py --results ATTEMPT`. A CPU proof or another trial's
 proof is invalid. The old wire label `menu` maps to `bags` only in
 this experiment. No CUDA result or speed claim yet.
+
+### E389 · Warm panels and independent learning on the same GPU
+
+Run `python -B bench/neural/panel_pair_results.py ATTEMPT` with
+the E379 archives and device polls. On this Windows operator set
+`TRACE7_SCORE_WSL=Ubuntu-24.04` for the exact Linux interval checks.
+Both seeds finished without restore. The reader accepted all eight
+paired updates, including both PPO passes, every action, repair,
+referee receipt, behavior, RNG and saved checkpoint. Every direct
+panel game matched byte for byte. Each seed used zero cached controls
+at full and 1,008 at each subsequent panel. Both terminal archives
+and all six transfers verified.
+
+| Warm panel plus four updates | Sequential | Concurrent |
+| --- | ---: | ---: |
+| A elapsed seconds | 309.13 | 201.57 |
+| B elapsed seconds, reverse order | 320.42 | 200.15 |
+| Sum of learner process seconds | 276.26 | 332.34 |
+| Sum of panel process seconds | 353.29 | 401.72 |
+| Sum of elapsed GPU seconds | 629.55 | 401.72 |
+| Accepted games per GPU-hour in window | 19,763 | 30,971 |
+| Voluntary decisions per GPU-second | 1,931 | 3,026 |
+| Mean polled device activity | 24.64% | 44.37% |
+| Device polls | 315 | 200 |
+
+Both orders favor concurrent work (1.53× and 1.60×, pooled 1.57×).
+Count the same 3,456 accepted starts and 1,215,528 voluntary decisions
+on each schedule. This includes the warm panel's time and excludes
+its games. The evaluator finishes last on both devices. Concurrency
+costs training speed when considered alone, from 45,036 to 37,436
+games per GPU-hour including learner startup. Audited rollout time
+rose from 118.18 to 153.78 seconds and PPO from 121.28 to 141.05.
+Use overlap for a required panel on an immutable checkpoint. Let a
+learner continue while a slow panel finishes where its result is
+not a prerequisite. Keep promotion and confirmation boundaries.
+Do not add extra panels to raise activity. E386's two-learner
+schedule and this one have different workloads.
+
+Full and endpoint panels cost another 466.84 and 298.00 summed
+seconds. From full start to endpoint exit, A took 891.89 and B
+906.80 seconds. Counting only 3,456 unique training games over
+both schedules and all panels gives 6,917 per GPU-hour for the
+whole measurement exercise, before provisioning and backups.
+These are two short runs, insufficient for a sustained rate.
+
+The direct compact parent and its four-update endpoint played
+the same 144 development openings per seed and opponent.
+
+| Seat | Hard /288 | Medium /288 | Guarded /288 | Past /288 |
+| --- | ---: | ---: | ---: | ---: |
+| Corp | 88 → 101 | 153 → 178 | 199 → 204 | 163 → 168 |
+| Runner | 94 → 70 | 132 → 125 | 161 → 165 | 191 → 203 |
+
+Both seeds lost Runner wins against Hard (46 → 39 and 48 → 31).
+The three other Runner opponents combined rose from 484 to 493
+wins in 864 games. These endpoint changes concern short training
+and opponent transfer. The concurrent and sequential weights are
+identical. Do not promote a model from this timing experiment.
+
+### E390 · Which structured facts distinguish physical copies?
+
+From game/ collect the seven E385 inputs in PowerShell with
+`$inputs = Get-ChildItem .neural/replay-e382/horizon-*.audit.json |
+Sort-Object Name | ForEach-Object { $_.FullName.Replace('.audit.json','.json') }`.
+Run `bun bench/neural/copy_status.ts --games 24 --stride 17 --start replayed $inputs`.
+Use 12 for the E387 subset and `--start 360 .neural/e210-pinned/scratch/0000.json`
+for the Crew positive control. First verify each TS receipt. Replay
+the recorded actions on the same two registrations. Rebuild each
+seat's state at every encoded observation, including forced ones.
+Count pairs of indistinguishable actions that a single additional
+visible fact separates. A selection counts a menu where the actual
+move belonged to a group split by that fact.
+
+Read `transcript.eventWindow(side)` only at the acting seat's
+decisions. Compare the retained suffix with a per-seat cursor that
+remembers typed ability links to a physical copy since the turn
+began. Missing turn starts, gaps and rewinds discard knowledge.
+A linked action can have several events. These are binary flags,
+never usage counts or a claim that an ability is now unavailable.
+Handles join visible objects only and never become features.
+
+All 168 games verified over 147,177 steps, 73,313 encoded observations,
+63,950 voluntary menus and 384,633 options. Sampled openings overlap.
+
+| Additional information | Compact pairs | Compact selections | Full pairs | Full selections |
+| --- | ---: | ---: | ---: | ---: |
+| Spent flag or ordered turn and run limits | 0 | 0 | 0 | 0 |
+| Installed this turn | 179 | 11 | 0 | 0 |
+| Typed ability link in visible suffix | 408 | 30 | 357 | 28 |
+| Typed ability link retained by ordinal | 537 | 34 | 473 | 30 |
+| Other actions on the copy | 0 | 0 | 0 | 0 |
+
+Memory covered 11,086 of 11,089 compact tied menus back to turn
+start, up from 10,152 with the suffix alone. All previous counts
+reproduced after switching the diagnostic to direct transcript
+access. Installation recency separated every compact-only pair
+in both samples. Only 11 of the 169 affected menus picked a member
+of a split group. The Crew control did distinguish a spent copy.
+Keep these as information diagnostics. Training an extra input
+solely to fix copy ties has limited support here. These counts
+cannot measure a wider benefit of remembered board state or a
+change in wins. No live policy or opponent changed.
