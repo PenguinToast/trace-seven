@@ -15574,3 +15574,59 @@ trajectories diverged much earlier at choices 429 and 167.
   receipts. All 96,768 games matched, including 21,945,980 steps on
   E417 and 56,706,958 steps on E398. These are the historical accepted
   populations. Keep old packages, scores and recovery counts intact.
+
+### E437 · Do the four Scratch policies move in the same direction?
+
+From game/ with NumPy run `python -B bench/neural/policy_drift.py`.
+Authenticate both E398 archives against E422 before parsing the
+tensor layout. Read bounded FP32 storage without executing pickle,
+including four GRU views in shared storage. Check 160 updates across
+four learners. Use the 2,551,154 policy-path parameters only.
+Cosines are between **displacements** from the same update age.
+
+| Interval | Mean length | Mean cosine across six pairs | RMS spread about the mean |
+| --- | ---: | ---: | ---: |
+| 0–16 | 1.018 | 0.804 | 0.390 |
+| 0–40 | 1.682 | 0.841 | 0.581 |
+| 16–40 | 0.964 | 0.646 | 0.497 |
+| 32–40 | 0.428 | 0.268 | 0.317 |
+
+Across the first and last eight updates, average step length fell
+from 0.1508 to 0.1338. The mean cosine between simultaneous steps
+of learners sharing a device fell from 0.304 to 0.045. Within each
+seed adjacent-step cosines fell from 0.239 to 0.044 over the first
+and last eight pairs. A uniform average over updates 33–40 moves
+the final policy by 0.216 on average, reducing RMS spread to 0.542.
+The four-way endpoint mean preserves 94% of the mean displacement
+length since transfer. The late differences could reflect useful
+specialization. Test same-age averages against both constituents
+on fresh openings before inferring anything about strength.
+
+### E438 · Measure ordered actor links before changing inference
+
+Rebuild the first E398 A0 and B1 updates on E420 from archived
+choices and verify all 864 games against their independent TS
+receipts. From game/ with one Torch thread and CUDA hidden, use the
+command in `actor_speed.py`. For the second file use
+`curve-b-1-0.json` and seed 563. Replace `--frames 24` with
+`--messages-only` for the CPU delivery microbenchmark.
+
+Of 333,702 rows in 2,333 batches, 331,376 fit an ordered graph.
+Route 2,326 dynamic rows through ordinary inference. Count any
+zero-link self write in the bound, measuring a maximum of 26 with
+the fallback at 32. Only 5,904,744 of 137,688,562 possible sends
+were live. Sending synthetic FP32 messages to the real destinations
+matched 3,289,340,928 output scalars exactly. Ordinary delivery took
+13.874 seconds. Sparse delivery took 3.707 plus 0.917 for validation.
+
+Full CPU inference over 24 consecutive 384-row frames took 14.13
+seconds on average with stock delivery, 14.39 ordered, 14.45 with
+only deterministic allocation prefill disabled. Run each twice in
+opposite orders after warmup. The behavior, memory and sampled
+answer digests agreed. Also replay the E428 CPU smoke from its own
+initial weights with `--frames 0 --repeat 1 --match-answers --reverse`.
+All 635 sampled moves matched the archived first update of A0.
+Keep the training actor unchanged. Test CUDA graphs including the
+host validation, dynamic fallback and memory overhead before
+making a decision. The isolated CPU speedup did not carry over
+to the whole CPU policy.
