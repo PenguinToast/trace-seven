@@ -93,13 +93,12 @@ impl Offer {
                         return Err("Unsupported Zato Thunderbolt subroutine");
                     }
                     row::Position::Base(n) if name == "envelopment" => {
-                        // Capture the selected live row before paying. The final
-                        // row trashes its source, which is already gone after
-                        // payment. A replacement must never inherit that cost.
+                        // The final row trashes the same physical source again
+                        // after the payment and its nested reactions settle.
                         if n + 1 < e.count - e.before - e.after {
                             AfterTrash::Zato(Arrow::End)
                         } else {
-                            AfterTrash::Fired
+                            AfterTrash::TrashSource(e.instance)
                         }
                     }
                     row::Position::Base(n)

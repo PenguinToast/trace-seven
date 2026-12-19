@@ -17225,3 +17225,35 @@ terminal receipts. Report the lower rate minus the baseline separately
 for each development grid, seat and opponent at 6,912 and 17,280 new
 games per arm. The full schedule is 69,120 accepted games. The parents,
 the held-out Past rival and the confirmation deals remain separate.
+
+### E476 · Replay accepted curves after two interrupted effects
+
+Two E449 originals needed separate checks in window-a, lane 0.
+At update 11, deal 145, spending run credits for Arruaceiras Crew
+triggered Shackleton. Resume the interrupted payment after resolving
+that reaction. At update 37, deal 160, Zato trashed Envelopment,
+Ob installed Stavka and Stavka trashed Zato. The selected self-trash
+still moves the original ice to the end of Archives. Preserve its
+identity and order through that continuation.
+
+The original prefix of 152 choices and the disputed game now finish
+in 1,679 and 1,488 steps. Both accepted replacements still finish
+in 1,466 and 1,033 steps. The two original traces had 3,169 states
+and 3,167 policy tensors with no differences on the Windows build.
+Fresh TypeScript verification of updates 0, 11 and 37 covered 1,296
+games, 1,041,416 steps and 491,424 forced passes. The two compact
+profiles differed on 14 games. Each agreed with its own referee.
+
+Recheck the complete accepted population with
+`python -IB bench/neural/curve_replay.py E449_ATTEMPT --exe PATH --sha256 HASH`.
+The static Linux executable
+`164d039e6f0d94b7f74255ceb10c70659c291af245416f7abd7a31ccb948486e`
+used the LF source file map
+`cf69cecfdab014c94774df29a54435d5360f3975c070b9b1cd54cc170193cbdb`.
+All 69,120 games across 160 updates matched their independent
+TypeScript receipts, including ordered observations, menu indices,
+winners, 56,672,907 steps and 26,652,710 forced passes. Seven WSL
+workers replayed 30,020,197 decisions in 123.32 seconds excluding
+input verification. This is fixed-action replay with no inference,
+learning or new referee simulations. Existing experiments retain
+their pinned binaries.

@@ -97,7 +97,7 @@ enum Pending {
     Entry(entry::Prompt),
     Weaken,
     BaklanDerez,
-    Crew(usize),
+    Crew(crate::rig::RigTarget),
     Bypass(bypass::Prompt),
     Funding(i16),
     Trace(Site, trace::Bid),
@@ -271,6 +271,9 @@ pub(crate) fn standalone_focus(g: &Game, site: Site) -> Value {
 
 pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
     use crate::tensor::focus::Source;
+    if let Some(site) = g.rig.shackleton {
+        return Some(Source::Site(site));
+    }
     let run = g.run.as_ref()?;
     let e = run.encounter.as_ref()?;
     let incoming = |hand: Option<usize>, archive: Option<usize>| {
@@ -309,6 +312,9 @@ pub(crate) fn focus_source(g: &Game) -> Option<crate::tensor::focus::Source> {
 pub fn focus(g: &Game) -> Value {
     if crate::reactions::ordering(g) {
         return Value::Null;
+    }
+    if g.rig.shackleton.is_some() {
+        return crate::breakers::focus(g);
     }
     if let Some(offer) = crate::run::trash::Offer::current(g) {
         return offer.focus(g);
@@ -747,6 +753,9 @@ fn subtype(id: CardId, name: &str) -> bool {
 
 pub fn options(g: &Game, out: &mut Vec<Action>) {
     if g.phase == Phase::EncounterChoice {
+        if g.rig.shackleton.is_some() {
+            return crate::run::yes_no(out);
+        }
         if let Pending::Printed(p) = current(g).pending {
             return p.options(g, out);
         }
@@ -2016,31 +2025,30 @@ pub(crate) fn crew(g: &mut Game, slot: usize, weaken: bool) -> Result<(), &'stat
         }
         return after_tag(g);
     }
-    pay_crew(g, slot, None)
+    current_mut(g).pending = Pending::Crew(g.rig.pieces[slot].target());
+    pay_crew(g, None)
 }
 
-fn pay_crew(g: &mut Game, slot: usize, amount: Option<i16>) -> Result<(), &'static str> {
-    use crate::rig::{self, credits};
-    // Emptying a hosted-credit source can trash it before the Crew cost
-    // finishes. Only unrelated cards can leave play during this payment.
-    let id = g.rig.pieces[slot].id;
-    let copy = g.rig.pieces[..slot].iter().filter(|p| p.id == id).count();
-    if !credits::pay(g, credits::Purpose::Other, 2, amount)? {
-        current_mut(g).pending = Pending::Crew(slot);
-        g.phase = Phase::EncounterChoice;
+fn pay_crew(g: &mut Game, amount: Option<i16>) -> Result<(), &'static str> {
+    use crate::rig::credits;
+    g.phase = Phase::EncounterChoice;
+    let Some(receipts) = credits::allocate(g, credits::Purpose::Other, 2, amount)? else {
         return Ok(());
-    }
+    };
+    receipts.then(g, Phase::EncounterChoice, crew_paid)
+}
+
+fn crew_paid(g: &mut Game) -> Result<(), &'static str> {
+    // Empty accounts can leave the rig, and spending outside credits can
+    // open a damage window. Trash the original copy only after both settle.
+    let Pending::Crew(source) = current(g).pending else {
+        return Err("Missing Crew payment");
+    };
+    let slot = source.slot(g).ok_or("Missing Crew after payment")?;
     current_mut(g).pending = Pending::None;
     g.phase = Phase::EncounterIce;
-    let (slot, _) = g
-        .rig
-        .pieces
-        .iter()
-        .enumerate()
-        .filter(|(_, p)| p.id == id)
-        .nth(copy)
-        .ok_or("Missing Crew after payment")?;
-    rig::trash_source(g, slot);
+    g.side = Side::Runner;
+    crate::rig::trash_source(g, slot);
     // A prevention effect does not refund the Crew cost.
     if protected_ice(g) {
         return Ok(());
@@ -2213,6 +2221,9 @@ pub(crate) fn after_tag(g: &mut Game) -> Result<(), &'static str> {
 }
 
 fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
+    if g.rig.shackleton.is_some() {
+        return crate::rig::credits::resolve_outside(g, a);
+    }
     if matches!(current(g).pending, Pending::Bypass(_)) {
         return bypass::choose(g, a);
     }
@@ -2319,8 +2330,8 @@ fn choose(g: &mut Game, a: Action) -> Result<(), &'static str> {
     if let Pending::Funding(cost) = current(g).pending {
         return pay(g, cost, a.contribution);
     }
-    if let Pending::Crew(slot) = current(g).pending {
-        return pay_crew(g, slot, a.contribution);
+    if let Pending::Crew(_) = current(g).pending {
+        return pay_crew(g, a.contribution);
     }
     if !choices(g).contains(&a) {
         return Err("Invalid ice choice");
@@ -4183,6 +4194,53 @@ mod tests {
     }
 
     #[test]
+    fn crew_waits_for_outside_payment_reactions_before_trashing_either_card() {
+        let mut g = equipped("palisade", &["arruaceiras_crew"]);
+        let mut grid = g.servers.sites[0].ice[0].clone();
+        grid.id = id("shackleton_grid").unwrap();
+        grid.instance = 2;
+        g.servers.sites[0].root.push(grid);
+        let mut g = begin(g);
+        g.run.as_mut().unwrap().credits = 1;
+        g.deal.runner.hand = ["steelskin_scarring", "keiko", "fermenter", "sure_gamble"]
+            .map(|name| id(name).unwrap())
+            .to_vec();
+        select(&mut g, |a| a.ability_mode == Some("weaken"));
+        select(&mut g, |a| a.ability_mode == Some("trash"));
+        let pool = g.credits[1];
+        select(&mut g, |a| a.contribution == Some(1));
+        assert_eq!(g.side, Side::Corp);
+        assert_eq!(focus(&g)["id"], "shackleton_grid");
+        assert_eq!(g.credits[1], pool - 1);
+        assert_eq!(g.run.as_ref().unwrap().credits, 0);
+        for damage in [false, true] {
+            let mut branch = g.clone();
+            select(&mut branch, |a| a.answer == Some(damage));
+            if damage {
+                assert_eq!((branch.phase, branch.side), (Phase::Damage, Side::Runner));
+                assert_eq!(branch.rig.pieces.len(), 1);
+                assert_eq!(branch.servers.sites[0].ice.len(), 1);
+                assert_eq!(
+                    crate::run::run_phase(&branch, branch.run.as_ref().unwrap()),
+                    "encounter-ice"
+                );
+                select(&mut branch, |a| a.answer == Some(true));
+            }
+            assert_eq!(
+                (branch.phase, branch.side),
+                (Phase::EncounterIce, Side::Runner)
+            );
+            assert_eq!(branch.credits[1], pool - 1);
+            assert!(branch.rig.pieces.is_empty());
+            assert_eq!(
+                branch.discard[1].last(),
+                id("arruaceiras_crew").ok().as_ref()
+            );
+            assert_eq!(branch.discard[0], [id("palisade").unwrap()]);
+        }
+    }
+
+    #[test]
     fn crew_trash_closes_priority_without_firing_or_passing_the_ice() {
         let mut g = begin(equipped("palisade", &["arruaceiras_crew"]));
         let pool = g.credits[1];
@@ -5951,6 +6009,39 @@ mod tests {
             assert_eq!(g.discard[0], [id("syailendra").unwrap()]);
             assert_eq!(g.phase, Phase::Movement);
         }
+    }
+
+    #[test]
+    fn zato_self_trash_moves_the_original_ice_after_an_intervening_rez_cost() {
+        let mut g = before_run("envelopment", &[]);
+        g.identities[0] = id("ob_superheavy_logistics_extract_export_excel").unwrap();
+        let mut grid = g.servers.sites[0].ice[0].clone();
+        grid.instance = 2;
+        grid.id = id("zato_city_grid").unwrap();
+        let ice = id("envelopment").unwrap();
+        let replacement = id("stavka").unwrap();
+        let cost = grid.id;
+        g.servers.installed_count = 2;
+        g.servers.sites[0].root.push(grid);
+        g.deal.corp.deck = vec![replacement];
+        // A different copy in Archives must retain its original slot and visibility.
+        g.archive(ice, false);
+        let mut g = begin(g);
+        select(&mut g, |a| a.contribution == Some(0));
+        select(&mut g, |a| a.answer == Some(true));
+        assert_eq!(g.discard[0], [ice, ice]);
+        select(&mut g, |a| a.answer == Some(true));
+        select(&mut g, |a| a.kind == "select" && a.id == Some(replacement));
+        select(&mut g, |a| a.server == Some("rd"));
+        if menu(&g).iter().any(|a| a.purpose == Some("replace")) {
+            select(&mut g, |a| a.mode == Some("decline"));
+        }
+        select(&mut g, |a| a.id == Some(cost));
+        assert_eq!(g.discard[0], [ice, cost, ice]);
+        assert_eq!(g.archives_public, [false, true, true]);
+        assert_eq!(g.servers.sites[1].ice[0].id, replacement);
+        assert_eq!(g.phase, Phase::Movement);
+        assert!(g.run.unwrap().fired_subroutine);
     }
 
     #[test]

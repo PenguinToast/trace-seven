@@ -229,7 +229,7 @@ pub(crate) fn resolve_outside(g: &mut Game, a: super::Action) -> Result<(), &'st
             .shackleton = Some(g.serial);
         let phase = match g.phase {
             super::Phase::Funding => "breach",
-            super::Phase::Program | super::Phase::RootChoice => {
+            super::Phase::Program | super::Phase::RootChoice | super::Phase::EncounterChoice => {
                 crate::run::run_phase(g, g.run.as_ref().ok_or("Missing Shackleton run")?)
             }
             super::Phase::BreakerFunding => {

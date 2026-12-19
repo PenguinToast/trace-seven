@@ -9,6 +9,7 @@ pub(crate) enum AfterTrash {
     Zato(crate::encounter::zato::Arrow),
     ZatoStickAndPoke,
     Detached(crate::deal::CardId, u8),
+    TrashSource(u32),
     Fired,
     Mic,
     Mitra,
@@ -69,6 +70,22 @@ impl AfterTrash {
                     return crate::rig::Stop::Displaced.attempt(g);
                 }
                 return crate::encounter::after_removal(g);
+            }
+            Self::TrashSource(instance) => {
+                // A nested install or rez can have added other cards to
+                // Archives. Firing the row moves this copy to the end again.
+                let ice = run
+                    .archived_ice
+                    .filter(|ice| ice.instance == instance)
+                    .ok_or("Missing trashed subroutine source")?;
+                let public =
+                    g.reactions
+                        .remove_archive(&mut g.archives_public, Some(run), ice.slot);
+                let id = g.discard[0].remove(ice.slot);
+                let slot = g.discard[0].len();
+                g.archive_from_play(instance, id, public);
+                g.run.as_mut().unwrap().add_archives(slot..slot + 1);
+                return Self::Fired.resume(g, timing);
             }
             Self::Fired => {
                 // Any Ob installation has returned and priority has already
