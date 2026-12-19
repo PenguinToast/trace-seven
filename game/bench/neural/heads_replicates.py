@@ -126,8 +126,9 @@ def read_archive(path, job, expected, *, cache_hashes=None, extended=False, stam
             'Expected a training directory and optional separate controls')
     hashes, files, seen = {}, {}, set()
     # The longer Rate pair has 64 optimizer checkpoints and a 13 MB schedule.
-    # E398 instead has two independent 40-round schedules and 80 checkpoints.
-    require(not curve or (extended and job['name'] in ('curve-a', 'curve-b')), 'Unexpected curve archive')
+    # E398 and E428 have two independent 40-round schedules and 80 checkpoints.
+    require(not curve or (extended and job['name'] in ('curve-a', 'curve-b', 'ppo-428-a', 'ppo-428-b')),
+            'Unexpected curve archive')
     archive_limit = (3072 if curve else 2560 if extended else 1280) << 20
     remaining = (320 if curve else 256 if extended else 128) << 20
     source = {}

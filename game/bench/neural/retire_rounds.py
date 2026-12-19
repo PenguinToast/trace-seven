@@ -22,7 +22,7 @@ def _copies(files, hashes, spec, job):
             and job['args'][1] == root and job['args'][0].endswith('/native_trial.py'),
             'Expected a dedicated native job')
     keep = {spec.rounds // 2, spec.rounds}
-    if '--curve-rounds' in job['args']:
+    if _curve(job):
         keep.add(16)
     copies = {}
     for arm in spec.arms:
@@ -36,6 +36,10 @@ def _copies(files, hashes, spec, job):
             if i + 1 not in keep:
                 copies[root+'/'+key+'.pt'] = sha
     return copies
+
+
+def _curve(job):
+    return any(k in job['args'] for k in ('--curve-rounds', '--ordered-curve'))
 
 
 def _verified(archive, path, expected):
@@ -73,7 +77,7 @@ def retire(ssh, attempt, spec, store, *, commit=None):
         name = job['name']
         archive = d.QueueArchive(store, name, launch)
         path = attempt/(name+'.tar.gz')
-        files, hashes = read_archive(path, job, terminal[name], extended=True, curve='--curve-rounds' in job['args'])
+        files, hashes = read_archive(path, job, terminal[name], extended=True, curve=_curve(job))
         targets[str(slot)] = _copies(files, hashes, spec, job)
         _verified(archive, path, terminal[name])
         lanes.append([name])

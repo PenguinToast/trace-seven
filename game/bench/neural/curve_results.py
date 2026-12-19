@@ -88,15 +88,15 @@ def schedule(raw, label, plan, spec):
     return rounds
 
 
-def device(attempt, job, sha, slot, pins, plan, spec):
+def device(attempt, job, sha, slot, pins, plan, spec, *, scripts=SCRIPTS, coverage=None):
     name, args, cache = job['name'], job['args'], {}
     seeds = plan.SEEDS[name]
     files, hashes = heads.read_archive(attempt/(name+'.tar.gz'), job, sha, cache_hashes=cache,
                                        extended=True, curve=True)
     queue, study = (json.loads(files[k+'.json']) for k in ('queue', 'study'))
     require(name == tuple(plan.SEEDS)[slot] and queue['args'] == args[1:] and '4090' in queue['device']
-            and all(pins[str(PurePosixPath(args[0]).with_name(k))] == v for k, v in SCRIPTS.items())
-            and queue['worker'] == SCRIPTS['native.py'] and queue['trial'] == SCRIPTS['native_trial.py']
+            and all(pins[str(PurePosixPath(args[0]).with_name(k))] == v for k, v in scripts.items())
+            and queue['worker'] == scripts['native.py'] and queue['trial'] == scripts['native_trial.py']
             and queue['parent'] == pins[args[args.index('--scratch')+1]]
             and queue['past'] == pins[args[args.index('--past')+1]]
             and queue['simulator'] == pins[spec.exe] == plan.SIM
@@ -120,13 +120,14 @@ def device(attempt, job, sha, slot, pins, plan, spec):
     require(len(deals) == len({tuple(d.families) for d in deals}) == 144
             and all(len({d.families[i] for d in deals}) == 12 for i in (0, 1)), 'Incomplete family grid')
     fields = ('games', 'decisions', 'updates', 'epochs', 'segments', 'replayed', 'disputed', 'reused_credit_rounds')
+    extra = {} if coverage is None else {'coverage': coverage(files, runs)}
     return dict(slot=slot, job=name, seeds=seeds, archive=sha, resumed=study['resumed'], totals=totals,
                 training={lane: {k: r[k] for k in fields} for lane, r in runs.items()}, openings=openings,
                 initial=hashes['scratch.pt'], endpoints={k: hashes[PATHS[k+'-40']] for k in LANES},
                 midpoints={k: hashes[PATHS[k+'-16']] for k in LANES},
                 controls=panels['direct'][0]['controls'], hits=hits,
                 capped={k: sum(len(d.capped) for d in games) for k, (_, games) in panels.items()},
-                rows=compare(panels, study['changes'], seeds))
+                rows=compare(panels, study['changes'], seeds), **extra)
 
 
 def summarize(devices):

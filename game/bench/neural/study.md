@@ -15259,3 +15259,44 @@ of 144,549,156 and 115,741,588 bytes. The delta figures exclude the
 helper and transport overhead. Staging took 24.8 and 33.4 seconds
 while the first comparison ran. The normal launch rechecks the cache.
 No training markers or development results are used as input deltas.
+
+### E428 · Four longer independent Scratch streams with ordered PPO
+
+Use `ordered_curve_plan.py` and `--check` from game/bench/neural
+with game/ as the working directory. Start from the E398 package and
+keep its transfer from teacher-free Scratch at 245,760 games, both
+registered lists, compact 9, manual windows, 432 games per update,
+two passes and the independent TS audit. Substitute the E424 simulator.
+Change only the training reductions in the learner. The new model
+source changes the control cache key, including for unchanged inference.
+Keep every candidate game live.
+
+On GPU A use 601 and 607 and on B use 613 and 617. The two learners
+on each GPU alternate collection and learning with separate weights,
+optimizers, random streams and recovery markers. At updates 16 and 40
+compare against the initial transfer on the same 144-opening grid
+for that GPU. Keep Hard, Medium, Guarded and Past separate by seat.
+Report the E422 contrasts and coordinator throughput, including saves
+and verification. The intended budget is 69,120 accepted games.
+The new seeds, grids and simulator differ from E398. Use E425 for
+the controlled timing contrast. E428 measures sustained performance
+and checks for generalization. Confirmation stays sealed.
+
+`ordered_learner.py` validates all observation-local host and server
+edges before staging. At fan-in 32 or above keep the original link
+operation. Above 256 board or menu rows keep the full original PPO
+implementation. These paths preserve all observations. Require batch
+and gradient counts and allocated board and action rows to agree
+with the two passes. Check even the recovered prefix before panels.
+Recheck the archived markers with `ordered_curve_results.py ATTEMPT`.
+Per-learner seconds overlap. Exclude restarted launches from the
+pooled throughput calculation.
+
+A four-game CPU replay reproduced the original choices, optimizer
+state, RNG state, diagnostics and both checkpoint files byte for byte,
+including a restart after update one. Boundary tests cover fan-ins
+31 and 32 and width 257. Both packaged CPU jobs also completed
+together with 16 small-fixture games, 7,458 observations, 22 backward
+batches and all ten miniature panels. All eight updates took the
+ordered path. This exercises scheduling, audits and coverage on CPU.
+Only E425 has measured CUDA parity so far.
