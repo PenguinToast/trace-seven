@@ -42,6 +42,8 @@ class NativeLoad(unittest.TestCase):
 
     def test_each_device_remains_measurable_when_the_other_phase_is_unknown(self):
         captures = [self.one(slot, i) for slot in range(2) for i in range(2)]
+        for c in captures:
+            c['mode'] = 'early' if c['slot'] != c['index'] else 'control'
         captures[2]['spans'][0]['start'] += 3.
         ids = ['GPU-a', 'GPU-b']
         rows = [dict(start_unix=100., t=.5, devices=ids, interval=2., gated=True),
@@ -58,6 +60,13 @@ class NativeLoad(unittest.TestCase):
         self.assertEqual(data['phases']['ppo/ppo']['samples'], 1)
         self.assertEqual(data['unclassified'], 3)
         self.assertEqual(data['dispatch']['below64_rows'], 6)
+        runs = data['runs']
+        self.assertEqual([(r['mode'], r['activity']['native']['samples']) for r in runs],
+                         [('control', 2), ('early', 1), ('early', 1), ('control', 1)])
+        self.assertEqual([r['activity']['training']['samples'] for r in runs], [5, 1, 5, 1])
+        self.assertEqual(runs[0]['activity']['native']['gpu']['util_pct']['mean'], 7)
+        self.assertEqual(runs[2]['activity']['native']['gpu']['util_pct']['mean'], 10)
+        self.assertIsNone(runs[1]['activity']['ppo']['gpu']['util_pct'])
         captures[-1]['sizes'] = [2, 1, 1, 2]
         with self.assertRaisesRegex(ValueError, 'dispatch'):
             measure(path, captures)

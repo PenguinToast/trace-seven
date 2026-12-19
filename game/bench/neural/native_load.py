@@ -118,5 +118,26 @@ def measure(path, captures):
     result['fixed_duration_projection'] = offsets(captures)
     result['dispatch'] = dict(calls=len(sizes), rows=sum(sizes), mean=sum(sizes)/len(sizes),
                               median=median(sizes), below64_calls=len(small), below64_rows=sum(small))
-    result['runs'] = [{k: c[k] for k in ('slot', 'index', 'mode', 'block', 'slack_s', 'arena')} for c in captures]
+    # Opposite orders put different modes on each device at a given time.
+    # Attribute the sampled activity to the run first, then to its phases.
+    # The other slot must be in *some* training block at the same instant.
+    result['runs'] = []
+    for c, block in zip(captures, all_blocks, strict=True):
+        slot = c['slot']
+        other = [b for b in all_blocks if b['slot'] != slot]
+        activity = {}
+        for phase in ('training', *labels):
+            selected = [block] if phase == 'training' else [
+                dict(slot=slot, blocks=[span]) for span in c['spans'] if span['phase'] == phase]
+            load = joint_load(path, other + selected)
+            activity[phase] = dict(samples=load['samples'], sampled_s=load['sampled_s'],
+                                   gpu=load['gpu'][slot])
+        run = {k: c[k] for k in ('slot', 'index', 'mode', 'block', 'slack_s', 'arena')}
+        result['runs'].append(dict(run, activity=activity))
+    for slot in (0, 1):
+        for phase in ('training', *labels):
+            expected = result['total'] if phase == 'training' else slots[slot][phase]
+            n = sum(r['activity'][phase]['samples'] for r in result['runs'] if r['slot'] == slot)
+            if n != expected['samples']:
+                raise ValueError('Incomplete activity attribution across training modes')
     return result

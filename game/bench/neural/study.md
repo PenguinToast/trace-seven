@@ -11920,3 +11920,39 @@ to check identical work and report throughput. Bind the active
 referee, transfer counts, graph activity, decisions, metrics and
 checkpoint state before interpreting differences. Do not use this
 timing repetition as playing-strength evidence.
+
+### E342 · Attribute GPU activity to each timing arm
+
+Use `dual_pair_report.py ATTEMPT --controller ATTEMPT/campaign.log
+--load --json`. For each entry in `load.runs`, `activity` reports
+the same device during the training window, the native collector
+and PPO. Require both devices in measured training commands, trim
+one polling interval at the boundaries and keep the slot assignment
+from the monitor. Count an ambiguous phase only in the overall
+training sample. Exclude gaps between processes. Preserve empty
+phase groups with zero observations and no mean. Reconcile the
+per-run counts against each slot's combined sample.
+
+Rereading both E310 archives reproduced the original E319 report
+after removing the new activity fields. The table gives whole-device
+activity in percent, pooled by poll within each mode. Each device
+ran the opposite order. Collection here excludes remaining verification
+and credit. The training window excludes launch and shutdown.
+
+| Mode | Training (polls) | Native (polls) | PPO (polls) |
+| --- | ---: | ---: | ---: |
+| Original referee | 45.20 (137) | 27.07 (45) | 87.38 (40) |
+| Faster referee | 49.23 (137) | 25.39 (51) | 85.54 (41) |
+
+Training activity rose on both devices, 45.62 to 51.28 and 44.78
+to 47.16. Different amounts of time in each phase can change the
+overall mean even when neither phase improves individually. Keep
+E319's accepted process throughput as the primary outcome.
+
+For E341, the exact Linux simulator and library in the pinned
+archive also passed the independent WSL replay in
+`.neural/linux-e341/paired.py`. All four SHA-256 digests of the
+seat addresses and padded tensors match the Windows replay, with
+identical per-game referee digests and outcomes. This covers 1,728
+games and 1,359,688 steps. The paired 4090 comparison remains
+queued after E331 on the retained worker.
