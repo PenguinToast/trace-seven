@@ -1,3 +1,4 @@
+import { captionOrdinal } from '../../engine/recordedLinks.ts'
 import { cards, printedFace } from '../../catalog.ts'
 import { cardName, joinMessages as join, labeled, msg, type Message } from '../../engine/messages.ts'
 import type { Face, StatChange, View } from '../../types.ts'
@@ -77,7 +78,7 @@ export function statSource({ cause, uid }: StatChange) {
 
 // Only an explicit ordinal attaches a change to an action. Source names
 // come from the recorded perspective, even if a card has since moved.
-export function statFeedback(change: StatChange, name?: Message): BoardChange {
+export function statFeedback(view: View, change: StatChange, name?: Message): BoardChange {
   const { side, uid, cause, stat, from, to } = change
   if (stat === 'mission') return { side, target: 'mission', ...labeled(msg('Objective updated')), standalone: 'mission' }
   const effect = stat === 'iceTypes' ? iceTypes(to) : stat === 'subroutines'
@@ -85,8 +86,9 @@ export function statFeedback(change: StatChange, name?: Message): BoardChange {
   const target = uid ? 'card' : stat === 'handSize' ? 'hand' : stat === 'maxMemory' ? 'memory' : 'score'
   const body = name ? join([name, effect]) : effect
   const source = statSource(change)
+  const logAt = cause.kind === 'event' ? captionOrdinal(view, cause.event) : cause.kind === 'entry' ? cause.at : undefined
   return {
     side, target, uid, ...labeled(source ? join([source, body], ' → ') : body),
-    ...(cause.kind === 'entry' ? { logAt: cause.at } : { standalone: statReasons[stat] }),
+    ...(logAt ? { logAt } : { standalone: statReasons[stat] }),
   }
 }

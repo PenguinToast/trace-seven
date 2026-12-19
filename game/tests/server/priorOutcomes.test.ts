@@ -70,25 +70,26 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
     eventCount = restored.eventCount!
     delete restored.eventCount
     delete restored.resultAction
+    delete restored.resultCause
     delete restored.receipts
     delete restored.boardReceipts
     delete restored.statChanges
     if (!restored.clickChanges?.some(c => c.source)) delete restored.clickChanges
     delete restored.runner.memorySources
     restored.logMessages = restored.logMessages?.map(({ cause, action, ...caption }) => caption)
-    const events = historicalEvents.filter(e => e.kind !== 'turn' && e.kind !== 'order' && (e.kind !== 'look' || e.revealed))
+    const events = historicalEvents.filter(e => e.kind !== 'effect' && e.kind !== 'turn' && e.kind !== 'order' && (e.kind !== 'look' || e.revealed))
     restored.events = events?.map(({ cause, action, ...event }) => {
       if (event.kind === 'look') return { kind: 'reveal', side: event.side, at: event.at }
       if (event.kind === 'play') delete event.grantedBy
       if (event.kind === 'aside') delete event.ids
       if (event.kind === 'run') delete event.replacedBy
       if (event.kind === 'play' || event.kind === 'purge') return { ...event, clickCost: undefined }
-      if (event.kind === 'resolve') return { ...event, owner: undefined }
+      if (event.kind === 'resolve') return { ...event, owner: undefined, ownerEvent: undefined }
       if (event.kind === 'forfeit') return { ...event, points: undefined }
       if (event.kind === 'transfer') {
         // Release 183 didn't name faceup Grip discards on the transfer.
         const gripDiscard = event.side === 'runner' && event.from === 'hand' && event.destination === 'discard'
-        return { ...event, id: gripDiscard ? undefined : event.id, revealAt: undefined }
+        return { ...event, id: gripDiscard ? undefined : event.id, revealAt: undefined, revealEvent: undefined }
       }
       if (event.kind === 'run' && event.boost) return { ...event, boost: { ...event.boost, paymentAt: undefined } }
       return event
@@ -98,6 +99,7 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
       delete change.action
       delete change.cause
       delete change.owner
+      delete change.fundingEvent
       delete change.fundingAt
       delete change.activation
       // Only payments and run-event balances had an account handle.
@@ -106,7 +108,11 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
         delete change.bankUid
       }
     }
-    for (const cascade of restored.cascades ?? []) delete cascade.owner
+    for (const cascade of restored.cascades ?? []) {
+      delete cascade.owner
+      delete cascade.event
+      delete cascade.action
+    }
     const board = packBoard(restored)
     const last = priorBoard
     priorBoard = { ...board }

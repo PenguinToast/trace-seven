@@ -1,6 +1,7 @@
 import type { Cascade, CascadeEffect, CascadeRow, Side } from '../types.ts'
 import type { Piece, Run, Subroutine } from './api.ts'
 import { isVisible, type Viewer } from './projection.ts'
+import type { EventRef } from './transcript.ts'
 import { describeSub, EncounterRow, liveInstruction } from './encounterSubs.ts'
 
 // A cascade may outlive its ice or an instruction that disappeared. Keep
@@ -25,7 +26,7 @@ export class LiveCascadeRow implements CascadeRow {
 // refreshSubs keeps surviving objects even if a variable row changes index.
 // Keep those identities on the server. Only public labels and outcomes cross
 // the projection boundary, never the effects, break sources or hand cards.
-type LiveCascade = Omit<Cascade, 'owner'> & { owners?: Record<Viewer, number> }
+type LiveCascade = Omit<Cascade, 'owner' | 'event' | 'action'> & { owners?: EventRef }
 
 export class Resolution {
   readonly view: LiveCascade
@@ -75,7 +76,7 @@ export class Resolution {
     return true
   }
 
-  resolve(sub: Subroutine, instruction: Subroutine, owners: Record<Viewer, number>, noEnd?: number): CascadeRow {
+  resolve(sub: Subroutine, instruction: Subroutine, owners: EventRef, noEnd?: number): CascadeRow {
     // Only this resolution advances, even when its effect fires another
     // copy of the same ice or yields an intervening private decision.
     this.view.owners = owners
@@ -141,9 +142,16 @@ export class Cascades {
 
   restoreOwners(viewer: Viewer, recorded: Cascade[]) {
     for (const cascade of [...this.closed, ...this.open]) {
-      const owner = recorded.find(c => c.seq === cascade.seq)?.owner
-      if (typeof owner === 'number')
-        (cascade.owners ??= { corp: 0, runner: 0, omni: 0, spectator: 0 })[viewer] = owner
+      const saved = recorded.find(c => c.seq === cascade.seq)
+      if (!saved?.event && typeof saved?.owner !== 'number') continue
+      const empty = { corp: 0, runner: 0, omni: 0, spectator: 0 }
+      const owners = cascade.owners
+      cascade.owners = {
+        ...empty, ...owners,
+        ...(typeof saved.owner === 'number' && { [viewer]: saved.owner }),
+        ...(saved.event && { events: { ...empty, ...owners?.events, [viewer]: saved.event } }),
+        ...(saved.action && { action: saved.action }),
+      }
     }
   }
 
@@ -152,6 +160,8 @@ export class Cascades {
     return [...this.closed, ...this.open].map(({ owners, ...c }) => ({
       ...c,
       owner: owners?.[viewer] || 'legacy',
+      ...(owners?.events?.[viewer] && { event: owners.events[viewer] }),
+      ...(owners?.action && { action: owners.action }),
       ice: { ...c.ice },
       rows: c.rows.map(row => ({
         label: row.label, labelMessage: row.labelMessage, status: row.status,

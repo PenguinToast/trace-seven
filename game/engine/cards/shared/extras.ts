@@ -6,7 +6,7 @@ import { activated, needCounter, type Requirement } from '../../activated.ts'
 import { orderAs, registry } from '../../api.ts'
 import { abilityDisplay } from './abilityDisplay.ts'
 import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
-import type { LogRef } from '../../transcript.ts'
+import type { EventRef } from '../../transcript.ts'
 import { turnChoice } from '../../persistentChoices.ts'
 import { turnLimit, usedThisTurn } from '../../turnLimits.ts'
 
@@ -53,7 +53,7 @@ export const isCorp = (g: Game, p: Piece) => g.corp.scored.includes(p)
 const agendaCost = 1
 const counter = L.counter(agendaCost, 'agenda')
 export function paid(
-  terms: ActionTerms, badge: Message, fn: (g: Game, p: Piece, payment: LogRef) => Flow, need?: Requirement, click = false,
+  terms: ActionTerms, badge: Message, fn: (g: Game, p: Piece, payment: EventRef) => Flow, need?: Requirement, click = false,
 ): NonNullable<Definition['abilities']> {
   const display = abilityDisplay(terms, Number(click), counter)
   return activated({

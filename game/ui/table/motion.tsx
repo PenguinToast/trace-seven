@@ -245,7 +245,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       if (hits.length) {
         // Only one illustrated receipt occupies the mat. The Runner
         // already sees the cut at each lost card's original Grip slot.
-        grip = damage.show(playback?.index ?? b.revision, hits, v.side === 'corp' && !v.winner && !archived.length)
+        grip = damage.show(v, playback?.index ?? b.revision, hits, v.side === 'corp' && !v.winner && !archived.length)
         flight.current = undefined
       } else if (v.winner && !p.winner) damage.reset()
       prev.current = { view: v, step }

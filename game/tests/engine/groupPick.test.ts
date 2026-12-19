@@ -1,3 +1,4 @@
+import { eventNumber } from '../../engine/eventWindow.ts'
 import { reopen } from './restore.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
@@ -62,7 +63,7 @@ test('Harmony validates distinct titles before any move and commits an optional 
   assert.ok(action)
   assert.deepEqual(shuffle, {
     kind: 'shuffle', side: 'runner', source: event.id, from: 'discard', count: 2, at: shuffle.at, action,
-    cause: { kind: 'card', id: event.id, uid: event.uid, playAt: before.corp.events!.find(e => e.kind === 'play' && e.uid === event.uid)!.at },
+    cause: { kind: 'card', id: event.id, uid: event.uid, playEvent: eventNumber(before.corp, before.corp.events!.find(e => e.kind === 'play' && e.uid === event.uid)!) },
   })
 })
 

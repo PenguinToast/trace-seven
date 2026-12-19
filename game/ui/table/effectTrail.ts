@@ -24,12 +24,12 @@ function visibleCard(table: Element, uid: string): Cue | undefined {
   }
 }
 
-export function cardCue(table: Element, { uid, damageAt }: { uid?: string; damageAt?: number }): Cue | undefined {
+export function cardCue(table: Element, { uid, damageOrdinal }: { uid?: string; damageOrdinal?: number }): Cue | undefined {
   const card = uid ? visibleCard(table, uid) : undefined
-  if (card || damageAt === undefined) return card
+  if (card || damageOrdinal === undefined) return card
   // The card may have left play. Only the exact damage entry can
   // replace its visible slot as an origin.
-  const hit = table.querySelector('.hitRegion [data-hit-at="' + damageAt + '"]')
+  const hit = table.querySelector('.hitRegion [data-hit-ordinal="' + damageOrdinal + '"]')
   const box = visibleBox(hit)
   if (hit && box) return { point: { x: midX(box), y: box.top }, el: hit, delay: 60 }
 }

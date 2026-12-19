@@ -17,7 +17,7 @@ export function quotedPayments(rows: ChangeRow[], side: Side, paid: number, capt
   if (payments.length !== 1) return rows
   const row = payments[0], [d] = row.deltas
   if (row.deltas.length !== 1 || d.kind !== 'credits' || d.amount !== -paid || !row.logAt || d.owner !== row.logAt ||
-      d.bank || d.fundingAt !== undefined || d.activation || d.side !== side) return rows
+      d.bank || d.fundingEvent !== undefined || d.fundingAt !== undefined || d.activation || d.side !== side) return rows
   if (!d.sourceMessage || !sameJSON(row.labelMessage, d.sourceMessage)) return rows
   const card = d.sourceId && cards[d.sourceId]
   if (!(card ? cardMention(caption, card) : basic && d.sourceMessage?.key === basic)) return rows

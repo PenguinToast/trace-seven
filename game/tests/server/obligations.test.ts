@@ -1,3 +1,4 @@
+import { eventByNumber } from '../../engine/eventWindow.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { add, install } from '../rulings/corpRulingsHelpers.ts'
@@ -79,7 +80,7 @@ test('a private second access and a split trash payment resume with only the com
 
 test('Tatu-Bola keeps its public credit source through a cold swap and a nested A Teia install', () => {
   const table: Match = {
-    id: 'source', title: 'Swap', seed: 'test', version: 'test', at: 0,
+    id: 'source', room: 'swap', spectators: true, title: 'Swap', seed: 'test', version: 'test', at: 0,
     head: 0, revision: 0, branch: 0, shares: [], votes: [], memory: {},
     seats: {
       corp: { owner: 'c', name: 'Corp', ready: true, deck: {
@@ -119,6 +120,10 @@ test('Tatu-Bola keeps its public credit source through a cold swap and a nested 
   for (const viewer of ['runner', 'spectator'] as const) {
     const payout = game.resources.project(viewer)?.find(r => r.sourceId === 'tatu_bola' && r.amount === 4)
     assert.equal(payout?.sourceUid, publicUid)
+    assert.equal(payout.cause?.kind, 'event')
+    const owner = eventByNumber(game.transcript.project(viewer), payout.cause.event)
+    assert.equal(owner?.action?.uid, publicUid)
+    assert.deepEqual(payout.action, owner.action)
   }
 })
 

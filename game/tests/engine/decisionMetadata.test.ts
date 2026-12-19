@@ -1,3 +1,4 @@
+import { eventNumber } from '../../engine/eventWindow.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fixture, add, identity, install, activate, step, start, exercise, pass, run } from '../rulings/corpRulingsHelpers.ts'
@@ -438,7 +439,7 @@ test('Chrysopoeian Skimming’s private look does not broadcast a public reveal'
   assert.ok(action)
   assert.deepEqual(peek, { kind: 'look', side: 'runner', deck: 'corp', revealed: true,
     ids: g.corp.deck.slice(0, 3).map(p => p.id), at: peek.at, action,
-    cause: { kind: 'card', id: action.id, uid: action.uid, playAt: runner.events!.find(e => e.kind === 'play')!.at } })
+    cause: { kind: 'card', id: action.id, uid: action.uid, playEvent: eventNumber(runner, runner.events!.find(e => e.kind === 'play')!) } })
   assert.ok(!JSON.stringify(g.moveOutcomes).includes(top.id))
   for (const seat of ['corp', 'spectator'] as const)
     assert.ok(!g.project(seat).events?.some(e => e.kind === 'look' || e.kind === 'reveal'))

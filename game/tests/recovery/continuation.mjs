@@ -97,7 +97,7 @@ export function position(g, d = g.winner ? null : g.current, frame) {
       const prefix = prefixes.get(g)?.[sides[i]] ?? []
       const events = prefix.concat(v.events ?? []).filter(e => inWindow(v, e))
         .map(e => e.kind === 'look' && e.revealed ? { kind: 'reveal', side: e.side } : e)
-        .filter(e => e.kind !== 'look' && e.kind !== 'order' && e.kind !== 'turn')
+        .filter(e => e.kind !== 'effect' && e.kind !== 'look' && e.kind !== 'order' && e.kind !== 'turn')
       return events.length ? events.map(e =>
         [e.kind, e.side, e.id, e.uid, e.uids, e.amount, e.corp, e.runner]) : undefined
     }),

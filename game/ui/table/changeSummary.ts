@@ -1,4 +1,4 @@
-import { boostOwner, resourceBank } from '../../engine/recordedLinks.ts'
+import { boostKey, breakKeys, captionOrdinal, paymentKey, resourceBank } from '../../engine/recordedLinks.ts'
 import type { BoardEvent, BoardReceipt, BreakerBoost, Face, ResourceChange, RunOutcome, Side, SubroutineBreak, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { boardEvents } from '../../logEvents.ts'
@@ -69,6 +69,7 @@ export function subroutineReceipt(cascades: View['cascades'], rows: ChangeRow[])
   const [delta] = row.deltas
   if (row.deltas.length !== 1 || row.destination || delta.sourceUid !== cascade.ice.uid ||
       delta.sourceId !== cascade.ice.id || row.labelMessage?.key !== '@card') return
+  if (cascade.action && cascade.action.key !== delta.action?.key) return
   const current = cascade.rows.find(s => s.status === 'resolving')
   if (current?.effects?.some(e => e.kind === delta.kind && e.side === delta.side &&
       e.after - e.before === delta.amount)) return row
@@ -128,8 +129,8 @@ function resourceRows(previous: View | undefined, current: View, targets: BoardC
     // One caption can have many accounts. Never combine two actions
     // simply because the same copy paid the same amount twice.
     const first = row?.deltas[0]
-    const sameOwner = !inferred && typeof r.owner === 'number' &&
-      r.owner === first?.owner
+    const key = paymentKey(r)
+    const sameOwner = !inferred && key && first && key === paymentKey(first)
     if (!row || !!row.inferred !== inferred || row.side !== r.side || !r.sourceMessage || !sameJSON(first?.sourceMessage, r.sourceMessage) ||
         row.deltas[0]?.sourceId !== r.sourceId || row.deltas[0]?.identity !== r.identity ||
         !sameOwner) {
@@ -138,6 +139,9 @@ function resourceRows(previous: View | undefined, current: View, targets: BoardC
       if (inferred) {
         row.inferred = true
         row.standalone = 'balance'
+      } else if (r.cause?.kind === 'event' && typeof r.owner !== 'string') {
+        row.logAt = captionOrdinal(current, r.cause.event) ?? (typeof r.owner === 'number' ? r.owner : undefined)
+        if (!row.logAt) row.standalone = 'payment'
       } else if (typeof r.owner === 'number') row.logAt = r.owner
       else row.standalone = r.owner ?? 'legacy'
       if (r.identity) {
@@ -154,7 +158,7 @@ function resourceRows(previous: View | undefined, current: View, targets: BoardC
   }
   for (const r of missing) append(r, true)
   for (const r of receipts) append(r)
-  if (previous) activationRows(rows, boardEvents(previous, current), targets)
+  if (previous) activationRows(rows, current, boardEvents(previous, current), targets)
   const board = previous ?? current
   let places: ReturnType<typeof cardLocations> | undefined
   for (const row of rows) {
@@ -174,14 +178,16 @@ function resourceRows(previous: View | undefined, current: View, targets: BoardC
 
 // Only compact exactly the activations resolved by this breaker on this
 // ice. The debit already owns its line even if a trigger delays the boost.
-function activationRows(rows: ChangeRow[], events: BoardEvent[], targets: BoardChange[]) {
+function activationRows(rows: ChangeRow[], view: View, events: BoardEvent[], targets: BoardChange[]) {
   const hit = targets.find(t => t.break)?.break
   if (!hit) return
-  const payments = new Map<number, ChangeRow>()
+  const payments = new Map<string, ChangeRow>()
   for (const row of rows) {
-    if (!row.logAt || !row.deltas.every(d => d.reason === 'paid' && d.sourceId === hit.source.id)) continue
-    if (payments.has(row.logAt)) return
-    payments.set(row.logAt, row)
+    const key = paymentKey(row.deltas[0])
+    if (!key || !row.deltas.every(d => d.reason === 'paid' && d.sourceId === hit.source.id &&
+        (!d.sourceUid || d.sourceUid === hit.source.uid))) continue
+    if (payments.has(key)) return
+    payments.set(key, row)
   }
   const matched = new Map<ChangeRow, Activation>()
   for (const event of events) {
@@ -189,11 +195,11 @@ function activationRows(rows: ChangeRow[], events: BoardEvent[], targets: BoardC
     const { boost, break: broken } = event
     if (boost ? boost.source !== hit.source.uid || boost.ice !== hit.ice.uid :
         broken?.source.uid !== hit.source.uid || broken.ice.uid !== hit.ice.uid) return
-    const at = boost ? boostOwner(event) : event.at
-    if (!at) return
-    const row = payments.get(at)
+    const keys = boost ? [boostKey(event)] : breakKeys(view, event)
+    const key = keys.find(k => k !== undefined && payments.has(k))
+    const row = key && payments.get(key)
     if (!row || matched.has(row)) return
-    matched.set(row, { at, cost: row.deltas.reduce((n, d) => n - d.amount, 0), boost })
+    matched.set(row, { at: row.logAt ?? 0, cost: row.deltas.reduce((n, d) => n - d.amount, 0), boost })
   }
   for (const [row, activation] of matched) row.activations = [activation]
 }
@@ -291,11 +297,12 @@ export function summarizeChanges(previous: View | undefined, current: View, cons
   const rows = resourceRows(previous, current, targets)
   const clickCosts: [at: number, cost: number][] = []
   const details = previous ? targets.flatMap(t => t.parts ?? [t]) : recordedStats(current)
-  for (const { side, label, labelMessage, logMessage, inlineMessage, compactMessage, compactLabel, played, break: hit, bypass, award, outcome, prevention, bidResult, psi, blockedSteal, drawAt, logAt, movement, captioned, clickCost, faces, archiveFacedown, revealed, advanceFrom, destination, standalone } of details) {
+  for (const { side, label, labelMessage, logMessage, inlineMessage, compactMessage, compactLabel, played, playedEvent, break: hit, bypass, award, outcome, prevention, bidResult, psi, blockedSteal, drawAt, logAt, movement, captioned, clickCost, faces, archiveFacedown, revealed, advanceFrom, destination, standalone } of details) {
     if (clickCost && logAt) clickCosts.push([logAt, clickCost])
     if (!label) continue
     // A paid play already has its own line. Keep other effects of that card.
-    const paid = played && logAt && rows.find(r => r.side === side && r.logAt === logAt && r.deltas.some(d => d.reason === 'paid'))
+    const paid = played && rows.find(r => r.side === side && r.deltas.some(d => d.reason === 'paid' && typeof d.owner !== 'string' &&
+      (d.cause?.kind === 'event' ? d.cause.event === playedEvent : logAt && r.logAt === logAt)))
     if (paid) {
       if (destination) paid.destination = destination
       continue

@@ -21,7 +21,7 @@ import { PositionLinks } from './positionLinks.ts'
 import { prepared, responsePass, responseRequest } from './positionTiming.ts'
 import { currentAction, turnFlags } from './positionActions.ts'
 import {
-  type Codec, type Data, type Wire, expect, single, record, shape, stateRecord, logRef, cardAction, list, string, count, integer, flags, bool, side,
+  type Codec, type Data, type Wire, expect, single, record, shape, stateRecord, eventRef, cardAction, list, string, count, integer, flags, bool, side,
   literal, component, byName, both, handle, orderedSet, dictionary, damage, textOr, either,
 } from './positionSchema.ts'
 
@@ -167,7 +167,7 @@ function run(links: PositionLinks) {
     movementChoice: either(v => v?.state === 'open', shape({ state: literal('open') }),
       shape({ state: literal('queued', 'interrupted'), choice: literal('continue', 'jack-out') }, { id: string })),
     lastEncountered: marks,
-    preventEnd: string, source: piece, publicSource: handle, startEntry: logRef, playEntry: logRef, action: cardAction, noSuccessEntry: logRef, noSuccessAction: cardAction,
+    preventEnd: string, source: piece, publicSource: handle, startEntry: eventRef, playEntry: eventRef, action: cardAction, noSuccessEntry: eventRef, noSuccessAction: cardAction,
     replacement: shape({ server: string, source: handle }, { target: string, total: count }),
   })
   return { core, related }
@@ -212,7 +212,7 @@ function position(game: Game, boards: Boards, links: PositionLinks, context?: Re
     payments: payment(links), transcript: transcript(game, boards), firstEncounters: list(piece),
   }, {
     actionIndex: count, resultAction: cardAction,
-    pointCrossing: shape({ side, entry: logRef }, { action: cardAction }),
+    pointCrossing: shape({ side, entry: eventRef }, { action: cardAction }),
     fatal: either(v => v.kind === 'damage',
       shape({ kind: literal('damage'), amount: count, type: damage, grip: count, tags: count },
         { source: string, audience: literal('corp', 'runner', 'omni') }),
@@ -237,7 +237,7 @@ function position(game: Game, boards: Boards, links: PositionLinks, context?: Re
     turnPasses: shape({}, { corp: pass, runner: pass }),
     accessing: stateRecord({ piece, access }, { audience: literal('runner') }), accessedRoot: string,
     mission, heist: job(game, links, context), objective: puzzle, turnOrders: byName(list(links.orderSource)),
-    agendaWin: shape({ source: string, previous: integer }, { from: string, entry: logRef, deepDive: literal(1, 2) }),
+    agendaWin: shape({ source: string, previous: integer }, { from: string, entry: eventRef, deepDive: literal(1, 2) }),
     incoming: shape({ type: damage, amount: count }, { id: string, audience: literal('corp', 'runner', 'omni', 'spectator') }),
     failedDraw: count,
   })

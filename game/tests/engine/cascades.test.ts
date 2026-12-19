@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import type { Match } from '../../engine.ts'
+import { eventByNumber } from '../../engine/eventWindow.ts'
 import { captionCause } from '../../engine/recordedLinks.ts'
 import { exercise, fixture, identity, install, live, pass, pick, run, start, step } from '../rulings/corpRulingsHelpers.ts'
 import { reopen } from './restore.ts'
@@ -22,6 +23,7 @@ function result(g: Match) {
 test('Each Winchester trace belongs to its own firing row after restoring between bids', () => {
   let g = fixture(true)
   const ice = live(g, 'winchester', 'hq')
+  g.lookAtTop('corp', g.corp.deck.slice(0, 1))
   g.active = 'runner'
   start(g)
   g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
@@ -36,7 +38,12 @@ test('Each Winchester trace belongs to its own firing row after restoring betwee
       const view = g.project(seat)
       const trace = view.events!.findLast(e => e.kind === 'trace')!
       assert.equal(trace.uid, ice.uid)
-      assert.deepEqual(captionCause(view, trace.at), { kind: 'entry', at: before[seat]!.cascades!.at(-1)!.owner })
+      const row = before[seat]!.cascades!.at(-1)!
+      assert.equal(row.action?.kind, 'subroutine')
+      assert.deepEqual(trace.action, row.action)
+      assert.deepEqual(trace.cause, { kind: 'event', event: row.event })
+      assert.deepEqual(eventByNumber(view, row.event)!.action, row.action)
+      assert.deepEqual(captionCause(view, trace.at), { kind: 'entry', at: row.owner })
     }
   }
 })

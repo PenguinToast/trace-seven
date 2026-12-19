@@ -1,13 +1,13 @@
+import { eventByNumber, eventNumber } from '../../engine/eventWindow.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { captionCause } from '../../engine/recordedLinks.ts'
 import * as L from '../../engine/logMessages.ts'
 import type { View } from '../../types.ts'
 import { add, agenda, exercise, fixture, identity, start, step } from '../rulings/corpRulingsHelpers.ts'
 import { compactView, restoreView } from '../../engine/recordedMessages.ts'
 
 const viewers = ['runner', 'corp', 'omni', 'spectator'] as const
-const result = (v: View) => v.logMessages!.findLast(line => line.kind === 'result')!.cause
+const played = (v: View, uid: string) => eventNumber(v, v.events!.find(e => e.kind === 'play' && e.uid === uid)!)
 
 test('Extra captions in either perspective do not change action identity or the winning outcome', () => {
   function finish(extra: boolean) {
@@ -24,8 +24,15 @@ test('Extra captions in either perspective do not change action identity or the 
     const play = g.moveOutcomes.find(e => e.kind === 'play')!.action!
     assert.equal(play.uid, op.uid)
     assert.deepEqual(g.moveOutcomes.find(e => e.kind === 'addToScore')!.action, play)
-    for (const viewer of viewers) assert.deepEqual(g.project(viewer).resultAction, play)
-    return play
+    return viewers.map(viewer => {
+      const v = g.project(viewer)
+      assert.deepEqual(v.resultAction, play)
+      assert.equal(v.resultCause?.kind, 'event')
+      const parent = eventByNumber(v, v.resultCause.event)!
+      assert.equal(parent.kind, 'addToScore')
+      assert.deepEqual(parent.action, play)
+      return [play, v.resultCause, parent.cause]
+    })
   }
   assert.deepEqual(finish(true), finish(false))
 })
@@ -39,8 +46,7 @@ test('R&D exhaustion belongs to the attempted draw, including an operation with 
   for (const viewer of viewers) {
     const v = g.project(viewer)
     assert.equal(v.failedDraw, 3)
-    const playAt = v.events!.find(e => e.kind === 'play' && e.uid === op.uid)!.at
-    assert.deepEqual(result(v), { kind: 'card', id: op.id, uid: op.uid, playAt })
+    assert.deepEqual(v.resultCause, { kind: 'card', id: op.id, uid: op.uid, playEvent: played(v, op.uid) })
   }
 })
 
@@ -54,11 +60,10 @@ test('A win by adding an operation to the score area keeps its play link and gra
   assert.equal(g.winCondition, 'points')
   for (const viewer of viewers) {
     const v = restoreView(compactView(g.project(viewer)))
-    const playAt = v.events!.find(e => e.kind === 'play' && e.uid === op.uid)!.at
     const added = v.events!.find(e => e.kind === 'addToScore')!
     assert.equal(v.agendaWin, undefined)
-    assert.deepEqual(result(v), { kind: 'entry', at: added.at })
-    assert.deepEqual(captionCause(v, added.at), { kind: 'card', id: op.id, uid: op.uid, playAt })
+    assert.deepEqual(v.resultCause, { kind: 'event', event: eventNumber(v, added) })
+    assert.deepEqual(added.cause, { kind: 'card', id: op.id, uid: op.uid, playEvent: played(v, op.uid) })
   }
 })
 
@@ -81,8 +86,8 @@ test('Vacheron and Issuaq win on the counter receipt that changes the points or 
       const v = g.project(viewer)
       const counter = v.boardReceipts!.findLast(r => r.kind === 'counter' && r.uid === source.uid)!
       assert.equal(v.agendaWin, undefined)
-      assert.deepEqual(result(v), { kind: 'entry', at: counter.at })
-      assert.deepEqual(captionCause(v, counter.at), { kind: 'card', id: source.id, uid: source.uid })
+      assert.deepEqual(v.resultCause, { kind: 'event', event: counter.event })
+      assert.deepEqual(eventByNumber(v, counter.event)?.cause, { kind: 'card', id: source.id, uid: source.uid })
       assert.equal(counter.action?.uid, source.uid)
       assert.deepEqual(v.resultAction, counter.action)
     }

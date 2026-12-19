@@ -514,7 +514,7 @@ test('A silent break cannot reuse a prior boost on join. The final manual break 
 test('A hidden source keeps the amount in the receipt without disclosing its identity', () => {
   const g = fixture(true)
   const hidden = install(g, 'regolith_mining_license', 'new')
-  const at = g.log(corp(msg('Card ability')))
+  const at = g.effect('board', corp(msg('Card ability')))
   g.gain('corp', 2, hidden, { at })
   const view = g.project('runner')
   const receipt = receipts(view).get(view.log.length)

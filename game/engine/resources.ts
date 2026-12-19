@@ -1,7 +1,7 @@
 import type { CardAction, PlayEvent } from '../types.ts'
 import { cardOrigin, originAction, projectOrigin, ruleOrigin, type ActionOrigin, type LogOrigin } from './logOrigin.ts'
 import { basicSources as basic } from './actionTerms.ts'
-import type { LogRef } from './transcript.ts'
+import type { EventRef } from './transcript.ts'
 import { currentActivity, settlingActivity, type Activity } from './effects.ts'
 import * as L from './logMessages.ts'
 import { systemSources } from '../heist/systems.ts'
@@ -27,9 +27,9 @@ type CardName = { card: Piece; audience?: Seat; cost?: HiddenCost; slot?: string
 export type ResourceSource = AbilityName | CardName
 type Name = string | (CardName & { print?: CardTitle })
 type Cause = Name | Name[]
-type Owner = Exclude<ResourceChange['owner'], number | undefined> | LogRef
-type Entry = Omit<ResourceChange, 'source' | 'bank' | 'owner' | 'fundingAt'> & {
-  source: Cause; bank?: Name; owner: Owner; funding?: LogRef
+type Owner = Exclude<ResourceChange['owner'], number | undefined> | EventRef
+type Entry = Omit<ResourceChange, 'source' | 'bank' | 'owner' | 'fundingAt' | 'fundingEvent'> & {
+  source: Cause; bank?: Name; owner: Owner; funding?: EventRef
   origin?: LogOrigin
 }
 export type Charge = 'install' | 'rez' | 'play' | 'advance' | 'psi' | 'trace' | 'break'
@@ -101,12 +101,12 @@ export class Resources {
   // Only the current decision can claim an unannounced debit. If the
   // game pauses first, its bank line or standalone payment is final.
   private launches = new Map<Piece, Entry>()
-  private starts = new WeakMap<Run, LogRef>()
-  private ends = new WeakMap<Run, LogRef>()
+  private starts = new WeakMap<Run, EventRef>()
+  private ends = new WeakMap<Run, EventRef>()
   private pending: Pending[] = []
   private included = new Map<Activity, Entry[]>()
-  private boosts = new Map<Activity, LogRef>()
-  private anchors = new Map<Piece, Partial<Record<BankAction, LogRef>>>()
+  private boosts = new Map<Activity, EventRef>()
+  private anchors = new Map<Piece, Partial<Record<BankAction, EventRef>>>()
   private board: Match
 
   constructor(board: Match) {
@@ -361,7 +361,7 @@ export class Resources {
 
   // Launch costs precede the run. Triggered deposits follow it, sometimes
   // on a different card. Both can refer to this run within the decision.
-  started(run: Run, owner: LogRef) {
+  started(run: Run, owner: EventRef) {
     this.starts.set(run, owner)
     const card = run.source
     if (!card) return
@@ -374,7 +374,7 @@ export class Resources {
     return run && this.starts.get(run) || 'bank'
   }
 
-  endRun(run: Run, owner: LogRef) {
+  endRun(run: Run, owner: EventRef) {
     this.ends.set(run, owner)
   }
 
@@ -382,7 +382,7 @@ export class Resources {
     this.record(this.ends.get(run) ?? 'unannounced', 'runner', 'runCredits', -run.credits, 'Run ends', { reason: 'expired' })
   }
 
-  anchor(card: Piece, action: BankAction, owner: LogRef) {
+  anchor(card: Piece, action: BankAction, owner: EventRef) {
     const anchors = this.anchors.get(card) ?? {}
     anchors[action] = owner
     this.anchors.set(card, anchors)
@@ -394,7 +394,7 @@ export class Resources {
 
   // The payer can be an entirely different card. Match the transaction
   // target by object identity, including across an install changing its uid.
-  claim(owner: LogRef, purpose: Charge, card?: Piece) {
+  claim(owner: EventRef, purpose: Charge, card?: Piece) {
     const index = this.pending.findLastIndex(p => p.purpose === purpose && p.card === card)
     if (index < 0) return
     const [charge] = this.pending.splice(index, 1)
@@ -412,7 +412,7 @@ export class Resources {
 
   // Only the resolving action can attach its own included cost. A pause
   // may have already published that payment in the preceding decision.
-  claimIncluded(owner: LogRef) {
+  claimIncluded(owner: EventRef) {
     const action = settlingActivity()
     const entries = action && this.included.get(action)
     if (!entries) return
@@ -434,9 +434,9 @@ export class Resources {
           bank: typeof payer === 'object' ? payer : undefined, reason: 'paid',
         })!
         entries.push(entry)
-        return (owner: LogRef) => { entry.funding = entry.owner = owner }
+        return (owner: EventRef) => { entry.funding = entry.owner = owner }
       },
-      announce: (owner: LogRef, boost: boolean) => {
+      announce: (owner: EventRef, boost: boolean) => {
         for (const entry of entries) entry.owner = owner
         const action = currentActivity()
         if (boost && action) this.boosts.set(action, owner)
@@ -455,7 +455,7 @@ export class Resources {
     }
   }
 
-  moved(card: Piece, owner: LogRef) {
+  moved(card: Piece, owner: EventRef) {
     const entry = this.entries.findLast(e => e.owner === 'movement' && singleCard(e.bank)?.card === card)
     if (entry) entry.owner = owner
   }
@@ -489,7 +489,7 @@ export class Resources {
     this.entries.push(entry)
     return {
       origin, name: visible && (visible.print ?? activePrint(visible.card)),
-      announce: (owner: LogRef, activation?: 'refund' | 'credit' | 'system') => {
+      announce: (owner: EventRef, activation?: 'refund' | 'credit' | 'system') => {
         entry.owner = owner
         if (activation) entry.activation = activation
         return owner
@@ -526,14 +526,16 @@ export class Resources {
       const sourceMessage = causeMessage(source, viewer)
       const bankMessage = bank && causeMessage(bank, viewer)
       const origin = singleCard(source)
-      const cause = typeof owner !== 'object' && captured && projectOrigin(captured, viewer)
-      const action = cause && cause.kind === 'hidden' ? undefined : invoking ?? originAction(captured)
+      const link = typeof owner === 'object' ? { entry: owner } : captured
+      const cause = link && projectOrigin(link, viewer)
+      const action = cause?.kind === 'hidden' ? undefined : originAction(link) ?? invoking ?? originAction(captured)
       const identity = publicIdentity(origin)
       const slot = kind === 'tags' || kind === 'badPub' ? origin?.slot : sourceUid
       return {
         side, kind, amount, ...(cause && { cause }), ...(action && { action }),
         owner: typeof owner === 'object' ? owner[viewer] : owner ?? 'legacy',
         ...(funding && { fundingAt: funding[viewer] }),
+        ...(funding?.events && { fundingEvent: funding.events[viewer] }),
         ...(activation && { activation }),
         source: L.english(sourceMessage), sourceMessage,
         ...(origin && disclosed(origin, viewer) && { sourceId: origin.card.id }),

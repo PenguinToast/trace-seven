@@ -57,11 +57,11 @@ test('A play needs a cause on each new caption and silent resolution, without re
     checkCauses({ ...view, logMessages, events: changes }, before)
   check(lines.with(0, { ...lines[0], cause: undefined }))
   const gain = lines.at(-1)!
-  assert.throws(() => check(lines.with(-1, { ...gain, cause: undefined })), /Missing or invalid cause/)
+  assert.throws(() => check(lines.with(-1, { ...gain, cause: undefined })), /Invalid display cause/)
   const leak = { kind: 'hidden' as const, uid: hedge.uid }
-  assert.throws(() => check(lines.with(-1, { ...gain, cause: leak })), /Missing or invalid cause/)
+  assert.throws(() => check(lines.with(-1, { ...gain, cause: leak })), /Invalid display cause/)
   const self = { kind: 'entry' as const, at: view.logCount! }
-  assert.throws(() => check(lines.with(-1, { ...gain, cause: self })), /Forward cause/)
+  assert.throws(() => check(lines.with(-1, { ...gain, cause: self })), /Forward display cause/)
   assert.equal(events.at(-1)!.kind, 'resolve')
   assert.throws(() => check(lines, events.with(-1, { ...events.at(-1)!, cause: undefined })), /Missing or invalid cause/)
 })

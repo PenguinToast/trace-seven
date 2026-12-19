@@ -7,7 +7,7 @@ export const playbackFields = [
   'mission', 'puzzleCount', 'heist', 'decklist', 'centralRuns', 'choices', 'receipts', 'boardReceipts', 'resources', 'clickChanges',
   'statChanges', 'advancements', 'cascades', 'events', 'eventCount', 'logMessages', 'logCount', 'incomingDamage',
   'focus', 'accessing', 'priorAccess', 'runSource', 'run', 'traceBid', 'psiBid',
-  'agendaWin', 'failedDraw', 'winner', 'winCondition', 'reason', 'flatline', 'resultAction',
+  'agendaWin', 'failedDraw', 'winner', 'winCondition', 'reason', 'flatline', 'resultAction', 'resultCause',
 ] as const satisfies readonly (keyof View)[]
 const boardFields = new Set<string>(playbackFields)
 

@@ -12,6 +12,7 @@ import { expandReplay, openReplay, replayJSON, replayOptions } from '../../ui/ta
 import { sabotagedHQ, zoneMoves } from '../../ui/table/zoneMoves.ts'
 import { rdLosses } from '../../ui/table/cardLoss.ts'
 import { boardEvents } from '../../logEvents.ts'
+import { eventNumber } from '../../engine/eventWindow.ts'
 import { sabotage } from '../../engine/cards/shared/events.ts'
 import { add, agenda, exercise, fixture, identity, install, live, pick, start, step, use } from '../rulings/corpRulingsHelpers.ts'
 
@@ -342,7 +343,7 @@ test('Runner replays preserve Sprint’s HQ shuffle without linking either card 
   const played = before.events!.find(e => e.kind === 'play' && e.id === sprint.id)!
   assert.equal(played.action?.uid, sprint.uid)
   assert.deepEqual(shuffle, { kind: 'shuffle', side: 'corp', source: sprint.id, from: 'hand', count: 2, at: shuffle.at,
-    action: played.action, cause: { kind: 'card', id: sprint.id, uid: sprint.uid, playAt: played.at } })
+    action: played.action, cause: { kind: 'card', id: sprint.id, uid: sprint.uid, playEvent: eventNumber(before, played) } })
   after.events = after.events!.map(e => e.kind === 'shuffle' ? { kind: e.kind, side: e.side, at: e.at } : e)
   assert.deepEqual(await replay(), { kind: 'shuffle', side: 'corp', at: shuffle.at })
 })
@@ -415,6 +416,7 @@ test('Ezam swaps two slots on the same server without revealing the other ice in
   assert.equal(ice[0].counters?.advancement, 2)
   assert.equal(ice[0].id, undefined)
   assert.deepEqual(boardEvents(a, b), [
+    { kind: 'effect', type: 'board', at: b.logCount! - 1, cause: { kind: 'card', id: ezam.id, uid: ezam.uid } },
     { kind: 'iceSwap', side: 'corp', first: ezam.uid, second: hidden.uid, at: b.logCount, cause: { kind: 'rule', rule: 'setup' } },
   ])
 })
@@ -448,7 +450,7 @@ test('AirbladeX replays distinguish an interrupted encounter from later damage p
   }
 })
 
-test('Replay receipt owners must refer to existing lines in that perspective', async () => {
+test('Replay receipts retain event owners in that perspective without caption links', async () => {
   const g = fixture(true)
   g.active = 'runner'
   live(g, 'tithe', 'rd')
@@ -465,15 +467,22 @@ test('Replay receipt owners must refer to existing lines in that perspective', a
   assert.equal(parsed.resources!.find(r => r.amount === 1)?.owner, after.logCount)
   for (const item of [cascade, gain]) {
     const original = item.owner
-    for (const owner of [0, after.logCount! + 1, undefined]) {
+    for (const owner of [0, after.logCount! + 1]) {
       item.owner = owner
       await assert.rejects(importReplay(json(file)), /Invalid position/)
     }
     Object.assign(item, { owner: original })
   }
-  delete after.receipts
   delete cascade.owner
   delete gain.owner
+  const eventsOnly = (await importReplay(json(file))).tape.views[1]
+  assert.ok(cascade.event && gain.cause?.kind === 'event')
+  assert.equal(eventsOnly.cascades![0].event, cascade.event)
+  assert.deepEqual(eventsOnly.resources!.find(r => r.amount === 1)?.cause, gain.cause)
+  delete cascade.event
+  delete gain.cause
+  await assert.rejects(importReplay(json(file)), /Invalid position/)
+  delete after.receipts
   assert.equal((await importReplay(json(file))).tape.views[1].cascades![0].owner, undefined)
 })
 
@@ -613,6 +622,8 @@ test('Replay receipts follow the played card across title changes without guessi
   for (const receipt of after.resources!) {
     delete receipt.sourceId
     delete receipt.owner
+    delete receipt.cause
+    delete receipt.action
     receipt.source = hedge.card.title
   }
   const legacy = await rows()

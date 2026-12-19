@@ -130,7 +130,7 @@ export class Effects {
     const id = systemId(key, side === 'runner' ? 'hardware' : 'upgrade')
     const piece = this.pieces?.get(id)
     const cause = piece ? g.resources.originOf(piece) : ruleOrigin('heist-' + key)
-    return g.transcript.from(L.source(cards[id], message), cause)
+    return g.effect('system', L.source(cards[id], message), cause)
   }
   private rewardCorp(g: Match, key: System, credits: number) {
     const at = this.announce(g, 'corp', key, L.gain('corp', credits))

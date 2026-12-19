@@ -1,3 +1,4 @@
+import { eventNumber } from '../../engine/eventWindow.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Decision, Flow } from '../../engine/api.ts'
@@ -251,8 +252,10 @@ test('Normal Netrunner victory takes priority over a mission that would complete
   const decisiveSteal = { source: 'offworld_office', from: 'archives', previous: 5 }
   for (const side of ['runner', 'corp'] as const) {
     const view = g.project(side)
-    const at = view.events!.findLast(e => e.kind === 'steal')!.at
-    assert.deepEqual(view.agendaWin, { ...decisiveSteal, at })
+    const steal = view.events!.findLast(e => e.kind === 'steal')!
+    const event = eventNumber(view, steal)
+    assert.deepEqual(view.agendaWin, { ...decisiveSteal, at: steal.at, event })
+    assert.deepEqual(view.resultCause, { kind: 'event', event })
   }
   const ordinary = new Match('outside', decks['starter-corp'], decks['starter-runner'])
   assert.equal('mission' in ordinary.project('runner'), false)

@@ -8,7 +8,7 @@ import { serverLabel } from '../state.ts'
 import { verifyMatchedAbility } from '../reactions.ts'
 import { installedSource } from '../resources.ts'
 import {
-  type Codec, type Data, type Wire, expect, record, shape, stateRecord, logRef, cardAction, list, string, count, integer, flags, bool, side, literal, component, textOr,
+  type Codec, type Data, type Wire, expect, record, shape, stateRecord, eventRef, cardAction, list, string, count, integer, flags, bool, side, literal, component, textOr,
 } from './positionSchema.ts'
 
 const arrow: Codec<readonly [string, string | number]> = {
@@ -28,7 +28,7 @@ const installedAction = shape({ kind: literal('ability', 'subroutine'), key: str
 const card = stateRecord({
   id: string, owner: side, zone: string, rezzed: bool, faceup: bool, installed: integer,
   counters: textOr(flags), marks: textOr(flags),
-}, { server: string, host: string, uid: string, playEntry: logRef, playAction: cardAction })
+}, { server: string, host: string, uid: string, playEntry: eventRef, playAction: cardAction })
 export type SavedCard = Wire<typeof card>
 
 // Live pieces are named by their current handle. A pre-trash snapshot can

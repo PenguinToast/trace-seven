@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { boostOwner, resourceBank } from '../../engine/recordedLinks.ts'
+import { eventByNumber, eventNumber } from '../../engine/eventWindow.ts'
+import { resourceBank } from '../../engine/recordedLinks.ts'
 import { checkPool } from './creditAudit.ts'
 import { validEffectCause } from '../../engine/effectCause.ts'
 import { gain, type Message } from '../../engine/logMessages.ts'
@@ -14,8 +15,9 @@ export function ledger(changes: ResourceChange[], grouped?: Map<number, number>)
   const totals = new Map<string, number>()
   for (const d of changes) {
     const owner = typeof d.owner === 'number' ? grouped?.get(d.owner) ?? d.owner : d.owner
+    const subtotal = typeof d.owner === 'number' && grouped?.has(d.owner)
     const account = [owner, d.side, d.kind, d.reason, d.activation, Math.sign(d.amount),
-      d.sourceUid, d.sourceId, d.source, resourceBank(d) ?? d.bank, d.cause && JSON.stringify(d.cause)].join('|')
+      d.sourceUid, d.sourceId, d.source, resourceBank(d) ?? d.bank, !subtotal && d.cause && JSON.stringify(d.cause)].join('|')
     totals.set(account, (totals.get(account) ?? 0) + d.amount)
   }
   return totals
@@ -24,36 +26,74 @@ export function ledger(changes: ResourceChange[], grouped?: Map<number, number>)
 // An effect from a subroutine points to its instruction. Earlier entries
 // may have scrolled out or predate causes. Never infer a source for them.
 function rootCause(view: View, cause?: EffectCause) {
-  let latest = view.logCount!
-  const start = latest - view.log.length
-  while (cause?.kind === 'entry') {
-    assert.ok(cause.at <= latest, 'Forward cause in parent chain')
-    latest = cause.at - 1
-    cause = view.logMessages![latest - start]?.cause
+  let latest = view.eventCount!
+  while (cause?.kind === 'event') {
+    assert.ok(cause.event <= latest, 'Forward event in parent chain')
+    latest = cause.event - 1
+    cause = eventByNumber(view, cause.event)?.cause
   }
   return cause
 }
 
-// Every new root declares one cause. Captions are dense and viewer-local,
-// so strictly backward links cannot dangle or form a cycle, even after
-// their parent has scrolled out. A silent event can follow its anchor.
+// A caption uses its own display position. If the event's parent is
+// still in view, it must be the exact event that owns that caption.
+function checkAnchor(view: View, event: number | undefined, at: number | undefined) {
+  assert.ok(event && Number.isSafeInteger(event) && event <= view.eventCount!, 'Missing or invalid event owner')
+  assert.ok(at && Number.isSafeInteger(at) && at <= view.logCount!, 'Missing or invalid display owner')
+  const owner = eventByNumber(view, event)
+  if (owner) {
+    assert.equal(owner.at, at, 'Mismatched display owner')
+    assert.ok(!owner.offset, 'A silent event cannot own a caption')
+  }
+  return owner
+}
+
+function checkDisplayCause(view: View, cause: EffectCause, display?: EffectCause) {
+  if (cause.kind === 'event') {
+    assert.ok(display?.kind === 'entry')
+    checkAnchor(view, cause.event, display.at)
+  } else if (cause.kind === 'card' && cause.playEvent) {
+    assert.ok(display?.kind === 'card')
+    const { playEvent, ...source } = cause
+    const { playAt, ...name } = display
+    assert.deepEqual(source, name)
+    checkAnchor(view, playEvent, playAt)
+  } else if (cause.kind === 'sources') {
+    assert.ok(display?.kind === 'sources' && display.sources.length === cause.sources.length)
+    cause.sources.forEach((c, i) => checkDisplayCause(view, c, display.sources[i]))
+  } else assert.deepEqual(cause, display)
+}
+
+// A new event may only point backwards, even if its parent has left
+// the window. Resources and stats can belong to the latest event.
 export function checkCauses(view: View, previous?: View) {
   const count = view.logCount!
-  const check = (cause: unknown, latest: number, label: string) => {
+  const check = (cause: unknown, through: number, label: string) => {
     assert.ok(validEffectCause(cause), 'Missing or invalid cause on ' + label)
-    if (cause.kind === 'entry') assert.ok(cause.at <= latest, 'Forward cause on ' + label)
+    assert.ok(cause.kind !== 'entry', 'Caption used for semantic cause on ' + label)
+    if (cause.kind === 'event') assert.ok(cause.event <= through, 'Forward event on ' + label)
+    return cause
   }
-  for (const change of view.statChanges ?? []) check(change.cause, count, change.stat)
+  for (const change of view.statChanges ?? []) check(change.cause, view.eventCount!, change.stat)
   const added = newLogMessages(previous, view)
-  for (const [i, line] of added.entries()) check(line.cause, count - added.length + i, line.raw)
+  for (const [i, line] of added.entries()) {
+    const cause = line.cause
+    assert.ok(validEffectCause(cause) && cause.kind !== 'event', 'Invalid display cause on ' + line.raw)
+    if (cause.kind === 'entry') assert.ok(cause.at <= count - added.length + i, 'Forward display cause on ' + line.raw)
+  }
   const events = previous ? boardEvents(previous, view) : view.events ?? []
   for (const event of events) {
-    assert.ok(Number.isSafeInteger(event.at) && event.at >= 0 && event.at <= count, 'Invalid event ordinal')
+    assert.ok(Number.isSafeInteger(event.at) && event.at >= 0 && event.at <= count, 'Invalid event caption')
     const line = !event.offset && view.logMessages![event.at - count + view.log.length - 1]
-    const cause = event.cause
-    check(cause, event.at, event.kind)
-    if (line) assert.deepEqual(cause, line.cause, 'Caption and event disagree on ' + event.kind)
-    if ('role' in event) assert.deepEqual(cause, { kind: 'entry', at: event.owner }, 'Wrong action cause on ' + event.kind)
+    const cause = check(event.cause, eventNumber(view, event)! - 1, event.kind)
+    if (line) {
+      checkDisplayCause(view, cause, line.cause)
+      assert.deepEqual(event.action, line.action)
+    }
+    if ('role' in event) {
+      assert.ok(cause.kind === 'event', 'Missing action cause on ' + event.kind)
+      checkAnchor(view, cause.event, event.owner)
+    }
     if ('source' in event && event.source) {
       const source = rootCause(view, cause)
       if (!source) continue
@@ -62,8 +102,16 @@ export function checkCauses(view: View, previous?: View) {
     }
   }
   for (const change of view.resources ?? []) {
-    if (typeof change.owner === 'number') assert.equal(change.cause, undefined, 'Duplicate resource cause')
-    else check(change.cause, count, change.source)
+    const cause = check(change.cause, view.eventCount!, change.source)
+    if (typeof change.owner === 'number') {
+      assert.ok(cause.kind === 'event', 'Missing payment or gain event')
+      const owner = checkAnchor(view, cause.event, change.owner)
+      if (owner?.action) assert.deepEqual(change.action, owner.action)
+    }
+    if (change.fundingEvent || change.fundingAt) {
+      const funding = checkAnchor(view, change.fundingEvent, change.fundingAt)
+      if (funding) assert.ok(funding.kind === 'effect' && funding.type === 'funding')
+    }
   }
 }
 
@@ -137,9 +185,10 @@ export function checkOwners(viewer: Viewer, view: View, rows: ChangeRow[], previ
       assert.ok(event.offset && event.owner <= event.at)
       parent(event.owner)
     }
-    if (event.kind === 'run' && event.boost && event.cause?.kind === 'entry') {
-      assert.equal(event.boost.paymentAt, undefined, 'Duplicate boost owner')
-      const owner = boostOwner(event)!
+    if (event.kind === 'run' && event.boost && event.cause?.kind === 'event') {
+      const owner = eventByNumber(view, event.cause.event)?.at
+      if (!owner) continue
+      checkAnchor(view, event.cause.event, owner)
       const line = parent(owner)
       if (line && previous?.logCount !== undefined && owner > previous.logCount)
         assert.ok(line.kind === 'economy' || view.boardReceipts?.some(r =>
@@ -152,7 +201,7 @@ export function checkOwners(viewer: Viewer, view: View, rows: ChangeRow[], previ
   }
   for (const fact of view.boardReceipts ?? []) {
     const line = parent(fact.at)
-    assert.ok(!('cause' in fact), 'Duplicate board detail cause')
+    checkAnchor(view, fact.event, fact.at)
     if (line && fact.kind === 'subtype') assert.equal(line.kind, 'ice', 'Subtype attached to ' + line.raw)
   }
   const payments = new Map<number, number>()
@@ -190,7 +239,9 @@ export function checkOwners(viewer: Viewer, view: View, rows: ChangeRow[], previ
     assert.ok(!('cause' in cascade), 'Duplicate ice instruction cause')
     const line = parent(cascade.owner)
     if (line) assert.equal(line.kind, 'ice', 'Instruction attached to ' + line.raw)
-    const source = rootCause(view, line?.cause)
+    const event = checkAnchor(view, cascade.event, cascade.owner)
+    if (event) assert.deepEqual(cascade.action, event.action, 'Wrong ice instruction action')
+    const source = rootCause(view, event?.cause)
     if (source && source.kind !== 'hidden') {
       assert.ok(source.kind === 'card' && source.id === cascade.ice.id, 'Wrong ice instruction source')
       if (source.uid) assert.equal(source.uid, cascade.ice.uid, 'Wrong ice instruction copy')

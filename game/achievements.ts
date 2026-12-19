@@ -1,6 +1,6 @@
 import { animatedCards, cardAnimations, isAnimatedCard, type CardAnimation, type CardAnimations } from './cardAnimations.ts'
 import { cards } from './catalog.ts'
-import { playOwner } from './engine/recordedLinks.ts'
+import { captionCause, winningStealCause } from './engine/recordedLinks.ts'
 import { visitRig } from './engine/visitRig.ts'
 import type { WinCondition } from './outcomes.ts'
 import type { Match, PracticeMatch } from './server/model.ts'
@@ -102,10 +102,11 @@ export const animationGoals = {
       if (play) return !!result.agendaWin && play.kind === 'play' && play.id === 'deep_dive' &&
         !!match.diveSteals?.some(s => s.key === play.key)
       // A play already resolving in an older save keeps its original links.
-      const at = result.agendaWin?.at
-      if (at === undefined) return result.agendaWin?.deepDive === 2
+      const win = result.agendaWin
+      if (win?.at === undefined && win?.event === undefined && !result.resultCause) return win?.deepDive === 2
       if (!match.diveSteals?.some(s => s.playAt !== undefined)) return false
-      const playAt = playOwner(result, at, 'deep_dive')
+      const cause = winningStealCause(result)
+      const playAt = cause?.kind === 'card' && cause.id === 'deep_dive' && !cause.playEvent ? cause.playAt : undefined
       return playAt !== undefined && match.diveSteals.some(s => s.playAt === playAt)
     },
   },
@@ -147,7 +148,8 @@ function recordDiveSteal(m: RewardMatch, runner: View, play?: CardAction, uid?: 
   // public agenda handle and the Runner's original play ordinal.
   if (!uid || !runner.runner.other.some(p => p.id === 'deep_dive')) return
   const steal = runner.events?.findLast(e => e.kind === 'steal' && e.uid === uid)
-  const playAt = steal && playOwner(runner, steal.at, 'deep_dive')
+  const cause = steal?.cause ?? (steal && runner.eventCount === undefined ? captionCause(runner, steal.at) : undefined)
+  const playAt = cause?.kind === 'card' && cause.id === 'deep_dive' && !cause.playEvent ? cause.playAt : undefined
   if (playAt !== undefined && !m.diveSteals?.some(s => s.playAt === playAt))
     (m.diveSteals ??= []).push({ playAt, rev: m.revision })
 }

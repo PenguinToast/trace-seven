@@ -7,6 +7,9 @@ import type { BoardEvent, BreakerBoost, SubroutineBreak } from '../../types.ts'
 export function groupBreaks(events: BoardEvent[]) {
   const groups: (BoardEvent & { boosts?: BreakerBoost[] })[] = []
   for (const event of events) {
+    // Payments and their funding accounts price an activation, without
+    // interrupting consecutive boosts or breaks on the same ice.
+    if (event.kind === 'effect' && (event.type === 'payment' || event.type === 'funding')) continue
     const last = groups.at(-1)
     if (event.kind === 'run' && event.boost) {
       const next = event.boost

@@ -1,4 +1,4 @@
-import { playOwner } from '../../engine/recordedLinks.ts'
+import { winningStealCause } from '../../engine/recordedLinks.ts'
 import { ended } from '../../heist/model.ts'
 import type { WinCondition } from '../../outcomes.ts'
 import type { View } from '../../types.ts'
@@ -15,14 +15,16 @@ export const finaleMs = (id: Finale) => id === 'jeitinho' ? 2100 : 1760
 
 // Titles and the cards on the board aren't evidence of how a game ended.
 export function finaleFor(
-  view: Pick<View, 'winner' | 'winCondition' | 'resultAction' | 'agendaWin' | 'logCount' | 'logMessages'>, choices?: TableAnimations,
+  view: Pick<View, 'winner' | 'winCondition' | 'resultAction' | 'resultCause' | 'events' | 'eventCount' | 'agendaWin' | 'logCount' | 'logMessages'>, choices?: TableAnimations,
 ): Finale | undefined {
   const { winner, winCondition, resultAction, agendaWin } = view
   if (winner === 'runner' && winCondition === 'points' && agendaWin && choices?.runner?.deep_dive === 'Undertow') {
     if (resultAction) return resultAction.kind === 'play' && resultAction.id === 'deep_dive' ? 'deep_dive' : undefined
     // Earlier recordings linked the winning steal to a caption or kept a count.
-    if (agendaWin.at === undefined) return agendaWin.deepDive ? 'deep_dive' : undefined
-    if (playOwner(view, agendaWin.at, 'deep_dive') !== undefined) return 'deep_dive'
+    if (agendaWin.at === undefined && agendaWin.event === undefined && !view.resultCause)
+      return agendaWin.deepDive ? 'deep_dive' : undefined
+    const cause = winningStealCause(view)
+    if (cause?.kind === 'card' && cause.id === 'deep_dive' && (cause.playEvent || cause.playAt)) return 'deep_dive'
   }
   if (!winner || !winCondition || !Object.hasOwn(finales, winCondition)) return
   const id = winCondition as keyof typeof finales

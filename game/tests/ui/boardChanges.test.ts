@@ -1,3 +1,4 @@
+import { eventNumber } from '../../engine/eventWindow.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as L from '../../engine/logMessages.ts'
@@ -85,8 +86,10 @@ test('After Light the Fire! leaves play the hand limit and its animation refer t
     const now = g.project(seat)
     const hit = now.events!.find(e => e.kind === 'damage')!
     const change = boardChanges(before[seat], now).find(c => c.handLimit)!
-    assert.equal(change.handLimit?.damageAt, hit.at)
+    assert.equal(change.handLimit?.damageOrdinal, eventNumber(now, hit))
     assert.equal(change.parts?.[0].logAt, hit.at)
+    const silent = { ...now, log: [], logMessages: [], logCount: 0, events: now.events!.map(e => ({ ...e, at: 0 })) }
+    assert.deepEqual(boardChanges(before[seat], silent).find(c => c.handLimit)?.handLimit, change.handLimit)
     const old = boardChanges(before[seat], { ...now, statChanges: undefined }).find(c => c.handLimit)!
     assert.deepEqual(old.handLimit, { from: 5, to: 4 })
   }
@@ -651,7 +654,7 @@ test('A revealed transfer follows the exact reveal across a private line and a l
     assert.equal(transfer.handUid, privateView ? card.uid : undefined)
     const hand = boardChanges(prior, view).filter(c => c.label && c.target === 'hand')
     assert.deepEqual(hand.map(c => c.logAt), [reveal, view.logCount])
-    const unlinked = { ...view, events: view.events!.map(e => e === transfer ? { ...e, revealAt: undefined } : e) }
+    const unlinked = { ...view, events: view.events!.map(e => e === transfer ? { ...e, revealAt: undefined, revealEvent: undefined } : e) }
     const transferRow = boardChanges(prior, unlinked).find(c => c.label && c.target === 'hand')!
     assert.equal(transferRow.logAt, undefined)
     assert.equal(transferRow.standalone, 'silent transfer')
