@@ -1113,9 +1113,8 @@ fn printed_choice(g: &mut Game, a: Action) -> Result<(), &'static str> {
                 g.phase = Phase::EncounterIce;
                 return crate::rig::Stop::Fire.attempt(g);
             };
-            if g.rig.nested.child(i).is_some() || !g.rig.nested.held(i).is_empty() {
-                return Err("Unsupported Thunderbolt trash of a host with contents");
-            }
+            // A single Runner trash owns the host. The shared removal path
+            // discards its descendants as game trash before memory review.
             crate::rig::runner_trash(g, i);
         }
         Pending::TrashAny | Pending::Sorocaban(_) => {
@@ -2507,6 +2506,39 @@ mod tests {
             pass(&mut g);
         }
         g
+    }
+
+    #[test]
+    fn thunderbolt_trashes_the_selected_muse_then_its_installed_child() {
+        let mut g = before_run("tithe", &["muse", "propeller", "sure_gamble"]);
+        let pick = |g: &mut Game, test: fn(&Action) -> bool| {
+            let options = menu(g);
+            let a = options
+                .iter()
+                .find(|a| test(a))
+                .unwrap_or_else(|| panic!("{options:?}"));
+            g.apply(*a).unwrap();
+        };
+        pick(&mut g, |a| a.kind == "play" && a.hand == Some(0));
+        pick(&mut g, |a| a.first_option.is_none());
+        pick(&mut g, |a| a.hand == Some(0));
+        assert_eq!(g.rig.nested.child(0), Some(1));
+        pass(&mut g);
+        pass(&mut g);
+        pick(&mut g, |a| a.kind == "run" && a.server == Some("hq"));
+        g.run.as_mut().unwrap().thunderbolt.push(1);
+        for _ in 0..6 {
+            pass(&mut g);
+        }
+        let mut child = g.clone();
+        pick(&mut child, |a| a.rig == Some(1));
+        assert_eq!(child.rig.pieces.len(), 1);
+        assert_eq!(child.rig.pieces[0].id, id("muse").unwrap());
+        assert_eq!(child.rig.nested.child(0), None);
+        pick(&mut g, |a| a.rig == Some(0));
+        assert_eq!(g.phase, Phase::Movement);
+        assert!(g.rig.pieces.is_empty());
+        assert!(g.discard[1].ends_with(&["muse", "propeller"].map(|s| id(s).unwrap())));
     }
 
     #[test]

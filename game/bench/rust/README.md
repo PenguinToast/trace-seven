@@ -2345,3 +2345,19 @@ matched all 582 decisions. The Read-Write Share case uses varied
 registration 178. The other three installations use legal Open lists.
 These are reachability checks. See [the study](../neural/study.md)
 for the independent complete-game comparisons.
+
+### Installed psi games and hosted program trash
+
+The bids stay sealed until both players commit. The funding prompt
+keeps the installed source and pending result while spend triggers
+resolve. A flatline ends play. Otherwise the callback resolves the
+contest once and returns to the interrupted reaction window. Include
+the live Shackleton site in the payment projection only while its
+response is pending. Other synchronous payment callers still stop
+if they encounter a response they cannot resume.
+
+Thunderbolt uses the same trash path for an installed host as for a
+single program. The game discards its contents in physical order.
+Choosing the child alone leaves the host installed. See E436 in the
+[training study](../neural/study.md) for the original failure traces,
+the alternative choices and the complete Linux replay population.

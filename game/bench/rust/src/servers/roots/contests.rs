@@ -6,6 +6,7 @@ const SEIS: &str = "adrian_seis";
 #[derive(Clone, Copy, Debug)]
 pub(super) enum State {
     Bid(Bid),
+    Paying { different: bool },
     Trash,
     Jack,
 }
@@ -56,6 +57,14 @@ impl State {
     pub(super) fn focus(self, g: &Game, p: Prompt) -> Value {
         match self {
             Self::Bid(bid) => bid.focus(g),
+            Self::Paying { .. } => match g.rig.shackleton {
+                Some(site) => g
+                    .servers
+                    .get(site)
+                    .unwrap()
+                    .projection(site.0.starts_with("remote"), None),
+                None => Value::Null,
+            },
             Self::Trash => g
                 .servers
                 .get(p.site.unwrap())
@@ -69,6 +78,9 @@ impl State {
         if let Self::Bid(bid) = self {
             return bid.options(g, out);
         }
+        if matches!(self, Self::Paying { .. }) && g.rig.shackleton.is_none() {
+            return;
+        }
         out.extend([true, false].map(|answer| Action {
             kind: "choice",
             answer: Some(answer),
@@ -81,26 +93,20 @@ impl State {
         let site = p.site.unwrap();
         match self {
             Self::Bid(mut bid) => {
-                let Some(different) = bid.commit(g, a)? else {
+                let n = a.contribution.ok_or("Missing psi amount")?;
+                let Some((different, receipts)) = bid.allocate(g, n)? else {
                     p.step = Step::Contest(Self::Bid(bid));
                     p.open(g);
                     g.side = Side::Runner;
                     return Ok(());
                 };
-                if p.success_psi() {
-                    p.restore(g);
-                    g.side = Side::Runner;
-                    let run = g.run.as_mut().unwrap();
-                    run.adrian = Some(different);
-                    run.roots.retain(|&i| (i == site.2) == different);
-                    return crate::reactions::resume(g);
-                }
-                if different {
-                    p.step = Step::Contest(Self::Trash);
-                    p.open(g);
-                    return Ok(());
-                }
+                // Keep the contest and its original timing while either
+                // seat resolves the payment. A flatline cancels the result.
+                p.step = Step::Contest(Self::Paying { different });
+                g.servers.prompt = Some(p);
+                return receipts.then(g, Phase::RootChoice, paid);
             }
+            Self::Paying { .. } => return crate::rig::credits::resolve_outside(g, a),
             Self::Trash if a.answer == Some(true) => {
                 let position = g.servers.iter().find(|s| s.id == site.0).unwrap().ice.len();
                 p.restore(g);
@@ -127,4 +133,24 @@ impl State {
         g.side = Side::Runner;
         crate::reactions::resume(g)
     }
+}
+
+fn paid(g: &mut Game) -> Result<(), &'static str> {
+    let mut p = g.servers.prompt.ok_or("Missing paid psi game")?;
+    let Step::Contest(State::Paying { different }) = p.step else {
+        return Err("Missing psi payment result");
+    };
+    if p.success_psi() {
+        let site = p.site.ok_or("Missing successful psi source")?;
+        let run = g.run.as_mut().ok_or("Missing successful psi run")?;
+        run.adrian = Some(different);
+        run.roots.retain(|&i| (i == site.2) == different);
+    } else if different {
+        p.step = Step::Contest(State::Trash);
+        p.open(g);
+        return Ok(());
+    }
+    p.restore(g);
+    g.side = Side::Runner;
+    crate::reactions::resume(g)
 }

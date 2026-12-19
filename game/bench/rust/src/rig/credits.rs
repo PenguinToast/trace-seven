@@ -169,6 +169,13 @@ impl Receipts {
         self.outside.is_none() && self.rewards.is_empty()
     }
 
+    pub(crate) fn synchronous(self) -> Result<(), &'static str> {
+        if !self.is_empty() {
+            return Err("Unsupported interrupted synchronous payment");
+        }
+        Ok(())
+    }
+
     pub(crate) fn then(
         self,
         g: &mut Game,
@@ -222,7 +229,7 @@ pub(crate) fn resolve_outside(g: &mut Game, a: super::Action) -> Result<(), &'st
             .shackleton = Some(g.serial);
         let phase = match g.phase {
             super::Phase::Funding => "breach",
-            super::Phase::Program => {
+            super::Phase::Program | super::Phase::RootChoice => {
                 crate::run::run_phase(g, g.run.as_ref().ok_or("Missing Shackleton run")?)
             }
             super::Phase::BreakerFunding => {
@@ -559,8 +566,7 @@ pub(crate) fn pay(
 ) -> Result<bool, &'static str> {
     match allocate(g, purpose, cost, amount)? {
         None => Ok(false),
-        Some(receipts) if receipts.is_empty() => Ok(true),
-        Some(_) => Err("Unsupported interrupted synchronous payment"),
+        Some(receipts) => receipts.synchronous().map(|()| true),
     }
 }
 

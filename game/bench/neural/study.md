@@ -15541,3 +15541,36 @@ stream matched 11,002,415 steps and 5,733,548 frames. Compact 10
 matched 10,943,565 steps and 5,706,932 frames. This includes the
 accepted replacements. It gives no guarantee for the original
 rejected paths or policies with a different action distribution.
+
+### E436 · Resume installed psi payments and trash hosted programs
+
+Start with the two retired E417 paths, before the verifier replaced
+them. E424 stopped at choice 666 plus 378 forced passes on A
+structured 11/139, and choice 584 plus 841 passes on B current 1/91.
+Reproduce the original compact 10 and 9 digests respectively, including
+the last answer already chosen. A selected the second Muse holding
+Propeller. B selected Penumbral Toolkit to pay one credit in an unequal
+Letheia bid, opening Shackleton's response.
+
+Use the shared Runner trash path for the host and its descendants.
+For installed psi sources keep the same physical prompt while payment
+receipts run, then resolve Adrian or Letheia once if the Runner
+survived. Leave synchronous callers guarded. The prior replacement
+trajectories diverged much earlier at choices 429 and 167.
+
+- Seven TS continuations checked the selected host, the other Muse,
+  the hosted program, flatline, declining damage, exhausting the
+  Toolkit and paying from the pool. The expanded compact 9 listener
+  checks matched all 12,621 steps. The training wire matched the TS
+  digests and outcomes on those paths and the two original replacements.
+  These continuations use diagnostic choices after the recorded history.
+- The E429 report matched byte for byte on 1,053 cases and 122
+  alternate orders. The ordinary and listener builds passed 1,135
+  and 1,138 Rust tests respectively.
+- Build the static Linux simulator as in E424. Source inventory
+  `b7a4e7e4aef263f0c7f442dd98af16f1766858d4da8a8836769e48ed056df397`,
+  ELF `dccddabc7c14ac70191ed8706468d1422e2a76830a06f0455d0e3c8ac0a1149b`.
+  Repeat E435 and E421 from the archived inputs, choices and TS
+  receipts. All 96,768 games matched, including 21,945,980 steps on
+  E417 and 56,706,958 steps on E398. These are the historical accepted
+  populations. Keep old packages, scores and recovery counts intact.

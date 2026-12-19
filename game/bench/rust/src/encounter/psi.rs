@@ -55,6 +55,20 @@ impl Bid {
         g: &mut Game,
         n: i16,
     ) -> Result<Option<bool>, &'static str> {
+        let Some((different, receipts)) = self.allocate(g, n)? else {
+            return Ok(None);
+        };
+        receipts.synchronous()?;
+        Ok(Some(different))
+    }
+
+    /// Once funded, a psi game must settle all spend triggers before
+    /// revealing the result. Never reopen either bid on a payment response.
+    pub(crate) fn allocate(
+        &mut self,
+        g: &mut Game,
+        n: i16,
+    ) -> Result<Option<(bool, credits::Receipts)>, &'static str> {
         let (corp, runner, payment) = match *self {
             Self::Corp => {
                 *self = Self::Runner(n);
@@ -66,10 +80,11 @@ impl Bid {
             }
             Self::Funding(corp, runner) => (corp, runner, Some(n)),
         };
-        if !credits::pay_toll(g, runner, payment)? {
+        let Some(receipts) = credits::allocate(g, credits::Purpose::Other, runner, payment)? else {
             *self = Self::Funding(corp, runner);
             return Ok(None);
-        }
-        Ok(Some(corp != runner))
+        };
+        credits::corp_demand(g, runner);
+        Ok(Some((corp != runner, receipts)))
     }
 }

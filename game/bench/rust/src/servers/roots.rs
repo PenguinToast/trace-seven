@@ -97,6 +97,7 @@ impl Prompt {
             Step::Detached(detached::Choice::Trace(bid @ (Bid::Switch(_) | Bid::Funding(..)))) => {
                 bid.focus_source(g)
             }
+            Step::Contest(contests::State::Paying { .. }) => g.rig.shackleton.map(Source::Site),
             Step::Nanisivik | Step::Detached(_)
                 if self.site.is_none() && self.resume == Phase::ApproachServer =>
             {
@@ -2496,6 +2497,92 @@ mod tests {
             .find(|a| test(a))
             .unwrap_or_else(|| panic!("{menu:?}"));
         g.apply(*action).unwrap();
+    }
+
+    fn outside_psi_payment(source: &str, corp: i16) -> Game {
+        let mut g = test_game(Side::Corp, &[source, "shackleton_grid"], 3, 10);
+        for i in 0..2 {
+            g.phase = Phase::Action;
+            answer(&mut g, |a| a.hand == Some(0) && a.server == Some("rd"));
+            if i > 0 {
+                answer(&mut g, |a| a.mode == Some("decline"));
+            }
+            g.servers.get_mut(("rd", false, i)).unwrap().rezzed = true;
+        }
+        g.active = Side::Runner;
+        g.side = Side::Runner;
+        g.credits[1] = 5;
+        crate::rig::place(&mut g, id("penumbral_toolkit").unwrap(), 2, None).unwrap();
+        g.run.insert(Default::default()).server = "rd";
+        g.phase = Phase::ApproachServer;
+        crate::run::breach(&mut g).unwrap();
+        answer(&mut g, |a| a.contribution == Some(corp));
+        answer(&mut g, |a| a.contribution == Some(1));
+        g
+    }
+
+    #[test]
+    fn psi_payment_settles_shackleton_before_letheia_without_rebidding() {
+        let grid = ("rd", false, 1);
+        let mut g = outside_psi_payment("letheia_nisei", 0);
+        let mut pool = g.clone();
+        answer(&mut pool, |a| a.contribution == Some(0));
+        assert_eq!(pool.credits[1], 4);
+        assert_eq!(pool.rig.shackleton, None);
+        assert_eq!(
+            pool.servers.prompt.unwrap().id,
+            id("letheia_nisei").unwrap()
+        );
+
+        answer(&mut g, |a| a.contribution == Some(1));
+        assert_eq!(g.rig.shackleton, Some(grid));
+        assert_eq!(
+            g.servers.prompt.unwrap().focus_source(&g),
+            Some(crate::tensor::focus::Source::Site(grid))
+        );
+        assert_eq!(
+            crate::run::run_phase(&g, g.run.as_ref().unwrap()),
+            "approach-server"
+        );
+        for accept in [true, false] {
+            let mut branch = g.clone();
+            branch.deal.runner.hand = vec![id("sure_gamble").unwrap(); 5];
+            answer(&mut branch, |a| a.answer == Some(accept));
+            assert_eq!(branch.deal.runner.hand.len(), if accept { 1 } else { 5 });
+            assert_eq!(branch.credits[1], 5);
+            assert_eq!(branch.rig.pieces[0].credit, 1);
+            assert_eq!(branch.rig.shackleton, None);
+            let p = branch.servers.prompt.unwrap();
+            assert!(matches!(p.step, Step::Contest(contests::State::Trash)));
+            assert_eq!(p.site, Some(("rd", false, 0)));
+            answer(&mut branch, |a| a.answer == Some(false));
+            assert_eq!(branch.phase, Phase::SelectAccess);
+            assert_eq!(branch.run.unwrap().roots, [0, 1]);
+        }
+    }
+
+    #[test]
+    fn adrian_restricts_the_breach_only_after_payment() {
+        for corp in [0, 1] {
+            let mut g = outside_psi_payment("adrian_seis", corp);
+            g.deal.corp.deck = vec![id("hedge_fund").unwrap()];
+            answer(&mut g, |a| a.contribution == Some(1));
+            let run = g.run.as_ref().unwrap();
+            assert_eq!(crate::run::run_phase(&g, run), "success");
+            assert_eq!(run.adrian, None);
+            assert_eq!(run.roots, [0, 1]);
+            assert_eq!(g.rig.shackleton, Some(("rd", false, 1)));
+            answer(&mut g, |a| a.answer == Some(false));
+            let run = g.run.as_ref().unwrap();
+            assert_eq!(run.adrian, Some(corp != 1));
+            if corp == 1 {
+                assert_eq!(g.phase, Phase::SelectAccess);
+                assert_eq!(run.roots, [1]);
+            } else {
+                assert_eq!(g.phase, Phase::Access);
+                assert_eq!(run.focused(&g), id("adrian_seis").ok());
+            }
+        }
     }
 
     #[test]
