@@ -33,7 +33,7 @@ export function firstAdvance(seed: string, c: Deck, r: Deck, baseline: typeof de
       scored: false, clicksLeft: 0, follow: '', followStolen: false, followScored: false }
     let first: Piece | undefined, second: Piece | undefined, move = ''
     for (let k = 0; !g.winner && k <= 4000; k++) {
-      const side = g.actingSeat, v = g.project(side), roll = policyRoll(seed, v)
+      const side = g.actingSeat, v = g.project(side), roll = policyRoll(seed, v, g.decisionNumber)
       const args: Parameters<typeof decide> = [v, 2, memory[side], side === 'corp' ? r.cards : c.cards, true, roll]
       const current = branch === 'current' || (branch === 'fromDecision' && k >= at)
       const corp = current ? decide : branch === 'older' || branch === 'fromDecision' ? older : baseline

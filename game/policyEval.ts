@@ -75,7 +75,7 @@ for (const level of levels)
           const v = m.project(seat)
           const list = level === 'hard' ? lists[seat === 'corp' ? r : c].cards : undefined
           const t = performance.now(),
-            key = agent[seat](v, level, mem[seat], list, true, policyRoll(seed, v, process.env.AI_SALT))
+            key = agent[seat](v, level, mem[seat], list, true, policyRoll(seed, v, m.decisionNumber, process.env.AI_SALT))
           ms += performance.now() - t
           const a = v.actions.find((a) => a.key === key)!
           if (seed === process.env.TRACE)

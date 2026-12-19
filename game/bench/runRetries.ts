@@ -40,7 +40,7 @@ for (let i = 0; i < 900; i++) {
     if (++decisions > 4000) throw Error('Possible stall at ' + seed)
     const side = g.actingSeat, v = g.project(side)
     const list = tiers[side] === 2 ? decks[side === 'corp' ? runner : corp].cards : undefined
-    const pick = decide(v, tiers[side], memory[side], list, true, policyRoll(seed, v))
+    const pick = decide(v, tiers[side], memory[side], list, true, policyRoll(seed, v, g.decisionNumber))
     if (trace !== undefined) console.log(v.turn, side, v.phase, v[side].credits, pick.action.label, pick.reason)
     if (side === 'corp' && v.phase === 'action' && pick.action.kind !== 'end-turn') {
       const { kind } = pick.action

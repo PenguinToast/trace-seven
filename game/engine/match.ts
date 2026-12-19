@@ -3312,6 +3312,9 @@ export class Match implements Game {
   get actingSeat(): Side {
     return this.current.side
   }
+  // Position of the pending decision on this branch. Reissuing a menu
+  // replaces its wire keys but keeps this saved generation.
+  get decisionNumber() { return this.generation }
   get preparedSide() { return this.prepared?.side }
   project(viewer: Viewer, includeDeck = true, offerResponses = true): View {
     const d = this.current,

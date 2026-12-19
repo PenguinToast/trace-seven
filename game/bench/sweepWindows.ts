@@ -43,8 +43,8 @@ function review({ seed, aiSalt, c, r, variant, winner, steps }: Row) {
   const memory: Record<Side, Memory> = { corp: {}, runner: {} }
   const history: [Side, string][] = []
   const start = () => new Match(seed, decks[c], decks[r])
-  const normal = (v: View, m: typeof memory) =>
-    bots[v.side].choose(v, 'hard', m[v.side], decks[v.side === 'corp' ? r : c].cards, true, policyRoll(seed, v, aiSalt))
+  const normal = (g: Match, v: View, m: typeof memory) =>
+    bots[v.side].choose(v, 'hard', m[v.side], decks[v.side === 'corp' ? r : c].cards, true, policyRoll(seed, v, g.decisionNumber, aiSalt))
   const stops: Record<string, number> = {}
   function stop(reason: string) {
     stops[reason] = (stops[reason] ?? 0) + 1
@@ -61,7 +61,7 @@ function review({ seed, aiSalt, c, r, variant, winner, steps }: Row) {
       if (++decisions > 4000) throw Error('Stalled fork ' + seed)
       const v = decision(g)
       if (v.side !== 'runner' || v.phase !== 'action' || v.run) {
-        g.apply(v.side, normal(v, m))
+        g.apply(v.side, normal(g, v, m))
         continue
       }
       if (before !== undefined) break
@@ -91,7 +91,7 @@ function review({ seed, aiSalt, c, r, variant, winner, steps }: Row) {
     while (finish && !g.winner) {
       if (++decisions > 4000) throw Error('Stalled continuation ' + seed)
       const v = decision(g)
-      g.apply(v.side, normal(v, m))
+      g.apply(v.side, normal(g, v, m))
     }
     return {
       step: history.length + 1, turn: origin.turn, order, clicksAtPlay,
@@ -118,7 +118,7 @@ function review({ seed, aiSalt, c, r, variant, winner, steps }: Row) {
         }
       }
     }
-    const key = normal(v, memory)
+    const key = normal(g, v, memory)
     if (v.side === 'runner' && sweepPlay(v.actions.find(a => a.key === key)!))
       throw Error('Replay unexpectedly used the event ' + seed)
     history.push([v.side, key])

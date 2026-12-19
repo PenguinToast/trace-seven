@@ -115,12 +115,14 @@ test('A sealed bid cannot change the other pilot’s roll. Repeating a decision 
     const { g, next } = vault(7)
     next()
     const v = next(first)
-    const roll = policyRoll('same-deal', v)
-    assert.equal(policyRoll('same-deal', { ...v, logCount: v.logCount! + 40 }), roll)
-    const chooseBid = () => choose(v, 'hard', {}, { bellona: 1, adrian_seis: 1 }, true, policyRoll('same-deal', v))
+    const roll = policyRoll('same-deal', v, g.decisionNumber)
+    const withoutHistory = { ...v, events: [], log: [], logMessages: [], logCount: 0, eventCount: 0 }
+    assert.equal(policyRoll('same-deal', withoutHistory, g.decisionNumber), roll)
+    assert.notEqual(policyRoll('same-deal', v, g.decisionNumber + 1), roll)
+    const chooseBid = () => choose(v, 'hard', {}, { bellona: 1, adrian_seis: 1 }, true, roll)
     const key = chooseBid()
     assert.equal(chooseBid(), key)
-    const varied = new Set(Array.from({ length: 40 }, (_, i) => pick(v, policyRoll('same-deal', v, String(i))!).mode))
+    const varied = new Set(Array.from({ length: 40 }, (_, i) => pick(v, policyRoll('same-deal', v, g.decisionNumber, String(i))!).mode))
     assert.equal(varied.size, 3)
     return [roll, v.actions.find(a => a.key === key)!.mode, g.random(100000)]
   }

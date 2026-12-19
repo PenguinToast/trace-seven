@@ -40,13 +40,13 @@ function trial(x: Context, world: World, move: Action, opponent: 'medium' | 'har
     if (g.winner) return g.winner === me ? 1 : -1
     const side = g.actingSeat, v = g.project(side)
     if (side !== me) {
-      g.apply(side, choose(v, opponent, other, lists[side], true, policyRoll(world.seed, v)))
+      g.apply(side, choose(v, opponent, other, lists[side], true, policyRoll(world.seed, v, g.decisionNumber)))
       continue
     }
     const position = observeDecision(v, 'hard', mem, lists[side])
     const row = features(v, lists[side], mem, previous)
     if (g.turn > x.v.turn && g.active === me && v.phase === 'action' && !v.run) return row.pack()
-    const preferred = rank(position, undefined, policyRoll(world.seed, v))
+    const preferred = rank(position, undefined, policyRoll(world.seed, v, g.decisionNumber))
     if (!preferred) return
     const { action } = avoidOptionalLoop(position, preferred, mem)
     previous = row.actions[v.actions.findIndex(a => a.key === action.key)]

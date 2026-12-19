@@ -132,7 +132,7 @@ function game(c: string, r: string, index: number) {
     assert.ok(step <= 2200, 'Stalled game ' + seed)
     const side = g.actingSeat, turn = previous[side]
     const opponent = decks[side === 'corp' ? r : c]
-    const key = choose(turn, 'hard', memory[side], opponent.cards, true, policyRoll(seed, turn))
+    const key = choose(turn, 'hard', memory[side], opponent.cards, true, policyRoll(seed, turn, g.decisionNumber))
     const selected = turn.actions.find(a => a.key === key)
     g.apply(side, key)
     checkPaymentClaims(g)

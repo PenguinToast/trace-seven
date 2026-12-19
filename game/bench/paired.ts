@@ -161,7 +161,7 @@ function compare(c: string, r: string, seat: Side, opponent: Difficulty) {
           game.apply(side, actual.key)
           continue
         }
-        const roll = policyRoll(seed, v, process.env.AI_SALT)
+        const roll = policyRoll(seed, v, game.decisionNumber, process.env.AI_SALT)
         const key = policy(v, level, memory[side], level === 'hard' ? list : undefined, true, roll)
         if (!candidate && side === seat) {
           const x = observeDecision(v, 'hard', shadow, list)
